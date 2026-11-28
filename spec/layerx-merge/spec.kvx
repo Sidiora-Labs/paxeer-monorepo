@@ -183435,7 +183435,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1335]
 title = "Let the adapter of the trading workspace read the times of the index as RFC 3339 texts, give the id of a trigger order only to trigger orders, round a quantity to eight places, fill the executed part of an order from its remaining size and ask the index for the resting orders by their state with a limit of 500, so that the order list and the history show times, limit orders as limit orders, the filled part and each resting order up to 500"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
