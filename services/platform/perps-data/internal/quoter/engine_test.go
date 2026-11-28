@@ -186,6 +186,9 @@ func (c *keeperChain) Place(_ context.Context, o Order) error {
 	if errors.Is(err, perpstypes.ErrPaused) {
 		return refused("PerpsPaused")
 	}
+	if errors.Is(err, perpstypes.ErrPostOnlyWouldCross) {
+		return refused(postOnlyWouldCrossReason)
+	}
 	if err != nil {
 		return refused("transaction refused")
 	}
