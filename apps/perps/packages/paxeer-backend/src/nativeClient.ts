@@ -20,6 +20,7 @@ import {
   triggerIdFields,
   orderListVariables,
 } from "./core/perps/indexRows";
+import { collateralHoldingRows } from "./core/perps/holdingRows";
 import {
   subgraphQuery,
   ORDERS_QUERY,
@@ -175,6 +176,14 @@ export function nativePositionTotals(
     unrealPnlROI: roi(pnl),
     unrealPnlROI_index: roi(indexPnl),
   };
+}
+let holdingRows: ReturnType<typeof collateralHoldingRows> = [];
+export function nativeHoldingRows() {
+  holdingRows = collateralHoldingRows(
+    getNativeSnapshot().totalVaultUsd,
+    holdingRows,
+  );
+  return holdingRows;
 }
 export function nativeAccountInfo() {
   const state = getNativeSnapshot();
