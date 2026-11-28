@@ -183525,7 +183525,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1341]
 title = "Take the quantity of a position of the trading workspace from the base size that the venue gives and size a close of a part at the mark of a new read with half a lot added, with one new module and eleven cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
