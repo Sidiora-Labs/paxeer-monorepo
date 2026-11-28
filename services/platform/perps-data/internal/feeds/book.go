@@ -133,8 +133,9 @@ func LoadBook(ctx context.Context, db *sql.DB, market string) (result0 *Book, re
 
 // Apply folds one fact row into the book as the perps.orders projection
 // does: OrderPlaced adds an active order of the market, OrderOptions sets
-// its limit price, Fill lowers the remaining size of its maker and taker
-// orders, and OrderCancelled, OrderExpired and OrderTriggered end the active
+// its limit price, Fill subtracts ceil(size_usd * limit_price / price) from
+// its maker and taker orders when both prices are positive, otherwise its
+// size_usd, and OrderCancelled, OrderExpired and OrderTriggered end the active
 // order. A row at or below the last applied key is skipped, so a redelivered
 // message changes nothing; rows of other tables are ignored.
 func (b *Book) Apply(row decode.Row) error {
@@ -163,7 +164,7 @@ func (b *Book) Apply(row decode.Row) error {
 	case decode.FillRow:
 		if r.MarketID == b.market {
 			for _, id := range []string{r.MakerOrderID, r.TakerOrderID} {
-				if err := b.fill(id, r.SizeUSD); err != nil {
+				if err := b.fill(id, r.SizeUSD, r.Price); err != nil {
 					return err
 				}
 			}
@@ -179,10 +180,17 @@ func (b *Book) Apply(row decode.Row) error {
 	return nil
 }
 
-func (b *Book) fill(id, size string) error {
+func (b *Book) fill(id, size, price string) error {
 	o, ok := b.orders[id]
 	if !ok {
 		return nil
+	}
+	if o.limit != nil && o.limit.Sign() > 0 && price != "0" {
+		amount, err := bigint.MulDivCeil(size, o.limit.String(), price)
+		if err != nil {
+			return fmt.Errorf("feeds: fill of order %s: %w", id, err)
+		}
+		size = amount
 	}
 	left, err := bigint.Sub(o.remaining.String(), size)
 	if err != nil {

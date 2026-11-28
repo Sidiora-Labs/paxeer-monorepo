@@ -448,17 +448,17 @@ func exec1(ctx context.Context, tx *sql.Tx, what, query string, args ...any) err
 	}
 }
 
-// scan1 reads one column of the projection row of what, inserting the row of
+// scan1 reads columns of the projection row of what, inserting the row of
 // its stored projection seed when it has none.
-func scan1(ctx context.Context, tx *sql.Tx, what, query, id string, dest any) error {
-	err := tx.QueryRowContext(ctx, query, id).Scan(dest)
+func scan1(ctx context.Context, tx *sql.Tx, what, query, id string, dest ...any) error {
+	err := tx.QueryRowContext(ctx, query, id).Scan(dest...)
 	if errors.Is(err, sql.ErrNoRows) {
 		ok, serr := projectSeed(ctx, tx, what)
 		if serr != nil {
 			return serr
 		}
 		if ok {
-			err = tx.QueryRowContext(ctx, query, id).Scan(dest)
+			err = tx.QueryRowContext(ctx, query, id).Scan(dest...)
 		}
 	}
 	switch {
@@ -572,11 +572,21 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $7, 'active', $8)`
 	orderOptionsSQL = `UPDATE perps.orders SET time_in_force = $2, reduce_only = $3, limit_price = $4, acceptable_price = $5,
     deadline = $6, cloid = $7 WHERE order_id = $1`
 	orderTriggerSQL  = `UPDATE perps.orders SET status = CASE WHEN status = 'active' THEN 'triggered' ELSE status END WHERE order_id = $1`
-	orderExecutedSQL = `UPDATE perps.orders SET position_id = $2, execution_price = $3 WHERE order_id = $1`
-	orderCloseSQL    = `UPDATE perps.orders SET status = CASE WHEN status IN ('active', 'triggered') THEN $2 ELSE status END,
+	orderExecutedSQL = `UPDATE perps.orders SET position_id = $2, execution_price = $3,
+    status = CASE WHEN order_type IN (2, 3, 4, 5) AND status IN ('active', 'triggered') THEN 'filled' ELSE status END,
+    closed_block = CASE WHEN order_type IN (2, 3, 4, 5) AND status IN ('active', 'triggered') THEN $4 ELSE closed_block END
+WHERE order_id = $1`
+	orderCancelSQL = `UPDATE perps.orders SET status = CASE
+        WHEN status IN ('active', 'triggered') OR (order_type IN (2, 3, 4, 5) AND status = 'filled' AND closed_block = $2)
+        THEN 'cancelled' ELSE status END,
+    closed_block = CASE
+        WHEN status IN ('active', 'triggered') OR (order_type IN (2, 3, 4, 5) AND status = 'filled' AND closed_block = $2)
+        THEN $2 ELSE closed_block END
+WHERE order_id = $1`
+	orderCloseSQL = `UPDATE perps.orders SET status = CASE WHEN status IN ('active', 'triggered') THEN $2 ELSE status END,
     closed_block = CASE WHEN status IN ('active', 'triggered') THEN $3 ELSE closed_block END
 WHERE order_id = $1`
-	orderRemainingSQL = `SELECT remaining_size_usd FROM perps.orders WHERE order_id = $1 FOR UPDATE`
+	orderRemainingSQL = `SELECT remaining_size_usd, order_type, limit_price FROM perps.orders WHERE order_id = $1 FOR UPDATE`
 	orderFillSQL      = `UPDATE perps.orders SET remaining_size_usd = $2::numeric,
     status = CASE WHEN $2::numeric = 0 AND status IN ('active', 'triggered') THEN 'filled' ELSE status END,
     closed_block = CASE WHEN $2::numeric = 0 AND status IN ('active', 'triggered') THEN $3 ELSE closed_block END
@@ -601,9 +611,9 @@ func projectOrder(ctx context.Context, tx *sql.Tx, row decode.Row) error {
 	case decode.OrderTriggeredRow:
 		return exec1(ctx, tx, orderPrefix+r.OrderID, orderTriggerSQL, r.OrderID)
 	case decode.OrderExecutedRow:
-		return exec1(ctx, tx, orderPrefix+r.OrderID, orderExecutedSQL, r.OrderID, r.PositionID, r.ExecutionPrice)
+		return exec1(ctx, tx, orderPrefix+r.OrderID, orderExecutedSQL, r.OrderID, r.PositionID, r.ExecutionPrice, block)
 	case decode.OrderCancelledRow:
-		return exec1(ctx, tx, orderPrefix+r.OrderID, orderCloseSQL, r.OrderID, cancelledStatus, block)
+		return exec1(ctx, tx, orderPrefix+r.OrderID, orderCancelSQL, r.OrderID, block)
 	case decode.OrderExpiredRow:
 		return exec1(ctx, tx, orderPrefix+r.OrderID, orderCloseSQL, r.OrderID, expiredStatus, block)
 	case decode.FillRow:
@@ -611,7 +621,7 @@ func projectOrder(ctx context.Context, tx *sql.Tx, row decode.Row) error {
 			if id == "0" {
 				continue
 			}
-			if err := fillOrder(ctx, tx, id, r.SizeUSD, block); err != nil {
+			if err := fillOrder(ctx, tx, id, r.SizeUSD, r.Price, block); err != nil {
 				return err
 			}
 		}
@@ -619,10 +629,19 @@ func projectOrder(ctx context.Context, tx *sql.Tx, row decode.Row) error {
 	return nil
 }
 
-func fillOrder(ctx context.Context, tx *sql.Tx, orderID, size string, block int64) error {
+func fillOrder(ctx context.Context, tx *sql.Tx, orderID, size, price string, block int64) error {
 	var remaining string
-	if err := scan1(ctx, tx, orderPrefix+orderID, orderRemainingSQL, orderID, &remaining); err != nil {
+	var kind int16
+	var limit sql.NullString
+	if err := scan1(ctx, tx, orderPrefix+orderID, orderRemainingSQL, orderID, &remaining, &kind, &limit); err != nil {
 		return err
+	}
+	if (kind == 0 || kind == 1) && limit.Valid && limit.String != "0" && price != "0" {
+		amount, err := bigint.MulDivCeil(size, limit.String, price)
+		if err != nil {
+			return fmt.Errorf("project order %s fill: %w", orderID, err)
+		}
+		size = amount
 	}
 	left, err := bigint.Sub(remaining, size)
 	if err != nil {
