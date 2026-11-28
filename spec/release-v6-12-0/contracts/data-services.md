@@ -92,7 +92,7 @@ Argument columns are the event arguments in snake_case in signature order, typed
 | perps.order_events | OrderExpired | expired | order_id, user, market_id | as above |
 | perps.order_events | OrderTriggered | triggered | order_id, market_id, mark_price | as above |
 | perps.order_events | OrderExecuted | executed | order_id, position_id, execution_price | as above |
-| perps.fills | Fill | fill | market_id, maker_order_id, taker_order_id, maker, taker, taker_is_long, price, size_usd, maker_fee_usd (signed), taker_fee_usd | (market_id, block), (maker, block), (taker, block) |
+| perps.fills | Fill | fill | market_id, maker_order_id, taker_order_id, maker, taker, taker_is_long, price, size_usd, maker_fee_usd (signed), taker_fee_usd | (market_id, block), (maker, block), (taker, block), (maker_order_id), (taker_order_id) |
 | perps.position_events | PositionOpened | opened | position_id, user, market_id, is_long, size_usd, leverage, entry_price, collateral_token, collateral_amount | (position_id, block), (market_id, block), (user, block) |
 | perps.position_events | PositionModified | modified | position_id, new_size_usd, new_collateral_usd, new_collateral_amount | as above |
 | perps.position_events | PositionEntryPriceChanged | entry_price_changed | position_id, old_entry_price, new_entry_price | as above |
@@ -488,7 +488,7 @@ Chart candles are owned by the configured Chainflow feed and are not produced by
 
 POST `/graphql` and its alias `/api/subgraph` take `{query, operationName, variables}` and answer `{data}` or `{errors:[{message}]}` with HTTP 200. Depth limit 10, parallelism 20. limit defaults to 50, clamped to [1, 500]; offset clamped to [0, 100000]. Addresses compare in lower case. Single roots answer null for an unknown id; list roots answer []. Integer `id` fields are the row_id of the source row (section 2).
 
-The executable [SDL](../../../services/platform/perps-data/internal/graphql/schema.go) is authoritative. It includes Query.leaderboard, nullable UserVault.marginMode, native market configuration and marginTiers, the account roots of section 27 and the Subscription type of section 15. BigDecimal fields carry canonical raw integer strings, BigInt carries canonical unsigned integer strings, and DateTime is RFC 3339. Field availability follows this executable schema.
+The executable [SDL](../../../services/platform/perps-data/internal/graphql/schema.go) is authoritative. It includes Query.leaderboard, nullable UserVault.marginMode, native market configuration and marginTiers, the account roots of section 27 and the Subscription type of section 15. BigDecimal fields carry canonical raw integer strings, BigInt carries canonical unsigned integer strings, and DateTime is RFC 3339. Field availability follows this executable schema. Order.filledUsd sums size_usd over fills naming the order as maker or taker, and Order.filledBase sums their whole quotients of size_usd times 10^18 divided by price (a zero price contributes no base), both as raw integer strings with "0" for no fills and null when projected_from is not null.
 
 | root | type | resolver source and field mapping |
 | --- | --- | --- |

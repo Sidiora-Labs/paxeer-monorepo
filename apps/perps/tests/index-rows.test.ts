@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import {
   indexTimeMs,
   quantityAtPrice,
+  baseQuantity,
+  orderQuantities,
   triggerIdFields,
   orderListVariables,
 } from "../packages/paxeer-backend/src/core/perps/indexRows";
@@ -126,7 +128,7 @@ function theAdapterAndTheQueryUseTheFourFunctions() {
   );
   for (const name of [
     "indexTimeMs",
-    "quantityAtPrice",
+    "orderQuantities",
     "triggerIdFields",
     "orderListVariables",
   ])
@@ -149,3 +151,151 @@ function theAdapterAndTheQueryUseTheFourFunctions() {
 }
 
 test(theAdapterAndTheQueryUseTheFourFunctions);
+
+function aBaseOfTheVenueIsRoundedToEightPlaces() {
+  for (const [base, expected] of [
+    [1551000000000000000000n, 1551],
+    [16890000000000000n, 0.01689],
+    [333333333333333333n, 0.33333333],
+    [666666666666666666n, 0.66666667],
+    [5000000000n, 0.00000001],
+    [4999999999n, 0],
+    [0n, 0],
+    [-1n, undefined],
+  ] as const)
+    assert.equal(baseQuantity(base), expected, String(base));
+}
+
+test(aBaseOfTheVenueIsRoundedToEightPlaces);
+
+function theFilledPartOfAnOrderIsItsFilledBase() {
+  const order = {
+    orderType: 0,
+    filled: false,
+    sizeUsd: 999960720000000000000n,
+    triggerPrice: 644720000000000000n,
+  };
+  assert.deepEqual(
+    orderQuantities({
+      ...order,
+      remainingSize: 644720000000000000000n,
+      filledBase: 551000000000000000000n,
+    }),
+    { quantity: 1551, executed: 551 },
+  );
+  assert.deepEqual(
+    orderQuantities({ ...order, remainingSize: 644720000000000000000n }),
+    { quantity: 1551, executed: 551 },
+  );
+  assert.deepEqual(
+    orderQuantities({
+      ...order,
+      remainingSize: 999960720000000000000n,
+      filledBase: 0n,
+    }),
+    { quantity: 1551, executed: 0 },
+  );
+  assert.deepEqual(orderQuantities(order), {
+    quantity: 1551,
+    executed: undefined,
+  });
+  assert.deepEqual(
+    orderQuantities({
+      orderType: 5,
+      sizeUsd: 3000000000000000000000n,
+      triggerPrice: 3000000000000000000000n,
+      remainingSize: 0n,
+      filledBase: 990000000000000000n,
+      filled: false,
+    }),
+    { quantity: 1, executed: 0.99 },
+  );
+}
+
+test(theFilledPartOfAnOrderIsItsFilledBase);
+
+function aMarketOrderTakesItsQuantityFromItsFilledBaseOnlyWhenFilled() {
+  const market = {
+    orderType: 4,
+    sizeUsd: 999925158000000000000n,
+    triggerPrice: 0n,
+    remainingSize: 0n,
+    filledBase: 16890000000000000n,
+  };
+  assert.deepEqual(orderQuantities({ ...market, filled: true }), {
+    quantity: 0.01689,
+    executed: 0.01689,
+  });
+  assert.deepEqual(orderQuantities({ ...market, filled: false }), {
+    quantity: undefined,
+    executed: 0.01689,
+  });
+  assert.deepEqual(
+    orderQuantities({
+      ...market,
+      remainingSize: 999925158000000000000n,
+      filledBase: undefined,
+      filled: true,
+    }),
+    { quantity: undefined, executed: undefined },
+  );
+  assert.deepEqual(
+    orderQuantities({
+      ...market,
+      remainingSize: 999925158000000000000n,
+      filledBase: 0n,
+      filled: false,
+    }),
+    { quantity: undefined, executed: 0 },
+  );
+  for (const orderType of [2, 3, 5])
+    assert.deepEqual(
+      orderQuantities({
+        orderType,
+        sizeUsd: 3000000000000000000000n,
+        triggerPrice: 3000000000000000000000n,
+        remainingSize: 0n,
+        filledBase: 990000000000000000n,
+        filled: true,
+      }),
+      { quantity: 0.99, executed: 0.99 },
+      String(orderType),
+    );
+  for (const orderType of [0, 1])
+    assert.deepEqual(
+      orderQuantities({
+        orderType,
+        sizeUsd: 999960720000000000000n,
+        triggerPrice: 644720000000000000n,
+        remainingSize: 0n,
+        filledBase: 1551000000000000000000n,
+        filled: true,
+      }),
+      { quantity: 1551, executed: 1551 },
+      String(orderType),
+    );
+}
+
+test(aMarketOrderTakesItsQuantityFromItsFilledBaseOnlyWhenFilled);
+
+function theOrderQueryAsksForTheFilledBase() {
+  const adapter = readFileSync(
+    join(root, "packages/paxeer-backend/src/nativeClient.ts"),
+    "utf8",
+  );
+  const subgraph = readFileSync(
+    join(root, "packages/paxeer-backend/src/hooks/perps/useSubgraph.ts"),
+    "utf8",
+  );
+  assert.match(adapter, /\borderQuantities\s*\(/);
+  assert.doesNotMatch(adapter, /\bquantityAtPrice\s*\(/);
+  const queryStart = subgraph.indexOf("export const ORDERS_QUERY");
+  assert.ok(queryStart >= 0);
+  const queryEnd = subgraph.indexOf("export const", queryStart + 1);
+  assert.ok(queryEnd > queryStart);
+  const ordersQuery = subgraph.slice(queryStart, queryEnd);
+  assert.match(ordersQuery, /\bfilledBase\b/);
+  assert.doesNotMatch(ordersQuery, /\bfilledUsd\b/);
+}
+
+test(theOrderQueryAsksForTheFilledBase);
