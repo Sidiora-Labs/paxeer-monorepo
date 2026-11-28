@@ -28,6 +28,7 @@ import {
 } from "./nativeOrderPlan";
 import { buildGetMarketConfig, type PerpsCall } from "./core/perps/calls";
 import { planCloseSize, type CloseSizePlan } from "./core/perps/closeSize";
+import { readableCloseFailure } from "./core/perps/closeRefusal";
 import { highestPerpsFeeTier } from "./core/perps/feeTier";
 import {
   readContract,
@@ -105,13 +106,18 @@ export async function executeNativeOrder(
         quantity: parseUnits(quantity.toFixed(18), 18),
       });
     }
-    await useQuoter().quoteClosePosition(BigInt(position.positionId));
-    const receipt = plan.whole
-      ? await usePosition().closePosition(BigInt(position.positionId))
-      : await usePosition().partialClose(
-          BigInt(position.positionId),
-          plan.closeSizeUsd,
-        );
+    let receipt;
+    try {
+      await useQuoter().quoteClosePosition(BigInt(position.positionId));
+      receipt = plan.whole
+        ? await usePosition().closePosition(BigInt(position.positionId))
+        : await usePosition().partialClose(
+            BigInt(position.positionId),
+            plan.closeSizeUsd,
+          );
+    } catch (error) {
+      throw readableCloseFailure(error);
+    }
     refreshPositions();
     if (typeof window !== "undefined")
       window.dispatchEvent(new Event("paxeer-network:transaction"));
