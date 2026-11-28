@@ -127,10 +127,12 @@ func (e *Engine) record(s *marketRound, err error, now time.Time) {
 	s.health.LastError = r
 	if isRefusal(err) {
 		s.health.Refusals++
-		s.health.Consecutive++
 		s.health.LastRefusal = r
-		if s.health.Consecutive >= e.cfg.RefusalLimit {
-			s.health.RestUntil = now.Add(e.cfg.Cooldown)
+		if !isPriceRefusal(err) {
+			s.health.Consecutive++
+			if s.health.Consecutive >= e.cfg.RefusalLimit {
+				s.health.RestUntil = now.Add(e.cfg.Cooldown)
+			}
 		}
 	}
 	e.log.Warn("quoter market request refused", "market", s.health.Market, "reason", r, "refusals", s.health.Refusals, "consecutive", s.health.Consecutive)
@@ -384,6 +386,9 @@ markets:
 				if err := e.chain.Place(ctx, target); err != nil {
 					e.record(state, err, now)
 					result = errors.Join(result, failed(reason(err)))
+					if isPriceRefusal(err) {
+						continue
+					}
 					break
 				}
 				state.seen[target.Cloid] = true

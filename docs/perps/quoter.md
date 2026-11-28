@@ -30,8 +30,8 @@ places. Market ids include zero. Durations are whole seconds from 1 to 86400.
 | `PERPS_QUOTER_MAX_POSITION_USD` | `500` | Absolute position cap per market, measured at the current mark. |
 | `PERPS_QUOTER_MAX_PRICE_AGE_SECONDS` | `10` | Maximum age of the pricefeed timestamp. The chain must also report the price as fresh. |
 | `PERPS_QUOTER_INTERVAL_SECONDS` | `2` | Delay between rounds. |
-| `PERPS_QUOTER_REFUSAL_LIMIT` | `3` | Consecutive transaction refusals before the market rests, from 1 through 100. |
-| `PERPS_QUOTER_COOLDOWN_SECONDS` | `30` | Rest after consecutive refusals. Cancellation remains available. |
+| `PERPS_QUOTER_REFUSAL_LIMIT` | `3` | Consecutive transaction refusals before the market rests, from 1 through 100. Refusals of an order by its price do not count toward the limit. |
+| `PERPS_QUOTER_COOLDOWN_SECONDS` | `30` | Rest after consecutive refusals. Refusals of an order by its price do not count toward the limit. Cancellation remains available. |
 | `PERPS_QUOTER_MAX_TRANSACTIONS_PER_ROUND` | `8` | Maximum transaction attempts across all markets in a round, from 1 through 256. |
 | `PERPS_QUOTER_MAX_OPEN_READS` | `2` | Maximum concurrent contract reads per client, from 1 through 256. |
 | `PERPS_QUOTER_MODE` | `dry` | Exactly `dry` or `live`; other values refuse startup. |
@@ -160,9 +160,13 @@ across markets and does not spend anticipated cancellation proceeds.
 A disabled market, a stale price or an unreadable market snapshot permits only
 cancellations for that market. No buy can stand at or above the account's lowest
 sell. Transaction refusals are logged with a sanitized venue reason and counted
-per market. After the refusal limit, the market withdraws its quotes and rests
-until the cooldown ends; fresh prices and collateral checks still apply when it
-resumes.
+per market. A refusal with reason `PerpsPostOnlyWouldCross` is logged and counted
+in the market's total, but does not change its consecutive refusal count, start
+a rest or end the placements of the round. While an order of another account
+rests beyond one price of the plan, the other orders of the plan stay and the
+refused order is tried again in the next round. Other refusals count toward the
+refusal limit; at that limit, the market withdraws its quotes and rests until the
+cooldown ends. Fresh prices and collateral checks still apply when it resumes.
 
 ## Stop and health
 
