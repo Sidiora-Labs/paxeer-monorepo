@@ -709,6 +709,8 @@ func (r *Resolver) PositionChanged(ctx context.Context, args struct{ UserAddress
 
 type subOrder struct {
 	RemainingSize  *subDecimal
+	FilledUsd      *subDecimal
+	FilledBase     *subDecimal
 	BlockTimestamp *subTime
 	OrderID        subDecimal
 	UserAddress    string
@@ -746,24 +748,31 @@ const ordersSQL = `SELECT o.order_id::text, '0x' || encode(o.account, 'hex'), o.
         ORDER BY x.tx_index DESC, x.log_index DESC, x.sub DESC LIMIT 1)),
     (SELECT b.time FROM perps.blocks b WHERE b.number = GREATEST(o.placed_block, o.closed_block,
         (SELECT max(e.block) FROM perps.order_events e WHERE e.order_id = o.order_id),
-        (SELECT max(x.block) FROM perps.fills x WHERE (x.maker = o.account AND x.maker_order_id = o.order_id) OR (x.taker = o.account AND x.taker_order_id = o.order_id))))
+        (SELECT max(x.block) FROM perps.fills x WHERE (x.maker = o.account AND x.maker_order_id = o.order_id) OR (x.taker = o.account AND x.taker_order_id = o.order_id)))),
+    CASE WHEN o.projected_from IS NULL THEN COALESCE(filled.usd, 0)::text END,
+    CASE WHEN o.projected_from IS NULL THEN COALESCE(filled.base, 0)::text END
 FROM perps.orders o
 LEFT JOIN perps.blocks bp ON bp.number = o.placed_block
 LEFT JOIN perps.blocks bc ON bc.number = o.closed_block
+LEFT JOIN LATERAL (SELECT sum(f.size_usd) AS usd,
+    sum(div(f.size_usd * 1000000000000000000, NULLIF(f.price, 0))) AS base
+    FROM perps.fills f WHERE f.maker_order_id = o.order_id OR f.taker_order_id = o.order_id
+) filled ON o.projected_from IS NULL
 WHERE o.account = $1`
 
 func scanOrder(s scanner) (*subOrder, error) {
 	var o subOrder
-	var position, execution, remaining, placedTx, resolvedTx sql.NullString
+	var position, execution, remaining, placedTx, resolvedTx, filledUsd, filledBase sql.NullString
 	var placedBlock, resolvedBlock sql.NullInt32
 	var placed, resolved, changed sql.NullTime
 	if err := s.Scan(&o.OrderID, &o.UserAddress, &o.MarketID, &o.OrderType, &o.IsLong, &o.TriggerPrice, &o.SizeUsd, &o.Status, &position, &execution,
-		&remaining, &placedBlock, &resolvedBlock, &placed, &resolved, &placedTx, &resolvedTx, &changed); err != nil {
+		&remaining, &placedBlock, &resolvedBlock, &placed, &resolved, &placedTx, &resolvedTx, &changed, &filledUsd, &filledBase); err != nil {
 		return nil, err
 	}
 	if name, ok := orderTypeLabels[o.OrderType]; ok {
 		o.OrderTypeName = &name
 	}
+	o.FilledUsd, o.FilledBase = optDecimal(filledUsd), optDecimal(filledBase)
 	o.PositionID, o.ExecutionPrice, o.RemainingSize = optDecimal(position), optDecimal(execution), optDecimal(remaining)
 	o.PlacedBlock, o.ResolvedBlock, o.PlacedAt, o.ResolvedAt = optInt(placedBlock), optInt(resolvedBlock), optTime(placed), optTime(resolved)
 	o.PlacedTxHash, o.ResolvedTxHash, o.BlockTimestamp = optString(placedTx), optString(resolvedTx), optTime(changed)

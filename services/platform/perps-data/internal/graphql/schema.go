@@ -94,6 +94,8 @@ type Trade {
 
 type Order {
   remainingSize: BigDecimal
+  filledUsd: BigDecimal
+  filledBase: BigDecimal
   blockTimestamp: DateTime
   orderId: BigDecimal!
   userAddress: String!

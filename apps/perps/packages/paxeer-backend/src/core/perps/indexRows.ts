@@ -59,6 +59,39 @@ export function quantityAtPrice(
   return Number(rounded) / 100000000;
 }
 
+export function baseQuantity(base: bigint): number | undefined {
+  if (base < 0n) return undefined;
+  return Number((base + 5000000000n) / 10000000000n) / 100000000;
+}
+
+export function orderQuantities({
+  sizeUsd,
+  triggerPrice,
+  remainingSize,
+  filledBase,
+  orderType,
+  filled,
+}: {
+  sizeUsd: bigint;
+  triggerPrice: bigint;
+  remainingSize?: bigint;
+  filledBase?: bigint;
+  orderType: number;
+  filled: boolean;
+}): { quantity: number | undefined; executed: number | undefined } {
+  const executed =
+    filledBase !== undefined
+      ? baseQuantity(filledBase)
+      : remainingSize !== undefined
+        ? quantityAtPrice(sizeUsd - remainingSize, triggerPrice)
+        : undefined;
+  const quantity =
+    [2, 3, 4, 5].includes(orderType) && filled && filledBase !== undefined
+      ? baseQuantity(filledBase)
+      : quantityAtPrice(sizeUsd, triggerPrice);
+  return { quantity, executed };
+}
+
 export function triggerIdFields<T>(type: string, id: T): { algo_order_id?: T } {
   return type === "LIMIT" || type === "MARKET" ? {} : { algo_order_id: id };
 }

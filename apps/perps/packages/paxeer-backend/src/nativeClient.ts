@@ -16,7 +16,7 @@ import {
 } from "./core/perps/positionDetails";
 import {
   indexTimeMs,
-  quantityAtPrice,
+  orderQuantities,
   triggerIdFields,
   orderListVariables,
 } from "./core/perps/indexRows";
@@ -390,10 +390,6 @@ export async function nativeRequest(
               ?.symbol,
         )?.symbol;
         const price = Number(formatUnits(BigInt(row.triggerPrice), 18));
-        const quantity = quantityAtPrice(
-          BigInt(row.sizeUsd),
-          BigInt(row.triggerPrice),
-        );
         const executionPrice =
           row.executionPrice !== null && row.executionPrice !== undefined
             ? BigInt(row.executionPrice)
@@ -411,6 +407,22 @@ export async function nativeRequest(
               : rawStatus === "CANCELED"
                 ? "CANCELLED"
                 : rawStatus;
+        const remainingSize =
+          row.remainingSize !== null && row.remainingSize !== undefined
+            ? BigInt(row.remainingSize)
+            : undefined;
+        const filledBase =
+          row.filledBase !== null && row.filledBase !== undefined
+            ? BigInt(row.filledBase)
+            : undefined;
+        const { quantity, executed } = orderQuantities({
+          sizeUsd: BigInt(row.sizeUsd),
+          triggerPrice: BigInt(row.triggerPrice),
+          remainingSize,
+          filledBase,
+          orderType: Number(row.orderType),
+          filled: status === "FILLED",
+        });
         return {
           ...row,
           symbol,
@@ -423,13 +435,8 @@ export async function nativeRequest(
           price,
           order_quantity: quantity,
           quantity,
-          ...(row.remainingSize !== null && row.remainingSize !== undefined
-            ? {
-                total_executed_quantity: quantityAtPrice(
-                  BigInt(row.sizeUsd) - BigInt(row.remainingSize),
-                  BigInt(row.triggerPrice),
-                ),
-              }
+          ...(remainingSize !== undefined || filledBase !== undefined
+            ? { total_executed_quantity: executed }
             : {}),
           average_executed_price:
             executionPrice !== undefined && executionPrice > 0n

@@ -59,7 +59,7 @@ var factTables = []factTable{
 		[]string{"(order_id, block)", "(market_id, block)", "(user, block)"}},
 	{"fills", []string{"fill"},
 		[]string{"market_id:u", "maker_order_id:u", "taker_order_id:u", "maker:a", "taker:a", "taker_is_long:b", "price:u", "size_usd:u", "maker_fee_usd:s", "taker_fee_usd:u"},
-		[]string{"(market_id, block)", "(maker, block)", "(taker, block)"}},
+		[]string{"(market_id, block)", "(maker, block)", "(taker, block)", "(maker_order_id)", "(taker_order_id)"}},
 	{"position_events", []string{"opened", "modified", "entry_price_changed", "closed", "tpsl_set"},
 		[]string{"position_id:u", "user:a", "market_id:u", "is_long:b", "size_usd:u", "leverage:u", "entry_price:u", "collateral_token:a", "collateral_amount:u", "new_size_usd:u", "new_collateral_usd:u", "new_collateral_amount:u", "old_entry_price:u", "new_entry_price:u", "closed_size_usd:u", "exit_price:u", "realized_pnl:s", "is_full_close:b", "take_profit_price:u", "stop_loss_price:u"},
 		[]string{"(position_id, block)", "(market_id, block)", "(user, block)"}},

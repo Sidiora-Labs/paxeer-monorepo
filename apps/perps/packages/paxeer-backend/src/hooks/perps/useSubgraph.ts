@@ -214,6 +214,7 @@ export const ORDERS_QUERY = /* GraphQL */ `
       triggerPrice
       sizeUsd
       remainingSize
+      filledBase
       status
       positionId
       executionPrice

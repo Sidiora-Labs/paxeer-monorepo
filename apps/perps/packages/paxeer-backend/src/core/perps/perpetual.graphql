@@ -89,6 +89,8 @@ type Order {
   triggerPrice: BigDecimal!
   sizeUsd: BigDecimal!
   remainingSize: BigDecimal
+  filledUsd: BigDecimal
+  filledBase: BigDecimal
   status: String!
   positionId: BigDecimal
   executionPrice: BigDecimal
