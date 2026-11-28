@@ -96,6 +96,32 @@ func MulDiv(a, b, divisor string) (string, error) {
 	return result(new(big.Int).Quo(new(big.Int).Mul(av, bv), dv))
 }
 
+// MulDivCeil returns (a * b) / divisor rounded up, refusing a quotient
+// above Uint256Max.
+func MulDivCeil(a, b, divisor string) (string, error) {
+	av, err := parse("a", a)
+	if err != nil {
+		return "", err
+	}
+	bv, err := parse("b", b)
+	if err != nil {
+		return "", err
+	}
+	dv, err := parse("divisor", divisor)
+	if err != nil {
+		return "", err
+	}
+	if dv.Sign() == 0 {
+		return "", ErrDivideByZero
+	}
+	quotient, remainder := new(big.Int), new(big.Int)
+	quotient.QuoRem(new(big.Int).Mul(av, bv), dv, remainder)
+	if remainder.Sign() != 0 {
+		quotient.Add(quotient, big.NewInt(1))
+	}
+	return result(quotient)
+}
+
 // ValidateRaw accepts canonical unsigned decimal strings up to Uint256Max.
 // Leading zeros, signs, whitespace, fractional and exponent forms are refused.
 func ValidateRaw(raw string) error {

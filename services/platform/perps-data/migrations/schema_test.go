@@ -186,12 +186,15 @@ var (
 	createFunction = regexp.MustCompile(`(?s)^CREATE FUNCTION perps\.\w+\(\) RETURNS trigger LANGUAGE plpgsql AS \$\$\n.*\$\$$`)
 	createTrigger  = regexp.MustCompile(`^CREATE TRIGGER \w+ (BEFORE|AFTER) [A-Z ]+ ON perps\.\w+ FOR EACH ROW EXECUTE FUNCTION perps\.\w+\(\)$`)
 	revoke         = regexp.MustCompile(`^REVOKE ALL ON perps\.\w+ FROM PUBLIC$`)
-	insertValues   = regexp.MustCompile(`(?s)^INSERT INTO perps\.(\w+) \(([\w, ]+)\) VALUES\n(.*)$`)
-	dropNotNull    = regexp.MustCompile(`^ALTER TABLE perps\.(\w+) ALTER COLUMN (\w+) DROP NOT NULL$`)
-	addColumn      = regexp.MustCompile(`^ALTER TABLE perps\.(\w+) ADD COLUMN (\w+) (.+)$`)
-	replaceCheck   = regexp.MustCompile(`^ALTER TABLE perps\.(\w+) DROP CONSTRAINT (\w+), ADD CONSTRAINT (\w+) (CHECK \((\w+) IN \(.*\)\))$`)
-	dollarTag      = regexp.MustCompile(`^\$(?:[A-Za-z_]\w*)?\$`)
-	createSchema   = "CREATE SCHEMA IF NOT EXISTS perps"
+	updateRows     = regexp.MustCompile(`(?s)^UPDATE perps\.(\w+) AS \w+
+SET (.*?)
+(?:FROM|WHERE) .+$`)
+	insertValues = regexp.MustCompile(`(?s)^INSERT INTO perps\.(\w+) \(([\w, ]+)\) VALUES\n(.*)$`)
+	dropNotNull  = regexp.MustCompile(`^ALTER TABLE perps\.(\w+) ALTER COLUMN (\w+) DROP NOT NULL$`)
+	addColumn    = regexp.MustCompile(`^ALTER TABLE perps\.(\w+) ADD COLUMN (\w+) (.+)$`)
+	replaceCheck = regexp.MustCompile(`^ALTER TABLE perps\.(\w+) DROP CONSTRAINT (\w+), ADD CONSTRAINT (\w+) (CHECK \((\w+) IN \(.*\)\))$`)
+	dollarTag    = regexp.MustCompile(`^\$(?:[A-Za-z_]\w*)?\$`)
+	createSchema = "CREATE SCHEMA IF NOT EXISTS perps"
 )
 
 // splitStatements splits a migration file on the semicolons that end its
@@ -321,6 +324,22 @@ func loadSchema(t *testing.T) *schema {
 					t.Fatalf("%s: replaces view perps.%s, which no earlier statement creates", file, m[1])
 				}
 				s.views[m[1]] = m[2]
+				continue
+			}
+			if m := updateRows.FindStringSubmatch(stmt); m != nil {
+				tb, ok := s.tables[m[1]]
+				if !ok {
+					t.Fatalf("%s: update of unknown table perps.%s", file, m[1])
+				}
+				var assigned []string
+				for _, assignment := range splitTopLevel(m[2]) {
+					name, _, ok := strings.Cut(assignment, " = ")
+					name = strings.TrimSpace(name)
+					if _, exists := tb.column(name); !ok || !exists || slices.Contains(assigned, name) {
+						t.Fatalf("%s: invalid update column %q of perps.%s", file, name, m[1])
+					}
+					assigned = append(assigned, name)
+				}
 				continue
 			}
 			if m := insertValues.FindStringSubmatch(stmt); m != nil {
