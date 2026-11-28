@@ -1,4 +1,9 @@
-import { formatUnits, parseUnits, numberToHex } from "viem";
+import {
+  formatUnits,
+  parseUnits,
+  numberToHex,
+  type ContractFunctionReturnType,
+} from "viem";
 import {
   PerpsPrecompileABI,
   TimeInForce,
@@ -13,7 +18,7 @@ import { ensureAllowance } from "./hooks/spot/useSpotApprovals";
 import { usePerpsOrders } from "./hooks/perps/usePerpsOrders";
 import { useQuoter } from "./hooks/perps/useQuoter";
 import { refreshPositions } from "./hooks/perps/usePortfolioStats";
-import { getNativeSnapshot, updateNativeSnapshot } from "./runtime";
+import { getNativeSnapshot } from "./runtime";
 import { toNativeSymbol } from "./nativeMetadata";
 import {
   planNativeOrder,
@@ -21,9 +26,14 @@ import {
   NativeInsufficientBalanceError,
   type NativeOrder,
 } from "./nativeOrderPlan";
-import type { PerpsCall } from "./core/perps/calls";
+import { buildGetMarketConfig, type PerpsCall } from "./core/perps/calls";
+import { planCloseSize, type CloseSizePlan } from "./core/perps/closeSize";
 import { highestPerpsFeeTier } from "./core/perps/feeTier";
-import { writeContract, waitForTx } from "./hooks/perps/useContract";
+import {
+  readContract,
+  writeContract,
+  waitForTx,
+} from "./hooks/perps/useContract";
 import { nativeDeposit } from "./nativeClient";
 export { planNativeOrder, type NativeOrder } from "./nativeOrderPlan";
 export async function executeNativeOrder(
@@ -70,20 +80,37 @@ export async function executeNativeOrder(
       );
     const position = candidates[0];
     const quantity = new Decimal(order.order_quantity ?? order.quantity ?? 0);
-    const size = new Decimal(position.sizeUsd.toString()).div("1e18");
-    const entry = new Decimal(position.entryPrice.toString()).div("1e18");
-    const available = size.div(entry);
     if (!quantity.isFinite() || quantity.lte(0))
       throw new Error("Enter a positive close quantity.");
-    const whole = Boolean(order.native_close_all) || quantity.eq(available);
-    if (quantity.gt(available.plus("0.00000001")))
-      throw new Error("Close quantity exceeds this position.");
+    let plan: CloseSizePlan = { whole: true };
+    if (!order.native_close_all) {
+      const details = (await usePosition().getPositionDetails(
+        BigInt(position.positionId),
+      )) as ContractFunctionReturnType<
+        typeof PerpsPrecompileABI,
+        "view",
+        "getPositionDetails"
+      >;
+      const config = (await readContract(
+        buildGetMarketConfig(details.marketId),
+      )) as ContractFunctionReturnType<
+        typeof PerpsPrecompileABI,
+        "view",
+        "getMarketConfig"
+      >;
+      plan = planCloseSize({
+        sizeBase: details.sizeBase,
+        sizeUsdAtMark: details.sizeUsdAtMark,
+        lotSize: config.lotSize,
+        quantity: parseUnits(quantity.toFixed(18), 18),
+      });
+    }
     await useQuoter().quoteClosePosition(BigInt(position.positionId));
-    const receipt = whole
+    const receipt = plan.whole
       ? await usePosition().closePosition(BigInt(position.positionId))
       : await usePosition().partialClose(
           BigInt(position.positionId),
-          parseUnits(quantity.mul(entry).toFixed(18), 18),
+          plan.closeSizeUsd,
         );
     refreshPositions();
     if (typeof window !== "undefined")
