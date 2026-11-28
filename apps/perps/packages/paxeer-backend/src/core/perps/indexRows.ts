@@ -99,8 +99,16 @@ export function triggerIdFields<T>(type: string, id: T): { algo_order_id?: T } {
 export function orderListVariables(
   userAddress: string,
   status: string | null,
-): { userAddress: string; limit: 500; status?: "active" } {
+): {
+  userAddress: string;
+  limit: 500;
+  status?: "active" | "filled" | "cancelled";
+} {
   return status === "INCOMPLETE"
     ? { userAddress, status: "active", limit: 500 }
-    : { userAddress, limit: 500 };
+    : status === "FILLED"
+      ? { userAddress, status: "filled", limit: 500 }
+      : status === "CANCELLED"
+        ? { userAddress, status: "cancelled", limit: 500 }
+        : { userAddress, limit: 500 };
 }

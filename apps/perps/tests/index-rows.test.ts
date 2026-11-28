@@ -108,7 +108,7 @@ function theListOfRestingOrdersAsksTheIndexForItsState() {
     status: "active",
     limit: 500,
   });
-  for (const status of ["ALL", "NEW", "FILLED", "CANCELLED", "", null])
+  for (const status of ["ALL", "NEW", "", null])
     assert.deepEqual(orderListVariables("abc", status), {
       userAddress: "abc",
       limit: 500,
