@@ -275412,7 +275412,7 @@ do_4 = "Decision 2141: continue from attempt 1 (2f7d8e2e5), which is complete ap
 
 [task.22.39.1337]
 title = "Let the quoting process of the trading venue keep the other side of a market when the venue refuses one of its orders for its price: such a refusal no longer counts toward the rest of the market and the round goes on with the next order of the plan, so that a resting order of another account beyond one price of the plan no longer makes the process cancel its own orders"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.39.1334"]
