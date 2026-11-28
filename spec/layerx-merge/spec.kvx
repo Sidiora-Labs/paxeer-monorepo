@@ -183510,7 +183510,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1340]
 title = "Let the write function of a sub account of the trading workspace send without a signature of the request, so that the close of a position, the close of all positions and the reverse reach the order route of the native runtime, with six cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
