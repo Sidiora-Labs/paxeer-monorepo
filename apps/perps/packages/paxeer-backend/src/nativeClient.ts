@@ -65,7 +65,14 @@ export function nativePositionRows() {
     const mark = marketRow?.price;
     const index = marketRow?.index_price;
     const quantity =
-      entry > 0 ? (size / entry) * (position.isLong ? 1 : -1) : 0;
+      typeof position.sizeBase === "string" &&
+      /^\d+$/.test(position.sizeBase) &&
+      BigInt(position.sizeBase) > 0n
+        ? Number(formatUnits(BigInt(position.sizeBase), 18)) *
+          (position.isLong ? 1 : -1)
+        : entry > 0
+          ? (size / entry) * (position.isLong ? 1 : -1)
+          : 0;
     const leverage = Number(formatUnits(BigInt(position.leverage), 18));
     const rate = positionMarginRate(leverage, collateral, size);
     const roi = (pnl: number) =>

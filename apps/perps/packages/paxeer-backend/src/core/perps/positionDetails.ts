@@ -1,4 +1,5 @@
 export interface PositionDetailFields {
+  sizeBase?: string;
   liquidationPrice?: string;
   fundingOwedUsd?: string;
 }
@@ -24,6 +25,12 @@ export function rowFundingFee(fundingOwedUsd: number | undefined) {
 export function positionDetailFields(answer: unknown): PositionDetailFields {
   const fields: PositionDetailFields = {};
   if (typeof answer !== "object" || answer === null) return fields;
+  if (
+    "sizeBase" in answer &&
+    typeof answer.sizeBase === "bigint" &&
+    answer.sizeBase > 0n
+  )
+    fields.sizeBase = answer.sizeBase.toString();
   if (
     "liquidationPrice" in answer &&
     typeof answer.liquidationPrice === "bigint" &&
