@@ -183450,7 +183450,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1336]
 title = "Write the collateral of an account into the store of the trading workspace as one row, give that row the collateral ratio 1 on the assets page and let the asset filter of the page compare the names to show, so that the assets page shows the collateral of an account, its value and its share and keeps the row when the token is chosen in the filter"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
