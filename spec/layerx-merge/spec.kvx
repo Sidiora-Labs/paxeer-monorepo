@@ -215834,7 +215834,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1339]
 title = "Give an order of the index its filled USD and its filled base as sums over its fills, with two indexes on the order ids of the fills, and let the adapter of the trading workspace take the filled part of an order from that base and the quantity of a filled order of a market kind from it, with one migration, one row and one sentence of the contract, eight cases of the index and four of the workspace"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.39.1338"]
