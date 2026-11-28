@@ -183540,7 +183540,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1342]
 title = "Let a list of the orders of the trading workspace ask the index for the state of its tab, so that the filled and the cancelled orders of an account with many orders stand in their tabs, with one new file of six cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
