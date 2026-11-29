@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Short touch areas</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/base.css">
+<style>
+  .controls { display: grid; gap: 32px; justify-items: start; padding: 8px; }
+  button { position: relative; min-width: 0; min-height: 0; width: 32px; height: 32px; padding: 0; }
+  .part::after, #halves::before, #halves::after { content: ""; position: absolute; inset: -8px; }
+  #small::after { inset: -6px; }
+  #clipped { overflow: hidden; }
+  .rowclip { overflow: hidden; width: 72px; height: 32px; padding: 0 20px; }
+  .anchor { position: relative; width: 32px; height: 32px; }
+  #unplaced { position: static; }
+  #passive::after { pointer-events: none; }
+  .pair { display: flex; gap: 4px; }
+  #halves::before { bottom: 14px; }
+  #halves::after { top: 14px; }
+  #scaled { transform: scale(0.75); }
+  #scaled::after { inset: -14px; }
+  #turned::after { transform: rotate(10deg); }
+  #large { width: 44px; height: 44px; }
+</style>
+<body>
+<h1>Surface</h1>
+<p>Readable text and an <a id="inline" href="#large">inline link</a> in a paragraph.</p>
+<div class="controls">
+  <button type="button" id="bare" aria-label="Bare"></button>
+  <button type="button" id="small" class="part" aria-label="Small"></button>
+  <button type="button" id="clipped" class="part" aria-label="Clipped"></button>
+  <div class="rowclip"><button type="button" id="rowclip" class="part" aria-label="Row clip"></button></div>
+  <div class="anchor"><button type="button" id="unplaced" class="part" aria-label="Unplaced"></button></div>
+  <button type="button" id="passive" class="part" aria-label="Passive"></button>
+  <div class="pair">
+    <button type="button" id="near-a" class="part" aria-label="First nearby control"></button>
+    <button type="button" id="near-b" class="part" aria-label="Second nearby control"></button>
+  </div>
+  <button type="button" id="halves" aria-label="Halves"></button>
+  <button type="button" id="scaled" class="part" aria-label="Scaled"></button>
+  <button type="button" id="turned" class="part" aria-label="Turned"></button>
+  <button type="button" id="large" aria-label="Large"></button>
+  <button type="button" id="disabled" disabled aria-label="Disabled"></button>
+</div>
+</body>
+</html>

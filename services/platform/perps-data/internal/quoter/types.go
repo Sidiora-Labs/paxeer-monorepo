@@ -84,6 +84,13 @@ func failed(text string) error  { return &ChainError{Reason: text} }
 func refused(text string) error { return &ChainError{Reason: text, Refused: true} }
 func isRefusal(err error) bool  { var e *ChainError; return errors.As(err, &e) && e.Refused }
 
+const postOnlyWouldCrossReason = "PerpsPostOnlyWouldCross"
+
+func isPriceRefusal(err error) bool {
+	var e *ChainError
+	return errors.As(err, &e) && e.Refused && e.Reason == postOnlyWouldCrossReason
+}
+
 // StopResult counts chain orders after cancellation; -1 means the read failed.
 type StopResult struct {
 	OrdersLeft int `json:"ordersLeft"`

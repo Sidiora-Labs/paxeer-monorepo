@@ -2524,11 +2524,9 @@
     },
     {
       "path": "packages/hooks/src/native/NativeRuntime.tsx",
-      "sourceSha256": "b440ae5ce721bc31d5253a2875305e721091cb913f1bed3b2a34711acf6b1f7d",
-      "runtimeSha256": "3d4a0ed7f71828ea30be7f26cbc4c40dffe8db69b09387a7cfcda9a3e34bbfa8"
+      "sourceSha256": "e0cc66e77af758b92bd05c2aafe6a2d439ebb833e502300d24d1c13051a31432",
+      "runtimeSha256": "3ea06abfc90f5c5658dd12e19c9b7fcfce45dadfcde366bda5ec947afc932a5c"
     }
   ],
-  "nativeBrandArtwork": [
-    "packages/ui/src/icon/paxeer-network.tsx"
-  ]
+  "nativeBrandArtwork": ["packages/ui/src/icon/paxeer-network.tsx"]
 }
