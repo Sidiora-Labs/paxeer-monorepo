@@ -184132,7 +184132,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1358]
 title = "Take the read of the quote of the whole close out of the close branch of the order route of the trading workspace, so that a close of a part is decided by its own quote, with one changed and one new case"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
