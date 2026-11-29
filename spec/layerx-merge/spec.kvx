@@ -183600,7 +183600,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.158]
 title = "Let the control contrast measure of the render check judge the border and the fill of a control only where no drawn text and no drawn icon identifies the control, with one changed fixture page, two new fixture pages and seven new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
