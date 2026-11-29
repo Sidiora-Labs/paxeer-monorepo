@@ -1,0 +1,214 @@
+[manifest]
+task = "22.44.161"
+surface = "Inference peer"
+views = ["inference-peer", "inference-room-status"]
+widths = [360, 390, 430, 768, 834, 1024, 1280, 1440, 1920, 2560]
+landscape = "844x390"
+schemes = ["light", "dark"]
+reviewed_screenshots = 176
+review = "Both peer views and every named peer state keep aligned controls, readable values and visible step words at every surface width, including landscape, in both schemes."
+rendered_configurations = 272
+render_result = "Inference peer renders 238 configurations and room status renders 34, with zero findings across both schemes and all declared modes."
+
+[brand]
+source = "apps/launchpad/web/src/app/tokens.css"
+font = "The page keeps its system sans and system monospace stacks. It loads no brand font because its directory works as plain files without assets from elsewhere."
+mark = "The header draws the rounded square and crossing strokes of Paxeer X inline, names the mark for assistive technology and colours it with surface 2, text and accent."
+panels = "Panels use surface 1, a one-pixel surface 3 hairline and radius 16 without elevation. Controls use radius 12 and badges radius 8."
+
+[role.canvas]
+dark = "#0b0b0e"
+dark_line = 21
+light = "#f7f9fc"
+light_line = 20
+
+[role.surface-1]
+dark = "#121216"
+dark_line = 24
+light = "#ffffff"
+light_line = 23
+
+[role.surface-2]
+dark = "#19191f"
+dark_line = 27
+light = "#eaf0f5"
+light_line = 26
+
+[role.surface-3]
+dark = "#23232b"
+dark_line = 30
+light = "#dfe7ee"
+light_line = 29
+
+[role.surface-hover]
+dark = "#2a2a33"
+dark_line = 33
+light = "#d3dee8"
+light_line = 32
+
+[role.surface-active]
+dark = "#34343f"
+dark_line = 36
+light = "#c7d6e2"
+light_line = 35
+
+[role.text]
+dark = "#f5f5f7"
+dark_line = 18
+light = "#101c29"
+light_line = 17
+
+[role.text-muted]
+dark = "#a6a6b0"
+dark_line = 39
+light = "#34495e"
+light_line = 38
+
+[role.text-faint]
+dark = "#9f9faa"
+dark_line = 42
+light = "#435568"
+light_line = 41
+
+[role.text-disabled]
+dark = "#5c5c66"
+dark_line = 45
+light = "#657587"
+light_line = 44
+
+[role.control-edge]
+dark = "#81818e"
+dark_line = 325
+light = "#657587"
+light_line = 324
+
+[role.accent]
+dark = "#44e8c8"
+dark_line = 48
+light = "#006852"
+light_line = 47
+
+[role.accent-hover]
+dark = "#6bedd5"
+dark_line = 51
+light = "#005844"
+light_line = 50
+
+[role.accent-active]
+dark = "#2bb89e"
+dark_line = 54
+light = "#004735"
+light_line = 53
+
+[role.on-accent]
+dark = "#06201b"
+dark_line = 57
+light = "#ffffff"
+light_line = 56
+
+[role.accent-soft]
+dark = "#11302b"
+dark_line = 60
+light = "#d7f4e9"
+light_line = 59
+
+[role.danger]
+dark = "#ff6f73"
+dark_line = 66
+light = "#ac1826"
+light_line = 65
+
+[role.danger-soft]
+dark = "#381a1d"
+dark_line = 75
+light = "#ffe5e7"
+light_line = 74
+
+[role.warning]
+dark = "#ffd24a"
+dark_line = 78
+light = "#795400"
+light_line = 77
+
+[role.warning-soft]
+dark = "#2e2a18"
+dark_line = 87
+light = "#fff0c2"
+light_line = 86
+
+[role.focus]
+dark = "#8bffc5"
+dark_line = 99
+light = "#005a48"
+light_line = 98
+
+[typography]
+xs = "12/16: helper text, field errors, validation status, step numbers and state badges."
+sm = "13/18: field labels and the four raw values, including the monospace outputs."
+base = "14/20: body text, controls, disclosure summaries, connection, error and copy announcements."
+md = "16/24: step titles, receipt title, input and textarea text."
+lg = "20/28: the single page title, Inference peer."
+weights = [500, 600, 700]
+spacing = "Spacing follows the four-pixel grid."
+
+[controls]
+below_768 = "Buttons, input frames and disclosure summaries are 44 pixels high at the default text size."
+from_768 = "Buttons, input frames and disclosure summaries are 36 pixels high at the default text size. Multiline editors and outputs grow to their content frame."
+touch = "Buttons and summaries extend their hit area with an unpainted pseudo-element. At widths 768 through 834, text inputs retain a 44-pixel hit area centred on their 36-pixel frame."
+primary = "Measure device and Join room use accent with on-accent text; Leave room and Copy use surface 2 with a control edge."
+
+[step_states]
+order = ["measure", "join", "work"]
+opening_identity = ["waiting", "waiting", "waiting"]
+identity_ready = ["open", "waiting", "waiting"]
+measuring = ["open", "waiting", "waiting"]
+measured = ["done", "open", "waiting"]
+joined = ["done", "done", "open"]
+left = ["done", "open", "waiting"]
+measurement_failed = ["open", "waiting", "waiting"]
+inputs_changed = ["open", "waiting", "waiting"]
+words = "Each section carries its state in data-step-state and a badge with Waiting, Open or Done; colour is supplementary."
+
+[copy]
+values = ["peer-key", "manifest", "offer", "deal-details"]
+availability = "data-value-ready becomes true only when the identity opens, measurement returns a manifest, or the status renderer receives an offer or deal. Waiting, measurement and reset texts carry false."
+write = "A press reads the window navigator clipboard and copies the exact textContent of the named value."
+success = "The status names the value and says it was copied."
+refusal = "The status names the value and says it was not copied, with an instruction to select and copy it. The value remains selectable."
+copy_result = "Peer key copied."
+lifecycle = "PeerPage owns the copy listeners and removes them on disposal."
+
+[render_states]
+default = "Identity ready: measure open, join waiting, work waiting."
+manifest_collapsed = "Measurement disclosure closed: measure open, join waiting, work waiting."
+validation = "Required fields show their existing validation messages: measure open, join waiting, work waiting."
+measurement_error = "Measurement failed: measure open, join waiting, work waiting."
+host_offer = "Offer disclosure open with Awaiting host: measure open, join waiting, work waiting."
+host_deal = "Deal disclosure open with Awaiting host: measure open, join waiting, work waiting."
+copy_result = "The peer key copy result is announced: measure open, join waiting, work waiting."
+room_status = "Published host offer and deal frames fill both open disclosures. This presentation supplies no measured manifest or joined socket, so measure is open and join and work wait."
+
+[coverage]
+rendered = "Both peer views cover the surface widths and landscape in light and dark; additional modes cover reduced motion, doubled text and keyboard navigation."
+not_rendered = "A live room handshake, successful browser measurement with a participant manifest, clipboard contents readback, deployment and a downloaded brand font are outside these render states."
+protocol = "Lap count, earnings and countersigned receipts retain the host-unavailable text; receiving a deal does not imply acceptance."
+
+[contrast]
+minimum = "Text pairs meet 4.5:1 in both schemes, including hover, active, disabled and placeholder text."
+text_on_canvas = "Dark 18.05:1; light 16.32:1."
+text_on_surface_1 = "Dark 17.16:1; light 17.21:1."
+text_on_surface_2 = "Dark 16.07:1; light 14.98:1."
+text_on_surface_hover = "Dark 13.05:1; light 12.61:1."
+text_on_surface_active = "Dark 11.29:1; light 11.59:1."
+text_muted_on_canvas = "Dark 8.15:1; light 8.81:1."
+text_muted_on_surface_1 = "Dark 7.74:1; light 9.29:1."
+text_muted_on_surface_2 = "Dark 7.25:1; light 8.09:1."
+text_faint_on_surface_2 = "Dark 6.68:1; light 6.68:1."
+accent_on_surface_1 = "Dark 12.12:1; light 6.77:1."
+accent_on_surface_active = "Dark 7.97:1; light 4.56:1."
+accent_on_accent_soft = "Dark 9.2:1; light 5.8:1."
+on_accent_on_accent = "Dark 11.07:1; light 6.77:1."
+on_accent_on_accent_hover = "Dark 11.95:1; light 8.47:1."
+on_accent_on_accent_active = "Dark 6.87:1; light 10.75:1."
+danger_on_canvas = "Dark 7.28:1; light 6.84:1."
+danger_on_surface_1 = "Dark 6.92:1; light 7.21:1."
