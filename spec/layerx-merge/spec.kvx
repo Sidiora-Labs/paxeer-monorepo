@@ -217304,7 +217304,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1344]
 title = "Let the market cap chart of the launchpad web value a live candle without a page identity, so that the chart loads when its only candle comes from the topic snapshot, with two new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
