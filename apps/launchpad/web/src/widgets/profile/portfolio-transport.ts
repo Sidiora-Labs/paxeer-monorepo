@@ -21,6 +21,16 @@ export const USDL_DECIMALS = 6;
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
 
+export function snapshotDateLine(observedAt: string, now: number): string | undefined {
+  const timestamp = Date.parse(observedAt);
+  if (!Number.isFinite(timestamp) || !Number.isFinite(now) || now - timestamp <= DAY) return undefined;
+  const date = new Date(timestamp);
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][date.getUTCMonth()];
+  const hour = String(date.getUTCHours()).padStart(2, '0');
+  const minute = String(date.getUTCMinutes()).padStart(2, '0');
+  return `As of ${date.getUTCDate()} ${month} ${date.getUTCFullYear()}, ${hour}:${minute} UTC`;
+}
+
 export interface HistoryInterval { from: string; to: string; interval: '1h' | '1d' }
 
 /**
