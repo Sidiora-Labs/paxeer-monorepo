@@ -389,12 +389,28 @@ the regular device matrix, report and exit behavior.
 | `sideways` | Document wider than the viewport, or visible element extending past either side or wider than the viewport. Text clipped to no area is excluded. Descendants of horizontal scroll containers are measured within those containers, whose boxes are measured against the viewport. Element geometry has a 0.5-pixel rounding tolerance. |
 | `cut` | Text with hidden or clipped overflow exceeds its box by more than 1 pixel, without declared ellipsis. Scrollable text is allowed. |
 | `contrast` | Axe measures text below 4.5:1, or large text below 3:1 (24 pixels, or bold at approximately 18.67 pixels). A custom axe check measures visible control borders, identifying fills and SVG fills/strokes below 3:1. Disabled controls are excluded. |
-| `touch` | Enabled touch control below 44 CSS pixels in either direction at widths up to 834. An inline link within a line of text is exempt. |
+| `touch` | Enabled touch control whose area of touch is below 44 CSS pixels in either direction at widths up to 834, where the area is the drawn box or one generated part placed against the control. An inline link within a line of text is exempt. |
 | `focus` | In keyboard mode, Tab focus produces no visible change (comparing computed appearance and viewport pixels) on the element, its descendants or ancestors, or fails to reach a sequentially focusable element. While a modal dialog is open, expected elements are limited to the topmost modal, including controls through shadow roots; nonmodal dialogs leave the expected elements unchanged. A frame is recorded as one stop without judging its focus mark or controls inside its document. Tab continues to the following top-document control, using at most 32 additional presses and 2000 milliseconds per frame. If focus does not leave the frame within either bound, one focus finding names the frame and traversal ends there. Each control is compared with its own appearance at rest, including when it is not shown at rest. In each direction, a box that fits must stay entirely in the viewport; a larger box must keep its starting edge in the viewport after focus. |
 | `shift` | Sum of layout-shift entries without recent input, from initial painting through settling, exceeds 0.05. State steps and text enlargement each record a window on the page's performance clock. Each window ends after three consecutive animation frames without a new shift or layout change, or after a 500-millisecond wait, after draining queued observer entries. Entries starting inside a window are excluded whenever findings are measured, including entries delivered after the wait. Entries starting before or after every window remain findings under the same score limit, including movement continuing after the wait's bound. The waits add at most 1000 milliseconds per render with both state steps and text enlargement; an immediately quiet page takes only three frames per wait. |
 | `motion` | Under reduced motion, a running animation or transition lasts over 100 milliseconds, including iterations. Start events preserve measurements of motion that finishes before settling. |
 | `scale` | Visible text's computed font size is outside every declared step or fluid range. |
 | `geometry` | A named part differs from its stored box or text metrics by more than one CSS pixel, has no stored entry, or is absent or ambiguous on the page. |
+
+A `::before` or `::after` part counts when its computed content is neither `none`
+nor `normal` (empty content counts), its display is not `none`, its position is
+`absolute` and its pointer events are not `none`. The control must have a
+nonstatic position, a display other than `inline`, and known layout dimensions
+that match its drawn dimensions within half a pixel. The part's box starts with
+the control's padding box, moves each side in by the used offset plus margin,
+and applies any pure translation; other transforms do not count. Overflow other
+than `visible` cuts the box in that direction to the control's padding box and
+each ancestor's drawn box without borders. A part is excluded if its remaining
+box overlaps another visible, enabled control's drawn box by more than half a
+pixel in both directions, excluding ancestors and descendants. Each rectangle
+is judged alone; rectangles are never joined. Overlap between two parts outside
+both controls' drawn boxes is not judged. Touch findings retain the drawn
+`width` and `height` and report `areaWidth` and `areaHeight` for the counted
+rectangle whose smaller side is largest.
 
 The command waits for fonts, visits the full document to load lazy content,
 returns to the top and observes a further 600 milliseconds before measuring.
