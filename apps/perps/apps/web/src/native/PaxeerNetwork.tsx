@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { memo, useState, useEffect } from "react";
 import { useRouter } from "next/router";
 import { WagmiProvider } from "@paxeer-network/paxeer-backend/walletRuntime";
 import {
@@ -94,7 +94,7 @@ const chart = {
   library_path: "/static/charting_library/",
   theme: "dark" as const,
 };
-export default function PaxeerNetwork() {
+function PaxeerNetwork() {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -115,6 +115,8 @@ export default function PaxeerNetwork() {
     </WagmiProvider>
   );
 }
+export default memo(PaxeerNetwork);
+
 function useModalInertness() {
   useEffect(() => {
     const isolated = new Map<HTMLElement, boolean>();

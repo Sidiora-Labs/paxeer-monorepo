@@ -45,6 +45,7 @@ let holdFirstResponse = false;
 let releaseResponse: (() => void) | undefined;
 let nodeError: Error | undefined;
 let holdCountResponse = false;
+let holdCountResponseAt: number | undefined;
 let releaseCountResponse: (() => void) | undefined;
 
 async function listen(peer: Server): Promise<string> {
@@ -136,7 +137,10 @@ beforeAll(async () => {
           body: JSON.stringify(body),
         });
         const result = await response.json();
-        if (body.method === "eth_getTransactionCount" && holdCountResponse)
+        if (
+          body.method === "eth_getTransactionCount" &&
+          (holdCountResponse || countReads.length === holdCountResponseAt)
+        )
           await new Promise<void>((resolve) => {
             releaseCountResponse = resolve;
           });
@@ -238,6 +242,7 @@ beforeEach(async () => {
   mineOnAccept = false;
   holdFirstResponse = false;
   holdCountResponse = false;
+  holdCountResponseAt = undefined;
   releaseCountResponse = undefined;
   releaseResponse = undefined;
   countReads.length = 0;
@@ -404,13 +409,13 @@ test(
 
 async function embedded_send_goes_on_after_the_limit() {
   provider!.destroy();
-  await openProvider(300);
+  await openProvider(800);
   await sendTransaction();
   const started = performance.now();
   await sendTransaction(undefined, true);
   const elapsed = performance.now() - started;
-  expect(elapsed).toBeGreaterThanOrEqual(300);
-  expect(elapsed).toBeLessThan(1500);
+  expect(elapsed).toBeGreaterThanOrEqual(800);
+  expect(elapsed).toBeLessThan(2000);
   expect(countReads.length).toBeGreaterThanOrEqual(3);
   expect(
     await nodeRpc("eth_getTransactionCount", [signer.address, "latest"]),
@@ -420,6 +425,38 @@ async function embedded_send_goes_on_after_the_limit() {
 test(
   embedded_send_goes_on_after_the_limit,
   embedded_send_goes_on_after_the_limit,
+  3000,
+);
+
+async function embedded_send_goes_on_when_the_limit_cuts_a_later_read() {
+  provider!.destroy();
+  await openProvider(800);
+  await sendTransaction();
+  holdCountResponseAt = 3;
+  const started = performance.now();
+  try {
+    expect(await sendTransaction(undefined, true)).toBe(accepted[1].hash);
+    const elapsed = performance.now() - started;
+    console.info("count wait elapsed milliseconds", elapsed);
+    expect(elapsed).toBeGreaterThanOrEqual(800);
+    expect(elapsed).toBeLessThan(2000);
+    expect(countReads).toEqual([
+      [signer.address, "latest"],
+      [signer.address, "latest"],
+      [signer.address, "latest"],
+    ]);
+    expect(releaseCountResponse).toBeTypeOf("function");
+    expect(
+      await nodeRpc("eth_getTransactionCount", [signer.address, "latest"]),
+    ).toBe("0x0");
+    await assertAcceptedNonces([0, 0]);
+  } finally {
+    releaseCountResponse?.();
+  }
+}
+test(
+  embedded_send_goes_on_when_the_limit_cuts_a_later_read,
+  embedded_send_goes_on_when_the_limit_cuts_a_later_read,
   3000,
 );
 
