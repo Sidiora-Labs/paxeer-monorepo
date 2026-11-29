@@ -17,7 +17,10 @@ import {
   NativeInsufficientBalanceError,
 } from "@paxeer-network/paxeer-backend/nativeOrderPlan";
 import { highestPerpsFeeTier } from "@paxeer-network/paxeer-backend/core/perps/feeTier";
-import { toNativeSymbol } from "@paxeer-network/paxeer-backend/nativeMetadata";
+import {
+  nativeFormLeverage,
+  toNativeSymbol,
+} from "@paxeer-network/paxeer-backend/nativeMetadata";
 import { classifyError } from "@paxeer-network/paxeer-backend/core/errors/classify";
 export function useNativeOrderEntry(
   order: any,
@@ -30,7 +33,7 @@ export function useNativeOrderEntry(
     getNativeSnapshot,
     getNativeSnapshot,
   );
-  const leverage = state.leverage[order.symbol] ?? selectedLeverage ?? 2;
+  const leverage = nativeFormLeverage(state, order.symbol, selectedLeverage);
   const [quote, setQuote] = useState<Awaited<
     ReturnType<typeof prepareNativeQuote>
   > | null>(null);

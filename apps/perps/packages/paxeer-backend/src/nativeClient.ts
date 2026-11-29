@@ -4,6 +4,7 @@ import {
   nativeMarketRows,
   nativeChains,
   nativeTokens,
+  nativeFormLeverage,
   toNativeSymbol,
 } from "./nativeMetadata";
 import { getNativeSnapshot, updateNativeSnapshot } from "./runtime";
@@ -525,7 +526,10 @@ export async function nativeRequest(
     return success({ rows: state.dailyPnl });
   if (path.endsWith("/client/leverage"))
     return success({
-      leverage: state.leverage[location.searchParams.get("symbol") ?? ""] ?? 2,
+      leverage: nativeFormLeverage(
+        state,
+        location.searchParams.get("symbol") ?? "",
+      ),
     });
   throw new NativeCapabilityError(path);
 }
