@@ -18088,6 +18088,24 @@ value = "One. What moves. On both sites the colours of both schemes, the familie
 basis = "Decision 4161. Gotchas 5105 and 5106."
 affects = []
 
+[decision.4163]
+title = "A close in the trading workspace is decided by the quote that belongs to it: the order route reads no quote of its own before a close, and a refusal keeps its plain text"
+value = "One. The aim. The quote of the whole close decides a whole close and the quote of the part decides a close of a part. Two. The change. The close branch of the order route reads no quote; the read of apps/perps/packages/paxeer-backend/src/nativeTrading.ts line 111 goes. The function of the close keeps its two reads (usePosition.ts lines 116 and 127) and is not changed. Three. The refusal keeps its text. The two calls of lines 113 and 114 stay inside the block whose catch gives the error to the function readableCloseFailure (line 119), so a refused quote and a refused close reach the user with the plain text as today. Four. The cases. The case theOrderRouteGivesAFailedCloseToTheFunction changes with the source that it reads: it holds that the block calls the function of the whole close or of the part and that its catch gives the error to the function, and no longer that the block starts with a quote. A new case theCloseBranchReadsNoQuoteOfItsOwn of the same file holds that the close branch, cut out of the source by the two marks that the file already uses, holds no call of the quoter. No case is removed. Five. Not part: the bound of the price of a close, which point eight of gotcha 5075 leaves to a task of its own, and every order that opens."
+basis = "Gotcha 5107."
+affects = []
+
+[decision.4164]
+title = "The tolerance that the order form of the trading workspace shows is the tolerance that bounds a market order that opens; an order without one keeps the bound of 50 basis points"
+value = "One. The aim. What the form shows as the slippage setting is what bounds the price of a market order that opens. Two. The value. A function openToleranceBps of the new module apps/perps/packages/paxeer-backend/src/core/perps/openTolerance.ts takes the field of the order and gives whole basis points: the 1 percent of the form gives 100, 0.5 gives 50, 3 gives 300. An order without the field, or with a value that is no number, gives the 50 of today. A value below zero or above the 3 percent of the editor is refused with one plain sentence before a quote is read and before anything is sent. The unit in which the field arrives is settled by the read that point six of the gotcha names, and the function takes what arrives. Three. The path. The input of the open (apps/perps/packages/paxeer-backend/src/core/perps/calls.ts line 181) gets an optional field slippageBps; the function of line 195 gives it to acceptablePrice as the fourth value, and without the field the start value stays. The order route sets the field from the order where it sends the open (apps/perps/packages/paxeer-backend/src/nativeTrading.ts line 238). Four. What changes for a user. A form that was never touched bounds at 1 percent where 0.5 applied until now, because 1 is what the form shows. Limit orders and stop orders keep their own price as the bound. Five. The text of the refusal stays: it is true once the setting works. Six. The cases, in the new file apps/perps/tests/open-tolerance.test.ts. theToleranceOfTheFormBoundsAnOpeningMarketOrder: with 100 basis points the plan bounds a long at the quote times 10100 over 10000 and a short at the quote times 9900 over 10000. anOrderWithoutAToleranceKeepsTheDefaultBound: without the field the bound is the one of 50 basis points, the same as today. aToleranceOutsideTheRangeOfTheFormIsRefused: the function refuses a value above the ceiling and a value below zero, and gives 50 for no value and for a value that is no number. theOrderRouteGivesTheToleranceToTheOpen: the order route gives the result of the function to the open, read from the source the way the cases of apps/perps/tests/close-refusal.test.ts read it. Seven. Not part: the close, the increase of a position (the function of apps/perps/packages/paxeer-backend/src/core/perps/calls.ts line 239), the start value of the form and its editor."
+basis = "Gotcha 5108."
+affects = []
+
+[decision.4165]
+title = "Where an order list of the trading workspace was cut at its window bound it says so in one line under its rows; below the bound nothing changes on the screen"
+value = "One. The aim. A user whose list was cut reads that older orders exist. A list below the bound looks as it does today. Two. The mark. A function orderListCutAtBound of the new module apps/perps/packages/ui-orders/src/utils/windowBound.ts takes the meta as it arrives and gives true only where the meta is an object whose key cut_at_window_bound holds the value true. The module imports nothing of the view library, so a case can call it. The script of the list gives the result to both views as one field of its state. Three. The line. Both views draw one line of text under their rows where the field is true. The sentence: Older orders are not listed here. This list shows your most recent orders. The line takes text classes that the file already uses for a quiet note: no new colour, size or font, the trading web keeps its own skin. Four. The text. The sentence is the key orders.olderNotListed of the catalog of texts. It is added where the package keeps its English source (apps/perps/packages/i18n/src/locale/module/orders.ts), and the files of the languages under apps/perps/packages/i18n/locales are brought in line the way the scripts of the package do it for a new key. Five. The presentation file. apps/perps/packages/ui-orders/src/components/orderList/orderList.ui.tsx changes, so its entry in apps/perps/docs/ui-source-baseline.json carries the new runtime digest as the functions of apps/perps/scripts/ui-presentation.mjs compute it. The source digest and the reference commit stay, and the entry of every other file stays. Six. The cases, in apps/perps/tests/order-list-state.test.ts. theListSaysWhenItWasCutAtItsWindowBound: the function gives true for a meta whose key holds true. theListSaysNothingBelowItsWindowBound: it gives false for a meta without the key, for the key at false or at a text, and for no meta at all. theScriptGivesTheMarkOfTheCutToBothViews: the script calls the function and both views read its field, read from the source the way the last case of the file reads the adapter. Seven. Not part: the bound itself, the pager, and a way to load older orders."
+basis = "Gotcha 5109."
+affects = []
+
 [feature.1]
 name = "kernel"
 scope = "The LayerX C kernel and its cgo host inside paxd: include/layerx/, src/, modules/lxphost/, layerxproof/, custodyproof/ and the kernel tests tests/arith, tests/codec, tests/crypto, tests/fuzz; the activity executor, result-code registry, module contexts and the host entry HostExecute with its staged writeback."
@@ -47748,6 +47766,33 @@ tests = ["services/agent/crates/layerx-crypto/tests/disclosure_call.rs::auth_lif
 verification_contract = "cargo test --locked --manifest-path services/agent/Cargo.toml -p layerx-crypto --test disclosure_call -- --exact auth_lifecycle_call_discloses_the_governance_payload unknown_target_or_selector_is_refused"
 do_1 = "decode_method (services/agent/crates/layerx-crypto/src/disclosure/call.rs:233) routes on target(&call.to, suffix) for 0x101a (:241), 0x101b (:349) and the bank send; add a 0x101c arm whose only selector is the first four bytes of keccak256('recordLifecycle(bytes,bytes32)') with two arguments (dynamic bytes at argument 0, a 32-byte idempotency key at argument 1): the payload must be at least 4 bytes, payload[0] == 0x71, payload[1] in {1, 3}, and its variant, field count and length must match the shapes the kernel decoder admits for that ordinal (src/modules/governance/lxp_governance.c:158-172); otherwise MalformedPayload. Return ConstructMethod::AuthLifecycle { payload: Vec<u8>, idempotency_key: [u8; 32] } added to the enum at :6-50."
 symbols = ["ConstructMethod", "decode_method"]
+
+[capability.22.39.1360]
+title = "Draw one line under the rows of an order list of the trading workspace that was cut at its window bound, from the mark that the answer already carries, with one new function, one new text and three cases"
+reqs = ["22998.1"]
+touches = ["apps/perps/packages/ui-orders/src", "apps/perps/packages/i18n", "apps/perps/docs/ui-source-baseline.json", "apps/perps/tests/order-list-state.test.ts"]
+tests = []
+verification_contract = "pnpm --dir apps/perps install --frozen-lockfile && pnpm --dir apps/perps typecheck && pnpm --dir apps/perps run check:ui && pnpm --dir apps/perps exec node --test --import tsx tests/order-list-state.test.ts && grep -e theListSaysWhenItWasCutAtItsWindowBound apps/perps/tests/order-list-state.test.ts > /dev/null && grep -e theListSaysNothingBelowItsWindowBound apps/perps/tests/order-list-state.test.ts > /dev/null && grep -e theScriptGivesTheMarkOfTheCutToBothViews apps/perps/tests/order-list-state.test.ts > /dev/null && grep -e orderListCutAtBound apps/perps/packages/ui-orders/src/utils/windowBound.ts > /dev/null && grep -e orders.olderNotListed apps/perps/packages/i18n/src/locale/module/orders.ts > /dev/null"
+do_1 = "Read first: gotcha 5109 and decision 4165 with decision 4140; apps/perps/packages/paxeer-backend/src/nativeClient.ts around line 499; apps/perps/packages/ui-orders/src/components/orderList/orderList.script.tsx around line 212 and its returned state; apps/perps/packages/ui-orders/src/components/orderList/orderList.ui.tsx whole; apps/perps/tests/order-list-state.test.ts from its last case; the sentence of apps/perps/README.md on the presentation check with apps/perps/scripts/check-ui-source.mjs. The line numbers of this task are those of commit 1a8a2f0d7b; where the main line has changed a file since, find each line by what this text and the gotcha say that it holds. "
+symbols = []
+
+[capability.22.39.1359]
+title = "Let the slippage setting of the order form bound a market order that opens in the trading workspace, by one new function, one optional field of the open and four cases, with 50 basis points kept for an order without a setting"
+reqs = ["22998.1"]
+touches = ["apps/perps/packages/paxeer-backend/src/nativeTrading.ts", "apps/perps/packages/paxeer-backend/src/core/perps"]
+tests = []
+verification_contract = "pnpm --dir apps/perps install --frozen-lockfile && pnpm --dir apps/perps typecheck && pnpm --dir apps/perps run check:ui && pnpm --dir apps/perps exec node --test --import tsx tests/close-refusal.test.ts && pnpm --dir apps/perps exec node --test --import tsx tests/open-tolerance.test.ts && grep -e theToleranceOfTheFormBoundsAnOpeningMarketOrder apps/perps/tests/open-tolerance.test.ts > /dev/null && grep -e anOrderWithoutAToleranceKeepsTheDefaultBound apps/perps/tests/open-tolerance.test.ts > /dev/null && grep -e aToleranceOutsideTheRangeOfTheFormIsRefused apps/perps/tests/open-tolerance.test.ts > /dev/null && grep -e theOrderRouteGivesTheToleranceToTheOpen apps/perps/tests/open-tolerance.test.ts > /dev/null && grep -e openToleranceBps apps/perps/packages/paxeer-backend/src/core/perps/openTolerance.ts > /dev/null"
+do_1 = "Read first: gotcha 5108 and decision 4164; apps/perps/packages/ui-order-entry/src/orderEntry.ui.tsx lines 127 to 168; apps/perps/packages/paxeer-backend/src/core/perps/calls.ts lines 126 to 226; apps/perps/packages/paxeer-backend/src/core/perps/positionWrites.ts from line 66; apps/perps/packages/paxeer-backend/src/nativeTrading.ts around line 238; useNativeOrderEntry.ts around line 130. The line numbers of this task are those of commit 1a8a2f0d7b; where the main line has changed a file since, find each line by what this text and the gotcha say that it holds. Task 22.39.1358 changed the close branch of apps/perps/packages/paxeer-backend/src/nativeTrading.ts before this task; it did not touch the open."
+symbols = []
+
+[capability.22.39.1358]
+title = "Take the read of the quote of the whole close out of the close branch of the order route of the trading workspace, so that a close of a part is decided by its own quote, with one changed and one new case"
+reqs = ["22998.1"]
+touches = ["apps/perps/packages/paxeer-backend/src/nativeTrading.ts", "apps/perps/tests/close-refusal.test.ts"]
+tests = []
+verification_contract = "pnpm --dir apps/perps install --frozen-lockfile && pnpm --dir apps/perps typecheck && pnpm --dir apps/perps run check:ui && pnpm --dir apps/perps exec node --test --import tsx tests/close-size.test.ts && pnpm --dir apps/perps exec node --test --import tsx tests/close-refusal.test.ts && grep -e theCloseBranchReadsNoQuoteOfItsOwn apps/perps/tests/close-refusal.test.ts > /dev/null && grep -e theOrderRouteGivesAFailedCloseToTheFunction apps/perps/tests/close-refusal.test.ts > /dev/null"
+do_1 = "Read first: gotcha 5107 and decision 4163; apps/perps/packages/paxeer-backend/src/nativeTrading.ts lines 59 to 120; usePosition.ts lines 113 to 139; apps/perps/tests/close-refusal.test.ts from line 129 to its end (line 145). The line numbers of this task are those of commit 1a8a2f0d7b; where the main line has changed a file since, find each line by what this text and the gotcha say that it holds. "
+symbols = []
 
 [capability.22.39.1357]
 title = "Move the skin of the page of the inference peer from the style of the launchpad to the theme of the explorer and let its empty status lines take no room"
@@ -184014,6 +184059,104 @@ max_builds = 1
 max_verify_runs = 1
 max_repair_cycles = 2
 time_limit_minutes = 30
+stop_condition = "Stop on the bounded gate result; record exact revision, command, exit code and private evidence location. Do not mark complete without the declared evidence."
+path_policy = "Existing paths are modified in place. Planned paths must be created or explicitly mapped to an existing module before implementation; a planned path never authorizes a duplicate implementation tree. A task touches only the paths it declares."
+evidence_policy = "Retain credentials, operational inventories and raw qualification records in access-controlled storage; publish only reviewed technical product material."
+
+[task.22.39.1360]
+title = "Draw one line under the rows of an order list of the trading workspace that was cut at its window bound, from the mark that the answer already carries, with one new function, one new text and three cases"
+status = "pending"
+mode = "BUILD"
+wave = 1
+requires = []
+reqs = ["22998.1"]
+capabilities = ["22.39.1360"]
+interfaces = []
+do_1 = "Read first: gotcha 5109 and decision 4165 with decision 4140; apps/perps/packages/paxeer-backend/src/nativeClient.ts around line 499; apps/perps/packages/ui-orders/src/components/orderList/orderList.script.tsx around line 212 and its returned state; apps/perps/packages/ui-orders/src/components/orderList/orderList.ui.tsx whole; apps/perps/tests/order-list-state.test.ts from its last case; the sentence of apps/perps/README.md on the presentation check with apps/perps/scripts/check-ui-source.mjs. The line numbers of this task are those of commit 1a8a2f0d7b; where the main line has changed a file since, find each line by what this text and the gotcha say that it holds. "
+do_2 = "The function. Write apps/perps/packages/ui-orders/src/utils/windowBound.ts with orderListCutAtBound as point two of the decision says. In apps/perps/packages/ui-orders/src/components/orderList/orderList.script.tsx call it with the meta and add its result to the state that the script returns; the pager keeps reading the meta as it does."
+do_3 = "The line. In apps/perps/packages/ui-orders/src/components/orderList/orderList.ui.tsx draw the line in both views, under the table of line 30 and under the list of line 116, only where the field is true. Use text classes that the file or its neighbours of the same directory already use for a quiet note, and no new colour, size or font. The line is plain text and no control. It stays inside the width of its view at 390 and at 1440 and covers no row and no pager."
+do_4 = "The text. Add the key orders.olderNotListed with the sentence of point three of the decision to apps/perps/packages/i18n/src/locale/module/orders.ts. Read how the package brings the files under apps/perps/packages/i18n/locales in line for a new key (its scripts and the last change that added a key) and do the same; say in the final message what was run and which files changed."
+do_5 = "The baseline. After the change the entry of apps/perps/packages/ui-orders/src/components/orderList/orderList.ui.tsx in apps/perps/docs/ui-source-baseline.json carries the runtime digest of the file as the functions of apps/perps/scripts/ui-presentation.mjs compute it; the source digest, the reference commit and every other entry stay, and the presentation check passes."
+do_6 = "The cases. Add theListSaysWhenItWasCutAtItsWindowBound, theListSaysNothingBelowItsWindowBound and theScriptGivesTheMarkOfTheCutToBothViews to apps/perps/tests/order-list-state.test.ts after its last case (line 278), registered like the others. No case of the file is changed or removed."
+do_7 = "The proof: the verification passes the typecheck, the presentation check and the case file, and finds the five names. Give in the final message the classes of the line and where each was already in use. First run each command of the build and of the verification by hand, in the order of the command line, in the working tree. Repair what a command shows inside the paths and repeat it until the whole sequence passes. These runs by hand are part of the work of this task and are not left out; they are made with the commands themselves, they are not the counted runs and they use no repair cycle. Where a search at the end of a command finds nothing, run the part before the search alone and read its output. Then run the verification. A case of the verification that does not pass for a cause outside the paths: change nothing there and give test, file and first message in the final message. No case of a new file is marked todo or skipped in the final revision unless this text says so. Before each commit read the output of git status. The spec tool changes spec/layerx-merge/spec.kvx when it records the task: leave that file as it is and do not restore it. Do not ask a question and wait for its answer: decide and name the decision in the final message. Run the build once and the verification once at the final revision."
+symbols = []
+touches = ["apps/perps/packages/ui-orders/src", "apps/perps/packages/i18n", "apps/perps/docs/ui-source-baseline.json", "apps/perps/tests/order-list-state.test.ts"]
+tests = []
+planned_paths = ["apps/perps/packages/ui-orders/src/utils/windowBound.ts"]
+build_cmd = "pnpm --dir apps/perps install --frozen-lockfile && pnpm --dir apps/perps typecheck"
+verify_cmd = "pnpm --dir apps/perps install --frozen-lockfile && pnpm --dir apps/perps typecheck && pnpm --dir apps/perps run check:ui && pnpm --dir apps/perps exec node --test --import tsx tests/order-list-state.test.ts && grep -e theListSaysWhenItWasCutAtItsWindowBound apps/perps/tests/order-list-state.test.ts > /dev/null && grep -e theListSaysNothingBelowItsWindowBound apps/perps/tests/order-list-state.test.ts > /dev/null && grep -e theScriptGivesTheMarkOfTheCutToBothViews apps/perps/tests/order-list-state.test.ts > /dev/null && grep -e orderListCutAtBound apps/perps/packages/ui-orders/src/utils/windowBound.ts > /dev/null && grep -e orders.olderNotListed apps/perps/packages/i18n/src/locale/module/orders.ts > /dev/null"
+gate_kind = "planned"
+sandbox_profile = "node"
+owner_role = "fm-markets"
+rollback = "Revert the task's commit."
+max_builds = 1
+max_verify_runs = 1
+max_repair_cycles = 2
+time_limit_minutes = 180
+stop_condition = "Stop on the bounded gate result; record exact revision, command, exit code and private evidence location. Do not mark complete without the declared evidence."
+path_policy = "Existing paths are modified in place. Planned paths must be created or explicitly mapped to an existing module before implementation; a planned path never authorizes a duplicate implementation tree. A task touches only the paths it declares."
+evidence_policy = "Retain credentials, operational inventories and raw qualification records in access-controlled storage; publish only reviewed technical product material."
+
+[task.22.39.1359]
+title = "Let the slippage setting of the order form bound a market order that opens in the trading workspace, by one new function, one optional field of the open and four cases, with 50 basis points kept for an order without a setting"
+status = "pending"
+mode = "BUILD"
+wave = 1
+requires = ["22.39.1358"]
+reqs = ["22998.1"]
+capabilities = ["22.39.1359"]
+interfaces = []
+do_1 = "Read first: gotcha 5108 and decision 4164; apps/perps/packages/ui-order-entry/src/orderEntry.ui.tsx lines 127 to 168; apps/perps/packages/paxeer-backend/src/core/perps/calls.ts lines 126 to 226; apps/perps/packages/paxeer-backend/src/core/perps/positionWrites.ts from line 66; apps/perps/packages/paxeer-backend/src/nativeTrading.ts around line 238; useNativeOrderEntry.ts around line 130. The line numbers of this task are those of commit 1a8a2f0d7b; where the main line has changed a file since, find each line by what this text and the gotcha say that it holds. Task 22.39.1358 changed the close branch of apps/perps/packages/paxeer-backend/src/nativeTrading.ts before this task; it did not touch the open."
+do_2 = "Settle the unit first. Follow the field from the form (line 164 of its file) to the call of useNativeOrderEntry.ts line 130 and into the order route, and state in the final message what arrives there for the 1 of the form: 1, a fraction of one, or nothing. Where nothing arrives, the field is lost in a file outside the paths: change nothing there, finish the whole task as it is written (the order route then falls to the 50 of today for want of a value), and name the file and the line where the field is lost in the final message, so that a task of its own can carry it through."
+do_3 = "The function. Write apps/perps/packages/paxeer-backend/src/core/perps/openTolerance.ts with openToleranceBps: it takes the value of the field as it arrives and gives whole basis points as point two of the decision says, rounded to the nearest whole. It throws a plain sentence for a value below zero or above the ceiling; the sentence names no library and no contract."
+do_4 = "The input and the route. Give the input of line 181 of apps/perps/packages/paxeer-backend/src/core/perps/calls.ts the optional field slippageBps and let the function of line 195 pass it to acceptablePrice as the fourth value; the function of line 239 is not changed. Where apps/perps/packages/paxeer-backend/src/core/perps/positionWrites.ts builds the input on the way, the field passes through. In apps/perps/packages/paxeer-backend/src/nativeTrading.ts call openToleranceBps for a market order that opens before its quote is read, and set the field where the open is sent (line 238). The close branch, limit orders and stop orders are not changed."
+do_5 = "The cases. Write apps/perps/tests/open-tolerance.test.ts with node test, like apps/perps/tests/close-refusal.test.ts, with the four cases of point six of the decision: theToleranceOfTheFormBoundsAnOpeningMarketOrder, anOrderWithoutAToleranceKeepsTheDefaultBound, aToleranceOutsideTheRangeOfTheFormIsRefused and theOrderRouteGivesTheToleranceToTheOpen."
+do_6 = "The proof: the verification passes the typecheck, the presentation check, the close cases and the new file, and finds the five names. Give in the final message what arrives for the 1 of the form, and the bound of one long and one short example at 100 basis points. First run each command of the build and of the verification by hand, in the order of the command line, in the working tree. Repair what a command shows inside the paths and repeat it until the whole sequence passes. These runs by hand are part of the work of this task and are not left out; they are made with the commands themselves, they are not the counted runs and they use no repair cycle. Where a search at the end of a command finds nothing, run the part before the search alone and read its output. Then run the verification. A case of the verification that does not pass for a cause outside the paths: change nothing there and give test, file and first message in the final message. No case of a new file is marked todo or skipped in the final revision unless this text says so. Before each commit read the output of git status. The spec tool changes spec/layerx-merge/spec.kvx when it records the task: leave that file as it is and do not restore it. Do not ask a question and wait for its answer: decide and name the decision in the final message. Run the build once and the verification once at the final revision."
+symbols = []
+touches = ["apps/perps/packages/paxeer-backend/src/nativeTrading.ts", "apps/perps/packages/paxeer-backend/src/core/perps"]
+tests = []
+planned_paths = ["apps/perps/packages/paxeer-backend/src/core/perps/openTolerance.ts", "apps/perps/tests/open-tolerance.test.ts"]
+build_cmd = "pnpm --dir apps/perps install --frozen-lockfile && pnpm --dir apps/perps typecheck"
+verify_cmd = "pnpm --dir apps/perps install --frozen-lockfile && pnpm --dir apps/perps typecheck && pnpm --dir apps/perps run check:ui && pnpm --dir apps/perps exec node --test --import tsx tests/close-refusal.test.ts && pnpm --dir apps/perps exec node --test --import tsx tests/open-tolerance.test.ts && grep -e theToleranceOfTheFormBoundsAnOpeningMarketOrder apps/perps/tests/open-tolerance.test.ts > /dev/null && grep -e anOrderWithoutAToleranceKeepsTheDefaultBound apps/perps/tests/open-tolerance.test.ts > /dev/null && grep -e aToleranceOutsideTheRangeOfTheFormIsRefused apps/perps/tests/open-tolerance.test.ts > /dev/null && grep -e theOrderRouteGivesTheToleranceToTheOpen apps/perps/tests/open-tolerance.test.ts > /dev/null && grep -e openToleranceBps apps/perps/packages/paxeer-backend/src/core/perps/openTolerance.ts > /dev/null"
+gate_kind = "planned"
+sandbox_profile = "node"
+owner_role = "fm-markets"
+rollback = "Revert the task's commit."
+max_builds = 1
+max_verify_runs = 1
+max_repair_cycles = 2
+time_limit_minutes = 180
+stop_condition = "Stop on the bounded gate result; record exact revision, command, exit code and private evidence location. Do not mark complete without the declared evidence."
+path_policy = "Existing paths are modified in place. Planned paths must be created or explicitly mapped to an existing module before implementation; a planned path never authorizes a duplicate implementation tree. A task touches only the paths it declares."
+evidence_policy = "Retain credentials, operational inventories and raw qualification records in access-controlled storage; publish only reviewed technical product material."
+
+[task.22.39.1358]
+title = "Take the read of the quote of the whole close out of the close branch of the order route of the trading workspace, so that a close of a part is decided by its own quote, with one changed and one new case"
+status = "pending"
+mode = "BUILD"
+wave = 1
+requires = []
+reqs = ["22998.1"]
+capabilities = ["22.39.1358"]
+interfaces = []
+do_1 = "Read first: gotcha 5107 and decision 4163; apps/perps/packages/paxeer-backend/src/nativeTrading.ts lines 59 to 120; usePosition.ts lines 113 to 139; apps/perps/tests/close-refusal.test.ts from line 129 to its end (line 145). The line numbers of this task are those of commit 1a8a2f0d7b; where the main line has changed a file since, find each line by what this text and the gotcha say that it holds. "
+do_2 = "The change. In apps/perps/packages/paxeer-backend/src/nativeTrading.ts take the read of line 111 out of the block. The two calls of lines 113 and 114 and the catch of line 119 stay as they are, and no other line of the branch changes. Where an import of the file is left without a use, take it out. usePosition.ts is not changed."
+do_3 = "The cases. In apps/perps/tests/close-refusal.test.ts change the expression of the case theOrderRouteGivesAFailedCloseToTheFunction (line 141): it holds that the block calls the function of the whole close or of the part and that the catch gives the error to readableCloseFailure, and it no longer asks for a read of the quote at the start of the block. Add the case theCloseBranchReadsNoQuoteOfItsOwn, registered like the others of the file: it cuts the close branch out of the source by the same two marks as the case before it and holds that the branch has no call of the quoter. Prove the new case once by hand: put the read back, see the case fail, take the read out again; say in the final message that this was done."
+do_4 = "The proof: the verification passes the typecheck, the presentation check and both close case files, and finds the two names. Give in the final message the lines that changed in apps/perps/packages/paxeer-backend/src/nativeTrading.ts. First run each command of the build and of the verification by hand, in the order of the command line, in the working tree. Repair what a command shows inside the paths and repeat it until the whole sequence passes. These runs by hand are part of the work of this task and are not left out; they are made with the commands themselves, they are not the counted runs and they use no repair cycle. Where a search at the end of a command finds nothing, run the part before the search alone and read its output. Then run the verification. A case of the verification that does not pass for a cause outside the paths: change nothing there and give test, file and first message in the final message. No case of a new file is marked todo or skipped in the final revision unless this text says so. Before each commit read the output of git status. The spec tool changes spec/layerx-merge/spec.kvx when it records the task: leave that file as it is and do not restore it. Do not ask a question and wait for its answer: decide and name the decision in the final message. Run the build once and the verification once at the final revision."
+symbols = []
+touches = ["apps/perps/packages/paxeer-backend/src/nativeTrading.ts", "apps/perps/tests/close-refusal.test.ts"]
+tests = []
+planned_paths = []
+build_cmd = "pnpm --dir apps/perps install --frozen-lockfile && pnpm --dir apps/perps typecheck"
+verify_cmd = "pnpm --dir apps/perps install --frozen-lockfile && pnpm --dir apps/perps typecheck && pnpm --dir apps/perps run check:ui && pnpm --dir apps/perps exec node --test --import tsx tests/close-size.test.ts && pnpm --dir apps/perps exec node --test --import tsx tests/close-refusal.test.ts && grep -e theCloseBranchReadsNoQuoteOfItsOwn apps/perps/tests/close-refusal.test.ts > /dev/null && grep -e theOrderRouteGivesAFailedCloseToTheFunction apps/perps/tests/close-refusal.test.ts > /dev/null"
+gate_kind = "planned"
+sandbox_profile = "node"
+owner_role = "fm-markets"
+rollback = "Revert the task's commit."
+max_builds = 1
+max_verify_runs = 1
+max_repair_cycles = 2
+time_limit_minutes = 120
 stop_condition = "Stop on the bounded gate result; record exact revision, command, exit code and private evidence location. Do not mark complete without the declared evidence."
 path_policy = "Existing paths are modified in place. Planned paths must be created or explicitly mapped to an existing module before implementation; a planned path never authorizes a duplicate implementation tree. A task touches only the paths it declares."
 evidence_policy = "Retain credentials, operational inventories and raw qualification records in access-controlled storage; publish only reviewed technical product material."
