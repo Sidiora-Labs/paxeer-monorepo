@@ -152,6 +152,16 @@ async function activate(page: Page, control: Locator, touch: boolean) {
   else { await control.focus(); await page.keyboard.press('Enter'); }
 }
 
+async function settledChecked(control: Locator, expected: boolean) {
+  const end = Date.now() + 5000;
+  let value = await control.isChecked();
+  while (value !== expected && Date.now() < end) {
+    await wait(50);
+    value = await control.isChecked();
+  }
+  return value;
+}
+
 async function completeFirstVisit(page: Page, touch: boolean) {
   const rules = page.getByRole('dialog', { name: 'Platform rules', exact: true });
   await rules.waitFor();
@@ -272,16 +282,16 @@ async function chartReadsTradesOnceWhileNothingChanges() {
     const options = page.getByRole('button', { name: 'Chart options', exact: true });
     await options.click();
     const hideMarkers = page.getByRole('menuitemradio', { name: 'Hide trade markers', exact: true });
-    expect(await hideMarkers.isChecked()).toBe(true);
+    expect(await settledChecked(hideMarkers, true)).toBe(true);
     await hideMarkers.click();
     await options.click();
     const showMarkers = page.getByRole('menuitemradio', { name: 'Show trade markers', exact: true });
-    expect(await showMarkers.isChecked()).toBe(false);
+    expect(await settledChecked(showMarkers, false)).toBe(false);
     expect(await markCount(page)).toBe(0);
     expect(tradeReads).toBe(before + 1);
     await showMarkers.click();
     await options.click();
-    expect(await hideMarkers.isChecked()).toBe(true);
+    expect(await settledChecked(hideMarkers, true)).toBe(true);
     await page.keyboard.press('Escape');
     await eventually(async () => await markCount(page) === 2);
     expect(tradeReads).toBe(before + 2);

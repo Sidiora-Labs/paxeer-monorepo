@@ -624,7 +624,7 @@ async function historicalValuationBars(
   candles: CanonicalCandle[],
   resolution: string,
   signal: AbortSignal,
-  snapshotId: string,
+  snapshotId?: string,
   valuationOrigin?: string
 ): Promise<Map<string, Bar>> {
   const result = new Map<string, Bar>();
@@ -666,7 +666,9 @@ async function historicalValuationBars(
       data.s !== 'ok' ||
       data.valuationAvailable !== true ||
       data.valuationBasis !== 'total_supply_valuation' ||
-      data.snapshotId !== snapshotId ||
+      typeof data.snapshotId !== 'string' ||
+      data.snapshotId.length === 0 ||
+      (snapshotId !== undefined && data.snapshotId !== snapshotId) ||
       !Array.isArray(data.t) ||
       !Array.isArray(data.valuations) ||
       data.t.length !== windowCandles.length ||
@@ -1277,7 +1279,7 @@ export function createReplayUdfDatafeed(
     candles: CanonicalCandle[],
     resolution: string,
     signal: AbortSignal,
-    snapshotId: string
+    snapshotId?: string
   ) {
     if (!candles.length) return;
     if (valuationError !== undefined) throw valuationError;
@@ -1344,12 +1346,7 @@ export function createReplayUdfDatafeed(
     if (!pending) {
       const controller = new AbortController();
       historyRequests.add(controller);
-      pending = readValuations(
-        [candle],
-        sub.resolution,
-        controller.signal,
-        candle.snapshotId
-      ).finally(() => {
+      pending = readValuations([candle], sub.resolution, controller.signal).finally(() => {
         historyRequests.delete(controller);
         if (liveValuationRequests.get(key) === pending) liveValuationRequests.delete(key);
       });

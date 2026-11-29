@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
+import test from "node:test";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -278,12 +279,26 @@ assert.doesNotMatch(
 );
 
 const tokenSheet = globals;
+const colourPattern = String.raw`(?:#[0-9a-f]{3,8}\b|rgba?\([^)]*\))`;
 function tokenPair(name) {
   const match = tokenSheet.match(
-    new RegExp(`--${name}:\\s*light-dark\\((#[0-9a-f]+),\\s*(#[0-9a-f]+)\\)`),
+    new RegExp(
+      `--${name}:\\s*light-dark\\(\\s*(${colourPattern}),\\s*(${colourPattern})\\s*\\)`,
+      "i",
+    ),
   );
   assert.ok(match, `token has light and dark values: ${name}`);
   return [match[1], match[2]];
+}
+function normaliseColour(value) {
+  return value
+    .toLowerCase()
+    .replace(/\s+/g, "")
+    .replace(
+      /rgba?\(([^)]+)\)/g,
+      (match, channels) =>
+        `${match.slice(0, match.indexOf("("))}(${channels.split(",").map(Number).join(",")})`,
+    );
 }
 function luminance(hex) {
   const channels = [0, 2, 4].map(
@@ -299,58 +314,104 @@ function contrast(foreground, background) {
   const dark = luminance(background);
   return (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05);
 }
-const brandTokenSheet = await readFile(
-  new URL(
-    "../../../../../../apps/launchpad/web/src/app/tokens.css",
-    import.meta.url,
-  ),
-  "utf8",
-);
-for (const [token, brandRole] of [
-  ["background", "canvas"],
-  ["surface", "surface-1"],
-  ["surface-sunken", "surface-2"],
-  ["border", "surface-3"],
-  ["surface-hover", "surface-hover"],
-  ["surface-active", "surface-active"],
-  ["foreground", "text"],
-  ["foreground-secondary", "text-muted"],
-  ["muted-foreground", "text-muted"],
-  ["faint-foreground", "text-faint"],
-  ["disabled-foreground", "text-disabled"],
-  ["border-strong", "control-edge"],
-  ["primary", "accent"],
-  ["accent", "accent"],
-  ["primary-hover", "accent-hover"],
-  ["primary-active", "accent-active"],
-  ["primary-foreground", "on-accent"],
-  ["accent-foreground", "on-accent"],
-  ["accent-soft", "accent-soft"],
-  ["accent-soft-strong", "accent-soft-strong"],
-  ["destructive", "danger"],
-  ["destructive-strong", "danger-strong"],
-  ["destructive-foreground", "on-danger"],
-  ["destructive-soft", "danger-soft"],
-  ["warning", "warning"],
-  ["warning-soft", "warning-soft"],
-  ["info", "info"],
-  ["info-soft", "info-soft"],
-  ["surface-inverse", "surface-inverse"],
-  ["accent-strong", "focus"],
-]) {
-  const values = tokenPair(token);
-  for (const [index, scheme] of ["light", "dark"].entries()) {
-    const value = brandTokenSheet.match(
-      new RegExp(`--sl-${brandRole}-${scheme}:\\s*(#[0-9a-f]+);`),
+async function dashboard_takes_its_colours_from_the_palette_of_the_explorer() {
+  const palette = await readFile(
+    new URL(
+      "../../../../../../apps/explorer/toolkit/theme/foundations/palette.ts",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const schemes = ["LIGHT", "DARK"].map((scheme) => {
+    const block = palette.match(
+      new RegExp(`const ${scheme}_ROLES = \\{([\\s\\S]*?)\\};`),
     );
-    assert.ok(value, `brand role is present: ${brandRole} ${scheme}`);
-    assert.equal(
-      values[index],
-      value[1],
-      `${token} carries ${brandRole} in ${scheme}`,
+    assert.ok(block, `explorer ${scheme} roles are present`);
+    return new Map(
+      [...block[1].matchAll(/(\w+):\s*'([^']+)'/g)].map((match) => [
+        match[1],
+        match[2],
+      ]),
+    );
+  });
+  const tokenRoles = [
+    ["background", "canvas"],
+    ["surface", "surface"],
+    ["surface-sunken", "surface"],
+    ["border", "hairline"],
+    ["surface-hover", "raised"],
+    ["surface-active", "accentSoft"],
+    ["foreground", "textPrimary"],
+    ["foreground-secondary", "textSecondary"],
+    ["muted-foreground", "textSecondary"],
+    ["faint-foreground", "textMuted"],
+    ["disabled-foreground", "textMuted"],
+    ["border-strong", "borderStrong"],
+    ["primary", "accent"],
+    ["accent", "accent"],
+    ["primary-hover", "accent"],
+    ["primary-active", "accent"],
+    ["primary-foreground", "onAccent"],
+    ["accent-foreground", "onAccent"],
+    ["accent-soft", "accentSoft"],
+    ["accent-soft-strong", "accentSoft"],
+    ["destructive", "negative"],
+    ["destructive-strong", "negative"],
+    ["destructive-foreground", "onAccent"],
+    ["destructive-soft", "negativeSoft"],
+    ["warning", "warning"],
+    ["warning-soft", "warningSoft"],
+    ["info", "accent"],
+    ["info-soft", "accentSoft"],
+    ["surface-inverse", "textPrimary"],
+    ["accent-strong", "accent"],
+    ["success", "positive"],
+    ["success-foreground", "onAccent"],
+    ["success-soft", "positiveSoft"],
+    ["warning-foreground", "onAccent"],
+  ];
+  for (const [token, role] of tokenRoles) {
+    const values = tokenPair(token);
+    for (const [index, scheme] of ["light", "dark"].entries()) {
+      const value = schemes[index].get(role);
+      assert.ok(value, `explorer role is present: ${role} ${scheme}`);
+      assert.equal(
+        normaliseColour(values[index]),
+        normaliseColour(value),
+        `${token} carries ${role} in ${scheme}`,
+      );
+    }
+  }
+  assert.match(
+    globals,
+    /--overlay:\s*color-mix\(in srgb, var\(--surface-inverse\) 72%, transparent\);/,
+  );
+  const allowed = new Set(
+    schemes.flatMap((scheme) => [...scheme.values()].map(normaliseColour)),
+  );
+  const block = globals.match(/:root\s*\{([^}]*)\}/);
+  assert.ok(block, "dashboard declares its tokens");
+  const colourTokens = new Set(tokenRoles.map(([token]) => token));
+  for (const [, name, value] of block[1].matchAll(/--([\w-]+):\s*([^;]+);/g)) {
+    if (colourTokens.has(name) || name === "overlay") continue;
+    if (["font-family-sans", "font-family-mono", "font-mono"].includes(name))
+      continue;
+    assert.match(
+      value.trim(),
+      /^(?:none|[\d.]+(?:rem|px|ms)?|calc\([\d\s/.]+\))$/,
+      `non-colour token contains only a measure or no shadow: ${name}`,
+    );
+  }
+  for (const [literal] of block[1].matchAll(
+    /#[0-9a-f]{3,8}\b|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)/gi,
+  )) {
+    assert.ok(
+      allowed.has(normaliseColour(literal)),
+      `token colour belongs to the explorer palette: ${literal}`,
     );
   }
 }
+await test(dashboard_takes_its_colours_from_the_palette_of_the_explorer);
 const [primaryLight, primaryDark] = tokenPair("primary");
 const [primaryForegroundLight, primaryForegroundDark] =
   tokenPair("primary-foreground");
@@ -459,34 +520,114 @@ function sign_in_view_draws_no_shell() {
   assert.match(source, /<svg[\s\S]*role="img"[\s\S]*aria-label="Paxeer X"/);
 }
 
-async function dashboard_loads_the_font_of_the_brand() {
-  assert.match(layoutSource, /import localFont from "next\/font\/local"/);
-  assert.match(layoutSource, /const manrope = localFont\(\{/);
-  assert.match(layoutSource, /variable: "--font-manrope"/);
-  assert.match(layoutSource, /<html lang="en" className=\{manrope\.variable\}/);
-  for (const [name, weight] of [
-    ["medium", "500"],
-    ["semibold", "600"],
-    ["bold", "700"],
-  ]) {
-    assert.match(
-      layoutSource,
-      new RegExp(
-        `path: "\\./fonts/manrope-${name}\\.otf",\\s*weight: "${weight}"`,
-      ),
+async function dashboard_names_the_families_and_radii_of_the_explorer() {
+  const foundation =
+    "../../../../../../apps/explorer/toolkit/theme/foundations/";
+  const typography = await readFile(
+    new URL(`${foundation}typography.ts`, import.meta.url),
+    "utf8",
+  );
+  const borders = await readFile(
+    new URL(`${foundation}borders.ts`, import.meta.url),
+    "utf8",
+  );
+  const document = await readFile(
+    new URL(
+      "../../../../../../apps/explorer/pages/_document.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const bodyFamily = typography.match(
+    /export const BODY_TYPEFACE =[^;]*\?\? '([^']+)'/,
+  );
+  const monoFamily = typography.match(/export const MONO_TYPEFACE = '([^']+)'/);
+  assert.ok(bodyFamily, "explorer declares a default body family");
+  assert.ok(monoFamily, "explorer declares a mono family");
+  const property = (name) => {
+    const match = globals.match(new RegExp(`--${name}:([^;]+);`));
+    assert.ok(match, `dashboard declares ${name}`);
+    return match[1].trim().replace(/\s+/g, " ");
+  };
+  assert.equal(
+    property("font-family-sans"),
+    `${bodyFamily[1]}, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`,
+  );
+  assert.equal(property("font-family-mono"), monoFamily[1]);
+  assert.equal(property("font-mono"), "var(--font-family-mono)");
+  assert.match(
+    globals,
+    /:is\(code, kbd, pre, \.font-mono, \.tabular-nums\)[^{]*\{\s*font-family: var\(--font-family-mono\)/,
+  );
+  const radius = (role) => {
+    const match = borders.match(
+      new RegExp(`${role}: \\{ value: '([^']+)' \\}`),
     );
-    const file = await readFile(
-      new URL(`../app/fonts/manrope-${name}.otf`, import.meta.url),
-    );
-    assert.ok(file.byteLength > 0, `${name} is available locally`);
-    const brand = await readFile(
-      new URL(
-        `../../../../../../apps/launchpad/web/public/fonts/manrope-${name}.otf`,
-        import.meta.url,
-      ),
-    );
-    assert.deepEqual(file, brand, `${name} retains the brand font bytes`);
-  }
+    assert.ok(match, `explorer declares the ${role} radius`);
+    return match[1];
+  };
+  for (const name of ["sm", "md"])
+    assert.equal(property(`lx-radius-${name}`), radius("control"));
+  for (const name of ["lg", "xl", "sheet"])
+    assert.equal(property(`lx-radius-${name}`), radius("card"));
+  assert.equal(property("radius-pill"), radius("pill"));
+  for (const name of ["sm", "card", "overlay"])
+    assert.equal(property(`lx-shadow-${name}`), "none");
+  assert.match(
+    globals,
+    /\.dashboard-badge\s*\{[^}]*border-radius: var\(--radius-pill\)/,
+  );
+  assert.match(
+    globals,
+    /button\[class\]\s*\{[^}]*border-radius: var\(--radius-md\)/,
+  );
+  assert.match(
+    globals,
+    /\.dashboard-card\s*\{[^}]*border-radius: var\(--radius-lg\)/,
+  );
+  assert.match(
+    globals,
+    /\.dashboard-dialog\s*\{[^}]*border-radius: var\(--radius-lg\)/,
+  );
+  assert.doesNotMatch(
+    layoutSource,
+    /next\/font\/local|localFont|manrope|\.\/fonts\//i,
+  );
+  assert.match(layoutSource, /<html lang="en">/);
+  const fontFiles = async (directory) => {
+    let entries;
+    try {
+      entries = await readdir(directory, { withFileTypes: true });
+    } catch (error) {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    }
+    return (
+      await Promise.all(
+        entries.map((entry) =>
+          entry.isDirectory()
+            ? fontFiles(new URL(`${entry.name}/`, directory))
+            : [entry.name],
+        ),
+      )
+    ).flat();
+  };
+  assert.deepEqual(
+    await fontFiles(new URL("../app/fonts/", import.meta.url)),
+    [],
+  );
+  const fallback = document.match(/@font-face\s*\{([^}]+)\}/);
+  const layoutFallback = layoutSource.match(/@font-face\s*\{([^}]+)\}/);
+  assert.ok(fallback, "explorer declares fallback font metrics");
+  assert.ok(layoutFallback, "dashboard declares fallback font metrics");
+  assert.equal(
+    layoutFallback[1].replace(/\s+/g, " ").trim(),
+    fallback[1].replace(/\s+/g, " ").trim(),
+  );
+  const stylesheet = document.match(/body\?\.url \?\? '([^']+)'/);
+  assert.ok(stylesheet, "explorer declares a default font stylesheet");
+  assert.ok(layoutSource.includes(`href="${stylesheet[1]}"`));
+  assert.match(layoutSource, /href="https:[^"]+"\s+rel="stylesheet"/);
 }
 
 function page_hands_only_the_presence_of_the_session_to_the_client() {
@@ -515,7 +656,6 @@ signed_out_visitor_makes_no_dashboard_read();
 console.log("signed_out_visitor_makes_no_dashboard_read passed");
 sign_in_view_draws_no_shell();
 console.log("sign_in_view_draws_no_shell passed");
-await dashboard_loads_the_font_of_the_brand();
-console.log("dashboard_loads_the_font_of_the_brand passed");
+await test(dashboard_names_the_families_and_radii_of_the_explorer);
 page_hands_only_the_presence_of_the_session_to_the_client();
 console.log("page_hands_only_the_presence_of_the_session_to_the_client passed");

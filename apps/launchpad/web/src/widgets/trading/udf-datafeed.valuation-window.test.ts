@@ -49,12 +49,18 @@ const { WebSocketServer } = createRequire(import.meta.url)('ws') as {
   };
 };
 
-function candleAt(resolution: string, start: number, revision = candleTemplate.revision): Candle {
+function candleAt(
+  resolution: string,
+  start: number,
+  revision = candleTemplate.revision,
+  snapshotId = candleTemplate.snapshotId
+): Candle {
   return decodeV2Contract('Candle', {
     ...candleTemplate,
     interval: resolutionToWsTimeframe(resolution),
     start: new Date(start * 1000).toISOString(),
     revision,
+    snapshotId,
   });
 }
 function expectedBar(candle: Candle): Bar {
@@ -89,6 +95,7 @@ function spans(reads: Read[]) {
 /** The HTTP and WebSocket peer serves canonical records and the charts service's bounded valuation contract. */
 async function chartsPeer() {
   let candles: Candle[] = [];
+  let valuationCandles: Candle[] | undefined;
   let snapshotCandle = candleTemplate;
   let sequence = 1;
   let failNext = false;
@@ -129,7 +136,7 @@ async function chartsPeer() {
       const status = to - from > bound || failNext ? 422 : 200;
       failNext = false;
       reads.push({ resolution, from, to, status });
-      const matching = candles.filter(
+      const matching = (valuationCandles ?? candles).filter(
         (candle) =>
           candle.interval === resolutionToWsTimeframe(resolution) &&
           Date.parse(candle.start) / 1000 >= from &&
@@ -242,6 +249,9 @@ async function chartsPeer() {
     reads,
     setCandles: (values: Candle[]) => {
       candles = values;
+    },
+    setValuationCandles: (values: Candle[]) => {
+      valuationCandles = values;
     },
     setSnapshot: (candle: Candle) => {
       snapshotCandle = candle;
@@ -543,6 +553,93 @@ async function marketCapLiveValuationFailureWaitsForRetry() {
   }
 }
 test(marketCapLiveValuationFailureWaitsForRetry, marketCapLiveValuationFailureWaitsForRetry, 25000);
+
+async function marketCapLiveValuationTakesACandleWithItsOwnIdentity() {
+  const peer = await chartsPeer();
+  const release = bind(peer);
+  const states: ValuationState[] = [];
+  const ticks: Bar[] = [];
+  const now = Math.floor(Date.now() / 1000);
+  const start = Math.floor((now - day) / 60) * 60;
+  const candle = candleAt('1', start);
+  peer.setCandles([candle]);
+  peer.setSnapshot(candle);
+  const feed = createReplayUdfDatafeed(
+    pool,
+    'mcap',
+    () => {},
+    undefined,
+    { apiOrigin: peer.origin, valuationOrigin: peer.origin },
+    () => {},
+    (state) => states.push(state)
+  );
+  try {
+    expect((await history(feed, '1', start, now)).bars).toEqual([expectedBar(candle)]);
+    feed.subscribeBars({}, '1', (bar) => ticks.push(bar), 'chart');
+    await until(() => feed.replayStatus()[0]?.replayComplete === true && ticks.length === 1);
+    const live = candleAt('1', start, '3', snapshotPage.data.snapshot.snapshotId);
+    live.volumeUsdlRaw = '2000000';
+    expect(live.snapshotId).not.toBe(candlePage.data.snapshotId);
+    peer.update(live);
+    await until(() => ticks.length === 2 || states.some((state) => state.state === 'error'));
+    expect(states.every((state) => state.state === 'ready')).toBe(true);
+    expect(states.at(-1)).toEqual({ state: 'ready' });
+    expect(ticks).toEqual([expectedBar(candle), expectedBar(live)]);
+    expect(peer.reads).toEqual([
+      { resolution: '1', from: start, to: start + 60, status: 200 },
+      { resolution: '1', from: start, to: start + 60, status: 200 },
+    ]);
+  } finally {
+    feed.dispose();
+    release();
+    await peer.close();
+  }
+}
+test(
+  marketCapLiveValuationTakesACandleWithItsOwnIdentity,
+  marketCapLiveValuationTakesACandleWithItsOwnIdentity
+);
+
+async function marketCapLoadsWithTheLastCandleOutsideTheLiveWindow() {
+  const peer = await chartsPeer();
+  const release = bind(peer);
+  const states: ValuationState[] = [];
+  const ticks: Bar[] = [];
+  const now = Math.floor(Date.now() / 1000);
+  const start = Math.floor((now - day) / 60) * 60;
+  const candle = candleAt('1', start, candleTemplate.revision, snapshotPage.data.snapshot.snapshotId);
+  peer.setSnapshot(candle);
+  peer.setValuationCandles([candle]);
+  const feed = createReplayUdfDatafeed(
+    pool,
+    'mcap',
+    () => {},
+    undefined,
+    { apiOrigin: peer.origin, valuationOrigin: peer.origin },
+    () => {},
+    (state) => states.push(state)
+  );
+  try {
+    expect(candle.snapshotId).not.toBe(candlePage.data.snapshotId);
+    expect(start).toBeLessThan(now - 180);
+    expect(await history(feed, '1', now - 180, now + 60)).toEqual({ bars: [], noData: true });
+    expect(peer.reads).toEqual([]);
+    feed.subscribeBars({}, '1', (bar) => ticks.push(bar), 'chart');
+    await until(() => feed.replayStatus()[0]?.replayComplete === true && ticks.length === 1);
+    expect(ticks).toEqual([expectedBar(candle)]);
+    expect(states.at(-1)).toEqual({ state: 'ready' });
+    expect(states.every((state) => state.state === 'ready')).toBe(true);
+    expect(peer.reads).toEqual([{ resolution: '1', from: start, to: start + 60, status: 200 }]);
+  } finally {
+    feed.dispose();
+    release();
+    await peer.close();
+  }
+}
+test(
+  marketCapLoadsWithTheLastCandleOutsideTheLiveWindow,
+  marketCapLoadsWithTheLastCandleOutsideTheLiveWindow
+);
 
 async function marketCapWindowsKeepSnapshotIdentityAndSupplyChecks() {
   const peer = await chartsPeer();

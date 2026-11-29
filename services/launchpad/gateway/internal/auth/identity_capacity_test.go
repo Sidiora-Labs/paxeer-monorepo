@@ -158,78 +158,151 @@ func TestIdentityOwnerRealChain125ProofKinds(t *testing.T) {
 	}
 }
 
-func TestIdentityOwnerMixedRealCryptoHTTPBudget(t *testing.T) {
-	f := ownerHTTPFixture(t)
-	durations := make([]time.Duration, 0, 80)
-	started := time.Now()
-	for i := 0; i < 20; i++ {
-		key, err := crypto.GenerateKey()
-		if err != nil {
-			t.Fatal(err)
+type mixedBudgetSample struct {
+	duration time.Duration
+	kind     string
+	wallet   int
+}
+
+func mixedBudgetWallet(t *testing.T, f *identityHTTPFixture, walletNumber int) []mixedBudgetSample {
+	t.Helper()
+	samples := make([]mixedBudgetSample, 0, 4)
+	key, err := crypto.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wallet := strings.ToLower(crypto.PubkeyToAddress(key.PublicKey).Hex())
+	begin := time.Now()
+	status, raw, _ := f.request(t, "POST", "/v2/auth/challenges", "", uuid.NewString(), ChallengeRequest{wallet, "https://kindle.test"})
+	samples = append(samples, mixedBudgetSample{time.Since(begin), "challenge", walletNumber})
+	if status != 201 {
+		t.Fatalf("mixed challenge %d %s", status, raw)
+	}
+	var challenge Envelope[struct {
+		Challenge Challenge `json:"challenge"`
+	}]
+	if err = json.Unmarshal(raw, &challenge); err != nil {
+		t.Fatal(err)
+	}
+	proof := proofIdentity(t, key, challenge.Data.Challenge)
+	begin = time.Now()
+	status, raw, headers := f.request(t, "POST", "/v2/auth/sessions", "", "", LoginRequest{challenge.Data.Challenge.ChallengeID, proof, "mixed real crypto"})
+	samples = append(samples, mixedBudgetSample{time.Since(begin), "login", walletNumber})
+	if status != 200 {
+		t.Fatalf("mixed login %d %s", status, raw)
+	}
+	cookies := (&http.Response{Header: headers}).Cookies()
+	refreshSecret := ""
+	for _, cookie := range cookies {
+		if cookie.Name == "__Host-kindle_refresh" {
+			refreshSecret = cookie.Value
 		}
-		wallet := strings.ToLower(crypto.PubkeyToAddress(key.PublicKey).Hex())
-		begin := time.Now()
-		status, raw, _ := f.request(t, "POST", "/v2/auth/challenges", "", uuid.NewString(), ChallengeRequest{wallet, "https://kindle.test"})
-		durations = append(durations, time.Since(begin))
-		if status != 201 {
-			t.Fatalf("mixed challenge %d %s", status, raw)
-		}
-		var challenge Envelope[struct {
-			Challenge Challenge `json:"challenge"`
-		}]
-		if err = json.Unmarshal(raw, &challenge); err != nil {
-			t.Fatal(err)
-		}
-		proof := proofIdentity(t, key, challenge.Data.Challenge)
-		begin = time.Now()
-		status, raw, headers := f.request(t, "POST", "/v2/auth/sessions", "", "", LoginRequest{challenge.Data.Challenge.ChallengeID, proof, "mixed real crypto"})
-		durations = append(durations, time.Since(begin))
-		if status != 200 {
-			t.Fatalf("mixed login %d %s", status, raw)
-		}
-		cookies := (&http.Response{Header: headers}).Cookies()
-		refreshSecret := ""
-		for _, cookie := range cookies {
-			if cookie.Name == "__Host-kindle_refresh" {
-				refreshSecret = cookie.Value
+	}
+	if refreshSecret == "" || headers.Get("X-CSRF-Token") == "" {
+		t.Fatal("HTTP login did not return secure refresh transport")
+	}
+	req, err := http.NewRequest("POST", f.server.URL+"/v2/auth/sessions:refresh", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Origin", "https://kindle.test")
+	req.Header.Set("X-CSRF-Token", headers.Get("X-CSRF-Token"))
+	req.AddCookie(&http.Cookie{Name: "__Host-kindle_refresh", Value: refreshSecret})
+	begin = time.Now()
+	response, err := f.server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err = io.ReadAll(response.Body)
+	response.Body.Close()
+	samples = append(samples, mixedBudgetSample{time.Since(begin), "refresh", walletNumber})
+	if err != nil || response.StatusCode != 200 {
+		t.Fatalf("mixed refresh %d %s %v", response.StatusCode, raw, err)
+	}
+	var credentials Envelope[LoginData]
+	if err = json.Unmarshal(raw, &credentials); err != nil {
+		t.Fatal(err)
+	}
+	begin = time.Now()
+	status, raw, _ = f.request(t, "POST", "/v2/auth/sessions:logout-all", credentials.Data.AccessToken, "", map[string]any{})
+	samples = append(samples, mixedBudgetSample{time.Since(begin), "logout-all", walletNumber})
+	if status != 204 {
+		t.Fatalf("mixed logout %d %s", status, raw)
+	}
+	return samples
+}
+
+func mixedBudgetPercentile(sorted []time.Duration, share int) time.Duration {
+	return sorted[(share*len(sorted)+99)/100-1]
+}
+
+func TestIdentityOwnerMixedRealCryptoHTTPBudgetPercentile(t *testing.T) {
+	eighty := make([]time.Duration, 80)
+	for i := range eighty {
+		eighty[i] = time.Duration(i+1) * time.Millisecond
+	}
+	twoHundred := make([]time.Duration, 200)
+	twoSlow := make([]time.Duration, 200)
+	threeSlow := make([]time.Duration, 200)
+	for i := range twoHundred {
+		twoHundred[i] = time.Duration(i+1) * time.Millisecond
+		twoSlow[i] = time.Millisecond
+		threeSlow[i] = time.Millisecond
+	}
+	twoSlow[198], twoSlow[199] = time.Second, time.Second
+	threeSlow[197], threeSlow[198], threeSlow[199] = time.Second, time.Second, time.Second
+	for _, test := range []struct {
+		name    string
+		samples []time.Duration
+		share   int
+		want    time.Duration
+	}{
+		{"80_p99_last_sample", eighty, 99, 80 * time.Millisecond},
+		{"200_p99_index_197", twoHundred, 99, 198 * time.Millisecond},
+		{"200_p95_index_189", twoHundred, 95, 190 * time.Millisecond},
+		{"200_p99_two_slow_samples", twoSlow, 99, time.Millisecond},
+		{"200_p99_three_slow_samples", threeSlow, 99, time.Second},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := mixedBudgetPercentile(test.samples, test.share); got != test.want {
+				t.Fatalf("percentile %d of %d samples = %v, want %v", test.share, len(test.samples), got, test.want)
 			}
+		})
+	}
+}
+
+func TestIdentityOwnerMixedRealCryptoHTTPBudget(t *testing.T) {
+	const walletsPerRound = 25
+	const wallets = 2 * walletsPerRound
+	samples := make([]mixedBudgetSample, 0, 200)
+	durations := make([]time.Duration, 0, 200)
+	var elapsed time.Duration
+	var poolMax int32
+	for round, name := range []string{"first_round", "second_round"} {
+		if !t.Run(name, func(t *testing.T) {
+			f := ownerHTTPFixture(t)
+			mixedBudgetWallet(t, f, 0)
+			poolMax = f.pool.Config().MaxConns
+			started := time.Now()
+			for wallet := 1; wallet <= walletsPerRound; wallet++ {
+				samples = append(samples, mixedBudgetWallet(t, f, round*walletsPerRound+wallet)...)
+			}
+			elapsed += time.Since(started)
+		}) {
+			t.FailNow()
 		}
-		if refreshSecret == "" || headers.Get("X-CSRF-Token") == "" {
-			t.Fatal("HTTP login did not return secure refresh transport")
-		}
-		req, err := http.NewRequest("POST", f.server.URL+"/v2/auth/sessions:refresh", strings.NewReader(`{}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set("Origin", "https://kindle.test")
-		req.Header.Set("X-CSRF-Token", headers.Get("X-CSRF-Token"))
-		req.AddCookie(&http.Cookie{Name: "__Host-kindle_refresh", Value: refreshSecret})
-		begin = time.Now()
-		response, err := f.server.Client().Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		raw, err = io.ReadAll(response.Body)
-		response.Body.Close()
-		durations = append(durations, time.Since(begin))
-		if err != nil || response.StatusCode != 200 {
-			t.Fatalf("mixed refresh %d %s %v", response.StatusCode, raw, err)
-		}
-		var credentials Envelope[LoginData]
-		if err = json.Unmarshal(raw, &credentials); err != nil {
-			t.Fatal(err)
-		}
-		begin = time.Now()
-		status, raw, _ = f.request(t, "POST", "/v2/auth/sessions:logout-all", credentials.Data.AccessToken, "", map[string]any{})
-		durations = append(durations, time.Since(begin))
-		if status != 204 {
-			t.Fatalf("mixed logout %d %s", status, raw)
+	}
+	var largest mixedBudgetSample
+	for _, sample := range samples {
+		durations = append(durations, sample.duration)
+		if sample.duration > largest.duration {
+			largest = sample
 		}
 	}
 	sort.Slice(durations, func(i, j int) bool { return durations[i] < durations[j] })
-	p95 := durations[(95*len(durations)+99)/100-1]
-	p99 := durations[(99*len(durations)+99)/100-1]
-	t.Logf("identity_mixed_real_crypto requests=%d failures=0 wallets=20 elapsed_ms=%d p95_us=%d p99_us=%d pool_max=%d environment=loopback_http_real_postgresql", len(durations), time.Since(started).Milliseconds(), p95.Microseconds(), p99.Microseconds(), f.pool.Config().MaxConns)
+	p95 := mixedBudgetPercentile(durations, 95)
+	p99 := mixedBudgetPercentile(durations, 99)
+	t.Logf("identity_mixed_real_crypto requests=%d failures=0 wallets=%d elapsed_ms=%d p95_us=%d p99_us=%d pool_max=%d environment=loopback_http_real_postgresql max_us=%d max_kind=%s max_wallet=%d", len(durations), wallets, elapsed.Milliseconds(), p95.Microseconds(), p99.Microseconds(), poolMax, largest.duration.Microseconds(), largest.kind, largest.wallet)
 	if p95 > 150*time.Millisecond || p99 > 400*time.Millisecond {
 		t.Fatalf("mixed identity latency exceeded declared budget: p95=%v p99=%v", p95, p99)
 	}
