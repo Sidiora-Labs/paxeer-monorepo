@@ -450,6 +450,7 @@
   "positions.adjustMargin.failed": "Marge-Anpassung fehlgeschlagen",
   "positions.adjustMargin.marginCannotMoreThanMax": "Die Marge darf den Maximalwert nicht überschreiten",
   "orders.orderHistory": "Auftragsverlauf",
+  "orders.olderNotListed": "Ältere Aufträge werden hier nicht aufgeführt. Diese Liste zeigt Ihre neuesten Aufträge.",
   "orders.status.pending": "Ausstehend",
   "orders.status.filled": "Ausgeführt",
   "orders.status.partialFilled": "Teilweise ausgeführt",

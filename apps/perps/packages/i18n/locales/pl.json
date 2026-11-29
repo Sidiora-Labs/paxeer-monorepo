@@ -450,6 +450,7 @@
   "positions.adjustMargin.failed": "Nie udało się dostosować marży",
   "positions.adjustMargin.marginCannotMoreThanMax": "Marża nie może przekraczać maksimum",
   "orders.orderHistory": "Historia zleceń",
+  "orders.olderNotListed": "Starsze zlecenia nie są tutaj wymienione. Ta lista pokazuje Twoje najnowsze zlecenia.",
   "orders.status.pending": "Oczekujące",
   "orders.status.filled": "Wypełnione",
   "orders.status.partialFilled": "Częściowo wypełnione",
