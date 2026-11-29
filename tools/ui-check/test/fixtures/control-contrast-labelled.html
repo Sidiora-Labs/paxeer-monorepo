@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Labelled control contrast</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/base.css">
+<style>
+  .control { padding-bottom: 120px; }
+  #edge, #icon, #hint, #value { border-color: #cccccc; }
+  #fill { border: none; background: #f2f2f2; }
+  select { font: inherit; color: black; background: white; border: 2px solid #cccccc; min-width: 64px; min-height: 48px; max-width: 100%; padding: 8px; }
+</style>
+<body>
+<h1>Surface</h1>
+<p>Readable text and an <a href="#choice">inline link</a> in a paragraph.</p>
+<div class="control"><button type="button" id="edge">Continue</button></div>
+<div class="control"><button type="button" id="fill">Continue</button></div>
+<div class="control"><button type="button" id="icon" aria-label="Add"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="black" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg></button></div>
+<div class="control"><input type="text" id="hint" aria-label="Hint" placeholder="Name"></div>
+<div class="control"><input type="text" id="value" aria-label="Value" value="Name"></div>
+<div class="control"><select id="choice" aria-label="Choice"><option>First</option><option>Second</option></select></div>
+</body>
+</html>

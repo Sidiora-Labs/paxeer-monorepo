@@ -34,6 +34,7 @@ func inventoryCancelableService(t *testing.T) (*Service, *internaltest.QueryCanc
 }
 
 func TestInventoryDatabaseCancellationIsAtomic(t *testing.T) {
+	parallelDatabaseTest(t)
 	ctx := context.Background()
 	for _, mode := range []string{"baseline", "ordinary", "archive", "live", "publish", "worker", "enroll", "cancel", "interval", "measurement"} {
 		t.Run(mode, func(t *testing.T) {
@@ -111,6 +112,10 @@ func TestInventoryDatabaseCancellationIsAtomic(t *testing.T) {
 					}
 					workers[s] = worker
 					principals[s] = principal
+					if mode == "enroll" {
+						principal.AccessExpiresAt = principal.AccessExpiresAt.Add(time.Minute)
+						principals[s] = principal
+					}
 					if mode == "measurement" {
 						summary, err := worker.RebuildOwned(ctx, principal)
 						if err != nil || summary.SnapshotID == "" {

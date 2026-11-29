@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Touch areas</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/base.css">
+<style>
+  .controls { display: grid; gap: 32px; justify-items: start; padding: 8px; }
+  button { position: relative; min-width: 0; min-height: 0; width: 32px; height: 32px; padding: 0; }
+  .after::after, .before::before, .margins::after, .moved::after { content: ""; position: absolute; }
+  .after::after, .before::before { inset: -8px; }
+  .margins::after { top: 0; left: 0; width: 44px; height: 44px; margin: -8px; }
+  .moved::after { top: 0; left: 0; width: 44px; height: 44px; transform: translate(-8px, -8px); }
+  .clip { overflow: hidden; width: 72px; height: 72px; padding: 20px; }
+  .pair { display: flex; gap: 8px; }
+</style>
+<body>
+<h1>Surface</h1>
+<p>Readable text and controls with room for touch.</p>
+<div class="controls">
+  <button type="button" class="after" aria-label="After"></button>
+  <button type="button" class="before" aria-label="Before"></button>
+  <button type="button" class="margins" aria-label="Margins"></button>
+  <button type="button" class="moved" aria-label="Translation"></button>
+  <div class="clip"><button type="button" class="after" aria-label="Inside clip"></button></div>
+  <div class="pair">
+    <button type="button" class="after" aria-label="First overlapping part"></button>
+    <button type="button" class="after" aria-label="Second overlapping part"></button>
+  </div>
+</div>
+</body>
+</html>

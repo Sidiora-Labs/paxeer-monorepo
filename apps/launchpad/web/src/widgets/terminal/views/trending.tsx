@@ -1,10 +1,11 @@
 'use client';
 import { useMemo, type ReactNode } from 'react';
 import { TrendingUp } from 'lucide-react';
-import { Button, EmptyState, ErrorState, UnavailableState } from '@/ui/primitives';
+import { Button, EmptyState, ErrorState, MarketTable, NoticeBar, UnavailableState } from '@/ui/primitives';
 import { SourceNotice } from '@/ui/common/source-notice';
 import { ExploreView } from '@/widgets/explore/explore-view';
-import { useExploreRows, type ExploreRow } from '@/widgets/explore/use-explore-rows';
+import type { ExploreRow } from '@/widgets/explore/use-explore-rows';
+import { newestPairsNotice, useTrendingOrNewest } from '@/widgets/explore/trending-or-newest';
 import { terminalPoolPath } from '../sub-nav';
 import { userFacingMessage } from '@/core/user-facing-error';
 
@@ -20,19 +21,21 @@ export function toTerminalRows(rows: readonly ExploreRow[]): ExploreRow[] {
  * listings, metadata batch), with every row opening /terminal/<pool>.
  */
 export default function TerminalTrendingView() {
-  const data = useExploreRows('trending');
+  const { explore: data, showingNewest, newestWaiting } = useTrendingOrNewest('trending');
   const rows = useMemo(() => toTerminalRows(data.rows), [data.rows]);
 
   let body: ReactNode;
-  if (data.ranking.state === 'unsupported') {
-    body = <div className="rounded-md bg-surface-1"><UnavailableState title="Trending" operation={data.ranking.operation} status={data.ranking.status} message={data.ranking.message} onRetry={data.reload} /></div>;
+  if (data.ranking.state === 'unsupported' && !data.ranking.notServed) {
+    body = <div className="bg-canvas"><ErrorState title="Trending can't load right now" message={userFacingMessage(data.ranking.error)} onRetry={data.reload} /></div>;
+  } else if (data.ranking.state === 'unsupported') {
+    body = <div className="bg-canvas"><UnavailableState title="Trending" operation={data.ranking.operation} status={data.ranking.status} notServed={data.ranking.notServed} message={data.ranking.message} onRetry={data.reload} /></div>;
   } else if (data.ranking.state === 'error') {
-    body = <div className="rounded-md bg-surface-1"><ErrorState title="Trending can't load right now" message={userFacingMessage(data.ranking.error)} onRetry={data.ranking.retry} /></div>;
+    body = <div className="bg-canvas"><ErrorState title="Trending can't load right now" message={userFacingMessage(data.ranking.error)} onRetry={data.ranking.retry} /></div>;
   } else {
     body = (
       <ExploreView
         rows={rows}
-        loading={data.loading}
+        loading={data.loading || newestWaiting}
         hasMore={data.hasMore}
         loadingMore={data.loadingMore}
         moreError={data.moreError}
@@ -40,19 +43,20 @@ export default function TerminalTrendingView() {
         onRetryMore={data.retryMore}
         defaultSort={null}
         sortResetKey="terminal-trending"
-        sourceLabel="trending"
-        leading={<h2 className="text-sm font-bold text-text">Trending pairs</h2>}
-        caption="Trending pairs"
+        sourceLabel={showingNewest ? 'newest' : 'trending'}
+        leading={<h2 className="text-sm font-semibold text-text">Trending pairs</h2>}
+        caption={showingNewest ? 'Newest pairs' : 'Trending pairs'}
         empty={<EmptyState variant="panel" icon={TrendingUp} title="No coins trending yet" body="Rankings appear as soon as coins trade." action={<Button variant="secondary" size="sm" href="/create">Create coin</Button>} announce />}
       />
     );
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-2 py-1">
+    <MarketTable>
+      {showingNewest ? <NoticeBar tone="info">{newestPairsNotice}</NoticeBar> : null}
       <SourceNotice label="Coin stats" state={data.stats} />
       <SourceNotice label="Coin details" state={data.metadata} />
       {body}
-    </div>
+    </MarketTable>
   );
 }
