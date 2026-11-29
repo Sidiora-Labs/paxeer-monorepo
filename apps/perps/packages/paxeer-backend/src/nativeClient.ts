@@ -4,6 +4,7 @@ import {
   nativeMarketRows,
   nativeChains,
   nativeTokens,
+  nativeFormLeverage,
   toNativeSymbol,
 } from "./nativeMetadata";
 import { getNativeSnapshot, updateNativeSnapshot } from "./runtime";
@@ -19,6 +20,8 @@ import {
   orderQuantities,
   triggerIdFields,
   orderListVariables,
+  orderWindowVariables,
+  readOrderWindows,
 } from "./core/perps/indexRows";
 import { collateralHoldingRows } from "./core/perps/holdingRows";
 import {
@@ -382,13 +385,28 @@ export async function nativeRequest(
       })),
     );
   if (/\/(?:algo\/)?orders$/.test(path)) {
-    const wanted = location.searchParams.get("status");
-    const result = await subgraphQuery<{ orders: any[] }>(
-      ORDERS_QUERY,
-      orderListVariables(state.address!.toLowerCase(), wanted),
-    );
     const wantedSymbol = location.searchParams.get("symbol");
-    const rows = result.orders
+    const wantedInfo = nativeSymbols().find(
+      (info) => info.symbol === wantedSymbol,
+    );
+    const marketId = wantedInfo
+      ? PERPS_MARKETS.find(
+          (market) => market.symbol === toNativeSymbol(wantedInfo.symbol),
+        )?.marketId
+      : undefined;
+    const wanted = location.searchParams.get("status");
+    const result = await readOrderWindows(async (window) => {
+      const batch = await subgraphQuery<{ orders: any[] }>(
+        ORDERS_QUERY,
+        orderWindowVariables(
+          orderListVariables(state.address!.toLowerCase(), wanted),
+          window,
+          marketId,
+        ),
+      );
+      return batch.orders;
+    });
+    const rows = result.rows
       .map((row) => {
         const symbol = nativeSymbols().find(
           (info) =>
@@ -478,6 +496,7 @@ export async function nativeRequest(
         current_page: page,
         records_per_page: size,
         total: filtered.length,
+        ...(result.atBound ? { cut_at_window_bound: true } : {}),
       },
     });
   }
@@ -525,7 +544,10 @@ export async function nativeRequest(
     return success({ rows: state.dailyPnl });
   if (path.endsWith("/client/leverage"))
     return success({
-      leverage: state.leverage[location.searchParams.get("symbol") ?? ""] ?? 2,
+      leverage: nativeFormLeverage(
+        state,
+        location.searchParams.get("symbol") ?? "",
+      ),
     });
   throw new NativeCapabilityError(path);
 }

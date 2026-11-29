@@ -112,3 +112,41 @@ export function orderListVariables(
         ? { userAddress, status: "cancelled", limit: 500 }
         : { userAddress, limit: 500 };
 }
+
+export function orderWindowVariables(
+  variables: ReturnType<typeof orderListVariables>,
+  window: number,
+  marketId: number | undefined,
+): ReturnType<typeof orderListVariables> & {
+  offset: number;
+  marketId?: number;
+} {
+  return {
+    ...variables,
+    offset: window * 500,
+    ...(marketId !== undefined ? { marketId } : {}),
+  };
+}
+
+export async function readOrderWindows<
+  T extends { orderId: string | number | bigint },
+>(
+  readWindow: (window: number) => Promise<readonly T[]>,
+): Promise<{ rows: T[]; atBound: boolean }> {
+  const rows: T[] = [];
+  const seen = new Set<string>();
+  let lastWindowSize = 0;
+  for (let window = 0; window < 10; window++) {
+    const batch = await readWindow(window);
+    lastWindowSize = batch.length;
+    for (const row of batch) {
+      const id = String(row.orderId);
+      if (!seen.has(id)) {
+        seen.add(id);
+        rows.push(row);
+      }
+    }
+    if (batch.length < 500) return { rows, atBound: false };
+  }
+  return { rows, atBound: lastWindowSize === 500 };
+}
