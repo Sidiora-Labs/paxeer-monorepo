@@ -1,0 +1,236 @@
+[meta]
+title = "Developer dashboard brand and session presentation"
+source = "apps/launchpad/web/src/app/tokens.css"
+geometry_widths = [390, 1280, 1440, 1920, 2560]
+viewport_height = 900
+unit = "CSS px"
+
+[role.background]
+token = "--background"
+dark = "#0b0b0e"
+light = "#f7f9fc"
+
+[role.surface]
+token = "--surface"
+dark = "#121216"
+light = "#ffffff"
+
+[role.surface-sunken]
+token = "--surface-sunken"
+dark = "#19191f"
+light = "#eaf0f5"
+
+[role.border]
+token = "--border"
+dark = "#23232b"
+light = "#dfe7ee"
+
+[role.surface-hover]
+token = "--surface-hover"
+dark = "#2a2a33"
+light = "#d3dee8"
+
+[role.surface-active]
+token = "--surface-active"
+dark = "#34343f"
+light = "#c7d6e2"
+
+[role.foreground]
+token = "--foreground"
+dark = "#f5f5f7"
+light = "#101c29"
+
+[role.foreground-secondary]
+token = "--foreground-secondary"
+dark = "#a6a6b0"
+light = "#34495e"
+
+[role.muted-foreground]
+token = "--muted-foreground"
+dark = "#a6a6b0"
+light = "#34495e"
+
+[role.faint-foreground]
+token = "--faint-foreground"
+dark = "#9f9faa"
+light = "#435568"
+
+[role.disabled-foreground]
+token = "--disabled-foreground"
+dark = "#5c5c66"
+light = "#657587"
+
+[role.border-strong]
+token = "--border-strong"
+dark = "#81818e"
+light = "#657587"
+
+[role.primary]
+token = "--primary"
+dark = "#44e8c8"
+light = "#006852"
+
+[role.primary-hover]
+token = "--primary-hover"
+dark = "#6bedd5"
+light = "#005844"
+
+[role.primary-active]
+token = "--primary-active"
+dark = "#2bb89e"
+light = "#004735"
+
+[role.primary-foreground]
+token = "--primary-foreground"
+dark = "#06201b"
+light = "#ffffff"
+
+[role.accent]
+token = "--accent"
+dark = "#44e8c8"
+light = "#006852"
+
+[role.accent-strong]
+token = "--accent-strong"
+dark = "#8bffc5"
+light = "#005a48"
+
+[role.accent-foreground]
+token = "--accent-foreground"
+dark = "#06201b"
+light = "#ffffff"
+
+[role.accent-soft]
+token = "--accent-soft"
+dark = "#11302b"
+light = "#d7f4e9"
+
+[role.accent-soft-strong]
+token = "--accent-soft-strong"
+dark = "#1a4a42"
+light = "#b9e7d8"
+
+[role.success]
+token = "--success"
+dark = "#44e8c8"
+light = "#006852"
+
+[role.success-foreground]
+token = "--success-foreground"
+dark = "#06201b"
+light = "#ffffff"
+
+[role.success-soft]
+token = "--success-soft"
+dark = "#11302b"
+light = "#d7f4e9"
+
+[role.destructive]
+token = "--destructive"
+dark = "#ff6f73"
+light = "#ac1826"
+
+[role.destructive-strong]
+token = "--destructive-strong"
+dark = "#ff8d90"
+light = "#a11422"
+
+[role.destructive-foreground]
+token = "--destructive-foreground"
+dark = "#240708"
+light = "#ffffff"
+
+[role.destructive-soft]
+token = "--destructive-soft"
+dark = "#381a1d"
+light = "#ffe5e7"
+
+[role.warning]
+token = "--warning"
+dark = "#ffd24a"
+light = "#795400"
+
+[role.warning-foreground]
+token = "--warning-foreground"
+dark = "#201a00"
+light = "#ffffff"
+
+[role.warning-soft]
+token = "--warning-soft"
+dark = "#2e2a18"
+light = "#fff0c2"
+
+[role.info]
+token = "--info"
+dark = "#a6baff"
+light = "#2d49a9"
+
+[role.info-soft]
+token = "--info-soft"
+dark = "#1f2438"
+light = "#e6ebff"
+
+[role.surface-inverse]
+token = "--surface-inverse"
+dark = "#f5f5f7"
+light = "#101c29"
+
+[roles]
+content = "The shared package roles carry canvas, surfaces, text, control edges, primary and accent actions, status and focus colours. Surface hover and active, disabled text, primary active, accent soft strong, danger strong, info and inverse surface are dashboard extensions of the semantic role family. The surface follows the system scheme, with dark as the default. Components read roles rather than colour literals."
+
+[shape]
+content = "Panels use surface 1, a one-pixel surface 3 hairline, a 16-pixel radius and no page shadow. Buttons, inputs and the section strip use radius 12; badges use radius 8. Secondary controls use surface 2 and the control edge. Selected sections and destinations use neutral surfaces and text. The token sign-in action is the one accent-filled action in the sign-in card."
+spacing = "Spacing follows the four-pixel grid, with two pixels between the two text lines of a row. Card padding is 16; card gaps are 12 on phones and 16 from width 768."
+dialogs = "Dialogs use radius 16 on desktop and radius 20 on the top corners of the phone sheet, with the overlay shadow."
+progress = "Loading tracks are eight pixels high and use accent soft and accent roles."
+
+[controls]
+below_768 = 44
+from_768 = 36
+content = "Visible control heights are 44 below width 768 and 36 from width 768. From 768 through 834, buttons reserve a 44-pixel native target with a transparent four-pixel border around their 36-pixel fill; secondary buttons retain the inner hairline. Input hit areas extend within the surrounding field space. Text scaling can increase the control height."
+
+[typography]
+family = "Manrope"
+weights = [500, 600, 700]
+font_source = "apps/launchpad/web/public/fonts"
+content = "The local font loader loads the medium, semibold and bold files under --font-manrope on the root element."
+view_title = "20 / 28, weight 700"
+card_title = "16 / 24, weight 600"
+row_title = "16 / 24, weight 600"
+body_and_controls = "Body and buttons use 14 / 20, weights 500 and 600; primary actions use 700. Input text uses 16 / 24, weight 500."
+secondary = "13 / 18, weight 500"
+helper = "12 / 16, weight 500"
+caption_and_badge = "11 / 14, weight 600 for badges"
+statistics = "24 / 32, weight 700"
+surface_type_scale = [11, 12, 13, 14, 16, 20, 24]
+
+[scope_controls]
+content = "Scope checkboxes retain native input semantics and a 44-pixel input target. Their 20-pixel visual box uses a 12-pixel radius, surface 2 and the control edge; selection uses accent and on-accent."
+
+[shared_components]
+content = "The shared UI package stays as it is. Dashboard classes and semantic overrides reach the drawn text sizes, control radii, control colours and card shadows; no additional visible colour or text size remains outside the brand scale."
+avatar = "Avatar retains size sm at 36 by 36 with a fully round shape; the shell account uses its initials."
+shell = "AppShell retains its 64-pixel desktop header and 248-pixel sidebar. The phone header keeps the account avatar and the bottom destinations retain their layout."
+panels = "Desktop section panels scroll within the space below the header and section strip, keeping the keyboard focus outline within the viewport."
+icons = "Sidebar icons retain 20 by 20; bottom destination icons use the shared size token at 24 by 24 and default button spinners use its small step at 16 by 16."
+health = "The health response uses the browser plain-text viewer: its preformatted text is 13 pixels in monospace with a normal line height, and the document body is 16 pixels."
+reserved_controls = "Search, Explorer, Settings and the central New action retain their reserved tracks with hidden visibility and no pointer interaction. The central action retains its 56-pixel track."
+
+[mark]
+content = "The sign-in top bar carries the 32 by 32 Paxeer X mark with an accessible name. The icon uses the same rounded-square mark and crossing strokes. The signed-in desktop sidebar uses the AppShell logo slot for the mark and LayerX wordmark. The phone shell has no logo slot; it retains the account avatar."
+
+[labels]
+create = "Create key & sign in"
+held_key = "Use browser key"
+token = "Sign in with token"
+content = "The shorter sign-in labels fit a single line at phone widths. The view and card titles keep their words."
+
+[session]
+content = "The server reads the Cookie header and passes one boolean to the client. An absent or empty session cookie starts directly in the sign-in view with no dashboard reads, navigation, account chip or section row. A cookie with a value starts dashboard reads; a refused session leads to the same sign-in view. Successful sign-in starts dashboard reads and sign-out returns to sign-in. The sign-in heading receives focus."
+
+[rendering]
+views = 24
+geometry_entries_before = 935
+geometry_entries_after = 1065
+content = "All signed-in scenarios retain their paths and content. The nine sign-in scenarios start without dashboard reads. The stale-session view carries the page-only cookie and expects the three refused reads. Sign-in geometry names its header, mark, view title, main track, card heading, card, token action and token input. The earlier geometry keeps its bytes."
+not_rendered = "Deployment, the live dashboard API and the human web application are outside this surface."

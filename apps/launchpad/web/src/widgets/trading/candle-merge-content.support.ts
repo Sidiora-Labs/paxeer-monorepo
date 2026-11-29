@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { createServer, request as httpRequest } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { expect } from 'vitest';
+import { isTransientError } from '../../core/transient-retry';
 import { browserStreamTransportV2, decodeV2Contract, SdkClient, type V2ContractTypes } from '@kindle/sdk';
 import { encodeFunctionData, getAddress, parseAbi } from 'viem';
 import {
@@ -30,10 +31,18 @@ function origin(value: unknown): string {
   if (!['http:', 'https:'].includes(url.protocol) || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || url.username || url.password) throw new Error('Owned chart authority required');
   return url.origin;
 }
-async function eventually(predicate: () => boolean | Promise<boolean>) {
+export function readFailureIsNotYet(error: unknown): boolean {
+  return (error instanceof Error && 'status' in error && (error.status === 409 || error.status === 503))
+    || isTransientError(error);
+}
+
+async function eventually(predicate: () => boolean | Promise<boolean>, readFailure?: () => unknown) {
   const deadline = Date.now() + 45_000;
   while (!await predicate()) {
-    if (Date.now() >= deadline) throw new Error('Canonical candle did not converge');
+    if (Date.now() >= deadline) {
+      const failure = readFailure?.();
+      throw new Error('Canonical candle did not converge' + (failure instanceof Error ? ': ' + failure.message : ''));
+    }
     await new Promise(resolve => setTimeout(resolve, 50));
   }
 }
@@ -142,15 +151,17 @@ export async function assertHistoryAndTopicKeepFeedDrawingNewerRevisions(crossDa
     };
     const readHistory = async () => {
       let page: Awaited<ReturnType<typeof fetchCanonicalCandlePage>> | undefined;
+      let lastFailure: unknown;
       await eventually(async () => {
         try {
           page = await fetchCanonicalCandlePage(pool, '1D', new Date(period.from * 1000).toISOString(), new Date(period.to * 1000).toISOString(), 50, undefined, undefined, api);
+          lastFailure = undefined;
           return page.data.items.length > 0;
         } catch (error) {
-          if (error instanceof Error && 'status' in error && error.status === 409) return false;
+          if (readFailureIsNotYet(error)) { lastFailure = error; return false; }
           throw error;
         }
-      });
+      }, () => lastFailure);
       if (!page) throw new Error('Canonical candle history required');
       return page;
     };
@@ -158,13 +169,20 @@ export async function assertHistoryAndTopicKeepFeedDrawingNewerRevisions(crossDa
     let held: Candle | undefined;
     let answer: Candle | undefined;
     const readHistoryAndTopic = async (transaction?: string) => {
+      let lastFailure: unknown;
       await eventually(async () => {
         held = (await readHistory()).data.items.at(-1)!;
-        const snapshot = decodeV2Contract('TopicSnapshot', await browserStreamTransportV2(client, { applicationOrigin, snapshotPath: '/v2/snapshots' }, false).snapshot([topic], authorization.signal));
-        answer = decodeV2Contract('Candle', snapshot.topics[0].payload);
-        return answer.start === held.start && answer.revision === held.revision
-          && (!transaction || held.lastPosition.transactionHash.toLowerCase() === transaction.toLowerCase());
-      });
+        try {
+          const snapshot = decodeV2Contract('TopicSnapshot', await browserStreamTransportV2(client, { applicationOrigin, snapshotPath: '/v2/snapshots' }, false).snapshot([topic], authorization.signal));
+          answer = decodeV2Contract('Candle', snapshot.topics[0].payload);
+          lastFailure = undefined;
+          return answer.start === held.start && answer.revision === held.revision
+            && (!transaction || held.lastPosition.transactionHash.toLowerCase() === transaction.toLowerCase());
+        } catch (error) {
+          if (readFailureIsNotYet(error)) { lastFailure = error; return false; }
+          throw error;
+        }
+      }, () => lastFailure);
     };
     await readHistoryAndTopic();
     if (!held || !answer) throw new Error('Canonical history and topic candles required');

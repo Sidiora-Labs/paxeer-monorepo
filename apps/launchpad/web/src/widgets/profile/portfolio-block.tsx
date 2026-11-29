@@ -11,7 +11,7 @@ import { isSignedOutError } from '@/core/market/unsupported';
 import { SignedOutState } from '@/ui/shared/signed-out-state';
 import { MaskedAmount } from './balance-visibility';
 import { PortfolioChart } from './portfolio-chart';
-import { portfolioIssue, portfolioWindows, seriesPoints, usePortfolio, useValueHistory, windowDelta, type PortfolioWindow } from './portfolio-transport';
+import { portfolioIssue, portfolioWindows, seriesPoints, snapshotDateLine, usePortfolio, useValueHistory, windowDelta, type PortfolioWindow } from './portfolio-transport';
 import { PortfolioIssueState } from './portfolio-issue-state';
 import { Dash, useProfileIssue } from './profile-issues';
 
@@ -64,6 +64,7 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
   const decimals = portfolio.loadable.state === 'ready' ? portfolio.loadable.data.decimals : 6;
   const quote = portfolio.loadable.state === 'ready' ? portfolio.loadable.data.quoteAsset : 'USDL';
   const amount = valueRaw !== null ? splitAmount(formatCompactUsd(valueRaw, { raw: true, decimals})) : null;
+  const snapshotDate = !owner && summary ? snapshotDateLine(summary.watermark.observedAt, Date.now()) : undefined;
   const chartId = `${useId()}-portfolio-chart`;
   const valueFailed = portfolio.loadable.state === 'error' && !issue && !(owner && isSignedOutError(portfolio.loadable.error));
   const historyFailed = history.state === 'error' && !historyIssue && !(owner && isSignedOutError(history.error));
@@ -97,6 +98,7 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
               ? <SignedOutState variant="inline" title="Sign in to see your portfolio value" />
               : <p role="alert" className="text-sm text-danger">Can't load portfolio value right now</p>
           ) : null}
+          {snapshotDate ? <p className="text-xs text-text-muted">{snapshotDate}</p> : null}
           {partialValue && summary ? <p className="text-xs text-warning">{summary.unpricedAssetCount} {summary.unpricedAssetCount === 1 ? 'coin has' : 'coins have'} no price yet, so this total leaves them out.</p> : null}
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
             {owner && history.state === 'loading' ? (
