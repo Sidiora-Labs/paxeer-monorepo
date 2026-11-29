@@ -172,12 +172,12 @@ const listSorts: ReadonlySet<string> = new Set<PoolListSort>(['new', 'volume', '
  * metadata batch. Every source keeps its own Loadable so a 503 on one never
  * blanks the others.
  */
-export function useExploreRows(category: RankingCategory): ExploreRowsState {
+export function useExploreRows(category: RankingCategory, enabled = true): ExploreRowsState {
   const [cursor, setCursor] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<RankingsResponse | null>(null);
   const [conflict, setConflict] = useState<Error | null>(null);
   const snapshotRef = useRef<RankingsResponse | null>(null);
-  const query = useRankings(category, cursor);
+  const query = useRankings(category, cursor, undefined, enabled);
 
   useEffect(() => {
     setCursor(null); setSnapshot(null); setConflict(null); snapshotRef.current = null;
