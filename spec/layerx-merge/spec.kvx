@@ -183738,7 +183738,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1348]
 title = "Let the adapter of the trading workspace read the orders of a list in windows of 500 up to ten windows, give the market of the request to the index and say in its answer when the bound cut the read, with four new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
