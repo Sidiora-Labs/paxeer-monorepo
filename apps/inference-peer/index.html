@@ -6,38 +6,72 @@
     <meta name="color-scheme" content="light dark" />
     <title>Paxeer inference peer</title>
     <style>
+      /* Brand roles: apps/launchpad/web/src/app/tokens.css */
       :root {
         color-scheme: light dark;
-        --background-light: #f4f6f8;
-        --background-dark: #0c1119;
-        --background: var(--background-light);
-        --surface-light: #ffffff;
-        --surface-dark: #151e2a;
-        --surface: var(--surface-light);
-        --text-light: #182331;
-        --text-dark: #eef2f8;
-        --text: var(--text-light);
-        --muted-light: #48586a;
-        --muted-dark: #b5c2d3;
-        --muted: var(--muted-light);
-        --border-color-light: #69798c;
-        --border-color-dark: #8294a9;
-        --border-color: var(--border-color-light);
-        --accent-light: #1859a9;
-        --accent-dark: #92c0ff;
-        --accent: var(--accent-light);
-        --selection-text-light: #ffffff;
-        --selection-text-dark: #0c1119;
-        --selection-text: var(--selection-text-light);
-        --hover-light: #edf3fb;
-        --hover-dark: #23364d;
-        --hover: var(--hover-light);
-        --selected-light: #dceafa;
-        --selected-dark: #2b4564;
-        --selected: var(--selected-light);
-        --error-light: #a41616;
-        --error-dark: #ffb4b4;
-        --error: var(--error-light);
+        --sl-canvas-light: #f7f9fc;
+        --sl-canvas-dark: #0b0b0e;
+        --sl-canvas: var(--sl-canvas-dark);
+        --sl-surface-1-light: #ffffff;
+        --sl-surface-1-dark: #121216;
+        --sl-surface-1: var(--sl-surface-1-dark);
+        --sl-surface-2-light: #eaf0f5;
+        --sl-surface-2-dark: #19191f;
+        --sl-surface-2: var(--sl-surface-2-dark);
+        --sl-surface-3-light: #dfe7ee;
+        --sl-surface-3-dark: #23232b;
+        --sl-surface-3: var(--sl-surface-3-dark);
+        --sl-surface-hover-light: #d3dee8;
+        --sl-surface-hover-dark: #2a2a33;
+        --sl-surface-hover: var(--sl-surface-hover-dark);
+        --sl-surface-active-light: #c7d6e2;
+        --sl-surface-active-dark: #34343f;
+        --sl-surface-active: var(--sl-surface-active-dark);
+        --sl-text-light: #101c29;
+        --sl-text-dark: #f5f5f7;
+        --sl-text: var(--sl-text-dark);
+        --sl-text-muted-light: #34495e;
+        --sl-text-muted-dark: #a6a6b0;
+        --sl-text-muted: var(--sl-text-muted-dark);
+        --sl-text-faint-light: #435568;
+        --sl-text-faint-dark: #9f9faa;
+        --sl-text-faint: var(--sl-text-faint-dark);
+        --sl-text-disabled-light: #657587;
+        --sl-text-disabled-dark: #5c5c66;
+        --sl-text-disabled: var(--sl-text-disabled-dark);
+        --sl-control-edge-light: #657587;
+        --sl-control-edge-dark: #81818e;
+        --sl-control-edge: var(--sl-control-edge-dark);
+        --sl-accent-light: #006852;
+        --sl-accent-dark: #44e8c8;
+        --sl-accent: var(--sl-accent-dark);
+        --sl-accent-hover-light: #005844;
+        --sl-accent-hover-dark: #6bedd5;
+        --sl-accent-hover: var(--sl-accent-hover-dark);
+        --sl-accent-active-light: #004735;
+        --sl-accent-active-dark: #2bb89e;
+        --sl-accent-active: var(--sl-accent-active-dark);
+        --sl-on-accent-light: #ffffff;
+        --sl-on-accent-dark: #06201b;
+        --sl-on-accent: var(--sl-on-accent-dark);
+        --sl-accent-soft-light: #d7f4e9;
+        --sl-accent-soft-dark: #11302b;
+        --sl-accent-soft: var(--sl-accent-soft-dark);
+        --sl-danger-light: #ac1826;
+        --sl-danger-dark: #ff6f73;
+        --sl-danger: var(--sl-danger-dark);
+        --sl-danger-soft-light: #ffe5e7;
+        --sl-danger-soft-dark: #381a1d;
+        --sl-danger-soft: var(--sl-danger-soft-dark);
+        --sl-warning-light: #795400;
+        --sl-warning-dark: #ffd24a;
+        --sl-warning: var(--sl-warning-dark);
+        --sl-warning-soft-light: #fff0c2;
+        --sl-warning-soft-dark: #2e2a18;
+        --sl-warning-soft: var(--sl-warning-soft-dark);
+        --sl-focus-light: #005a48;
+        --sl-focus-dark: #8bffc5;
+        --sl-focus: var(--sl-focus-dark);
         --space-1: 0.25rem;
         --space-2: 0.5rem;
         --space-3: 0.75rem;
@@ -45,26 +79,31 @@
         --space-5: 1.25rem;
         --space-6: 1.5rem;
         --space-8: 2rem;
-        --space-12: 3rem;
         --font-sans:
           system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
-        --text-small: clamp(0.875rem, 0.855rem + 0.09vw, 1rem);
-        --text-body: clamp(1rem, 0.98rem + 0.09vw, 1.125rem);
-        --text-heading: clamp(1.25rem, 1.21rem + 0.18vw, 1.5rem);
-        --text-title: clamp(1.75rem, 1.63rem + 0.54vw, 2.5rem);
-        --weight-normal: 400;
+        --text-xs: 12px;
+        --line-xs: 16px;
+        --text-sm: 13px;
+        --line-sm: 18px;
+        --text-base: 14px;
+        --line-base: 20px;
+        --text-md: 16px;
+        --line-md: 24px;
+        --text-lg: 20px;
+        --line-lg: 28px;
+        --weight-normal: 500;
         --weight-medium: 600;
         --weight-bold: 700;
-        --leading-body: 1.5;
-        --leading-heading: 1.2;
-        --radius-small: 0.5rem;
-        --radius: 0.75rem;
+        --radius-badge: 8px;
+        --radius-control: 12px;
+        --radius-panel: 16px;
         --border: 1px;
         --focus-width: 3px;
         --focus-offset: 3px;
-        --control-size: 3rem;
-        --duration: 150ms;
+        --control-size: 44px;
+        --input-hit-size: 44px;
+        --duration: 120ms;
         --announcement-delay: 200ms;
         --ease: ease-out;
         --measure: 75ch;
@@ -72,67 +111,62 @@
         --data-size: 26rem;
         --data-min: 6rem;
         --manifest-size: 16rem;
-        --announcement-size: calc(2em * var(--leading-body));
-        --shadow: 0 var(--space-1) var(--space-3)
-          color-mix(in srgb, var(--text) 8%, transparent);
+        --announcement-size: calc(2 * var(--line-base));
       }
-
-      @media (prefers-color-scheme: dark) {
+      @media (prefers-color-scheme: light) {
         :root {
-          --background: var(--background-dark);
-          --surface: var(--surface-dark);
-          --text: var(--text-dark);
-          --muted: var(--muted-dark);
-          --border-color: var(--border-color-dark);
-          --accent: var(--accent-dark);
-          --selection-text: var(--selection-text-dark);
-          --hover: var(--hover-dark);
-          --selected: var(--selected-dark);
-          --error: var(--error-dark);
+          --sl-canvas: var(--sl-canvas-light);
+          --sl-surface-1: var(--sl-surface-1-light);
+          --sl-surface-2: var(--sl-surface-2-light);
+          --sl-surface-3: var(--sl-surface-3-light);
+          --sl-surface-hover: var(--sl-surface-hover-light);
+          --sl-surface-active: var(--sl-surface-active-light);
+          --sl-text: var(--sl-text-light);
+          --sl-text-muted: var(--sl-text-muted-light);
+          --sl-text-faint: var(--sl-text-faint-light);
+          --sl-text-disabled: var(--sl-text-disabled-light);
+          --sl-control-edge: var(--sl-control-edge-light);
+          --sl-accent: var(--sl-accent-light);
+          --sl-accent-hover: var(--sl-accent-hover-light);
+          --sl-accent-active: var(--sl-accent-active-light);
+          --sl-on-accent: var(--sl-on-accent-light);
+          --sl-accent-soft: var(--sl-accent-soft-light);
+          --sl-danger: var(--sl-danger-light);
+          --sl-danger-soft: var(--sl-danger-soft-light);
+          --sl-warning: var(--sl-warning-light);
+          --sl-warning-soft: var(--sl-warning-soft-light);
+          --sl-focus: var(--sl-focus-light);
         }
       }
-
-      @supports (color: light-dark(white, black)) {
+      @media (min-width: 768px) {
         :root {
-          --background: light-dark(
-            var(--background-light),
-            var(--background-dark)
-          );
-          --surface: light-dark(var(--surface-light), var(--surface-dark));
-          --text: light-dark(var(--text-light), var(--text-dark));
-          --muted: light-dark(var(--muted-light), var(--muted-dark));
-          --border-color: light-dark(
-            var(--border-color-light),
-            var(--border-color-dark)
-          );
-          --accent: light-dark(var(--accent-light), var(--accent-dark));
-          --selection-text: light-dark(
-            var(--selection-text-light),
-            var(--selection-text-dark)
-          );
-          --hover: light-dark(var(--hover-light), var(--hover-dark));
-          --selected: light-dark(var(--selected-light), var(--selected-dark));
-          --error: light-dark(var(--error-light), var(--error-dark));
+          --control-size: 36px;
         }
       }
-
+      @media (min-width: 835px) {
+        :root {
+          --input-hit-size: 36px;
+        }
+      }
       html {
         box-sizing: border-box;
       }
       *,
       *::before,
       *::after {
-        box-sizing: inherit;
+        box-sizing: border-box;
       }
       body {
-        margin: 0;
-        background: var(--background);
-        color: var(--text);
+        max-inline-size: var(--page-size);
+        margin: 0 auto;
+        padding: var(--space-8) var(--space-4);
+        background: var(--sl-canvas);
+        color: var(--sl-text);
         font-family: var(--font-sans);
-        font-size: var(--text-body);
-        line-height: var(--leading-body);
-        font-variant-numeric: tabular-nums;
+        font-size: var(--text-base);
+        line-height: var(--line-base);
         font-weight: var(--weight-normal);
+        font-variant-numeric: tabular-nums;
       }
       :where(button, input, textarea) {
         font: inherit;
@@ -141,18 +175,21 @@
         font-weight: var(--weight-bold);
       }
       :where(h1, h2, h3) {
-        line-height: var(--leading-heading);
         text-wrap: balance;
         overflow-wrap: anywhere;
       }
       h1 {
-        font-size: var(--text-title);
+        font-size: var(--text-lg);
+        line-height: var(--line-lg);
       }
-      h2 {
-        font-size: var(--text-heading);
-      }
+      h2,
       h3 {
-        font-size: var(--text-body);
+        font-size: var(--text-md);
+        line-height: var(--line-md);
+        font-weight: var(--weight-medium);
+      }
+      :where(h1, h2, h3, p, dl, pre) {
+        margin-block: 0 var(--space-4);
       }
       :where(p, dd) {
         text-wrap: pretty;
@@ -173,103 +210,187 @@
         [tabindex],
         [contenteditable]
       ):focus-visible {
-        outline: var(--focus-width) solid var(--accent);
+        outline: var(--focus-width) solid var(--sl-focus);
         outline-offset: var(--focus-offset);
       }
       :root {
-        accent-color: var(--accent);
-        scrollbar-color: var(--muted) var(--background);
+        accent-color: var(--sl-accent);
+        scrollbar-color: var(--sl-text-muted) var(--sl-canvas);
         scrollbar-width: auto;
       }
       ::selection {
-        color: var(--selection-text);
-        background: var(--accent);
+        color: var(--sl-on-accent);
+        background: var(--sl-accent);
       }
       :where([hidden]:not([hidden="until-found"])) {
         display: none !important;
       }
-      :where(button) {
-        min-inline-size: var(--control-size);
+      button {
+        position: relative;
+        min-inline-size: 44px;
         min-block-size: var(--control-size);
         padding: var(--space-2) var(--space-4);
-        border: var(--border) solid var(--border-color);
-        border-radius: var(--radius-small);
-        background: var(--surface);
-        color: var(--text);
+        border: var(--border) solid var(--sl-control-edge);
+        border-radius: var(--radius-control);
+        background: var(--sl-surface-2);
+        color: var(--sl-text);
+        font-size: var(--text-base);
+        line-height: var(--line-base);
+        font-weight: var(--weight-medium);
+        white-space: nowrap;
         cursor: pointer;
+        margin-block: var(--space-3);
+        margin-inline-end: var(--space-2);
         transition:
           background-color var(--duration) var(--ease),
           border-color var(--duration) var(--ease);
       }
-      :where(button):hover:not(:disabled) {
-        background: var(--hover);
-        border-color: var(--accent);
+      button::after,
+      summary::after {
+        content: "";
+        position: absolute;
+        inset: -5px -1px;
       }
-      :where(button):active:not(:disabled) {
-        background: var(--selected);
+      button:hover:not(:disabled) {
+        background: var(--sl-surface-hover);
+      }
+      button:active:not(:disabled) {
+        background: var(--sl-surface-active);
+      }
+      .primary {
+        background: var(--sl-accent);
+        border-color: var(--sl-accent);
+        color: var(--sl-on-accent);
+        font-weight: var(--weight-bold);
+      }
+      .primary:hover:not(:disabled) {
+        background: var(--sl-accent-hover);
+        border-color: var(--sl-accent-hover);
+      }
+      .primary:active:not(:disabled) {
+        background: var(--sl-accent-active);
+        border-color: var(--sl-accent-active);
       }
       :where(button, input, textarea):disabled {
-        color: var(--muted);
-        background: var(--background);
+        color: var(--sl-text-muted);
+        background: var(--sl-surface-2);
+        border-color: var(--sl-surface-3);
         cursor: not-allowed;
       }
       a {
-        color: var(--accent);
+        color: var(--sl-accent);
         text-underline-offset: var(--space-1);
       }
       a:hover {
         text-decoration-thickness: var(--border);
       }
-      @media (forced-colors: active) {
-        :root {
-          --background: Canvas;
-          --surface: Canvas;
-          --text: CanvasText;
-          --muted: CanvasText;
-          --border-color: ButtonText;
-          --accent: LinkText;
-          --selection-text: HighlightText;
-          --hover: Canvas;
-          --selected: Canvas;
-          --error: CanvasText;
-        }
+      header {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        padding-block-end: var(--space-5);
+        margin-block-end: var(--space-5);
+        border-block-end: var(--border) solid var(--sl-surface-3);
       }
-
-      body {
-        max-inline-size: var(--page-size);
-        margin-inline: auto;
-        padding: var(--space-8) var(--space-4);
+      header h1 {
+        margin: 0;
       }
-      :where(h1, h2, h3, p, dl, pre) {
-        margin-block: 0 var(--space-4);
+      .brand-mark {
+        flex: none;
+      }
+      .brand-ground {
+        fill: var(--sl-surface-2);
+      }
+      .brand-stroke {
+        stroke: var(--sl-text);
+      }
+      .brand-accent {
+        stroke: var(--sl-accent);
       }
       section {
         container: peer-section / inline-size;
-        border: var(--border) solid var(--border-color);
-        border-radius: var(--radius);
-        padding: var(--space-5);
-        margin-block: var(--space-6);
-        background: var(--surface);
-        box-shadow: var(--shadow);
+        border: var(--border) solid var(--sl-surface-3);
+        border-radius: var(--radius-panel);
+        padding: var(--space-4);
+        margin-block: var(--space-3);
+        background: var(--sl-surface-1);
+      }
+      .step-heading {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        margin-block-end: var(--space-5);
+      }
+      .step-heading h2 {
+        flex: 1;
+        margin: 0;
+      }
+      .step-number,
+      .step-state {
+        border-radius: var(--radius-badge);
+        background: var(--sl-surface-2);
+        color: var(--sl-text-muted);
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
+        font-weight: var(--weight-medium);
+        padding: var(--space-1) var(--space-2);
+      }
+      [data-step-state="open"] .step-state {
+        color: var(--sl-accent);
+        background: var(--sl-accent-soft);
+      }
+      [data-step-state="done"] .step-state {
+        color: var(--sl-text);
       }
       label {
         display: block;
         margin-block: var(--space-5) var(--space-2);
+        font-size: var(--text-sm);
+        line-height: var(--line-sm);
         font-weight: var(--weight-medium);
+      }
+      .input-shell {
+        display: block;
+        position: relative;
+        block-size: var(--control-size);
+        margin-block: var(--space-1);
+        border: var(--border) solid var(--sl-control-edge);
+        border-radius: var(--radius-control);
+        background: var(--sl-surface-2);
       }
       input,
       textarea {
-        box-sizing: border-box;
         inline-size: 100%;
         min-inline-size: 0;
-        min-block-size: var(--control-size);
-        padding: var(--space-3);
-        border: var(--border) solid var(--border-color);
-        border-radius: var(--radius-small);
-        background: var(--surface);
-        color: var(--text);
+        padding: var(--space-2) var(--space-3);
+        border: var(--border) solid var(--sl-control-edge);
+        border-radius: var(--radius-control);
+        background: var(--sl-surface-2);
+        color: var(--sl-text);
+        font-size: var(--text-md);
+        line-height: var(--line-md);
+      }
+      input {
+        position: relative;
+        display: block;
+        block-size: var(--input-hit-size);
+        padding-block: 0;
+        inset-block-start: calc(
+          (var(--control-size) - var(--input-hit-size)) / 2 - var(--border)
+        );
+        border: 0;
+        background: transparent;
+      }
+      input:disabled {
+        background: transparent;
+      }
+      input::placeholder,
+      textarea::placeholder {
+        color: var(--sl-text-faint);
+        opacity: 1;
       }
       textarea {
+        min-block-size: var(--control-size);
         resize: vertical;
       }
       :where(textarea, pre, code) {
@@ -283,28 +404,58 @@
         padding: var(--space-4);
         overflow: auto;
         scrollbar-gutter: stable;
-        border: var(--border) solid var(--border-color);
-        border-radius: var(--radius-small);
-        background: var(--background);
-        font-size: var(--text-small);
+        border: var(--border) solid var(--sl-surface-3);
+        border-radius: var(--radius-control);
+        background: var(--sl-canvas);
+        font-size: var(--text-sm);
+        line-height: var(--line-sm);
       }
-      button {
-        margin-block-start: var(--space-4);
-        margin-inline-end: var(--space-2);
+      .raw-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+      }
+      .raw-heading p {
+        margin: 0;
+        font-weight: var(--weight-medium);
+      }
+      .raw-heading button {
+        flex: none;
+        margin-inline-end: 0;
+      }
+      .peer-value {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+      }
+      .peer-value code {
+        min-inline-size: 0;
+        flex: 1;
+        font-size: var(--text-sm);
+        line-height: var(--line-sm);
+      }
+      .peer-value button {
+        flex: none;
+        margin: 0;
       }
       summary {
+        position: relative;
         min-block-size: var(--control-size);
-        padding-block: var(--space-3);
+        padding-block: var(--space-2);
+        font-size: var(--text-base);
+        line-height: var(--line-base);
         cursor: pointer;
+        margin-block: var(--space-2);
       }
       summary:hover {
-        color: var(--accent);
+        color: var(--sl-accent);
       }
       summary:active {
-        background: var(--selected);
+        background: var(--sl-surface-active);
       }
       details {
-        border-block-start: var(--border) solid var(--border-color);
+        border-block-start: var(--border) solid var(--sl-surface-3);
       }
       details[open] {
         margin-block-end: var(--space-4);
@@ -315,8 +466,8 @@
         gap: var(--space-2) var(--space-4);
       }
       dt {
-        color: var(--muted);
-        font-weight: var(--weight-medium);
+        color: var(--sl-text-muted);
+        font-weight: var(--weight-normal);
       }
       dd {
         min-inline-size: 0;
@@ -330,39 +481,76 @@
           margin: 0;
         }
       }
+      @media (min-width: 768px) {
+        section {
+          margin-block: var(--space-4);
+        }
+        button {
+          padding-block: var(--space-1);
+        }
+      }
       #manifest {
         block-size: var(--manifest-size);
       }
       #connection,
-      #error {
+      #error,
+      #copy-status {
         min-block-size: var(--announcement-size);
       }
+      #connection,
+      #copy-status {
+        color: var(--sl-text-muted);
+      }
       #error {
-        color: var(--error);
+        color: var(--sl-danger);
       }
       .hint {
-        color: var(--muted);
-        font-size: var(--text-small);
+        color: var(--sl-text-muted);
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         margin-block-start: var(--space-3);
       }
       .field-error {
         display: none;
-        color: var(--error);
-        font-size: var(--text-small);
+        color: var(--sl-danger);
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
         margin-block: var(--space-2);
       }
       :where(input, textarea):user-invalid {
-        border-color: var(--error);
+        outline: var(--border) solid var(--sl-danger);
       }
-      :where(input, textarea):user-invalid + .field-error {
+      textarea:user-invalid + .field-error,
+      .input-shell:has(input:user-invalid) + .field-error {
         display: block;
       }
       .validation-status {
         min-block-size: var(--space-6);
-        color: var(--error);
-        font-size: var(--text-small);
+        color: var(--sl-danger);
+        font-size: var(--text-xs);
+        line-height: var(--line-xs);
       }
-
+      @media (forced-colors: active) {
+        :root {
+          --sl-canvas: Canvas;
+          --sl-surface-1: Canvas;
+          --sl-surface-2: Canvas;
+          --sl-surface-3: ButtonText;
+          --sl-text: CanvasText;
+          --sl-text-muted: CanvasText;
+          --sl-text-faint: CanvasText;
+          --sl-control-edge: ButtonText;
+          --sl-accent: LinkText;
+          --sl-accent-hover: LinkText;
+          --sl-accent-active: LinkText;
+          --sl-on-accent: HighlightText;
+          --sl-accent-soft: Canvas;
+          --sl-surface-hover: Canvas;
+          --sl-surface-active: Canvas;
+          --sl-danger: CanvasText;
+          --sl-focus: Highlight;
+        }
+      }
       @media (prefers-reduced-motion: reduce) {
         *,
         *::before,
@@ -376,17 +564,66 @@
   </head>
   <body>
     <main id="peer-page">
-      <h1>Inference peer</h1>
+      <header>
+        <svg
+          class="brand-mark"
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 32 32"
+          width="32"
+          height="32"
+          role="img"
+          aria-label="Paxeer X"
+        >
+          <title>Paxeer X</title>
+          <rect class="brand-ground" width="32" height="32" rx="8" />
+          <path
+            class="brand-stroke"
+            d="M10.5 10.5 L21.5 21.5"
+            stroke-width="3.2"
+            stroke-linecap="round"
+          />
+          <path
+            class="brand-accent"
+            d="M21.5 10.5 L10.5 21.5"
+            stroke-width="3.2"
+            stroke-linecap="round"
+          />
+        </svg>
+        <h1>Inference peer</h1>
+      </header>
       <p>
         Connect this browser to a host room with your persistent peer identity.
       </p>
       <p id="connection" role="status" aria-live="polite">Starting…</p>
       <p id="error" role="alert"></p>
-      <section aria-labelledby="device-heading">
-        <h2 id="device-heading">This device</h2>
+      <p
+        id="copy-status"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></p>
+      <section
+        aria-labelledby="device-heading"
+        data-step="measure"
+        data-step-state="waiting"
+      >
+        <div class="step-heading">
+          <span class="step-number" aria-label="Step 1">1</span>
+          <h2 id="device-heading">Measure this device</h2>
+          <span class="step-state" data-step-badge>Waiting</span>
+        </div>
         <dl>
           <dt>Peer key</dt>
-          <dd><code id="peer-key">Opening identity…</code></dd>
+          <dd class="peer-value">
+            <code id="peer-key">Opening identity…</code
+            ><button
+              type="button"
+              data-copy="peer-key"
+              aria-label="Copy peer key"
+              disabled
+              >Copy</button
+            >
+          </dd>
           <dt>WebGPU adapter</dt>
           <dd id="adapter">Checking…</dd>
         </dl>
@@ -416,39 +653,41 @@
               Please paste the participant manifest as hexadecimal bytes.
             </p>
             <label for="region">Region code</label>
-            <input
-              id="region"
-              name="region"
-              autocomplete="country"
-              autocapitalize="characters"
-              autocorrect="off"
-              spellcheck="false"
-              aria-invalid="false"
-              data-error="region-error"
-              minlength="2"
-              maxlength="2"
-              pattern="[A-Za-z]{2}"
-              placeholder="US"
-              required
-            />
+            <span class="input-shell"
+              ><input
+                id="region"
+                name="region"
+                autocomplete="country"
+                autocapitalize="characters"
+                autocorrect="off"
+                spellcheck="false"
+                aria-invalid="false"
+                data-error="region-error"
+                minlength="2"
+                maxlength="2"
+                pattern="[A-Za-z]{2}"
+                placeholder="US"
+                required
+            /></span>
             <p class="field-error" id="region-error">
               Please enter a two-letter region code.
             </p>
             <label for="probe-url">Bandwidth probe URL</label>
-            <input
-              id="probe-url"
-              name="probe-url"
-              type="url"
-              inputmode="url"
-              autocomplete="url"
-              autocapitalize="none"
-              autocorrect="off"
-              spellcheck="false"
-              aria-describedby="probe-hint"
-              aria-invalid="false"
-              data-error="probe-url-error"
-              required
-            />
+            <span class="input-shell"
+              ><input
+                id="probe-url"
+                name="probe-url"
+                type="url"
+                inputmode="url"
+                autocomplete="url"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                aria-describedby="probe-hint"
+                aria-invalid="false"
+                data-error="probe-url-error"
+                required
+            /></span>
             <p class="field-error" id="probe-url-error">
               Please enter the complete bandwidth probe URL.
             </p>
@@ -457,9 +696,21 @@
               HTTPS or HTTP loopback, with a Content-Length header and CORS
               access for this page.
             </p>
-            <button id="measure" type="submit" disabled>Measure device</button>
+            <button class="primary" id="measure" type="submit" disabled>
+              Measure device
+            </button>
           </form>
         </details>
+        <div class="raw-heading">
+          <p>Measured manifest</p>
+          <button
+            type="button"
+            data-copy="manifest"
+            aria-label="Copy measured manifest"
+            disabled
+            >Copy</button
+          >
+        </div>
         <pre
           tabindex="0"
           role="region"
@@ -469,60 +720,101 @@
 Not measured</pre
         >
       </section>
-      <section aria-labelledby="room-heading">
-        <h2 id="room-heading">Join a room</h2>
+      <section
+        aria-labelledby="room-heading"
+        data-step="join"
+        data-step-state="waiting"
+      >
+        <div class="step-heading">
+          <span class="step-number" aria-label="Step 2">2</span>
+          <h2 id="room-heading">Join a room</h2>
+          <span class="step-state" data-step-badge>Waiting</span>
+        </div>
         <form id="join-form" aria-labelledby="room-heading">
           <label for="host">Host signalling address</label>
-          <input
-            id="host"
-            name="host"
-            autocomplete="url"
-            inputmode="url"
-            autocapitalize="none"
-            autocorrect="off"
-            spellcheck="false"
-            aria-invalid="false"
-            data-error="host-error"
-            type="url"
-            placeholder="wss://host.example/"
-            required
-          />
+          <span class="input-shell"
+            ><input
+              id="host"
+              name="host"
+              autocomplete="url"
+              inputmode="url"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              aria-invalid="false"
+              data-error="host-error"
+              type="url"
+              placeholder="wss://host.example/"
+              required
+          /></span>
           <p class="field-error" id="host-error">
             Please enter a ws:// or wss:// signalling address.
           </p>
           <label for="room">Room ID (64 lowercase hex characters)</label>
-          <input
-            id="room"
-            name="room"
-            autocapitalize="none"
-            autocorrect="off"
-            spellcheck="false"
-            aria-invalid="false"
-            data-error="room-error"
-            autocomplete="off"
-            pattern="[0-9a-f]{64}"
-            minlength="64"
-            maxlength="64"
-            required
-          />
+          <span class="input-shell"
+            ><input
+              id="room"
+              name="room"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              aria-invalid="false"
+              data-error="room-error"
+              autocomplete="off"
+              pattern="[0-9a-f]{64}"
+              minlength="64"
+              maxlength="64"
+              required
+          /></span>
           <p class="field-error" id="room-error">
             Please enter 64 lowercase hexadecimal characters.
           </p>
-          <button id="join" type="submit" disabled>Join room</button>
+          <button class="primary" id="join" type="submit" disabled>
+            Join room
+          </button>
           <button id="leave" type="button" disabled>Leave room</button>
         </form>
       </section>
       <p id="validation-status" class="validation-status" role="status"></p>
-      <section aria-labelledby="status-heading" aria-live="polite">
-        <h2 id="status-heading">Room status</h2>
+      <section
+        aria-labelledby="status-heading"
+        data-step="work"
+        data-step-state="waiting"
+        aria-live="polite"
+      >
+        <div class="step-heading">
+          <span class="step-number" aria-label="Step 3">3</span>
+          <h2 id="status-heading">Work in the room</h2>
+          <span class="step-state" data-step-badge>Waiting</span>
+        </div>
         <details>
           <summary>Host offer</summary>
+          <div class="raw-heading">
+            <p>Host offer</p>
+            <button
+              type="button"
+              data-copy="offer"
+              aria-label="Copy host offer"
+              disabled
+              >Copy</button
+            >
+          </div>
           <pre tabindex="0" role="region" aria-label="Host offer" id="offer">
 Awaiting host</pre
           >
         </details>
         <details>
           <summary>Host deal</summary>
+          <div class="raw-heading">
+            <p>Host deal</p>
+            <button
+              type="button"
+              data-copy="deal-details"
+              aria-label="Copy host deal"
+              disabled
+              >Copy</button
+            >
+          </div>
           <pre
             tabindex="0"
             role="region"

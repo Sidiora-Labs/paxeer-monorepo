@@ -20,7 +20,7 @@ func quoterEnv(t *testing.T) {
 	t.Setenv("PERPS_RPC_URLS", "https://user:password@rpc.example/private-provider-token?key=query-secret")
 	t.Setenv("PORT", "")
 	t.Setenv("PERPS_QUOTER_KEY_FILE", "/private/account-key")
-	for _, name := range []string{"MARKETS", "MODE", "LEVELS", "SPREAD_BPS", "STEP_BPS", "LEVEL_USD", "REFRESH_BPS", "MAX_QUOTE_AGE_SECONDS", "MAX_POSITION_USD", "MAX_PRICE_AGE_SECONDS", "INTERVAL_SECONDS", "REFUSAL_LIMIT", "COOLDOWN_SECONDS", "MAX_TRANSACTIONS_PER_ROUND", "MAX_OPEN_READS", "STOP", "HANDOVER"} {
+	for _, name := range []string{"MARKETS", "MODE", "LEVELS", "SPREAD_BPS", "STEP_BPS", "LEVEL_USD", "REFRESH_BPS", "INVENTORY_OFFSET_BPS", "MAX_QUOTE_AGE_SECONDS", "MAX_POSITION_USD", "MAX_PRICE_AGE_SECONDS", "INTERVAL_SECONDS", "REFUSAL_LIMIT", "COOLDOWN_SECONDS", "MAX_TRANSACTIONS_PER_ROUND", "MAX_OPEN_READS", "STOP", "HANDOVER"} {
 		// Optional inputs are unset rather than assigned empty strings.
 		full := "PERPS_QUOTER_" + name
 		t.Setenv(full, "")
@@ -156,6 +156,47 @@ func TestQuoterHandoverAndUpperTransactionBound(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, raw == "true", cfg.Quoting.Handover)
 			require.Equal(t, 256, cfg.Quoting.MaxTransactionsPerRound)
+		})
+	}
+}
+
+func TestQuoterInventoryOffsetBounds(t *testing.T) {
+	quoterEnv(t)
+	cfg, err := config.Quoter.Load()
+	require.NoError(t, err)
+	require.Zero(t, config.DefaultQuoterConfig().InventoryOffsetBPS)
+	require.Zero(t, cfg.Quoting.InventoryOffsetBPS)
+	for _, tc := range []struct {
+		name, offset, spread, step, refresh, rule string
+		want                                      uint64
+	}{
+		{name: "disabled preserves refresh above spread", offset: "0", spread: "10", step: "10", refresh: "9999"},
+		{name: "accepted", offset: "4", spread: "10", step: "10", refresh: "5", want: 4},
+		{name: "outer bound equality", offset: "4", spread: "9990", step: "5", refresh: "5", want: 4},
+		{name: "spread equality", offset: "5", spread: "10", step: "10", refresh: "5", rule: "inventory offset plus refresh distance must be smaller than the spread"},
+		{name: "spread exceeded", offset: "6", spread: "10", step: "10", refresh: "5", rule: "inventory offset plus refresh distance must be smaller than the spread"},
+		{name: "outer bound exceeded", offset: "5", spread: "9990", step: "5", refresh: "5", rule: "farthest ladder distance plus inventory offset must be at most the ladder distance bound"},
+		{name: "fraction", offset: "1.5", spread: "10", step: "10", refresh: "5", rule: "must be an unsigned integer"},
+		{name: "negative", offset: "-1", spread: "10", step: "10", refresh: "5", rule: "must be an unsigned integer"},
+		{name: "overflow safe", offset: "18446744073709551615", spread: "10", step: "10", refresh: "5", rule: "inventory offset plus refresh distance must be smaller than the spread"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			quoterEnv(t)
+			t.Setenv("PERPS_QUOTER_INVENTORY_OFFSET_BPS", tc.offset)
+			t.Setenv("PERPS_QUOTER_SPREAD_BPS", tc.spread)
+			t.Setenv("PERPS_QUOTER_STEP_BPS", tc.step)
+			t.Setenv("PERPS_QUOTER_REFRESH_BPS", tc.refresh)
+			cfg, err := config.Quoter.Load()
+			if tc.rule == "" {
+				require.NoError(t, err)
+				require.Equal(t, tc.want, cfg.Quoting.InventoryOffsetBPS)
+				return
+			}
+			require.ErrorContains(t, err, tc.rule)
+			require.Nil(t, cfg)
+			for _, value := range []string{tc.offset, tc.spread, tc.step, tc.refresh} {
+				require.NotContains(t, err.Error(), value)
+			}
 		})
 	}
 }

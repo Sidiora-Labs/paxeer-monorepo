@@ -32,7 +32,37 @@ func (e *Engine) closeMarket(ctx context.Context, id uint64, state *marketRound,
 
 // carryOver intersects the exact integer anchor intervals of the resting
 // prices, then checks the complete position-bounded ladder at those prices.
-func (e *Engine) carryOver(snap Snapshot, now time.Time) (*big.Int, uint64, bool) {
+func (e *Engine) carryOver(snap Snapshot, now time.Time) (*big.Int, int64, uint64, bool) {
+	start := inventoryOffset(snap.PositionBase, snap.Price.Mark, e.cfg.MaxPositionUSD, e.cfg.InventoryOffsetBPS)
+	if anchor, generation, ok := e.carryOverOffset(snap, now, start); ok {
+		return anchor, start, generation, true
+	}
+	if snap.PositionBase.Sign() == 0 || e.cfg.InventoryOffsetBPS == 0 || len(snap.Orders) == 0 {
+		return nil, 0, 0, false
+	}
+	direction := int64(1)
+	if snap.PositionBase.Sign() > 0 {
+		direction = -1
+	}
+	magnitude := start * direction
+	bound := int64(e.cfg.InventoryOffsetBPS)
+	// Search neighboring magnitudes outward from the current estimate. The
+	// anchor and offset must reproduce the complete resting ladder together.
+	for delta := int64(1); delta <= max(magnitude, bound-magnitude); delta++ {
+		for _, candidate := range []int64{magnitude - delta, magnitude + delta} {
+			if candidate < 0 || candidate > bound {
+				continue
+			}
+			offset := candidate * direction
+			if anchor, generation, ok := e.carryOverOffset(snap, now, offset); ok {
+				return anchor, offset, generation, true
+			}
+		}
+	}
+	return nil, 0, 0, false
+}
+
+func (e *Engine) carryOverOffset(snap Snapshot, now time.Time, offset int64) (*big.Int, uint64, bool) {
 	if len(snap.Orders) == 0 {
 		return nil, 0, false
 	}
@@ -49,10 +79,9 @@ func (e *Engine) carryOver(snap Snapshot, now time.Time) (*big.Int, uint64, bool
 		seen[o.Cloid] = true
 		generation = round
 		distance := e.cfg.SpreadBPS + uint64(level-1)*e.cfg.StepBPS
-		factor := new(big.Int).SetUint64(10000 + distance)
+		factor := quoteFactor(distance, buy, offset)
 		var lo, hi *big.Int
 		if buy {
-			factor.SetUint64(10000 - distance)
 			lo = ceilDiv(new(big.Int).Mul(o.Price, scale), factor)
 			hi = new(big.Int).Sub(ceilDiv(new(big.Int).Mul(new(big.Int).Add(o.Price, snap.Market.Tick), scale), factor), one)
 		} else {
@@ -84,7 +113,7 @@ func (e *Engine) carryOver(snap Snapshot, now time.Time) (*big.Int, uint64, bool
 		return nil, 0, false
 	}
 	matches := func(anchor *big.Int) bool {
-		wanted := withinCap(Ladder(snap.Market, anchor, e.cfg, generation), snap.PositionBase, snap.Price.Mark, e.cfg.MaxPositionUSD)
+		wanted := withinCap(ladderWithOffset(snap.Market, anchor, e.cfg, generation, offset), snap.PositionBase, snap.Price.Mark, e.cfg.MaxPositionUSD)
 		if len(wanted) != len(snap.Orders) {
 			return false
 		}
@@ -122,10 +151,7 @@ func (e *Engine) carryOver(snap Snapshot, now time.Time) (*big.Int, uint64, bool
 		for level := 1; level <= e.cfg.Levels; level++ {
 			distance := e.cfg.SpreadBPS + uint64(level-1)*e.cfg.StepBPS
 			for _, buy := range []bool{true, false} {
-				factor := new(big.Int).SetUint64(10000 + distance)
-				if buy {
-					factor.SetUint64(10000 - distance)
-				}
+				factor := quoteFactor(distance, buy, offset)
 				numerator := new(big.Int).Mul(anchor, factor)
 				denominator := new(big.Int).Mul(scale, snap.Market.Tick)
 				ticks := new(big.Int).Quo(numerator, denominator)

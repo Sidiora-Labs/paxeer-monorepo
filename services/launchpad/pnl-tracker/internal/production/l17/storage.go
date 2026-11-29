@@ -180,6 +180,10 @@ type Page struct {
 
 // Page uses indexed snapshot seek, so new committed revisions cannot alter pages.
 func (r Repository) Page(ctx context.Context, wallet, snapshot string, after, limit int, now time.Time) (Page, error) {
+	return r.page(ctx, wallet, snapshot, after, limit, now, false)
+}
+
+func (r Repository) page(ctx context.Context, wallet, snapshot string, after, limit int, now time.Time, visitor bool) (Page, error) {
 	if r.Pool == nil {
 		return Page{}, ErrUnavailable
 	}
@@ -217,7 +221,7 @@ func (r Repository) Page(ctx context.Context, wallet, snapshot string, after, li
 	if e != nil {
 		return page, e
 	}
-	if !now.Before(expires) {
+	if !visitor && !now.Before(expires) {
 		return page, ErrRestart
 	}
 	if e = json.Unmarshal(raw, &page.Summary); e != nil {

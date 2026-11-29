@@ -26,6 +26,7 @@ places. Market ids include zero. Durations are whole seconds from 1 to 86400.
 | `PERPS_QUOTER_STEP_BPS` | `10` | Additional distance per level, in basis points. The outermost distance must be below 10000. |
 | `PERPS_QUOTER_LEVEL_USD` | `25` | Maximum notional of each level before lot rounding. |
 | `PERPS_QUOTER_REFRESH_BPS` | `5` | Absolute mark movement from the ladder's anchor that renews the ladder. |
+| `PERPS_QUOTER_INVENTORY_OFFSET_BPS` | `0` | Whole basis points. Zero keeps quotes unchanged. A positive value moves both quotes of a market toward the side that reduces its position by at most this offset. Offset plus refresh must be smaller than spread; outermost ladder distance plus offset must be at most 9999. |
 | `PERPS_QUOTER_MAX_QUOTE_AGE_SECONDS` | `30` | Age that renews the ladder even without a price move. |
 | `PERPS_QUOTER_MAX_POSITION_USD` | `500` | Absolute position cap per market, measured at the current mark. |
 | `PERPS_QUOTER_MAX_PRICE_AGE_SECONDS` | `10` | Maximum age of the pricefeed timestamp. The chain must also report the price as fresh. |
@@ -91,7 +92,10 @@ id's market. A closing snapshot follows
 only a transaction for that market, including a refused transaction. Otherwise
 health reports the last snapshot read, and dry rounds take no closing snapshot.
 The `quoter round` log line includes its duration in `seconds` and counts busy
-answers received during that round in `busy`.
+answers received during that round in `busy`. The `position_limited` field counts
+quotes omitted by the position cap across quoted markets, including targets
+refused by the position check before placement. Collateral and self-cross
+omissions do not add to this count.
 
 Client ids encode market, side, level and round. Reconciliation retains matching
 orders, cancels obsolete orders by client id (by order id for an order without a
@@ -112,8 +116,19 @@ keep its resting ladder. It keeps the orders only when all five conditions hold:
    missing or extra orders, using the current ladder settings and position cap.
 5. The current mark has not moved from that anchor by the refresh threshold.
 
+At each renewal, the engine computes a whole basis point offset from the filled
+position divided by the position limit in base units at the renewal mark,
+capped by `PERPS_QUOTER_INVENTORY_OFFSET_BPS`. Both price factors rise for a short
+position and fall for a long position. Flat positions and limits rounded to zero
+base units use zero. The anchor and offset stay together until renewal; tick
+rounding, lot rounding and level notional bounds still apply.
+
 The engine derives the anchor from the intersection of the bid and ask rounding
-intervals, using integer arithmetic and the existing snapshot. A successful
+intervals, using integer arithmetic and the existing snapshot. With an enabled
+offset, it first tries the offset implied by the current position and mark,
+then neighboring whole offsets outward through the configured bound in the
+position's direction. A flat position tries only zero. The first anchor and
+offset that reproduce the complete resting ladder are retained. A successful
 `quoter keep` log identifies the market, original round and order count. The
 quote lifetime still starts at that original round. If keeping fails, ordinary
 renewal applies; the engine does not retry keeping after a renewal or cooldown.
