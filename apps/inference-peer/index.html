@@ -6,71 +6,71 @@
     <meta name="color-scheme" content="light dark" />
     <title>Paxeer inference peer</title>
     <style>
-      /* Brand roles: apps/launchpad/web/src/app/tokens.css */
+      /* Brand roles: apps/explorer/toolkit/theme/foundations/palette.ts */
       :root {
         color-scheme: light dark;
-        --sl-canvas-light: #f7f9fc;
-        --sl-canvas-dark: #0b0b0e;
+        --sl-canvas-light: #FFFFFF;
+        --sl-canvas-dark: #0B0C10;
         --sl-canvas: var(--sl-canvas-dark);
-        --sl-surface-1-light: #ffffff;
-        --sl-surface-1-dark: #121216;
+        --sl-surface-1-light: #F7F8FA;
+        --sl-surface-1-dark: #111319;
         --sl-surface-1: var(--sl-surface-1-dark);
-        --sl-surface-2-light: #eaf0f5;
-        --sl-surface-2-dark: #19191f;
+        --sl-surface-2-light: #FFFFFF;
+        --sl-surface-2-dark: #171A21;
         --sl-surface-2: var(--sl-surface-2-dark);
-        --sl-surface-3-light: #dfe7ee;
-        --sl-surface-3-dark: #23232b;
+        --sl-surface-3-light: rgba(16,18,24,0.08);
+        --sl-surface-3-dark: rgba(255,255,255,0.08);
         --sl-surface-3: var(--sl-surface-3-dark);
-        --sl-surface-hover-light: #d3dee8;
-        --sl-surface-hover-dark: #2a2a33;
+        --sl-surface-hover-light: #FFFFFF;
+        --sl-surface-hover-dark: #171A21;
         --sl-surface-hover: var(--sl-surface-hover-dark);
-        --sl-surface-active-light: #c7d6e2;
-        --sl-surface-active-dark: #34343f;
+        --sl-surface-active-light: rgba(43,79,218,0.10);
+        --sl-surface-active-dark: rgba(79,125,255,0.14);
         --sl-surface-active: var(--sl-surface-active-dark);
-        --sl-text-light: #101c29;
-        --sl-text-dark: #f5f5f7;
+        --sl-text-light: #0E1016;
+        --sl-text-dark: #F2F4F8;
         --sl-text: var(--sl-text-dark);
-        --sl-text-muted-light: #34495e;
-        --sl-text-muted-dark: #a6a6b0;
+        --sl-text-muted-light: #4B5262;
+        --sl-text-muted-dark: #A0A8B8;
         --sl-text-muted: var(--sl-text-muted-dark);
-        --sl-text-faint-light: #435568;
-        --sl-text-faint-dark: #9f9faa;
+        --sl-text-faint-light: #667085;
+        --sl-text-faint-dark: #8A94A6;
         --sl-text-faint: var(--sl-text-faint-dark);
-        --sl-text-disabled-light: #657587;
-        --sl-text-disabled-dark: #5c5c66;
+        --sl-text-disabled-light: #667085;
+        --sl-text-disabled-dark: #8A94A6;
         --sl-text-disabled: var(--sl-text-disabled-dark);
-        --sl-control-edge-light: #657587;
-        --sl-control-edge-dark: #81818e;
+        --sl-control-edge-light: rgba(16,18,24,0.55);
+        --sl-control-edge-dark: rgba(255,255,255,0.40);
         --sl-control-edge: var(--sl-control-edge-dark);
-        --sl-accent-light: #006852;
-        --sl-accent-dark: #44e8c8;
+        --sl-accent-light: #2B4FDA;
+        --sl-accent-dark: #4F7DFF;
         --sl-accent: var(--sl-accent-dark);
-        --sl-accent-hover-light: #005844;
-        --sl-accent-hover-dark: #6bedd5;
+        --sl-accent-hover-light: #2B4FDA;
+        --sl-accent-hover-dark: #4F7DFF;
         --sl-accent-hover: var(--sl-accent-hover-dark);
-        --sl-accent-active-light: #004735;
-        --sl-accent-active-dark: #2bb89e;
+        --sl-accent-active-light: #2B4FDA;
+        --sl-accent-active-dark: #4F7DFF;
         --sl-accent-active: var(--sl-accent-active-dark);
-        --sl-on-accent-light: #ffffff;
-        --sl-on-accent-dark: #06201b;
+        --sl-on-accent-light: #FFFFFF;
+        --sl-on-accent-dark: #0B0C10;
         --sl-on-accent: var(--sl-on-accent-dark);
-        --sl-accent-soft-light: #d7f4e9;
-        --sl-accent-soft-dark: #11302b;
+        --sl-accent-soft-light: rgba(43,79,218,0.10);
+        --sl-accent-soft-dark: rgba(79,125,255,0.14);
         --sl-accent-soft: var(--sl-accent-soft-dark);
-        --sl-danger-light: #ac1826;
-        --sl-danger-dark: #ff6f73;
+        --sl-danger-light: #D1343B;
+        --sl-danger-dark: #FF5C5C;
         --sl-danger: var(--sl-danger-dark);
-        --sl-danger-soft-light: #ffe5e7;
-        --sl-danger-soft-dark: #381a1d;
+        --sl-danger-soft-light: rgba(209,52,59,0.10);
+        --sl-danger-soft-dark: rgba(255,92,92,0.14);
         --sl-danger-soft: var(--sl-danger-soft-dark);
-        --sl-warning-light: #795400;
-        --sl-warning-dark: #ffd24a;
+        --sl-warning-light: #945700;
+        --sl-warning-dark: #F5B544;
         --sl-warning: var(--sl-warning-dark);
-        --sl-warning-soft-light: #fff0c2;
-        --sl-warning-soft-dark: #2e2a18;
+        --sl-warning-soft-light: rgba(180,106,0,0.10);
+        --sl-warning-soft-dark: rgba(245,181,68,0.14);
         --sl-warning-soft: var(--sl-warning-soft-dark);
-        --sl-focus-light: #005a48;
-        --sl-focus-dark: #8bffc5;
+        --sl-focus-light: #2B4FDA;
+        --sl-focus-dark: #4F7DFF;
         --sl-focus: var(--sl-focus-dark);
         --space-1: 0.25rem;
         --space-2: 0.5rem;
@@ -80,8 +80,10 @@
         --space-6: 1.5rem;
         --space-8: 2rem;
         --font-sans:
-          system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+          Inter, InterFallback, system-ui, -apple-system, BlinkMacSystemFont,
+          "Segoe UI", sans-serif;
+        --font-mono:
+          "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
         --text-xs: 12px;
         --line-xs: 16px;
         --text-sm: 13px;
@@ -95,9 +97,9 @@
         --weight-normal: 500;
         --weight-medium: 600;
         --weight-bold: 700;
-        --radius-badge: 8px;
-        --radius-control: 12px;
-        --radius-panel: 16px;
+        --radius-badge: 999px;
+        --radius-control: 6px;
+        --radius-panel: 8px;
         --border: 1px;
         --focus-width: 3px;
         --focus-offset: 3px;
@@ -111,7 +113,6 @@
         --data-size: 26rem;
         --data-min: 6rem;
         --manifest-size: 16rem;
-        --announcement-size: calc(2 * var(--line-base));
       }
       @media (prefers-color-scheme: light) {
         :root {
@@ -492,10 +493,12 @@
       #manifest {
         block-size: var(--manifest-size);
       }
-      #connection,
-      #error,
-      #copy-status {
-        min-block-size: var(--announcement-size);
+      #connection:empty,
+      #error:empty,
+      #copy-status:empty,
+      #validation-status:empty {
+        min-block-size: 0;
+        margin: 0;
       }
       #connection,
       #copy-status {
@@ -525,7 +528,6 @@
         display: block;
       }
       .validation-status {
-        min-block-size: var(--space-6);
         color: var(--sl-danger);
         font-size: var(--text-xs);
         line-height: var(--line-xs);
@@ -560,7 +562,19 @@
           scroll-behavior: auto !important;
         }
       }
+      @font-face {
+        font-family: InterFallback;
+        src: local("Arial"), local("Liberation Sans");
+        size-adjust: 107.4%;
+        ascent-override: 90.2%;
+        descent-override: 22.48%;
+        line-gap-override: 0%;
+      }
     </style>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <main id="peer-page">
@@ -774,8 +788,8 @@ Not measured</pre
           </button>
           <button id="leave" type="button" disabled>Leave room</button>
         </form>
+        <p id="validation-status" class="validation-status" role="status"></p>
       </section>
-      <p id="validation-status" class="validation-status" role="status"></p>
       <section
         aria-labelledby="status-heading"
         data-step="work"
