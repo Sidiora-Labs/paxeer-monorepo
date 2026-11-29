@@ -1,16 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
 import "./globals.css";
-
-const manrope = localFont({
-  src: [
-    { path: "./fonts/manrope-medium.otf", weight: "500", style: "normal" },
-    { path: "./fonts/manrope-semibold.otf", weight: "600", style: "normal" },
-    { path: "./fonts/manrope-bold.otf", weight: "700", style: "normal" },
-  ],
-  variable: "--font-manrope",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "LayerX Developer",
@@ -25,7 +14,23 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={manrope.variable}>
+    <html lang="en">
+      <head>
+        <style>{`
+          @font-face {
+            font-family: InterFallback;
+            src: local("Arial"), local("Liberation Sans");
+            size-adjust: 107.4%;
+            ascent-override: 90.2%;
+            descent-override: 22.48%;
+            line-gap-override: 0%;
+          }
+        `}</style>
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+          rel="stylesheet"
+        />
+      </head>
       <body>{children}</body>
     </html>
   );
