@@ -184214,7 +184214,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1351]
 title = "Let the shell of the trading web hand the trade view a listed market name and replace the address by the name that is drawn, through two functions of one new file, with five new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.39.1350"]
