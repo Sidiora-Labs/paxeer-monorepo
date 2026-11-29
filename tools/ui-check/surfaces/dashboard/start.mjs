@@ -161,7 +161,22 @@ const surface = createServer(async (request, response) => {
         port: target,
         method: request.method,
         path: url.pathname === "/" ? "/" : `${url.pathname}${url.search}`,
-        headers: { ...request.headers, "accept-encoding": "identity" },
+        headers: {
+          ...request.headers,
+          "accept-encoding": "identity",
+          ...(url.pathname === "/" &&
+          (!scenario.startsWith("sign-in") ||
+            scenario === "sign-in-stale-session")
+            ? {
+                cookie: [
+                  request.headers.cookie,
+                  "__Host-layerx-session=session_fixture_opaque",
+                ]
+                  .filter(Boolean)
+                  .join("; "),
+              }
+            : {}),
+        },
       },
       (result) => {
         const headers = { ...result.headers };

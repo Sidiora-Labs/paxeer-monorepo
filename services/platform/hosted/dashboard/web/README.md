@@ -61,7 +61,8 @@ development output before generating production route types.
 
 The style sheet is built from the dashboard app files and the `src` directory
 of the UI package. The build checks the generated sheet for the UI classes. The dashboard uses
-shared colour, spacing, type and motion tokens, follows the system colour
+shared colour, spacing, type and motion tokens with the brand roles and scales,
+loads Manrope locally in weights 500, 600 and 700, follows the system colour
 scheme and respects reduced motion and browser text scaling. Section tabs
 scroll within their track and support arrow keys, Home and End. Log rows wrap
 identifiers and adapt to their card's width. Sign-in forms use native constraints
@@ -69,12 +70,17 @@ and show field errors after interaction.
 
 ## Browser sign-in
 
-The page presents sign-in when a dashboard read returns 401. A developer can
+A visitor without a session cookie sees a brand header and the sign-in card
+without navigation, an account chip or dashboard reads. The server passes only
+cookie presence to the client. A visitor with a cookie loads the dashboard; if
+the session is no longer valid, the three dashboard reads return 401 and the
+same sign-in view appears. A developer can
 create an Ed25519 key in this browser and sign in, use the key this browser
 holds, or enter a session token. The key pair lives under one fixed name in
 IndexedDB; its private key is non-exportable. The public key has a copy control.
-When key sign-in is configured, the page shows one primary action: it creates a
-key and signs in when this browser has no key, or signs in with the held key.
+The session token form is the primary action. When key sign-in is configured,
+a secondary action creates a key and signs in when this browser has no key,
+or signs in with the held key.
 Browsers without Ed25519 offer the session token path with an explanation. If
 the gateway tenant or origin is absent, the page says that key sign-in is not
 configured. The session token field and action remain available in every state.
@@ -88,9 +94,9 @@ The web serves these routes beside the page:
 | `POST /session/registration` | `signer_public_key` and `registration_signature`; calls `px_register` and returns the confirmed public tenant, subject and signer key                                                                                              |
 | `POST /session`              | `signer_public_key`, canonical decimal `proof_time` and `session_signature`; calls `px_openSession`. Alternatively, `token` alone checks `GET /v1/dashboard/overview` with Bearer authorization. Success returns 204 with no body. |
 | `DELETE /session`            | Empty body or `{}`; returns 204 and clears the cookie                                                                                                                                                                              |
-| `POST /keys`                 | `signer_public_key`, sorted non-empty `scopes`, `quota_requests` (1–1,000,000) and `quota_window_seconds` (1–2,592,000), plus `Idempotency-Key`; returns the gateway key and one-time secret with `Cache-Control: no-store` |
-| `POST /keys/{id}/rotate`     | Empty JSON body plus `Idempotency-Key`; returns the replacement gateway key and one-time secret with `Cache-Control: no-store` |
-| `DELETE /keys/{id}`          | Empty JSON body; revokes the owned key and returns its gateway result |
+| `POST /keys`                 | `signer_public_key`, sorted non-empty `scopes`, `quota_requests` (1–1,000,000) and `quota_window_seconds` (1–2,592,000), plus `Idempotency-Key`; returns the gateway key and one-time secret with `Cache-Control: no-store`        |
+| `POST /keys/{id}/rotate`     | Empty JSON body plus `Idempotency-Key`; returns the replacement gateway key and one-time secret with `Cache-Control: no-store`                                                                                                     |
+| `DELETE /keys/{id}`          | Empty JSON body; revokes the owned key and returns its gateway result                                                                                                                                                              |
 
 Requests require an Origin matching either the parsed HTTPS origin of the Host
 header, including its port, or the origin of the request URL for direct access.
