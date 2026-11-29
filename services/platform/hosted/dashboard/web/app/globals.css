@@ -2,44 +2,60 @@
 @import "@layerx/ui/styles.css";
 @source "../../../../../../apps/web/packages/layerx-ui/src";
 
-/* Brand roles from apps/launchpad/web/src/app/tokens.css. */
+/* Brand roles from apps/explorer/toolkit/theme/foundations/palette.ts. */
 :root {
   color-scheme: dark;
-  --background: light-dark(#f7f9fc, #0b0b0e);
-  --surface: light-dark(#ffffff, #121216);
-  --surface-sunken: light-dark(#eaf0f5, #19191f);
-  --border: light-dark(#dfe7ee, #23232b);
-  --surface-hover: light-dark(#d3dee8, #2a2a33);
-  --surface-active: light-dark(#c7d6e2, #34343f);
-  --foreground: light-dark(#101c29, #f5f5f7);
-  --foreground-secondary: light-dark(#34495e, #a6a6b0);
-  --muted-foreground: light-dark(#34495e, #a6a6b0);
-  --faint-foreground: light-dark(#435568, #9f9faa);
-  --disabled-foreground: light-dark(#657587, #5c5c66);
-  --border-strong: light-dark(#657587, #81818e);
-  --primary: light-dark(#006852, #44e8c8);
-  --primary-hover: light-dark(#005844, #6bedd5);
-  --primary-active: light-dark(#004735, #2bb89e);
-  --primary-foreground: light-dark(#ffffff, #06201b);
-  --accent: light-dark(#006852, #44e8c8);
-  --accent-strong: light-dark(#005a48, #8bffc5);
-  --accent-foreground: light-dark(#ffffff, #06201b);
-  --accent-soft: light-dark(#d7f4e9, #11302b);
-  --accent-soft-strong: light-dark(#b9e7d8, #1a4a42);
-  --success: light-dark(#006852, #44e8c8);
-  --success-foreground: light-dark(#ffffff, #06201b);
-  --success-soft: light-dark(#d7f4e9, #11302b);
-  --destructive: light-dark(#ac1826, #ff6f73);
-  --destructive-strong: light-dark(#a11422, #ff8d90);
-  --destructive-foreground: light-dark(#ffffff, #240708);
-  --destructive-soft: light-dark(#ffe5e7, #381a1d);
-  --warning: light-dark(#795400, #ffd24a);
-  --warning-foreground: light-dark(#ffffff, #201a00);
-  --warning-soft: light-dark(#fff0c2, #2e2a18);
-  --info: light-dark(#2d49a9, #a6baff);
-  --info-soft: light-dark(#e6ebff, #1f2438);
-  --surface-inverse: light-dark(#101c29, #f5f5f7);
-  --overlay: rgb(0 0 0 / 0.72);
+  --background: light-dark(#ffffff, #0b0c10);
+  --surface: light-dark(#f7f8fa, #111319);
+  --surface-sunken: light-dark(#f7f8fa, #111319);
+  --border: light-dark(rgba(16, 18, 24, 0.08), rgba(255, 255, 255, 0.08));
+  --surface-hover: light-dark(#ffffff, #171a21);
+  --surface-active: light-dark(
+    rgba(43, 79, 218, 0.1),
+    rgba(79, 125, 255, 0.14)
+  );
+  --foreground: light-dark(#0e1016, #f2f4f8);
+  --foreground-secondary: light-dark(#4b5262, #a0a8b8);
+  --muted-foreground: light-dark(#4b5262, #a0a8b8);
+  --faint-foreground: light-dark(#667085, #8a94a6);
+  --disabled-foreground: light-dark(#667085, #8a94a6);
+  --border-strong: light-dark(rgba(16, 18, 24, 0.55), rgba(255, 255, 255, 0.4));
+  --primary: light-dark(#2b4fda, #4f7dff);
+  --primary-hover: light-dark(#2b4fda, #4f7dff);
+  --primary-active: light-dark(#2b4fda, #4f7dff);
+  --primary-foreground: light-dark(#ffffff, #0b0c10);
+  --accent: light-dark(#2b4fda, #4f7dff);
+  --accent-strong: light-dark(#2b4fda, #4f7dff);
+  --accent-foreground: light-dark(#ffffff, #0b0c10);
+  --accent-soft: light-dark(rgba(43, 79, 218, 0.1), rgba(79, 125, 255, 0.14));
+  --accent-soft-strong: light-dark(
+    rgba(43, 79, 218, 0.1),
+    rgba(79, 125, 255, 0.14)
+  );
+  --success: light-dark(#087645, #2fd27d);
+  --success-foreground: light-dark(#ffffff, #0b0c10);
+  --success-soft: light-dark(rgba(14, 143, 85, 0.1), rgba(47, 210, 125, 0.14));
+  --destructive: light-dark(#d1343b, #ff5c5c);
+  --destructive-strong: light-dark(#d1343b, #ff5c5c);
+  --destructive-foreground: light-dark(#ffffff, #0b0c10);
+  --destructive-soft: light-dark(
+    rgba(209, 52, 59, 0.1),
+    rgba(255, 92, 92, 0.14)
+  );
+  --warning: light-dark(#945700, #f5b544);
+  --warning-foreground: light-dark(#ffffff, #0b0c10);
+  --warning-soft: light-dark(rgba(180, 106, 0, 0.1), rgba(245, 181, 68, 0.14));
+  --info: light-dark(#2b4fda, #4f7dff);
+  --info-soft: light-dark(rgba(43, 79, 218, 0.1), rgba(79, 125, 255, 0.14));
+  --surface-inverse: light-dark(#0e1016, #f2f4f8);
+  --overlay: color-mix(in srgb, var(--surface-inverse) 72%, transparent);
+  --font-family-sans:
+    Inter, InterFallback, ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    sans-serif;
+  --font-family-mono:
+    "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono: var(--font-family-mono);
+  --radius-pill: 999px;
   --font-size-nano: 0.6875rem;
   --font-size-micro: 0.6875rem;
   --font-size-caption: 0.75rem;
@@ -56,14 +72,14 @@
   --weight-regular: 500;
   --weight-extrabold: 700;
   --weight-black: 700;
-  --lx-radius-sm: 0.5rem;
-  --lx-radius-md: 0.75rem;
-  --lx-radius-lg: 1rem;
-  --lx-radius-xl: 1rem;
-  --lx-radius-sheet: 1.25rem;
+  --lx-radius-sm: 6px;
+  --lx-radius-md: 6px;
+  --lx-radius-lg: 8px;
+  --lx-radius-xl: 8px;
+  --lx-radius-sheet: 8px;
   --lx-shadow-sm: none;
   --lx-shadow-card: none;
-  --lx-shadow-overlay: 0 0.5rem 1.5rem rgb(0 0 0 / 0.45);
+  --lx-shadow-overlay: none;
   --duration-enter: 260ms;
   --space-icon-sm: 1rem;
   --space-icon-md: 1.5rem;
@@ -98,6 +114,15 @@
 .dashboard-signed-out {
   min-block-size: 100dvh;
   overflow-wrap: anywhere;
+}
+
+:is(.dashboard-shell, .dashboard-signed-out)
+  :is(code, kbd, pre, .font-mono, .tabular-nums),
+.dashboard-card [role="listitem"] > span:last-child:not(:first-child) {
+  font-family: var(--font-family-mono);
+}
+:is(.dashboard-shell, .dashboard-signed-out) .rounded-full {
+  border-radius: var(--radius-pill);
 }
 
 .dashboard-shell p,
@@ -202,7 +227,7 @@
   scroll-padding-inline: var(--space-6);
   scroll-snap-type: inline proximity;
   padding: var(--space-1);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--surface-sunken);
 }
 
@@ -218,14 +243,14 @@
 }
 .dashboard-tab-strip::before {
   inset-inline-start: 0;
-  border-start-start-radius: var(--radius-md);
-  border-end-start-radius: var(--radius-md);
+  border-start-start-radius: var(--radius-lg);
+  border-end-start-radius: var(--radius-lg);
   background: linear-gradient(to right, var(--surface-sunken), transparent);
 }
 .dashboard-tab-strip::after {
   inset-inline-end: 0;
-  border-start-end-radius: var(--radius-md);
-  border-end-end-radius: var(--radius-md);
+  border-start-end-radius: var(--radius-lg);
+  border-end-end-radius: var(--radius-lg);
   background: linear-gradient(to left, var(--surface-sunken), transparent);
 }
 .dashboard-tab-strip[data-more-start="true"]::before,
@@ -389,7 +414,7 @@
 .dashboard-badge {
   block-size: auto;
   max-inline-size: 100%;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   padding-inline: var(--space-2);
   font-size: var(--font-size-micro);
   line-height: calc(14 / 11);
@@ -843,7 +868,7 @@
   :is(.dashboard-shell, .dashboard-signed-out) button[class] {
     min-block-size: var(--touch-target);
     border: 4px solid transparent;
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
     background-clip: padding-box;
     padding-block: var(--dashboard-control-padding);
   }
