@@ -29,6 +29,7 @@ import {
 import { buildGetMarketConfig, type PerpsCall } from "./core/perps/calls";
 import { planCloseSize, type CloseSizePlan } from "./core/perps/closeSize";
 import { readableCloseFailure } from "./core/perps/closeRefusal";
+import { openToleranceBps } from "./core/perps/openTolerance";
 import { highestPerpsFeeTier } from "./core/perps/feeTier";
 import {
   readContract,
@@ -38,7 +39,7 @@ import {
 import { nativeDeposit } from "./nativeClient";
 export { planNativeOrder, type NativeOrder } from "./nativeOrderPlan";
 export async function executeNativeOrder(
-  order: NativeOrder,
+  order: NativeOrder & { slippage?: number },
   options?: { beforeDeposit?: () => Promise<void> },
 ) {
   const state = getNativeSnapshot();
@@ -147,6 +148,8 @@ export async function executeNativeOrder(
     return funding;
   };
   let funding = fundingForAccount();
+  const slippageBps =
+    planned.type === "MARKET" ? openToleranceBps(order.slippage) : undefined;
   const bound =
     planned.type === "MARKET" ? takeNativeQuote(order, leverage) : null;
   const reviewedDeposit = funding.source === "split";
@@ -240,6 +243,7 @@ export async function executeNativeOrder(
       leverage: planned.leverage,
       isLong: planned.isLong,
       quote: { entryPrice: quote.entryPrice, sizeUsd: planned.sizeUsd },
+      slippageBps,
     });
   } else {
     const input = {

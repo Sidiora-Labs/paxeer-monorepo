@@ -184163,7 +184163,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1357]
 title = "Move the skin of the page of the inference peer from the style of the launchpad to the theme of the explorer and let its empty status lines take no room"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.161"]
