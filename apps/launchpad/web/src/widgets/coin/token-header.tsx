@@ -85,7 +85,7 @@ function HeaderStat({ label, value, unit }: { label: string; value: string | nul
 function ValuationCluster({ headline, onToggle, value, reason, secondary, change, volume24h, holders, notice }: { headline: Headline; onToggle: () => void; value: string | null; reason: string | null; secondary?: string | null; change: StatValue<number> | null; volume24h: string | null; holders: string | null; notice?: ReactNode }) {
   const label = headline === 'mcap' ? 'Market cap' : 'Price';
   return (
-    <div data-coin-header-row="value" className="coin-header-values relative flex min-w-0 items-center gap-5 overflow-x-auto whitespace-nowrap">
+    <div data-coin-header-row="value" className="coin-header-values relative flex min-w-0 items-center gap-5 overflow-x-auto overflow-y-hidden whitespace-nowrap">
       <div className="flex shrink-0 items-center gap-2">
         <button
           type="button"

@@ -118,8 +118,8 @@ describe('create components render with token control edges', () => {
       expect(radios).toHaveLength(markup === twoUp ? 2 : 4);
       for (const radio of radios) {
         expect(radio.classList.contains('border')).toBe(true);
-        expect(radio.classList.contains('border-control-edge')).toBe(true);
-        radio.classList.remove('border', 'border-control-edge');
+        expect(radio.classList.contains('border-transparent')).toBe(true);
+        radio.classList.remove('border', 'border-transparent');
       }
       expect(assertControlEdges(doc.body.innerHTML)).not.toMatch(BORDER);
     }

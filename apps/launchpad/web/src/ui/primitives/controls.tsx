@@ -115,7 +115,7 @@ export function SegmentedControl<T extends string>({
             ? index === 0
               ? 'bg-accent text-on-accent'
               : 'bg-danger text-on-danger'
-            : 'border-[var(--sl-control-edge)] bg-surface-3 text-text';
+            : 'border-transparent bg-surface-3 text-text';
         return (
           <button
             key={option.value}
@@ -270,8 +270,8 @@ export function TabStrip<T extends string>({
               className={cn(
                 'relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 font-medium transition-colors duration-base',
                 variant === 'underline'
-                  ? 'min-h-11 py-2 text-base'
-                  : 'min-h-control-height-md border border-control-edge px-[calc(var(--sl-space-3)-var(--sl-edge-width))] py-[calc(var(--sl-space-2)-var(--sl-edge-width))] rounded-sm text-sm',
+                  ? 'min-h-control-height-md py-2 text-base'
+                  : 'min-h-control-height-md border border-transparent px-[calc(var(--sl-space-3)-var(--sl-edge-width))] py-[calc(var(--sl-space-2)-var(--sl-edge-width))] rounded-sm text-sm',
                 selected
                   ? variant === 'underline'
                     ? 'text-text'
@@ -480,7 +480,7 @@ export function Toggle({
       <span
         aria-hidden="true"
         className={cn(
-          'sl-field pointer-events-none inline-flex items-center rounded-pill p-0.5 transition-colors duration-fast',
+          'sl-bare-control pointer-events-none inline-flex items-center rounded-pill p-0.5 transition-colors duration-fast',
           size === 'md' ? 'h-6 w-10' : 'h-5 w-8',
           disabled ? 'bg-surface-3' : checked ? 'bg-accent' : 'bg-surface-active'
         )}
@@ -692,7 +692,6 @@ export function FormField({
   const shell = cn(
     'sl-field flex min-w-0 items-center gap-2 rounded-sm px-3 transition-colors duration-fast',
     controlSurface[surface],
-    'focus-within:outline-2 focus-within:outline-focus',
     multiline
       ? 'items-start py-[calc(var(--sl-space-2)-var(--sl-edge-width))]'
       : size === 'lg'

@@ -26,9 +26,9 @@ const variantClass: Record<ButtonVariant, string> = {
   primary:
     'bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-active disabled:bg-accent-soft-strong disabled:text-text-disabled aria-disabled:bg-accent-soft-strong aria-disabled:text-text-disabled',
   secondary:
-    'border border-control-edge bg-surface-2 text-text hover:bg-surface-hover active:bg-surface-active disabled:text-text-disabled aria-disabled:text-text-disabled',
+    'border border-transparent bg-surface-2 text-text hover:bg-surface-hover active:bg-surface-active disabled:text-text-disabled aria-disabled:text-text-disabled',
   ghost:
-    'border border-transparent bg-transparent text-text-muted hover:border-control-edge hover:bg-surface-hover hover:text-text active:bg-surface-active disabled:text-text-disabled aria-disabled:text-text-disabled',
+    'border border-transparent bg-transparent text-text-muted hover:bg-surface-hover hover:text-text active:bg-surface-active disabled:text-text-disabled aria-disabled:text-text-disabled',
   danger:
     'bg-danger text-on-danger hover:bg-danger-strong active:bg-danger disabled:text-text-disabled aria-disabled:text-text-disabled',
   'danger-text':
@@ -143,11 +143,11 @@ const iconSizeClass: Record<ControlSize, string> = {
 
 const iconVariantClass: Record<IconButtonVariant, string> = {
   ghost:
-    'border border-transparent bg-transparent text-text-muted hover:border-control-edge hover:bg-surface-hover hover:text-text active:bg-surface-active rounded-sm',
+    'border border-transparent bg-transparent text-text-muted hover:bg-surface-hover hover:text-text active:bg-surface-active rounded-sm',
   raised:
-    'border border-control-edge bg-surface-2 text-text hover:bg-surface-hover active:bg-surface-active rounded-sm',
+    'border border-transparent bg-surface-2 text-text hover:bg-surface-hover active:bg-surface-active rounded-sm',
   round:
-    'border border-control-edge bg-surface-2 text-text hover:bg-surface-hover active:bg-surface-active rounded-pill',
+    'border border-transparent bg-surface-2 text-text hover:bg-surface-hover active:bg-surface-active rounded-pill',
   'on-media': 'bg-media-overlay text-on-media hover:bg-scrim active:bg-scrim rounded-sm',
 };
 
@@ -176,7 +176,7 @@ export function IconButton({
         'disabled:cursor-not-allowed disabled:text-text-disabled aria-disabled:text-text-disabled',
         iconSizeClass[size],
         iconVariantClass[variant],
-        pressed && 'bg-accent-soft text-accent hover:bg-accent-soft-strong',
+        pressed && 'bg-surface-3 text-text hover:bg-surface-3',
         className
       )}
       {...rest}

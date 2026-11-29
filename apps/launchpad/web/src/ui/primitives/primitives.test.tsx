@@ -1548,7 +1548,7 @@ describe('UnavailableState surface and heading options, NoticeBar flush and data
     expect(retry(2)).toMatch(/\bbg-surface-3\b/);
     expect(retry(2)).not.toMatch(/\bbg-surface-2\b/);
     expect(retry(3)).toMatch(/\bbg-surface-hover\b/);
-    expect(retry(2).split(/\s+/).filter(name => BORDER.test(name))).toEqual(['border', 'border-control-edge']);
+    expect(retry(2).split(/\s+/).filter(name => BORDER.test(name))).toEqual(['border', 'border-transparent']);
   });
 
   it('NoticeBar forwards data-* attributes and the flush variant drops rounding without a wrapper', () => {

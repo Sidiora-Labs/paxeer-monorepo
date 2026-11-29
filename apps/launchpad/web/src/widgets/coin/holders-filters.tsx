@@ -16,7 +16,7 @@ export default function HoldersFilters({ value, onChange, pnlReason }: { value: 
   return <div className="flex min-w-0 flex-col gap-2">
     <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
     <label htmlFor={inputId} className="sr-only">Search holders</label>
-    <div className="flex h-control-height-sm min-w-56 flex-1 items-center gap-2 rounded-sm bg-surface-2 px-3 focus-within:outline-2 focus-within:outline-focus">
+    <div className="sl-field flex h-control-height-sm min-w-56 flex-1 items-center gap-2 rounded-sm bg-surface-2 px-3">
       <Search aria-hidden="true" className="size-icon-sm shrink-0 text-text-faint" />
       <input
         id={inputId}
