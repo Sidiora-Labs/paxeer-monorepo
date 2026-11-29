@@ -184192,7 +184192,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1359]
 title = "Let the slippage setting of the order form bound a market order that opens in the trading workspace, by one new function, one optional field of the open and four cases, with 50 basis points kept for an order without a setting"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.39.1358"]
@@ -184288,7 +184288,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1356]
 title = "Move the skin of the developer dashboard from the style of the launchpad to the theme of the explorer, with every check and the image file turned to the files of the explorer"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.39.1353"]
