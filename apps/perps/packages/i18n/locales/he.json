@@ -450,6 +450,7 @@
   "positions.adjustMargin.failed": "כישלון בהתאמת מרג׳ין",
   "positions.adjustMargin.marginCannotMoreThanMax": "המרג׳ין לא יכול לחרוג מהמקסימום",
   "orders.orderHistory": "היסטוריית פקודות",
+  "orders.olderNotListed": "פקודות ישנות יותר אינן מופיעות כאן. רשימה זו מציגה את הפקודות האחרונות שלך.",
   "orders.status.pending": "ממתין",
   "orders.status.filled": "מולא",
   "orders.status.partialFilled": "מילוי חלקי",

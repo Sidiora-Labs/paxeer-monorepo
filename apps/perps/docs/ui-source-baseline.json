@@ -15,7 +15,7 @@
     {
       "path": "packages/ui-orders/src/components/orderList/orderList.ui.tsx",
       "sourceSha256": "85e2d48aaf87f279211b4da35ee0a3ffef01ba2265fd1c6938e3d6dbec355110",
-      "runtimeSha256": "4293ca5ddffd5974df4c3bb086a18892888620cec50e6c191efc725e315f800f"
+      "runtimeSha256": "eaaf21b8b539d0eb399608fdf8f4ed5352b759bea92fb8a5053f3bfd0dcd4a31"
     },
     {
       "path": "packages/ui-orders/src/components/shareButton/shareButton.ui.tsx",
