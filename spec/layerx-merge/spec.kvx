@@ -217138,7 +217138,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1355]
 title = "Let the latency case of the launchpad gateway judge its 99th percentile over 200 samples behind a warm round, with every assertion and both limits kept, so that one slow answer no longer turns it red"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
