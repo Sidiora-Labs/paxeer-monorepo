@@ -216498,7 +216498,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1346]
 title = "Let a count wait of the embedded wallet of the launchpad web go on with the count that it last read when its limit falls inside a later read, keep the refusal for a wait in which no read answered, and give the case of the limit room, with one new case"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
