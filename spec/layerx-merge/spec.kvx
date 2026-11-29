@@ -183853,7 +183853,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1349]
 title = "Let the entry form of the trading workspace take the leverage of a market from the choice of the visit, else from the newest open position of that market, else 2, through one function for the three places that end at 2 today, with four new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
