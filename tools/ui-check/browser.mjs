@@ -395,15 +395,33 @@ export async function measureContrast(limits) {
         const parent = node.parentElement;
         const background = color.getBackgroundColor(parent ?? node);
         const ownBackground = color.getBackgroundColor(node);
-        const parts = [];
-        for (const side of ["Top", "Right", "Bottom", "Left"]) {
-          if (parseFloat(style[`border${side}Width`]) > 0 && style[`border${side}Style`] !== "none") {
-            const foreground = parse(style[`border${side}Color`]);
-            if (foreground.alpha > 0) parts.push({ part: `border${side}`, ratio: color.getContrast(background, foreground) });
+        const visible = window.__uiCheck.visible;
+        const field = node.matches("textarea,select") || (node.localName === "input" && !["checkbox", "radio", "range", "color", "file"].includes(node.type));
+        let drawnText = false;
+        if (field) {
+          const text = node.localName === "select" ? node.selectedOptions[0]?.textContent : node.value || node.placeholder;
+          drawnText = /\S/.test(text ?? "");
+        } else {
+          const texts = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+          for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+            if (/\S/.test(text.textContent) && visible(text.parentElement)) {
+              drawnText = true;
+              break;
+            }
           }
         }
-        if (!parts.length && parse(style.backgroundColor).alpha > 0 && parent && style.backgroundColor !== getComputedStyle(parent).backgroundColor) {
-          parts.push({ part: "background", ratio: color.getContrast(background, parse(style.backgroundColor)) });
+        const drawnIcon = [...node.querySelectorAll("svg,img")].some(visible);
+        const parts = [];
+        if (!drawnText && !drawnIcon) {
+          for (const side of ["Top", "Right", "Bottom", "Left"]) {
+            if (parseFloat(style[`border${side}Width`]) > 0 && style[`border${side}Style`] !== "none") {
+              const foreground = parse(style[`border${side}Color`]);
+              if (foreground.alpha > 0) parts.push({ part: `border${side}`, ratio: color.getContrast(background, foreground) });
+            }
+          }
+          if (!parts.length && parse(style.backgroundColor).alpha > 0 && parent && style.backgroundColor !== getComputedStyle(parent).backgroundColor) {
+            parts.push({ part: "background", ratio: color.getContrast(background, parse(style.backgroundColor)) });
+          }
         }
         for (const icon of node.querySelectorAll("svg,svg *")) {
           const iconStyle = getComputedStyle(icon);
