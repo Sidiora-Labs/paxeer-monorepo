@@ -108,7 +108,6 @@ export async function executeNativeOrder(
     }
     let receipt;
     try {
-      await useQuoter().quoteClosePosition(BigInt(position.positionId));
       receipt = plan.whole
         ? await usePosition().closePosition(BigInt(position.positionId))
         : await usePosition().partialClose(
