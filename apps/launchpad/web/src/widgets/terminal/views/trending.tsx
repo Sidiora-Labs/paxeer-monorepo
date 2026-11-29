@@ -1,10 +1,11 @@
 'use client';
 import { useMemo, type ReactNode } from 'react';
 import { TrendingUp } from 'lucide-react';
-import { Button, EmptyState, ErrorState, MarketTable, UnavailableState } from '@/ui/primitives';
+import { Button, EmptyState, ErrorState, MarketTable, NoticeBar, UnavailableState } from '@/ui/primitives';
 import { SourceNotice } from '@/ui/common/source-notice';
 import { ExploreView } from '@/widgets/explore/explore-view';
-import { useExploreRows, type ExploreRow } from '@/widgets/explore/use-explore-rows';
+import type { ExploreRow } from '@/widgets/explore/use-explore-rows';
+import { newestPairsNotice, useTrendingOrNewest } from '@/widgets/explore/trending-or-newest';
 import { terminalPoolPath } from '../sub-nav';
 import { userFacingMessage } from '@/core/user-facing-error';
 
@@ -20,7 +21,7 @@ export function toTerminalRows(rows: readonly ExploreRow[]): ExploreRow[] {
  * listings, metadata batch), with every row opening /terminal/<pool>.
  */
 export default function TerminalTrendingView() {
-  const data = useExploreRows('trending');
+  const { explore: data, showingNewest, newestWaiting } = useTrendingOrNewest('trending');
   const rows = useMemo(() => toTerminalRows(data.rows), [data.rows]);
 
   let body: ReactNode;
@@ -34,7 +35,7 @@ export default function TerminalTrendingView() {
     body = (
       <ExploreView
         rows={rows}
-        loading={data.loading}
+        loading={data.loading || newestWaiting}
         hasMore={data.hasMore}
         loadingMore={data.loadingMore}
         moreError={data.moreError}
@@ -42,9 +43,9 @@ export default function TerminalTrendingView() {
         onRetryMore={data.retryMore}
         defaultSort={null}
         sortResetKey="terminal-trending"
-        sourceLabel="trending"
+        sourceLabel={showingNewest ? 'newest' : 'trending'}
         leading={<h2 className="text-sm font-semibold text-text">Trending pairs</h2>}
-        caption="Trending pairs"
+        caption={showingNewest ? 'Newest pairs' : 'Trending pairs'}
         empty={<EmptyState variant="panel" icon={TrendingUp} title="No coins trending yet" body="Rankings appear as soon as coins trade." action={<Button variant="secondary" size="sm" href="/create">Create coin</Button>} announce />}
       />
     );
@@ -52,6 +53,7 @@ export default function TerminalTrendingView() {
 
   return (
     <MarketTable>
+      {showingNewest ? <NoticeBar tone="info">{newestPairsNotice}</NoticeBar> : null}
       <SourceNotice label="Coin stats" state={data.stats} />
       <SourceNotice label="Coin details" state={data.metadata} />
       {body}

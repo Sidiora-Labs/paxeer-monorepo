@@ -241,6 +241,8 @@ type Trade struct {
 
 type Order struct {
 	RemainingSize  *BigDecimal
+	FilledUsd      *BigDecimal
+	FilledBase     *BigDecimal
 	BlockTimestamp *DateTime
 	OrderID        BigDecimal
 	UserAddress    string
@@ -901,7 +903,9 @@ func indexOf(names []string, name string) int {
 var orderSQL = `SELECT o.remaining_size_usd::text, COALESCE(rs.block_time, pl.block_time), o.order_id::text,
     ` + hexSQL("o.account") + `, o.market_id, o.order_type, ` + nameCase("o.order_type", orderTypeNames) + `, o.is_long,
     o.trigger_price::text, o.size_usd::text, o.status, o.position_id::text, o.execution_price::text, NULL::text,
-    pl.block_time, rs.block_time, o.placed_block, o.closed_block, ` + hexSQL("pl.tx_hash") + `, ` + hexSQL("rs.tx_hash") + `
+    pl.block_time, rs.block_time, o.placed_block, o.closed_block, ` + hexSQL("pl.tx_hash") + `, ` + hexSQL("rs.tx_hash") + `,
+    CASE WHEN o.projected_from IS NULL THEN COALESCE(filled.usd, 0)::text END,
+    CASE WHEN o.projected_from IS NULL THEN COALESCE(filled.base, 0)::text END
 FROM perps.orders o
 LEFT JOIN LATERAL (SELECT e.block_time, e.tx_hash FROM perps.order_events e
     WHERE e.order_id = o.order_id AND e.kind = 'placed' AND e.block = o.placed_block
@@ -913,12 +917,16 @@ LEFT JOIN LATERAL (SELECT u.block_time, u.tx_hash FROM (
         SELECT f.block_time, f.tx_hash, f.tx_index, f.log_index, f.sub FROM perps.fills f
         WHERE f.block = o.closed_block AND (f.maker_order_id = o.order_id OR f.taker_order_id = o.order_id)
     ) u ORDER BY u.tx_index DESC, u.log_index DESC, u.sub DESC LIMIT 1) rs ON o.closed_block IS NOT NULL
+LEFT JOIN LATERAL (SELECT sum(f.size_usd) AS usd,
+    sum(div(f.size_usd * 1000000000000000000, NULLIF(f.price, 0))) AS base
+    FROM perps.fills f WHERE f.maker_order_id = o.order_id OR f.taker_order_id = o.order_id
+) filled ON o.projected_from IS NULL
 `
 
 func orderDest(o *Order) []any {
 	return []any{&o.RemainingSize, &o.BlockTimestamp, &o.OrderID, &o.UserAddress, &o.MarketID, &o.OrderType, &o.OrderTypeName,
 		&o.IsLong, &o.TriggerPrice, &o.SizeUsd, &o.Status, &o.PositionID, &o.ExecutionPrice, &o.FailureReason,
-		&o.PlacedAt, &o.ResolvedAt, &o.PlacedBlock, &o.ResolvedBlock, &o.PlacedTxHash, &o.ResolvedTxHash}
+		&o.PlacedAt, &o.ResolvedAt, &o.PlacedBlock, &o.ResolvedBlock, &o.PlacedTxHash, &o.ResolvedTxHash, &o.FilledUsd, &o.FilledBase}
 }
 
 func (r *Resolver) Order(ctx context.Context, args struct{ OrderID string }) (*Order, error) {

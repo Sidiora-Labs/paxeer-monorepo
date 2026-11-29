@@ -11,6 +11,17 @@ import { executeNativeOrder, cancelNativeOrder } from "./nativeTrading";
 import { COLLATERAL_TOKENS, PERPS_MARKETS } from "./core/perps/config";
 import { highestPerpsFeeTier } from "./core/perps/feeTier";
 import {
+  positionMarginRate,
+  rowFundingFee,
+} from "./core/perps/positionDetails";
+import {
+  indexTimeMs,
+  orderQuantities,
+  triggerIdFields,
+  orderListVariables,
+} from "./core/perps/indexRows";
+import { collateralHoldingRows } from "./core/perps/holdingRows";
+import {
   subgraphQuery,
   ORDERS_QUERY,
   TRADES_QUERY,
@@ -54,15 +65,16 @@ export function nativePositionRows() {
     const mark = marketRow?.price;
     const index = marketRow?.index_price;
     const quantity =
-      entry > 0 ? (size / entry) * (position.isLong ? 1 : -1) : 0;
-    const leverage = Number(formatUnits(BigInt(position.leverage), 18));
-    const imr = size > 0 ? collateral / size : undefined;
-    const rate =
-      imr !== undefined && Number.isFinite(imr) && imr > 0
-        ? imr
-        : Number.isFinite(leverage) && leverage > 0
-          ? 1 / leverage
+      typeof position.sizeBase === "string" &&
+      /^\d+$/.test(position.sizeBase) &&
+      BigInt(position.sizeBase) > 0n
+        ? Number(formatUnits(BigInt(position.sizeBase), 18)) *
+          (position.isLong ? 1 : -1)
+        : entry > 0
+          ? (size / entry) * (position.isLong ? 1 : -1)
           : 0;
+    const leverage = Number(formatUnits(BigInt(position.leverage), 18));
+    const rate = positionMarginRate(leverage, collateral, size);
     const roi = (pnl: number) =>
       Number.isFinite(pnl) &&
       pnl !== 0 &&
@@ -96,14 +108,19 @@ export function nativePositionRows() {
       est_liq_price: position.liquidationPrice
         ? Number(formatUnits(BigInt(position.liquidationPrice), 18))
         : undefined,
+      accrued_funding_fee: rowFundingFee(
+        position.fundingOwedUsd === undefined
+          ? undefined
+          : Number(formatUnits(BigInt(position.fundingOwedUsd), 18)),
+      ),
       cost_position: size,
-      imr: size > 0 ? collateral / size : undefined,
+      imr: rate > 0 ? rate : undefined,
       mmr: undefined,
       pending_long_qty: 0,
       pending_short_qty: 0,
       leverage: Number(formatUnits(BigInt(position.leverage), 18)),
-      timestamp: Number(position.openedAt) * 1000,
-      updated_time: Number(position.openedAt) * 1000,
+      timestamp: indexTimeMs(position.openedAt) ?? 0,
+      updated_time: indexTimeMs(position.openedAt) ?? 0,
     };
   });
   const totalNotional = rows.reduce(
@@ -166,6 +183,14 @@ export function nativePositionTotals(
     unrealPnlROI: roi(pnl),
     unrealPnlROI_index: roi(indexPnl),
   };
+}
+let holdingRows: ReturnType<typeof collateralHoldingRows> = [];
+export function nativeHoldingRows() {
+  holdingRows = collateralHoldingRows(
+    getNativeSnapshot().totalVaultUsd,
+    holdingRows,
+  );
+  return holdingRows;
 }
 export function nativeAccountInfo() {
   const state = getNativeSnapshot();
@@ -357,10 +382,11 @@ export async function nativeRequest(
       })),
     );
   if (/\/(?:algo\/)?orders$/.test(path)) {
-    const result = await subgraphQuery<{ orders: any[] }>(ORDERS_QUERY, {
-      userAddress: state.address!.toLowerCase(),
-    });
     const wanted = location.searchParams.get("status");
+    const result = await subgraphQuery<{ orders: any[] }>(
+      ORDERS_QUERY,
+      orderListVariables(state.address!.toLowerCase(), wanted),
+    );
     const wantedSymbol = location.searchParams.get("symbol");
     const rows = result.orders
       .map((row) => {
@@ -371,7 +397,10 @@ export async function nativeRequest(
               ?.symbol,
         )?.symbol;
         const price = Number(formatUnits(BigInt(row.triggerPrice), 18));
-        const size = Number(formatUnits(BigInt(row.sizeUsd), 18));
+        const executionPrice =
+          row.executionPrice !== null && row.executionPrice !== undefined
+            ? BigInt(row.executionPrice)
+            : undefined;
         const type = String(row.orderTypeName)
           .replace(/([a-z])([A-Z])/g, "$1_$2")
           .replace(/ /g, "_")
@@ -385,20 +414,44 @@ export async function nativeRequest(
               : rawStatus === "CANCELED"
                 ? "CANCELLED"
                 : rawStatus;
+        const remainingSize =
+          row.remainingSize !== null && row.remainingSize !== undefined
+            ? BigInt(row.remainingSize)
+            : undefined;
+        const filledBase =
+          row.filledBase !== null && row.filledBase !== undefined
+            ? BigInt(row.filledBase)
+            : undefined;
+        const { quantity, executed } = orderQuantities({
+          sizeUsd: BigInt(row.sizeUsd),
+          triggerPrice: BigInt(row.triggerPrice),
+          remainingSize,
+          filledBase,
+          orderType: Number(row.orderType),
+          filled: status === "FILLED",
+        });
         return {
           ...row,
           symbol,
           order_id: row.orderId,
-          algo_order_id: row.orderId,
+          ...triggerIdFields(type, row.orderId),
           order_type: type,
           type,
           side: row.isLong ? "BUY" : "SELL",
           order_price: price,
           price,
-          order_quantity: price > 0 ? size / price : undefined,
-          quantity: price > 0 ? size / price : undefined,
-          created_time: Number(row.placedAt) * 1000,
-          updated_time: Number(row.resolvedAt ?? row.placedAt) * 1000,
+          order_quantity: quantity,
+          quantity,
+          ...(remainingSize !== undefined || filledBase !== undefined
+            ? { total_executed_quantity: executed }
+            : {}),
+          average_executed_price:
+            executionPrice !== undefined && executionPrice > 0n
+              ? Number(formatUnits(executionPrice, 18))
+              : null,
+          created_time: indexTimeMs(row.placedAt),
+          updated_time:
+            indexTimeMs(row.resolvedAt) ?? indexTimeMs(row.placedAt),
           status,
         };
       })
@@ -442,7 +495,7 @@ export async function nativeRequest(
         realized_pnl: Number(formatUnits(BigInt(row.realizedPnl ?? 0), 18)),
         fee: Number(formatUnits(BigInt(row.feeUsd ?? 0), 18)),
         executed_price: Number(formatUnits(BigInt(row.price), 18)),
-        created_time: Number(row.blockTimestamp) * 1000,
+        created_time: indexTimeMs(row.blockTimestamp),
       })),
     });
   }
@@ -463,7 +516,7 @@ export async function nativeRequest(
             : "DEPOSIT",
           trans_status: "COMPLETED",
           tx_id: row.txHash,
-          created_time: Number(row.blockTimestamp) * 1000,
+          created_time: indexTimeMs(row.blockTimestamp),
         };
       }),
     });

@@ -17,6 +17,7 @@ import {
   nativeAccountInfo,
   nativePositionRows,
   nativePositionTotals,
+  nativeHoldingRows,
 } from "@paxeer-network/paxeer-backend/nativeClient";
 import { COLLATERAL_TOKENS } from "@paxeer-network/paxeer-backend/core/perps/config";
 import { useMarketsSnapshot } from "@paxeer-network/paxeer-backend/hooks/perps/useMarketsStream";
@@ -158,6 +159,7 @@ export function NativeRuntime() {
     if (wallet.isConnected) {
       app.setAccountInfo(nativeAccountInfo() as any);
       app.batchUpdateForPortfolio({
+        holding: nativeHoldingRows(),
         totalCollateral: new Decimal(state.totalVaultUsd ?? 0),
         freeCollateral: new Decimal(state.freeCollateral ?? 0),
         freeCollateralUSDCOnly: new Decimal(state.freeCollateral ?? 0),
