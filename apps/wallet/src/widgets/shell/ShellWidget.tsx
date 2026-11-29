@@ -127,7 +127,7 @@ export function ShellWidget() {
                 onClick={() => navigateToPaxscan(`/token/${tokenDetailId}`)}
                 className="p-2 press-scale"
               >
-                <SvgIcon name="external-link" className="w-4.5 h-4.5" />
+                <SvgIcon name="external-link" className="w-auto h-auto" />
               </button>
             ) : undefined,
         };

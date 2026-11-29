@@ -61,7 +61,7 @@ export function ContactFormView({
             className="ml-auto p-2 press-scale"
             aria-label={t.contacts.deleteContact}
           >
-            <SvgIcon name="trash" className="w-4.5 h-4.5" />
+            <SvgIcon name="trash" className="w-auto h-auto" />
           </button>
         )}
       </div>
@@ -81,7 +81,7 @@ export function ContactFormView({
             onChange={(e) => setFormName(e.target.value)}
             placeholder={t.contacts.namePlaceholder}
             maxLength={50}
-            className="w-full px-4 py-3 rounded-xl bg-pax-control   text-sm outline-none  transition-colors placeholder:text-pax-muted"
+            className="w-full px-4 py-3 rounded-xl bg-pax-control   text-sm outline-hidden  transition-colors placeholder:text-pax-muted"
           />
         </div>
 
@@ -98,7 +98,7 @@ export function ContactFormView({
             value={formAddress}
             onChange={(e) => setFormAddress(e.target.value)}
             placeholder="0x..."
-            className="w-full px-4 py-3 rounded-xl bg-pax-control   text-sm font-mono outline-none  transition-colors placeholder:text-pax-muted"
+            className="w-full px-4 py-3 rounded-xl bg-pax-control   text-sm font-mono outline-hidden  transition-colors placeholder:text-pax-muted"
           />
         </div>
 
@@ -115,7 +115,7 @@ export function ContactFormView({
             onChange={(e) => setFormNote(e.target.value)}
             placeholder={t.contacts.notePlaceholder}
             maxLength={100}
-            className="w-full px-4 py-3 rounded-xl bg-pax-control   text-sm outline-none  transition-colors placeholder:text-pax-muted"
+            className="w-full px-4 py-3 rounded-xl bg-pax-control   text-sm outline-hidden  transition-colors placeholder:text-pax-muted"
           />
         </div>
 
@@ -144,7 +144,7 @@ export function ContactFormView({
           onClose={() => setDeleteConfirmId(null)}
           title={`${t.contacts.deleteContact}?`}
         >
-          <div className="space-y-4">
+          <div className="wallet-space-y-4">
             <p className="text-xs text-pax-muted text-center">{t.contacts.deleteConfirm}</p>
             <div className="flex gap-3">
               <button

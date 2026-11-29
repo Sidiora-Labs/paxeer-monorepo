@@ -107,7 +107,7 @@ export function SendForm({
           value={to}
           onChange={(e) => onChangeTo(e.target.value)}
           placeholder="0x..."
-          className="w-full px-4 py-3 rounded-xl bg-pax-control   text-sm outline-none  transition-colors placeholder:text-pax-muted"
+          className="w-full px-4 py-3 rounded-xl bg-pax-control   text-sm outline-hidden  transition-colors placeholder:text-pax-muted"
         />
         {resolvedContact && (
           <p className="text-size-11 text-pax-accent mt-1 px-1">
@@ -132,7 +132,7 @@ export function SendForm({
             value={amount}
             onChange={(e) => onChangeAmount(e.target.value)}
             placeholder="0.00"
-            className="w-full px-4 py-3 pr-16 rounded-xl bg-pax-control   text-sm outline-none  transition-colors placeholder:text-pax-muted"
+            className="w-full px-4 py-3 pr-16 rounded-xl bg-pax-control   text-sm outline-hidden  transition-colors placeholder:text-pax-muted"
           />
           <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs text-pax-muted font-medium">
             {selectedToken?.symbol || 'PAX'}

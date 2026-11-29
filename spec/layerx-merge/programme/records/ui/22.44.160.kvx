@@ -1,0 +1,291 @@
+[surface]
+name = "Paxeer Wallet"
+widths = [390, 1280, 1440, 1920, 2560]
+height = 900
+unit = "CSS pixels at regular text size and comfortable density."
+tolerance = 1
+
+[versions]
+konsta = "5.6.0"
+tailwindcss = "4.3.5"
+tailwind_postcss = "4.3.5"
+tailwind_merge = "3.7.1"
+react = "18.3.1"
+react_dom = "18.3.1"
+next = "16.4.6"
+packages = "Konsta and the wallet share tailwind-merge 3.7.1. PostCSS performs imports and vendor prefixing."
+removed = ["autoprefixer", "vaul", "three", "@types/three", "@react-three/fiber", "@react-three/drei"]
+
+[layers]
+order = ["properties", "reset", "theme", "base", "components", "utilities"]
+generated_prefix = "Tailwind emits the properties layer before the declared order to initialize utility properties. These defaults have lower priority than the declared layers and the wallet runtime properties."
+reason = "Theme defaults precede base rules; utilities follow base rules and components. Wallet rules follow generated utilities in the same utilities layer. Their original specificity and relative order preserve which declaration wins."
+configuration = "The explicit @config directive loads tailwind.config.ts, which also supplies the class-merging cases. Runtime wallet properties retain their own values and the configured radius utilities retain their token references."
+library = "The React theme import registers the library sources, utilities and variants and includes its unlayered styles. The wallet's html:root rule retains the active canvas and ink above the library's .dark rule."
+bridge = "The unlayered html:root block follows the resolved theme properties. Its selector takes priority over the library's :root and .dark defaults in every scheme. The light-colour filter retains the color and elevation families, and the bridge has its own block."
+
+[wrapper]
+theme = "ios"
+safe_areas = true
+layout = "App uses display:contents, uses static positioning and replaces its viewport minimum height with min-h-0 and inherits the wallet font. The client wrapper encloses the existing query provider, error boundary, content and toaster within ThemeProvider; the layout remains a server component."
+font = "The installed App class includes k-ios, whose library rule applies font-ios; the wrapper inherits the wallet font explicitly."
+scheme = "Both dark variants follow the root dark class. App enables dark variants without setting a second scheme class."
+safe_area_properties = "The wallet and Konsta retain their separate four safe-area properties, reading the same environment insets."
+
+[utilities]
+control_opacity = "Form controls retain native opacity. Disabled selects keep their dimmed appearance, and explicit opacity utilities retain priority."
+automatic_sizes = "Wallet w-4.5 and h-4.5 candidates use w-auto and h-auto to retain automatic icon and toggle dimensions. Native library 4.5 sizes retain their generated dimensions."
+variable_colour_opacity = "Variable-colour opacity modifiers retain their class names and produce no utility rules. The source exclusion preserves existing transparent fills, inherited colours and attribute-based wallet selectors."
+outline = "outline-hidden retains the former outline-none transparent outline, including forced-colour visibility."
+backdrop_blur = "backdrop-blur-xs retains the former backdrop-blur-sm value of 4px."
+shadow = "shadow-xs retains the former shadow-sm value of 0 1px 2px with 5% black. The configured wallet shadows retain their elevation tokens."
+radius = "The configured named radius steps keep their wallet references. Bare rounded retains its supported 0.25rem compatibility value; the new rounded-sm default would conflict with the wallet's existing sm step of 0.125rem."
+ring = "Existing ring-2 and ring-offset utilities retain their explicit widths and colours; no bare ring utility requires renaming."
+border = "The base border colour retains the previous gray-200 value for borders without an explicit colour utility."
+placeholder = "The base placeholder colour retains the previous gray-400 value and full placeholder opacity; explicit wallet placeholder colours retain priority."
+element_defaults = "The wallet font inheritance, viewport defaults, box sizing, flex-child minimum size and touch-target rules follow generated utilities in the utilities layer. Their specificity and order retain control text sizes, font roles, minimum sizes and explicit utility overrides."
+cursor = "Buttons and button roles retain pointer cursors, and disabled controls retain the default cursor. Dialogs retain automatic margins."
+hover = "The hover variant retains the existing :hover selector, including touch-emulated hover."
+transform = "The explicit background/transform/opacity transition also includes scale. Default transform transitions include translate, scale and rotate, retaining transitions for individual transform properties. The saved-contact toast keeps its animated transform without a separate translation, retaining its existing placement. There is no transform-none reset to migrate."
+transitions = "The default duration refers to the existing motion-fast token. Default and colour transition property lists retain their existing properties; transform transitions include the corresponding individual properties. Focus outlines retain their immediate colour change."
+hidden = "The menu hidden attribute continues to hide closed panels, without a competing display utility."
+vertical_spacing_steps = ["0.5", "1", "1.5", "2", "3", "4", "5", "8"]
+selectors = "Wallet vertical spacing uses wallet-space-y utilities with the original non-hidden sibling selector, top and bottom margins and reverse property, taking every spacing value from the configuration. Inline labels and explicit child margins therefore keep their existing layout; native library spacing utilities retain their major 4 selectors. Divide colour utilities remain on containers without divide widths or child divider borders, so the selector change adds no visible divider. There are no order-sensitive child variant stacks to migrate."
+gradients = "The wallet defines its gradients in CSS and inline styles; no gradient variant reset requires a via-none utility."
+arbitrary = "Grid templates already use underscores for spaces and preserve commas inside their functions. CSS variable arbitrary values already use var()."
+unused = "The tree uses no removed opacity utilities, flex-grow/flex-shrink utilities, overflow-ellipsis, box-decoration aliases, prefixed utilities, container configuration, disabled core plugins or separately bundled @apply styles."
+
+[library_colours]
+surfaces = "Both iOS surface families refer to the active wallet theme. Surface is base; 1 and 3 are raised; 2 is card; variant is control; 1-shade is base; 1-tint is control. Hairlines use subtle borders, and both glass fills use the navigation overlay."
+primary = "The public primary and iOS primary names and their k-color aliases use the active accent. The shade mixes 85% accent with the base surface; the tint mixes 85% accent with strong text."
+additions = "The iOS Messagebar's dark icon also reads md-dark-primary, so both that public name and its k-color alias refer to the accent. The hover highlight, shared black/white/red/stone palette names, iOS shadow names and touch-ripple colours also refer to wallet tokens."
+palette = "Black names the primary ink; white names strong ink; red-500 names danger; stone-200 and stone-700 name strong ink; stone-400 and stone-500 name secondary ink. Hover highlight uses the glass overlay."
+shadows = "The iOS thumb and glass-thumb shadows use card elevation; glass FAB shadows use popover elevation; glass panel shadows use sheet elevation. Ripple black and the default ripple use the scrim, and ripple white uses glass."
+source = "The installed colour plugin computes k-color primary defaults at build time; the runtime bridge supplies the active wallet values. The installed iOS classes also contain fixed arbitrary message-bubble and contact-group fills, which have no custom property to map."
+
+[browsers]
+chrome = 111
+edge = 111
+firefox = 128
+safari = "16.4"
+ios = "16.4"
+samsung_internet = 22
+support = "Safari and iOS below 16.4, Chromium below 111 and Firefox below 128 are outside the supported style floor. The OS-level Android entry gives way to explicit ChromeAndroid and FirefoxAndroid browser versions."
+
+[react_runtime]
+manifest = "React and ReactDOM remain at 18.3.1, with Next 16.4.6."
+app_router = "Next supplies React 19.3.0-canary-278794d7-20261002 to the App Router client, as reported by the production renderer."
+app_router_ref = "The App Router renderer passes a supplied callback ref through App to its k-app DIV; the callback receives the element and the wrapper retains display:contents and the wallet font."
+development_ref = "With the manifest React 18.3.1 DOM renderer, App renders its root and the supplied object ref remains null because React reserves ref instead of passing it as a prop."
+
+[bridge.color-ios-light-surface]
+name = "--color-ios-light-surface"
+value = "var(--color-surface-base)"
+
+[bridge.color-ios-light-surface-1]
+name = "--color-ios-light-surface-1"
+value = "var(--color-surface-raised)"
+
+[bridge.color-ios-light-surface-2]
+name = "--color-ios-light-surface-2"
+value = "var(--color-surface-card)"
+
+[bridge.color-ios-light-surface-3]
+name = "--color-ios-light-surface-3"
+value = "var(--color-surface-raised)"
+
+[bridge.color-ios-light-surface-variant]
+name = "--color-ios-light-surface-variant"
+value = "var(--color-surface-control)"
+
+[bridge.color-ios-light-surface-1-shade]
+name = "--color-ios-light-surface-1-shade"
+value = "var(--color-surface-base)"
+
+[bridge.color-ios-light-surface-1-tint]
+name = "--color-ios-light-surface-1-tint"
+value = "var(--color-surface-control)"
+
+[bridge.color-ios-dark-surface]
+name = "--color-ios-dark-surface"
+value = "var(--color-surface-base)"
+
+[bridge.color-ios-dark-surface-1]
+name = "--color-ios-dark-surface-1"
+value = "var(--color-surface-raised)"
+
+[bridge.color-ios-dark-surface-2]
+name = "--color-ios-dark-surface-2"
+value = "var(--color-surface-card)"
+
+[bridge.color-ios-dark-surface-3]
+name = "--color-ios-dark-surface-3"
+value = "var(--color-surface-raised)"
+
+[bridge.color-ios-dark-surface-variant]
+name = "--color-ios-dark-surface-variant"
+value = "var(--color-surface-control)"
+
+[bridge.color-ios-dark-surface-1-shade]
+name = "--color-ios-dark-surface-1-shade"
+value = "var(--color-surface-base)"
+
+[bridge.color-ios-dark-surface-1-tint]
+name = "--color-ios-dark-surface-1-tint"
+value = "var(--color-surface-control)"
+
+[bridge.k-hairline-color]
+name = "--k-hairline-color"
+value = "var(--color-border-subtle)"
+
+[bridge.color-ios-light-glass]
+name = "--color-ios-light-glass"
+value = "var(--color-overlay-nav)"
+
+[bridge.color-ios-dark-glass]
+name = "--color-ios-dark-glass"
+value = "var(--color-overlay-nav)"
+
+[bridge.color-primary]
+name = "--color-primary"
+value = "var(--color-action-primary)"
+
+[bridge.k-color-primary]
+name = "--k-color-primary"
+value = "var(--color-action-primary)"
+
+[bridge.color-ios-primary]
+name = "--color-ios-primary"
+value = "var(--color-action-primary)"
+
+[bridge.k-color-ios-primary]
+name = "--k-color-ios-primary"
+value = "var(--color-action-primary)"
+
+[bridge.color-md-dark-primary]
+name = "--color-md-dark-primary"
+value = "var(--color-action-primary)"
+
+[bridge.k-color-md-dark-primary]
+name = "--k-color-md-dark-primary"
+value = "var(--color-action-primary)"
+
+[bridge.color-ios-primary-shade]
+name = "--color-ios-primary-shade"
+value = "color-mix(in srgb, var(--color-action-primary) 85%, var(--color-surface-base))"
+
+[bridge.k-color-ios-primary-shade]
+name = "--k-color-ios-primary-shade"
+value = "color-mix(in srgb, var(--color-action-primary) 85%, var(--color-surface-base))"
+
+[bridge.color-ios-primary-tint]
+name = "--color-ios-primary-tint"
+value = "color-mix(in srgb, var(--color-action-primary) 85%, var(--color-text-strong))"
+
+[bridge.k-color-ios-primary-tint]
+name = "--k-color-ios-primary-tint"
+value = "color-mix(in srgb, var(--color-action-primary) 85%, var(--color-text-strong))"
+
+[bridge.color-ios-hover-highlight]
+name = "--color-ios-hover-highlight"
+value = "var(--color-overlay-glass)"
+
+[bridge.color-black]
+name = "--color-black"
+value = "var(--color-text-primary)"
+
+[bridge.color-white]
+name = "--color-white"
+value = "var(--color-text-strong)"
+
+[bridge.color-red-500]
+name = "--color-red-500"
+value = "var(--color-status-danger)"
+
+[bridge.color-stone-200]
+name = "--color-stone-200"
+value = "var(--color-text-strong)"
+
+[bridge.color-stone-400]
+name = "--color-stone-400"
+value = "var(--color-text-secondary)"
+
+[bridge.color-stone-500]
+name = "--color-stone-500"
+value = "var(--color-text-secondary)"
+
+[bridge.color-stone-700]
+name = "--color-stone-700"
+value = "var(--color-text-strong)"
+
+[bridge.shadow-ios-thumb]
+name = "--shadow-ios-thumb"
+value = "var(--elevation-card)"
+
+[bridge.shadow-ios-light-glass-thumb]
+name = "--shadow-ios-light-glass-thumb"
+value = "var(--elevation-card)"
+
+[bridge.shadow-ios-dark-glass-thumb]
+name = "--shadow-ios-dark-glass-thumb"
+value = "var(--elevation-card)"
+
+[bridge.shadow-ios-light-glass-fab]
+name = "--shadow-ios-light-glass-fab"
+value = "var(--elevation-popover)"
+
+[bridge.shadow-ios-dark-glass-fab]
+name = "--shadow-ios-dark-glass-fab"
+value = "var(--elevation-popover)"
+
+[bridge.shadow-ios-light-glass]
+name = "--shadow-ios-light-glass"
+value = "var(--elevation-sheet)"
+
+[bridge.shadow-ios-dark-glass]
+name = "--shadow-ios-dark-glass"
+value = "var(--elevation-sheet)"
+
+[bridge.k-touch-ripple-black]
+name = "--k-touch-ripple-black"
+value = "var(--color-overlay-scrim)"
+
+[bridge.k-touch-ripple-white]
+name = "--k-touch-ripple-white"
+value = "var(--color-overlay-glass)"
+
+[bridge.k-touch-ripple-color]
+name = "--k-touch-ripple-color"
+value = "var(--color-overlay-scrim)"
+
+[computed_style]
+method = "The production page reads getComputedStyle(document.documentElement) after the theme provider selects each catalogue theme and accent. Each bridge declaration is compared with a separately resolved copy of its token expression on the same root."
+combinations = 20
+transition_duration = "120ms"
+transition_colours = "color, background-color, border-color, text-decoration-color, fill, stroke"
+result = "Every bridge value follows the active wallet tokens across the four themes and five accents. The dark class follows each scheme, and each root retains the wallet canvas and ink."
+dark = "Canvas rgb(20, 20, 19), ink rgb(238, 233, 226)."
+light = "Canvas rgb(250, 248, 244), ink rgb(28, 27, 25)."
+contrast_dark = "Canvas rgb(0, 0, 0), ink rgb(255, 255, 255)."
+contrast_light = "Canvas rgb(255, 255, 255), ink rgb(0, 0, 0)."
+
+[comparison]
+widths = [390, 1440]
+schemes = ["light", "dark"]
+mode = "default"
+images = 368
+identical_images = 217
+different_images = 151
+dimension_changes = 0
+different_views = ["onboarding", "wallet-shell", "account", "account-history", "account-plan", "bridge", "inference", "fees", "launchpad"]
+identical_views = ["privacy", "offline", "auth-callback", "exchange", "web-data"]
+geometry = "Both stored geometry files retain their bytes. Every compared image retains its pixel dimensions; the named-part geometry retains its existing one-pixel bound."
+onboarding = "Startup artwork differs at image readiness: one paint includes its loading placeholder. Three icon-edge pixels differ in another paint."
+wallet_shell = "Paint differs at text and rotated mask edges, image readiness boundaries and translucent surfaces. Sampled portfolio, Settings and Appearance boxes, backgrounds, font properties and text colours coincide; the heading uses the same custom PP Pangram Sans Rounded Bold face."
+account = "Signed-in fields differ at a small number of focused-field edge pixels."
+account_history = "One header icon-edge pixel differs."
+account_plan = "One header icon-edge pixel differs."
+bridge = "Validation paints differ in focused-control and text-edge rasterization."
+inference = "Validation paints differ in focused-control and text-edge rasterization."
+fees = "Connected paints differ at two control-edge pixels."
+launchpad = "Filled, validation, unavailable-read and filled-sell paints differ in focused-control and text-edge rasterization."

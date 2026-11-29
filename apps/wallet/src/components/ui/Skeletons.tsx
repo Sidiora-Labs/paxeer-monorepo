@@ -10,7 +10,7 @@ function Shimmer({ className = '' }: { className?: string }) {
 // ── Portfolio skeleton ───────────────────────────────────────────────────────
 export function PortfolioSkeleton() {
   return (
-    <div className="px-4 pt-4 space-y-4 animate-fade-in">
+    <div className="px-4 pt-4 wallet-space-y-4 animate-fade-in">
       {/* Balance hero */}
       <div className="flex flex-col items-center gap-2 py-6">
         <Shimmer className="h-5 w-28 rounded-full" />
@@ -33,7 +33,7 @@ export function PortfolioSkeleton() {
         {Array.from({ length: 5 }).map((_, i) => (
           <div key={i} className="flex items-center gap-3 px-4 py-3.5   ">
             <Shimmer className="h-10 w-10 rounded-full shrink-0" />
-            <div className="flex-1 space-y-1.5">
+            <div className="flex-1 wallet-space-y-1.5">
               <Shimmer className="h-3.5 w-20 rounded" />
               <Shimmer className="h-2.5 w-14 rounded" />
             </div>
@@ -55,7 +55,7 @@ export function TransactionListSkeleton({ rows = 8 }: { rows?: number }) {
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="flex items-center gap-3 px-4 py-3.5   ">
           <Shimmer className="h-9 w-9 rounded-full shrink-0" />
-          <div className="flex-1 space-y-1.5">
+          <div className="flex-1 wallet-space-y-1.5">
             <Shimmer className="h-3.5 w-16 rounded" />
             <Shimmer className="h-2.5 w-24 rounded" />
           </div>
@@ -72,7 +72,7 @@ export function TransactionListSkeleton({ rows = 8 }: { rows?: number }) {
 // ── Token detail skeleton ────────────────────────────────────────────────────
 export function TokenDetailSkeleton() {
   return (
-    <div className="px-4 pt-4 space-y-4 animate-fade-in">
+    <div className="px-4 pt-4 wallet-space-y-4 animate-fade-in">
       {/* Hero */}
       <div className="flex flex-col items-center gap-2 py-4">
         <Shimmer className="h-16 w-16 rounded-full" />
@@ -87,7 +87,7 @@ export function TokenDetailSkeleton() {
       {/* Stats */}
       <div className="glass-card p-4 grid grid-cols-2 gap-3">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="space-y-1.5">
+          <div key={i} className="wallet-space-y-1.5">
             <Shimmer className="h-2.5 w-16 rounded" />
             <Shimmer className="h-4 w-24 rounded" />
           </div>
@@ -100,11 +100,11 @@ export function TokenDetailSkeleton() {
 // ── Swap quote skeleton ──────────────────────────────────────────────────────
 export function SwapQuoteSkeleton() {
   return (
-    <div className="space-y-2 animate-fade-in">
+    <div className="wallet-space-y-2 animate-fade-in">
       {Array.from({ length: 2 }).map((_, i) => (
         <div key={i} className="glass-card p-3 flex items-center gap-3">
           <Shimmer className="h-8 w-8 rounded-full shrink-0" />
-          <div className="flex-1 space-y-1.5">
+          <div className="flex-1 wallet-space-y-1.5">
             <Shimmer className="h-3 w-20 rounded" />
             <Shimmer className="h-2.5 w-28 rounded" />
           </div>
@@ -122,7 +122,7 @@ export function ContactListSkeleton({ rows = 5 }: { rows?: number }) {
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="flex items-center gap-3 px-4 py-3.5   ">
           <Shimmer className="h-10 w-10 rounded-full shrink-0" />
-          <div className="flex-1 space-y-1.5">
+          <div className="flex-1 wallet-space-y-1.5">
             <Shimmer className="h-3.5 w-24 rounded" />
             <Shimmer className="h-2.5 w-32 rounded" />
           </div>
@@ -135,12 +135,12 @@ export function ContactListSkeleton({ rows = 5 }: { rows?: number }) {
 // ── Discover / token ranking skeleton ───────────────────────────────────────
 export function DiscoverRankingSkeleton({ rows = 6 }: { rows?: number }) {
   return (
-    <div className="space-y-2 animate-fade-in">
+    <div className="wallet-space-y-2 animate-fade-in">
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="glass-card px-4 py-3 flex items-center gap-3">
           <Shimmer className="h-4 w-4 rounded" />
           <Shimmer className="h-10 w-10 rounded-full shrink-0" />
-          <div className="flex-1 space-y-1.5">
+          <div className="flex-1 wallet-space-y-1.5">
             <Shimmer className="h-3.5 w-20 rounded" />
             <Shimmer className="h-2.5 w-14 rounded" />
           </div>

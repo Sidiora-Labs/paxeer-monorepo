@@ -38,7 +38,7 @@ export function TokenSelectorSheet({
 
   return (
     <Dialog open={open} onClose={onClose} title="Select Token" variant="sheet">
-      <div className="space-y-4">
+      <div className="wallet-space-y-4">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-base font-bold">Select Token</h3>
           <button
@@ -50,7 +50,7 @@ export function TokenSelectorSheet({
             <SvgIcon name="x" className="w-4 h-4" />
           </button>
         </div>
-        <div className="space-y-1 max-h-72 overflow-y-auto">
+        <div className="wallet-space-y-1 max-h-72 overflow-y-auto">
           {loading ? (
             <div className="py-8 text-center">
               <Loader2

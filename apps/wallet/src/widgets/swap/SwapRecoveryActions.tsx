@@ -10,7 +10,10 @@ export function SwapRecoveryActions({ execution }: { execution: UseSwapExecution
   return (
     <>
       {hasRecovery && (
-        <div role="status" className="rounded-2xl bg-pax-control px-4 py-3 text-sm space-y-2">
+        <div
+          role="status"
+          className="rounded-2xl bg-pax-control px-4 py-3 text-sm wallet-space-y-2"
+        >
           <p>
             {execution.completedLegs} of {execution.intent!.expectedLegs} swap legs confirmed.
           </p>

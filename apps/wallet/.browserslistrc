@@ -1,18 +1,8 @@
-# Browserslist configuration
-# See https://github.com/browserslist/browserslist
-
-# Modern browsers
-> 0.5%
-last 2 versions
-not dead
-not IE 11
-
-# Mobile browsers
-iOS >= 13
-Android >= 10
-
-# Desktop browsers
-Chrome >= 90
-Firefox >= 88
-Safari >= 14
-Edge >= 90
+Chrome >= 111
+Edge >= 111
+Firefox >= 128
+Safari >= 16.4
+iOS >= 16.4
+ChromeAndroid >= 111
+FirefoxAndroid >= 128
+Samsung >= 22

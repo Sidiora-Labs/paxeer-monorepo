@@ -46,13 +46,13 @@ export function ToastItem({ toast, onClose }: ToastItemProps) {
       }}
       transition={springMotion}
       className={cn(
-        'pax-toast pointer-events-auto flex items-start gap-2.5 rounded-2xl px-3.5 py-3 shadow-menu backdrop-blur-sm',
+        'pax-toast pointer-events-auto flex items-start gap-2.5 rounded-2xl px-3.5 py-3 shadow-menu backdrop-blur-xs',
         VARIANT_STYLES[variant]
       )}
       role={variant === 'destructive' ? 'alert' : 'status'}
     >
       <Icon className={cn('mt-0.5 w-4 h-4 shrink-0', VARIANT_ICON_CLASS[variant])} />
-      <div className="flex-1 min-w-0 space-y-0.5">
+      <div className="flex-1 min-w-0 wallet-space-y-0.5">
         {toast.title && (
           <div className="text-size-13 font-semibold leading-tight text-pax-light">
             {toast.title}

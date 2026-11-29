@@ -77,7 +77,7 @@ export function SlippageDrawer({ open, onClose, slippageBps, onChange }: Slippag
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: motionDurations.normal }}
-            className="absolute inset-0 bg-pax-scrim backdrop-blur-sm"
+            className="absolute inset-0 bg-pax-scrim backdrop-blur-xs"
             onClick={onClose}
           />
 
@@ -103,7 +103,7 @@ export function SlippageDrawer({ open, onClose, slippageBps, onChange }: Slippag
             </div>
 
             {/* Slippage section */}
-            <div className="space-y-3">
+            <div className="wallet-space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm font-medium">Slippage Tolerance</p>
                 <span
@@ -147,7 +147,7 @@ export function SlippageDrawer({ open, onClose, slippageBps, onChange }: Slippag
                   aria-invalid={inputError !== null}
                   aria-describedby={inputError ? 'slippage-input-error' : undefined}
                   placeholder="Custom %"
-                  className={`w-full px-3 py-2.5 rounded-xl bg-pax-control  text-sm outline-none transition-colors placeholder:text-pax-mid ${
+                  className={`w-full px-3 py-2.5 rounded-xl bg-pax-control  text-sm outline-hidden transition-colors placeholder:text-pax-mid ${
                     isCustom ? ' text-pax-light' : ' text-pax-muted '
                   }`}
                 />
