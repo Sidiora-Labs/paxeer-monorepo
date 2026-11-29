@@ -183813,7 +183813,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1350]
 title = "Keep the signed-in look of the trading web through a change of the market, with no reconnect of the wallet connection at a later render of the shell and a wallet value that stays through a reconnect of its connector, through two functions of one new file, with six new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
