@@ -183555,7 +183555,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1343]
 title = "Give a close that the venue refuses for want of a resting order in reach one plain text on the trading workspace: one new module with two texts and one function, one try in the branch of a close of the order route, with one new file of eight cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
