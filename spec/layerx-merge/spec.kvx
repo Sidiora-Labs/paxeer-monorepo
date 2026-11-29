@@ -184365,7 +184365,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.161]
 title = "Redesign the inference peer page on the roles, sizes and shapes of the brand, with a header that carries the brand mark, its three steps in their order with a state each and a copy control on each of its four raw values, with five new cases and one more state of the render check"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -217045,7 +217045,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1347]
 title = "Let the two public routes of the holdings read of the launchpad answer the newest snapshot of a wallet also after its end while the owner routes and the exports keep the refusal, and show the time of an old snapshot under the value on the profile page, with five new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
