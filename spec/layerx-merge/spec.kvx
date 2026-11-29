@@ -216042,7 +216042,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.156]
 title = "Show the rows of the newest list under one notice line where the trending list of the launchpad web has no row, on the Trending tab of the home column and in the trending view of the terminal: one new module, an optional argument for two read functions, with two new case files of twelve cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
