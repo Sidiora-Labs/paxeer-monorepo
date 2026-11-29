@@ -357,17 +357,21 @@ export function createPaxeerEIP1193Provider(
     const key = address.toLowerCase();
     const previous = lastSentNonces.get(key);
     const expiresAt = performance.now() + nonceWaitTimeoutMs;
+    let lastCount: number | undefined;
     for (;;) {
       binding.assertCurrent();
       const controller = new AbortController();
+      const readRemaining = Math.max(0, expiresAt - performance.now());
+      let waitTimedOut = false;
       let timer!: ReturnType<typeof setTimeout>;
       const deadline = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
           () => {
+            waitTimedOut = readRemaining <= 10_000;
             reject(refusal(-32000, "the transaction count read timed out"));
             controller.abort();
           },
-          Math.min(10_000, Math.max(0, expiresAt - performance.now())),
+          Math.min(10_000, readRemaining),
         );
       });
       let result: unknown;
@@ -380,6 +384,15 @@ export function createPaxeerEIP1193Provider(
           ),
           deadline,
         ]);
+      } catch (error) {
+        if (!waitTimedOut || lastCount === undefined) throw error;
+        while (performance.now() < expiresAt)
+          await new Promise<void>((resolve) =>
+            setTimeout(resolve, Math.ceil(expiresAt - performance.now())),
+          );
+        binding.assertCurrent();
+        lastSentNonces.delete(key);
+        return lastCount;
       } finally {
         clearTimeout(timer);
       }
@@ -389,6 +402,7 @@ export function createPaxeerEIP1193Provider(
       const count = nonce(result);
       if (count === undefined)
         throw refusal(-32603, "the node returned an invalid transaction count");
+      lastCount = count;
       if (previous === undefined || count > previous) return count;
       const remaining = expiresAt - performance.now();
       if (remaining > 0)
