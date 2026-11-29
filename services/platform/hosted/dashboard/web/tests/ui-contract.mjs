@@ -67,9 +67,9 @@ assert.equal(
 );
 
 for (const control of [
-  "Create a developer key in this browser and sign in",
-  "Sign in with the key this browser holds",
-  "Sign in with a session token",
+  "Create key & sign in",
+  "Use browser key",
+  "Sign in with token",
   "Sign out",
   "Copy public key",
   "Issue key",
@@ -171,7 +171,7 @@ assert.match(
 );
 assert.match(
   source,
-  /needsSession\s*\?\s*(?:\(\s*)?<SignInView/,
+  /if \(needsSession\) \{\s*return \([\s\S]*?<SignInView/,
   "a refused read presents the sign-in view",
 );
 assert.match(
@@ -272,18 +272,12 @@ assert.match(
   "controls use the shared touch target",
 );
 assert.doesNotMatch(
-  globals,
+  globals.replace(/:root\s*\{[^}]*\}/g, ""),
   /#[0-9a-f]{3,8}\b|(?:rgb|hsl|oklch)\(/i,
-  "dashboard colours come from shared roles",
+  "dashboard components read the declared colour roles",
 );
 
-const tokenSheet = await readFile(
-  new URL(
-    "../../../../../../apps/web/packages/layerx-ui/src/styles/tokens.css",
-    import.meta.url,
-  ),
-  "utf8",
-);
+const tokenSheet = globals;
 function tokenPair(name) {
   const match = tokenSheet.match(
     new RegExp(`--${name}:\\s*light-dark\\((#[0-9a-f]+),\\s*(#[0-9a-f]+)\\)`),
@@ -305,6 +299,58 @@ function contrast(foreground, background) {
   const dark = luminance(background);
   return (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05);
 }
+const brandTokenSheet = await readFile(
+  new URL(
+    "../../../../../../apps/launchpad/web/src/app/tokens.css",
+    import.meta.url,
+  ),
+  "utf8",
+);
+for (const [token, brandRole] of [
+  ["background", "canvas"],
+  ["surface", "surface-1"],
+  ["surface-sunken", "surface-2"],
+  ["border", "surface-3"],
+  ["surface-hover", "surface-hover"],
+  ["surface-active", "surface-active"],
+  ["foreground", "text"],
+  ["foreground-secondary", "text-muted"],
+  ["muted-foreground", "text-muted"],
+  ["faint-foreground", "text-faint"],
+  ["disabled-foreground", "text-disabled"],
+  ["border-strong", "control-edge"],
+  ["primary", "accent"],
+  ["accent", "accent"],
+  ["primary-hover", "accent-hover"],
+  ["primary-active", "accent-active"],
+  ["primary-foreground", "on-accent"],
+  ["accent-foreground", "on-accent"],
+  ["accent-soft", "accent-soft"],
+  ["accent-soft-strong", "accent-soft-strong"],
+  ["destructive", "danger"],
+  ["destructive-strong", "danger-strong"],
+  ["destructive-foreground", "on-danger"],
+  ["destructive-soft", "danger-soft"],
+  ["warning", "warning"],
+  ["warning-soft", "warning-soft"],
+  ["info", "info"],
+  ["info-soft", "info-soft"],
+  ["surface-inverse", "surface-inverse"],
+  ["accent-strong", "focus"],
+]) {
+  const values = tokenPair(token);
+  for (const [index, scheme] of ["light", "dark"].entries()) {
+    const value = brandTokenSheet.match(
+      new RegExp(`--sl-${brandRole}-${scheme}:\\s*(#[0-9a-f]+);`),
+    );
+    assert.ok(value, `brand role is present: ${brandRole} ${scheme}`);
+    assert.equal(
+      values[index],
+      value[1],
+      `${token} carries ${brandRole} in ${scheme}`,
+    );
+  }
+}
 const [primaryLight, primaryDark] = tokenPair("primary");
 const [primaryForegroundLight, primaryForegroundDark] =
   tokenPair("primary-foreground");
@@ -322,3 +368,154 @@ assert.match(
   /dashboard-busy-control\[aria-busy="true"\][\s\S]*background-color: var\(--primary\)[\s\S]*color: var\(--primary-foreground\)[\s\S]*opacity: 1/,
   "busy controls use opaque primary colours from the view class",
 );
+
+const layoutSource = await readFile(
+  new URL("../app/layout.tsx", import.meta.url),
+  "utf8",
+);
+
+function signed_out_visitor_makes_no_dashboard_read() {
+  assert.match(source, /sessionPresent: boolean/);
+  assert.match(
+    source,
+    /const \[needsSession, setNeedsSession\] = useState\(!sessionPresent\)/,
+  );
+  const refresh = source.slice(
+    source.indexOf("const refresh = useCallback"),
+    source.indexOf("const onSignedIn = useCallback"),
+  );
+  assert.match(
+    refresh,
+    /const refresh = useCallback\(async \(\) => \{\s*if \(needsSession\) return;[\s\S]*Promise\.all\(\[/,
+  );
+  for (const path of [
+    "/overview",
+    "/requests?limit=100",
+    "/webhook-deliveries?limit=100",
+  ]) {
+    assert.equal(
+      source.split(`read("${path}",`).length - 1,
+      1,
+      `one read site for ${path}`,
+    );
+    assert.ok(
+      refresh.includes(`read("${path}",`),
+      `${path} is behind the session guard`,
+    );
+  }
+  assert.match(
+    refresh,
+    /useEffect\(\(\) => \{\s*if \(needsSession\) return;\s*void refresh\(\);\s*\}, \[refresh, needsSession\]\)/,
+  );
+  assert.match(
+    source,
+    /const onSignedIn = useCallback\(async \(\) => \{\s*await readHeldBrowserKey\(\);\s*setNeedsSession\(false\);/,
+  );
+  assert.match(
+    source,
+    /sessionRequest\("\/session", \{\}, "DELETE"\)[\s\S]*setNeedsSession\(true\)/,
+  );
+}
+
+function sign_in_view_draws_no_shell() {
+  const start = source.indexOf("  if (needsSession) {\n    return (");
+  const end = source.indexOf("  return (\n    <DashboardShell", start);
+  assert.ok(
+    start >= 0 && end > start,
+    "signed-out return precedes the shell return",
+  );
+  const signedOut = source.slice(start, end);
+  assert.match(
+    signedOut,
+    /<header className="dashboard-sign-in-header">\s*<DashboardMark \/>\s*<h1>Developer dashboard<\/h1>/,
+  );
+  assert.match(
+    signedOut,
+    /<main className="dashboard-sign-in-main">\s*<SignInView/,
+  );
+  assert.equal((signedOut.match(/<h1[ >]/g) ?? []).length, 1);
+  assert.equal((source.match(/<SignInView[\s>]/g) ?? []).length, 1);
+  assert.doesNotMatch(
+    signedOut,
+    /<DashboardShell|<AppShell|<DashboardTabs|<nav|user=|principal=/,
+  );
+  const signedIn = source.slice(end, source.indexOf("function SignInView"));
+  assert.match(
+    signedIn,
+    /<DashboardShell[\s\S]*notificationControl=\{signOutControl\}[\s\S]*principal=\{overview\?\.principal/,
+  );
+  assert.match(
+    signedIn,
+    /<DashboardShell[\s\S]*<DashboardTabs active=\{active\}/,
+  );
+  const shell = source.slice(
+    source.indexOf("function DashboardShell"),
+    source.indexOf("function DashboardIdentifier"),
+  );
+  assert.match(
+    shell,
+    /<AppShell[\s\S]*nav=\{\[[\s\S]*user=\{\{ name: principal/,
+  );
+  assert.match(source, /<svg[\s\S]*role="img"[\s\S]*aria-label="Paxeer X"/);
+}
+
+async function dashboard_loads_the_font_of_the_brand() {
+  assert.match(layoutSource, /import localFont from "next\/font\/local"/);
+  assert.match(layoutSource, /const manrope = localFont\(\{/);
+  assert.match(layoutSource, /variable: "--font-manrope"/);
+  assert.match(layoutSource, /<html lang="en" className=\{manrope\.variable\}/);
+  for (const [name, weight] of [
+    ["medium", "500"],
+    ["semibold", "600"],
+    ["bold", "700"],
+  ]) {
+    assert.match(
+      layoutSource,
+      new RegExp(
+        `path: "\\./fonts/manrope-${name}\\.otf",\\s*weight: "${weight}"`,
+      ),
+    );
+    const file = await readFile(
+      new URL(`../app/fonts/manrope-${name}.otf`, import.meta.url),
+    );
+    assert.ok(file.byteLength > 0, `${name} is available locally`);
+    const brand = await readFile(
+      new URL(
+        `../../../../../../apps/launchpad/web/public/fonts/manrope-${name}.otf`,
+        import.meta.url,
+      ),
+    );
+    assert.deepEqual(file, brand, `${name} retains the brand font bytes`);
+  }
+}
+
+function page_hands_only_the_presence_of_the_session_to_the_client() {
+  assert.match(pageSource, /import \{ headers \} from "next\/headers"/);
+  assert.match(
+    pageSource,
+    /import \{ sessionCookiePresent \} from "\.\/session-server"/,
+  );
+  assert.match(pageSource, /async function DashboardPage\(\)/);
+  assert.match(
+    pageSource,
+    /const sessionPresent = sessionCookiePresent\(\(await headers\(\)\)\.get\("cookie"\)\)/,
+  );
+  assert.match(
+    pageSource,
+    /<DashboardClient\s+sessionPresent=\{sessionPresent\}/,
+  );
+  for (const text of [pageSource, source]) {
+    assert.doesNotMatch(text, /__Host-layerx-session/);
+    assert.doesNotMatch(text, /(?:cookie|sessionToken|cookieHeader)=\{/);
+  }
+  assert.match(source, /sessionPresent: boolean/);
+}
+
+signed_out_visitor_makes_no_dashboard_read();
+console.log("signed_out_visitor_makes_no_dashboard_read passed");
+sign_in_view_draws_no_shell();
+console.log("sign_in_view_draws_no_shell passed");
+await dashboard_loads_the_font_of_the_brand();
+console.log("dashboard_loads_the_font_of_the_brand passed");
+page_hands_only_the_presence_of_the_session_to_the_client();
+console.log("page_hands_only_the_presence_of_the_session_to_the_client passed");
