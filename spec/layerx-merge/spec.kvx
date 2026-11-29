@@ -183990,7 +183990,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1353]
 title = "Let the contract check of the developer dashboard pass in the tree that its image file copies, by one of two named ways, with one new case that builds that tree from the image file itself"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.162"]
