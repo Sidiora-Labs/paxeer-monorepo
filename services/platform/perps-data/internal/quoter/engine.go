@@ -44,6 +44,7 @@ type Health struct {
 type marketRound struct {
 	started bool
 	anchor  *big.Int
+	offset  int64
 	born    time.Time
 	round   uint64
 	seen    map[[16]byte]bool
@@ -83,13 +84,14 @@ func (e *Engine) state(id uint64) *marketRound {
 	}
 	return s
 }
-func (e *Engine) renew(s *marketRound, price *big.Int, now time.Time) {
+func (e *Engine) renew(s *marketRound, snap Snapshot, now time.Time) {
 	generation := uint64(now.UnixMilli())
 	if generation <= e.generation {
 		generation = e.generation + 1
 	}
 	e.generation = generation
-	s.anchor = clone(price)
+	s.anchor = clone(snap.Price.Mark)
+	s.offset = inventoryOffset(snap.PositionBase, snap.Price.Mark, e.cfg.MaxPositionUSD, e.cfg.InventoryOffsetBPS)
 	s.born = now
 	s.round = generation
 	s.seen = map[[16]byte]bool{}
@@ -156,11 +158,12 @@ func (e *Engine) Round(ctx context.Context, now time.Time) (map[uint64][]Order, 
 	started := time.Now()
 	busy := busyResponses(e.chain)
 	transactions := 0
+	positionLimited := 0
 	defer func() {
 		e.mu.Lock()
 		e.health.TransactionsLastRound = transactions
 		e.mu.Unlock()
-		e.log.Info("quoter round", "mode", e.cfg.Mode, "transactions", transactions, "busy", busyResponses(e.chain)-busy, "seconds", time.Since(started).Seconds())
+		e.log.Info("quoter round", "mode", e.cfg.Mode, "transactions", transactions, "busy", busyResponses(e.chain)-busy, "position_limited", positionLimited, "seconds", time.Since(started).Seconds())
 	}()
 	e.mu.RLock()
 	stopped := e.health.Stopped
@@ -235,12 +238,14 @@ markets:
 			state.health.RestUntil = time.Time{}
 			state.health.Consecutive = 0
 			state.anchor = nil
+			state.offset = 0
 		}
 		var wanted []Order
 		if selected && fresh(snap, now.Add(time.Since(started)), e.cfg.MaxPriceAge) && !cooling {
 			if first {
-				if anchor, generation, ok := e.carryOver(snap, now); ok {
+				if anchor, offset, generation, ok := e.carryOver(snap, now); ok {
 					state.anchor = anchor
+					state.offset = offset
 					state.round = generation
 					state.born = time.UnixMilli(int64(generation)).UTC()
 					state.seen = map[[16]byte]bool{}
@@ -273,7 +278,7 @@ markets:
 					if o.Round != state.round {
 						continue
 					}
-					for _, target := range Ladder(snap.Market, state.anchor, e.cfg, state.round) {
+					for _, target := range ladderWithOffset(snap.Market, state.anchor, e.cfg, state.round, state.offset) {
 						if o.Cloid == target.Cloid && !sameOrder(o, target) {
 							renew = true
 						}
@@ -281,11 +286,14 @@ markets:
 				}
 			}
 			if renew {
-				e.renew(state, snap.Price.Mark, now)
+				e.renew(state, snap, now)
 			}
-			wanted = withinCap(Ladder(snap.Market, state.anchor, e.cfg, state.round), snap.PositionBase, snap.Price.Mark, e.cfg.MaxPositionUSD)
+			ladder := ladderWithOffset(snap.Market, state.anchor, e.cfg, state.round, state.offset)
+			wanted = withinCap(ladder, snap.PositionBase, snap.Price.Mark, e.cfg.MaxPositionUSD)
+			positionLimited += len(ladder) - len(wanted)
 		} else {
 			state.anchor = nil
+			state.offset = 0
 		}
 		plans[id] = wanted
 		var kept []Order
@@ -369,10 +377,15 @@ markets:
 					cancelErr := e.cancelMarket(ctx, id, now, &transactions)
 					result = errors.Join(result, cancelErr)
 					state.anchor = nil
+					state.offset = 0
 					break
 				}
 			}
-			if !fitsPosition(current, target, e.cfg.MaxPositionUSD) || !noSelfCross(target, current.Orders) {
+			if !fitsPosition(current, target, e.cfg.MaxPositionUSD) {
+				positionLimited++
+				continue
+			}
+			if !noSelfCross(target, current.Orders) {
 				continue
 			}
 			reserve := reserveUSD(target, current.Price.Mark, current.TakerFeePPM)

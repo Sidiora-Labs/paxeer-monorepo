@@ -14,7 +14,7 @@ import (
 
 var quoterVariables = []string{
 	"PERPS_CHAIN_ID", "PERPS_RPC_URLS", "PORT",
-	"PERPS_QUOTER_KEY_FILE", "PERPS_QUOTER_MARKETS", "PERPS_QUOTER_LEVELS", "PERPS_QUOTER_SPREAD_BPS", "PERPS_QUOTER_STEP_BPS", "PERPS_QUOTER_LEVEL_USD", "PERPS_QUOTER_REFRESH_BPS", "PERPS_QUOTER_MAX_QUOTE_AGE_SECONDS", "PERPS_QUOTER_MAX_POSITION_USD", "PERPS_QUOTER_MAX_PRICE_AGE_SECONDS", "PERPS_QUOTER_INTERVAL_SECONDS", "PERPS_QUOTER_REFUSAL_LIMIT", "PERPS_QUOTER_COOLDOWN_SECONDS", "PERPS_QUOTER_MAX_TRANSACTIONS_PER_ROUND", "PERPS_QUOTER_MAX_OPEN_READS", "PERPS_QUOTER_MODE", "PERPS_QUOTER_STOP", "PERPS_QUOTER_HANDOVER",
+	"PERPS_QUOTER_KEY_FILE", "PERPS_QUOTER_MARKETS", "PERPS_QUOTER_LEVELS", "PERPS_QUOTER_SPREAD_BPS", "PERPS_QUOTER_STEP_BPS", "PERPS_QUOTER_LEVEL_USD", "PERPS_QUOTER_REFRESH_BPS", "PERPS_QUOTER_INVENTORY_OFFSET_BPS", "PERPS_QUOTER_MAX_QUOTE_AGE_SECONDS", "PERPS_QUOTER_MAX_POSITION_USD", "PERPS_QUOTER_MAX_PRICE_AGE_SECONDS", "PERPS_QUOTER_INTERVAL_SECONDS", "PERPS_QUOTER_REFUSAL_LIMIT", "PERPS_QUOTER_COOLDOWN_SECONDS", "PERPS_QUOTER_MAX_TRANSACTIONS_PER_ROUND", "PERPS_QUOTER_MAX_OPEN_READS", "PERPS_QUOTER_MODE", "PERPS_QUOTER_STOP", "PERPS_QUOTER_HANDOVER",
 }
 
 func checkQuoterService(s Service) error {
@@ -45,7 +45,7 @@ func TestQuoterDeploymentAndEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	q := byName["perps-quoter"]
 	require.NoError(t, checkQuoterService(q))
-	values := map[string]string{"PERPS_CHAIN_ID": "125", "PERPS_RPC_URLS": "http://localhost", "PORT": "8081", "PERPS_QUOTER_KEY_FILE": "account-key", "PERPS_QUOTER_MARKETS": "0,11", "PERPS_QUOTER_LEVELS": "2", "PERPS_QUOTER_SPREAD_BPS": "10", "PERPS_QUOTER_STEP_BPS": "10", "PERPS_QUOTER_LEVEL_USD": "25", "PERPS_QUOTER_REFRESH_BPS": "5", "PERPS_QUOTER_MAX_QUOTE_AGE_SECONDS": "30", "PERPS_QUOTER_MAX_POSITION_USD": "500", "PERPS_QUOTER_MAX_PRICE_AGE_SECONDS": "10", "PERPS_QUOTER_INTERVAL_SECONDS": "2", "PERPS_QUOTER_REFUSAL_LIMIT": "3", "PERPS_QUOTER_COOLDOWN_SECONDS": "30", "PERPS_QUOTER_MAX_TRANSACTIONS_PER_ROUND": "8", "PERPS_QUOTER_MAX_OPEN_READS": "2", "PERPS_QUOTER_MODE": "dry", "PERPS_QUOTER_STOP": "false", "PERPS_QUOTER_HANDOVER": "false"}
+	values := map[string]string{"PERPS_CHAIN_ID": "125", "PERPS_RPC_URLS": "http://localhost", "PORT": "8081", "PERPS_QUOTER_KEY_FILE": "account-key", "PERPS_QUOTER_MARKETS": "0,11", "PERPS_QUOTER_LEVELS": "2", "PERPS_QUOTER_SPREAD_BPS": "10", "PERPS_QUOTER_STEP_BPS": "10", "PERPS_QUOTER_LEVEL_USD": "25", "PERPS_QUOTER_REFRESH_BPS": "5", "PERPS_QUOTER_INVENTORY_OFFSET_BPS": "0", "PERPS_QUOTER_MAX_QUOTE_AGE_SECONDS": "30", "PERPS_QUOTER_MAX_POSITION_USD": "500", "PERPS_QUOTER_MAX_PRICE_AGE_SECONDS": "10", "PERPS_QUOTER_INTERVAL_SECONDS": "2", "PERPS_QUOTER_REFUSAL_LIMIT": "3", "PERPS_QUOTER_COOLDOWN_SECONDS": "30", "PERPS_QUOTER_MAX_TRANSACTIONS_PER_ROUND": "8", "PERPS_QUOTER_MAX_OPEN_READS": "2", "PERPS_QUOTER_MODE": "dry", "PERPS_QUOTER_STOP": "false", "PERPS_QUOTER_HANDOVER": "false"}
 	for name, value := range values {
 		t.Setenv(name, value)
 	}
@@ -95,5 +95,32 @@ func TestQuoterDeploymentOpenReadBound(t *testing.T) {
 	}
 	service.Variables = maps.Clone(service.Variables)
 	delete(service.Variables, "PERPS_QUOTER_MAX_OPEN_READS")
+	require.Error(t, checkQuoterService(service))
+}
+
+func TestQuoterDeploymentInventoryOffset(t *testing.T) {
+	raw, err := os.ReadFile("services.json")
+	require.NoError(t, err)
+	layout, err := decodeServices(raw)
+	require.NoError(t, err)
+	byName, err := layout.byName()
+	require.NoError(t, err)
+	service := byName["perps-quoter"]
+	require.NoError(t, checkQuoterService(service))
+	require.Equal(t, Value{Source: "input"}, service.Variables["PERPS_QUOTER_INVENTORY_OFFSET_BPS"])
+	for name, value := range acceptedValues {
+		t.Setenv(name, value)
+	}
+	t.Setenv("PERPS_QUOTER_INVENTORY_OFFSET_BPS", "4")
+	cfg, err := config.Quoter.Load()
+	require.NoError(t, err)
+	require.Equal(t, uint64(4), cfg.Quoting.InventoryOffsetBPS)
+	// An omitted optional input stays absent and uses the application default.
+	require.NoError(t, os.Unsetenv("PERPS_QUOTER_INVENTORY_OFFSET_BPS"))
+	cfg, err = config.Quoter.Load()
+	require.NoError(t, err)
+	require.Zero(t, cfg.Quoting.InventoryOffsetBPS)
+	service.Variables = maps.Clone(service.Variables)
+	delete(service.Variables, "PERPS_QUOTER_INVENTORY_OFFSET_BPS")
 	require.Error(t, checkQuoterService(service))
 }
