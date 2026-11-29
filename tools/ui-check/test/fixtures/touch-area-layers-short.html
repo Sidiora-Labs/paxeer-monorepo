@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Short touch areas in scroll areas and layers</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/base.css">
+<style>
+  .controls { display: grid; gap: 32px; justify-items: start; padding: 8px; }
+  button { position: relative; display: block; min-width: 0; min-height: 0; width: 32px; height: 32px; padding: 0; }
+  button::after { content: ""; position: absolute; inset: -8px; }
+  .scroll-row { overflow-x: auto; width: 160px; padding: 12px; }
+  .row { position: relative; width: 480px; height: 32px; }
+  .start { padding-left: 0; }
+  .top { padding-top: 0; padding-bottom: 0; }
+  .hidden { overflow: hidden; }
+  .hidden .row { width: 136px; }
+  #hidden { margin-left: 132px; }
+  .reversed { direction: rtl; }
+  #reversed { margin-right: 132px; }
+  #self { overflow: auto; }
+  .pair { display: flex; gap: 4px; }
+  .fixed-slot { width: 68px; height: 32px; }
+  .fixed { position: fixed; }
+  .sticky { position: sticky; top: 0; }
+</style>
+<body>
+<h1>Surface</h1>
+<p>Readable text and controls with bounded touch areas.</p>
+<div class="controls">
+  <div class="scroll-row start"><div class="row"><button type="button" id="start" aria-label="Start"></button></div></div>
+  <div class="scroll-row top"><div class="row"><button type="button" id="top" aria-label="Top"></button></div></div>
+  <div class="scroll-row hidden"><div class="row"><button type="button" id="hidden" aria-label="Hidden"></button></div></div>
+  <div class="scroll-row reversed"><div class="row"><button type="button" id="reversed" aria-label="Reversed"></button></div></div>
+  <button type="button" id="self" aria-label="Self"></button>
+  <div class="fixed-slot"><div class="pair fixed">
+    <button type="button" id="fixed-a" aria-label="First fixed control"></button>
+    <button type="button" id="fixed-b" aria-label="Second fixed control"></button>
+  </div></div>
+  <div class="pair sticky">
+    <button type="button" id="sticky-a" aria-label="First sticky control"></button>
+    <button type="button" id="sticky-b" aria-label="Second sticky control"></button>
+  </div>
+</div>
+</body>
+</html>
