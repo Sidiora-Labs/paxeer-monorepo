@@ -19,7 +19,7 @@ import { usePerpsOrders } from "./hooks/perps/usePerpsOrders";
 import { useQuoter } from "./hooks/perps/useQuoter";
 import { refreshPositions } from "./hooks/perps/usePortfolioStats";
 import { getNativeSnapshot } from "./runtime";
-import { toNativeSymbol } from "./nativeMetadata";
+import { nativeFormLeverage, toNativeSymbol } from "./nativeMetadata";
 import {
   planNativeOrder,
   nativeOrderFunding,
@@ -55,7 +55,7 @@ export async function executeNativeOrder(
   const live = state.markets.find(
     (row) => row.symbol.toUpperCase() === nativeSymbol,
   );
-  const leverage = order.leverage ?? state.leverage[order.symbol] ?? 2;
+  const leverage = order.leverage ?? nativeFormLeverage(state, order.symbol);
   if (order.reduce_only) {
     if (
       !["BUY", "SELL"].includes(order.side?.toUpperCase()) ||
