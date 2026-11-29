@@ -2,6 +2,20 @@ import { measureManifest, PeerIdentity } from "./identity.mjs";
 import { SignalClient } from "./transport.mjs";
 import { signalHex, validateSignalFrame } from "./signal.mjs";
 
+const rawValueNames = {
+  "peer-key": "Peer key",
+  manifest: "Measured manifest",
+  offer: "Host offer",
+  "deal-details": "Host deal",
+};
+
+function rawValue(document, id, text, ready) {
+  const node = element(document, id);
+  node.textContent = text;
+  node.dataset.valueReady = String(ready);
+  document.querySelector(`button[data-copy="${id}"]`).disabled = !ready;
+}
+
 const unavailable = "Unavailable — host does not send this state";
 
 function hex(bytes) {
@@ -37,12 +51,12 @@ export function renderStatus(document, frame, peerKey) {
   let layers;
   if (frame.type === "offer") {
     layers = frame.offer.layer_plan;
-    element(document, "offer").textContent = display(frame.offer);
+    rawValue(document, "offer", display(frame.offer), true);
     element(document, "connection").textContent = "Joined room — awaiting deal";
   } else if (frame.type === "deal") {
     layers = frame.deal.plan.layers;
     element(document, "deal").textContent = signalHex(frame.deal.deal_id);
-    element(document, "deal-details").textContent = display(frame.deal);
+    rawValue(document, "deal-details", display(frame.deal), true);
     element(document, "connection").textContent =
       "Deal received — awaiting acceptance";
   } else if (frame.type === "deal_live") {
@@ -110,9 +124,44 @@ export class PeerPage {
     element(this.document, "join").disabled =
       !this.#manifest || active || this.#busy || this.#disposed;
     element(this.document, "leave").disabled = !active;
+    const states = {
+      measure: this.#manifest ? "done" : this.#identity ? "open" : "waiting",
+      join: active ? "done" : this.#manifest ? "open" : "waiting",
+      work: active ? "open" : "waiting",
+    };
+    for (const [step, state] of Object.entries(states)) {
+      const section = this.document.querySelector(`[data-step="${step}"]`);
+      section.dataset.stepState = state;
+      section.querySelector("[data-step-badge]").textContent =
+        state[0].toUpperCase() + state.slice(1);
+    }
+    for (const button of this.document.querySelectorAll("button[data-copy]"))
+      button.disabled =
+        this.#disposed ||
+        element(this.document, button.dataset.copy).dataset.valueReady !==
+          "true";
     for (const id of ["manifest-v1", "region", "probe-url", "host", "room"])
       element(this.document, id).disabled =
         active || this.#busy || this.#disposed;
+  }
+
+  async #copy(button) {
+    const id = button.dataset.copy;
+    const node = element(this.document, id);
+    if (this.#disposed || button.disabled || node.dataset.valueReady !== "true")
+      return;
+    this.#text("copy-status", "");
+    try {
+      await this.window.navigator.clipboard.writeText(node.textContent);
+      if (!this.#disposed)
+        this.#text("copy-status", `${rawValueNames[id]} copied.`);
+    } catch {
+      if (!this.#disposed)
+        this.#text(
+          "copy-status",
+          `${rawValueNames[id]} was not copied. Select and copy the value.`,
+        );
+    }
   }
 
   showError(error) {
@@ -126,6 +175,11 @@ export class PeerPage {
     if (this.#started || this.#disposed)
       throw new Error("Peer page already started or disposed");
     this.#started = true;
+    for (const button of this.document.querySelectorAll("button[data-copy]"))
+      this.#on(button, "click", () => {
+        void this.#copy(button);
+      });
+    this.#controls();
     this.#on(element(this.document, "join-form"), "submit", (event) => {
       event.preventDefault();
       this.join().catch((error) => this.showError(error));
@@ -136,7 +190,7 @@ export class PeerPage {
     this.#on(element(this.document, "leave"), "click", () => this.leave());
     const invalidate = () => {
       this.#manifest = undefined;
-      this.#text("manifest", "Not measured");
+      rawValue(this.document, "manifest", "Not measured", false);
       this.#controls();
     };
     for (const id of ["manifest-v1", "region", "probe-url"])
@@ -158,7 +212,8 @@ export class PeerPage {
     try {
       this.#identity = await PeerIdentity.open(this.identityOptions);
       if (this.#disposed) return;
-      this.#text("peer-key", this.#identity.peerKey);
+      rawValue(this.document, "peer-key", this.#identity.peerKey, true);
+      this.#controls();
       const gpu = this.window.navigator.gpu;
       if (!gpu) this.#text("adapter", "WebGPU unavailable in this browser");
       else {
@@ -195,7 +250,7 @@ export class PeerPage {
     this.#busy = true;
     this.#manifest = undefined;
     this.#text("error", "");
-    this.#text("manifest", "Measuring…");
+    rawValue(this.document, "manifest", "Measuring…", false);
     this.#controls();
     try {
       const manifest = await measureManifest({
@@ -212,7 +267,8 @@ export class PeerPage {
         manifest.byteOffset,
         manifest.byteLength,
       );
-      this.#text(
+      rawValue(
+        this.document,
         "manifest",
         JSON.stringify(
           {
@@ -230,11 +286,12 @@ export class PeerPage {
           null,
           2,
         ),
+        true,
       );
       this.#text("connection", "Ready to join");
       return manifest.slice();
     } catch (error) {
-      this.#text("manifest", "Measurement failed");
+      rawValue(this.document, "manifest", "Measurement failed", false);
       this.showError(error);
       throw error;
     } finally {
@@ -282,8 +339,11 @@ export class PeerPage {
         ["laps", unavailable],
         ["earnings", unavailable],
         ["receipts", unavailable],
-      ])
-        this.#text(id, value);
+      ]) {
+        if (id === "offer" || id === "deal-details")
+          rawValue(this.document, id, value, false);
+        else this.#text(id, value);
+      }
       signal.addEventListener("frame", ({ detail: frame }) => {
         if (this.#signal !== signal) return;
         try {
