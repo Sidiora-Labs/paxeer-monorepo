@@ -30,8 +30,11 @@ claim and release transactions, and tracks transfers against chain state.
 The page is [src/app/page.tsx](src/app/page.tsx); bridge UI components live in
 [src/components/bridge](src/components/bridge), with client configuration and
 transaction helpers in [src/lib/bridge](src/lib/bridge). The
-[app layout](src/app/layout.tsx) supplies metadata, Geist and Geist Mono fonts
-through `next/font`, theme initialization, and providers.
+[app layout](src/app/layout.tsx) supplies metadata, Inter and JetBrains Mono fonts
+through `next/font`, theme initialization, and providers. Font stacks live in
+[src/app/globals.css](src/app/globals.css). The bridge uses the explorer’s light
+and dark palette roles, radius scale, and hairline elevation rings; cards have
+no shadow.
 
 ## Build and test
 
