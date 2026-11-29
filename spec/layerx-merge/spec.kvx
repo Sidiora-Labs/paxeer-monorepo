@@ -183990,7 +183990,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1353]
 title = "Let the contract check of the developer dashboard pass in the tree that its image file copies, by one of two named ways, with one new case that builds that tree from the image file itself"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.162"]
@@ -217138,7 +217138,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1355]
 title = "Let the latency case of the launchpad gateway judge its 99th percentile over 200 samples behind a warm round, with every assertion and both limits kept, so that one slow answer no longer turns it red"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -217171,7 +217171,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1352]
 title = "Repair the two unstable cases of the trading widgets directory of the launchpad web where they read once what arrives later, sweep the directory for the same two forms and prove it by three runs of the whole directory in a row, with two new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -277054,7 +277054,7 @@ do_4 = "Decision 2141: continue from attempt 1 (2f7d8e2e5), which is complete ap
 
 [task.22.39.1354]
 title = "Let the quoter move both quotes of a market by a bounded offset against its position, behind a setting that is zero by default, and count on the round line the quotes that the position limit leaves out"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.39.1337"]

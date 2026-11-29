@@ -342,6 +342,24 @@ export function chartLibraryConfig(value: unknown) {
   };
 }
 
+export function chartVariableTickSize(pricescale: number): string | undefined {
+  if (
+    !Number.isSafeInteger(pricescale) ||
+    pricescale < 10 ||
+    !/^10*$/.test(String(pricescale))
+  )
+    return undefined;
+  const scaleDecimals = String(pricescale).length - 1;
+  if (scaleDecimals >= 12) return undefined;
+  const decimal = (places: number) =>
+    places > 0 ? `0.${'0'.repeat(places - 1)}1` : `1${'0'.repeat(-places)}`;
+  const ticks: string[] = [];
+  for (let places = 12; places > scaleDecimals; places--)
+    ticks.push(decimal(places), decimal(places - 4));
+  ticks.push(decimal(scaleDecimals));
+  return ticks.join(' ');
+}
+
 /** Chart symbol information from GET /v2/udf/symbols (verified pool metadata). */
 export function chartSymbolInfo(
   value: unknown,
@@ -378,6 +396,7 @@ export function chartSymbolInfo(
     typeof info.tokenAddress === 'string' ? info.tokenAddress : pool
   );
   text('full_name', 64);
+  const variableTickSize = mode === 'price' ? chartVariableTickSize(pricescale) : undefined;
   return {
     name: pool,
     ticker: pool,
@@ -395,6 +414,7 @@ export function chartSymbolInfo(
     currency_code: 'USDL',
     has_empty_bars: info.has_empty_bars === true,
     minmov: 1,
+    ...(variableTickSize === undefined ? {} : { variable_tick_size: variableTickSize }),
     format: 'price',
     data_status: 'streaming',
   };
