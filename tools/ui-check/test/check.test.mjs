@@ -450,6 +450,101 @@ async function controlsUseThreeToOneContrast() {
 }
 test(controlsUseThreeToOneContrast);
 
+async function labelledControlsPassWithAQuietEdge() {
+  const { result, lines } = await execute("control-contrast-labelled");
+  assertMatrix(result);
+  assert.equal(result.passed, true, JSON.stringify(result.findings));
+  assert.ok(result.renders.every((render) => render.hasContent));
+  assert.ok(result.renders.every((render) => render.cancelled === 0));
+  assert.deepEqual(result.findings, []);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^control-contrast-labelled: 34 renders, 0 did not render, 0 showed nothing, 0 findings, 0 retried$/);
+  assert.match(lines[1], /^Total: 34 renders, 0 showed nothing, 0 findings, 0 cancelled, pass, 0 views and states with fewer than all modes, 0 retried$/);
+}
+test(labelledControlsPassWithAQuietEdge);
+
+let bareControlContrastRun;
+function bareControlContrastResult() {
+  bareControlContrastRun ??= execute("control-contrast-bare");
+  return bareControlContrastRun;
+}
+
+function bareControlContrastParts(result, id) {
+  assertMatrix(result);
+  return result.renders.map((render) => {
+    const findings = render.findings.filter((finding) => finding.selector === `#${id}`);
+    assert.equal(findings.length, 1, `${id}: ${JSON.stringify(render)}`);
+    const finding = findings[0];
+    assert.equal(finding.kind, "contrast");
+    assert.equal(finding.values.rule, "ui-control-contrast");
+    const measurement = finding.values.measurements[0];
+    assert.equal(measurement.minimum, 3);
+    assert.equal(measurement.minimum, LIMITS.controlContrast);
+    return measurement;
+  });
+}
+
+function assertBareControlBorder(result, id) {
+  for (const { minimum, parts } of bareControlContrastParts(result, id)) {
+    assert.deepEqual(parts.map((part) => part.part), ["borderTop", "borderRight", "borderBottom", "borderLeft"]);
+    for (const part of parts) {
+      assert.ok(Number.isFinite(part.ratio), JSON.stringify(part));
+      assert.ok(part.ratio < minimum, JSON.stringify(part));
+    }
+  }
+}
+
+async function bareControlPageFindsOnlyItsControls() {
+  const { result } = await bareControlContrastResult();
+  const selectors = ["#empty", "#hidden", "#icon", "#fill", "#tick"].sort();
+  assertMatrix(result);
+  assert.equal(result.passed, false);
+  assert.equal(result.findings.length, 34 * selectors.length);
+  assert.ok(result.findings.every((finding) => finding.kind === "contrast" && finding.values.rule === "ui-control-contrast"));
+  for (const render of result.renders) {
+    assert.equal(render.hasContent, true);
+    assert.deepEqual(render.findings.map((finding) => finding.selector).sort(), selectors);
+  }
+}
+test(bareControlPageFindsOnlyItsControls);
+
+async function emptyFieldKeepsItsEdgeFinding() {
+  const { result } = await bareControlContrastResult();
+  assertBareControlBorder(result, "empty");
+}
+test(emptyFieldKeepsItsEdgeFinding);
+
+async function clippedTextDoesNotIdentifyAControl() {
+  const { result } = await bareControlContrastResult();
+  assertBareControlBorder(result, "hidden");
+}
+test(clippedTextDoesNotIdentifyAControl);
+
+async function iconControlKeepsItsIconFinding() {
+  const { result } = await bareControlContrastResult();
+  for (const { minimum, parts } of bareControlContrastParts(result, "icon")) {
+    assert.ok(parts.every((part) => !part.part.startsWith("border") && part.part !== "background"), JSON.stringify(parts));
+    assert.ok(parts.some((part) => part.part === "stroke" && Number.isFinite(part.ratio) && part.ratio < minimum), JSON.stringify(parts));
+  }
+}
+test(iconControlKeepsItsIconFinding);
+
+async function bareFillKeepsItsFinding() {
+  const { result } = await bareControlContrastResult();
+  for (const { minimum, parts } of bareControlContrastParts(result, "fill")) {
+    assert.deepEqual(parts.map((part) => part.part), ["background"]);
+    assert.ok(Number.isFinite(parts[0].ratio), JSON.stringify(parts));
+    assert.ok(parts[0].ratio < minimum, JSON.stringify(parts));
+  }
+}
+test(bareFillKeepsItsFinding);
+
+async function checkboxValueDoesNotIdentifyIt() {
+  const { result } = await bareControlContrastResult();
+  assertBareControlBorder(result, "tick");
+}
+test(checkboxValueDoesNotIdentifyIt);
+
 async function fluidTypeStepsPass() {
   const { result } = await execute("fluid", { typeScale: [{ min: 16, max: 24 }] });
   assertMatrix(result);

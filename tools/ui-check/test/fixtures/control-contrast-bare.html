@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bare control contrast</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/base.css">
+<style>
+  .control { padding-bottom: 120px; }
+  #empty, #hidden, #tick, #off { border-color: #cccccc; }
+  #hidden { position: relative; }
+  #hidden span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #icon { width: 96px; text-align: left; }
+  #fill { border: none; background: #f2f2f2; }
+  #tick { appearance: none; }
+</style>
+<body>
+<h1>Surface</h1>
+<p>Readable text and an <a href="#strong">inline link</a> in a paragraph.</p>
+<div class="control"><input type="text" id="empty" aria-label="Empty"></div>
+<div class="control"><button type="button" id="hidden" aria-label="Continue"><span>Continue</span></button></div>
+<div class="control"><button type="button" id="icon" aria-label="Add"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#cccccc" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg></button></div>
+<div class="control"><button type="button" id="fill" aria-label="Continue"></button></div>
+<div class="control"><input type="checkbox" id="tick" aria-label="Tick"></div>
+<div class="control"><button type="button" id="strong" aria-label="Continue"></button></div>
+<div class="control"><button type="button" id="off" aria-label="Unavailable" disabled></button></div>
+</body>
+</html>
