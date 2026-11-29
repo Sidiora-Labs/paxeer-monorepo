@@ -450,6 +450,7 @@
   "positions.adjustMargin.failed": "Не вдалося скоригувати маржу",
   "positions.adjustMargin.marginCannotMoreThanMax": "Маржа не може перевищувати максимальне значення",
   "orders.orderHistory": "Історія ордерів",
+  "orders.olderNotListed": "Старіші ордери тут не відображаються. Цей список показує ваші найновіші ордери.",
   "orders.status.pending": "В очікуванні",
   "orders.status.filled": "Виконано",
   "orders.status.partialFilled": "Частково виконано",

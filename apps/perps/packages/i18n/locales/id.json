@@ -450,6 +450,7 @@
   "positions.adjustMargin.failed": "Gagal menyesuaikan margin",
   "positions.adjustMargin.marginCannotMoreThanMax": "Margin tidak boleh melebihi maksimum",
   "orders.orderHistory": "Riwayat pesanan",
+  "orders.olderNotListed": "Pesanan lama tidak tercantum di sini. Daftar ini menampilkan pesanan terbaru Anda.",
   "orders.status.pending": "Tertunda",
   "orders.status.filled": "Terisi",
   "orders.status.partialFilled": "Terisi sebagian",

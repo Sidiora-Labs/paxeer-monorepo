@@ -1,5 +1,7 @@
 export const orders = {
   "orders.orderHistory": "Order history",
+  "orders.olderNotListed":
+    "Older orders are not listed here. This list shows your most recent orders.",
 
   "orders.status.pending": "Pending",
   "orders.status.filled": "Filled",
