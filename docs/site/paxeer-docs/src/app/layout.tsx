@@ -1,8 +1,21 @@
 import { DocsAssistant } from "@centra/docs-assistant/react";
 import '@/styles/globals.css'
 import type { Metadata } from 'next'
+import { Inter, JetBrains_Mono } from 'next/font/google'
 import { SiteHeader } from '@/components/SiteHeader'
 import { metadataFor, SITE_NAME, SITE_URL } from '@/lib/seo'
+
+const inter = Inter({
+  variable: '--font-inter',
+  subsets: ['latin'],
+  display: 'swap',
+})
+
+const jetbrainsMono = JetBrains_Mono({
+  variable: '--font-jetbrains-mono',
+  subsets: ['latin'],
+  display: 'swap',
+})
 
 export const metadata: Metadata = {
   ...metadataFor('/'), metadataBase: new URL(SITE_URL), applicationName: SITE_NAME,
@@ -18,7 +31,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className="deepai" suppressHydrationWarning>
+    <html lang="en" className={`deepai ${inter.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <head>
         <meta name="color-scheme" content="light dark" />
         <meta name="text-scale" content="scale" />
