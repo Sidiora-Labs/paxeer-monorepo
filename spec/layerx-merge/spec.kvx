@@ -184331,7 +184331,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1365]
 title = "Move the skin of the names app to the theme of the explorer: colours of both schemes, the two families loaded from the own origin, radii and shadows"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -184363,7 +184363,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1364]
 title = "Move the skin of the bridge to the theme of the explorer: colours of both schemes, the two families, radii and shadows, with one place for the stacks"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -184688,7 +184688,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.172]
 title = "Let the touch measure of the render check cut a part by what a box that scrolls can bring into view and count another control only inside the same fixed or sticky layer, with two new fixture pages and eight new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.157"]
@@ -416296,7 +416296,7 @@ do_6 = "Attempt 3: the closure check is a gate over the whole issue programme; i
 
 [task.22.39.1367]
 title = "Move the skin of the landing page of the registry to the theme of the explorer: the colours of the dark set, the two families through the checksum chain, radii and shadows"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
