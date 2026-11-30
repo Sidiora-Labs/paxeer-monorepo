@@ -520,6 +520,77 @@ function sign_in_view_draws_no_shell() {
   assert.match(source, /<svg[\s\S]*role="img"[\s\S]*aria-label="Paxeer X"/);
 }
 
+function title_that_takes_the_focus_by_script_draws_no_ring() {
+  const ring = globals.match(
+    /:is\(\.dashboard-shell, \.dashboard-signed-out\)\s*:where\(button, input, \[tabindex\]\):focus-visible\s*\{[^}]*\}/,
+  );
+  const title = globals.match(
+    /:is\(\.dashboard-shell, \.dashboard-signed-out\)\s*:is\(h1, h2, h3\)\[tabindex="-1"\]:focus-visible\s*\{\s*outline: none;\s*\}/,
+  );
+  assert.ok(ring, "dashboard controls have a visible-focus ring rule");
+  assert.ok(title, "script-focused dashboard titles draw no outline");
+  const ringEnd = ring.index + ring[0].length;
+  assert.ok(title.index >= ringEnd, "the title rule follows the ring rule");
+  assert.equal(
+    globals.slice(ringEnd, title.index).trim(),
+    "",
+    "the title rule immediately follows the ring rule",
+  );
+  for (const ref of ["signInHeading", "receiptHeading"]) {
+    assert.ok(
+      source.includes(`${ref}.current?.focus()`),
+      `${ref} receives focus by script`,
+    );
+    const heading = source.match(
+      new RegExp(`<h[123]\\b([^>]*\\bref=\\{${ref}\\}[^>]*)>`),
+    );
+    assert.ok(heading, `${ref} belongs to a heading of the first three levels`);
+    assert.match(
+      heading[1],
+      /\btabIndex=\{-1\}/,
+      `${ref} stays outside the tab order`,
+    );
+  }
+}
+
+function controls_and_tabs_keep_the_focus_ring() {
+  assert.match(
+    globals,
+    /:is\(\.dashboard-shell, \.dashboard-signed-out\)\s*:where\(button, input, \[tabindex\]\):focus-visible\s*\{\s*outline: var\(--focus-ring-width\) solid var\(--accent-strong\);\s*outline-offset: var\(--focus-ring-offset\);\s*\}/,
+    "buttons, fields and tabindex elements keep their visible-focus ring",
+  );
+  assert.match(
+    globals,
+    /\.dashboard-panel:focus-visible\s*\{\s*outline-offset: calc\(-1 \* var\(--focus-ring-width\)\);\s*\}/,
+    "the tab panel keeps its inset focus ring",
+  );
+  const title = globals.match(
+    /(:is\(\.dashboard-shell, \.dashboard-signed-out\)[^{]*)\{\s*outline: none;\s*\}/,
+  );
+  assert.ok(title, "dashboard titles have an outline exception");
+  assert.doesNotMatch(title[1], /button|input|\[role\b/);
+  assert.deepEqual(
+    Array.from(title[1].matchAll(/\[tabindex=([^\]]+)\]/g), (match) => match[1]),
+    ['"-1"'],
+    "the outline exception names only tabindex minus one",
+  );
+  assert.match(
+    title[1],
+    /:is\(h1, h2, h3\)\[tabindex="-1"\]:focus-visible\s*$/,
+    "the outline exception is limited to headings",
+  );
+  assert.match(
+    source,
+    /role="tab"[^>]*tabIndex=\{active === tab.value \? 0 : -1\}/,
+    "tabs keep their roving tab order",
+  );
+  assert.match(
+    source,
+    /role="tabpanel"[^>]*tabIndex=\{0\}/,
+    "the tab panel stays in the tab order",
+  );
+}
+
 async function dashboard_names_the_families_and_radii_of_the_explorer() {
   const foundation =
     "../../../../../../apps/explorer/toolkit/theme/foundations/";
@@ -656,6 +727,10 @@ signed_out_visitor_makes_no_dashboard_read();
 console.log("signed_out_visitor_makes_no_dashboard_read passed");
 sign_in_view_draws_no_shell();
 console.log("sign_in_view_draws_no_shell passed");
+await test(title_that_takes_the_focus_by_script_draws_no_ring);
+console.log("title_that_takes_the_focus_by_script_draws_no_ring passed");
+await test(controls_and_tabs_keep_the_focus_ring);
+console.log("controls_and_tabs_keep_the_focus_ring passed");
 await test(dashboard_names_the_families_and_radii_of_the_explorer);
 page_hands_only_the_presence_of_the_session_to_the_client();
 console.log("page_hands_only_the_presence_of_the_session_to_the_client passed");
