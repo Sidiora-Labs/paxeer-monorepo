@@ -218302,7 +218302,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.159]
 title = "Mark the chosen item of the launchpad web by its fill, take the bright edge from the controls that a text or an icon identifies, draw the focus ring of a field once and for the key alone, and bring the trade form and the underline tabs to the default height above the narrow widths: with a module of the pointer mark, eleven new cases, changed lines of the brief and a record of the render check for the parts home and coin"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.158"]
