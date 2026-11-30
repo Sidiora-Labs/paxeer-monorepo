@@ -1,0 +1,4 @@
+Sidiora Launch
+An agent acts for an owner within limits that the owner sets.
+/agents
+/agents/interface.json
