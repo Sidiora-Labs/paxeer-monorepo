@@ -175,6 +175,15 @@ export function measureGeometry(elements) {
 
 export function measurePage({ limits, typeScale, doubled, reduced }) {
   const { elements, visible, selector, findingShifts, motions, parentElement } = window.__uiCheck;
+  const layers = new Map();
+  const layerOf = (element) => {
+    if (!element) return null;
+    if (!layers.has(element)) {
+      const position = getComputedStyle(element).position;
+      layers.set(element, ["fixed", "sticky"].includes(position) ? element : layerOf(parentElement(element)));
+    }
+    return layers.get(element);
+  };
   const findings = [];
   const add = (kind, element, values) => findings.push({ kind, selector: typeof element === "string" ? element : selector(element), values });
   const width = window.innerWidth;
@@ -235,10 +244,11 @@ export function measurePage({ limits, typeScale, doubled, reduced }) {
         const padding = paddingBox(rect, style);
         const ancestors = [];
         for (let ancestor = parentElement(element); ancestor; ancestor = parentElement(ancestor)) ancestors.push(ancestor);
-        const clips = [{ box: padding, style }, ...ancestors.map((ancestor) => {
+        const clips = [{ element, box: padding, style }, ...ancestors.map((ancestor) => {
           const ancestorStyle = getComputedStyle(ancestor);
-          return { box: paddingBox(ancestor.getBoundingClientRect(), ancestorStyle), style: ancestorStyle };
+          return { element: ancestor, box: paddingBox(ancestor.getBoundingClientRect(), ancestorStyle), style: ancestorStyle };
         })];
+        const layer = layerOf(element);
         const otherBoxes = elements().filter((other) => {
           if (other === element || ancestors.includes(other)
             || !other.matches("button,a[href],input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=slider],[role=tab],[role=menuitem],[onclick],[tabindex]:not([tabindex='-1']),[contenteditable=true]")
@@ -247,7 +257,7 @@ export function measurePage({ limits, typeScale, doubled, reduced }) {
             if (ancestor === element) return false;
           }
           return true;
-        }).map((other) => other.getBoundingClientRect());
+        }).map((other) => ({ box: other.getBoundingClientRect(), layer: layerOf(other) }));
         for (const pseudo of ["::before", "::after"]) {
           const part = getComputedStyle(element, pseudo);
           if (["none", "normal"].includes(part.content) || part.display === "none" || part.position !== "absolute" || part.pointerEvents === "none") continue;
@@ -269,16 +279,22 @@ export function measurePage({ limits, typeScale, doubled, reduced }) {
           if (!Object.values(box).every(Number.isFinite)) continue;
           for (const clip of clips) {
             if (clip.style.overflowX !== "visible") {
-              box.left = Math.max(box.left, clip.box.left);
-              box.right = Math.min(box.right, clip.box.right);
+              const scrolls = clip.element !== element && clip.style.direction !== "rtl" && ["auto", "scroll"].includes(clip.style.overflowX);
+              const left = scrolls ? clip.box.left - clip.element.scrollLeft : clip.box.left;
+              const right = scrolls ? left + clip.element.scrollWidth : clip.box.right;
+              box.left = Math.max(box.left, left);
+              box.right = Math.min(box.right, right);
             }
             if (clip.style.overflowY !== "visible") {
-              box.top = Math.max(box.top, clip.box.top);
-              box.bottom = Math.min(box.bottom, clip.box.bottom);
+              const scrolls = clip.element !== element && clip.style.direction !== "rtl" && ["auto", "scroll"].includes(clip.style.overflowY);
+              const top = scrolls ? clip.box.top - clip.element.scrollTop : clip.box.top;
+              const bottom = scrolls ? top + clip.element.scrollHeight : clip.box.bottom;
+              box.top = Math.max(box.top, top);
+              box.bottom = Math.min(box.bottom, bottom);
             }
           }
-          if (otherBoxes.some((other) => Math.min(box.right, other.right) - Math.max(box.left, other.left) > 0.5
-            && Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 0.5)) continue;
+          if (otherBoxes.some((other) => other.layer === layer && Math.min(box.right, other.box.right) - Math.max(box.left, other.box.left) > 0.5
+            && Math.min(box.bottom, other.box.bottom) - Math.max(box.top, other.box.top) > 0.5)) continue;
           const partWidth = Math.max(0, box.right - box.left);
           const partHeight = Math.max(0, box.bottom - box.top);
           if (Math.min(partWidth, partHeight) > Math.min(areaWidth, areaHeight)) {
