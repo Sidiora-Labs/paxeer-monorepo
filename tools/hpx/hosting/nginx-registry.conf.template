@@ -29,10 +29,10 @@ server {
         expires 30d;
     }
 
-    location ~ ^/fonts/(?:LTWave-(?:Light|Regular|Medium|Bold)|LTWaveMono-(?:Regular|Medium))\.otf$ {
+    location ~ ^/fonts/(?:Inter-(?:Light|Regular|Medium|Bold)|JetBrainsMono-(?:Regular|Medium))\.woff2$ {
         root /var/www/hpx;
         try_files $uri =404;
-        default_type font/otf;
+        default_type font/woff2;
         expires 30d;
     }
 

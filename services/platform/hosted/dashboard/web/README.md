@@ -61,8 +61,10 @@ development output before generating production route types.
 
 The style sheet is built from the dashboard app files and the `src` directory
 of the UI package. The build checks the generated sheet for the UI classes. The dashboard uses
-shared colour, spacing, type and motion tokens with the brand roles and scales,
-loads Manrope locally in weights 500, 600 and 700, follows the system colour
+shared spacing, type scales and motion tokens, with the explorer palette,
+Inter body face, JetBrains Mono code and figures, and 6 px control, 8 px card
+and 999 px pill radii. It loads Inter from Google Fonts with the explorer
+metric fallback, follows the system colour
 scheme and respects reduced motion and browser text scaling. Section tabs
 scroll within their track and support arrow keys, Home and End. Log rows wrap
 identifiers and adapt to their card's width. Sign-in forms use native constraints

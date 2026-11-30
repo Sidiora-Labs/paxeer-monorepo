@@ -403,12 +403,18 @@ nonstatic position, a display other than `inline`, and known layout dimensions
 that match its drawn dimensions within half a pixel. The part's box starts with
 the control's padding box, moves each side in by the used offset plus margin,
 and applies any pure translation; other transforms do not count. Overflow other
-than `visible` cuts the box in that direction to the control's padding box and
-each ancestor's drawn box without borders. A part is excluded if its remaining
-box overlaps another visible, enabled control's drawn box by more than half a
-pixel in both directions, excluding ancestors and descendants. Each rectangle
-is judged alone; rectangles are never joined. Overlap between two parts outside
-both controls' drawn boxes is not judged. Touch findings retain the drawn
+than `visible` cuts the box in that direction: an ancestor with overflow `auto`
+or `scroll` and a direction other than `rtl` cuts to its scroll area, starting
+at its padding box's left or top edge minus its scroll position and extending
+by its scroll width or height; every other box, including the control itself,
+cuts to its padding box. A part is excluded if its remaining box overlaps another
+visible, enabled control's drawn box by more than half a pixel in both directions,
+excluding ancestors and descendants, only within the same fixed or sticky layer
+(the nearest fixed or sticky element from each control upwards, or neither).
+Each rectangle is judged alone; rectangles are never joined. Overlap between two
+parts outside both controls' drawn boxes is not judged. Neither are controls in separate sticky
+boxes that remain beside each other while stuck, or a page control that stays
+under a fixed bar at every scroll position. Touch findings retain the drawn
 `width` and `height` and report `areaWidth` and `areaHeight` for the counted
 rectangle whose smaller side is largest.
 

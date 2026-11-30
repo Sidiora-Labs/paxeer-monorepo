@@ -450,6 +450,7 @@
   "positions.adjustMargin.failed": "Impossibile regolare il margine",
   "positions.adjustMargin.marginCannotMoreThanMax": "Il margine non può essere superiore al massimo",
   "orders.orderHistory": "Cronologia ordini",
+  "orders.olderNotListed": "Gli ordini meno recenti non sono elencati qui. Questo elenco mostra i tuoi ordini più recenti.",
   "orders.status.pending": "In attesa",
   "orders.status.filled": "Eseguito",
   "orders.status.partialFilled": "Parzialmente eseguito",

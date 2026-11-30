@@ -3,53 +3,146 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111216">
+  <meta name="theme-color" content="#0B0C10">
   <meta name="description" content="The public HPX distribution and peer registry for the HyperPax network.">
   <title>HPX — HyperPax Node Network</title>
+  <!--
+Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
+Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION AND CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+  -->
   <style>
     @font-face {
-      font-family: "LTWave";
-      src: url("./fonts/LTWave-Light.otf") format("opentype");
+      font-family: "Inter";
+      src: url("./fonts/Inter-Light.woff2") format("woff2");
       font-style: normal;
       font-weight: 300;
       font-display: swap;
     }
 
     @font-face {
-      font-family: "LTWave";
-      src: url("./fonts/LTWave-Regular.otf") format("opentype");
+      font-family: "Inter";
+      src: url("./fonts/Inter-Regular.woff2") format("woff2");
       font-style: normal;
       font-weight: 400;
       font-display: swap;
     }
 
     @font-face {
-      font-family: "LTWave";
-      src: url("./fonts/LTWave-Medium.otf") format("opentype");
+      font-family: "Inter";
+      src: url("./fonts/Inter-Medium.woff2") format("woff2");
       font-style: normal;
       font-weight: 500;
       font-display: swap;
     }
 
     @font-face {
-      font-family: "LTWave";
-      src: url("./fonts/LTWave-Bold.otf") format("opentype");
+      font-family: "Inter";
+      src: url("./fonts/Inter-Bold.woff2") format("woff2");
       font-style: normal;
       font-weight: 700;
       font-display: swap;
     }
 
     @font-face {
-      font-family: "LTWaveMono";
-      src: url("./fonts/LTWaveMono-Regular.otf") format("opentype");
+      font-family: "JetBrains Mono";
+      src: url("./fonts/JetBrainsMono-Regular.woff2") format("woff2");
       font-style: normal;
       font-weight: 400;
       font-display: swap;
     }
 
     @font-face {
-      font-family: "LTWaveMono";
-      src: url("./fonts/LTWaveMono-Medium.otf") format("opentype");
+      font-family: "JetBrains Mono";
+      src: url("./fonts/JetBrainsMono-Medium.woff2") format("woff2");
       font-style: normal;
       font-weight: 500;
       font-display: swap;
@@ -57,42 +150,42 @@
 
     :root {
       color-scheme: dark;
-      --ink: #2841b8;
-      --ink-press: #1f3294;
-      --ink-text: oklch(0.8196 0.095 262.84);
-      --surface: oklch(0.145 0.006 262.84);
-      --surface-lowest: oklch(0.105 0.005 262.84);
-      --surface-low: oklch(0.175 0.007 262.84);
-      --surface-container: oklch(0.205 0.008 262.84);
-      --surface-high: oklch(0.24 0.009 262.84);
-      --surface-highest: oklch(0.275 0.01 262.84);
-      --surface-bright: oklch(0.33 0.011 262.84);
-      --on-surface: oklch(0.97 0.003 262.84);
-      --on-surface-variant: oklch(0.79 0.011 262.84);
-      --outline: rgb(226 232 255 / 0.2);
-      --outline-variant: rgb(226 232 255 / 0.1);
-      --primary: oklch(0.8196 0.095 262.84);
-      --primary-container: oklch(0.3529 0.145 262.84);
-      --on-primary: oklch(0.1961 0.086 262.84);
-      --on-primary-container: oklch(0.9216 0.05 262.84);
-      --secondary-container: oklch(0.3059 0.035 262.84);
-      --on-secondary-container: oklch(0.9059 0.03 262.84);
-      --success: oklch(0.8196 0.113 154.91);
-      --warning: oklch(0.8588 0.145 86.05);
-      --shape-xs: 4px;
-      --shape-sm: 8px;
-      --shape-md: 12px;
-      --shape-lg: 16px;
-      --shape-xl: 28px;
-      --shape-full: 9999px;
+      --ink: #4F7DFF;
+      --ink-press: #4F7DFF;
+      --ink-text: #4F7DFF;
+      --surface: #0B0C10;
+      --surface-lowest: #0B0C10;
+      --surface-low: #111319;
+      --surface-container: #111319;
+      --surface-high: #171A21;
+      --surface-highest: #171A21;
+      --surface-bright: #171A21;
+      --on-surface: #F2F4F8;
+      --on-surface-variant: #A0A8B8;
+      --outline: rgba(255,255,255,0.40);
+      --outline-variant: rgba(255,255,255,0.08);
+      --primary: #4F7DFF;
+      --primary-container: rgba(79,125,255,0.14);
+      --on-primary: #0B0C10;
+      --on-primary-container: #F2F4F8;
+      --secondary-container: #171A21;
+      --on-secondary-container: #A0A8B8;
+      --success: #2FD27D;
+      --warning: #F5B544;
+      --shape-xs: 6px;
+      --shape-sm: 6px;
+      --shape-md: 8px;
+      --shape-lg: 8px;
+      --shape-xl: 8px;
+      --shape-full: 999px;
       --ease-standard: cubic-bezier(0.2, 0, 0, 1);
       --duration-short: 150ms;
       --duration-medium: 300ms;
-      --elevation-1: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
-      --elevation-2: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15);
-      --elevation-3: 0 1px 3px rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);
-      --font-sans: "LTWave", "Google Sans", Roboto, ui-sans-serif, system-ui, sans-serif;
-      --font-mono: "LTWaveMono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+      --elevation-1: none;
+      --elevation-2: 0 0 0 1px var(--outline-variant);
+      --elevation-3: 0 0 0 1px var(--outline-variant);
+      --font-sans: "Inter", "Google Sans", Roboto, ui-sans-serif, system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
     }
 
     * { box-sizing: border-box; }
@@ -265,10 +358,10 @@
       position: absolute;
       inset: 0;
       background-image:
-        linear-gradient(rgb(226 232 255 / 0.035) 1px, transparent 1px),
-        linear-gradient(90deg, rgb(226 232 255 / 0.035) 1px, transparent 1px);
+        linear-gradient(var(--outline-variant) 1px, transparent 1px),
+        linear-gradient(90deg, var(--outline-variant) 1px, transparent 1px);
       background-size: 64px 64px;
-      mask-image: linear-gradient(to bottom, black, transparent 88%);
+      mask-image: linear-gradient(to bottom, var(--on-surface), transparent 88%);
       content: "";
       pointer-events: none;
     }
@@ -463,7 +556,7 @@
       padding: 18px 20px 18px 24px;
       border-radius: var(--shape-xl);
       background: var(--surface-high);
-      box-shadow: var(--elevation-3);
+      box-shadow: var(--elevation-1);
     }
 
     .terminal-mark {
@@ -662,15 +755,15 @@
     .proof-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     .light-band {
-      color-scheme: light;
+      color-scheme: dark;
       padding: 112px 0;
       border-radius: var(--shape-xl) var(--shape-xl) 0 0;
-      background: oklch(0.9863 0.0028 262.84);
-      color: oklch(0.1961 0.011 262.84);
+      background: var(--surface);
+      color: var(--on-surface);
     }
 
     .light-band .overline { color: var(--ink); }
-    .light-band .section-heading > p { color: oklch(0.3765 0.014 262.84); }
+    .light-band .section-heading > p { color: var(--on-surface-variant); }
 
     .endpoint-list {
       display: grid;
@@ -686,12 +779,12 @@
       min-height: 82px;
       padding: 18px 20px;
       border-radius: var(--shape-lg);
-      background: oklch(0.9569 0.0055 262.84);
+      background: var(--surface-low);
       transition: background var(--duration-short) var(--ease-standard), transform var(--duration-short) var(--ease-standard);
     }
 
     .endpoint:hover {
-      background: oklch(0.9255 0.0072 262.84);
+      background: var(--surface-high);
       transform: translateY(-2px);
     }
 
@@ -701,8 +794,8 @@
       height: 32px;
       place-items: center;
       border-radius: var(--shape-sm);
-      background: oklch(0.9216 0.05 262.84);
-      color: oklch(0.2941 0.13 262.84);
+      background: var(--primary-container);
+      color: var(--primary);
       font-family: var(--font-mono);
       font-size: 0.625rem;
       font-weight: 500;
@@ -722,7 +815,7 @@
     .endpoint-purpose {
       display: block;
       margin-top: 4px;
-      color: oklch(0.4667 0.015 262.84);
+      color: var(--on-surface-variant);
       font-size: 0.75rem;
     }
 

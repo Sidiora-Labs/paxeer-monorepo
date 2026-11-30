@@ -450,6 +450,7 @@
   "positions.adjustMargin.failed": "Không thể điều chỉnh ký quỹ",
   "positions.adjustMargin.marginCannotMoreThanMax": "Ký quỹ không thể vượt quá mức tối đa",
   "orders.orderHistory": "Lịch sử lệnh",
+  "orders.olderNotListed": "Các lệnh cũ hơn không được liệt kê ở đây. Danh sách này hiển thị các lệnh gần đây nhất của bạn.",
   "orders.status.pending": "Đang chờ",
   "orders.status.filled": "Đã khớp",
   "orders.status.partialFilled": "Đã khớp một phần",

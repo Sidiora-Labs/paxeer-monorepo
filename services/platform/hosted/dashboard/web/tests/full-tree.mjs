@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import test from "node:test";
 import { spawnSync } from "node:child_process";
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -117,3 +118,62 @@ async function contract_check_passes_in_the_tree_of_the_image() {
 
 await contract_check_passes_in_the_tree_of_the_image();
 console.log("contract_check_passes_in_the_tree_of_the_image passed");
+
+async function image_and_dashboard_name_no_file_of_the_launchpad() {
+  const root = fileURLToPath(new URL("../../../../../../", import.meta.url));
+  const forbiddenPath = ["apps", "launchpad"].join("/");
+  const imagePath = "docker/platform-dashboard-web/Dockerfile";
+  const image = await readFile(join(root, imagePath), "utf8");
+  const ignore = await readFile(
+    join(root, `${imagePath}.dockerignore`),
+    "utf8",
+  );
+  for (const line of image
+    .split(/\r?\n/)
+    .filter((line) => /^COPY\s/.test(line))) {
+    assert.ok(
+      !line.includes(forbiddenPath),
+      `image copies explorer sources: ${line}`,
+    );
+  }
+  for (const entry of ignore.split(/\r?\n/)) {
+    assert.ok(
+      !entry.includes(forbiddenPath),
+      `image admits explorer sources: ${entry}`,
+    );
+  }
+  const explorerFiles = [
+    "apps/explorer/toolkit/theme/foundations/palette.ts",
+    "apps/explorer/toolkit/theme/foundations/typography.ts",
+    "apps/explorer/toolkit/theme/foundations/borders.ts",
+    "apps/explorer/pages/_document.tsx",
+  ];
+  assert.deepEqual(
+    image.split(/\r?\n/).filter((line) => /^COPY apps\/explorer\//.test(line)),
+    explorerFiles.map((path) => `COPY ${path} /src/${path}`),
+    "image copies precisely the explorer files read by the contract",
+  );
+  assert.deepEqual(
+    ignore.split(/\r?\n/).filter((line) => line.startsWith("!apps/explorer")),
+    explorerFiles.map((path) => `!${path}`),
+    "image admits precisely the explorer files read by the contract",
+  );
+  async function checkDirectory(directory) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      if (["node_modules", ".next"].includes(entry.name)) continue;
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        await checkDirectory(path);
+      } else {
+        const contents = await readFile(path, "utf8");
+        assert.ok(
+          !contents.includes(forbiddenPath),
+          `dashboard uses explorer sources: ${relative(root, path)}`,
+        );
+      }
+    }
+  }
+  await checkDirectory(join(root, "services/platform/hosted/dashboard/web"));
+}
+
+await test(image_and_dashboard_name_no_file_of_the_launchpad);
