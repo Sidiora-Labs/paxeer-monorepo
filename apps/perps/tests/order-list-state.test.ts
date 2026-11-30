@@ -8,6 +8,7 @@ import {
   orderWindowVariables,
   readOrderWindows,
 } from "../packages/paxeer-backend/src/core/perps/indexRows";
+import { orderListCutAtBound } from "../packages/ui-orders/src/utils/windowBound";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 
@@ -276,3 +277,87 @@ async function anOrderListEndsAtItsWindowBound() {
 }
 
 test(anOrderListEndsAtItsWindowBound);
+
+function theListSaysWhenItWasCutAtItsWindowBound() {
+  const meta = {
+    current_page: 1,
+    records_per_page: 50,
+    total: 5000,
+    cut_at_window_bound: true,
+  };
+  assert.equal(orderListCutAtBound(meta), true);
+  assert.deepEqual(meta, {
+    current_page: 1,
+    records_per_page: 50,
+    total: 5000,
+    cut_at_window_bound: true,
+  });
+}
+
+test(theListSaysWhenItWasCutAtItsWindowBound);
+
+function theListSaysNothingBelowItsWindowBound() {
+  for (const meta of [
+    { current_page: 1, records_per_page: 50, total: 4999 },
+    { cut_at_window_bound: false },
+    { cut_at_window_bound: "true" },
+    { cut_at_window_bound: 1 },
+    { cut_at_window_bound: null },
+    {},
+    null,
+    undefined,
+    true,
+    "cut_at_window_bound",
+    1,
+  ]) {
+    assert.equal(orderListCutAtBound(meta), false, JSON.stringify(meta));
+  }
+}
+
+test(theListSaysNothingBelowItsWindowBound);
+
+function theScriptGivesTheMarkOfTheCutToBothViews() {
+  const directory = join(
+    root,
+    "apps/perps/packages/ui-orders/src/components/orderList",
+  );
+  const script = readFileSync(join(directory, "orderList.script.tsx"), "utf8");
+  assert.match(
+    script,
+    /import\s*\{\s*orderListCutAtBound\s*\}\s*from\s*"\.\.\/\.\.\/utils\/windowBound"/,
+  );
+  assert.match(
+    script,
+    /const\s+cutAtWindowBound\s*=\s*orderListCutAtBound\(meta\)/,
+  );
+  assert.match(script, /return\s*\{[^}]*\bcutAtWindowBound\s*,/);
+  assert.match(script, /return\s+parsePagination\(meta\)/);
+
+  const ui = readFileSync(join(directory, "orderList.ui.tsx"), "utf8");
+  const desktopStart = ui.indexOf("export const DesktopOrderList");
+  const mobileStart = ui.indexOf("export const MobileOrderList");
+  const mobileEnd = ui.indexOf("const CancelAll");
+  assert.ok(desktopStart >= 0 && mobileStart > desktopStart);
+  assert.ok(mobileEnd > mobileStart);
+  for (const [view, rows] of [
+    [ui.slice(desktopStart, mobileStart), "AuthGuardDataTable"],
+    [ui.slice(mobileStart, mobileEnd), "ListView"],
+  ]) {
+    assert.match(
+      view,
+      new RegExp(
+        `<${rows}\\b[\\s\\S]*?/>\\s*\\{props\\.cutAtWindowBound\\s*&&\\s*\\(\\s*<p\\s+className="[^"]*oui-text-2xs oui-text-base-contrast-54"\\s*>\\s*\\{t\\("orders\\.olderNotListed"\\)\\}\\s*</p>\\s*\\)\\}`,
+      ),
+    );
+    assert.equal(
+      (view.match(/t\("orders\.olderNotListed"\)/g) ?? []).length,
+      1,
+    );
+  }
+  const widget = readFileSync(join(directory, "orderList.widget.tsx"), "utf8");
+  for (const view of ["DesktopOrderList", "MobileOrderList"]) {
+    assert.match(widget, new RegExp(`<${view}\\s+\\{\\.\\.\\.state\\}`));
+  }
+}
+
+test(theScriptGivesTheMarkOfTheCutToBothViews);

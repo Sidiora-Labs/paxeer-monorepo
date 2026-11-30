@@ -4,14 +4,10 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/*
- * dx-theme.css owns the design tokens (surfaces, ink, state layers, radii).
- * Re-point its font tokens at the Geist faces loaded in layout.tsx so the
- * app ships no dependency on fonts it does not load.
- */
+/* Font stacks share the faces loaded by the app layout. */
 @theme inline {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 body {

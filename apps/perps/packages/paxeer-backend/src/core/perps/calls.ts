@@ -186,6 +186,7 @@ export interface OpenPositionInput {
   /** 18-decimal multiple, at least 1e18. */
   leverage: bigint;
   quote: OpenQuote;
+  slippageBps?: number;
   timeInForce?: typeof TimeInForce.IOC | typeof TimeInForce.FOK;
   reduceOnly?: boolean;
   takeProfitPrice?: bigint;
@@ -217,6 +218,7 @@ export function buildOpenPosition(input: OpenPositionInput) {
       input.quote.entryPrice,
       input.isLong,
       "open",
+      input.slippageBps,
     ),
     collateralAmount: input.collateralAmount,
     reduceOnly: input.reduceOnly ?? false,

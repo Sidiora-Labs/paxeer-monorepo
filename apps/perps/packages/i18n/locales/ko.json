@@ -450,6 +450,7 @@
   "positions.adjustMargin.failed": "마진 조정 실패",
   "positions.adjustMargin.marginCannotMoreThanMax": "마진은 최대값을 초과할 수 없습니다",
   "orders.orderHistory": "주문 내역",
+  "orders.olderNotListed": "이전 주문은 여기에 표시되지 않습니다. 이 목록에는 가장 최근 주문이 표시됩니다.",
   "orders.status.pending": "대기 중",
   "orders.status.filled": "체결됨",
   "orders.status.partialFilled": "부분 체결됨",
