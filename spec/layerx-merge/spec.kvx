@@ -184404,7 +184404,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1366]
 title = "Move the skin of the documentation site to the theme of the explorer: the tokens, the supplied layer, the two families loaded from the own origin, radii and shadows"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -184500,7 +184500,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1363]
 title = "Move the skin of the human web application and of its interface package to the theme of the explorer: colours, families, radii and shadows, with the contrast case turned to the palette"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
