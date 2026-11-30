@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useState } from "react";
+import { useContext, useEffect, useId, useMemo, useState } from "react";
 import { API, WSMessage } from "@paxeer-network/types";
 import { Decimal } from "@paxeer-network/utils";
 import { PaxeerNetworkContext } from "../../paxeerNetworkContext";
@@ -92,6 +92,7 @@ export type MarketsItem = {
   change: number;
   "8h_funding": number;
   quote_dp: number;
+  quote_tick: number;
   created_time: number;
   openInterest: number;
   isFavorite: boolean;
@@ -304,22 +305,19 @@ export const useMarkets = (
   const symbolsInfo = useSymbolsInfo();
   const rwaSymbolsInfo = useRwaSymbolsInfo();
 
-  const [markets, setMarkets] = useState<MarketsItem[]>([]);
-
   const store = useMarketsStore();
 
   const { favorites, recent, newListing } = store;
 
-  useEffect(() => {
+  const markets = useMemo(() => {
     const markets = addFieldToMarkets(futures, symbolsInfo, rwaSymbolsInfo);
-    const filterList = filterMarkets({
+    return filterMarkets({
       markets,
       favorites,
       recent,
       newListing,
       type,
     });
-    setMarkets(filterList);
   }, [
     futures,
     symbolsInfo,
@@ -358,6 +356,7 @@ const addFieldToMarkets = (
         info("display_symbol_name"),
       ),
       quote_dp: info("quote_dp"),
+      quote_tick: info("quote_tick"),
       created_time: info("created_time"),
       leverage: getLeverage(info("base_imr")),
       openInterest: getOpenInterest(item.open_interest, item.index_price),

@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import type { ConnectedCapabilitiesPreflight } from '@kindle/sdk-v2';
 import {
   createServer,
   type IncomingMessage,
@@ -45,7 +47,8 @@ import {
 
 const a = (n: number): Address => `0x${n.toString(16).padStart(40, '0')}`;
 const h = (n: number): Hex => `0x${n.toString(16).padStart(64, '0')}`;
-const owner = a(90),
+const signer = privateKeyToAccount(generatePrivateKey());
+const owner = signer.address.toLowerCase() as Address,
   native = a(0x1017),
   pool = a(91),
   token = a(92),
@@ -93,6 +96,7 @@ const code = '0x60006000' as const;
 const trade = {
   revision: revision.revisionSha256,
   router: a(1),
+  spender: native,
   quoter: a(2),
   registry: a(3),
   emitter: a(4),
@@ -180,6 +184,11 @@ interface WireTransaction {
 }
 type WireRecord = Record<string, unknown>;
 class CreationWirePeer {
+  alterPreflight?: (
+    proof: ConnectedCapabilitiesPreflight,
+    requestBody: string,
+  ) => ConnectedCapabilitiesPreflight;
+  readonly preflightResponses: ConnectedCapabilitiesPreflight[] = [];
   interruptBuyReply = false;
   readonly ledger = new QuoteLedger();
   readonly transactions = new Map<Hex, WireRecord>();
@@ -466,6 +475,13 @@ class CreationWirePeer {
         return '0x7d';
       case 'eth_accounts':
         return [owner];
+      case 'personal_sign':
+        if (
+          address(String(params[1])) !== owner ||
+          !/^0x(?:[0-9a-fA-F]{2})*$/.test(String(params[0]))
+        )
+          throw new Error('Invalid signing account or message');
+        return signer.signMessage({ message: { raw: params[0] as Hex } });
       case 'eth_blockNumber':
         return toHex(this.height);
       case 'eth_getBlockByNumber':
@@ -509,7 +525,7 @@ class CreationWirePeer {
         params: unknown[];
       };
       try {
-        const result = this.rpc(request.method, request.params);
+        const result = await this.rpc(request.method, request.params);
         if (
           this.interruptBuyReply &&
           request.method === 'eth_sendTransaction' &&
@@ -598,32 +614,57 @@ class CreationWirePeer {
       } catch {
         supported = false;
       }
-      res.end(
-        JSON.stringify({
-          schemaVersion: 2,
-          revision,
+      const proof: ConnectedCapabilitiesPreflight = {
+        schemaVersion: 2,
+        revision,
+        family: 'creation',
+        blockHash: String(request.blockHash),
+        blockNumber: Number(this.height),
+        trader: owner,
+        recipient: owner,
+        supported,
+        executionPermitted: supported && this.allowed,
+        oracleRequired: false,
+        capability: {
+          capabilityId: 'core_market',
           family: 'creation',
-          creationStage: stage,
-          blockHash: request.blockHash,
-          blockNumber: Number(this.height),
-          trader: owner,
-          recipient: owner,
+          deploymentVersion: revision.deploymentVersion,
           supported,
-          executionPermitted: supported && this.allowed,
-          simulationMode:
-            stage === 'approval' ? 'usdl_approval' : 'create_market',
-          requestSha256: createHash('sha256').update(text).digest('hex'),
-          creationCost: {
-            protocolFeeAsset: 'USDL',
-            protocolFeeRaw: this.fee.toString(),
-            gasAsset: 'PAX',
-            gasEstimateAvailable: supported,
-            blockHash: request.blockHash,
-            spender: native,
-          },
-          ...(!supported ? { reasonCode: 'gas_estimate_unavailable' } : {}),
-        }),
-      );
+          releaseEnabled: this.allowed,
+          dependencyIds: [
+            'Router',
+            'SidioraFactory',
+            'USDL',
+            'ProtocolConfig',
+            'PoolRegistry',
+          ],
+          eventCoverage: ['market_creation'],
+          attestationReference: String(request.blockHash),
+          oracleRequired: false,
+        },
+        simulationMode:
+          stage === 'approval' ? 'usdl_approval' : 'create_market',
+        requestSha256: createHash('sha256').update(text).digest('hex'),
+        creationCost: {
+          protocolFeeAsset: 'USDL',
+          protocolFeeRaw: this.fee.toString(),
+          protocolFeeDisplay: '1.00 USDL',
+          estimatedGasRaw: supported ? '100000' : '',
+          estimatedGasUnits: supported ? 100000 : 0,
+          gasPriceRaw: supported ? '1' : '',
+          configRevision: revision.revisionSha256,
+          gasAsset: 'PAX',
+          gasEstimateAvailable: supported,
+          blockHash: String(request.blockHash),
+          spender: native,
+        },
+        ...(!supported ? { reasonCode: 'gas_estimate_unavailable' } : {}),
+      };
+      const answer = this.alterPreflight
+        ? this.alterPreflight(proof, text)
+        : proof;
+      this.preflightResponses.push(answer);
+      res.end(JSON.stringify(answer));
       return;
     }
     res.statusCode = 404;

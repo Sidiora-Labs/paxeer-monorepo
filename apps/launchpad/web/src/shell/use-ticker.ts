@@ -1,5 +1,6 @@
 'use client';
 
+import { displayCoinText } from '@/utils/coin-text';
 import { useMemo } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { History, Star, Trophy, Users, Wallet } from 'lucide-react';
@@ -12,7 +13,7 @@ import { isSignedOutError, toUnsupported, type Unsupported } from '@/core/market
 import { useTokenMetadataBatch } from '@/hooks/market/use-token-metadata';
 import { readPortfolio } from '@/widgets/profile/account-transport';
 import { usePrivateAccountQuery } from '@/widgets/profile/use-private-account-query';
-import { formatPercent, formatUsdl, shortAddress } from '@/utils/format';
+import { formatPercent, shortAddress, formatCompactUsd } from '@/utils/format';
 import { useRecentViewed } from './use-global-search';
 import { coinPath } from './paste-address';
 
@@ -73,11 +74,11 @@ export function percentChip(value: number | null): Pick<TickerChip, 'value' | 't
 
 export function usdlChip(raw: string | null): Pick<TickerChip, 'value' | 'tone'> {
   if (raw === null || !RAW_INT.test(raw)) return { value: null, tone: 'neutral' };
-  return { value: formatUsdl(raw, { compact: true, signed: true }), tone: signTone(raw) };
+  return { value: formatCompactUsd(raw, { raw: true, compact: true, signed: true }), tone: signTone(raw) };
 }
 
 function symbolLabel(symbol: string | null | undefined, fallback: string): string {
-  return symbol && symbol.trim() ? `$${symbol.trim().toUpperCase()}` : shortAddress(fallback);
+  return `$${displayCoinText(symbol, fallback)}`;
 }
 
 /** Starred pools joined with their 24h change (IF_STATS_BATCH, complete baselines only) and metadata. */
@@ -91,7 +92,7 @@ export function useWatchlistTicker(): TickerFeed {
     return {
       key: row.poolAddress,
       href: coinPath(row.poolAddress),
-      label: symbolLabel(row.metadata?.symbol, row.poolAddress),
+      label: symbolLabel(row.metadata?.symbol, row.tokenAddress ?? row.poolAddress),
       image: row.metadata?.images?.logo ?? null,
       avatarShape: 'square',
       ...percentChip(change),
@@ -136,11 +137,11 @@ export function useRecentTicker(): TickerFeed {
   const { recent } = useRecentViewed();
   if (recent.length === 0) return { state: 'ready', chips: [], emptyText: 'Coins you open show up here', emptyShort: 'No recent coins' };
   const chips = recent.map<TickerChip>(item => {
-    const mcap = RAW_INT.test(item.marketCap) && !/^0+$/.test(item.marketCap) ? formatUsdl(item.marketCap, { compact: true, unit: false }) : null;
+    const mcap = RAW_INT.test(item.marketCap) && !/^0+$/.test(item.marketCap) ? formatCompactUsd(item.marketCap, { raw: true, compact: true }) : null;
     return {
       key: item.address,
       href: coinPath(item.address),
-      label: symbolLabel(item.symbol, item.address),
+      label: symbolLabel(item.symbol, item.tokenAddress ?? item.address),
       image: item.logo,
       avatarShape: 'square',
       value: mcap === null ? null : `MC ${mcap}`,
@@ -150,11 +151,15 @@ export function useRecentTicker(): TickerFeed {
   return { state: 'ready', chips, emptyText: null };
 }
 
-/** IF_LEADERBOARDS trader / 24h; the real 404 surfaces as Unsupported until core/api serves it. */
+/** IF_LEADERBOARDS trader / 24h; unavailable rankings leave the feed empty. */
 export function useEarnersTicker(): TickerFeed {
   const board = useLeaderboard('trader', '24h', 20);
-  const entries = board.state === 'ready' ? board.data.data.snapshot.entries : [];
+  const entries = board.state === 'ready' ? board.data.data.snapshot.entries.filter(entry => {
+    const signed = entry.metricSigned;
+    return entry.quality === 'unavailable' || typeof signed !== 'string' || !RAW_INT.test(signed) || BigInt(signed) > 0n;
+  }) : [];
   const identities = useWalletIdentities(entries.map(entry => entry.wallet));
+  if (board.state === 'unsupported') return { state: 'ready', chips: [], emptyText: null };
   if (board.state !== 'ready') return board;
   if (entries.length === 0) return { state: 'ready', chips: [], emptyText: 'No top earners in the last 24h', emptyShort: 'None in 24h' };
   const chips = entries.map<TickerChip>(entry => {

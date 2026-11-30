@@ -1,5 +1,6 @@
 'use client';
 
+import { displayCoinText } from '@/utils/coin-text';
 import { useState, useEffect, useMemo } from 'react';
 import { useAccount, useReadContract } from 'wagmi';
 import { useQuery } from '@tanstack/react-query';
@@ -7,12 +8,12 @@ import { isAddress, zeroAddress, type Address } from 'viem';
 import { Coins } from 'lucide-react';
 import { useReadQuoterGetPoolsByCreator } from '@/core/network/contracts';
 import { CORE_DEPLOYMENT } from '@/core/network/deployment';
-import { formatAddress } from '@/utils/format';
 import { metadataApiUrl } from '@/core/sdk-config';
 import TxFeed from '@/widgets/trading/tx-feed';
 import HoldersPanel from '@/widgets/trading/holders-panel';
 import { Button, EmptyState, ErrorState, Skeleton } from '@/ui/primitives';
 import { SignedOutState } from '@/ui/shared/signed-out-state';
+import { poolPath } from '@/core/app-foundation/navigation';
 
 interface PoolMeta {
   poolAddress: Address;
@@ -52,7 +53,7 @@ export async function fetchCreatorPoolMetadata(
   if (tokenAddress === zeroAddress || tokenAddress.toLowerCase() === poolAddress.toLowerCase()) {
     throw new Error('Pool token identity is unavailable');
   }
-  const response = await fetch(metadataApiUrl(`/metadata/${tokenAddress}`), { signal });
+  const response = await fetch(metadataApiUrl(`/metadata/${tokenAddress}`), { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error('Coin metadata is unavailable');
   const data: unknown = await response.json();
   if (
@@ -94,7 +95,15 @@ function useCreatorPoolMetadata(creator: Address, poolAddress: Address) {
     },
     retry: false,
   });
-  return { ...metadata, isError: identity.isError || metadata.isError };
+  return {
+    ...metadata,
+    isPending: identity.isPending || metadata.isPending,
+    isError: identity.isError || metadata.isError,
+    retry: async () => {
+      if (identity.isError) await identity.refetch();
+      else await metadata.refetch();
+    },
+  };
 }
 
 function CreatorPoolButton({
@@ -109,39 +118,47 @@ function CreatorPoolButton({
   onSelect: () => void;
 }) {
   const metadata = useCreatorPoolMetadata(creator, poolAddress);
+  const symbol = metadata.data ? displayCoinText(metadata.data.symbol, metadata.data.tokenAddress) : poolAddress;
   return (
     <button
+      type="button"
       onClick={onSelect}
-      className={`px-3 py-2 rounded-lg text-2xs font-bold whitespace-nowrap transition ${
+      title={symbol}
+      className={`min-h-touch-target-min min-w-0 max-w-48 truncate rounded-lg px-3 py-2 text-2xs font-semibold transition ${
         selected
-          ? 'bg-info-soft text-info'
+          ? 'bg-surface-3 text-text'
           : 'bg-surface-2 text-text-faint hover:bg-surface-hover hover:text-text'
       }`}
     >
-      {metadata.data?.symbol || formatAddress(poolAddress, 4)}
+      {symbol}
     </button>
   );
 }
 
-function CreatorPoolInfo({ creator, poolAddress }: {
+export function CreatorPoolInfo({ creator, poolAddress }: {
   creator: Address;
   poolAddress: Address;
 }) {
   const metadata = useCreatorPoolMetadata(creator, poolAddress);
+  const name = metadata.data ? displayCoinText(metadata.data.name, metadata.data.tokenAddress) : '—';
+  const symbol = metadata.data ? displayCoinText(metadata.data.symbol, metadata.data.tokenAddress) : '—';
   return (
     <div className="rounded-lg bg-surface-2 p-4">
-      <h3 className="text-sm font-bold mb-2">Coin info</h3>
+      <h3 className="text-sm font-semibold mb-2">Coin info</h3>
       {metadata.isError ? <p role="alert">Coin info unavailable</p> : null}
-      <div className="grid grid-cols-2 gap-2 text-2xs">
+      {metadata.isError ? <Button variant="link" size="sm" onClick={() => void metadata.retry()}>Try again</Button> : metadata.isPending ? <p role="status">Loading coin info...</p> : null}
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-2xs [&>span:nth-child(even)]:text-right [&>span:nth-child(even)]:tabular-nums">
         <span className="text-text-faint">Pool address</span>
         <span className="truncate">{poolAddress}</span>
         <span className="text-text-faint">Token address</span>
-        <span className="truncate">{metadata.data?.tokenAddress || '...'}</span>
+        <span className="truncate">{metadata.data?.tokenAddress ?? '—'}</span>
         <span className="text-text-faint">Name</span>
-        <span>{metadata.data?.name || '...'}</span>
+        <span className="min-w-0 truncate" title={name}>{name}</span>
         <span className="text-text-faint">Ticker</span>
-        <span>{metadata.data?.symbol || '...'}</span>
+        <span className="min-w-0 truncate" title={symbol}>{symbol}</span>
       </div>
+      <Button variant="link" size="sm" href={poolPath(125, poolAddress)}>View coin</Button>
+      {metadata.data ? <Button variant="link" size="sm" href={`/tokens/${metadata.data.tokenAddress}/metadata`}>Edit coin details</Button> : null}
     </div>
   );
 }
@@ -190,7 +207,7 @@ function CreatorPools({ creator }: { creator: Address }) {
           onRetry={() => {
             void refetch();
           }}
-          className="rounded-lg bg-surface-1"
+          className="bg-canvas"
         />
       ) : poolList.length === 0 ? (
         <EmptyState
@@ -202,7 +219,7 @@ function CreatorPools({ creator }: { creator: Address }) {
               Create coin
             </Button>
           }
-          className="rounded-lg bg-surface-1"
+          className="bg-canvas"
         />
       ) : (
         <>
@@ -237,7 +254,7 @@ export default function MyTokenView() {
   const { address } = useAccount();
   return (
     <div className="p-6 text-text space-y-4">
-      <h1 className="text-md font-bold">My coins</h1>
+      <h1 className="text-md font-semibold">My coins</h1>
       {address ? (
         <CreatorPools key={address.toLowerCase()} creator={address} />
       ) : (
@@ -245,7 +262,7 @@ export default function MyTokenView() {
           icon={Coins}
           title="Sign in to see your coins"
           body="Coins you launch with your wallet show up here with their holders and trades."
-          className="rounded-lg bg-surface-1"
+          className="bg-canvas"
         />
       )}
     </div>

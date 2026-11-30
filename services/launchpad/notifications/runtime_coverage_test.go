@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,9 +29,14 @@ func TestCredentialRefreshReplacesValuesAndReportsUnavailability(t *testing.T) {
 	if got, err := credentials.Get("RELEASE_REFRESH_TOKEN"); err != nil || got != "second" {
 		t.Fatalf("refreshed token: %s %v", got, err)
 	}
+	credentials.mu.Lock()
+	credentials.refreshed = time.Now().Add(-61 * time.Second)
+	credentials.mu.Unlock()
 	t.Setenv("RELEASE_REFRESH_TOKEN", "")
 	if err := credentials.Refresh(ctx); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("empty secret accepted: %v", err)
+	} else if !strings.Contains(err.Error(), "refresh credential RELEASE_REFRESH_TOKEN") || !strings.Contains(err.Error(), "not found in environment") {
+		t.Fatalf("credential refresh cause: %v", err)
 	}
 	if _, err := credentials.Get("RELEASE_REFRESH_TOKEN"); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("stale token served: %v", err)
@@ -49,6 +55,9 @@ func TestCredentialRefreshReplacesValuesAndReportsUnavailability(t *testing.T) {
 	cancel()
 	if err := credentials.Run(canceled); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled refresh loop: %v", err)
+	}
+	if err := credentials.Refresh(canceled); !errors.Is(err, context.Canceled) || !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("credential refresh cancellation: %v", err)
 	}
 }
 
@@ -99,6 +108,8 @@ func TestRuntimeRejectsMissingIdentityAndCursorAuthority(t *testing.T) {
 	}
 	if _, err := NewCredentials(ctx, secrets.Options{Provider: secrets.ProviderEnv}, "MISSING_RELEASE_TOKEN"); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("missing secret admitted: %v", err)
+	} else if !strings.Contains(err.Error(), "load credential MISSING_RELEASE_TOKEN") || !strings.Contains(err.Error(), "not found in environment") {
+		t.Fatalf("credential startup cause: %v", err)
 	}
 	if _, err := NewCredentials(ctx, secrets.Options{Provider: secrets.ProviderEnv}, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("empty credential reference: %v", err)

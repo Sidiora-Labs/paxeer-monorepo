@@ -1,5 +1,6 @@
 'use client';
 
+import { surfaceSpacing } from '@/app/presentation-tokens';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { formatCount } from '@/utils/format';
@@ -20,9 +21,9 @@ export function formatJoinedDate(iso: string): string {
 
 function Stat({ value, label }: { value: ReactNode; label: string }) {
   return (
-    <div className="flex flex-col">
-      <dd data-numeric className="order-1 text-sm font-semibold tabular-nums text-text">{value}</dd>
-      <dt className="order-2 text-xs text-text-faint">{label}</dt>
+    <div className="flex shrink-0 items-baseline gap-1">
+      <dd data-numeric className="order-1 text-sm font-bold tabular-nums text-text">{value}</dd>
+      <dt className="order-2 text-xs text-text-muted">{label}</dt>
     </div>
   );
 }
@@ -32,11 +33,16 @@ export default function ProfileStats({ wallet, createdAt, className }: ProfileSt
   const stats = useFollowStats(wallet);
   const collected = useProfileIssue('follow-stats', stats.state === 'error' ? { label: 'Follower counts', error: stats.error, retry: stats.retry } : null);
   return (
-    <dl className={cn('flex min-h-10 flex-wrap items-start gap-x-8 gap-y-2', className)}>
+    <div className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] overflow-x-auto', className)}>
+      <dl aria-hidden="true" className="invisible col-start-1 row-start-1 flex min-h-10 flex-nowrap items-baseline gap-4 whitespace-nowrap pointer-events-none">
+        <Stat value={<Skeleton width={surfaceSpacing(8)} height={surfaceSpacing(5)} />} label="Followers" />
+        <Stat value={<Skeleton width={surfaceSpacing(8)} height={surfaceSpacing(5)} />} label="Following" />
+      </dl>
+      <dl className="col-start-1 row-start-1 flex min-h-10 flex-nowrap items-baseline gap-4 whitespace-nowrap">
       {stats.state === 'loading' ? (
         <>
-          <Skeleton width={96} height={16} />
-          <Skeleton width={96} height={16} />
+          <Stat value={<Skeleton width={surfaceSpacing(8)} height={surfaceSpacing(5)} />} label="Followers" />
+          <Stat value={<Skeleton width={surfaceSpacing(8)} height={surfaceSpacing(5)} />} label="Following" />
         </>
       ) : stats.state === 'ready' ? (
         <>
@@ -45,7 +51,7 @@ export default function ProfileStats({ wallet, createdAt, className }: ProfileSt
         </>
       ) : stats.state === 'unsupported' ? (
         <div className="flex items-baseline">
-          <UnavailableState variant="inline" title="Follower counts" plural operation={stats.operation} status={stats.status} />
+          <UnavailableState variant="inline" title="Follower counts" plural operation={stats.operation} status={stats.status} notServed={stats.notServed} error={stats.error} />
         </div>
       ) : collected ? (
         <>
@@ -56,6 +62,7 @@ export default function ProfileStats({ wallet, createdAt, className }: ProfileSt
         <p role="alert" className="text-xs text-danger">Can't load followers right now</p>
       )}
       {createdAt ? <Stat value={formatJoinedDate(createdAt)} label="Joined" /> : null}
-    </dl>
+      </dl>
+    </div>
   );
 }

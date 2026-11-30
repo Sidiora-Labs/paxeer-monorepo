@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import { plainCopy, technicalDetail } from '@/core/user-facing-error';
 import { StatTile, type StatTone, humanError } from '@/ui/primitives';
-import { formatUsdl } from '@/utils/format';
+import { formatCompactUsd } from '@/utils/format';
 import { MaskedAmount } from './balance-visibility';
 import { portfolioIssue, sumUnrealized, usePortfolio } from './portfolio-transport';
 import { PortfolioIssueState } from './portfolio-issue-state';
@@ -44,22 +44,23 @@ export function PnlSummary({ wallet, isOwner, className }: PnlSummaryProps) {
 
   return (
     <section aria-label="Profit and loss summary" className={cn('rounded-lg bg-surface-1 px-4 py-3', className)}>
-      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+      <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4">
         <StatTile
           label="Realized"
           size="row"
           loading={portfolioLoading}
           tone={pnlTone(realizedRaw)}
-          value={realizedRaw !== null ? <MaskedAmount>{formatUsdl(realizedRaw, { signed: true })}</MaskedAmount> : null}
+          value={realizedRaw !== null ? <MaskedAmount>{formatCompactUsd(realizedRaw, { raw: true, signed: true })}</MaskedAmount> : null}
         />
         <StatTile
           label={unrealized?.partial ? 'Unrealized (partial)' : 'Unrealized'}
           size="row"
           loading={portfolioLoading}
           tone={pnlTone(unrealized && unrealized.counted > 0 ? unrealized.raw : null)}
-          value={unrealized && unrealized.counted > 0 ? <MaskedAmount>{formatUsdl(unrealized.raw, { signed: true })}</MaskedAmount> : null}
+          value={unrealized && unrealized.counted > 0 ? <MaskedAmount>{formatCompactUsd(unrealized.raw, { raw: true, signed: true })}</MaskedAmount> : null}
         />
       </dl>
+      <div className="min-h-5">
       {issue ? <PortfolioIssueState issue={issue} variant="inline" className="mt-2 px-2 pb-1" /> : null}
       {showNote || (page && page.summary.realizedPnlRaw === null) || unrealized?.partial ? (
         <ul className="mt-2 flex flex-col gap-0.5 px-2 pb-1 text-xs text-text-faint">
@@ -68,6 +69,7 @@ export function PnlSummary({ wallet, isOwner, className }: PnlSummaryProps) {
           {unrealized?.partial ? <li>Unrealized covers {unrealized.counted} of {page?.positions.length ?? 0} positions; some prices are missing.</li> : null}
         </ul>
       ) : null}
+      </div>
     </section>
   );
 }

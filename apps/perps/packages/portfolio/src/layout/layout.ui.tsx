@@ -35,7 +35,7 @@ export const PortfolioLayout: FC<PropsWithChildren<PortfolioLayoutProps>> = (
       routerAdapter={props.routerAdapter}
       classNames={{
         ...classNames,
-        content: cn("oui-my-6 oui-px-3", classNames?.content),
+        content: cn("oui-my-6 oui-px-3 oui-overflow-auto", classNames?.content),
         topNavbar: cn("oui-bg-base-9", classNames?.topNavbar),
         leftSidebar: cn(
           "oui-rounded-xl oui-bg-base-9",
@@ -59,18 +59,20 @@ const LeftSidebar: FC<LeftSidebarProps> = (props) => {
   const { expanded, setExpand } = useScaffoldContext();
   const { t } = useTranslation();
   return (
-    <SideBar
-      title={t("common.portfolio")}
-      {...props}
-      open={expanded}
-      onOpenChange={(open) => setExpand(open)}
-      onItemSelect={(e) => {
-        props.onItemSelect?.(e);
-        props.routerAdapter?.onRouteChange?.({
-          href: e.href || "",
-          name: e.name,
-        });
-      }}
-    />
+    <nav aria-label={t("common.portfolio")}>
+      <SideBar
+        title={t("common.portfolio")}
+        {...props}
+        open={expanded}
+        onOpenChange={(open) => setExpand(open)}
+        onItemSelect={(e) => {
+          props.onItemSelect?.(e);
+          props.routerAdapter?.onRouteChange?.({
+            href: e.href || "",
+            name: e.name,
+          });
+        }}
+      />
+    </nav>
   );
 };

@@ -1,5 +1,10 @@
 'use client';
+import { displayCoinText } from '@/utils/coin-text';
+import { surfaceSpacing, launchpadGeometry } from '@/app/presentation-tokens';
 import type { ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import type { V2ContractTypes } from '@kindle/sdk';
+import { queryKeys } from '@/core/query-keys';
 import { AtSign, Bell, Globe, Link as LinkIcon, MessageCircle, Send, Settings, Share2, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { AgeChip, Avatar, DropdownMenu, IconButton, Skeleton, StageBadge, StatTile, Tooltip, UnavailableState } from '@/ui/primitives';
@@ -13,7 +18,7 @@ import { useWatchlist } from '@/hooks/ui/use-watchlist';
 import { priceNumber } from '@/page-modules/token/market-presentation';
 import { safeSocialUrl } from '@/widgets/trading/token-description';
 import { stageFor } from '@/widgets/explore/use-explore-rows';
-import { formatPrice, formatTokenAmount, formatUsdl } from '@/utils/format';
+import { formatPrice, formatTokenAmount, formatCompactUsd } from '@/utils/format';
 import { useTerminalLive } from './live-context';
 import { terminalOpenPanelEvent, terminalResetColumnsEvent } from './status-bar/model';
 
@@ -36,13 +41,11 @@ export interface StripStatInput {
 
 /** Maps the served pool reads onto the six strip tiles; anything the backend does not serve stays null with the reason. */
 export function tokenStripStats({ stats, token, livePrice }: StripStatInput): StripStat[] {
-  // PoolStats.spotPriceWad (exact, 1e18-scaled) is the last known price until the live feed quotes; null means no trade yet.
-  const spot = stats ? statsSpotPrice(stats).value : null;
-  const spotPrice = spot !== null && Number(spot) > 0 ? spot : null;
-  const price = livePrice !== null && Number.isFinite(livePrice) ? formatPrice(livePrice) : spotPrice !== null ? formatSpotPrice(spotPrice) : null;
-  const priceReason = livePrice !== null ? null : spotPrice !== null ? 'Last known price, live updates are catching up' : 'No price yet. A price shows up after the first trade.';
+  const spot = statsSpotPrice(stats);
+  const price = spot.value !== null ? formatSpotPrice(spot.value) : livePrice !== null && Number.isFinite(livePrice) ? formatPrice(livePrice) : null;
+  const priceReason = price !== null ? null : 'No price yet. A price shows up after the first trade.';
 
-  const liquidity = stats ? formatUsdl(stats.realUsdlBalanceRaw, { compact: true, unit: false }) : null;
+  const liquidity = stats ? formatCompactUsd(stats.realUsdlBalanceRaw, { raw: true, compact: true }) : null;
   const liquidityReason = stats ? null : 'Liquidity is not available for this coin yet';
 
   let supply: string | null = null;
@@ -58,7 +61,7 @@ export function tokenStripStats({ stats, token, livePrice }: StripStatInput): St
   return [
     { key: 'ath', label: 'All time high', value: null, reason: 'All-time high is not available yet' },
     { key: 'price', label: 'Price', value: price, reason: priceReason },
-    { key: 'liquidity', label: 'Liquidity', value: liquidity, unit: 'USDL', reason: liquidityReason },
+    { key: 'liquidity', label: 'Liquidity', value: liquidity, reason: liquidityReason },
     { key: 'supply', label: 'Supply', value: supply, reason: supplyReason },
     { key: 'fees', label: 'Total fees paid', value: null, reason: 'Total fees paid is not available yet' },
     { key: 'curve', label: 'Bonding curve', value: null, reason: 'Bonding curve progress is not available yet' },
@@ -111,7 +114,7 @@ function StripTile({ stat }: { stat: StripStat }) {
       value={value}
       unit={stat.value !== null && !stat.reason ? stat.unit : undefined}
       size="row"
-      className="min-w-16 [&>dd]:text-sm"
+      className="min-w-16 [&>dd]:text-sm [&>dd]:tabular-nums"
     />
   );
 }
@@ -121,50 +124,51 @@ export default function TerminalTokenStrip({ poolAddress }: { poolAddress: strin
   const snapshot = usePoolSnapshot(poolAddress);
   const data = snapshot.data ?? null;
   const live = useTerminalLive(poolAddress);
+  const initialPrice = useQueryClient().getQueryData<V2ContractTypes['Price'] | null>(queryKeys.poolPriceSnapshot(poolAddress));
   const watchlist = useWatchlist();
   const image = useTokenMetadata(data?.pool.tokenAddress ?? null);
 
   if (snapshot.isPending) {
     return (
-      <header aria-busy="true" className="flex min-h-13 items-center gap-3 rounded-md bg-surface-1 px-3 py-1">
-        <Skeleton variant="block" width={44} height={44} label="coin image" />
-        <div className="flex flex-1 flex-col gap-1"><Skeleton variant="text" width={140} /><Skeleton variant="text" width={200} /></div>
+      <header aria-busy="true" className="flex min-h-13 items-center gap-3 rounded-none bg-surface-1 px-3 py-1">
+        <Skeleton variant="block" width={surfaceSpacing(11)} height={surfaceSpacing(11)} label="coin image" />
+        <div className="flex flex-1 flex-col gap-1"><Skeleton variant="text" width={surfaceSpacing(35)} /><Skeleton variant="text" width={surfaceSpacing(50)} /></div>
       </header>
     );
   }
   if (snapshot.isError || !data) {
     const status = (snapshot.error as { status?: unknown } | null)?.status;
     return (
-      <header className="rounded-md bg-surface-1 p-2">
+      <header className="rounded-none bg-surface-1 p-2">
         <UnavailableState variant="inline" title="This coin" operation="IF_POOL_DETAIL · IF_SEARCH" status={typeof status === 'number' ? status : null} onRetry={() => { void snapshot.refetch(); }} />
       </header>
     );
   }
 
-  const symbol = data.metadata?.displaySymbol ?? data.token?.symbol ?? 'Coin';
-  const name = data.metadata?.displayName ?? data.token?.name ?? '';
+  const symbol = displayCoinText(data.metadata?.displaySymbol ?? data.token?.symbol, data.pool.tokenAddress);
+  const name = displayCoinText(data.metadata?.displayName ?? data.token?.name, data.pool.tokenAddress);
   const pool = data.pool.poolAddress;
   const starred = watchlist.check(pool);
   const createdMs = data.createdAt ? Date.parse(data.createdAt) : NaN;
   const stage = stageFor(Number.isFinite(createdMs) ? live.now - createdMs : null);
   const socials = (data.metadata?.socialLinks ?? []).map(link => ({ ...link, href: socialHref(link.url) })).filter(link => link.href !== null);
-  const stats = tokenStripStats({ stats: live.state.stats ?? data.stats, token: data.token, livePrice: priceNumber(live.state.price) });
+  const stats = tokenStripStats({ stats: live.state.stats ?? data.stats, token: data.token, livePrice: priceNumber(live.state.price ?? initialPrice ?? null) });
 
   return (
-    <header aria-label={`${symbol} summary`} className="flex min-h-13 flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-surface-1 px-3 py-1">
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        <Avatar src={image.data?.images?.logo ?? null} name={symbol} size="lg" shape="square" decorative className="size-11" badge={stage ? <StageBadge stage={stage} size={14} surface={1} /> : undefined} />
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <h1 className="truncate text-sm font-extrabold text-text">{symbol}</h1>
-            {name ? <span className="truncate text-xs text-text-muted">{name}</span> : null}
+    <header aria-label={`${symbol} summary`} className="flex min-h-13 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-none bg-surface-1 px-3 py-1">
+      <div className="flex min-w-0 flex-1 basis-64 items-center gap-2.5">
+        <Avatar src={image.data?.images?.logo ?? null} name={symbol} size="lg" shape="square" decorative className="size-11" badge={stage ? <StageBadge stage={stage} size={launchpadGeometry.smallBadge} surface={1} /> : undefined} />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <h2 title={symbol} className="min-w-0 truncate text-sm font-semibold text-text">{symbol}</h2>
+            {name ? <span className="min-w-0 truncate text-xs text-text-muted" title={name}>{name}</span> : null}
             <CopyAddress address={data.pool.tokenAddress} variant="icon" />
             <IconButton label={starred ? 'Remove from watchlist' : 'Add to watchlist'} pressed={starred} icon={<Star className={starred ? 'fill-current text-accent' : undefined} />} size="sm" className="size-6" onClick={() => watchlist.toggle(pool)} />
             <IconButton label="Share coin link" icon={<Share2 />} size="sm" className="size-6" onClick={() => { void shareCurrentPage(`${symbol} on Sidiora`); }} />
             <IconButton label="Price alerts" icon={<Bell />} size="sm" className="size-6" onClick={() => window.dispatchEvent(new CustomEvent(terminalOpenPanelEvent, { detail: 'alerts' }))} />
           </div>
-          <div className="flex min-w-0 items-center gap-2">
-            <AgeChip iso={data.createdAt} now={live.now} className="font-bold text-accent" />
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <AgeChip iso={data.createdAt} now={live.now} className="text-text-muted" />
             {socials.length ? (
               <ul aria-label="Links" className="flex items-center gap-0.5">
                 {socials.map(link => {
@@ -187,6 +191,7 @@ export default function TerminalTokenStrip({ poolAddress }: { poolAddress: strin
       </dl>
       <DropdownMenu
         label="Terminal settings"
+        triggerClassName="border border-transparent bg-transparent text-text-muted hover:border-control-edge"
         size="sm"
         align="end"
         trigger={<Settings aria-hidden="true" className="size-icon-sm" />}

@@ -220,6 +220,32 @@ func PersistSigned(st *store.Store, purpose, sequence, token string) error {
 	})
 }
 
+// ReadPersisted returns a retained signed token and its sequence. A missing
+// record is reported as store.ErrNotFound; callers may decide whether an
+// unavailable or expired token can be replaced by their configured source.
+func ReadPersisted(st *store.Store, purpose string) (uint64, string, error) {
+	if st == nil || purpose == "" {
+		return 0, "", ErrAuthority
+	}
+	var saved storedAuthority
+	err := st.WithRecord(store.RecordKind("custody-authority"), purpose, func(raw []byte) error {
+		if strictJSON(raw, &saved) != nil {
+			return ErrAuthority
+		}
+		if saved.Sequence == 0 {
+			return ErrAuthority
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, "", err
+	}
+	if saved.Token == "" || saved.Sequence == 0 {
+		return 0, "", ErrAuthority
+	}
+	return saved.Sequence, saved.Token, nil
+}
+
 type Authority struct {
 	mu         sync.RWMutex
 	config     AuthorityConfig
@@ -800,6 +826,8 @@ func checkAgentCallSpend(p AuthorityPrincipal, destination *common.Address, data
 func checkAgentSpend(p AuthorityPrincipal, to, selector, token, recipient string, value, tokenAmount *big.Int, approve, native bool) error {
 	allowedContract := false
 	hasAllowedContract := false
+	allowedSpender := false
+	hasAllowedSpender := false
 	allowedWithdrawal := false
 	withdrawal := recipient
 	if value.Sign() > 0 && native {
@@ -812,6 +840,10 @@ func checkAgentSpend(p AuthorityPrincipal, to, selector, token, recipient string
 		if r.Effect == "allow" && r.Subject == "contract" {
 			hasAllowedContract = true
 			allowedContract = allowedContract || r.Value == to
+		}
+		if r.Effect == "allow" && r.Subject == "address" {
+			hasAllowedSpender = true
+			allowedSpender = allowedSpender || r.Value == recipient
 		}
 		if r.Effect == "allow" && r.Subject == "withdrawal" && r.Value == withdrawal {
 			allowedWithdrawal = true
@@ -826,7 +858,10 @@ func checkAgentSpend(p AuthorityPrincipal, to, selector, token, recipient string
 	if p.Policy.Mode == "trade_only" && hasAllowedContract && !allowedContract {
 		return ErrAuthority
 	}
-	if p.Policy.WithdrawalOnly && withdrawal != "" && !allowedWithdrawal {
+	if approve && hasAllowedSpender && !allowedSpender {
+		return ErrAuthority
+	}
+	if p.Policy.WithdrawalOnly && withdrawal != "" && !allowedWithdrawal && !(approve && hasAllowedSpender) {
 		return ErrAuthority
 	}
 	if value.Sign() > 0 && native && !p.Policy.AllowNative {

@@ -1,10 +1,16 @@
-import { parseUnits } from "viem";
-import Decimal from "decimal.js";
 import {
-  PERPS_MARKETS,
-  COLLATERAL_TOKENS,
-  DIAMOND_ADDRESS,
-} from "./core/perps/config";
+  formatUnits,
+  parseUnits,
+  numberToHex,
+  type ContractFunctionReturnType,
+} from "viem";
+import {
+  PerpsPrecompileABI,
+  TimeInForce,
+} from "./core/network/abi/PerpsPrecompile";
+import Decimal from "decimal.js";
+import { PERPS_MARKETS, COLLATERAL_TOKENS } from "./core/perps/config";
+import { PRECOMPILES } from "./core/network/precompiles";
 import { paxeerChain } from "./core/chain";
 import { getConnectedAddress } from "./core/viem/clients";
 import { usePosition } from "./hooks/perps/usePosition";
@@ -12,11 +18,30 @@ import { ensureAllowance } from "./hooks/spot/useSpotApprovals";
 import { usePerpsOrders } from "./hooks/perps/usePerpsOrders";
 import { useQuoter } from "./hooks/perps/useQuoter";
 import { refreshPositions } from "./hooks/perps/usePortfolioStats";
-import { getNativeSnapshot, updateNativeSnapshot } from "./runtime";
-import { toNativeSymbol } from "./nativeMetadata";
-import { planNativeOrder, type NativeOrder } from "./nativeOrderPlan";
+import { getNativeSnapshot } from "./runtime";
+import { nativeFormLeverage, toNativeSymbol } from "./nativeMetadata";
+import {
+  planNativeOrder,
+  nativeOrderFunding,
+  NativeInsufficientBalanceError,
+  type NativeOrder,
+} from "./nativeOrderPlan";
+import { buildGetMarketConfig, type PerpsCall } from "./core/perps/calls";
+import { planCloseSize, type CloseSizePlan } from "./core/perps/closeSize";
+import { readableCloseFailure } from "./core/perps/closeRefusal";
+import { openToleranceBps } from "./core/perps/openTolerance";
+import { highestPerpsFeeTier } from "./core/perps/feeTier";
+import {
+  readContract,
+  writeContract,
+  waitForTx,
+} from "./hooks/perps/useContract";
+import { nativeDeposit } from "./nativeClient";
 export { planNativeOrder, type NativeOrder } from "./nativeOrderPlan";
-export async function executeNativeOrder(order: NativeOrder) {
+export async function executeNativeOrder(
+  order: NativeOrder & { slippage?: number },
+  options?: { beforeDeposit?: () => Promise<void> },
+) {
   const state = getNativeSnapshot();
   const address = getConnectedAddress();
   if (
@@ -31,7 +56,7 @@ export async function executeNativeOrder(order: NativeOrder) {
   const live = state.markets.find(
     (row) => row.symbol.toUpperCase() === nativeSymbol,
   );
-  const leverage = order.leverage ?? state.leverage[order.symbol] ?? 2;
+  const leverage = order.leverage ?? nativeFormLeverage(state, order.symbol);
   if (order.reduce_only) {
     if (
       !["BUY", "SELL"].includes(order.side?.toUpperCase()) ||
@@ -57,21 +82,42 @@ export async function executeNativeOrder(order: NativeOrder) {
       );
     const position = candidates[0];
     const quantity = new Decimal(order.order_quantity ?? order.quantity ?? 0);
-    const size = new Decimal(position.sizeUsd.toString()).div("1e18");
-    const entry = new Decimal(position.entryPrice.toString()).div("1e18");
-    const available = size.div(entry);
     if (!quantity.isFinite() || quantity.lte(0))
       throw new Error("Enter a positive close quantity.");
-    const whole = Boolean(order.native_close_all) || quantity.eq(available);
-    if (quantity.gt(available.plus("0.00000001")))
-      throw new Error("Close quantity exceeds this position.");
-    await useQuoter().quoteClosePosition(BigInt(position.positionId));
-    const receipt = whole
-      ? await usePosition().closePosition(BigInt(position.positionId))
-      : await usePosition().partialClose(
-          BigInt(position.positionId),
-          parseUnits(quantity.mul(entry).toFixed(18), 18),
-        );
+    let plan: CloseSizePlan = { whole: true };
+    if (!order.native_close_all) {
+      const details = (await usePosition().getPositionDetails(
+        BigInt(position.positionId),
+      )) as ContractFunctionReturnType<
+        typeof PerpsPrecompileABI,
+        "view",
+        "getPositionDetails"
+      >;
+      const config = (await readContract(
+        buildGetMarketConfig(details.marketId),
+      )) as ContractFunctionReturnType<
+        typeof PerpsPrecompileABI,
+        "view",
+        "getMarketConfig"
+      >;
+      plan = planCloseSize({
+        sizeBase: details.sizeBase,
+        sizeUsdAtMark: details.sizeUsdAtMark,
+        lotSize: config.lotSize,
+        quantity: parseUnits(quantity.toFixed(18), 18),
+      });
+    }
+    let receipt;
+    try {
+      receipt = plan.whole
+        ? await usePosition().closePosition(BigInt(position.positionId))
+        : await usePosition().partialClose(
+            BigInt(position.positionId),
+            plan.closeSizeUsd,
+          );
+    } catch (error) {
+      throw readableCloseFailure(error);
+    }
     refreshPositions();
     if (typeof window !== "undefined")
       window.dispatchEvent(new Event("paxeer-network:transaction"));
@@ -82,42 +128,145 @@ export async function executeNativeOrder(order: NativeOrder) {
     };
   }
   const planned = planNativeOrder(order, live?.price ?? Number.NaN, leverage);
-  if (!order.reduce_only && planned.type !== "MARKET")
+  const fundingForAccount = () => {
+    const current = getNativeSnapshot();
+    if (
+      getConnectedAddress()?.toLowerCase() !== address.toLowerCase() ||
+      current.address?.toLowerCase() !== address.toLowerCase() ||
+      current.chainId !== paxeerChain.id
+    )
+      throw new Error("Wallet or network changed while preparing the order.");
+    const funding = nativeOrderFunding(
+      planned,
+      current.freeCollateral,
+      current.walletBalances.USDC,
+      leverage,
+      current.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+    );
+    if (funding.source === "insufficient")
+      throw new NativeInsufficientBalanceError();
+    return funding;
+  };
+  let funding = fundingForAccount();
+  const slippageBps =
+    planned.type === "MARKET" ? openToleranceBps(order.slippage) : undefined;
+  const bound =
+    planned.type === "MARKET" ? takeNativeQuote(order, leverage) : null;
+  const reviewedDeposit = funding.source === "split";
+  if (reviewedDeposit) {
+    await options?.beforeDeposit?.();
+    funding = fundingForAccount();
+  }
+  if (funding.source === "split") {
+    await nativeDeposit({
+      token: "USDC",
+      amount: formatUnits(
+        funding.depositAmount,
+        COLLATERAL_TOKENS.usdc.decimals,
+      ),
+      decimals: COLLATERAL_TOKENS.usdc.decimals,
+    });
+    const current = getNativeSnapshot();
+    if (
+      getConnectedAddress()?.toLowerCase() !== address.toLowerCase() ||
+      current.address?.toLowerCase() !== address.toLowerCase() ||
+      current.chainId !== paxeerChain.id
+    )
+      throw new Error("Wallet or network changed after the deposit.");
+  }
+  let receipt;
+  if (funding.source === "wallet") {
     await ensureAllowance({
       token: planned.collateralToken,
       owner: address,
-      spender: DIAMOND_ADDRESS,
-      amount: planned.collateralAmount,
+      spender: PRECOMPILES.perps,
+      amount: funding.requiredAmount,
     });
-  let receipt;
-  if (planned.type === "MARKET") {
-    const bound = takeNativeQuote(order, leverage);
-    const {
-      marketId,
-      collateralToken,
-      collateralAmount,
-      leverage: quotedLeverage,
-      isLong,
-    } = bound.plan;
+    const tail = [
+      planned.sizeUsd,
+      planned.leverage,
+      planned.collateralToken,
+      funding.requiredAmount,
+    ] as const;
+    const call =
+      planned.type === "MARKET"
+        ? {
+            functionName: "openPosition" as const,
+            args: [
+              planned.marketId,
+              planned.collateralToken,
+              funding.requiredAmount,
+              planned.leverage,
+              planned.isLong,
+            ] as const,
+          }
+        : planned.type === "LIMIT"
+          ? {
+              functionName: "placeLimitOrder" as const,
+              args: [
+                planned.marketId,
+                planned.isLong,
+                planned.limitPrice,
+                ...tail,
+              ] as const,
+            }
+          : {
+              functionName: "placeStopLimitOrder" as const,
+              args: [
+                planned.marketId,
+                planned.isLong,
+                planned.triggerPrice,
+                planned.limitPrice,
+                ...tail,
+              ] as const,
+            };
+    const contractCall = {
+      address: PRECOMPILES.perps,
+      abi: PerpsPrecompileABI,
+      ...call,
+    } satisfies
+      | PerpsCall<"openPosition">
+      | PerpsCall<"placeLimitOrder">
+      | PerpsCall<"placeStopLimitOrder">;
+    receipt = await waitForTx(await writeContract(contractCall));
+  } else if (bound) {
+    const quote = reviewedDeposit
+      ? await useQuoter().quoteOpenPosition({
+          ...planned,
+          account: address,
+          collateralAmount: funding.requiredAmount,
+        })
+      : bound.quote;
     receipt = await usePosition().openPosition({
-      marketId,
-      collateralToken,
-      collateralAmount,
-      leverage: quotedLeverage,
-      isLong,
+      marketId: planned.marketId,
+      collateralAmount: planned.collateralAmount,
+      leverage: planned.leverage,
+      isLong: planned.isLong,
+      quote: { entryPrice: quote.entryPrice, sizeUsd: planned.sizeUsd },
+      slippageBps,
     });
-  } else if (planned.type === "LIMIT") {
-    receipt = await usePerpsOrders().placeLimitOrder(planned);
-  } else if (
-    ["STOP_LIMIT", "STOP_LOSS_LIMIT", "TAKE_PROFIT_LIMIT"].includes(
-      planned.type,
-    )
-  ) {
-    receipt = await usePerpsOrders().placeStopLimitOrder(planned);
   } else {
-    throw new Error(
-      `The Paxeer contracts do not support ${planned.type} through this order path.`,
-    );
+    const input = {
+      marketId: planned.marketId,
+      isLong: planned.isLong,
+      limitPrice: planned.limitPrice,
+      sizeUsd: planned.sizeUsd,
+      leverage: planned.leverage,
+      collateralAmount: planned.collateralAmount,
+      timeInForce: TimeInForce.GTC,
+      reduceOnly: false,
+      cloid: numberToHex(
+        (BigInt(Date.now()) << 32n) | BigInt(++orderSequence),
+        { size: 16 },
+      ),
+    };
+    receipt =
+      planned.type === "LIMIT"
+        ? await usePerpsOrders().placeLimitOrder(input)
+        : await usePerpsOrders().placeStopLimitOrder({
+            ...input,
+            triggerPrice: planned.triggerPrice,
+          });
   }
   refreshPositions();
   if (typeof window !== "undefined")
@@ -140,6 +289,8 @@ export async function cancelNativeOrder(orderId: string) {
     timestamp: Date.now(),
   };
 }
+
+let orderSequence = 0;
 
 export const NATIVE_QUOTE_MAX_AGE_MS = 15_000;
 type BoundNativeQuote = {
@@ -174,7 +325,19 @@ export async function prepareNativeQuote(
 ) {
   const key = nativeOrderKey(order, leverage);
   const plan = planNativeOrder(order, markPrice, leverage);
-  const quote = await useQuoter().quoteOpenPosition(plan);
+  const state = getNativeSnapshot();
+  const funding = nativeOrderFunding(
+    plan,
+    state.freeCollateral,
+    state.walletBalances.USDC,
+    leverage,
+    state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+  );
+  const quote = await useQuoter().quoteOpenPosition({
+    ...plan,
+    account: state.address ?? undefined,
+    collateralAmount: funding.requiredAmount,
+  });
   if (nativeOrderKey(order, leverage) !== key)
     throw new Error("Wallet or network changed while requesting the quote.");
   const result = {

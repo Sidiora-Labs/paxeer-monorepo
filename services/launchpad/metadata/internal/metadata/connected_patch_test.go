@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"hash/crc32"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -297,7 +298,17 @@ func TestConnectedCanonicalPatchAndSearch(t *testing.T) {
 		change func(*ConnectedMedia)
 	}{
 		{"worker unavailable", func(c *ConnectedMedia) { c.Worker = raster.ProcessWorker{} }},
-		{"scanner unavailable", func(c *ConnectedMedia) { c.Scanner.Host = "" }},
+		{"scanner unavailable", func(c *ConnectedMedia) {
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			port := listener.Addr().(*net.TCPAddr).Port
+			if err := listener.Close(); err != nil {
+				t.Fatal(err)
+			}
+			c.Scanner = sharedhttp.ScanOptions{Host: "127.0.0.1", Port: port, Timeout: time.Second}
+		}},
 		{"objects unavailable", func(c *ConnectedMedia) { c.Objects.PublicOrigin = "http://metadata.sidiora.test" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -321,6 +332,23 @@ func TestConnectedCanonicalPatchAndSearch(t *testing.T) {
 	}
 	if response := upload(image, "image/png", assetID); response.Code != http.StatusOK {
 		t.Fatalf("idempotent token image: %d %s", response.Code, response.Body.String())
+	}
+	storedPictureID := uuid.NewString()
+	storedPictureRequest := httptest.NewRequest(http.MethodPut, "/v2/tokens/"+creation.Token+"/assets/"+storedPictureID, bytes.NewReader(image))
+	storedPictureRequest.Header.Set("Authorization", "Bearer "+bearer)
+	storedPictureRequest.Header.Set("Content-Type", "image/png")
+	storedPictureRequest.Header.Set("Idempotency-Key", storedPictureID)
+	storedPictureResponse := httptest.NewRecorder()
+	router.ServeHTTP(storedPictureResponse, storedPictureRequest)
+	var storedPicture struct {
+		Data struct {
+			Asset struct {
+				ID string `json:"assetId"`
+			} `json:"asset"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(storedPictureResponse.Body.Bytes(), &storedPicture); err != nil || storedPictureResponse.Code != http.StatusOK || storedPicture.Data.Asset.ID != assetID {
+		t.Fatalf("stored token image: %d %s, %v", storedPictureResponse.Code, storedPictureResponse.Body.String(), err)
 	}
 	if response := upload(pngBytes(t, 49, 32), "image/png", assetID); response.Code != http.StatusConflict {
 		t.Fatalf("changed token image: %d %s", response.Code, response.Body.String())

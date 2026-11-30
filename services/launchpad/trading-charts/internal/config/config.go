@@ -35,6 +35,7 @@ import (
 
 // Config is the parsed candles environment.
 type Config struct {
+	ConsumerReadinessTimeout  string `env:"CHART_CONSUMER_READINESS_TIMEOUT" envDefault:"5m"`
 	FeaturesConfigFile        string `env:"CHART_FEATURES_CONFIG_FILE"`
 	FeaturesConfigDocument    string `env:"CHART_FEATURES_CONFIG_DOCUMENT"`
 	FeaturesConfigSHA256      string `env:"CHART_FEATURES_CONFIG_SHA256"`
@@ -84,6 +85,9 @@ func Load() (Config, error) {
 	cfg, err := env.ParseAs[Config]()
 	if err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)
+	}
+	if _, err := cfg.ConsumerReadinessBound(); err != nil {
+		return Config{}, err
 	}
 	if err = cfg.registerInlineDocuments(); err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)
@@ -186,21 +190,39 @@ func (c *Config) ResolveProductionSecrets(ctx context.Context) (func(context.Con
 	var mu sync.Mutex
 	var failure error
 	check := func(checkCtx context.Context) error {
+		if err := checkCtx.Err(); err != nil {
+			return err
+		}
 		mu.Lock()
 		defer mu.Unlock()
+		if err := checkCtx.Err(); err != nil {
+			return err
+		}
 		if failure != nil {
 			return failure
 		}
 		for key, old := range consumed {
+			if err := checkCtx.Err(); err != nil {
+				return err
+			}
 			value, err := provider.GetRequired(checkCtx, key)
 			if err != nil {
+				if contextErr := checkCtx.Err(); contextErr != nil {
+					return contextErr
+				}
 				failure = fmt.Errorf("required_secret_unavailable: %s", key)
 				return failure
+			}
+			if contextErr := checkCtx.Err(); contextErr != nil {
+				return contextErr
 			}
 			if value != old {
 				failure = fmt.Errorf("required_secret_rotated_restart_required: %s", key)
 				return failure
 			}
+		}
+		if err := checkCtx.Err(); err != nil {
+			return err
 		}
 		return nil
 	}
@@ -317,6 +339,9 @@ func (c *Config) registerInlineDocuments() error {
 			return fmt.Errorf("%s_FILE and %s_DOCUMENT are both set", p.name, p.name)
 		}
 		if p.inline != "" {
+			if _, err := boundBytes("", p.inline, p.digest); err != nil {
+				return fmt.Errorf("%s_DOCUMENT: %w", p.name, err)
+			}
 			documents[p.digest] = p.inline
 		}
 	}

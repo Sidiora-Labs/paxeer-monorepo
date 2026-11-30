@@ -25,8 +25,11 @@ import { modal, usePagination, Text, Table } from "@paxeer-network/ui";
 import { SharePnLConfig } from "@paxeer-network/ui-share";
 import { formatSymbol } from "@paxeer-network/utils";
 import { areDatesEqual } from "../../utils/util";
+import { orderListCutAtBound } from "../../utils/windowBound";
 import { TabType } from "../orders.widget";
 import { useFormatOrderHistory } from "./useFormatOrderHistory";
+
+const EMPTY_ORDERS: API.AlgoOrderExt[] = [];
 
 export type OrderListInstance = {
   download?: () => void;
@@ -186,7 +189,7 @@ export const useOrderListScript = (props: useOrderListScriptOptions) => {
     });
   }, [type, t, props.symbol]);
 
-  const formattedData = useFormatOrderHistory(data ?? []);
+  const formattedData = useFormatOrderHistory(data ?? EMPTY_ORDERS);
 
   // Filter by symbol if symbol prop is provided (hide other symbols)
   const filteredData = useMemo(() => {
@@ -212,6 +215,8 @@ export const useOrderListScript = (props: useOrderListScriptOptions) => {
     return pagination;
   }, [meta, manualPagination, parsePagination, pagination]);
 
+  const cutAtWindowBound = orderListCutAtBound(meta);
+
   return {
     type,
     dataSource,
@@ -223,6 +228,7 @@ export const useOrderListScript = (props: useOrderListScriptOptions) => {
     updateAlgoOrder,
     pagination: _pagination,
     manualPagination,
+    cutAtWindowBound,
     pnlNotionalDecimalPrecision,
 
     // filter

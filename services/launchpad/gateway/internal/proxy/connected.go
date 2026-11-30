@@ -103,8 +103,8 @@ func allowedConnectedRoute(name string, r ConnectedRoute) bool {
 	}
 	if name == metadataServiceName {
 		for _, route := range MetadataConnectedRoutes() {
-			if route.Template == r.Template && route.Method == r.Method {
-				return r.Authenticate == route.Authenticate && r.Optional == route.Optional && !r.Upload
+			if route == r {
+				return true
 			}
 		}
 	}
@@ -539,6 +539,9 @@ func SocialConnectedRoutes() []ConnectedRoute {
 		"/v3/voice-rooms": postMethod, "/v3/voice-rooms/{roomId}/moderation-actions": postMethod, "/v3/voice-rooms/{roomId}/tickets": postMethod,
 		"/v2/voice-rooms/{roomId}": getMethod, "/v2/voice-rooms/{roomId}:end": postMethod, "/v2/voice-rooms/{roomId}:leave": postMethod,
 	}
+	publicReads := []string{
+		"/v2/social/users/{wallet}/comments",
+	}
 	paths := make([]string, 0, len(methods))
 	for path := range methods {
 		paths = append(paths, path)
@@ -567,6 +570,9 @@ func SocialConnectedRoutes() []ConnectedRoute {
 		for _, method := range strings.Fields(methods[path]) {
 			routes = append(routes, ConnectedRoute{Method: method, Template: path, Authenticate: true})
 		}
+	}
+	for _, path := range publicReads {
+		routes = append(routes, ConnectedRoute{Method: http.MethodGet, Template: path, Optional: true})
 	}
 	return routes
 }
@@ -697,7 +703,7 @@ const (
 // for the enqueue, verifies the gateway's actor assertion and the creator's
 // operation envelope); the legacy metadata/logo/banner reads are public.
 func MetadataConnectedRoutes() []ConnectedRoute {
-	return []ConnectedRoute{
+	routes := []ConnectedRoute{
 		{Method: http.MethodGet, Template: metadataPublicationAuthority, Authenticate: true},
 		{Method: http.MethodPost, Template: metadataPublications, Authenticate: true},
 		{Method: http.MethodGet, Template: metadataPublication, Authenticate: true},
@@ -706,6 +712,19 @@ func MetadataConnectedRoutes() []ConnectedRoute {
 		{Method: http.MethodGet, Template: metadataLogo},
 		{Method: http.MethodGet, Template: "/banner/{file}"},
 	}
+	frozen := FrozenConnectedSurface()[metadataServiceName]
+	paths := make([]string, 0, len(frozen))
+	for path := range frozen {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		for _, method := range strings.Fields(frozen[path]) {
+			asset := strings.Contains(path, "/assets/")
+			routes = append(routes, ConnectedRoute{Method: method, Template: path, Authenticate: method != http.MethodGet || asset, Upload: method == http.MethodPut && asset})
+		}
+	}
+	return routes
 }
 
 // slowRoute is a route whose upstream work is bounded by more than the

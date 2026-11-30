@@ -19,6 +19,10 @@ import { useAccountsData, useAssetsMultiFilter } from "../../../hooks";
 import { useAssetTotalValue } from "../../../hooks/useAssetTotalValue";
 import { PAXEER_NETWORK_ASSETS_VISIBLE_KEY } from "../type";
 import { useAssetsColumns } from "./assets.column";
+import { isStableHolding } from "./assetRows";
+
+const EMPTY_HOLDINGS: NonNullable<ReturnType<typeof useCollateral>["holding"]> =
+  [];
 
 export const useAssetsScript = () => {
   const [visible, setVisible] = useLocalStorage<boolean>(
@@ -27,7 +31,7 @@ export const useAssetsScript = () => {
   );
 
   const { state, subAccount, isMainAccount } = useAccount();
-  const { holding = [] } = useCollateral();
+  const { holding = EMPTY_HOLDINGS } = useCollateral();
   const { getIndexPrice } = useIndexPricesStream();
 
   const tokensInfo = useAppStore((state) => state.tokensInfo);
@@ -85,15 +89,17 @@ export const useAssetsScript = () => {
             .toNumber();
 
           // Calculate collateral ratio for this token
-          const collateralRatio = tokenInfo
-            ? account.collateralRatio({
-                baseWeight: tokenInfo.base_weight ?? 0,
-                discountFactor: tokenInfo.discount_factor ?? 0,
-                collateralQty: holding.holding,
-                collateralCap: tokenInfo?.user_max_qty ?? holding.holding,
-                indexPrice: indexPrice,
-              })
-            : zero;
+          const collateralRatio = isStableHolding(holding.token)
+            ? new Decimal(1)
+            : tokenInfo
+              ? account.collateralRatio({
+                  baseWeight: tokenInfo.base_weight ?? 0,
+                  discountFactor: tokenInfo.discount_factor ?? 0,
+                  collateralQty: holding.holding,
+                  collateralCap: tokenInfo?.user_max_qty ?? holding.holding,
+                  indexPrice: indexPrice,
+                })
+              : zero;
 
           // Calculate collateral contribution for this token
           const collateralContribution = account.collateralContribution({

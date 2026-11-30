@@ -9,12 +9,13 @@
     "dev": "next dev --turbopack --port 3050",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint src",
     "test": "python3 scripts/prepare-test-environment.py -- pnpm exec vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@kindle/agent-kit": "workspace:*",
     "@kindle/sdk": "workspace:*",
     "@kindle/sdk-v2": "workspace:*",
     "@react-native-async-storage/async-storage": "^3.1.1",

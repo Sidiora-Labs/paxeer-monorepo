@@ -155,6 +155,7 @@ func newFixtureVisibility(t *testing.T, observed time.Time, pools map[string]boo
 // frozen into a complete universe, features are derived from fills, every
 // category completes and publishes, and the stored pages read back.
 func TestProductionUniverseCompletesAndPublishes(t *testing.T) {
+	natsURL := internaltest.RankingBroker(t)
 	pool := productionUniverseDatabase(t)
 	ctx := context.Background()
 	cutoff := time.Now().UTC().Truncate(time.Second)
@@ -504,11 +505,6 @@ func TestProductionUniverseCompletesAndPublishes(t *testing.T) {
 		t.Fatalf("head pruned: %v", err)
 	}
 
-	natsURL := os.Getenv("RANKING_TEST_NATS_URL")
-	if natsURL == "" {
-		t.Log("RANKING_TEST_NATS_URL not set; api_stream relay to JetStream not exercised")
-		return
-	}
 	nc, err := nats.Connect(natsURL, nats.Timeout(3*time.Second))
 	if err != nil {
 		t.Fatal(err)
@@ -522,7 +518,6 @@ func TestProductionUniverseCompletesAndPublishes(t *testing.T) {
 	if _, err = js.CreateStream(ctx, jetstream.StreamConfig{Name: streamName, Subjects: []string{"market.rankings.*"}, Storage: jetstream.MemoryStorage, MaxMsgs: 1000, MaxBytes: 16 << 20, MaxAge: time.Hour, Discard: jetstream.DiscardNew}); err != nil {
 		t.Fatalf("create stream: %v", err)
 	}
-	defer func() { _ = js.DeleteStream(context.Background(), streamName) }()
 	budget, err := delivery.NewWorkBudget(1, 100, 10)
 	if err != nil {
 		t.Fatal(err)
@@ -564,8 +559,8 @@ func mustJSON(t *testing.T, v any) json.RawMessage {
 	return raw
 }
 
-// TestProductionUniverseRejectsIncoherentProjection keeps the fail-closed
-// gates: a fill the indexer holds but stats has not committed blocks the run.
+// TestProductionUniverseRejectsIncoherentProjection admits an uncommitted
+// source fill and ages its pool's observation to one second before the fill.
 func TestProductionUniverseRejectsIncoherentProjection(t *testing.T) {
 	pool := productionUniverseDatabase(t)
 	ctx := context.Background()
@@ -594,8 +589,13 @@ func TestProductionUniverseRejectsIncoherentProjection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = frozen.Freeze(ctx, uuid.NewString(), cutoff); err != ranker.ErrUnavailable {
-		t.Fatalf("incoherent projection accepted: %v", err)
+	in, err := frozen.Freeze(ctx, uuid.NewString(), cutoff)
+	if err != nil || !in.Complete || len(in.Candidates) != 1 || in.OpenFillPools != 1 {
+		t.Fatalf("open fill freeze: %+v, %v", in, err)
+	}
+	candidate := in.Candidates[0]
+	if candidate.Pool.PoolAddress != poolA || candidate.SourceObservedAt != cutoff.Unix()-61 || candidate.SourceRevision != universeProjection+":200" || candidate.Pool.Volume24h != "0.000000" {
+		t.Fatalf("open fill observation: %+v", candidate)
 	}
 }
 

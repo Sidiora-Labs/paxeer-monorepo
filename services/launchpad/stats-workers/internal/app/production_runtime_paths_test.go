@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -19,6 +20,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -40,33 +42,68 @@ func productionRuntimeConfig(t *testing.T) (config.Config, statsRuntimeDocument)
 	t.Helper()
 	dsn, pool := internaltest.NewPostgresWithDSN(t)
 	internaltest.EnsureMetadataSchema(t, pool)
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE SCHEMA stats_search"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"200001", "200002"} {
+		raw, err := os.ReadFile(filepath.Join("../../../../../migrations", id+".sql"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.Exec(ctx, string(raw)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
 	redisURL := internaltest.NewRedisURL(t)
 	d := readDelivery(t, filepath.Join("testdata", "delivery.production.json"))
 	suffix := strings.ReplaceAll(time.Now().UTC().Format("150405.000000000"), ".", "")
+	streamNames := map[string]string{
+		d.Consumers[0].Stream: "RUNTIME_MARKET_" + suffix,
+		d.Phase2.OutputStream: "RUNTIME_STATS_" + suffix,
+	}
 	d.Consumers[0].Stream = "RUNTIME_MARKET_" + suffix
 	d.Consumers[0].Durable = "runtime_market_" + suffix
 	d.Phase2.OutputStream = "RUNTIME_STATS_" + suffix
+	streamSubjects := map[string][]string{
+		d.Consumers[0].Stream: {d.Consumers[0].Subject},
+		d.Phase2.OutputStream: {d.Phase2.StatsSubject},
+	}
 	for i := range d.Phase2.SearchConsumers {
 		c := &d.Phase2.SearchConsumers[i].Consumer
 		c.Durable += "_" + suffix
-		if d.Phase2.SearchConsumers[i].Kind == "creation" {
-			c.Stream = d.Consumers[0].Stream
-		} else {
-			c.Stream = d.Phase2.OutputStream
+		if streamNames[c.Stream] == "" {
+			streamNames[c.Stream] = "RUNTIME_" + c.Stream + "_" + suffix
 		}
+		c.Stream = streamNames[c.Stream]
+		streamSubjects[c.Stream] = append(streamSubjects[c.Stream], c.Subject)
 	}
 	nc := internaltest.ConnectNATS(t, os.Getenv("L20_NATS_URL"))
 	js, err := nc.JetStream()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, stream := range []nats.StreamConfig{{Name: d.Consumers[0].Stream, Subjects: []string{"accounting.market.v1", "canonical.creation.v1"}, Storage: nats.FileStorage, MaxBytes: 1048576}, {Name: d.Phase2.OutputStream, Subjects: []string{"stats.minute.v2", "search.invalidation.v2"}, Storage: nats.FileStorage, MaxBytes: 1048576}} {
+	streamOrder := make([]string, 0, len(streamSubjects))
+	for name := range streamSubjects {
+		streamOrder = append(streamOrder, name)
+	}
+	sort.Strings(streamOrder)
+	for _, name := range streamOrder {
+		stream := nats.StreamConfig{Name: name, Subjects: streamSubjects[name], Storage: nats.FileStorage, MaxBytes: 1048576}
 		if _, err := js.AddStream(&stream); err != nil {
 			t.Fatal(err)
 		}
-		name := stream.Name
+		streamName := stream.Name
 		t.Cleanup(func() {
-			if err := js.DeleteStream(name); err != nil {
+			if err := js.DeleteStream(streamName); err != nil {
 				t.Error(err)
 			}
 		})
@@ -150,7 +187,8 @@ func productionRuntimeConfig(t *testing.T) (config.Config, statsRuntimeDocument)
 func TestProductionRuntimeWiresDurableWorkers(t *testing.T) {
 	cfg, d := productionRuntimeConfig(t)
 	ctx := context.Background()
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var output bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&output, nil))
 	app, err := newWithRuntimePool(ctx, cfg, logger, func(ctx context.Context, c *config.Config, opts shareddb.PoolOptions) (*pgxpool.Pool, error) {
 		return shareddb.NewPool(ctx, c.DatabaseURL, opts)
 	})
@@ -158,6 +196,9 @@ func TestProductionRuntimeWiresDurableWorkers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer app.Close()
+	if strings.Count(output.String(), "initialized search authority") != 1 || !strings.Contains(output.String(), "rows=0") {
+		t.Fatal("search authority initialization count", output.String())
+	}
 	if app.accounting == nil || app.nats == nil || app.rpc == nil || len(app.transports) != len(d.Consumers)+len(d.Phase2.SearchConsumers) || len(app.jobs) < 12 {
 		t.Fatalf("runtime dependencies: accounting=%t transports=%d jobs=%d", app.accounting != nil, len(app.transports), len(app.jobs))
 	}

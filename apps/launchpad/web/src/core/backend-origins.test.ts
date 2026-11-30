@@ -149,7 +149,7 @@ async function middlewareConfigurationErrorsRemainRenderable() {
 
   for (const { values, variables } of cases) {
     configure({ ...valid, ...values });
-    const { default: RootLayout } = await import('@/app/layout');
+    const { default: RootLayout } = await import('@/app/root-layout');
     const origins = await import('@/core/backend-origins');
     const rpc = await import('@/core/rpc');
     const { middleware } = await import('@/middleware');
@@ -169,7 +169,7 @@ async function middlewareConfigurationErrorsRemainRenderable() {
     }
     expect(origins.browserConnectOrigins()).toEqual([]);
 
-    const response = middleware(new NextRequest('https://launchpad.example.test/explore'));
+    const response = await middleware(new NextRequest('https://launchpad.example.test/explore'));
     baselineHeaders(response);
     const policy = response.headers.get('Content-Security-Policy') ?? '';
     expect(directive(policy, 'connect-src')).toEqual(["'self'"]);
@@ -181,22 +181,22 @@ async function middlewareConfigurationErrorsRemainRenderable() {
     expect(directive(policy, 'object-src')).toEqual(["'none'"]);
     expect(directive(policy, 'base-uri')).toEqual(["'self'"]);
     expect(response.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
-    expect(response.headers.get('Permissions-Policy')).toBe('clipboard-write=(self), clipboard-read=(self)');
+    expect(response.headers.get('Permissions-Policy')).toBe('clipboard-write=(self), clipboard-read=(self), unload=(self)');
 
     const layout = await RootLayout({ children: createElement('div', { 'data-state': 'configured-app' }) });
-    const body = layout.props.children;
-    const errorView = body.props.children;
+    const body = layout.props.children[1];
+    const errorView = body.props.children[1];
     const { BackendConfigurationError: ErrorView } = await import('@/ui/shared/backend-configuration-error');
     expect(errorView.type).toBe(ErrorView);
     expect(errorView.props.problems.map((problem: { variable: string }) => problem.variable)).toEqual(variables);
     const markup = renderToStaticMarkup(layout);
-    expect(markup).toContain('<html lang="en">');
+    expect(markup).toContain('<html lang="en" data-color-mode="dark" data-color-mode-default="dark">');
     expect(markup).toContain('role="alert"');
     expect(markup).toContain('data-state="backend-configuration-error"');
     expect(markup).toContain(plainCopy.configuration);
     expect(markup).not.toMatch(/configured-app|NEXT_PUBLIC_|data-detail/);
 
-    const chart = middleware(new NextRequest('https://launchpad.example.test/charting_library/charting_library.js'));
+    const chart = await middleware(new NextRequest('https://launchpad.example.test/charting_library/charting_library.js'));
     baselineHeaders(chart);
     expect(chart.headers.get('Content-Security-Policy')).toBe("default-src 'self' 'unsafe-eval' 'unsafe-inline' blob: data:; worker-src 'self' blob:; child-src 'self' blob:");
   }
@@ -215,7 +215,7 @@ async function middlewareConfigurationErrorsRemainRenderable() {
     expect(directive(policy, 'frame-ancestors')).toEqual(["'self'", ...expectedWallets]);
     expect(directive(policy, 'frame-src')).toEqual(["'self'", 'blob:', ...expectedWallets]);
     expect(response.headers.get('X-Frame-Options')).toBe(wallet ? null : 'SAMEORIGIN');
-    expect(response.headers.get('Permissions-Policy')).toBe('clipboard-write=(self), clipboard-read=(self)');
+    expect(response.headers.get('Permissions-Policy')).toBe('clipboard-write=(self), clipboard-read=(self), unload=(self)');
     expect(directive(policy, 'connect-src').slice(1).sort()).toEqual([
       'https://api-production-e4bd.up.railway.app',
       'https://api.paxscan.io',

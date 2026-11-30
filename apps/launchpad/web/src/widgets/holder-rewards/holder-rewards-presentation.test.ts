@@ -36,8 +36,8 @@ describe('holder rewards rows', () => {
   it('joins contract rows with live market cap and identity, falling back honestly', () => {
     expect(rows.map(row => row.poolAddress)).toEqual([poolA, poolB, poolC]);
     expect(rows[0]).toMatchObject({ name: 'Pill', symbol: 'PILL', image: 'https://ipfs.io/ipfs/abc', mcapRaw: '1970000000000' });
-    expect(rows[1]).toMatchObject({ name: 'BATON', symbol: 'BATON', image: null, mcapRaw: '16400000000000' });
-    expect(rows[2]).toMatchObject({ name: '0xf6f6...f6f6', symbol: '', image: null, mcapRaw: null, stats: null });
+    expect(rows[1]).toMatchObject({ name: '0xe5e5...e5e5', symbol: 'BATON', image: null, mcapRaw: '16400000000000' });
+    expect(rows[2]).toMatchObject({ name: '0xf6f6...f6f6', symbol: '0xf6f6...f6f6', image: null, mcapRaw: null, stats: null });
   });
 
   it('orders by every key in both directions with unknown market caps last', () => {
@@ -64,8 +64,8 @@ describe('holder rewards rows', () => {
     expect(rewardsText('1000000')).toBe('1 USDL');
     expect(rewardsText('0')).toBe('0 USDL');
     expect(rewardsText(null)).toBe('—');
-    expect(mcapText('1970000000000')).toBe('1.97M');
-    expect(mcapText('16400000000000')).toBe('16.4M');
+    expect(mcapText('1970000000000')).toBe('$1.97M');
+    expect(mcapText('16400000000000')).toBe('$16.4M');
     expect(coinHref(poolA.toUpperCase().replace('0X', '0x'))).toBe(`/coin/${poolA}`);
     expect(explorerHref(tokenA)).toBe(`https://paxscan.paxeer.app/address/${tokenA}`);
   });

@@ -68,9 +68,11 @@ export default function ProfileTabs({ isOwner, panels, idPrefix = 'profile-tabs'
 
   return (
     <section className={className}>
+      <h2 className="sr-only">{profileTabLabel[active]}</h2>
       <div className="px-2 md:px-3">
         <TabStrip
           label="Profile sections"
+          variant="underline"
           idPrefix={idPrefix}
           tabs={PRIMARY_TABS.map(id => ({ id, label: profileTabLabel[id] }))}
           active={active}
@@ -94,7 +96,7 @@ export default function ProfileTabs({ isOwner, panels, idPrefix = 'profile-tabs'
         aria-labelledby={inMore ? undefined : `${idPrefix}-tab-${active}`}
         aria-label={inMore ? profileTabLabel[active] : undefined}
         tabIndex={0}
-        className="px-4 py-3 md:px-5"
+        className="min-w-0 px-4 py-3 md:px-5"
       >
         {panels[active] ?? null}
       </div>

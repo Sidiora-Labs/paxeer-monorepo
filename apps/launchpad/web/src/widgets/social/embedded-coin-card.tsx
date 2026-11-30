@@ -1,4 +1,6 @@
 'use client';
+import { displayCoinText } from '@/utils/coin-text';
+import { surfaceSpacing } from '@/app/presentation-tokens';
 import Link from 'next/link';
 import { ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -6,7 +8,7 @@ import { technicalDetail } from '@/core/user-facing-error';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import type { Unsupported } from '@/core/market/unsupported';
 import { Avatar, Skeleton, Tooltip } from '@/ui/primitives';
-import { formatUsdl, shortAddress } from '@/utils/format';
+import { shortAddress, formatCompactUsd } from '@/utils/format';
 import { marketCapRaw, type PoolStats } from './callout-model';
 
 export type EmbeddedStatsState =
@@ -33,13 +35,13 @@ export function EmbeddedCoinCard({ poolAddress, stats, positionDisclosure, posit
   const snapshot = usePoolSnapshot(poolAddress);
   const token = snapshot.data?.token ?? null;
   const metadata = snapshot.data?.metadata ?? null;
-  const symbol = metadata?.displaySymbol ?? token?.symbol ?? null;
-  const name = metadata?.displayName ?? token?.name ?? null;
+  const symbol = displayCoinText(metadata?.displaySymbol ?? token?.symbol, snapshot.data?.pool.tokenAddress ?? poolAddress);
+  const name = displayCoinText(metadata?.displayName ?? token?.name, snapshot.data?.pool.tokenAddress ?? poolAddress);
   const pending = snapshot.isPending;
   const mcap = stats.state === 'ready' ? marketCapRaw(stats.stats) : null;
 
   return (
-    <Link
+    <Link prefetch={false}
       href={`/coin/${poolAddress}`}
       className={cn('flex items-center gap-3 rounded-sm bg-surface-2 p-3 transition-colors duration-fast hover:bg-surface-hover', className)}
       aria-label={`Open ${symbol ?? shortAddress(poolAddress)}`}
@@ -48,18 +50,18 @@ export function EmbeddedCoinCard({ poolAddress, stats, positionDisclosure, posit
       <span className="min-w-0 flex-1">
         {pending ? (
           <>
-            <Skeleton width={72} className="h-3.5" />
-            <Skeleton width={120} className="mt-1.5 h-3" />
+            <Skeleton width={surfaceSpacing(18)} className="h-3.5" />
+            <Skeleton width={surfaceSpacing(30)} className="mt-1.5 h-3" />
           </>
         ) : (
           <>
-            <span className="block truncate text-sm font-bold text-text">{symbol ?? shortAddress(poolAddress)}</span>
-            <span className="block truncate text-xs text-text-muted">{name ?? 'Unknown coin'}</span>
+            <span className="block truncate text-sm font-semibold text-text" title={symbol}>{symbol ?? shortAddress(poolAddress)}</span>
+            <span className="block truncate text-xs text-text-muted" title={name}>{name ?? 'Unknown coin'}</span>
           </>
         )}
       </span>
       <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-        <span className="inline-flex items-center gap-1 text-2xs font-semibold uppercase tracking-[.04em] text-text-faint">
+        <span className="inline-flex items-center gap-1 text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-faint">
           Position
           {positionVerified ? (
             <Tooltip content="Verified position">
@@ -70,12 +72,12 @@ export function EmbeddedCoinCard({ poolAddress, stats, positionDisclosure, posit
         <span className="max-w-32 truncate text-num-sm font-bold text-text" title={positionDisclosure ?? undefined}>{positionDisclosure ?? 'Not shared'}</span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-        <span className="text-2xs font-semibold uppercase tracking-[.04em] text-text-faint">MC</span>
+        <span className="text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-faint">MC</span>
         {stats.state === 'loading' ? (
-          <Skeleton width={56} className="h-3.5" />
+          <Skeleton width={surfaceSpacing(14)} className="h-3.5" />
         ) : (
           <span data-numeric className={cn('text-num-sm font-bold tabular-nums', mcap ? 'text-text' : 'text-text-faint')} title={stats.state === 'unsupported' ? 'Market cap is not available yet' : stats.state === 'error' ? "Can't load market cap right now" : undefined} data-operation={stats.state === 'unsupported' ? technicalDetail(stats.operation, stats.status) ?? undefined : undefined}>
-            {mcap ? formatUsdl(mcap, { compact: true }) : '—'}
+            {mcap ? formatCompactUsd(mcap, { raw: true, compact: true }) : '—'}
           </span>
         )}
       </span>

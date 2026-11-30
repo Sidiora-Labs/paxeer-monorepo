@@ -35,16 +35,16 @@ export function CupRulesDisclosure({ cup, className }: CupRulesDisclosureProps) 
       </dl>
       {cup.prizeLadder.length > 0 ? (
         <table className="mt-3 w-full text-sm">
-          <caption className="mb-1 text-left text-2xs font-bold uppercase tracking-[0.04em] text-text-faint">Prize ladder</caption>
+          <caption className="mb-1 text-left text-2xs font-bold uppercase tracking-[var(--sl-tracking-label)] text-text-faint">Prize ladder</caption>
           <thead>
-            <tr className="text-left text-2xs uppercase tracking-[0.04em] text-text-faint">
+            <tr className="text-left text-2xs uppercase tracking-[var(--sl-tracking-label)] text-text-faint">
               <th scope="col" className="h-9 font-bold">Rank</th>
               <th scope="col" className="h-9 text-right font-bold">Prize</th>
             </tr>
           </thead>
           <tbody>
             {[...cup.prizeLadder].sort((a, b) => a.rank - b.rank).map(tier => (
-              <tr key={tier.rank} className="odd:bg-surface-3">
+              <tr key={tier.rank} className="sl-hairline">
                 <th scope="row" className="h-9 px-2 text-left font-semibold text-text-muted">#{tier.rank}</th>
                 <td className="h-9 px-2 text-right font-bold tabular-nums text-text" data-numeric>{formatUsdl(tier.amountRaw, { fractionDigits: 0 })}</td>
               </tr>

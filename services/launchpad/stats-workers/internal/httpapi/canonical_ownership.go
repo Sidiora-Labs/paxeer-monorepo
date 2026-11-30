@@ -201,7 +201,7 @@ func readOwnership(ctx context.Context, st *store.Store, schema, pool string, re
 		balance, address = cursor.Balance, cursor.Address
 		rank = cursor.Rank
 	}
-	rows, e := tx.Query(ctx, "SELECT address,balance::text FROM "+schema+".balances WHERE token=$1 AND balance>=$2::numeric AND ($5 OR balance<$3::numeric OR (balance=$3::numeric AND address>$4)) ORDER BY balance DESC,address ASC LIMIT $6 OFFSET $7", row.TokenAddress, threshold, balance, address, cursor == nil, page.Limit+1, page.Offset)
+	rows, e := tx.Query(ctx, "SELECT address,balance::text FROM "+schema+".balances b WHERE token=$1 AND balance>=$2::numeric AND ($5 OR balance<$3::numeric OR (balance=$3::numeric AND address>$4)) ORDER BY b.balance DESC,address ASC LIMIT $6 OFFSET $7", row.TokenAddress, threshold, balance, address, cursor == nil, page.Limit+1, page.Offset)
 	if e != nil {
 		return out, status, e
 	}
@@ -253,6 +253,9 @@ func canonicalDistribution(st *store.Store, schema string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		out, status, err := readOwnership(r.Context(), st, schema, chi.URLParam(r, valuePoolAddress), r, false)
 		if err != nil {
+			if status >= 500 {
+				logReadError(r, err)
+			}
 			sharedhttp.WriteError(w, status, http.StatusText(status), "canonical distribution unavailable")
 			return
 		}
@@ -264,6 +267,9 @@ func canonicalWhales(st *store.Store, schema string) http.HandlerFunc {
 		pool := chi.URLParam(r, valuePoolAddress)
 		out, status, err := readOwnership(r.Context(), st, schema, pool, r, true)
 		if err != nil {
+			if status >= 500 {
+				logReadError(r, err)
+			}
 			sharedhttp.WriteError(w, status, http.StatusText(status), "canonical whales unavailable")
 			return
 		}

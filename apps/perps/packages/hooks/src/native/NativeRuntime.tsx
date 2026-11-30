@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect } from "react";
 import { formatUnits } from "viem";
 import { useAccount as useWagmiAccount } from "@paxeer-network/paxeer-backend/walletRuntime";
 import { Decimal } from "@paxeer-network/utils";
@@ -16,9 +16,13 @@ import {
 import {
   nativeAccountInfo,
   nativePositionRows,
+  nativePositionTotals,
+  nativeHoldingRows,
 } from "@paxeer-network/paxeer-backend/nativeClient";
 import { COLLATERAL_TOKENS } from "@paxeer-network/paxeer-backend/core/perps/config";
 import { useMarketsSnapshot } from "@paxeer-network/paxeer-backend/hooks/perps/useMarketsStream";
+import { usePerpsMarkets } from "@paxeer-network/paxeer-backend/hooks/perps/usePerpsMarkets";
+import { useFeeTier } from "@paxeer-network/paxeer-backend/hooks/perps/useFeeTier";
 import { useMarginMode } from "@paxeer-network/paxeer-backend/hooks/perps/useMarginMode";
 import { usePortfolioStats } from "@paxeer-network/paxeer-backend/hooks/perps/usePortfolioStats";
 import { useDailyPnl } from "@paxeer-network/paxeer-backend/hooks/perps/useDailyPnl";
@@ -37,29 +41,50 @@ import { useTestnetChainsStore } from "../provider/store/chainInfoTestStore";
 import { useMainTokenStore } from "../provider/store/mainTokenStore";
 import { useTestTokenStore } from "../provider/store/testTokenStore";
 import { useMarketStore } from "../paxeer-network/useMarket/market.store";
+const EMPTY_CATALOG: ReturnType<typeof usePerpsMarkets>["catalog"] = [];
+
 export function NativeRuntime() {
   const wallet = useWagmiAccount();
+  const { catalog: loadedCatalog } = usePerpsMarkets();
+  const catalog = loadedCatalog.length ? loadedCatalog : EMPTY_CATALOG;
   const feedMarkets = useMarketsSnapshot();
   const [chainMarkets, setChainMarkets] = useState<any[]>([]);
+  const [quotesPending, setQuotesPending] = useState(true);
   const markets = feedMarkets.length ? feedMarkets : chainMarkets;
   const margin = useMarginMode(wallet.address);
+  const feeTier = useFeeTier(wallet.address);
   const portfolio = usePortfolioStats();
   const daily = useDailyPnl(wallet.address);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (feedMarkets.length) return;
     let active = true;
     let stop = () => {};
     const timer = setTimeout(() => {
-      stop = activePoll(async () => {
-        try {
-          const { readAuthenticatedFeedMarkets } = await import("@paxeer-network/paxeer-backend/nativeFeedMarkets");
-          const rows = await readAuthenticatedFeedMarkets();
-          if (rows.length) { if (active) setChainMarkets(rows); return; }
-        } catch { /* Native quotes remain an independent fallback. */ }
-        const { readNativeChainMarkets } = await import("@paxeer-network/paxeer-backend/nativeChainMarkets");
-        const rows = await readNativeChainMarkets();
-        if (active) setChainMarkets(rows);
-      }, 10000);
+      stop = activePoll(
+        async () => {
+          try {
+            try {
+              const { readAuthenticatedFeedMarkets } =
+                await import("@paxeer-network/paxeer-backend/nativeFeedMarkets");
+              const rows = await readAuthenticatedFeedMarkets();
+              if (rows.length) {
+                if (active) setChainMarkets(rows);
+                return;
+              }
+            } catch {
+              /* Native quotes remain an independent fallback. */
+            }
+            const { readNativeChainMarkets } =
+              await import("@paxeer-network/paxeer-backend/nativeChainMarkets");
+            const rows = await readNativeChainMarkets();
+            if (active) setChainMarkets(rows);
+          } finally {
+            if (active) setQuotesPending(false);
+          }
+        },
+        10000,
+        "now",
+      );
     }, 500);
     return () => {
       active = false;
@@ -67,7 +92,8 @@ export function NativeRuntime() {
       stop();
     };
   }, [feedMarkets.length]);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    updateNativeSnapshot({ marketCatalog: catalog, markets });
     const symbols = nativeSymbols();
     useMainnetChainsStore.setState({
       data: nativeChains() as any,
@@ -87,15 +113,15 @@ export function NativeRuntime() {
           type: "PERP",
           name: symbol.symbol,
           base_dp: getPrecisionByNumber(symbol.base_tick),
-          quote_dp: 6,
+          quote_dp: symbol.quote_dp,
         },
       ]),
     );
     useAppStore.getState().actions.setSymbolsInfo(information as any);
     useAppStore.getState().actions.setTokensInfo(nativeTokens() as any);
     useAppStore.getState().actions.updateAppStatus("ready", true);
-  }, []);
-  useEffect(() => {
+  }, [catalog, markets]);
+  useLayoutEffect(() => {
     updateNativeSnapshot({
       address: wallet.address ?? null,
       chainId: wallet.chainId ?? null,
@@ -105,22 +131,35 @@ export function NativeRuntime() {
           ? "CROSS"
           : "ISOLATED"
         : undefined,
+      feeTier: feeTier.view,
       markets,
       positions: portfolio.positions.filter(
         (row) =>
           row.userAddress?.toLowerCase() === wallet.address?.toLowerCase(),
       ),
       totalVaultUsd: portfolio.isLoading ? null : portfolio.totalVaultUsd,
-      freeCollateral: portfolio.isLoading ? null : portfolio.freeCollateral,
+      freeCollateral: portfolio.isAccountLoading
+        ? null
+        : portfolio.freeCollateral,
       unrealizedPnl: portfolio.isLoading ? null : portfolio.unrealizedPnl,
+      maintenanceMarginUsd:
+        portfolio.isAccountLoading || portfolio.maintenanceMarginUsd === null
+          ? null
+          : Number(formatUnits(portfolio.maintenanceMarginUsd, 18)),
       dailyPnl: daily.isLoading ? undefined : daily.dailyPnl,
     });
-    useMarketStore.getState().actions.updateMarket(nativeMarketRows() as any);
+    useMarketStore
+      .getState()
+      .actions.updateMarket(
+        nativeMarketRows() as any,
+        quotesPending && feedMarkets.length === 0,
+      );
     const state = getNativeSnapshot();
     const app = useAppStore.getState().actions;
     if (wallet.isConnected) {
       app.setAccountInfo(nativeAccountInfo() as any);
       app.batchUpdateForPortfolio({
+        holding: nativeHoldingRows(),
         totalCollateral: new Decimal(state.totalVaultUsd ?? 0),
         freeCollateral: new Decimal(state.freeCollateral ?? 0),
         freeCollateralUSDCOnly: new Decimal(state.freeCollateral ?? 0),
@@ -134,6 +173,7 @@ export function NativeRuntime() {
       const rows = nativePositionRows();
       usePositionStore.getState().actions.setPositions("all", {
         ...POSITION_EMPTY,
+        ...nativePositionTotals(rows, state.totalVaultUsd),
         rows,
         free_collateral: state.freeCollateral ?? 0,
         total_collateral_value: state.totalVaultUsd ?? 0,
@@ -141,6 +181,10 @@ export function NativeRuntime() {
       for (const symbol of new Set(rows.map((row) => row.symbol!))) {
         usePositionStore.getState().actions.setPositions(symbol, {
           ...POSITION_EMPTY,
+          ...nativePositionTotals(
+            rows.filter((row) => row.symbol === symbol),
+            state.totalVaultUsd,
+          ),
           rows: rows.filter((row) => row.symbol === symbol),
         } as any);
       }
@@ -158,16 +202,22 @@ export function NativeRuntime() {
         ),
       );
   }, [
+    catalog,
     margin.data,
+    feeTier.view,
     wallet.address,
     wallet.chainId,
     wallet.isConnected,
     markets,
+    quotesPending,
+    feedMarkets.length,
     portfolio.positions,
     portfolio.totalVaultUsd,
     portfolio.freeCollateral,
     portfolio.unrealizedPnl,
     portfolio.isLoading,
+    portfolio.isAccountLoading,
+    portfolio.maintenanceMarginUsd,
     daily.dailyPnl,
     daily.isLoading,
   ]);
@@ -190,8 +240,10 @@ export function NativeRuntime() {
       if (cancelled) return;
       updateNativeSnapshot({
         walletBalances: Object.fromEntries(
-          results.flatMap((result) =>
-            result.status === "fulfilled" ? [result.value] : [],
+          results.map((result, index) =>
+            result.status === "fulfilled"
+              ? result.value
+              : [Object.values(COLLATERAL_TOKENS)[index].symbol, "0"],
           ),
         ),
       });

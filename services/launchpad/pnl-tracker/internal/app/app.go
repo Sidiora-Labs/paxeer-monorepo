@@ -32,6 +32,7 @@ import (
 	inventory "github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/production/l16"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/production/l17"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/production/l18"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/auth"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
@@ -54,6 +55,7 @@ import (
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/card"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/config"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/consumerhealth"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/devreads"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/httpapi"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/pnl-tracker/internal/migrate"
@@ -71,6 +73,11 @@ const (
 	rateLimitWindow = 60 * time.Second
 )
 
+const (
+	backgroundJobErrorThreshold = 3
+	backgroundJobErrorInterval  = 30 * time.Second
+)
+
 // App is a fully-wired, ready-to-run pnl service.
 type App struct {
 	journeys *pnlJourneys
@@ -84,8 +91,10 @@ type App struct {
 	nats              *nats.Conn
 	rpc               *ethclient.Client
 	secretStop        context.CancelFunc
+	readinessStop     context.CancelFunc
 	tracker           *sharedprocess.Tracker
 	Router            http.Handler
+	backgroundJobNow  func() time.Time
 
 	logger      *slog.Logger
 	pool        *pgxpool.Pool
@@ -96,13 +105,19 @@ type App struct {
 
 // New runs migrations and builds every component.
 func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, error) {
+	accountingHealth, err := newConsumerReadiness(cfg, "inventory_consumer", logger, time.Now)
+	if err != nil {
+		return nil, err
+	}
 	secretCheck, secretStop, secretErr := cfg.ResolveProductionSecrets(ctx)
 	if secretErr != nil {
 		return nil, secretErr
 	}
 	secretOwned := false
+	readinessCtx, readinessStop := context.WithCancel(ctx)
 	defer func() {
 		if !secretOwned {
+			readinessStop()
 			secretStop()
 		}
 	}()
@@ -117,7 +132,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}
 	secretChecks := map[string]sharedhttp.Check{}
 	if secretCheck != nil {
-		secretChecks["secrets"] = secretCheck
+		secretChecks["secrets"] = readinessCheck(logger, "secrets", secretCheck)
 	}
 
 	if cfg.NodeEnv != runtimeProduction {
@@ -138,13 +153,13 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 
 	rdb, err := sharedredis.NewClient(cfg.RedisURL)
 	if err != nil {
-		pool.Close()
+		shareddb.ClosePool(pool)
 		return nil, err
 	}
 
 	defer func() {
 		if !secretOwned {
-			pool.Close()
+			shareddb.ClosePool(pool)
 			_ = rdb.Close()
 		}
 	}()
@@ -170,6 +185,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		}
 		if d.Schema != "pnl" || d.SourceStream == "" || d.Owner == "" || d.ConsumerID == "" || d.Generation == "" || d.ProjectionVersion == "" {
 			return nil, errors.New("pnl: incomplete inventory runtime configuration")
+		}
+		if d.Consumer.Subject != accounting.InventorySubject {
+			return nil, errors.New("pnl: inventory consumer subject must be accounting.inventory.v1")
 		}
 		rpc, err = ethclient.DialContext(ctx, cfg.RPCURL)
 		if err != nil {
@@ -234,6 +252,17 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if e != nil {
 			return nil, e
 		}
+		secretChecks["broker"] = readinessCheck(logger, "broker", func(c context.Context) error {
+			if !nc.IsConnected() {
+				return errors.New("pnl: inventory broker disconnected")
+			}
+			current, err := natsdriver.NewConsumer(c, nc, d.Consumer)
+			if err != nil {
+				return err
+			}
+			current.Close()
+			return nil
+		})
 	}
 	var journeys *pnlJourneys
 	if JourneysEnabled(cfg) {
@@ -264,13 +293,26 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	if err != nil {
 		return nil, err
 	}
+	if accountingConsumer != nil {
+		accountingConsumer.Progress = accountingHealth
+		secretChecks["inventory_consumer"] = accountingHealth.Check
+	}
+	var liveHealth *consumerhealth.State
+	if journeys != nil {
+		liveHealth, err = newConsumerReadiness(cfg, "live_wallet_consumer", logger, time.Now)
+		if err != nil {
+			return nil, err
+		}
+		journeys.live.Progress = liveHealth
+		secretChecks["live_wallet_consumer"] = liveHealth.Check
+	}
 	router := sharedhttp.NewRouter(sharedhttp.ServerOptions{
 		CORSOrigins:    cfg.CORSAllowedOrigins,
 		TrustedProxies: trustedProxies,
 		Health: sharedhttp.HealthDeps{
 			Custom: secretChecks,
 			State:  tracker.Ready,
-			DB: func(c context.Context) error {
+			DB: readinessCheck(logger, "database", serviceReadiness(readinessCtx, func(c context.Context) error {
 				if err := cfg.CheckRuntimeSchema(c, pool); err != nil {
 					return err
 				}
@@ -278,8 +320,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 					return checkRewardRequestSchema(c, pool, journeys.schema)
 				}
 				return nil
-			},
-			Redis: func(c context.Context) error { return rdb.Ping(c).Err() },
+			})),
+			Redis: readinessCheck(logger, "redis", func(c context.Context) error { return rdb.Ping(c).Err() }),
 		},
 	})
 
@@ -343,13 +385,13 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	})(router)
 
 	if metrics != nil {
-		router.Handle("/metrics", metrics)
+		router.Handle("/metrics", consumerhealth.Metrics(metrics, "pnld", cfg.RuntimeMetricsEnvironment, cfg.RuntimeZone, accountingHealth, liveHealth))
 	}
 	if err := tracker.SetReady(); err != nil {
 		return nil, err
 	}
 	secretOwned = true
-	return &App{secretStop: secretStop, tracker: tracker, journeys: journeys,
+	return &App{secretStop: secretStop, readinessStop: readinessStop, tracker: tracker, journeys: journeys,
 		fixtureAckBarrier: cfg.FixtureCommitAckBarrier, baseline: baselineAuthority, baselineAhead: baselineAhead, archiveRPC: archiveRPC, accounting: accountingConsumer, transport: transport, nats: nc, rpc: rpc,
 		Router:      runtimeHandler(tracker, handler, metrics),
 		logger:      logger,
@@ -358,6 +400,16 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		reconciler:  reconciler,
 		reconcileIn: cfg.ReconcileInterval(),
 	}, nil
+}
+
+func readinessCheck(logger *slog.Logger, dependency string, check sharedhttp.Check) sharedhttp.Check {
+	return func(ctx context.Context) error {
+		err := check(ctx)
+		if err != nil {
+			logger.ErrorContext(ctx, "pnl dependency unavailable", slog.String("dependency", dependency), slog.Any("err", err))
+		}
+		return err
+	}
 }
 
 func registerRewardRoutes(router chi.Router, h l18.HTTP) {
@@ -384,6 +436,9 @@ func shareLabel(shareOrigin, code string) string {
 
 // Close releases all resources.
 func (a *App) Close() {
+	if a.readinessStop != nil {
+		a.readinessStop()
+	}
 	if a.journeys != nil && a.journeys.second != nil {
 		a.journeys.second.Close()
 	}
@@ -403,7 +458,7 @@ func (a *App) Close() {
 		a.secretStop()
 	}
 	if a.pool != nil {
-		a.pool.Close()
+		shareddb.ClosePool(a.pool)
 	}
 	if a.redis != nil {
 		_ = a.redis.Close()
@@ -435,13 +490,34 @@ func (a *App) startBackgroundJobs(ctx context.Context) {
 func (a *App) loop(ctx context.Context, interval time.Duration, name string, fn func(context.Context) error) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	now := time.Now
+	if a.backgroundJobNow != nil {
+		now = a.backgroundJobNow
+	}
+	failedPasses := 0
+	var lastError time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if ctx.Err() != nil {
+				return
+			}
 			if err := fn(ctx); err != nil {
-				a.logger.Error("background job failed", slog.String("job", name), slog.Any("err", err))
+				failedPasses++
+				if failedPasses < backgroundJobErrorThreshold {
+					a.logger.Warn("background job pass failed", slog.String("job", name), slog.Any("err", err), slog.Int("failed_passes", failedPasses))
+				} else {
+					current := now()
+					if failedPasses == backgroundJobErrorThreshold || current.Sub(lastError) >= backgroundJobErrorInterval {
+						a.logger.Error("background job failed", slog.String("job", name), slog.Any("err", err), slog.Int("failed_passes", failedPasses))
+						lastError = current
+					}
+				}
+			} else if failedPasses > 0 {
+				a.logger.Info("background job recovered", slog.String("job", name), slog.Int("failed_passes", failedPasses))
+				failedPasses = 0
 			}
 		}
 	}
@@ -455,6 +531,7 @@ func Run(parent context.Context) error {
 		return err
 	}
 	logger := sharedlog.New("pnl", cfg.LogLevel)
+	slog.SetDefault(logger)
 	logger.Info("starting pnl service")
 	return runConfigured(parent, cfg, logger)
 }
@@ -485,6 +562,7 @@ func runConfigured(parent context.Context, cfg config.Config, logger *slog.Logge
 		logger.Info("inventory baseline captured", slog.String("checkpointDigest", string(digest)))
 		return nil
 	}
+	runtimeErr := make(chan error, 2)
 	if app.journeys != nil {
 		app.startJourneyJobs(ctx)
 	}
@@ -498,20 +576,7 @@ func runConfigured(parent context.Context, cfg config.Config, logger *slog.Logge
 			app.loop(ctx, 250*time.Millisecond, "inventory baseline ahead", app.baselineAhead.Drain)
 		}()
 	}
-	if app.accounting != nil {
-		go func() {
-			release, e := app.tracker.Acquire()
-			if e != nil {
-				return
-			}
-			defer release()
-			if e := app.runAccounting(ctx); !errors.Is(e, context.Canceled) {
-				logger.Error("inventory consumer failed", slog.Any("err", e))
-				app.tracker.BeginDrain()
-				cancel()
-			}
-		}()
-	} else {
+	if !app.startAccountingJobs(ctx, runtimeErr, cancel, inventory.NewInventoryCatchUp(app.accounting)) {
 		app.startBackgroundJobs(ctx)
 	}
 
@@ -521,12 +586,11 @@ func runConfigured(parent context.Context, cfg config.Config, logger *slog.Logge
 		ConnState:         app.tracker.ConnState,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	serveErr := make(chan error, 1)
 	go func() {
 		logger.Info("http server listening", slog.Int("port", cfg.Port),
 			slog.String("webhook", "POST /webhooks/events"))
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serveErr <- err
+			runtimeErr <- err
 			cancel()
 		}
 	}()
@@ -539,7 +603,7 @@ func runConfigured(parent context.Context, cfg config.Config, logger *slog.Logge
 	cancel()
 
 	select {
-	case err := <-serveErr:
+	case err := <-runtimeErr:
 		return err
 	default:
 		return shutErr
@@ -698,6 +762,10 @@ func JourneysEnabled(cfg config.Config) bool {
 }
 
 func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, rdb *goredis.Client, rpc *ethclient.Client, nc *nats.Conn, baseline *inventory.BaselineAuthority, accounting *inventory.AccountingConsumer) (*pnlJourneys, error) {
+	rewardsTimeout, err := cfg.RewardsTimeout()
+	if err != nil {
+		return nil, err
+	}
 	var d pnlJourneyDocument
 	if err := config.ReadBoundDocument(cfg.JourneyConfigFile, cfg.JourneyConfigSHA256, &d); err != nil {
 		return nil, err
@@ -838,7 +906,7 @@ func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	if err != nil {
 		return nil, err
 	}
-	rewardsHTTP := l18.HTTP{Service: rewards, Authenticate: func(request *http.Request) (l18.Actor, error) {
+	rewardsHTTP := l18.HTTP{Service: rewards, Timeout: rewardsTimeout, Authenticate: func(request *http.Request) (l18.Actor, error) {
 		principal, e := identity.AuthenticateRequest(request.Context(), request)
 		if e != nil {
 			return l18.Actor{}, e
@@ -952,6 +1020,7 @@ func (j *pnlJourneys) rebuildHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	summary, err := j.live.RebuildOwned(r.Context(), principal)
 	if err != nil {
+		slog.ErrorContext(r.Context(), "wallet replay unavailable", slog.Any("err", err))
 		http.Error(w, "Verified full wallet replay unavailable", http.StatusServiceUnavailable)
 		return
 	}
@@ -1010,6 +1079,7 @@ func (j *pnlJourneys) intervalHTTP(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, l17.ErrInvalid) {
 			status = 422
 		}
+		slog.ErrorContext(r.Context(), "interval history unavailable", slog.Any("err", err))
 		http.Error(w, "Verified interval history unavailable", status)
 		return
 	}
@@ -1054,9 +1124,22 @@ func pnlIdentityAuthority(cfg config.Config, d pnlJourneyDocument) (auth.MTLSIde
 	if err != nil {
 		return auth.MTLSIdentityAuthority{}, err
 	}
-	keyPEM, err := pnlBoundAuthorityFile(d.IdentityClientKeyFile, d.IdentityClientKeySHA256)
-	if err != nil {
-		return auth.MTLSIdentityAuthority{}, err
+	fileKey := d.IdentityClientKeyFile != "" || d.IdentityClientKeySHA256 != ""
+	variableKey := cfg.IdentityMTLSClientKeyPEM != ""
+	if fileKey == variableKey {
+		return auth.MTLSIdentityAuthority{}, errors.New("pnl: exactly one identity client key form required")
+	}
+	var keyPEM []byte
+	if variableKey {
+		if len(cfg.IdentityMTLSClientKeyPEM) > 1048576 {
+			return auth.MTLSIdentityAuthority{}, errors.New("pnl: identity client key exceeds size bound")
+		}
+		keyPEM = []byte(cfg.IdentityMTLSClientKeyPEM)
+	} else {
+		keyPEM, err = pnlBoundAuthorityFile(d.IdentityClientKeyFile, d.IdentityClientKeySHA256)
+		if err != nil {
+			return auth.MTLSIdentityAuthority{}, err
+		}
 	}
 	certificate, err := tls.X509KeyPair(certPEM, keyPEM)
 	if err != nil {
@@ -1081,6 +1164,7 @@ func (j *pnlJourneys) enrollHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err = j.live.EnqueueOwned(r.Context(), principal); err != nil {
+		slog.ErrorContext(r.Context(), "wallet enrollment unavailable", slog.Any("err", err))
 		http.Error(w, "Verified enrollment unavailable", http.StatusServiceUnavailable)
 		return
 	}
@@ -1094,6 +1178,7 @@ func (j *pnlJourneys) cancelLiveHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err = j.live.CancelOwned(r.Context(), principal); err != nil {
+		slog.ErrorContext(r.Context(), "wallet cancellation unavailable", slog.Any("err", err))
 		http.Error(w, "Verified cancellation unavailable", http.StatusServiceUnavailable)
 		return
 	}

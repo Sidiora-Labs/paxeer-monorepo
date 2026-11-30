@@ -4,22 +4,33 @@ import {
   nativeMarketRows,
   nativeChains,
   nativeTokens,
+  nativeFormLeverage,
   toNativeSymbol,
 } from "./nativeMetadata";
 import { getNativeSnapshot, updateNativeSnapshot } from "./runtime";
 import { executeNativeOrder, cancelNativeOrder } from "./nativeTrading";
+import { COLLATERAL_TOKENS, PERPS_MARKETS } from "./core/perps/config";
+import { highestPerpsFeeTier } from "./core/perps/feeTier";
 import {
-  COLLATERAL_TOKENS,
-  REST_API_URL,
-  PERPS_MARKETS,
-} from "./core/perps/config";
+  positionMarginRate,
+  rowFundingFee,
+} from "./core/perps/positionDetails";
+import {
+  indexTimeMs,
+  orderQuantities,
+  triggerIdFields,
+  orderListVariables,
+  orderWindowVariables,
+  readOrderWindows,
+} from "./core/perps/indexRows";
+import { collateralHoldingRows } from "./core/perps/holdingRows";
 import {
   subgraphQuery,
   ORDERS_QUERY,
   TRADES_QUERY,
   VAULT_EVENTS_QUERY,
 } from "./hooks/perps/useSubgraph";
-import { candleFeedUrl } from "./core/feeds";
+import { candleFeedUrl, MARKET_DATA_URL } from "./core/feeds";
 import { fetchJsonWithPolicy } from "./core/net/fetch";
 import {
   getVaultAddress,
@@ -27,10 +38,8 @@ import {
   getLockedBalance,
   getWalletBalance,
   createVault,
-  approveToken,
   deposit,
   withdraw,
-  getAllowance,
 } from "./hooks/perps/useVault";
 const ZERO = "0x0000000000000000000000000000000000000000";
 export class NativeCapabilityError extends Error {
@@ -43,7 +52,7 @@ export class NativeCapabilityError extends Error {
 }
 export function nativePositionRows() {
   const snapshot = getNativeSnapshot();
-  return snapshot.positions.map((position) => {
+  const rows = snapshot.positions.map((position) => {
     const market = PERPS_MARKETS.find(
       (row) => row.marketId === Number(position.marketId),
     );
@@ -53,11 +62,36 @@ export function nativePositionRows() {
     const size = Number(formatUnits(BigInt(position.sizeUsd), 18));
     const entry = Number(formatUnits(BigInt(position.entryPrice), 18));
     const collateral = Number(formatUnits(BigInt(position.collateralUsd), 18));
-    const mark = snapshot.markets.find(
+    const marketRow = snapshot.markets.find(
       (row) => row.symbol === toNativeSymbol(info?.symbol ?? ""),
-    )?.price;
+    );
+    const mark = marketRow?.price;
+    const index = marketRow?.index_price;
     const quantity =
-      entry > 0 ? (size / entry) * (position.isLong ? 1 : -1) : 0;
+      typeof position.sizeBase === "string" &&
+      /^\d+$/.test(position.sizeBase) &&
+      BigInt(position.sizeBase) > 0n
+        ? Number(formatUnits(BigInt(position.sizeBase), 18)) *
+          (position.isLong ? 1 : -1)
+        : entry > 0
+          ? (size / entry) * (position.isLong ? 1 : -1)
+          : 0;
+    const leverage = Number(formatUnits(BigInt(position.leverage), 18));
+    const rate = positionMarginRate(leverage, collateral, size);
+    const roi = (pnl: number) =>
+      Number.isFinite(pnl) &&
+      pnl !== 0 &&
+      Number.isFinite(quantity) &&
+      quantity !== 0 &&
+      Number.isFinite(entry) &&
+      entry !== 0 &&
+      rate > 0
+        ? pnl / (Math.abs(quantity) * entry * rate)
+        : 0;
+    const pnl =
+      Number.isFinite(mark) && mark > 0 ? quantity * (mark - entry) : undefined;
+    const indexPnl =
+      Number.isFinite(index) && index > 0 ? quantity * (index - entry) : 0;
     return {
       ...position,
       symbol: info?.symbol,
@@ -65,20 +99,101 @@ export function nativePositionRows() {
       position_qty: quantity,
       average_open_price: entry,
       mark_price: mark,
+      notional:
+        Number.isFinite(mark) && mark > 0
+          ? Math.abs(quantity * mark)
+          : undefined,
+      unrealized_pnl: pnl,
+      unrealized_pnl_ROI: pnl === undefined ? undefined : roi(pnl),
+      unrealized_pnl_index: indexPnl,
+      unrealized_pnl_ROI_index: roi(indexPnl),
       unsettled_pnl: mark > 0 ? quantity * (mark - entry) : undefined,
       est_liq_price: position.liquidationPrice
         ? Number(formatUnits(BigInt(position.liquidationPrice), 18))
         : undefined,
+      accrued_funding_fee: rowFundingFee(
+        position.fundingOwedUsd === undefined
+          ? undefined
+          : Number(formatUnits(BigInt(position.fundingOwedUsd), 18)),
+      ),
       cost_position: size,
-      imr: size > 0 ? collateral / size : undefined,
+      imr: rate > 0 ? rate : undefined,
       mmr: undefined,
       pending_long_qty: 0,
       pending_short_qty: 0,
       leverage: Number(formatUnits(BigInt(position.leverage), 18)),
-      timestamp: Number(position.openedAt) * 1000,
-      updated_time: Number(position.openedAt) * 1000,
+      timestamp: indexTimeMs(position.openedAt) ?? 0,
+      updated_time: indexTimeMs(position.openedAt) ?? 0,
     };
   });
+  const totalNotional = rows.reduce(
+    (sum, row) =>
+      sum +
+      (typeof row.notional === "number" && Number.isFinite(row.notional)
+        ? row.notional
+        : 0),
+    0,
+  );
+  return rows.map((row) => ({
+    ...row,
+    mm:
+      snapshot.maintenanceMarginUsd !== null &&
+      Number.isFinite(snapshot.maintenanceMarginUsd) &&
+      row.notional !== undefined &&
+      Number.isFinite(row.notional) &&
+      totalNotional > 0
+        ? (snapshot.maintenanceMarginUsd * row.notional) / totalNotional
+        : null,
+  }));
+}
+export function nativePositionTotals(
+  rows: readonly {
+    notional?: unknown;
+    unrealized_pnl?: unknown;
+    unrealized_pnl_index?: unknown;
+  }[],
+  totalValue: number | null,
+) {
+  let notional = 0;
+  let pnl = 0;
+  let indexPnl = 0;
+  for (const row of rows) {
+    if (typeof row.notional === "number" && Number.isFinite(row.notional))
+      notional += row.notional;
+    if (
+      typeof row.unrealized_pnl === "number" &&
+      Number.isFinite(row.unrealized_pnl)
+    )
+      pnl += row.unrealized_pnl;
+    if (
+      typeof row.unrealized_pnl_index === "number" &&
+      Number.isFinite(row.unrealized_pnl_index)
+    )
+      indexPnl += row.unrealized_pnl_index;
+  }
+  const roi = (result: number) =>
+    totalValue !== null &&
+    Number.isFinite(totalValue) &&
+    totalValue !== 0 &&
+    totalValue - result !== 0
+      ? result / (totalValue - result)
+      : 0;
+  return {
+    notional,
+    unrealPnL: pnl,
+    total_unreal_pnl: pnl,
+    total_unreal_pnl_index: indexPnl,
+    unrealPnlROI: roi(pnl),
+    unrealPnlROI_index: roi(indexPnl),
+  };
+}
+let holdingRows: ReturnType<typeof collateralHoldingRows> = [];
+export function nativeHoldingRows() {
+  holdingRows = collateralHoldingRows(
+    getNativeSnapshot().totalVaultUsd,
+    holdingRows,
+  );
+  return holdingRows;
 }
 export function nativeAccountInfo() {
   const state = getNativeSnapshot();
@@ -88,12 +203,16 @@ export function nativeAccountInfo() {
     max_leverage: 1000,
     account_mode: "FUTURES",
     margin_mode: state.marginMode,
-    imr_factor: {},
+    imr_factor: Object.fromEntries(
+      nativeSymbols().map((symbol) => [symbol.symbol, symbol.imr_factor]),
+    ),
     account_group: "PAXEER",
-    futures_taker_fee_rate: undefined,
-    futures_maker_fee_rate: undefined,
-    taker_fee_rate: undefined,
-    maker_fee_rate: undefined,
+    futures_taker_fee_rate:
+      state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+    futures_maker_fee_rate:
+      state.feeTier?.makerBps ?? highestPerpsFeeTier.makerBps,
+    taker_fee_rate: 0,
+    maker_fee_rate: 0,
   };
 }
 export async function nativeRequest(
@@ -157,19 +276,25 @@ export async function nativeRequest(
     return success({ rows: nativeChains() });
   if (path.endsWith("/public/system_info")) return success({});
   if (path.includes("/public/funding_rate")) {
-    const rows = nativeMarketRows().filter((row) => Number.isFinite(row.est_funding_rate)).map((row) => ({
-      symbol: row.symbol, est_funding_rate: row.est_funding_rate,
-      last_funding_rate: row.last_funding_rate, next_funding_time: row.next_funding_time,
-    }));
+    const rows = nativeMarketRows()
+      .filter((row) => Number.isFinite(row.est_funding_rate))
+      .map((row) => ({
+        symbol: row.symbol,
+        est_funding_rate: row.est_funding_rate,
+        last_funding_rate: row.last_funding_rate,
+        next_funding_time: row.next_funding_time,
+      }));
     const symbol = path.split("/funding_rate/")[1];
-    return success(symbol ? rows.find((row) => row.symbol === symbol) ?? {} : { rows });
+    return success(
+      symbol ? (rows.find((row) => row.symbol === symbol) ?? {}) : { rows },
+    );
   }
   if (path.endsWith("/public/rwa/symbols"))
     return success({ rows: nativeSymbols().filter((row) => row.is_rwa) });
   if (path.includes("/public/orderbook/")) {
     const symbol = toNativeSymbol(path.split("/").at(-1)!);
     const result = await fetchJsonWithPolicy<any>(
-      `${REST_API_URL}/orderbook/${symbol}?depth=100`,
+      `${MARKET_DATA_URL}/orderbook/${symbol}?depth=100`,
     );
     if (!result.success || !result.data)
       throw new Error("Paxeer order book is unavailable.");
@@ -260,12 +385,28 @@ export async function nativeRequest(
       })),
     );
   if (/\/(?:algo\/)?orders$/.test(path)) {
-    const result = await subgraphQuery<{ orders: any[] }>(ORDERS_QUERY, {
-      userAddress: state.address!.toLowerCase(),
-    });
-    const wanted = location.searchParams.get("status");
     const wantedSymbol = location.searchParams.get("symbol");
-    const rows = result.orders
+    const wantedInfo = nativeSymbols().find(
+      (info) => info.symbol === wantedSymbol,
+    );
+    const marketId = wantedInfo
+      ? PERPS_MARKETS.find(
+          (market) => market.symbol === toNativeSymbol(wantedInfo.symbol),
+        )?.marketId
+      : undefined;
+    const wanted = location.searchParams.get("status");
+    const result = await readOrderWindows(async (window) => {
+      const batch = await subgraphQuery<{ orders: any[] }>(
+        ORDERS_QUERY,
+        orderWindowVariables(
+          orderListVariables(state.address!.toLowerCase(), wanted),
+          window,
+          marketId,
+        ),
+      );
+      return batch.orders;
+    });
+    const rows = result.rows
       .map((row) => {
         const symbol = nativeSymbols().find(
           (info) =>
@@ -274,7 +415,10 @@ export async function nativeRequest(
               ?.symbol,
         )?.symbol;
         const price = Number(formatUnits(BigInt(row.triggerPrice), 18));
-        const size = Number(formatUnits(BigInt(row.sizeUsd), 18));
+        const executionPrice =
+          row.executionPrice !== null && row.executionPrice !== undefined
+            ? BigInt(row.executionPrice)
+            : undefined;
         const type = String(row.orderTypeName)
           .replace(/([a-z])([A-Z])/g, "$1_$2")
           .replace(/ /g, "_")
@@ -288,20 +432,44 @@ export async function nativeRequest(
               : rawStatus === "CANCELED"
                 ? "CANCELLED"
                 : rawStatus;
+        const remainingSize =
+          row.remainingSize !== null && row.remainingSize !== undefined
+            ? BigInt(row.remainingSize)
+            : undefined;
+        const filledBase =
+          row.filledBase !== null && row.filledBase !== undefined
+            ? BigInt(row.filledBase)
+            : undefined;
+        const { quantity, executed } = orderQuantities({
+          sizeUsd: BigInt(row.sizeUsd),
+          triggerPrice: BigInt(row.triggerPrice),
+          remainingSize,
+          filledBase,
+          orderType: Number(row.orderType),
+          filled: status === "FILLED",
+        });
         return {
           ...row,
           symbol,
           order_id: row.orderId,
-          algo_order_id: row.orderId,
+          ...triggerIdFields(type, row.orderId),
           order_type: type,
           type,
           side: row.isLong ? "BUY" : "SELL",
           order_price: price,
           price,
-          order_quantity: price > 0 ? size / price : undefined,
-          quantity: price > 0 ? size / price : undefined,
-          created_time: Number(row.placedAt) * 1000,
-          updated_time: Number(row.resolvedAt ?? row.placedAt) * 1000,
+          order_quantity: quantity,
+          quantity,
+          ...(remainingSize !== undefined || filledBase !== undefined
+            ? { total_executed_quantity: executed }
+            : {}),
+          average_executed_price:
+            executionPrice !== undefined && executionPrice > 0n
+              ? Number(formatUnits(executionPrice, 18))
+              : null,
+          created_time: indexTimeMs(row.placedAt),
+          updated_time:
+            indexTimeMs(row.resolvedAt) ?? indexTimeMs(row.placedAt),
           status,
         };
       })
@@ -328,6 +496,7 @@ export async function nativeRequest(
         current_page: page,
         records_per_page: size,
         total: filtered.length,
+        ...(result.atBound ? { cut_at_window_bound: true } : {}),
       },
     });
   }
@@ -345,7 +514,7 @@ export async function nativeRequest(
         realized_pnl: Number(formatUnits(BigInt(row.realizedPnl ?? 0), 18)),
         fee: Number(formatUnits(BigInt(row.feeUsd ?? 0), 18)),
         executed_price: Number(formatUnits(BigInt(row.price), 18)),
-        created_time: Number(row.blockTimestamp) * 1000,
+        created_time: indexTimeMs(row.blockTimestamp),
       })),
     });
   }
@@ -366,7 +535,7 @@ export async function nativeRequest(
             : "DEPOSIT",
           trans_status: "COMPLETED",
           tx_id: row.txHash,
-          created_time: Number(row.blockTimestamp) * 1000,
+          created_time: indexTimeMs(row.blockTimestamp),
         };
       }),
     });
@@ -375,7 +544,10 @@ export async function nativeRequest(
     return success({ rows: state.dailyPnl });
   if (path.endsWith("/client/leverage"))
     return success({
-      leverage: state.leverage[location.searchParams.get("symbol") ?? ""] ?? 2,
+      leverage: nativeFormLeverage(
+        state,
+        location.searchParams.get("symbol") ?? "",
+      ),
     });
   throw new NativeCapabilityError(path);
 }
@@ -406,13 +578,10 @@ export async function nativeDeposit(inputs: {
   amount: string;
   decimals: number;
 }) {
-  const token = nativeToken(inputs.address ?? inputs.token ?? "USDC");
+  const token = nativeToken(inputs.address ?? inputs.token ?? "USDL");
   const vault = await getNativeVault(true);
   const amount = parseUnits(inputs.amount, token.decimals);
   if (amount <= 0n) throw new Error("Enter a positive deposit amount.");
-  const address = getNativeSnapshot().address!;
-  if ((await getAllowance(token.address, address, vault)) < amount)
-    await approveToken(token.address, vault, amount);
   const receipt = await deposit(vault, token.address, amount);
   return { ...receipt, hash: receipt.transactionHash };
 }

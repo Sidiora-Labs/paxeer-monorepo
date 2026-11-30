@@ -31,6 +31,10 @@ func responseRequestID(w http.ResponseWriter) string {
 	return id
 }
 func ResponseMetadata(next http.Handler) http.Handler {
+	return ResponseMetadataWithBudget(next, 400*time.Millisecond)
+}
+
+func ResponseMetadataWithBudget(next http.Handler, budget time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		responseRequestID(w)
 		version := "1"
@@ -48,7 +52,7 @@ func ResponseMetadata(next http.Handler) http.Handler {
 			WriteAPIError(w, r, 400, code)
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 400*time.Millisecond)
+		ctx, cancel := context.WithTimeout(r.Context(), budget)
 		defer cancel()
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -58,6 +62,7 @@ type ProductionReadOptions struct {
 	Model             *store.AccountingReadModel
 	Stream            *broker.PostgresStream
 	Store             *store.Store
+	PoolFeePolicy     func() store.PoolFeePolicy
 	StatsOrigin       string
 	RegisterSnapshots bool
 	Admission         *Admission
@@ -469,6 +474,11 @@ func streamSnapshot(o ProductionReadOptions) http.HandlerFunc {
 }
 
 func writeSnapshotError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, broker.ErrTopicNotStarted) {
+		WriteV2APIError(w, r, 404, topicNotStartedCode)
+		return
+	}
+	slog.ErrorContext(r.Context(), "API read unavailable", "path", r.URL.Path, "reason", err.Error(), "request_id", responseRequestID(w))
 	switch {
 	case errors.Is(err, broker.ErrExpired):
 		WriteV2APIError(w, r, 409, "RESNAPSHOT_REQUIRED")

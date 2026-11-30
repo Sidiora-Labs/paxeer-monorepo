@@ -1,5 +1,6 @@
 'use client';
 import { useRef, type ReactNode } from 'react';
+import { MarketReadNotice } from '@/core/market/read-notice';
 import { useSparkline } from '@/core/market/use-sparkline';
 import { CoinCard, LoadMore } from '@/ui/primitives';
 import { formatCompactUsd, formatCount } from '@/utils/format';
@@ -18,11 +19,12 @@ function GridCard({ row, starred, onToggleStar }: GridCardProps) {
   const visible = useVisible(ref);
   const sparkline = useSparkline(visible ? row.poolAddress : null);
   return (
-    <li ref={ref} className="flex">
+    <li ref={ref} className="flex flex-col">
       <CoinCard
         variant="grid"
         surface="canvas"
         image={row.image}
+        tokenAddress={row.tokenAddress}
         name={row.name}
         symbol={row.symbol}
         mcapRaw={row.mcapRaw}
@@ -31,6 +33,8 @@ function GridCard({ row, starred, onToggleStar }: GridCardProps) {
         href={row.href}
         rank={row.rank}
         stage={row.stage}
+        creator={row.creator ?? undefined}
+        description={row.description ?? undefined}
         starred={starred}
         onToggleStar={() => onToggleStar(row.poolAddress)}
         sparkline={sparkline.data?.closes ?? null}
@@ -44,6 +48,7 @@ function GridCard({ row, starred, onToggleStar }: GridCardProps) {
         ]}
         className="w-full"
       />
+      <MarketReadNotice title="Price chart" failed={sparkline.isError} retained={sparkline.data !== undefined} error={sparkline.error} onRetry={() => { void sparkline.refetch(); }} />
     </li>
   );
 }
@@ -65,16 +70,16 @@ export interface ExploreGridProps {
 export function ExploreGrid({ rows, isStarred, onToggleStar, loading, hasMore, loadingMore, moreError, onLoadMore, empty, disclosure, label }: ExploreGridProps) {
   if (loading) {
     return (
-      <div aria-busy="true" className="grid grid-cols-[repeat(auto-fill,minmax(var(--spacing-token-card-min-width),1fr))] gap-4">
+      <div aria-busy="true" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,var(--spacing-token-card-min-width)),1fr))] gap-4">
         <span className="sr-only">Loading coins</span>
         {Array.from({ length: 8 }).map((_, index) => <CoinCard key={index} loading image={null} name="" symbol="" mcapRaw={null} percentChange={null} createdAt={null} href="/explore" />)}
       </div>
     );
   }
-  if (rows.length === 0) return <div className="rounded-md bg-surface-1">{empty}</div>;
+  if (rows.length === 0) return <div className="border-b border-surface-3">{empty}</div>;
   return (
     <section aria-label={label} className="flex flex-col gap-2">
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(var(--spacing-token-card-min-width),1fr))] gap-4">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,var(--spacing-token-card-min-width)),1fr))] gap-4">
         {rows.map(row => <GridCard key={row.poolAddress} row={row} starred={isStarred(row.poolAddress)} onToggleStar={onToggleStar} />)}
       </ul>
       {disclosure ? <p role="status" className="px-1 text-xs text-text-faint">{disclosure}</p> : null}

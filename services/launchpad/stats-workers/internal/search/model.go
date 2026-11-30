@@ -79,6 +79,27 @@ func Normalize(raw string) (Query, error) {
 	return Query{s, "text"}, nil
 }
 
+func storedNameKey(raw string) string {
+	s := strings.Map(func(r rune) rune {
+		if r == 0x061c || r == 0x200e || r == 0x200f || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(raw))
+	return strings.TrimSpace(cases.Fold().String(norm.NFKC.String(s)))
+}
+
+func displayPrefix(s string, points, bytes int) string {
+	count := 0
+	for offset, r := range s {
+		if count == points || offset+utf8.RuneLen(r) > bytes {
+			return s[:offset]
+		}
+		count++
+	}
+	return s
+}
+
 type Document struct {
 	Version            int      `json:"version"`
 	ChainID            string   `json:"chainId"`
@@ -111,11 +132,10 @@ func (d Document) Validate() error {
 			return ErrInvalid
 		}
 	}
-	if !boundedDisplay(d.Name, 100, 400) || !boundedDisplay(d.Ticker, 32, 128) {
+	if !boundedDisplay(d.Name, 100, 400) || !boundedDisplay(d.Ticker, 16, 64) {
 		return ErrInvalid
 	}
-	n, e := Normalize(d.Name)
-	if e != nil || d.NameKey != n.Key || d.CanonicalTicker != canonicalTicker(d.Ticker) || d.CanonicalTicker == "" {
+	if d.NameKey != storedNameKey(d.Name) || d.CanonicalTicker != canonicalTicker(d.Ticker) {
 		return ErrInvalid
 	}
 	if len(d.LanguageHints) > 8 || len(d.ConfusableWarnings) > 2 {
@@ -156,7 +176,7 @@ func (d Document) Validate() error {
 	return nil
 }
 func boundedDisplay(s string, points, bytes int) bool {
-	return utf8.ValidString(s) && !strings.ContainsRune(s, 0) && len(s) <= bytes && utf8.RuneCountInString(s) <= points && strings.TrimSpace(s) != ""
+	return utf8.ValidString(s) && !strings.ContainsRune(s, 0) && len(s) <= bytes && utf8.RuneCountInString(s) <= points
 }
 
 type Filter struct {
@@ -244,11 +264,11 @@ type PublicRequestError struct {
 
 func (e PublicRequestError) Error() string { return e.Code }
 
-func ParsePublicRequest(values url.Values) (Request, error) {
-	r := Request{Limit: PublicMaxLimit}
-	invalid := func(status int, code string) (Request, error) { return r, PublicRequestError{status, code} }
+func ParsePublicRequest(values url.Values) (IntegratedRequest, error) {
+	r := IntegratedRequest{Request: Request{Limit: PublicMaxLimit}, Sort: valueAddress}
+	invalid := func(status int, code string) (IntegratedRequest, error) { return r, PublicRequestError{status, code} }
 	for key, vs := range values {
-		if key != "q" && key != "type" && key != "limit" && key != "filter" && key != "cursor" {
+		if key != "q" && key != "type" && key != "limit" && key != "filter" && key != "cursor" && (key != "sort" || values.Get("type") != valueProfile) {
 			return invalid(400, "QUERY_INVALID")
 		}
 		if len(vs) != 1 {
@@ -284,6 +304,25 @@ func ParsePublicRequest(values url.Values) (Request, error) {
 			return invalid(400, "QUERY_INVALID")
 		}
 	}
+	if r.Kind == valueProfile {
+		if _, hasSort := values["sort"]; hasSort {
+			return invalid(422, "FIELD_INVALID")
+		}
+		if _, err := r.Validate(); err != nil {
+			return invalid(422, "FIELD_INVALID")
+		}
+		r.Filter.Version = Version
+		if raw, ok := values["cursor"]; ok {
+			r.Position = &IntegratedCursor{}
+			if decode(raw[0], r.Position) != nil {
+				return invalid(400, "CURSOR_INVALID")
+			}
+		}
+		if _, err := r.Validate(); err != nil {
+			return invalid(400, "CURSOR_INVALID")
+		}
+		return r, nil
+	}
 	filter, err := r.Filter.Public()
 	if err != nil {
 		if errors.Is(err, ErrUnsupported) {
@@ -298,10 +337,7 @@ func ParsePublicRequest(values url.Values) (Request, error) {
 			return invalid(400, "CURSOR_INVALID")
 		}
 	}
-	if r.Kind == valueProfile {
-		return invalid(412, "PRECONDITION_FAILED")
-	}
-	if _, err := ValidateRequest(r); err != nil {
+	if _, err := ValidateRequest(r.Request); err != nil {
 		if errors.Is(err, ErrUnsupported) {
 			return invalid(501, "FEATURE_UNAVAILABLE")
 		}

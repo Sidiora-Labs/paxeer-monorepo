@@ -1,3 +1,4 @@
+import { tokenDisplayName } from "@paxeer-network/utils";
 import React from "react";
 import { useAccount } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
@@ -6,13 +7,17 @@ import { Flex, TokenIcon, Text, toast, Badge } from "@paxeer-network/ui";
 import type { Column } from "@paxeer-network/ui";
 import { capitalizeString } from "@paxeer-network/utils";
 
+const EMPTY_SUB_ACCOUNTS: NonNullable<
+  ReturnType<typeof useAccount>["state"]["subAccounts"]
+> = [];
+
 export const useColumns = () => {
   const { t } = useTranslation();
   const onCopy = () => {
     toast.success(t("common.copy.copied"));
   };
   const { state } = useAccount();
-  const sub = state.subAccounts ?? [];
+  const sub = state.subAccounts ?? EMPTY_SUB_ACCOUNTS;
   const columns = React.useMemo<Column<API.TransferHistoryRow>[]>(() => {
     return [
       {
@@ -23,7 +28,7 @@ export const useColumns = () => {
           return (
             <Flex gapX={2}>
               <TokenIcon name={val} size="xs" />
-              <span>{val}</span>
+              <span>{tokenDisplayName(val)}</span>
             </Flex>
           );
         },

@@ -11,18 +11,29 @@ import {
   planNativeOrder,
 } from "@paxeer-network/paxeer-backend/nativeTrading";
 import { formatUnits } from "viem";
-import { toNativeSymbol } from "@paxeer-network/paxeer-backend/nativeMetadata";
+import {
+  nativeOrderCapacity,
+  nativeOrderFunding,
+  NativeInsufficientBalanceError,
+} from "@paxeer-network/paxeer-backend/nativeOrderPlan";
+import { highestPerpsFeeTier } from "@paxeer-network/paxeer-backend/core/perps/feeTier";
+import {
+  nativeFormLeverage,
+  toNativeSymbol,
+} from "@paxeer-network/paxeer-backend/nativeMetadata";
+import { classifyError } from "@paxeer-network/paxeer-backend/core/errors/classify";
 export function useNativeOrderEntry(
   order: any,
   selectedLeverage: number | undefined,
   reset: () => void,
+  beforeDeposit?: () => Promise<void>,
 ) {
   const state = useSyncExternalStore(
     subscribeNativeSnapshot,
     getNativeSnapshot,
     getNativeSnapshot,
   );
-  const leverage = state.leverage[order.symbol] ?? selectedLeverage ?? 2;
+  const leverage = nativeFormLeverage(state, order.symbol, selectedLeverage);
   const [quote, setQuote] = useState<Awaited<
     ReturnType<typeof prepareNativeQuote>
   > | null>(null);
@@ -58,10 +69,16 @@ export function useNativeOrderEntry(
           if (!cancelled) setQuote(value);
         })
         .catch((reason) => {
-          if (!cancelled)
+          if (!cancelled) {
+            const classified = classifyError(reason);
             setError(
-              reason instanceof Error ? reason.message : "Quote unavailable.",
+              classified.code !== "UNKNOWN"
+                ? classified.message
+                : reason instanceof Error
+                  ? reason.message
+                  : "Quote unavailable.",
             );
+          }
         });
     }, 300);
     return () => {
@@ -75,11 +92,29 @@ export function useNativeOrderEntry(
       ? quote
       : null;
   const validate = async () => {
-    planNativeOrder(order, markPrice, leverage);
+    const plan = planNativeOrder(order, markPrice, leverage);
+    if (!order.reduce_only) {
+      const current = getNativeSnapshot();
+      const funding = nativeOrderFunding(
+        plan,
+        current.freeCollateral,
+        current.walletBalances.USDC,
+        leverage,
+        current.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+      );
+      if (funding.source === "insufficient")
+        throw new NativeInsufficientBalanceError();
+    }
     return order;
   };
   const submit = async (options?: { resetOnSuccess?: boolean }) => {
-    if (error) throw new Error(error);
+    await validate();
+    if (
+      error &&
+      !order.reduce_only &&
+      (order.order_type ?? "MARKET") === "MARKET"
+    )
+      throw new Error(error);
     if (
       !order.reduce_only &&
       (order.order_type ?? "MARKET") === "MARKET" &&
@@ -92,22 +127,31 @@ export function useNativeOrderEntry(
       );
     setIsMutating(true);
     try {
-      const result = await executeNativeOrder({
-        ...order,
-        leverage,
-        native_quote_id: current?.id,
-      });
+      const result = await executeNativeOrder(
+        {
+          ...order,
+          leverage,
+          native_quote_id: current?.id,
+        },
+        { beforeDeposit },
+      );
       if (options?.resetOnSuccess !== false) reset();
       return result;
     } finally {
       setIsMutating(false);
     }
   };
-  const freeCollateral = Number(state.walletBalances.USDC ?? 0);
-  const maxQty =
-    Number.isFinite(markPrice) && markPrice > 0
-      ? (freeCollateral * leverage) / markPrice
-      : 0;
+  const referencePrice =
+    (order.order_type ?? order.type ?? "MARKET").toUpperCase() === "MARKET"
+      ? markPrice
+      : Number(order.order_price) || markPrice;
+  const { freeCollateral, maxQty } = nativeOrderCapacity(
+    state.freeCollateral,
+    state.walletBalances.USDC,
+    leverage,
+    state.feeTier?.takerBps ?? highestPerpsFeeTier.takerBps,
+    referencePrice,
+  );
   const estLiqPrice = current
     ? Number(formatUnits(current.quote.liquidationPrice, 18))
     : null;

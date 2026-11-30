@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { JSDOM } from 'jsdom';
+import React, { act, useState } from 'react';
+import { CreateFormFields } from './create-form-fields';
 import {
   createPublicClient,
   createWalletClient,
+  createTestClient,
   defineChain,
   http,
   parseAbi,
@@ -13,6 +16,7 @@ import {
 } from 'viem';
 import {
   ChainCreationAdapter,
+  KnownPurchaseNotSubmittedError,
   creationFunding,
   type LaunchDeployment,
 } from './creation-adapters';
@@ -31,6 +35,7 @@ import {
 
 const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
 const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+const previousDialog = Object.getOwnPropertyDescriptor(globalThis, 'HTMLDialogElement');
 const originalFetch = globalThis.fetch;
 let browser: JSDOM | undefined;
 beforeAll(() => {
@@ -45,6 +50,10 @@ beforeAll(() => {
     configurable: true,
     value: browser.window.document,
   });
+  Object.defineProperty(globalThis, 'HTMLDialogElement', {
+    configurable: true,
+    value: browser.window.HTMLDialogElement,
+  });
   globalThis.fetch = (input, init) =>
     originalFetch(
       typeof input === 'string' ? new URL(input, profile.applicationOrigin) : input,
@@ -58,7 +67,49 @@ afterAll(() => {
   else Reflect.deleteProperty(globalThis, 'window');
   if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
   else Reflect.deleteProperty(globalThis, 'document');
+  if (previousDialog) Object.defineProperty(globalThis, 'HTMLDialogElement', previousDialog);
+  else Reflect.deleteProperty(globalThis, 'HTMLDialogElement');
 });
+
+async function createFormSubmitsTheSameDraftWithClosedAndOpenOptions(initial: CreationDraftV2): Promise<CreationDraftV2> {
+  const { createRoot } = await import('react-dom/client');
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const submitted: CreationDraftV2[] = [];
+  function Form() {
+    const [value, setValue] = useState(initial);
+    return <form onSubmit={event => { event.preventDefault(); submitted.push(value); }}>
+      <CreateFormFields draft={value} errors={validateCreationDraft(value)} locked={false}
+        onEdit={(key, next) => setValue(current => ({ ...current, [key]: next }))}
+        registeredOpticals={[]} registry={{ state: 'ready' }} opticalReason={() => null} />
+      <button type="submit">Create coin</button>
+    </form>;
+  }
+  const previousActEnvironment = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  try {
+    await act(async () => root.render(<Form />));
+    const rows = [...host.querySelectorAll<HTMLElement>('summary')];
+    expect(rows).toHaveLength(4);
+    expect(rows.map(row => row.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false', 'false']);
+    await act(async () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+    for (const row of rows) await act(async () => row.click());
+    expect(rows.map(row => row.getAttribute('aria-expanded'))).toEqual(['true', 'true', 'true', 'true']);
+    await act(async () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+    for (const row of rows) await act(async () => row.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+    expect(submitted).toEqual([initial, initial, initial]);
+    expect(submitted[0].socialLinks).toEqual([]);
+    expect(submitted[0].feeStrategy).toBe(0);
+    expect(submitted[0].opticalSelection).toBe('standard');
+    return submitted[0];
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+  }
+}
 
 it('executes creation fee, exact approval, native hash resolution and protected first purchase against real compiled chain125 contracts', async () => {
   const file = process.env.L27_PHASE2_FIXTURE;
@@ -122,7 +173,7 @@ it('executes creation fee, exact approval, native hash resolution and protected 
     () => scope,
     runtimeCreationAdmission(authority, fixture.deployment)
   );
-  const draft: CreationDraftV2 = {
+  const draft = await createFormSubmitsTheSameDraftWithClosedAndOpenOptions({
     draftId: crypto.randomUUID(),
     version: 2,
     creator: fixture.creator.toLowerCase(),
@@ -137,7 +188,7 @@ it('executes creation fee, exact approval, native hash resolution and protected 
     opticalSelection: 'standard',
     updatedAt: Date.now(),
     feeStrategy: 0,
-  };
+  });
   expect(validateCreationDraft(draft)).toEqual({});
   const first = await adapter.readFunding(draft, scope);
   expect(first.cost.protocolFeeRaw).toBe('1000000');
@@ -218,6 +269,16 @@ it('executes creation fee, exact approval, native hash resolution and protected 
       true
     );
     await controller.approvePurchase(attempt.intentId);
+    const expiredQuote = await controller.reviewPurchase(attempt.intentId, 100);
+    const nonce = await client.getTransactionCount({ address: fixture.creator });
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, expiredQuote.expiresAt - Date.now() + 10)));
+    await expect(controller.buy(attempt.intentId, false, false)).rejects.toBeInstanceOf(KnownPurchaseNotSubmittedError);
+    expect(controller.state.busy).toBe(false);
+    expect(controller.state.quote).toBeUndefined();
+    expect(controller.state.phase).toBe('resolved');
+    expect((await storage.history())[0].purchaseState).toBe('review_required');
+    expect((await storage.history())[0].purchaseTxHash).toBeUndefined();
+    expect(await client.getTransactionCount({ address: fixture.creator })).toBe(nonce);
     const quote = await controller.reviewPurchase(attempt.intentId, 100);
     expect(BigInt(quote.minOutRaw)).toBe((BigInt(quote.amountOutRaw) * 9900n) / 10000n);
     expect(BigInt(quote.minOutRaw)).toBeGreaterThan(1n);
@@ -247,6 +308,49 @@ it('executes creation fee, exact approval, native hash resolution and protected 
     await expect(
       adapter.sendPurchase(quote, { ...scope, epoch: scope.epoch - 1 })
     ).rejects.toThrow('Wallet changed');
+    await controller.deliberateNew(attempt.intentId, true, true);
+    expect(controller.state).toMatchObject({ phase: 'draft', busy: false, resolutionVerified: false, publicationVerified: false });
+    expect(controller.state.attempt).toBeUndefined();
+    expect(controller.state.reviewed).toBeUndefined();
+    expect((await storage.history())[0].deliberateNew).toBe(true);
+    const nextDraft = { ...draft, draftId: crypto.randomUUID(), updatedAt: Date.now() };
+    await controller.reviewDraft(nextDraft);
+    await controller.approve();
+    await controller.reviewDraft(nextDraft);
+    const next = await controller.create();
+    await controller.resume(next.intentId);
+    await controller.approvePurchase(next.intentId);
+    const nextQuote = await controller.reviewPurchase(next.intentId, 100);
+    const testClient = createTestClient({ chain, mode: 'anvil', transport: http(fixture.rpcUrl) });
+    const snapshot = await testClient.snapshot();
+    try {
+      await testClient.setAutomine(false);
+      const pending = await controller.buy(next.intentId, false, false);
+      await testClient.setNextBlockTimestamp({ timestamp: BigInt(Math.floor(nextQuote.deadline / 1000)) + 1n });
+      await testClient.mine({ blocks: 1 });
+      await controller.resumePurchase(next.intentId);
+      expect(controller.state.attempt?.purchaseState).toBe('failed');
+      expect(controller.state.attempt?.purchaseTxHash).toBe(pending.purchaseTxHash);
+      await controller.skipPurchase(next.intentId);
+      expect(controller.state.attempt?.purchaseState).toBe('skipped');
+      expect(controller.state.attempt?.purchaseTxHash).toBe(pending.purchaseTxHash);
+      expect(controller.state.busy).toBe(false);
+    } finally {
+      await testClient.revert({ id: snapshot });
+      await testClient.setAutomine(true);
+      await testClient.mine({ blocks: 2 });
+    }
+    // Publish the created pools' reserve events for the joined market reads.
+    const reserveAbi = parseAbi(['function syncReserves() returns (uint256 usdlBalance, uint256 tokenBalance)']);
+    for (const record of await storage.history()) {
+      if (!record.poolAddress) throw new Error('Created pool address is required.');
+      const sync = await admin.writeContract({
+        address: record.poolAddress as Address,
+        abi: reserveAbi,
+        functionName: 'syncReserves',
+      });
+      expect((await client.waitForTransactionReceipt({ hash: sync })).status).toBe('success');
+    }
   } finally {
     controller.dispose();
   }

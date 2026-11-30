@@ -1,11 +1,12 @@
 'use client';
+import { launchpadMotion } from '@/app/presentation-tokens';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Check, Copy, Eye, EyeOff, KeyRound, Radio, RefreshCw, RotateCcw, Square } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button, FormField, IconButton, KeyValueRow, NoticeBar, Toggle, humanErrorText } from '@/ui/primitives';
 import type { PrivateIngestKey } from '@/core/clients/livestream-api';
 import { StreamPlayer } from './stream-player';
-import { credentialRemainingMs, liveElapsedMs, statusLabel, TITLE_MAX, useCreatorStream, type CreatorStream, type TimelineStep } from './use-creator-stream';
+import { credentialRemainingMs, creatorSubmitAction, liveElapsedMs, statusLabel, TITLE_MAX, useCreatorStream, type CreatorStream, type TimelineStep } from './use-creator-stream';
 
 export interface CreatorConsoleProps { poolAddress: string; className?: string }
 
@@ -51,7 +52,7 @@ export function CreatorConsoleView({ poolAddress, stream, className }: CreatorCo
           surface={2}
           title="Sign in to go live"
           action={
-            <Button variant="primary" loading={stream.authenticating} onClick={() => void stream.authenticate()}>
+            <Button variant="inverse" loading={stream.authenticating} onClick={() => void stream.authenticate()}>
               Sign in with your wallet
             </Button>
           }
@@ -64,7 +65,8 @@ export function CreatorConsoleView({ poolAddress, stream, className }: CreatorCo
   }
   const { operation, availability, pending, credential } = stream;
   const previewable = operation !== null && (operation.status === 'ready' || operation.status === 'live' || operation.status === 'ending');
-  const submitAction = operation ? 'edit' : 'create';
+  const submitAction = creatorSubmitAction(operation);
+  const canEdit = stream.walletReady && (submitAction === 'create' || availability.edit);
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     void stream.run(submitAction);
@@ -86,16 +88,16 @@ export function CreatorConsoleView({ poolAddress, stream, className }: CreatorCo
             value: stream.title,
             onChange: event => stream.setTitle(event.target.value),
             required: true,
-            maxLength: TITLE_MAX,
-            disabled: pending !== null || (operation !== null && !availability.edit),
+            maxLength: TITLE_MAX * 2,
+            disabled: pending !== null || !canEdit,
             autoComplete: 'off',
             placeholder: 'What are you streaming?',
           }}
         />
-        {operation ? (
-          <div className="flex items-center justify-between gap-3 rounded-sm bg-surface-3 px-3 py-2">
+        {operation && submitAction === 'edit' ? (
+          <div className="flex items-center justify-between gap-3 rounded-md bg-surface-2 px-3 py-2">
             <div className="flex flex-col">
-              <span id="creator-stream-private" className="text-sm font-bold text-text">Private stream</span>
+              <span id="creator-stream-private" className="text-sm font-semibold text-text">Private stream</span>
               <span id="creator-stream-private-help" className="text-xs text-text-faint">Only you can watch</span>
             </div>
             <Toggle checked={stream.privatePlayback} onChange={stream.setPrivatePlayback} labelledBy="creator-stream-private" describedBy="creator-stream-private-help" disabled={pending !== null || !availability.edit} />
@@ -107,9 +109,9 @@ export function CreatorConsoleView({ poolAddress, stream, className }: CreatorCo
             type="submit"
             variant={operation ? 'secondary' : 'primary'}
             loading={pending === submitAction}
-            disabled={pending !== null || stream.title.trim().length === 0 || (operation !== null && !availability.edit)}
+            disabled={pending !== null || stream.discovering || stream.title.trim().length === 0 || !canEdit}
           >
-            {operation ? 'Save changes' : 'Create stream'}
+            {submitAction === 'edit' ? 'Save changes' : 'Create stream'}
           </Button>
         </div>
       </form>
@@ -133,7 +135,7 @@ export function CreatorConsoleView({ poolAddress, stream, className }: CreatorCo
             muted
             autoplay
             statusLine
-            className="aspect-video w-full overflow-hidden rounded-md bg-surface-3"
+            className="aspect-video w-full overflow-hidden rounded-md bg-surface-2"
           />
           {operation.status === 'live' || operation.status === 'ending' ? <LiveStats stream={stream} /> : null}
         </div>
@@ -193,9 +195,9 @@ function LiveStats({ stream }: { stream: CreatorStream }) {
   const elapsed = liveElapsedMs(stream.publicStream, stream.liveSince, now);
   const viewers = stream.publicStream?.viewerCount;
   return (
-    <dl className="grid grid-cols-2 gap-x-6 rounded-md bg-surface-3 px-4 py-1">
+    <dl className="grid grid-cols-2 gap-x-6 rounded-md bg-surface-2 px-4 py-1">
       <KeyValueRow label="Viewers" value={viewers === null || viewers === undefined ? null : viewers.toLocaleString()} loading={stream.publicStream === null} />
-      <KeyValueRow label="Live for" value={elapsed === null ? null : <time>{clockLabel(elapsed)}</time>} />
+      <KeyValueRow label="Live for" value={elapsed === null ? null : <time className="tabular-nums">{clockLabel(elapsed)}</time>} />
     </dl>
   );
 }
@@ -210,7 +212,7 @@ function CredentialPanel({ credential, onHide }: { credential: PrivateIngestKey;
   const remaining = credentialRemainingMs(credential, now);
   useEffect(() => {
     if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(null), 1800);
+    const timer = window.setTimeout(() => setCopied(null), launchpadMotion.copyConfirmation);
     return () => window.clearTimeout(timer);
   }, [copied]);
   const copy = async (target: CopyTarget) => {
@@ -225,10 +227,10 @@ function CredentialPanel({ credential, onHide }: { credential: PrivateIngestKey;
   };
   const masked = '•'.repeat(Math.min(24, credential.streamKey.length));
   return (
-    <section aria-label="Stream key" className="flex flex-col gap-3 rounded-md bg-surface-3 p-4">
+    <section aria-label="Stream key" className="flex flex-col gap-3 rounded-md bg-surface-2 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-col">
-          <h3 className="text-sm font-bold text-text">Stream key</h3>
+          <h3 className="text-sm font-semibold text-text">Stream key</h3>
           <p className="text-xs text-text-muted">Paste both into OBS or your streaming app. Keep the key private and reset it if it leaks</p>
         </div>
         <p role="status" className="text-xs tabular-nums text-text-faint">Hides in {clockLabel(remaining)}</p>

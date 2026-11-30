@@ -1,3 +1,4 @@
+import { assertControlEdges } from '@/core/app-foundation/control-edges.test-support';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createRequire } from 'node:module';
@@ -175,17 +176,18 @@ describe('fill filters', () => {
     expect([...arrivedKeys(previous, fills)]).toEqual([`125:${fills[0].position.transactionHash}:0`]);
   });
 
-  it('FillsTable renders the Dev filter rows with side, scaled amount, USDL total and explorer link, without strokes', async () => {
+  it('FillsTable renders the Dev filter rows with side, scaled amount, USDL total and explorer link and row hairlines', async () => {
     const view = mount(<FillsTable rows={fills} token={{ decimals: 6, decimalsQuality: 'verified' }} filter="dev" wallets={wallets} contiguous />);
     const rows = view.container.querySelectorAll('tbody tr');
     expect(rows).toHaveLength(2);
+    expect([...rows].every(row => row.classList.contains('sl-hairline'))).toBe(true);
     expect(rows[0].textContent).toContain('103');
     expect(rows[0].textContent).toContain('buy');
     expect(rows[0].textContent).toContain('2.5K');
     expect(rows[0].textContent).toContain('1.25 USDL');
     expect(rows[1].querySelector('a[href^="https://paxscan.paxeer.app/tx/0x"]')).not.toBeNull();
     await waitFor(() => seen.some(entry => entry.url.startsWith('/v3/profiles/')));
-    expect(classesOf(view.container).filter(name => BORDER.test(name))).toEqual([]);
+    expect(assertControlEdges(view.container.innerHTML)).not.toMatch(BORDER);
     unmount(view);
   });
 
@@ -193,6 +195,8 @@ describe('fill filters', () => {
     const view = mount(<FillsTable rows={[]} token={{ decimals: 6, decimalsQuality: 'verified' }} filter="all" wallets={wallets} contiguous={false} />);
     expect(view.container.textContent).toContain('No trades yet');
     expect(view.container.textContent).toContain('Trades appear here as soon as someone buys or sells this coin.');
+    expect([...view.container.querySelectorAll('thead th')].map(head => head.textContent)).toEqual(expect.arrayContaining(['Type', 'Amount', 'USDL', 'Account', 'Transaction']));
+    expect(view.container.querySelector('tbody td[colspan="6"] h3')?.textContent).toBe('No trades yet');
     expect(view.container.querySelector('[role="alert"]')).toBeNull();
     unmount(view);
   });
@@ -200,6 +204,7 @@ describe('fill filters', () => {
   it('FillsTable says when no retained fill matches', () => {
     const view = mount(<FillsTable rows={fills} token={{ decimals: 6, decimalsQuality: 'verified' }} filter="mine" wallets={{ mine: stranger.replace('b2', 'c9'), dev }} contiguous />);
     expect(view.container.textContent).toContain('No trades match this filter');
+    expect(view.container.querySelector('tbody td[colspan="6"] [role="status"]')).not.toBeNull();
     unmount(view);
   });
 });
@@ -217,8 +222,8 @@ describe('positions for this pair (real pnl-tracker read)', () => {
     expect(text).toContain('LNTN');
     expect(text).toContain('Cost incomplete');
     expect(text).toContain('No price yet');
-    expect(text).toContain('4.00 USDL');
-    expect(text).toContain('+1.50 USDL');
+    expect(text).toContain('$4.00');
+    expect(text).toContain('+$1.50');
     expect(view.container.querySelectorAll('tbody tr')).toHaveLength(1);
     unmount(view);
     clearAccountSession(false);

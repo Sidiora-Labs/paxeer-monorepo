@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -49,6 +50,12 @@ func (c CanonicalCandleClient) Read(ctx context.Context, r HistoryRequest) (Cano
 		var response interfaces.CandlesResponse
 		if err = boundedChartJSON(ctx, c.Client, base.String(), &response, "CandlesResponse"); err != nil {
 			return out, err
+		}
+		if page == 0 && len(response.Data.Items) == 0 && response.Watermark == nil && response.Revision == nil && response.NextCursor == nil && response.Quality != "stale" && response.Quality != "quarantined" {
+			out.SnapshotID = response.Data.SnapshotId
+			out.Algorithm = response.Data.SeriesModelVersion
+			out.Complete = false
+			return out, nil
 		}
 		if response.Watermark == nil || response.Watermark.ChainId != "125" || response.Watermark.Integrity != "healthy" || response.Revision == nil || response.Quality == "quarantined" || response.Quality == "stale" {
 			return out, errors.New("canonical history not healthy")
@@ -117,7 +124,10 @@ func (s RPCSupplySource) At(ctx context.Context, token string, position interfac
 	blockHash := strings.ToLower(position.BlockHash)
 	address := common.HexToAddress(token)
 	values, err := s.Chain.CallAt(ctx, int64(height), blockHash, []ethereum.CallMsg{{To: &address, Data: []byte{0x18, 0x16, 0x0d, 0xdd}}, {To: &address, Data: []byte{0x31, 0x3c, 0xe5, 0x67}}})
-	if err != nil || len(values) != 2 || len(values[0]) != 32 || len(values[1]) != 32 {
+	if err != nil {
+		return result, fmt.Errorf("historical token supply read failed: %w", err)
+	}
+	if len(values) != 2 || len(values[0]) != 32 || len(values[1]) != 32 {
 		return result, errors.New("historical token supply read failed")
 	}
 	decimals := new(big.Int).SetBytes(values[1])

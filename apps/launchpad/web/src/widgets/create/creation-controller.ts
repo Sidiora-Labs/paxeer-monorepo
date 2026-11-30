@@ -1,11 +1,15 @@
 import { fetchMetadataV2, type MetadataV2Patch } from '@/core/clients/metadata';
 import { metadataApiUrl } from '@/core/sdk-config';
 import { signOperation } from '@/core/operation-envelope';
-import { KnownCapabilityAdmissionError } from './cap-admission';
+import {
+  ApprovalHeadWaitError,
+  KnownCapabilityAdmissionError,
+} from './cap-admission';
 import { requireAccount, assertAccount } from '../profile/account-transport';
 import { address, hash, raw, review, selectOptical } from './creation-domain';
 import {
   ChainCreationAdapter,
+  KnownPurchaseNotSubmittedError,
   creationFunding,
   type AccountScope,
   type FirstPurchaseQuote,
@@ -60,6 +64,7 @@ export interface LaunchState {
     | 'purchase_submitted'
     | 'purchase_failed'
     | 'purchase_confirmed';
+  approvalStage?: 'wallet_requested' | 'submitted' | 'confirmed';
   busy: boolean;
   message: string;
   fieldErrors?: Record<string, string>;
@@ -123,6 +128,8 @@ export class CreationController {
   invalidate(message = 'Launch parameters changed. Review them again.') {
     this.epoch++;
     this.set({
+      approvalStage:
+        this.state.approvalStage === 'confirmed' ? 'confirmed' : undefined,
       reviewed: undefined,
       quote: undefined,
       fieldErrors: undefined,
@@ -157,7 +164,7 @@ export class CreationController {
   async reviewDraft(draft: CreationDraftV2) {
     return this.single(async () => {
       this.invalidate();
-      this.set({ fieldErrors: undefined });
+      this.set({ fieldErrors: undefined, approvalStage: undefined });
       const errors = validateCreationDraft(draft);
       if (Object.keys(errors).length) this.set({ fieldErrors: errors });
       if (Object.keys(errors).length)
@@ -267,6 +274,7 @@ export class CreationController {
         this.assertReviewed(reviewed, epoch);
         this.set({
           phase: 'approving',
+          approvalStage: 'wallet_requested',
           message:
             'Approve the exact USDL amount. Creation is a separate transaction.',
         });
@@ -276,12 +284,27 @@ export class CreationController {
           reviewed.draft,
           reviewed.reviewedAt + 30000,
         );
-        this.set({ message: `Approval submitted: ${tx}` });
-        await this.chain.approvalProof(
+        this.set({
+          approvalStage: 'submitted',
+          message: `Approval submitted: ${tx}`,
+        });
+        const proof = await this.chain.approvalProof(
           tx,
           plan.approvalTargetRaw!,
           reviewed.scope,
         );
+        this.set({
+          approvalStage: 'confirmed',
+          message: 'Approval confirmed. Waiting for the committed head.',
+        });
+        try {
+          await this.chain.waitForApprovalHead(proof.receipt.blockNumber);
+        } catch (error) {
+          this.invalidate(
+            'Approval confirmed. Try creating again in a moment.',
+          );
+          throw error;
+        }
         this.invalidate(
           'Approval confirmed. Review the fresh creation gas and launch details before creating.',
         );
@@ -561,10 +584,11 @@ export class CreationController {
           await this.storage.put(attempt);
         }
         const id = attempt.metadataUploadId!;
-        const endpoint = metadataApiUrl(
+        let endpoint = metadataApiUrl(
           `/v2/tokens/${attempt.tokenAddress}/assets/${id}`,
         );
         const { decodeV2Contract } = await import('@kindle/sdk');
+        let storedAssetId: string | undefined;
         const decode = async (response: Response) => {
           if (!response.ok)
             throw new Error(
@@ -575,7 +599,7 @@ export class CreationController {
             await this.responseJSON(response),
           ).data.asset;
           if (
-            asset.assetId !== id ||
+            (storedAssetId !== undefined && asset.assetId !== storedAssetId) ||
             address(asset.ownerWallet) !== scope.creator ||
             asset.sha256.toLowerCase() !== contentHash ||
             asset.bytes !== file.size ||
@@ -600,6 +624,13 @@ export class CreationController {
             headers: { ...headers, 'Content-Type': file.type },
           }),
         );
+        storedAssetId = asset.assetId;
+        attempt.metadataUploadId = storedAssetId;
+        await this.storage.put(attempt);
+        endpoint = metadataApiUrl(
+          `/v2/tokens/${attempt.tokenAddress}/assets/${storedAssetId}`,
+        );
+        headers['Idempotency-Key'] = storedAssetId;
         const until = Date.now() + 60000;
         while (asset.state === 'uploading' || asset.state === 'quarantined') {
           if (Date.now() >= until) {
@@ -637,7 +668,7 @@ export class CreationController {
           throw new Error(
             'Image was rejected. Token remains created and metadata pending.',
           );
-        attempt.metadataAssetId = id;
+        attempt.metadataAssetId = asset.assetId;
         await this.storage.put(attempt);
         this.set({
           attempt,
@@ -1100,7 +1131,16 @@ export class CreationController {
           throw new Error('Reconnect the original creator.');
         const tx = await this.chain.approve(attempt.draft.firstBuyRaw, scope);
         this.set({ message: `Purchase approval submitted: ${tx}` });
-        await this.chain.approvalProof(tx, attempt.draft.firstBuyRaw, scope);
+        const proof = await this.chain.approvalProof(
+          tx,
+          attempt.draft.firstBuyRaw,
+          scope,
+        );
+        try {
+          await this.chain.waitForApprovalHead(proof.receipt.blockNumber);
+        } catch (error) {
+          if (!(error instanceof ApprovalHeadWaitError)) throw error;
+        }
         this.set({
           quote: undefined,
           message:
@@ -1235,6 +1275,13 @@ export class CreationController {
         try {
           tx = hash(await this.chain.sendPurchase(quote, scope));
         } catch (error) {
+          if (error instanceof KnownPurchaseNotSubmittedError) {
+            attempt.purchaseState = 'review_required';
+            attempt.purchaseReview = undefined;
+            await this.storage.put(attempt);
+            this.set({ attempt, quote: undefined, phase: 'resolved' });
+            throw error;
+          }
           attempt.purchaseState = 'outcome_unknown';
           await this.storage.put(attempt);
           this.set({
@@ -1400,7 +1447,7 @@ export class CreationController {
         if (
           !attempt ||
           attempt.state !== 'resolved' ||
-          attempt.purchaseTxHash ||
+          (attempt.purchaseTxHash && attempt.purchaseState !== 'failed') ||
           ['signing_locked', 'outcome_unknown'].includes(attempt.purchaseState)
         )
           throw new Error('Resolve any pending purchase first.');
@@ -1432,6 +1479,13 @@ export class CreationController {
         if (!attempt) throw new Error('Unknown attempt.');
         attempt.deliberateNew = true;
         await this.storage.put(attempt);
+        clearTimeout(this.publicationTimer);
+        this.publicationTimer = undefined;
+        this.set({
+          attempt: undefined,
+          resolutionVerified: false,
+          publicationVerified: false,
+        });
         this.invalidate(
           'A separate new launch is allowed. Review its new intent before signing.',
         );

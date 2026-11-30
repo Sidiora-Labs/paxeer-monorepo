@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFailureIsNotYet } from './candle-merge-content.support';
 import {
   chartReplayListenerCount,
   createReplayUdfDatafeed,
@@ -108,10 +109,13 @@ function secureLoopback(value: string): string {
     throw new Error('Owned HTTPS stream application authority required');
   return url.origin;
 }
-async function eventually(predicate: () => boolean | Promise<boolean>, timeout = 45000) {
+async function eventually(predicate: () => boolean | Promise<boolean>, timeout = 45000, readFailure?: () => unknown) {
   const end = Date.now() + timeout;
   while (!(await predicate())) {
-    if (Date.now() >= end) throw new Error('Real joined chart scenario timed out');
+    if (Date.now() >= end) {
+      const failure = readFailure?.();
+      throw new Error('Real joined chart scenario timed out' + (failure instanceof Error ? ': ' + failure.message : ''));
+    }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
@@ -120,12 +124,19 @@ async function settledCandlePage(
   minimumRevision = 1n
 ) {
   const result: { page?: Awaited<ReturnType<typeof fetchCanonicalCandlePage>> } = {};
+  let lastFailure: unknown;
   await eventually(async () => {
-    const current = await read();
-    if (BigInt(current.data.items.at(-1)?.revision ?? '0') < minimumRevision) return false;
-    result.page = current;
-    return true;
-  });
+    try {
+      const current = await read();
+      lastFailure = undefined;
+      if (BigInt(current.data.items.at(-1)?.revision ?? '0') < minimumRevision) return false;
+      result.page = current;
+      return true;
+    } catch (error) {
+      if (readFailureIsNotYet(error)) { lastFailure = error; return false; }
+      throw error;
+    }
+  }, 45000, () => lastFailure);
   if (!result.page) throw new Error('Actual canonical candle required');
   return result.page;
 }
@@ -134,16 +145,23 @@ async function settledCandleCommit(
   transactionHash: string
 ) {
   const result: { page?: Awaited<ReturnType<typeof fetchCanonicalCandlePage>> } = {};
+  let lastFailure: unknown;
   await eventually(async () => {
-    const current = await read();
-    if (
-      current.data.items.at(-1)?.lastPosition.transactionHash.toLowerCase() !==
-      transactionHash.toLowerCase()
-    )
-      return false;
-    result.page = current;
-    return true;
-  });
+    try {
+      const current = await read();
+      lastFailure = undefined;
+      if (
+        current.data.items.at(-1)?.lastPosition.transactionHash.toLowerCase() !==
+        transactionHash.toLowerCase()
+      )
+        return false;
+      result.page = current;
+      return true;
+    } catch (error) {
+      if (readFailureIsNotYet(error)) { lastFailure = error; return false; }
+      throw error;
+    }
+  }, 45000, () => lastFailure);
   if (!result.page) throw new Error('Actual committed candle required');
   return result.page;
 }
@@ -931,6 +949,9 @@ fs.mkdirSync(output, { recursive: true });
 const chain = JSON.parse(fs.readFileSync(process.env.JOINED_CHAIN_FILE, 'utf8'));
 assert.equal(chain.productionActivation, false);
 const pool = chain.pool;
+const terminal = await fetch(new URL('/terminal/trending', origin));
+assert.equal(terminal.status, 200);
+await terminal.arrayBuffer();
 const browser = await chromium.launch({ headless: true });
 async function eventually(predicate, timeout = 45000) {
  const end = Date.now() + timeout;
@@ -944,6 +965,15 @@ async function activate(page, control, touch) {
   await control.tap();
  }
  else { await control.focus(); await page.keyboard.press('Enter'); }
+}
+async function settledAttribute(locator, name, expected) {
+ const end = Date.now() + 5000;
+ let value = await locator.getAttribute(name);
+ while (value !== expected && Date.now() < end) {
+  await new Promise(resolve => setTimeout(resolve, 50));
+  value = await locator.getAttribute(name);
+ }
+ return value;
 }
 async function completeFirstVisit(page, touch) {
  const rules = page.getByRole('dialog', { name: 'Platform rules', exact: true });
@@ -974,18 +1004,18 @@ try {
   let releaseVendorFailure;
   const vendorFailure = new Promise(resolve => { releaseVendorFailure = resolve; });
   await page.route('**/charting_library/charting_library.standalone.js', async route => { await vendorFailure; await route.abort(); });
-  await page.goto(new URL('/token/' + pool, origin).href, { waitUntil: 'load' });
+  await page.goto(new URL('/coin/' + pool, origin).href, { waitUntil: 'load' });
   await completeFirstVisit(page, touch);
   const inspect = page.locator('button[aria-controls="canonical-chart-table"]');
   await inspect.waitFor();
   assert.equal(await inspect.getAttribute('aria-expanded'), 'false');
   await activate(page, inspect, touch);
-  assert.equal(await inspect.getAttribute('aria-expanded'), 'true');
+  assert.equal(await settledAttribute(inspect, 'aria-expanded', 'true'), 'true');
   releaseVendorFailure();
   await page.getByRole('alert').filter({ hasText: "Chart can't load right now" }).waitFor();
   const daily = page.getByRole('radio', { name: '1 day', exact: true });
   await activate(page, daily, touch);
-  assert.equal(await daily.getAttribute('aria-checked'), 'true');
+  assert.equal(await settledAttribute(daily, 'aria-checked', 'true'), 'true');
   const region = page.getByRole('region', { name: 'Prices and volume', exact: true });
   await region.waitFor(); await region.focus();
   assert.equal(await region.evaluate(element => element === document.activeElement), true);
@@ -1008,15 +1038,15 @@ try {
    const row = region.getByRole('row').filter({ has: page.locator('time[datetime="' + candle.start + '"]') });
    await row.waitFor();
    const cells = await row.getByRole('cell').allTextContents();
-   assert.deepEqual(cells.map(value => value.trim()), [candle.open, candle.high, candle.low, candle.close].map(price => exact(price.numerator, price.denominator)).concat([exact(candle.volumeUsdlRaw, '1000000'), candle.volumeTokenRaw, candle.revision]));
+   assert.deepEqual(cells.map(value => value.trim()), [candle.open, candle.high, candle.low, candle.close].map(price => '$' + exact(price.numerator, price.denominator)).concat(['$' + exact(candle.volumeUsdlRaw, '1000000'), candle.volumeTokenRaw, candle.revision]));
   }
   const totalValue = page.getByRole('radio', { name: 'MCap', exact: true });
   await activate(page, totalValue, touch);
-  assert.equal(await totalValue.getAttribute('aria-checked'), 'true');
+  assert.equal(await settledAttribute(totalValue, 'aria-checked', 'true'), 'true');
   assert.equal(await daily.getAttribute('aria-checked'), 'true');
   const price = page.getByRole('radio', { name: 'Price', exact: true });
   await activate(page, price, touch);
-  assert.equal(await price.getAttribute('aria-checked'), 'true');
+  assert.equal(await settledAttribute(price, 'aria-checked', 'true'), 'true');
   assert.equal(await daily.getAttribute('aria-checked'), 'true');
   await region.getByRole('row').filter({ has: page.locator('time') }).first().waitFor();
   await page.screenshot({ path: path.join(output, touch ? 'chart-touch-table.png' : 'chart-keyboard-table.png'), fullPage: true });
@@ -1047,7 +1077,7 @@ try {
    } });
   } });
  });
- await page.goto(new URL('/token/' + pool, origin).href, { waitUntil: 'load' });
+ await page.goto(new URL('/coin/' + pool, origin).href, { waitUntil: 'load' });
  await completeFirstVisit(page, false);
  await page.waitForFunction(() => window.__actualChartObservation?.ready === true);
  await page.waitForFunction(() => Boolean(window.__actualChartObservation?.widget.activeChart().symbolExt()?.timezone));
@@ -1085,6 +1115,59 @@ try {
  assert.equal(await daily.getAttribute('aria-checked'), 'true');
  await page.screenshot({ path: path.join(output, 'chart-mode-viewport.png'), fullPage: true });
  await context.tracing.stop({ path: path.join(output, 'chart-mode-viewport-trace.zip') });
+ await context.tracing.start({ screenshots: true, snapshots: true });
+ try {
+ const unknown = '0x' + '00'.repeat(19) + '01';
+ const missing = await page.request.get(new URL('/v2/pools/' + unknown, joined.api_origin).href, { headers: { 'X-Schema-Version': '2' } });
+ assert.equal(missing.status(), 404);
+ assert.equal((await missing.json()).code, 'NOT_FOUND');
+ for (const type of ['token', 'pool']) {
+  const search = new URL('/v2/search', joined.api_origin);
+  search.searchParams.set('q', unknown); search.searchParams.set('type', type); search.searchParams.set('limit', '10');
+  const response = await page.request.get(search.href, { headers: { 'X-Schema-Version': '2' } });
+  assert.equal(response.status(), 200);
+  assert.deepEqual((await response.json()).data.items, []);
+ }
+ let detailRequested = false, releaseDetail;
+ const detailReady = new Promise(resolve => { releaseDetail = resolve; });
+ const unknownSnapshots = [];
+ const observeSnapshot = request => {
+  const url = new URL(request.url());
+  if (url.pathname === '/v2/snapshots' && (url.searchParams.get('topics') ?? '').includes(unknown)) unknownSnapshots.push(url.href);
+ };
+ page.on('request', observeSnapshot);
+ await page.route('**/v2/pools/' + unknown, async route => { detailRequested = true; await detailReady; await route.continue(); });
+ await Promise.all([
+  page.goto(new URL('/terminal/' + unknown, origin).href, { waitUntil: 'domcontentloaded' }),
+  (async () => {
+   try {
+    await eventually(() => detailRequested);
+    await page.getByText('Loading pair header', { exact: true }).waitFor();
+    assert.deepEqual(unknownSnapshots, []);
+   } finally { releaseDetail(); }
+  })(),
+ ]);
+ await page.getByRole('heading', { name: 'Coin not found', exact: true }).waitFor();
+ assert.deepEqual(unknownSnapshots, []);
+ await page.getByRole('link', { name: 'Back to trending', exact: true }).click();
+ await page.waitForURL(new URL('/terminal', origin).href);
+ page.off('request', observeSnapshot);
+ await page.goto(new URL('/meta-ag/swap', origin).href, { waitUntil: 'load' });
+ await page.getByText('Swaps are not available yet', { exact: true }).waitFor();
+ assert.match(await page.getByText('Swap contract', { exact: true }).locator('..').innerText(), /Not available yet/);
+ assert.doesNotMatch(await page.locator('main').last().innerText(), /0x[0-9a-f]{4}/i);
+ await page.getByRole('link', { name: 'Classic swap', exact: false }).click();
+ await page.waitForURL(new URL('/swap', origin).href);
+ await page.goto(new URL('/meta-ag/orders', origin).href, { waitUntil: 'load' });
+ await page.getByText('Limit and stop orders are not available yet.', { exact: false }).waitFor();
+ assert.match(await page.getByText('Order bot', { exact: true }).locator('..').innerText(), /Not available yet/);
+ assert.match(await page.getByText('Orders contract', { exact: true }).locator('..').innerText(), /Not available yet/);
+ assert.equal(await page.getByRole('button', { name: 'Place order', exact: true }).count(), 0);
+ await page.getByRole('link', { name: 'Open the terminal to trade', exact: true }).click();
+ await page.waitForURL(new URL('/terminal', origin).href);
+ } finally {
+  await context.tracing.stop({ path: path.join(output, 'terminal-orders-trace.zip') });
+ }
  await context.close();
 } finally { await browser.close(); }
 `;

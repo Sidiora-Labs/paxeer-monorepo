@@ -51,6 +51,10 @@ func (s Service) Principal(ctx context.Context, r *http.Request, wallet string) 
 }
 
 func (r Repository) Latest(ctx context.Context, wallet string, now time.Time) (string, string, time.Time, error) {
+	return r.latest(ctx, wallet, now, false)
+}
+
+func (r Repository) latest(ctx context.Context, wallet string, now time.Time, visitor bool) (string, string, time.Time, error) {
 	wallet, e := Wallet(wallet)
 	if e != nil {
 		return "", "", time.Time{}, e
@@ -71,14 +75,22 @@ func (r Repository) Latest(ctx context.Context, wallet string, now time.Time) (s
 	defer release()
 	var id, revision string
 	var expires time.Time
-	e = r.Pool.QueryRow(ctx, "SELECT id::text,revision::text,expires_at FROM portfolio_snapshots WHERE wallet=$1 ORDER BY revision DESC LIMIT 1", wallet).Scan(&id, &revision, &expires)
-	if e == nil && !now.Before(expires) {
+	e = r.Pool.QueryRow(ctx, "SELECT id::text,revision::text,expires_at FROM portfolio_snapshots WHERE wallet=$1 ORDER BY portfolio_snapshots.revision DESC LIMIT 1", wallet).Scan(&id, &revision, &expires)
+	if e == nil && !visitor && !now.Before(expires) {
 		return "", "", expires, ErrRestart
 	}
 	return id, revision, expires, e
 }
 
 func (s Service) Portfolio(ctx context.Context, wallet, token string, limit int, now time.Time) (PortfolioResponse, error) {
+	return s.portfolio(ctx, wallet, token, limit, now, false)
+}
+
+func (s Service) PublicPortfolio(ctx context.Context, wallet, token string, limit int, now time.Time) (PortfolioResponse, error) {
+	return s.portfolio(ctx, wallet, token, limit, now, true)
+}
+
+func (s Service) portfolio(ctx context.Context, wallet, token string, limit int, now time.Time, visitor bool) (PortfolioResponse, error) {
 	var out PortfolioResponse
 	wallet, e := Wallet(wallet)
 	if e != nil {
@@ -103,12 +115,12 @@ func (s Service) Portfolio(ctx context.Context, wallet, token string, limit int,
 		}
 	} else {
 		originStarted := time.Now()
-		id, revision, expires, e := s.Repository.Latest(ctx, wallet, now)
+		id, revision, expires, e := s.Repository.latest(ctx, wallet, now, visitor)
 		originDuration += time.Since(originStarted)
 		if e != nil {
 			return out, e
 		}
-		if cap := now.Add(15 * time.Minute); expires.After(cap) {
+		if cap := now.Add(15 * time.Minute); expires.After(cap) || (visitor && !now.Before(expires)) {
 			expires = cap
 		}
 		cursor = Cursor{Wallet: wallet, Snapshot: id, Revision: revision, Filter: filterAll, Sort: sortSnapshotOrdinalV1, After: -1, Limit: limit, Expires: expires.Unix()}
@@ -116,6 +128,9 @@ func (s Service) Portfolio(ctx context.Context, wallet, token string, limit int,
 	key, e := CacheKey(wallet, "", cursor.Revision, false)
 	if e != nil {
 		return out, e
+	}
+	if visitor {
+		key += ":visitor"
 	}
 	key = key + ":" + cursor.Snapshot + ":" + stringInt(cursor.After) + ":" + stringInt(limit)
 	if s.Cache != nil {
@@ -133,7 +148,7 @@ func (s Service) Portfolio(ctx context.Context, wallet, token string, limit int,
 		}
 	}
 	originStarted := time.Now()
-	page, e := s.Repository.Page(ctx, wallet, cursor.Snapshot, cursor.After, limit, now)
+	page, e := s.Repository.page(ctx, wallet, cursor.Snapshot, cursor.After, limit, now, visitor)
 	originDuration += time.Since(originStarted)
 	if e != nil {
 		return out, e
@@ -188,7 +203,7 @@ func (s Service) PortfolioV3HTTP(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, e)
 		return
 	}
-	s.portfolioV3HTTP(w, r, principal.Wallet)
+	s.portfolioV3HTTP(w, r, principal.Wallet, false)
 }
 func (s Service) PublicPortfolioV3HTTP(w http.ResponseWriter, r *http.Request) {
 	wallet, e := Wallet(chi.URLParam(r, "wallet"))
@@ -196,9 +211,9 @@ func (s Service) PublicPortfolioV3HTTP(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, e)
 		return
 	}
-	s.portfolioV3HTTP(w, r, wallet)
+	s.portfolioV3HTTP(w, r, wallet, true)
 }
-func (s Service) portfolioV3HTTP(w http.ResponseWriter, r *http.Request, wallet string) {
+func (s Service) portfolioV3HTTP(w http.ResponseWriter, r *http.Request, wallet string, visitor bool) {
 	query, queryErr := portfolioQuery(r)
 	if queryErr != nil {
 		writeFailure(w, queryErr)
@@ -219,7 +234,7 @@ func (s Service) portfolioV3HTTP(w http.ResponseWriter, r *http.Request, wallet 
 			return
 		}
 	}
-	result, e := s.Portfolio(r.Context(), wallet, query.Get("cursor"), limit, time.Now().UTC())
+	result, e := s.portfolio(r.Context(), wallet, query.Get("cursor"), limit, time.Now().UTC(), visitor)
 	if e != nil {
 		writeFailure(w, e)
 		return

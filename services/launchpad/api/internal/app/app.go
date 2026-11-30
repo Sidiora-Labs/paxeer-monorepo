@@ -11,11 +11,14 @@ package app
 
 import (
 	"context"
+	"crypto/tls"
 	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -25,6 +28,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
 	sharedsecrets "github.com/Sidiora-Technologies/KindleLaunch/shared/secrets"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/telemetry"
+	"github.com/ethereum/go-ethereum/common"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/nats-io/nats.go"
@@ -69,6 +73,8 @@ type App struct {
 	admission        *rest.Admission
 	authority        *networkAuthority
 	discoveryRuntime *notifications.HTTPRuntime
+	privateHandler   http.Handler
+	privateTLS       *tls.Config
 	redis            *goredis.Client
 	subRdb           *goredis.Client
 	wsHub            *ws.Hub
@@ -125,7 +131,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 
 	rdb, err := sharedredis.NewClient(cfg.RedisURL)
 	if err != nil {
-		pool.Close()
+		shareddb.ClosePool(pool)
 		return nil, err
 	}
 	// A dedicated client for the broker's long-lived pub/sub subscription, kept
@@ -133,7 +139,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 	subRdb, err := sharedredis.NewClient(cfg.RedisURL)
 	if err != nil {
 		_ = rdb.Close()
-		pool.Close()
+		shareddb.ClosePool(pool)
 		return nil, err
 	}
 
@@ -150,7 +156,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 			}
 			_ = subRdb.Close()
 			_ = rdb.Close()
-			pool.Close()
+			shareddb.ClosePool(pool)
 		}
 	}()
 	st := store.New(pool, rdb)
@@ -214,11 +220,8 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 				return nil, err
 			}
 			ownedNATS = nc
-			secretChecks["jetstream"] = func(context.Context) error {
-				if !nc.IsConnected() {
-					return broker.ErrStreamUnavailable
-				}
-				return nil
+			secretChecks["jetstream"] = func(ctx context.Context) error {
+				return readyStreamConsumers(ctx, nc, streamConsumers)
 			}
 		} else {
 			authority, err = newNetworkAuthority(ctx, pool, cfg)
@@ -296,18 +299,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 	})
 	limiter := ratelimit.NewLimiter(cfg.MaxInFlightRequests)
 
-	router := sharedhttp.NewRouter(sharedhttp.ServerOptions{
-		CORSOrigins: cfg.CORSAllowedOrigins,
-		Health: sharedhttp.HealthDeps{
-			Custom: secretChecks,
-			State:  tracker.Ready,
-			DB:     func(c context.Context) error { return cfg.CheckRuntimeSchema(c, pool) },
-			Redis:  func(c context.Context) error { return rdb.Ping(c).Err() },
-		},
-	})
-
 	app := &App{secretStop: secretStop, tracker: tracker,
-		Router: runtimeHandler(tracker, router, metrics),
 		Broker: br,
 		cfg:    *cfg,
 		logger: logger,
@@ -320,6 +312,13 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 		cache:   responseCache,
 		limiter: limiter,
 	}
+	router := app.newRouter(sharedhttp.HealthDeps{
+		Custom: secretChecks,
+		State:  tracker.Ready,
+		DB:     func(c context.Context) error { return cfg.CheckRuntimeSchema(c, pool) },
+		Redis:  func(c context.Context) error { return rdb.Ping(c).Err() },
+	})
+	app.Router = runtimeHandler(tracker, router, metrics)
 
 	// Realtime group: connection-capped + a light per-IP connect rate limit, but
 	// NOT the in-flight limiter (streams are long-lived and would pin slots).
@@ -407,7 +406,7 @@ func (a *App) registerREST(ctx context.Context, router chi.Router, st *store.Sto
 			return
 		}
 		// Production snapshots include launched chains, their revenue and pool home chains.
-		if registrationErr = rest.RegisterProductionReads(gr, rest.ProductionReadOptions{Model: model, Stream: a.privateStream, Store: st, StatsOrigin: a.cfg.StatsURL, RegisterSnapshots: true, Admission: a.admission, AllowedOrigins: allowedOrigins, TrustedProxyCIDRs: trustedProxies}); registrationErr != nil {
+		if registrationErr = rest.RegisterProductionReads(gr, rest.ProductionReadOptions{Model: model, Stream: a.privateStream, Store: st, PoolFeePolicy: a.authority.poolFeePolicy, StatsOrigin: a.cfg.StatsURL, RegisterSnapshots: true, Admission: a.admission, AllowedOrigins: allowedOrigins, TrustedProxyCIDRs: trustedProxies}); registrationErr != nil {
 			return
 		}
 		a.authority.Register(gr, a.admission)
@@ -459,7 +458,7 @@ func (a *App) Close() {
 		_ = a.sqlDB.Close()
 	}
 	if a.pool != nil {
-		a.pool.Close()
+		shareddb.ClosePool(a.pool)
 	}
 	if a.redis != nil {
 		_ = a.redis.Close()
@@ -490,11 +489,7 @@ func Run(parent context.Context) error {
 
 	// Broker fan-out loop (single Redis subscriber for all clients).
 	if app.discoveryRuntime != nil {
-		go func() {
-			if e := app.discoveryRuntime.Run(ctx); e != nil && ctx.Err() == nil {
-				logger.Error("discovery runtime stopped", slog.Any("err", e))
-			}
-		}()
+		go app.runDiscovery(ctx)
 	}
 	if app.streamRelay != nil {
 		go app.streamRelay.Run(ctx, logger)
@@ -526,7 +521,17 @@ func Run(parent context.Context) error {
 		// No WriteTimeout: SSE/WSS are long-lived; per-write deadlines bound
 		// slow clients instead (internal/sse uses http.ResponseController).
 	}
-	serveErr := make(chan error, 1)
+	var privateSrv *http.Server
+	if app.privateHandler != nil {
+		privateSrv = &http.Server{
+			Addr:              cfg.PrivateListenAddress,
+			Handler:           app.privateHandler,
+			ConnState:         app.tracker.ConnState,
+			ReadHeaderTimeout: 10 * time.Second,
+			TLSConfig:         app.privateTLS.Clone(),
+		}
+	}
+	serveErr := make(chan error, 2)
 	go func() {
 		logger.Info("http server listening", slog.Int("port", cfg.Port))
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -534,14 +539,32 @@ func Run(parent context.Context) error {
 			cancel()
 		}
 	}()
+	if privateSrv != nil {
+		go func() {
+			logger.Info("http private listener listening", slog.String("address", privateSrv.Addr))
+			listener, err := net.Listen("tcp", privateSrv.Addr)
+			if err == nil {
+				err = privateSrv.Serve(tls.NewListener(listener, privateSrv.TLSConfig))
+			}
+			if err != nil && !errors.Is(err, http.ErrServerClosed) {
+				serveErr <- err
+				cancel()
+			}
+		}()
+	}
 
 	shutErr := sharedprocess.Run(ctx, sharedprocess.Options{Tracker: app.tracker,
 		Logger: logger,
 		OnShutdown: func(sctx context.Context) error {
 			app.wsHub.Drain()
 			app.sseHub.Drain()
-			shutdown := make(chan error, 1)
+			shutdown := make(chan error, 2)
 			go func() { shutdown <- srv.Shutdown(sctx) }()
+			if privateSrv != nil {
+				go func() { shutdown <- privateSrv.Shutdown(sctx) }()
+			} else {
+				shutdown <- nil
+			}
 			if app.wsHub.Connections() > 0 || app.sseHub.Connections() > 0 {
 				timer := time.NewTimer(30 * time.Second)
 				select {
@@ -551,7 +574,7 @@ func Run(parent context.Context) error {
 				timer.Stop()
 			}
 			cancel()
-			return <-shutdown
+			return errors.Join(<-shutdown, <-shutdown)
 		},
 	})
 
@@ -610,6 +633,42 @@ type discoveryRuntimeDocument struct {
 	Push              notifications.RuntimeOptions `json:"push"`
 }
 
+func (d discoveryRuntimeDocument) validate() error {
+	if len(d.QuoteTokenAddress) != 42 || !common.IsHexAddress(d.QuoteTokenAddress) || common.HexToAddress(d.QuoteTokenAddress) == (common.Address{}) || d.QuoteTokenAddress != strings.ToLower(d.QuoteTokenAddress) {
+		return errors.New("discovery runtime quote token address invalid")
+	}
+	for name, raw := range map[string]string{"d11Base": d.D11Base, "d12Base": d.D12Base} {
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+			return fmt.Errorf("discovery runtime %s invalid", name)
+		}
+	}
+	for name, value := range map[string]string{"d11TokenRef": d.D11TokenRef, "d12TokenRef": d.D12TokenRef, "cursorKeyRef": d.CursorKeyRef, "internalTokenRef": d.InternalTokenRef, "deletePeerDNS": d.DeletePeerDNS, "chatPeerDNS": d.ChatPeerDNS} {
+		if strings.TrimSpace(value) == "" {
+			return fmt.Errorf("discovery runtime %s invalid", name)
+		}
+	}
+	if !d.Push.EnableAPNS && (d.Push.APNSKey != "" || d.Push.APNSKeyID != "" || d.Push.APNSTeamID != "" || d.Push.APNSTopic != "") {
+		return errors.New("discovery runtime disabled APNS has credentials")
+	}
+	if !d.Push.EnableFCM && d.Push.FCMServiceAccount != "" {
+		return errors.New("discovery runtime disabled FCM has credentials")
+	}
+	if !d.Push.EnableWebPush && (d.Push.VAPIDKey != "" || d.Push.VAPIDSubject != "") {
+		return errors.New("discovery runtime disabled web push has credentials")
+	}
+	if d.Push.EnableAPNS || d.Push.EnableFCM || d.Push.EnableWebPush {
+		if d.Push.Owner == "" {
+			return errors.New("discovery runtime push owner invalid")
+		}
+		u, err := url.Parse(d.Push.DeepLinkOrigin)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+			return errors.New("discovery runtime push deep link origin invalid")
+		}
+	}
+	return nil
+}
+
 func (a *App) registerProductionOperations(ctx context.Context, router chi.Router, identity requestIdentity, admission *rest.Admission, checks map[string]sharedhttp.Check) error {
 	if err := a.registerDiscovery(ctx, router, identity, admission, checks); err != nil {
 		return err
@@ -645,12 +704,15 @@ func (a *App) registerDiscovery(ctx context.Context, router chi.Router, identity
 		if err := config.ReadBoundDocument(a.cfg.DiscoveryRuntimeFile, a.cfg.DiscoveryRuntimeSHA256, &document); err != nil {
 			return err
 		}
+		if err := document.validate(); err != nil {
+			return err
+		}
 		concrete, ok := identity.(sharedauth.MTLSIdentityAuthority)
 		if !ok {
 			return errors.New("discovery identity transport unavailable")
 		}
 		var err error
-		runtimeConfig := notifications.RuntimeConfig{Principal: principal, Secrets: sharedsecrets.Options{Provider: sharedsecrets.ProviderType(a.cfg.SecretsProvider), CacheTTL: 0}, Client: concrete.Client, D11Base: document.D11Base, D11TokenRef: document.D11TokenRef, D12Base: document.D12Base, D12TokenRef: document.D12TokenRef, CursorKeyRef: document.CursorKeyRef, InternalTokenRef: document.InternalTokenRef, DeletePeerDNS: document.DeletePeerDNS, ChatPeerDNS: document.ChatPeerDNS, Push: document.Push}
+		runtimeConfig := notifications.RuntimeConfig{Logger: a.logger, Principal: principal, Secrets: sharedsecrets.Options{Provider: sharedsecrets.ProviderType(a.cfg.SecretsProvider), CacheTTL: 0}, Client: concrete.Client, D11Base: document.D11Base, D11TokenRef: document.D11TokenRef, D12Base: document.D12Base, D12TokenRef: document.D12TokenRef, CursorKeyRef: document.CursorKeyRef, InternalTokenRef: document.InternalTokenRef, DeletePeerDNS: document.DeletePeerDNS, ChatPeerDNS: document.ChatPeerDNS, Push: document.Push}
 		runtimeConfig.Pools, runtimeConfig.Intervals, err = notifications.NewRuntimeAuthorities(ctx, a.sqlDB, runtimeConfig, document.QuoteTokenAddress)
 		if err != nil {
 			return err
@@ -658,7 +720,13 @@ func (a *App) registerDiscovery(ctx context.Context, router chi.Router, identity
 		runtime, err := notifications.NewHTTPRuntime(ctx, a.sqlDB, authenticate, runtimeConfig)
 		if err == nil {
 			a.discoveryRuntime = runtime
-			handler := rest.ResponseMetadata(admission.Middleware(rest.AdmissionAggregate)(runtime.Handler()))
+			privateTLS, tlsErr := privateNotificationTLS(a.cfg)
+			if tlsErr != nil {
+				return tlsErr
+			}
+			a.privateHandler = runtime.InternalHandler()
+			a.privateTLS = privateTLS
+			handler := rest.ResponseMetadataWithBudget(admission.Middleware(rest.AdmissionAggregate)(runtime.Handler()), 3*time.Second)
 			router.Handle("/v2/discovery/*", handler)
 			router.Handle("/v2/discovery/notifications", handler)
 			router.Handle("/v2/squads", handler)
@@ -667,7 +735,7 @@ func (a *App) registerDiscovery(ctx context.Context, router chi.Router, identity
 			router.Handle("/v2/me/notifications/*", handler)
 			router.Handle("/v2/me/alerts", handler)
 			router.Handle("/v2/me/alerts/*", handler)
-			checks["discovery_notifications"] = runtime.Ready
+			checks["discovery_notifications"] = a.discoveryReady
 			return nil
 		}
 		return err
@@ -699,4 +767,48 @@ func (a *App) registerDiscovery(ctx context.Context, router chi.Router, identity
 		return errors.New("push target authority and provider credentials unavailable")
 	}
 	return nil
+}
+
+func (a *App) discoveryReady(ctx context.Context) error {
+	bounded, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	if a.discoveryRuntime == nil {
+		return notifications.ErrUnavailable
+	}
+	return a.discoveryRuntime.Ready(bounded)
+}
+
+func (a *App) runDiscovery(ctx context.Context) {
+	backoff := time.Second
+	for ctx.Err() == nil {
+		err := a.discoveryRuntime.Run(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		a.logger.Error("discovery runtime stopped", slog.Any("err", err))
+		if err == nil {
+			backoff = time.Second
+		}
+		timer := time.NewTimer(backoff)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		backoff *= 2
+		if backoff > 30*time.Second {
+			backoff = 30 * time.Second
+		}
+	}
+}
+
+func (a *App) newRouter(health sharedhttp.HealthDeps) chi.Router {
+	if a.discoveryRuntime != nil || (a.cfg.NodeEnv == literalProduction && a.cfg.APIRole == literalRest && (a.cfg.DiscoveryRuntimeFile != "" || a.cfg.DiscoveryRuntimeDocument != "")) {
+		if health.Custom == nil {
+			health.Custom = map[string]sharedhttp.Check{}
+		}
+		health.Custom["discovery_notifications"] = a.discoveryReady
+	}
+	return sharedhttp.NewRouter(sharedhttp.ServerOptions{CORSOrigins: a.cfg.CORSAllowedOrigins, Health: health})
 }

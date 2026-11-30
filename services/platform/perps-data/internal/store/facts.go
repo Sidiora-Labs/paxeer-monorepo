@@ -1339,6 +1339,7 @@ func rebuildProject(ctx context.Context, tx *sql.Tx, rows []decode.Row, scope *r
 				margin.add(f.Account)
 				stats.add(f.Account)
 			case decode.TradeSettledRow:
+				margin.add(f.Account)
 				stats.add(f.Account)
 				daily.add(accountDay{f.Account, f.BlockTime.UTC().Truncate(24 * time.Hour)})
 			}
@@ -1350,7 +1351,7 @@ func rebuildProject(ctx context.Context, tx *sql.Tx, rows []decode.Row, scope *r
 				account common.Address
 			}{{r.MakerOrderID, r.Maker}, {r.TakerOrderID, r.Taker}} {
 				if order.id != "0" && scope.account(order.account) {
-					if err := fillOrder(ctx, tx, order.id, r.SizeUSD, int64(block)); err != nil {
+					if err := fillOrder(ctx, tx, order.id, r.SizeUSD, r.Price, int64(block)); err != nil {
 						return err
 					}
 				}
