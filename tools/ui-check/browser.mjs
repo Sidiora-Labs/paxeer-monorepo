@@ -175,6 +175,15 @@ export function measureGeometry(elements) {
 
 export function measurePage({ limits, typeScale, doubled, reduced }) {
   const { elements, visible, selector, findingShifts, motions, parentElement } = window.__uiCheck;
+  const layers = new Map();
+  const layerOf = (element) => {
+    if (!element) return null;
+    if (!layers.has(element)) {
+      const position = getComputedStyle(element).position;
+      layers.set(element, ["fixed", "sticky"].includes(position) ? element : layerOf(parentElement(element)));
+    }
+    return layers.get(element);
+  };
   const findings = [];
   const add = (kind, element, values) => findings.push({ kind, selector: typeof element === "string" ? element : selector(element), values });
   const width = window.innerWidth;
@@ -222,7 +231,81 @@ export function measurePage({ limits, typeScale, doubled, reduced }) {
     if (hasText(element) || (rect.width > 0 && rect.height > 0 && (interactive || element.matches("img,svg,canvas,video,iframe,object,embed")))) hasContent = true;
     const inlineLink = element.matches("a[href]") && style.display === "inline" && element.parentElement && [...element.parentElement.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
     if (width <= limits.touchWidth && interactive && !element.matches(":disabled,[aria-disabled=true]") && !inlineLink && (rect.width < limits.touch || rect.height < limits.touch)) {
-      add("touch", element, { width: rect.width, height: rect.height, minimum: limits.touch });
+      let areaWidth = rect.width;
+      let areaHeight = rect.height;
+      if (style.position !== "static" && style.display !== "inline" && Number.isFinite(element.offsetWidth) && Number.isFinite(element.offsetHeight)
+        && Math.abs(element.offsetWidth - rect.width) <= 0.5 && Math.abs(element.offsetHeight - rect.height) <= 0.5) {
+        const paddingBox = (box, boxStyle) => ({
+          left: box.left + parseFloat(boxStyle.borderLeftWidth),
+          right: box.right - parseFloat(boxStyle.borderRightWidth),
+          top: box.top + parseFloat(boxStyle.borderTopWidth),
+          bottom: box.bottom - parseFloat(boxStyle.borderBottomWidth),
+        });
+        const padding = paddingBox(rect, style);
+        const ancestors = [];
+        for (let ancestor = parentElement(element); ancestor; ancestor = parentElement(ancestor)) ancestors.push(ancestor);
+        const clips = [{ element, box: padding, style }, ...ancestors.map((ancestor) => {
+          const ancestorStyle = getComputedStyle(ancestor);
+          return { element: ancestor, box: paddingBox(ancestor.getBoundingClientRect(), ancestorStyle), style: ancestorStyle };
+        })];
+        const layer = layerOf(element);
+        const otherBoxes = elements().filter((other) => {
+          if (other === element || ancestors.includes(other)
+            || !other.matches("button,a[href],input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=slider],[role=tab],[role=menuitem],[onclick],[tabindex]:not([tabindex='-1']),[contenteditable=true]")
+            || other.matches(":disabled,[aria-disabled=true]") || !visible(other)) return false;
+          for (let ancestor = parentElement(other); ancestor; ancestor = parentElement(ancestor)) {
+            if (ancestor === element) return false;
+          }
+          return true;
+        }).map((other) => ({ box: other.getBoundingClientRect(), layer: layerOf(other) }));
+        for (const pseudo of ["::before", "::after"]) {
+          const part = getComputedStyle(element, pseudo);
+          if (["none", "normal"].includes(part.content) || part.display === "none" || part.position !== "absolute" || part.pointerEvents === "none") continue;
+          let moveX = 0;
+          let moveY = 0;
+          if (part.transform !== "none") {
+            const match = part.transform.match(/^matrix\(([^)]+)\)$/);
+            if (!match) continue;
+            const matrix = match[1].split(",").map(Number);
+            if (matrix.length !== 6 || !matrix.every(Number.isFinite) || matrix[0] !== 1 || matrix[1] !== 0 || matrix[2] !== 0 || matrix[3] !== 1) continue;
+            [moveX, moveY] = matrix.slice(4);
+          }
+          const box = {
+            left: padding.left + parseFloat(part.left) + parseFloat(part.marginLeft) + moveX,
+            right: padding.right - parseFloat(part.right) - parseFloat(part.marginRight) + moveX,
+            top: padding.top + parseFloat(part.top) + parseFloat(part.marginTop) + moveY,
+            bottom: padding.bottom - parseFloat(part.bottom) - parseFloat(part.marginBottom) + moveY,
+          };
+          if (!Object.values(box).every(Number.isFinite)) continue;
+          for (const clip of clips) {
+            if (clip.style.overflowX !== "visible") {
+              const scrolls = clip.element !== element && clip.style.direction !== "rtl" && ["auto", "scroll"].includes(clip.style.overflowX);
+              const left = scrolls ? clip.box.left - clip.element.scrollLeft : clip.box.left;
+              const right = scrolls ? left + clip.element.scrollWidth : clip.box.right;
+              box.left = Math.max(box.left, left);
+              box.right = Math.min(box.right, right);
+            }
+            if (clip.style.overflowY !== "visible") {
+              const scrolls = clip.element !== element && clip.style.direction !== "rtl" && ["auto", "scroll"].includes(clip.style.overflowY);
+              const top = scrolls ? clip.box.top - clip.element.scrollTop : clip.box.top;
+              const bottom = scrolls ? top + clip.element.scrollHeight : clip.box.bottom;
+              box.top = Math.max(box.top, top);
+              box.bottom = Math.min(box.bottom, bottom);
+            }
+          }
+          if (otherBoxes.some((other) => other.layer === layer && Math.min(box.right, other.box.right) - Math.max(box.left, other.box.left) > 0.5
+            && Math.min(box.bottom, other.box.bottom) - Math.max(box.top, other.box.top) > 0.5)) continue;
+          const partWidth = Math.max(0, box.right - box.left);
+          const partHeight = Math.max(0, box.bottom - box.top);
+          if (Math.min(partWidth, partHeight) > Math.min(areaWidth, areaHeight)) {
+            areaWidth = partWidth;
+            areaHeight = partHeight;
+          }
+        }
+      }
+      if (areaWidth < limits.touch || areaHeight < limits.touch) {
+        add("touch", element, { width: rect.width, height: rect.height, minimum: limits.touch, areaWidth, areaHeight });
+      }
     }
   }
   if (!hasContent) add("load", "document", { source: "empty-document", message: "Document has no visible text, media or controls" });
@@ -328,15 +411,33 @@ export async function measureContrast(limits) {
         const parent = node.parentElement;
         const background = color.getBackgroundColor(parent ?? node);
         const ownBackground = color.getBackgroundColor(node);
-        const parts = [];
-        for (const side of ["Top", "Right", "Bottom", "Left"]) {
-          if (parseFloat(style[`border${side}Width`]) > 0 && style[`border${side}Style`] !== "none") {
-            const foreground = parse(style[`border${side}Color`]);
-            if (foreground.alpha > 0) parts.push({ part: `border${side}`, ratio: color.getContrast(background, foreground) });
+        const visible = window.__uiCheck.visible;
+        const field = node.matches("textarea,select") || (node.localName === "input" && !["checkbox", "radio", "range", "color", "file"].includes(node.type));
+        let drawnText = false;
+        if (field) {
+          const text = node.localName === "select" ? node.selectedOptions[0]?.textContent : node.value || node.placeholder;
+          drawnText = /\S/.test(text ?? "");
+        } else {
+          const texts = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+          for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+            if (/\S/.test(text.textContent) && visible(text.parentElement)) {
+              drawnText = true;
+              break;
+            }
           }
         }
-        if (!parts.length && parse(style.backgroundColor).alpha > 0 && parent && style.backgroundColor !== getComputedStyle(parent).backgroundColor) {
-          parts.push({ part: "background", ratio: color.getContrast(background, parse(style.backgroundColor)) });
+        const drawnIcon = [...node.querySelectorAll("svg,img")].some(visible);
+        const parts = [];
+        if (!drawnText && !drawnIcon) {
+          for (const side of ["Top", "Right", "Bottom", "Left"]) {
+            if (parseFloat(style[`border${side}Width`]) > 0 && style[`border${side}Style`] !== "none") {
+              const foreground = parse(style[`border${side}Color`]);
+              if (foreground.alpha > 0) parts.push({ part: `border${side}`, ratio: color.getContrast(background, foreground) });
+            }
+          }
+          if (!parts.length && parse(style.backgroundColor).alpha > 0 && parent && style.backgroundColor !== getComputedStyle(parent).backgroundColor) {
+            parts.push({ part: "background", ratio: color.getContrast(background, parse(style.backgroundColor)) });
+          }
         }
         for (const icon of node.querySelectorAll("svg,svg *")) {
           const iconStyle = getComputedStyle(icon);

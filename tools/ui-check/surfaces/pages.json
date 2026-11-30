@@ -87,6 +87,19 @@
               "selector": "summary:has-text(\"Host deal\")"
             }
           ]
+        },
+        {
+          "name": "copy-result",
+          "steps": [
+            {
+              "action": "click",
+              "selector": "button[data-copy=\"peer-key\"]"
+            },
+            {
+              "action": "wait",
+              "text": "copied."
+            }
+          ]
         }
       ]
     },

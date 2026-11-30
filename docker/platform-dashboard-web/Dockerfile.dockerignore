@@ -4,6 +4,10 @@
 !apps/web/packages/layerx-ui
 !services/platform/hosted/dashboard/web
 !scripts/ci/developer-dashboard-lock.mjs
+!apps/explorer/toolkit/theme/foundations/palette.ts
+!apps/explorer/toolkit/theme/foundations/typography.ts
+!apps/explorer/toolkit/theme/foundations/borders.ts
+!apps/explorer/pages/_document.tsx
 **/node_modules
 **/.next
 **/.env

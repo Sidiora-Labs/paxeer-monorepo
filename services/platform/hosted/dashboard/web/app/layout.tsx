@@ -15,6 +15,22 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
+      <head>
+        <style>{`
+          @font-face {
+            font-family: InterFallback;
+            src: local("Arial"), local("Liberation Sans");
+            size-adjust: 107.4%;
+            ascent-override: 90.2%;
+            descent-override: 22.48%;
+            line-gap-override: 0%;
+          }
+        `}</style>
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+          rel="stylesheet"
+        />
+      </head>
       <body>{children}</body>
     </html>
   );

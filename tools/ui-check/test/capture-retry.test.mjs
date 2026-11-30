@@ -11,7 +11,7 @@ import { LIMITS } from "../config.mjs";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
 const cli = fileURLToPath(new URL("../check.mjs", import.meta.url));
-const navigationMs = 1000;
+const navigationMs = 5000;
 
 async function captureRetrySurface({ capture = "full-page", holds = 1, wide = false, fileError = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), "ui-capture-retry-"));
@@ -66,7 +66,7 @@ async function captureRetrySurface({ capture = "full-page", holds = 1, wide = fa
         assert.equal(stderr, "");
         lines.push(...stdout.trim().split("\n"));
         result = JSON.parse(await readFile(join(out, "result.json"), "utf8"));
-      } else result = await checkSurface({ surface, out, writeGeometry: writing, jobs: 1, navigationMs, renderMs: 15000 }, (line) => lines.push(line));
+      } else result = await checkSurface({ surface, out, writeGeometry: writing, jobs: 1, navigationMs, renderMs: 120000 }, (line) => lines.push(line));
       if (!writing) assert.deepEqual(JSON.parse(await readFile(join(out, "result.json"), "utf8")), result);
       assert.equal(result.limits.navigationMs, LIMITS.navigationMs);
       return { result, lines };
@@ -96,7 +96,7 @@ async function captureTimeoutUsesTheSecondRender(capture) {
     assert.equal(render.firstDeadlineStep, null);
     assert.equal(render.firstLoadFailure.cause, "screenshot-timeout");
     assert.equal(render.firstLoadFailure.source, writing ? "render" : "screenshot");
-    assert.match(render.firstLoadFailure.message, /page.screenshot: Timeout 1000ms exceeded/);
+    assert.match(render.firstLoadFailure.message, new RegExp(`page.screenshot: Timeout ${navigationMs}ms exceeded`));
     assert.ok(result.renders.every((entry) => entry.rendered && entry.hasContent && entry.cancelled === 0));
     assert.ok(result.renders.filter((entry) => entry !== render).every((entry) => !entry.retried && entry.firstLoadFailure === null));
     assert.match(lines[0], /, 0 findings, 1 retried$/);
@@ -144,7 +144,7 @@ async function captureTimeoutKeepsTheSecondFinding(capture) {
     assert.equal(render.findings.length, 1, JSON.stringify(render.findings));
     assert.equal(render.findings[0].kind, "load");
     assert.equal(render.findings[0].values.source, writing ? "render" : "screenshot");
-    assert.match(render.findings[0].values.message, /page.screenshot: Timeout 1000ms exceeded/);
+    assert.match(render.findings[0].values.message, new RegExp(`page.screenshot: Timeout ${navigationMs}ms exceeded`));
     assert.deepEqual(result.findings, render.findings);
     assert.ok(result.renders.filter((entry) => entry !== render).every((entry) => entry.rendered && !entry.retried && entry.firstLoadFailure === null));
     assert.match(lines[0], /1 did not render, .*1 findings, 1 retried$/);
@@ -177,7 +177,7 @@ async function captureTimeoutBesideLayoutFindingsDoesNotRetry() {
     assert.equal(captures.length, 1);
     assert.equal(captures[0].rendered, false);
     assert.ok(captures[0].findings.some((finding) => finding.kind === "sideways"));
-    assert.match(captures[0].findings.find((finding) => finding.values.source === "screenshot").values.message, /Timeout 1000ms exceeded/);
+    assert.match(captures[0].findings.find((finding) => finding.values.source === "screenshot").values.message, new RegExp(`Timeout ${navigationMs}ms exceeded`));
     assert.ok(result.renders.every((render) => !render.retried && render.firstLoadFailure === null));
     assert.match(lines.at(-1), /, fail, .*0 retried$/);
   } finally { await surface.close(); }

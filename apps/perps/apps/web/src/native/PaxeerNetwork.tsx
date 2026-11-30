@@ -1,5 +1,11 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, {
+  memo,
+  useState,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 import { useRouter } from "next/router";
 import { WagmiProvider } from "@paxeer-network/paxeer-backend/walletRuntime";
 import {
@@ -27,6 +33,7 @@ import {
   SettingModule,
   FeeTierModule,
   APIManagerModule,
+  AgentsModule,
   HistoryModule,
 } from "@paxeer-network/portfolio";
 import {
@@ -44,7 +51,15 @@ import {
   PaxeerProvider,
   usePaxeer,
 } from "@paxeer-network/paxeer-backend/core/wallet/embedded";
-import { nativeChains } from "@paxeer-network/paxeer-backend/nativeMetadata";
+import {
+  nativeChains,
+  nativeSymbols,
+} from "@paxeer-network/paxeer-backend/nativeMetadata";
+import {
+  getNativeSnapshot,
+  subscribeNativeSnapshot,
+} from "@paxeer-network/paxeer-backend/runtime";
+import { catalogNamesText, listedTradingSymbol } from "./listedSymbol";
 import {
   NativeConfigStore,
   erc20Abi,
@@ -93,7 +108,7 @@ const chart = {
   library_path: "/static/charting_library/",
   theme: "dark" as const,
 };
-export default function PaxeerNetwork() {
+function PaxeerNetwork() {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -114,6 +129,8 @@ export default function PaxeerNetwork() {
     </WagmiProvider>
   );
 }
+export default memo(PaxeerNetwork);
+
 function useModalInertness() {
   useEffect(() => {
     const isolated = new Map<HTMLElement, boolean>();
@@ -187,10 +204,45 @@ function NativePages() {
   const grid = path.startsWith("/trade/grid");
   const portfolio = path.startsWith("/portfolio");
   const markets = path === "/markets";
-  const symbol =
-    typeof router.query.symbol === "string"
-      ? router.query.symbol
-      : "PERP_ETH_USDC";
+  const requestedSymbol =
+    typeof router.query.symbol === "string" ? router.query.symbol : undefined;
+  const readCatalogNames = () =>
+    catalogNamesText(getNativeSnapshot().marketCatalog);
+  const catalogText = useSyncExternalStore(
+    subscribeNativeSnapshot,
+    readCatalogNames,
+    readCatalogNames,
+  );
+  const listedNames = useMemo(
+    () => nativeSymbols().map((row) => row.symbol),
+    [catalogText],
+  );
+  const listedSymbol = listedTradingSymbol(requestedSymbol, listedNames);
+  const symbol = listedSymbol ?? "PERP_ETH_USDC";
+  useEffect(() => {
+    if (
+      typeof requestedSymbol === "string" &&
+      !markets &&
+      !portfolio &&
+      requestedSymbol !== symbol &&
+      (listedSymbol !== undefined || catalogText !== "")
+    ) {
+      void router.replace(
+        `${grid ? "/trade/grid" : "/trade"}?symbol=${symbol}`,
+        undefined,
+        { shallow: true },
+      );
+    }
+  }, [
+    requestedSymbol,
+    markets,
+    portfolio,
+    symbol,
+    listedSymbol,
+    catalogText,
+    grid,
+    router,
+  ]);
   const navigate = ({ href }: { href: string }) => {
     void router.push(href);
   };
@@ -292,6 +344,7 @@ function NativePages() {
     if (path.endsWith("/assets")) page = <AssetsModule.AssetsPage />;
     if (path.endsWith("/feeTier")) page = <FeeTierModule.FeeTierPage />;
     if (path.endsWith("/apiKey")) page = <APIManagerModule.APIManagerPage />;
+    if (path.endsWith("/agents")) page = <AgentsModule.AgentsPage />;
     if (path.endsWith("/history")) page = <HistoryModule.HistoryPage />;
     if (path.endsWith("/setting")) page = <SettingModule.SettingPage />;
     content = (

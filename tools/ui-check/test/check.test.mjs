@@ -153,6 +153,216 @@ async function cleanPagePassesWholeDeviceList() {
 }
 test(cleanPagePassesWholeDeviceList);
 
+async function generatedPartGivesTheTouchArea() {
+  const { result, lines } = await execute("touch-area");
+  assertMatrix(result);
+  assert.equal(result.passed, true, JSON.stringify(result.findings));
+  assert.ok(result.renders.every((render) => render.hasContent));
+  assert.ok(result.renders.every((render) => render.cancelled === 0));
+  assert.deepEqual(result.findings, []);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^touch-area: 34 renders, 0 did not render, 0 showed nothing, 0 findings, 0 retried$/);
+  assert.match(lines[1], /^Total: 34 renders, 0 showed nothing, 0 findings, 0 cancelled, pass, 0 views and states with fewer than all modes, 0 retried$/);
+}
+test(generatedPartGivesTheTouchArea);
+
+async function scrollAreaAndLayerPageHasNoTouchFinding() {
+  const { result, lines } = await execute("touch-area-layers");
+  assertMatrix(result);
+  assert.equal(result.passed, true, JSON.stringify(result.findings));
+  assert.ok(result.renders.every((render) => render.hasContent));
+  assert.ok(result.renders.every((render) => render.cancelled === 0));
+  assert.deepEqual(result.findings, []);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^touch-area-layers: 34 renders, 0 did not render, 0 showed nothing, 0 findings, 0 retried$/);
+  assert.match(lines[1], /^Total: 34 renders, 0 showed nothing, 0 findings, 0 cancelled, pass, 0 views and states with fewer than all modes, 0 retried$/);
+}
+test(scrollAreaAndLayerPageHasNoTouchFinding);
+
+let shortLayerRun;
+function shortLayerResult() {
+  shortLayerRun ??= execute("touch-area-layers-short");
+  return shortLayerRun;
+}
+
+function assertShortLayerControls(result, ids) {
+  const renders = result.renders.filter((render) => render.size.width <= 834);
+  assert.equal(renders.length, 16);
+  for (const render of renders) {
+    for (const id of ids) {
+      const findings = render.findings.filter((finding) => finding.selector === `#${id}`);
+      assert.equal(findings.length, 1, `${id}: ${JSON.stringify(render)}`);
+      assert.equal(findings[0].kind, "touch");
+    }
+  }
+}
+
+async function shortLayerPageFindsOnlyItsControls() {
+  const { result } = await shortLayerResult();
+  const ids = ["start", "top", "hidden", "reversed", "self", "fixed-a", "fixed-b", "sticky-a", "sticky-b"];
+  assertMatrix(result);
+  assert.equal(result.passed, false);
+  assertShortLayerControls(result, ids);
+  assert.equal(result.findings.length, 16 * ids.length);
+  assert.ok(result.findings.every((finding) => finding.kind === "touch" && finding.size.width <= 834));
+  for (const render of result.renders) {
+    assert.deepEqual(render.findings.map((finding) => finding.selector).sort(), render.size.width <= 834 ? ids.map((id) => `#${id}`).sort() : []);
+    for (const finding of render.findings) {
+      assert.deepEqual(Object.keys(finding.values).sort(), ["areaHeight", "areaWidth", "height", "minimum", "width"]);
+      for (const value of Object.values(finding.values)) assert.ok(Number.isFinite(value));
+      assert.equal(finding.values.minimum, 44);
+      assert.equal(finding.values.width, 32);
+      assert.equal(finding.values.height, 32);
+      assert.ok(finding.values.areaWidth < 44 || finding.values.areaHeight < 44);
+    }
+  }
+}
+test(shortLayerPageFindsOnlyItsControls);
+
+async function partBeforeTheStartOfAScrollAreaDoesNotCount() {
+  const { result } = await shortLayerResult();
+  assertShortLayerControls(result, ["start", "top"]);
+}
+test(partBeforeTheStartOfAScrollAreaDoesNotCount);
+
+async function hiddenOverflowCutsAPartToTheBoxAsBefore() {
+  const { result } = await shortLayerResult();
+  assertShortLayerControls(result, ["hidden"]);
+}
+test(hiddenOverflowCutsAPartToTheBoxAsBefore);
+
+async function reversedScrollBoxCutsAPartToTheBoxAsBefore() {
+  const { result } = await shortLayerResult();
+  assertShortLayerControls(result, ["reversed"]);
+}
+test(reversedScrollBoxCutsAPartToTheBoxAsBefore);
+
+async function controlThatScrollsCutsItsOwnPart() {
+  const { result } = await shortLayerResult();
+  assertShortLayerControls(result, ["self"]);
+}
+test(controlThatScrollsCutsItsOwnPart);
+
+async function partOverAControlOfTheSameFixedBoxDoesNotCount() {
+  const { result } = await shortLayerResult();
+  assertShortLayerControls(result, ["fixed-a", "fixed-b"]);
+}
+test(partOverAControlOfTheSameFixedBoxDoesNotCount);
+
+async function partOverAControlOfTheSameStickyBoxDoesNotCount() {
+  const { result } = await shortLayerResult();
+  assertShortLayerControls(result, ["sticky-a", "sticky-b"]);
+}
+test(partOverAControlOfTheSameStickyBoxDoesNotCount);
+
+let shortTouchAreaRun;
+function shortTouchAreaResult() {
+  shortTouchAreaRun ??= execute("touch-area-short");
+  return shortTouchAreaRun;
+}
+
+function assertShortTouchControls(result, ids) {
+  const renders = result.renders.filter((render) => render.size.width <= 834);
+  assert.equal(renders.length, 16);
+  for (const render of renders) {
+    for (const id of ids) {
+      const findings = render.findings.filter((finding) => finding.selector === `#${id}`);
+      assert.equal(findings.length, 1, `${id}: ${JSON.stringify(render)}`);
+      assert.equal(findings[0].kind, "touch");
+    }
+  }
+  for (const render of result.renders) {
+    assert.ok(render.findings.every((finding) => !["#large", "#disabled", "#inline"].includes(finding.selector)), JSON.stringify(render.findings));
+  }
+}
+
+async function shortTouchAreaPageFindsOnlyItsControls() {
+  const { result } = await shortTouchAreaResult();
+  const ids = ["bare", "small", "clipped", "rowclip", "unplaced", "passive", "near-a", "near-b", "halves", "scaled", "turned"];
+  assertMatrix(result);
+  assert.equal(result.passed, false);
+  assertShortTouchControls(result, ids);
+  assert.equal(result.findings.length, 16 * ids.length);
+  assert.ok(result.findings.every((finding) => finding.kind === "touch" && finding.size.width <= 834));
+  for (const render of result.renders) {
+    assert.deepEqual(render.findings.map((finding) => finding.selector).sort(), render.size.width <= 834 ? ids.map((id) => `#${id}`).sort() : []);
+    for (const finding of render.findings) {
+      assert.deepEqual(Object.keys(finding.values).sort(), ["areaHeight", "areaWidth", "height", "minimum", "width"]);
+      for (const value of Object.values(finding.values)) assert.ok(Number.isFinite(value));
+      assert.equal(finding.values.minimum, 44);
+      if (finding.selector === "#bare") {
+        assert.equal(finding.values.areaWidth, finding.values.width);
+        assert.equal(finding.values.areaHeight, finding.values.height);
+      }
+      if (finding.selector === "#small") {
+        assert.ok(Math.abs(finding.values.areaWidth - 40) <= 0.5);
+        assert.ok(Math.abs(finding.values.areaHeight - 40) <= 0.5);
+      }
+    }
+  }
+}
+test(shortTouchAreaPageFindsOnlyItsControls);
+
+async function controlWithoutAPartKeepsItsTouchFinding() {
+  const { result } = await shortTouchAreaResult();
+  assertShortTouchControls(result, ["bare"]);
+}
+test(controlWithoutAPartKeepsItsTouchFinding);
+
+async function partBelowTheLimitKeepsTheTouchFinding() {
+  const { result } = await shortTouchAreaResult();
+  assertShortTouchControls(result, ["small"]);
+}
+test(partBelowTheLimitKeepsTheTouchFinding);
+
+async function partCutByItsOwnControlDoesNotCount() {
+  const { result } = await shortTouchAreaResult();
+  assertShortTouchControls(result, ["clipped"]);
+}
+test(partCutByItsOwnControlDoesNotCount);
+
+async function partCutByAnAncestorDoesNotCount() {
+  const { result } = await shortTouchAreaResult();
+  assertShortTouchControls(result, ["rowclip"]);
+}
+test(partCutByAnAncestorDoesNotCount);
+
+async function partOfAnUnplacedControlDoesNotCount() {
+  const { result } = await shortTouchAreaResult();
+  assertShortTouchControls(result, ["unplaced"]);
+}
+test(partOfAnUnplacedControlDoesNotCount);
+
+async function partWithoutPointerEventsDoesNotCount() {
+  const { result } = await shortTouchAreaResult();
+  assertShortTouchControls(result, ["passive"]);
+}
+test(partWithoutPointerEventsDoesNotCount);
+
+async function partOverAnotherControlDoesNotCount() {
+  const { result } = await shortTouchAreaResult();
+  assertShortTouchControls(result, ["near-a", "near-b"]);
+}
+test(partOverAnotherControlDoesNotCount);
+
+async function twoPartsDoNotAddUpToOneTouchArea() {
+  const { result } = await shortTouchAreaResult();
+  assertShortTouchControls(result, ["halves"]);
+}
+test(twoPartsDoNotAddUpToOneTouchArea);
+
+async function scaledControlCountsWithItsDrawnBoxAlone() {
+  const { result } = await shortTouchAreaResult();
+  assertShortTouchControls(result, ["scaled"]);
+  for (const finding of result.findings.filter((finding) => finding.selector === "#scaled")) {
+    assert.equal(finding.values.width, 24);
+    assert.equal(finding.values.height, 24);
+    assert.equal(finding.values.areaWidth, finding.values.width);
+    assert.equal(finding.values.areaHeight, finding.values.height);
+  }
+}
+test(scaledControlCountsWithItsDrawnBoxAlone);
+
 async function fullPageCaptureKeepsTheDeviceMatrixAndContentMeasurements() {
   const { result, out } = await execute("capture", { views: [{ name: "capture", path: "/capture.html?screens=2", modes: ["default"] }] });
   assert.equal(result.passed, true, JSON.stringify(result.findings));
@@ -328,6 +538,101 @@ async function controlsUseThreeToOneContrast() {
   assert.match(command.stdout, /findings, 0 cancelled, fail/);
 }
 test(controlsUseThreeToOneContrast);
+
+async function labelledControlsPassWithAQuietEdge() {
+  const { result, lines } = await execute("control-contrast-labelled");
+  assertMatrix(result);
+  assert.equal(result.passed, true, JSON.stringify(result.findings));
+  assert.ok(result.renders.every((render) => render.hasContent));
+  assert.ok(result.renders.every((render) => render.cancelled === 0));
+  assert.deepEqual(result.findings, []);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^control-contrast-labelled: 34 renders, 0 did not render, 0 showed nothing, 0 findings, 0 retried$/);
+  assert.match(lines[1], /^Total: 34 renders, 0 showed nothing, 0 findings, 0 cancelled, pass, 0 views and states with fewer than all modes, 0 retried$/);
+}
+test(labelledControlsPassWithAQuietEdge);
+
+let bareControlContrastRun;
+function bareControlContrastResult() {
+  bareControlContrastRun ??= execute("control-contrast-bare");
+  return bareControlContrastRun;
+}
+
+function bareControlContrastParts(result, id) {
+  assertMatrix(result);
+  return result.renders.map((render) => {
+    const findings = render.findings.filter((finding) => finding.selector === `#${id}`);
+    assert.equal(findings.length, 1, `${id}: ${JSON.stringify(render)}`);
+    const finding = findings[0];
+    assert.equal(finding.kind, "contrast");
+    assert.equal(finding.values.rule, "ui-control-contrast");
+    const measurement = finding.values.measurements[0];
+    assert.equal(measurement.minimum, 3);
+    assert.equal(measurement.minimum, LIMITS.controlContrast);
+    return measurement;
+  });
+}
+
+function assertBareControlBorder(result, id) {
+  for (const { minimum, parts } of bareControlContrastParts(result, id)) {
+    assert.deepEqual(parts.map((part) => part.part), ["borderTop", "borderRight", "borderBottom", "borderLeft"]);
+    for (const part of parts) {
+      assert.ok(Number.isFinite(part.ratio), JSON.stringify(part));
+      assert.ok(part.ratio < minimum, JSON.stringify(part));
+    }
+  }
+}
+
+async function bareControlPageFindsOnlyItsControls() {
+  const { result } = await bareControlContrastResult();
+  const selectors = ["#empty", "#hidden", "#icon", "#fill", "#tick"].sort();
+  assertMatrix(result);
+  assert.equal(result.passed, false);
+  assert.equal(result.findings.length, 34 * selectors.length);
+  assert.ok(result.findings.every((finding) => finding.kind === "contrast" && finding.values.rule === "ui-control-contrast"));
+  for (const render of result.renders) {
+    assert.equal(render.hasContent, true);
+    assert.deepEqual(render.findings.map((finding) => finding.selector).sort(), selectors);
+  }
+}
+test(bareControlPageFindsOnlyItsControls);
+
+async function emptyFieldKeepsItsEdgeFinding() {
+  const { result } = await bareControlContrastResult();
+  assertBareControlBorder(result, "empty");
+}
+test(emptyFieldKeepsItsEdgeFinding);
+
+async function clippedTextDoesNotIdentifyAControl() {
+  const { result } = await bareControlContrastResult();
+  assertBareControlBorder(result, "hidden");
+}
+test(clippedTextDoesNotIdentifyAControl);
+
+async function iconControlKeepsItsIconFinding() {
+  const { result } = await bareControlContrastResult();
+  for (const { minimum, parts } of bareControlContrastParts(result, "icon")) {
+    assert.ok(parts.every((part) => !part.part.startsWith("border") && part.part !== "background"), JSON.stringify(parts));
+    assert.ok(parts.some((part) => part.part === "stroke" && Number.isFinite(part.ratio) && part.ratio < minimum), JSON.stringify(parts));
+  }
+}
+test(iconControlKeepsItsIconFinding);
+
+async function bareFillKeepsItsFinding() {
+  const { result } = await bareControlContrastResult();
+  for (const { minimum, parts } of bareControlContrastParts(result, "fill")) {
+    assert.deepEqual(parts.map((part) => part.part), ["background"]);
+    assert.ok(Number.isFinite(parts[0].ratio), JSON.stringify(parts));
+    assert.ok(parts[0].ratio < minimum, JSON.stringify(parts));
+  }
+}
+test(bareFillKeepsItsFinding);
+
+async function checkboxValueDoesNotIdentifyIt() {
+  const { result } = await bareControlContrastResult();
+  assertBareControlBorder(result, "tick");
+}
+test(checkboxValueDoesNotIdentifyIt);
 
 async function fluidTypeStepsPass() {
   const { result } = await execute("fluid", { typeScale: [{ min: 16, max: 24 }] });
