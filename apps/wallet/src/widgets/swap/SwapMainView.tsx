@@ -106,7 +106,7 @@ export function SwapMainView({
               value={fromAmount}
               onChange={(e) => onChangeAmount(e.target.value)}
               placeholder="0.00"
-              className="min-h-[var(--touch-target)] flex-1 bg-transparent text-2xl font-bold outline-none min-w-0 placeholder:text-pax-muted focus-visible:ring-2 focus-visible:ring-pax-accent"
+              className="min-h-[var(--touch-target)] flex-1 bg-transparent text-2xl font-bold outline-hidden min-w-0 placeholder:text-pax-muted focus-visible:ring-2 focus-visible:ring-pax-accent"
             />
             <button
               type="button"

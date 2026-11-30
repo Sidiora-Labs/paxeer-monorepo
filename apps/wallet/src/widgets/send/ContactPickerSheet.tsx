@@ -181,13 +181,13 @@ export function ContactPickerSheet({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={p.searchAddress}
-              className="min-h-[var(--touch-target)] w-full pl-9 pr-4 py-2.5 rounded-xl bg-pax-control text-sm outline-none placeholder:text-pax-muted focus-visible:ring-2 focus-visible:ring-pax-accent"
+              className="min-h-[var(--touch-target)] w-full pl-9 pr-4 py-2.5 rounded-xl bg-pax-control text-sm outline-hidden placeholder:text-pax-muted focus-visible:ring-2 focus-visible:ring-pax-accent"
             />
           </div>
         )}
 
         {/* List */}
-        <div className="overflow-y-auto flex-1 space-y-0.5">
+        <div className="overflow-y-auto flex-1 wallet-space-y-0.5">
           {totalCount === 0 && (
             <p className="text-xs text-pax-muted text-center py-8">{p.noResults}</p>
           )}

@@ -149,9 +149,9 @@ export function FeeChoice({
         : null;
 
   return (
-    <section aria-label="Fee choice" className="space-y-3 rounded-2xl bg-pax-surface p-4">
+    <section aria-label="Fee choice" className="wallet-space-y-3 rounded-2xl bg-pax-surface p-4">
       <h2 className="text-sm font-semibold text-pax-light">Chain gas</h2>
-      <ul role="radiogroup" aria-label="Fee path" className="space-y-2">
+      <ul role="radiogroup" aria-label="Fee path" className="wallet-space-y-2">
         {helper.choices.map((entry) => (
           <li key={entry.id}>
             <button
@@ -161,7 +161,7 @@ export function FeeChoice({
               data-fee-choice={entry.id}
               onClick={() => setChoice(entry.id)}
               className={cn(
-                'w-full space-y-1 rounded-xl px-3 py-2.5 text-left',
+                'w-full wallet-space-y-1 rounded-xl px-3 py-2.5 text-left',
                 choice === entry.id ? 'bg-pax-overlay' : 'bg-pax-card'
               )}
             >
@@ -211,11 +211,11 @@ export function FeeChoice({
         </p>
       )}
       {choice === 'sid_sponsored' && (
-        <section aria-label="SID sponsored quote" className="space-y-2">
+        <section aria-label="SID sponsored quote" className="wallet-space-y-2">
           <label className="block text-xs text-pax-muted">
             Maximum SID (6 decimals)
             <input
-              className="mt-2 w-full rounded-xl bg-pax-control px-3 py-2 text-base text-pax-light outline-none focus:bg-pax-overlay focus-visible:ring-2 focus-visible:ring-pax-accent"
+              className="mt-2 w-full rounded-xl bg-pax-control px-3 py-2 text-base text-pax-light outline-hidden focus:bg-pax-overlay focus-visible:ring-2 focus-visible:ring-pax-accent"
               aria-label="Maximum SID"
               inputMode="decimal"
               value={maximumSid}
@@ -302,7 +302,7 @@ export function FeeChoice({
           This action has no LayerX leg
         </p>
       ) : (
-        <ul aria-label="LayerX fee per leg" className="space-y-1">
+        <ul aria-label="LayerX fee per leg" className="wallet-space-y-1">
           {layerxLegs.map((leg) => (
             <li
               key={leg.index}

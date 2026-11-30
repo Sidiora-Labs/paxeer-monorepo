@@ -61,7 +61,7 @@ function TokenSelectorSheet({
   }, [tokens, query, selected]);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center">
-      <div className="absolute inset-0 bg-pax-scrim backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-pax-scrim backdrop-blur-xs" onClick={onClose} />
       <ModalPanel
         onDismiss={onClose}
         aria-label={title}
@@ -91,11 +91,11 @@ function TokenSelectorSheet({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search..."
               autoFocus
-              className="w-full bg-pax-control rounded-xl px-3 py-2.5 text-sm outline-none placeholder:opacity-40"
+              className="w-full bg-pax-control rounded-xl px-3 py-2.5 text-sm outline-hidden placeholder:opacity-40"
             />
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-1">
+        <div className="min-h-0 flex-1 overflow-y-auto p-3 wallet-space-y-1">
           {loading && (
             <p role="status" className="py-8 text-center text-pax-muted">
               Loading tokens…

@@ -51,7 +51,7 @@ export function InsufficientGasModal({
           <Fuel className="w-7 h-7 text-pax-warning" />
         </div>
 
-        <div className="space-y-1">
+        <div className="wallet-space-y-1">
           <h3 className="text-base font-bold">Insufficient Gas</h3>
           <p className="text-sm text-pax-muted leading-relaxed">
             You need PAX to pay network fees. Add some to your wallet to continue.
@@ -132,7 +132,7 @@ export function TxTimeoutModal({
           <Clock className="w-7 h-7 text-pax-warning" />
         </div>
 
-        <div className="space-y-1">
+        <div className="wallet-space-y-1">
           <h3 className="text-base font-bold">Transaction Pending</h3>
           <p className="text-sm text-pax-muted leading-relaxed">
             Your transaction has been pending for {elapsedLabel}. The network may be congested.
@@ -219,7 +219,7 @@ export function RateLimitModal({
           <AlertTriangle className="w-7 h-7 text-pax-warning" />
         </div>
 
-        <div className="space-y-1">
+        <div className="wallet-space-y-1">
           <h3 className="text-base font-bold">Rate Limit Reached</h3>
           <p className="text-sm text-pax-muted leading-relaxed">
             Too many requests in a short time. Please wait before trying again.
@@ -293,7 +293,7 @@ export function ContractRevertModal({
         </div>
 
         {revertReason && (
-          <div className="rounded-xl bg-pax-error-muted   px-4 py-3 space-y-1">
+          <div className="rounded-xl bg-pax-error-muted   px-4 py-3 wallet-space-y-1">
             <p className="text-xs font-semibold text-pax-error">Revert reason</p>
             <p className="text-xs text-pax-error font-mono leading-relaxed break-words">
               {revertReason}
