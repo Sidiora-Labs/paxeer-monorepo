@@ -159,9 +159,12 @@ export function NetworkSwitcher() {
   };
 
   return (
-    <section aria-label="Wallet networks" className="bg-pax-surface rounded-2xl p-4 space-y-3">
+    <section
+      aria-label="Wallet networks"
+      className="bg-pax-surface rounded-2xl p-4 wallet-space-y-3"
+    >
       <h3 className="text-sm font-semibold">Networks</h3>
-      <ul className="space-y-2">
+      <ul className="wallet-space-y-2">
         {[rootNetwork(), ...preferences.networks].map((network) => (
           <li
             key={network.chainId}
@@ -193,7 +196,7 @@ export function NetworkSwitcher() {
           </li>
         ))}
       </ul>
-      <form onSubmit={addNetwork} className="space-y-2">
+      <form onSubmit={addNetwork} className="wallet-space-y-2">
         <label htmlFor="virtual-chain-id" className="block text-xs text-pax-muted">
           Virtual chain ID or explorer chain URL
         </label>

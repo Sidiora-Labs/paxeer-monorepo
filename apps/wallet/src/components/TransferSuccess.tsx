@@ -257,7 +257,7 @@ export function TransferSuccessResult({
       aria-label="Transfer status"
       data-transfer-hash={transfer.hash}
       data-transfer-chain={transfer.chainId}
-      className="pax-result-panel fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-pax-bg backdrop-blur-sm px-6 py-6"
+      className="pax-result-panel fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-pax-bg backdrop-blur-xs px-6 py-6"
     >
       <motion.div
         initial={{ opacity: 0, y: 'var(--space-5)' }}

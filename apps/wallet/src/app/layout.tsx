@@ -1,3 +1,4 @@
+import { KonstaRoot } from '@/theme/KonstaRoot';
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import './globals.css';
@@ -281,10 +282,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body className="bg-pax-bg text-pax-light antialiased">
         <ThemeProvider>
-          <QueryProvider>
-            <ErrorBoundary>{children}</ErrorBoundary>
-            <Toaster />
-          </QueryProvider>
+          <KonstaRoot>
+            <QueryProvider>
+              <ErrorBoundary>{children}</ErrorBoundary>
+              <Toaster />
+            </QueryProvider>
+          </KonstaRoot>
         </ThemeProvider>
       </body>
     </html>

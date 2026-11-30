@@ -87,7 +87,7 @@ export function ThemePreview() {
     <div
       data-testid="theme-preview"
       data-theme-preview={resolved.id}
-      className="rounded-2xl bg-pax-card p-4 space-y-3"
+      className="rounded-2xl bg-pax-card p-4 wallet-space-y-3"
       style={{ boxShadow: 'var(--elevation-menu)' }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -126,7 +126,7 @@ export function AppearanceSettings() {
     })),
   ];
   return (
-    <div className="space-y-5" data-testid="appearance-settings">
+    <div className="wallet-space-y-5" data-testid="appearance-settings">
       <ThemePreview />
       <OptionGroup
         name="theme"

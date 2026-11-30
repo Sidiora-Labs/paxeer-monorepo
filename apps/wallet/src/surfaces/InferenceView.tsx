@@ -96,9 +96,9 @@ export function InferenceAskForm({
     <form
       aria-label="Fund an ask"
       onSubmit={(event) => event.preventDefault()}
-      className="space-y-4"
+      className="wallet-space-y-4"
     >
-      <label className="block space-y-2 text-sm text-pax-light">
+      <label className="block wallet-space-y-2 text-sm text-pax-light">
         Model and room
         <select
           name="model"
@@ -120,7 +120,7 @@ export function InferenceAskForm({
             ))}
         </select>
       </label>
-      <label className="block space-y-2 text-sm text-pax-light">
+      <label className="block wallet-space-y-2 text-sm text-pax-light">
         Open ask
         <select
           name="askRef"
@@ -173,15 +173,15 @@ export function InferenceAskForm({
 export function InferenceAskList({ rooms }: { readonly rooms: readonly InferenceRoom[] }) {
   const asks = rooms.flatMap((room) => room.askStreams.map((ask) => ({ room, ask })));
   return (
-    <section aria-label="Inference asks" className="space-y-3">
+    <section aria-label="Inference asks" className="wallet-space-y-3">
       <h2 className="font-semibold text-pax-light">Asks</h2>
       {asks.length === 0 && <p className="text-sm text-pax-muted">No open asks.</p>}
-      <ul className="space-y-3">
+      <ul className="wallet-space-y-3">
         {asks.map(({ room, ask }) => (
           <li
             key={`${room.roomId}:${ask.askId}`}
             data-ask={ask.askId}
-            className="space-y-2 rounded-2xl bg-pax-card p-4 text-xs text-pax-light"
+            className="wallet-space-y-2 rounded-2xl bg-pax-card p-4 text-xs text-pax-light"
           >
             <p className="break-all">Model: {room.modelDigest}</p>
             <p className="break-all">Ask: {ask.askId}</p>
@@ -190,7 +190,7 @@ export function InferenceAskList({ rooms }: { readonly rooms: readonly Inference
             ) : (
               <>
                 <p className="break-all">Stream: {ask.streamId}</p>
-                <dl className="space-y-1">
+                <dl className="wallet-space-y-1">
                   <div>
                     <dt>Stream reading (tokens)</dt>
                     <dd data-field="reading">{ask.stream.cumulativeMeter.toString()}</dd>
@@ -238,7 +238,7 @@ export function InferenceEarnings({
   return (
     <section
       aria-label="Peer earnings"
-      className="space-y-2 rounded-2xl bg-pax-card p-4 text-xs text-pax-light"
+      className="wallet-space-y-2 rounded-2xl bg-pax-card p-4 text-xs text-pax-light"
     >
       <h2 className="text-base font-semibold">Peer earnings</h2>
       {earnings.state === 'loading' ? (
@@ -255,7 +255,7 @@ export function InferenceEarnings({
           ) : earnings.value.credit.state === 'unavailable' ? (
             <p role="status">{earnings.value.credit.reason}</p>
           ) : (
-            <dl className="space-y-1">
+            <dl className="wallet-space-y-1">
               <div>
                 <dt>Reward asset</dt>
                 <dd className="break-all">{earnings.value.credit.value.asset}</dd>

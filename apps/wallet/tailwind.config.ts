@@ -1,7 +1,8 @@
 import { themeCatalogue } from './src/theme/catalogue';
 import type { Config } from 'tailwindcss';
+import plugin from 'tailwindcss/plugin';
 
-const config: Config = {
+const config = {
   content: ['./src/**/*.{ts,tsx}'],
   darkMode: 'class',
   theme: {
@@ -163,7 +164,22 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
-};
+  plugins: [
+    plugin(({ matchUtilities, theme }) => {
+      matchUtilities(
+        {
+          'wallet-space-y': (value) => ({
+            '& > :not([hidden]) ~ :not([hidden])': {
+              '--tw-space-y-reverse': '0',
+              marginTop: `calc(${value} * calc(1 - var(--tw-space-y-reverse)))`,
+              marginBottom: `calc(${value} * var(--tw-space-y-reverse))`,
+            },
+          }),
+        },
+        { values: theme('spacing'), supportsNegativeValues: true }
+      );
+    }),
+  ],
+} satisfies Config;
 
 export default config;

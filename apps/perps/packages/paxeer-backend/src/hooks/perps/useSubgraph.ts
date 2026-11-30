@@ -203,8 +203,20 @@ export const TRADES_QUERY = /* GraphQL */ `
 `;
 
 export const ORDERS_QUERY = /* GraphQL */ `
-  query GetOrders($userAddress: String!, $status: String) {
-    orders(userAddress: $userAddress, status: $status) {
+  query GetOrders(
+    $userAddress: String!
+    $status: String
+    $limit: Int
+    $marketId: Int
+    $offset: Int
+  ) {
+    orders(
+      userAddress: $userAddress
+      status: $status
+      limit: $limit
+      marketId: $marketId
+      offset: $offset
+    ) {
       orderId
       userAddress
       marketId
@@ -213,6 +225,8 @@ export const ORDERS_QUERY = /* GraphQL */ `
       isLong
       triggerPrice
       sizeUsd
+      remainingSize
+      filledBase
       status
       positionId
       executionPrice

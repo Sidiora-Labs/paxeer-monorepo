@@ -42,7 +42,7 @@ export function SendConfirmDialog({
       loading={loading}
       error={error}
     >
-      <div className="glass-card p-4 space-y-3">
+      <div className="glass-card p-4 wallet-space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-xs text-pax-muted">Token</span>
           <div className="flex items-center gap-2">

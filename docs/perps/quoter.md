@@ -30,11 +30,13 @@ places. Market ids include zero. Durations are whole seconds from 1 to 86400.
 | `PERPS_QUOTER_MAX_POSITION_USD` | `500` | Absolute position cap per market, measured at the current mark. |
 | `PERPS_QUOTER_MAX_PRICE_AGE_SECONDS` | `10` | Maximum age of the pricefeed timestamp. The chain must also report the price as fresh. |
 | `PERPS_QUOTER_INTERVAL_SECONDS` | `2` | Delay between rounds. |
-| `PERPS_QUOTER_REFUSAL_LIMIT` | `3` | Consecutive transaction refusals before the market rests, from 1 through 100. |
-| `PERPS_QUOTER_COOLDOWN_SECONDS` | `30` | Rest after consecutive refusals. Cancellation remains available. |
-| `PERPS_QUOTER_MAX_TRANSACTIONS_PER_ROUND` | `8` | Maximum transaction attempts across all markets in a round, from 1 through 15. |
+| `PERPS_QUOTER_REFUSAL_LIMIT` | `3` | Consecutive transaction refusals before the market rests, from 1 through 100. Refusals of an order by its price do not count toward the limit. |
+| `PERPS_QUOTER_COOLDOWN_SECONDS` | `30` | Rest after consecutive refusals. Refusals of an order by its price do not count toward the limit. Cancellation remains available. |
+| `PERPS_QUOTER_MAX_TRANSACTIONS_PER_ROUND` | `8` | Maximum transaction attempts across all markets in a round, from 1 through 256. |
+| `PERPS_QUOTER_MAX_OPEN_READS` | `2` | Maximum concurrent contract reads per client, from 1 through 256. |
 | `PERPS_QUOTER_MODE` | `dry` | Exactly `dry` or `live`; other values refuse startup. |
 | `PERPS_QUOTER_STOP` | `false` | Exactly `true` or `false`. `true` starts in cleanup mode and exits after checking the remaining orders. |
+| `PERPS_QUOTER_HANDOVER` | `false` | Exactly `true` or `false`. A signal leaves resting orders for the next process when true; the stop variable still cancels them. |
 | `PORT` | `8081` | Private health listener port. |
 
 Spread, step and movement bounds are positive integers below 10000. USD bounds
@@ -80,6 +82,17 @@ below the supported venue minimum of 10 USD are omitted. Orders use the
 canonical `placeOrder` entry point with post-only time in force, a client id and
 zero collateral amount. They cannot take liquidity on placement.
 
+Snapshot reads run side by side at one block under `PERPS_QUOTER_MAX_OPEN_READS`.
+A node response containing `rejected due to rate limit` is asked again up to eight
+times, with waits growing from 50 milliseconds to 6.4 seconds, within the read
+context deadline. Order details are read for the
+market being quoted and for newly seen order ids; the client retains only each
+id's market. A closing snapshot follows
+only a transaction for that market, including a refused transaction. Otherwise
+health reports the last snapshot read, and dry rounds take no closing snapshot.
+The `quoter round` log line includes its duration in `seconds` and counts busy
+answers received during that round in `busy`.
+
 Client ids encode market, side, level and round. Reconciliation retains matching
 orders, cancels obsolete orders by client id (by order id for an order without a
 client id), confirms cancellation, then places missing levels. A filled or
@@ -87,15 +100,37 @@ partially filled ladder is renewed around the current mark. Repeating a round
 after a refusal preserves the intended client ids. An uncertain submission
 retains its signed transaction and nonce until its receipt is resolved.
 
+On the first snapshot of each market after startup, the engine tries once to
+keep its resting ladder. It keeps the orders only when all five conditions hold:
+
+1. The market is selected, its price is fresh and it is outside cooldown.
+2. At least one order rests; every client id decodes for this market and all
+   orders carry the same round.
+3. The round's millisecond timestamp is no later than the current round and
+   its age is below the quote lifetime.
+4. An integer anchor reproduces every resting order exactly once, with no
+   missing or extra orders, using the current ladder settings and position cap.
+5. The current mark has not moved from that anchor by the refresh threshold.
+
+The engine derives the anchor from the intersection of the bid and ask rounding
+intervals, using integer arithmetic and the existing snapshot. A successful
+`quoter keep` log identifies the market, original round and order count. The
+quote lifetime still starts at that original round. If keeping fails, ordinary
+renewal applies; the engine does not retry keeping after a renewal or cooldown.
+
 Each round attempts at most `PERPS_QUOTER_MAX_TRANSACTIONS_PER_ROUND`
 transactions across all markets, counting cancellations and placements, including
-refusals. The default is eight; the upper bound of fifteen stays below the
-sequencer's per-sender queue capacity of sixteen. Each transaction waits for
-inclusion before the next is submitted, so at most one signed transaction is
-outstanding. Work beyond the round budget continues on the next round, and no
-replacement is placed in a market until obsolete orders have been cancelled.
-Shutdown drains all orders independently of the round budget, confirming each
-cancellation before sending the next.
+refusals. The range is 1 through 256; the default is eight. Each transaction waits
+for inclusion before the next is submitted, so at most one signed transaction is
+outstanding. At the first transaction refused by the bound, the round stops
+without reading another market. The next round starts at that market, walks
+once around the list in order, and resets to the first market after a walk
+finishes without a transaction refused by the bound. The final market receives
+its closing snapshot after any transaction; unreached markets retain their last
+observed health. Cancel and place logs describe submitted transactions or dry
+plans. No replacement is placed in a market until obsolete orders have been
+cancelled. Shutdown drains all orders independently of the round budget,
+confirming each cancellation before sending the next.
 
 Dry and live quoting also work through a node that does not serve the pending
 tag. When the node returns a JSON-RPC error for the pending account count, the
@@ -125,26 +160,43 @@ across markets and does not spend anticipated cancellation proceeds.
 A disabled market, a stale price or an unreadable market snapshot permits only
 cancellations for that market. No buy can stand at or above the account's lowest
 sell. Transaction refusals are logged with a sanitized venue reason and counted
-per market. After the refusal limit, the market withdraws its quotes and rests
-until the cooldown ends; fresh prices and collateral checks still apply when it
-resumes.
+per market. A refusal with reason `PerpsPostOnlyWouldCross` is logged and counted
+in the market's total, but does not change its consecutive refusal count, start
+a rest or end the placements of the round. While an order of another account
+rests beyond one price of the plan, the other orders of the plan stay and the
+refused order is tried again in the next round. Other refusals count toward the
+refusal limit; at that limit, the market withdraws its quotes and rests until the
+cooldown ends. Fresh prices and collateral checks still apply when it resumes.
 
 ## Stop and health
 
-`SIGINT` or `SIGTERM` stops new quoting and starts cancellation with a separate
-two-minute cleanup context. Starting with `PERPS_QUOTER_STOP=true` follows the
-same cleanup path before any quoting. Use `PERPS_QUOTER_MODE=live` for a stop
-invocation that should cancel live orders. The stop variable is checked before
-each round; changing a parent shell's environment does not change an already
-running process, so signal that process to stop it.
+`SIGINT` or `SIGTERM` stops new quoting. With the default
+`PERPS_QUOTER_HANDOVER=false`, it starts cancellation with a separate two-minute
+cleanup context. With `PERPS_QUOTER_HANDOVER=true`, it reads the account's orders
+once and exits without cancelling. The final `quoter stopped` message includes
+`handover: true` and `ordersLeft`; remaining orders are a successful handover.
+An unreadable book reports `-1` and exits nonzero.
 
-Shutdown cancels every open order of the account, including inactive and
+Starting with `PERPS_QUOTER_STOP=true` always follows the cancellation path before
+any quoting, even with handover enabled or a simultaneous signal. Use
+`PERPS_QUOTER_MODE=live` for a stop invocation that should cancel live orders.
+The stop variable is checked before each round; changing a parent shell's
+environment does not change an already running process, so signal that process
+to stop it.
+
+Cancellation clears every open order of the account, including inactive and
 unselected markets, then independently reads the book. The final `quoter stopped`
-message reports `ordersLeft`. Successful shutdown requires zero. A failed read
-reports `-1`, and any unresolved order or unreadable book exits nonzero. Dry mode
-logs the intended cleanup and sends nothing; if live orders already exist, its
-shutdown reports their actual nonzero count and exits nonzero. Keep the node
-reachable and the account funded for gas until cleanup finishes.
+message reports `ordersLeft`. Successful cancellation requires zero. A failed
+read reports `-1`, and unresolved orders or an unreadable book exit nonzero.
+Dry mode logs intended cleanup and sends nothing; if live orders already exist,
+its cancellation reports their nonzero count and exits nonzero. Keep the node
+reachable and the account funded for gas until cancellation finishes.
+
+Only one process may send transactions for an account at a time. Start the next
+process after the previous one exits. For a restart that retains quotes, enable
+handover on the previous process, signal it and wait for its exit before starting
+the next process with the same ladder settings. Handover sends no transactions
+after the signal; overlapping senders can still conflict on orders and nonces.
 
 `GET /healthz`, `/healthz/live` and `/healthz/ready` return the mode, last round
 time, and per market the actual resting orders, signed position in base units,

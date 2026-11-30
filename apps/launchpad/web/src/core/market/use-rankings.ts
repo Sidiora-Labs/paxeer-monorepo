@@ -18,7 +18,7 @@ export type RankingCategory = OperationInput<'IF_RANKINGS'>['path']['category'];
  * `limit` is applied client-side; a non-null cursor is sent as the contract
  * query and surfaces the handler's real 422 until pagination is served.
  */
-export function useRankings(category: RankingCategory, cursor: string | null = null, limit: number = marketLimits.rankingPage): UseQueryResult<RankingsResponse> {
+export function useRankings(category: RankingCategory, cursor: string | null = null, limit: number = marketLimits.rankingPage, enabled = true): UseQueryResult<RankingsResponse> {
   const client = useMarketClient();
   const operations = useOperations();
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > marketLimits.rankingPage) throw new RangeError('Invalid ranking page bound');
@@ -32,5 +32,6 @@ export function useRankings(category: RankingCategory, cursor: string | null = n
       return snapshot.items.length > limit ? { ...page, data: { snapshot: { ...snapshot, items: [...snapshot.items].sort((a, b) => a.rank - b.rank).slice(0, limit), truncated: true } } } : page;
     },
     ...marketCachePolicy.rankings,
+    enabled,
   });
 }

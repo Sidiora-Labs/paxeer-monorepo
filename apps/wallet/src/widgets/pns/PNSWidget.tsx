@@ -372,7 +372,7 @@ function ConfiguredPNSWidget({ onBack, onPaxscan }: PNSWidgetProps) {
           </h1>
         </div>
         <div className="flex-1 flex flex-col items-center justify-center -mt-16 gap-8">
-          <div className="w-full max-w-xs space-y-4">
+          <div className="w-full max-w-xs wallet-space-y-4">
             <StepRow
               step={1}
               label="Requesting name"
@@ -485,7 +485,7 @@ function ConfiguredPNSWidget({ onBack, onPaxscan }: PNSWidgetProps) {
               <p className="text-xs text-pax-muted">Domain not found</p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="wallet-space-y-3">
               <div className="glass-card  divide-pax-line">
                 <PNSDetailRow
                   label="Owner"
@@ -548,7 +548,7 @@ function ConfiguredPNSWidget({ onBack, onPaxscan }: PNSWidgetProps) {
                 </p>
               )}
               {isOwner && (
-                <div className="space-y-2 mt-4">
+                <div className="wallet-space-y-2 mt-4">
                   {!showWebsite ? (
                     <button
                       type="button"
@@ -564,7 +564,7 @@ function ConfiguredPNSWidget({ onBack, onPaxscan }: PNSWidgetProps) {
                         event.preventDefault();
                         void handleSetWebsite();
                       }}
-                      className="glass-card p-3 space-y-2"
+                      className="glass-card p-3 wallet-space-y-2"
                     >
                       <label htmlFor="pns-website-digest" className="text-xs font-medium">
                         Manifest digest
@@ -579,7 +579,7 @@ function ConfiguredPNSWidget({ onBack, onPaxscan }: PNSWidgetProps) {
                         placeholder="0x-prefixed 64-hex manifest digest"
                         aria-invalid={!!websiteDigest && !validWebsiteDigest}
                         aria-describedby="pns-website-digest-help"
-                        className="w-full px-3 py-2.5 rounded-xl bg-pax-control text-sm outline-none placeholder:text-pax-muted"
+                        className="w-full px-3 py-2.5 rounded-xl bg-pax-control text-sm outline-hidden placeholder:text-pax-muted"
                       />
                       <p id="pns-website-digest-help" className="text-xs text-pax-muted">
                         Enter 0x followed by exactly 64 hexadecimal characters.
@@ -648,7 +648,7 @@ function ConfiguredPNSWidget({ onBack, onPaxscan }: PNSWidgetProps) {
                       <Send className="w-4 h-4" /> Transfer
                     </button>
                   ) : (
-                    <div className="glass-card p-3 space-y-2">
+                    <div className="glass-card p-3 wallet-space-y-2">
                       <p className="text-xs font-medium">Transfer {d.name}</p>
                       <input
                         id="pns-transfer-recipient"
@@ -659,7 +659,7 @@ function ConfiguredPNSWidget({ onBack, onPaxscan }: PNSWidgetProps) {
                         value={transferTo}
                         onChange={(e) => setTransferTo(e.target.value)}
                         placeholder="Recipient address (0x...)"
-                        className="w-full px-3 py-2.5 rounded-xl bg-pax-control text-sm outline-none placeholder:text-pax-muted"
+                        className="w-full px-3 py-2.5 rounded-xl bg-pax-control text-sm outline-hidden placeholder:text-pax-muted"
                       />
                       <div className="flex gap-2">
                         <button
@@ -757,7 +757,7 @@ function ConfiguredPNSWidget({ onBack, onPaxscan }: PNSWidgetProps) {
                   }
                 }}
                 placeholder="Search for a name..."
-                className="flex-1 bg-transparent text-sm outline-none placeholder:text-pax-muted min-w-0"
+                className="flex-1 bg-transparent text-sm outline-hidden placeholder:text-pax-muted min-w-0"
                 autoFocus
               />
               <span className="text-sm text-pax-muted">.{PNS_TLD}</span>

@@ -133,7 +133,7 @@ export function TokenSelectorView({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={enableSearch ? 'Search by name or paste address...' : 'Filter tokens...'}
-          className="w-full pl-10 pr-4 py-3 rounded-xl bg-pax-control   text-sm outline-none  transition-colors placeholder:text-pax-muted"
+          className="w-full pl-10 pr-4 py-3 rounded-xl bg-pax-control   text-sm outline-hidden  transition-colors placeholder:text-pax-muted"
         />
         {query && (
           <button
@@ -154,7 +154,7 @@ export function TokenSelectorView({
         </div>
       )}
 
-      <div className="space-y-1.5">
+      <div className="wallet-space-y-1.5">
         {displayTokens.length === 0 && !searching && query.trim() && (
           <div className="py-8 text-center">
             <p className="text-xs text-pax-muted">No tokens found for &ldquo;{query}&rdquo;</p>

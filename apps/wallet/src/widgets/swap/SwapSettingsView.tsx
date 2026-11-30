@@ -43,7 +43,7 @@ export function SwapSettingsView({
         </button>
       </div>
 
-      <div className="glass-card p-4 space-y-4">
+      <div className="glass-card p-4 wallet-space-y-4">
         <p className="text-sm font-medium">Slippage Tolerance</p>
         <div className="flex gap-2">
           {PRESETS_BPS.map((bps) => (
@@ -82,7 +82,7 @@ export function SwapSettingsView({
               if (!isNaN(v) && v > 0 && v < 50) onChangeSlippageBps(Math.round(v * 100));
             }}
             placeholder="Custom %"
-            className="flex-1 px-3 py-2.5 rounded-xl bg-pax-control   text-sm outline-none  placeholder:text-pax-muted"
+            className="flex-1 px-3 py-2.5 rounded-xl bg-pax-control   text-sm outline-hidden  placeholder:text-pax-muted"
           />
         </div>
         {slippageBps > HIGH_SLIP_THRESHOLD_BPS && (

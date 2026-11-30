@@ -22,7 +22,7 @@ const impactColor = (pct: number): string => {
 
 export function RouteInfoCard({ bestQuote, totalRoutes }: RouteInfoCardProps) {
   return (
-    <div className="mt-3 glass-card p-3 space-y-1.5 text-xs animate-scale-in">
+    <div className="mt-3 glass-card p-3 wallet-space-y-1.5 text-xs animate-scale-in">
       <div className="flex justify-between">
         <span className="text-pax-muted">Best Route</span>
         <span className="text-pax-accent font-medium">{bestQuote.protocolLabel}</span>

@@ -3,7 +3,8 @@ import { useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Flame } from 'lucide-react';
 import { Button, EmptyState, ErrorState, LoadMore, NoticeBar, SegmentedControl, SelectPill, UnavailableState, type SegmentOption, type SelectOption } from '@/ui/primitives';
-import { useExploreRows, type ExploreRow, type ExploreRowsState } from '@/widgets/explore/use-explore-rows';
+import type { ExploreRow, ExploreRowsState } from '@/widgets/explore/use-explore-rows';
+import { newestCoinsNotice, useTrendingOrNewest } from '@/widgets/explore/trending-or-newest';
 import type { RankingCategory } from '@/core/market/use-rankings';
 import { changeWindows, type ChangeWindow, type StatValue } from '@/core/market/pool-stats-display';
 import type { TokenMetadata } from '@/widgets/home/types';
@@ -107,18 +108,20 @@ function readyRecord<T>(source: Loadable<Record<string, T>>): Record<string, T> 
  */
 export function TrendingWidget(props: WidgetProps & { standalone?: boolean }) {
   const [category, setCategory] = useState<TrendingCategory>('trending');
-  const explore = useExploreRows(category);
-  return <TrendingColumn {...props} category={category} setCategory={setCategory} explore={explore} />;
+  const { explore, showingNewest, newestWaiting } = useTrendingOrNewest(category);
+  return <TrendingColumn {...props} category={category} setCategory={setCategory} explore={explore} showingNewest={showingNewest} newestWaiting={newestWaiting} />;
 }
 
-export function TrendingColumn({ filter, density, category, setCategory, explore, standalone = false }: WidgetProps & {
+export function TrendingColumn({ filter, density, category, setCategory, explore, showingNewest = false, newestWaiting = false, standalone = false }: WidgetProps & {
   standalone?: boolean;
   category: TrendingCategory;
   setCategory(category: TrendingCategory): void;
   explore: ExploreRowsState;
+  showingNewest?: boolean;
+  newestWaiting?: boolean;
 }) {
   const [timeframe, setTimeframe] = useState<Timeframe>('24h');
-  const panel = usePanelState(explore.loading, explore.ranking, category);
+  const panel = usePanelState(explore.loading || newestWaiting, explore.ranking, category);
   const watchlist = useWatchlist();
   const metadata = readyRecord(explore.metadata);
   const rows = useMemo(
@@ -138,6 +141,9 @@ export function TrendingColumn({ filter, density, category, setCategory, explore
         <SelectPill label="Change window" className="ml-auto @min-column-timeframes:hidden" options={timeframeOptions} value={timeframe} onChange={setTimeframe} size="sm" compact />
       </div>
       <div className={cn('flex flex-col', !standalone && 'min-h-0 flex-1 overflow-y-auto')}>
+        {rows.length > 0 && showingNewest ? (
+          <NoticeBar tone="info" className="mx-2 mb-2" surface={1}>{newestCoinsNotice}</NoticeBar>
+        ) : null}
         {rows.length > 0 && (quality === 'stale' || quality === 'quarantined') ? (
           <NoticeBar tone="warning" className="mx-2 mb-2" surface={1}>Rankings may be a little behind right now</NoticeBar>
         ) : null}

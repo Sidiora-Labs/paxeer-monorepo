@@ -37,7 +37,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        'inline-flex min-h-[var(--touch-target)] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-[background-color,transform,opacity] focus-visible:ring-2 focus-visible:ring-pax-accent focus-visible:ring-offset-2 focus-visible:ring-offset-pax-bg disabled:cursor-not-allowed disabled:opacity-40 active:scale-[var(--scale-press)]',
+        'inline-flex min-h-[var(--touch-target)] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-[background-color,transform,scale,opacity] focus-visible:ring-2 focus-visible:ring-pax-accent focus-visible:ring-offset-2 focus-visible:ring-offset-pax-bg disabled:cursor-not-allowed disabled:opacity-40 active:scale-[var(--scale-press)]',
         styles[variant],
         className
       )}
@@ -67,14 +67,14 @@ export function TextField({
   const id = suppliedId ?? generatedId;
   const descriptionId = `${id}-description`;
   return (
-    <label htmlFor={id} className="block space-y-2">
+    <label htmlFor={id} className="block wallet-space-y-2">
       <span className="block text-sm font-semibold text-pax-light">{label}</span>
       <input
         id={id}
         aria-invalid={Boolean(error)}
         aria-describedby={error || hint ? descriptionId : undefined}
         className={cn(
-          'min-h-[var(--touch-target)] w-full rounded-xl bg-pax-control px-3 py-2 text-base text-pax-light outline-none placeholder:text-pax-mid focus:bg-pax-overlay focus-visible:ring-2 focus-visible:ring-pax-accent',
+          'min-h-[var(--touch-target)] w-full rounded-xl bg-pax-control px-3 py-2 text-base text-pax-light outline-hidden placeholder:text-pax-mid focus:bg-pax-overlay focus-visible:ring-2 focus-visible:ring-pax-accent',
           className
         )}
         {...props}
@@ -575,7 +575,7 @@ export function ToastRegion({ children }: { children: ReactNode }) {
     <div
       aria-live="polite"
       aria-relevant="additions"
-      className="pointer-events-none fixed inset-x-3 top-[calc(var(--safe-area-top)+var(--space-3))] z-[110] mx-auto max-w-md space-y-2"
+      className="pointer-events-none fixed inset-x-3 top-[calc(var(--safe-area-top)+var(--space-3))] z-[110] mx-auto max-w-md wallet-space-y-2"
     >
       {children}
     </div>
@@ -621,7 +621,7 @@ export function ApprovalSummary({
   rows: readonly { label: string; value: ReactNode; emphasis?: boolean }[];
 }) {
   return (
-    <dl className="space-y-2 rounded-2xl bg-pax-surface p-4">
+    <dl className="wallet-space-y-2 rounded-2xl bg-pax-surface p-4">
       {rows.map((row) => (
         <div
           key={row.label}

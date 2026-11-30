@@ -15,7 +15,7 @@ export function SurfaceFrame({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={title} className="space-y-4 px-4 pb-24 pt-4">
+    <section aria-label={title} className="wallet-space-y-4 px-4 pb-24 pt-4">
       <h1 className="text-lg font-bold text-pax-light">{title}</h1>
       {connected ? (
         children
@@ -87,13 +87,13 @@ export function SentResult({ state }: { state: ModuleSend }) {
         </p>
       )}
       {state.sent && (
-        <div data-role="sent" className="space-y-2 rounded-2xl bg-pax-surface p-4 text-xs">
+        <div data-role="sent" className="wallet-space-y-2 rounded-2xl bg-pax-surface p-4 text-xs">
           <p className="break-all text-pax-light">
             <span data-role="hash">{state.sent.hash}</span> ·{' '}
             <span data-role="status">{state.sent.status}</span> ·{' '}
             <span data-role="rung">{state.sent.rung}</span>
           </p>
-          <ul aria-label="Events" className="space-y-2">
+          <ul aria-label="Events" className="wallet-space-y-2">
             {state.sent.events.map((event, index) => (
               <li
                 key={`${event.event}-${index}`}

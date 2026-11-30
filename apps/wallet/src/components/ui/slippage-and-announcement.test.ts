@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { createRequire } from 'node:module';
+import path from 'node:path';
 import { createElement, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { ethers } from 'ethers';
-import tailwindcss from 'tailwindcss';
+import tailwindcss from '@tailwindcss/postcss';
+import postcss from 'postcss';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { mount, type Mounted } from '@/account/test/render';
 import {
@@ -18,12 +19,6 @@ import { announcementRepository } from '@/platform/storage/repositories';
 import { SwapConfirmDialog } from '@/widgets/swap/SwapConfirmDialog';
 import { SlippageDrawer } from './SlippageDrawer';
 import { WhatsNewModal } from './WhatsNewModal';
-
-// Use the processor shipped with Tailwind so its plugin and AST share one PostCSS version.
-const tailwindRequire = createRequire(createRequire(import.meta.url).resolve('tailwindcss'));
-type TailwindProcessor = Extract<ReturnType<typeof tailwindcss>, { process: unknown }>;
-const postcss: (plugins: ReturnType<typeof tailwindcss>[]) => TailwindProcessor =
-  tailwindRequire('postcss');
 
 const owner = '0x0000000000000000000000000000000000000125';
 const quote: SwapQuote = {
@@ -255,13 +250,16 @@ async function announcement_first_launch_sheet_stacks_above_backdrop_and_close_r
   ]) {
     expect(sheet.textContent).toContain(title);
   }
-  // Compile the actual rendered utility classes: jsdom does not ship Tailwind's stylesheet.
-  const css = await postcss([
-    tailwindcss({
-      content: [{ raw: view.container.innerHTML, extension: 'html' }],
-      corePlugins: { preflight: false },
-    }),
-  ]).process('@tailwind utilities;', { from: undefined });
+  const stackingClasses = [...view.container.querySelectorAll('[class]')]
+    .flatMap((element) => [...element.classList])
+    .filter((name) =>
+      /^(?:fixed|absolute|relative|static|sticky|isolate|z-(?:-?\d+|\[-?\d+\]))$/.test(name)
+    );
+  const css = await postcss([tailwindcss({ optimize: false })]).process(
+    `@import "tailwindcss/utilities.css" source(none);
+@source inline(${JSON.stringify(stackingClasses.join(' '))});`,
+    { from: path.join(__dirname, 'announcement.css') }
+  );
   const style = document.createElement('style');
   style.textContent = css.css;
   styles.push(style);

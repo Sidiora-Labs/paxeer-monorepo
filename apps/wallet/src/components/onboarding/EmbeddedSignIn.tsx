@@ -125,7 +125,7 @@ export function EmbeddedSignIn({ onBack }: EmbeddedSignInProps) {
                   void handleVerify();
               }}
               disabled={busy}
-              className="min-w-0 min-h-12 flex-1 bg-transparent text-base outline-none placeholder:text-pax-mid disabled:opacity-50"
+              className="min-w-0 min-h-12 flex-1 bg-transparent text-base outline-hidden placeholder:text-pax-mid disabled:opacity-50"
             />
             <button
               type="button"
@@ -224,7 +224,7 @@ export function EmbeddedSignIn({ onBack }: EmbeddedSignInProps) {
                 void handleSendCode();
             }}
             disabled={busy}
-            className="min-w-0 min-h-12 flex-1 bg-transparent text-base outline-none placeholder:text-pax-mid disabled:opacity-50"
+            className="min-w-0 min-h-12 flex-1 bg-transparent text-base outline-hidden placeholder:text-pax-mid disabled:opacity-50"
           />
           <button
             type="button"

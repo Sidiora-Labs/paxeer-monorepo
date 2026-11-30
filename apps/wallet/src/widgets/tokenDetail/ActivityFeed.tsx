@@ -38,7 +38,7 @@ export function ActivityFeed({
       {unavailable ? (
         <p className="col-span-2 text-xs text-pax-muted">Activity unavailable for this network</p>
       ) : loading ? (
-        <div className="col-span-2 space-y-2">
+        <div className="col-span-2 wallet-space-y-2">
           {[1, 2, 3].map((i) => (
             <div key={i} className="h-14 shimmer rounded-xl" />
           ))}

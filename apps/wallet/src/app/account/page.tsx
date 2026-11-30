@@ -14,7 +14,7 @@ export default function AccountPage() {
   const wallet = useWallet();
   if (wallet.status !== 'ready' || !wallet.address) {
     return (
-      <div className="space-y-3">
+      <div className="wallet-space-y-3">
         <p className="text-sm text-pax-muted">Sign in to see the unified account.</p>
         <Link
           href="/"
