@@ -127,6 +127,10 @@ async function chain_wizard_walks_three_steps_and_shows_the_live_chain() {
     await click('Next');
     expect(container.querySelector('[aria-current="step"]')?.textContent).toBe('2. Size, current step');
     expect(container.querySelectorAll('input[type="radio"]')).toHaveLength(3);
+    for (const radio of container.querySelectorAll('input[type="radio"]')) {
+      expect(radio.classList.contains('size-icon-md')).toBe(true);
+      expect(radio.classList.contains('size-touch-target-min')).toBe(false);
+    }
     for (const allowance of ['500,000 gas and 65,536 bytes', '1,500,000 gas and 262,144 bytes', '4,000,000 gas and 1,048,576 bytes']) {
       expect(container.textContent).toContain(allowance);
     }

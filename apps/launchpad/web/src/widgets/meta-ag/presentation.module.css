@@ -15,11 +15,15 @@
 
 .panel input:not([type='checkbox']),
 .panel select {
-  border: var(--sl-edge-width) solid var(--sl-control-edge);
+  border: var(--sl-edge-width) solid var(--sl-surface-3);
   border-radius: var(--sl-radius-sm);
   color: var(--sl-text);
   font-weight: var(--sl-weight-medium);
   padding: calc(var(--sl-space-3) - var(--sl-edge-width));
+}
+
+.panel input:not([type='checkbox']):not([placeholder]) {
+  border-color: var(--sl-control-edge);
 }
 
 .panel input[inputmode='decimal'] {

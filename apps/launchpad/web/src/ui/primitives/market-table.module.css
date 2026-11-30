@@ -32,7 +32,7 @@
 .market button[aria-label^='Filter']:hover,
 .market button[aria-label='Column settings']:hover {
   background: var(--sl-surface-hover);
-  border-color: var(--sl-control-edge);
+  border-color: transparent;
 }
 
 .market [role='radiogroup'][aria-label='Layout'] {

@@ -167,7 +167,7 @@ function TokenSelectorModal({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search by name, symbol, or address"
-          className="w-full border border-control-edge bg-surface-2 rounded-sm px-[calc(var(--sl-space-3)-var(--sl-edge-width))] py-[calc(var(--sl-space)*2.5-var(--sl-edge-width))] text-xs text-text transition placeholder:text-text-faint"
+          className="w-full border border-surface-3 bg-surface-2 rounded-sm px-[calc(var(--sl-space-3)-var(--sl-edge-width))] py-[calc(var(--sl-space)*2.5-var(--sl-edge-width))] text-xs text-text transition placeholder:text-text-faint"
         />
       </div>
 
@@ -191,7 +191,7 @@ function TokenSelectorModal({
             <button
               type="button"
               onClick={() => { onSelect(token); onClose(); }}
-              className="w-full flex items-center gap-3 border border-transparent px-[calc(var(--sl-space-4)-var(--sl-edge-width))] py-[calc(var(--sl-space)*2.5-var(--sl-edge-width))] hover:border-control-edge hover:bg-surface-1 transition text-left"
+              className="w-full flex items-center gap-3 border border-transparent px-[calc(var(--sl-space-4)-var(--sl-edge-width))] py-[calc(var(--sl-space)*2.5-var(--sl-edge-width))] hover:bg-surface-1 transition text-left"
             >
               <Avatar src={token.logo} name={token.name} size="lg" shape="square" decorative className="size-9" />
               <div className="flex-1 min-w-0">
@@ -248,7 +248,7 @@ export function TokenInputBox({
     : 0;
 
   return (
-    <div className={`rounded-sm border bg-surface-2 p-[calc(var(--sl-space-2)-var(--sl-edge-width))] transition-colors duration-base ${invalid ? 'border-danger' : 'border-control-edge'}`}>
+    <div className={`sl-field rounded-sm border bg-surface-2 p-[calc(var(--sl-space-2)-var(--sl-edge-width))] transition-colors duration-base ${invalid ? 'border-danger' : 'border-surface-3'}`}>
       <span className="mb-1.5 block text-2xs font-semibold text-text-muted">{label}</span>
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
@@ -269,7 +269,7 @@ export function TokenInputBox({
         <button
           type="button"
           onClick={onSelectClick}
-          className="flex min-h-8 min-w-0 max-w-1/2 shrink-0 items-center gap-2 border border-control-edge bg-surface-3 hover:bg-surface-hover rounded-sm px-[calc(var(--sl-space-3)-var(--sl-edge-width))] py-[calc(var(--sl-space-1)-var(--sl-edge-width))] transition-colors"
+          className="flex min-h-8 min-w-0 max-w-1/2 shrink-0 items-center gap-2 border border-transparent bg-surface-3 hover:bg-surface-hover rounded-sm px-[calc(var(--sl-space-3)-var(--sl-edge-width))] py-[calc(var(--sl-space-1)-var(--sl-edge-width))] transition-colors"
         >
           {token ? (
             <>

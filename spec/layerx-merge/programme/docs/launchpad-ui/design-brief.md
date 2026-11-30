@@ -139,9 +139,9 @@ Rules:
   and panels 16, sheets 20 at the top corners, pills fully round. A coin image
   is a rounded square with a radius of 22 percent of its side; an account
   image is a circle.
-- Control heights stay 28 (inline, inside a dense table), 36 (default at
-  tablet width and above) and 44 (default at phone and tablet widths, and the
-  trade and creation actions at every width).
+- Control heights stay 28 (inline, inside a dense table), 36 (default above
+  width 834, including the trade action) and 44 (default up to width 834, and
+  creation actions at every width).
 - Space runs on the 4 pixel grid. Inside a card 16; between cards 12 at phone
   widths and 16 above; between the lines of a row 2; between the image of a
   row and its text 12.
@@ -158,7 +158,7 @@ Rules:
 Each component keeps the size it has today unless a line below names one.
 
 **Buttons.** Primary: accent fill, on-accent text, weight 700. Secondary:
-surface 2 with a hairline, text colour. Quiet: no fill until hover. Sell and
+surface 2 without an edge, text colour. Quiet: no fill until hover. Sell and
 destructive: danger fill, on-danger text. Inverse: the inverse surface with
 the canvas colour as text; it is used for one thing only, the action that
 brings a visitor in (sign in, connect, add funds). One primary button per
@@ -199,11 +199,13 @@ row of quiet actions with their counts. Cards of a feed are separated by
 hairlines, not by gaps.
 
 **Inputs.** Surface 2 fill with a hairline, radius 12, label above in sm
-weight 600, helper under it in xs muted. Focus shows the focus ring and keeps
-the hairline. A failure shows the danger edge and one line of text; the field
+weight 600, helper under it in xs muted. A pointer press shows the control edge
+without a ring. Keyboard focus draws the ring once, around the field or its
+framing group. An input without a placeholder that draws its own border keeps
+the control edge at rest. A failure shows the danger edge and one line of text; the field
 is not painted red.
 
-**Amount field.** The figure in the largest step the panel has today, the unit
+**Amount field.** The figure at 16 pixels and weight 700, the unit
 as a chip at the right, the balance under it in xs with a control for the
 maximum. Preset chips (secondary) under the field. Opening the field at phone
 widths brings the numeric keyboard.

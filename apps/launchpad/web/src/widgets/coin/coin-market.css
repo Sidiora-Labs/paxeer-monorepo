@@ -6,6 +6,22 @@
   flex-shrink: 0;
 }
 
+.coin-header-values .text-2xs {
+  line-height: calc(var(--sl-leading-2xs) / var(--sl-text-2xs));
+}
+
+.coin-header-values .text-xs {
+  line-height: calc(var(--sl-leading-xs) / var(--sl-text-xs));
+}
+
+.coin-header-values .text-sm {
+  line-height: calc(var(--sl-leading-sm) / var(--sl-text-sm));
+}
+
+.coin-header-values .text-xl {
+  line-height: calc(var(--sl-leading-xl) / var(--sl-text-xl));
+}
+
 .coin-chart-toolbar > * {
   flex-shrink: 0;
 }

@@ -1,0 +1,59 @@
+[meta]
+task = "22.44.159"
+product = "Sidiora launchpad"
+brief = "spec/layerx-merge/programme/docs/launchpad-ui/design-brief.md"
+
+[presentation]
+selection = "Segments, filled tabs, pills, presets and pressed tools use surface 3 and the text colour to show selection. Labelled controls retain transparent borders."
+fields = "Fields and their framing groups use a surface 3 hairline. Fields with their own border and no placeholder retain the control edge. Failed fields retain the danger edge."
+focus = "Pointer focus uses the control edge without an outline. Keyboard focus draws one outline around a field or its framing group."
+sizes = "The trade amount, trade action and underline tabs use the default control height. The amount uses the 16 pixel text step at weight 700."
+spacing = "The trade form spaces its groups and action by 12 pixels. The rail scrolls vertically and header values scroll horizontally."
+picture = "The details picture covers a profile-avatar square with the coin radius."
+
+[availability]
+home = "Screener fee, sniper and bundle figures."
+coin = "Holder profit, average entry, amount bought and profit filters; all-time-high market value for pools without complete daily history."
+
+[views.home]
+home = "home; sections 1, 2, 3, 4, 5 and 7; default, search-dialog, sign-in-dialog, paste-address-dialog, search-filled, callouts-tab and top-tab. Quiet controls, compact search checkbox and one field focus outline."
+first_visit = "home; sections 1, 2, 3, 4, 5 and 7; default, cookie-consent and cookie-accepted. Quiet controls and vertical rail scrolling."
+home_empty = "home; sections 1, 2, 3, 4, 5 and 7; empty, callouts-empty and top-empty. Fill-marked choices."
+home_error = "home; sections 1, 2, 3, 4, 5 and 7; failed read. Quiet controls."
+home_loading = "home; sections 1, 2, 3, 4, 5 and 7; loading. Quiet controls."
+auth_callback = "home; sections 1, 2, 3, 4, 5 and 7; default. Quiet controls."
+new = "home; sections 1, 2, 3, 4, 5 and 7; default. Fill-marked choices."
+not_found = "home; sections 1, 2, 3, 4, 5 and 7; default. Quiet controls."
+
+[views.coin]
+coin_address = "coin; sections 1, 2, 3, 4, 5 and 7; default, trades, about, callouts and chart-options. Quiet controls, default-height trading and tabs, horizontal header scrolling and a bounded details picture."
+coin_holders = "coin; sections 1, 2, 3, 4, 5 and 7; named and unnamed holders. One outline around the holder search group."
+coin_0x1111111111111111111111111111111111111111_empty = "coin; sections 1, 2, 3, 4, 5 and 7; empty. Quiet controls and default-height trading."
+coin_0x1111111111111111111111111111111111111111_error = "coin; sections 1, 2, 3, 4, 5 and 7; failed read. Quiet controls and default-height trading."
+coin_0x1111111111111111111111111111111111111111_loading = "coin; sections 1, 2, 3, 4, 5 and 7; loading. Quiet controls and default-height trading."
+token = "coin; sections 1, 2, 3, 4, 5 and 7; default. Quiet controls and default-height tabs."
+token_poolAddress = "coin; sections 1, 2, 3, 4, 5 and 7; default. Quiet controls and default-height trading."
+tokens_tokenAddress_metadata = "coin; sections 1, 2, 3, 4, 5 and 7; default. Profile-avatar-sized details picture."
+
+[coverage]
+parts = ["home", "coin"]
+narrow_width_parts = ["community", "create", "explore", "rewards", "live", "terminal"]
+narrow_width_coverage = "Community, create, explore, rewards, live and terminal use the shared control heights at narrow widths."
+comparison_widths = [390, 834, 1440, 1920]
+schemes = ["light", "dark"]
+modes = ["default", "reduced-motion", "double-text", "keyboard"]
+home_views = 8
+home_named_states = 10
+home_render_cases = 612
+home_findings = 0
+coin_views = 8
+coin_named_states = 4
+coin_render_cases = 408
+coin_findings = 0
+views = 16
+named_states = 14
+render_cases = 1020
+findings = 0
+did_not_render = 0
+empty_renders = 0
+reduced_modes = 0
