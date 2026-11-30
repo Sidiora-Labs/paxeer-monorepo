@@ -1,12 +1,6 @@
 import useSWRMutation, { type SWRMutationConfiguration } from "swr/mutation";
-import {
-  type MessageFactor,
-  type SignedMessagePayload,
-} from "@paxeer-network/core";
 import { mutate } from "@paxeer-network/net";
-import { getTimestamp } from "@paxeer-network/utils";
 import { useMemoizedFn } from "..";
-import { useAccountInstance } from "../useAccountInstance";
 import { useConfig } from "../useConfig";
 
 type HTTP_METHOD = "POST" | "PUT" | "DELETE" | "GET";
@@ -18,15 +12,11 @@ const fetcher = (
       data?: any;
       params?: any;
       method: HTTP_METHOD;
-      signature: SignedMessagePayload;
     };
   },
 ) => {
   const init: RequestInit = {
     method: options.arg.method,
-    headers: {
-      ...options.arg.signature,
-    },
   };
 
   if (options.arg.data) {
@@ -78,8 +68,6 @@ export const useSubAccountMutation = <T, E>(
     fullUrl = `${apiBaseUrl}${url}`;
   }
 
-  const account = useAccountInstance();
-
   const { trigger, reset, data, error, isMutating } = useSWRMutation(
     fullUrl,
     // method === "POST" ? fetcher : deleteFetcher,
@@ -99,30 +87,11 @@ export const useSubAccountMutation = <T, E>(
     options?: SubAccountMutationOptions<T, E>,
   ): Promise<any> => {
     const { accountId: _accountId, ...restOptions } = options || ({} as any);
-    let newUrl = url;
-    if (typeof params === "object" && Object.keys(params).length) {
-      const search = new URLSearchParams(params);
-      newUrl = `${url}?${search.toString()}`;
-    }
-
-    const payload: MessageFactor = {
-      method,
-      url: newUrl,
-      data,
-    };
-
-    const signer = account.signer;
-    const signature = await signer.sign(payload, getTimestamp());
-
     return trigger(
       {
         data,
         params,
         method,
-        signature: {
-          ...signature,
-          "paxeer-network-account-id": accountId || _accountId || account.accountId,
-        },
       },
       restOptions,
     );

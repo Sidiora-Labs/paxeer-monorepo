@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scrollable touch areas and layers</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/base.css">
+<style>
+  .controls { display: grid; gap: 32px; justify-items: start; padding: 8px; }
+  .part { position: relative; display: block; min-width: 0; min-height: 0; width: 32px; height: 32px; padding: 0; }
+  .part::after { content: ""; position: absolute; inset: -8px; }
+  .scroll-row { overflow-x: auto; width: 160px; padding: 12px; }
+  .row { position: relative; width: 480px; height: 32px; }
+  #far { margin-left: 400px; }
+  #brink { margin-left: 132px; }
+  .scroll-column { overflow-y: auto; width: 88px; height: 80px; padding: 12px; }
+  .spacer { height: 320px; }
+  .fixed-slot { height: 48px; }
+  .fixed { position: fixed; }
+  .sticky { position: sticky; top: 0; }
+  .fixed button, .sticky button { display: block; }
+  .layer-example { width: 80px; }
+  #fixed-near, #sticky-near { margin-top: 2px; }
+</style>
+<body>
+<h1>Surface</h1>
+<p>Readable text and controls in scroll areas and layers.</p>
+<div class="controls">
+  <div class="scroll-row"><div class="row"><button type="button" id="far" class="part" aria-label="Far"></button></div></div>
+  <div class="scroll-row"><div class="row"><button type="button" id="brink" class="part" aria-label="Brink"></button></div></div>
+  <div class="scroll-column"><div class="spacer"></div><button type="button" id="below" class="part" aria-label="Below"></button></div>
+  <div class="layer-example">
+    <div class="fixed-slot"><div class="fixed"><button type="button" aria-label="Fixed layer"></button></div></div>
+    <button type="button" id="fixed-near" class="part" aria-label="Near fixed layer"></button>
+  </div>
+  <div class="layer-example">
+    <div class="sticky"><button type="button" aria-label="Sticky layer"></button></div>
+    <button type="button" id="sticky-near" class="part" aria-label="Near sticky layer"></button>
+  </div>
+</div>
+</body>
+</html>

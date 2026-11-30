@@ -30,6 +30,7 @@ const getOrderRowKey = <T extends API.Order | API.AlgoOrder>(item: T) =>
 export const DesktopOrderList: FC<
   OrdersBuilderState & { testIds?: { tableBody?: string } }
 > = (props) => {
+  const { t } = useTranslation();
   const { sharePnLConfig, ...rest } = props;
   const columns = useOrderColumn({
     _type: props.type,
@@ -72,7 +73,10 @@ export const DesktopOrderList: FC<
           }}
           classNames={{
             header: "oui-h-[38px]",
-            root: "oui-items-start !oui-h-[calc(100%_-_49px)]",
+            root: props.cutAtWindowBound
+              ? "oui-items-start oui-min-h-0 oui-flex-1 !oui-h-0"
+              : "oui-items-start !oui-h-[calc(100%_-_49px)]",
+            scroll: props.cutAtWindowBound ? "oui-min-h-0" : undefined,
           }}
           onRow={(record, index) => {
             return {
@@ -108,6 +112,11 @@ export const DesktopOrderList: FC<
             props.tableInstance.current = table;
           }}
         />
+        {props.cutAtWindowBound && (
+          <p className="oui-w-full oui-min-w-0 oui-shrink-0 oui-whitespace-normal oui-break-words oui-px-3 oui-py-2 oui-text-2xs oui-text-base-contrast-54">
+            {t("orders.olderNotListed")}
+          </p>
+        )}
       </Flex>
     </OrderListProvider>
   );
@@ -131,8 +140,13 @@ export const MobileOrderList: FC<
     >
       <Grid
         cols={1}
-        rows={2}
-        className="oui-w-full oui-grid-rows-[auto,1fr]"
+        rows={props.cutAtWindowBound ? 3 : 2}
+        className={cn(
+          "oui-w-full",
+          props.cutAtWindowBound
+            ? "oui-grid-rows-[auto,minmax(0,1fr),auto]"
+            : "oui-grid-rows-[auto,1fr]",
+        )}
         gap={2}
       >
         {/* <Filter
@@ -177,7 +191,10 @@ export const MobileOrderList: FC<
           <div></div>
         )}
         <ListView
-          className={props.classNames?.root}
+          className={cn(
+            props.classNames?.root,
+            props.cutAtWindowBound && "oui-min-h-0",
+          )}
           contentClassName={props.classNames?.content}
           dataSource={props.dataSource}
           keyExtractor={getOrderRowKey}
@@ -206,6 +223,11 @@ export const MobileOrderList: FC<
             );
           }}
         />
+        {props.cutAtWindowBound && (
+          <p className="oui-w-full oui-min-w-0 oui-shrink-0 oui-whitespace-normal oui-break-words oui-px-3 oui-py-2 oui-text-2xs oui-text-base-contrast-54">
+            {t("orders.olderNotListed")}
+          </p>
+        )}
       </Grid>
     </OrderListProvider>
   );

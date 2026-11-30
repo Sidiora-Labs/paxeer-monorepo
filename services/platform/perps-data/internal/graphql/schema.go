@@ -94,6 +94,8 @@ type Trade {
 
 type Order {
   remainingSize: BigDecimal
+  filledUsd: BigDecimal
+  filledBase: BigDecimal
   blockTimestamp: DateTime
   orderId: BigDecimal!
   userAddress: String!
@@ -805,6 +807,7 @@ type User {
 type UserBalance {
   token: String
   balance: BigDecimal
+  locked: BigDecimal
   totalDeposited: BigDecimal
   totalWithdrawn: BigDecimal
   depositCount: Int

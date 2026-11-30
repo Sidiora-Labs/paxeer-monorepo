@@ -11,6 +11,7 @@ import {
 import { ChainNamespace } from "@paxeer-network/types";
 import { paxeerChain } from "@paxeer-network/paxeer-backend/core/chain";
 import type { EvmInitialProps, SolanaInitialProps } from "./types";
+import { keptResolvedWallet, walletResolveStarts } from "./resolvedWallet";
 import {
   usePaxeer,
   PAXEER_CONNECTOR_ID,
@@ -33,12 +34,14 @@ export const WalletConnectorProvider = ({
   } | null>(null);
   useEffect(() => {
     let alive = true;
-    setResolved(null);
     const connector = account.connector;
-    // Persisted connectors contain metadata only until Wagmi reconnects them.
-    // isConnected can also be true during that restoration, so wait for status.
+    if (keptResolvedWallet(resolved, account.status, connector) === null) {
+      setResolved(null);
+    }
+    // Keep a resolved provider through reconnects of the same connector.
+    // The first provider resolve waits until the account status is connected.
     if (
-      account.status === "connected" &&
+      walletResolveStarts(resolved, account.status, connector) &&
       typeof connector?.getProvider === "function"
     ) {
       void (async () => {
@@ -64,11 +67,9 @@ export const WalletConnectorProvider = ({
     return () => {
       alive = false;
     };
-  }, [account.connector, account.status]);
-  const provider =
-    account.status === "connected" && resolved?.connector === account.connector
-      ? resolved?.provider
-      : null;
+  }, [account.connector, account.status, resolved]);
+  const kept = keptResolvedWallet(resolved, account.status, account.connector);
+  const provider = kept?.provider ?? null;
   const wallet = useMemo<WalletState | null>(
     () =>
       account.address && provider

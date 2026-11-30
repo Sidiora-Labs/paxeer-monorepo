@@ -37,7 +37,7 @@ if (state === "room-status") {
     }
   }
   showRoom();
-  for (const detail of document.querySelectorAll("#status-heading ~ details"))
+  for (const detail of document.querySelectorAll('[data-step="work"] details'))
     detail.open = true;
   await waitFor(() =>
     [

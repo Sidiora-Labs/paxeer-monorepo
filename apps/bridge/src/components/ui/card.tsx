@@ -3,7 +3,7 @@ import * as React from 'react';
 
 type CardProps = React.ComponentProps<'div'> & {
 
-  /** `outline` = hairline on surface, `tonal` = filled container, `elevated` = floating */
+  /** `outline` = hairline on surface, `tonal` = filled container, `elevated` = hairline on surface */
   variant?: 'outline' | 'tonal' | 'elevated';
 };
 
@@ -16,7 +16,7 @@ function Card({ className, variant = 'outline', ...props }: CardProps) {
         'bg-card text-card-foreground @container/card flex min-w-0 flex-col gap-6 rounded-xl py-6',
         variant === 'outline' && 'border border-border',
         variant === 'tonal' && 'bg-container',
-        variant === 'elevated' && 'shadow-float',
+        variant === 'elevated' && 'border border-border shadow-none',
         className,
       ) }
       { ...props }

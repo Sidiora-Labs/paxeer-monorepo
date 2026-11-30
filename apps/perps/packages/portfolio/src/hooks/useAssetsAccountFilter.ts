@@ -1,6 +1,8 @@
 import React, { useMemo } from "react";
 import { useAccount } from "@paxeer-network/hooks";
+import { tokenDisplayName } from "@paxeer-network/utils";
 import { AccountType } from "../pages/assets/assetsPage/assets.ui.desktop";
+import { sameAssetName } from "../pages/assets/assetsPage/assetRows";
 
 // Account filter hook for assets-like data structures
 export const useAssetsAccountFilter = <T extends { account_id?: string }>(
@@ -91,8 +93,8 @@ export const useAssetsMultiFilter = <
       accountFiltered = accountFiltered
         .map((account) => {
           if (account.children) {
-            const filteredChildren = account.children.filter(
-              (child) => child.token === selectedAsset,
+            const filteredChildren = account.children.filter((child) =>
+              sameAssetName(child.token, selectedAsset, tokenDisplayName),
             );
             // Only include accounts that have the selected asset
             return filteredChildren.length > 0
