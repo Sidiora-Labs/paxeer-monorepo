@@ -22,14 +22,14 @@ CHAIN_ID="${HPX_CHAIN_ID:-hyperpax_125-1}"
 SEED_PEERS="${HPX_SEED_PEERS:?HPX_SEED_PEERS is required}"
 STATESYNC_RPC="${HPX_STATESYNC_RPC:?HPX_STATESYNC_RPC is required}"
 STATESYNC_SERVERS="${HPX_STATESYNC_RPC_SERVERS:?HPX_STATESYNC_RPC_SERVERS is required}"
-FONT_ORIGIN="https://cdn.usercontent.paxeercode.com/fonts"
+FONT_ORIGIN="https://raw.githubusercontent.com"
 FONT_FILES=(
-  LTWave-Light.otf
-  LTWave-Regular.otf
-  LTWave-Medium.otf
-  LTWave-Bold.otf
-  LTWaveMono-Regular.otf
-  LTWaveMono-Medium.otf
+  Inter-Light.woff2
+  Inter-Regular.woff2
+  Inter-Medium.woff2
+  Inter-Bold.woff2
+  JetBrainsMono-Regular.woff2
+  JetBrainsMono-Medium.woff2
 )
 
 say() { printf '\033[0;36m[deploy]\033[0m %s\n' "$*"; }
@@ -65,10 +65,14 @@ curl -fL --retry 5 --max-time 60 -o "$tmp/$asset.sha256" "$RELEASE_BASE/$asset.s
   sha256sum -c "$asset.sha256"
 )
 
-say "downloading checksum-bound LTWave brand fonts"
+say "downloading checksum-bound Inter and JetBrains Mono fonts"
 mkdir -p "$tmp/fonts"
 for font in "${FONT_FILES[@]}"; do
-  curl -fL --retry 5 --max-time 60 -o "$tmp/fonts/$font" "$FONT_ORIGIN/$font"
+  case "$font" in
+    Inter-*) font_path="rsms/inter/v4.1/docs/font-files" ;;
+    JetBrainsMono-*) font_path="JetBrains/JetBrainsMono/v2.304/fonts/webfonts" ;;
+  esac
+  curl -fL --retry 5 --max-time 60 -o "$tmp/fonts/$font" "$FONT_ORIGIN/$font_path/$font"
 done
 (
   cd "$tmp/fonts"
