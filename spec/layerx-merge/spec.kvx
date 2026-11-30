@@ -217939,7 +217939,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1373]
 title = "State session, limits and owner steps in the agent document of the launchpad web, let a page of another origin read it, and name it in a text file at the root of the site"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
