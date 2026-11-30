@@ -1547,8 +1547,8 @@
         position: relative;
         height: auto;
         padding-bottom: var(--spacer-xl);
-        border-bottom: 1px solid rgba(23, 24, 31, 0.06);
-        border-bottom: 1px solid var(--theme-outline-outline-variant, rgba(23, 24, 31, 0.06))
+        border-bottom: 1px solid var(--role-line);
+        border-bottom: 1px solid var(--theme-outline-outline-variant, var(--role-line))
     }
 
     .news-group__featured-inner .feature-wrapper:not(:last-child) {

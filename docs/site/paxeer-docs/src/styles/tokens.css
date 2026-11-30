@@ -1,8 +1,8 @@
 /* Shared design values for the documentation and assistant. */
 :root {
   color-scheme: light dark;
-  --font-sans: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
-  --font-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --font-sans: var(--font-inter), "Inter", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --font-text-xs-size: clamp(.8125rem, .8rem + .04vw, .875rem);
   --font-text-sm-size: clamp(.9375rem, .92rem + .05vw, 1rem);
   --font-text-md-size: clamp(1rem, .98rem + .08vw, 1.125rem);
@@ -24,12 +24,12 @@
   --tracking-tight: -.02em;
   --tracking-label: .08em;
   --tracking-wide: .12em;
-  --radius-xs: .25rem;
-  --radius-sm: .5rem;
-  --radius-md: 1rem;
-  --radius-lg: 1.5rem;
-  --radius-xl: 2.25rem;
-  --radius-pill: 9999px;
+  --radius-xs: 6px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+  --radius-pill: 999px;
   --border-width: 1px;
   --border-width-strong: 2px;
   --focus-width: 2px;
@@ -81,21 +81,21 @@
   --ease-linear: linear;
   --opacity-disabled: .6;
   --underline-offset: .2em;
-  --shadow-color: rgb(0 0 0 / .22);
-  --shadow-sm: 0 .25rem 1.25rem var(--shadow-color);
-  --shadow-lg: 0 .75rem 3rem var(--shadow-color);
+  --shadow-color: var(--role-line);
+  --shadow-sm: none;
+  --shadow-lg: 0 0 0 1px var(--shadow-color);
   --control-active-background: var(--role-hover);
-  --color-transparent: transparent;
-  --color-backdrop: rgb(0 0 0 / .6);
-  --color-media-scrim: rgb(0 0 0 / .72);
-  --color-on-media: #ffffff;
-  --color-on-media-muted: #f8f9fc;
-  --color-media-hover: rgb(255 255 255 / .12);
-  --color-print-ink: #111111;
-  --color-print-canvas: #ffffff;
-  --color-print-surface: #f5f5f5;
-  --color-print-muted: #333333;
-  --color-print-line: #cccccc;
+  --color-transparent: var(--role-chart-stop);
+  --color-backdrop: color-mix(in srgb, var(--palette-canvas-dark) 60%, var(--color-transparent));
+  --color-media-scrim: color-mix(in srgb, var(--palette-canvas-dark) 72%, var(--color-transparent));
+  --color-on-media: var(--palette-canvas-light);
+  --color-on-media-muted: var(--palette-surface-light);
+  --color-media-hover: color-mix(in srgb, var(--color-on-media) 12%, var(--color-transparent));
+  --color-print-ink: var(--palette-ink-light);
+  --color-print-canvas: var(--palette-canvas-light);
+  --color-print-surface: var(--palette-surface-light);
+  --color-print-muted: var(--palette-muted-light);
+  --color-print-line: var(--palette-control-light);
   --color-forced-ink: CanvasText;
   --color-forced-canvas: Canvas;
   --color-forced-highlight: Highlight;
@@ -121,39 +121,79 @@
   --space-18: 4.5rem;
   --space-20: 5rem;
   --space-24: 6rem;
-  --palette-canvas-light: #ffffff;
-  --palette-canvas-dark: #121317;
+  --palette-canvas-light: #FFFFFF;
+  --palette-canvas-dark: #0B0C10;
   --role-canvas: var(--palette-canvas-light);
-  --palette-ink-light: #121317;
-  --palette-ink-dark: #f8f9fc;
+  --palette-ink-light: #0E1016;
+  --palette-ink-dark: #F2F4F8;
   --role-ink: var(--palette-ink-light);
-  --palette-muted-light: #45474d;
-  --palette-muted-dark: #b2bbc5;
+  --palette-muted-light: #4B5262;
+  --palette-muted-dark: #A0A8B8;
   --role-muted: var(--palette-muted-light);
-  --palette-surface-light: #f8f9fc;
-  --palette-surface-dark: #18191d;
+  --palette-surface-light: #F7F8FA;
+  --palette-surface-dark: #111319;
   --role-surface: var(--palette-surface-light);
-  --palette-raised-light: #eff2f7;
-  --palette-raised-dark: #212226;
+  --palette-raised-light: #FFFFFF;
+  --palette-raised-dark: #171A21;
   --role-raised: var(--palette-raised-light);
-  --palette-hover-light: #e6eaf0;
-  --palette-hover-dark: #2f3034;
+  --palette-hover-light: rgba(43,79,218,0.10);
+  --palette-hover-dark: rgba(79,125,255,0.14);
   --role-hover: var(--palette-hover-light);
-  --palette-line-light: #d2d6de;
-  --palette-line-dark: #45474d;
+  --palette-line-light: rgba(16,18,24,0.08);
+  --palette-line-dark: rgba(255,255,255,0.08);
   --role-line: var(--palette-line-light);
-  --palette-control-light: #737680;
-  --palette-control-dark: #929baa;
+  --palette-control-light: rgba(16,18,24,0.55);
+  --palette-control-dark: rgba(255,255,255,0.40);
   --role-control: var(--palette-control-light);
-  --palette-error-light: #a21927;
-  --palette-error-dark: #ffb3bc;
+  --palette-error-light: #D1343B;
+  --palette-error-dark: #FF5C5C;
   --role-error: var(--palette-error-light);
-  --palette-error-surface-light: #fff0f1;
-  --palette-error-surface-dark: #381b23;
+  --palette-error-surface-light: #F7F8FA;
+  --palette-error-surface-dark: #111319;
   --role-error-surface: var(--palette-error-surface-light);
+  --palette-subtle-light: #667085;
+  --palette-subtle-dark: #8A94A6;
+  --role-subtle: var(--palette-subtle-light);
+  --palette-accent-light: #2B4FDA;
+  --palette-accent-dark: #4F7DFF;
+  --role-accent: var(--palette-accent-light);
+  --palette-on-accent-light: #FFFFFF;
+  --palette-on-accent-dark: #0B0C10;
+  --role-on-accent: var(--palette-on-accent-light);
+  --palette-positive-light: #087645;
+  --palette-positive-dark: #2FD27D;
+  --role-positive: var(--palette-positive-light);
+  --palette-positive-surface-light: rgba(14,143,85,0.10);
+  --palette-positive-surface-dark: rgba(47,210,125,0.14);
+  --role-positive-surface: var(--palette-positive-surface-light);
+  --palette-warning-light: #945700;
+  --palette-warning-dark: #F5B544;
+  --role-warning: var(--palette-warning-light);
+  --palette-warning-surface-light: rgba(180,106,0,0.10);
+  --palette-warning-surface-dark: rgba(245,181,68,0.14);
+  --role-warning-surface: var(--palette-warning-surface-light);
+  --palette-header-light: rgba(255,255,255,0.85);
+  --palette-header-dark: rgba(11,12,16,0.85);
+  --role-header: var(--palette-header-light);
+  --palette-chart-start-light: rgba(43,79,218,0.30);
+  --palette-chart-start-dark: rgba(79,125,255,0.30);
+  --role-chart-start: var(--palette-chart-start-light);
+  --palette-chart-stop-light: rgba(43,79,218,0);
+  --palette-chart-stop-dark: rgba(79,125,255,0);
+  --role-chart-stop: var(--palette-chart-stop-light);
 }
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
+    --role-subtle: var(--palette-subtle-dark);
+    --role-accent: var(--palette-accent-dark);
+    --role-on-accent: var(--palette-on-accent-dark);
+    --role-positive: var(--palette-positive-dark);
+    --role-positive-surface: var(--palette-positive-surface-dark);
+    --role-warning: var(--palette-warning-dark);
+    --role-warning-surface: var(--palette-warning-surface-dark);
+    --role-header: var(--palette-header-dark);
+    --role-chart-start: var(--palette-chart-start-dark);
+    --role-chart-stop: var(--palette-chart-stop-dark);
     --role-canvas: var(--palette-canvas-dark);
     --role-ink: var(--palette-ink-dark);
     --role-muted: var(--palette-muted-dark);
@@ -167,6 +207,16 @@
   }
 }
 html.dark {
+  --role-subtle: var(--palette-subtle-dark);
+  --role-accent: var(--palette-accent-dark);
+  --role-on-accent: var(--palette-on-accent-dark);
+  --role-positive: var(--palette-positive-dark);
+  --role-positive-surface: var(--palette-positive-surface-dark);
+  --role-warning: var(--palette-warning-dark);
+  --role-warning-surface: var(--palette-warning-surface-dark);
+  --role-header: var(--palette-header-dark);
+  --role-chart-start: var(--palette-chart-start-dark);
+  --role-chart-stop: var(--palette-chart-stop-dark);
   color-scheme: dark;
   --role-canvas: var(--palette-canvas-dark);
   --role-ink: var(--palette-ink-dark);
@@ -180,8 +230,18 @@ html.dark {
   --role-error-surface: var(--palette-error-surface-dark);
 }
 html.light { color-scheme: light; }
-@supports (color: light-dark(white, black)) {
+@supports (color: light-dark(#FFFFFF, #0B0C10)) {
   :root, html.light, html.dark {
+    --role-subtle: light-dark(var(--palette-subtle-light), var(--palette-subtle-dark));
+    --role-accent: light-dark(var(--palette-accent-light), var(--palette-accent-dark));
+    --role-on-accent: light-dark(var(--palette-on-accent-light), var(--palette-on-accent-dark));
+    --role-positive: light-dark(var(--palette-positive-light), var(--palette-positive-dark));
+    --role-positive-surface: light-dark(var(--palette-positive-surface-light), var(--palette-positive-surface-dark));
+    --role-warning: light-dark(var(--palette-warning-light), var(--palette-warning-dark));
+    --role-warning-surface: light-dark(var(--palette-warning-surface-light), var(--palette-warning-surface-dark));
+    --role-header: light-dark(var(--palette-header-light), var(--palette-header-dark));
+    --role-chart-start: light-dark(var(--palette-chart-start-light), var(--palette-chart-start-dark));
+    --role-chart-stop: light-dark(var(--palette-chart-stop-light), var(--palette-chart-stop-dark));
     --role-canvas: light-dark(var(--palette-canvas-light), var(--palette-canvas-dark));
     --role-ink: light-dark(var(--palette-ink-light), var(--palette-ink-dark));
     --role-muted: light-dark(var(--palette-muted-light), var(--palette-muted-dark));
@@ -199,6 +259,16 @@ html.light { color-scheme: light; }
 @media (min-width: 68.75em) { :root { --assistant-modal: 0; } }
 @media (forced-colors: active) {
   :root, html.dark, html.light {
+    --role-subtle: var(--color-forced-ink);
+    --role-accent: var(--color-forced-ink);
+    --role-on-accent: var(--color-forced-canvas);
+    --role-positive: var(--color-forced-ink);
+    --role-positive-surface: var(--color-forced-canvas);
+    --role-warning: var(--color-forced-ink);
+    --role-warning-surface: var(--color-forced-canvas);
+    --role-header: var(--color-forced-canvas);
+    --role-chart-start: var(--color-forced-ink);
+    --role-chart-stop: var(--color-forced-canvas);
     --role-canvas: var(--color-forced-canvas);
     --role-ink: var(--color-forced-ink);
     --role-muted: var(--color-forced-ink);
