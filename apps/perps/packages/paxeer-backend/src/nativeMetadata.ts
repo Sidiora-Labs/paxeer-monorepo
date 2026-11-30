@@ -7,7 +7,8 @@ import {
 } from "./core/perps/config";
 import { paxeerChain } from "./core/chain";
 import { PERPS_SPENDER } from "./core/network/approvals";
-import { getNativeSnapshot } from "./runtime";
+import { getNativeSnapshot, type NativeSnapshot } from "./runtime";
+import { formLeverage } from "./core/perps/formLeverage";
 export const toNativeSymbol = (symbol: string) =>
   symbol
     .replace(/^PERP_/, "")
@@ -15,6 +16,20 @@ export const toNativeSymbol = (symbol: string) =>
     .toUpperCase();
 export const toTradingSymbol = (symbol: string) =>
   `PERP_${toNativeSymbol(symbol)}_USDC`;
+export function nativeFormLeverage(
+  snapshot: NativeSnapshot,
+  symbol: string,
+  selectedLeverage?: number,
+): number {
+  const market = PERPS_MARKETS.find(
+    (market) => market.symbol === toNativeSymbol(symbol),
+  );
+  return formLeverage(
+    snapshot.leverage[symbol] ?? selectedLeverage,
+    snapshot.positions,
+    market?.marketId,
+  );
+}
 export function nativeSymbols() {
   const snapshot = getNativeSnapshot();
   const catalog = new Map(

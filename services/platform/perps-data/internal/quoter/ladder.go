@@ -40,15 +40,16 @@ func decodeClientID(id [16]byte) (market uint64, buy bool, level int, round uint
 // Ladder rounds bids down, asks up, and base sizes down to the market lot.
 // Full levels below the venue minimum are omitted instead of enlarged.
 func Ladder(m Market, mid *big.Int, q config.QuoterConfig, round uint64) []Order {
+	return ladderWithOffset(m, mid, q, round, 0)
+}
+
+func ladderWithOffset(m Market, mid *big.Int, q config.QuoterConfig, round uint64, offset int64) []Order {
 	var out []Order
 	for level := 1; level <= q.Levels; level++ {
 		distance := q.SpreadBPS + uint64(level-1)*q.StepBPS
 		for _, buy := range []bool{true, false} {
-			factor := uint64(10000) + distance
-			if buy {
-				factor = 10000 - distance
-			}
-			numerator := new(big.Int).Mul(mid, new(big.Int).SetUint64(factor))
+			factor := quoteFactor(distance, buy, offset)
+			numerator := new(big.Int).Mul(mid, factor)
 			denominator := new(big.Int).Mul(big.NewInt(10000), m.Tick)
 			ticks := new(big.Int).Quo(numerator, denominator)
 			if !buy {
@@ -71,6 +72,37 @@ func Ladder(m Market, mid *big.Int, q config.QuoterConfig, round uint64) []Order
 		}
 	}
 	return out
+}
+
+func quoteFactor(distance uint64, buy bool, offset int64) *big.Int {
+	factor := int64(10000) + int64(distance) + offset
+	if buy {
+		factor = 10000 - int64(distance) + offset
+	}
+	return big.NewInt(factor)
+}
+
+// inventoryOffset uses filled base exposure at the renewal mark, rounded down
+// to whole basis points and capped before applying the position's direction.
+func inventoryOffset(position, mark, capUSD *big.Int, setting uint64) int64 {
+	if setting == 0 || position.Sign() == 0 {
+		return 0
+	}
+	capBase := new(big.Int).Quo(new(big.Int).Mul(capUSD, unit), mark)
+	if capBase.Sign() == 0 {
+		return 0
+	}
+	magnitude := new(big.Int).Abs(position)
+	magnitude.Mul(magnitude, new(big.Int).SetUint64(setting))
+	magnitude.Quo(magnitude, capBase)
+	bound := new(big.Int).SetUint64(setting)
+	if magnitude.Cmp(bound) > 0 {
+		magnitude.Set(bound)
+	}
+	if position.Sign() > 0 {
+		magnitude.Neg(magnitude)
+	}
+	return magnitude.Int64()
 }
 
 func priceMoved(old, current *big.Int, bps uint64) bool {

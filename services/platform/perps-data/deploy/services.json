@@ -248,6 +248,9 @@
         "PERPS_QUOTER_REFRESH_BPS": {
           "source": "input"
         },
+        "PERPS_QUOTER_INVENTORY_OFFSET_BPS": {
+          "source": "input"
+        },
         "PERPS_QUOTER_MAX_QUOTE_AGE_SECONDS": {
           "source": "input"
         },

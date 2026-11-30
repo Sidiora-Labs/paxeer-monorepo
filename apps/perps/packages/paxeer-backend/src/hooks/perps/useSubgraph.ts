@@ -203,8 +203,20 @@ export const TRADES_QUERY = /* GraphQL */ `
 `;
 
 export const ORDERS_QUERY = /* GraphQL */ `
-  query GetOrders($userAddress: String!, $status: String, $limit: Int) {
-    orders(userAddress: $userAddress, status: $status, limit: $limit) {
+  query GetOrders(
+    $userAddress: String!
+    $status: String
+    $limit: Int
+    $marketId: Int
+    $offset: Int
+  ) {
+    orders(
+      userAddress: $userAddress
+      status: $status
+      limit: $limit
+      marketId: $marketId
+      offset: $offset
+    ) {
       orderId
       userAddress
       marketId

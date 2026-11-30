@@ -4,6 +4,10 @@
 !apps/web/packages/layerx-ui
 !services/platform/hosted/dashboard/web
 !scripts/ci/developer-dashboard-lock.mjs
+!apps/launchpad/web/src/app/tokens.css
+!apps/launchpad/web/public/fonts/manrope-medium.otf
+!apps/launchpad/web/public/fonts/manrope-semibold.otf
+!apps/launchpad/web/public/fonts/manrope-bold.otf
 **/node_modules
 **/.next
 **/.env

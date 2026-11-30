@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createPublicKey, verify } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -82,7 +82,7 @@ async function environment(t) {
     received,
     connections,
     host,
-    async page() {
+    async page({ measure = true, onStarting } = {}) {
       const dom = new JSDOM(html, { url: `${origin}/` });
       // jsdom has no WebGPU or IndexedDB. Exercise the real native identity
       // store and measured memory/probe path, without substituting those APIs.
@@ -91,12 +91,15 @@ async function environment(t) {
         mode: "native",
       });
       pages.push({ page, dom });
-      await page.start();
       const document = dom.window.document;
+      const starting = page.start();
+      onStarting?.({ page, dom, document });
+      await starting;
       document.getElementById("manifest-v1").value = manifestV1;
       document.getElementById("region").value = "US";
       document.getElementById("host").value = hostUrl;
       document.getElementById("room").value = roomId;
+      if (!measure) return { page, dom, document };
       document.getElementById("measure").click();
       await eventually(
         () =>
@@ -437,3 +440,554 @@ test(failed_measurement_cannot_reuse_a_stale_manifest);
 test(pagehide_closes_the_real_socket_once_without_inventing_bye);
 test(persisted_pageshow_rejoins_the_room_with_the_stored_identity);
 test(static_server_serves_modules_probe_and_rejects_private_paths);
+
+const brandRoles = {
+  canvas: "canvas",
+  "surface-1": "surface",
+  "surface-2": "raised",
+  "surface-3": "hairline",
+  "surface-hover": "raised",
+  "surface-active": "accentSoft",
+  text: "textPrimary",
+  "text-muted": "textSecondary",
+  "text-faint": "textMuted",
+  "text-disabled": "textMuted",
+  "control-edge": "borderStrong",
+  accent: "accent",
+  "accent-hover": "accent",
+  "accent-active": "accent",
+  "on-accent": "onAccent",
+  "accent-soft": "accentSoft",
+  danger: "negative",
+  "danger-soft": "negativeSoft",
+  warning: "warning",
+  "warning-soft": "warningSoft",
+  focus: "accent",
+};
+
+const colorLiteral =
+  /#[a-f0-9]{3,8}\b|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)/gi;
+
+function normalizeColor(value) {
+  return value.replace(/\s/g, "").toLowerCase();
+}
+
+async function page_declares_the_brand_roles_for_both_schemes() {
+  const dom = new JSDOM(html);
+  try {
+    const palette = await readFile(
+      new URL(
+        "../../explorer/toolkit/theme/foundations/palette.ts",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    let style = dom.window.document.querySelector("style").textContent;
+    assert.match(
+      style,
+      /^\s*\/\* Brand roles: apps\/explorer\/toolkit\/theme\/foundations\/palette\.ts \*\//,
+    );
+    const paletteColors = new Set(
+      [...palette.matchAll(colorLiteral)].map(([value]) => normalizeColor(value)),
+    );
+    for (const [value] of style.matchAll(colorLiteral))
+      assert.ok(
+        paletteColors.has(normalizeColor(value)),
+        `Palette colour: ${value}`,
+      );
+    const systemColors = new Set([
+      "transparent",
+      "currentcolor",
+      "inherit",
+      "initial",
+      "unset",
+      "revert",
+      "revert-layer",
+      "canvas",
+      "buttontext",
+      "canvastext",
+      "linktext",
+      "highlighttext",
+      "highlight",
+    ]);
+    const probe = dom.window.document.createElement("span").style;
+    for (const [, declaration] of style.matchAll(/[-\w]+:\s*([^;{}]+);/g)) {
+      const keywords = declaration
+        .replace(/var\([^)]*\)|"[^"]*"|'[^']*'/g, "")
+        .match(/\b[a-z][a-z-]*\b/gi) ?? [];
+      for (const keyword of keywords) {
+        probe.color = "";
+        probe.color = keyword;
+        if (probe.color)
+          assert.ok(
+            systemColors.has(keyword.toLowerCase()),
+            `Palette colours or system colour keywords: ${keyword}`,
+          );
+      }
+    }
+    for (const [role, paletteRole] of Object.entries(brandRoles)) {
+      for (const scheme of ["dark", "light"]) {
+        const sourceRoles = palette.match(
+          new RegExp(
+            `const ${scheme.toUpperCase()}_ROLES = \\{([\\s\\S]*?)\\n\\};`,
+          ),
+        );
+        assert.ok(sourceRoles, `${scheme} palette`);
+        const declaration = new RegExp(
+          `--sl-${role}-${scheme}:\\s*(#[a-f0-9]+|rgba?\\([^)]*\\));`,
+          "i",
+        );
+        const source = sourceRoles[1].match(
+          new RegExp(`\\b${paletteRole}:\\s*['"]([^'"]+)['"]`),
+        );
+        const local = style.match(declaration);
+        assert.ok(source, `${role} ${scheme} source`);
+        assert.ok(local, `${role} ${scheme} declaration`);
+        assert.equal(
+          normalizeColor(local[1]),
+          normalizeColor(source[1]),
+          `${role} ${scheme} value`,
+        );
+        style = style.replace(declaration, "");
+      }
+      assert.match(
+        style,
+        new RegExp(`--sl-${role}: var\\(--sl-${role}-dark\\);`),
+      );
+      assert.match(
+        style,
+        new RegExp(`--sl-${role}: var\\(--sl-${role}-light\\);`),
+      );
+    }
+    assert.equal(
+      dom.window.document.querySelector('meta[name="color-scheme"]').content,
+      "light dark",
+    );
+    assert.match(style, /color-scheme: light dark/);
+    assert.match(style, /@media \(prefers-color-scheme: light\)/);
+    assert.doesNotMatch(style, /#[a-f0-9]{3,8}\b/i);
+    assert.doesNotMatch(
+      style,
+      /(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)/i,
+    );
+    assert.doesNotMatch(style, /box-shadow|--shadow|clamp\(/i);
+  } finally {
+    dom.window.close();
+  }
+}
+
+async function page_names_the_families_and_radii_of_the_explorer() {
+  const [typography, borders, documentSource] = await Promise.all([
+    readFile(
+      new URL(
+        "../../explorer/toolkit/theme/foundations/typography.ts",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    readFile(
+      new URL(
+        "../../explorer/toolkit/theme/foundations/borders.ts",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    readFile(
+      new URL("../../explorer/pages/_document.tsx", import.meta.url),
+      "utf8",
+    ),
+  ]);
+  const dom = new JSDOM(html);
+  try {
+    const document = dom.window.document;
+    const style = document.querySelector("style").textContent;
+    const body = typography.match(/BODY_TYPEFACE\s*=.*?\?\?\s*'([^']+)'/);
+    const mono = typography.match(/MONO_TYPEFACE\s*=\s*'([^']+)'/);
+    assert.ok(body);
+    assert.ok(mono);
+    const sansStack = style.match(/--font-sans:\s*([^;]+);/);
+    const monoStack = style.match(/--font-mono:\s*([^;]+);/);
+    assert.ok(sansStack);
+    assert.ok(monoStack);
+    const normalize = (value) => value.replace(/\s+/g, " ").trim();
+    assert.ok(normalize(sansStack[1]).startsWith(`${body[1]},`));
+    assert.equal(normalize(monoStack[1]), mono[1]);
+    const fallback = documentSource.match(/@font-face\s*\{([^}]+)\}/);
+    const localFallback = style.match(/@font-face\s*\{([^}]+)\}/);
+    assert.ok(fallback);
+    assert.ok(localFallback);
+    assert.equal(normalize(localFallback[1]), normalize(fallback[1]));
+    const stylesheet = documentSource.match(
+      /fonts\.body\?\.url\s*\?\?\s*'([^']+)'/,
+    );
+    assert.ok(stylesheet);
+    assert.deepEqual(
+      [...document.querySelectorAll('head link[rel="stylesheet"]')].map(
+        (link) => link.href,
+      ),
+      [stylesheet[1]],
+    );
+    for (const [local, source] of [
+      ["control", "control"],
+      ["panel", "card"],
+      ["badge", "pill"],
+    ]) {
+      const radius = borders.match(
+        new RegExp(`\\b${source}: \\{ value: '([^']+)' \\}`),
+      );
+      assert.ok(radius, source);
+      assert.match(style, new RegExp(`--radius-${local}: ${radius[1]};`));
+    }
+    assert.match(
+      style,
+      /button\s*\{[^}]*border-radius: var\(--radius-control\)/,
+    );
+    assert.match(
+      style,
+      /input,\s*textarea\s*\{[^}]*border-radius: var\(--radius-control\)/,
+    );
+    assert.match(
+      style,
+      /section\s*\{[^}]*border-radius: var\(--radius-panel\)/,
+    );
+    assert.match(
+      style,
+      /\.step-number,\s*\.step-state\s*\{[^}]*border-radius: var\(--radius-badge\)/,
+    );
+    assert.doesNotMatch(style, /box-shadow|--shadow/i);
+  } finally {
+    dom.window.close();
+  }
+}
+
+async function page_and_sources_name_no_file_of_the_launchpad() {
+  const forbidden = new RegExp(
+    ["apps", ["launch", "pad"].join("")].join("[/\\\\]") + "[/\\\\]",
+  );
+  const relative = new RegExp(
+    "\\.\\.[/\\\\]" + ["launch", "pad"].join("") + "[/\\\\]",
+  );
+  const files = [
+    new URL("../index.html", import.meta.url),
+    new URL(import.meta.url),
+    ...(await readdir(new URL("../src/", import.meta.url), {
+      recursive: true,
+      withFileTypes: true,
+    }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name)),
+  ];
+  for (const file of files) {
+    const source = await readFile(file, "utf8");
+    assert.doesNotMatch(source, forbidden, String(file));
+    assert.doesNotMatch(source, relative, String(file));
+  }
+}
+
+async function empty_status_lines_take_no_room(t) {
+  const env = await environment(t);
+  const { document, page } = await env.page({ measure: false });
+  const style = document.querySelector("style").textContent;
+  const rules = [...style.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const statuses = [
+    ["connection", "status", "polite"],
+    ["error", "alert", null],
+    ["copy-status", "status", "polite"],
+    ["validation-status", "status", null],
+  ];
+  for (const [id, role, live] of statuses) {
+    const paragraph = document.getElementById(id);
+    assert.equal(paragraph.tagName, "P");
+    assert.equal(paragraph.getAttribute("role"), role);
+    assert.equal(paragraph.getAttribute("aria-live"), live);
+    const markup = html.match(
+      new RegExp(`<p\\b[^>]*\\bid="${id}"[^>]*>([^<]*)</p>`),
+    );
+    assert.ok(markup, id);
+    if (id === "connection") assert.equal(markup[1], "Starting…");
+    else assert.equal(markup[1], "", `${id} has no whitespace text node`);
+    const matching = rules.filter(([, selectors]) =>
+      selectors
+        .split(",")
+        .some((selector) => selector.trim() === `#${id}:empty`),
+    );
+    assert.equal(matching.length, 1, `${id} empty rule`);
+    const body = matching[0][2];
+    assert.match(body, /(?:^|;)\s*margin:\s*0\s*;/);
+    assert.match(body, /(?:^|;)\s*min-block-size:\s*0\s*;/);
+    for (const [, selectors, declarations] of rules) {
+      const sizes = [
+        ...declarations.matchAll(/\bmin-(?:block-size|height):\s*([^;]+);/g),
+      ];
+      if (sizes.length && paragraph.matches(selectors.trim())) {
+        for (const [, value] of sizes) {
+          assert.ok(
+            selectors.includes(`#${id}:empty`),
+            `${id} has no reserved height`,
+          );
+          assert.equal(value.trim(), "0");
+        }
+      }
+    }
+    paragraph.textContent = "";
+    assert.ok(paragraph.matches(":empty"), `${id} empty state`);
+    paragraph.textContent = "Message";
+    assert.equal(paragraph.matches(":empty"), false, `${id} message state`);
+  }
+  assert.doesNotMatch(style, /--announcement-size/);
+  page.showError(new Error("Host unavailable"));
+  assert.equal(document.getElementById("error").textContent, "Host unavailable");
+  page.showError(new Error(""));
+  assert.ok(document.getElementById("error").matches(":empty"));
+}
+
+function validation_status_lies_inside_the_join_step() {
+  const dom = new JSDOM(html);
+  try {
+    const document = dom.window.document;
+    const join = document.querySelector('section[data-step="join"]');
+    const status = document.getElementById("validation-status");
+    assert.equal(join.lastElementChild, status);
+    assert.equal(status.parentElement, join);
+    const children = [...document.querySelector("main").children];
+    const first = children.findIndex((child) => child.matches("section"));
+    assert.deepEqual(
+      children.slice(first).map((child) => child.tagName),
+      ["SECTION", "SECTION", "SECTION"],
+    );
+    assert.equal(document.querySelectorAll("main > section + p").length, 0);
+  } finally {
+    dom.window.close();
+  }
+}
+
+function page_draws_the_brand_header_and_three_steps_in_order() {
+  const dom = new JSDOM(html);
+  try {
+    const document = dom.window.document;
+    assert.equal(document.querySelectorAll("header").length, 1);
+    assert.equal(
+      document.querySelector("main").firstElementChild.tagName,
+      "HEADER",
+    );
+    const mark = document.querySelector('header svg[role="img"]');
+    assert.ok(mark);
+    assert.equal(mark.getAttribute("aria-label"), "Paxeer X");
+    assert.equal(mark.querySelector("title").textContent, "Paxeer X");
+    assert.equal(mark.getAttribute("viewBox"), "0 0 32 32");
+    assert.equal(mark.querySelector("rect").getAttribute("rx"), "8");
+    assert.deepEqual(
+      [...mark.querySelectorAll("path")].map((path) => path.getAttribute("d")),
+      ["M10.5 10.5 L21.5 21.5", "M21.5 10.5 L10.5 21.5"],
+    );
+    assert.equal(document.querySelectorAll("h1").length, 1);
+    assert.equal(
+      document.querySelector("header h1").textContent,
+      "Inference peer",
+    );
+    const steps = [...document.querySelectorAll("[data-step]")];
+    assert.deepEqual(
+      steps.map((step) => step.dataset.step),
+      ["measure", "join", "work"],
+    );
+    steps.forEach((step, index) => {
+      assert.ok(step.matches("section"));
+      assert.equal(
+        step.querySelector(".step-number").textContent,
+        String(index + 1),
+      );
+      assert.ok(step.querySelector("h2").textContent.trim());
+      assert.equal(
+        step.getAttribute("aria-labelledby"),
+        step.querySelector("h2").id,
+      );
+      assert.equal(step.dataset.stepState, "waiting");
+      assert.equal(
+        step.querySelector("[data-step-badge]").textContent,
+        "Waiting",
+      );
+    });
+    const buttons = [...document.querySelectorAll("button[data-copy]")];
+    assert.deepEqual(
+      buttons.map((button) => button.dataset.copy),
+      ["peer-key", "manifest", "offer", "deal-details"],
+    );
+    for (const button of buttons) {
+      assert.equal(button.textContent, "Copy");
+      assert.equal(button.type, "button");
+      assert.match(
+        button.getAttribute("aria-label"),
+        /^Copy (peer key|measured manifest|host offer|host deal)$/,
+      );
+      assert.ok(document.getElementById(button.dataset.copy));
+      assert.equal(button.disabled, true);
+    }
+    assert.equal(
+      document.getElementById("copy-status").getAttribute("role"),
+      "status",
+    );
+  } finally {
+    dom.window.close();
+  }
+}
+
+function assertStepStates(document, expected) {
+  const steps = [...document.querySelectorAll("[data-step]")];
+  assert.deepEqual(
+    steps.map((step) => step.dataset.stepState),
+    expected,
+  );
+  assert.deepEqual(
+    steps.map((step) => step.querySelector("[data-step-badge]").textContent),
+    expected.map((state) => state[0].toUpperCase() + state.slice(1)),
+  );
+}
+
+async function step_states_follow_identity_manifest_and_room(t) {
+  const env = await environment(t);
+  const { page, document } = await env.page({
+    measure: false,
+    onStarting({ document }) {
+      assertStepStates(document, ["waiting", "waiting", "waiting"]);
+      assert.equal(
+        document.getElementById("peer-key").textContent,
+        "Opening identity…",
+      );
+    },
+  });
+  assertStepStates(document, ["open", "waiting", "waiting"]);
+  const measuring = page.measure();
+  assertStepStates(document, ["open", "waiting", "waiting"]);
+  await measuring;
+  assertStepStates(document, ["done", "open", "waiting"]);
+  await page.join();
+  assertStepStates(document, ["done", "done", "open"]);
+  const closed = once(env.connections[0].socket, "close");
+  page.leave();
+  assertStepStates(document, ["done", "open", "waiting"]);
+  await closed;
+  document.getElementById("manifest-v1").value = "bad";
+  await assert.rejects(page.measure(), /hexadecimal bytes/);
+  assertStepStates(document, ["open", "waiting", "waiting"]);
+  assert.equal(document.getElementById("join").disabled, true);
+}
+
+async function copy_control_writes_a_raw_value_and_announces_it(t) {
+  const env = await environment(t);
+  const { page, dom, document } = await env.page({ measure: false });
+  const writes = [];
+  Object.defineProperty(dom.window.navigator, "clipboard", {
+    configurable: true,
+    value: {
+      async writeText(value) {
+        writes.push(value);
+      },
+    },
+  });
+  async function copy(id, name) {
+    const button = document.querySelector(`button[data-copy="${id}"]`);
+    assert.equal(button.disabled, false);
+    const value = document.getElementById(id).textContent;
+    const count = writes.length;
+    button.click();
+    await eventually(
+      () =>
+        document.getElementById("copy-status").textContent ===
+        `${name} copied.`,
+    );
+    assert.equal(writes.length, count + 1);
+    assert.equal(writes.at(-1), value);
+    assert.equal(document.getElementById(id).textContent, value);
+  }
+  await copy("peer-key", "Peer key");
+  assert.equal(document.querySelector('[data-copy="manifest"]').disabled, true);
+  const measuring = page.measure();
+  assert.equal(document.querySelector('[data-copy="manifest"]').disabled, true);
+  await measuring;
+  await copy("manifest", "Measured manifest");
+  assert.equal(document.querySelector('[data-copy="offer"]').disabled, true);
+  assert.equal(
+    document.querySelector('[data-copy="deal-details"]').disabled,
+    true,
+  );
+  await page.join();
+  await copy("offer", "Host offer");
+  env.connections[0].send(vector("deal"));
+  await eventually(
+    () => !document.querySelector('[data-copy="deal-details"]').disabled,
+  );
+  await copy("deal-details", "Host deal");
+  page.leave();
+  document
+    .getElementById("region")
+    .dispatchEvent(new dom.window.Event("input"));
+  assert.equal(document.querySelector('[data-copy="manifest"]').disabled, true);
+  const count = writes.length;
+  document.querySelector('[data-copy="manifest"]').click();
+  assert.equal(writes.length, count);
+  page.dispose();
+  document
+    .querySelector('[data-copy="peer-key"]')
+    .dispatchEvent(new dom.window.Event("click"));
+  await delay(0);
+  assert.equal(writes.length, count);
+}
+
+async function copy_control_is_disabled_for_a_waiting_text_and_outlives_a_refusal(
+  t,
+) {
+  const env = await environment(t);
+  const errors = [];
+  const { dom, document, page } = await env.page({
+    measure: false,
+    onStarting({ dom, document }) {
+      for (const button of document.querySelectorAll("button[data-copy]"))
+        assert.equal(button.disabled, true);
+      dom.window.addEventListener("error", (event) => errors.push(event.error));
+      dom.window.addEventListener("unhandledrejection", (event) =>
+        errors.push(event.reason),
+      );
+    },
+  });
+  const button = document.querySelector('[data-copy="peer-key"]');
+  const value = document.getElementById("peer-key").textContent;
+  let refusedValue;
+  Object.defineProperty(dom.window.navigator, "clipboard", {
+    configurable: true,
+    value: {
+      async writeText(text) {
+        refusedValue = text;
+        throw new Error("Clipboard write refused");
+      },
+    },
+  });
+  for (const available of [true, false]) {
+    if (!available) delete dom.window.navigator.clipboard;
+    document.getElementById("copy-status").textContent = "";
+    assert.doesNotThrow(() => button.click());
+    await eventually(
+      () =>
+        document.getElementById("copy-status").textContent ===
+        "Peer key was not copied. Select and copy the value.",
+    );
+    assert.equal(document.getElementById("peer-key").textContent, value);
+    assert.equal(button.disabled, false);
+    await delay(0);
+    assert.deepEqual(errors, []);
+    assert.equal(document.getElementById("error").textContent, "");
+  }
+  assert.equal(refusedValue, value);
+  await page.measure();
+  assertStepStates(document, ["done", "open", "waiting"]);
+  assert.deepEqual(errors, []);
+}
+
+test(page_declares_the_brand_roles_for_both_schemes);
+test(page_names_the_families_and_radii_of_the_explorer);
+test(page_and_sources_name_no_file_of_the_launchpad);
+test(empty_status_lines_take_no_room);
+test(validation_status_lies_inside_the_join_step);
+test(page_draws_the_brand_header_and_three_steps_in_order);
+test(step_states_follow_identity_manifest_and_room);
+test(copy_control_writes_a_raw_value_and_announces_it);
+test(copy_control_is_disabled_for_a_waiting_text_and_outlives_a_refusal);

@@ -3940,9 +3940,9 @@
     "sha256": "2686bd97bb7dca6d861231cc2a14710ba33fd217975e3a48c84bcde75a392f92"
   },
   {
-    "id": "internal/production/l17/service.go:Repository.Latest:1",
+    "id": "internal/production/l17/service.go:Repository.latest:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l17/service.go",
-    "function": "Repository.Latest",
+    "function": "Repository.latest",
     "call": 1,
     "role": "pnl_runtime",
     "kind": "SELECT",
@@ -4597,9 +4597,9 @@
     "sha256": "41675f0578183197d9c25638da19913d48e95cce38397b4c34e2f1f85f09cc65"
   },
   {
-    "id": "internal/production/l17/storage.go:Repository.Page:1",
+    "id": "internal/production/l17/storage.go:Repository.page:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l17/storage.go",
-    "function": "Repository.Page",
+    "function": "Repository.page",
     "call": 1,
     "role": "pnl_runtime",
     "kind": "SELECT",
@@ -4617,9 +4617,9 @@
     "sha256": "5b3d339851d712c233730f5553f209d565ea436711b53204f8b7706dd7c51bf4"
   },
   {
-    "id": "internal/production/l17/storage.go:Repository.Page:2",
+    "id": "internal/production/l17/storage.go:Repository.page:2",
     "file": "services/launchpad/pnl-tracker/internal/production/l17/storage.go",
-    "function": "Repository.Page",
+    "function": "Repository.page",
     "call": 2,
     "role": "pnl_runtime",
     "kind": "SELECT",

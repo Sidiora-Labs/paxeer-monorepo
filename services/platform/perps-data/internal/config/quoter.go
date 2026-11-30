@@ -22,6 +22,7 @@ type QuoterConfig struct {
 	StepBPS                 uint64        `json:"stepBps"`
 	LevelUSD                *big.Int      `json:"levelUsd"`
 	RefreshBPS              uint64        `json:"refreshBps"`
+	InventoryOffsetBPS      uint64        `json:"inventoryOffsetBps"`
 	MaxQuoteAge             time.Duration `json:"maxQuoteAge"`
 	MaxPositionUSD          *big.Int      `json:"maxPositionUsd"`
 	MaxPriceAge             time.Duration `json:"maxPriceAge"`
@@ -98,7 +99,7 @@ func loadQuoter() (*QuoterConfig, error) {
 	for _, v := range []struct {
 		name   string
 		target *uint64
-	}{{"SPREAD_BPS", &q.SpreadBPS}, {"STEP_BPS", &q.StepBPS}, {"REFRESH_BPS", &q.RefreshBPS}} {
+	}{{"SPREAD_BPS", &q.SpreadBPS}, {"STEP_BPS", &q.StepBPS}, {"REFRESH_BPS", &q.RefreshBPS}, {"INVENTORY_OFFSET_BPS", &q.InventoryOffsetBPS}} {
 		if raw, set := os.LookupEnv(quoterPrefix + v.name); set {
 			n, err := strconv.ParseUint(raw, 10, 64)
 			if err != nil {
@@ -175,6 +176,14 @@ func (q QuoterConfig) Validate() error {
 	}
 	if q.RefreshBPS < 1 || q.RefreshBPS >= 10000 {
 		return errors.New(quoterPrefix + "REFRESH_BPS must be in [1,9999]")
+	}
+	if q.InventoryOffsetBPS > 0 {
+		if q.RefreshBPS >= q.SpreadBPS || q.InventoryOffsetBPS >= q.SpreadBPS-q.RefreshBPS {
+			return errors.New("quoter inventory offset plus refresh distance must be smaller than the spread")
+		}
+		if q.InventoryOffsetBPS > 9999-(q.SpreadBPS+uint64(q.Levels-1)*q.StepBPS) {
+			return errors.New("quoter farthest ladder distance plus inventory offset must be at most the ladder distance bound")
+		}
 	}
 	for _, n := range []*big.Int{q.LevelUSD, q.MaxPositionUSD} {
 		if n == nil || n.Sign() <= 0 || n.BitLen() > 128 {
