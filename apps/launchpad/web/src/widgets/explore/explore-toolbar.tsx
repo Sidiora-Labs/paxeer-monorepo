@@ -19,8 +19,8 @@ export interface ExploreToolbarProps {
 }
 
 const toolClass = 'relative inline-flex border size-control-height-md shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-text focus-visible:outline-2 focus-visible:outline-focus [&_svg]:size-icon-md';
-const toolPressed = 'border-control-edge bg-surface-3 text-text';
-const toolIdle = 'border-transparent hover:border-control-edge';
+const toolPressed = 'border-transparent bg-surface-3 text-text';
+const toolIdle = 'border-transparent bg-surface-2';
 
 /** Presets scroll in one row beside the quiet filter, layout and column controls. */
 export function ExploreToolbar({ leading, filterOpen, filterCount, filterPanelId, onToggleFilter, view, onViewChange, settingsOpen, settingsPanelId, onToggleSettings }: ExploreToolbarProps) {
@@ -56,7 +56,7 @@ export function ExploreToolbar({ leading, filterOpen, filterCount, filterPanelId
                   event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[aria-label="${next === 'grid' ? 'Grid' : 'Table'}"]`)?.focus();
                 }
               }}
-              className={cn(toolClass, view === value ? toolPressed : 'border-transparent')}>
+              className={cn(toolClass, view === value ? toolPressed : toolIdle)}>
               <Icon aria-hidden="true" />
             </button>
           ))}

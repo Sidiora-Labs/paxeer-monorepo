@@ -1,7 +1,8 @@
 import React from 'react';
+import { JSDOM } from 'jsdom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
-import { ActionRow, PaletteStatus } from './global-search-parts';
+import { ActionRow, PaletteStatus, RememberRecentViews } from './global-search-parts';
 
 function headerSearchHeadlineAgreesWithTheWalletRow() {
   const markup = renderToStaticMarkup(
@@ -47,3 +48,17 @@ function headerSearchCountsCoinsAndNamedUsers() {
 
 test(headerSearchHeadlineAgreesWithTheWalletRow.name, headerSearchHeadlineAgreesWithTheWalletRow);
 test(headerSearchCountsCoinsAndNamedUsers.name, headerSearchCountsCoinsAndNamedUsers);
+
+function searchCheckboxUsesTheIconSizeInItsCompactRow() {
+  for (const privateMode of [false, true]) {
+    const tree = JSDOM.fragment(renderToStaticMarkup(<RememberRecentViews remember privateMode={privateMode} onChange={() => {}} />));
+    const input = tree.querySelector('input')!;
+    expect(input.classList.contains('size-icon-md')).toBe(true);
+    expect(input.classList.contains('size-touch-target-min')).toBe(false);
+    expect(input.closest('label')!.classList.contains('min-h-control-height-sm')).toBe(true);
+    expect(input.checked).toBe(!privateMode);
+    expect(input.disabled).toBe(privateMode);
+  }
+}
+
+test(searchCheckboxUsesTheIconSizeInItsCompactRow.name, searchCheckboxUsesTheIconSizeInItsCompactRow);

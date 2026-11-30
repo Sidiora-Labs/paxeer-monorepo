@@ -191,7 +191,7 @@ export default function TerminalTokenStrip({ poolAddress }: { poolAddress: strin
       </dl>
       <DropdownMenu
         label="Terminal settings"
-        triggerClassName="border border-transparent bg-transparent text-text-muted hover:border-control-edge"
+        triggerClassName="border border-transparent bg-transparent text-text-muted"
         size="sm"
         align="end"
         trigger={<Settings aria-hidden="true" className="size-icon-sm" />}

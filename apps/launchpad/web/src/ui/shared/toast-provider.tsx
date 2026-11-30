@@ -200,9 +200,9 @@ export default function ToastProvider() {
             '--width': 'min(var(--sl-toast-width), calc(100dvw - var(--sl-space-8)))',
             '--normal-bg': 'var(--sl-surface-2)',
             '--normal-text': 'var(--sl-text)',
-            '--normal-border': 'var(--sl-control-edge)',
+            '--normal-border': 'var(--sl-surface-3)',
             '--normal-bg-hover': 'var(--sl-surface-hover)',
-            '--normal-border-hover': 'var(--sl-control-edge)',
+            '--normal-border-hover': 'var(--sl-surface-3)',
           } as CSSProperties
         }
         expand={false}

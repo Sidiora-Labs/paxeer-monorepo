@@ -107,7 +107,7 @@ export function AmountInput({ amount, onChange, inputDecimals, inputSymbol = 'US
   const describedBy = [invalid ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ') || undefined;
   return (
     <div className="space-y-1.5">
-      <div className="relative flex h-control-height-lg items-center">
+      <div className="relative flex items-center">
         <label htmlFor={inputId} className="sr-only">Trade amount in {unit}</label>
         <input
           id={inputId}
@@ -121,7 +121,7 @@ export function AmountInput({ amount, onChange, inputDecimals, inputSymbol = 'US
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
           placeholder="0"
-          className={cn('h-full min-w-0 flex-1 rounded-sm border bg-surface-2 pl-3 pr-28 text-lg font-bold text-text tabular-nums placeholder:text-text-faint outline-none transition-colors duration-fast focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:text-text-disabled', invalid ? 'border-danger' : 'border-control-edge')}
+          className={cn('min-h-control-height-md min-w-0 flex-1 rounded-sm border bg-surface-2 pl-3 pr-28 text-md font-bold text-text tabular-nums placeholder:text-text-faint outline-none transition-colors duration-fast focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:text-text-disabled', invalid ? 'border-danger' : 'border-surface-3')}
         />
         {onCycleUnit ? (
           <button
@@ -191,9 +191,9 @@ export function PresetChip({ active = false, disabled = false, onClick, children
       aria-label={label}
       title={label}
       className={cn(
-        'inline-flex border border-control-edge h-control-height-sm min-w-0 items-center justify-center whitespace-nowrap rounded-sm font-semibold tabular-nums transition-colors duration-fast',
+        'inline-flex border border-transparent h-control-height-sm min-w-0 items-center justify-center whitespace-nowrap rounded-sm font-semibold tabular-nums transition-colors duration-fast',
         size === 'sm' ? 'px-2 text-sm' : 'px-1 text-xs',
-        active ? 'bg-surface-active text-text' : 'bg-surface-2 text-text-muted hover:bg-surface-hover hover:text-text',
+        active ? 'bg-surface-3 text-text' : 'bg-surface-2 text-text-muted hover:bg-surface-hover hover:text-text',
         disabled && 'cursor-not-allowed text-text-disabled hover:bg-surface-2 hover:text-text-disabled',
       )}
     >
@@ -460,14 +460,14 @@ export function ActionButton({ state, side, onClick }: ActionButtonProps) {
   const disabled = state.kind === 'deployment-unavailable' || state.kind === 'enter-amount' || state.kind === 'insufficient' || state.kind === 'quote-pending' || loading;
   if (state.kind === 'insufficient') {
     return (
-      <button type="button" disabled aria-disabled="true" className="h-control-height-lg w-full cursor-not-allowed rounded-sm bg-danger-soft px-5 text-base font-bold text-danger">
+      <button type="button" disabled aria-disabled="true" className="min-h-control-height-md w-full cursor-not-allowed rounded-sm bg-danger-soft px-5 text-base font-bold text-danger">
         {label}
       </button>
     );
   }
   const variant = state.kind === 'connect' || state.kind === 'sign-in' ? 'inverse' : side === 'sell' ? 'danger' : 'primary';
   return (
-    <Button variant={variant} size="lg" fullWidth loading={loading} disabled={disabled} onClick={onClick}>
+    <Button variant={variant} size="md" fullWidth loading={loading} disabled={disabled} onClick={onClick}>
       {label}
     </Button>
   );

@@ -186,8 +186,13 @@
     --sl-space: var(--sl-shell-layout-space);
   }
   .sl-field {
+    border: var(--sl-edge-width) solid var(--sl-surface-3);
+  }
+  .sl-field:is(input, textarea):not([placeholder]),
+  .sl-bare-control {
     border: var(--sl-edge-width) solid var(--sl-control-edge);
   }
+  .sl-field:is(input, textarea, select)[aria-invalid="true"],
   .sl-field:has([aria-invalid="true"]) {
     border-color: var(--sl-danger);
   }
@@ -326,7 +331,7 @@
   .sl-native-select::picker(select) {
     background: var(--sl-surface-3);
     color: var(--sl-text);
-    border: var(--sl-edge-width) solid var(--sl-control-edge);
+    border: var(--sl-edge-width) solid var(--sl-surface-3);
     border-radius: var(--sl-radius-md);
     box-shadow: var(--sl-shadow-pop);
     padding: var(--sl-space-1);
@@ -360,6 +365,26 @@
 :focus-visible {
   outline: var(--sl-focus-width) solid var(--sl-focus);
   outline-offset: var(--sl-focus-offset);
+}
+
+:root:not([data-pointer-focus]) .sl-field:has(:is(input, textarea, select):focus-visible) {
+  outline: var(--sl-focus-width) solid var(--sl-focus);
+  outline-offset: var(--sl-focus-offset);
+}
+
+.sl-field :is(input, textarea, select):focus-visible {
+  outline: none;
+}
+
+:root[data-pointer-focus] :is(input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='url'], input[type='tel'], input[type='password'], input[type='number'], input[type='file'], textarea, select):focus,
+:root[data-pointer-focus] .sl-field:focus-within {
+  outline: none;
+  border-color: var(--sl-control-edge);
+}
+
+:root[data-pointer-focus] :is(input, textarea, select)[aria-invalid='true']:focus,
+:root[data-pointer-focus] .sl-field:has([aria-invalid='true']):focus-within {
+  border-color: var(--sl-danger);
 }
 
 .sl-chat-log:focus-visible {
