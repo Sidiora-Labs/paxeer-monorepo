@@ -8,8 +8,9 @@ import { CORE_DEPLOYMENT } from './network/deployment';
 import type { AgentConnection } from '@/widgets/agents/agent-connection';
 
 export function launchpadAgentInterfaceDocument() {
+  const description = agentInterfaceDescription();
   return {
-    ...agentInterfaceDescription(),
+    ...description,
     endpoints: { walletGateway: walletGatewayApiBase(), data: backendOrigins().data },
     chain: { id: CORE_DEPLOYMENT.chainId, name: 'Paxeer', nativeCurrency: { symbol: CORE_DEPLOYMENT.nativeSymbol, decimals: CORE_DEPLOYMENT.nativeDecimals } },
     contracts: {
