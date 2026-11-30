@@ -616,6 +616,10 @@
   outline: var(--focus-ring-width) solid var(--accent-strong);
   outline-offset: var(--focus-ring-offset);
 }
+:is(.dashboard-shell, .dashboard-signed-out)
+  :is(h1, h2, h3)[tabindex="-1"]:focus-visible {
+  outline: none;
+}
 :is(.dashboard-shell, .dashboard-signed-out) button:not(:disabled):active {
   outline: var(--focus-ring-width) solid currentColor;
 }

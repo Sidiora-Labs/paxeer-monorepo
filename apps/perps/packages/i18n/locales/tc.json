@@ -450,6 +450,7 @@
   "positions.adjustMargin.failed": "調整保證金失敗",
   "positions.adjustMargin.marginCannotMoreThanMax": "保證金不能超過最大值",
   "orders.orderHistory": "訂單歷史",
+  "orders.olderNotListed": "此處未列出較早的訂單。此清單顯示您最近的訂單。",
   "orders.status.pending": "待處理",
   "orders.status.filled": "已成交",
   "orders.status.partialFilled": "部分成交",

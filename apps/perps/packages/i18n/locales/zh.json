@@ -450,6 +450,7 @@
   "positions.adjustMargin.failed": "调整保证金失败",
   "positions.adjustMargin.marginCannotMoreThanMax": "保证金不能超过最大值",
   "orders.orderHistory": "订单历史",
+  "orders.olderNotListed": "此处未列出较早的订单。此列表显示您最近的订单。",
   "orders.status.pending": "待处理",
   "orders.status.filled": "已成交",
   "orders.status.partialFilled": "部分成交",

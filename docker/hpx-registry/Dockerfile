@@ -14,7 +14,11 @@ WORKDIR /fonts
 COPY tools/hpx/hosting/fonts.sha256 ./
 RUN apk add --no-cache curl \
     && for font in $(awk '{print $2}' fonts.sha256); do \
-        curl -fsSL --retry 5 --max-time 60 -o "$font" "https://cdn.usercontent.paxeercode.com/fonts/$font"; \
+        case "$font" in \
+            Inter-*) font_path="rsms/inter/v4.1/docs/font-files" ;; \
+            JetBrainsMono-*) font_path="JetBrains/JetBrainsMono/v2.304/fonts/webfonts" ;; \
+        esac; \
+        curl -fsSL --retry 5 --max-time 60 -o "$font" "https://raw.githubusercontent.com/$font_path/$font"; \
     done \
     && sha256sum -c fonts.sha256 \
     && rm fonts.sha256

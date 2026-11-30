@@ -450,6 +450,7 @@
   "positions.adjustMargin.failed": "تنظیم مارجین ناموفق بود",
   "positions.adjustMargin.marginCannotMoreThanMax": "مارجین نمی‌تواند بیش از حداکثر باشد",
   "orders.orderHistory": "تاریخچه سفارش",
+  "orders.olderNotListed": "سفارش‌های قدیمی‌تر در اینجا فهرست نشده‌اند. این فهرست جدیدترین سفارش‌های شما را نشان می‌دهد.",
   "orders.status.pending": "در انتظار",
   "orders.status.filled": "پر شده",
   "orders.status.partialFilled": "نیمه‌پر",

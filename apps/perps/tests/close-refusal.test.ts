@@ -138,8 +138,26 @@ function theOrderRouteGivesAFailedCloseToTheFunction() {
   const branch = source.slice(start, end);
   assert.match(
     branch,
-    /\btry\s*\{\s*await\s+useQuoter\(\)\.quoteClosePosition\s*\([^;]+;\s*receipt\s*=\s*plan\.whole\s*\?\s*await\s+usePosition\(\)\.closePosition\s*\([^;]+?\s*:\s*await\s+usePosition\(\)\.partialClose\s*\([^;]+;\s*\}\s*catch\s*\(\s*([A-Za-z_$][\w$]*)\s*\)\s*\{\s*throw\s+readableCloseFailure\s*\(\s*\1\s*\)\s*;\s*\}/,
+    /\btry\s*\{\s*receipt\s*=\s*plan\.whole\s*\?\s*await\s+usePosition\(\)\.closePosition\s*\([^;]+?\s*:\s*await\s+usePosition\(\)\.partialClose\s*\([^;]+;\s*\}\s*catch\s*\(\s*([A-Za-z_$][\w$]*)\s*\)\s*\{\s*throw\s+readableCloseFailure\s*\(\s*\1\s*\)\s*;\s*\}/,
   );
 }
 
 test(theOrderRouteGivesAFailedCloseToTheFunction);
+
+function theCloseBranchReadsNoQuoteOfItsOwn() {
+  const source = readFileSync(
+    new URL("../packages/paxeer-backend/src/nativeTrading.ts", import.meta.url),
+    "utf8",
+  );
+  const start = source.indexOf("if (order.reduce_only)");
+  const end = source.indexOf("const planned = planNativeOrder(", start);
+  assert.ok(start >= 0);
+  assert.ok(end > start);
+  const branch = source.slice(start, end);
+  assert.doesNotMatch(
+    branch,
+    /\b(?:useQuoter|quoteClosePosition|quotePartialClose)\s*\(/,
+  );
+}
+
+test(theCloseBranchReadsNoQuoteOfItsOwn);

@@ -45,6 +45,10 @@ function element(document, id) {
   return node;
 }
 
+function setText(document, id, text) {
+  element(document, id).textContent = text;
+}
+
 // Only host signalling members are displayed. No status/income is inferred.
 export function renderStatus(document, frame, peerKey) {
   validateSignalFrame(frame);
@@ -52,18 +56,17 @@ export function renderStatus(document, frame, peerKey) {
   if (frame.type === "offer") {
     layers = frame.offer.layer_plan;
     rawValue(document, "offer", display(frame.offer), true);
-    element(document, "connection").textContent = "Joined room — awaiting deal";
+    setText(document, "connection", "Joined room — awaiting deal");
   } else if (frame.type === "deal") {
     layers = frame.deal.plan.layers;
     element(document, "deal").textContent = signalHex(frame.deal.deal_id);
     rawValue(document, "deal-details", display(frame.deal), true);
-    element(document, "connection").textContent =
-      "Deal received — awaiting acceptance";
+    setText(document, "connection", "Deal received — awaiting acceptance");
   } else if (frame.type === "deal_live") {
     element(document, "deal").textContent = signalHex(frame.deal_id);
-    element(document, "connection").textContent = "Host reports deal live";
+    setText(document, "connection", "Host reports deal live");
   } else if (frame.type === "error") {
-    element(document, "error").textContent = frame.code;
+    setText(document, "error", frame.code);
   }
   if (layers) {
     const assignment = layers.find(
@@ -114,7 +117,7 @@ export class PeerPage {
   }
 
   #text(id, text) {
-    element(this.document, id).textContent = text;
+    setText(this.document, id, text);
   }
 
   #controls() {

@@ -166,6 +166,95 @@ async function generatedPartGivesTheTouchArea() {
 }
 test(generatedPartGivesTheTouchArea);
 
+async function scrollAreaAndLayerPageHasNoTouchFinding() {
+  const { result, lines } = await execute("touch-area-layers");
+  assertMatrix(result);
+  assert.equal(result.passed, true, JSON.stringify(result.findings));
+  assert.ok(result.renders.every((render) => render.hasContent));
+  assert.ok(result.renders.every((render) => render.cancelled === 0));
+  assert.deepEqual(result.findings, []);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^touch-area-layers: 34 renders, 0 did not render, 0 showed nothing, 0 findings, 0 retried$/);
+  assert.match(lines[1], /^Total: 34 renders, 0 showed nothing, 0 findings, 0 cancelled, pass, 0 views and states with fewer than all modes, 0 retried$/);
+}
+test(scrollAreaAndLayerPageHasNoTouchFinding);
+
+let shortLayerRun;
+function shortLayerResult() {
+  shortLayerRun ??= execute("touch-area-layers-short");
+  return shortLayerRun;
+}
+
+function assertShortLayerControls(result, ids) {
+  const renders = result.renders.filter((render) => render.size.width <= 834);
+  assert.equal(renders.length, 16);
+  for (const render of renders) {
+    for (const id of ids) {
+      const findings = render.findings.filter((finding) => finding.selector === `#${id}`);
+      assert.equal(findings.length, 1, `${id}: ${JSON.stringify(render)}`);
+      assert.equal(findings[0].kind, "touch");
+    }
+  }
+}
+
+async function shortLayerPageFindsOnlyItsControls() {
+  const { result } = await shortLayerResult();
+  const ids = ["start", "top", "hidden", "reversed", "self", "fixed-a", "fixed-b", "sticky-a", "sticky-b"];
+  assertMatrix(result);
+  assert.equal(result.passed, false);
+  assertShortLayerControls(result, ids);
+  assert.equal(result.findings.length, 16 * ids.length);
+  assert.ok(result.findings.every((finding) => finding.kind === "touch" && finding.size.width <= 834));
+  for (const render of result.renders) {
+    assert.deepEqual(render.findings.map((finding) => finding.selector).sort(), render.size.width <= 834 ? ids.map((id) => `#${id}`).sort() : []);
+    for (const finding of render.findings) {
+      assert.deepEqual(Object.keys(finding.values).sort(), ["areaHeight", "areaWidth", "height", "minimum", "width"]);
+      for (const value of Object.values(finding.values)) assert.ok(Number.isFinite(value));
+      assert.equal(finding.values.minimum, 44);
+      assert.equal(finding.values.width, 32);
+      assert.equal(finding.values.height, 32);
+      assert.ok(finding.values.areaWidth < 44 || finding.values.areaHeight < 44);
+    }
+  }
+}
+test(shortLayerPageFindsOnlyItsControls);
+
+async function partBeforeTheStartOfAScrollAreaDoesNotCount() {
+  const { result } = await shortLayerResult();
+  assertShortLayerControls(result, ["start", "top"]);
+}
+test(partBeforeTheStartOfAScrollAreaDoesNotCount);
+
+async function hiddenOverflowCutsAPartToTheBoxAsBefore() {
+  const { result } = await shortLayerResult();
+  assertShortLayerControls(result, ["hidden"]);
+}
+test(hiddenOverflowCutsAPartToTheBoxAsBefore);
+
+async function reversedScrollBoxCutsAPartToTheBoxAsBefore() {
+  const { result } = await shortLayerResult();
+  assertShortLayerControls(result, ["reversed"]);
+}
+test(reversedScrollBoxCutsAPartToTheBoxAsBefore);
+
+async function controlThatScrollsCutsItsOwnPart() {
+  const { result } = await shortLayerResult();
+  assertShortLayerControls(result, ["self"]);
+}
+test(controlThatScrollsCutsItsOwnPart);
+
+async function partOverAControlOfTheSameFixedBoxDoesNotCount() {
+  const { result } = await shortLayerResult();
+  assertShortLayerControls(result, ["fixed-a", "fixed-b"]);
+}
+test(partOverAControlOfTheSameFixedBoxDoesNotCount);
+
+async function partOverAControlOfTheSameStickyBoxDoesNotCount() {
+  const { result } = await shortLayerResult();
+  assertShortLayerControls(result, ["sticky-a", "sticky-b"]);
+}
+test(partOverAControlOfTheSameStickyBoxDoesNotCount);
+
 let shortTouchAreaRun;
 function shortTouchAreaResult() {
   shortTouchAreaRun ??= execute("touch-area-short");
