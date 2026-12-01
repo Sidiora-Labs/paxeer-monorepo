@@ -184909,7 +184909,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.192]
 title = "Seal what the wallet keeps on the device under a PIN: the lock with its key slots, the sealed items, the PIN rules, the attempt limits and the store of the device, with 15 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -185362,7 +185362,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.178]
 title = "Keep collectible rows out of the token holdings and out of the valuation of the wallet, flag a holding whose decimals the explorer does not give, and carry the valuation of the facade to its caller, with five new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
