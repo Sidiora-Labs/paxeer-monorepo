@@ -24,32 +24,32 @@ src/app/page.tsx
 
 ## Pages
 
-| Path (under `/wallet`) | Source | Purpose |
-| --- | --- | --- |
-| `/` | `src/app/page.tsx` | Shell with the routed widgets below |
-| `/account`, `/account/history`, `/account/deposit`, `/account/plan` | `src/app/account`, `src/account` | Unified account view, history, deposit and value movement for the signed-in wallet |
-| `/surfaces/exchange`, `/surfaces/bridge`, `/surfaces/launchpad`, `/surfaces/fees`, `/surfaces/web-data`, `/surfaces/inference` | `src/app/surfaces`, `src/surfaces` | Network surfaces listed in `src/surfaces/routes.ts` |
-| `/auth/callback` | `src/app/auth/callback` | Sign-in return |
-| `/offline` | `src/app/offline` | Offline fallback |
-| `/privacy` | `src/app/privacy` | Privacy information |
+| Path (under `/wallet`)                                                                                                         | Source                             | Purpose                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- | ---------------------------------------------------------------------------------- |
+| `/`                                                                                                                            | `src/app/page.tsx`                 | Shell with the routed widgets below                                                |
+| `/account`, `/account/history`, `/account/deposit`, `/account/plan`                                                            | `src/app/account`, `src/account`   | Unified account view, history, deposit and value movement for the signed-in wallet |
+| `/surfaces/exchange`, `/surfaces/bridge`, `/surfaces/launchpad`, `/surfaces/fees`, `/surfaces/web-data`, `/surfaces/inference` | `src/app/surfaces`, `src/surfaces` | Network surfaces listed in `src/surfaces/routes.ts`                                |
+| `/auth/callback`                                                                                                               | `src/app/auth/callback`            | Sign-in return                                                                     |
+| `/offline`                                                                                                                     | `src/app/offline`                  | Offline fallback                                                                   |
+| `/privacy`                                                                                                                     | `src/app/privacy`                  | Privacy information                                                                |
 
 ## Shell routes
 
 `src/domains/shell/index.ts` defines the route model: `SHELL_ROUTE_NAMES`, the `ShellRoute` union, `ROUTE_POLICIES`, `parseRouteUrl`, `parseRouteQuery`, `serializeRoute` and `routeGuard`. `src/widgets/shell/useAppRoute.ts` owns browser history for the shell.
 
-| Route | Widget | Recovery route | Draft lifetime |
-| --- | --- | --- | --- |
-| `portfolio` | `widgets/portfolio` | `portfolio` | none |
-| `send` | `widgets/send` | `portfolio` | route |
-| `receive` | `widgets/receive` | `portfolio` | none |
-| `transactions` | `widgets/transactions` | `portfolio` | none |
-| `swap` | `widgets/swap` | `portfolio` | route |
-| `discover` | `widgets/discover` | `portfolio` | none |
-| `pns` | `widgets/pns` | `discover` | none |
-| `settings` | `widgets/settings` | `portfolio` | none |
-| `contacts` | `widgets/contacts` | `settings` | none |
-| `token-detail` | `widgets/tokenDetail` | `portfolio` | none |
-| `tx-detail` | `widgets/txDetail` | `transactions` | session observation |
+| Route          | Widget                 | Recovery route | Draft lifetime      |
+| -------------- | ---------------------- | -------------- | ------------------- |
+| `portfolio`    | `widgets/portfolio`    | `portfolio`    | none                |
+| `send`         | `widgets/send`         | `portfolio`    | route               |
+| `receive`      | `widgets/receive`      | `portfolio`    | none                |
+| `transactions` | `widgets/transactions` | `portfolio`    | none                |
+| `swap`         | `widgets/swap`         | `portfolio`    | route               |
+| `discover`     | `widgets/discover`     | `portfolio`    | none                |
+| `pns`          | `widgets/pns`          | `discover`     | none                |
+| `settings`     | `widgets/settings`     | `portfolio`    | none                |
+| `contacts`     | `widgets/contacts`     | `settings`     | none                |
+| `token-detail` | `widgets/tokenDetail`  | `portfolio`    | none                |
+| `tx-detail`    | `widgets/txDetail`     | `transactions` | session observation |
 
 Every route admits both custody modes, `embedded` and `injected`, and requires an unlocked wallet with an account.
 
@@ -64,18 +64,24 @@ Every route admits both custody modes, `embedded` and `injected`, and requires a
 
 ## Domains and platform
 
-| Path | Contents |
-| --- | --- |
-| `src/domains` | Typed boundary parsers and contracts: `approval`, `custody`, `platform`, `portfolio`, `product`, `server-edge`, `shared`, `shell`, `transaction` |
-| `src/platform/storage` | Browser storage registry and repositories; see [storage-forensics.md](storage-forensics.md) |
-| `src/platform/status` | Background failure reporting |
-| `src/pwa` | Manifest, service worker, caching policy and registration; `scripts/build-pwa.mjs` writes the worker and manifest into `public/` before `next build` |
-| `src/lib/security` | Content security policy (`csp.ts`) and media policy |
-| `src/lib/swap` | Swap SDK and ABI modules; `generate:swap-abis` writes the ABI index |
+| Path                   | Contents                                                                                                                                             |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/domains`          | Typed boundary parsers and contracts: `approval`, `custody`, `platform`, `portfolio`, `product`, `server-edge`, `shared`, `shell`, `transaction`     |
+| `src/platform/storage` | Browser storage registry and repositories; see [storage-forensics.md](storage-forensics.md)                                                          |
+| `src/platform/status`  | Background failure reporting                                                                                                                         |
+| `src/pwa`              | Manifest, service worker, caching policy and registration; `scripts/build-pwa.mjs` writes the worker and manifest into `public/` before `next build` |
+| `src/lib/security`     | Content security policy (`csp.ts`) and media policy                                                                                                  |
+| `src/lib/swap`         | Swap SDK and ABI modules; `generate:swap-abis` writes the ABI index                                                                                  |
 
 ## Server edge
 
 `src/app/api` holds every server route ([route list](../api/README.md)). `src/server` holds the boundary helpers: `http.ts` (public errors, bounded upstream reads, client identity, push admin check), `json-proxy.ts`, `wallet-read-proxy.ts`, `atomic-json-store.ts`, `push-store.ts` and `push-service.ts`. Server-only credentials (S3, VAPID private key, push admin key, chat credential, trusted proxy secret) are read only in server code.
+
+## Market reads
+
+`src/lib/market` exports `resolveTokenPrice`, `readTokenSeries`, `useTokenPriceQuery` and `useTokenSeriesQuery`. Prices first use the explorer's native `coin_price` or a token's metadata `exchange_rate`, then the registered same-origin market price route for PAX, WPAX, SID and Crossverse tokens. A price includes its source and read time: `live` carries a positive decimal string; `unavailable` carries `null` and source `none`.
+
+Series reuse the PAX, SID, Crossverse and Sidiora pool candle readers. Their states distinguish `ok` points, an `empty` source response, a `failed` read with an error code, and an `unsupported` token without a chart source. Native series for a week or longer can fall back to the explorer's daily closing prices, identified by source `explorer_daily`; these points carry a timestamp and close without intraday OHLC or volume. Query keys include chain and token identity. Prices refresh every 60 seconds, series remain fresh for 30 seconds, and failed series receive one retry before reaching the caller as `failed`.
 
 ## Configured origins
 
