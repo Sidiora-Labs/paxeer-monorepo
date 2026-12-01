@@ -188,17 +188,25 @@ export const fetchTokenMetadata = (tokenAddress: string) => getWalletTokenMetada
 
 // ── Portfolio (Blockscout via @paxeer/wallet-data) ─────────────────────────
 
-export const fetchPortfolio = (address: string, opts?: WalletReadOptions) =>
-  getWalletPortfolio(address, opts);
+export const fetchPortfolio = (
+  address: string,
+  opts?: WalletReadOptions
+): Promise<WalletPortfolio> => getWalletPortfolio(address, opts);
 
-export const fetchPortfolioFresh = (address: string, options?: Omit<WalletReadOptions, 'fresh'>) =>
-  getWalletPortfolio(address, { ...options, fresh: true });
+export const fetchPortfolioFresh = (
+  address: string,
+  options?: Omit<WalletReadOptions, 'fresh'>
+): Promise<WalletPortfolio> => getWalletPortfolio(address, { ...options, fresh: true });
 
-export const fetchHoldings = (address: string, opts?: WalletReadOptions) =>
-  getWalletHoldings(address, opts);
+export const fetchHoldings = (
+  address: string,
+  opts?: WalletReadOptions
+): Promise<WalletTokenHolding[]> => getWalletHoldings(address, opts);
 
-export const fetchHoldingsFresh = (address: string, options?: Omit<WalletReadOptions, 'fresh'>) =>
-  getWalletHoldings(address, { ...options, fresh: true });
+export const fetchHoldingsFresh = (
+  address: string,
+  options?: Omit<WalletReadOptions, 'fresh'>
+): Promise<WalletTokenHolding[]> => getWalletHoldings(address, { ...options, fresh: true });
 
 export const fetchPortfolioTransactions = (
   address: string,
@@ -212,11 +220,15 @@ export const fetchPortfolioTransactions = (
 
 // ── Balance & PnL ──────────────────────────────────────────────────────────
 
-export const fetchBalance = (address: string, opts?: WalletReadOptions) =>
-  getWalletBalance(address, opts);
+export const fetchBalance = (
+  address: string,
+  opts?: WalletReadOptions
+): Promise<WalletBalanceSummary> => getWalletBalance(address, opts);
 
-export const fetchBalanceFresh = (address: string, options?: Omit<WalletReadOptions, 'fresh'>) =>
-  getWalletBalance(address, { ...options, fresh: true });
+export const fetchBalanceFresh = (
+  address: string,
+  options?: Omit<WalletReadOptions, 'fresh'>
+): Promise<WalletBalanceSummary> => getWalletBalance(address, { ...options, fresh: true });
 
 export const fetchPnlHistory = (address: string, days = 30): Promise<PnlHistoryResponse> =>
   apiGet(`/api/v1/portfolio/${address}/pnl`, { days });
