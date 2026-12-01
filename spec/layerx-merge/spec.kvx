@@ -184810,7 +184810,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.195]
 title = "An unlock key from a passkey of the platform authenticator through the PRF extension, with 7 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -184842,7 +184842,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.194]
 title = "A timed session for an unlocked wallet: lock after idle time, after a hidden page, at the longest age and across the pages of the application, with 10 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -184875,7 +184875,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.193]
 title = "Recovery phrase, key derivation and a signing provider for a key that the device holds, with 13 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
