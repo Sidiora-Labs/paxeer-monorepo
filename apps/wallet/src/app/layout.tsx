@@ -34,7 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const requestHeaders = await headers();
   const nonce = requestHeaders.get('x-nonce') ?? undefined;
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <style
           nonce={nonce}
@@ -42,13 +42,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           dangerouslySetInnerHTML={{ __html: themeStyleSheet() }}
         />
         <ThemeBootstrap nonce={nonce} />
-        <link
-          rel="preload"
-          as="font"
-          href="/wallet/Paxeer_Sans_Rounded/PPPangramSansRounded-Medium.otf"
-          type="font/otf"
-          crossOrigin="anonymous"
-        />
         <link rel="apple-touch-icon" sizes={APPLE_TOUCH_ICON.sizes} href={APPLE_TOUCH_ICON.src} />
         <link rel="icon" type="image/png" sizes={FAVICON_ICON.sizes} href={FAVICON_ICON.src} />
         <meta name="apple-mobile-web-app-capable" content="yes" />

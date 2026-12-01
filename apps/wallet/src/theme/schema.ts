@@ -1,5 +1,4 @@
 export type ColorScheme = 'dark' | 'light';
-export type ContrastLevel = 'standard' | 'high';
 
 export type SurfaceToken = 'base' | 'raised' | 'card' | 'control' | 'overlay';
 export type TextToken = 'strong' | 'primary' | 'secondary' | 'tertiary' | 'disabled';
@@ -37,13 +36,14 @@ export const SHADOW_TOKENS: readonly ShadowToken[] = ['sheet', 'menu'];
 
 export interface ThemeColors {
   surface: Record<SurfaceToken, string>;
+  action: Record<ActionToken, string>;
   text: Record<TextToken, string>;
   status: Record<StatusToken, string>;
   border: Record<LineToken, string>;
   overlay: Record<OverlayToken, string>;
 }
 
-export type ColorGroup = keyof ThemeColors | 'action';
+export type ColorGroup = keyof ThemeColors;
 
 export const COLOR_GROUP_TOKENS: Readonly<Record<ColorGroup, readonly string[]>> = {
   surface: SURFACE_TOKENS,
@@ -58,54 +58,23 @@ export const COLOR_PROPERTIES: readonly string[] = (
   Object.keys(COLOR_GROUP_TOKENS) as ColorGroup[]
 ).flatMap((group) => COLOR_GROUP_TOKENS[group].map((token) => `--color-${group}-${token}`));
 
-export type ThemeId = 'dark' | 'light' | 'contrast-dark' | 'contrast-light';
+export type ThemeId = 'light' | 'dark';
 export type ThemeChoice = ThemeId | 'system';
-export type AccentId = 'blue' | 'teal' | 'green' | 'amber' | 'rose';
-export type FontId = 'paxeer' | 'system' | 'mono';
-export type SizeId = 'compact' | 'regular' | 'large';
-export type DensityId = 'comfortable' | 'dense';
 
 export interface ThemePalette {
   id: ThemeId;
   label: string;
   scheme: ColorScheme;
-  contrast: ContrastLevel;
+  canvas: string;
   colors: ThemeColors;
   shadow: Record<ShadowToken, string>;
-}
-
-export interface AccentPalette {
-  id: AccentId;
-  label: string;
-  primary: string;
-  muted: Record<ColorScheme, string>;
-  onPrimary: string;
-  control: Record<ThemeId, { fill: string; ink: string }>;
-}
-
-export interface FontChoice {
-  id: FontId;
-  label: string;
-  sans: string;
-  display: string;
-}
-
-export interface SizePreset {
-  id: SizeId;
-  label: string;
-  scale: number;
-}
-
-export interface DensityPreset {
-  id: DensityId;
-  label: string;
-  factor: number;
 }
 
 export interface TypographyScale {
   sizes: Record<'xs' | 'sm' | 'md' | 'lg' | 'xl', number>;
   lineHeights: Record<'tight' | 'body', number>;
   weights: Record<'light' | 'regular' | 'medium' | 'semibold' | 'bold', number>;
+  sans: string;
   mono: string;
 }
 
@@ -162,11 +131,6 @@ export interface MotionScale {
 
 export interface ThemeData {
   themes: Record<ThemeId, ThemePalette>;
-  accents: Record<AccentId, AccentPalette>;
-  accentInks: readonly string[];
-  fonts: Record<FontId, FontChoice>;
-  sizes: Record<SizeId, SizePreset>;
-  densities: Record<DensityId, DensityPreset>;
   properties: Readonly<Record<string, string>>;
   typography: TypographyScale;
   layout: LayoutScale;
@@ -177,10 +141,6 @@ export interface ThemeData {
 
 export interface ThemeSelection {
   theme: ThemeChoice;
-  accent: AccentId;
-  font: FontId;
-  size: SizeId;
-  density: DensityId;
 }
 
 export interface ThemeEnvironment {
@@ -190,6 +150,7 @@ export interface ThemeEnvironment {
 
 export interface ResolvedTheme {
   id: ThemeId;
+  themeColor: string;
   scheme: ColorScheme;
   reducedMotion: boolean;
   properties: Record<string, string>;

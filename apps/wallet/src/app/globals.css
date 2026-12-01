@@ -26,12 +26,12 @@
   ::after,
   ::backdrop,
   ::file-selector-button {
-    border-color: #e5e7eb;
+    border-color: var(--color-border-separator);
   }
 
   input::placeholder,
   textarea::placeholder {
-    color: #9ca3af;
+    color: var(--color-text-tertiary);
     opacity: 1;
   }
 
@@ -76,51 +76,6 @@ html:root {
 
   .transition-colors {
     transition-property: color, background-color, border-color, text-decoration-color, fill, stroke;
-  }
-
-  /* ── Paxeer Sans Rounded (PP Pangram Sans Rounded) ──────────────────────── */
-  @font-face {
-    font-family: 'Paxeer Sans Rounded';
-    src: url('/wallet/Paxeer_Sans_Rounded/PPPangramSansRounded-Thin.otf') format('opentype');
-    font-weight: 100;
-    font-style: normal;
-    font-display: swap;
-  }
-  @font-face {
-    font-family: 'Paxeer Sans Rounded';
-    src: url('/wallet/Paxeer_Sans_Rounded/PPPangramSansRounded-Light.otf') format('opentype');
-    font-weight: 300;
-    font-style: normal;
-    font-display: swap;
-  }
-  @font-face {
-    font-family: 'Paxeer Sans Rounded';
-    src: url('/wallet/Paxeer_Sans_Rounded/PPPangramSansRounded-Medium.otf') format('opentype');
-    font-weight: 500;
-    font-style: normal;
-    font-display: swap;
-  }
-  @font-face {
-    font-family: 'Paxeer Sans Rounded';
-    src: url('/wallet/Paxeer_Sans_Rounded/PPPangramSansRounded-Semibold.otf') format('opentype');
-    font-weight: 600;
-    font-style: normal;
-    font-display: swap;
-  }
-  @font-face {
-    font-family: 'Paxeer Sans Rounded';
-    src: url('/wallet/Paxeer_Sans_Rounded/PPPangramSansRounded-Bold.otf') format('opentype');
-    font-weight: 700;
-    font-style: normal;
-    font-display: swap;
-  }
-  @font-face {
-    font-family: 'Paxeer Sans Rounded';
-    src: url('/wallet/Paxeer_Sans_Rounded/PPPangramSansRounded-ExtraboldItalic.otf')
-      format('opentype');
-    font-weight: 800;
-    font-style: italic;
-    font-display: swap;
   }
 
   :root {

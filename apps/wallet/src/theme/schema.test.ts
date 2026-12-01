@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCENT_IDS, ACCENT_INKS, DEFAULT_SELECTION, THEME_IDS, themeCatalogue } from './catalogue';
+import { DEFAULT_SELECTION, THEME_IDS, themeCatalogue } from './catalogue';
 import {
   CONTROL_CONTRAST,
   TEXT_CONTRAST,
@@ -8,6 +8,7 @@ import {
   parseColor,
   relativeLuminance,
 } from './contrast';
+import { libraryColour } from './library-colours.test-support';
 import { themeStyleSheet } from './styles';
 import { resolveTheme } from './resolve';
 import {
@@ -48,12 +49,10 @@ describe('contrast', () => {
 });
 
 describe('theme catalogue', () => {
-  it('ships the four named colour themes', () => {
-    expect(THEME_IDS).toEqual(['dark', 'light', 'contrast-dark', 'contrast-light']);
+  it('ships the two named colour themes', () => {
+    expect(THEME_IDS).toEqual(['light', 'dark']);
     expect(themeCatalogue.themes.dark.scheme).toBe('dark');
     expect(themeCatalogue.themes.light.scheme).toBe('light');
-    expect(themeCatalogue.themes['contrast-dark'].contrast).toBe('high');
-    expect(themeCatalogue.themes['contrast-light'].contrast).toBe('high');
   });
 
   it('defines every colour and shadow token in every theme with a valid colour', () => {
@@ -67,20 +66,18 @@ describe('theme catalogue', () => {
       expect(Object.keys(theme.shadow).sort()).toEqual([...SHADOW_TOKENS].sort());
       for (const group of Object.values(theme.colors)) {
         for (const value of Object.values(group as Record<string, string>)) {
-          expect(() => parseColor(value)).not.toThrow();
+          expect(() => parseColor(libraryColour(value))).not.toThrow();
         }
       }
     }
   });
 
-  it('resolves every colour property for every theme and accent', () => {
+  it('resolves every colour property for every theme', () => {
     for (const theme of THEME_IDS) {
-      for (const accent of ACCENT_IDS) {
-        const resolved = resolveTheme({ ...DEFAULT_SELECTION, theme, accent }, DEFAULT_ENVIRONMENT);
-        for (const property of COLOR_PROPERTIES) {
-          expect(resolved.properties[property], `${theme}/${accent} ${property}`).toBeDefined();
-          expect(() => parseColor(resolved.properties[property])).not.toThrow();
-        }
+      const resolved = resolveTheme({ ...DEFAULT_SELECTION, theme }, DEFAULT_ENVIRONMENT);
+      for (const property of COLOR_PROPERTIES) {
+        expect(resolved.properties[property], `${theme} ${property}`).toBeDefined();
+        expect(() => parseColor(libraryColour(resolved.properties[property]))).not.toThrow();
       }
     }
   });
@@ -91,40 +88,10 @@ describe('theme catalogue', () => {
       for (const token of SURFACE_TOKENS) {
         for (const ink of [text.primary, text.strong]) {
           expect(
-            contrastRatio(ink, surface[token]),
+            contrastRatio(libraryColour(ink), libraryColour(surface[token])),
             `${id} ${ink} on ${token}`
           ).toBeGreaterThanOrEqual(TEXT_CONTRAST);
         }
-      }
-    }
-  });
-
-  it('keeps every on-accent pair at text contrast and every accent at control contrast on each theme', () => {
-    for (const id of ACCENT_IDS) {
-      const accent = themeCatalogue.accents[id];
-      expect(ACCENT_INKS).toContain(accent.onPrimary);
-      expect(
-        contrastRatio(accent.onPrimary, accent.primary),
-        `${id} on-accent`
-      ).toBeGreaterThanOrEqual(TEXT_CONTRAST);
-      for (const theme of THEME_IDS) {
-        const resolved = resolveTheme(
-          { ...DEFAULT_SELECTION, theme, accent: id },
-          DEFAULT_ENVIRONMENT
-        );
-        expect(
-          contrastRatio(
-            resolved.properties['--color-action-on-primary'],
-            resolved.properties['--color-action-primary']
-          )
-        ).toBeGreaterThanOrEqual(TEXT_CONTRAST);
-        expect(
-          contrastRatio(
-            resolved.properties['--color-action-primary'],
-            resolved.properties['--color-surface-base']
-          ),
-          `${id} on ${theme}`
-        ).toBeGreaterThanOrEqual(CONTROL_CONTRAST);
       }
     }
   });
@@ -133,9 +100,9 @@ describe('theme catalogue', () => {
     for (const id of THEME_IDS) {
       const { surface, status } = themeCatalogue.themes[id].colors;
       for (const token of STATUS_TOKENS) {
-        expect(contrastRatio(status[token], surface.base), `${id} ${token}`).toBeGreaterThanOrEqual(
-          CONTROL_CONTRAST
-        );
+        expect
+          .soft(contrastRatio(status[token], libraryColour(surface.base)), `${id} ${token}`)
+          .toBeGreaterThanOrEqual(CONTROL_CONTRAST);
       }
     }
   });
