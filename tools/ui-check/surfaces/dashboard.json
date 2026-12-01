@@ -401,23 +401,6 @@
               "action": "wait",
               "text": "Enter a valid session token."
             }
-          ],
-          "expects": [
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/overview",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-              "status": 401
-            }
           ]
         },
         {
@@ -427,23 +410,6 @@
               "action": "fill",
               "selector": "#session-token",
               "value": "session_fixture_opaque"
-            }
-          ],
-          "expects": [
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/overview",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-              "status": 401
             }
           ]
         },
@@ -463,23 +429,6 @@
               "selector": "#session-token",
               "value": "session_fixture_opaque"
             }
-          ],
-          "expects": [
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/overview",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-              "status": 401
-            }
           ]
         },
         {
@@ -495,21 +444,6 @@
             }
           ],
           "expects": [
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/overview",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-              "status": 401
-            },
             {
               "method": "POST",
               "pattern": "http://localhost:4175/session/registration",
@@ -539,21 +473,6 @@
           ],
           "expects": [
             {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/overview",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-              "status": 401
-            },
-            {
               "method": "POST",
               "pattern": "http://localhost:4175/session/registration",
               "status": 401
@@ -582,21 +501,6 @@
           ],
           "expects": [
             {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/overview",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-              "status": 401
-            },
-            {
               "method": "POST",
               "pattern": "http://localhost:4175/session/registration",
               "status": 401
@@ -622,21 +526,6 @@
           ],
           "expects": [
             {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/overview",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-              "status": 401
-            },
-            {
               "method": "POST",
               "pattern": "http://localhost:4175/session",
               "status": 401
@@ -659,63 +548,37 @@
               "action": "wait",
               "text": "Recent protocol activity"
             }
-          ],
-          "expects": [
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/overview",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-              "status": 401
-            }
           ]
-        }
-      ],
-      "expects": [
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/overview",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-          "status": 401
         }
       ],
       "parts": [
         {
-          "name": "header",
-          "selector": "header"
+          "name": "sign-in-header",
+          "selector": ".dashboard-sign-in-header"
         },
         {
-          "name": "main",
-          "selector": "main"
+          "name": "brand-mark",
+          "selector": ".dashboard-sign-in-header .dashboard-mark"
         },
         {
-          "name": "first-heading",
-          "selector": "main :is(h1, h2, h3):visible >> nth=0"
+          "name": "view-title",
+          "selector": ".dashboard-sign-in-header h1"
+        },
+        {
+          "name": "sign-in-main",
+          "selector": ".dashboard-sign-in-main"
+        },
+        {
+          "name": "sign-in-heading",
+          "selector": ".dashboard-sign-in h2"
         },
         {
           "name": "sign-in-card",
-          "selector": "main .rounded-lg:has-text(\"Sign in to your developer dashboard\")"
+          "selector": ".dashboard-sign-in"
         },
         {
-          "name": "primary-control",
-          "selector": "main form:has(#session-token) button[type=\"submit\"]"
+          "name": "token-action",
+          "selector": "form[aria-label=\"Session token sign-in\"] button[type=\"submit\"]"
         },
         {
           "name": "session-token",
@@ -726,23 +589,6 @@
     {
       "name": "sign-in-copy-refused",
       "path": "/?fixture=sign-in-copy-refused",
-      "expects": [
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/overview",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-          "status": 401
-        }
-      ],
       "states": [
         {
           "name": "public-key-copy-refused",
@@ -766,21 +612,6 @@
           ],
           "expects": [
             {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/overview",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-              "status": 401
-            },
-            {
               "method": "POST",
               "pattern": "http://localhost:4175/session/registration",
               "status": 401
@@ -790,24 +621,32 @@
       ],
       "parts": [
         {
-          "name": "header",
-          "selector": "header"
+          "name": "sign-in-header",
+          "selector": ".dashboard-sign-in-header"
         },
         {
-          "name": "main",
-          "selector": "main"
+          "name": "brand-mark",
+          "selector": ".dashboard-sign-in-header .dashboard-mark"
         },
         {
-          "name": "first-heading",
-          "selector": "main :is(h1, h2, h3):visible >> nth=0"
+          "name": "view-title",
+          "selector": ".dashboard-sign-in-header h1"
+        },
+        {
+          "name": "sign-in-main",
+          "selector": ".dashboard-sign-in-main"
+        },
+        {
+          "name": "sign-in-heading",
+          "selector": ".dashboard-sign-in h2"
         },
         {
           "name": "sign-in-card",
-          "selector": "main .rounded-lg:has-text(\"Sign in to your developer dashboard\")"
+          "selector": ".dashboard-sign-in"
         },
         {
-          "name": "primary-control",
-          "selector": "main form:has(#session-token) button[type=\"submit\"]"
+          "name": "token-action",
+          "selector": "form[aria-label=\"Session token sign-in\"] button[type=\"submit\"]"
         },
         {
           "name": "session-token",
@@ -818,43 +657,34 @@
     {
       "name": "sign-in-unconfigured",
       "path": "/?fixture=sign-in-unconfigured",
-      "expects": [
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/overview",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-          "status": 401
-        }
-      ],
       "parts": [
         {
-          "name": "header",
-          "selector": "header"
+          "name": "sign-in-header",
+          "selector": ".dashboard-sign-in-header"
         },
         {
-          "name": "main",
-          "selector": "main"
+          "name": "brand-mark",
+          "selector": ".dashboard-sign-in-header .dashboard-mark"
         },
         {
-          "name": "first-heading",
-          "selector": "main :is(h1, h2, h3):visible >> nth=0"
+          "name": "view-title",
+          "selector": ".dashboard-sign-in-header h1"
+        },
+        {
+          "name": "sign-in-main",
+          "selector": ".dashboard-sign-in-main"
+        },
+        {
+          "name": "sign-in-heading",
+          "selector": ".dashboard-sign-in h2"
         },
         {
           "name": "sign-in-card",
-          "selector": "main .rounded-lg:has-text(\"Sign in to your developer dashboard\")"
+          "selector": ".dashboard-sign-in"
         },
         {
-          "name": "primary-control",
-          "selector": "main form:has(#session-token) button[type=\"submit\"]"
+          "name": "token-action",
+          "selector": "form[aria-label=\"Session token sign-in\"] button[type=\"submit\"]"
         },
         {
           "name": "session-token",
@@ -873,63 +703,37 @@
               "action": "wait",
               "text": "This browser does not support Ed25519 keys"
             }
-          ],
-          "expects": [
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/overview",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-              "status": 401
-            }
           ]
-        }
-      ],
-      "expects": [
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/overview",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-          "status": 401
         }
       ],
       "parts": [
         {
-          "name": "header",
-          "selector": "header"
+          "name": "sign-in-header",
+          "selector": ".dashboard-sign-in-header"
         },
         {
-          "name": "main",
-          "selector": "main"
+          "name": "brand-mark",
+          "selector": ".dashboard-sign-in-header .dashboard-mark"
         },
         {
-          "name": "first-heading",
-          "selector": "main :is(h1, h2, h3):visible >> nth=0"
+          "name": "view-title",
+          "selector": ".dashboard-sign-in-header h1"
+        },
+        {
+          "name": "sign-in-main",
+          "selector": ".dashboard-sign-in-main"
+        },
+        {
+          "name": "sign-in-heading",
+          "selector": ".dashboard-sign-in h2"
         },
         {
           "name": "sign-in-card",
-          "selector": "main .rounded-lg:has-text(\"Sign in to your developer dashboard\")"
+          "selector": ".dashboard-sign-in"
         },
         {
-          "name": "primary-control",
-          "selector": "main form:has(#session-token) button[type=\"submit\"]"
+          "name": "token-action",
+          "selector": "form[aria-label=\"Session token sign-in\"] button[type=\"submit\"]"
         },
         {
           "name": "session-token",
@@ -940,43 +744,34 @@
     {
       "name": "sign-in-storage",
       "path": "/?fixture=sign-in-storage",
-      "expects": [
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/overview",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-          "status": 401
-        }
-      ],
       "parts": [
         {
-          "name": "header",
-          "selector": "header"
+          "name": "sign-in-header",
+          "selector": ".dashboard-sign-in-header"
         },
         {
-          "name": "main",
-          "selector": "main"
+          "name": "brand-mark",
+          "selector": ".dashboard-sign-in-header .dashboard-mark"
         },
         {
-          "name": "first-heading",
-          "selector": "main :is(h1, h2, h3):visible >> nth=0"
+          "name": "view-title",
+          "selector": ".dashboard-sign-in-header h1"
+        },
+        {
+          "name": "sign-in-main",
+          "selector": ".dashboard-sign-in-main"
+        },
+        {
+          "name": "sign-in-heading",
+          "selector": ".dashboard-sign-in h2"
         },
         {
           "name": "sign-in-card",
-          "selector": "main .rounded-lg:has-text(\"Sign in to your developer dashboard\")"
+          "selector": ".dashboard-sign-in"
         },
         {
-          "name": "primary-control",
-          "selector": "main form:has(#session-token) button[type=\"submit\"]"
+          "name": "token-action",
+          "selector": "form[aria-label=\"Session token sign-in\"] button[type=\"submit\"]"
         },
         {
           "name": "session-token",
@@ -987,43 +782,34 @@
     {
       "name": "sign-in-key-loading",
       "path": "/?fixture=sign-in-key-loading",
-      "expects": [
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/overview",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-          "status": 401
-        }
-      ],
       "parts": [
         {
-          "name": "header",
-          "selector": "header"
+          "name": "sign-in-header",
+          "selector": ".dashboard-sign-in-header"
         },
         {
-          "name": "main",
-          "selector": "main"
+          "name": "brand-mark",
+          "selector": ".dashboard-sign-in-header .dashboard-mark"
         },
         {
-          "name": "first-heading",
-          "selector": "main :is(h1, h2, h3):visible >> nth=0"
+          "name": "view-title",
+          "selector": ".dashboard-sign-in-header h1"
+        },
+        {
+          "name": "sign-in-main",
+          "selector": ".dashboard-sign-in-main"
+        },
+        {
+          "name": "sign-in-heading",
+          "selector": ".dashboard-sign-in h2"
         },
         {
           "name": "sign-in-card",
-          "selector": "main .rounded-lg:has-text(\"Sign in to your developer dashboard\")"
+          "selector": ".dashboard-sign-in"
         },
         {
-          "name": "primary-control",
-          "selector": "main form:has(#session-token) button[type=\"submit\"]"
+          "name": "token-action",
+          "selector": "form[aria-label=\"Session token sign-in\"] button[type=\"submit\"]"
         },
         {
           "name": "session-token",
@@ -1047,63 +833,37 @@
               "action": "click",
               "selector": "form[aria-label=\"Session token sign-in\"] button[type=\"submit\"]"
             }
-          ],
-          "expects": [
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/overview",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-              "status": 401
-            }
           ]
-        }
-      ],
-      "expects": [
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/overview",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-          "status": 401
         }
       ],
       "parts": [
         {
-          "name": "header",
-          "selector": "header"
+          "name": "sign-in-header",
+          "selector": ".dashboard-sign-in-header"
         },
         {
-          "name": "main",
-          "selector": "main"
+          "name": "brand-mark",
+          "selector": ".dashboard-sign-in-header .dashboard-mark"
         },
         {
-          "name": "first-heading",
-          "selector": "main :is(h1, h2, h3):visible >> nth=0"
+          "name": "view-title",
+          "selector": ".dashboard-sign-in-header h1"
+        },
+        {
+          "name": "sign-in-main",
+          "selector": ".dashboard-sign-in-main"
+        },
+        {
+          "name": "sign-in-heading",
+          "selector": ".dashboard-sign-in h2"
         },
         {
           "name": "sign-in-card",
-          "selector": "main .rounded-lg:has-text(\"Sign in to your developer dashboard\")"
+          "selector": ".dashboard-sign-in"
         },
         {
-          "name": "primary-control",
-          "selector": "main form:has(#session-token) button[type=\"submit\"]"
+          "name": "token-action",
+          "selector": "form[aria-label=\"Session token sign-in\"] button[type=\"submit\"]"
         },
         {
           "name": "session-token",
@@ -1126,63 +886,37 @@
               "action": "wait",
               "text": "Public key"
             }
-          ],
-          "expects": [
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/overview",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-              "status": 401
-            }
           ]
-        }
-      ],
-      "expects": [
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/overview",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-          "status": 401
-        },
-        {
-          "method": "GET",
-          "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-          "status": 401
         }
       ],
       "parts": [
         {
-          "name": "header",
-          "selector": "header"
+          "name": "sign-in-header",
+          "selector": ".dashboard-sign-in-header"
         },
         {
-          "name": "main",
-          "selector": "main"
+          "name": "brand-mark",
+          "selector": ".dashboard-sign-in-header .dashboard-mark"
         },
         {
-          "name": "first-heading",
-          "selector": "main :is(h1, h2, h3):visible >> nth=0"
+          "name": "view-title",
+          "selector": ".dashboard-sign-in-header h1"
+        },
+        {
+          "name": "sign-in-main",
+          "selector": ".dashboard-sign-in-main"
+        },
+        {
+          "name": "sign-in-heading",
+          "selector": ".dashboard-sign-in h2"
         },
         {
           "name": "sign-in-card",
-          "selector": "main .rounded-lg:has-text(\"Sign in to your developer dashboard\")"
+          "selector": ".dashboard-sign-in"
         },
         {
-          "name": "primary-control",
-          "selector": "main form:has(#session-token) button[type=\"submit\"]"
+          "name": "token-action",
+          "selector": "form[aria-label=\"Session token sign-in\"] button[type=\"submit\"]"
         },
         {
           "name": "session-token",
@@ -1212,21 +946,6 @@
           ],
           "expects": [
             {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/overview",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/requests?limit=100",
-              "status": 401
-            },
-            {
-              "method": "GET",
-              "pattern": "http://localhost:4175/v1/dashboard/webhook-deliveries?limit=100",
-              "status": 401
-            },
-            {
               "method": "POST",
               "pattern": "http://localhost:4175/session/registration",
               "status": 401
@@ -1234,6 +953,44 @@
           ]
         }
       ],
+      "parts": [
+        {
+          "name": "sign-in-header",
+          "selector": ".dashboard-sign-in-header"
+        },
+        {
+          "name": "brand-mark",
+          "selector": ".dashboard-sign-in-header .dashboard-mark"
+        },
+        {
+          "name": "view-title",
+          "selector": ".dashboard-sign-in-header h1"
+        },
+        {
+          "name": "sign-in-main",
+          "selector": ".dashboard-sign-in-main"
+        },
+        {
+          "name": "sign-in-heading",
+          "selector": ".dashboard-sign-in h2"
+        },
+        {
+          "name": "sign-in-card",
+          "selector": ".dashboard-sign-in"
+        },
+        {
+          "name": "token-action",
+          "selector": "form[aria-label=\"Session token sign-in\"] button[type=\"submit\"]"
+        },
+        {
+          "name": "session-token",
+          "selector": "#session-token"
+        }
+      ]
+    },
+    {
+      "name": "sign-in-stale-session",
+      "path": "/?fixture=sign-in-stale-session",
       "expects": [
         {
           "method": "GET",
@@ -1253,24 +1010,32 @@
       ],
       "parts": [
         {
-          "name": "header",
-          "selector": "header"
+          "name": "sign-in-header",
+          "selector": ".dashboard-sign-in-header"
         },
         {
-          "name": "main",
-          "selector": "main"
+          "name": "brand-mark",
+          "selector": ".dashboard-sign-in-header .dashboard-mark"
         },
         {
-          "name": "first-heading",
-          "selector": "main :is(h1, h2, h3):visible >> nth=0"
+          "name": "view-title",
+          "selector": ".dashboard-sign-in-header h1"
+        },
+        {
+          "name": "sign-in-main",
+          "selector": ".dashboard-sign-in-main"
+        },
+        {
+          "name": "sign-in-heading",
+          "selector": ".dashboard-sign-in h2"
         },
         {
           "name": "sign-in-card",
-          "selector": "main .rounded-lg:has-text(\"Sign in to your developer dashboard\")"
+          "selector": ".dashboard-sign-in"
         },
         {
-          "name": "primary-control",
-          "selector": "main form:has(#session-token) button[type=\"submit\"]"
+          "name": "token-action",
+          "selector": "form[aria-label=\"Session token sign-in\"] button[type=\"submit\"]"
         },
         {
           "name": "session-token",
@@ -2234,7 +1999,7 @@
       }
     }
   ],
-  "typeScale": [9, 10, 11, 13, 15, 16, 17, 20, 28],
+  "typeScale": [11, 12, 13, 14, 16, 20, 24],
   "geometry": {
     "file": "dashboard/geometry.json",
     "widths": [390, 1280, 1440, 1920, 2560]

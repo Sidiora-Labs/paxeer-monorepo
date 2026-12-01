@@ -7,6 +7,7 @@ import NotFound from '@/app/not-found';
 import { clearPrivateFoundationCache } from '@/core/app-foundation/private-cache';
 import { routeForPath, safeExternalDestination } from '@/core/app-foundation/navigation';
 import '@/core/app-foundation/design-tokens.css';
+import { installPointerFocus } from '@/core/app-foundation/pointer-focus';
 import { installNavigationHistory } from '@/core/app-foundation/history-context';
 import { Button } from '@/ui/primitives';
 import { SquiCircleFilterStatic } from '@/new-components/SkiperSquiCircleFilterLayout';
@@ -102,6 +103,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     };
   }, []);
   useEffect(() => installNavigationHistory(), []);
+  useEffect(() => installPointerFocus(document), []);
   useEffect(() => {
     window.dispatchEvent(new Event('kindle:navigation-complete'));
   }, [pathname]);

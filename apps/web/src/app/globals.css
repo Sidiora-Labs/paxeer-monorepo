@@ -49,6 +49,9 @@
   }
 
   :where(pre, code) {
+    font-family:
+      var(--font-jetbrains-mono, "JetBrains Mono"), "JetBrains Mono",
+      ui-monospace, SFMono-Regular, Menlo, monospace;
     overflow-wrap: anywhere;
   }
 

@@ -112,7 +112,7 @@ export default function TerminalStatusBar({ poolAddress }: { poolAddress: string
     <div ref={barRef} role="toolbar" aria-label="Terminal status bar" className="relative flex min-h-7 w-full shrink-0 flex-wrap items-center gap-2 bg-surface-2 px-2">
       <div className="flex min-w-0 flex-1 items-center gap-1">
         <ConnectionPill poolAddress={pool} />
-        <DropdownMenu label="Terminal settings" size="sm" trigger={<Settings aria-hidden="true" className="size-icon-sm" />} triggerClassName="h-6 border border-transparent bg-transparent px-1.5 text-text-muted hover:border-control-edge"
+        <DropdownMenu label="Terminal settings" size="sm" trigger={<Settings aria-hidden="true" className="size-icon-sm" />} triggerClassName="h-6 border border-transparent bg-transparent px-1.5 text-text-muted"
           items={[{ id: 'reset-columns', label: 'Reset column layout', onSelect: () => window.dispatchEvent(new CustomEvent(terminalResetColumnsEvent)) }]} />
         <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
           {tools.map(tool => {

@@ -93,7 +93,7 @@ export function ActivityTab({ wallet, isOwner = false }: ActivityTabProps) {
 
   const toolbar = (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="flex h-control-height-md min-w-0 flex-1 basis-56 items-center gap-2 rounded-sm bg-surface-2 px-3 focus-within:outline-2 focus-within:outline-focus">
+      <div className="sl-field flex h-control-height-md min-w-0 flex-1 basis-56 items-center gap-2 rounded-sm bg-surface-2 px-3">
         <Search aria-hidden="true" className="size-icon-md shrink-0 text-text-faint" />
         <label htmlFor={searchId} className="sr-only">Search activity</label>
         <input

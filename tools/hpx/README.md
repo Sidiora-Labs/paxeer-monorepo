@@ -11,7 +11,7 @@ published outside Git.
 
 ## Layout
 
-- [hosting/](hosting/) — landing page, logo, font checksums, Nginx configurations, Fly configuration and deployment scripts, including the deployment preflight test.
+- [hosting/](hosting/) — landing page with Inter and JetBrains Mono, logo, font checksums, Nginx configurations, Fly configuration and deployment scripts, including the deployment preflight test.
 - [registry/](registry/) — Go peer registry and artifact server, its module manifest and tests.
 - [.ascii](.ascii) — text banner artwork.
 - [hpx](hpx) — Bash node manager with setup, service lifecycle, peer discovery, state sync and validator commands.
@@ -59,7 +59,8 @@ dispatch is also supported. Generated executables stay outside Git.
 
 The separate [container Dockerfile](../../docker/hpx-registry/Dockerfile)
 builds the registry and packages Nginx, the landing page, logo and verified
-fonts. It is selected by [hosting/fly.toml](hosting/fly.toml). The container
+Inter and JetBrains Mono WOFF2 fonts. It is selected by
+[hosting/fly.toml](hosting/fly.toml). The container
 [entrypoint](../../docker/hpx-registry/entrypoint.sh) starts Nginx and runs the
 registry as user `hpx`; it exits when either process stops. The Fly configuration
 uses one machine and a volume containing the artifacts and registry data, and
@@ -187,7 +188,12 @@ Artifact routes also accept HEAD. The table's library and configuration patterns
 refer only to the explicit allowlist: three library versions for each supported
 architecture and `app.toml` / `config.toml` for `fullnode` / `validator`.
 Directory indexes and undeclared artifact paths return 404. Nginx serves the
-landing page at `/` and its declared logo and font assets.
+landing page at `/` and its declared logo and six font assets from the same origin.
+
+Both font families use the SIL Open Font License 1.1, which permits embedding
+and redistribution. Their copyright notices and licence accompany the landing
+page. Font binaries are downloaded during packaging or deployment and stay
+outside Git; [hosting/fonts.sha256](hosting/fonts.sha256) pins their contents.
 
 ## Configuration
 
@@ -225,7 +231,10 @@ and `HPX_STATESYNC_RPC_SERVERS`.
 [hosting/deploy.sh](hosting/deploy.sh) writes the environment file selected by
 `HPX_REGISTRY_ENV`, which the generated systemd service loads. It reads
 [hosting/fonts.sha256](hosting/fonts.sha256), the landing page and logo, and
-installs [hosting/nginx-http.conf](hosting/nginx-http.conf) followed by
+fetches Inter v4.1 from `rsms/inter` and JetBrains Mono v2.304 from
+`JetBrains/JetBrainsMono` at `https://raw.githubusercontent.com`, verifies all
+six WOFF2 files before installation, and installs
+[hosting/nginx-http.conf](hosting/nginx-http.conf) followed by
 [hosting/nginx.conf](hosting/nginx.conf) for HTTPS serving.
 
 The Fly deployment reads [hosting/fly.toml](hosting/fly.toml). The container

@@ -21,6 +21,7 @@ import {
   toNativeSymbol,
 } from "@paxeer-network/paxeer-backend/nativeMetadata";
 import { NativeInsufficientBalanceError } from "@paxeer-network/paxeer-backend/nativeOrderPlan";
+import { positionBaseQuantity } from "@paxeer-network/paxeer-backend/core/perps/positionDetails";
 type Options = {
   initialOrder?: Record<string, any>;
   beforeNativeDeposit?: () => Promise<void>;
@@ -223,7 +224,12 @@ const useOrderEntry = (
     .reduce(
       (total, row) =>
         total +
-        (Number(row.sizeUsd) / Number(row.entryPrice)) * (row.isLong ? 1 : -1),
+        positionBaseQuantity(
+          row.sizeBase,
+          Number(row.sizeUsd),
+          Number(row.entryPrice),
+          row.isLong,
+        ),
       0,
     );
   const reset = () => {

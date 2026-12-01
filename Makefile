@@ -2655,6 +2655,7 @@ developer-dashboard-build:
 
 developer-dashboard-static-test:
 	npm --prefix services/platform/hosted/dashboard/web run test:static
+	npm --prefix services/platform/hosted/dashboard/web run test:full-tree
 	rm -rf apps/web/packages/layerx-ui/dist
 
 specgen-build:

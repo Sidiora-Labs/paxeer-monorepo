@@ -15,6 +15,15 @@ pnpm --dir sdk/launchpad/packages/agent-kit run test
 
 ## Tools and routes
 
+The public `/agents/interface.json` document includes `session` (challenge and
+verify paths, read-only token scope, signed write requests and the agent state
+path), `limits` (policy, rule and budget field names derived from the preset,
+with owner-set values enforced by the wallet gateway), and `owner` (the `/agents`
+page for claiming, setting limits, funding, freezing and sweeping an agent).
+These sections contain no addresses, credentials or limit values.
+`documentVersion` starts at 1 and increases when a document key changes meaning.
+The document allows cross-origin reads, and `/llms.txt` names its path.
+
 All tool results contain `ok` and either `data` or `error`. Gateway refusals retain
 their error code, HTTP status and response details, including action IDs and retry
 instructions. Values in raw units are decimal strings. Quality, coverage,

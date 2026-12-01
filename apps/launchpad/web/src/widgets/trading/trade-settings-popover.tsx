@@ -146,7 +146,7 @@ export function TradeSettingsPopover({ slippageBps, onSlippageChange, deadlineSe
                   if (event.key === 'Enter') { event.preventDefault(); applyCustom(); }
                 }}
                 placeholder="Custom %"
-                className={cn('h-control-height-sm min-w-0 flex-1 rounded-sm border border-control-edge px-2 text-sm text-text tabular-nums placeholder:text-text-faint outline-none focus-visible:outline-2 focus-visible:outline-focus', customError ? 'bg-danger-soft' : 'bg-surface-2')}
+                className={cn('h-control-height-sm min-w-0 flex-1 rounded-sm border px-2 text-sm text-text tabular-nums placeholder:text-text-faint outline-none focus-visible:outline-2 focus-visible:outline-focus', customError ? 'border-danger bg-danger-soft' : 'border-surface-3 bg-surface-2')}
               />
               <Button size="sm" variant="secondary" onClick={applyCustom} disabled={custom.trim() === ''}>Apply</Button>
             </div>

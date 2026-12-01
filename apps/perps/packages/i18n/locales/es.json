@@ -450,6 +450,7 @@
   "positions.adjustMargin.failed": "Error al ajustar el margen",
   "positions.adjustMargin.marginCannotMoreThanMax": "El margen no puede ser mayor que el máximo",
   "orders.orderHistory": "Historial de órdenes",
+  "orders.olderNotListed": "Las órdenes más antiguas no se incluyen aquí. Esta lista muestra tus órdenes más recientes.",
   "orders.status.pending": "Pendiente",
   "orders.status.filled": "Ejecutada",
   "orders.status.partialFilled": "Parcialmente ejecutada",

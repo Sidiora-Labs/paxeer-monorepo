@@ -117,7 +117,7 @@ func (s Service) portfolioHTTP(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, e)
 		return
 	}
-	s.servePortfolioHTTP(w, r, p.Wallet)
+	s.servePortfolioHTTP(w, r, p.Wallet, false)
 }
 func (s Service) publicPortfolioHTTP(w http.ResponseWriter, r *http.Request) {
 	wallet, e := Wallet(chi.URLParam(r, "wallet"))
@@ -125,9 +125,9 @@ func (s Service) publicPortfolioHTTP(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, ErrInvalid)
 		return
 	}
-	s.servePortfolioHTTP(w, r, wallet)
+	s.servePortfolioHTTP(w, r, wallet, true)
 }
-func (s Service) servePortfolioHTTP(w http.ResponseWriter, r *http.Request, wallet string) {
+func (s Service) servePortfolioHTTP(w http.ResponseWriter, r *http.Request, wallet string, visitor bool) {
 	var e error
 	query, queryErr := portfolioQuery(r)
 	if queryErr != nil {
@@ -149,7 +149,7 @@ func (s Service) servePortfolioHTTP(w http.ResponseWriter, r *http.Request, wall
 		}
 	}
 	now := time.Now().UTC()
-	result, e := s.Portfolio(r.Context(), wallet, query.Get("cursor"), limit, now)
+	result, e := s.portfolio(r.Context(), wallet, query.Get("cursor"), limit, now, visitor)
 	if e != nil {
 		writeFailure(w, e)
 		return

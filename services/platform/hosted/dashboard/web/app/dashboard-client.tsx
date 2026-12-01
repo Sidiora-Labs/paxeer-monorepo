@@ -68,6 +68,34 @@ class DashboardReadError extends Error {
 
 type DashboardError = { title: string; description: string };
 
+function DashboardMark() {
+  return (
+    <svg
+      className="dashboard-mark"
+      viewBox="0 0 32 32"
+      width="32"
+      height="32"
+      role="img"
+      aria-label="Paxeer X"
+    >
+      <title>Paxeer X</title>
+      <rect width="32" height="32" rx="8" fill="var(--surface-sunken)" />
+      <path
+        d="M10.5 10.5 L21.5 21.5"
+        stroke="var(--foreground)"
+        strokeWidth="3.2"
+        strokeLinecap="round"
+      />
+      <path
+        d="M21.5 10.5 L10.5 21.5"
+        stroke="var(--accent)"
+        strokeWidth="3.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function DashboardShell({
   principal,
   active,
@@ -86,6 +114,12 @@ function DashboardShell({
   return (
     <AppShell
       className="dashboard-shell"
+      logo={
+        <span className="dashboard-brand">
+          <DashboardMark />
+          <span>LayerX</span>
+        </span>
+      }
       nav={[
         { id: "home", label: "Overview" },
         { id: "agents", label: "Keys" },
@@ -366,9 +400,11 @@ async function read<T>(
 }
 
 export default function DashboardClient({
+  sessionPresent,
   gatewayTenant,
   gatewayOriginConfigured,
 }: {
+  sessionPresent: boolean;
   gatewayTenant?: string;
   gatewayOriginConfigured: boolean;
 }) {
@@ -380,10 +416,10 @@ export default function DashboardClient({
   const [receipt, setReceipt] = useState<Receipt>();
   const [receiptActivity, setReceiptActivity] = useState<string>();
   const receiptHeading = useRef<HTMLHeadingElement | null>(null);
-  const [needsSession, setNeedsSession] = useState(false);
+  const [needsSession, setNeedsSession] = useState(!sessionPresent);
   const [signingOut, setSigningOut] = useState(false);
   const readController = useRef<AbortController | undefined>(undefined);
-  const previousNeedsSession = useRef(false);
+  const previousNeedsSession = useRef(!sessionPresent);
   const [heldBrowserKey, setHeldBrowserKey] = useState<BrowserKeyState>();
 
   const readHeldBrowserKey = useCallback(async () => {
@@ -403,6 +439,7 @@ export default function DashboardClient({
   }, []);
 
   const refresh = useCallback(async () => {
+    if (needsSession) return;
     readController.current?.abort();
     const controller = new AbortController();
     readController.current = controller;
@@ -435,12 +472,14 @@ export default function DashboardClient({
         clearPanels();
       }
     }
-  }, [clearPanels]);
+  }, [clearPanels, needsSession]);
 
   useEffect(() => {
+    if (needsSession) return;
     void refresh();
-    return () => readController.current?.abort();
-  }, [refresh]);
+  }, [refresh, needsSession]);
+
+  useEffect(() => () => readController.current?.abort(), []);
 
   useEffect(() => {
     void readHeldBrowserKey();
@@ -460,8 +499,8 @@ export default function DashboardClient({
 
   const onSignedIn = useCallback(async () => {
     await readHeldBrowserKey();
-    await refresh();
-  }, [readHeldBrowserKey, refresh]);
+    setNeedsSession(false);
+  }, [readHeldBrowserKey]);
 
   const signOut = async () => {
     readController.current?.abort();
@@ -494,6 +533,24 @@ export default function DashboardClient({
       </Button>
     ) : undefined;
 
+  if (needsSession) {
+    return (
+      <div className="dashboard-signed-out">
+        <header className="dashboard-sign-in-header">
+          <DashboardMark />
+          <h1>Developer dashboard</h1>
+        </header>
+        <main className="dashboard-sign-in-main">
+          <SignInView
+            gatewayTenant={gatewayTenant}
+            gatewayOriginConfigured={gatewayOriginConfigured}
+            onSignedIn={onSignedIn}
+          />
+        </main>
+      </div>
+    );
+  }
+
   return (
     <DashboardShell
       notificationControl={signOutControl}
@@ -503,16 +560,7 @@ export default function DashboardClient({
       deadLetters={overview?.dead_letters.length}
     >
       <div className="dashboard-content mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 md:p-6">
-        {!needsSession ? (
-          <DashboardTabs active={active} onChange={setActive} />
-        ) : null}
-        {needsSession ? (
-          <SignInView
-            gatewayTenant={gatewayTenant}
-            gatewayOriginConfigured={gatewayOriginConfigured}
-            onSignedIn={onSignedIn}
-          />
-        ) : null}
+        <DashboardTabs active={active} onChange={setActive} />
         {error && !needsSession ? (
           <Card className="dashboard-card">
             <div className="flex flex-col items-center gap-2.5 rounded-lg bg-surface px-6 py-10 text-center">
@@ -860,7 +908,7 @@ function SignInView({
           loading={busy === "token"}
           disabled={busy !== undefined}
         >
-          Sign in with a session token
+          Sign in with token
         </Button>
       </form>
       {keyState === undefined ? (
@@ -912,14 +960,13 @@ function SignInView({
           <Button
             type="submit"
             name="key-action"
+            variant="secondary"
             value={keyState.hasKey ? "existing" : "create"}
             className="dashboard-busy-control"
             loading={busy === "create" || busy === "key"}
             disabled={busy !== undefined}
           >
-            {keyState.hasKey
-              ? "Sign in with the key this browser holds"
-              : "Create a developer key in this browser and sign in"}
+            {keyState.hasKey ? "Use browser key" : "Create key & sign in"}
           </Button>
         </form>
       ) : keyState && !keySignInConfigured ? (

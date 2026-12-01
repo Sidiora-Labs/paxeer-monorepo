@@ -4,6 +4,10 @@ COPY apps/web/package.json apps/web/package-lock.json /src/apps/web/
 COPY apps/web/packages/layerx-ui /src/apps/web/packages/layerx-ui
 COPY services/platform/hosted/dashboard/web /src/services/platform/hosted/dashboard/web
 COPY scripts/ci/developer-dashboard-lock.mjs /src/scripts/ci/developer-dashboard-lock.mjs
+COPY apps/explorer/toolkit/theme/foundations/palette.ts /src/apps/explorer/toolkit/theme/foundations/palette.ts
+COPY apps/explorer/toolkit/theme/foundations/typography.ts /src/apps/explorer/toolkit/theme/foundations/typography.ts
+COPY apps/explorer/toolkit/theme/foundations/borders.ts /src/apps/explorer/toolkit/theme/foundations/borders.ts
+COPY apps/explorer/pages/_document.tsx /src/apps/explorer/pages/_document.tsx
 RUN node scripts/ci/developer-dashboard-lock.mjs
 RUN npm --prefix /src/apps/web ci --ignore-scripts --no-audit --no-fund && \
     npm --prefix /src/apps/web run build:ui && \

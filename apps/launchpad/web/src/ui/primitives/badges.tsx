@@ -55,7 +55,7 @@ export function Chip({
   const interactive = !!href || !!rest.onClick || pressed !== undefined;
   const classes = cn(
     'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xs font-semibold transition-colors duration-fast',
-    interactive && 'border border-control-edge',
+    interactive && 'border border-transparent',
     variant === 'token'
       ? 'min-h-[var(--sl-badge-height-sm)] px-2 py-0.5 text-xs'
       : size === 'sm'
@@ -68,9 +68,7 @@ export function Chip({
           ? 'px-[calc(var(--sl-space-3)-var(--sl-edge-width))] py-[calc(var(--sl-space-1)-var(--sl-edge-width))]'
           : 'px-[calc(var(--sl-space-4)-var(--sl-edge-width))] py-[calc(var(--sl-space-1)-var(--sl-edge-width))]'),
     isOn
-      ? variant === 'preset'
-        ? 'bg-accent text-on-accent'
-        : 'bg-accent-soft-strong text-accent'
+      ? 'bg-surface-3 text-text'
       : 'bg-surface-2 text-text-muted hover:bg-surface-hover hover:text-text',
     disabled && 'cursor-not-allowed text-text-disabled hover:bg-surface-2',
     className

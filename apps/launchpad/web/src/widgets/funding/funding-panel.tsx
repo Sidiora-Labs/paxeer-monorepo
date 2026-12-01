@@ -95,8 +95,8 @@ export default function FundingPanel() {
     {amount && !uri && <p role="alert">Enter an amount with up to {asset.decimals} decimals</p>}
     <p className="break-all">Your deposit address: {session.account}</p>
     <p className="break-all">{asset.kind === 'native' ? 'PAX is the network coin, no token contract' : `USDL token contract: ${asset.address}`}</p>
-    <button type="button" className="sl-field min-h-touch-target-min rounded-sm bg-surface-2 px-3 py-2" onClick={() => { void copy(session.account, 'Address'); }}>Copy address</button>
-    {uri && <div className="space-y-2"><button type="button" className="sl-field min-h-touch-target-min rounded-sm bg-surface-2 px-3 py-2" onClick={() => { void copy(uri!, 'Deposit link'); }}>Copy deposit link</button><a className="ml-2 underline" href={uri}>Open in wallet</a>{QRCode ? <QRCode value={uri} label={`Deposit ${asset.symbol} on Paxeer`} /> : <p role="status">QR code is not available. Copy the address instead</p>}</div>}
+    <button type="button" className="border border-transparent min-h-touch-target-min rounded-sm bg-surface-2 px-3 py-2" onClick={() => { void copy(session.account, 'Address'); }}>Copy address</button>
+    {uri && <div className="space-y-2"><button type="button" className="border border-transparent min-h-touch-target-min rounded-sm bg-surface-2 px-3 py-2" onClick={() => { void copy(uri!, 'Deposit link'); }}>Copy deposit link</button><a className="ml-2 underline" href={uri}>Open in wallet</a>{QRCode ? <QRCode value={uri} label={`Deposit ${asset.symbol} on Paxeer`} /> : <p role="status">QR code is not available. Copy the address instead</p>}</div>}
     {copied && <p role="status" aria-live="polite">{copied} copied</p>}
     <button type="button" disabled={busy} className="min-h-touch-target-min rounded-sm bg-accent px-3 py-2 font-bold text-on-accent disabled:opacity-50" onClick={() => { void refresh(); }}>{busy ? 'Checking...' : 'Refresh balance'}</button>
     <p className="text-2xs text-text-faint">Deposits show up once the network confirms them. Only send on Paxeer, funds sent on another network can't be recovered.</p>

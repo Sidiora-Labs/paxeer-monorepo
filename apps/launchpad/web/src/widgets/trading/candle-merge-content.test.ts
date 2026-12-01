@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { decodeV2Contract, type V2ContractTypes } from '@kindle/sdk';
 import { CanonicalCandleRevisionMerge, CHART_WINDOW_CANDLES } from './udf-datafeed';
-import { assertHistoryAndTopicKeepFeedDrawingNewerRevisions } from './candle-merge-content.support';
+import { assertHistoryAndTopicKeepFeedDrawingNewerRevisions, readFailureIsNotYet } from './candle-merge-content.support';
 
 type Candle = V2ContractTypes['Candle'];
 const recorded = JSON.parse(readFileSync(new URL('../../core/test-fixtures/market-production/core-api-wire.json', import.meta.url), 'utf8'));
@@ -109,3 +109,25 @@ async function historyAndTopicKeepFeedDrawingNewerRevisions() {
   await assertHistoryAndTopicKeepFeedDrawingNewerRevisions(false);
 }
 test(historyAndTopicKeepFeedDrawingNewerRevisions, historyAndTopicKeepFeedDrawingNewerRevisions, 150_000);
+
+function historyReadTakesAnUnreadyAnswerAsNotYet() {
+  for (const error of [
+    Object.assign(new Error('Conflict'), { status: 409 }),
+    Object.assign(new Error('Unavailable'), { status: 503, envelope: { retryable: false } }),
+    Object.assign(new Error('Unavailable'), { status: 503 }),
+    Object.assign(new Error('Rate limited'), { status: 429 }),
+    new TypeError('fetch failed'),
+  ]) expect(readFailureIsNotYet(error)).toBe(true);
+}
+test(historyReadTakesAnUnreadyAnswerAsNotYet, historyReadTakesAnUnreadyAnswerAsNotYet);
+
+function historyReadThrowsEveryOtherFailure() {
+  for (const error of [
+    Object.assign(new Error('Not found'), { status: 404 }),
+    Object.assign(new Error('Internal error'), { status: 500 }),
+    new Error('Read failed'),
+    'fetch failed',
+    undefined,
+  ]) expect(readFailureIsNotYet(error)).toBe(false);
+}
+test(historyReadThrowsEveryOtherFailure, historyReadThrowsEveryOtherFailure);

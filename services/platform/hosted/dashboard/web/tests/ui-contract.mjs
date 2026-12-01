@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
+import test from "node:test";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -67,9 +68,9 @@ assert.equal(
 );
 
 for (const control of [
-  "Create a developer key in this browser and sign in",
-  "Sign in with the key this browser holds",
-  "Sign in with a session token",
+  "Create key & sign in",
+  "Use browser key",
+  "Sign in with token",
   "Sign out",
   "Copy public key",
   "Issue key",
@@ -171,7 +172,7 @@ assert.match(
 );
 assert.match(
   source,
-  /needsSession\s*\?\s*(?:\(\s*)?<SignInView/,
+  /if \(needsSession\) \{\s*return \([\s\S]*?<SignInView/,
   "a refused read presents the sign-in view",
 );
 assert.match(
@@ -272,24 +273,32 @@ assert.match(
   "controls use the shared touch target",
 );
 assert.doesNotMatch(
-  globals,
+  globals.replace(/:root\s*\{[^}]*\}/g, ""),
   /#[0-9a-f]{3,8}\b|(?:rgb|hsl|oklch)\(/i,
-  "dashboard colours come from shared roles",
+  "dashboard components read the declared colour roles",
 );
 
-const tokenSheet = await readFile(
-  new URL(
-    "../../../../../../apps/web/packages/layerx-ui/src/styles/tokens.css",
-    import.meta.url,
-  ),
-  "utf8",
-);
+const tokenSheet = globals;
+const colourPattern = String.raw`(?:#[0-9a-f]{3,8}\b|rgba?\([^)]*\))`;
 function tokenPair(name) {
   const match = tokenSheet.match(
-    new RegExp(`--${name}:\\s*light-dark\\((#[0-9a-f]+),\\s*(#[0-9a-f]+)\\)`),
+    new RegExp(
+      `--${name}:\\s*light-dark\\(\\s*(${colourPattern}),\\s*(${colourPattern})\\s*\\)`,
+      "i",
+    ),
   );
   assert.ok(match, `token has light and dark values: ${name}`);
   return [match[1], match[2]];
+}
+function normaliseColour(value) {
+  return value
+    .toLowerCase()
+    .replace(/\s+/g, "")
+    .replace(
+      /rgba?\(([^)]+)\)/g,
+      (match, channels) =>
+        `${match.slice(0, match.indexOf("("))}(${channels.split(",").map(Number).join(",")})`,
+    );
 }
 function luminance(hex) {
   const channels = [0, 2, 4].map(
@@ -305,6 +314,104 @@ function contrast(foreground, background) {
   const dark = luminance(background);
   return (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05);
 }
+async function dashboard_takes_its_colours_from_the_palette_of_the_explorer() {
+  const palette = await readFile(
+    new URL(
+      "../../../../../../apps/explorer/toolkit/theme/foundations/palette.ts",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const schemes = ["LIGHT", "DARK"].map((scheme) => {
+    const block = palette.match(
+      new RegExp(`const ${scheme}_ROLES = \\{([\\s\\S]*?)\\};`),
+    );
+    assert.ok(block, `explorer ${scheme} roles are present`);
+    return new Map(
+      [...block[1].matchAll(/(\w+):\s*'([^']+)'/g)].map((match) => [
+        match[1],
+        match[2],
+      ]),
+    );
+  });
+  const tokenRoles = [
+    ["background", "canvas"],
+    ["surface", "surface"],
+    ["surface-sunken", "surface"],
+    ["border", "hairline"],
+    ["surface-hover", "raised"],
+    ["surface-active", "accentSoft"],
+    ["foreground", "textPrimary"],
+    ["foreground-secondary", "textSecondary"],
+    ["muted-foreground", "textSecondary"],
+    ["faint-foreground", "textMuted"],
+    ["disabled-foreground", "textMuted"],
+    ["border-strong", "borderStrong"],
+    ["primary", "accent"],
+    ["accent", "accent"],
+    ["primary-hover", "accent"],
+    ["primary-active", "accent"],
+    ["primary-foreground", "onAccent"],
+    ["accent-foreground", "onAccent"],
+    ["accent-soft", "accentSoft"],
+    ["accent-soft-strong", "accentSoft"],
+    ["destructive", "negative"],
+    ["destructive-strong", "negative"],
+    ["destructive-foreground", "onAccent"],
+    ["destructive-soft", "negativeSoft"],
+    ["warning", "warning"],
+    ["warning-soft", "warningSoft"],
+    ["info", "accent"],
+    ["info-soft", "accentSoft"],
+    ["surface-inverse", "textPrimary"],
+    ["accent-strong", "accent"],
+    ["success", "positive"],
+    ["success-foreground", "onAccent"],
+    ["success-soft", "positiveSoft"],
+    ["warning-foreground", "onAccent"],
+  ];
+  for (const [token, role] of tokenRoles) {
+    const values = tokenPair(token);
+    for (const [index, scheme] of ["light", "dark"].entries()) {
+      const value = schemes[index].get(role);
+      assert.ok(value, `explorer role is present: ${role} ${scheme}`);
+      assert.equal(
+        normaliseColour(values[index]),
+        normaliseColour(value),
+        `${token} carries ${role} in ${scheme}`,
+      );
+    }
+  }
+  assert.match(
+    globals,
+    /--overlay:\s*color-mix\(in srgb, var\(--surface-inverse\) 72%, transparent\);/,
+  );
+  const allowed = new Set(
+    schemes.flatMap((scheme) => [...scheme.values()].map(normaliseColour)),
+  );
+  const block = globals.match(/:root\s*\{([^}]*)\}/);
+  assert.ok(block, "dashboard declares its tokens");
+  const colourTokens = new Set(tokenRoles.map(([token]) => token));
+  for (const [, name, value] of block[1].matchAll(/--([\w-]+):\s*([^;]+);/g)) {
+    if (colourTokens.has(name) || name === "overlay") continue;
+    if (["font-family-sans", "font-family-mono", "font-mono"].includes(name))
+      continue;
+    assert.match(
+      value.trim(),
+      /^(?:none|[\d.]+(?:rem|px|ms)?|calc\([\d\s/.]+\))$/,
+      `non-colour token contains only a measure or no shadow: ${name}`,
+    );
+  }
+  for (const [literal] of block[1].matchAll(
+    /#[0-9a-f]{3,8}\b|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)/gi,
+  )) {
+    assert.ok(
+      allowed.has(normaliseColour(literal)),
+      `token colour belongs to the explorer palette: ${literal}`,
+    );
+  }
+}
+await test(dashboard_takes_its_colours_from_the_palette_of_the_explorer);
 const [primaryLight, primaryDark] = tokenPair("primary");
 const [primaryForegroundLight, primaryForegroundDark] =
   tokenPair("primary-foreground");
@@ -322,3 +429,308 @@ assert.match(
   /dashboard-busy-control\[aria-busy="true"\][\s\S]*background-color: var\(--primary\)[\s\S]*color: var\(--primary-foreground\)[\s\S]*opacity: 1/,
   "busy controls use opaque primary colours from the view class",
 );
+
+const layoutSource = await readFile(
+  new URL("../app/layout.tsx", import.meta.url),
+  "utf8",
+);
+
+function signed_out_visitor_makes_no_dashboard_read() {
+  assert.match(source, /sessionPresent: boolean/);
+  assert.match(
+    source,
+    /const \[needsSession, setNeedsSession\] = useState\(!sessionPresent\)/,
+  );
+  const refresh = source.slice(
+    source.indexOf("const refresh = useCallback"),
+    source.indexOf("const onSignedIn = useCallback"),
+  );
+  assert.match(
+    refresh,
+    /const refresh = useCallback\(async \(\) => \{\s*if \(needsSession\) return;[\s\S]*Promise\.all\(\[/,
+  );
+  for (const path of [
+    "/overview",
+    "/requests?limit=100",
+    "/webhook-deliveries?limit=100",
+  ]) {
+    assert.equal(
+      source.split(`read("${path}",`).length - 1,
+      1,
+      `one read site for ${path}`,
+    );
+    assert.ok(
+      refresh.includes(`read("${path}",`),
+      `${path} is behind the session guard`,
+    );
+  }
+  assert.match(
+    refresh,
+    /useEffect\(\(\) => \{\s*if \(needsSession\) return;\s*void refresh\(\);\s*\}, \[refresh, needsSession\]\)/,
+  );
+  assert.match(
+    source,
+    /const onSignedIn = useCallback\(async \(\) => \{\s*await readHeldBrowserKey\(\);\s*setNeedsSession\(false\);/,
+  );
+  assert.match(
+    source,
+    /sessionRequest\("\/session", \{\}, "DELETE"\)[\s\S]*setNeedsSession\(true\)/,
+  );
+}
+
+function sign_in_view_draws_no_shell() {
+  const start = source.indexOf("  if (needsSession) {\n    return (");
+  const end = source.indexOf("  return (\n    <DashboardShell", start);
+  assert.ok(
+    start >= 0 && end > start,
+    "signed-out return precedes the shell return",
+  );
+  const signedOut = source.slice(start, end);
+  assert.match(
+    signedOut,
+    /<header className="dashboard-sign-in-header">\s*<DashboardMark \/>\s*<h1>Developer dashboard<\/h1>/,
+  );
+  assert.match(
+    signedOut,
+    /<main className="dashboard-sign-in-main">\s*<SignInView/,
+  );
+  assert.equal((signedOut.match(/<h1[ >]/g) ?? []).length, 1);
+  assert.equal((source.match(/<SignInView[\s>]/g) ?? []).length, 1);
+  assert.doesNotMatch(
+    signedOut,
+    /<DashboardShell|<AppShell|<DashboardTabs|<nav|user=|principal=/,
+  );
+  const signedIn = source.slice(end, source.indexOf("function SignInView"));
+  assert.match(
+    signedIn,
+    /<DashboardShell[\s\S]*notificationControl=\{signOutControl\}[\s\S]*principal=\{overview\?\.principal/,
+  );
+  assert.match(
+    signedIn,
+    /<DashboardShell[\s\S]*<DashboardTabs active=\{active\}/,
+  );
+  const shell = source.slice(
+    source.indexOf("function DashboardShell"),
+    source.indexOf("function DashboardIdentifier"),
+  );
+  assert.match(
+    shell,
+    /<AppShell[\s\S]*nav=\{\[[\s\S]*user=\{\{ name: principal/,
+  );
+  assert.match(source, /<svg[\s\S]*role="img"[\s\S]*aria-label="Paxeer X"/);
+}
+
+function title_that_takes_the_focus_by_script_draws_no_ring() {
+  const ring = globals.match(
+    /:is\(\.dashboard-shell, \.dashboard-signed-out\)\s*:where\(button, input, \[tabindex\]\):focus-visible\s*\{[^}]*\}/,
+  );
+  const title = globals.match(
+    /:is\(\.dashboard-shell, \.dashboard-signed-out\)\s*:is\(h1, h2, h3\)\[tabindex="-1"\]:focus-visible\s*\{\s*outline: none;\s*\}/,
+  );
+  assert.ok(ring, "dashboard controls have a visible-focus ring rule");
+  assert.ok(title, "script-focused dashboard titles draw no outline");
+  const ringEnd = ring.index + ring[0].length;
+  assert.ok(title.index >= ringEnd, "the title rule follows the ring rule");
+  assert.equal(
+    globals.slice(ringEnd, title.index).trim(),
+    "",
+    "the title rule immediately follows the ring rule",
+  );
+  for (const ref of ["signInHeading", "receiptHeading"]) {
+    assert.ok(
+      source.includes(`${ref}.current?.focus()`),
+      `${ref} receives focus by script`,
+    );
+    const heading = source.match(
+      new RegExp(`<h[123]\\b([^>]*\\bref=\\{${ref}\\}[^>]*)>`),
+    );
+    assert.ok(heading, `${ref} belongs to a heading of the first three levels`);
+    assert.match(
+      heading[1],
+      /\btabIndex=\{-1\}/,
+      `${ref} stays outside the tab order`,
+    );
+  }
+}
+
+function controls_and_tabs_keep_the_focus_ring() {
+  assert.match(
+    globals,
+    /:is\(\.dashboard-shell, \.dashboard-signed-out\)\s*:where\(button, input, \[tabindex\]\):focus-visible\s*\{\s*outline: var\(--focus-ring-width\) solid var\(--accent-strong\);\s*outline-offset: var\(--focus-ring-offset\);\s*\}/,
+    "buttons, fields and tabindex elements keep their visible-focus ring",
+  );
+  assert.match(
+    globals,
+    /\.dashboard-panel:focus-visible\s*\{\s*outline-offset: calc\(-1 \* var\(--focus-ring-width\)\);\s*\}/,
+    "the tab panel keeps its inset focus ring",
+  );
+  const title = globals.match(
+    /(:is\(\.dashboard-shell, \.dashboard-signed-out\)[^{]*)\{\s*outline: none;\s*\}/,
+  );
+  assert.ok(title, "dashboard titles have an outline exception");
+  assert.doesNotMatch(title[1], /button|input|\[role\b/);
+  assert.deepEqual(
+    Array.from(title[1].matchAll(/\[tabindex=([^\]]+)\]/g), (match) => match[1]),
+    ['"-1"'],
+    "the outline exception names only tabindex minus one",
+  );
+  assert.match(
+    title[1],
+    /:is\(h1, h2, h3\)\[tabindex="-1"\]:focus-visible\s*$/,
+    "the outline exception is limited to headings",
+  );
+  assert.match(
+    source,
+    /role="tab"[^>]*tabIndex=\{active === tab.value \? 0 : -1\}/,
+    "tabs keep their roving tab order",
+  );
+  assert.match(
+    source,
+    /role="tabpanel"[^>]*tabIndex=\{0\}/,
+    "the tab panel stays in the tab order",
+  );
+}
+
+async function dashboard_names_the_families_and_radii_of_the_explorer() {
+  const foundation =
+    "../../../../../../apps/explorer/toolkit/theme/foundations/";
+  const typography = await readFile(
+    new URL(`${foundation}typography.ts`, import.meta.url),
+    "utf8",
+  );
+  const borders = await readFile(
+    new URL(`${foundation}borders.ts`, import.meta.url),
+    "utf8",
+  );
+  const document = await readFile(
+    new URL(
+      "../../../../../../apps/explorer/pages/_document.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const bodyFamily = typography.match(
+    /export const BODY_TYPEFACE =[^;]*\?\? '([^']+)'/,
+  );
+  const monoFamily = typography.match(/export const MONO_TYPEFACE = '([^']+)'/);
+  assert.ok(bodyFamily, "explorer declares a default body family");
+  assert.ok(monoFamily, "explorer declares a mono family");
+  const property = (name) => {
+    const match = globals.match(new RegExp(`--${name}:([^;]+);`));
+    assert.ok(match, `dashboard declares ${name}`);
+    return match[1].trim().replace(/\s+/g, " ");
+  };
+  assert.equal(
+    property("font-family-sans"),
+    `${bodyFamily[1]}, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`,
+  );
+  assert.equal(property("font-family-mono"), monoFamily[1]);
+  assert.equal(property("font-mono"), "var(--font-family-mono)");
+  assert.match(
+    globals,
+    /:is\(code, kbd, pre, \.font-mono, \.tabular-nums\)[^{]*\{\s*font-family: var\(--font-family-mono\)/,
+  );
+  const radius = (role) => {
+    const match = borders.match(
+      new RegExp(`${role}: \\{ value: '([^']+)' \\}`),
+    );
+    assert.ok(match, `explorer declares the ${role} radius`);
+    return match[1];
+  };
+  for (const name of ["sm", "md"])
+    assert.equal(property(`lx-radius-${name}`), radius("control"));
+  for (const name of ["lg", "xl", "sheet"])
+    assert.equal(property(`lx-radius-${name}`), radius("card"));
+  assert.equal(property("radius-pill"), radius("pill"));
+  for (const name of ["sm", "card", "overlay"])
+    assert.equal(property(`lx-shadow-${name}`), "none");
+  assert.match(
+    globals,
+    /\.dashboard-badge\s*\{[^}]*border-radius: var\(--radius-pill\)/,
+  );
+  assert.match(
+    globals,
+    /button\[class\]\s*\{[^}]*border-radius: var\(--radius-md\)/,
+  );
+  assert.match(
+    globals,
+    /\.dashboard-card\s*\{[^}]*border-radius: var\(--radius-lg\)/,
+  );
+  assert.match(
+    globals,
+    /\.dashboard-dialog\s*\{[^}]*border-radius: var\(--radius-lg\)/,
+  );
+  assert.doesNotMatch(
+    layoutSource,
+    /next\/font\/local|localFont|manrope|\.\/fonts\//i,
+  );
+  assert.match(layoutSource, /<html lang="en">/);
+  const fontFiles = async (directory) => {
+    let entries;
+    try {
+      entries = await readdir(directory, { withFileTypes: true });
+    } catch (error) {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    }
+    return (
+      await Promise.all(
+        entries.map((entry) =>
+          entry.isDirectory()
+            ? fontFiles(new URL(`${entry.name}/`, directory))
+            : [entry.name],
+        ),
+      )
+    ).flat();
+  };
+  assert.deepEqual(
+    await fontFiles(new URL("../app/fonts/", import.meta.url)),
+    [],
+  );
+  const fallback = document.match(/@font-face\s*\{([^}]+)\}/);
+  const layoutFallback = layoutSource.match(/@font-face\s*\{([^}]+)\}/);
+  assert.ok(fallback, "explorer declares fallback font metrics");
+  assert.ok(layoutFallback, "dashboard declares fallback font metrics");
+  assert.equal(
+    layoutFallback[1].replace(/\s+/g, " ").trim(),
+    fallback[1].replace(/\s+/g, " ").trim(),
+  );
+  const stylesheet = document.match(/body\?\.url \?\? '([^']+)'/);
+  assert.ok(stylesheet, "explorer declares a default font stylesheet");
+  assert.ok(layoutSource.includes(`href="${stylesheet[1]}"`));
+  assert.match(layoutSource, /href="https:[^"]+"\s+rel="stylesheet"/);
+}
+
+function page_hands_only_the_presence_of_the_session_to_the_client() {
+  assert.match(pageSource, /import \{ headers \} from "next\/headers"/);
+  assert.match(
+    pageSource,
+    /import \{ sessionCookiePresent \} from "\.\/session-server"/,
+  );
+  assert.match(pageSource, /async function DashboardPage\(\)/);
+  assert.match(
+    pageSource,
+    /const sessionPresent = sessionCookiePresent\(\(await headers\(\)\)\.get\("cookie"\)\)/,
+  );
+  assert.match(
+    pageSource,
+    /<DashboardClient\s+sessionPresent=\{sessionPresent\}/,
+  );
+  for (const text of [pageSource, source]) {
+    assert.doesNotMatch(text, /__Host-layerx-session/);
+    assert.doesNotMatch(text, /(?:cookie|sessionToken|cookieHeader)=\{/);
+  }
+  assert.match(source, /sessionPresent: boolean/);
+}
+
+signed_out_visitor_makes_no_dashboard_read();
+console.log("signed_out_visitor_makes_no_dashboard_read passed");
+sign_in_view_draws_no_shell();
+console.log("sign_in_view_draws_no_shell passed");
+await test(title_that_takes_the_focus_by_script_draws_no_ring);
+console.log("title_that_takes_the_focus_by_script_draws_no_ring passed");
+await test(controls_and_tabs_keep_the_focus_ring);
+console.log("controls_and_tabs_keep_the_focus_ring passed");
+await test(dashboard_names_the_families_and_radii_of_the_explorer);
+page_hands_only_the_presence_of_the_session_to_the_client();
+console.log("page_hands_only_the_presence_of_the_session_to_the_client passed");

@@ -39,3 +39,19 @@ func TestStartupReportsOpenReadBound(t *testing.T) {
 		t.Fatalf("startup configuration omits open read bound: %s", logs.String())
 	}
 }
+
+func TestStartupReportsInventoryOffset(t *testing.T) {
+	t.Setenv("PERPS_CHAIN_ID", "125")
+	t.Setenv("PERPS_RPC_URLS", "http://localhost")
+	t.Setenv("PERPS_QUOTER_KEY_FILE", t.TempDir()+"/account.hex")
+	t.Setenv("PERPS_QUOTER_MODE", "dry")
+	t.Setenv("PERPS_QUOTER_INVENTORY_OFFSET_BPS", "4")
+	var logs bytes.Buffer
+	err := run(slog.New(slog.NewJSONHandler(&logs, nil)))
+	if err == nil || err.Error() != "quoter key file cannot be opened" {
+		t.Fatalf("key file error = %v", err)
+	}
+	if !strings.Contains(logs.String(), "perps-quoter starting") || !strings.Contains(logs.String(), `\"inventoryOffsetBps\":4`) {
+		t.Fatalf("startup configuration omits inventory offset: %s", logs.String())
+	}
+}

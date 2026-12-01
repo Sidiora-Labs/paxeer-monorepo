@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, expect, test } from 'vitest';
+import { agentInterfaceDescription } from '@kindle/agent-kit';
 import type { launchpadAgentInterfaceDocument } from '@/core/agent-interface';
 import { assertControlEdges } from '@/core/app-foundation/control-edges.test-support';
 import { AgentConnect } from './agent-connect';
@@ -21,6 +22,11 @@ beforeAll(async () => {
   const response = await fetch(`${joined.browser_origin}${AGENT_INTERFACE_PATH}`);
   expect(response.status).toBe(200);
   const document: ReturnType<typeof launchpadAgentInterfaceDocument> = await response.json();
+  const description = agentInterfaceDescription();
+  expect(document.documentVersion).toBe(1);
+  expect(document.session).toEqual(description.session);
+  expect(document.limits).toEqual(description.limits);
+  expect(document.owner).toEqual(description.owner);
   connection = { status: 'ready', entry: document.entry, environment: document.environment, endpoints: document.endpoints };
 }, 60000);
 afterEach(async () => {
