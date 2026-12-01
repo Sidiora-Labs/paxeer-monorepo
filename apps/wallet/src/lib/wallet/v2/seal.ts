@@ -301,24 +301,69 @@ export async function openLock(
   return withPinBytes(record, pin, deviceKey, async (bytes) => handle(await aesKey(bytes)));
 }
 
-export async function openLockWithKey(
+async function withKeyBytes<T>(
   record: LockRecord,
   id: string,
   keyBytes: Uint8Array,
-  deviceKey: CryptoKey
-): Promise<OpenedLock> {
+  deviceKey: CryptoKey,
+  use: (bytes: Uint8Array) => Promise<T>
+): Promise<T> {
   let bytes: Uint8Array | undefined;
   try {
     validateLock(record);
     const slot = record.slots.find((entry) => entry.id === id && entry.kind === 'key');
     if (!slot) throw new Error('SLOT_INVALID');
     bytes = await unwrap(slot, await aesKey(keyBytes), deviceKey);
-    return handle(await aesKey(bytes));
+    return await use(bytes);
   } catch {
     throw new Error('LOCK_REFUSED');
   } finally {
     bytes?.fill(0);
   }
+}
+
+export async function openLockWithKey(
+  record: LockRecord,
+  id: string,
+  keyBytes: Uint8Array,
+  deviceKey: CryptoKey
+): Promise<OpenedLock> {
+  return withKeyBytes(record, id, keyBytes, deviceKey, async (bytes) =>
+    handle(await aesKey(bytes))
+  );
+}
+
+export async function changePinWithKey(
+  record: LockRecord,
+  id: string,
+  keyBytes: Uint8Array,
+  deviceKey: CryptoKey,
+  nextPin: string
+): Promise<LockRecord> {
+  requirePin(nextPin);
+  return withKeyBytes(record, id, keyBytes, deviceKey, async (bytes) => {
+    const slot = await makePinSlot(bytes, nextPin, deviceKey);
+    return { ...record, slots: record.slots.map((entry) => (entry.kind === 'pin' ? slot : entry)) };
+  });
+}
+
+export async function addKeySlotWithKey(
+  record: LockRecord,
+  proofId: string,
+  proofKey: Uint8Array,
+  deviceKey: CryptoKey,
+  id: string,
+  keyBytes: Uint8Array
+): Promise<LockRecord> {
+  return withKeyBytes(record, proofId, proofKey, deviceKey, async (bytes) => {
+    if (!id || record.slots.some((slot) => slot.id === id)) throw new Error('SLOT_INVALID');
+    const descriptor = { id, kind: 'key' } as const;
+    const slot: KeySlot = {
+      ...descriptor,
+      ...(await wrap(bytes, await aesKey(keyBytes), deviceKey, descriptor)),
+    };
+    return { ...record, slots: [...record.slots, slot] };
+  });
 }
 
 export async function addKeySlot(

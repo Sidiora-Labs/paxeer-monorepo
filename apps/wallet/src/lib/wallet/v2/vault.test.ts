@@ -1,0 +1,578 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { getBytes, hexlify, toUtf8Bytes, verifyMessage } from 'ethers';
+import { expect, test } from 'vitest';
+import type { RequestArguments } from '@paxeer/wallet';
+import * as passkey from './passkey';
+import { deriveAccount } from './account';
+import { phraseToEntropy, validatePhrase } from './phrase';
+import { openLock, type ItemRecord, type LockRecord } from './seal';
+import { WalletSession } from './session';
+import { createMemoryStore, type WalletStore } from './store';
+import { createVault, VaultHolding, type VaultProof } from './vault';
+
+const PIN = '593827';
+const NEXT_PIN = '684729';
+const WRONG_PIN = '957382';
+const PHRASE = `${'test '.repeat(11)}junk`;
+const ADDRESS = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
+const SINGLE_KEY = `${'0'.repeat(63)}1`;
+const SINGLE_ADDRESS = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf';
+const MESSAGE = hexlify(toUtf8Bytes('Approve the device account'));
+const PIN_PROOF: VaultProof = { kind: 'pin', pin: PIN };
+const PASSKEY_PROOF: VaultProof = { kind: 'passkey' };
+
+class Clock {
+  time = 0;
+  sequence = 0;
+  readonly timers = new Map<number, { at: number; callback: () => void }>();
+  readonly now = () => this.time;
+  readonly setTimeout = (callback: () => void, delay: number) => {
+    const id = ++this.sequence;
+    this.timers.set(id, { at: this.time + delay, callback });
+    return id;
+  };
+  readonly clearTimeout = (id: number) => {
+    this.timers.delete(id);
+  };
+
+  advance(milliseconds: number): void {
+    const target = this.time + milliseconds;
+    for (;;) {
+      const next = [...this.timers].sort((a, b) => a[1].at - b[1].at)[0];
+      if (!next || next[1].at > target) break;
+      this.time = next[1].at;
+      this.timers.delete(next[0]);
+      next[1].callback();
+    }
+    this.time = target;
+  }
+}
+
+class CredentialsDouble implements Pick<CredentialsContainer, 'create' | 'get'> {
+  readonly createCalls: CredentialCreationOptions[] = [];
+  readonly getCalls: CredentialRequestOptions[] = [];
+  readonly outputs: ArrayBuffer[] = [];
+  readonly secrets = new Map<string, CryptoKey>();
+  cancelled = false;
+  wrongId = false;
+
+  private async answer(id: Uint8Array, extensions?: AuthenticationExtensionsClientInputs) {
+    const secret = this.secrets.get(hexlify(id));
+    if (!secret) return null;
+    const { prf } = extensions as AuthenticationExtensionsClientInputs & {
+      prf: { eval: { first: Uint8Array<ArrayBuffer> } };
+    };
+    const first = await crypto.subtle.sign('HMAC', secret, prf.eval.first);
+    this.outputs.push(first);
+    return {
+      id: hexlify(id),
+      type: 'public-key',
+      rawId: new Uint8Array(this.wrongId ? [255] : id).buffer,
+      getClientExtensionResults: () => ({ prf: { enabled: true, results: { first } } }),
+    };
+  }
+
+  async create(options: CredentialCreationOptions = {}): Promise<Credential | null> {
+    this.createCalls.push(options);
+    if (this.cancelled) throw new DOMException('CANCELLED', 'NotAllowedError');
+    const id = crypto.getRandomValues(new Uint8Array(16));
+    this.secrets.set(
+      hexlify(id),
+      await crypto.subtle.generateKey({ name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    );
+    return this.answer(id, options.publicKey?.extensions);
+  }
+
+  async get(options: CredentialRequestOptions = {}): Promise<Credential | null> {
+    this.getCalls.push(options);
+    if (this.cancelled) throw new DOMException('CANCELLED', 'NotAllowedError');
+    const id = options.publicKey?.allowCredentials?.[0].id;
+    if (!id) return null;
+    const bytes = ArrayBuffer.isView(id)
+      ? new Uint8Array(id.buffer, id.byteOffset, id.byteLength)
+      : new Uint8Array(id);
+    return this.answer(bytes, options.publicKey?.extensions);
+  }
+}
+
+function setup(
+  store = createMemoryStore(),
+  clock = new Clock(),
+  credentials = new CredentialsDouble()
+) {
+  const session = new WalletSession<VaultHolding, number>({
+    now: clock.now,
+    setTimeout: clock.setTimeout,
+    clearTimeout: clock.clearTimeout,
+    idleMinutes: 1,
+  });
+  const reads: RequestArguments[] = [];
+  const approvals: string[] = [];
+  const vault = createVault({
+    store,
+    session,
+    passkey,
+    browser: {
+      credentials,
+      PublicKeyCredential: {
+        isUserVerifyingPlatformAuthenticatorAvailable: async () => true,
+        getClientCapabilities: async () => ({ 'extension:prf': true }),
+      },
+    },
+    enrollment: {
+      rpName: 'Paxeer Wallet',
+      hostname: 'wallet.example',
+      displayLabel: 'Device wallet',
+    },
+    read: async (request) => {
+      reads.push(request);
+      throw new Error('READ_UNAVAILABLE');
+    },
+    confirm: (request) => {
+      approvals.push(request.method);
+      return true;
+    },
+    fee: () => ({ maxFeePerGas: 30n, maxPriorityFeePerGas: 2n }),
+    chainId: 125,
+    clock: clock.now,
+  });
+  return { vault, store, clock, session, credentials, reads, approvals };
+}
+
+async function signature(vault: ReturnType<typeof createVault>, address: string) {
+  const provider = await vault.provider();
+  const result = await provider.request({ method: 'personal_sign', params: [MESSAGE, address] });
+  expect(typeof result).toBe('string');
+  expect(verifyMessage(getBytes(MESSAGE), result as string)).toBe(address);
+  return provider;
+}
+
+async function vault_creates_a_wallet_and_opens_it_with_the_pin() {
+  const { vault, store, session, clock, reads, approvals } = setup();
+  expect(await vault.state()).toEqual({
+    hasWallet: false,
+    address: undefined,
+    kind: undefined,
+    hasPasskey: false,
+    locked: true,
+    waitSeconds: 0,
+  });
+  const words = await vault.create();
+  const longWords = await vault.create(24);
+  expect(words.split(' ')).toHaveLength(12);
+  expect(longWords.split(' ')).toHaveLength(24);
+  expect(validatePhrase(words)).toBe(true);
+  expect(validatePhrase(longWords)).toBe(true);
+  expect(await store.get('vault-wallet')).toBeUndefined();
+  expect(await store.get('device-key')).toBeUndefined();
+  await expect(vault.create(words, '123456')).rejects.toThrow('VAULT_REFUSED');
+  expect((await vault.state()).hasWallet).toBe(false);
+  await vault.create(words, PIN);
+  const entropy = phraseToEntropy(words);
+  const address = await deriveAccount(entropy);
+  entropy.fill(0);
+  expect(await vault.state()).toEqual({
+    hasWallet: true,
+    address,
+    kind: 'phrase',
+    hasPasskey: false,
+    locked: false,
+    waitSeconds: 0,
+  });
+  const record = await store.get<{ lock: LockRecord; item: ItemRecord; address: string }>(
+    'vault-wallet'
+  );
+  const device = await store.get<CryptoKey>('device-key');
+  expect(record?.address).toBe(address);
+  expect(device?.extractable).toBe(false);
+  const opened = await openLock(record!.lock, PIN, device!);
+  await opened.withItem(record!.item, 'phrase', address, (bytes) => {
+    const expected = phraseToEntropy(words);
+    expect(bytes).toEqual(expected);
+    expected.fill(0);
+  });
+  await expect(
+    opened.withItem(record!.item, 'phrase', `${address}:other`, () => {})
+  ).rejects.toThrow('ITEM_REFUSED');
+  const provider = await signature(vault, address);
+  let retained: Uint8Array | undefined;
+  await vault.withKey(async (key) => {
+    retained = key;
+    expect(key.some((byte) => byte !== 0)).toBe(true);
+    await Promise.resolve();
+  });
+  expect(retained).toEqual(new Uint8Array(32));
+  await expect(
+    vault.withKey((key) => {
+      retained = key;
+      throw new Error('PRIVATE_CONTENT');
+    })
+  ).rejects.toThrow('VAULT_REFUSED');
+  expect(retained).toEqual(new Uint8Array(32));
+  const held = session.use((holding) => holding);
+  vault.lock();
+  expect(() => held.use(() => {})).toThrow('SESSION_LOCKED');
+  expect((await vault.state()).address).toBe(address);
+  await expect(
+    provider.request({ method: 'personal_sign', params: [MESSAGE, address] })
+  ).rejects.toMatchObject({ code: 4100 });
+  await vault.unlockPin(PIN);
+  await signature(vault, address);
+  clock.advance(60_000);
+  expect((await vault.state()).locked).toBe(true);
+  await expect(vault.withKey(() => {})).rejects.toThrow('SESSION_LOCKED');
+  for (let attempt = 0; attempt < 5; ++attempt) {
+    await expect(vault.unlockPin(WRONG_PIN)).rejects.toThrow('PIN_REFUSED');
+  }
+  expect((await vault.state()).waitSeconds).toBe(30);
+  const restarted = setup(store, clock);
+  await expect(restarted.vault.unlockPin(PIN)).rejects.toThrow('PIN_WAITING');
+  clock.advance(29_001);
+  expect((await restarted.vault.state()).waitSeconds).toBe(1);
+  clock.advance(999);
+  await restarted.vault.unlockPin(PIN);
+  expect((await restarted.vault.state()).waitSeconds).toBe(0);
+  await signature(restarted.vault, address);
+  expect(reads).toEqual([]);
+  expect(approvals).toEqual(['personal_sign', 'personal_sign', 'personal_sign']);
+  session.dispose();
+  restarted.session.dispose();
+}
+
+async function vault_restores_the_same_address_from_the_recovery_phrase() {
+  const first = setup();
+  await first.vault.restore(`  ${PHRASE.toUpperCase().replaceAll(' ', '\n')}  `, PIN);
+  expect((await first.vault.state()).address).toBe(ADDRESS);
+  const provider = await signature(first.vault, ADDRESS);
+  first.vault.lock();
+  const restarted = setup(first.store, first.clock);
+  expect((await restarted.vault.state()).locked).toBe(true);
+  await restarted.vault.unlockPin(PIN);
+  await signature(restarted.vault, ADDRESS);
+  const independent = setup();
+  await independent.vault.restore(PHRASE, NEXT_PIN);
+  await signature(independent.vault, ADDRESS);
+  await first.vault.addPasskey(PIN_PROOF);
+  const before = await first.store.get('vault-wallet');
+  await expect(first.vault.restore(PHRASE, '123456', true)).rejects.toThrow('VAULT_REFUSED');
+  expect(await first.store.get('vault-wallet')).toEqual(before);
+  await first.vault.restore(PHRASE, NEXT_PIN, true);
+  expect((await first.vault.state()).hasPasskey).toBe(false);
+  first.vault.lock();
+  await expect(first.vault.unlockPin(PIN)).rejects.toThrow('PIN_REFUSED');
+  await first.vault.unlockPin(NEXT_PIN);
+  await signature(first.vault, ADDRESS);
+  const otherPhrase = await independentPhrase();
+  const saved = await first.store.get('vault-wallet');
+  await expect(first.vault.restore(otherPhrase, PIN, true)).rejects.toThrow(
+    'REPLACEMENT_CONFIRMATION_REQUIRED'
+  );
+  expect(await first.store.get('vault-wallet')).toEqual(saved);
+  await first.vault.restore(otherPhrase, PIN, true, true);
+  expect((await first.vault.state()).address).not.toBe(ADDRESS);
+  await expect(
+    provider.request({ method: 'personal_sign', params: [MESSAGE, ADDRESS] })
+  ).rejects.toMatchObject({ code: 4100 });
+  first.session.dispose();
+  restarted.session.dispose();
+  independent.session.dispose();
+}
+
+async function independentPhrase() {
+  return setup().vault.create(24);
+}
+
+async function vault_imports_a_single_key_and_has_no_phrase_to_show() {
+  for (const prefix of ['', '0x']) {
+    const { vault, store, session, clock } = setup();
+    for (const invalid of [
+      '',
+      'a'.repeat(63),
+      'a'.repeat(65),
+      'g'.repeat(64),
+      '0'.repeat(64),
+      'f'.repeat(64),
+    ]) {
+      await expect(vault.importKey(invalid, PIN)).rejects.toThrow('VAULT_REFUSED');
+      expect((await vault.state()).hasWallet).toBe(false);
+    }
+    await vault.importKey(`${prefix}${SINGLE_KEY}`, PIN);
+    expect(await vault.state()).toMatchObject({
+      address: SINGLE_ADDRESS,
+      kind: 'single-key',
+      locked: false,
+    });
+    let calls = 0;
+    await expect(
+      vault.showPhrase(PIN_PROOF, () => {
+        ++calls;
+      })
+    ).rejects.toThrow('PHRASE_UNAVAILABLE');
+    expect(calls).toBe(0);
+    await vault.showKey(PIN_PROOF, (key) => {
+      expect(key).toBe(`0x${SINGLE_KEY}`);
+      ++calls;
+    });
+    await expect(
+      vault.showKey({ kind: 'pin', pin: WRONG_PIN }, () => {
+        ++calls;
+      })
+    ).rejects.toThrow('PIN_REFUSED');
+    expect(calls).toBe(1);
+    await signature(vault, SINGLE_ADDRESS);
+    let retained: Uint8Array | undefined;
+    await vault.withKey((key) => {
+      retained = key;
+      expect(hexlify(key)).toBe(`0x${SINGLE_KEY}`);
+    });
+    expect(retained).toEqual(new Uint8Array(32));
+    vault.lock();
+    const restarted = setup(store, clock);
+    await restarted.vault.unlockPin(PIN);
+    await signature(restarted.vault, SINGLE_ADDRESS);
+    session.dispose();
+    restarted.session.dispose();
+  }
+}
+
+async function vault_shows_the_phrase_only_after_a_new_proof() {
+  const { vault, session } = setup();
+  await vault.restore(PHRASE, PIN);
+  let calls = 0;
+  const view = async (words: string) => {
+    ++calls;
+    await Promise.resolve();
+    expect(words).toBe(PHRASE);
+    return words.split(' ').length;
+  };
+  await expect(vault.showPhrase(undefined as unknown as VaultProof, view)).rejects.toThrow(
+    'PROOF_REQUIRED'
+  );
+  await expect(vault.showPhrase({ kind: 'pin', pin: WRONG_PIN }, view)).rejects.toThrow(
+    'PIN_REFUSED'
+  );
+  expect(calls).toBe(0);
+  expect(await vault.showPhrase(PIN_PROOF, view)).toBe(12);
+  expect(calls).toBe(1);
+  await expect(vault.showPhrase(undefined as unknown as VaultProof, view)).rejects.toThrow(
+    'PROOF_REQUIRED'
+  );
+  expect(calls).toBe(1);
+  await expect(vault.showKey(PIN_PROOF, () => {})).rejects.toThrow('KEY_UNAVAILABLE');
+  await expect(
+    vault.showPhrase(PIN_PROOF, () => {
+      throw new Error(PHRASE);
+    })
+  ).rejects.toMatchObject({ message: 'VAULT_REFUSED', code: 'VAULT_REFUSED' });
+  for (const action of [
+    () => vault.changePin({ kind: 'pin', pin: WRONG_PIN }, NEXT_PIN),
+    () => vault.addPasskey({ kind: 'pin', pin: WRONG_PIN }),
+    () => vault.removePasskey({ kind: 'pin', pin: WRONG_PIN }),
+    () => vault.remove({ kind: 'pin', pin: WRONG_PIN }),
+  ]) {
+    await expect(action()).rejects.toThrow('PIN_REFUSED');
+  }
+  expect((await vault.state()).hasWallet).toBe(true);
+  expect((await vault.state()).hasPasskey).toBe(false);
+  await vault.changePin(PIN_PROOF, NEXT_PIN);
+  expect((await vault.state()).locked).toBe(true);
+  await expect(vault.unlockPin(PIN)).rejects.toThrow('PIN_REFUSED');
+  await vault.unlockPin(NEXT_PIN);
+  expect(await vault.showPhrase({ kind: 'pin', pin: NEXT_PIN }, view)).toBe(12);
+  vault.lock();
+  expect(await vault.showPhrase({ kind: 'pin', pin: NEXT_PIN }, view)).toBe(12);
+  expect((await vault.state()).locked).toBe(true);
+  session.dispose();
+}
+
+async function vault_passkey_slot_opens_the_wallet_and_its_removal_leaves_the_pin() {
+  const { vault, store, session, clock, credentials } = setup();
+  await vault.restore(PHRASE, PIN);
+  await expect(vault.unlockPasskey()).rejects.toThrow('PASSKEY_MISSING');
+  credentials.cancelled = true;
+  const original = await store.get('vault-wallet');
+  await expect(vault.addPasskey(PIN_PROOF)).rejects.toThrow('CANCELLED');
+  expect(await store.get('vault-wallet')).toEqual(original);
+  credentials.cancelled = false;
+  await vault.addPasskey(PIN_PROOF);
+  expect(await vault.state()).toMatchObject({ hasPasskey: true, locked: true });
+  expect(credentials.createCalls).toHaveLength(2);
+  const restarted = setup(store, clock, credentials);
+  credentials.cancelled = true;
+  await expect(restarted.vault.unlockPasskey()).rejects.toThrow('CANCELLED');
+  expect((await restarted.vault.state()).locked).toBe(true);
+  credentials.cancelled = false;
+  credentials.wrongId = true;
+  await expect(restarted.vault.unlockPasskey()).rejects.toThrow('REFUSED');
+  credentials.wrongId = false;
+  await restarted.vault.unlockPasskey();
+  await signature(restarted.vault, ADDRESS);
+  const proofCalls = credentials.getCalls.length;
+  await restarted.vault.showPhrase(PASSKEY_PROOF, (words) => expect(words).toBe(PHRASE));
+  expect(credentials.getCalls).toHaveLength(proofCalls + 1);
+  await restarted.vault.changePin(PASSKEY_PROOF, NEXT_PIN);
+  expect(credentials.getCalls).toHaveLength(proofCalls + 2);
+  await restarted.vault.unlockPasskey();
+  await signature(restarted.vault, ADDRESS);
+  const oldSlot = await store.get<{ passkey: { id: string }; lock: LockRecord }>('vault-wallet');
+  await restarted.vault.addPasskey(PASSKEY_PROOF);
+  const nextSlot = await store.get<{ passkey: { id: string }; lock: LockRecord }>('vault-wallet');
+  expect(nextSlot!.passkey.id).not.toBe(oldSlot!.passkey.id);
+  expect(nextSlot!.lock.slots).toHaveLength(2);
+  expect(nextSlot!.lock.slots.some((entry) => entry.id === oldSlot!.passkey.id)).toBe(false);
+  await restarted.vault.unlockPasskey();
+  const count = credentials.getCalls.length;
+  credentials.cancelled = true;
+  await expect(restarted.vault.removePasskey(PASSKEY_PROOF)).rejects.toThrow('CANCELLED');
+  expect((await restarted.vault.state()).hasPasskey).toBe(true);
+  credentials.cancelled = false;
+  await restarted.vault.removePasskey(PASSKEY_PROOF);
+  expect(credentials.getCalls).toHaveLength(count + 2);
+  expect(await restarted.vault.state()).toMatchObject({ hasPasskey: false, locked: true });
+  const without = await store.get<{ lock: LockRecord; passkey?: unknown }>('vault-wallet');
+  expect(without!.passkey).toBeUndefined();
+  expect(without!.lock.slots.map((entry) => entry.kind)).toEqual(['pin']);
+  await expect(restarted.vault.unlockPasskey()).rejects.toThrow('PASSKEY_MISSING');
+  await expect(restarted.vault.unlockPin(PIN)).rejects.toThrow('PIN_REFUSED');
+  await restarted.vault.unlockPin(NEXT_PIN);
+  await signature(restarted.vault, ADDRESS);
+  for (const output of credentials.outputs)
+    expect(new Uint8Array(output)).toEqual(new Uint8Array(32));
+  session.dispose();
+  restarted.session.dispose();
+}
+
+async function vault_removal_deletes_item_lock_counter_and_device_key() {
+  for (const proofKind of ['pin', 'passkey'] as const) {
+    const { vault, store, session, credentials } = setup();
+    await vault.restore(PHRASE, PIN);
+    if (proofKind === 'passkey') await vault.addPasskey(PIN_PROOF);
+    await vault.unlockPin(PIN);
+    const holding = session.use((value) => value);
+    const device = await store.get<CryptoKey>('device-key');
+    const record = await store.get('vault-wallet');
+    expect(record).toBeDefined();
+    expect(await store.get('pin-attempts')).toEqual({ failures: 0, lastFailure: 0 });
+    await expect(vault.remove(undefined as unknown as VaultProof)).rejects.toThrow(
+      'PROOF_REQUIRED'
+    );
+    expect(await store.get('vault-wallet')).toEqual(record);
+    const count = credentials.getCalls.length;
+    await vault.remove(proofKind === 'pin' ? PIN_PROOF : PASSKEY_PROOF);
+    if (proofKind === 'passkey') expect(credentials.getCalls).toHaveLength(count + 1);
+    expect(await store.get('vault-wallet')).toBeUndefined();
+    expect(await store.get('pin-attempts')).toBeUndefined();
+    expect(await store.get('device-key')).toBeUndefined();
+    expect(() => holding.use(() => {})).toThrow('SESSION_LOCKED');
+    expect(await vault.state()).toEqual({
+      hasWallet: false,
+      address: undefined,
+      kind: undefined,
+      hasPasskey: false,
+      locked: true,
+      waitSeconds: 0,
+    });
+    await expect(vault.unlockPin(PIN)).rejects.toThrow('WALLET_MISSING');
+    await vault.importKey(SINGLE_KEY, NEXT_PIN);
+    const next = await store.get<CryptoKey>('device-key');
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ciphertext = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      device!,
+      new Uint8Array([1])
+    );
+    await expect(
+      crypto.subtle.decrypt({ name: 'AES-GCM', iv }, next!, ciphertext)
+    ).rejects.toThrow();
+    await signature(vault, SINGLE_ADDRESS);
+    session.dispose();
+  }
+}
+
+async function vault_refuses_a_second_wallet_while_one_stands() {
+  const { vault, store, session } = setup();
+  await vault.restore(PHRASE, PIN);
+  const before = await store.get('vault-wallet');
+  for (const action of [
+    () => vault.create(),
+    () => vault.create(PHRASE, NEXT_PIN),
+    () => vault.restore(PHRASE, NEXT_PIN),
+    () => vault.importKey(SINGLE_KEY, NEXT_PIN),
+  ]) {
+    await expect(action()).rejects.toThrow('WALLET_EXISTS');
+    expect(await store.get('vault-wallet')).toEqual(before);
+  }
+  vault.lock();
+  await expect(vault.create(24)).rejects.toThrow('WALLET_EXISTS');
+  await vault.unlockPin(PIN);
+  await signature(vault, ADDRESS);
+  const shared: WalletStore = createMemoryStore();
+  const first = setup(shared);
+  const second = setup(shared);
+  const results = await Promise.allSettled([
+    first.vault.restore(PHRASE, PIN),
+    second.vault.importKey(SINGLE_KEY, NEXT_PIN),
+  ]);
+  expect(results[0].status).toBe('fulfilled');
+  expect(results[1]).toMatchObject({ status: 'rejected', reason: { code: 'WALLET_EXISTS' } });
+  expect((await first.vault.state()).address).toBe(ADDRESS);
+  session.dispose();
+  first.session.dispose();
+  second.session.dispose();
+}
+
+function v2_names_no_page_storage_no_network_call_and_no_console_output() {
+  const directory = join(__dirname);
+  const files: string[] = [];
+  function visit(path: string) {
+    for (const entry of readdirSync(path, { withFileTypes: true })) {
+      const child = join(path, entry.name);
+      if (entry.isDirectory()) visit(child);
+      else if (!/\.(?:test|spec)\.[^.]+$/.test(entry.name)) files.push(child);
+    }
+  }
+  visit(directory);
+  expect(files.some((file) => file.endsWith('/vault.ts'))).toBe(true);
+  expect(files.length).toBeGreaterThanOrEqual(10);
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8');
+    expect(source, file).not.toMatch(
+      /localStorage|sessionStorage|XMLHttpRequest|WebSocket|sendBeacon|console/
+    );
+    expect(source, file).not.toMatch(/\bfetch\s*(?:\?\.)?\s*\(/);
+  }
+}
+
+test(
+  vault_creates_a_wallet_and_opens_it_with_the_pin.name,
+  vault_creates_a_wallet_and_opens_it_with_the_pin
+);
+test(
+  vault_restores_the_same_address_from_the_recovery_phrase.name,
+  vault_restores_the_same_address_from_the_recovery_phrase
+);
+test(
+  vault_imports_a_single_key_and_has_no_phrase_to_show.name,
+  vault_imports_a_single_key_and_has_no_phrase_to_show
+);
+test(
+  vault_shows_the_phrase_only_after_a_new_proof.name,
+  vault_shows_the_phrase_only_after_a_new_proof
+);
+test(
+  vault_passkey_slot_opens_the_wallet_and_its_removal_leaves_the_pin.name,
+  vault_passkey_slot_opens_the_wallet_and_its_removal_leaves_the_pin
+);
+test(
+  vault_removal_deletes_item_lock_counter_and_device_key.name,
+  vault_removal_deletes_item_lock_counter_and_device_key
+);
+test(
+  vault_refuses_a_second_wallet_while_one_stands.name,
+  vault_refuses_a_second_wallet_while_one_stands
+);
+test(
+  v2_names_no_page_storage_no_network_call_and_no_console_output.name,
+  v2_names_no_page_storage_no_network_call_and_no_console_output
+);
