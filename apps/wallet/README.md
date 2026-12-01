@@ -100,7 +100,11 @@ and shell-domain inputs below are consumed by the source build.
 | `BLOCKSCOUT_UPSTREAM_BASE`                                                              | run        | Read API upstream behind the same-origin `/wallet/api/wallet` proxy                                                                    |
 | `PORTFOLIO_UPSTREAM_BASE`                                                               | run        | Portfolio upstream behind the same-origin wallet proxy                                                                                 |
 | `TRUSTED_EDGE_CIDRS`                                                                    | run        | Edge networks accepted for forwarded client addresses by nginx                                                                         |
-| `SIDIORA_SDK_UPSTREAM`                                                                  | run        | Optional override of the `/api/sdk` upstream                                                                                           |
+| `POOL_RANKING_UPSTREAM_BASE`                                                            | run        | Ranking source for `/wallet/api/sdk/ranking`; takes precedence over the shared SDK base                                                |
+| `POOL_STATS_UPSTREAM_BASE`                                                              | run        | Pool stats and holder distribution source for `/wallet/api/sdk/stats`                                                                  |
+| `POOL_CHARTS_UPSTREAM_BASE`                                                             | run        | Pool chart source; history reads use `v2/udf/history` with the original query                                                          |
+| `POOL_METADATA_UPSTREAM_BASE`                                                           | run        | Token metadata and logo source for SDK and Sidiora routes                                                                              |
+| `SIDIORA_SDK_UPSTREAM`                                                                  | run        | Shared pool upstream used when a kind has no dedicated base; no built-in base                                                          |
 | `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | run        | Object store behind `/api/token-icon` and `/api/token-metadata`                                                                        |
 | `OPENAI_API_KEY`                                                                        | run        | `/api/chat` credential                                                                                                                 |
 | `VAPID_PRIVATE_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`                    | run, build | Web push keys; generate with `scripts/generate-vapid-keys.js`                                                                          |
@@ -114,6 +118,8 @@ and shell-domain inputs below are consumed by the source build.
 USDC, USDT, USDL, WPAX9 and SID addresses come from the generated swap SDK
 registry in [src/lib/swap/sdk/addresses.ts](src/lib/swap/sdk/addresses.ts),
 which is consumed by `src/lib/constants.ts`.
+
+Pool sources are read on the server at request time. Dedicated bases receive the path after the kind; `SIDIORA_SDK_UPSTREAM` receives the kind and remaining path. A kind with neither base answers 503 with `POOL_SOURCE_UNSET`. Chart history from a dedicated base returns only `s`, `t`, `o`, `h`, `l`, `c` and `v`; `no_data` returns empty arrays with HTTP 200.
 
 Configured service bases in `src/pwa/config.ts` must be absolute HTTP(S) URLs
 without credentials. Their origins join the content security policy connect
