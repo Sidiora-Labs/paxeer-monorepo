@@ -63,6 +63,7 @@ export interface WalletTokenHolding {
   symbol: string | null;
   name: string | null;
   decimals: number;
+  decimals_known: boolean;
   balance_raw: string;
   balance: string;
   price_usd: string | null;
@@ -94,6 +95,7 @@ export interface WalletPortfolio {
   total_value_usd: string | null;
   valuation: WalletValuation;
   token_count: number;
+  collectible_count: number;
   transaction_count: number;
   transfer_count: number;
   computed_at: string;
@@ -108,6 +110,7 @@ export interface WalletBalanceSummary {
   total_balance_usd: string | null;
   valuation: WalletValuation;
   token_count: number;
+  collectible_count: number;
   daily_pnl_usd: string | null;
   daily_pnl_percent: string | null;
   computed_at: string;
@@ -144,6 +147,7 @@ export interface WalletTokenTransferItem {
   token_symbol: string | null;
   token_name: string | null;
   token_decimals: number | null;
+  decimals_known: boolean;
   from_address: string;
   to_address: string;
   amount_raw: string;
@@ -227,6 +231,28 @@ function tokenUsdAmount(balance: TokenBalance): UsdAmount | null {
   return computeUsdAmount(balance.value, Number(decimals), balance.token?.exchange_rate ?? null);
 }
 
+function isFungibleBalance(balance: TokenBalance): boolean {
+  return balance.token?.type === 'ERC-20';
+}
+
+function mapTokenHolding(balance: TokenBalance): WalletTokenHolding {
+  const decimalsKnown = Boolean(balance.token?.decimals);
+  const decimals = balance.token?.decimals ? parseInt(balance.token.decimals, 10) : 0;
+  return {
+    contract_address: balance.token?.address_hash || '',
+    symbol: balance.token?.symbol || null,
+    name: balance.token?.name || null,
+    decimals,
+    decimals_known: decimalsKnown,
+    balance_raw: balance.value,
+    balance: formatWei(balance.value, decimals),
+    price_usd: balance.token?.exchange_rate || null,
+    value_usd: formatUsdAmount(tokenUsdAmount(balance)),
+    icon_url: balance.token?.icon_url || null,
+    token_type: balance.token?.type || null,
+  };
+}
+
 function sumUsdAmounts(amounts: UsdAmount[]): UsdAmount {
   const scale = Math.max(0, ...amounts.map((amount) => amount.scale));
   return {
@@ -279,7 +305,8 @@ function inferTxType(tx: Transaction): WalletTxType {
 }
 
 function mapTokenTransfer(tt: TokenTransfer, walletAddress: string): WalletTokenTransferItem {
-  const decimals = tt.token?.decimals ? parseInt(tt.token.decimals, 10) : 18;
+  const decimalsKnown = Boolean(tt.token?.decimals);
+  const decimals = tt.token?.decimals ? parseInt(tt.token.decimals, 10) : 0;
   const rawAmount = tt.total && 'value' in tt.total && tt.total.value ? tt.total.value || '0' : '0';
   return {
     tx_hash: tt.transaction_hash,
@@ -287,6 +314,7 @@ function mapTokenTransfer(tt: TokenTransfer, walletAddress: string): WalletToken
     token_symbol: tt.token?.symbol || null,
     token_name: tt.token?.name || null,
     token_decimals: decimals,
+    decimals_known: decimalsKnown,
     from_address: tt.from?.hash || '',
     to_address: tt.to?.hash || '',
     amount_raw: rawAmount,
@@ -345,25 +373,12 @@ export async function getWalletPortfolio(
     addrInfo.coin_balance === null ? null : computeUsdAmount(nativeRaw, 18, nativeRate);
   const nativeValueUsd = formatUsdAmount(nativeAmount);
 
-  const holdings: WalletTokenHolding[] = tokenBalances.map((tb) => {
-    const decimals = tb.token?.decimals ? parseInt(tb.token.decimals, 10) : 18;
-    return {
-      contract_address: tb.token?.address_hash || '',
-      symbol: tb.token?.symbol || null,
-      name: tb.token?.name || null,
-      decimals,
-      balance_raw: tb.value,
-      balance: formatWei(tb.value, decimals),
-      price_usd: tb.token?.exchange_rate || null,
-      value_usd: formatUsdAmount(tokenUsdAmount(tb)),
-      icon_url: tb.token?.icon_url || null,
-      token_type: tb.token?.type || null,
-    };
-  });
+  const fungibleBalances = tokenBalances.filter(isFungibleBalance);
+  const holdings = fungibleBalances.map(mapTokenHolding);
 
   const computedAt = new Date().toISOString();
   const valuation = walletValuation(
-    [nativeAmount, ...tokenBalances.map(tokenUsdAmount)],
+    [nativeAmount, ...fungibleBalances.map(tokenUsdAmount)],
     computedAt,
     addrInfo.block_number_balance_updated_at
   );
@@ -380,7 +395,8 @@ export async function getWalletPortfolio(
     token_holdings: holdings,
     total_value_usd: null,
     valuation,
-    token_count: tokenBalances.length,
+    token_count: fungibleBalances.length,
+    collectible_count: tokenBalances.length - fungibleBalances.length,
     transaction_count: parseInt(counters.transactions_count || '0', 10),
     transfer_count: parseInt(counters.token_transfers_count || '0', 10),
     computed_at: computedAt,
@@ -395,21 +411,7 @@ export async function getWalletHoldings(
 ): Promise<WalletTokenHolding[]> {
   options = { ...options, chainId: options.chainId ?? selectedWalletChainId() };
   const tokenBalances = await getAddressTokenBalances(addressHash, options);
-  return tokenBalances.map((tb) => {
-    const decimals = tb.token?.decimals ? parseInt(tb.token.decimals, 10) : 18;
-    return {
-      contract_address: tb.token?.address_hash || '',
-      symbol: tb.token?.symbol || null,
-      name: tb.token?.name || null,
-      decimals,
-      balance_raw: tb.value,
-      balance: formatWei(tb.value, decimals),
-      price_usd: tb.token?.exchange_rate || null,
-      value_usd: formatUsdAmount(tokenUsdAmount(tb)),
-      icon_url: tb.token?.icon_url || null,
-      token_type: tb.token?.type || null,
-    };
-  });
+  return tokenBalances.filter(isFungibleBalance).map(mapTokenHolding);
 }
 
 // ── Facade: Balance summary ─────────────────────────────────────────────────
@@ -428,7 +430,8 @@ export async function getWalletBalance(
   const nativeRate = addrInfo.exchange_rate;
   const nativeAmount =
     addrInfo.coin_balance === null ? null : computeUsdAmount(nativeRaw, 18, nativeRate);
-  const tokenAmounts = tokenBalances.map(tokenUsdAmount);
+  const fungibleBalances = tokenBalances.filter(isFungibleBalance);
+  const tokenAmounts = fungibleBalances.map(tokenUsdAmount);
   const computedAt = new Date().toISOString();
   const valuation = walletValuation(
     [nativeAmount, ...tokenAmounts],
@@ -444,7 +447,8 @@ export async function getWalletBalance(
     perps_value_usd: null,
     total_balance_usd: null,
     valuation,
-    token_count: tokenBalances.length,
+    token_count: fungibleBalances.length,
+    collectible_count: tokenBalances.length - fungibleBalances.length,
     daily_pnl_usd: null,
     daily_pnl_percent: null,
     computed_at: computedAt,
