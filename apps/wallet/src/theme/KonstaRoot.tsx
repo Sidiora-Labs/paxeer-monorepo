@@ -5,12 +5,7 @@ import type { ReactNode } from 'react';
 
 export function KonstaRoot({ children }: { children: ReactNode }) {
   return (
-    <App
-      theme="ios"
-      safeAreas
-      className="static min-h-0"
-      style={{ display: 'contents', fontFamily: 'inherit' }}
-    >
+    <App theme="ios" dark safeAreas className="static min-h-0" style={{ display: 'contents' }}>
       {children}
     </App>
   );

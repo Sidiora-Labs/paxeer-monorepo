@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ACCENT_IDS, DEFAULT_SELECTION, THEME_IDS, themeCatalogue } from './catalogue';
+import { DEFAULT_SELECTION, THEME_IDS, themeCatalogue } from './catalogue';
 import { ThemeBootstrap, themeBootstrapScript } from './bootstrap';
 import { currentThemeColor, currentThemeScheme } from './dom';
 import { THEME_ACCOUNT_POINTER_KEY, THEME_STORAGE_KEY, accountStorageKey } from './persistence';
@@ -34,23 +34,19 @@ function expectApplied(selection: ThemeSelection) {
   expect(root.style.colorScheme).toBe(resolved.scheme);
   expect(root.classList.contains('dark')).toBe(resolved.scheme === 'dark');
   expect(document.querySelector('meta[name="theme-color"]')!.getAttribute('content')).toBe(
-    resolved.properties['--color-surface-base']
+    resolved.themeColor
   );
 }
 
-function applies_every_theme_and_accent_of_the_catalogue_before_first_paint() {
+function applies_every_theme_of_the_catalogue_before_first_paint() {
   for (const theme of THEME_IDS) {
-    for (const accent of ACCENT_IDS) {
-      resetRoot();
-      const selection: ThemeSelection = { ...DEFAULT_SELECTION, theme, accent };
-      window.localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(selection));
-      runBootstrap();
-      expectApplied(selection);
-      const resolved = resolveTheme(selection, DEFAULT_ENVIRONMENT);
-      expect(document.documentElement.style.length).toBe(
-        Object.keys(resolved.properties).length + 1
-      );
-    }
+    resetRoot();
+    const selection: ThemeSelection = { ...DEFAULT_SELECTION, theme };
+    window.localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(selection));
+    runBootstrap();
+    expectApplied(selection);
+    const resolved = resolveTheme(selection, DEFAULT_ENVIRONMENT);
+    expect(document.documentElement.style.length).toBe(Object.keys(resolved.properties).length + 1);
   }
 }
 
@@ -65,8 +61,8 @@ afterEach(() => {
 
 describe('theme bootstrap script', () => {
   it(
-    'applies every theme and accent of the catalogue before first paint',
-    applies_every_theme_and_accent_of_the_catalogue_before_first_paint
+    'applies every theme of the catalogue before first paint',
+    applies_every_theme_of_the_catalogue_before_first_paint
   );
 
   it('renders one inline script carrying the nonce and the catalogue', () => {
@@ -74,31 +70,26 @@ describe('theme bootstrap script', () => {
     expect(markup.startsWith('<script id="theme-bootstrap" nonce="abc123">')).toBe(true);
     expect(markup).toContain(THEME_STORAGE_KEY);
     expect(markup).toContain(THEME_ACCOUNT_POINTER_KEY);
-    expect(markup).toContain(themeCatalogue.themes['contrast-light'].colors.surface.base);
+    expect(markup).toContain(themeCatalogue.themes.light.canvas);
     expect(markup.slice('<script'.length)).not.toContain('<script');
     expect(themeBootstrapScript()).not.toContain('</');
   });
 
-  it('leaves the server-rendered default untouched when nothing is stored', () => {
+  it('applies the system default before first paint when nothing is stored', () => {
     runBootstrap();
-    expect(document.documentElement.getAttribute('style')).toBeNull();
-    expect(document.documentElement.getAttribute('data-theme')).toBeNull();
-    expect(currentThemeColor()).toBe(themeCatalogue.themes.dark.colors.surface.base);
+    expectApplied(DEFAULT_SELECTION);
+    expect(currentThemeColor()).toBe(themeCatalogue.themes.dark.canvas);
     expect(currentThemeScheme()).toBe('dark');
   });
 
   it('applies the stored device selection before first paint', () => {
     const selection: ThemeSelection = {
       theme: 'light',
-      accent: 'amber',
-      font: 'system',
-      size: 'large',
-      density: 'dense',
     };
     window.localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(selection));
     runBootstrap();
     expectApplied(selection);
-    expect(currentThemeColor()).toBe(themeCatalogue.themes.light.colors.surface.base);
+    expect(currentThemeColor()).toBe(themeCatalogue.themes.light.canvas);
     expect(currentThemeScheme()).toBe('light');
   });
 
@@ -106,8 +97,7 @@ describe('theme bootstrap script', () => {
     const device: ThemeSelection = { ...DEFAULT_SELECTION, theme: 'light' };
     const account: ThemeSelection = {
       ...DEFAULT_SELECTION,
-      theme: 'contrast-dark',
-      accent: 'rose',
+      theme: 'dark',
     };
     window.localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(device));
     window.localStorage.setItem(accountStorageKey(ACCOUNT), JSON.stringify(account));
@@ -117,7 +107,7 @@ describe('theme bootstrap script', () => {
   });
 
   it('falls back to the device selection when the account has none', () => {
-    const device: ThemeSelection = { ...DEFAULT_SELECTION, theme: 'contrast-light' };
+    const device: ThemeSelection = { ...DEFAULT_SELECTION, theme: 'light' };
     window.localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(device));
     window.localStorage.setItem(THEME_ACCOUNT_POINTER_KEY, ACCOUNT);
     runBootstrap();
@@ -139,7 +129,7 @@ describe('theme bootstrap script', () => {
     expect(document.documentElement.getAttribute('style')).toBeNull();
   });
 
-  it('is inert when storage is unavailable', () => {
+  it('applies the system default when storage is unavailable', () => {
     const original = Object.getOwnPropertyDescriptor(window, 'localStorage');
     Object.defineProperty(window, 'localStorage', {
       configurable: true,
@@ -149,8 +139,7 @@ describe('theme bootstrap script', () => {
     });
     try {
       expect(() => runBootstrap()).not.toThrow();
-      expect(document.documentElement.getAttribute('style')).toBeNull();
-      expect(document.documentElement.getAttribute('data-theme')).toBeNull();
+      expectApplied(DEFAULT_SELECTION);
     } finally {
       if (original) Object.defineProperty(window, 'localStorage', original);
       else delete (window as { localStorage?: Storage }).localStorage;
