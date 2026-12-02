@@ -19,7 +19,7 @@ export interface TokenFiltersState {
   toggleHideDust: () => void;
   toggleTokenVisibility: (address: string) => void;
   applyFilters: <T extends { contract_address?: string; value_usd?: string | number | null }>(
-    holdings: T[],
+    holdings: T[]
   ) => T[];
 }
 
@@ -60,19 +60,20 @@ export function useTokenFilters(): TokenFiltersState {
 
   const applyFilters = useCallback(
     <T extends { contract_address?: string; value_usd?: string | number | null }>(
-      holdings: T[],
+      holdings: T[]
     ): T[] => {
       return holdings.filter((h) => {
         const addr = (h.contract_address || '').toLowerCase();
         if (hiddenTokens.has(addr)) return false;
         if (hideDust) {
-          const val = h.value_usd != null ? Number(h.value_usd) : 0;
-          if (val < DUST_THRESHOLD_USD && val >= 0) return false;
+          const val = h.value_usd != null ? Number(h.value_usd) : null;
+          if (val !== null && Number.isFinite(val) && val < DUST_THRESHOLD_USD && val >= 0)
+            return false;
         }
         return true;
       });
     },
-    [hideDust, hiddenTokens],
+    [hideDust, hiddenTokens]
   );
 
   return { hideDust, hiddenTokens, toggleHideDust, toggleTokenVisibility, applyFilters };

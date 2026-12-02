@@ -2,6 +2,7 @@
 import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { KonstaRoot } from '@/theme/KonstaRoot';
 import { portfolioFiltersRepository } from '@/platform/storage/repositories';
 import type { PortfolioHolding } from './holdingTypes';
@@ -13,9 +14,30 @@ const ALPHA = '0x00000000000000000000000000000000000000a1';
 const BETA = '0x00000000000000000000000000000000000000b2';
 const GAMMA = '0x00000000000000000000000000000000000000c3';
 const holdings: PortfolioHolding[] = [
-  { contract_address: ALPHA, symbol: 'ALP', name: 'Alpha coin', balance_raw: '3', decimals: 0, value_usd: '30' },
-  { contract_address: BETA, symbol: 'BET', name: 'Beta coin', balance_raw: '4', decimals: 0, value_usd: '40' },
-  { contract_address: GAMMA, symbol: 'GAM', name: 'Gamma coin', balance_raw: '5', decimals: 0, value_usd: '0.5' },
+  {
+    contract_address: ALPHA,
+    symbol: 'ALP',
+    name: 'Alpha coin',
+    balance_raw: '3',
+    decimals: 0,
+    value_usd: '30',
+  },
+  {
+    contract_address: BETA,
+    symbol: 'BET',
+    name: 'Beta coin',
+    balance_raw: '4',
+    decimals: 0,
+    value_usd: '40',
+  },
+  {
+    contract_address: GAMMA,
+    symbol: 'GAM',
+    name: 'Gamma coin',
+    balance_raw: '5',
+    decimals: 0,
+    value_usd: '0.5',
+  },
 ];
 
 // The views read the shared portfolio cache; the cases supply it directly.
@@ -24,7 +46,12 @@ vi.mock('@/providers/WalletProvider', () => ({
   useWalletState: () => ({ activeAccount: { address: ADDRESS } }),
 }));
 vi.mock('@/lib/queries', () => ({
-  usePortfolioQuery: () => ({ data: portfolio, isPending: false, isError: false, refetch: vi.fn() }),
+  usePortfolioQuery: () => ({
+    data: portfolio,
+    isPending: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
   useBalanceQuery: () => ({ data: null, isPending: false, isError: false, refetch: vi.fn() }),
   usePaxPriceQuery: () => ({ data: { latest: 0 } }),
 }));
@@ -34,12 +61,17 @@ const { ManageTokensSheet } = await import('./ManageTokensSheet');
 const { PortfolioWidget } = await import('./PortfolioWidget');
 
 let root: Root | null = null;
+let client: QueryClient;
 let container: HTMLDivElement;
 
 async function render(element: ReactElement) {
   await act(async () => {
     root ??= createRoot(container);
-    root.render(<KonstaRoot>{element}</KonstaRoot>);
+    root.render(
+      <QueryClientProvider client={client}>
+        <KonstaRoot>{element}</KonstaRoot>
+      </QueryClientProvider>
+    );
   });
 }
 
@@ -57,10 +89,13 @@ async function search(value: string) {
 }
 
 function visibleRows() {
-  return Array.from(sheet().querySelectorAll('li[data-token-id]')).map((row) => row.getAttribute('data-token-id'));
+  return Array.from(sheet().querySelectorAll('li[data-token-id]')).map((row) =>
+    row.getAttribute('data-token-id')
+  );
 }
 
 beforeEach(() => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   container = document.createElement('div');
   document.body.appendChild(container);
   portfolioFiltersRepository.update(() => ({ hideDust: false, hiddenTokens: [] }));
@@ -69,6 +104,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
+  client.clear();
   container.remove();
 });
 
@@ -113,11 +149,15 @@ describe('Manage tokens sheet', () => {
     expect(betaSwitch.getAttribute('aria-checked')).toBe('true');
     await act(async () => betaSwitch.click());
     expect(portfolioFiltersRepository.read().hiddenTokens).toEqual([BETA]);
-    expect(sheet().querySelector('input[aria-label="Show BET"]')!.getAttribute('aria-checked')).toBe('false');
+    expect(
+      sheet().querySelector('input[aria-label="Show BET"]')!.getAttribute('aria-checked')
+    ).toBe('false');
     expect(tokens()).not.toContain('Beta coin');
     expect(container.textContent).toContain('1 token hidden by filter');
 
-    await act(async () => sheet().querySelector<HTMLInputElement>('input[aria-label="Hide dust (<$1)"]')!.click());
+    await act(async () =>
+      sheet().querySelector<HTMLInputElement>('input[aria-label="Hide dust (<$1)"]')!.click()
+    );
     expect(portfolioFiltersRepository.read().hideDust).toBe(true);
     expect(tokens()).not.toContain('Gamma coin');
     expect(visibleRows()).toContain(GAMMA);

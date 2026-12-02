@@ -8,10 +8,9 @@
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Popover } from '@/components/ui/overlay';
-import { TokenLogo } from '@/components/ui/identity';
+import { PortfolioTokenLogo } from './PortfolioTokenLogo';
 import { maskFigure } from '@/components/ui/kit-styles';
 import { SvgIcon } from '@/components/ui/SvgIcon';
-import { safeMediaPath } from '@/lib/security/media-policy';
 import { cn } from '@/lib/cn';
 import { ManageTokensSheet } from './ManageTokensSheet';
 import { GhostPill, SkeletonRows } from './states';
@@ -25,9 +24,19 @@ export type SortKey = 'value' | 'amount' | 'price' | 'change';
 const VISIBLE_ROWS = 6;
 export const MANAGE_TOKENS_POPOVER = 'portfolio-manage-tokens';
 
-function sortRows(rows: readonly TokenRowModel[], key: SortKey, descending: boolean): TokenRowModel[] {
+function sortRows(
+  rows: readonly TokenRowModel[],
+  key: SortKey,
+  descending: boolean
+): TokenRowModel[] {
   const pick = (row: TokenRowModel) =>
-    key === 'value' ? row.valueUsd : key === 'amount' ? row.amountNumber : key === 'price' ? row.priceUsd : null;
+    key === 'value'
+      ? row.valueUsd
+      : key === 'amount'
+        ? row.amountNumber
+        : key === 'price'
+          ? row.priceUsd
+          : row.changePercent;
   return [...rows].sort((a, b) => {
     const x = pick(a);
     const y = pick(b);
@@ -59,7 +68,10 @@ export function TokenTable({
   region?: ReactNode;
 }) {
   const w = usePortfolioWords();
-  const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({ key: 'value', descending: true });
+  const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({
+    key: 'value',
+    descending: true,
+  });
   const [expanded, setExpanded] = useState(false);
   const manage = useViewOverlay(MANAGE_TOKENS_POPOVER);
   const manageAnchor = useRef<HTMLDivElement>(null);
@@ -72,7 +84,10 @@ export function TokenTable({
       <th
         scope="col"
         aria-sort={active ? (sort.descending ? 'descending' : 'ascending') : undefined}
-        className={cn('h-control-sm whitespace-nowrap px-3 text-end font-normal first:ps-4 first:text-start last:pe-4', className)}
+        className={cn(
+          'h-control-sm whitespace-nowrap px-3 text-end font-normal first:ps-4 first:text-start last:pe-4',
+          className
+        )}
       >
         {key === null ? (
           <span className="text-caption text-pax-secondary">{label}</span>
@@ -82,7 +97,9 @@ export function TokenTable({
             aria-label={fill(w.sortBy, { column: label })}
             onClick={() =>
               setSort((current) =>
-                current.key === key ? { key, descending: !current.descending } : { key, descending: true }
+                current.key === key
+                  ? { key, descending: !current.descending }
+                  : { key, descending: true }
               )
             }
             className={cn(
@@ -117,7 +134,11 @@ export function TokenTable({
           >
             {w.manageTokens}
             {filterActive && (
-              <span className="size-dot rounded-full bg-pax-fill" role="img" aria-label={w.filterActive} />
+              <span
+                className="size-dot rounded-full bg-pax-fill"
+                role="img"
+                aria-label={w.filterActive}
+              />
             )}
           </GhostPill>
         </div>
@@ -147,7 +168,11 @@ export function TokenTable({
               <tr>
                 {header(null, w.colName)}
                 {header('price', w.colPrice, cn('w-amount-cell', HIDE_NARROW))}
-                {header('change', w.colChange, cn('w-row px-2', HIDE_NARROW))}
+                {header(
+                  rows.some((row) => row.changePercent !== null) ? 'change' : null,
+                  w.colChange,
+                  cn('w-row px-2', HIDE_NARROW)
+                )}
                 {header('amount', w.colBalance, 'w-amount-cell')}
                 {header('value', w.colValue, 'w-amount-cell')}
               </tr>
@@ -169,26 +194,70 @@ export function TokenTable({
                         "after:absolute after:inset-0 after:content-[''] focus-visible:after:shadow-focus-inset"
                       )}
                     >
-                      <TokenLogo symbol={row.symbol} src={safeMediaPath(row.logo)} size={40} className="size-icon-32" />
+                      <PortfolioTokenLogo
+                        symbol={row.symbol}
+                        token={row.token}
+                        size={40}
+                        className="size-icon-32"
+                      />
                       <span className="min-w-0">
-                        <span className="block truncate text-subhead font-medium text-pax-primary">{row.name}</span>
-                        <span className="block truncate text-footnote text-pax-secondary">{row.symbol}</span>
+                        <span className="block truncate text-subhead font-medium text-pax-primary">
+                          {row.name}
+                        </span>
+                        <span className="block truncate text-footnote text-pax-secondary">
+                          {row.symbol}
+                        </span>
                       </span>
                     </button>
                   </td>
-                  <td className={cn('whitespace-nowrap px-3 text-end text-subhead text-pax-primary', HIDE_NARROW)}>
+                  <td
+                    className={cn(
+                      'whitespace-nowrap px-3 text-end text-subhead text-pax-primary',
+                      HIDE_NARROW
+                    )}
+                  >
                     {row.unitPrice ?? <span className="text-pax-tertiary">—</span>}
                   </td>
-                  <td className={cn('px-2 text-end text-subhead text-pax-tertiary', HIDE_NARROW)}>—</td>
+                  <td
+                    className={cn(
+                      'px-2 text-end text-subhead tabular-nums',
+                      HIDE_NARROW,
+                      row.changePercent === null || row.changePercent === 0
+                        ? 'text-pax-secondary'
+                        : row.changePercent > 0
+                          ? 'text-pax-success'
+                          : 'text-pax-danger'
+                    )}
+                  >
+                    {row.changePercent === null
+                      ? '—'
+                      : `${row.changePercent > 0 ? '+' : row.changePercent < 0 ? '−' : ''}${Math.abs(row.changePercent).toFixed(1)}%`}
+                  </td>
                   <td className="whitespace-nowrap px-3 text-end text-subhead text-pax-primary">
-                    <span>{masked ? maskFigure('row') : cellFigure(row.amount, row.amountNumber)}</span>
+                    <span
+                      className={
+                        row.amountNumber === null
+                          ? 'whitespace-normal text-pax-secondary'
+                          : undefined
+                      }
+                    >
+                      {masked ? maskFigure('row') : cellFigure(row.amount, row.amountNumber)}
+                    </span>
                   </td>
                   <td className="whitespace-nowrap pe-4 text-end text-subhead font-medium text-pax-strong">
-                    {masked
-                      ? maskFigure('row')
-                      : row.value
-                        ? cellFigure(row.value, row.valueUsd, row.value.replace(/[\d.,\s].*$/, ''))
-                        : <span className="text-pax-tertiary">—</span>}
+                    {row.valueLoading ? (
+                      <span
+                        data-region-state="loading"
+                        aria-hidden="true"
+                        className="ms-auto block h-5 w-16 animate-pulse rounded-full bg-pax-container-high"
+                      />
+                    ) : masked ? (
+                      maskFigure('row')
+                    ) : row.value ? (
+                      cellFigure(row.value, row.valueUsd, row.value.replace(/[\d.,\s].*$/, ''))
+                    ) : (
+                      <span className="text-pax-tertiary">—</span>
+                    )}
                   </td>
                 </tr>
               ))}
