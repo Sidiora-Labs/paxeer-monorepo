@@ -348,7 +348,9 @@ async function gas_station_status_evidence_carries_the_matching_sequencer_receip
             : {
                 state: 'completed',
                 deadline: '2000000000',
-                submission: { sponsorNonce: '0', transactionHash: terminalHash },
+                submission: scenario.nullHash
+                  ? null
+                  : { sponsorNonce: '0', transactionHash: terminalHash },
                 replacement: null,
                 completion: {
                   outcome: status === 'confirmed' ? 'included' : status,
@@ -422,6 +424,15 @@ async function gas_station_status_evidence_carries_the_matching_sequencer_receip
   }
 }
 
-test(gas_station_quote_posts_the_budget_to_the_sponsored_quote_route);
-test(gas_station_quote_reports_an_exhausted_daily_budget);
-test(gas_station_status_evidence_carries_the_matching_sequencer_receipt);
+test(
+  gas_station_quote_posts_the_budget_to_the_sponsored_quote_route.name,
+  gas_station_quote_posts_the_budget_to_the_sponsored_quote_route
+);
+test(
+  gas_station_quote_reports_an_exhausted_daily_budget.name,
+  gas_station_quote_reports_an_exhausted_daily_budget
+);
+test(
+  gas_station_status_evidence_carries_the_matching_sequencer_receipt.name,
+  gas_station_status_evidence_carries_the_matching_sequencer_receipt
+);

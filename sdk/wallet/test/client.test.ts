@@ -244,8 +244,14 @@ async function paxeer_wallet_send_transaction_refuses_a_receipt_for_another_hash
   }
 }
 
-test(paxeer_wallet_send_transaction_returns_the_sequencer_receipt);
-test(paxeer_wallet_send_transaction_refuses_a_receipt_for_another_hash);
+test(
+  paxeer_wallet_send_transaction_returns_the_sequencer_receipt.name,
+  paxeer_wallet_send_transaction_returns_the_sequencer_receipt
+);
+test(
+  paxeer_wallet_send_transaction_refuses_a_receipt_for_another_hash.name,
+  paxeer_wallet_send_transaction_refuses_a_receipt_for_another_hash
+);
 
 describe('PaxeerWallet', () => {
   it('rejects a configuration missing any required field', () => {

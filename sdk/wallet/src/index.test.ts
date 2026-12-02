@@ -99,5 +99,11 @@ async function send_transaction_refuses_a_response_for_a_different_chain() {
   ]);
 }
 
-test(send_transaction_accepts_a_request_without_chain_id);
-test(send_transaction_refuses_a_response_for_a_different_chain);
+test(
+  send_transaction_accepts_a_request_without_chain_id.name,
+  send_transaction_accepts_a_request_without_chain_id
+);
+test(
+  send_transaction_refuses_a_response_for_a_different_chain.name,
+  send_transaction_refuses_a_response_for_a_different_chain
+);
