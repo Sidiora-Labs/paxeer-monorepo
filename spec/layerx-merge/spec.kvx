@@ -184876,7 +184876,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.216]
 title = "Decide the one repeat of a render in the render check on its failing findings, so that a finding of a reported kind no longer prevents the repeat after a reset connection, with three cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
