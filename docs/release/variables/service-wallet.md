@@ -294,6 +294,9 @@ The root `.env.example` lists the runtime inputs, including the attestor load ge
 | `RPC_LAG_THRESHOLD_BLOCKS` | Maximum RPC member lag in blocks | 20 | No | `gateway/src/env.ts` |
 | `RPC_TIMEOUT_MS` | RPC request timeout in milliseconds | 8000 | No | `gateway/src/env.ts` |
 | `RPC_URLS` | Comma-separated HTTP(S) node RPC pool | Public mainnet-beta node RPC | No | `gateway/src/env.ts` |
+| `SEQUENCER_RECEIPT_PAUSE_MS` | Pause in milliseconds (0–5000) between receipt reads after a broadcast, only after refusal by a node that does not serve the method or a transport failure, without broadcasting again | 250 | No | `gateway/src/env.ts` |
+| `SEQUENCER_RECEIPT_READS` | Maximum receipt reads (1–10) after a broadcast, only reading again after refusal by a node that does not serve the method or a transport failure; 1 keeps a single read, without broadcasting again | 3 | No | `gateway/src/env.ts` |
+| `SEQUENCER_RECEIPT_TOTAL_MS` | Total time in milliseconds (1–30000) bounding further receipt reads after a broadcast, only after refusal by a node that does not serve the method or a transport failure, without broadcasting again | 1500 | No | `gateway/src/env.ts` |
 | `SEQUENCER_RPC_URL` | Node RPC endpoint for transaction submission and receipts | First entry of RPC_URLS | No | `gateway/src/env.ts` |
 | `WALLET_AUTHORIZATION_DELEGATES` | Comma-separated EIP-7702 delegation allowlist | Empty | No | `gateway/src/env.ts` |
 | `WALLET_CUSTODY_INVENTORY_FILE` | Path to approved signed custody inventory; required with attestor endpoints | None | No | `gateway/src/env.ts` |
