@@ -33,11 +33,13 @@ export function Figure({
     <Tag
       ref={ref}
       aria-label={shown !== text ? text : undefined}
-      className={cn('block w-full min-w-0 whitespace-nowrap', className)}
+      className={cn('relative block w-full min-w-0 whitespace-nowrap', className)}
     >
       <span data-role={role}>{shown}</span>
-      {/* In flow at no height: the box asks for the whole text's width, so a compacted figure grows back. */}
-      <span aria-hidden="true" className="pointer-events-none invisible block h-0 overflow-hidden">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none invisible absolute inset-x-0 top-0 block h-0 max-w-full overflow-hidden"
+      >
         <span ref={measure} className="inline-block whitespace-nowrap">
           {text}
         </span>

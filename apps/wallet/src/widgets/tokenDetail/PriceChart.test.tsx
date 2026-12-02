@@ -30,8 +30,17 @@ function Scrubbed({ points, price }: { points: ChartPoint[]; price: number }) {
   const range = change(points, points[points.length - 1].price);
   return (
     <>
-      <PriceHero loading={false} displayPrice={scrub ? scrub.price : price} change={scrub ? change(points, scrub.price) : range} />
-      <PriceChart points={points} positive={range.positive} label="Price chart" onScrub={setScrub} />
+      <PriceHero
+        loading={false}
+        displayPrice={scrub ? scrub.price : price}
+        change={scrub ? change(points, scrub.price) : range}
+      />
+      <PriceChart
+        points={points}
+        positive={range.positive}
+        label="Price chart"
+        onScrub={setScrub}
+      />
     </>
   );
 }
@@ -51,7 +60,9 @@ function chart() {
 }
 
 function pointer(type: string, clientX: number) {
-  chart().dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, buttons: type === 'pointerup' ? 0 : 1 }));
+  chart().dispatchEvent(
+    new MouseEvent(type, { bubbles: true, clientX, buttons: type === 'pointerup' ? 0 : 1 })
+  );
 }
 
 function stroke() {
@@ -98,7 +109,9 @@ describe('Token price chart', () => {
     expect(changeRow()).toContain('−$1.00');
     expect(changeRow()).toContain('−50.00%');
     expect(container.querySelector('[data-role="chart-time"]')).not.toBeNull();
-    expect(container.querySelector('[data-role="chart-baseline"]')?.getAttribute('stroke-dasharray')).toBe('4 4');
+    expect(
+      container.querySelector('[data-role="chart-baseline"]')?.getAttribute('stroke-dasharray')
+    ).toBe('4 4');
     // The line keeps the range colour while the scrub change is negative.
     expect(stroke()).toBe('var(--color-status-success)');
 
@@ -111,7 +124,8 @@ describe('Token price chart', () => {
   it('keyboard moves the cursor point by point and Escape ends', async () => {
     await render(<Scrubbed points={RISING} price={4} />);
     const price = () => container.querySelector('[data-role="token-price"]')?.textContent;
-    const key = (k: string) => chart().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    const key = (k: string) =>
+      chart().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
     expect(chart().tabIndex).toBe(0);
     await act(async () => key('Home'));
     expect(price()).toBe('$2.00');
@@ -128,22 +142,28 @@ describe('Token price chart', () => {
 
   it('shows the empty state with a flat line', async () => {
     await render(<PriceChart points={[]} positive label="Price chart" />);
-    expect(container.textContent).toContain('No chart data available');
+    expect(container.textContent).toContain('No price data');
     expect(container.querySelector('[data-role="chart-line"]')).toBeNull();
   });
 
   it('shows the error state with a retry', async () => {
     const onRetry = vi.fn();
-    await render(<PriceChart points={RISING} positive label="Price chart" error onRetry={onRetry} />);
+    await render(
+      <PriceChart points={RISING} positive label="Price chart" error onRetry={onRetry} />
+    );
     expect(container.textContent).toContain('Chart unavailable');
-    const retry = Array.from(container.querySelectorAll('button')).find((item) => item.textContent === 'Try again');
+    const retry = Array.from(container.querySelectorAll('button')).find(
+      (item) => item.textContent === 'Try again'
+    );
     await act(async () => retry!.click());
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the previous line while a range loads', async () => {
-    await render(<PriceChart points={[]} previous={RISING} refetching positive label="Price chart" />);
+    await render(
+      <PriceChart points={[]} previous={RISING} refetching positive label="Price chart" />
+    );
     expect(container.querySelector('[aria-label="Loading chart"]')).not.toBeNull();
-    expect(container.textContent).not.toContain('No chart data available');
+    expect(container.textContent).not.toContain('No price data');
   });
 });

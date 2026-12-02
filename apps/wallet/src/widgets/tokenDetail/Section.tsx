@@ -23,7 +23,7 @@ export function DetailSection({
     <section
       aria-labelledby={id}
       className={cn(
-        'mx-4 flex flex-col gap-2 overflow-hidden rounded-card bg-pax-card p-4 desktop:mx-0',
+        'mx-4 flex min-w-0 flex-col gap-2 rounded-card bg-pax-card p-4 desktop:mx-0',
         className
       )}
     >

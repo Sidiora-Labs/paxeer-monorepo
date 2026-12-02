@@ -28,7 +28,13 @@ export interface ActivityFeedProps {
   onTxDetail?: (hash: string) => void;
 }
 
-export function ActivityFeed({ rows, walletAddress, loading, unavailable, onTxDetail }: ActivityFeedProps) {
+export function ActivityFeed({
+  rows,
+  walletAddress,
+  loading,
+  unavailable,
+  onTxDetail,
+}: ActivityFeedProps) {
   const w = usePortfolioWords();
   const masked = useBalanceMasked();
   const [expanded, setExpanded] = useState(false);
@@ -51,7 +57,9 @@ export function ActivityFeed({ rows, walletAddress, loading, unavailable, onTxDe
               const sent = row.fromAddress.toLowerCase() === addr;
               const amount =
                 row.decimals === null ? (
-                  <span className="text-pax-tertiary">{fill(w.unknownAmount, { symbol: row.symbol })}</span>
+                  <span className="text-pax-tertiary">
+                    {fill(w.unknownAmount, { symbol: row.symbol })}
+                  </span>
                 ) : (
                   signedAmount(sent, tokenAmount(row.amountRaw, row.decimals), row.symbol)
                 );
@@ -60,7 +68,7 @@ export function ActivityFeed({ rows, walletAddress, loading, unavailable, onTxDe
                   <button
                     type="button"
                     onClick={() => onTxDetail?.(row.hash)}
-                    className="flex h-row w-full items-center gap-3 ps-4 text-start outline-none transition-colors duration-fast hover:bg-pax-state-hover active:bg-pax-state-pressed focus-visible:shadow-focus-inset"
+                    className="flex min-h-row w-full items-center gap-3 ps-4 text-start outline-none transition-colors duration-fast hover:bg-pax-state-hover active:bg-pax-state-pressed focus-visible:shadow-focus-inset"
                   >
                     <IconDisc size={40}>
                       {sent ? (
@@ -71,15 +79,15 @@ export function ActivityFeed({ rows, walletAddress, loading, unavailable, onTxDe
                     </IconDisc>
                     <span
                       className={cn(
-                        'flex min-w-0 flex-1 items-center gap-3 self-stretch pe-4',
+                        'flex min-w-0 flex-1 flex-wrap items-center gap-3 self-stretch py-2 pe-4',
                         index > 0 && 'shadow-[inset_0_1px_0_var(--color-border-separator)]'
                       )}
                     >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-body font-medium text-pax-primary">
+                      <span className="min-w-0 flex-1 basis-24">
+                        <span className="block break-words text-body font-medium text-pax-primary">
                           {sent ? w.sent : w.received}
                         </span>
-                        <span className="block truncate text-footnote text-pax-secondary">
+                        <span className="block break-words text-footnote text-pax-secondary">
                           {fill(sent ? w.toAddress : w.fromAddress, {
                             address: shortenAddress(sent ? row.toAddress : row.fromAddress),
                           })}
@@ -87,7 +95,7 @@ export function ActivityFeed({ rows, walletAddress, loading, unavailable, onTxDe
                       </span>
                       <span
                         className={cn(
-                          'shrink-0 text-subhead tabular-nums',
+                          'min-w-0 max-w-full break-words text-end text-subhead tabular-nums [overflow-wrap:anywhere]',
                           sent ? 'text-pax-primary' : 'text-pax-success'
                         )}
                       >
