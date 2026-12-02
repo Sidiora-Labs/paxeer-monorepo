@@ -29,6 +29,7 @@ type AmountProblem = 'empty' | 'zero' | 'decimals' | 'insufficient' | 'noToken' 
 
 const WORDING = {
   en: {
+    changeRecipient: 'Change recipient',
     zero: 'Enter an amount greater than zero',
     decimals: 'Too many decimals (max {n})',
     noToken: 'Choose a token',
@@ -40,6 +41,7 @@ const WORDING = {
     flip: 'Switch between token and USD',
   },
   es: {
+    changeRecipient: 'Cambiar destinatario',
     zero: 'Introduce un importe mayor que cero',
     decimals: 'Demasiados decimales (máx. {n})',
     noToken: 'Elige un token',
@@ -51,6 +53,7 @@ const WORDING = {
     flip: 'Cambiar entre token y USD',
   },
   ar: {
+    changeRecipient: 'تغيير المستلم',
     zero: 'أدخل مبلغًا أكبر من الصفر',
     decimals: 'منازل عشرية كثيرة (الحد {n})',
     noToken: 'اختر رمزًا',
@@ -62,6 +65,7 @@ const WORDING = {
     flip: 'التبديل بين الرمز والدولار الأمريكي',
   },
   fr: {
+    changeRecipient: 'Changer de destinataire',
     zero: 'Saisissez un montant supérieur à zéro',
     decimals: 'Trop de décimales (max. {n})',
     noToken: 'Choisir un jeton',
@@ -73,6 +77,7 @@ const WORDING = {
     flip: 'Basculer entre jeton et USD',
   },
   de: {
+    changeRecipient: 'Empfänger ändern',
     zero: 'Betrag größer als null eingeben',
     decimals: 'Zu viele Dezimalstellen (max. {n})',
     noToken: 'Token auswählen',
@@ -84,6 +89,7 @@ const WORDING = {
     flip: 'Zwischen Token und USD wechseln',
   },
   pt: {
+    changeRecipient: 'Alterar destinatário',
     zero: 'Insira um valor maior que zero',
     decimals: 'Demasiadas casas decimais (máx. {n})',
     noToken: 'Escolha um token',
@@ -95,6 +101,7 @@ const WORDING = {
     flip: 'Alternar entre token e USD',
   },
   it: {
+    changeRecipient: 'Cambia destinatario',
     zero: 'Inserisci un importo maggiore di zero',
     decimals: 'Troppe cifre decimali (max {n})',
     noToken: 'Scegli un token',
@@ -106,6 +113,7 @@ const WORDING = {
     flip: 'Passa tra token e USD',
   },
   hi: {
+    changeRecipient: 'प्राप्तकर्ता बदलें',
     zero: 'शून्य से अधिक राशि दर्ज करें',
     decimals: 'बहुत अधिक दशमलव अंक (अधिकतम {n})',
     noToken: 'टोकन चुनें',
@@ -117,6 +125,7 @@ const WORDING = {
     flip: 'टोकन और USD के बीच बदलें',
   },
   ja: {
+    changeRecipient: '受取人を変更',
     zero: 'ゼロより大きい金額を入力してください',
     decimals: '小数点以下の桁数が多すぎます（最大 {n} 桁）',
     noToken: 'トークンを選択',
@@ -128,6 +137,7 @@ const WORDING = {
     flip: 'トークンと USD を切り替える',
   },
   ko: {
+    changeRecipient: '받는 사람 변경',
     zero: '0보다 큰 금액을 입력하세요',
     decimals: '소수 자릿수가 너무 많습니다 (최대 {n})',
     noToken: '토큰 선택',
@@ -146,7 +156,8 @@ const WORDING = {
     | 'reserved'
     | 'estimating'
     | 'unavailable'
-    | 'flip',
+    | 'flip'
+    | 'changeRecipient',
     string
   >
 >;
@@ -206,6 +217,16 @@ export function AmountStep() {
   const feeInfo = useFeeInfo();
   const box = useRef<HTMLDivElement>(null);
   const feeLine = useRef<HTMLSpanElement>(null);
+  const [shaking, setShaking] = useState(false);
+  const exceededBefore = useRef(false);
+  const exceeded = Boolean(
+    flow && sendAmountProblem(flow.state.form.amount, flow.state.selectedToken) === 'insufficient'
+  );
+  useEffect(() => {
+    if (exceeded && !exceededBefore.current) setShaking(true);
+    if (!exceeded) setShaking(false);
+    exceededBefore.current = exceeded;
+  }, [exceeded]);
   const [touched, setTouched] = useState(false);
   const [fiat, setFiat] = useState<{ context: string; value: string; amount: string } | null>(null);
   const [maxPending, setMaxPending] = useState(false);
@@ -274,6 +295,7 @@ export function AmountStep() {
     }
   };
   const portionAmount = async (pct: number) => {
+    box.current?.querySelector('input')?.blur();
     if (!token || maxPending) return;
     setMaxError(false);
     setFiat(null);
@@ -314,7 +336,7 @@ export function AmountStep() {
   ) : fee === null ? (
     t.send.feeEstimating
   ) : fee === 'unavailable' ? (
-    <span data-role="fee-unavailable">{`${t.send.networkFee}: ${t.send.unavailable}`}</span>
+    <span data-role="fee-unavailable">{words.unavailable}</span>
   ) : (
     <span ref={feeLine} className="inline-flex items-center gap-1">
       {fill(t.send.feeUpTo, { amount: fee.amountPax })}
@@ -336,7 +358,8 @@ export function AmountStep() {
       <ListGroup>
         <ListRow
           className="bg-pax-raised-card"
-          kind="edit"
+          kind="nav"
+          label={words.changeRecipient}
           title={t.send.to}
           value={recipientDisplay(form.to, flow.recipientLabel)}
           onClick={() => shell.pop()}
@@ -344,6 +367,11 @@ export function AmountStep() {
       </ListGroup>
       <div
         ref={box}
+        data-send-amount-cell=""
+        className={shaking ? 'motion-safe:animate-shake' : undefined}
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget) setShaking(false);
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             event.preventDefault();
@@ -354,49 +382,53 @@ export function AmountStep() {
         <AmountEntry
           id="send-amount"
           enterKeyHint="done"
+          describedBy={error ? undefined : 'send-amount-converted'}
+          className="[&_[data-ui=amount-entry-field]]:-outline-offset-2"
           value={input}
           onValueChange={changeAmount}
           label={t.send.amountLabel}
           unit={inFiat ? 'USD' : token?.symbol}
           onFlip={hasPrice ? flip : undefined}
           flipLabel={words.flip}
-          converted={converted}
+          converted={<span id="send-amount-converted">{converted}</span>}
           error={error || undefined}
         />
       </div>
-      <ShellPinnedActions
-        footnote={
-          <div className="flex flex-col items-center gap-1">
-            {keptFee && <span data-fee-reserved="">{words.reserved}</span>}
-            {footnote}
-          </div>
-        }
-        accessory={
-          token ? (
-            <div className="flex flex-col items-center gap-2">
-              <span className="text-pax-secondary">
-                {fill(t.send.balance, { amount: `${token.balance} ${token.symbol}` })}
-              </span>
-              <div className="flex gap-2">
-                {PORTIONS.map((pct) => (
-                  <Chip
-                    key={pct}
-                    selected={portion === pct}
-                    disabled={maxPending}
-                    onClick={() => void portionAmount(pct)}
-                  >
-                    {pct === 100 ? t.send.max : `${pct}%`}
-                  </Chip>
-                ))}
-              </div>
+      <div className="desktop:[&_[data-pinned-actions]]:px-0">
+        <ShellPinnedActions
+          footnote={
+            <div className="flex flex-col items-center gap-1">
+              {keptFee && <span data-fee-reserved="">{words.reserved}</span>}
+              {footnote}
             </div>
-          ) : undefined
-        }
-      >
-        <Button variant="primary" size="block" disabled={blocked} onClick={review}>
-          {missing || t.send.review}
-        </Button>
-      </ShellPinnedActions>
+          }
+          accessory={
+            token ? (
+              <div className="flex flex-col items-center gap-2">
+                <span className="text-pax-secondary">
+                  {fill(t.send.balance, { amount: `${token.balance} ${token.symbol}` })}
+                </span>
+                <div className="flex gap-2">
+                  {PORTIONS.map((pct) => (
+                    <Chip
+                      key={pct}
+                      selected={portion === pct}
+                      disabled={maxPending}
+                      onClick={() => void portionAmount(pct)}
+                    >
+                      {pct === 100 ? t.send.max : `${pct}%`}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+            ) : undefined
+          }
+        >
+          <Button variant="primary" size="block" disabled={blocked} onClick={review}>
+            {missing || t.send.review}
+          </Button>
+        </ShellPinnedActions>
+      </div>
       <FeeInfoSheet fee={fee} onClose={feeInfo.close} anchor={feeLine} />
     </div>
   );

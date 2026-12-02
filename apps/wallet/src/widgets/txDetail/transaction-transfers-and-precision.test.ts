@@ -2,7 +2,7 @@
 import { parseWalletReadRequest, walletReadResponseHeaders } from '@/lib/wallet-read-contract';
 import { createServer, type Server } from 'node:http';
 import { once } from 'node:events';
-import { act, createElement, useLayoutEffect } from 'react';
+import { act, createElement, Fragment, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ethers } from 'ethers';
@@ -21,6 +21,16 @@ import { topRoute } from '@/widgets/shell/navigator';
 import { getShellRoute } from '@/widgets/shell/registerShellRoute';
 import type { Transaction } from '@/lib/data/types/transaction';
 import './shell-route';
+import { Dialog } from '@/components/ui/overlay';
+import { useToast } from '@/components/ui';
+import { preferencesRepository } from '@/platform/storage/repositories';
+import { virtualNetwork } from '@/lib/networks';
+import { explorerUrl } from '@/lib/security/navigation';
+import { formatRawTokenAmount } from '@/lib/locale/formatters';
+import { SUPPORTED_LOCALES } from '@/lib/locale';
+import { txDetailWording } from './wording';
+import { shortHash } from '@/widgets/swap/FactsGroup';
+import { shortForm } from '@/components/ui/kit-styles';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -65,6 +75,8 @@ function transaction() {
 }
 
 let server: Server;
+let expectedChain: number;
+let dialogRoute: boolean;
 let transactionStatus: number;
 let transferResponseStatus: number;
 let shell: ShellCore | null;
@@ -84,7 +96,7 @@ beforeAll(async () => {
     const read = parseWalletReadRequest(url);
     for (const [key, value] of Object.entries(walletReadResponseHeaders(read)))
       response.setHeader(key, value);
-    expect(read.chainId).toBe(125);
+    expect(read.chainId).toBe(expectedChain);
     const path = url.pathname;
     requests.push(path);
     response.setHeader('Content-Type', 'application/json');
@@ -125,6 +137,8 @@ afterAll(async () => {
 beforeEach(() => {
   window.history.replaceState(null, '', '/wallet/');
   document.documentElement.setAttribute('data-interface', 'desktop');
+  expectedChain = 125;
+  dialogRoute = false;
   transactionStatus = 200;
   transferResponseStatus = 200;
   shell = null;
@@ -156,6 +170,8 @@ function Probe() {
   return createElement(TxDetailWidget, {
     txHash: hash,
     header: (title) => createElement('h1', null, title),
+    pinned: ({ network, hash }) =>
+      createElement('output', { 'data-tx-explorer': true }, explorerUrl(`/tx/${hash}`, network)),
   });
 }
 
@@ -173,6 +189,7 @@ async function until(check: () => boolean) {
 
 function RouteProbe() {
   const core = useShellCore();
+  const { toasts } = useToast();
   const wallet = useWallet();
   useLayoutEffect(() => {
     shell = core;
@@ -180,7 +197,20 @@ function RouteProbe() {
   });
   const route = topRoute(core.location);
   const Component = getShellRoute('tx-detail')!.component;
-  return route.name === 'tx-detail' ? createElement(Component, { route }) : null;
+  const view = route.name === 'tx-detail' ? createElement(Component, { route }) : null;
+  return createElement(
+    Fragment,
+    null,
+    createElement('output', { 'data-toast-count': true }, String(toasts.length)),
+    dialogRoute && view
+      ? createElement(Dialog, {
+          open: true,
+          title: 'Transaction',
+          onClose: () => core.closeSheet(),
+          children: view,
+        })
+      : view
+  );
 }
 
 async function mount(options: { settle?: boolean; route?: boolean } = {}) {
@@ -239,7 +269,7 @@ async function mount(options: { settle?: boolean; route?: boolean } = {}) {
 function headline() {
   const amount = container.querySelector('[data-ui="tx-amount"]');
   if (!amount) throw new Error('Transaction amount was not rendered');
-  return amount.textContent;
+  return amount.querySelector('[data-ui="fit-text"]')?.firstChild?.textContent;
 }
 
 function detail(label: string) {
@@ -261,7 +291,7 @@ async function tx_detail_first_transfer_selects_wallet_endpoints() {
   expect(detail('From')).toBe(`From${shortenAddress(pool)}`);
   expect(container.textContent).not.toContain('UNRELATED');
   expect(detail('Status')).toBe('StatusConfirmed');
-  expect(detail('Network fee')).toBe('Network fee-0.000021 PAX');
+  expect(detail('Network fee')).toBe('Network fee0.000021 PAX');
 }
 
 async function tx_detail_multiple_wallet_transfers_keep_each_direction_and_counterparty() {
@@ -274,11 +304,11 @@ async function tx_detail_multiple_wallet_transfers_keep_each_direction_and_count
   await mount();
   expect(headline()).toBe('−7 WHOLE → +1.25 OUTPUT');
   const rows = container.querySelector('[aria-label="Token transfers"]');
-  expect(rows?.textContent).toContain(`Sent WHOLETo ${shortenAddress(pool)}-7 WHOLE`);
+  expect(rows?.textContent).toContain(`Sent WHOLETo ${shortenAddress(pool)}−7 WHOLE`);
   expect(rows?.textContent).toContain(`Received OUTPUTFrom ${shortenAddress(router)}+1.25 OUTPUT`);
   expect(rows?.textContent).not.toContain('UNRELATED');
   expect(detail('Status')).toBe('StatusConfirmed');
-  expect(detail('Network fee')).toBe('Network fee-0.000021 PAX');
+  expect(detail('Network fee · Paid by sender')).toBe('Network fee · Paid by sender0.000021 PAX');
 }
 
 async function tx_detail_zero_decimals_preserves_numeric_and_string_zero() {
@@ -294,14 +324,14 @@ async function tx_detail_zero_decimals_preserves_numeric_and_string_zero() {
     transfers = [transfer(owner, sender, 17n, 'WHOLE', '0')];
     await client.refetchQueries({ queryKey: queryKeys.txTransfers(hash) });
   });
-  await until(() => headline() === '-17 WHOLE');
+  await until(() => headline() === '−17 WHOLE');
   expect(detail('To')).toBe(`To${shortenAddress(sender)}`);
 }
 
 async function tx_detail_native_transfer_retains_native_scale() {
   tx.value = ethers.parseEther('2').toString();
   await mount();
-  expect(headline()).toBe('-2 PAX');
+  expect(headline()).toBe('−2 PAX');
   expect(detail('To')).toBe(`To${shortenAddress(router)}`);
 }
 
@@ -340,17 +370,15 @@ test.each([null, undefined, '', ' ', false, -1, 1.5, '1.5', '1e2', 81, '81', 255
   async function tx_detail_unknown_precision_stays_explicit_in_headline_and_rows(precision) {
     transfers = [transfer(sender, owner, 42n, 'UNKNOWN', precision)];
     await mount();
-    expect(headline()).toBe('+Amount unavailable (precision unknown; raw: 42) UNKNOWN');
+    expect(headline()).toBe('— UNKNOWN');
     await act(async () => {
       transfers.push(transfer(owner, router, 7n, 'WHOLE', 0));
       await client.refetchQueries({ queryKey: queryKeys.txTransfers(hash) });
     });
-    await until(
-      () => headline() === '−7 WHOLE → +Amount unavailable (precision unknown; raw: 42) UNKNOWN'
-    );
+    await until(() => headline() === '−7 WHOLE → — UNKNOWN');
     const rows = container.querySelector('[aria-label="Token transfers"]');
-    expect(rows?.textContent).toContain('Amount unavailable (precision unknown; raw: 42) UNKNOWN');
-    expect(rows?.textContent).toContain('-7 WHOLE');
+    expect(rows?.textContent).toContain('— UNKNOWN');
+    expect(rows?.textContent).toContain('−7 WHOLE');
   }
 );
 
@@ -428,7 +456,7 @@ async function tx_detail_not_found_polls_as_pending_then_displays_indexed_record
       `/api/v2/transactions/${hash}/token-transfers`,
     ])
   );
-  expect(headline()).toBe('-2 PAX');
+  expect(headline()).toBe('−2 PAX');
   expect(detail('Status')).toBe('StatusConfirmed');
 }
 
@@ -452,7 +480,7 @@ async function tx_detail_transfer_failure_has_retry_and_retains_transaction() {
   await mount({ settle: false });
   await until(() => container.textContent?.includes('Token transfers unavailable') === true);
   expect(detail('Status')).toBe('StatusConfirmed');
-  expect(headline()).toBe('-2 PAX');
+  expect(headline()).toBe('−2 PAX');
   transferResponseStatus = 200;
   transfers = [transfer(owner, router, 42n, 'WHOLE', 0)];
   const retry = Array.from(container.querySelectorAll('button')).find(
@@ -460,7 +488,7 @@ async function tx_detail_transfer_failure_has_retry_and_retains_transaction() {
   );
   expect(retry).toBeDefined();
   await act(async () => retry!.click());
-  await until(() => headline() === '-42 WHOLE');
+  await until(() => headline() === '−42 WHOLE');
   expect(container.textContent).not.toContain('Token transfers unavailable');
 }
 
@@ -492,7 +520,7 @@ async function tx_detail_not_found_grace_expires_after_five_minutes() {
   vi.setSystemTime(Date.now() + 5 * 60_000);
   await tick(4000);
   expect(container.textContent).not.toContain('Pending');
-  expect(container.querySelector('h2')?.textContent).toBe('Could not load transaction');
+  expect(container.querySelector('h2')?.textContent).toBe("Couldn't load this transaction.");
   const reads = requests.length;
   await tick(30_000);
   expect(requests).toHaveLength(reads);
@@ -528,7 +556,7 @@ async function tx_detail_fact_values_contain_copy_live_regions() {
   const regions = container.querySelectorAll('dd [aria-live="polite"]');
   expect(regions.length).toBeGreaterThan(0);
   for (const region of regions)
-    expect(region.closest('dd')?.classList.contains('relative')).toBe(true);
+    expect(region.closest('.relative')?.closest('dd')).toBe(region.closest('dd'));
 }
 
 for (const scenario of [
@@ -545,3 +573,181 @@ for (const scenario of [
   tx_detail_fact_values_contain_copy_live_regions,
 ])
   test(scenario.name, scenario);
+
+async function tx_detail_received_fee_is_unsigned_and_paid_by_sender() {
+  tx.from = { hash: sender };
+  tx.to = { hash: owner };
+  tx.value = ethers.parseEther('2').toString();
+  await mount();
+  expect(detail('Network fee · Paid by sender')).toBe('Network fee · Paid by sender0.000021 PAX');
+  expect(headline()).toBe('+2 PAX');
+}
+
+async function tx_detail_self_transfer_has_no_sign_and_its_own_title() {
+  tx.to = { hash: owner };
+  tx.value = ethers.parseEther('2').toString();
+  await mount();
+  expect(container.querySelector('h1')?.textContent).toBe('Sent to self');
+  expect(headline()).toBe('2 PAX');
+  expect(detail('Network fee')).toBe('Network fee0.000021 PAX');
+}
+
+async function tx_detail_transfer_rows_use_the_same_logo_as_the_hero() {
+  transfers = [transfer(sender, owner, 42n, 'WHOLE', 0)];
+  await mount();
+  const heroLogo = container.querySelector('[data-ui="token-logo"] img');
+  const rowLogo = container.querySelector(
+    '[aria-label="Token transfers"] [data-ui="token-logo"] img'
+  );
+  expect(heroLogo?.getAttribute('src')).toBe('/wallet/default_icon.webp');
+  expect(rowLogo?.getAttribute('src')).toBe(heroLogo?.getAttribute('src'));
+}
+
+async function tx_detail_shared_amounts_preserve_large_integer_digits() {
+  const raw = '123456789012345678901234567890';
+  transfers = [transfer(owner, sender, BigInt(raw), 'WHOLE', 0)];
+  await mount();
+  expect(headline()).toBe(`−${formatRawTokenAmount(raw, 0, 'en')} WHOLE`);
+  expect(container.querySelector('[aria-label="Token transfers"]')?.textContent).toContain(
+    '−123,456,789,012,345,678,901,234,567,890 WHOLE'
+  );
+  expect(shortHash(hash)).toBe(shortForm(hash));
+  expect(detail('Hash')).toBe(`Hash${shortForm(hash)}`);
+  expect(container.querySelector('dd .font-mono')).not.toBeNull();
+  expect(container.querySelector('[data-ui="facts"]')?.classList.contains('rounded-card')).toBe(
+    true
+  );
+}
+
+async function tx_detail_virtual_chain_uses_the_queried_network_explorer() {
+  const network = {
+    ...virtualNetwork(125000007, 'Seven'),
+    rpcUrl: 'https://api7.mainnet-beta.paxeer.network/chain/7',
+    explorerUrl: 'https://paxscan.io/chains/7',
+  };
+  expectedChain = network.chainId;
+  const preferences = preferencesRepository.read();
+  preferencesRepository.write({
+    ...preferences,
+    activeChainId: network.chainId,
+    networks: [network],
+  });
+  tx.value = ethers.parseEther('2').toString();
+  await mount();
+  expect(detail('Network')).toBe('NetworkSeven');
+  expect(container.querySelector('[data-tx-explorer]')?.textContent).toBe(
+    `${network.explorerUrl}/tx/${hash}`
+  );
+  expect(container.querySelector('[data-tx-explorer]')?.textContent).toContain(
+    `/chains/7/tx/${hash}`
+  );
+}
+
+async function tx_detail_desktop_actions_stay_outside_the_scrolling_body() {
+  dialogRoute = true;
+  tx.value = ethers.parseEther('2').toString();
+  await mount({ route: true });
+  await act(async () => shell!.openSheet({ name: 'tx-detail', hash }));
+  await until(() => document.querySelector('[data-overlay-footer] button') !== null);
+  const panel = document.querySelector('[data-overlay-panel]')!;
+  const footer = panel.querySelector('[data-overlay-footer]')!;
+  expect(footer.parentElement).toBe(panel);
+  expect(footer.classList.contains('shrink-0')).toBe(true);
+  expect(footer.textContent).toBe('View in explorer');
+  expect(panel.querySelector('[data-overlay-body] [data-overlay-footer]')).toBeNull();
+  expect(panel.querySelector('[data-overlay-body]')?.classList.contains('overflow-y-auto')).toBe(
+    true
+  );
+  const copy = panel.querySelector<HTMLButtonElement>(
+    'button[aria-label="Copy transaction hash"]'
+  )!;
+  const toastCount = container.querySelector('[data-toast-count]')!.textContent;
+  await act(async () => copy.click());
+  expect(copy.getAttribute('aria-label')).toBe('Copied');
+  expect(panel.querySelector('dd [aria-live="polite"]')?.closest('dd')).not.toBeNull();
+  expect(
+    Array.from(panel.querySelectorAll('[aria-live="polite"]')).some(
+      (status) => status.textContent === 'Copied'
+    )
+  ).toBe(true);
+  expect(container.querySelector('[data-toast-count]')!.textContent).toBe(toastCount);
+  await act(async () => shell!.closeSheet());
+  await until(() => document.querySelector('[data-overlay-footer]') === null);
+}
+
+async function tx_detail_unavailable_explorer_does_not_offer_an_action() {
+  dialogRoute = true;
+  const network = {
+    ...virtualNetwork(125000007, 'Seven'),
+    rpcUrl: 'https://api7.mainnet-beta.paxeer.network/chain/7',
+    explorerUrl: 'https://paxscan.io/?network=7',
+  };
+  expectedChain = network.chainId;
+  const preferences = preferencesRepository.read();
+  preferencesRepository.write({
+    ...preferences,
+    activeChainId: network.chainId,
+    networks: [network],
+  });
+  tx.value = ethers.parseEther('2').toString();
+  await mount({ route: true });
+  await act(async () => shell!.openSheet({ name: 'tx-detail', hash }));
+  await until(() => document.querySelector('[data-ui="tx-amount"]') !== null);
+  expect(document.querySelector('[data-overlay-footer]')).toBeNull();
+  expect(document.querySelector('[data-overlay-body]')?.textContent).not.toContain(
+    'View in explorer'
+  );
+}
+
+for (const scenario of [
+  tx_detail_received_fee_is_unsigned_and_paid_by_sender,
+  tx_detail_self_transfer_has_no_sign_and_its_own_title,
+  tx_detail_transfer_rows_use_the_same_logo_as_the_hero,
+  tx_detail_shared_amounts_preserve_large_integer_digits,
+  tx_detail_virtual_chain_uses_the_queried_network_explorer,
+  tx_detail_desktop_actions_stay_outside_the_scrolling_body,
+  tx_detail_unavailable_explorer_does_not_offer_an_action,
+])
+  test(scenario.name, scenario);
+
+test.each(SUPPORTED_LOCALES)(
+  'tx_detail_localizes_dates_amounts_and_view_wording: %s',
+  async function tx_detail_localizes_dates_amounts_and_view_wording(locale) {
+    const preferences = preferencesRepository.read();
+    preferencesRepository.write({ ...preferences, language: locale });
+    transfers = [transfer(sender, owner, 1234567n, 'OUTPUT', 6)];
+    await mount();
+    expect(headline()).toBe(`+${formatRawTokenAmount('1234567', 6, locale)} OUTPUT`);
+    const values = Array.from(container.querySelectorAll('dd')).map((value) => value.textContent);
+    expect(values).toContain(
+      new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
+        new Date(tx.timestamp)
+      )
+    );
+    await act(async () => {
+      transfers = [transfer(sender, owner, 42n, 'UNKNOWN', null)];
+      await client.refetchQueries({ queryKey: queryKeys.txTransfers(hash) });
+    });
+    await until(() => headline() === '— UNKNOWN');
+    expect(container.textContent).not.toContain('raw:');
+    expect(Object.keys(txDetailWording[locale])).toEqual(Object.keys(txDetailWording.en));
+  }
+);
+
+async function tx_detail_load_failure_uses_safe_local_wording() {
+  const preferences = preferencesRepository.read();
+  preferencesRepository.write({ ...preferences, language: 'de' });
+  transactionStatus = 500;
+  await mount({ settle: false });
+  await until(() => container.querySelector('h2') !== null);
+  expect(container.querySelector('h2')?.textContent).toBe(
+    'Diese Transaktion konnte nicht geladen werden.'
+  );
+  expect(container.querySelector('h2')?.className).toContain('text-title');
+  expect(container.textContent).not.toMatch(/500|Not found|Error/);
+}
+
+test(
+  tx_detail_load_failure_uses_safe_local_wording.name,
+  tx_detail_load_failure_uses_safe_local_wording
+);

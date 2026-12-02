@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ModalPanel } from '@/components/ui/primitives';
 import { SvgIcon } from '@/components/ui/SvgIcon';

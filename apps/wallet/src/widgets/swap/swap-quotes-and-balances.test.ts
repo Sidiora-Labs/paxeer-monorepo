@@ -177,8 +177,8 @@ beforeAll(async () => {
         else reply();
         return;
       }
-      if (path === '/metadata') return sendJson(response, {});
-      if (path === '/api/v2/tokens')
+      if (path === '/metadata' || path === '/metadata/') return sendJson(response, {});
+      if (path === '/api/v2/tokens' || path === '/api/v2/tokens/')
         return sendJson(response, {
           items: includeUnknownCatalogue ? explorerTokens : explorerTokens.slice(0, 1),
           next_page_params: null,
@@ -508,39 +508,39 @@ function renderQuoteViews(): string {
           localeModule.LocaleProvider,
           null,
           createElement(walletModule.WalletProvider, {
-          config: null,
-          children: createElement(
-            MotionConfig,
-            { isStatic: true },
-            createElement(modalModule.SwapForm, {
-              ...params,
-              quotes: latestSelection.quotes,
-              onFromTokenChange: (token) => {
-                params = { ...params, fromToken: token };
-              },
-              onToTokenChange: (token) => {
-                params = { ...params, toToken: token };
-              },
-              onFromAmountChange: (amount) => {
-                params = { ...params, fromAmount: amount };
-              },
-              onFlip: () => {
-                params = { ...params, fromToken: params.toToken, toToken: params.fromToken };
-              },
-            }),
-            createElement(confirmModule.SwapConfirmDialog, {
-              open: true,
-              loading: false,
-              execError: '',
-              bestQuote: approval.quote,
-              fromToken: approval.quote.tokenIn,
-              toToken: approval.quote.tokenOut,
-              fromAmount: approval.fromAmount,
-              slippageBps: approval.slippageBps,
-              onClose: latestSelection.closeApproval,
-              onConfirm: latestSelection.closeApproval,
-            })
-          ),
+            config: null,
+            children: createElement(
+              MotionConfig,
+              { isStatic: true },
+              createElement(modalModule.SwapForm, {
+                ...params,
+                quotes: latestSelection.quotes,
+                onFromTokenChange: (token) => {
+                  params = { ...params, fromToken: token };
+                },
+                onToTokenChange: (token) => {
+                  params = { ...params, toToken: token };
+                },
+                onFromAmountChange: (amount) => {
+                  params = { ...params, fromAmount: amount };
+                },
+                onFlip: () => {
+                  params = { ...params, fromToken: params.toToken, toToken: params.fromToken };
+                },
+              }),
+              createElement(confirmModule.SwapConfirmDialog, {
+                open: true,
+                loading: false,
+                execError: '',
+                bestQuote: approval.quote,
+                fromToken: approval.quote.tokenIn,
+                toToken: approval.quote.tokenOut,
+                fromAmount: approval.fromAmount,
+                slippageBps: approval.slippageBps,
+                onClose: latestSelection.closeApproval,
+                onConfirm: latestSelection.closeApproval,
+              })
+            ),
           })
         )
       )

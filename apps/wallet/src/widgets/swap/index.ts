@@ -27,9 +27,13 @@ export type { UseSwapExecutionResult } from './useSwapExecution';
 export { prettifySwapError, classifySwapError } from './prettifyError';
 export type { PrettyError, SwapErrorKind } from './prettifyError';
 export {
-    paxscanToSwapToken,
-    parseAmountToWei,
-    formatBalanceCompact,
-    formatBalanceFull,
-    minReceived,
+  paxscanToSwapToken,
+  parseAmountToWei,
+  formatBalanceCompact,
+  formatBalanceFull,
+  minReceived,
 } from './util';
+
+export { SwapApprovalDetails, swapConfirmLabel } from './SwapReviewSheet';
+export { useSwapApprovalRequirement, canConfirmSwapApproval } from './useSwapQuoteSelection';
+export type { SwapApprovalRequirement } from './useSwapQuoteSelection';

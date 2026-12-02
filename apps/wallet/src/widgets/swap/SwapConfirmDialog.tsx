@@ -9,7 +9,7 @@
 
 import { ConfirmDrawer } from '@/components/ConfirmDrawer';
 import { SvgIcon } from '@/components/ui/SvgIcon';
-import type { SwapToken, SwapQuote } from '@/lib/swap';
+import type { SwapQuote, SwapToken } from '@/lib/swap';
 import { TokenBadge } from './TokenBadge';
 import { SwapErrorCard } from './SwapErrorCard';
 import { minReceived } from './util';

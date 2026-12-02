@@ -1,8 +1,8 @@
 'use client';
 
 import { RateLimitModal, TxTimeoutModal } from '@/components/ui/TransactionModals';
-import { classifySwapError } from './prettifyError';
 import type { UseSwapExecutionResult } from './useSwapExecution';
+import { classifySwapError } from './prettifyError';
 
 export function SwapRecoveryActions({ execution }: { execution: UseSwapExecutionResult }) {
   const errorKind = execution.execError ? classifySwapError(execution.execError) : null;

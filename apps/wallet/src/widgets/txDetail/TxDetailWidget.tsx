@@ -8,9 +8,9 @@
  */
 
 import { useEffect, useRef, type ReactNode } from 'react';
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight, ExternalLink, X } from 'lucide-react';
+import { AlertTriangle, ExternalLink, X } from 'lucide-react';
 import { ethers } from 'ethers';
-import { useWallet, useWalletState } from '@/providers/WalletProvider';
+import { useWalletState } from '@/providers/WalletProvider';
 import { formatUsd, shortenAddress } from '@/lib/format';
 import { PAX_ICON_URL } from '@/lib/constants';
 import { rewriteLogoUrl } from '@/lib/mediaProxy';
@@ -20,11 +20,12 @@ import { useTxDetailQuery } from '@/lib/queries/txDetail';
 import { useScopedQuery } from '@/lib/queries/scope';
 import { fetchTokenInfo } from '@/lib/api';
 import type { Transaction } from '@/lib/data/types/transaction';
-import { txDetailWording as words } from './wording';
+import { txDetailWording } from './wording';
 import {
   ActivityRow,
   Button,
   CopyButton,
+  FitText,
   IconButton,
   IconDisc,
   ListGroup,
@@ -33,11 +34,14 @@ import {
   Spinner,
   TokenLogo,
 } from '@/components/ui';
-import { TYPE } from '@/components/ui/kit-styles';
+import { signed, TYPE } from '@/components/ui/kit-styles';
+import { formatRawTokenAmount } from '@/lib/locale/formatters';
+import type { Locale } from '@/lib/locale';
+import type { Network } from '@/lib/networks';
+import { explorerUrl, openExplorerPath } from '@/lib/security/navigation';
 import { useLocale } from '@/providers/LocaleProvider';
 import { FactsGroup, shortHash, type Fact } from '@/widgets/swap/FactsGroup';
-import { updatedLabel } from '@/widgets/transactions/groupByDay';
-import { RowIcon, StatusBadge } from '@/widgets/transactions/TransactionRow';
+import { StatusBadge } from '@/widgets/transactions/TransactionRow';
 
 /** Prefilled send entry of a failed native or token send (rule 5). */
 export interface TxDetailRetry {
@@ -50,6 +54,7 @@ export interface TxDetailRetry {
 export interface TxDetailPinnedContext {
   state: 'loading' | 'error' | 'pending' | 'confirmed' | 'failed';
   hash: string;
+  network: Network;
   retry: TxDetailRetry | null;
   refetch: () => void;
   refetching: boolean;
@@ -108,12 +113,22 @@ function approvalOf(tx: Transaction | undefined): { spender: string; amount: str
     : null;
 }
 
-function exactTransferAmount(raw: string | null | undefined, precision: number | null): string {
+function exactTransferAmount(
+  raw: string | null | undefined,
+  precision: number | null,
+  locale: Locale
+): string {
   if (precision === null || raw == null || !/^\d+$/.test(raw))
-    return transferAmount(raw, precision);
+    return transferAmount(raw, precision, locale);
   const [whole, fraction] = ethers.formatUnits(raw, precision).split('.');
   const trimmed = fraction?.replace(/0+$/, '');
-  return `${BigInt(whole).toLocaleString('en-US')}${trimmed ? `.${trimmed}` : ''}`;
+  const formatter = new Intl.NumberFormat(locale);
+  const separator = new Intl.NumberFormat(locale, { minimumFractionDigits: 1 })
+    .formatToParts(1)
+    .find((part) => part.type === 'decimal')!.value;
+  const digits = new Intl.NumberFormat(locale, { useGrouping: false });
+  const localizedFraction = trimmed?.replace(/\d/g, (digit) => digits.format(Number(digit)));
+  return `${formatter.format(BigInt(whole))}${trimmed ? `${separator}${localizedFraction}` : ''}`;
 }
 
 function tokenPrecision(value: unknown): number | null {
@@ -133,41 +148,33 @@ function transferDirection(from: string | undefined, to: string | undefined, add
   return sent && received ? 'self' : sent ? 'sent' : received ? 'received' : 'unrelated';
 }
 
-function transferAmount(raw: string | null | undefined, precision: number | null): string {
-  if (precision === null) return `Amount unavailable (precision unknown; raw: ${raw ?? 'unknown'})`;
-  if (raw == null || !/^\d+$/.test(raw)) return 'Amount unavailable (invalid raw amount)';
-  try {
-    const value = ethers.formatUnits(raw, precision);
-    const n = Number(value);
-    if (n === 0) return '0';
-    if (n < 0.0001) return '< 0.0001';
-    if (n >= 1000000) return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
-    if (n >= 1) return n.toLocaleString('en-US', { maximumFractionDigits: 4 });
-    return n.toFixed(5);
-  } catch {
-    return 'Amount unavailable (invalid raw amount)';
+function transferAmount(
+  raw: string | null | undefined,
+  precision: number | null,
+  locale: Locale
+): string {
+  if (precision === null || raw == null || !/^\d+$/.test(raw)) return '—';
+  const amount = formatRawTokenAmount(raw, precision, locale);
+  if (BigInt(raw) > 0n && /^0(?:[.,]0+)?$/.test(formatRawTokenAmount(raw, precision, 'en'))) {
+    return `< ${formatRawTokenAmount('1', Math.min(precision, 6), locale)}`;
   }
+  return amount;
 }
 
-function fmtUnits(value: string, decimals = 18) {
-  try {
-    return ethers.formatUnits(value || '0', decimals);
-  } catch {
-    return value;
-  }
+function signedAmount(
+  amount: string,
+  raw: string | null | undefined,
+  direction: ReturnType<typeof transferDirection>
+): string {
+  if (amount === '—' || !raw || !/^\d+$/.test(raw) || BigInt(raw) === 0n) return amount;
+  return signed(amount, direction === 'self' ? 'zero' : direction === 'sent' ? 'down' : 'up');
 }
 
-function fmtDate(ts: string) {
-  try {
-    const d = new Date(ts);
-    return (
-      d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) +
-      ' at ' +
-      d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
-    );
-  } catch {
-    return ts;
-  }
+function fmtDate(ts: string, locale: Locale) {
+  const date = new Date(ts);
+  return Number.isNaN(date.getTime())
+    ? '—'
+    : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
 function tokenAddressOf(transfer: DetailTransfer): string {
@@ -218,10 +225,10 @@ export function TxDetailWidget({
   onCopied,
   explorerAction = true,
 }: TxDetailWidgetProps) {
-  const { t: catalog } = useLocale();
+  const { t: catalog, locale, formatNumber } = useLocale();
+  const words = txDetailWording[locale];
   const t = catalog.activity;
   const { activeAccount } = useWalletState();
-  const wallet = useWallet();
   const query = useTxDetailQuery(txHash);
   const { data, isLoading, error, refetch, isRefetching, dataUpdatedAt } = query;
   const { data: paxPrice } = usePaxPriceQuery();
@@ -257,18 +264,18 @@ export function TxDetailWidget({
     .filter((tt) => transferDirection(tt.from?.hash, tt.to?.hash, addr) === 'sent')
     .map(
       (tt) =>
-        `${exactTransferAmount(tt.total?.value, tokenPrecision(tt.token?.decimals))} ${tt.token?.symbol || '???'}`
+        `${exactTransferAmount(tt.total?.value, tokenPrecision(tt.token?.decimals), locale)} ${tt.token?.symbol || '???'}`
     );
   const incoming = relevantTransfers
     .filter((tt) => transferDirection(tt.from?.hash, tt.to?.hash, addr) === 'received')
     .map(
       (tt) =>
-        `${exactTransferAmount(tt.total?.value, tokenPrecision(tt.token?.decimals))} ${tt.token?.symbol || '???'}`
+        `${exactTransferAmount(tt.total?.value, tokenPrecision(tt.token?.decimals), locale)} ${tt.token?.symbol || '???'}`
     );
   if (nativeMovement && nativeDirection === 'sent')
-    outgoing.unshift(`${exactTransferAmount(tx.value, 18)} PAX`);
+    outgoing.unshift(`${exactTransferAmount(tx.value, 18, locale)} PAX`);
   if (nativeMovement && nativeDirection === 'received')
-    incoming.unshift(`${exactTransferAmount(tx.value, 18)} PAX`);
+    incoming.unshift(`${exactTransferAmount(tx.value, 18, locale)} PAX`);
   const swapLike = outgoing.length > 0 && incoming.length > 0;
   const contractCall =
     !approval &&
@@ -281,34 +288,28 @@ export function TxDetailWidget({
     approval || contractCall
       ? null
       : swapLike
-        ? `${outgoing.map((leg) => `−${leg}`).join(' + ')} → ${incoming.map((leg) => `+${leg}`).join(' + ')}`
+        ? `${outgoing.map((leg) => (leg.startsWith('—') ? leg : signed(leg, 'down'))).join(' + ')} → ${incoming.map((leg) => (leg.startsWith('—') ? leg : signed(leg, 'up'))).join(' + ')}`
         : multipleTransfers
-          ? `${relevantTransfers.length} token transfers`
+          ? words.transferCount.replace('{count}', formatNumber(relevantTransfers.length))
           : direction === 'unrelated'
-            ? 'No wallet transfer'
-            : `${direction === 'self' ? '' : isSent ? '-' : '+'}${transferAmount(rawAmount, decimals)} ${symbol}`;
+            ? words.noWalletTransfer
+            : `${signedAmount(transferAmount(rawAmount, decimals, locale), rawAmount, direction)} ${symbol}`;
 
   const paxValue =
     !primaryTransfer &&
     !multipleTransfers &&
     direction !== 'unrelated' &&
     /^\d+$/.test(String(tx?.value ?? ''))
-      ? Number(fmtUnits(String(tx.value), 18))
+      ? Number(ethers.formatUnits(String(tx.value), 18))
       : 0;
   const fiat = paxPrice?.latest && paxValue > 0 ? formatUsd(paxValue * paxPrice.latest) : null;
 
-  const fmtFee = () => {
-    if (!tx?.fee?.value) return '0 PAX';
-    const n = Number(fmtUnits(tx.fee.value, 18));
-    if (n === 0) return '0 PAX';
-    if (n < 0.00001) return '< 0.00001 PAX';
-    return `-${n.toFixed(6)} PAX`;
-  };
+  const fee = `${transferAmount(tx?.fee?.value, 18, locale)} PAX`;
 
   const isPending = query.isPendingTransaction;
   const isFailed = tx?.status === 'error';
   const statusLabel = tx?.status === 'ok' ? t.confirmed : isFailed ? t.failed : t.pending;
-  const statusTone = tx?.status === 'ok' ? 'success' : isFailed ? 'danger' : 'warning';
+  const statusTone = tx?.status === 'ok' ? 'success' : isFailed ? 'danger' : undefined;
 
   const title = !tx
     ? t.transaction
@@ -323,7 +324,7 @@ export function TxDetailWidget({
             : direction === 'received'
               ? t.received
               : direction === 'self'
-                ? t.sent
+                ? words.sentToSelf
                 : t.contractCall;
 
   const counterpartyAddress = primaryTransfer
@@ -334,10 +335,6 @@ export function TxDetailWidget({
       ? tx?.to?.hash || ''
       : tx?.from?.hash || '';
   const counterpartyLabel = isSent ? t.to : t.from;
-
-  const revertReason =
-    tx?.revert_reason ??
-    tx?.decode?.parameters?.find((p: any) => p.name === 'revert_reason')?.value;
 
   // Announce confirmation once when a pending record settles successfully.
   const wasPending = useRef(false);
@@ -357,27 +354,21 @@ export function TxDetailWidget({
     const used = Number(tx.gas_used);
     const limit = Number(tx.gas_limit || tx.gas || 0);
     return {
-      used: used.toLocaleString(),
-      limit: limit > 0 ? limit.toLocaleString() : null,
+      used: formatNumber(used),
+      limit: limit > 0 ? formatNumber(limit) : null,
       utilPct: limit > 0 ? Math.round((used / limit) * 100) : null,
     };
   })();
   const gasPriceLabel = (() => {
     if (!tx?.gas_price) return null;
     try {
-      const gwei = Number(ethers.formatUnits(tx.gas_price, 'gwei'));
-      return gwei < 1 ? `${(gwei * 1000).toFixed(2)} mGwei` : `${gwei.toFixed(2)} Gwei`;
+      return `${transferAmount(tx.gas_price, 9, locale)} ${words.gasUnit}`;
     } catch {
       return null;
     }
   })();
 
-  const chain =
-    tx?.chain_id != null
-      ? String(tx.chain_id)
-      : wallet.chainId != null
-        ? String(wallet.chainId)
-        : undefined;
+  const chain = String(query.network.chainId);
   const retry = failedSendRetry(tx, addr, chain);
   const state: TxDetailPinnedContext['state'] = isLoading
     ? 'loading'
@@ -396,14 +387,21 @@ export function TxDetailWidget({
   const details: Fact[] = tx
     ? [
         { label: t.status, value: statusLabel, tone: statusTone },
-        { label: t.date, value: tx.timestamp ? fmtDate(tx.timestamp) : '—' },
+        { label: t.date, value: tx.timestamp ? fmtDate(tx.timestamp, locale) : '—' },
         ...(approval
           ? ([
               {
                 label: words.spender,
                 value: shortenAddress(approval.spender),
                 mono: true,
-                trailing: <CopyButton value={approval.spender} label={words.spender} glyph={16} />,
+                trailing: (
+                  <CopyButton
+                    copiedLabel={catalog.common.copied}
+                    value={approval.spender}
+                    label={words.spender}
+                    glyph={16}
+                  />
+                ),
               },
               {
                 label: words.token,
@@ -417,7 +415,8 @@ export function TxDetailWidget({
                     ? words.unlimited
                     : exactTransferAmount(
                         approval.amount,
-                        tokenPrecision(approvalToken.data?.decimals)
+                        tokenPrecision(approvalToken.data?.decimals),
+                        locale
                       ),
               },
             ] satisfies Fact[])
@@ -443,6 +442,7 @@ export function TxDetailWidget({
                 mono: true,
                 trailing: (
                   <CopyButton
+                    copiedLabel={catalog.common.copied}
                     value={counterpartyAddress}
                     label={isSent ? t.copyRecipient : t.copySender}
                     glyph={16}
@@ -452,8 +452,14 @@ export function TxDetailWidget({
               } satisfies Fact,
             ]
           : []),
-        { label: t.network, value: 'Paxeer' },
-        { label: t.networkFee, value: fmtFee() },
+        { label: t.network, value: query.network.name },
+        {
+          label:
+            tx.from?.hash?.toLowerCase() !== addr
+              ? `${t.networkFee} · ${words.paidBySender}`
+              : t.networkFee,
+          value: fee,
+        },
       ]
     : [];
   const technical: Fact[] = tx
@@ -464,13 +470,19 @@ export function TxDetailWidget({
           mono: true,
           trailing: (
             <>
-              <CopyButton value={fullHash} label={t.copyHash} glyph={16} onCopied={onCopied} />
-              {onPaxscan && !explorerAction && (
+              <CopyButton
+                copiedLabel={catalog.common.copied}
+                value={fullHash}
+                label={t.copyHash}
+                glyph={16}
+                onCopied={onCopied}
+              />
+              {onPaxscan && !explorerAction && explorerUrl(`/tx/${fullHash}`, query.network) && (
                 <IconButton
                   label={t.viewInExplorer}
                   glyph={16}
-                  onClick={() => onPaxscan(`/tx/${fullHash}`)}
-                  className="text-pax-mid"
+                  onClick={() => openExplorerPath(`/tx/${fullHash}`, query.network)}
+                  className="text-pax-tertiary"
                 >
                   <ExternalLink aria-hidden="true" />
                 </IconButton>
@@ -485,7 +497,7 @@ export function TxDetailWidget({
           ? [
               {
                 label: t.gasUsed,
-                value: `${gasInfo.used}${gasInfo.limit ? ` / ${gasInfo.limit}` : ''}${gasInfo.utilPct !== null ? ` (${gasInfo.utilPct}%)` : ''}`,
+                value: `${gasInfo.used}${gasInfo.limit ? ` / ${gasInfo.limit}` : ''}${gasInfo.utilPct !== null ? ` (${formatNumber(gasInfo.utilPct)}%)` : ''}`,
               } satisfies Fact,
             ]
           : []),
@@ -496,34 +508,30 @@ export function TxDetailWidget({
   return (
     <div className="flex flex-col">
       {header?.(title)}
-      <div className="flex-1 px-4 pb-6 pt-6">
+      <div className="flex-1 px-4 pb-6 pt-6 desktop:px-0 desktop:pb-0 desktop:pt-0">
         {isLoading ? (
           <div
             className="flex flex-col items-center pt-4"
             role="status"
             aria-label={t.loadingTransaction}
           >
-            <Skeleton className="size-14 rounded-full" />
-            <Skeleton className="mt-4 h-6 w-[120px]" />
+            <Skeleton className="size-12 rounded-full" />
+            <Skeleton className="mt-4 h-6 w-32" />
             <Skeleton className="mt-2 h-3 w-20" />
-            <div className="mt-6 flex w-full flex-col gap-px overflow-hidden rounded-16 bg-pax-surface">
-              {Array.from({ length: 5 }, (_, i) => (
-                <div
-                  key={i}
-                  className="flex min-h-11 items-center justify-between bg-pax-card px-4"
-                >
-                  <Skeleton className="h-3 w-16" />
-                  <Skeleton className="h-3 w-[72px]" />
-                </div>
-              ))}
-            </div>
+            <FactsGroup
+              className="mt-6"
+              facts={Array.from({ length: 5 }, (_, i) => ({
+                label: [t.status, t.date, t.from, t.network, t.networkFee][i],
+                value: <Skeleton className="h-4 w-20" />,
+              }))}
+            />
           </div>
         ) : query.isIndexing ? (
           <div className="flex flex-col items-center pt-8 text-center" role="status">
-            <IconDisc role="warning" size={56}>
+            <IconDisc role="info" size={56}>
               <Spinner size={20} />
             </IconDisc>
-            <h2 className={cn('mt-4 text-pax-off-white', TYPE.title3)}>{t.pending}</h2>
+            <h2 className={cn('mt-4 text-pax-primary', TYPE.title)}>{t.pending}</h2>
             <FactsGroup
               className="mt-6"
               facts={[
@@ -531,7 +539,14 @@ export function TxDetailWidget({
                   label: t.hash,
                   value: shortHash(txHash),
                   mono: true,
-                  trailing: <CopyButton value={txHash} label={t.copyHash} glyph={16} />,
+                  trailing: (
+                    <CopyButton
+                      copiedLabel={catalog.common.copied}
+                      value={txHash}
+                      label={t.copyHash}
+                      glyph={16}
+                    />
+                  ),
                 },
               ]}
             />
@@ -541,14 +556,14 @@ export function TxDetailWidget({
             <IconDisc role="danger" size={56}>
               <AlertTriangle aria-hidden="true" />
             </IconDisc>
-            <h2 className={cn('mt-4 text-pax-off-white', TYPE.title3)}>{t.loadFailed}</h2>
-            <p className={cn('mt-2 text-pax-subtle', TYPE.callout)}>{t.checkConnection}</p>
+            <h2 className={cn('mt-4 text-pax-primary', TYPE.title)}>{words.loadFailed}</h2>
+            <p className={cn('mt-2 text-pax-secondary', TYPE.callout)}>{t.checkConnection}</p>
           </div>
         ) : (
           <>
             <div className="flex flex-col items-center text-center">
               {isPending ? (
-                <IconDisc role="warning" size={56}>
+                <IconDisc role="info" size={56}>
                   <Spinner size={20} />
                 </IconDisc>
               ) : isFailed ? (
@@ -556,39 +571,29 @@ export function TxDetailWidget({
                   <X aria-hidden="true" />
                 </IconDisc>
               ) : (
-                <span className="relative inline-flex size-14">
-                  <TokenLogo symbol={symbol} src={iconUrl} size={64} className="size-14" />
+                <span className="relative inline-flex size-12">
+                  <TokenLogo symbol={symbol} src={iconUrl} size={48} />
                   {direction !== 'unrelated' && !multipleTransfers && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute -bottom-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full bg-pax-control text-pax-light ring-2 ring-pax-bg [&_svg]:size-3"
-                    >
-                      {isSent ? <ArrowUpRight /> : <ArrowDownLeft />}
-                    </span>
+                    <StatusBadge
+                      kind={
+                        swapLike ? 'swap' : isSent || direction === 'self' ? 'sent' : 'received'
+                      }
+                    />
                   )}
                 </span>
               )}
               {amountLabel && (
-                <p
-                  data-ui="tx-amount"
-                  className="mt-4 max-w-full break-words text-size-30 font-bold tabular-nums text-pax-off-white"
-                >
-                  {amountLabel}
+                <p data-ui="tx-amount" className="mt-4 w-full min-w-0 text-pax-primary">
+                  <FitText>{amountLabel}</FitText>
                 </p>
               )}
               {fiat && (
-                <p className={cn('mt-1 tabular-nums text-pax-subtle', TYPE.rowSub)}>{fiat}</p>
+                <p className={cn('mt-1 tabular-nums text-pax-secondary', TYPE.rowSub)}>{fiat}</p>
               )}
             </div>
 
             {isFailed && (
-              <Notice
-                tone="error"
-                title={revertReason ? t.revertReason : t.failedTitle}
-                className="mt-6"
-              >
-                {revertReason ? <span className="break-all font-mono">{revertReason}</span> : null}
-                {revertReason ? ' ' : null}
+              <Notice tone="error" title={t.failedTitle} className="mt-6">
                 {t.failedFunds}
               </Notice>
             )}
@@ -607,32 +612,46 @@ export function TxDetailWidget({
               </Notice>
             )}
             {stale && dataUpdatedAt > 0 && (
-              <p className={cn('mt-2 px-4 text-pax-mid', TYPE.footnote)}>
-                {updatedLabel(dataUpdatedAt)}
+              <p className={cn('mt-2 px-4 text-pax-tertiary', TYPE.footnote)}>
+                {words.updated.replace(
+                  '{time}',
+                  fmtDate(new Date(dataUpdatedAt).toISOString(), locale)
+                )}
               </p>
             )}
             <FactsGroup className="mt-6" title={t.transactionGroup} facts={technical} />
 
             {relevantTransfers.length > 0 && (
-              <ListGroup eyebrow={t.tokenTransfers} label={t.tokenTransfers} className="mt-6">
+              <ListGroup
+                eyebrow={t.tokenTransfers}
+                label={t.tokenTransfers}
+                surface="raised"
+                className="mt-6"
+              >
                 {relevantTransfers.map((tt, i) => {
                   const ttDirection = transferDirection(tt.from?.hash, tt.to?.hash, addr);
                   const ttSent = ttDirection === 'sent';
                   const ttSelf = ttDirection === 'self';
                   const ttSym = tt.token?.symbol || '???';
-                  const ttAmt = transferAmount(tt.total?.value, tokenPrecision(tt.token?.decimals));
+                  const ttAmt = transferAmount(
+                    tt.total?.value,
+                    tokenPrecision(tt.token?.decimals),
+                    locale
+                  );
                   const token = tokenAddressOf(tt);
                   return (
                     <ActivityRow
                       key={i}
                       className="rounded-none"
                       icon={
-                        <RowIcon
-                          symbol={ttSym}
-                          native={false}
-                          glyph={null}
-                          badge={<StatusBadge kind={ttSent || ttSelf ? 'sent' : 'received'} />}
-                        />
+                        <span className="relative inline-flex size-10 shrink-0">
+                          <TokenLogo
+                            symbol={ttSym}
+                            src={rewriteLogoUrl(tt.token?.icon_url)}
+                            size={40}
+                          />
+                          <StatusBadge kind={ttSent || ttSelf ? 'sent' : 'received'} />
+                        </span>
                       }
                       title={`${ttSelf ? t.selfTransfer : ttSent ? t.sent : t.received} ${ttSym}`}
                       sub={
@@ -640,7 +659,7 @@ export function TxDetailWidget({
                           ? `${t.to} ${shortenAddress(tt.to?.hash || '')}`
                           : `${t.from} ${shortenAddress(tt.from?.hash || '')}`
                       }
-                      amount={`${ttSelf ? '' : ttSent ? '-' : '+'}${ttAmt} ${ttSym}`}
+                      amount={`${signedAmount(ttAmt, tt.total?.value, ttDirection)} ${ttSym}`}
                       direction={ttSent || ttSelf ? 'out' : 'in'}
                       onClick={
                         token && onTransferToken ? () => onTransferToken(token, ttSym) : undefined
@@ -654,13 +673,14 @@ export function TxDetailWidget({
         )}
       </div>
       {query.slowPending && (
-        <p className={cn('px-4 pb-2 text-pax-subtle', TYPE.footnote)} role="status">
+        <p className={cn('px-4 pb-2 text-pax-secondary', TYPE.footnote)} role="status">
           {words.stillPending}
         </p>
       )}
       {pinned?.({
         state,
         hash: fullHash,
+        network: query.network,
         retry,
         refetch: () => void refetch(),
         refetching: isRefetching,

@@ -6,7 +6,7 @@ import { ethers } from 'ethers';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
 import { NATIVE_PAX } from '@/lib/swap/constants';
 import { TOKENS, CONTRACTS, PECOR_ABI } from '@/lib/swap/sdk';
-import type { SwapQuote, SwapParams } from '@/lib/swap/types';
+import type { SwapParams, SwapQuote } from '@/lib/swap/types';
 import { JournaledSwapExecution, SwapJournal, swapProgress } from './swapJournal';
 
 const wallet = new ethers.Wallet(`0x${'01'.padStart(64, '0')}`);

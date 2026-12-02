@@ -9,6 +9,8 @@ import { useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { useViewAdapters } from '@/widgets/shell/useViewAdapters';
 import { useLocale } from '@/providers/LocaleProvider';
 import { useEffect, useState } from 'react';
+import { DialogActions } from './DialogActions';
+import { explorerUrl, openExplorerPath } from '@/lib/security/navigation';
 import { useInterface } from '@/theme/interface';
 import { TxDetailWidget, type TxDetailPinnedContext } from './TxDetailWidget';
 
@@ -27,50 +29,61 @@ function TxDetailRoute({ route }: { route: ShellRoute }) {
   const [title, setTitle] = useState('');
   useShellHeader({ variant: 'sheet-root', hidden: true, title: title || undefined }, [title]);
   const hash = route.name === 'tx-detail' ? route.hash : '';
-  const explorer = (path: string) => shell.openExplorer(path);
 
-  const pinned = ({ state, hash: txHash, retry, refetch, refetching }: TxDetailPinnedContext) => {
+  const pinned = ({
+    state,
+    hash: txHash,
+    network,
+    retry,
+    refetch,
+    refetching,
+  }: TxDetailPinnedContext) => {
     if (state === 'loading') return null;
-    if (state === 'error')
-      return (
-        <ShellPinnedActions>
-          <ButtonPair vertical>
-            <Button loading={refetching} onClick={refetch}>
-              {t.tryAgain}
-            </Button>
-            <Button variant="text" onClick={() => explorer(`/tx/${txHash}`)}>
-              {t.viewInExplorer}
-            </Button>
-          </ButtonPair>
-        </ShellPinnedActions>
+    const hasExplorer = explorerUrl(`/tx/${txHash}`, network) !== null;
+    const explorer = hasExplorer ? (
+      <Button
+        size="block"
+        variant={state === 'confirmed' || state === 'pending' ? 'primary' : 'secondary'}
+        onClick={() => openExplorerPath(`/tx/${txHash}`, network)}
+      >
+        {t.viewInExplorer}
+      </Button>
+    ) : null;
+    const retryAction =
+      state === 'error' ? (
+        <Button size="block" loading={refetching} onClick={refetch}>
+          {t.tryAgain}
+        </Button>
+      ) : state === 'failed' && retry ? (
+        <Button
+          size="block"
+          onClick={() =>
+            shell.openSheet({
+              name: 'send',
+              token: retry.token,
+              to: retry.to,
+              ...(retry.amount ? { amount: retry.amount } : {}),
+              ...(retry.chain ? { chain: retry.chain } : {}),
+            })
+          }
+        >
+          {t.tryAgain}
+        </Button>
+      ) : null;
+    if (!explorer && !retryAction) return null;
+    const actions =
+      explorer && retryAction ? (
+        <ButtonPair vertical={state === 'error'}>
+          {explorer}
+          {retryAction}
+        </ButtonPair>
+      ) : (
+        (explorer ?? retryAction)
       );
-    if (state === 'failed' && retry)
-      return (
-        <ShellPinnedActions>
-          <ButtonPair>
-            <Button variant="secondary" onClick={() => explorer(`/tx/${txHash}`)}>
-              {t.viewInExplorer}
-            </Button>
-            <Button
-              onClick={() =>
-                shell.openSheet({
-                  name: 'send',
-                  token: retry.token,
-                  to: retry.to,
-                  ...(retry.amount ? { amount: retry.amount } : {}),
-                  ...(retry.chain ? { chain: retry.chain } : {}),
-                })
-              }
-            >
-              {t.tryAgain}
-            </Button>
-          </ButtonPair>
-        </ShellPinnedActions>
-      );
-    return (
-      <ShellPinnedActions>
-        <Button onClick={() => explorer(`/tx/${txHash}`)}>{t.viewInExplorer}</Button>
-      </ShellPinnedActions>
+    return desktop ? (
+      <DialogActions>{actions}</DialogActions>
+    ) : (
+      <ShellPinnedActions>{actions}</ShellPinnedActions>
     );
   };
 
@@ -93,7 +106,6 @@ function TxDetailRoute({ route }: { route: ShellRoute }) {
       }
       pinned={pinned}
       onConfirmed={() => shell.toast({ title: t.txConfirmed, variant: 'success' })}
-      onCopied={() => shell.toast({ title: catalog.common.copied })}
       onTransferToken={(token, symbol) => {
         shell.replace({ name: 'token-detail', token, symbol });
       }}

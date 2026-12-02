@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ethers } from 'ethers';
 import { useWallet, useWalletActions } from '@/providers/WalletProvider';
-import type { SwapToken, SwapQuote, SwapParams } from '@/lib/swap';
+import type { SwapParams, SwapQuote, SwapToken } from '@/lib/swap';
 import { swapJournalStorage } from '@/platform/storage/swap-records';
 import {
   validateEvmAddress,
