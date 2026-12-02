@@ -4,10 +4,12 @@ import { useState } from 'react';
 import Image from 'next/image';
 import { Flame, Zap, Sparkles, BarChart3, Activity, RefreshCw } from 'lucide-react';
 import { useRankingsQuery, type RankingCategory } from '@/lib/queries/rankings';
+import { useDiscoverListQuery } from '@/lib/discover';
 import type { AppRoute } from '@/widgets/shell/useAppRoute';
 import { openExternalUrl, openExplorerPath } from '@/lib/security/navigation';
 import { DiscoverRankingSkeleton } from '@/components/ui/Skeletons';
 import { RankedTokenList } from './RankedTokenList';
+import { discoverRows } from './discoverRows';
 import { DiscoverCarousel } from './DiscoverCarousel';
 import Link from 'next/link';
 import { SURFACE_ROUTES } from '@/surfaces/routes';
@@ -37,7 +39,9 @@ const RANKING_TABS: {
 export function DiscoverWidget({ onNavigate, onTokenTrade }: DiscoverWidgetProps) {
   const [rankingCategory, setRankingCategory] = useState<RankingCategory>('trending');
 
-  const { data: ranked = [], isFetching, isError, refetch } = useRankingsQuery(rankingCategory);
+  const rankings = useRankingsQuery(rankingCategory);
+  const list = useDiscoverListQuery(rankingCategory);
+  const discover = discoverRows(rankings, list);
 
   return (
     <div className="grid grid-cols-2 gap-2.5 px-3 pt-3 pb-24">
@@ -155,24 +159,38 @@ export function DiscoverWidget({ onNavigate, onTokenTrade }: DiscoverWidgetProps
         })}
       </div>
 
-      {isError && ranked.length === 0 ? (
+      {discover.source === 'explorer' && (
+        <p className="col-span-2 text-size-11 text-pax-muted">
+          Tokens known to the explorer. No pool is ranked yet.
+        </p>
+      )}
+
+      {discover.state === 'loading' ? (
+        <div className="col-span-2">
+          <DiscoverRankingSkeleton rows={6} />
+        </div>
+      ) : discover.state === 'failed' ? (
         <div className="col-span-2 flex flex-col items-center justify-center py-10 gap-3 text-center">
           <p className="text-sm text-pax-muted">Could not load token rankings</p>
           <button
             type="button"
-            onClick={() => refetch()}
+            onClick={() => {
+              void rankings.refetch();
+              void list.refetch();
+            }}
             className="flex items-center gap-2 px-4 py-2 rounded-xl bg-pax-control text-xs font-medium press-scale"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             Retry
           </button>
         </div>
-      ) : isFetching && ranked.length === 0 ? (
-        <div className="col-span-2">
-          <DiscoverRankingSkeleton rows={6} />
-        </div>
       ) : (
-        <RankedTokenList ranked={ranked} loading={false} onTokenTrade={onTokenTrade} />
+        <RankedTokenList
+          ranked={discover.rows}
+          loading={false}
+          onTokenTrade={onTokenTrade}
+          onTokenExplore={(address) => openExplorerPath(`/token/${address}`)}
+        />
       )}
     </div>
   );
