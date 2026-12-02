@@ -186896,7 +186896,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.308]
 title = "Wallet interface, shared library files: finish repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.264"]
