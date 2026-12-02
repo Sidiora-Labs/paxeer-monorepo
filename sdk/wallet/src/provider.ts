@@ -208,6 +208,7 @@ export class PaxeerProvider implements Eip1193Provider {
   private capsGeneration = 0;
   private accountToken: string | null = null;
   private binding: BindingStatus = { state: null, code: null, retriable: false };
+  private readonly failedSends = new Map<string, string>();
 
   constructor(config: PaxeerProviderConfig) {
     if (!config.gatewayUrl) throw new Error('PaxeerProvider: gatewayUrl required');
@@ -248,6 +249,7 @@ export class PaxeerProvider implements Eip1193Provider {
 
   invalidateCapsSession(): void {
     this.capsGeneration += 1;
+    this.failedSends.clear();
     this.emit('message', { type: 'wallet_caps_invalidated' });
   }
 
@@ -469,14 +471,37 @@ export class PaxeerProvider implements Eip1193Provider {
       if (chainId !== this.chainId) throw new ChainDisconnectedError(chainId, this.chainId);
       wire.chainId = chainId;
     }
-    const response = await this.signingGateway<SendTxResponse>(context, '/v1/wallet/send', {
-      tx: wire,
+    const intent = JSON.stringify({
+      account: account.toLowerCase(),
+      chainId: context.chain,
+      to: typeof wire.to === 'string' ? wire.to.toLowerCase() : null,
+      value: wire.value ?? '0',
+      data: typeof wire.data === 'string' ? wire.data.toLowerCase() : '0x',
+      nonce: wire.nonce ?? null,
     });
+    const key = this.failedSends.get(intent) ?? globalThis.crypto.randomUUID();
+    let response: SendTxResponse;
     try {
+      response = await this.signingGateway<SendTxResponse>(
+        context,
+        '/v1/wallet/send',
+        {
+          tx: wire,
+        },
+        key
+      );
       assertSendTxResponse(response, { chainId: context.chain, account });
     } catch (error) {
+      if (
+        context.generation === this.capsGeneration &&
+        context.account === this.accounts[0] &&
+        context.token === this.accountToken
+      )
+        this.failedSends.set(intent, key);
+      if (error instanceof ProviderRpcError) throw error;
       throw new InvalidParamsError('response', (error as Error).message);
     }
+    if (this.failedSends.get(intent) === key) this.failedSends.delete(intent);
     return response.tx_hash;
   }
 
@@ -770,7 +795,8 @@ export class PaxeerProvider implements Eip1193Provider {
     path: string,
     body?: unknown,
     expectedToken?: string,
-    context?: SigningContext
+    context?: SigningContext,
+    idempotencyKey?: string
   ): Promise<T> {
     const token = await this.token();
     if (!token) {
@@ -781,6 +807,7 @@ export class PaxeerProvider implements Eip1193Provider {
       throw new UnauthorizedError('session_changed', 'the wallet session changed');
     if (context) this.assertSigningContextNow(context);
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+    if (idempotencyKey !== undefined) headers['Idempotency-Key'] = idempotencyKey;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     let res: Response;
     try {
@@ -846,10 +873,18 @@ export class PaxeerProvider implements Eip1193Provider {
   private async signingGateway<T>(
     context: SigningContext,
     path: string,
-    body: unknown
+    body: unknown,
+    idempotencyKey?: string
   ): Promise<T> {
     await this.assertSigningContext(context);
-    const response = await this.gateway<T>('POST', path, body, context.token, context);
+    const response = await this.gateway<T>(
+      'POST',
+      path,
+      body,
+      context.token,
+      context,
+      idempotencyKey
+    );
     await this.assertSigningContext(context);
     return response;
   }

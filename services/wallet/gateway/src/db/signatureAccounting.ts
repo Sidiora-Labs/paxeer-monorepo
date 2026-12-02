@@ -67,6 +67,42 @@ async function lockAccounting(client: PoolClient, userId: string): Promise<void>
   ]);
 }
 
+export async function releaseSendSignatureReservations(
+  subject: string,
+  requestHash: string,
+  connection: PoolClient,
+  refused = false
+): Promise<void> {
+  await withTransaction(async (client) => {
+    await lockAccounting(client, subject);
+    await client.query(
+      `delete from wallet_signature_reservations r using wallet_signatures s
+       where s.id = r.signature_id and s.user_id = $1 and r.kind = 'transaction'
+         and (
+           (r.signed_evidence is null and
+             (s.created_at < now() - interval '24 hours' or ($3 and r.request_hash = $2)))
+           or exists (
+             select 1 from wallet_approval_recovery j
+             where j.domain = 'human' and j.approval_id = s.id::text
+               and j.phase in ('rejected', 'absent')
+           )
+         )`,
+      [subject, requestHash, refused]
+    );
+    await client.query(
+      `delete from wallet_signatures s
+       where s.user_id = $1 and s.kind = 'transaction' and s.tx_hash is null
+         and (s.created_at < now() - interval '24 hours' or ($3 and s.request_hash = $2))
+         and not exists (select 1 from wallet_signature_reservations r where r.signature_id = s.id)
+         and not exists (
+           select 1 from wallet_approval_recovery j
+           where j.domain = 'human' and j.approval_id = s.id::text
+         )`,
+      [subject, requestHash, refused]
+    );
+  }, connection);
+}
+
 type AccountingFields = Pick<
   ReservationRow,
   'user_id' | 'address' | 'to_address' | 'value_wei' | 'chain_id' | 'principal_did'

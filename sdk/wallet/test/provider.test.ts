@@ -16,7 +16,7 @@ import {
   toHex,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { SendTxBody } from '../../../services/wallet/gateway/src/schemas/tx.js';
+import { SendTxBody, SendTxHeaders } from '../../../services/wallet/gateway/src/schemas/tx.js';
 import {
   SIDIORA_DECIMALS,
   sponsoredBatchDigest as agentBatchDigest,
@@ -112,6 +112,7 @@ const sequencerFixtures = JSON.parse(
 const sequencerReceipted = sequencerFixtures.receipted;
 
 const seen: Seen[] = [];
+const sendKeys: string[] = [];
 let server: Server;
 let base: string;
 let closedBase: string;
@@ -139,6 +140,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const [, scenario = '', ...rest] = url.split('/');
   const path = `/${rest.join('/')}`;
   const body = await readBody(req);
+  if (path === '/v1/wallet/send') {
+    const headers = SendTxHeaders.parse(req.headers);
+    expect(headers['idempotency-key']).toBeDefined();
+    sendKeys.push(headers['idempotency-key']!);
+  }
   seen.push({
     method: req.method ?? '',
     path,
@@ -1941,3 +1947,46 @@ test(
   send_outcome_unknown_returns_the_hash_to_poll.name,
   send_outcome_unknown_returns_the_hash_to_poll
 );
+
+async function try_again_reuses_the_key_of_the_send() {
+  const p = await connected('capped');
+  const before = sendKeys.length;
+  const tx = { ...vectors.transaction };
+  await expect(p.request({ method: 'eth_sendTransaction', params: [tx] })).rejects.toMatchObject({
+    reason: 'TX_VALUE_CAP',
+  });
+  await expect(
+    p.request({
+      method: 'eth_sendTransaction',
+      params: [{ ...tx, maxFeePerGas: String(BigInt(tx.maxFeePerGas) * 2n) }],
+    })
+  ).rejects.toMatchObject({ reason: 'TX_VALUE_CAP' });
+  expect(sendKeys.slice(before)).toHaveLength(2);
+  const key = sendKeys[before]!;
+  expect(key).toMatch(/^[0-9a-f-]{36}$/);
+  expect(sendKeys[before + 1]).toBe(key);
+  await expect(
+    p.request({
+      method: 'eth_sendTransaction',
+      params: [{ ...tx, value: String(BigInt(tx.value) + 1n) }],
+    })
+  ).rejects.toMatchObject({ reason: 'TX_VALUE_CAP' });
+  expect(sendKeys[before + 2]).not.toBe(key);
+  p.disconnect();
+  await p.request({ method: 'eth_requestAccounts' });
+  await expect(p.request({ method: 'eth_sendTransaction', params: [tx] })).rejects.toMatchObject({
+    reason: 'TX_VALUE_CAP',
+  });
+  expect(sendKeys[before + 3]).not.toBe(key);
+
+  const accepted = await connected();
+  const next = sendKeys.length;
+  for (let index = 0; index < 2; index++)
+    expect(await accepted.request({ method: 'eth_sendTransaction', params: [tx] })).toBe(
+      bodyOf('wallet-send').tx_hash
+    );
+  expect(sendKeys.slice(next)).toHaveLength(2);
+  expect(sendKeys[next]).not.toBe(sendKeys[next + 1]);
+}
+
+test(try_again_reuses_the_key_of_the_send.name, try_again_reuses_the_key_of_the_send);

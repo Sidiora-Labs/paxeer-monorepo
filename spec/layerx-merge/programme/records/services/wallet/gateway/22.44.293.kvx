@@ -1,0 +1,6 @@
+identical_payment_twice_executes_twice = true
+retry_with_the_same_key_returns_the_first_hash = true
+refused_send_releases_its_reservation = true
+identical_repeat_answers_with_the_earlier_outcome_and_never_with_a_500 = true
+cases_todo_or_skipped = 0
+sequencer_enabled = true
