@@ -184864,7 +184864,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1376]
 title = "Connect an existing wallet in the wallet SDK when the binding step cannot complete, and give a typed error for a provision that the service refuses"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.39.1380"]
