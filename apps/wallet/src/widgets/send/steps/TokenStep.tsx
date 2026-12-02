@@ -2,12 +2,14 @@
 
 /** Root page of the send sheet: choose the token to send. It runs the flow's hooks for every page. */
 import { useEffect, useRef, useState } from 'react';
+import { formatUnits } from 'ethers';
 import type { Locale } from '@/lib/locale';
 import { usePortfolioQuery } from '@/lib/queries';
 import { useContacts } from '@/hooks/useContacts';
 import { validateEvmAddress } from '@/lib/txValidation';
 import type { ShellRoute } from '@/domains/shell';
 import {
+  EmptyState,
   ListGroup,
   ListRow,
   Notice,
@@ -18,7 +20,7 @@ import {
 import { TYPE } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
 import { useLocale } from '@/providers/LocaleProvider';
-import { useFrameInfo, useShellHeader } from '@/widgets/shell/useShell';
+import { useFrameInfo, useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { CHAIN_MISMATCH, useSendFlowRoot } from '../SendFlowProvider';
 import { fiatValue, fill, filterTokens, matchEntryToken, tokenKey } from '../sendEntry';
 
@@ -28,19 +30,70 @@ type SendRoute = Extract<ShellRoute, { name: 'send' }>;
 const SEARCH_FROM = 5;
 
 const WORDING = {
-  en: { failed: 'Balances could not be loaded', sendingTo: 'Sending to {name}' },
-  es: { failed: 'No se pudieron cargar los saldos', sendingTo: 'Enviando a {name}' },
-  ar: { failed: 'تعذر تحميل الأرصدة', sendingTo: 'الإرسال إلى {name}' },
-  fr: { failed: 'Impossible de charger les soldes', sendingTo: 'Envoi à {name}' },
-  de: { failed: 'Guthaben konnten nicht geladen werden', sendingTo: 'Senden an {name}' },
-  pt: { failed: 'Não foi possível carregar os saldos', sendingTo: 'A enviar para {name}' },
-  it: { failed: 'Impossibile caricare i saldi', sendingTo: 'Invio a {name}' },
-  hi: { failed: 'शेष राशि लोड नहीं हो सकी', sendingTo: '{name} को भेज रहे हैं' },
-  ja: { failed: '残高を読み込めませんでした', sendingTo: '{name} に送信' },
-  ko: { failed: '잔액을 불러올 수 없습니다', sendingTo: '{name}에게 보내기' },
-} satisfies Record<Locale, { failed: string; sendingTo: string }>;
+  en: {
+    empty: 'No tokens to send',
+    lessThan: '<{amount}',
+    failed: 'Balances could not be loaded',
+    sendingTo: 'Sending to {name}',
+  },
+  es: {
+    empty: 'No hay tokens para enviar',
+    lessThan: '<{amount}',
+    failed: 'No se pudieron cargar los saldos',
+    sendingTo: 'Enviando a {name}',
+  },
+  ar: {
+    empty: 'لا توجد رموز لإرسالها',
+    lessThan: '<{amount}',
+    failed: 'تعذر تحميل الأرصدة',
+    sendingTo: 'الإرسال إلى {name}',
+  },
+  fr: {
+    empty: 'Aucun jeton à envoyer',
+    lessThan: '<{amount}',
+    failed: 'Impossible de charger les soldes',
+    sendingTo: 'Envoi à {name}',
+  },
+  de: {
+    empty: 'Keine Token zum Senden',
+    lessThan: '<{amount}',
+    failed: 'Guthaben konnten nicht geladen werden',
+    sendingTo: 'Senden an {name}',
+  },
+  pt: {
+    empty: 'Nenhum token para enviar',
+    lessThan: '<{amount}',
+    failed: 'Não foi possível carregar os saldos',
+    sendingTo: 'A enviar para {name}',
+  },
+  it: {
+    empty: 'Nessun token da inviare',
+    lessThan: '<{amount}',
+    failed: 'Impossibile caricare i saldi',
+    sendingTo: 'Invio a {name}',
+  },
+  hi: {
+    empty: 'भेजने के लिए कोई टोकन नहीं',
+    lessThan: '<{amount}',
+    failed: 'शेष राशि लोड नहीं हो सकी',
+    sendingTo: '{name} को भेज रहे हैं',
+  },
+  ja: {
+    empty: '送信できるトークンがありません',
+    lessThan: '<{amount}',
+    failed: '残高を読み込めませんでした',
+    sendingTo: '{name} に送信',
+  },
+  ko: {
+    empty: '보낼 토큰이 없습니다',
+    lessThan: '<{amount}',
+    failed: '잔액을 불러올 수 없습니다',
+    sendingTo: '{name}에게 보내기',
+  },
+} satisfies Record<Locale, { empty: string; lessThan: string; failed: string; sendingTo: string }>;
 
 export function TokenStep({ route }: { route: ShellRoute }) {
+  const shell = useShell();
   const flow = useSendFlowRoot(route as SendRoute);
   const { t, locale, formatCurrency, formatNumber } = useLocale();
   const words = WORDING[locale];
@@ -95,7 +148,17 @@ export function TokenStep({ route }: { route: ShellRoute }) {
       data-send-step="token"
       className="flex flex-col gap-4 px-4 pb-6 pt-2 desktop:px-0 desktop:pt-0"
     >
-      {mismatch && <Notice tone="warning">{mismatch}</Notice>}
+      {mismatch && (
+        <Notice
+          tone="error"
+          action={{
+            label: t.shell.switchNetwork,
+            onClick: () => shell.openSheet({ screen: 'settings', page: 'network' }),
+          }}
+        >
+          {mismatch}
+        </Notice>
+      )}
       {flow.notice && flow.notice !== CHAIN_MISMATCH && <Notice tone="error">{flow.notice}</Notice>}
       {label && (
         <p data-send-recipient="" className={cn('text-pax-secondary', TYPE.callout)}>
@@ -115,25 +178,31 @@ export function TokenStep({ route }: { route: ShellRoute }) {
         <div
           aria-busy="true"
           aria-label={t.send.loadingTokens}
-          className="flex flex-col gap-px overflow-hidden rounded-16"
+          className="flex flex-col overflow-hidden rounded-card"
         >
           {[0, 1, 2, 3].map((index) => (
-            <RowCardSkeleton key={index} logo={40} />
+            <RowCardSkeleton key={index} logo={40} className="rounded-none bg-pax-raised-card" />
           ))}
         </div>
       ) : shown.length === 0 ? (
-        <p className={cn('py-10 text-center text-pax-secondary', TYPE.callout)}>
-          {t.send.emptyTokens}
-        </p>
+        <EmptyState
+          icon="wallet"
+          title={tokens.length === 0 ? words.empty : t.send.emptyTokens}
+          action={
+            tokens.length === 0
+              ? { label: t.nav.receive, onClick: () => shell.openSheet({ screen: 'receive' }) }
+              : undefined
+          }
+        />
       ) : (
         <ListGroup role="radiogroup" label={t.send.title}>
           {shown.map((token) => {
-            const value = fiatValue(token.balance, token.priceUsd);
+            const value = fiatValue(formatUnits(token.balanceRaw, token.decimals), token.priceUsd);
             const fiat =
               value === null
                 ? null
                 : value > 0 && value < 0.01
-                  ? '<$0.01'
+                  ? fill(words.lessThan, { amount: formatCurrency(0.01) })
                   : value >= 1e9
                     ? formatNumber(value, {
                         style: 'currency',

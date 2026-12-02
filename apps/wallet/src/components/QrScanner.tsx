@@ -9,7 +9,44 @@ import { cn } from '@/lib/cn';
 import { useLocale } from '@/providers/LocaleProvider';
 import { Dialog } from '@/components/ui/overlay';
 import type { Html5Qrcode } from 'html5-qrcode';
+import { parseEip681 } from '@/lib/eip681';
+import { validateEvmAddress } from '@/lib/txValidation';
+import { toast } from '@/components/ui/use-toast';
+import type { Locale } from '@/lib/locale';
 import type { Interface } from '@/theme/interface';
+
+const WORDING = {
+  en: 'This code is not a wallet address',
+  es: 'Este código no es una dirección de monedero',
+  ar: 'هذا الرمز ليس عنوان محفظة',
+  fr: 'Ce code n’est pas une adresse de portefeuille',
+  de: 'Dieser Code ist keine Wallet-Adresse',
+  pt: 'Este código não é um endereço de carteira',
+  it: 'Questo codice non è un indirizzo del portafoglio',
+  hi: 'यह कोड वॉलेट का पता नहीं है',
+  ja: 'このコードはウォレットアドレスではありません',
+  ko: '이 코드는 지갑 주소가 아닙니다',
+} satisfies Record<Locale, string>;
+
+export function useWalletQrReader(onScan: (data: string) => void, onClose: () => void) {
+  const { locale } = useLocale();
+  return useCallback(
+    (data: string): boolean => {
+      try {
+        const parsed = parseEip681(data);
+        if (!parsed) throw new Error();
+        validateEvmAddress(parsed.address);
+      } catch {
+        toast({ title: WORDING[locale], variant: 'warning' });
+        return false;
+      }
+      onScan(data);
+      onClose();
+      return true;
+    },
+    [locale, onScan, onClose]
+  );
+}
 
 /** Side of the scan window. */
 const QR_BOX = 242;
@@ -67,15 +104,11 @@ export function QrScanner({ open, onClose, onScan, presentation = 'phone' }: QrS
   const [restartToken, setRestartToken] = useState(0);
   const hasScannedRef = useRef(false);
 
-  // Stable refs so the useEffect never restarts due to callback identity changes
-  const onScanRef = useRef(onScan);
-  const onCloseRef = useRef(onClose);
+  const read = useWalletQrReader(onScan, onClose);
+  const readRef = useRef(read);
   useEffect(() => {
-    onScanRef.current = onScan;
-  }, [onScan]);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
+    readRef.current = read;
+  }, [read]);
 
   const stopScanner = useCallback(async (scanner = scannerRef.current) => {
     if (!scanner) return;
@@ -121,12 +154,9 @@ export function QrScanner({ open, onClose, onScan, presentation = 'phone' }: QrS
           },
           (decodedText: string) => {
             if (cancelled || hasScannedRef.current) return;
+            if (!readRef.current(decodedText)) return;
             hasScannedRef.current = true;
-            void stopScanner(camera).then(() => {
-              if (cancelled) return;
-              onScanRef.current(decodedText);
-              onCloseRef.current();
-            });
+            void stopScanner(camera);
           },
           () => {}
         );
@@ -181,17 +211,20 @@ export function QrScanner({ open, onClose, onScan, presentation = 'phone' }: QrS
         scanner = new Html5Qrcode('qr-file-scan', { verbose: false });
         const result = await scanner.scanFile(file, false);
         if (currentSession !== session.current || hasScannedRef.current) return;
-        hasScannedRef.current = true;
-        onScanRef.current(result);
-        onCloseRef.current();
+        hasScannedRef.current = readRef.current(result);
       } catch {
-        if (currentSession === session.current) setError(p.qrNotFound);
+        if (currentSession === session.current) {
+          readRef.current('');
+        }
       } finally {
         scanner?.clear();
+        if (currentSession === session.current && !hasScannedRef.current) {
+          setRestartToken((value) => value + 1);
+        }
       }
     };
     input.click();
-  }, [p.qrNotFound, stopScanner]);
+  }, [stopScanner]);
 
   if (!open) return null;
 
