@@ -181,7 +181,7 @@ function SheetFrameLayer({
         zIndex: index,
         backgroundColor: 'var(--color-raised-sheet)',
         visibility: topSurface || isTop ? 'visible' : 'hidden',
-        transition: topSurface || isTop ? undefined : 'visibility 0s linear var(--motion-slow)',
+        transition: topSurface || isTop ? undefined : 'visibility 0s linear var(--motion-push)',
       }}
       onPointerDown={header.hidden ? onHiddenBandPointerDown : undefined}
       initial={isRoot ? false : { x: '100%' }}
@@ -245,7 +245,7 @@ function SheetLayer({
   };
   const zIndex = `calc(${CHROME.zSheet} + ${index} * ${CHROME.zSheetStep})`;
   const height = full
-    ? `calc(100dvh - ${CHROME.safeTop})`
+    ? 'var(--size-sheet-large)'
     : natural === null
       ? CHROME.sheetMax
       : `min(${natural}px, ${CHROME.sheetMax})`;

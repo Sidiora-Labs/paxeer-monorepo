@@ -60,7 +60,7 @@ export interface ToastInput {
   variant?: 'default' | 'success' | 'destructive';
   icon?: string;
   action?: { label: string; onPress(): void };
-  /** Default 3000 ms. */
+  /** Default 2000 ms. */
   duration?: number;
 }
 
@@ -94,7 +94,7 @@ export interface ShellApi {
   navigate(route: RouteInput): void;
   /** The interface the shell is presented in; inside a layout it is never null. */
   interface: Interface;
-  /** Reasons of the flows in progress (one entry per reason, however often it is held). */
+  /** Current flow reasons; useShellHolds subscribes to changes without changing the shell API. */
   holds: readonly string[];
   /**
    * Says a flow is in progress (typed amount, send, swap, sign-in, signing, a dirty form).

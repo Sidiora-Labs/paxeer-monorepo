@@ -13,7 +13,7 @@ import {
   type ShellCore,
 } from './context';
 import { CHROME } from './kit';
-import { useKeyboardInset } from './useKeyboardInset';
+import { KEYBOARD_INSET, useKeyboardInset } from './useKeyboardInset';
 
 export function useShellCore(): ShellCore {
   const core = useContext(ShellCoreContext);
@@ -25,6 +25,11 @@ export function useShellChrome(): ShellChromeState {
   const chrome = useContext(ShellChromeContext);
   if (!chrome) throw new Error('useShellChrome must be used inside ShellProvider');
   return chrome;
+}
+
+/** Reactive holds of the flows currently running in the shell. */
+export function useShellHolds(): readonly string[] {
+  return useShellCore().holds;
 }
 
 /** The shell API; `setHeader` and `setDirty` act on the frame (and sheet) the caller renders in. */
@@ -46,7 +51,80 @@ export function useShell(): ShellApi {
     },
     [setDirtyFor, sheetId]
   );
-  return useMemo(() => ({ ...core, setHeader, setDirty }), [core, setDirty, setHeader]);
+  const latest = useRef(core);
+  latest.current = core;
+  const {
+    location,
+    depth,
+    interface: shellInterface,
+    switchTab,
+    push,
+    pop,
+    replace,
+    popToRoot,
+    openSheet,
+    pushSheetPage,
+    closeSheet,
+    setTabBarHidden,
+    openOverlay,
+    toast,
+    openExplorer,
+    openTrade,
+    navigate,
+    hold,
+    openPage,
+  } = core;
+  return useMemo(
+    () => ({
+      location,
+      depth,
+      interface: shellInterface,
+      switchTab,
+      push,
+      pop,
+      replace,
+      popToRoot,
+      openSheet,
+      pushSheetPage,
+      closeSheet,
+      setTabBarHidden,
+      openOverlay,
+      toast,
+      openExplorer,
+      openTrade,
+      navigate,
+      hold,
+      openPage,
+      setHeader,
+      setDirty,
+      get holds() {
+        return latest.current.holds;
+      },
+    }),
+    [
+      location,
+      depth,
+      shellInterface,
+      switchTab,
+      push,
+      pop,
+      replace,
+      popToRoot,
+      openSheet,
+      pushSheetPage,
+      closeSheet,
+      setTabBarHidden,
+      openOverlay,
+      toast,
+      openExplorer,
+      openTrade,
+      navigate,
+      hold,
+      openPage,
+      setHeader,
+      setDirty,
+    ]
+  );
 }
 
 /** Sets the header of the frame the caller renders in; recomputed when `deps` change. */
@@ -123,9 +201,7 @@ export function usePinnedPlacement(): {
     : core.location.sheets.length > 0;
   let bottom: string;
   if (chrome.keyboardOpen || keyboard > 0) {
-    bottom = frame?.keyboardLifted
-      ? CHROME.gap
-      : `calc(var(--shell-keyboard-inset, 0px) + ${CHROME.gap})`;
+    bottom = frame?.keyboardLifted ? CHROME.gap : `calc(${KEYBOARD_INSET} + ${CHROME.gap})`;
   } else if (inSheet || chrome.tabBarHidden)
     bottom = `calc(${CHROME.safeBottom} + ${CHROME.gutter})`;
   else bottom = `calc(var(--shell-tabbar-h) + ${CHROME.gutter})`;
