@@ -185182,7 +185182,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.243]
 title = "The provider of the wallet switches to the wallet of the device only after the write of the vault succeeded: a create, a restore or an import that fails leaves the session, the account and the connection as they were"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
