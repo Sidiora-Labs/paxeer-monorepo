@@ -219466,7 +219466,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1378]
 title = "Complete the identity stage for a wallet whose key the wallet gateway keeps sealed, behind a switch that is off unless it is set on"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.39.1375", "22.39.1379"]
