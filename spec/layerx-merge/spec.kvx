@@ -186554,7 +186554,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.319]
 title = "Wallet interface, shell history, tab stacks and gestures: finish repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.275", "22.44.264"]
