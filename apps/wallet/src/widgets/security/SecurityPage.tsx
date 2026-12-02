@@ -2,26 +2,26 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { KeyRound, Lock, ScrollText, Timer, Trash2 } from 'lucide-react';
-import { ListGroup, ListRow, Notice } from '@/components/ui';
+import { Button, ListGroup, ListRow, Notice } from '@/components/ui';
 import { useSecurityDeps } from './deps';
 import { reportFailure as report } from './errors';
 import { clearSixDigitPinMarker } from '@/widgets/lock';
 import { SecurityColumn } from './parts';
 import { withProof } from './proof-retry';
-import { devicePasskeySupport, isProviderGap } from './provider-gaps';
+import { devicePasskeyEnabled, devicePasskeySupport, useDeviceLockState } from './provider-gaps';
 import { RemoveWalletFlow } from './RemoveWalletFlow';
-import { W } from './wording';
+import { useSecurityWording } from './wording';
 
 export type PasskeySupport = 'checking' | 'yes' | 'no' | 'not-available';
 
-/** Reads the passkey support gap once; a gap error is the state "not available on this device yet". */
+/** Reads the browser capability before offering passkey enrollment. */
 export function usePasskeySupport(): PasskeySupport {
   const [support, setSupport] = useState<PasskeySupport>('checking');
   useEffect(() => {
     let live = true;
     devicePasskeySupport().then(
       (yes) => live && setSupport(yes ? 'yes' : 'no'),
-      (error: unknown) => live && setSupport(isProviderGap(error) ? 'not-available' : 'no')
+      () => live && setSupport('not-available')
     );
     return () => {
       live = false;
@@ -32,6 +32,7 @@ export function usePasskeySupport(): PasskeySupport {
 
 /** The Security page: rows by custody mode; every protected step asks the proof first. */
 export function SecurityPage() {
+  const W = useSecurityWording();
   const { wallet } = useSecurityDeps();
   if (wallet.mode === 'local' && wallet.hasLocalWallet) return <LocalSecurity />;
   if (wallet.mode === 'embedded') return <ManagedSecurity />;
@@ -44,33 +45,36 @@ export function SecurityPage() {
   );
 }
 
-function LocalSecurity() {
+export function PasskeyRow() {
+  const W = useSecurityWording();
   const { wallet, proof, shell } = useSecurityDeps();
   const support = usePasskeySupport();
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [passkeyRefused, setPasskeyRefused] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  const [observed, setObserved] = useState<boolean | null>(null);
   const running = useRef(false);
-  const state = wallet.localState;
-  const hasPasskey = state.hasPasskey;
-  const phraseKind = state.kind !== 'single-key';
-  const passkeyUnavailable = !hasPasskey && (support === 'not-available' || support === 'no' || passkeyRefused);
+  const hasPasskey = devicePasskeyEnabled(wallet) ?? observed;
+  const unavailable = support === 'no';
+  const failed = support === 'not-available' || passkeyRefused;
 
   const togglePasskey = async (next: boolean) => {
     if (running.current) return;
     running.current = true;
+    setPasskeyBusy(true);
     const release = shell.hold('security-passkey');
     try {
-      try {
-        const result = await withProof(proof, next ? 'add-passkey' : 'remove-passkey', (given) => {
-          setPasskeyBusy(true);
-          return next ? wallet.addLocalPasskey(given) : wallet.removeLocalPasskey(given);
-        });
-        if (!result.done) return;
-        shell.toast({ title: next ? W.toastPasskeyAdded : W.toastPasskeyRemoved, variant: 'success' });
-      } catch (error) {
-        if (report(shell, error) === 'unavailable') setPasskeyRefused(true);
-      }
+      const result = await withProof(proof, next ? 'add-passkey' : 'remove-passkey', (given) =>
+        next ? wallet.addLocalPasskey(given) : wallet.removeLocalPasskey(given)
+      );
+      if (!result.done) return;
+      setObserved(next);
+      setPasskeyRefused(false);
+      shell.toast({
+        title: next ? W.toastPasskeyAdded : W.toastPasskeyRemoved,
+        variant: 'success',
+      });
+    } catch (error) {
+      if (report(shell, error, undefined, W) === 'unavailable') setPasskeyRefused(true);
     } finally {
       setPasskeyBusy(false);
       release();
@@ -78,23 +82,61 @@ function LocalSecurity() {
     }
   };
 
+  if (hasPasskey === null && !unavailable && !failed) {
+    return (
+      <div data-settings-row="passkey">
+        <ListRow kind="value" title={W.passkey} value="—" />
+        <p className="px-4 text-footnote text-pax-secondary">{W.passkeyUnknown}</p>
+        <div className="flex flex-wrap gap-2 p-4">
+          <Button
+            variant="secondary"
+            disabled={passkeyBusy || support === 'checking'}
+            onClick={() => void togglePasskey(true)}
+          >
+            {W.addPasskey}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={passkeyBusy}
+            onClick={() => void togglePasskey(false)}
+          >
+            {W.removePasskey}
+          </Button>
+        </div>
+      </div>
+    );
+  }
   return (
-    <SecurityColumn name="security">
-      <ListGroup variant="inset" surface="raised">
-        <ListRow
-          kind="toggle"
-          title={W.passkey}
-          sub={passkeyUnavailable ? W.notAvailable : W.passkeySub}
-          checked={hasPasskey}
-          disabled={passkeyBusy || support === 'checking' || passkeyUnavailable}
-          onCheckedChange={(next) => void togglePasskey(next)}
-        />
+    <div data-settings-row="passkey">
+      <ListRow
+        kind="toggle"
+        title={W.passkey}
+        sub={
+          failed ? W.supportUnavailable : unavailable && !hasPasskey ? W.notAvailable : W.passkeySub
+        }
+        checked={hasPasskey === true}
+        disabled={passkeyBusy || (!hasPasskey && (support === 'checking' || unavailable || failed))}
+        onCheckedChange={(next) => void togglePasskey(next)}
+      />
+    </div>
+  );
+}
+
+export function LocalLockRows() {
+  const W = useSecurityWording();
+  const { wallet, shell } = useSecurityDeps();
+  return (
+    <ListGroup variant="inset" surface="raised">
+      <PasskeyRow />
+      <div data-settings-row="pin">
         <ListRow
           kind="nav"
           icon={<KeyRound />}
           title={W.changePin}
           onClick={() => shell.pushSheetPage('security/change-pin')}
         />
+      </div>
+      <div data-settings-row="auto-lock">
         <ListRow
           kind="nav"
           icon={<Timer />}
@@ -102,7 +144,19 @@ function LocalSecurity() {
           value={W.minutes(wallet.localIdleMinutes)}
           onClick={() => shell.pushSheetPage('security/auto-lock')}
         />
-      </ListGroup>
+      </div>
+    </ListGroup>
+  );
+}
+
+function LocalSecurity() {
+  const W = useSecurityWording();
+  const { wallet, shell } = useSecurityDeps();
+  const [removing, setRemoving] = useState(false);
+  const phraseKind = wallet.localState.kind !== 'single-key';
+  return (
+    <SecurityColumn name="security">
+      <LocalLockRows />
       <ListGroup variant="inset" surface="raised">
         <ListRow
           kind="action"
@@ -119,11 +173,20 @@ function LocalSecurity() {
           kind="nav"
           icon={<ScrollText />}
           title={phraseKind ? W.showPhrase : W.showKey}
-          onClick={() => shell.pushSheetPage(phraseKind ? 'security/recovery-phrase' : 'security/private-key')}
+          onClick={() =>
+            shell.pushSheetPage(phraseKind ? 'security/recovery-phrase' : 'security/private-key')
+          }
         />
       </ListGroup>
       <ListGroup variant="inset" surface="raised">
-        <ListRow kind="destructive" icon={<Trash2 />} title={W.removeWallet} onClick={() => setRemoving(true)} />
+        <div data-settings-row="remove-wallet">
+          <ListRow
+            kind="destructive"
+            icon={<Trash2 />}
+            title={W.removeWallet}
+            onClick={() => setRemoving(true)}
+          />
+        </div>
       </ListGroup>
       <RemoveWalletFlow open={removing} onClose={() => setRemoving(false)} />
     </SecurityColumn>
@@ -131,10 +194,11 @@ function LocalSecurity() {
 }
 
 function ManagedSecurity() {
+  const W = useSecurityWording();
   const { wallet, proof, shell } = useSecurityDeps();
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
-  const lockOn = wallet.embeddedLock !== null;
+  const [lockOn, observeLock] = useDeviceLockState(wallet);
 
   const toggleLock = async (next: boolean) => {
     if (next) {
@@ -151,10 +215,11 @@ function ManagedSecurity() {
           return wallet.removeEmbeddedLock(given);
         });
         if (!result.done) return;
+        observeLock(false);
         clearSixDigitPinMarker();
         shell.toast({ title: W.toastDeviceLockOff, variant: 'success' });
       } catch (error) {
-        report(shell, error);
+        report(shell, error, undefined, W);
       }
     } finally {
       setBusy(false);
@@ -180,6 +245,7 @@ function ManagedSecurity() {
       </ListGroup>
       {lockOn ? (
         <ListGroup variant="inset" surface="raised">
+          <PasskeyRow />
           <ListRow
             kind="action"
             icon={<Lock />}
