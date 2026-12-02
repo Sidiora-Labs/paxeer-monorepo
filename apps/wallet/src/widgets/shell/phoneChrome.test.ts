@@ -1,5 +1,5 @@
 import { fallbackBackTarget } from '@/components/nav/ShellHeader';
-import { PHONE_WORDING } from './phoneWording';
+import { PHONE_WORDING, SHELL_WORDING } from './phoneWording';
 import { describe, expect, it } from 'vitest';
 import { isFullHeightSheet, sheetDismissible, sheetDragDismisses } from './PageSheetHost';
 import { documentTitle, toastBottom } from './ShellLayout';
@@ -82,5 +82,9 @@ describe('standalone phone chrome', () => {
     expect(fallbackBackTarget('/wallet/privacy/')).toBe('/wallet/');
     expect(PHONE_WORDING.keepEditing).toBe('Keep editing');
     expect(PHONE_WORDING.discardTitle).toBe('Discard changes?');
+    expect(PHONE_WORDING.primaryNavigation).toBe(SHELL_WORDING.nav.label);
+    expect(SHELL_WORDING.nav.label).toBe('Main');
+    expect(PHONE_WORDING.loading).toBe(SHELL_WORDING.loading);
+    expect(PHONE_WORDING.accountFallback).toBe(SHELL_WORDING.account.fallback);
   });
 });

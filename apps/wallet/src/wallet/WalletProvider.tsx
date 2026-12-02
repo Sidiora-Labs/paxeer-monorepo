@@ -42,6 +42,9 @@ import {
 import type { SecretKind, VaultAccountView } from '@/lib/wallet/v2/accounts';
 import type { LocalAccountProvider } from '@/lib/wallet/v2/provider';
 import { generatePhrase } from '@/lib/wallet/v2/phrase';
+import { devicePasskeySupport as readDevicePasskeySupport } from '@/lib/wallet/v2/passkey';
+import { getMessages } from '@/lib/locale/messages';
+import { SECURITY_MESSAGES } from '@/lib/locale/security-messages';
 import { resetStorageForLifecycle } from '@/platform/storage/registry';
 import type { WalletAccount } from '@/lib/wallet/types';
 import { announceRpcChanged, getActiveRpcUrl, PAXEER_CONFIG } from '@/lib/constants';
@@ -58,7 +61,12 @@ import {
   resolveWalletConfig,
   type WalletConfig,
 } from './config';
-import { IdentitySession, type IdentityProvider, type IdentityUser } from './identity';
+import {
+  IdentityError,
+  IdentitySession,
+  type IdentityProvider,
+  type IdentityUser,
+} from './identity';
 import {
   createIdentityStorage,
   type IdentityStorage,
@@ -214,6 +222,10 @@ export interface WalletContextValue {
   readonly localSession: Extract<CustodySession, { kind: 'local' }> | null;
   readonly localIdleMinutes: IdleMinutes;
   readonly pinFormat: () => PinFormat;
+  readonly storedPinLength: () => Promise<number | null>;
+  readonly pinAttemptsRemaining: () => Promise<number>;
+  readonly checkProof: (proof: VaultProof) => Promise<void>;
+  readonly devicePasskeySupport: () => Promise<boolean>;
   readonly generateLocalPhrase: (words?: 12 | 24) => Promise<string>;
   readonly createLocalWallet: (phrase: string, pin: string) => Promise<void>;
   readonly restoreLocalWallet: (
@@ -326,7 +338,20 @@ function signedOut(mode: CustodyMode | null): Connection {
 }
 
 function message(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : 'the wallet request failed';
+  const locale = preferencesRepository.read().language;
+  const catalog = getMessages(locale);
+  if (error instanceof VaultError) {
+    const security = SECURITY_MESSAGES[locale];
+    if (error.code === 'PIN_REFUSED') return security.pinRefused;
+    if (error.code === 'PIN_WAITING') return security.waiting;
+    if (error.code === 'SESSION_LOCKED') return security.sessionLocked;
+    return security.failed;
+  }
+  if (error instanceof IdentityError)
+    return error.code === 'email_code_rejected'
+      ? catalog.onboarding.codeRejected
+      : catalog.onboarding.signInFailed;
+  return catalog.onboarding.walletNotConnected;
 }
 
 function defaultTarget(): EventTarget | undefined {
@@ -533,11 +558,15 @@ export function WalletProvider({
     );
     publishIdleMinutes(localEngine.session.idleMinutes);
     if (connectionRef.current.mode !== 'local') return;
-    if (!state.hasWallet || !state.address) {
+    const selected =
+      state.accounts.find((account) => account.id === state.activeId) ??
+      state.accounts.find((account) => !account.hidden) ??
+      state.accounts[0];
+    if (!state.hasWallet || !selected) {
       setConnection(signedOut('local'));
       return;
     }
-    const address = ethers.getAddress(state.address) as Hex;
+    const address = ethers.getAddress(selected.address) as Hex;
     if (state.locked) {
       setConnection({
         chainId: expectedRef.current,
@@ -549,9 +578,13 @@ export function WalletProvider({
       });
       return;
     }
+    if (state.activeId === null && !state.migrationError) {
+      await vault.setActive(selected.id);
+      setLocalState(await vault.state());
+    }
     if (connectionRef.current.status === 'ready' && connectionRef.current.address === address)
       return;
-    const provider = await vault.provider(state.activeId ?? undefined);
+    const provider = await vault.provider(selected.id);
     if (localEngine.session.state !== 'unlocked' || connectionRef.current.mode !== 'local') return;
     const epoch = epochRef.current + 1;
     const wallet: WalletInterface = localWallet(provider, {
@@ -653,6 +686,23 @@ export function WalletProvider({
 
   const localActions = useMemo(
     () => ({
+      storedPinLength: async () => (await localEngine.vault()).storedPinLength(),
+      pinAttemptsRemaining: async () => (await localEngine.vault()).pinAttemptsRemaining(),
+      checkProof: async (proof: VaultProof) => {
+        try {
+          await (await localEngine.vault()).checkProof(proof);
+        } finally {
+          await refreshLocalState();
+        }
+      },
+      devicePasskeySupport: () =>
+        readDevicePasskeySupport(
+          local?.browser ?? {
+            credentials: typeof navigator === 'undefined' ? undefined : navigator.credentials,
+            PublicKeyCredential:
+              typeof PublicKeyCredential === 'undefined' ? undefined : PublicKeyCredential,
+          }
+        ),
       generateLocalPhrase: async (words?: 12 | 24) => generatePhrase(words),
       createLocalWallet: (phrase: string, pin: string) =>
         runLocal(async (vault) => {
@@ -715,7 +765,7 @@ export function WalletProvider({
           }
         }),
     }),
-    [localEngine, runLocal, setConnection, embeddedAccount]
+    [localEngine, runLocal, setConnection, embeddedAccount, local?.browser, refreshLocalState]
   );
 
   useEffect(() => {
@@ -790,8 +840,9 @@ export function WalletProvider({
   const connectEmbeddedCore = useCallback(async (): Promise<Hex> => {
     if (!config)
       throw new WalletUnavailableError(resolved.error ?? 'the embedded wallet is not configured');
-    leaveLocal();
     const identity = await getIdentity();
+    const previous = connectionRef.current;
+    leaveLocal();
     const adoption = ++adoptionRef.current;
     setBusy(true);
     setError(null);
@@ -824,7 +875,6 @@ export function WalletProvider({
       const user = await identity.user();
       if (adoption !== adoptionRef.current || identityRef.current !== identity)
         throw new WalletNotReadyError('connect embedded wallet');
-      custodyChoiceRepository.write('embedded');
       const chain = await wallet.chainId();
       if (chain !== activeWalletChain('embedded', expectedChain))
         throw new WalletUnavailableError(
@@ -832,6 +882,7 @@ export function WalletProvider({
         );
       if (adoption !== adoptionRef.current || identityRef.current !== identity)
         throw new WalletNotReadyError('connect embedded wallet');
+      custodyChoiceRepository.write('embedded');
       setEmbeddedAccount({
         id: 'embedded',
         mode: 'embedded',
@@ -854,7 +905,13 @@ export function WalletProvider({
       return address;
     } catch (cause) {
       setError(message(cause));
-      if (adoption === adoptionRef.current) setConnection(signedOut('embedded'));
+      if (adoption === adoptionRef.current) {
+        setConnection(previous);
+        if (previous.mode === 'local') {
+          setConnection({ ...previous, status: 'locked', wallet: null });
+          await refreshLocalState();
+        }
+      }
       throw cause;
     } finally {
       setBusy(false);
@@ -869,6 +926,7 @@ export function WalletProvider({
     leaveLocal,
     localEngine,
     setConnection,
+    refreshLocalState,
   ]);
 
   const switchAccount = useCallback(
@@ -916,8 +974,8 @@ export function WalletProvider({
           if (!state?.migrationError) await vault.setActive(account.id);
           custodyChoiceRepository.write('local');
         } else {
-          if (vault && state?.hasWallet && !state.locked) await vault.setActive(null);
           address = await connectEmbeddedCore();
+          if (vault && state?.hasWallet && !state.locked) await vault.setActive(null);
         }
         if (
           previous &&
@@ -1116,14 +1174,14 @@ export function WalletProvider({
 
   const connectInjected = useCallback(
     async (uuid: string): Promise<Hex> => {
-      const detail = injectedRef.current.find((candidate) => candidate.info.uuid === uuid);
-      if (!detail) throw new WalletUnavailableError('the injected wallet is no longer announced');
-      if (connectionRef.current.mode === 'local') lockLocal();
-      leaveLocal();
       setBusy(true);
       setError(null);
-      setConnection((prev) => ({ ...prev, status: 'connecting', mode: 'injected' }));
       try {
+        const detail = injectedRef.current.find((candidate) => candidate.info.uuid === uuid);
+        if (!detail) throw new WalletUnavailableError('the injected wallet is no longer announced');
+        if (connectionRef.current.mode === 'local') lockLocal();
+        leaveLocal();
+        setConnection((prev) => ({ ...prev, status: 'connecting', mode: 'injected' }));
         const address = await adoptInjected(detail, true);
         if (!address) throw new WalletUnavailableError('the injected wallet exposed no account');
         return address;
@@ -1306,10 +1364,10 @@ export function WalletProvider({
 
   const sendEmailCode = useCallback(
     async (email: string): Promise<void> => {
-      const identity = await getIdentity();
       setBusy(true);
       setError(null);
       try {
+        const identity = await getIdentity();
         await identity.sendEmailCode(email, redirect());
       } catch (cause) {
         setError(message(cause));
@@ -1323,30 +1381,28 @@ export function WalletProvider({
 
   const verifyEmailCode = useCallback(
     async (email: string, code: string): Promise<Hex> => {
-      const identity = await getIdentity();
       setBusy(true);
       setError(null);
       try {
+        const identity = await getIdentity();
         await identity.verifyEmailCode(email, code);
+        return await connectEmbedded();
       } catch (cause) {
         setError(message(cause));
-        setBusy(false);
         throw cause;
+      } finally {
+        setBusy(false);
       }
-      return connectEmbedded();
     },
     [getIdentity, connectEmbedded, resolved.error]
   );
 
   const signInWithProvider = useCallback(
     async (provider: IdentityProvider): Promise<void> => {
-      const identity = await getIdentity();
       setBusy(true);
       setError(null);
       try {
-        ++adoptionRef.current;
-        leaveLocal();
-        custodyChoiceRepository.write('embedded');
+        const identity = await getIdentity();
         await identity.signInWithProvider(provider, redirect());
       } catch (cause) {
         setError(message(cause));
@@ -1355,7 +1411,7 @@ export function WalletProvider({
         setBusy(false);
       }
     },
-    [getIdentity, redirect, resolved.error, leaveLocal]
+    [getIdentity, redirect, resolved.error]
   );
 
   const requireWallet = useCallback((action: string): WalletInterface => {
@@ -1390,12 +1446,17 @@ export function WalletProvider({
     const current = connectionRef.current;
     adoptionRef.current += 1;
     if (current.mode === 'local') {
-      lockLocal();
+      localEngine.session.lock('sign-out');
+      custodyChoiceRepository.remove();
+      setConnection(signedOut(null));
       setError(null);
       return;
     }
-    if (current.mode === 'embedded' && embeddedLockRef.current && !identityRef.current)
-      throw new WalletNotReadyError('unlock before sign out');
+    if (current.mode === 'embedded' && embeddedLockRef.current && !identityRef.current) {
+      const cause = new WalletNotReadyError('unlock before sign out');
+      setError(message(cause));
+      throw cause;
+    }
     setConnection(signedOut(null));
     setBusy(true);
     try {
@@ -1414,10 +1475,13 @@ export function WalletProvider({
       custodyChoiceRepository.remove();
       setError(null);
       setConnection(signedOut(null));
+    } catch (cause) {
+      setError(message(cause));
+      throw cause;
     } finally {
       setBusy(false);
     }
-  }, [lockLocal, identityStore, setEmbeddedLockState]);
+  }, [localEngine, identityStore, setEmbeddedLockState, setConnection]);
 
   const setEmbeddedLock = useCallback(
     async (pin: string): Promise<void> => {
@@ -1450,6 +1514,8 @@ export function WalletProvider({
       } catch (cause) {
         lockEmbedded();
         throw cause;
+      } finally {
+        await refreshLocalState();
       }
     },
     [identityStore, leaveLocal, connectEmbedded, lockEmbedded, refreshLocalState]
@@ -1714,7 +1780,9 @@ export function WalletProvider({
       lockEmbedded,
       forgetEmbeddedSession,
       embeddedAvailable: Boolean(config && identityProp !== null),
-      configError: resolved.error,
+      configError: resolved.error
+        ? getMessages(preferencesRepository.read().language).onboarding.callbackUnconfigured
+        : null,
       error,
       busy,
       sendEmailCode,

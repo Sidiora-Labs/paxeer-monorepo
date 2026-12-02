@@ -82,12 +82,7 @@ function parseJsonValue(
 }
 
 export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 export type CustodyChoice = 'embedded' | 'injected' | 'local';
 
@@ -228,6 +223,7 @@ function parseRecentRecipients(input: unknown): RecentRecipientRecord[] {
 }
 
 export const recentRecipientsRepository = defineStorageRepository({
+  accountScoped: true,
   id: 'recent-recipients',
   key: 'paxport:v1:recent-recipients',
   owner: 'contacts',
@@ -525,6 +521,7 @@ function parsePortfolioFilters(input: unknown): PortfolioFilters {
 }
 
 export const portfolioFiltersRepository = defineStorageRepository({
+  accountScoped: true,
   id: 'portfolio-filters',
   key: 'paxport:v1:portfolio-filters',
   owner: 'portfolio',
@@ -532,10 +529,10 @@ export const portfolioFiltersRepository = defineStorageRepository({
   version: 1,
   area: 'local',
   sensitivity: 'private-metadata',
-  retention: 'Until reset or uninstall',
+  retention: 'Per account until account removal, reset, or uninstall',
   quotaBytes: 32_768,
   migration: 'Merge and validate legacy dust and hidden-token records',
-  resetOn: ['reset', 'uninstall'],
+  resetOn: ['reset', 'account-removal', 'uninstall'],
   corruption: 'reset-and-signal',
   prohibitedData: PROHIBITED,
   fallback: () => ({ hideDust: false, hiddenTokens: [] }),
@@ -617,6 +614,7 @@ function parseNotificationState(input: unknown): NotificationTriggerState {
 }
 
 export const notificationStateRepository = defineStorageRepository({
+  accountScoped: true,
   id: 'notification-state',
   key: 'paxport:v1:notification-state',
   owner: 'notifications',
@@ -906,11 +904,15 @@ export const submittedTransfersRepository = defineStorageRepository<TransferReco
   retention: 'Until the transfer is dismissed or reset; at most 100 entries, oldest dropped first',
   quotaBytes: 262_144,
   migration: 'Collect, validate, and remove legacy paxeer.wallet.submittedTransfer:* entries',
-  resetOn: ['reset', 'logout', 'custody-switch', 'account-removal', 'uninstall'],
+  resetOn: ['reset', 'logout', 'account-removal', 'uninstall'],
   corruption: 'reset-and-signal',
   prohibitedData: PROHIBITED,
   fallback: () => ({}),
   parse: parseTransferRecords,
+  removeAccount: (records, address) =>
+    Object.fromEntries(
+      Object.entries(records).filter(([key]) => key.split(':')[1]?.toLowerCase() !== address)
+    ),
   migrateLegacy: (storage) =>
     collectLegacyTransferRecords(storage, 'paxeer.wallet.submittedTransfer:'),
 });
@@ -926,11 +928,30 @@ export const transferObservationsRepository = defineStorageRepository<TransferRe
   retention: 'Last verified evidence per transfer; at most 100 entries, oldest dropped first',
   quotaBytes: 524_288,
   migration: 'Collect, validate, and remove legacy paxeer.wallet.transferObservation:* entries',
-  resetOn: ['reset', 'logout', 'custody-switch', 'account-removal', 'uninstall'],
+  resetOn: ['reset', 'logout', 'account-removal', 'uninstall'],
   corruption: 'reset-and-signal',
   prohibitedData: PROHIBITED,
   fallback: () => ({}),
   parse: parseTransferRecords,
+  removeAccount: (records, address) =>
+    Object.fromEntries(
+      Object.entries(records).filter(([, value]) => {
+        if (value === null || typeof value !== 'object' || Array.isArray(value)) return true;
+        if (typeof value.sender === 'string' && value.sender.toLowerCase() === address)
+          return false;
+        const identity = value.identity;
+        if (identity === null || typeof identity !== 'object' || Array.isArray(identity))
+          return true;
+        const intent = identity.intent;
+        return (
+          intent === null ||
+          typeof intent !== 'object' ||
+          Array.isArray(intent) ||
+          typeof intent.sender !== 'string' ||
+          intent.sender.toLowerCase() !== address
+        );
+      })
+    ),
   migrateLegacy: (storage) =>
     collectLegacyTransferRecords(storage, 'paxeer.wallet.transferObservation:'),
 });

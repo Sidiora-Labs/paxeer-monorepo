@@ -18,10 +18,16 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { JsonRpcProvider } from 'ethers';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { WalletStatus } from '@/wallet/WalletProvider';
+import { Onboarding } from '@/components/onboarding/Onboarding';
+import { LockGate } from '@/widgets/lock';
+import { useScopedQuery, useWalletQueryScope } from '@/lib/queries/scope';
+import { buildSwap } from '@/lib/swap/build';
 import { Settings, SlidersHorizontal } from 'lucide-react';
 import { useWallet, useWalletState } from '@/providers/WalletProvider';
 import { getActiveRpcUrl } from '@/lib/constants';
-import { setSwapNetwork, SWAP_READ_PATHS } from '@/lib/swap/network';
+import { setSwapNetwork, getSwapNetwork, SWAP_READ_PATHS } from '@/lib/swap/network';
 import { SwapQuoteSkeleton } from '@/components/ui/Skeletons';
 import { Button, Chip, Notice } from '@/components/ui';
 import { usePaxPriceQuery } from '@/lib/queries';
@@ -32,7 +38,7 @@ import {
   validateSwapQuote,
   validateTokenAmount,
 } from '@/lib/txValidation';
-import { SWAP_TOKENS, DEFAULT_SLIPPAGE_BPS, type SwapToken } from '@/lib/swap';
+import { SWAP_TOKENS, DEFAULT_SLIPPAGE_BPS, type SwapToken, type SwapQuote } from '@/lib/swap';
 import { useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { ShellPinnedActions } from '@/widgets/shell/ShellPinnedActions';
 import { TwoColumn } from '@/widgets/shell/desktop/TwoColumn';
@@ -49,11 +55,12 @@ import { SwapSlippageSheet } from './SwapSlippageSheet';
 import { sameToken, TokenChooserSheet, type ChooserSide } from './TokenChooserSheet';
 import { signReviewedSwap } from './swap-signing-adapter';
 import { formatTokenAmount } from './swapFormat';
-import { swapButtonState } from './swapButtonState';
+import { swapButtonState, SWAP_FORM_WORDS } from './swapButtonState';
+import { loadSwapFormQuotes } from './useSwapQuotes';
 import { fill } from './wording';
 import { useLocale } from '@/providers/LocaleProvider';
 import { publishSwapSession, type InfoTopic, type SwapSession } from './swapSession';
-import { useHeldTokens } from './useHeldTokens';
+import { useHeldTokenCatalogue } from './useHeldTokens';
 import { useOutputTokenCatalogue } from './useOutputTokens';
 import { useSwapBalances } from './useSwapBalances';
 import { useSwapQuoteSelection } from './useSwapQuoteSelection';
@@ -63,10 +70,21 @@ export interface SwapWidgetProps {
   onPaxscan?: (path?: string) => void;
 }
 
+export function swapWalletEntry(status: WalletStatus, error: string | null, configured: boolean) {
+  if (status === 'loading') return 'loading';
+  if (status === 'locked') return 'locked';
+  if (error) return 'unavailable';
+  if (status === 'signed-out' || status === 'connecting') return 'signed-out';
+  return configured ? 'ready' : 'unavailable';
+}
+
 export function SwapWidget(props: SwapWidgetProps) {
   const wallet = useWallet();
+  const { t } = useLocale();
   const endpoint = getActiveRpcUrl();
   const chainId = wallet.chainId;
+  const [attempt, setAttempt] = useState(0);
+  const [acknowledgedError, setAcknowledgedError] = useState<string | null>(null);
   const network = useMemo(() => {
     if (wallet.status !== 'ready' || chainId === null) return null;
     return {
@@ -75,26 +93,187 @@ export function SwapWidget(props: SwapWidgetProps) {
       indexerUrl: SWAP_READ_PATHS.indexerUrl,
       metadataUrl: SWAP_READ_PATHS.metadataUrl,
     };
-  }, [wallet.status, chainId, endpoint]);
+  }, [wallet.status, chainId, endpoint, attempt]);
   const [configured, setConfigured] = useState<typeof network>(null);
   useEffect(() => {
     if (!network) return;
-    const provider = new JsonRpcProvider(network.endpoint, network.chainId, {
-      staticNetwork: true,
-    });
-    setSwapNetwork({ ...network, provider });
-    setConfigured(network);
-    return () => provider.destroy();
+    let provider: JsonRpcProvider | undefined;
+    try {
+      provider = new JsonRpcProvider(network.endpoint, network.chainId, { staticNetwork: true });
+      setSwapNetwork({ ...network, provider });
+      setConfigured(network);
+    } catch {
+      setConfigured(null);
+    }
+    return () => provider?.destroy();
   }, [network]);
-  if (!network || configured !== network) return <SwapQuoteSkeleton />;
+  const entry = swapWalletEntry(
+    wallet.status,
+    wallet.error === acknowledgedError ? null : wallet.error,
+    !!network && configured === network
+  );
+  if (entry === 'loading') return <SwapQuoteSkeleton />;
+  if (entry === 'locked')
+    return (
+      <LockGate>
+        <Onboarding />
+      </LockGate>
+    );
+  if (entry === 'signed-out') return <Onboarding />;
+  if (entry === 'unavailable')
+    return (
+      <div className="p-4">
+        <Notice
+          tone="warning"
+          action={{
+            label: t.common.retry,
+            onClick: () => {
+              const retry =
+                wallet.status === 'ready' ? wallet.refresh() : wallet.refreshLocalState();
+              void retry.then(
+                () => {
+                  setAcknowledgedError(wallet.error);
+                  setAttempt((value) => value + 1);
+                },
+                () => setConfigured(null)
+              );
+            },
+          }}
+        >
+          {SWAP_FORM_WORDS.unavailable}
+        </Notice>
+      </div>
+    );
   return <ConnectedSwapWidget {...props} />;
+}
+
+export function useSwapHold(active: boolean) {
+  const { hold } = useShell();
+  useEffect(() => {
+    if (active) return hold('swap');
+  }, [active, hold]);
+}
+
+export async function invalidateConfirmedSwap(client: QueryClient, account: string, scope: string) {
+  const address = account.toLowerCase();
+  const accountReads = new Set([
+    'portfolio',
+    'balance',
+    'holdings',
+    'txHistory',
+    'transfers',
+    'txCount',
+    'portfolioChart',
+    'pnlHistory',
+  ]);
+  await client.invalidateQueries({
+    predicate: ({ queryKey }) =>
+      (queryKey[0] === 'wallet' &&
+        queryKey[1] === scope &&
+        typeof queryKey[2] === 'string' &&
+        accountReads.has(queryKey[2]) &&
+        queryKey[3] === address) ||
+      (queryKey[0] === 'tokenDetailHistory' && queryKey[2] === address),
+  });
+}
+
+export function useConfirmedSwapRefresh(confirmed: boolean, account: string | undefined) {
+  const client = useQueryClient();
+  const scope = useWalletQueryScope();
+  const refreshed = useRef(false);
+  useEffect(() => {
+    if (!confirmed) {
+      refreshed.current = false;
+      return;
+    }
+    if (!account || refreshed.current) return;
+    refreshed.current = true;
+    void invalidateConfirmedSwap(client, account, scope);
+  }, [confirmed, account, scope, client]);
+}
+
+export function swapSpendableBalance(balance: bigint, reserve: bigint, native: boolean): bigint {
+  return native ? (balance > reserve ? balance - reserve : 0n) : balance;
+}
+
+export function swapFeesShort(
+  balance: bigint | null,
+  amount: bigint,
+  reserve: bigint,
+  native: boolean
+): boolean {
+  return balance !== null && balance - (native ? amount : 0n) < reserve;
+}
+
+export async function estimateSwapFeeReserve(
+  quote: SwapQuote,
+  slippageBps: number,
+  recipient: string
+): Promise<bigint> {
+  const build = await buildSwap(
+    quote,
+    {
+      tokenIn: quote.tokenIn,
+      tokenOut: quote.tokenOut,
+      amountIn: quote.amountIn,
+      slippageBps,
+      recipient,
+    },
+    recipient
+  );
+  const { provider } = getSwapNetwork();
+  const fees = await provider.getFeeData();
+  const price = fees.maxFeePerGas ?? fees.gasPrice;
+  if (price === null) throw new Error('Network fee price unavailable');
+  let gas = 0n;
+  for (const { transaction } of build.transactions)
+    gas += await provider.estimateGas({ ...transaction, from: recipient });
+  return (gas * price * 120n + 99n) / 100n;
+}
+
+export function SwapAmountShortcuts({
+  desktop,
+  editing,
+  nativeMaxDisabled,
+  onFill,
+  onClear,
+  onFocusChange,
+}: {
+  desktop: boolean;
+  editing: boolean;
+  nativeMaxDisabled: boolean;
+  onFill: (share: number | 'max') => void;
+  onClear: () => void;
+  onFocusChange: (focused: boolean) => void;
+}) {
+  const t = useLocale().t.swap;
+  return (
+    <div
+      role="group"
+      aria-label={t.amountShortcuts}
+      className={cn('flex flex-wrap gap-2 pt-2 kbd:visible', !desktop && !editing && 'invisible')}
+      onFocus={() => onFocusChange(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onFocusChange(false);
+      }}
+    >
+      <Chip onClick={() => onFill(25)}>25%</Chip>
+      <Chip onClick={() => onFill(50)}>50%</Chip>
+      <Chip disabled={nativeMaxDisabled} onClick={() => onFill('max')}>
+        {t.max}
+      </Chip>
+      <Chip onClick={onClear}>{t.clear}</Chip>
+    </div>
+  );
 }
 
 const OVERLAY = { chooser: 'token-chooser', slippage: 'slippage', explain: 'explain' } as const;
 
 function ConnectedSwapWidget(_props: SwapWidgetProps) {
   const shell = useShell();
-  const t = useLocale().t.swap;
+  const { setTabBarHidden } = shell;
+  const { t: catalogue } = useLocale();
+  const t = catalogue.swap;
   const { activeAccount } = useWalletState();
   const recipient = activeAccount?.address;
   const online = useOnlineStatus();
@@ -112,19 +291,21 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
   const [leaving, setLeaving] = useState(false);
   const [amountFocused, setAmountFocused] = useState(false);
   const [chipsFocused, setChipsFocused] = useState(false);
-  const chips = useRef<HTMLDivElement>(null);
   const [chooserSide, setChooserSide] = useState<ChooserSide>('pay');
   const [infoTopic, setInfoTopic] = useState<InfoTopic>('impact');
   const [rateInverted, setRateInverted] = useState(false);
   const closers = useRef<Partial<Record<string, () => void>>>({});
+  const overlay = shell.location.overlay;
   const desktop = useInterface() === 'desktop';
   const gear = useRef<HTMLButtonElement>(null);
 
   const balances = useSwapBalances(recipient, fromToken, toToken);
   const paxBalances = useSwapBalances(recipient, SWAP_TOKENS[0], toToken);
   const { data: paxPrice } = usePaxPriceQuery();
-  const heldTokens = useHeldTokens(recipient);
-  const outputCatalogue = useOutputTokenCatalogue();
+  const heldCatalogue = useHeldTokenCatalogue(recipient);
+  const outputCatalogue = useOutputTokenCatalogue(
+    overlay === OVERLAY.chooser && chooserSide === 'receive'
+  );
   const selection = useSwapQuoteSelection({
     fromToken,
     toToken,
@@ -135,8 +316,46 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
   const { quotes, approval, openApproval, closeApproval } = selection;
   const execution = useSwapExecution();
 
-  const reviewOpen = shell.location.sheets.some((sheet) => sheet.some((frame) => frame.route.name === 'swap-review'));
-  const overlay = shell.location.overlay;
+  const reviewOpen = shell.location.sheets.some((sheet) =>
+    sheet.some((frame) => frame.route.name === 'swap-review')
+  );
+  useSwapHold(signing || execution.executing);
+  useConfirmedSwapRefresh(execution.progress === 'confirmed', recipient);
+  const feeReserve = useScopedQuery<bigint>({
+    queryKey: [
+      'swapFeeReserve',
+      recipient,
+      fromToken,
+      toToken,
+      slippageBps,
+      balances.fromBalanceRaw?.toString(),
+    ],
+    enabled:
+      online &&
+      !!recipient &&
+      !reviewOpen &&
+      !execution.executing &&
+      !signing &&
+      balances.fromBalanceRaw !== null &&
+      balances.fromBalanceRaw > 0n &&
+      supportedTokenDecimals(toToken.decimals) !== null,
+    staleTime: 30_000,
+    retry: false,
+    queryFn: async () => {
+      const balance = balances.fromBalanceRaw;
+      if (!recipient || balance === null || balance <= 0n) throw new Error('A balance is required');
+      const probeAmount = balance > 1n ? balance / 2n : balance;
+      const available = await loadSwapFormQuotes({
+        tokenIn: fromToken,
+        tokenOut: toToken,
+        amountIn: probeAmount.toString(),
+        slippageBps,
+        recipient,
+      });
+      if (!available[0]) throw new Error('No fee estimate for this pair');
+      return estimateSwapFeeReserve(available[0], slippageBps, recipient);
+    },
+  });
 
   // ── Overlays (bottom sheets keep the URL; the shell holds their history entry) ──
   const openOverlay = useCallback(
@@ -205,10 +424,15 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
 
   const handleReview = useCallback(() => {
     execution.clearError();
+    if (quotes.quoteExpiresAt <= Date.now()) {
+      quotes.refresh();
+      setPendingReview(true);
+      return;
+    }
     if (!runPreflight()) return;
     openApproval();
     setPendingReview(true);
-  }, [execution, openApproval, runPreflight]);
+  }, [execution, openApproval, runPreflight, quotes]);
 
   // The approval froze: show it in the review sheet.
   useEffect(() => {
@@ -216,12 +440,25 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
   }, [approval]);
   useEffect(() => {
     if (!pendingReview) return;
+    if (!approval) {
+      if (quotes.status === 'refreshing' || quotes.quoting) return;
+      if (
+        !quotes.quoteError &&
+        quotes.bestQuote &&
+        quotes.quoteExpiresAt > Date.now() &&
+        runPreflight()
+      ) {
+        openApproval();
+        return;
+      }
+      setPendingReview(false);
+      return;
+    }
     setPendingReview(false);
-    if (!approval) return;
     setFrozen(approval);
     setLeaving(false);
     shell.openSheet({ name: 'swap-review' });
-  }, [pendingReview, approval, shell]);
+  }, [pendingReview, approval, shell, quotes, runPreflight, openApproval]);
 
   // A refreshed quote freezes again once it arrives.
   useEffect(() => {
@@ -237,7 +474,16 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
     } else if (quotes.quoteError) {
       setRefreezing(false);
     }
-  }, [refreezing, approval, quotes.quoting, quotes.bestQuote, quotes.quoteExpiresAt, quotes.quoteError, runPreflight, openApproval]);
+  }, [
+    refreezing,
+    approval,
+    quotes.quoting,
+    quotes.bestQuote,
+    quotes.quoteExpiresAt,
+    quotes.quoteError,
+    runPreflight,
+    openApproval,
+  ]);
 
   // Leaving the review (any way: X, Cancel, Done, drag, back) unfreezes; a confirmed swap is acknowledged.
   const wasOpen = useRef(false);
@@ -249,7 +495,8 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
     setFrozen(null);
     setRefreezing(false);
     setLeaving(false);
-    if (!execution.executing && execution.progress !== 'confirmed' && !execution.intent) execution.clearError();
+    if (!execution.executing && execution.progress !== 'confirmed' && !execution.intent)
+      execution.clearError();
     setSessionSwap(false);
   }, [reviewOpen, closeApproval, execution]);
   useEffect(() => {
@@ -269,12 +516,6 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
       setSigning(false);
     }
   }, [approval, balances.fromBalanceRaw, execution, signing]);
-
-  // A swap being signed or carried out holds the flow (no reload on a size change, no drag-away of its sheet).
-  useEffect(() => {
-    if (!signing && !execution.executing) return;
-    return shell.hold('swap');
-  }, [signing, execution.executing, shell]);
 
   const refreshQuote = useCallback(() => {
     closeApproval();
@@ -343,9 +584,9 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
     [pct, openSlippage, t, desktop]
   );
   useEffect(() => {
-    shell.setTabBarHidden('swap-amount', amountFocused || chipsFocused);
-  }, [amountFocused, chipsFocused, shell]);
-  useEffect(() => () => shell.setTabBarHidden('swap-amount', false), [shell]);
+    setTabBarHidden('swap-amount', amountFocused || chipsFocused);
+  }, [amountFocused, chipsFocused, setTabBarHidden]);
+  useEffect(() => () => setTabBarHidden('swap-amount', false), [setTabBarHidden]);
 
   const overBalance = (() => {
     if (balances.fromBalanceRaw === null || balances.fromBalanceRaw === undefined) return false;
@@ -366,41 +607,45 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
     quoteError: quotes.quoteError,
     overBalance,
     balanceLoading: !!recipient && balances.fromBalanceRaw === null && balances.loading,
-    feesShort: false,
+    feesShort:
+      feeReserve.data !== undefined &&
+      swapFeesShort(
+        paxBalances.fromBalanceRaw,
+        BigInt(parseAmountToWei(fromAmount, fromToken.decimals) ?? '0'),
+        feeReserve.data,
+        !!fromToken.isNative
+      ),
     priceImpact: quotes.bestQuote?.priceImpact ?? null,
     paySymbol: fromToken.symbol,
   });
-  const reviewDisabled = button.disabled || execution.executing || pendingReview;
+  const feesReady = feeReserve.data !== undefined && !feeReserve.isError;
+  const reviewDisabled = button.disabled || execution.executing || pendingReview || !feesReady;
+  const buttonLabel =
+    !button.disabled && !feesReady
+      ? feeReserve.isError
+        ? SWAP_FORM_WORDS.feesUnavailableButton
+        : SWAP_FORM_WORDS.checkingFees
+      : button.label;
 
   const fillShare = (percent: number | 'max') => {
     const raw = balances.fromBalanceRaw;
     if (raw === null || raw === undefined) return;
-    const amount = percent === 'max' ? raw : (raw * BigInt(percent)) / BigInt(100);
+    if (percent === 'max' && fromToken.isNative && !feesReady) return;
+    const amount =
+      percent === 'max'
+        ? swapSpendableBalance(raw, feeReserve.data ?? 0n, !!fromToken.isNative)
+        : (raw * BigInt(percent)) / BigInt(100);
     setFromAmount(formatTokenAmount(amount, fromToken.decimals, fromToken.decimals));
   };
   const chipRow = (
-    <div
-      ref={chips}
-      role="group"
-      aria-label={t.amountShortcuts}
-      className="flex gap-2 px-4"
-      onPointerDown={(event) => event.preventDefault()}
-      onFocus={() => setChipsFocused(true)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setChipsFocused(false);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Tab' && event.shiftKey && event.target === chips.current?.querySelector('button')) {
-          event.preventDefault();
-          document.getElementById('pax-swap-amount')?.focus();
-        }
-      }}
-    >
-      <Chip onClick={() => fillShare(25)}>25%</Chip>
-      <Chip onClick={() => fillShare(50)}>50%</Chip>
-      <Chip onClick={() => fillShare('max')}>{t.max}</Chip>
-      <Chip onClick={() => setFromAmount('')}>{t.clear}</Chip>
-    </div>
+    <SwapAmountShortcuts
+      desktop={desktop}
+      editing={amountFocused || chipsFocused}
+      nativeMaxDisabled={!!fromToken.isNative && !feesReady}
+      onFill={fillShare}
+      onClear={() => setFromAmount('')}
+      onFocusChange={setChipsFocused}
+    />
   );
 
   // ── Recovery notice: an open journal intent blocks a new swap ─────────
@@ -430,40 +675,38 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
       </div>
     ) : undefined;
 
-  const errorLine = preflightError || (execution.execError && !execution.intent && !reviewOpen ? execution.execError : '');
+  const errorLine =
+    preflightError ||
+    (execution.execError && !execution.intent && !reviewOpen ? execution.execError : '');
 
   const form = (
-        <SwapForm
-          desktop={desktop}
-          quotes={quotes}
-          fromToken={fromToken}
-          toToken={toToken}
-          fromAmount={fromAmount}
-          slippageBps={slippageBps}
-          onFromTokenChange={setFromToken}
-          onToTokenChange={setToToken}
-          onFromAmountChange={(value) => {
-            setFromAmount(value);
-            setPreflightError('');
-          }}
-          onFlip={handleFlip}
-          onChooseToken={openChooser}
-          onSlippage={openSlippage}
-          onInfo={openInfo}
-          rateInverted={rateInverted}
-          onToggleRate={() => setRateInverted((value) => !value)}
-          onAmountFocusChange={setAmountFocused}
-          onAmountTab={() => {
-            const first = chips.current?.querySelector('button');
-            if (!first) return false;
-            setChipsFocused(true);
-            first.focus();
-            return true;
-          }}
-          recovery={recovery}
-          errorLine={errorLine}
-          online={online}
-        />
+    <SwapForm
+      desktop={desktop}
+      quotes={quotes}
+      fromToken={fromToken}
+      toToken={toToken}
+      fromAmount={fromAmount}
+      slippageBps={slippageBps}
+      onFromTokenChange={setFromToken}
+      onToTokenChange={setToToken}
+      onFromAmountChange={(value) => {
+        setFromAmount(value);
+        setPreflightError('');
+      }}
+      onFlip={handleFlip}
+      onChooseToken={openChooser}
+      onSlippage={openSlippage}
+      onInfo={openInfo}
+      rateInverted={rateInverted}
+      onToggleRate={() => setRateInverted((value) => !value)}
+      onAmountFocusChange={setAmountFocused}
+      amountShortcuts={
+        balances.fromBalanceRaw !== null && balances.fromBalanceRaw > 0n ? chipRow : undefined
+      }
+      recovery={recovery}
+      errorLine={errorLine}
+      online={online}
+    />
   );
   const mainButton = (
     <Button
@@ -474,7 +717,7 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
       disabled={reviewDisabled}
       onClick={handleReview}
     >
-      {button.label}
+      {buttonLabel}
     </Button>
   );
   const slippageOpen = overlay === OVERLAY.slippage;
@@ -487,9 +730,13 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
           gap={48}
           sideFirstBelowSplit
           sideFirstInDom
-          main={<SwapChartPanel token={toToken} quote={quotes.bestQuote} rateInverted={rateInverted} />}
+          main={<SwapChartPanel key={toToken.address || 'native'} token={toToken} />}
           side={
-            <section aria-label={t.title} data-ui="swap-card" className={cn('flex flex-col gap-2 rounded-card bg-pax-container p-2', HAIRLINE)}>
+            <section
+              aria-label={t.title}
+              data-ui="swap-card"
+              className={cn('flex flex-col gap-2 rounded-card bg-pax-container p-2', HAIRLINE)}
+            >
               {/* The page heading (h1) carries the title; the card keeps only its settings gear. */}
               <div className="flex h-control-sm items-center justify-end">
                 <button
@@ -508,6 +755,18 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
                 </button>
               </div>
               {form}
+              {feeReserve.isError && (
+                <Notice
+                  tone="warning"
+                  action={
+                    online
+                      ? { label: catalogue.common.retry, onClick: () => void feeReserve.refetch() }
+                      : undefined
+                  }
+                >
+                  {SWAP_FORM_WORDS.feesUnavailable}
+                </Notice>
+              )}
               {mainButton}
             </section>
           }
@@ -515,21 +774,42 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
       ) : (
         <>
           <div className="flex w-full flex-col px-4 pb-6 pt-3">{form}</div>
-          <ShellPinnedActions accessory={amountFocused || chipsFocused ? chipRow : undefined}>{mainButton}</ShellPinnedActions>
+          <ShellPinnedActions>
+            {feeReserve.isError && (
+              <Notice
+                tone="warning"
+                action={
+                  online
+                    ? { label: catalogue.common.retry, onClick: () => void feeReserve.refetch() }
+                    : undefined
+                }
+              >
+                {SWAP_FORM_WORDS.feesUnavailable}
+              </Notice>
+            )}
+            {mainButton}
+          </ShellPinnedActions>
         </>
       )}
 
       <TokenChooserSheet
         open={overlay === OVERLAY.chooser}
         side={chooserSide}
-        tokens={chooserSide === 'pay' ? heldTokens : (outputCatalogue.data ?? [])}
-        loading={chooserSide === 'receive' && outputCatalogue.isPending}
-        error={chooserSide === 'receive' ? outputCatalogue.error : null}
+        tokens={chooserSide === 'pay' ? heldCatalogue.data : outputCatalogue.data}
+        loading={
+          chooserSide === 'pay'
+            ? heldCatalogue.isPending && heldCatalogue.isFetching
+            : outputCatalogue.isPending
+        }
+        error={chooserSide === 'pay' ? heldCatalogue.error : outputCatalogue.error}
         selected={chooserSide === 'pay' ? fromToken : toToken}
         account={recipient}
         online={online}
         onPick={handlePick}
-        onRetry={() => void outputCatalogue.refetch()}
+        onRetry={() => {
+          if (chooserSide === 'pay') void heldCatalogue.refetch();
+          else void outputCatalogue.refetch();
+        }}
         onClose={() => closeOverlay(OVERLAY.chooser)}
       />
       <SwapSlippageSheet
@@ -539,7 +819,11 @@ function ConnectedSwapWidget(_props: SwapWidgetProps) {
         onConfirm={setSlippageBps}
         onClose={() => closeOverlay(OVERLAY.slippage)}
       />
-      <SwapInfoSheet open={overlay === OVERLAY.explain} topic={infoTopic} onClose={() => closeOverlay(OVERLAY.explain)} />
+      <SwapInfoSheet
+        open={overlay === OVERLAY.explain}
+        topic={infoTopic}
+        onClose={() => closeOverlay(OVERLAY.explain)}
+      />
     </>
   );
 }

@@ -4,8 +4,7 @@
  * Derive the swap **input** token list from the cached portfolio.
  *
  * Includes native PAX always, plus any ERC-20 holding with a non-zero
- * balance. Falls back to the static SWAP_TOKENS list if the portfolio query
- * returns no usable holdings.
+ * balance. Loading and unavailable portfolios keep only native PAX.
  */
 
 import { useMemo } from 'react';
@@ -15,11 +14,14 @@ import { SWAP_TOKENS, type SwapToken } from '@/lib/swap';
 import { supportedTokenDecimals } from './util';
 
 export function useHeldTokens(address: string | undefined): SwapToken[] {
-  const portfolioQuery = usePortfolioQuery(address);
+  return useHeldTokenCatalogue(address).data;
+}
 
-  return useMemo<SwapToken[]>(() => {
+export function useHeldTokenCatalogue(address: string | undefined) {
+  const portfolioQuery = usePortfolioQuery(address);
+  const data = useMemo<SwapToken[]>(() => {
     const portfolio = portfolioQuery.data;
-    if (!portfolio) return SWAP_TOKENS;
+    if (!portfolio) return [SWAP_TOKENS[0]];
 
     const list: SwapToken[] = [
       {
@@ -36,6 +38,7 @@ export function useHeldTokens(address: string | undefined): SwapToken[] {
       portfolio.token_holdings.forEach((h) => {
         const decimals = supportedTokenDecimals(h.decimals);
         if (decimals === null) return;
+        if (!/^\d+$/.test(h.balance_raw || '0') || !h.contract_address) return;
         const bal = BigInt(h.balance_raw || '0');
         if (bal > BigInt(0)) {
           list.push({
@@ -49,6 +52,7 @@ export function useHeldTokens(address: string | undefined): SwapToken[] {
       });
     }
 
-    return list.length > 1 ? list : SWAP_TOKENS;
+    return list;
   }, [portfolioQuery.data]);
+  return { ...portfolioQuery, data };
 }

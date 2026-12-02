@@ -39,7 +39,7 @@ import { useShell } from '@/widgets/shell/useShell';
 import type { ShellApi } from '../../context';
 import { BUILTIN_SEQUENCES, BUILTIN_SOURCE, builtinItems } from './builtins';
 import { GROUP_GLYPH, PALETTE_STROKE, PaletteGlyph } from './PaletteGlyph';
-import { rankItems } from './rank';
+import { MAX_TOTAL, rankItems } from './rank';
 import {
   PALETTE_GROUPS,
   closePalette,
@@ -54,10 +54,11 @@ import {
   setPaletteShell,
   subscribePalette,
   subscribePaletteSources,
+  RECENT_LIMIT,
   type CollectedItem,
   type PaletteGroup,
 } from './registry';
-import { PALETTE_DIALOG_ATTRIBUTE, SEQUENCE_LEADER } from './shortcuts';
+import { ACTION_SHORTCUTS, PALETTE_DIALOG_ATTRIBUTE, SEQUENCE_LEADER } from './shortcuts';
 import { PALETTE_CLASSES as C } from './styles';
 import { paletteText, type PaletteWordingKey } from './wording';
 
@@ -79,14 +80,15 @@ const GROUP_LABEL: Record<SectionId, PaletteWordingKey> = {
 };
 
 /** The sections the palette shows for a query. An empty query shows recent items, then the pages. */
-/** The tab pages in the order of `TAB_ITEMS`, then Settings, among the built-in items. */
+/** The tab pages in the order of `TAB_ITEMS`, then Names and Settings. */
 const LEADING_PAGES: readonly string[] = [
   ...TAB_ITEMS.map((t) => `${BUILTIN_SOURCE}:page-${t.route}`),
+  `${BUILTIN_SOURCE}:page-names`,
   `${BUILTIN_SOURCE}:page-settings`,
 ];
 
 /**
- * The order of an empty query: in Pages, the shell's tab pages in the order of `TAB_ITEMS`, then Settings, then
+ * The order of an empty query: in Pages, the shell's tab pages, then Names and Settings, then
  * every other page (built-in or registered by a view) by title; other groups keep their registration order.
  */
 export function emptyQueryOrder(items: readonly CollectedItem[]): CollectedItem[] {
@@ -111,18 +113,21 @@ export function emptyQueryOrder(items: readonly CollectedItem[]): CollectedItem[
 export function paletteSections(
   items: readonly CollectedItem[],
   query: string,
-  recentKeys: readonly string[]
+  recentKeys: readonly string[] = []
 ): Section[] {
   if (query.trim() === '') {
     const byKey = new Map(items.map((i) => [i.key, i]));
-    const recent = recentKeys
+    const recent = [...new Set(recentKeys)]
       .map((k) => byKey.get(k))
-      .filter((i): i is CollectedItem => Boolean(i));
+      .filter((i): i is CollectedItem => Boolean(i))
+      .slice(0, RECENT_LIMIT);
     const shown = new Set(recent.map((i) => i.key));
     const sections: Section[] = [];
     if (recent.length) sections.push({ id: 'recent', rows: recent });
     const ranked = rankItems(emptyQueryOrder(items.filter((i) => !shown.has(i.key))), '', {
       groupOrder: ['pages'],
+      maxPerGroup: MAX_TOTAL,
+      maxTotal: MAX_TOTAL - recent.length,
     });
     for (const s of ranked) sections.push({ id: s.group, rows: s.rows.map((r) => r.item) });
     return sections;
@@ -141,13 +146,38 @@ function Kbd({ children }: { children: string }) {
 }
 
 function RowShortcut({ item }: { item: CollectedItem }) {
+  const action = ACTION_SHORTCUTS.find((shortcut) => shortcut.itemKey === item.key);
+  if (action) {
+    const key = action.key.toUpperCase();
+    const modifier = paletteText('palette.keyAlt');
+    const shift = paletteText('palette.keyShift');
+    return (
+      <span
+        className={C.rowKeys}
+        data-palette-shortcut=""
+        aria-label={paletteText(action.shift ? 'palette.shiftShortcut' : 'palette.shortcut', {
+          modifier,
+          shift,
+          key,
+        })}
+      >
+        <Kbd>{modifier}</Kbd>
+        {action.shift ? <Kbd>{shift}</Kbd> : null}
+        <Kbd>{key}</Kbd>
+      </span>
+    );
+  }
   if (item.source !== BUILTIN_SOURCE) return null;
   const seq = BUILTIN_SEQUENCES[item.id];
   if (!seq) return null;
   const leader = SEQUENCE_LEADER.toUpperCase();
   const key = seq.key.toUpperCase();
   return (
-    <span className={C.rowKeys} aria-label={paletteText('palette.sequence', { leader, key })}>
+    <span
+      className={C.rowKeys}
+      data-palette-shortcut=""
+      aria-label={paletteText('palette.sequence', { leader, key })}
+    >
       <Kbd>{leader}</Kbd>
       <Kbd>{key}</Kbd>
     </span>

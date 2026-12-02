@@ -100,25 +100,29 @@ export async function createBrowserStore(factory: IDBFactory): Promise<WalletSto
 
 const deviceKeys = new WeakMap<WalletStore, Promise<CryptoKey>>();
 
+export async function readDeviceKey(store: WalletStore): Promise<CryptoKey | undefined> {
+  const key = await store.get<CryptoKey>('device-key');
+  if (
+    key !== undefined &&
+    (key.type !== 'secret' ||
+      key.extractable ||
+      key.algorithm.name !== 'AES-GCM' ||
+      (key.algorithm as AesKeyAlgorithm).length !== 256 ||
+      !key.usages.includes('encrypt') ||
+      !key.usages.includes('decrypt'))
+  )
+    throw new Error('DEVICE_KEY_INVALID');
+  return key;
+}
+
 // The non-exportable key lives in the browser profile; copied records alone cannot be opened by guessing the PIN.
 export function getOrCreateDeviceKey(store: WalletStore): Promise<CryptoKey> {
   const pending = deviceKeys.get(store);
   if (pending) return pending;
   const operation = (async () => {
     try {
-      const existing = await store.get<CryptoKey>('device-key');
-      if (existing) {
-        if (
-          existing.type !== 'secret' ||
-          existing.extractable ||
-          existing.algorithm.name !== 'AES-GCM' ||
-          (existing.algorithm as AesKeyAlgorithm).length !== 256 ||
-          !existing.usages.includes('encrypt') ||
-          !existing.usages.includes('decrypt')
-        )
-          throw new Error('DEVICE_KEY_INVALID');
-        return existing;
-      }
+      const existing = await readDeviceKey(store);
+      if (existing) return existing;
       const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
         'encrypt',
         'decrypt',

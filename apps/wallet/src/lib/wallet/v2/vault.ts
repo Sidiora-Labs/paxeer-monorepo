@@ -25,7 +25,7 @@ import type {
   PasskeySlot,
 } from './passkey';
 import { entropyToPhrase, generatePhrase, phraseToEntropy } from './phrase';
-import { attemptPin, pinWaitSeconds, type PinAttempts } from './pin';
+import { attemptPin, readPinAttempts, resetPinAttempts, type PinAttempts } from './pin';
 import { createLocalProvider, type LocalProviderOptions } from './provider';
 import {
   addKeySlot,
@@ -41,7 +41,7 @@ import {
   type OpenedLock,
 } from './seal';
 import { SessionError, type WalletSession } from './session';
-import { getOrCreateDeviceKey, type StoreEntry, type WalletStore } from './store';
+import { getOrCreateDeviceKey, readDeviceKey, type StoreEntry, type WalletStore } from './store';
 
 export type WalletKind = SecretKind;
 export type ProviderOptions = Partial<
@@ -88,6 +88,7 @@ export class VaultError extends Error {
 interface StoredLock {
   readonly id: string;
   readonly lock: LockRecord;
+  readonly pinLength?: number;
   readonly passkey?: { readonly id: string; readonly slot: PasskeySlot };
 }
 
@@ -232,6 +233,7 @@ export function createVault(options: VaultOptions) {
               legacyLock: {
                 id: legacy.id,
                 lock: legacy.lock,
+                ...(legacy.pinLength === undefined ? {} : { pinLength: legacy.pinLength }),
                 ...(legacy.passkey ? { passkey: legacy.passkey } : {}),
               },
             }
@@ -342,6 +344,7 @@ export function createVault(options: VaultOptions) {
     const record: StoredLock = {
       id: input.id,
       lock: input.lock,
+      ...(input.pinLength === undefined ? {} : { pinLength: input.pinLength }),
       ...(input.passkey ? { passkey: input.passkey } : {}),
     };
     const legacy = await store.get<StoredWallet>(WALLET);
@@ -422,7 +425,7 @@ export function createVault(options: VaultOptions) {
   }
 
   async function deviceKey(): Promise<CryptoKey> {
-    const key = await store.get<CryptoKey>('device-key');
+    const key = await readDeviceKey(store);
     if (!key) throw new VaultError('VAULT_REFUSED');
     return key;
   }
@@ -449,6 +452,7 @@ export function createVault(options: VaultOptions) {
     if (!result.ok) throw new VaultError(result.code);
     try {
       const opened = await openLockWithKey(record.lock, record.passkey.id, result.value, device);
+      await resetPinAttempts(store);
       return await operation(opened, device, result.value);
     } finally {
       result.value.fill(0);
@@ -504,7 +508,7 @@ export function createVault(options: VaultOptions) {
       } else {
         if (pin === undefined) throw new VaultError('PROOF_REQUIRED');
         const device = await getOrCreateDeviceKey(store);
-        record ??= { id: randomId(), lock: await createLock(pin, device) };
+        record ??= { id: randomId(), lock: await createLock(pin, device), pinLength: pin.length };
         opened = await freshProof(record, { kind: 'pin', pin }, async (value) => value);
       }
       if (!record) throw new VaultError('VAULT_REFUSED');
@@ -641,6 +645,24 @@ export function createVault(options: VaultOptions) {
   }
 
   return {
+    storedPinLength(): Promise<number | null> {
+      return run(async () => {
+        const { pinLength } = await lockRecord();
+        if (pinLength === undefined) return null;
+        if (!Number.isInteger(pinLength) || pinLength < 6 || pinLength > 12)
+          throw new VaultError('VAULT_REFUSED');
+        return pinLength;
+      });
+    },
+    pinAttemptsRemaining(): Promise<number> {
+      return run(async () => {
+        await lockRecord();
+        return (await readPinAttempts(store, options.clock)).remaining;
+      });
+    },
+    checkProof(proof: VaultProof): Promise<void> {
+      return run(async () => freshProof(await lockRecord(), proof, async () => {}));
+    },
     ensureSessionLock(pin: string): Promise<void> {
       return run(async () => {
         let record = await store.get<StoredLock>(DEVICE_LOCK);
@@ -651,12 +673,14 @@ export function createVault(options: VaultOptions) {
           record = {
             id: hexlify(crypto.getRandomValues(new Uint8Array(16))),
             lock: await createLock(pin, device),
+            pinLength: pin.length,
           };
         }
         const opened = await freshProof(record, { kind: 'pin', pin }, async (value) => value);
         await store.put<StoredLock>(DEVICE_LOCK, {
           id: record.id,
           lock: record.lock,
+          ...(record.pinLength === undefined ? {} : { pinLength: record.pinLength }),
           ...(record.passkey ? { passkey: record.passkey } : {}),
         });
         session.unlock(new VaultHolding(record.id, opened));
@@ -723,27 +747,8 @@ export function createVault(options: VaultOptions) {
       return run(async () => {
         await migrateInternal();
         const index = await readIndex();
-        const record = index ? await lockRecord() : undefined;
-        const attempts = await store.get<PinAttempts>('pin-attempts');
-        const now = options.clock();
-        if (
-          !Number.isFinite(now) ||
-          now < 0 ||
-          (attempts &&
-            (!Number.isSafeInteger(attempts.failures) ||
-              attempts.failures < 0 ||
-              !Number.isFinite(attempts.lastFailure) ||
-              attempts.lastFailure < 0))
-        )
-          throw new VaultError('VAULT_REFUSED');
-        const waitSeconds = attempts
-          ? Math.max(
-              0,
-              Math.ceil(
-                pinWaitSeconds(attempts.failures) - Math.max(0, now - attempts.lastFailure) / 1000
-              )
-            )
-          : 0;
+        const record = index ? await lockRecord() : await store.get<StoredLock>(DEVICE_LOCK);
+        const { waitSeconds } = await readPinAttempts(store, options.clock);
         const accounts = index?.accounts.map((account) => view(index, account)) ?? [];
         const active = accounts.find((account) => account.id === index?.activeId);
         return {
@@ -995,7 +1000,11 @@ export function createVault(options: VaultOptions) {
               ? await deriveAccount(bytes)
               : await importAccount(new Uint8Array(bytes));
           const device = await getOrCreateDeviceKey(store);
-          const record: StoredLock = { id: randomId(), lock: await createLock(pin, device) };
+          const record: StoredLock = {
+            id: randomId(),
+            lock: await createLock(pin, device),
+            pinLength: pin.length,
+          };
           const opened = await openLock(record.lock, pin, device);
           const secret: StoredSecret = {
             id: randomId(),
@@ -1103,7 +1112,7 @@ export function createVault(options: VaultOptions) {
             proof.kind === 'pin'
               ? await changePin(record.lock, proof.pin, nextPin, device)
               : await changePinWithKey(record.lock, record.passkey!.id, slotKey!, device, nextPin);
-          await saveLock({ ...record, lock });
+          await saveLock({ ...record, lock, pinLength: nextPin.length });
           session.lock();
         });
       });

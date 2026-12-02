@@ -20,6 +20,18 @@ export function impactLevel(impact: number | null | undefined): ImpactLevel {
 /** The message `useSwapQuotes` sets when the route search found nothing. */
 export const NO_ROUTE_MESSAGE = 'No routes found for this pair';
 
+export const SWAP_FORM_WORDS = {
+  unavailable: 'Swap is unavailable right now',
+  quoteFailed: "Couldn't get a price. Check your connection and try again.",
+  updating: 'Updating price…',
+  moreTokensFailed: "Couldn't load more tokens",
+  heldTokensFailed: "Couldn't load your tokens",
+  search: 'Search by name or symbol',
+  feesUnavailable: "Couldn't estimate network fees. Try again.",
+  checkingFees: 'Checking network fees',
+  feesUnavailableButton: 'Network fees unavailable',
+} as const;
+
 export type SwapButtonKind =
   | 'loading'
   | 'offline'
@@ -28,6 +40,7 @@ export type SwapButtonKind =
   | 'enter'
   | 'unsupported'
   | 'no-route'
+  | 'quote-unavailable'
   | 'insufficient'
   | 'fees'
   | 'quoting'
@@ -64,7 +77,11 @@ export interface SwapButtonState {
   destructive: boolean;
 }
 
-function state(kind: SwapButtonKind, label: string, extra: Partial<SwapButtonState> = {}): SwapButtonState {
+function state(
+  kind: SwapButtonKind,
+  label: string,
+  extra: Partial<SwapButtonState> = {}
+): SwapButtonState {
   return { kind, label, disabled: true, loading: false, destructive: false, ...extra };
 }
 
@@ -74,13 +91,18 @@ export function swapButtonState(input: SwapButtonInputs): SwapButtonState {
   if (!input.hasAccount) return state('connect', 'Connect wallet');
   if (input.intentOpen) return state('recovery', 'Swap in progress');
   const amount = Number.parseFloat(input.amount || '0');
-  if (!input.amount || !Number.isFinite(amount) || amount <= 0) return state('enter', 'Enter an amount');
-  if (input.unsupported) return state('unsupported', 'No route');
+  if (!input.amount || !Number.isFinite(amount) || amount <= 0)
+    return state('enter', 'Enter an amount');
+  if (input.unsupported) return state('unsupported', 'Token not supported for swaps');
   if (input.overBalance) return state('insufficient', `Insufficient ${input.paySymbol}`);
+  if (input.quoteError)
+    return input.quoteError === NO_ROUTE_MESSAGE
+      ? state('no-route', 'No route for this pair')
+      : state('quote-unavailable', 'Quote unavailable');
+  if (input.feesShort) return state('fees', 'Not enough PAX for fees');
   if (input.quoting || (!input.hasQuote && !input.quoteError) || input.balanceLoading)
     return state('quoting', 'Getting best price', { loading: true });
-  if (input.quoteError || !input.hasQuote) return state('no-route', 'No route');
-  if (input.feesShort) return state('fees', 'Not enough for fees');
+  if (!input.hasQuote) return state('no-route', 'No route for this pair');
   if (impactLevel(input.priceImpact) === 'danger')
     return state('swap-anyway', 'Swap anyway', { disabled: false, destructive: true });
   return state('review', 'Review', { disabled: false });

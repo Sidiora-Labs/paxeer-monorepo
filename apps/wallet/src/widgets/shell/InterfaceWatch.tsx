@@ -36,13 +36,17 @@ export function firstRunHoldInDocument(doc: Document | undefined): boolean {
   return Boolean(doc?.querySelector(`[${FIRST_RUN_HOLD_ATTRIBUTE}]`));
 }
 
-/** The decision after the settle time (pure; cases). */
-export function watchDecision(input: {
+export interface InterfaceWatchInput {
   painted: Interface | null;
   wanted: Interface;
   held: boolean;
   guardLeft: number;
-}): 'stay' | 'wait-hold' | 'wait-guard' | 'reload' {
+}
+
+/** The interface decision after the window has settled. */
+export function watchDecision(
+  input: InterfaceWatchInput
+): 'stay' | 'wait-hold' | 'wait-guard' | 'reload' {
   if (input.painted === null || input.painted === input.wanted) return 'stay';
   if (input.held) return 'wait-hold';
   if (input.guardLeft > 0) return 'wait-guard';

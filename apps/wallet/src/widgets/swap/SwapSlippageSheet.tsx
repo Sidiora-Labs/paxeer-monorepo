@@ -71,7 +71,11 @@ export function SwapSlippageSheet({
     <>
       {desktop && <h2 className={cn('mb-2 text-pax-light', TYPE.bodyStrong)}>{t.slippageTitle}</h2>}
       <p className={cn('text-pax-subtle', TYPE.callout)}>{t.slippageLead}</p>
-      <div role="radiogroup" aria-label={t.slippage} className="mt-4 grid h-segment grid-cols-5 gap-0.5 rounded-12 bg-pax-container p-0.5">
+      <div
+        role="radiogroup"
+        aria-label={t.slippage}
+        className="mt-4 grid h-segment grid-cols-5 gap-0.5 rounded-12 bg-pax-container p-0.5"
+      >
         {SLIPPAGE_PRESETS_BPS.map((bps) => {
           const selected = choice.kind === 'preset' && choice.bps === bps;
           return (
@@ -107,6 +111,7 @@ export function SwapSlippageSheet({
               autoComplete="off"
               aria-label={t.customSlippage}
               aria-invalid={check.status === 'invalid' || undefined}
+              aria-describedby={check.status === 'invalid' ? 'pax-swap-slippage-error' : undefined}
               placeholder="0.00"
               value={choice.text}
               onChange={(event) => {
@@ -118,7 +123,13 @@ export function SwapSlippageSheet({
                 TYPE.rowSubStrong
               )}
             />
-            <span aria-hidden="true" className={cn('pointer-events-none absolute right-2 text-pax-subtle', TYPE.rowSubStrong)}>
+            <span
+              aria-hidden="true"
+              className={cn(
+                'pointer-events-none absolute right-2 text-pax-subtle',
+                TYPE.rowSubStrong
+              )}
+            >
               %
             </span>
           </label>
@@ -143,7 +154,11 @@ export function SwapSlippageSheet({
       </div>
       <div className="mt-4 min-h-0">
         {check.status === 'invalid' ? (
-          <p role="alert" className={cn('flex items-center gap-1.5 text-pax-error', TYPE.footnote)}>
+          <p
+            id="pax-swap-slippage-error"
+            role="alert"
+            className={cn('flex items-center gap-1.5 text-pax-error', TYPE.footnote)}
+          >
             <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
             {check.message}
           </p>
@@ -169,7 +184,14 @@ export function SwapSlippageSheet({
   );
   if (desktop && anchor)
     return (
-      <Popover open={open} onClose={onClose} anchor={anchor} width={320} align="end" label={t.slippageTitle}>
+      <Popover
+        open={open}
+        onClose={onClose}
+        anchor={anchor}
+        width={320}
+        align="end"
+        label={t.slippageTitle}
+      >
         <div className="p-2">{body}</div>
       </Popover>
     );

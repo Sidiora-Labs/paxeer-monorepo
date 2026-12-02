@@ -1,5 +1,12 @@
 export type IdleMinutes = 1 | 5 | 15 | 30;
-export type LockReason = 'idle' | 'hidden' | 'age' | 'manual' | 'another-page' | 'pagehide';
+export type LockReason =
+  | 'idle'
+  | 'hidden'
+  | 'age'
+  | 'manual'
+  | 'sign-out'
+  | 'another-page'
+  | 'pagehide';
 
 export interface SessionHolding {
   clear(): void;
@@ -41,6 +48,7 @@ const LOCK_REASONS: readonly LockReason[] = [
   'hidden',
   'age',
   'manual',
+  'sign-out',
   'another-page',
   'pagehide',
 ];

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import type { DiscoverRow } from './discoverRows';
 import { matchTokens, nameLabel } from './DiscoverSearch';
-import { DISCOVER_APPS, FEATURED_APPS } from './discoverApps';
+import { DISCOVER_APPS, FEATURED_APPS, DISCOVER_MESSAGES, matchApps } from './discoverApps';
 import {
   categoryLabel,
   changeText,
@@ -88,6 +88,7 @@ test('the discover views register the tab root and the rankings page', () => {
   const root = readFileSync(join(__dirname, 'DiscoverWidget.tsx'), 'utf8');
   expect(root).toContain("const SEARCH_OVERLAY = 'discover-search'");
   expect(root).toContain('overlayId="discover-category"');
+  expect(root).toContain('data-discover-see-all');
   expect(root).not.toContain('ConfirmDrawer');
 });
 
@@ -105,3 +106,24 @@ function wallet_apps_use_internal_navigation_glyphs() {
   ).toBe(true);
 }
 test(wallet_apps_use_internal_navigation_glyphs.name, wallet_apps_use_internal_navigation_glyphs);
+
+function discover_apps_have_distinct_titles_and_one_internal_launchpad() {
+  expect(new Set(DISCOVER_APPS.map((app) => app.id)).size).toBe(DISCOVER_APPS.length);
+  expect(new Set(DISCOVER_APPS.map((app) => app.title)).size).toBe(DISCOVER_APPS.length);
+  const launchpads = DISCOVER_APPS.filter((app) => app.title === 'Launchpad');
+  expect(launchpads).toHaveLength(1);
+  expect(launchpads[0].target).toEqual({ kind: 'surface', href: '/surfaces/launchpad' });
+  expect(matchApps('la').filter((app) => app.title === 'Launchpad')).toEqual(launchpads);
+  expect(FEATURED_APPS[0].target).toEqual(launchpads[0].target);
+  expect(DISCOVER_APPS.find((app) => app.surface === 'web-data')?.sub).toBe(
+    'Search the web and pay per request'
+  );
+  for (const messages of Object.values(DISCOVER_MESSAGES)) {
+    expect(Object.keys(messages)).toEqual(Object.keys(DISCOVER_MESSAGES.en));
+    for (const message of Object.values(messages)) expect(message.trim().length).toBeGreaterThan(0);
+  }
+}
+test(
+  discover_apps_have_distinct_titles_and_one_internal_launchpad.name,
+  discover_apps_have_distinct_titles_and_one_internal_launchpad
+);

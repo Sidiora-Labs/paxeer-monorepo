@@ -3,6 +3,7 @@ import {
   createBrowserStore,
   createMemoryStore,
   getOrCreateDeviceKey,
+  readDeviceKey,
   type WalletStore,
 } from './store';
 
@@ -208,4 +209,36 @@ async function store_deletes_secrets_and_updates_the_index_in_one_batch() {
 test(
   store_deletes_secrets_and_updates_the_index_in_one_batch.name,
   store_deletes_secrets_and_updates_the_index_in_one_batch
+);
+
+async function reading_the_device_key_never_creates_or_replaces_it() {
+  const store = createMemoryStore();
+  expect(await readDeviceKey(store)).toBeUndefined();
+  expect(await store.get('device-key')).toBeUndefined();
+  const key = await getOrCreateDeviceKey(store);
+  const recovered = await readDeviceKey(store);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const bytes = new Uint8Array([1, 2, 3]);
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes);
+  expect(
+    new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, recovered!, encrypted))
+  ).toEqual(bytes);
+  for (const [length, extractable, usages] of [
+    [128, false, ['encrypt', 'decrypt']],
+    [256, true, ['encrypt', 'decrypt']],
+    [256, false, ['encrypt']],
+  ] as const) {
+    const invalid = await crypto.subtle.generateKey({ name: 'AES-GCM', length }, extractable, [
+      ...usages,
+    ]);
+    await store.put('device-key', invalid);
+    await expect(readDeviceKey(store)).rejects.toThrow('DEVICE_KEY_INVALID');
+    await expect(getOrCreateDeviceKey(store)).rejects.toThrow('DEVICE_KEY_FAILED');
+    expect((await store.get<CryptoKey>('device-key'))?.algorithm).toEqual(invalid.algorithm);
+  }
+}
+
+test(
+  reading_the_device_key_never_creates_or_replaces_it.name,
+  reading_the_device_key_never_creates_or_replaces_it
 );

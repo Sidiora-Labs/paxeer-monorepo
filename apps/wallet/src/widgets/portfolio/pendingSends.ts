@@ -87,11 +87,15 @@ export const scopedPendingSendsRepository = defineStorageRepository<
   retention: 'Browser session, until the original account and chain reconcile',
   quotaBytes: 131072,
   migration: 'New scoped identity; unscoped legacy events cannot establish a sender or chain',
-  resetOn: ['reset', 'logout', 'custody-switch', 'account-removal', 'uninstall'],
+  resetOn: ['reset', 'logout', 'account-removal', 'uninstall'],
   corruption: 'fail-closed',
   prohibitedData: ['private keys', 'seed phrases', 'full transaction approval'],
   fallback: () => ({}),
   parse: parsePendingSends,
+  removeAccount: (records, address) =>
+    Object.fromEntries(
+      Object.entries(records).filter(([, record]) => record.event.sender.toLowerCase() !== address)
+    ),
 });
 
 export function storeScopedPendingSend(event: ScopedPendingSend): void {
