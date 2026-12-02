@@ -59,9 +59,9 @@ def application_sources():
     yield APP / "next.config.mjs"
 
 
-def source_variables():
+def source_variables(paths=None):
     reads, required = set(), set()
-    for path in application_sources():
+    for path in application_sources() if paths is None else paths:
         source = path.read_text()
         reads.update(first or second for first, second in DIRECT_READ.findall(source))
 
@@ -81,9 +81,16 @@ def source_variables():
 
         # Configuration interfaces distinguish required properties from optional ones.
         maps = {}
-        for mapping in re.finditer(r"const\s+(\w+)\s*=\s*\{(.*?)\}\s*as const", source, re.S):
+        for mapping in re.finditer(r"const\s+(\w+)\s*=\s*\{(.*?)\}", source, re.S):
             for key, value in re.findall(rf"(\w+):\s*['\"]({ENV_NAME})['\"]", mapping[2]):
                 maps[f"{mapping[1]}.{key}"] = value
+        # A computed environment read can select any name in a local const table.
+        indexes = re.findall(r"process\.env\[([^\]]+)\]", source)
+        if any(
+            index.strip() and not index.lstrip().startswith(("'", '"', "`"))
+            for index in indexes
+        ):
+            reads.update(maps.values())
         required_fields = set()
         for interface in re.finditer(r"interface\s+\w+Config\s*\{(.*?)\n\}", source, re.S):
             required_fields.update(re.findall(r"(?:readonly\s+)?(\w+)\s*:", interface[1]))
@@ -115,6 +122,40 @@ def source_variables():
         reads.update(names)
         required.update(names)
     return reads, required
+
+
+def test_table_read_names_count_as_reads_and_not_as_required(tmp_path):
+    pool_source = APP / "src/app/api/sdk/pool-source.ts"
+    pool_names = {
+        "POOL_RANKING_UPSTREAM_BASE",
+        "POOL_STATS_UPSTREAM_BASE",
+        "POOL_CHARTS_UPSTREAM_BASE",
+        "POOL_METADATA_UPSTREAM_BASE",
+    }
+    reads, required = source_variables([pool_source])
+    assert pool_names <= reads
+    assert pool_names.isdisjoint(required)
+
+    table = tmp_path / "table.ts"
+    table_source = "const SETTINGS = { endpoint: 'TABLE_ENDPOINT' } as const;\n"
+    table.write_text(table_source)
+    baseline_reads, baseline_required = source_variables([])
+    assert source_variables([table]) == (baseline_reads, baseline_required)
+
+    table.write_text(table_source + "const value = process.env[ 'DIRECT_ENDPOINT' ];\n")
+    reads, required = source_variables([table])
+    assert reads == baseline_reads | {"DIRECT_ENDPOINT"}
+    assert required == baseline_required
+
+    reader = tmp_path / "reader.ts"
+    reader.write_text("const value = process.env[name];\n")
+    assert source_variables([table, reader]) == (reads, required)
+
+    for declaration in (table_source, table_source.replace(" as const", "")):
+        table.write_text(declaration + "const value = process.env[SETTINGS.endpoint];\n")
+        reads, required = source_variables([table])
+        assert reads == baseline_reads | {"TABLE_ENDPOINT"}
+        assert required == baseline_required
 
 
 def copy_sources():
