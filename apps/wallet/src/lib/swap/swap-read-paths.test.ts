@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { expect, test, vi } from 'vitest';
-import { SWAP_READ_PATHS } from './network';
+import { SWAP_READ_PATHS, swapReadUrl } from './network';
 
 function swapReadRouteFile(key: keyof typeof SWAP_READ_PATHS): string {
   return path.resolve(
@@ -16,11 +16,16 @@ function swapReadRouteFile(key: keyof typeof SWAP_READ_PATHS): string {
 
 async function swap_read_paths_name_route_files_of_the_app() {
   expect(SWAP_READ_PATHS).toEqual({
-    indexerUrl: '/wallet/api/wallet',
-    metadataUrl: '/wallet/api/sidiora/metadata',
+    indexerUrl: '/wallet/api/wallet/',
+    metadataUrl: '/wallet/api/sidiora/metadata/',
   });
   for (const key of ['indexerUrl', 'metadataUrl'] as const) {
     expect(SWAP_READ_PATHS[key].startsWith('/wallet/')).toBe(true);
+    for (const query of ['', '?addresses=0x123', '?page=2&limit=10']) {
+      const url = new URL(`${SWAP_READ_PATHS[key]}${query}`, 'https://wallet.example');
+      expect(url.pathname.endsWith('/')).toBe(true);
+      expect(url.search).toBe(query);
+    }
     expect((await stat(swapReadRouteFile(key))).isFile()).toBe(true);
   }
 }
@@ -89,3 +94,17 @@ test(
   swap_view_takes_both_read_paths_from_the_network_module,
   swap_view_takes_both_read_paths_from_the_network_module
 );
+
+function swap_read_urls_end_the_path_before_the_query() {
+  for (const base of [SWAP_READ_PATHS.indexerUrl, SWAP_READ_PATHS.metadataUrl]) {
+    for (const suffix of ['', '/api/v2/tokens']) {
+      const query = new URLSearchParams({ addresses: '0x123,0x456', page: '2' });
+      const url = new URL(swapReadUrl(base, suffix, query), 'https://wallet.example');
+      expect(url.pathname.endsWith('/')).toBe(true);
+      expect(url.pathname).not.toContain('//');
+      expect(url.searchParams.get('addresses')).toBe('0x123,0x456');
+      expect(url.searchParams.get('page')).toBe('2');
+    }
+  }
+}
+test(swap_read_urls_end_the_path_before_the_query, swap_read_urls_end_the_path_before_the_query);

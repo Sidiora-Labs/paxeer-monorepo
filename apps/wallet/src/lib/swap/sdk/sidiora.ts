@@ -134,18 +134,18 @@ export async function quoteMultihop(
 
 // ─── Approvals ────────────────────────────────────────────────────────────────
 
-export function routerApproval(tokenAddress: string, amount: bigint = MAX_UINT256) {
+export function routerApproval(tokenAddress: string, amount: bigint) {
   return {
     token: tokenAddress,
     spender: CONTRACTS.Router,
-    amount: MAX_UINT256,
-    unlimited: true,
+    amount,
+    unlimited: false as const,
     requiredAllowance: amount,
     transaction: {
       to: tokenAddress as `0x${string}`,
       data: new ethers.Interface(ERC20_ABI).encodeFunctionData('approve', [
         CONTRACTS.Router,
-        MAX_UINT256,
+        amount,
       ]) as `0x${string}`,
       value: 0n,
     },
@@ -155,16 +155,17 @@ export function routerApproval(tokenAddress: string, amount: bigint = MAX_UINT25
 export async function approveRouter(
   tokenAddress: string,
   signer: ethers.Signer,
-  amount: bigint = MAX_UINT256
+  amount: bigint
 ): Promise<boolean> {
   const approval = routerApproval(tokenAddress, amount);
   const token = new ethers.Contract(tokenAddress, ERC20_ABI, signer);
   const owner = await signer.getAddress();
   const current = (await token.allowance(owner, approval.spender)) as bigint;
   if (current >= approval.requiredAllowance) return false;
-  await (
+  const receipt = await (
     await token.approve(...token.interface.decodeFunctionData('approve', approval.transaction.data))
   ).wait();
+  if (receipt?.status !== 1) throw new Error('Router approval was not confirmed');
   return true;
 }
 
@@ -186,7 +187,7 @@ export async function buy(
   receivedAmount: bigint;
 }> {
   // approve USDL to router
-  await approveRouter(TOKENS.USDL.address, signer);
+  await approveRouter(TOKENS.USDL.address, signer, usdlAmountIn);
 
   const quote = await quoteBuy(poolAddress, usdlAmountIn, signer.provider ?? undefined);
   const minOut = (quote.amountOut * BigInt(10000 - slippageBps)) / 10000n;
@@ -225,7 +226,7 @@ export async function sell(
   slippageBps = 100,
   deadlineSeconds = 300
 ): Promise<ethers.TransactionReceipt> {
-  await approveRouter(tokenAddress, signer);
+  await approveRouter(tokenAddress, signer, tokenAmountIn);
 
   const quote = await quoteSell(poolAddress, tokenAmountIn, signer.provider ?? undefined);
   const minOut = (quote.amountOut * BigInt(10000 - slippageBps)) / 10000n;
@@ -300,7 +301,7 @@ export async function swapTokenToToken(
     deadline: expiry,
   };
   const { method, args } = prepareTokenToTokenSwap(signer, tokenIn, tokenOut, amountIn, bound);
-  await approveRouter(tokenIn, signer);
+  await approveRouter(tokenIn, signer, amountIn);
   const tx = await method.send(...args);
   return (await tx.wait())!;
 }

@@ -2,7 +2,6 @@ import { ethers } from 'ethers';
 import {
   CONTRACTS,
   NATIVE_TOKEN,
-  MAX_UINT256,
   PECOR_ABI,
   SIDIORA_ROUTER_ABI,
   PECOR_ROUTER_ABI,
@@ -12,7 +11,7 @@ import {
 } from '@/lib/swap/sdk';
 import { toCentralSwapAddress } from './constants';
 import type { SwapQuote, SwapParams } from './types';
-import { assertQuoteNetwork, getSwapNetwork } from './network';
+import { assertQuoteNetwork } from './network';
 import { SwapRecovery } from './recovery';
 import type { SwapStorage } from './storage';
 import {
@@ -57,12 +56,13 @@ async function awaitSwapReceipt(
   return swapResult(receipt);
 }
 
-// ── Approval helper (approves PECORRouter for ERC20 swaps) ─────────────────
+// ── Approval helper (approves PECORVault for the swap amount) ─────────────────
 export async function ensureApproval(
   signer: ethers.Signer,
-  tokenAddress: string
+  tokenAddress: string,
+  amountIn: bigint
 ): Promise<boolean> {
-  return approveVault(tokenAddress, signer, MAX_UINT256);
+  return approveVault(tokenAddress, signer, amountIn);
 }
 
 // ── Execute swap — dispatches by protocol ───────────────────────────────────
@@ -89,7 +89,6 @@ export async function executeSwap(
     if (
       wallet.toLowerCase() !== params.recipient.toLowerCase() ||
       !signer.provider ||
-      signer.provider !== getSwapNetwork().provider ||
       (await signer.provider.getNetwork()).chainId !== BigInt(quote.network.chainId)
     ) {
       throw new Error('Swap signer does not match the confirmed wallet and chain');
@@ -145,7 +144,7 @@ async function executeSidioraSwap(
 ): Promise<SwapResult> {
   const transaction = deriveSwapTransaction(quote, params);
   const approval = swapApproval(quote)!;
-  await sidioraApproveRouter(approval.token, signer);
+  await sidioraApproveRouter(approval.token, signer, approval.amount);
   await beforeSwapSubmission(quote, recovery);
   return awaitSwapReceipt(await sendSwapTransaction(signer, quote, transaction), recovery);
 }
@@ -159,7 +158,7 @@ async function executeSidioraMultihop(
   recovery?: SwapRecovery
 ): Promise<SwapResult> {
   const transaction = deriveSwapTransaction(quote, params);
-  await sidioraApproveRouter(quote.tokenIn.address, signer);
+  await sidioraApproveRouter(quote.tokenIn.address, signer, BigInt(quote.amountIn));
   await beforeSwapSubmission(quote, recovery);
   const tx = await sendSwapTransaction(signer, quote, transaction);
   return awaitSwapReceipt(tx, recovery);
