@@ -3,7 +3,12 @@ import type { Hex } from 'viem';
 import { env } from '../env.js';
 import { getPool, withSigningSession } from '../db/pool.js';
 import { BROADCAST_GRACE_MS, transactionHash } from '../chain.js';
-import { TransactionRejectedError, sharedRpcPool, type TransactionLookup } from '../rpc/pool.js';
+import {
+  TransactionHeldError,
+  TransactionRejectedError,
+  sharedRpcPool,
+  type TransactionLookup,
+} from '../rpc/pool.js';
 
 export type PendingCountReader = (address: `0x${string}`) => Promise<number>;
 export type TransactionLookupReader = (
@@ -55,7 +60,8 @@ export async function broadcastReserved(
     await lease.track(nonce, transactionHash(raw), member);
     return { hash, error: null };
   } catch (error) {
-    if (error instanceof TransactionRejectedError) await lease.release(nonce);
+    if (error instanceof TransactionHeldError) await lease.track(nonce, error.hash, error.member);
+    else if (error instanceof TransactionRejectedError) await lease.release(nonce);
     else await lease.track(nonce, transactionHash(raw), null);
     return { hash: null, error };
   }
@@ -75,6 +81,23 @@ export class NonceOutstandingError extends Error {
   constructor(readonly nonce: number) {
     super(`nonce ${nonce} is already outstanding for this wallet`);
     this.name = 'NonceOutstandingError';
+  }
+}
+
+export class NonceGapError extends Error {
+  constructor(
+    readonly nonce: number,
+    readonly expected: number
+  ) {
+    super('supplied nonce is above the lowest free nonce');
+    this.name = 'NonceGapError';
+  }
+}
+
+export class NonceSigningBusyError extends Error {
+  constructor() {
+    super('wallet nonce is reserved by an action awaiting custody authorization or broadcast');
+    this.name = 'NonceSigningBusyError';
   }
 }
 
@@ -120,6 +143,8 @@ export interface NonceStoreOptions {
   chainId: number;
   pendingCount: PendingCountReader;
   lookupTransaction: TransactionLookupReader;
+  sequencerCount?: PendingCountReader;
+  lookupSequencerTransaction?: TransactionLookupReader;
 }
 
 export class NonceStore {
@@ -161,11 +186,16 @@ export class NonceStore {
         [key, this.opts.chainId]
       );
       if (reservation.rows[0] && reservation.rows[0].action_id !== ownerActionId) {
-        throw new Error(
-          'wallet nonce is reserved by an action awaiting custody authorization or broadcast'
-        );
+        throw new NonceSigningBusyError();
       }
-      const lease = new Lease(client, key, this.opts.pendingCount, this.opts.lookupTransaction);
+      const lease = new Lease(
+        client,
+        key,
+        this.opts.pendingCount,
+        this.opts.lookupTransaction,
+        this.opts.sequencerCount,
+        this.opts.lookupSequencerTransaction
+      );
       const result = await fn(lease);
       if (lease.untracked.size > 0) {
         throw new Error(
@@ -213,10 +243,15 @@ export class NonceStore {
         [key, this.opts.chainId]
       );
       if (reservation.rows[0] && reservation.rows[0].action_id !== ownerActionId)
-        throw new Error(
-          'wallet nonce is reserved by an action awaiting custody authorization or broadcast'
-        );
-      const lease = new Lease(client, key, this.opts.pendingCount, this.opts.lookupTransaction);
+        throw new NonceSigningBusyError();
+      const lease = new Lease(
+        client,
+        key,
+        this.opts.pendingCount,
+        this.opts.lookupTransaction,
+        this.opts.sequencerCount,
+        this.opts.lookupSequencerTransaction
+      );
       try {
         const result = await withSigningSession(client, () => fn(lease));
         if (lease.untracked.size > 0)
@@ -264,7 +299,9 @@ class Lease implements NonceLease {
     private readonly client: PoolClient,
     address: string,
     private readonly latestCount: PendingCountReader,
-    private readonly lookup: TransactionLookupReader
+    private readonly lookup: TransactionLookupReader,
+    private readonly sequencerCount?: PendingCountReader,
+    private readonly sequencerLookup?: TransactionLookupReader
   ) {
     this.address = address;
   }
@@ -285,7 +322,13 @@ class Lease implements NonceLease {
         where address = $1 returning latest_seen::text as latest_seen`,
       [this.address, latest]
     );
-    const floor = Number(seen[0]!.latest_seen);
+    const sequencer = this.sequencerCount ? await this.sequencerCount(this.address as Hex) : null;
+    if (sequencer !== null && (!Number.isSafeInteger(sequencer) || sequencer < 0))
+      throw new Error('invalid sequencer nonce');
+    const floor =
+      sequencer === null
+        ? Number(seen[0]!.latest_seen)
+        : Math.min(Number(seen[0]!.latest_seen), sequencer);
     await this.client.query('delete from nonce_outstanding where address = $1 and nonce < $2', [
       this.address,
       floor,
@@ -306,7 +349,10 @@ class Lease implements NonceLease {
     for (const row of aged) {
       // Only a hold committed before every reservation carried a hash has none; it is past the grace period like any other.
       if (row.tx_hash !== null) {
-        const { known, unreachable, members } = await this.lookup(row.tx_hash, row.member);
+        const { known, unreachable, members } = await (this.sequencerLookup ?? this.lookup)(
+          row.tx_hash,
+          row.member
+        );
         if (known) continue;
         if (unreachable.length > 0) {
           unresolved.push({ nonce: Number(row.nonce), unreachable, members });
@@ -369,7 +415,10 @@ class Lease implements NonceLease {
   }
 
   async checkClientNonce(nonce: number): Promise<void> {
-    const onChain = await this.latest();
+    const latest = await this.latest();
+    const onChain = this.sequencerCount
+      ? Math.min(latest, await this.sequencerCount(this.address as Hex))
+      : latest;
     if (nonce < onChain) throw new NonceBelowLatestError(nonce, onChain);
   }
 
@@ -409,6 +458,12 @@ export function sharedNonceStore(): NonceStore {
     chainId: env.HYPERPAXEER_CHAIN_ID,
     pendingCount: (address) => rpc.getTransactionCount(address, 'latest'),
     lookupTransaction: (hash, member) => rpc.lookupTransaction(hash, member),
+    ...(env.SEQUENCER_RPC_URL
+      ? {
+          sequencerCount: (address: Hex) => rpc.sequencerTransactionCount(address),
+          lookupSequencerTransaction: (hash: Hex) => rpc.lookupSequencerTransaction(hash),
+        }
+      : {}),
   });
   return shared;
 }
