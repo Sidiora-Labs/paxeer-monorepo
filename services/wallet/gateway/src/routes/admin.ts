@@ -117,6 +117,34 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     }
     try {
       const result = await admitWalletInventory(parsed.data.token);
+      if (!result.retained) {
+        const { inventoryMemberCause } = await import('../attestor/client.js');
+        let notAcknowledged = 0;
+        for (const member of result.members) {
+          if (!member.error) continue;
+          notAcknowledged++;
+          const cause = inventoryMemberCause(member);
+          req.log.warn(
+            {
+              node_id: member.node_id,
+              member_error: member.error,
+              cause_category: cause?.category ?? null,
+              cause_code: cause?.code ?? null,
+              upstream_status: cause?.status ?? null
+            },
+            'inventory member did not acknowledge'
+          );
+        }
+        req.log.warn(
+          {
+            sequence: result.sequence,
+            members: result.members.length,
+            acknowledged: result.members.length - notAcknowledged,
+            not_acknowledged: notAcknowledged
+          },
+          'inventory publication not retained'
+        );
+      }
       return reply.code(result.retained ? 200 : 502).send({
         sequence: result.sequence,
         members: result.members,

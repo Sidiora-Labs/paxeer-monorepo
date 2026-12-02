@@ -459,6 +459,78 @@ export function refusalFromWire(body: unknown, nodeId: string | null): AttestorE
   }
 }
 
+export interface InventoryCause {
+  category: RefusalCategory | null;
+  code: string;
+  status: number | null;
+}
+
+type InventoryTransportCode =
+  | 'non_json_answer'
+  | 'peer_certificate_unavailable'
+  | 'peer_outside_inventory'
+  | 'request_timed_out';
+
+const inventoryErrorCauses = new WeakMap<
+  object,
+  { status: number | null; code?: InventoryTransportCode }
+>();
+const inventoryMemberCauses = new WeakMap<InventoryMemberResult, InventoryCause>();
+
+export function noteInventoryCause<T>(
+  value: T,
+  status: number | null,
+  code?: InventoryTransportCode,
+): T {
+  if ((typeof value === 'object' && value !== null) || typeof value === 'function')
+    inventoryErrorCauses.set(value, { status, code });
+  return value;
+}
+
+export function inventoryCauseOf(value: unknown): InventoryCause {
+  const noted =
+    (typeof value === 'object' && value !== null) || typeof value === 'function'
+      ? inventoryErrorCauses.get(value)
+      : undefined;
+  if (noted?.code) return { category: null, code: noted.code, status: noted.status };
+  if (value instanceof AttestorError)
+    return { category: value.category, code: value.code, status: noted?.status ?? null };
+  const code = struct(value) ? value.code : undefined;
+  return {
+    category: null,
+    code:
+      typeof code === 'string' && code.length > 0 && code.length <= 40 && !/[^A-Z0-9_]/.test(code)
+        ? code
+        : 'transport_error',
+    status: null,
+  };
+}
+
+export function inventoryMemberCause(member: InventoryMemberResult): InventoryCause | null {
+  return member.error ? (inventoryMemberCauses.get(member) ?? null) : null;
+}
+
+export function inventoryUnavailableCode(input: {
+  nodeId: string | null;
+  members: readonly { id: string; spki_sha256: string }[];
+  peerPin: string | undefined;
+  latencyMs: number | null;
+  identities: readonly (string | null)[];
+}):
+  | 'member_not_in_document'
+  | 'member_pin_differs'
+  | 'member_unreachable'
+  | 'member_identity_repeated'
+  | null {
+  const member = input.members.find((approved) => approved.id === input.nodeId);
+  if (!member) return 'member_not_in_document';
+  if (member.spki_sha256 !== input.peerPin) return 'member_pin_differs';
+  if (input.latencyMs === null) return 'member_unreachable';
+  if (input.identities.filter((id) => id === member.id).length !== 1)
+    return 'member_identity_repeated';
+  return null;
+}
+
 export interface AttestorTls {
   cert: string | Buffer;
   key: string | Buffer;
@@ -708,8 +780,25 @@ export class AttestorClient {
           !member ||
           node.latencyMs === null ||
           identities.filter((id) => id === member.id).length !== 1
-        )
-          return { node_id: node.nodeId, sequence: null, error: 'inventory_member_unavailable' };
+        ) {
+          const entry: InventoryMemberResult = {
+            node_id: node.nodeId,
+            sequence: null,
+            error: 'inventory_member_unavailable',
+          };
+          inventoryMemberCauses.set(entry, {
+            category: null,
+            code: inventoryUnavailableCode({
+              nodeId: node.nodeId,
+              members: candidate.members,
+              peerPin: this.peerPins.get(new URL(node.endpoint).origin),
+              latencyMs: node.latencyMs,
+              identities,
+            })!,
+            status: null,
+          });
+          return entry;
+        }
         try {
           return await this.post(
             { endpoint: node.endpoint, nodeId: member.id, latencyMs: node.latencyMs },
@@ -730,8 +819,14 @@ export class AttestorClient {
               return { node_id: member.id, sequence };
             },
           );
-        } catch {
-          return { node_id: member.id, sequence: null, error: 'inventory_refused' };
+        } catch (error) {
+          const entry: InventoryMemberResult = {
+            node_id: member.id,
+            sequence: null,
+            error: 'inventory_refused',
+          };
+          inventoryMemberCauses.set(entry, inventoryCauseOf(error));
+          return entry;
         }
       }),
     );
@@ -1307,8 +1402,13 @@ export class AttestorClient {
     parse: (body: unknown) => T,
   ): Promise<T> {
     const res = await this.http('POST', `${member.endpoint}${path}`, body, headers);
-    if (res.status !== 200) throw refusalFromWire(res.body, member.nodeId);
-    return parse(res.body);
+    if (res.status !== 200)
+      throw noteInventoryCause(refusalFromWire(res.body, member.nodeId), res.status);
+    try {
+      return parse(res.body);
+    } catch (error) {
+      throw noteInventoryCause(error, res.status);
+    }
   }
 
   private http(
@@ -1335,9 +1435,18 @@ export class AttestorClient {
         (res) => {
           const pin = this.connectionPins.get(res.socket as TLSSocket);
           try {
-            if (!pin) throw new Error('participant certificate unavailable');
+            if (!pin)
+              throw noteInventoryCause(
+                new Error('participant certificate unavailable'),
+                null,
+                'peer_certificate_unavailable',
+              );
             if (!loadWalletInventory().members.some((member) => member.spki_sha256 === pin))
-              throw new Error('participant TLS authority is outside approved inventory');
+              throw noteInventoryCause(
+                new Error('participant TLS authority is outside approved inventory'),
+                null,
+                'peer_outside_inventory',
+              );
             this.peerPins.set(new URL(url).origin, pin);
           } catch (error) {
             res.destroy();
@@ -1353,7 +1462,13 @@ export class AttestorClient {
               try {
                 parsed = JSON.parse(text);
               } catch {
-                reject(new Error(`attestor answered non-JSON with status ${res.statusCode}`));
+                reject(
+                  noteInventoryCause(
+                    new Error(`attestor answered non-JSON with status ${res.statusCode}`),
+                    res.statusCode ?? 0,
+                    'non_json_answer',
+                  ),
+                );
                 return;
               }
             }
@@ -1373,10 +1488,20 @@ export class AttestorClient {
             const certificate = socket.getPeerCertificate();
             let pin: string;
             if (socket.isSessionReused()) {
-              if (!sessionPin) throw new Error('participant certificate unavailable');
+              if (!sessionPin)
+                throw noteInventoryCause(
+                  new Error('participant certificate unavailable'),
+                  null,
+                  'peer_certificate_unavailable',
+                );
               pin = sessionPin;
             } else {
-              if (!certificate.raw) throw new Error('participant certificate unavailable');
+              if (!certificate.raw)
+                throw noteInventoryCause(
+                  new Error('participant certificate unavailable'),
+                  null,
+                  'peer_certificate_unavailable',
+                );
               const publicKey = new X509Certificate(certificate.raw).publicKey.export({
                 type: 'spki',
                 format: 'der',
@@ -1384,7 +1509,11 @@ export class AttestorClient {
               pin = createHash('sha256').update(publicKey).digest('hex');
             }
             if (!loadWalletInventory().members.some((member) => member.spki_sha256 === pin))
-              throw new Error('participant TLS authority is outside approved inventory');
+              throw noteInventoryCause(
+                new Error('participant TLS authority is outside approved inventory'),
+                null,
+                'peer_outside_inventory',
+              );
             this.connectionPins.set(socket, pin);
           } catch (error) {
             req.destroy(error instanceof Error ? error : new Error(String(error)));
@@ -1393,7 +1522,13 @@ export class AttestorClient {
         socket.on('session', (ticket: Buffer) => {
           const pin = this.connectionPins.get(socket);
           if (!pin) {
-            socket.destroy(new Error('participant certificate unavailable'));
+            socket.destroy(
+              noteInventoryCause(
+                new Error('participant certificate unavailable'),
+                null,
+                'peer_certificate_unavailable',
+              ),
+            );
             return;
           }
           this.sessionPins.set(createHash('sha256').update(ticket).digest('hex'), pin);
@@ -1402,7 +1537,13 @@ export class AttestorClient {
         });
       });
       req.on('timeout', () =>
-        req.destroy(new Error(`attestor request timed out after ${this.opts.timeoutMs} ms`)),
+        req.destroy(
+          noteInventoryCause(
+            new Error(`attestor request timed out after ${this.opts.timeoutMs} ms`),
+            null,
+            'request_timed_out',
+          ),
+        ),
       );
       req.on('error', reject);
       if (body) req.write(body);
