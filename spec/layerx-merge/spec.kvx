@@ -187615,7 +187615,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.284]
 title = "Wallet interface, transaction detail: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -187909,7 +187909,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.275]
 title = "Wallet interface, shell history, tab stacks and gestures: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -188495,7 +188495,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.257]
 title = "Wallet interface, contacts views: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -188754,7 +188754,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.249]
 title = "Wallet interface, send steps for token, recipient and amount: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
