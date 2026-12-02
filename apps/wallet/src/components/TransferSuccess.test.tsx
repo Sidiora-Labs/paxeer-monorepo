@@ -213,53 +213,53 @@ async function transfer_success_completes_only_at_the_committed_rung() {
     completed: boolean;
     terminal: boolean;
   }> = [
-    { observation: submitted, title: 'Transfer Submitted', completed: false, terminal: false },
+    { observation: submitted, title: 'Transfer submitted', completed: false, terminal: false },
     {
       observation: { ...submitted, truth: 'pending' },
-      title: 'Transfer Pending',
+      title: 'Transfer pending',
       completed: false,
       terminal: false,
     },
     {
       observation: { ...submitted, truth: 'pending', steps: [receipted] },
-      title: 'Transfer Pending',
+      title: 'Transfer pending',
       completed: false,
       terminal: false,
     },
-    { observation: included, title: 'Transfer Included', completed: false, terminal: false },
+    { observation: included, title: 'Transfer included', completed: false, terminal: false },
     {
       observation: { ...included, steps: [statusLadder.fromExplorer('submitted')] },
-      title: 'Transfer Included',
+      title: 'Transfer included',
       completed: false,
       terminal: false,
     },
     {
       observation: { ...included, steps: [receipted] },
-      title: 'Receipted',
+      title: 'Transfer included',
       completed: false,
       terminal: false,
     },
     {
       observation: { ...included, steps: [receipted, statusLadder.fromExplorer('submitted')] },
-      title: 'Receipted',
+      title: 'Transfer included',
       completed: false,
       terminal: false,
     },
     {
       observation: { ...included, steps: [committed] },
-      title: 'Transfer Completed',
+      title: 'Transfer completed',
       completed: true,
       terminal: true,
     },
     {
       observation: { ...included, steps: [committed, receipted] },
-      title: 'Transfer Completed',
+      title: 'Transfer completed',
       completed: true,
       terminal: true,
     },
     {
       observation: { ...included, truth: 'unknown', steps: [committed] },
-      title: 'Transfer Status Unknown',
+      title: 'Transfer status unknown',
       completed: false,
       terminal: false,
     },
@@ -269,19 +269,19 @@ async function transfer_success_completes_only_at_the_committed_rung() {
         truth: 'unknown',
         lastVerified: { blockNumber: 42, blockHash: `0x${'cd'.repeat(32)}`, steps: [committed] },
       },
-      title: 'Transfer Status Unknown',
+      title: 'Transfer status unknown',
       completed: false,
       terminal: false,
     },
     {
       observation: { ...included, truth: 'reverted', steps: [] },
-      title: 'Transfer Reverted',
+      title: 'Transfer reverted',
       completed: false,
       terminal: true,
     },
     {
       observation: { ...included, truth: 'replaced', steps: [] },
-      title: 'Transfer Replaced',
+      title: 'Transfer replaced',
       completed: false,
       terminal: true,
     },
@@ -304,9 +304,9 @@ async function transfer_success_completes_only_at_the_committed_rung() {
     try {
       expect(view.text('h2')).toBe(title);
       expect(view.text('button')).toBe(completed ? 'Done' : 'Close');
-      expect(view.all('svg title').some((element) => element.textContent === 'Success')).toBe(
-        completed
-      );
+      expect(
+        view.all('svg title').some((element) => element.textContent === 'Transfer completed')
+      ).toBe(completed);
       await view.click('button');
       expect(dismissed).toEqual([terminal]);
     } finally {
@@ -348,7 +348,7 @@ async function transfer_success_offers_a_retry_on_a_failed_transfer_in_the_host_
     />
   );
   try {
-    expect(view.text('h2')).toBe('Transfer Reverted');
+    expect(view.text('h2')).toBe('Transfer reverted');
     expect(view.all('[data-host="pinned"] button').map((button) => button.textContent)).toEqual([
       'Close',
       'Try again',
@@ -399,7 +399,7 @@ async function transfer_result_takes_the_titles_and_the_funds_sentence_of_the_ca
     expect(view.text('[data-transfer-summary]')).toBe(
       'The transfer was reverted: 1.25 PAX stayed in your account.'
     );
-    expect(view.text('[data-testid="transaction-hash"]')).toBe('0xabab…abab');
+    expect(view.text('[data-testid="transaction-hash"] span[title]')).toBe('0xabababab…abababab');
   } finally {
     await view.unmount();
   }
@@ -479,7 +479,7 @@ async function three_transfer_read_errors_show_connection_status_below_the_retai
       />
     );
     try {
-      expect(view.text('h2')).toBe('Transfer Completed');
+      expect(view.text('h2')).toBe('Transfer completed');
       expect(view.query('[data-transfer-connection]') !== null).toBe(count === 3);
       if (count === 3)
         expect(view.text('[data-transfer-connection]')).toBe('Waiting for connection');
@@ -522,4 +522,74 @@ async function transfer_without_a_network_explorer_hides_the_explorer_control() 
 test(
   transfer_without_a_network_explorer_hides_the_explorer_control.name,
   transfer_without_a_network_explorer_hides_the_explorer_control
+);
+
+async function transfer_result_shows_fee_status_hash_and_pending_explorer_actions() {
+  const identity = { hash: `0x${'ab'.repeat(32)}`, chainId: 125 };
+  for (const completed of [false, true]) {
+    const observation = completed
+      ? {
+          ...submittedTransfer(identity),
+          truth: 'included' as const,
+          steps: [statusLadder.fromExplorer('committed')],
+        }
+      : submittedTransfer(identity);
+    let explored = 0;
+    const closed: boolean[] = [];
+    const view = await mount(
+      <TransferSuccessResult
+        fromLabel="Sender"
+        fromAmount="1.25"
+        fromSymbol="PAX"
+        toLabel="Recipient"
+        transfer={identity}
+        observation={observation}
+        networkFee="0.00021"
+        error=""
+        onExplorerView={() => {
+          explored += 1;
+        }}
+        onDone={(terminal) => closed.push(terminal)}
+        actionsHost={({ children }) => <section data-result-actions>{children}</section>}
+      />
+    );
+    try {
+      const rows = view.all('[data-ui="facts"] > div');
+      expect(rows.map((row) => row.querySelector('dt')?.textContent)).toEqual([
+        'From',
+        'To',
+        'Amount',
+        'Network fee',
+        'Status',
+      ]);
+      expect(rows[3].querySelector('dd')?.textContent).toBe('≈ 0.00021 PAX');
+      expect(rows[4].querySelector('dd')?.textContent).toBe(
+        completed ? 'Transfer completed' : 'Transfer submitted'
+      );
+      expect(view.text('[data-testid="transaction-hash"] span[title]')).toBe('0xabababab…abababab');
+      expect(
+        view.query('[data-testid="transaction-hash"] span[title]')?.getAttribute('title')
+      ).toBe(identity.hash);
+      expect(
+        view.query('[data-testid="transaction-hash"] button')?.getAttribute('aria-label')
+      ).toBe('Copy transaction hash');
+      await view.click('[data-testid="transaction-hash"] a');
+      expect(explored).toBe(1);
+      expect(view.all('[data-result-actions] button').map((button) => button.textContent)).toEqual(
+        completed ? ['Done'] : ['View in explorer', 'Close']
+      );
+      if (!completed) {
+        await view.click('[data-result-actions] button');
+        expect(explored).toBe(2);
+      }
+      await view.click('[data-result-actions] button:last-child');
+      expect(closed).toEqual([completed]);
+    } finally {
+      await view.unmount();
+    }
+  }
+}
+test(
+  transfer_result_shows_fee_status_hash_and_pending_explorer_actions.name,
+  transfer_result_shows_fee_status_hash_and_pending_explorer_actions
 );

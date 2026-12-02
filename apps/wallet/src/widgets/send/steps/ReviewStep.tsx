@@ -1,22 +1,16 @@
 'use client';
 
-/**
- * Page `to/amount/review`: what is sent, to whom, on which network, for what fee; Confirm sends it.
- *
- * Phase 1 of the send sheet (review, pending, result). On a phone it is titled groups of rows with one main
- * action (back in the header cancels); while the send is signed and submitted the page turns into the pending
- * phase in place. On the desktop the host presents this page as an alertdialog over the form, with Cancel and
- * Confirm side by side.
- */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Info } from 'lucide-react';
 import {
   Button,
+  CopyButton,
+  FitText,
+  TokenLogo,
   ButtonPair,
   Dialog,
   IconButton,
   ListGroup,
-  ListRow,
   Notice,
   Spinner,
 } from '@/components/ui';
@@ -29,7 +23,9 @@ import { ShellPinnedActions } from '@/widgets/shell/ShellPinnedActions';
 import { useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { useSendFlow } from '../SendFlowProvider';
 import { fiatValue, fill, recipientDisplay, type FeeShortfall } from '../sendEntry';
-import { FeeInfoSheet, useFeeInfo } from './FeeInfoSheet';
+import { formatHumanTokenAmount } from '@/lib/locale/formatters';
+import type { SendableToken } from '../useSendableTokens';
+import { FeeInfoSheet, SEND_FINISH_WORDS, useFeeInfo } from './FeeInfoSheet';
 
 /** One 44 row of a review group: term on the start, value on the end. */
 function Fact({
@@ -62,7 +58,7 @@ function Fact({
 }
 
 /** Phase 2: the 40 spinner, the step label and what happens meanwhile. */
-function Pending({ label, message }: { label: string; message: string }) {
+export function ReviewPending({ label, message }: { label: string; message: string }) {
   return (
     <div
       data-send-phase="pending"
@@ -70,7 +66,7 @@ function Pending({ label, message }: { label: string; message: string }) {
       aria-live="polite"
       className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center"
     >
-      <Spinner size={32} className="text-pax-action-text" />
+      <Spinner size={40} className="text-pax-action-text" />
       <p className={cn('text-pax-strong', TYPE.bodyStrong)}>{label}</p>
       <p className={cn('text-pax-secondary', TYPE.footnote)}>{message}</p>
     </div>
@@ -97,18 +93,18 @@ export function ReviewNotices({
   status: WalletStatus;
   onUnlock(): void;
 }) {
-  const { t, p } = useLocale();
+  const { t, p, locale } = useLocale();
   return (
     <>
       {shortfall && (
-        <Notice tone="error" title={t.send.feeShortfallTitle}>
+        <Notice tone="error" title={SEND_FINISH_WORDS[locale].fundsTitle}>
           {fill(t.send.feeShortfallBody, {
             needed: shortfall.needed,
             available: shortfall.available,
           })}
         </Notice>
       )}
-      {rejected && (
+      {rejected && !shortfall && (
         <Notice tone="warning" title={t.send.rejectedTitle}>
           {t.send.rejectedFunds}
         </Notice>
@@ -131,7 +127,6 @@ export function ReviewConfirmButton({
   submitting,
   shortfall,
   status,
-  desktop,
   onConfirm,
 }: {
   submitting: boolean;
@@ -160,8 +155,95 @@ export function ReviewConfirmButton({
         if (!disabled) onConfirm();
       }}
     >
-      {disabled && !submitting ? label : desktop ? t.common.confirm : t.send.confirmLabel}
+      {label}
     </Button>
+  );
+}
+
+export function ReviewTransferDetails({
+  amount,
+  token,
+  recipient,
+  recipientLabel,
+}: {
+  amount: string;
+  token: SendableToken | null;
+  recipient: string;
+  recipientLabel?: string | null;
+}) {
+  const { t, locale, formatCurrency } = useLocale();
+  const symbol = token?.symbol ?? '';
+  const amountText = amount
+    ? formatHumanTokenAmount(amount, token?.decimals ?? 18, locale, symbol)
+    : '—';
+  const value = fiatValue(amount, token?.priceUsd);
+  return (
+    <>
+      <div data-review-hero className="flex min-w-0 flex-col items-center gap-4 text-center">
+        <TokenLogo size={64} symbol={symbol} src={token?.iconUrl} />
+        <span className={cn('text-pax-secondary', TYPE.footnote)}>{t.send.groupSending}</span>
+        <FitText label={amountText} className="text-pax-strong">
+          {amountText}
+        </FitText>
+        <span className={cn('text-pax-secondary', TYPE.footnote)}>
+          {value === null ? '—' : formatCurrency(value)}
+        </span>
+      </div>
+      <ListGroup eyebrow={t.send.to}>
+        {recipientLabel && (
+          <Fact term={t.send.recipientName}>{recipientDisplay(recipient, recipientLabel)}</Fact>
+        )}
+        <div data-review-address className="flex items-center gap-2 bg-pax-raised-card p-4">
+          <div className="min-w-0 flex-1">
+            <p className={cn('text-pax-secondary', TYPE.rowSub)}>{t.send.fullAddress}</p>
+            <p className={cn('break-all font-mono text-pax-primary', TYPE.body)}>{recipient}</p>
+          </div>
+          <CopyButton value={recipient} label={t.send.copyAddress} copiedLabel={t.common.copied} />
+        </div>
+      </ListGroup>
+    </>
+  );
+}
+
+export function ReviewFeeUnavailable() {
+  const { locale } = useLocale();
+  const words = SEND_FINISH_WORDS[locale];
+  return (
+    <Notice tone="warning" title={words.feeUnavailableTitle}>
+      {words.feeUnavailableBody}
+    </Notice>
+  );
+}
+
+export function ReviewActions({
+  submitting,
+  shortfall,
+  status,
+  onCancel,
+  onConfirm,
+}: {
+  submitting: boolean;
+  shortfall: boolean;
+  status: WalletStatus;
+  onCancel(): void;
+  onConfirm(): void;
+}) {
+  const { t } = useLocale();
+  return (
+    <ShellPinnedActions>
+      <ButtonPair className="self-stretch">
+        <Button variant="secondary" size="block" disabled={submitting} onClick={onCancel}>
+          {t.common.cancel}
+        </Button>
+        <ReviewConfirmButton
+          submitting={submitting}
+          shortfall={shortfall}
+          status={status}
+          desktop={false}
+          onConfirm={onConfirm}
+        />
+      </ButtonPair>
+    </ShellPinnedActions>
   );
 }
 
@@ -171,14 +253,13 @@ export function ReviewStep() {
   const wallet = useWallet();
   const [unlockOpen, setUnlockOpen] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
-  const { t, p, formatCurrency } = useLocale();
+  const { t, p, locale } = useLocale();
   useEffect(() => {
     if (wallet.status === 'ready') setUnlockOpen(false);
   }, [wallet.status]);
   const feeInfo = useFeeInfo();
   const feeRow = useRef<HTMLSpanElement>(null);
   const submitting = flow?.submitting ?? false;
-  const desktop = shell.interface === 'desktop';
   useShellHeader(
     {
       variant: 'sheet-pushed',
@@ -197,10 +278,10 @@ export function ReviewStep() {
   }, [outdated]);
   if (!flow) return <Spinner size={32} className="mx-auto mt-10" />;
   const { form, selectedToken: token, activeNetwork } = flow.state;
-  const symbol = token?.symbol ?? '';
-  const amountText = `${form.amount} ${symbol}`.trim();
+  const amountText = form.amount
+    ? formatHumanTokenAmount(form.amount, token?.decimals ?? 18, locale, token?.symbol)
+    : '—';
   const fee = flow.feePreview;
-  const value = fiatValue(form.amount, token?.priceUsd);
   const feeValue =
     fee === null
       ? t.send.feeEstimating
@@ -208,44 +289,17 @@ export function ReviewStep() {
         ? t.send.unavailable
         : fill(t.send.upTo, { amount: fee.amountPax });
 
-  /* Phase 2 on a phone: the page turns into the pending state while the send is signed and submitted. */
-  if (submitting && !desktop) {
-    return (
-      <div data-send-step="review">
-        <Pending
-          label={fill(t.send.sendingAmount, { amount: amountText })}
-          message={t.send.pendingMessage}
-        />
-      </div>
-    );
-  }
-
-  const name = flow.recipientLabel ? recipientDisplay(form.to, flow.recipientLabel) : null;
   return (
     <div
       data-send-step="review"
       className="flex flex-col gap-6 px-4 pb-6 pt-2 desktop:px-0 desktop:pt-0"
     >
-      <ListGroup eyebrow={t.send.groupSending}>
-        <Fact term={t.send.amountLabel} strong>
-          {amountText}
-        </Fact>
-        <Fact term={t.send.groupValue}>{value === null ? '—' : formatCurrency(value)}</Fact>
-      </ListGroup>
-      <ListGroup eyebrow={t.send.to}>
-        {name && <Fact term={t.send.recipientName}>{name}</Fact>}
-        <ListRow
-          kind="stacked"
-          title={t.send.fullAddress}
-          value={
-            <span className="font-mono" title={form.to}>
-              <span className="block">{form.to.slice(0, 21)}</span>
-              <span className="block">{form.to.slice(21)}</span>
-            </span>
-          }
-          className="min-h-row-compact bg-pax-raised-card"
-        />
-      </ListGroup>
+      <ReviewTransferDetails
+        amount={form.amount}
+        token={token}
+        recipient={form.to}
+        recipientLabel={flow.recipientLabel}
+      />
       <ListGroup eyebrow={t.send.groupDetails}>
         <Fact term={t.send.network}>{`${activeNetwork.name} (${activeNetwork.chainId})`}</Fact>
         <Fact term={t.send.networkFee}>
@@ -267,7 +321,7 @@ export function ReviewStep() {
       </ListGroup>
       {fee === 'unavailable' && (
         <div data-role="fee-unavailable">
-          <Notice tone="warning">{`${t.send.networkFee}: ${t.send.unavailable}`}</Notice>
+          <ReviewFeeUnavailable />
         </div>
       )}
       <ReviewNotices
@@ -276,44 +330,19 @@ export function ReviewStep() {
         status={wallet.status}
         onUnlock={() => setUnlockOpen(true)}
       />
-      {submitting && desktop && (
-        <p
-          role="status"
-          aria-live="polite"
-          className={cn('text-center text-pax-secondary', TYPE.footnote)}
-        >
-          {fill(t.send.sendingAmount, { amount: amountText })}
-        </p>
+      {submitting && (
+        <ReviewPending
+          label={fill(t.send.sendingAmount, { amount: amountText })}
+          message={t.send.pendingMessage}
+        />
       )}
-      <ShellPinnedActions>
-        {desktop ? (
-          <ButtonPair>
-            <Button
-              variant="secondary"
-              size="block"
-              disabled={submitting}
-              onClick={() => shell.pop()}
-            >
-              {t.common.cancel}
-            </Button>
-            <ReviewConfirmButton
-              submitting={submitting}
-              shortfall={Boolean(flow.shortfall)}
-              status={wallet.status}
-              desktop
-              onConfirm={() => void flow.confirm()}
-            />
-          </ButtonPair>
-        ) : (
-          <ReviewConfirmButton
-            submitting={submitting}
-            shortfall={Boolean(flow.shortfall)}
-            status={wallet.status}
-            desktop={false}
-            onConfirm={() => void flow.confirm()}
-          />
-        )}
-      </ShellPinnedActions>
+      <ReviewActions
+        submitting={submitting}
+        shortfall={Boolean(flow.shortfall)}
+        status={wallet.status}
+        onCancel={() => shell.pop()}
+        onConfirm={() => void flow.confirm()}
+      />
       <Dialog
         open={unlockOpen && wallet.status === 'locked'}
         onClose={() => {
