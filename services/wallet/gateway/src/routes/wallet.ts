@@ -369,7 +369,7 @@ export async function walletSponsorRoutes(
   const station = new GasStationClient(opts.stationUrl);
   async function sequencerReceipt(hash: string | null) {
     try {
-      const receipt = hash === null ? null : await sharedRpcPool().sequencerReceipt(hash as Hex);
+      const receipt = hash === null ? null : await sharedRpcPool().sequencerReceiptAfterBroadcast(hash as Hex);
       return { receipt, rung: receipt === null ? ('submitted' as const) : receipt.rung };
     } catch {
       throw new StationAdapterError(503, 'sequencer_receipt_unavailable');

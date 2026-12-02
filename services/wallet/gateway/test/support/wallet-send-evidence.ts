@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { randomUUID } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
+import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect } from 'vitest';
 import {
@@ -59,6 +59,37 @@ let sponsorBroadcast = false;
 let sponsorNonce = sponsoredTransaction.nonce!;
 const sponsorWrites: Hex[] = [];
 const sponsorRequests: { path: string; body: unknown }[] = [];
+
+export type ReceiptFault = 'refused' | 'disconnected' | 'other-error';
+const sendReceiptFaults: ReceiptFault[] = [];
+const sponsorReceiptFaults: ReceiptFault[] = [];
+
+function answerReceiptFault(
+  response: ServerResponse,
+  id: number,
+  faults: ReceiptFault[]
+): boolean {
+  const fault = faults.shift();
+  if (fault === undefined) return false;
+  if (fault === 'disconnected') response.destroy();
+  else {
+    response.setHeader('content-type', 'application/json');
+    response.end(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        error: {
+          code: -32000,
+          message:
+            fault === 'refused'
+              ? 'pax_sequencerReceipt served by sequencer'
+              : 'receipt lookup failed',
+        },
+      })
+    );
+  }
+  return true;
+}
 
 function servedReceipt(): SequencerReceiptResult | null {
   if (variant === null) return null;
@@ -218,6 +249,7 @@ beforeAll(async () => {
           if (body.params[0] === sponsoredEvidence.receiptJson.txHash) {
             sponsorRequests.push({ path: '/sequencer', body });
             expect(sponsorBroadcast).toBe(true);
+            if (answerReceiptFault(response, body.id, sponsorReceiptFaults)) return;
             if (sponsorMode === 'sequencer-disconnected') {
               response.destroy();
               return;
@@ -228,6 +260,7 @@ beforeAll(async () => {
           expect(body.params).toEqual([evidence.receiptJson.txHash]);
           expect(broadcast).toBe(true);
           writes.push(body);
+          if (answerReceiptFault(response, body.id, sendReceiptFaults)) return;
           result = servedReceipt();
           break;
         default:
@@ -248,6 +281,7 @@ beforeAll(async () => {
   const url = `http://127.0.0.1:${(node.address() as AddressInfo).port}`;
   env.RPC_URLS = [url];
   env.SEQUENCER_RPC_URL = url;
+  env.SEQUENCER_RECEIPT_PAUSE_MS = 5;
   receiptRpc = sharedRpcPool();
   rpc = new RpcPool({
     urls: [url],
@@ -256,6 +290,7 @@ beforeAll(async () => {
     timeoutMs: 3000,
     healthIntervalMs: 60_000,
     lagThresholdBlocks: 2,
+    afterBroadcastPauseMs: 5,
   });
   await rpc.checkHealth();
   const { NonceStore } = await import('../../src/nonce/store.js');
@@ -319,7 +354,7 @@ export async function assertSponsoredSubmitEvidence(): Promise<void> {
     expect(sponsorRequests.map((entry) => entry.path)).toEqual([
       '/station/submit',
       '/station/status',
-      '/sequencer',
+      ...Array.from({ length: scenario === 'sequencer-disconnected' ? 3 : 1 }, () => '/sequencer'),
     ]);
     expect(sponsorRequests[2]!.body).toMatchObject({
       method: 'pax_sequencerReceipt',
@@ -451,3 +486,114 @@ export async function assertWalletSendEvidence(
     expect(errors).toEqual([]);
   }
 }
+
+export async function assertWalletSendAfterReceiptFaults(
+  faults: ReceiptFault[]
+): Promise<{
+  status: number;
+  body: Record<string, unknown>;
+  methods: string[];
+}> {
+  variant = 'receipted';
+  await database.query(`truncate wallets, nonce_allocations, nonce_outstanding,
+    wallet_approval_recovery, rate_limit_windows, signing_audit cascade`);
+  broadcast = false;
+  writes.length = 0;
+  const userId = randomUUID();
+  const { encrypt, loadMasterKey } = await import('../../src/crypto.js');
+  const { env } = await import('../../src/env.js');
+  const envelope = encrypt(
+    Buffer.from(privateKey.slice(2), 'hex'),
+    loadMasterKey(env.WALLET_MASTER_KEY),
+    env.WALLET_MASTER_KEY_VERSION
+  );
+  await database.query(
+    `insert into wallets
+    (user_id, address, encrypted_private_key, key_version, chain_id, kind)
+    values ($1, $2, $3, $4, $5, 'standard')`,
+    [userId, account.address, envelope.ciphertext, envelope.version, transaction.chainId]
+  );
+  sendReceiptFaults.push(...faults);
+  try {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/wallet/send',
+      headers: { authorization: `Bearer ${await identity.mintUserToken(userId)}` },
+      payload: {
+        tx: {
+          to: transaction.to,
+          value: transaction.value!.toString(),
+          gas: transaction.gas!.toString(),
+          chainId: transaction.chainId,
+          maxFeePerGas: transaction.maxFeePerGas!.toString(),
+          maxPriorityFeePerGas: transaction.maxPriorityFeePerGas!.toString(),
+        },
+      },
+    });
+    expect(errors).toEqual([]);
+    expect(writes[0]!.params).toEqual([evidence.rawTransaction]);
+    for (const read of writes.slice(1))
+      expect(read.params).toEqual([keccak256(evidence.rawTransaction)]);
+    return {
+      status: response.statusCode,
+      body: response.json(),
+      methods: writes.map((entry) => entry.method),
+    };
+  } finally {
+    sendReceiptFaults.length = 0;
+  }
+}
+
+export async function assertSponsoredSubmitAfterReceiptFaults(
+  faults: ReceiptFault[]
+): Promise<{
+  status: number;
+  body: Record<string, unknown>;
+  paths: string[];
+  submits: number;
+}> {
+  const userId = randomUUID();
+  await database.query('delete from wallets where lower(address) = lower($1)', [
+    sponsoredBindRecording.user,
+  ]);
+  await database.query(
+    `insert into wallets (user_id, address, encrypted_private_key, key_version, chain_id, kind, migrated_at, attestor_key_id)
+     values ($1, $2, null, 1, $3, 'standard', now(), $4)`,
+    [
+      userId,
+      sponsoredBindRecording.user,
+      sponsoredBindRecording.chainId,
+      `recorded:${userId}`,
+    ]
+  );
+  sponsorMode = 'normal';
+  sponsorBroadcast = false;
+  sponsorNonce = sponsoredTransaction.nonce!;
+  sponsorWrites.length = 0;
+  sponsorRequests.length = 0;
+  sponsorReceiptFaults.push(...faults);
+  try {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/wallet/sponsored/submit',
+      headers: { authorization: `Bearer ${await identity.mintUserToken(userId)}` },
+      payload: sponsoredPayload,
+    });
+    expect(errors).toEqual([]);
+    expect(sponsorWrites).toEqual([sponsoredEvidence.rawTransaction]);
+    for (const read of sponsorRequests.filter((entry) => entry.path === '/sequencer'))
+      expect(read.body).toMatchObject({
+        method: 'pax_sequencerReceipt',
+        params: [sponsoredEvidence.receiptJson.txHash],
+      });
+    return {
+      status: response.statusCode,
+      body: response.json(),
+      paths: sponsorRequests.map((entry) => entry.path),
+      submits: sponsorRequests.filter((entry) => entry.path === '/station/submit').length,
+    };
+  } finally {
+    sponsorReceiptFaults.length = 0;
+  }
+}
+

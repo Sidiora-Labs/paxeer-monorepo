@@ -250,6 +250,9 @@ export const EnvSchema = z
 
     RPC_URLS,
     CHAIN_RECEIPT_SOURCE: z.enum(['sequencer', 'evm']).default('sequencer'),
+    SEQUENCER_RECEIPT_READS: z.coerce.number().int().min(1).max(10).default(3),
+    SEQUENCER_RECEIPT_PAUSE_MS: z.coerce.number().int().min(0).max(5000).default(250),
+    SEQUENCER_RECEIPT_TOTAL_MS: z.coerce.number().int().min(1).max(30000).default(1500),
     SEQUENCER_RPC_URL: z
       .string()
       .url('SEQUENCER_RPC_URL must be an http(s) URL')
