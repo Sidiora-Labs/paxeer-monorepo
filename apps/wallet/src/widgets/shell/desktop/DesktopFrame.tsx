@@ -6,6 +6,7 @@
  * popover. Frames that are not shown stay mounted (their state survives) but hidden and inert.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { firstField } from '@/components/ui/overlay/layers';
 import { cn } from '@/lib/cn';
 import { FrameContext, type FrameInfo, type FrameKind } from '../context';
 import { ErrorBoundary } from '../kit';
@@ -20,6 +21,18 @@ export function setInert(element: HTMLElement | null, inert: boolean): void {
   if (!element) return;
   if (inert) element.setAttribute('inert', '');
   else element.removeAttribute('inert');
+}
+
+export function focusDesktopFrame(
+  frame: HTMLElement,
+  title: HTMLElement | null,
+  saved?: HTMLElement | null
+): void {
+  const target =
+    saved?.isConnected && frame.contains(saved) && !saved.matches(':disabled')
+      ? saved
+      : (firstField(frame) ?? title);
+  target?.focus({ preventScroll: true });
 }
 
 export function DesktopFrame(p: {

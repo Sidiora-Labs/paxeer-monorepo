@@ -31,15 +31,19 @@ export function dismissDesktopToast(id: string): void {
 
 function ToastIcon({ toast }: { toast: DesktopToast }) {
   if (toast.icon) return <SvgIcon name={toast.icon} className="size-glyph text-pax-secondary" />;
-  if (toast.variant === 'success') return <CheckCircle2 aria-hidden="true" className="size-glyph text-pax-success" />;
-  if (toast.variant === 'destructive') return <CircleAlert aria-hidden="true" className="size-glyph text-pax-danger" />;
+  if (toast.variant === 'success')
+    return <CheckCircle2 aria-hidden="true" className="size-glyph text-pax-success" />;
+  if (toast.variant === 'destructive')
+    return <CircleAlert aria-hidden="true" className="size-glyph text-pax-danger" />;
   return <Info aria-hidden="true" className="size-glyph text-pax-info" />;
 }
 
 export function ToastStack(): JSX.Element | null {
   const copy = useDesktopCopy();
   const [toasts, setToasts] = useState<DesktopToast[]>([]);
-  const timers = useRef(new Map<string, { left: number; started: number; handle: number | null }>());
+  const timers = useRef(
+    new Map<string, { left: number; started: number; handle: number | null }>()
+  );
   const paused = useRef(false);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VaultError } from '@/lib/wallet/v2/vault';
+import { readPinFormat } from '@/platform/storage/pin-format';
 import { collectPaletteItems } from '@/widgets/shell/desktop/palette/registry';
 import { LockGate } from './LockGate';
 import { cleanup, flush, key, render, rerender } from './test-kit';
@@ -11,7 +12,15 @@ const wallet = {
   status: 'ready' as Status,
   mode: 'local' as 'local' | 'embedded',
   embeddedLock: null as null | { address: string; keys: string[] },
-  localState: { hasWallet: true, address: undefined, kind: 'phrase', hasPasskey: false, locked: false, waitSeconds: 0 },
+  pinFormat: readPinFormat,
+  localState: {
+    hasWallet: true,
+    address: undefined,
+    kind: 'phrase',
+    hasPasskey: false,
+    locked: false,
+    waitSeconds: 0,
+  },
   refreshLocalState: vi.fn(async () => undefined),
   unlockLocalPin: vi.fn(async (_pin: string) => undefined),
   unlockLocalPasskey: vi.fn(async () => undefined),
@@ -24,7 +33,12 @@ const wallet = {
 
 vi.mock('@/wallet/WalletProvider', () => ({
   useWallet: () => wallet,
-  useWalletState: () => ({ ready: true, hasWallet: true, accounts: [], activeAccount: { name: 'Main' } }),
+  useWalletState: () => ({
+    ready: true,
+    hasWallet: true,
+    accounts: [],
+    activeAccount: { name: 'Main' },
+  }),
 }));
 
 beforeEach(() => {
@@ -37,7 +51,11 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const field = () => document.querySelector<HTMLElement>('[data-part=pin-field]')!;
-const view = () => <LockGate><p data-part="account">balance</p></LockGate>;
+const view = () => (
+  <LockGate>
+    <p data-part="account">balance</p>
+  </LockGate>
+);
 
 describe('LockGate', () => {
   it('renders its children while unlocked', async () => {
@@ -72,14 +90,18 @@ describe('LockGate', () => {
     await key(field(), 'Enter');
     await flush();
     expect(wallet.unlockLocalPin).toHaveBeenCalledWith('593828');
-    expect(document.querySelector('[data-part=pin-line]')?.textContent).toBe('Wrong PIN. Try again.');
+    expect(document.querySelector('[data-part=pin-line]')?.textContent).toBe(
+      'Wrong PIN. Try again.'
+    );
   });
 
   it('shows the provider’s wait and closes the input while it runs', async () => {
     wallet.status = 'locked';
     wallet.localState = { ...wallet.localState, waitSeconds: 30 };
     await render(view());
-    expect(document.querySelector('[data-part=pin-line]')?.textContent).toMatch(/^Too many attempts/);
+    expect(document.querySelector('[data-part=pin-line]')?.textContent).toMatch(
+      /^Too many attempts/
+    );
     await key(field(), '5');
     await key(field(), 'Enter');
     expect(wallet.unlockLocalPin).not.toHaveBeenCalled();

@@ -11,10 +11,9 @@ import {
 } from 'react';
 import { Fingerprint } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { Keypad, Spinner } from '@/components/ui';
-import { FOCUS, TYPE, formatWait } from '@/components/ui/kit-styles';
-import { useInterface } from '@/theme/interface';
-import { useCountdown, useShowKeypad } from './hooks';
+import { Button, Keypad, Spinner } from '@/components/ui';
+import { FOCUS, TYPE } from '@/components/ui/kit-styles';
+import { formatPinWait, useCountdown, useShowKeypad } from './hooks';
 import {
   appendDigit,
   canSubmit,
@@ -57,6 +56,8 @@ export function PinEntry(p: {
   busyText?: string;
   /** Keypad: 'auto' = phone always, desktop only for a coarse pointer. */
   keypad?: 'auto' | 'always' | 'never';
+  submitLabel?: string;
+  submitControl?: boolean;
   className?: string;
 }): JSX.Element {
   const {
@@ -74,11 +75,12 @@ export function PinEntry(p: {
     passkey,
     busyText = W.checking,
     keypad = 'auto',
+    submitLabel = W.continue,
+    submitControl = true,
     className,
   } = p;
   const shape = pinShape(length, minLength);
   const fixed = isFixed(shape);
-  const ui = useInterface();
   const autoKeypad = useShowKeypad();
   const showKeypad = keypad === 'always' || (keypad === 'auto' && autoKeypad);
   const wait = useCountdown(waitSeconds);
@@ -135,7 +137,8 @@ export function PinEntry(p: {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (closed) {
-      if (/^[0-9]$/.test(event.key) || event.key === 'Backspace' || event.key === 'Enter') event.preventDefault();
+      if (/^[0-9]$/.test(event.key) || event.key === 'Backspace' || event.key === 'Enter')
+        event.preventDefault();
       return;
     }
     if (/^[0-9]$/.test(event.key)) {
@@ -165,7 +168,7 @@ export function PinEntry(p: {
   const fieldLabel = `${label}. ${W.fieldLabel(count, fixed ? shape.max : null)}`;
 
   let line: ReactNode = null;
-  if (waiting) line = W.waiting(formatWait(wait));
+  if (waiting) line = W.waiting(formatPinWait(wait));
   else if (busy)
     line = (
       <span className="inline-flex items-center gap-2">
@@ -194,10 +197,7 @@ export function PinEntry(p: {
         <div
           key={shake}
           data-shake={error ? 'on' : undefined}
-          className={cn(
-            'flex w-full justify-center',
-            error && 'motion-safe:animate-shake'
-          )}
+          className={cn('flex w-full justify-center', error && 'motion-safe:animate-shake')}
         >
           {/* R43: one row of dots wherever a PIN is entered or set, phone and desktop. */}
           <Dots count={count} fixed={fixed} max={shape.max} error={Boolean(error)} />
@@ -214,7 +214,20 @@ export function PinEntry(p: {
       >
         {line}
       </p>
-      {passkey && !fixed && (
+      {!fixed && !showKeypad && submitControl && (
+        <Button
+          size="block"
+          className="mt-6"
+          onClick={submit}
+          disabled={!canSubmit(value, shape) || closed}
+          loading={busy}
+          busyLabel={busyText}
+          data-part="pin-submit"
+        >
+          {submitLabel}
+        </Button>
+      )}
+      {passkey && (!fixed || !showKeypad) && (
         <button
           type="button"
           onClick={passkey.onPress}
@@ -230,13 +243,27 @@ export function PinEntry(p: {
           disabled={closed}
           deleteLabel={W.delete}
           onDigit={press}
-          onDelete={() => !closed && latest.current.value && latest.current.onChange(removeDigit(latest.current.value))}
+          onDelete={() =>
+            !closed &&
+            latest.current.value &&
+            latest.current.onChange(removeDigit(latest.current.value))
+          }
           onClear={() => !closed && latest.current.onChange('')}
           corner={
             !fixed
-              ? { kind: 'done', label: W.done, enabled: canSubmit(value, shape) && !closed, onPress: submit }
+              ? {
+                  kind: 'done',
+                  label: W.done,
+                  enabled: canSubmit(value, shape) && !closed,
+                  onPress: submit,
+                }
               : passkey
-                ? { kind: 'biometric', label: passkey.label, icon: <Fingerprint />, onPress: passkey.onPress }
+                ? {
+                    kind: 'biometric',
+                    label: passkey.label,
+                    icon: <Fingerprint />,
+                    onPress: passkey.onPress,
+                  }
                 : undefined
           }
         />
@@ -245,10 +272,25 @@ export function PinEntry(p: {
   );
 }
 
-function Dots({ count, fixed, max, error }: { count: number; fixed: boolean; max: number; error: boolean }) {
+function Dots({
+  count,
+  fixed,
+  max,
+  error,
+}: {
+  count: number;
+  fixed: boolean;
+  max: number;
+  error: boolean;
+}) {
   const dots = fixed ? max : Math.max(count, 6);
   return (
-    <div aria-hidden="true" data-part="pin-dots" data-error={error || undefined} className="flex min-h-hit items-center justify-center gap-4">
+    <div
+      aria-hidden="true"
+      data-part="pin-dots"
+      data-error={error || undefined}
+      className="flex min-h-hit items-center justify-center gap-4"
+    >
       {Array.from({ length: dots }, (_, index) => (
         <span
           key={index}

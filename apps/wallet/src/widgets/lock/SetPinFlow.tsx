@@ -34,6 +34,7 @@ export function SetPinFlow(p: {
   const [state, dispatch] = useReducer(setPinStep, SET_PIN_START);
   const [value, setValue] = useState('');
   const pending = useRef('');
+  const root = useRef<HTMLElement>(null);
   const live = useRef(true);
   const done = useRef(onDone);
   done.current = onDone;
@@ -79,8 +80,28 @@ export function SetPinFlow(p: {
   const page = presentation === 'page';
   const Heading = page ? 'h1' : 'h2';
 
+  useEffect(() => {
+    if (page || !confirming) return;
+    const frame = root.current?.closest('[data-setup-host]');
+    if (!frame) return;
+    const onBack = (event: Event) => {
+      const button = event.target instanceof Element ? event.target.closest('button') : null;
+      if (!button || root.current?.contains(button) || button.closest('[data-slot="setup-card"]'))
+        return;
+      if (button.getAttribute('aria-label') !== W.back && button.textContent?.trim() !== W.back)
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      setValue('');
+      dispatch({ type: 'back' });
+    };
+    frame.addEventListener('click', onBack, true);
+    return () => frame.removeEventListener('click', onBack, true);
+  }, [confirming, page]);
+
   return (
     <section
+      ref={root}
       data-view="set-pin"
       data-step={state.step}
       aria-labelledby="set-pin-title"
@@ -112,7 +133,9 @@ export function SetPinFlow(p: {
         >
           {confirming ? W.confirmTitle : W.createTitle}
         </Heading>
-        <p className={cn('mt-2 text-center text-pax-secondary', TYPE.callout)}>{confirming ? W.confirmSub : W.sub}</p>
+        <p className={cn('mt-2 text-center text-pax-secondary', TYPE.callout)}>
+          {confirming ? W.confirmSub : W.sub}
+        </p>
         <PinEntry
           key={state.step === 'saving' ? 'confirm' : state.step}
           className="mt-8 flex-1 desktop:flex-none"

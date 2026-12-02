@@ -2,11 +2,26 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VaultError } from '@/lib/wallet/v2/vault';
-import { ProofHost, type ProofOptions, type ProofReason, requestProof, resetProofForTests } from './proof';
+import { readPinFormat } from '@/platform/storage/pin-format';
+import {
+  ProofHost,
+  type ProofOptions,
+  type ProofReason,
+  requestProof,
+  resetProofForTests,
+} from './proof';
 import { buttonByText, cleanup, click, flush, key, render } from './test-kit';
 
 const wallet = {
-  localState: { hasWallet: true, address: undefined, kind: 'phrase', hasPasskey: false, locked: false, waitSeconds: 0 },
+  pinFormat: readPinFormat,
+  localState: {
+    hasWallet: true,
+    address: undefined,
+    kind: 'phrase',
+    hasPasskey: false,
+    locked: false,
+    waitSeconds: 0,
+  },
   refreshLocalState: vi.fn(async () => undefined),
 };
 
@@ -65,7 +80,9 @@ describe('proof prompt', () => {
   it('asks again with the wrong-PIN line in place', async () => {
     await render(<ProofHost />);
     await ask('reveal-phrase', { previousError: new VaultError('PIN_REFUSED') });
-    expect(document.querySelector('[data-part=pin-line]')?.textContent).toBe('Wrong PIN. Try again.');
+    expect(document.querySelector('[data-part=pin-line]')?.textContent).toBe(
+      'Wrong PIN. Try again.'
+    );
   });
 
   it('resolves null when the host leaves', async () => {

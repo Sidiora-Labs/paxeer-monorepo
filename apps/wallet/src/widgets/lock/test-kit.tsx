@@ -30,7 +30,9 @@ export async function cleanup(): Promise<void> {
 
 export async function key(target: Element, name: string): Promise<void> {
   await act(async () => {
-    target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
+    );
   });
 }
 
@@ -50,9 +52,13 @@ export async function click(target: Element | null | undefined): Promise<void> {
 }
 
 export function buttonByText(text: string): HTMLButtonElement | undefined {
-  return [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-    (button) => (button.textContent ?? '').trim() === text || button.getAttribute('aria-label') === text
-  );
+  return [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) => {
+    if (button.getAttribute('aria-label') === text) return true;
+    const content = button.cloneNode(true) as HTMLElement;
+    for (const hidden of content.querySelectorAll('[aria-hidden="true"], .invisible'))
+      hidden.remove();
+    return (content.textContent ?? '').trim() === text;
+  });
 }
 
 export async function flush(): Promise<void> {
