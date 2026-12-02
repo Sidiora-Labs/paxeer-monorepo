@@ -29,6 +29,8 @@ export const ROUTES: ShellRoute[] = [
   { name: 'receive' },
   { name: 'transactions' },
   { name: 'swap' },
+  { name: 'swap', token: 'pax' },
+  { name: 'swap', token: '0x1111111111111111111111111111111111111111' },
   { name: 'discover' },
   { name: 'pns' },
   { name: 'settings' },
@@ -185,7 +187,18 @@ describe('canonical shell navigation', () => {
     for (const page of ['account', 'security/pin', 'contacts/new/edit', 'name/alice-1']) {
       expect(PAGE_RE.test(page)).toBe(true);
     }
-    for (const page of ['', 'Account', 'a/b/c/d', '/a', 'a/', 'a//b', 'a b', 'a_b', '..', 'a/../b']) {
+    for (const page of [
+      '',
+      'Account',
+      'a/b/c/d',
+      '/a',
+      'a/',
+      'a//b',
+      'a b',
+      'a_b',
+      '..',
+      'a/../b',
+    ]) {
       expect(PAGE_RE.test(page)).toBe(false);
     }
   });
@@ -194,10 +207,13 @@ describe('canonical shell navigation', () => {
     const cases: [string, ShellRoute][] = [
       ['/wallet/?screen=portfolio&unknown=value', { name: 'portfolio' }],
       ['/wallet/?screen=portfolio&token=pax', { name: 'portfolio' }],
-      ['/wallet/?screen=swap&token=pax&amount=1', { name: 'swap' }],
+      ['/wallet/?screen=swap&token=pax&amount=1', { name: 'swap', token: 'pax' }],
       ['/wallet/?screen=swap&page=result', { name: 'swap' }],
       ['/wallet/?screen=receive&amount=1&chain=125', { name: 'receive' }],
-      ['/wallet/?screen=receive&to=0x2222222222222222222222222222222222222222', { name: 'receive' }],
+      [
+        '/wallet/?screen=receive&to=0x2222222222222222222222222222222222222222',
+        { name: 'receive' },
+      ],
       ['/wallet/?screen=manage-tokens&page=edit', { name: 'manage-tokens' }],
       ['/wallet/?screen=settings&page=Security', { name: 'settings' }],
       ['/wallet/?screen=settings&page=a/b/c/d', { name: 'settings' }],
@@ -268,10 +284,40 @@ describe('canonical shell navigation', () => {
     expect(parentTab('pns')).toBe('discover');
     expect(parentTab('discover-tokens')).toBe('discover');
     expect(parentTab('manage-tokens')).toBe('portfolio');
-    expect(routeGuard({ name: 'manage-tokens' }, {
-      custody: 'embedded',
-      unlocked: false,
-      hasAccount: true,
-    })).toEqual({ allowed: false, recovery: { name: 'portfolio' } });
+    expect(
+      routeGuard(
+        { name: 'manage-tokens' },
+        {
+          custody: 'embedded',
+          unlocked: false,
+          hasAccount: true,
+        }
+      )
+    ).toEqual({ allowed: false, recovery: { name: 'portfolio' } });
   });
 });
+
+function swapTokenSurvivesTheAddressAndTokenSymbolsAreOptional() {
+  for (const token of ['pax', '0x1234567890abcdef1234567890abcdef12345678']) {
+    const route: ShellRoute = { name: 'swap', token };
+    expect(parseRouteUrl(serializeRoute(route))).toEqual({ ok: true, value: route });
+    expect(parseShellUrl(serializeRoute(route))).toEqual({
+      ok: true,
+      value: { route, replace: false },
+    });
+  }
+  for (const symbol of ['Wrapped PAX 2', '資産', 'A'.repeat(21), '']) {
+    expect(
+      parseShellUrl(`/wallet/?screen=token-detail&token=pax&symbol=${encodeURIComponent(symbol)}`)
+    ).toEqual({
+      ok: true,
+      value: { route: { name: 'token-detail', token: 'pax' }, replace: true },
+    });
+  }
+  expect(parseRouteUrl('/wallet/?screen=swap&token=unknown').ok).toBe(false);
+  expect(parseRouteUrl('/wallet/?screen=token-detail&token=').ok).toBe(false);
+}
+it(
+  swapTokenSurvivesTheAddressAndTokenSymbolsAreOptional.name,
+  swapTokenSurvivesTheAddressAndTokenSymbolsAreOptional
+);

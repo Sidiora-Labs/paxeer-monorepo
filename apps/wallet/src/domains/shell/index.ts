@@ -102,10 +102,16 @@ export const PAGE_RE = /^[a-z0-9-]+(\/[a-z0-9-]+){0,2}$/;
 
 type PageParam = { readonly page?: string };
 
-export type TabRouteValue = { readonly name: TabRoute };
+export type TabRouteValue =
+  | { readonly name: Exclude<TabRoute, 'swap'> }
+  | { readonly name: 'swap'; readonly token?: string };
 
 export type PushedRoute =
-  | ({ readonly name: 'token-detail'; readonly token: string; readonly symbol?: string } & PageParam)
+  | ({
+      readonly name: 'token-detail';
+      readonly token: string;
+      readonly symbol?: string;
+    } & PageParam)
   | ({ readonly name: 'pns' } & PageParam)
   | ({ readonly name: 'discover-tokens' } & PageParam);
 
@@ -208,7 +214,7 @@ const KNOWN_KEYS = ['screen', 'token', 'symbol', 'hash', 'to', 'amount', 'chain'
 /** The parameters each route accepts besides `screen`. */
 const ROUTE_PARAMS: Readonly<Record<ShellRouteName, readonly string[]>> = {
   portfolio: [],
-  swap: [],
+  swap: ['token'],
   transactions: [],
   discover: [],
   'token-detail': ['token', 'symbol', 'page'],
@@ -297,10 +303,19 @@ function parseRaw(input: string | URL): ParseResult<RawParse> {
 
   switch (name) {
     case 'portfolio':
-    case 'swap':
     case 'transactions':
     case 'discover':
       return { ok: true, value: { route: { name }, dropped } };
+    case 'swap': {
+      const token = get('token');
+      if (token !== null && token !== 'pax' && !ADDRESS.test(token)) {
+        return invalid('Swap token is invalid');
+      }
+      return {
+        ok: true,
+        value: { route: { name, ...(token ? { token: token.toLowerCase() } : {}) }, dropped },
+      };
+    }
     case 'send': {
       const token = get('token');
       const to = get('to');
@@ -333,14 +348,15 @@ function parseRaw(input: string | URL): ParseResult<RawParse> {
       if (!token || (token !== 'pax' && !ADDRESS.test(token))) {
         return invalid('Token route is invalid');
       }
-      if (symbol !== null && !SYMBOL.test(symbol)) return invalid('Token symbol is invalid');
+      const keepSymbol = symbol !== null && SYMBOL.test(symbol);
+      if (symbol !== null && !keepSymbol) dropped = true;
       return {
         ok: true,
         value: {
           route: {
             name,
             token: token.toLowerCase(),
-            ...(symbol ? { symbol } : {}),
+            ...(keepSymbol ? { symbol } : {}),
             ...withPage,
           },
           dropped,
@@ -428,6 +444,9 @@ export function serializeRoute(route: ShellRoute): string {
   const url = new URL('/wallet/', 'https://wallet.local');
   if (route.name !== 'portfolio') url.searchParams.set('screen', route.name);
   switch (route.name) {
+    case 'swap':
+      if (route.token) url.searchParams.set('token', route.token);
+      break;
     case 'send':
       if (route.token) url.searchParams.set('token', route.token);
       if (route.to) url.searchParams.set('to', route.to);

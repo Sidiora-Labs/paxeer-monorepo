@@ -29,18 +29,26 @@ export interface AppRouteState {
 
 export function useAppRoute(): AppRouteState {
   const shell = useShell();
-  const { location, navigate, replace, pop, push, openSheet } = shell;
+  const { location, navigate, replace, pop, push, openSheet, holds } = shell;
   const routeState = topRoute(location);
 
-  const setRoute = useCallback((name: AppRoute) => navigate(defaultRoute(name)), [navigate]);
+  const setRoute = useCallback(
+    (name: AppRoute) => {
+      const token = routeState.name === 'token-detail' ? routeState.token : undefined;
+      navigate(name === 'swap' && token ? { name: 'swap', token } : defaultRoute(name));
+    },
+    [navigate, routeState]
+  );
   const replaceRoute = useCallback((next: ShellRoute) => replace(next), [replace]);
   const goBack = useCallback(
     (fallback?: ShellRoute) => {
-      const atRoot = location.sheets.length === 0 && location.overlay === null && location.stack.length <= 1;
+      if (holds.length > 0) return;
+      const atRoot =
+        location.sheets.length === 0 && location.overlay === null && location.stack.length <= 1;
       if (atRoot && fallback) replace(fallback);
       else pop();
     },
-    [location, pop, replace]
+    [holds, location, pop, replace]
   );
   const navigateToSend = useCallback(
     (token?: string) => openSheet({ name: 'send', ...(token ? { token } : {}) }),
@@ -68,7 +76,7 @@ export function useAppRoute(): AppRouteState {
       tokenDetailId: tokenDetail?.token ?? '',
       tokenDetailSymbol: tokenDetail?.symbol ?? '',
       txDetailHash: transaction?.hash ?? '',
-      sendTokenId: routeState.name === 'send' ? routeState.token ?? '' : '',
+      sendTokenId: routeState.name === 'send' ? (routeState.token ?? '') : '',
       navigateToSend,
       navigateToToken,
       navigateToTx,

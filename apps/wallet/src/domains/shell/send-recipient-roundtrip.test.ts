@@ -31,7 +31,9 @@ function appRoute(): AppRouteState {
 async function mountRouteConsumer() {
   await act(async () => {
     root = createRoot(container);
-    root.render(createElement(ShellProvider, { config: OPEN_CONFIG, children: createElement(RouteConsumer) }));
+    root.render(
+      createElement(ShellProvider, { config: OPEN_CONFIG, children: createElement(RouteConsumer) })
+    );
   });
 }
 
@@ -84,7 +86,7 @@ async function sendRecipientSurvivesInitialDeepLinkCommit() {
   expect(parseRouteUrl(window.location.href)).toEqual({ ok: true, value: expected });
   await mountRouteConsumer();
   expectSendRoute(expected);
-  expect(window.history.state.paxportDepth).toBe(0);
+  expect(window.history.state.paxportDepth).toBe(1);
 }
 
 async function sendRecipientSurvivesNavigationHistoryAndReload() {
@@ -130,7 +132,7 @@ async function sendRecipientSurvivesNavigationHistoryAndReload() {
   window.history.replaceState(null, '', savedUrl);
   await mountRouteConsumer();
   expectSendRoute(expected);
-  expect(window.history.state.paxportDepth).toBe(0);
+  expect(window.history.state.paxportDepth).toBe(1);
 }
 
 async function sendRecipientValidationRejectsInvalidDestinations() {

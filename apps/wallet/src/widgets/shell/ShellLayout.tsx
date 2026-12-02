@@ -6,7 +6,7 @@
  * scaling, no rounding) and takes no input. Publishes the shell CSS variables, the toast
  * position and the document title, and moves focus on a page change.
  */
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { BottomNav } from '@/components/nav/BottomNav';
 import type { ShellHeaderAccount } from '@/components/nav/ShellHeader';
 import { DISCARD_OVERLAY } from './ShellProvider';
@@ -34,8 +34,11 @@ export function toastBottom(state: {
 }): string {
   if (state.keyboardOpen) return `calc(var(--shell-keyboard-inset, 0px) + ${CHROME.gap})`;
   const base = state.inSheet || !state.tabBarShown ? CHROME.safeBottom : TAB_BAR_TOP;
-  if (state.pinnedPx > 0) return `calc(${base} + ${CHROME.gutter} + ${state.pinnedPx}px + ${CHROME.gutter})`;
-  return state.inSheet || !state.tabBarShown ? `calc(${CHROME.safeBottom} + ${CHROME.gutter})` : TAB_CLEARANCE;
+  if (state.pinnedPx > 0)
+    return `calc(${base} + ${CHROME.gutter} + ${state.pinnedPx}px + ${CHROME.gutter})`;
+  return state.inSheet || !state.tabBarShown
+    ? `calc(${CHROME.safeBottom} + ${CHROME.gutter})`
+    : TAB_CLEARANCE;
 }
 
 export function ShellLayout({ account }: { account: ShellHeaderAccount }) {
@@ -49,7 +52,7 @@ export function ShellLayout({ account }: { account: ShellHeaderAccount }) {
 
   // The page below an open sheet stays where it is and takes no input.
   const behindRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = behindRef.current;
     if (!el) return;
     if (sheetsOpen) el.setAttribute('inert', '');
@@ -59,7 +62,7 @@ export function ShellLayout({ account }: { account: ShellHeaderAccount }) {
   // Escape: top overlay, then the top sheet frame, then the sheet (never a tab page).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || core.holds.length > 0) return;
       if (location.overlay === null && location.sheets.length === 0) return;
       event.preventDefault();
       core.pop();
@@ -68,39 +71,46 @@ export function ShellLayout({ account }: { account: ShellHeaderAccount }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [core, location.overlay, location.sheets.length]);
 
-  // Focus: the page's own first field (data-autofocus) or its heading on push and sheet open;
-  // back to the opener on close.
-  const openers = useRef<(Element | null)[]>([]);
-  const previousSheets = useRef(location.sheets.length);
-  useEffect(() => {
-    const count = location.sheets.length;
-    if (count > previousSheets.current) {
-      openers.current.push(document.activeElement);
-    } else if (count < previousSheets.current) {
-      const opener = openers.current.pop();
-      if (opener instanceof HTMLElement && opener.isConnected) {
-        opener.focus({ preventScroll: true });
-        previousSheets.current = count;
-        return;
-      }
-    }
-    previousSheets.current = count;
+  const focusedByFrame = useRef(new Map<string, HTMLElement>());
+  const previousTop = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const remember = (event: FocusEvent) => {
+      const element = event.target;
+      if (!(element instanceof HTMLElement)) return;
+      const id = element.closest<HTMLElement>('[data-frame-id]')?.dataset.frameId;
+      if (id) focusedByFrame.current.set(id, element);
+    };
+    document.addEventListener('focusin', remember);
+    return () => document.removeEventListener('focusin', remember);
+  }, []);
+  useLayoutEffect(() => {
+    if (previousTop.current === top.id) return;
+    previousTop.current = top.id;
     const focus = () => {
       const frame = document.querySelector(`[data-frame-id="${top.id}"]`);
+      const remembered = focusedByFrame.current.get(top.id);
+      if (remembered?.isConnected && !remembered.closest('[inert], [hidden]')) {
+        remembered.focus({ preventScroll: true });
+        return;
+      }
       const preferred = frame?.querySelector<HTMLElement>('[data-autofocus]');
-      (preferred ?? document.getElementById(`shell-title-${top.id}`))?.focus({ preventScroll: true });
+      const heading =
+        document.getElementById(`shell-title-${top.id}`) ?? frame?.querySelector<HTMLElement>('h1');
+      (preferred ?? heading)?.focus({ preventScroll: true });
     };
     if (typeof requestAnimationFrame === 'function') {
       const handle = requestAnimationFrame(focus);
       return () => cancelAnimationFrame(handle);
     }
     focus();
-  }, [location.sheets.length, top.id]);
+  }, [top.id]);
 
   // Document title: "<Page> · Wallet"; a tab root without a title takes its tab label.
   const topHeader =
-    chrome.headers[top.id] ?? (sheetsOpen ? undefined : stackDefaultHeader(location.tab, stack.length === 1));
-  const pageTitle = topHeader?.title || (!sheetsOpen && stack.length === 1 ? tabLabel(location.tab) : undefined);
+    chrome.headers[top.id] ??
+    (sheetsOpen ? undefined : stackDefaultHeader(location.tab, stack.length === 1));
+  const pageTitle =
+    topHeader?.title || (!sheetsOpen && stack.length === 1 ? tabLabel(location.tab) : undefined);
   useEffect(() => {
     document.title = documentTitle(pageTitle);
   }, [pageTitle]);
@@ -110,7 +120,12 @@ export function ShellLayout({ account }: { account: ShellHeaderAccount }) {
   const keyboardOpen = chrome.keyboardOpen || keyboard > 0;
 
   // Toasts stand above whatever holds the bottom of the screen (kit toaster reads the variable).
-  const toastAt = toastBottom({ keyboardOpen, inSheet: sheetsOpen, tabBarShown, pinnedPx: pinnedTop });
+  const toastAt = toastBottom({
+    keyboardOpen,
+    inSheet: sheetsOpen,
+    tabBarShown,
+    pinnedPx: pinnedTop,
+  });
   useEffect(() => {
     const root = document.documentElement;
     root.style.setProperty('--shell-toast-bottom', toastAt);
@@ -125,7 +140,9 @@ export function ShellLayout({ account }: { account: ShellHeaderAccount }) {
   const frameHeader = `calc(${CHROME.barTop} + ${CHROME.row})`;
   const rootStyle = {
     '--shell-tabbar-h': TAB_BAR_TOP,
-    '--shell-header-h': sheetsOpen ? `calc(${CHROME.grabberTop} + ${CHROME.grabberHeight} + ${CHROME.row})` : frameHeader,
+    '--shell-header-h': sheetsOpen
+      ? `calc(${CHROME.grabberTop} + ${CHROME.grabberHeight} + ${CHROME.row})`
+      : frameHeader,
     '--shell-frame-header-h': frameHeader,
     '--shell-pinned-top': pinnedTop
       ? `calc(100dvh - ${tabBarShown ? TAB_BAR_TOP : CHROME.safeBottom} - ${CHROME.gutter} - ${pinnedTop}px)`
@@ -135,10 +152,18 @@ export function ShellLayout({ account }: { account: ShellHeaderAccount }) {
   } as CSSProperties;
 
   return (
-    <div data-shell-root="" data-sheets={sheetsOpen ? String(location.sheets.length) : undefined} style={rootStyle}>
+    <div
+      data-shell-root=""
+      data-sheets={sheetsOpen ? String(location.sheets.length) : undefined}
+      style={rootStyle}
+    >
       <div
         className="relative mx-auto w-full overflow-hidden"
-        style={{ maxWidth: CHROME.column, height: '100dvh', backgroundColor: 'var(--color-surface-page)' }}
+        style={{
+          maxWidth: CHROME.column,
+          height: '100dvh',
+          backgroundColor: 'var(--color-surface-page)',
+        }}
       >
         <div
           data-shell-tabs=""

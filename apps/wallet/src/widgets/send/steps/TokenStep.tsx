@@ -1,25 +1,85 @@
 'use client';
 
 /** Root page of the send sheet: choose the token to send. It runs the flow's hooks for every page. */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { Locale } from '@/lib/locale';
+import { usePortfolioQuery } from '@/lib/queries';
+import { useContacts } from '@/hooks/useContacts';
+import { validateEvmAddress } from '@/lib/txValidation';
 import type { ShellRoute } from '@/domains/shell';
-import { ListGroup, ListRow, Notice, RowCardSkeleton, SearchField, TokenLogo } from '@/components/ui';
+import {
+  ListGroup,
+  ListRow,
+  Notice,
+  RowCardSkeleton,
+  SearchField,
+  TokenLogo,
+} from '@/components/ui';
 import { TYPE } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
 import { useLocale } from '@/providers/LocaleProvider';
-import { useShellHeader } from '@/widgets/shell/useShell';
+import { useFrameInfo, useShellHeader } from '@/widgets/shell/useShell';
 import { CHAIN_MISMATCH, useSendFlowRoot } from '../SendFlowProvider';
-import { fiatValue, fill, filterTokens, tokenKey } from '../sendEntry';
+import { fiatValue, fill, filterTokens, matchEntryToken, tokenKey } from '../sendEntry';
 
 type SendRoute = Extract<ShellRoute, { name: 'send' }>;
 
 /** Search shows above this many tokens. */
 const SEARCH_FROM = 5;
 
+const WORDING = {
+  en: { failed: 'Balances could not be loaded', sendingTo: 'Sending to {name}' },
+  es: { failed: 'No se pudieron cargar los saldos', sendingTo: 'Enviando a {name}' },
+  ar: { failed: 'تعذر تحميل الأرصدة', sendingTo: 'الإرسال إلى {name}' },
+  fr: { failed: 'Impossible de charger les soldes', sendingTo: 'Envoi à {name}' },
+  de: { failed: 'Guthaben konnten nicht geladen werden', sendingTo: 'Senden an {name}' },
+  pt: { failed: 'Não foi possível carregar os saldos', sendingTo: 'A enviar para {name}' },
+  it: { failed: 'Impossibile caricare i saldi', sendingTo: 'Invio a {name}' },
+  hi: { failed: 'शेष राशि लोड नहीं हो सकी', sendingTo: '{name} को भेज रहे हैं' },
+  ja: { failed: '残高を読み込めませんでした', sendingTo: '{name} に送信' },
+  ko: { failed: '잔액을 불러올 수 없습니다', sendingTo: '{name}에게 보내기' },
+} satisfies Record<Locale, { failed: string; sendingTo: string }>;
+
 export function TokenStep({ route }: { route: ShellRoute }) {
   const flow = useSendFlowRoot(route as SendRoute);
-  const { t, formatCurrency, formatNumber } = useLocale();
-  const { tokens, tokensLoading } = flow.state;
+  const { t, locale, formatCurrency, formatNumber } = useLocale();
+  const words = WORDING[locale];
+  const { tokens } = flow.state;
+  const portfolio = usePortfolioQuery(flow.state.activeAccount?.address);
+  const tokensLoading = portfolio.isPending;
+  const { contacts } = useContacts();
+  const frame = useFrameInfo();
+  const [chosen, setChosen] = useState<{ context: string; key: string } | null>(null);
+  const choice = chosen?.context === flow.state.context ? chosen.key : (route as SendRoute).token;
+  const forwarded = useRef<string | null>(null);
+  const recipient = (route as SendRoute).to ?? flow.state.form.to;
+  const label =
+    flow.recipientLabel ||
+    flow.state.accounts.find((entry) => entry.address.toLowerCase() === recipient?.toLowerCase())
+      ?.name ||
+    contacts.find((entry) => entry.address.toLowerCase() === recipient?.toLowerCase())?.name;
+  useEffect(() => {
+    if (
+      !(route as SendRoute).to ||
+      !recipient ||
+      (route as SendRoute).token ||
+      tokensLoading ||
+      !flow.resolved ||
+      flow.chainMismatch ||
+      frame?.isTop === false ||
+      tokens.length !== 1 ||
+      forwarded.current === flow.state.context
+    )
+      return;
+    try {
+      validateEvmAddress(recipient);
+    } catch {
+      return;
+    }
+    forwarded.current = flow.state.context;
+    setChosen({ context: flow.state.context, key: tokenKey(tokens[0]) });
+    flow.chooseToken(tokens[0]);
+  }, [recipient, route, tokensLoading, flow, frame?.isTop, tokens]);
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
   useEffect(() => {
@@ -31,9 +91,17 @@ export function TokenStep({ route }: { route: ShellRoute }) {
   const shown = filterTokens(tokens, debounced);
   const mismatch = flow.chainMismatch ? fill(t.send.chainMismatch, { id: flow.chainMismatch }) : '';
   return (
-    <div data-send-step="token" className="flex flex-col gap-4 px-4 pb-6 pt-2 desktop:px-0 desktop:pt-0">
+    <div
+      data-send-step="token"
+      className="flex flex-col gap-4 px-4 pb-6 pt-2 desktop:px-0 desktop:pt-0"
+    >
       {mismatch && <Notice tone="warning">{mismatch}</Notice>}
       {flow.notice && flow.notice !== CHAIN_MISMATCH && <Notice tone="error">{flow.notice}</Notice>}
+      {label && (
+        <p data-send-recipient="" className={cn('text-pax-secondary', TYPE.callout)}>
+          {fill(words.sendingTo, { name: label })}
+        </p>
+      )}
       {tokens.length > SEARCH_FROM && (
         <SearchField
           variant="sheet"
@@ -44,13 +112,19 @@ export function TokenStep({ route }: { route: ShellRoute }) {
         />
       )}
       {tokensLoading ? (
-        <div aria-busy="true" aria-label={t.send.loadingTokens} className="flex flex-col gap-px overflow-hidden rounded-16">
+        <div
+          aria-busy="true"
+          aria-label={t.send.loadingTokens}
+          className="flex flex-col gap-px overflow-hidden rounded-16"
+        >
           {[0, 1, 2, 3].map((index) => (
             <RowCardSkeleton key={index} logo={40} />
           ))}
         </div>
       ) : shown.length === 0 ? (
-        <p className={cn('py-10 text-center text-pax-secondary', TYPE.callout)}>{t.send.emptyTokens}</p>
+        <p className={cn('py-10 text-center text-pax-secondary', TYPE.callout)}>
+          {t.send.emptyTokens}
+        </p>
       ) : (
         <ListGroup role="radiogroup" label={t.send.title}>
           {shown.map((token) => {
@@ -61,9 +135,16 @@ export function TokenStep({ route }: { route: ShellRoute }) {
                 : value > 0 && value < 0.01
                   ? '<$0.01'
                   : value >= 1e9
-                    ? formatNumber(value, { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 2 })
+                    ? formatNumber(value, {
+                        style: 'currency',
+                        currency: 'USD',
+                        notation: 'compact',
+                        maximumFractionDigits: 2,
+                      })
                     : formatCurrency(value);
-            const selected = flow.state.selectedToken ? tokenKey(flow.state.selectedToken) === tokenKey(token) : false;
+            const entryToken = matchEntryToken(tokens, choice);
+            const selectedToken = entryToken ? (flow.state.selectedToken ?? entryToken) : null;
+            const selected = selectedToken ? tokenKey(selectedToken) === tokenKey(token) : false;
             return (
               <div key={tokenKey(token)} data-token={tokenKey(token)} className="contents">
                 <ListRow
@@ -71,7 +152,17 @@ export function TokenStep({ route }: { route: ShellRoute }) {
                   kind="tick"
                   size={72}
                   checked={selected}
-                  leading={<TokenLogo symbol={token.symbol} token={{ native: !token.address, address: token.address, icon_url: token.iconUrl }} size={40} />}
+                  leading={
+                    <TokenLogo
+                      symbol={token.symbol}
+                      token={{
+                        native: !token.address,
+                        address: token.address,
+                        icon_url: token.iconUrl,
+                      }}
+                      size={40}
+                    />
+                  }
                   title={token.name}
                   sub={
                     <span className="tabular-nums">
@@ -79,12 +170,28 @@ export function TokenStep({ route }: { route: ShellRoute }) {
                       {fiat ? ` · ${fiat}` : ''}
                     </span>
                   }
-                  onClick={() => flow.chooseToken(token)}
+                  onClick={() => {
+                    setChosen({ context: flow.state.context, key: tokenKey(token) });
+                    flow.chooseToken(token);
+                  }}
                 />
               </div>
             );
           })}
         </ListGroup>
+      )}
+      {portfolio.isError && (
+        <Notice
+          tone="warning"
+          action={{
+            label: t.send.tryAgain,
+            onClick: () => {
+              void portfolio.refetch();
+            },
+          }}
+        >
+          {words.failed}
+        </Notice>
       )}
     </div>
   );
