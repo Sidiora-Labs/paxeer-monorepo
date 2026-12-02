@@ -184978,7 +184978,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.224]
 title = "Complete the guarantees of the approval host of the wallet that holds its own key before a view leads to such a wallet: an answer bound to its request, a registration that covers every signed field, a prompt with the whole facts and the end of every waiting request at a lock, with 11 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.223"]
