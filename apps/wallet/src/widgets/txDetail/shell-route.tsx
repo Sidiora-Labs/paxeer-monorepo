@@ -83,15 +83,19 @@ function TxDetailRoute({ route }: { route: ShellRoute }) {
         desktop ? (
           <DialogTitle title={title} onTitle={setTitle} />
         ) : (
-        <SheetHeader title={title} leadingKind="close" leadingLabel={catalog.common.close} onLeading={() => shell.closeSheet()} />
+          <SheetHeader
+            title={title}
+            leadingKind="close"
+            leadingLabel={catalog.common.close}
+            onLeading={() => shell.closeSheet()}
+          />
         )
       }
       pinned={pinned}
       onConfirmed={() => shell.toast({ title: t.txConfirmed, variant: 'success' })}
       onCopied={() => shell.toast({ title: catalog.common.copied })}
       onTransferToken={(token, symbol) => {
-        shell.closeSheet();
-        a.onTokenDetail?.(token, symbol);
+        shell.replace({ name: 'token-detail', token, symbol });
       }}
     />
   );

@@ -32,25 +32,44 @@ const TONE = {
   success: 'text-pax-success',
 } as const;
 
-export function FactsGroup({ title, facts, className }: { title?: string; facts: readonly Fact[]; className?: string }) {
+export function FactsGroup({
+  title,
+  facts,
+  className,
+}: {
+  title?: string;
+  facts: readonly Fact[];
+  className?: string;
+}) {
   return (
     <section className={cn('w-full', className)}>
       {title && <h3 className={cn('mb-2 px-4 text-pax-subtle', TYPE.eyebrow)}>{title}</h3>}
-      <dl data-ui="facts-group" className="flex flex-col gap-px overflow-hidden rounded-16 bg-pax-surface">
+      <dl
+        data-ui="facts-group"
+        className="flex flex-col gap-px overflow-hidden rounded-16 bg-pax-surface"
+      >
         {facts.map((fact) => (
           <div
             key={fact.label}
-            className={cn('flex min-h-row-compact flex-wrap items-center justify-between gap-x-3 bg-pax-card pl-4', fact.trailing ? 'pr-1' : 'pr-4')}
+            className={cn(
+              'flex min-h-row-compact flex-wrap items-center justify-between gap-x-3 bg-pax-card pl-4',
+              fact.trailing ? 'pr-1' : 'pr-4'
+            )}
           >
             <dt className={cn('flex min-w-0 max-w-full items-center text-pax-subtle', TYPE.rowSub)}>
               {fact.label}
               {fact.info && (
-                <IconButton label={fact.info.label} glyph={16} onClick={fact.info.onClick} className="-my-3 text-pax-mid">
+                <IconButton
+                  label={fact.info.label}
+                  glyph={16}
+                  onClick={fact.info.onClick}
+                  className="-my-3 text-pax-mid"
+                >
                   <Info aria-hidden="true" />
                 </IconButton>
               )}
             </dt>
-            <dd className="ml-auto flex min-w-0 max-w-full items-center justify-end gap-1">
+            <dd className="relative ml-auto flex min-w-0 max-w-full items-center justify-end gap-1">
               <span
                 className={cn(
                   'min-w-0 truncate text-right tabular-nums',
