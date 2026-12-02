@@ -11,13 +11,12 @@ import { useState, type KeyboardEvent } from 'react';
 import { useWalletState } from '@/providers/WalletProvider';
 import { usePortfolioQuery } from '@/lib/queries';
 import { SearchField } from '@/components/ui/controls';
-import { TokenLogo } from '@/components/ui/identity';
+import { PortfolioTokenLogo } from './PortfolioTokenLogo';
 import { Switch } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
-import { safeMediaPath } from '@/lib/security/media-policy';
 import { holdingBalance } from './holdingBalance';
 import { cellFigure } from './figures';
-import { DEFAULT_TOKEN_ICON, type PortfolioHolding } from './holdingTypes';
+import type { PortfolioHolding } from './holdingTypes';
 import { TokenFiltersScope } from './TokenFiltersScope';
 import { RegionMessage, SkeletonRows } from './states';
 import { fill, usePortfolioWords } from './words';
@@ -110,10 +109,15 @@ export function ManageTokensSheet({ query: headerQuery }: ManageTokensSheetProps
                 <RegionMessage text={w.noMatchingTokens} className="mt-2" />
               ) : (
                 <>
-                  {!searching && <h3 className="mb-2 mt-6 px-4 text-footnote text-pax-secondary">{w.tokens}</h3>}
+                  {!searching && (
+                    <h3 className="mb-2 mt-6 px-4 text-footnote text-pax-secondary">{w.tokens}</h3>
+                  )}
                   <ul
                     aria-label={w.tokenVisibility}
-                    className={cn('overflow-hidden rounded-card bg-pax-raised-card', searching && 'mt-0')}
+                    className={cn(
+                      'overflow-hidden rounded-card bg-pax-raised-card',
+                      searching && 'mt-0'
+                    )}
                   >
                     {matches.map((holding, index) => {
                       const address = (holding.contract_address ?? '').toLowerCase();
@@ -124,25 +128,27 @@ export function ManageTokensSheet({ query: headerQuery }: ManageTokensSheetProps
                         <li
                           key={address || holding.name || symbol}
                           data-token-id={address}
-                          className="flex h-row items-center gap-3 ps-4"
+                          className="flex min-h-row items-start gap-3 py-2 ps-4"
                         >
-                          <TokenLogo
+                          <PortfolioTokenLogo
                             symbol={symbol}
-                            src={safeMediaPath(holding.icon_url || DEFAULT_TOKEN_ICON)}
+                            token={{ address, icon_url: holding.icon_url }}
                             size={40}
                           />
                           <span
                             className={cn(
-                              'flex min-w-0 flex-1 items-center gap-3 self-stretch pe-4',
+                              'flex min-w-0 flex-1 items-start gap-3 self-stretch pe-4',
                               index > 0 && 'shadow-[inset_0_1px_0_var(--color-border-separator)]'
                             )}
                           >
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-body font-medium text-pax-primary">
+                              <span className="block line-clamp-2 break-words text-body font-medium text-pax-primary">
                                 {holding.name ?? 'Unknown'}
                               </span>
-                              <span className="flex min-w-0 gap-1 text-footnote tabular-nums text-pax-secondary">
-                                <span className="shrink-0 whitespace-nowrap">{subLineBalance(holdingBalance(holding))}</span>{' '}
+                              <span className="flex min-w-0 flex-wrap gap-1 text-footnote tabular-nums text-pax-secondary">
+                                <span className="min-w-0 break-words">
+                                  {subLineBalance(holdingBalance(holding, w.amountUnavailable))}
+                                </span>{' '}
                                 <span className="min-w-0 truncate">{symbol}</span>
                               </span>
                             </span>
@@ -161,7 +167,10 @@ export function ManageTokensSheet({ query: headerQuery }: ManageTokensSheetProps
               )}
             </>
           )}
-          <div aria-hidden="true" className="h-[calc(var(--safe-area-bottom)+var(--space-4))] desktop:hidden" />
+          <div
+            aria-hidden="true"
+            className="h-[calc(var(--safe-area-bottom)+var(--space-4))] desktop:hidden"
+          />
         </div>
       )}
     </TokenFiltersScope>

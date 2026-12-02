@@ -10,6 +10,10 @@ import { setBalanceMasked, toggleBalanceMask } from './balanceMask';
 import { compactFigure } from '@/components/ui/amount';
 import { ActionBand } from './ActionBand';
 import type { PortfolioHolding } from './holdingTypes';
+import { TokenTable, sortTokenRows } from './TokenTable';
+import { buildTokenRows } from './tokenRows';
+import { PortfolioTokenLogo } from './PortfolioTokenLogo';
+import { TOKENS } from '@/lib/constants';
 
 /** The figure the total shows: the fitted text without the kit's hidden measuring copy. */
 function shownTotal(root: ParentNode): string {
@@ -54,7 +58,9 @@ function press(row: Element) {
 }
 
 function sheetButton(label: string) {
-  return Array.from(document.body.querySelectorAll('button')).find((item) => item.textContent?.trim() === label);
+  return Array.from(document.body.querySelectorAll('button')).find(
+    (item) => item.textContent?.trim() === label
+  );
 }
 
 beforeEach(() => {
@@ -74,9 +80,20 @@ afterEach(async () => {
 
 describe('Wallet tab token list', () => {
   it('lists PAX first with the unit price as the second right line', async () => {
-    await render(<TokenList address={ACCOUNT} nativeBalance="1.5" nativeValueUsd={3} paxPrice={2} holdings={HOLDINGS} />);
+    await render(
+      <TokenList
+        address={ACCOUNT}
+        nativeBalance="1.5"
+        nativeValueUsd={3}
+        paxPrice={2}
+        holdings={HOLDINGS}
+      />
+    );
     const rows = container.querySelectorAll('[aria-label="Tokens"] li[data-token-id]');
-    expect(Array.from(rows).map((row) => row.getAttribute('data-token-id'))).toEqual(['pax', TOKEN]);
+    expect(Array.from(rows).map((row) => row.getAttribute('data-token-id'))).toEqual([
+      'pax',
+      TOKEN,
+    ]);
     expect(rows[0].textContent).toContain('Paxeer');
     expect(rows[0].textContent).toContain('1.5 PAX');
     expect(rows[1].textContent).toContain('25 ROWT');
@@ -84,7 +101,7 @@ describe('Wallet tab token list', () => {
     expect(rows[1].textContent).toContain('$2.00');
   });
 
-  it('a 500 ms press opens the row actions and copy fires the Copied toast', async () => {
+  it('a 500 ms press opens the row actions and copy shows a check for 1200 ms', async () => {
     vi.useFakeTimers();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -118,12 +135,31 @@ describe('Wallet tab token list', () => {
       await Promise.resolve();
     });
     expect(writeText).toHaveBeenCalledWith(TOKEN);
-    expect(document.body.textContent).toContain('Copied');
+    expect(document.querySelector('[role="status"][aria-live="polite"]')?.textContent).toBe(
+      'Copied'
+    );
+    expect(sheetButton('Copy contract address')?.innerHTML).toContain('/wallet/ui_icons/check.svg');
+    expect(document.querySelector('[data-ui="toast"]')).toBeNull();
+    await act(async () => vi.advanceTimersByTime(1199));
+    expect(document.querySelector('[role="status"][aria-live="polite"]')?.textContent).toBe(
+      'Copied'
+    );
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(document.querySelector('[role="status"][aria-live="polite"]')?.textContent).toBe('');
+    expect(sheetButton('Copy contract address')?.innerHTML).toContain('/wallet/ui_icons/copy.svg');
   });
 
   it('the PAX row offers the account address copy and no hide action', async () => {
     vi.useFakeTimers();
-    await render(<TokenList address={ACCOUNT} nativeBalance="1.5" nativeValueUsd={3} paxPrice={2} holdings={HOLDINGS} />);
+    await render(
+      <TokenList
+        address={ACCOUNT}
+        nativeBalance="1.5"
+        nativeValueUsd={3}
+        paxPrice={2}
+        holdings={HOLDINGS}
+      />
+    );
     await act(async () => {
       press(container.querySelector('li[data-token-id="pax"]')!);
       vi.advanceTimersByTime(500);
@@ -136,12 +172,18 @@ describe('Wallet tab token list', () => {
     vi.useFakeTimers();
     const onHideToken = vi.fn();
     await render(
-      <TokenList nativeBalance="1" nativeValueUsd={1} paxPrice={1} holdings={HOLDINGS} onHideToken={onHideToken} />
+      <TokenList
+        nativeBalance="1"
+        nativeValueUsd={1}
+        paxPrice={1}
+        holdings={HOLDINGS}
+        onHideToken={onHideToken}
+      />
     );
     await act(async () => {
-      container.querySelector(`li[data-token-id="${TOKEN}"]`)!.dispatchEvent(
-        new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
-      );
+      container
+        .querySelector(`li[data-token-id="${TOKEN}"]`)!
+        .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
     await act(async () => {
       sheetButton('Hide token')!.click();
@@ -152,7 +194,13 @@ describe('Wallet tab token list', () => {
   it('a short tap opens token detail', async () => {
     const onTokenDetail = vi.fn();
     await render(
-      <TokenList nativeBalance="1" nativeValueUsd={1} paxPrice={1} holdings={HOLDINGS} onTokenDetail={onTokenDetail} />
+      <TokenList
+        nativeBalance="1"
+        nativeValueUsd={1}
+        paxPrice={1}
+        holdings={HOLDINGS}
+        onTokenDetail={onTokenDetail}
+      />
     );
     await act(async () => {
       container.querySelector<HTMLButtonElement>(`li[data-token-id="${TOKEN}"] button`)!.click();
@@ -162,7 +210,13 @@ describe('Wallet tab token list', () => {
 
   it('the eye toggle masks the total and keeps the mask across a remount', async () => {
     const hero = (
-      <HeroBalance totalUsd={1234.5} loading={false} paxPrice={2} dailyPnlUsd="3" dailyPnlPercent="1.5" />
+      <HeroBalance
+        totalUsd={1234.5}
+        loading={false}
+        paxPrice={2}
+        dailyPnlUsd="3"
+        dailyPnlPercent="1.5"
+      />
     );
     await render(hero);
     expect(shownTotal(container)).toBe('$1,234.50');
@@ -173,8 +227,12 @@ describe('Wallet tab token list', () => {
     root = null;
     await render(hero);
     expect(shownTotal(container)).toBe('••••••');
-    await render(<TokenList nativeBalance="1" nativeValueUsd={1} paxPrice={1} holdings={HOLDINGS} masked />);
-    expect(container.querySelector(`li[data-token-id="${TOKEN}"]`)?.textContent).not.toContain('$50.00');
+    await render(
+      <TokenList nativeBalance="1" nativeValueUsd={1} paxPrice={1} holdings={HOLDINGS} masked />
+    );
+    expect(container.querySelector(`li[data-token-id="${TOKEN}"]`)?.textContent).not.toContain(
+      '$50.00'
+    );
     await act(async () => toggleBalanceMask());
   });
 });
@@ -198,16 +256,172 @@ describe('compact step of the fitted total', () => {
 });
 
 describe('home action marks', () => {
-  const actions = ['receive', 'send', 'swap', 'bridge'].map((id) => ({ id, label: id, icon: null, onPress: () => {} }));
+  const actions = ['receive', 'send', 'swap', 'bridge'].map((id) => ({
+    id,
+    label: id,
+    icon: null,
+    onPress: () => {},
+  }));
 
   it('the marked band carries one stable mark per action', async () => {
     await render(<ActionBand actions={actions} label="Actions" mark="home-action" />);
-    const marks = [...container.querySelectorAll('button[data-role]')].map((b) => b.getAttribute('data-role'));
-    expect(marks).toEqual(['home-action-receive', 'home-action-send', 'home-action-swap', 'home-action-bridge']);
+    const marks = [...container.querySelectorAll('button[data-role]')].map((b) =>
+      b.getAttribute('data-role')
+    );
+    expect(marks).toEqual([
+      'home-action-receive',
+      'home-action-send',
+      'home-action-swap',
+      'home-action-bridge',
+    ]);
   });
 
   it('an unmarked band carries no action marks', async () => {
     await render(<ActionBand actions={actions} label="Actions" />);
     expect(container.querySelectorAll('button[data-role]')).toHaveLength(0);
+  });
+});
+
+describe('home row data', () => {
+  it('empty account: desktop table shows only the native row with price', async () => {
+    const rows = buildTokenRows({
+      nativeBalance: '0',
+      nativeValueUsd: 0,
+      paxPrice: 2,
+      holdings: [],
+    });
+    await render(<TokenTable rows={rows} masked={false} filterActive={false} onOpen={() => {}} />);
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(container.querySelector('tbody')?.textContent).toContain('PAX');
+    expect(container.querySelector('tbody')?.textContent).toContain('$2.00');
+    expect(container.querySelector('tbody')?.textContent).toContain('$0.00');
+    expect(container.querySelector('tbody')?.textContent).toContain('0');
+    expect(container.textContent).not.toContain('No tokens yet');
+    expect(container.querySelector('button[aria-label="Sort by 24h"]')).toBeNull();
+  });
+
+  it('sort by change orders rows, nulls last', async () => {
+    const rows = buildTokenRows({
+      nativeBalance: '1',
+      nativeValueUsd: 2,
+      paxPrice: 2,
+      nativeChangePercent: 25,
+      holdings: [
+        { ...HOLDINGS[0], price_usd: '3', price_usd_24h: '2' },
+        { ...HOLDINGS[0], contract_address: ACCOUNT, price_usd: '1', price_usd_24h: '2' },
+        { ...HOLDINGS[0], contract_address: 'unpriced', price_usd: null },
+      ],
+    });
+    expect(sortTokenRows(rows, 'change', true).map((row) => row.changePercent)).toEqual([
+      50,
+      25,
+      -50,
+      null,
+    ]);
+    expect(sortTokenRows(rows, 'change', false).map((row) => row.changePercent)).toEqual([
+      -50,
+      25,
+      50,
+      null,
+    ]);
+    await render(<TokenTable rows={rows} masked={false} filterActive={false} onOpen={() => {}} />);
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('button[aria-label="Sort by 24h"]')!.click()
+    );
+    expect(
+      [...container.querySelectorAll('tbody tr')].map((row) => row.getAttribute('data-token-id'))
+    ).toEqual([TOKEN, 'pax', ACCOUNT, 'unpriced']);
+    expect(container.querySelector('th[aria-sort="descending"]')?.textContent).toContain('24h');
+  });
+
+  it('decimals unknown: no raw number and value is unavailable', async () => {
+    const holdings = [
+      { ...HOLDINGS[0], decimals: 0, decimals_known: false, balance_raw: '1000000000000000000' },
+    ];
+    const rows = buildTokenRows({ nativeBalance: '0', nativeValueUsd: 0, paxPrice: 2, holdings });
+    expect(rows[1]).toMatchObject({
+      amount: 'Amount unavailable',
+      amountNumber: null,
+      value: null,
+      valueUsd: null,
+    });
+    await render(
+      <TokenList nativeBalance="0" nativeValueUsd={0} paxPrice={2} holdings={holdings} />
+    );
+    const token = container.querySelector(`li[data-token-id="${TOKEN}"]`)!;
+    expect(token.textContent).toContain('Amount unavailable');
+    expect(token.textContent).not.toContain('1000000000000000000');
+    expect(token.querySelector('[data-role="row-value"]')?.textContent).toBe('—');
+  });
+
+  it('row logo: bundled icon for a known address, disc after image errors and across remount', async () => {
+    const known = TOKENS.USDC.address!;
+    await render(<PortfolioTokenLogo token={{ address: known }} symbol="USDC" />);
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('/wallet/tokens/USDC.png');
+    const unknown = '0x0000000000000000000000000000000000000999';
+    await render(<PortfolioTokenLogo key="unknown" token={{ address: unknown }} symbol="ROWT" />);
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(
+      `/wallet/api/token-icon/${unknown}`
+    );
+    await act(async () => container.querySelector('img')!.dispatchEvent(new Event('error')));
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('[data-ui="token-monogram"]')?.textContent).toBe('R');
+    await render(<PortfolioTokenLogo key="remount" token={{ address: unknown }} symbol="ROWT" />);
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.textContent).toContain('R');
+  });
+
+  it('PAX price error: total —, no $0.00; unpriced holding exclusion note', async () => {
+    await render(
+      <HeroBalance
+        totalUsd={null}
+        loading={false}
+        paxPrice={null}
+        priceUnavailable
+        dailyPnlUsd={null}
+        dailyPnlPercent={null}
+        unpricedTokens={1}
+      />
+    );
+    expect(shownTotal(container)).toBe('—');
+    expect(container.textContent).not.toContain('$0.00');
+    expect(container.textContent).toContain('Price unavailable');
+    expect(container.textContent).toContain('Try again');
+    expect(container.textContent).toContain('Excludes 1 tokens without a price');
+  });
+
+  it('daily change shows positive, negative, and unsigned neutral zero', async () => {
+    await render(
+      <HeroBalance
+        totalUsd={100}
+        loading={false}
+        paxPrice={2}
+        dailyPnlUsd="12.34"
+        dailyPnlPercent="1.2"
+      />
+    );
+    expect(container.querySelector('p.text-pax-success')?.textContent).toContain('+$12.34 (+1.2%)');
+    await render(
+      <HeroBalance
+        totalUsd={100}
+        loading={false}
+        paxPrice={2}
+        dailyPnlUsd="-12.34"
+        dailyPnlPercent="-1.2"
+      />
+    );
+    expect(container.querySelector('p.text-pax-danger')?.textContent).toContain('−$12.34 (−1.2%)');
+    await render(
+      <HeroBalance
+        totalUsd={100}
+        loading={false}
+        paxPrice={2}
+        dailyPnlUsd="0"
+        dailyPnlPercent="0"
+      />
+    );
+    const change = container.querySelector('p[aria-label^="Today"]')!;
+    expect(change.textContent).toBe('$0.00Today');
+    expect(change.className).toContain('text-pax-secondary');
   });
 });

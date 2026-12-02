@@ -137,10 +137,13 @@ export async function getAddressCoinBalanceHistory(
 // ── GET /v2/addresses/:hash/coin-balance-history-by-day ─────────────────────
 
 export async function getAddressCoinBalanceHistoryByDay(
-  addressHash: string
+  addressHash: string,
+  options?: WalletReadOptions
 ): Promise<CoinBalanceHistoryByDay> {
   return getBlockscoutClient().get<CoinBalanceHistoryByDay>(
-    `/v2/addresses/${addressHash}/coin-balance-history-by-day`
+    `/v2/addresses/${addressHash}/coin-balance-history-by-day`,
+    undefined,
+    options
   );
 }
 
