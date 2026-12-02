@@ -1,7 +1,7 @@
 /** Public account identity and display metadata. Never secret-bearing. */
 export interface WalletAccount {
   id: string;
-  kind: 'managed' | 'injected';
+  kind: 'managed' | 'injected' | 'local';
   address: string;
   name: string;
   derivationPath: string;
