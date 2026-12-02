@@ -384,12 +384,12 @@ export function createVault(options: VaultOptions) {
         await install(phraseToEntropy(phrase), 'phrase', pin, replace, confirmedLoss);
       });
     },
-    importKey(key: string, pin: string): Promise<void> {
+    importKey(key: string, pin: string, replace = false, confirmedLoss = false): Promise<void> {
       return run(async () => {
-        if (await store.get(WALLET)) throw new VaultError('WALLET_EXISTS');
+        if (!replace && (await store.get(WALLET))) throw new VaultError('WALLET_EXISTS');
         if (!/^(?:0x)?[0-9a-fA-F]{64}$/.test(key)) throw new VaultError('VAULT_REFUSED');
         const bytes = getBytes(key.startsWith('0x') ? key : `0x${key}`);
-        await install(bytes, 'single-key', pin);
+        await install(bytes, 'single-key', pin, replace, confirmedLoss);
       });
     },
     unlockPin(pin: string): Promise<void> {

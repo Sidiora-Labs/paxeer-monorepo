@@ -157,7 +157,12 @@ export interface WalletContextValue {
     replace?: boolean,
     confirmedLoss?: boolean
   ) => Promise<void>;
-  readonly importLocalKey: (key: string, pin: string) => Promise<void>;
+  readonly importLocalKey: (
+    key: string,
+    pin: string,
+    replace?: boolean,
+    confirmedLoss?: boolean
+  ) => Promise<void>;
   readonly connectLocal: () => Promise<void>;
   readonly unlockLocalPin: (pin: string) => Promise<void>;
   readonly unlockLocalPasskey: () => Promise<void>;
@@ -557,8 +562,8 @@ export function WalletProvider({
         runLocal((vault) => vault.create(phrase, pin), true),
       restoreLocalWallet: (phrase: string, pin: string, replace = false, confirmedLoss = false) =>
         runLocal((vault) => vault.restore(phrase, pin, replace, confirmedLoss), true),
-      importLocalKey: (key: string, pin: string) =>
-        runLocal((vault) => vault.importKey(key, pin), true),
+      importLocalKey: (key: string, pin: string, replace = false, confirmedLoss = false) =>
+        runLocal((vault) => vault.importKey(key, pin, replace, confirmedLoss), true),
       unlockLocalPin: (pin: string) => runLocal((vault) => vault.unlockPin(pin), true),
       unlockLocalPasskey: () => runLocal((vault) => vault.unlockPasskey(), true),
       changeLocalPin: (proof: VaultProof, nextPin: string) =>
