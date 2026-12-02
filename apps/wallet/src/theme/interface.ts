@@ -13,33 +13,66 @@ export type Platform = 'ios' | 'android';
 
 /** Matches → phone interface. */
 export const INTERFACE_QUERY = '(max-width: 767px), (pointer: coarse) and (max-height: 599px)';
+export const COARSE_POINTER_QUERY = '(pointer: coarse)';
 
 export const INTERFACE_ATTRIBUTE = 'data-interface';
+export const INTERFACE_POINTER_ATTRIBUTE = 'data-interface-pointer';
 export const PLATFORM_ATTRIBUTE = 'data-platform';
 export const INPUT_ATTRIBUTE = 'data-input';
 
-/** The interface the query answers for the current window (phone when it cannot be evaluated). */
+/** Coarse-pointer pages keep their painted interface; fine-pointer windows follow the query. */
 export function decideInterface(matches: boolean): Interface {
+  if (
+    typeof document !== 'undefined' &&
+    document.documentElement.getAttribute(INTERFACE_POINTER_ATTRIBUTE) === 'coarse'
+  ) {
+    const painted = readInterface();
+    if (painted !== null) return painted;
+  }
   return matches ? 'phone' : 'desktop';
 }
 
-/** The platform a user agent names: `android` when it says Android, else `ios`. */
-export function platformFromUserAgent(userAgent: string | undefined | null): Platform {
-  return typeof userAgent === 'string' && /android/i.test(userAgent) ? 'android' : 'ios';
+/** Platform signals include Android's desktop-site mode and iPadOS's desktop user agent. */
+export function platformFromUserAgent(
+  userAgent: string | undefined | null,
+  maxTouchPoints = 0,
+  platform?: string | null
+): Platform {
+  const agent = userAgent ?? '';
+  if (platform === 'Android' || /android/i.test(agent)) return 'android';
+  if (/iPhone|iPad|iPod/i.test(agent) || (/Macintosh/i.test(agent) && maxTouchPoints > 1)) {
+    return 'ios';
+  }
+  return /Linux/i.test(agent) && maxTouchPoints > 0 ? 'android' : 'ios';
 }
 
 /** Runs in the page before first paint; self-contained (serialised with `toString`). */
-function writeInterface(query: string): void {
+function writeInterface(
+  query: string,
+  coarseQuery: string,
+  detectPlatform: typeof platformFromUserAgent
+): void {
   var root = document.documentElement;
   var phone = true;
+  var coarse = false;
   try {
     phone = typeof window.matchMedia === 'function' ? window.matchMedia(query).matches : true;
+    coarse = typeof window.matchMedia === 'function' && window.matchMedia(coarseQuery).matches;
   } catch (_error) {
     phone = true;
   }
   root.setAttribute('data-interface', phone ? 'phone' : 'desktop');
-  var agent = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
-  root.setAttribute('data-platform', /android/i.test(agent) ? 'android' : 'ios');
+  root.setAttribute('data-interface-pointer', coarse ? 'coarse' : 'fine');
+  var device = typeof navigator !== 'undefined' ? navigator : undefined;
+  root.setAttribute(
+    'data-platform',
+    detectPlatform(
+      device?.userAgent,
+      device?.maxTouchPoints,
+      (device as (Navigator & { userAgentData?: { platform?: string } }) | undefined)?.userAgentData
+        ?.platform
+    )
+  );
   // Input flag: Tab sets `keyboard`, a pointer press sets `pointer` (the kit's `kbd:` variant).
   if (root.getAttribute('data-input') === null) root.setAttribute('data-input', 'pointer');
   if (!(window as unknown as { __walletInputFlag?: boolean }).__walletInputFlag) {
@@ -63,7 +96,10 @@ function writeInterface(query: string): void {
 
 /** Inline pre-paint script: sets `<html data-interface data-platform data-input>` and keeps `data-input` current. */
 export function interfaceBootstrapScript(): string {
-  return `(${writeInterface.toString()})(${JSON.stringify(INTERFACE_QUERY).replace(/</g, '\\u003c')});`;
+  return `(${writeInterface.toString()})(${JSON.stringify(INTERFACE_QUERY)},${JSON.stringify(COARSE_POINTER_QUERY)},${platformFromUserAgent.toString()});`.replace(
+    /</g,
+    '\\u003c'
+  );
 }
 
 function readAttribute<T extends string>(name: string, allowed: readonly T[]): T | null {
@@ -77,11 +113,18 @@ export function readInterface(): Interface | null {
   return readAttribute<Interface>(INTERFACE_ATTRIBUTE, ['phone', 'desktop']);
 }
 
-/** The platform written on the root element; `ios` when there is none. */
+/** The platform written before paint, or the same platform detection when no attribute exists. */
 export function readPlatform(): Platform {
   return (
     readAttribute<Platform>(PLATFORM_ATTRIBUTE, ['ios', 'android']) ??
-    platformFromUserAgent(typeof navigator !== 'undefined' ? navigator.userAgent : null)
+    platformFromUserAgent(
+      typeof navigator !== 'undefined' ? navigator.userAgent : null,
+      typeof navigator !== 'undefined' ? navigator.maxTouchPoints : 0,
+      typeof navigator !== 'undefined'
+        ? (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData
+            ?.platform
+        : undefined
+    )
   );
 }
 

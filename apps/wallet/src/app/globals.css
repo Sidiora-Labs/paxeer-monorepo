@@ -13,7 +13,15 @@
 }
 
 @custom-variant dark (&:where(.dark, .dark *));
-@custom-variant hover (&:hover);
+@custom-variant hover {
+  @media (hover: hover) {
+    @Supports selector(&:hover) {
+      &:hover {
+        @slot;
+      }
+    }
+  }
+}
 
 /* Interface, platform and input modality, written on <html> before first paint. Without an attribute the
    phone interface, the iOS platform and pointer input hold. */
@@ -910,51 +918,6 @@ body {
   select {
     max-inline-size: 100%;
     min-inline-size: 0;
-  }
-
-  .pax-filled-field,
-  body
-    :is(
-      button,
-      input:not([type='hidden']),
-      textarea,
-      select,
-      [role='button'],
-      [role='checkbox'],
-      [role='radio'],
-      [role='switch'],
-      [role='slider']
-    ):is([class^='bg-pax-'], [class*=' bg-pax-'], input, textarea, select):not(.bg-pax-accent):not(
-      .bg-transparent
-    ):where(:not([data-ui], [data-ui] *)) {
-    --color-text-strong: var(--color-control-ink);
-    --color-text-primary: var(--color-control-ink);
-    --color-text-secondary: var(--color-control-ink);
-    --color-text-tertiary: var(--color-control-ink);
-    --color-status-success: var(--color-control-success);
-    --color-status-danger: var(--color-control-danger);
-    --color-status-warning: var(--color-control-warning);
-    --color-status-info: var(--color-control-info);
-    --color-action-text: var(--color-control-accent);
-    --color-action-primary: var(--color-action-control-fill);
-    --color-action-on-primary: var(--color-action-control-ink);
-    --color-surface-base: var(--color-control-fill);
-    --color-surface-raised: var(--color-control-fill);
-    --color-surface-card: var(--color-control-fill);
-    --color-surface-control: var(--color-control-fill);
-    --color-surface-overlay: var(--color-control-fill);
-    --color-focus-ring: var(--color-control-ink);
-    background-color: var(--color-control-fill);
-    color: var(--color-control-ink);
-  }
-
-  body
-    :is(button, [role='button'], [role='radio'], [role='checkbox']).bg-pax-accent:where(
-      :not([data-ui], [data-ui] *)
-    ) {
-    --color-action-on-primary: var(--color-action-control-ink);
-    --color-focus-ring: var(--color-action-control-ink);
-    background-color: var(--color-action-control-fill);
   }
 
   /* B-7: the ring shows only under keyboard input; text fields of the kit change their boundary instead. */

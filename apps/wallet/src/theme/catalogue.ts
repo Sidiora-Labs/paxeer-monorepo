@@ -1,4 +1,10 @@
-import { MOTION_TOKENS_MS, motionDurations, motionEase, motionEaseOut, motionEasePush } from './motion';
+import {
+  MOTION_TOKENS_MS,
+  motionDurations,
+  motionEase,
+  motionEaseOut,
+  motionEasePush,
+} from './motion';
 import { DESKTOP_RAMP, PHONE_RAMP, surfaceTokens } from './tokens';
 import type { ThemeData, ThemeId, ThemePalette, ThemeSelection } from './schema';
 import { LEGACY_COLOR_ALIASES } from './schema';
@@ -112,8 +118,8 @@ const dark: ThemePalette = {
     text: {
       strong: '#FFFFFF',
       primary: '#F2F4F8',
-      secondary: '#A8B0BF',
-      tertiary: '#9AA3B4',
+      secondary: '#E0E5EE',
+      tertiary: '#D4DAE4',
       disabled: '#5C6475',
     },
     status: {
@@ -223,6 +229,8 @@ export const themeCatalogue: ThemeData = {
   },
   aliases: [
     ...LEGACY_COLOR_ALIASES,
+    ['--color-control-track', '--color-text-tertiary'],
+    ['--color-control-step-idle', '--color-text-tertiary'],
     ['--pax-bg', '--color-surface-page'],
     ['--pax-surface', '--color-surface-card'],
     ['--pax-card', '--color-surface-card'],

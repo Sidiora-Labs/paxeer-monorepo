@@ -24,7 +24,6 @@ const TYPE_ROLES: ReadonlyArray<readonly [string, number]> = [
   ['amount', 36],
 ];
 
-
 const MOTION_KEYS = Object.keys(MOTION_TOKENS_MS);
 
 const config = {
@@ -52,6 +51,8 @@ const config = {
           info: 'var(--color-status-info)',
           overlay: 'var(--color-surface-overlay)',
           control: 'var(--color-surface-control)',
+          track: 'var(--color-control-track)',
+          'step-idle': 'var(--color-control-step-idle)',
           'on-accent': 'var(--color-action-on-primary)',
           line: 'var(--color-border-subtle)',
           'line-strong': 'var(--color-border-strong)',
