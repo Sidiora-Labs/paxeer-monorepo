@@ -18334,6 +18334,12 @@ value = "Task 22.44.339 repairs the home view of the wallet, which did not settl
 basis = "A view that never settles stops every proof that renders it, and its cases passed because none of them mounted the route inside the provider of the shell. A request to a path that nothing serves stayed hidden behind a case that compared only the ending of the path."
 affects = []
 
+[decision.4204]
+title = "The case file of the lock views passes the required property onUnlock of the PIN step; the property stays required"
+value = "Task 22.44.340 repairs the typecheck of the wallet app on the main line. The PIN step of the wallet setup, the function PinStep of apps/wallet/src/widgets/walletSetup/FinishSteps.tsx, requires the property onUnlock: the call of the control that its failure notice shows where the failure offers an unlock. The case file apps/wallet/src/widgets/lock/lock-functional.test.tsx mounts the PIN step twice without it, in the cases setup_PIN_confirm_back_shows_the_enter_step and desktop_setup_confirm_back_clears_confirmation_before_leaving_PIN. Both mounts pass a spy as onUnlock; neither case shows the failure notice, so each asserts at its end that the spy was not called. The property stays required in the component, and nothing else in the case file changes. The task has no requirement, and no key and no list of another task is amended."
+basis = "The typecheck of the app is the first step of the verification of every task of the app: one error in one case file stops them all, so its repair goes ahead of every other task of the app."
+affects = []
+
 [feature.1]
 name = "kernel"
 scope = "The LayerX C kernel and its cgo host inside paxd: include/layerx/, src/, modules/lxphost/, layerxproof/, custodyproof/ and the kernel tests tests/arith, tests/codec, tests/crypto, tests/fuzz; the activity executor, result-code registry, module contexts and the host entry HostExecute with its staged writeback."
@@ -47994,6 +48000,15 @@ tests = ["services/agent/crates/layerx-crypto/tests/disclosure_call.rs::auth_lif
 verification_contract = "cargo test --locked --manifest-path services/agent/Cargo.toml -p layerx-crypto --test disclosure_call -- --exact auth_lifecycle_call_discloses_the_governance_payload unknown_target_or_selector_is_refused"
 do_1 = "decode_method (services/agent/crates/layerx-crypto/src/disclosure/call.rs:233) routes on target(&call.to, suffix) for 0x101a (:241), 0x101b (:349) and the bank send; add a 0x101c arm whose only selector is the first four bytes of keccak256('recordLifecycle(bytes,bytes32)') with two arguments (dynamic bytes at argument 0, a 32-byte idempotency key at argument 1): the payload must be at least 4 bytes, payload[0] == 0x71, payload[1] in {1, 3}, and its variant, field count and length must match the shapes the kernel decoder admits for that ordinal (src/modules/governance/lxp_governance.c:158-172); otherwise MalformedPayload. Return ConstructMethod::AuthLifecycle { payload: Vec<u8>, idempotency_key: [u8; 32] } added to the enum at :6-50."
 symbols = ["ConstructMethod", "decode_method"]
+
+[capability.22.44.340]
+title = "Wallet lock case file: the two mounts of the PIN step pass the required onUnlock"
+reqs = ["22998.1"]
+touches = ["apps/wallet/src/widgets/lock/lock-functional.test.tsx"]
+tests = []
+verification_contract = "pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run --passWithNoTests src/widgets/lock/lock-functional.test.tsx --reporter=default --reporter=json --outputFile=/tmp/lx-cases-wallet-app.json && grep -e numTodoTests.:0 /tmp/lx-cases-wallet-app.json > /dev/null && grep -e numPendingTests.:0 /tmp/lx-cases-wallet-app.json > /dev/null && ! grep -e numTotalTests.:0 /tmp/lx-cases-wallet-app.json > /dev/null && grep -r -e setup_PIN_confirm_back_shows_the_enter_step apps/wallet/src > /dev/null && grep -r -e desktop_setup_confirm_back_clears_confirmation_before_leaving_PIN apps/wallet/src > /dev/null"
+do_1 = "The typecheck of the wallet app does not pass on the main line, and it is the first step of the verification of every task of the app. The cause is in one case file (decision 4204). The PIN step of the wallet setup, the function PinStep of apps/wallet/src/widgets/walletSetup/FinishSteps.tsx, requires the property onUnlock: the call of the control that its failure notice shows where the failure offers an unlock. The case file apps/wallet/src/widgets/lock/lock-functional.test.tsx mounts PinStep twice without that property, once in the case setup_PIN_confirm_back_shows_the_enter_step and once in the case desktop_setup_confirm_back_clears_confirmation_before_leaving_PIN: the typecheck reports the code TS2741 for each of the two mounts. The setup of the wallet (apps/wallet/src/widgets/walletSetup/WalletSetup.tsx) passes the property, and no other file of the app mounts the component."
+symbols = []
 
 [capability.22.44.339]
 title = "Wallet home view: stable portfolio words and a served value-history read"
@@ -186015,6 +186030,38 @@ max_builds = 1
 max_verify_runs = 1
 max_repair_cycles = 2
 time_limit_minutes = 30
+stop_condition = "Stop on the bounded gate result; record exact revision, command, exit code and private evidence location. Do not mark complete without the declared evidence."
+path_policy = "Existing paths are modified in place. Planned paths must be created or explicitly mapped to an existing module before implementation; a planned path never authorizes a duplicate implementation tree. A task touches only the paths it declares."
+evidence_policy = "Retain credentials, operational inventories and raw qualification records in access-controlled storage; publish only reviewed technical product material."
+
+[task.22.44.340]
+title = "Wallet lock case file: the two mounts of the PIN step pass the required onUnlock"
+status = "pending"
+mode = "BUILD"
+wave = 1
+requires = []
+reqs = ["22998.1"]
+capabilities = ["22.44.340"]
+interfaces = []
+do_1 = "The typecheck of the wallet app does not pass on the main line, and it is the first step of the verification of every task of the app. The cause is in one case file (decision 4204). The PIN step of the wallet setup, the function PinStep of apps/wallet/src/widgets/walletSetup/FinishSteps.tsx, requires the property onUnlock: the call of the control that its failure notice shows where the failure offers an unlock. The case file apps/wallet/src/widgets/lock/lock-functional.test.tsx mounts PinStep twice without that property, once in the case setup_PIN_confirm_back_shows_the_enter_step and once in the case desktop_setup_confirm_back_clears_confirmation_before_leaving_PIN: the typecheck reports the code TS2741 for each of the two mounts. The setup of the wallet (apps/wallet/src/widgets/walletSetup/WalletSetup.tsx) passes the property, and no other file of the app mounts the component."
+do_2 = "Wanted: in apps/wallet/src/widgets/lock/lock-functional.test.tsx each of the two mounts passes onUnlock, a spy made with vi.fn inside its case. In both cases the property failure is null, so the failure notice with its unlock control is not shown and the subject of the case reaches no unlock: each of the two cases asserts at its end that the spy was not called. Where a case of the file does show that control and presses it, the case asserts that the spy was called exactly once, by that press and not before it. Nothing else in the file changes: every other line of the two cases, every other case, the list of the cases and their registration by name stay as they are."
+do_3 = "Not done in this task: the property onUnlock stays required in apps/wallet/src/widgets/walletSetup/FinishSteps.tsx; that file and apps/wallet/src/widgets/walletSetup/WalletSetup.tsx are not in the paths. No case is removed, skipped, weakened or registered as todo. The path of this task is exactly apps/wallet/src/widgets/lock/lock-functional.test.tsx. Where the typecheck of the app reports a further error after the repair: an error in the path of this task is repaired by the same rule, a case passes every required property and asserts what its spy saw; for an error in a file outside the path nothing is changed there, and the final message names the file, the line and the code of each such error."
+do_4 = "This task has no view of its own in the render check: its proof is its cases. A fact of the running system that an entry leaves open does not stop the task: the code holds the behaviour for both answers and the final message names the open fact. "
+do_5 = "Verification: the typecheck of the app, then the cases of the case file of this task, then the search for the two case names under apps/wallet/src. The runs of the cases write a report with two reporters and the verification reads three counts of it: numTodoTests and numPendingTests are 0 and numTotalTests is not 0, so a case that is todo or skipped in the files that the verification runs fails the task (decision 4198). First run each command of the build and of the verification by hand, in the order of the command line, in the working tree. Repair what a command shows inside the paths and repeat it until the whole sequence passes. These runs by hand are part of the work of this task and are not left out; they are made with the commands themselves, they are not the counted runs and they use no repair cycle. Where a search at the end of a command finds nothing, run the part before the search alone and read its output. Then run the verification. A case of the verification that does not pass for a cause outside the paths: change nothing there and give test, file and first message in the final message. No case of a new file is marked todo or skipped in the final revision unless this text says so. Before each commit read the output of git status. The spec tool changes spec/layerx-merge/spec.kvx when it records the task: leave that file as it is and do not restore it. Do not ask a question and wait for its answer: decide and name the decision in the final message. Run the build once and the verification once at the final revision. New cases execute before the counted verification; a case registered as todo at the counted run fails the task."
+symbols = []
+touches = ["apps/wallet/src/widgets/lock/lock-functional.test.tsx"]
+tests = []
+planned_paths = []
+build_cmd = "npm --prefix services/agent/sdk/typescript ci --workspaces=false --no-audit --no-fund && npm --prefix services/agent/sdk/typescript run build --workspaces=false && (cd sdk/wallet && pnpm install --ignore-workspace --frozen-lockfile) && (cd services/wallet && pnpm install --frozen-lockfile) && pnpm --dir apps/wallet install --frozen-lockfile && pnpm --dir apps/wallet run typecheck"
+verify_cmd = "pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run --passWithNoTests src/widgets/lock/lock-functional.test.tsx --reporter=default --reporter=json --outputFile=/tmp/lx-cases-wallet-app.json && grep -e numTodoTests.:0 /tmp/lx-cases-wallet-app.json > /dev/null && grep -e numPendingTests.:0 /tmp/lx-cases-wallet-app.json > /dev/null && ! grep -e numTotalTests.:0 /tmp/lx-cases-wallet-app.json > /dev/null && grep -r -e setup_PIN_confirm_back_shows_the_enter_step apps/wallet/src > /dev/null && grep -r -e desktop_setup_confirm_back_clears_confirmation_before_leaving_PIN apps/wallet/src > /dev/null"
+gate_kind = "planned"
+sandbox_profile = "node"
+owner_role = "fm-wallet"
+rollback = "Revert the task's commit."
+max_builds = 1
+max_verify_runs = 1
+max_repair_cycles = 2
+time_limit_minutes = 90
 stop_condition = "Stop on the bounded gate result; record exact revision, command, exit code and private evidence location. Do not mark complete without the declared evidence."
 path_policy = "Existing paths are modified in place. Planned paths must be created or explicitly mapped to an existing module before implementation; a planned path never authorizes a duplicate implementation tree. A task touches only the paths it declares."
 evidence_policy = "Retain credentials, operational inventories and raw qualification records in access-controlled storage; publish only reviewed technical product material."
