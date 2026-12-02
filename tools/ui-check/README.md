@@ -28,11 +28,17 @@ node tools/ui-check/check.mjs --surface /path/to/surface.json --out /tmp/surface
 node tools/ui-check/check.mjs --surface /path/to/surface.json --out /tmp/surface-renders --view home
 node tools/ui-check/check.mjs --surface /path/to/surface.json --write-geometry
 node tools/ui-check/check.mjs --list
+node tools/ui-check/check.mjs --list --surface /path/to/surface.json [--view home]
 ```
 
 `--surface` selects a JSON file. `--out` selects an output directory outside the
 repository, including when resolved through symlinks. `--view` selects one view
 by its exact name. `--list` prints the device sizes without starting a surface.
+`--list --surface FILE [--view NAME]` reads the surface and its stored geometry,
+then prints the sizes and render count of each selected view and a total, without
+building, starting a surface, opening a browser or requiring `--out`. A line has
+the form `narrow: 360 x 900, 390 x 900, short-window (1280 x 640); 12 renders`;
+the last line is `Total: 12 renders` when only that view is selected.
 `--jobs COUNT` sets the maximum number of concurrent renders and requires a
 positive whole number. It defaults to the number of processors available to the
 process, capped at four. `--jobs 1` renders sequentially. Each render has its own
@@ -162,6 +168,62 @@ its view's list. An explicit state list replaces the view's list. Renders use
 only the matrix configurations in that list, in matrix order. For example,
 `"modes": ["default"]` gives 22 configurations per view or state. Invalid lists
 are rejected with the view's name.
+
+A view may declare `widths`, a list of unique whole-number widths from the
+device table. Only those table devices render, in table order, for every state
+and both schemes. Width 844 selects the landscape device 844 x 390. Without
+`widths`, the whole table renders. Reduced-motion, doubled-text and keyboard
+renders use 390 and 1440 wherever selected; when neither is selected, they use
+the smallest selected width. An empty list selects no table devices and requires
+`extraDevices`. Invalid lists name the view and `widths`; an unknown width is
+reported as `View NAME widths: VALUE is not a width of the device table`.
+
+The surface may declare `devices`, one to sixteen additional devices. Each has
+only `name`, `width`, `height`, optional `textScale` and optional `pointer`.
+Names are unique, begin with a lower-case letter and contain lower-case letters,
+digits and dashes, at most forty characters. Widths are whole numbers from 240
+to 3840 and heights from 240 to 2400. `textScale` is 1 (the default) or 2.
+`pointer` is `coarse` or `fine`; without it, widths up to 834 use touch, as in the
+table. Coarse enables a touch screen and touch-size measurements at any width;
+fine disables both at any width. These settings preserve the desktop layout
+viewport. Invalid device members name the device and the member. A device may
+share a table device's size or remain unused.
+
+A view opts into additional devices with `extraDevices`, a nonempty list of
+unique declared device names. Invalid lists and unknown names are rejected with
+the view and field; an unknown name is reported as
+`View NAME extraDevices: VALUE is not a declared device`. Additional devices
+render after the table configurations for each state, in the named order and
+both schemes. Scale 1 uses only `default`; scale 2 uses only `double-text` and
+only for states whose modes include it. Additional devices have no other modes
+and never measure stored geometry.
+
+For example, this surface selects separate narrow and wide views and adds a
+short window to the wide view:
+
+```json
+{
+  "name": "Responsive surface",
+  "directory": "../../../apps/example/dist",
+  "address": "http://localhost:0",
+  "readyPath": "/",
+  "devices": [
+    { "name": "short-window", "width": 1280, "height": 640, "textScale": 1, "pointer": "fine" }
+  ],
+  "views": [
+    { "name": "narrow", "path": "/", "widths": [360, 390, 430, 768, 834] },
+    { "name": "wide", "path": "/", "widths": [1024, 1280, 1440, 1920, 2560], "extraDevices": ["short-window"] }
+  ],
+  "answers": [],
+  "typeScale": [16, 24]
+}
+```
+
+The report keeps `devices` as the table and adds `extraDevices` when the surface
+declares devices, including the applied `textScale`. View summaries include
+`widths` and `extraDevices` only where declared. Each additional-device render
+and each of its findings includes `device`, the declared name. Reports for
+surfaces without these fields retain their existing members.
 
 Commands run in `directory`. The optional `buildMs` is a whole number from 1000
 to 1800000 milliseconds, inclusive. It bounds the build; without it the bound is
@@ -341,6 +403,13 @@ part name, without rounding the measurements:
   ]
 }
 ```
+
+For a view with `widths`, only the intersection with `geometry.widths` is
+measured, compared and written. A geometry width outside the list adds no render;
+its stored entries produce no finding and are removed on the next geometry write
+covering that view. `--view` continues to preserve other views' entries. A write
+is refused if no selected view has parts at any geometry width allowed by its
+list. Additional devices never participate in stored geometry.
 
 Writing requires `geometry` and at least one selected view with parts. It saves
 only the geometry file: no PNGs, result report or output directory. `--out` is

@@ -39,6 +39,66 @@ export function renderMatrix(modes = MODES) {
   ).filter((configuration) => modes.includes(configuration.mode));
 }
 
+export function readDevices(value) {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length < 1 || value.length > 16) {
+    throw new Error("surface.devices must be a list of one to sixteen devices");
+  }
+  const names = new Set();
+  return value.map((device, index) => {
+    const label = `Device ${typeof device?.name === "string" ? device.name : `[${index}]`}`;
+    object(device, ["name", "width", "height", "textScale", "pointer"], label);
+    if (typeof device.name !== "string" || !/^[a-z][a-z0-9-]{0,39}$/.test(device.name)) {
+      throw new Error(`${label} name must begin with a lower-case letter and contain only lower-case letters, digits and dashes, at most forty characters`);
+    }
+    if (names.has(device.name)) throw new Error(`${label} name must be unique`);
+    names.add(device.name);
+    for (const [field, maximum] of [["width", 3840], ["height", 2400]]) {
+      if (!Number.isInteger(device[field]) || device[field] < 240 || device[field] > maximum) {
+        throw new Error(`${label} ${field} must be a whole number from 240 to ${maximum}`);
+      }
+    }
+    if (device.textScale !== undefined && ![1, 2].includes(device.textScale)) {
+      throw new Error(`${label} textScale must be 1 or 2`);
+    }
+    if (device.pointer !== undefined && !["coarse", "fine"].includes(device.pointer)) {
+      throw new Error(`${label} pointer must be coarse or fine`);
+    }
+    return { ...device, textScale: device.textScale ?? 1 };
+  });
+}
+
+export function readViewDevices(view, devices) {
+  const label = `View ${view.name}`;
+  if (view.extraDevices !== undefined) {
+    array(view.extraDevices, `${label} extraDevices`, true);
+    const seen = new Set();
+    for (const name of view.extraDevices) {
+      text(name, `${label} extraDevices entry`);
+      if (seen.has(name)) throw new Error(`${label} extraDevices: ${name} must be unique`);
+      seen.add(name);
+      if (!devices?.some((device) => device.name === name)) {
+        throw new Error(`${label} extraDevices: ${name} is not a declared device`);
+      }
+    }
+  }
+  if (view.widths !== undefined) {
+    array(view.widths, `${label} widths`);
+    const seen = new Set();
+    for (const width of view.widths) {
+      if (!Number.isInteger(width)) throw new Error(`${label} widths: entries must be whole numbers`);
+      if (seen.has(width)) throw new Error(`${label} widths: ${width} must be unique`);
+      seen.add(width);
+      if (!DEVICES.some((device) => device.width === width)) {
+        throw new Error(`${label} widths: ${width} is not a width of the device table`);
+      }
+    }
+    if (!view.widths.length && !view.extraDevices?.length) {
+      throw new Error(`${label} widths must have entries unless extraDevices names a device`);
+    }
+  }
+}
+
 function object(value, keys, label) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${label} must be an object`);
@@ -183,7 +243,8 @@ export async function readSurface(filename) {
   const file = await realpath(resolve(filename));
   const base = dirname(file);
   const value = JSON.parse(await readFile(file, "utf8"));
-  object(value, ["name", "directory", "build", "buildMs", "outputs", "start", "address", "readyPath", "readyMs", "views", "answers", "typeScale", "geometry", "reportedKinds"], "surface");
+  object(value, ["name", "directory", "build", "buildMs", "outputs", "start", "address", "readyPath", "readyMs", "views", "answers", "typeScale", "geometry", "reportedKinds", "devices"], "surface");
+  if (value.devices !== undefined) value.devices = readDevices(value.devices);
   text(value.name, "surface.name");
   if (value.reportedKinds !== undefined) {
     array(value.reportedKinds, "surface.reportedKinds");
@@ -237,8 +298,9 @@ export async function readSurface(filename) {
   localPath(value.readyPath, "surface.readyPath");
   array(value.views, "surface.views", true);
   for (const view of value.views) {
-    object(view, ["name", "path", "states", "expects", "answers", "modes", "parts"], "view");
+    object(view, ["name", "path", "states", "expects", "answers", "modes", "parts", "widths", "extraDevices"], "view");
     text(view.name, "view.name");
+    readViewDevices(view, value.devices);
     if (view.parts !== undefined) {
       array(view.parts, `View ${view.name} parts`);
       for (const part of view.parts) {

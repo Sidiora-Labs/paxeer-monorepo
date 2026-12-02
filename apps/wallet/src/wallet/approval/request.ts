@@ -136,23 +136,25 @@ export function reviewedFacts(review: ReviewedRequest): ApprovalFacts | null {
   });
 }
 
-export function sameApproval(left: ApprovalFacts, right: ApprovalFacts): boolean {
-  if (left.account.toLowerCase() !== right.account.toLowerCase()) return false;
-  if (left.kind === 'transaction' && right.kind === 'transaction') {
+export function registrationCovers(registration: ApprovalFacts, request: ApprovalFacts): boolean {
+  if (registration.account.toLowerCase() !== request.account.toLowerCase()) return false;
+  if (registration.kind === 'transaction' && request.kind === 'transaction') {
     return (
-      left.to?.toLowerCase() === right.to?.toLowerCase() &&
-      left.value === right.value &&
-      left.data.toLowerCase() === right.data.toLowerCase() &&
-      left.chainId === right.chainId &&
-      left.gasLimit === right.gasLimit &&
-      left.maxFeePerGas === right.maxFeePerGas &&
-      left.maxPriorityFeePerGas === right.maxPriorityFeePerGas &&
-      left.nonce === right.nonce
+      registration.to?.toLowerCase() === request.to?.toLowerCase() &&
+      registration.value === request.value &&
+      registration.data.toLowerCase() === request.data.toLowerCase() &&
+      registration.chainId === request.chainId &&
+      (registration.gasLimit === undefined || registration.gasLimit === request.gasLimit) &&
+      (registration.maxFeePerGas === undefined ||
+        registration.maxFeePerGas === request.maxFeePerGas) &&
+      (registration.maxPriorityFeePerGas === undefined ||
+        registration.maxPriorityFeePerGas === request.maxPriorityFeePerGas) &&
+      (registration.nonce === undefined || registration.nonce === request.nonce)
     );
   }
   return (
-    left.kind === 'message' &&
-    right.kind === 'message' &&
-    left.bytes.toLowerCase() === right.bytes.toLowerCase()
+    registration.kind === 'message' &&
+    request.kind === 'message' &&
+    registration.bytes.toLowerCase() === request.bytes.toLowerCase()
   );
 }

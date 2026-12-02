@@ -53,6 +53,7 @@ test(
   second_answer_does_not_reach_the_request_that_waits_behind
 );
 
+// The name is from decision 4195; point One of decision 4197 defines the rule.
 async function request_with_fee_gas_or_nonce_matches_only_a_registration_that_carries_them() {
   const host = createApprovalHost(() => 0);
   async function prompts(fields: Record<string, unknown>, reviewed: WalletTransaction) {
@@ -63,9 +64,6 @@ async function request_with_fee_gas_or_nonce_matches_only_a_registration_that_ca
     host.answer(host.current()!.id, false);
     await expect(pending).resolves.toBe(false);
     release();
-  }
-  for (const field of ['gas', 'gasLimit', 'maxFeePerGas', 'maxPriorityFeePerGas', 'nonce']) {
-    await prompts({ [field]: '0x1' }, transaction);
   }
   const specified = {
     gas: 21000n,
