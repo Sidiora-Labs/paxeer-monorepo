@@ -186585,7 +186585,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.321]
 title = "Wallet interface, header and tab bar of the phone interface: finish repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.277"]
@@ -186877,7 +186877,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.312]
 title = "Wallet interface, command palette of the desktop interface: finish repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.269"]
@@ -187237,7 +187237,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.301]
 title = "Wallet interface, discover view: finish repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.260"]
@@ -187463,7 +187463,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.292]
 title = "Wallet provider: the calls that the views of lock, security and first run wait for"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.252"]
@@ -187495,7 +187495,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.291]
 title = "Wallet, several accounts: stored data by account"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.252", "22.44.262"]
@@ -187857,7 +187857,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.280]
 title = "Wallet interface, swap form, quotes and token chooser: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
