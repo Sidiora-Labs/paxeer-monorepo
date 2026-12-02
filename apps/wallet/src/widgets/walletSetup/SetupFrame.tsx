@@ -18,12 +18,14 @@ import type { SetupHost } from './types';
 import { WORDING as W } from './wording';
 
 /** Page title of a step: large title on the phone, 24 in the desktop card. */
-export const STEP_TITLE = 'text-large-title font-bold text-pax-strong desktop:text-size-24 desktop:font-semibold';
+export const STEP_TITLE =
+  'text-large-title font-bold text-pax-strong desktop:text-size-24 desktop:font-semibold';
 /** Supporting line under a step title. */
 export const STEP_BODY = 'mt-2 text-callout text-pax-secondary';
 
 export interface SetupFrameProps {
   host: SetupHost;
+  embedded?: boolean;
   /** `data-view` of the frame root. */
   view: string;
   /** Header back (or close on the first step of the shell host); none on steps that cannot go back. */
@@ -58,10 +60,12 @@ function Frame({
   centred,
   children,
   windowed = false,
+  embedded = false,
 }: SetupFrameProps & { windowed?: boolean }) {
   const keyboard = useKeyboardInset();
   const backLabel = closes ? W.close : W.back;
-  const pinnedStyle = keyboard > 0 ? ({ '--safe-area-bottom': `${keyboard - 8}px` } as CSSProperties) : undefined;
+  const pinnedStyle =
+    keyboard > 0 ? ({ '--safe-area-bottom': `${keyboard - 8}px` } as CSSProperties) : undefined;
   const stepLabel = steps ? W.stepLabel(steps.current, steps.total) : '';
   return (
     <main
@@ -70,10 +74,14 @@ function Frame({
       className={cn(
         'relative mx-auto flex w-full max-w-column flex-col bg-pax-surface text-pax-primary',
         'phone:pt-[var(--safe-area-top)]',
-        windowed ? 'desktop:max-w-none desktop:bg-transparent' : 'min-h-dvh desktop:max-w-none desktop:bg-pax-page'
+        embedded
+          ? 'desktop:my-8 desktop:max-w-form-narrow desktop:bg-transparent'
+          : windowed
+            ? 'desktop:max-w-none desktop:bg-transparent'
+            : 'min-h-dvh desktop:max-w-none desktop:bg-pax-page'
       )}
     >
-      {!windowed && (
+      {!windowed && !embedded && (
         <div className="hidden desktop:block">
           <DesktopHeader variant="brand-only" />
         </div>
@@ -87,15 +95,23 @@ function Frame({
           <span aria-hidden="true" className="size-hit shrink-0" />
         )}
         {steps && (
-          <StepIndicator current={steps.current} total={steps.total} label={stepLabel} className="mr-hit flex-1" />
+          <StepIndicator
+            current={steps.current}
+            total={steps.total}
+            label={stepLabel}
+            className="mr-hit flex-1"
+          />
         )}
       </header>
       <div
         className={cn(
           'contents desktop:mx-auto desktop:block desktop:w-full desktop:flex-1',
-          windowed
+          windowed || embedded
             ? 'desktop:max-w-none'
-            : cn('desktop:px-4 desktop:pb-12 desktop:pt-20', wide ? 'desktop:max-w-phrase-card' : 'desktop:max-w-form-narrow')
+            : cn(
+                'desktop:px-4 desktop:pb-12 desktop:pt-20',
+                wide ? 'desktop:max-w-phrase-card' : 'desktop:max-w-form-narrow'
+              )
         )}
       >
         {onBack && !(windowed && closes) && (
@@ -103,12 +119,16 @@ function Frame({
             type="button"
             onClick={onBack}
             className={cn(
-              'hidden h-8 items-center gap-1 rounded-control text-subhead font-semibold text-pax-action-text desktop:mb-2 desktop:inline-flex',
-              !windowed && 'desktop:-mt-10',
+              'hidden h-hit items-center gap-1 rounded-control text-subhead font-semibold text-pax-action-text desktop:mb-2 desktop:inline-flex dense:h-8',
+              !windowed && !embedded && 'desktop:-mt-10',
               FOCUS
             )}
           >
-            {closes ? <X aria-hidden="true" className="size-icon-sm" /> : <ArrowLeft aria-hidden="true" className="size-icon-sm" />}
+            {closes ? (
+              <X aria-hidden="true" className="size-icon-sm" />
+            ) : (
+              <ArrowLeft aria-hidden="true" className="size-icon-sm" />
+            )}
             {backLabel}
           </button>
         )}
@@ -130,7 +150,7 @@ function Frame({
                 'flex min-h-0 flex-1 flex-col px-4 pt-6 desktop:px-0 desktop:pt-0',
                 centred && 'items-center justify-center text-center',
                 // The pinned band (button, its 16 lift and a footnote line) keeps the end of the content free.
-                pinned
+                pinned && !embedded
                   ? 'phone:pb-[calc(var(--safe-area-bottom)+var(--size-button)+var(--size-hit)+var(--space-section))]'
                   : 'phone:pb-8'
               )}
@@ -138,10 +158,13 @@ function Frame({
               {children}
             </div>
             {pinned && (
-              <div style={pinnedStyle} className="desktop:mt-6">
+              <div style={pinnedStyle} className={cn('desktop:mt-6', embedded && 'mt-6')}>
                 <PinnedActions
                   footnote={pinnedFootnote}
-                  className="desktop:static desktop:mx-0 desktop:max-w-none desktop:px-0 desktop:before:hidden"
+                  className={cn(
+                    'desktop:static desktop:mx-0 desktop:max-w-none desktop:px-0 desktop:before:hidden',
+                    embedded && 'static mx-0 max-w-none before:hidden'
+                  )}
                 >
                   {pinned}
                 </PinnedActions>
@@ -150,7 +173,7 @@ function Frame({
           </div>
         </div>
       </div>
-      {!windowed && (
+      {!windowed && !embedded && (
         <div className="hidden desktop:block">
           <DesktopFooter variant="privacy-only" />
         </div>
