@@ -7,7 +7,7 @@ import { AccountProvider } from '@/account/AccountProvider';
 import { resolveAccountConfig } from '@/account/config';
 import { IdentitySession } from '@/wallet/identity';
 import { resolveWalletConfig } from '@/wallet/config';
-import { WalletProvider } from '@/wallet/WalletProvider';
+import { ApprovedWalletProvider } from '@/wallet/approval/ApprovalHost';
 
 export default function AccountLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -25,7 +25,7 @@ export default function AccountLayout({ children }: { children: ReactNode }) {
   );
 
   return (
-    <WalletProvider config={walletConfig} identity={identity}>
+    <ApprovedWalletProvider config={walletConfig} identity={identity}>
       <div className="mx-auto min-h-screen max-w-md bg-pax-bg text-pax-light">
         <UniversalHeader title="Account" showBack onBack={() => router.back()} />
         <main className="wallet-space-y-4 p-4 pt-[calc(var(--safe-area-top)+var(--space-20))]">
@@ -40,6 +40,6 @@ export default function AccountLayout({ children }: { children: ReactNode }) {
           )}
         </main>
       </div>
-    </WalletProvider>
+    </ApprovedWalletProvider>
   );
 }

@@ -4,11 +4,13 @@ import { Dialog, Button, ApprovalSummary } from '@/components/ui/primitives';
 import { Copy } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useWallet, WalletNotReadyError } from '@/wallet/WalletProvider';
+import { useReviewedRequest } from '@/wallet/approval/ApprovalHost';
+import { transferTransaction } from '@/wallet/session';
 import { useLocale } from '@/providers/LocaleProvider';
 
 export interface SendConfirmationProps {
   triggerLabel?: string;
-  token?: { symbol: string; iconUrl?: string | null };
+  token?: { symbol: string; iconUrl?: string | null; address?: string; decimals?: number };
   amount?: string;
   to?: string;
   networkName?: string;
@@ -43,6 +45,9 @@ export const SendConfirmation = ({
 }: SendConfirmationProps) => {
   const { p, t } = useLocale();
   const wallet = useWallet();
+  const register = useReviewedRequest();
+  const releaseRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => releaseRef.current?.(), []);
   const chainId = wallet.chainId;
   const snapshotRef = useRef<{
     epoch: number;
@@ -50,6 +55,8 @@ export const SendConfirmation = ({
     amount: string | undefined;
     to: string | undefined;
     chain: number;
+    tokenAddress: string | undefined;
+    decimals: number | undefined;
   } | null>(null);
   const current = () => {
     const snapshot = snapshotRef.current;
@@ -62,6 +69,8 @@ export const SendConfirmation = ({
       snapshot.chain === wallet.chainId &&
       snapshot.amount === amount &&
       snapshot.to === to &&
+      snapshot.tokenAddress === token?.address &&
+      snapshot.decimals === token?.decimals &&
       (requestedChain === undefined || requestedChain === snapshot.chain)
     );
   };
@@ -83,7 +92,16 @@ export const SendConfirmation = ({
     amount,
     to,
     requestedChain,
+    token?.address,
+    token?.decimals,
   ]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      releaseRef.current?.();
+      releaseRef.current = null;
+    }
+  }, [isOpen]);
 
   const handleConfirm = async () => {
     if (!current()) {
@@ -91,10 +109,34 @@ export const SendConfirmation = ({
       setIsOpen(false);
       throw new WalletNotReadyError('confirm send');
     }
-    if (onConfirm) {
-      await onConfirm();
+    const snapshot = snapshotRef.current!;
+    let release: (() => void) | undefined;
+    let transaction: ReturnType<typeof transferTransaction> | undefined;
+    try {
+      transaction = transferTransaction(
+        {
+          to: snapshot.to ?? '',
+          value: snapshot.amount ?? '',
+          tokenAddress: snapshot.tokenAddress,
+          decimals: snapshot.decimals,
+        },
+        snapshot.chain
+      );
+    } catch {
+      transaction = undefined;
     }
-    setIsOpen(false);
+    releaseRef.current?.();
+    if (transaction) {
+      release = register({ kind: 'transaction', account: snapshot.address, transaction });
+      releaseRef.current = release;
+    }
+    try {
+      if (onConfirm) await onConfirm();
+      setIsOpen(false);
+    } finally {
+      release?.();
+      if (releaseRef.current === release) releaseRef.current = null;
+    }
   };
 
   const handleOpen = useCallback(() => {
@@ -113,6 +155,8 @@ export const SendConfirmation = ({
       chain: wallet.chainId,
       amount,
       to,
+      tokenAddress: token?.address,
+      decimals: token?.decimals,
     };
     previousFocusRef.current = document.activeElement as HTMLElement;
     setIsOpen(true);
@@ -126,9 +170,13 @@ export const SendConfirmation = ({
     amount,
     to,
     requestedChain,
+    token?.address,
+    token?.decimals,
   ]);
 
   const handleClose = useCallback(() => {
+    releaseRef.current?.();
+    releaseRef.current = null;
     setIsOpen(false);
     previousFocusRef.current?.focus();
   }, []);
