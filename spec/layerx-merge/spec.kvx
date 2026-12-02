@@ -184686,7 +184686,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1381]
 title = "Let the image of the inventory unit build on the platform of its definition and write its state on a volume that is mounted with root as owner"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
