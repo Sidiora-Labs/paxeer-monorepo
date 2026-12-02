@@ -228,10 +228,12 @@ export async function runProviderSwitchRestartCoverage(): Promise<void> {
     expect(sent[0].from).toBe(signingWallet.address);
     expect(sent[0].to).toBe(ethers.getAddress(recipient));
     expect(sent[0].value).toBe(ethers.parseEther('0.001'));
+    for (const body of sendBodies) {
+      expect((body as { tx: unknown }).tx).not.toHaveProperty('from');
+    }
     expect(sendBodies).toEqual([
       {
         tx: {
-          from: signingWallet.address,
           to: ethers.getAddress(recipient),
           value: '1000000000000000',
           chainId: network.chainId,
