@@ -40,6 +40,7 @@ import {
   constructionDigest,
   gasStation,
   toWireConstruction,
+  type BindingMarkerStore,
   type Eip1193Provider,
   type Hex,
   type ProviderEvent,
@@ -833,16 +834,18 @@ describe('PaxeerProvider', () => {
 describe('PaxeerProvider binding completion at sign-in', () => {
   const calls: { scenario: string; method: string; path: string; authorization?: string }[] = [];
   const provisionObservers = new Map<string, () => void>();
+  const walletAddresses = new Map<string, Hex>();
   let bindingServer: Server;
   let bindingBase: string;
   const boundDid = `did:layerx:${'ab'.repeat(32)}`;
 
-  function walletBody(bindingState: string): Record<string, unknown> {
+  function walletBody(bindingState: string, address = vectors.address): Record<string, unknown> {
     const me = bodyOf('wallet-me');
     return {
       ...me,
       wallet: {
         ...(me.wallet as Record<string, unknown>),
+        address,
         did: null,
         main_account_id: null,
         binding_state: bindingState,
@@ -865,16 +868,28 @@ describe('PaxeerProvider binding completion at sign-in', () => {
         if (req.headers.authorization !== `Bearer ${TOKEN}`)
           return send(res, 401, { error: 'unauthorized' });
         const [state, outcome, detail] = scenario.split('-');
+        const address = walletAddresses.get(scenario) ?? vectors.address;
+        const steps = calls.filter((c) => c.scenario === scenario && c.method === 'POST').length;
         if (req.method === 'GET' && path === '/v1/wallet/me') {
           if (state === 'absent') return send(res, 404, { error: 'no_wallet' });
-          return send(res, 200, walletBody(state!));
+          if (outcome === 'readerror') return send(res, 500, { error: 'wallet_read_failed' });
+          return send(
+            res,
+            200,
+            walletBody(outcome === 'retained' && steps > 0 ? 'pending' : state!, address)
+          );
         }
         if (req.method === 'POST' && path === '/v1/wallet/provision') {
           provisionObservers.get(scenario)?.();
-          if (outcome === 'unreachable') {
+          if (
+            outcome === 'unreachable' ||
+            (outcome === 'retry' && detail === 'unreachable' && steps === 1)
+          ) {
             req.socket.destroy();
             return;
           }
+          if (outcome === 'retry' && detail === 'unavailable' && steps === 1)
+            return send(res, 503, { error: 'attestor_unavailable' });
           if (outcome === 'unavailable') {
             return send(res, 503, detail === 'missing' ? {} : { error: detail });
           }
@@ -895,10 +910,14 @@ describe('PaxeerProvider binding completion at sign-in', () => {
           }
           return send(res, 200, {
             wallet: {
-              ...(walletBody(outcome === 'renew' ? detail! : 'bound').wallet as Record<
-                string,
-                unknown
-              >),
+              ...(walletBody(
+                outcome === 'retained' || outcome === 'retry'
+                  ? 'pending'
+                  : outcome === 'renew'
+                    ? detail!
+                    : 'bound',
+                address
+              ).wallet as Record<string, unknown>),
               kind: 'standard',
             },
             provisioning: { state: 'active', awaiting: null },
@@ -919,18 +938,199 @@ describe('PaxeerProvider binding completion at sign-in', () => {
 
   function bindingProvider(
     scenario: string,
-    token: () => Promise<string> = async () => TOKEN
+    token: () => Promise<string> = async () => TOKEN,
+    bindingMarkerStore?: BindingMarkerStore
   ): PaxeerProvider {
     return new PaxeerProvider({
       gatewayUrl: `${bindingBase}/${scenario}`,
       rpcUrl: `${base}/rpc`,
       token,
+      bindingMarkerStore,
     });
   }
 
   function callsFor(scenario: string): string[] {
     return calls.filter((c) => c.scenario === scenario).map((c) => `${c.method} ${c.path}`);
   }
+
+  function markerStore(): BindingMarkerStore & { keys: Set<string> } {
+    const keys = new Set<string>();
+    return {
+      keys,
+      has: (key) => keys.has(key),
+      set: (key) => {
+        keys.add(key);
+      },
+    };
+  }
+
+  async function provider_eth_requestAccounts_sends_the_binding_step_once_in_a_browser_session_for_a_wallet_that_stays_unbound() {
+    for (const state of ['pending', 'unbound']) {
+      const scenario = `${state}-retained-once`;
+      const markers = markerStore();
+      const firstPage = bindingProvider(scenario, undefined, markers);
+      const nextPage = bindingProvider(scenario, undefined, markers);
+      for (const p of [firstPage, firstPage, nextPage]) {
+        expect(await p.request({ method: 'eth_requestAccounts' })).toEqual([vectors.address]);
+        expect(p.isConnected()).toBe(true);
+        expect(p.bindingStatus()).toEqual({ state: 'pending', code: null, retriable: false });
+        p.disconnect();
+      }
+      expect(callsFor(scenario)).toEqual([
+        'GET /v1/wallet/me',
+        'POST /v1/wallet/provision',
+        'GET /v1/wallet/me',
+        'GET /v1/wallet/me',
+      ]);
+      expect([...markers.keys]).toEqual([
+        JSON.stringify([`${bindingBase}/${scenario}`, vectors.address.toLowerCase()]),
+      ]);
+    }
+  }
+  test(
+    provider_eth_requestAccounts_sends_the_binding_step_once_in_a_browser_session_for_a_wallet_that_stays_unbound
+  );
+
+  async function provider_eth_requestAccounts_sends_the_binding_step_again_after_a_step_that_failed() {
+    for (const outcome of ['unavailable', 'unreachable']) {
+      const scenario = `pending-retry-${outcome}`;
+      const markers = markerStore();
+      const p = bindingProvider(scenario, undefined, markers);
+      expect(await p.request({ method: 'eth_requestAccounts' })).toEqual([vectors.address]);
+      expect(p.bindingStatus()).toEqual({
+        state: 'pending',
+        code: outcome === 'unavailable' ? 'attestor_unavailable' : 'unreachable',
+        retriable: true,
+      });
+      expect(markers.keys.size).toBe(0);
+      for (let request = 0; request < 2; request += 1) {
+        expect(await p.request({ method: 'eth_requestAccounts' })).toEqual([vectors.address]);
+        expect(p.bindingStatus()).toEqual({ state: 'pending', code: null, retriable: false });
+      }
+      expect(markers.keys.size).toBe(1);
+      expect(callsFor(scenario)).toEqual([
+        'GET /v1/wallet/me',
+        'POST /v1/wallet/provision',
+        'GET /v1/wallet/me',
+        'POST /v1/wallet/provision',
+        'GET /v1/wallet/me',
+      ]);
+    }
+  }
+  test(provider_eth_requestAccounts_sends_the_binding_step_again_after_a_step_that_failed);
+
+  async function provider_eth_requestAccounts_posts_the_creation_call_only_where_the_read_says_that_there_is_no_wallet() {
+    const markers = markerStore();
+    const existing = 'unbound-retained-marked';
+    markers.set(JSON.stringify([`${bindingBase}/${existing}`, vectors.address.toLowerCase()]));
+    const p = bindingProvider(existing, undefined, markers);
+    expect(await p.request({ method: 'eth_requestAccounts' })).toEqual([vectors.address]);
+    expect(p.bindingStatus()).toEqual({ state: 'unbound', code: null, retriable: false });
+    expect(callsFor(existing)).toEqual(['GET /v1/wallet/me']);
+
+    const absent = 'absent-created';
+    markers.set(JSON.stringify([`${bindingBase}/${absent}`, vectors.address.toLowerCase()]));
+    const created = bindingProvider(absent, undefined, markers);
+    expect(await created.request({ method: 'eth_requestAccounts' })).toEqual([vectors.address]);
+    expect(created.isConnected()).toBe(true);
+    expect(callsFor(absent)).toEqual(['GET /v1/wallet/me', 'POST /v1/wallet/provision']);
+
+    const readError = 'pending-readerror';
+    const failed = bindingProvider(readError, undefined, markers);
+    const error = await failure(failed.request({ method: 'eth_requestAccounts' }));
+    expect(error).toBeInstanceOf(GatewayRefusalError);
+    expect(error).toMatchObject({ status: 500 });
+    expect(failed.isConnected()).toBe(false);
+    expect(callsFor(readError)).toEqual(['GET /v1/wallet/me']);
+    expect(markers.keys.size).toBe(2);
+  }
+  test(
+    provider_eth_requestAccounts_posts_the_creation_call_only_where_the_read_says_that_there_is_no_wallet
+  );
+
+  async function provider_eth_requestAccounts_sends_no_step_for_a_bound_wallet() {
+    const scenario = 'bound-marker';
+    const markers = markerStore();
+    const p = bindingProvider(scenario, undefined, markers);
+    expect(await p.request({ method: 'eth_requestAccounts' })).toEqual([vectors.address]);
+    expect(p.bindingStatus()).toEqual({ state: 'bound', code: null, retriable: false });
+    expect(callsFor(scenario)).toEqual(['GET /v1/wallet/me']);
+    expect(markers.keys.size).toBe(0);
+  }
+  test(provider_eth_requestAccounts_sends_no_step_for_a_bound_wallet);
+
+  async function provider_binding_marker_is_held_for_one_gateway_and_one_wallet() {
+    const markers = markerStore();
+    const scenario = 'pending-retained-scoped';
+    const otherGateway = 'pending-retained-other';
+    const otherAddress = vectors.eip7702Authorization.address;
+    expect(otherAddress.toLowerCase()).not.toBe(vectors.address.toLowerCase());
+    const first = bindingProvider(scenario, undefined, markers);
+    expect(await first.request({ method: 'eth_requestAccounts' })).toEqual([vectors.address]);
+    const anotherGateway = bindingProvider(otherGateway, undefined, markers);
+    expect(await anotherGateway.request({ method: 'eth_requestAccounts' })).toEqual([
+      vectors.address,
+    ]);
+
+    const lowerAddress = vectors.address.toLowerCase() as Hex;
+    walletAddresses.set(scenario, lowerAddress);
+    const sameWallet = new PaxeerProvider({
+      gatewayUrl: `${bindingBase}/${scenario}/`,
+      rpcUrl: `${base}/rpc`,
+      token: () => TOKEN,
+      bindingMarkerStore: markers,
+    });
+    expect(await sameWallet.request({ method: 'eth_requestAccounts' })).toEqual([lowerAddress]);
+    expect(sameWallet.bindingStatus()).toEqual({ state: 'pending', code: null, retriable: false });
+    walletAddresses.set(scenario, otherAddress);
+    const anotherWallet = bindingProvider(scenario, undefined, markers);
+    expect(await anotherWallet.request({ method: 'eth_requestAccounts' })).toEqual([otherAddress]);
+    expect(anotherWallet.bindingStatus()).toEqual({
+      state: 'pending',
+      code: null,
+      retriable: false,
+    });
+    expect(callsFor(scenario)).toEqual([
+      'GET /v1/wallet/me',
+      'POST /v1/wallet/provision',
+      'GET /v1/wallet/me',
+      'GET /v1/wallet/me',
+      'POST /v1/wallet/provision',
+    ]);
+    expect(callsFor(otherGateway)).toEqual(['GET /v1/wallet/me', 'POST /v1/wallet/provision']);
+    expect([...markers.keys].sort()).toEqual(
+      [
+        JSON.stringify([`${bindingBase}/${scenario}`, vectors.address.toLowerCase()]),
+        JSON.stringify([`${bindingBase}/${otherGateway}`, vectors.address.toLowerCase()]),
+        JSON.stringify([`${bindingBase}/${scenario}`, otherAddress.toLowerCase()]),
+      ].sort()
+    );
+
+    for (const operation of ['has', 'set']) {
+      const throwingScenario = `pending-retained-throws_${operation}`;
+      const throwingMarkers: BindingMarkerStore = {
+        has: () => {
+          if (operation === 'has') throw new Error('marker storage unavailable');
+          return false;
+        },
+        set: () => {
+          throw new Error('marker storage unavailable');
+        },
+      };
+      const p = bindingProvider(throwingScenario, undefined, throwingMarkers);
+      for (let request = 0; request < 2; request += 1) {
+        expect(await p.request({ method: 'eth_requestAccounts' })).toEqual([vectors.address]);
+        expect(p.isConnected()).toBe(true);
+        expect(p.bindingStatus()).toEqual({ state: 'pending', code: null, retriable: false });
+      }
+      expect(callsFor(throwingScenario)).toEqual([
+        'GET /v1/wallet/me',
+        'POST /v1/wallet/provision',
+        'GET /v1/wallet/me',
+      ]);
+    }
+  }
+  test(provider_binding_marker_is_held_for_one_gateway_and_one_wallet);
 
   async function provider_eth_requestAccounts_connects_an_existing_wallet_when_the_binding_step_answers_503() {
     for (const state of ['unbound', 'pending']) {

@@ -282,7 +282,10 @@ An existing wallet connects when binding encounters a server error or an unreach
 `state` is `bound`, `pending`, or `unbound` from the wallet read or completed provision response, and `null` before connection or after disconnect.
 `code` is the gateway error code, `unreachable` for a transport failure, or `null` when binding completed or was unnecessary.
 `retriable` is true for `gas_station_unavailable`, `attestor_unavailable`, `custody_inventory_pending`, `custody_authority_unavailable`, and transport failures; otherwise it is false.
-Call `eth_requestAccounts` again to retry binding and refresh the status.
+Call `eth_requestAccounts` again to refresh the status: it retries a failed binding step, but after an answered step leaves the wallet pending or unbound, further requests only read that wallet until the next browser session.
+The marker is scoped to the gateway base and lowercase wallet address, survives disconnect, and makes a read-only connection report the read's state with `code: null` and `retriable: false`; bound wallets send no step and set no marker.
+The optional `bindingMarkerStore` configuration field supplies `has(key)` and `set(key)` functions; by default markers use browser session storage under `paxeer.wallet.bindingMarkers`, or an instance-local set when storage is absent or throws.
+Wallet creation is requested only when the wallet read returns `404` with `no_wallet`.
 Without an existing wallet, a provision server error throws the exported `WalletProvisionUnavailableError` (`ProviderRpcError`, code `4900`) with `gatewayCode` (empty if absent), HTTP `status`, and `retriable`.
 
 Wallet HTTP failures use `PaxeerWalletError` with `code`, `status` and `detail`; a missing session produces `NO_SESSION` (401). JSON-RPC callers use `JsonRpcError` or `JsonRpcTransportError`. EIP-1193 provider failures use the codes in [`errors.ts`](src/errors.ts).

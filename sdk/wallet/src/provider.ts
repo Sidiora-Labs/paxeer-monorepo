@@ -68,6 +68,11 @@ export interface ConfirmRequest {
   params: readonly unknown[];
 }
 
+export interface BindingMarkerStore {
+  has(key: string): boolean;
+  set(key: string): void;
+}
+
 export interface PaxeerProviderConfig {
   gatewayUrl: string;
   rpcUrl: string;
@@ -75,6 +80,57 @@ export interface PaxeerProviderConfig {
   chainId?: number;
   confirm?: (request: ConfirmRequest) => boolean | Promise<boolean>;
   fetch?: typeof fetch;
+  bindingMarkerStore?: BindingMarkerStore;
+}
+
+const BINDING_MARKERS_STORAGE_KEY = 'paxeer.wallet.bindingMarkers';
+
+function createBindingMarkerStore(configured?: BindingMarkerStore): BindingMarkerStore {
+  const local = new Set<string>();
+  let shared = configured;
+  if (!shared) {
+    try {
+      const storage = globalThis.sessionStorage;
+      if (storage) {
+        const read = (): Set<string> => {
+          const keys: unknown = JSON.parse(storage.getItem(BINDING_MARKERS_STORAGE_KEY) ?? '[]');
+          if (!Array.isArray(keys) || !keys.every((key) => typeof key === 'string'))
+            throw new Error('invalid wallet binding markers');
+          return new Set(keys);
+        };
+        storage.setItem(BINDING_MARKERS_STORAGE_KEY, JSON.stringify([...read()]));
+        shared = {
+          has: (key) => read().has(key),
+          set: (key) => {
+            const keys = read();
+            keys.add(key);
+            storage.setItem(BINDING_MARKERS_STORAGE_KEY, JSON.stringify([...keys]));
+          },
+        };
+      }
+    } catch {
+      shared = undefined;
+    }
+  }
+  return {
+    has(key) {
+      if (local.has(key)) return true;
+      try {
+        return shared?.has(key) ?? false;
+      } catch {
+        shared = undefined;
+        return false;
+      }
+    },
+    set(key) {
+      local.add(key);
+      try {
+        shared?.set(key);
+      } catch {
+        shared = undefined;
+      }
+    },
+  };
 }
 
 const UNSUPPORTED_METHODS = new Set([
@@ -142,6 +198,7 @@ export class PaxeerProvider implements Eip1193Provider {
   private readonly token: TokenSupplier;
   private readonly confirm?: PaxeerProviderConfig['confirm'];
   private readonly fetchImpl: typeof fetch;
+  private readonly bindingMarkers: BindingMarkerStore;
   private readonly listeners = new Map<ProviderEvent, Set<ProviderListener>>();
   private accounts: Hex[] = [];
   private chainId: number;
@@ -163,6 +220,7 @@ export class PaxeerProvider implements Eip1193Provider {
     this.confirm = config.confirm;
     this.chainId = config.chainId ?? PAXEER_CHAIN_ID;
     this.fetchImpl = config.fetch ?? globalThis.fetch.bind(globalThis);
+    this.bindingMarkers = createBindingMarkerStore(config.bindingMarkerStore);
   }
 
   on(event: ProviderEvent, listener: ProviderListener): this {
@@ -297,10 +355,12 @@ export class PaxeerProvider implements Eip1193Provider {
       address = me.wallet.address;
       if (!this.activeChainSelected) chainId = me.chain.id;
       binding = { state: walletBindingState(me.wallet), code: null, retriable: false };
-      if (needsBinding(me.wallet)) {
+      const markerKey = JSON.stringify([this.gatewayUrl, address.toLowerCase()]);
+      if (needsBinding(me.wallet) && !this.bindingMarkers.has(markerKey)) {
         try {
           const wallet = await this.completeBinding(sessionToken);
           binding.state = walletBindingState(wallet);
+          if (needsBinding(wallet)) this.bindingMarkers.set(markerKey);
         } catch (error) {
           if (error instanceof GatewayRefusalError && error.status >= 500) {
             binding.code = provisionGatewayCode(error);
