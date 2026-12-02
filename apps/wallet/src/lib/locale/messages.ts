@@ -66,31 +66,24 @@ export interface MessageCatalog {
     readonly resetWallet: string;
     readonly manageContacts: string;
     readonly accounts: string;
-    readonly addAccount: string;
     readonly deriveNext: string;
     readonly importPrivateKey: string;
     readonly importKeySubtitle: string;
     readonly lockWallet: string;
-    readonly exportRecoveryPhrase: string;
     readonly hideRecoveryPhrase: string;
     readonly hidePrivateKey: string;
     readonly exportPkSubtitle: string;
     readonly viewOnExplorer: string;
-    readonly addressBook: string;
     readonly contactsSubtitle: string;
     readonly displayPreferences: string;
     readonly networkRpc: string;
     readonly advancedSubtitle: string;
     readonly notificationsSubtitle: string;
     readonly connectedDappsSubtitle: string;
-    readonly walletMode: string;
     readonly switchWalletMode: string;
     readonly selfCustodySubtitle: string;
     readonly managedSubtitle: string;
-    readonly dangerZone: string;
-    readonly eraseWallet: string;
     readonly eraseConfirm: string;
-    readonly freshAuth: string;
     readonly freshAuthMnemonic: string;
     readonly freshAuthPk: string;
     readonly verificationFailed: string;
@@ -120,7 +113,6 @@ export interface MessageCatalog {
     readonly noConnectedDappsHint: string;
     readonly lastVisited: string;
     readonly revoke: string;
-    readonly revokeAll: string;
     readonly searchPlaceholder: string;
     readonly searchNoResults: string;
     readonly copyAddress: string;
@@ -363,6 +355,70 @@ export interface MessageCatalog {
     readonly chart: string;
     readonly chartUnavailable: string;
     readonly chartHint: string;
+    readonly connectWallet: string;
+    readonly enterAmount: string;
+    readonly noRoute: string;
+    readonly insufficientFees: string;
+    readonly swapAnyway: string;
+    readonly review: string;
+    readonly slippageInvalid: string;
+    readonly leg: string;
+    readonly approval: string;
+    readonly resultUnknown: string;
+    readonly confirmed: string;
+    readonly reverted: string;
+    readonly pending: string;
+    readonly failed: string;
+    readonly fundsUnmoved: string;
+    readonly fundsFeeOnly: string;
+    readonly fundsPartial: string;
+    readonly fundsPending: string;
+    readonly errorPoolTitle: string;
+    readonly errorPoolReason: string;
+    readonly errorSlippageTitle: string;
+    readonly errorSlippageReason: string;
+    readonly errorExpiredTitle: string;
+    readonly errorExpiredReason: string;
+    readonly errorRouteTitle: string;
+    readonly errorRouteReason: string;
+    readonly errorStablecoinTitle: string;
+    readonly errorStablecoinReason: string;
+    readonly errorAmountTitle: string;
+    readonly errorAmountReason: string;
+    readonly errorPausedTitle: string;
+    readonly errorPausedReason: string;
+    readonly errorTransferTitle: string;
+    readonly errorTransferReason: string;
+    readonly errorSafetyTitle: string;
+    readonly errorSafetyReason: string;
+    readonly errorStaleTitle: string;
+    readonly errorStaleReason: string;
+    readonly errorLiquidityTitle: string;
+    readonly errorLiquidityReason: string;
+    readonly errorBalanceTitle: string;
+    readonly errorBalanceReason: string;
+    readonly errorCancelledTitle: string;
+    readonly errorCancelledReason: string;
+    readonly errorSimulationTitle: string;
+    readonly errorSimulationReason: string;
+    readonly errorRevertedTitle: string;
+    readonly errorRevertedReason: string;
+    readonly errorNetworkTitle: string;
+    readonly errorNetworkReason: string;
+    readonly errorApprovalTitle: string;
+    readonly errorApprovalReason: string;
+    readonly errorQuoteTitle: string;
+    readonly errorQuoteReason: string;
+    readonly errorPendingTitle: string;
+    readonly errorPendingReason: string;
+    readonly errorUnknownReason: string;
+    readonly errorTryAgain: string;
+    readonly errorChangePair: string;
+    readonly errorSmallerAmount: string;
+    readonly errorCheckBalance: string;
+    readonly errorCheckConnection: string;
+    readonly errorWaitConfirmation: string;
+    readonly errorUseStablecoin: string;
   };
   readonly a11y: {
     readonly openMenu: string;
@@ -433,10 +489,10 @@ export interface MessageCatalog {
     readonly notFoundHint: string;
     readonly delete: string;
     readonly deleteTitle: string;
+    readonly noChanges: string;
   };
   readonly account: {
     readonly title: string;
-    readonly switchAccount: string;
   };
   readonly desktop: {
     readonly skipToContent: string;
@@ -616,6 +672,33 @@ export interface MessageCatalog {
     readonly fundsCompleted: string;
     readonly fundsNotSent: string;
     readonly paletteSendTo: string;
+    readonly feeUnavailableTitle: string;
+    readonly feeUnavailableBody: string;
+    readonly contextChanged: string;
+    readonly networkMismatch: string;
+    readonly scanInvalid: string;
+    readonly scanNetworkMismatch: string;
+    readonly scanChainMismatch: string;
+    readonly scanAssetsLoading: string;
+    readonly scanAssetUnavailable: string;
+    readonly scanPrecisionUnavailable: string;
+    readonly scanInvalidFields: string;
+    readonly scanConflictingAmounts: string;
+    readonly scanInvalidGas: string;
+    readonly scanInvalidAmount: string;
+    readonly transactionFailed: string;
+    readonly submittedStorageUnavailable: string;
+    readonly observationStorageUnavailable: string;
+    readonly account: string;
+    readonly unknownToken: string;
+    readonly lessThan: string;
+    readonly replacedBy: string;
+    readonly savedEvidence: string;
+    readonly transferStatus: string;
+    readonly success: string;
+    readonly gasLimit: string;
+    readonly maxFeePerGas: string;
+    readonly unknownSymbol: string;
   };
   readonly activity: {
     readonly title: string;
@@ -672,6 +755,18 @@ export interface MessageCatalog {
     readonly search: string;
     readonly searchEmpty: string;
     readonly showMore: string;
+    readonly today: string;
+    readonly yesterday: string;
+    readonly earlier: string;
+    readonly justNow: string;
+    readonly minutesAgo: string;
+    readonly lastUpdated: string;
+    readonly noWalletTransfer: string;
+    readonly tokenTransferCount: string;
+    readonly tokenTransferOne: string;
+    readonly gasUnits: string;
+    readonly lessThan: string;
+    readonly amountUnavailable: string;
   };
   readonly onboarding: {
     readonly welcomePage2Title: string;
@@ -784,7 +879,7 @@ export const en: MessageCatalog = {
     dappBrowser: 'dApps',
     contacts: 'Contacts',
     activity: 'Activity',
-    ramp: 'Buy & Sell',
+    ramp: 'Buy & sell',
   },
   shell: {
     walletLocked: 'Wallet locked',
@@ -816,31 +911,24 @@ export const en: MessageCatalog = {
     resetWallet: 'Reset wallet',
     manageContacts: 'Manage contacts',
     accounts: 'Accounts',
-    addAccount: 'Add Account',
     deriveNext: 'Derive next HD account',
-    importPrivateKey: 'Import Private Key',
+    importPrivateKey: 'Import private key',
     importKeySubtitle: 'Add single account by key',
-    lockWallet: 'Lock Wallet',
-    exportRecoveryPhrase: 'Export Recovery Phrase',
-    hideRecoveryPhrase: 'Hide Recovery Phrase',
-    hidePrivateKey: 'Hide Private Key',
+    lockWallet: 'Lock wallet',
+    hideRecoveryPhrase: 'Hide recovery phrase',
+    hidePrivateKey: 'Hide private key',
     exportPkSubtitle: 'Export active account private key',
     viewOnExplorer: 'View on explorer',
-    addressBook: 'Address Book',
     contactsSubtitle: 'Manage saved wallet addresses',
     displayPreferences: 'Display preferences',
     networkRpc: 'Network and RPC',
     advancedSubtitle: 'Nonce, gas, developer tools',
     notificationsSubtitle: 'Price alerts, tx updates',
     connectedDappsSubtitle: 'Manage dApp sessions',
-    walletMode: 'Wallet Mode',
     switchWalletMode: 'Switch wallet mode',
     selfCustodySubtitle: 'Move to a self-custody wallet',
     managedSubtitle: 'Switch to managed wallet',
-    dangerZone: 'Danger Zone',
-    eraseWallet: 'Erase Wallet',
     eraseConfirm: 'Tap again to erase wallet',
-    freshAuth: 'Fresh Authentication',
     freshAuthMnemonic: 'Enter your PIN to export the recovery phrase.',
     freshAuthPk: 'Enter your PIN to export the private key.',
     verificationFailed: 'Verification failed',
@@ -850,11 +938,11 @@ export const en: MessageCatalog = {
     signedInAs: 'Signed in as',
     signOut: 'Sign out',
     signOutSubtitle: 'End your wallet session on this device',
-    switchToFunded: 'Switch to Funded Account',
+    switchToFunded: 'Switch to funded account',
     switchToFundedSubtitle: 'View your funded equity, drawdown, and tier',
-    becomeFunded: 'Become a Funded Trader',
+    becomeFunded: 'Become a funded trader',
     becomeFundedSubtitle: 'Trade with funded capital. No deposit, profit share applies.',
-    switchToStandard: 'Switch to Standard Wallet',
+    switchToStandard: 'Switch to standard wallet',
     switchToStandardSubtitle: 'View your standard managed wallet',
     managedCustody: 'managed custody',
     customNonce: 'Custom nonce',
@@ -871,7 +959,6 @@ export const en: MessageCatalog = {
     noConnectedDappsHint: 'dApps you visit in the browser will appear here',
     lastVisited: 'Last visited',
     revoke: 'Revoke',
-    revokeAll: 'Revoke All Sessions',
     searchPlaceholder: 'Search settings',
     searchNoResults: 'No settings match',
     copyAddress: 'Copy address',
@@ -1121,6 +1208,71 @@ export const en: MessageCatalog = {
     chart: 'Price chart',
     chartUnavailable: 'No price history yet',
     chartHint: 'The rate above comes from the live quote.',
+    connectWallet: 'Connect wallet',
+    enterAmount: 'Enter an amount',
+    noRoute: 'No route',
+    insufficientFees: 'Not enough for fees',
+    swapAnyway: 'Swap anyway',
+    review: 'Review',
+    slippageInvalid: 'Enter {min} to {max}',
+    leg: 'Swap leg {count}',
+    approval: 'Approval',
+    resultUnknown: 'Result unknown',
+    confirmed: 'Confirmed',
+    reverted: 'Reverted',
+    pending: 'Pending',
+    failed: 'Swap failed',
+    fundsUnmoved: 'Your funds did not move.',
+    fundsFeeOnly: 'Your tokens stay in your wallet; only the network fee was spent.',
+    fundsPartial: 'Some steps went through. The steps below show where your funds are now.',
+    fundsPending: 'Your funds may still be on their way. Check the status before trying again.',
+    errorPoolTitle: 'Pool is not available',
+    errorPoolReason: 'There is no liquidity pool for this token pair.',
+    errorSlippageTitle: 'Slippage exceeded',
+    errorSlippageReason: 'The price moved below your minimum received amount.',
+    errorExpiredTitle: 'Transaction expired',
+    errorExpiredReason: 'The swap deadline passed before the network included it.',
+    errorRouteTitle: 'Route is not available',
+    errorRouteReason: 'There is no supported route between these tokens.',
+    errorStablecoinTitle: 'Stablecoin is not supported',
+    errorStablecoinReason: 'This stablecoin is not supported for trading on Launchpad.',
+    errorAmountTitle: 'Amount must be greater than zero',
+    errorAmountReason: 'You cannot swap zero tokens.',
+    errorPausedTitle: 'Exchange paused',
+    errorPausedReason: 'The exchange is temporarily paused for maintenance.',
+    errorTransferTitle: 'Token transfer failed',
+    errorTransferReason: 'The token did not allow the transfer.',
+    errorSafetyTitle: 'Swap blocked for safety',
+    errorSafetyReason: 'A safety check blocked this swap.',
+    errorStaleTitle: 'Price is out of date',
+    errorStaleReason: 'The price has not updated recently, so quotes may be inaccurate.',
+    errorLiquidityTitle: 'Low liquidity',
+    errorLiquidityReason: 'The pool does not have enough liquidity for this amount.',
+    errorBalanceTitle: 'Insufficient balance',
+    errorBalanceReason:
+      'Your wallet does not have enough tokens for this swap and its network fee.',
+    errorCancelledTitle: 'Transaction cancelled',
+    errorCancelledReason: 'You declined the transaction.',
+    errorSimulationTitle: 'Swap cannot proceed',
+    errorSimulationReason: 'The network check found that this swap would fail.',
+    errorRevertedTitle: 'Swap reverted',
+    errorRevertedReason: 'The network reversed this swap.',
+    errorNetworkTitle: 'Network is not available',
+    errorNetworkReason: 'Could not reach the network.',
+    errorApprovalTitle: 'Approval needed',
+    errorApprovalReason: 'This swap does not have permission to spend your tokens yet.',
+    errorQuoteTitle: 'Quote is not available',
+    errorQuoteReason: 'Could not get a price for this swap.',
+    errorPendingTitle: 'Another transaction is pending',
+    errorPendingReason: 'A pending transaction is blocking this one.',
+    errorUnknownReason: 'This swap could not be completed.',
+    errorTryAgain: 'Wait a moment, then try again.',
+    errorChangePair: 'Try a different token pair or route.',
+    errorSmallerAmount: 'Try a smaller amount or review your slippage setting.',
+    errorCheckBalance: 'Lower the amount or add funds to your wallet.',
+    errorCheckConnection: 'Check your internet connection and try again.',
+    errorWaitConfirmation: 'Wait for your pending transaction to confirm before trying again.',
+    errorUseStablecoin: 'Try USDC, USDT or USDL.',
   },
   a11y: {
     openMenu: 'Open menu',
@@ -1168,7 +1320,8 @@ export const en: MessageCatalog = {
     saveContact: 'Save contact',
     updateContact: 'Save changes',
     deleteContact: 'Delete contact',
-    deleteConfirm: 'The contact leaves your address book. Nothing is sent and no funds move.',
+    deleteConfirm:
+      '{address}. The contact leaves your address book. Nothing is sent and no funds move.',
     noContacts: 'No contacts yet',
     noContactsHint: 'Save wallet addresses to send to them faster.',
     searchPlaceholder: 'Search contacts',
@@ -1180,9 +1333,9 @@ export const en: MessageCatalog = {
     editDuplicate: 'Edit {name}',
     checksumError: 'This address has a typing error (checksum). Check it and try again',
     ownAccount: 'This is one of your accounts',
-    contactAdded: 'added',
-    contactUpdated: 'updated',
-    contactDeleted: 'deleted',
+    contactAdded: '{name} added',
+    contactUpdated: '{name} updated',
+    contactDeleted: '{name} deleted',
     oneContact: '1 contact',
     contactCount: '{count} contacts',
     enterName: 'Enter a name',
@@ -1190,11 +1343,11 @@ export const en: MessageCatalog = {
     notFound: 'Contact not found',
     notFoundHint: 'It may have been deleted.',
     delete: 'Delete',
-    deleteTitle: 'Delete this contact?',
+    deleteTitle: 'Delete {name}?',
+    noChanges: 'No changes',
   },
   account: {
     title: 'Account',
-    switchAccount: 'Switch Account',
   },
   desktop: {
     skipToContent: 'Skip to content',
@@ -1309,7 +1462,7 @@ export const en: MessageCatalog = {
     pasteFailed: 'The clipboard could not be read',
     scan: 'Scan QR code',
     clear: 'Clear',
-    sendingTo: 'Sending to: {name}',
+    sendingTo: 'Sending to {name}',
     emptyRecipients: 'No results found',
     noRecipients:
       'Paste or scan an address. Your other accounts, recent recipients and contacts show here.',
@@ -1336,12 +1489,12 @@ export const en: MessageCatalog = {
     copyFailed: 'The address could not be copied',
     confirmLabel: 'Confirm send',
     feeShortfallTitle: 'Not enough PAX for the network fee',
-    feeShortfallBody: 'Needed {needed} PAX · Available {available} PAX',
+    feeShortfallBody: 'Needed {needed} PAX · available {available} PAX',
     rejectedTitle: 'Request was not approved',
     chainMismatch: 'This send was made on chain {id}. Switch networks explicitly to send it again.',
     feeInfoTitle: 'Network fee',
     feeInfoBody:
-      'The fee shown is the most this send can cost; the network usually takes less. The fee mode and its source set the price, and the nonce orders your transactions.',
+      'The network fee pays validators to include your transfer. It is estimated now and charged in PAX.',
     sending: 'Sending',
     failedTitle: 'Send failed',
     waitingConnection: 'Waiting for connection',
@@ -1381,6 +1534,37 @@ export const en: MessageCatalog = {
     fundsCompleted: '{amount} arrived at {to}.',
     fundsNotSent: 'The transfer was not sent; your funds are still in your account.',
     paletteSendTo: 'Send to {name}',
+    feeUnavailableTitle: 'Fee unavailable',
+    feeUnavailableBody: 'Network fee could not be estimated',
+    contextChanged: 'The wallet or network changed. Review the request again before sending.',
+    networkMismatch: 'Switch your wallet and selected network to the same network before sending.',
+    scanInvalid: 'This QR code is not a valid wallet address or payment request.',
+    scanNetworkMismatch: 'Connect your wallet to the selected network before scanning.',
+    scanChainMismatch:
+      'This payment request is for network {id}. Switch networks before scanning it again.',
+    scanAssetsLoading: 'Wait for your wallet assets to load before scanning.',
+    scanAssetUnavailable: 'The requested asset is not available in your wallet.',
+    scanPrecisionUnavailable: 'The amount for this asset cannot be read.',
+    scanInvalidFields: 'The payment request contains an unsupported or repeated field.',
+    scanConflictingAmounts: 'The payment request contains conflicting amounts.',
+    scanInvalidGas: 'The payment request contains an invalid network fee.',
+    scanInvalidAmount: 'The payment amount in this QR code is invalid.',
+    transactionFailed: 'Transaction failed',
+    submittedStorageUnavailable:
+      'Transfer submitted. This browser could not save its details for reload.',
+    observationStorageUnavailable:
+      'You can check the transfer now, but this browser could not save its network for reload.',
+    account: 'Account',
+    unknownToken: 'Unknown token',
+    lessThan: '< {amount}',
+    replacedBy: 'Replaced by {hash}',
+    savedEvidence:
+      'Saved confirmation for block {block}; check the network for the current status.',
+    transferStatus: 'Transfer status',
+    success: 'Success',
+    gasLimit: 'Gas limit',
+    maxFeePerGas: 'Max fee per gas',
+    unknownSymbol: '—',
   },
   activity: {
     title: 'Activity',
@@ -1422,7 +1606,7 @@ export const en: MessageCatalog = {
     gasUsed: 'Gas used',
     gasPrice: 'Gas price',
     loadingTransaction: 'Loading transaction',
-    loadFailed: 'Could not load transaction',
+    loadFailed: "Couldn't load this transaction.",
     revertReason: 'Revert reason',
     failedTitle: 'Transaction failed',
     failedFunds: 'The amount did not move; only the network fee was spent.',
@@ -1437,6 +1621,18 @@ export const en: MessageCatalog = {
     search: 'Search activity',
     searchEmpty: 'No matching activity',
     showMore: 'Show more',
+    today: 'Today',
+    yesterday: 'Yesterday',
+    earlier: 'Earlier',
+    justNow: 'Just now',
+    minutesAgo: '{count} min ago',
+    lastUpdated: 'Last updated {time}',
+    noWalletTransfer: 'No wallet transfer',
+    tokenTransferCount: '{count} token transfers',
+    tokenTransferOne: '{count} token transfer',
+    gasUnits: '{count} gas',
+    lessThan: '< {amount}',
+    amountUnavailable: '—',
   },
   onboarding: {
     welcomePage2Title: 'Sign in, no seed phrase',
@@ -1458,7 +1654,7 @@ export const en: MessageCatalog = {
     continueWith: 'Continue with {provider}',
     emailLabel: 'Email',
     sendCode: 'Send code',
-    codeTitle: 'Check Your Inbox',
+    codeTitle: 'Check your inbox',
     codeBody: 'Enter the code we emailed you, or open the sign-in link on this device.',
     codeLabel: 'Email code',
     verifyCode: 'Verify code',
@@ -1584,31 +1780,24 @@ const es: MessageCatalog = {
     resetWallet: 'Restablecer cartera',
     manageContacts: 'Gestionar contactos',
     accounts: 'Cuentas',
-    addAccount: 'Agregar cuenta',
     deriveNext: 'Derivar siguiente cuenta HD',
     importPrivateKey: 'Importar clave privada',
     importKeySubtitle: 'Agregar cuenta individual por clave',
     lockWallet: 'Bloquear cartera',
-    exportRecoveryPhrase: 'Exportar frase de recuperación',
     hideRecoveryPhrase: 'Ocultar frase de recuperación',
     hidePrivateKey: 'Ocultar clave privada',
     exportPkSubtitle: 'Exportar clave privada de la cuenta activa',
     viewOnExplorer: 'Ver en explorador',
-    addressBook: 'Libreta de direcciones',
     contactsSubtitle: 'Gestionar direcciones guardadas',
     displayPreferences: 'Preferencias de pantalla',
     networkRpc: 'Red y RPC',
     advancedSubtitle: 'Nonce, gas, herramientas de desarrollo',
     notificationsSubtitle: 'Alertas de precio, actualizaciones de tx',
     connectedDappsSubtitle: 'Gestionar sesiones de dApps',
-    walletMode: 'Modo de cartera',
     switchWalletMode: 'Cambiar modo de cartera',
     selfCustodySubtitle: 'Cambiar a cartera de autocustodia',
     managedSubtitle: 'Cambiar a cartera gestionada',
-    dangerZone: 'Zona de peligro',
-    eraseWallet: 'Borrar cartera',
     eraseConfirm: 'Toca de nuevo para borrar la cartera',
-    freshAuth: 'Autenticación requerida',
     freshAuthMnemonic: 'Ingresa tu PIN para exportar la frase de recuperación.',
     freshAuthPk: 'Ingresa tu PIN para exportar la clave privada.',
     verificationFailed: 'Verificación fallida',
@@ -1640,7 +1829,6 @@ const es: MessageCatalog = {
     noConnectedDappsHint: 'Las dApps que visites en el navegador aparecerán aquí',
     lastVisited: 'Última visita',
     revoke: 'Revocar',
-    revokeAll: 'Revocar todas las sesiones',
     searchPlaceholder: 'Buscar ajustes',
     searchNoResults: 'Ningún ajuste coincide',
     copyAddress: 'Copiar dirección',
@@ -1891,6 +2079,75 @@ const es: MessageCatalog = {
     chart: 'Gráfico de precio',
     chartUnavailable: 'Aún no hay historial de precios',
     chartHint: 'La tasa de arriba viene de la cotización en vivo.',
+    connectWallet: 'Conectar billetera',
+    enterAmount: 'Introduce un importe',
+    noRoute: 'Sin ruta',
+    insufficientFees: 'No alcanza para las comisiones',
+    swapAnyway: 'Intercambiar de todos modos',
+    review: 'Revisar',
+    slippageInvalid: 'Introduce de {min} a {max}',
+    leg: 'Paso de intercambio {count}',
+    approval: 'Aprobación',
+    resultUnknown: 'Resultado desconocido',
+    confirmed: 'Confirmado',
+    reverted: 'Revertido',
+    pending: 'Pendiente',
+    failed: 'El intercambio falló',
+    fundsUnmoved: 'Tus fondos no se movieron.',
+    fundsFeeOnly: 'Tus tokens siguen en tu billetera; solo se gastó la comisión de red.',
+    fundsPartial:
+      'Algunos pasos se completaron. Los pasos siguientes muestran dónde están tus fondos.',
+    fundsPending:
+      'Tus fondos pueden seguir en camino. Consulta el estado antes de intentarlo de nuevo.',
+    errorPoolTitle: 'El fondo no está disponible',
+    errorPoolReason: 'No hay un fondo de liquidez para este par de tokens.',
+    errorSlippageTitle: 'Se superó el deslizamiento',
+    errorSlippageReason: 'El precio cambió y el importe quedó por debajo de tu mínimo.',
+    errorExpiredTitle: 'La transacción caducó',
+    errorExpiredReason: 'El plazo del intercambio terminó antes de que la red lo incluyera.',
+    errorRouteTitle: 'La ruta no está disponible',
+    errorRouteReason: 'No hay una ruta compatible entre estos tokens.',
+    errorStablecoinTitle: 'La moneda estable no es compatible',
+    errorStablecoinReason: 'Esta moneda estable no se admite para operar en Launchpad.',
+    errorAmountTitle: 'El importe debe ser mayor que cero',
+    errorAmountReason: 'No puedes intercambiar cero tokens.',
+    errorPausedTitle: 'Intercambio pausado',
+    errorPausedReason: 'El intercambio está pausado temporalmente por mantenimiento.',
+    errorTransferTitle: 'La transferencia de tokens falló',
+    errorTransferReason: 'El token no permitió la transferencia.',
+    errorSafetyTitle: 'Intercambio bloqueado por seguridad',
+    errorSafetyReason: 'Una comprobación de seguridad bloqueó este intercambio.',
+    errorStaleTitle: 'El precio está desactualizado',
+    errorStaleReason:
+      'El precio no se ha actualizado recientemente y las cotizaciones pueden ser inexactas.',
+    errorLiquidityTitle: 'Liquidez baja',
+    errorLiquidityReason: 'El fondo no tiene suficiente liquidez para este importe.',
+    errorBalanceTitle: 'Saldo insuficiente',
+    errorBalanceReason:
+      'Tu billetera no tiene suficientes tokens para este intercambio y su comisión de red.',
+    errorCancelledTitle: 'Transacción cancelada',
+    errorCancelledReason: 'Rechazaste la transacción.',
+    errorSimulationTitle: 'El intercambio no puede continuar',
+    errorSimulationReason: 'La comprobación de red detectó que este intercambio fallaría.',
+    errorRevertedTitle: 'Intercambio revertido',
+    errorRevertedReason: 'La red revirtió este intercambio.',
+    errorNetworkTitle: 'La red no está disponible',
+    errorNetworkReason: 'No se pudo conectar con la red.',
+    errorApprovalTitle: 'Se necesita aprobación',
+    errorApprovalReason: 'Este intercambio aún no tiene permiso para gastar tus tokens.',
+    errorQuoteTitle: 'La cotización no está disponible',
+    errorQuoteReason: 'No se pudo obtener un precio para este intercambio.',
+    errorPendingTitle: 'Hay otra transacción pendiente',
+    errorPendingReason: 'Una transacción pendiente está bloqueando esta.',
+    errorUnknownReason: 'No se pudo completar este intercambio.',
+    errorTryAgain: 'Espera un momento e inténtalo de nuevo.',
+    errorChangePair: 'Prueba con otro par de tokens u otra ruta.',
+    errorSmallerAmount: 'Prueba con un importe menor o revisa el deslizamiento.',
+    errorCheckBalance: 'Reduce el importe o añade fondos a tu billetera.',
+    errorCheckConnection: 'Comprueba tu conexión a internet e inténtalo de nuevo.',
+    errorWaitConfirmation:
+      'Espera a que se confirme tu transacción pendiente antes de intentarlo de nuevo.',
+    errorUseStablecoin: 'Prueba con USDC, USDT o USDL.',
   },
   a11y: {
     openMenu: 'Abrir menú',
@@ -1938,7 +2195,8 @@ const es: MessageCatalog = {
     saveContact: 'Guardar contacto',
     updateContact: 'Actualizar contacto',
     deleteContact: 'Eliminar contacto',
-    deleteConfirm: 'Esto eliminará permanentemente este contacto de tu libreta de direcciones.',
+    deleteConfirm:
+      '{address}. El contacto se elimina de tu libreta de direcciones. No se envía nada ni se mueven fondos.',
     noContacts: 'Aún no hay contactos',
     noContactsHint: 'Guarda direcciones de billetera para envíos rápidos',
     searchPlaceholder: 'Buscar contactos…',
@@ -1951,9 +2209,9 @@ const es: MessageCatalog = {
     checksumError:
       'Esta dirección tiene un error de escritura (suma de comprobación). Revísala e inténtalo de nuevo',
     ownAccount: 'Esta es una de tus cuentas',
-    contactAdded: 'agregado',
-    contactUpdated: 'actualizado',
-    contactDeleted: 'eliminado',
+    contactAdded: 'Se añadió a {name}',
+    contactUpdated: 'Se actualizó a {name}',
+    contactDeleted: 'Se eliminó a {name}',
     oneContact: '1 contacto',
     contactCount: '{count} contactos',
     enterName: 'Introduce un nombre',
@@ -1961,11 +2219,11 @@ const es: MessageCatalog = {
     notFound: 'Contacto no encontrado',
     notFoundHint: 'Puede que se haya eliminado.',
     delete: 'Eliminar',
-    deleteTitle: '¿Eliminar este contacto?',
+    deleteTitle: '¿Eliminar a {name}?',
+    noChanges: 'Sin cambios',
   },
   account: {
     title: 'Cuenta',
-    switchAccount: 'Cambiar cuenta',
   },
   desktop: {
     skipToContent: 'Ir al contenido',
@@ -2080,7 +2338,7 @@ const es: MessageCatalog = {
     pasteFailed: 'No se pudo leer el portapapeles',
     scan: 'Escanear código QR',
     clear: 'Borrar',
-    sendingTo: 'Enviando a: {name}',
+    sendingTo: 'Enviando a {name}',
     emptyRecipients: 'No se encontraron resultados',
     noRecipients:
       'Pega o escanea una dirección. Aquí aparecen tus otras cuentas, destinatarios recientes y contactos.',
@@ -2113,7 +2371,7 @@ const es: MessageCatalog = {
       'Este envío se hizo en la cadena {id}. Cambia de red de forma explícita para enviarlo de nuevo.',
     feeInfoTitle: 'Comisión de red',
     feeInfoBody:
-      'La comisión mostrada es lo máximo que puede costar este envío; la red suele cobrar menos. El modo de comisión y su origen fijan el precio, y el nonce ordena tus transacciones.',
+      'La comisión de red paga a los validadores por incluir tu transferencia. Se estima ahora y se cobra en PAX.',
     sending: 'Enviando',
     failedTitle: 'Envío fallido',
     waitingConnection: 'Esperando conexión',
@@ -2152,6 +2410,37 @@ const es: MessageCatalog = {
     fundsCompleted: '{amount} llegó a {to}.',
     fundsNotSent: 'La transferencia no se envió; tus fondos siguen en tu cuenta.',
     paletteSendTo: 'Enviar a {name}',
+    feeUnavailableTitle: 'Comisión no disponible',
+    feeUnavailableBody: 'No se pudo estimar la comisión de red',
+    contextChanged: 'La billetera o la red cambió. Revisa la solicitud antes de enviar.',
+    networkMismatch: 'Conecta tu billetera a la red seleccionada antes de enviar.',
+    scanInvalid: 'Este código QR no es una dirección ni una solicitud de pago válida.',
+    scanNetworkMismatch: 'Conecta tu billetera a la red seleccionada antes de escanear.',
+    scanChainMismatch:
+      'Esta solicitud de pago es para la red {id}. Cambia de red antes de escanearla de nuevo.',
+    scanAssetsLoading: 'Espera a que se carguen tus activos antes de escanear.',
+    scanAssetUnavailable: 'El activo solicitado no está disponible en tu billetera.',
+    scanPrecisionUnavailable: 'No se puede leer el importe de este activo.',
+    scanInvalidFields: 'La solicitud de pago contiene un campo no admitido o repetido.',
+    scanConflictingAmounts: 'La solicitud de pago contiene importes contradictorios.',
+    scanInvalidGas: 'La solicitud de pago contiene una comisión de red no válida.',
+    scanInvalidAmount: 'El importe del pago de este código QR no es válido.',
+    transactionFailed: 'La transacción falló',
+    submittedStorageUnavailable:
+      'Transferencia enviada. Este navegador no pudo guardar sus datos para volver a cargarla.',
+    observationStorageUnavailable:
+      'Puedes consultar la transferencia ahora, pero este navegador no pudo guardar su red para volver a cargarla.',
+    account: 'Cuenta',
+    unknownToken: 'Token desconocido',
+    lessThan: '< {amount}',
+    replacedBy: 'Sustituida por {hash}',
+    savedEvidence:
+      'Confirmación guardada del bloque {block}; consulta la red para ver el estado actual.',
+    transferStatus: 'Estado de la transferencia',
+    success: 'Éxito',
+    gasLimit: 'Límite de gas',
+    maxFeePerGas: 'Comisión máxima por gas',
+    unknownSymbol: '—',
   },
   activity: {
     title: 'Actividad',
@@ -2193,7 +2482,7 @@ const es: MessageCatalog = {
     gasUsed: 'Gas usado',
     gasPrice: 'Precio del gas',
     loadingTransaction: 'Cargando transacción',
-    loadFailed: 'No se pudo cargar la transacción',
+    loadFailed: 'No se pudo cargar esta transacción.',
     revertReason: 'Motivo de reversión',
     failedTitle: 'La transacción falló',
     failedFunds: 'El importe no se movió; solo se gastó la comisión de red.',
@@ -2208,6 +2497,18 @@ const es: MessageCatalog = {
     search: 'Buscar actividad',
     searchEmpty: 'Ninguna actividad coincide',
     showMore: 'Mostrar más',
+    today: 'Hoy',
+    yesterday: 'Ayer',
+    earlier: 'Antes',
+    justNow: 'Ahora mismo',
+    minutesAgo: 'Hace {count} min',
+    lastUpdated: 'Última actualización: {time}',
+    noWalletTransfer: 'Sin transferencia de la billetera',
+    tokenTransferCount: '{count} transferencias de tokens',
+    tokenTransferOne: '{count} transferencia de tokens',
+    gasUnits: '{count} gas',
+    lessThan: '< {amount}',
+    amountUnavailable: '—',
   },
   onboarding: {
     welcomePage2Title: 'Inicia sesión, sin frase semilla',
@@ -2357,31 +2658,24 @@ const ar: MessageCatalog = {
     resetWallet: 'إعادة تعيين المحفظة',
     manageContacts: 'إدارة جهات الاتصال',
     accounts: 'الحسابات',
-    addAccount: 'إضافة حساب',
     deriveNext: 'اشتقاق الحساب HD التالي',
     importPrivateKey: 'استيراد المفتاح الخاص',
     importKeySubtitle: 'إضافة حساب واحد بالمفتاح',
     lockWallet: 'قفل المحفظة',
-    exportRecoveryPhrase: 'تصدير عبارة الاسترداد',
     hideRecoveryPhrase: 'إخفاء عبارة الاسترداد',
     hidePrivateKey: 'إخفاء المفتاح الخاص',
     exportPkSubtitle: 'تصدير المفتاح الخاص للحساب النشط',
     viewOnExplorer: 'المشاهدة في المستكشف',
-    addressBook: 'دفتر العناوين',
     contactsSubtitle: 'إدارة عناوين المحافظ المحفوظة',
     displayPreferences: 'تفضيلات العرض',
     networkRpc: 'الشبكة و RPC',
     advancedSubtitle: 'العدد المتسلسل، الغاز، أدوات المطور',
     notificationsSubtitle: 'تنبيهات الأسعار، تحديثات المعاملات',
     connectedDappsSubtitle: 'إدارة جلسات التطبيقات',
-    walletMode: 'وضع المحفظة',
     switchWalletMode: 'تبديل وضع المحفظة',
     selfCustodySubtitle: 'الانتقال إلى محفظة ذاتية الحضانة',
     managedSubtitle: 'الانتقال إلى محفظة مُدارة',
-    dangerZone: 'منطقة الخطر',
-    eraseWallet: 'مسح المحفظة',
     eraseConfirm: 'اضغط مرة أخرى لمسح المحفظة',
-    freshAuth: 'مطلوب مصادقة جديدة',
     freshAuthMnemonic: 'أدخل رقم PIN لتصدير عبارة الاسترداد.',
     freshAuthPk: 'أدخل رقم PIN لتصدير المفتاح الخاص.',
     verificationFailed: 'فشل التحقق',
@@ -2412,7 +2706,6 @@ const ar: MessageCatalog = {
     noConnectedDappsHint: 'التطبيقات التي تزورها في المتصفح ستظهر هنا',
     lastVisited: 'آخر زيارة',
     revoke: 'إلغاء',
-    revokeAll: 'إلغاء جميع الجلسات',
     searchPlaceholder: 'البحث في الإعدادات',
     searchNoResults: 'لا توجد إعدادات مطابقة',
     copyAddress: 'نسخ العنوان',
@@ -2454,8 +2747,7 @@ const ar: MessageCatalog = {
     feeCustom: 'مخصص',
     feeInvalid: 'أدخل مبلغًا بوحدة Gwei بما لا يزيد عن 9 منازل عشرية.',
     transactionFee: 'رسوم المعاملة',
-    transactionFeeNote:
-      'تُستخدم سياسة الرسوم المختارة من قِبل الموقّع ذاتي الحفظ وتُعرض قبل التأكيد.',
+    transactionFeeNote: 'تُستخدم سياسة الرسوم المختارة من قِبل الموقّع ذاتي الحفظ وتُعرض قبل التأكيد.',
     maxFeeGwei: 'الحد الأقصى للرسوم (Gwei)',
     priorityFeeGwei: 'رسوم الأولوية (Gwei)',
     nonce: 'الرقم التسلسلي',
@@ -2659,6 +2951,70 @@ const ar: MessageCatalog = {
     chart: 'مخطط السعر',
     chartUnavailable: 'لا يوجد سجل أسعار بعد',
     chartHint: 'السعر أعلاه مأخوذ من العرض المباشر.',
+    connectWallet: 'ربط المحفظة',
+    enterAmount: 'أدخل مبلغًا',
+    noRoute: 'لا يوجد مسار',
+    insufficientFees: 'الرصيد لا يكفي للرسوم',
+    swapAnyway: 'المبادلة على أي حال',
+    review: 'مراجعة',
+    slippageInvalid: 'أدخل من {min} إلى {max}',
+    leg: 'خطوة المبادلة {count}',
+    approval: 'موافقة',
+    resultUnknown: 'النتيجة غير معروفة',
+    confirmed: 'مؤكد',
+    reverted: 'تم التراجع',
+    pending: 'قيد الانتظار',
+    failed: 'فشلت المبادلة',
+    fundsUnmoved: 'لم تتحرك أموالك.',
+    fundsFeeOnly: 'تبقى رموزك في محفظتك؛ تم إنفاق رسوم الشبكة فقط.',
+    fundsPartial: 'اكتملت بعض الخطوات. تُظهر الخطوات أدناه مكان أموالك الآن.',
+    fundsPending: 'قد تكون أموالك ما زالت في الطريق. تحقّق من الحالة قبل المحاولة مجددًا.',
+    errorPoolTitle: 'مجمّع السيولة غير متاح',
+    errorPoolReason: 'لا يوجد مجمّع سيولة لزوج الرموز هذا.',
+    errorSlippageTitle: 'تم تجاوز الانزلاق',
+    errorSlippageReason: 'تغيّر السعر وأصبح المبلغ أقل من الحد الأدنى للاستلام.',
+    errorExpiredTitle: 'انتهت صلاحية المعاملة',
+    errorExpiredReason: 'انتهت مهلة المبادلة قبل أن تُدرجها الشبكة.',
+    errorRouteTitle: 'المسار غير متاح',
+    errorRouteReason: 'لا يوجد مسار مدعوم بين هذه الرموز.',
+    errorStablecoinTitle: 'العملة المستقرة غير مدعومة',
+    errorStablecoinReason: 'هذه العملة المستقرة غير مدعومة للتداول على Launchpad.',
+    errorAmountTitle: 'يجب أن يكون المبلغ أكبر من صفر',
+    errorAmountReason: 'لا يمكنك مبادلة صفر رموز.',
+    errorPausedTitle: 'منصة التبادل متوقفة مؤقتًا',
+    errorPausedReason: 'منصة التبادل متوقفة مؤقتًا للصيانة.',
+    errorTransferTitle: 'فشل تحويل الرموز',
+    errorTransferReason: 'لم يسمح الرمز بالتحويل.',
+    errorSafetyTitle: 'تم حظر المبادلة للأمان',
+    errorSafetyReason: 'حظر فحص أمني هذه المبادلة.',
+    errorStaleTitle: 'السعر قديم',
+    errorStaleReason: 'لم يُحدّث السعر مؤخرًا، لذا قد تكون الأسعار المعروضة غير دقيقة.',
+    errorLiquidityTitle: 'سيولة منخفضة',
+    errorLiquidityReason: 'لا يملك المجمّع سيولة كافية لهذا المبلغ.',
+    errorBalanceTitle: 'الرصيد غير كافٍ',
+    errorBalanceReason: 'لا تملك محفظتك رموزًا كافية لهذه المبادلة ورسوم شبكتها.',
+    errorCancelledTitle: 'أُلغيت المعاملة',
+    errorCancelledReason: 'لقد رفضت المعاملة.',
+    errorSimulationTitle: 'لا يمكن متابعة المبادلة',
+    errorSimulationReason: 'وجد فحص الشبكة أن هذه المبادلة ستفشل.',
+    errorRevertedTitle: 'تم التراجع عن المبادلة',
+    errorRevertedReason: 'تراجعت الشبكة عن هذه المبادلة.',
+    errorNetworkTitle: 'الشبكة غير متاحة',
+    errorNetworkReason: 'تعذّر الاتصال بالشبكة.',
+    errorApprovalTitle: 'الموافقة مطلوبة',
+    errorApprovalReason: 'لم تحصل هذه المبادلة بعد على إذن لإنفاق رموزك.',
+    errorQuoteTitle: 'عرض السعر غير متاح',
+    errorQuoteReason: 'تعذّر الحصول على سعر لهذه المبادلة.',
+    errorPendingTitle: 'هناك معاملة أخرى قيد الانتظار',
+    errorPendingReason: 'تحظر معاملة معلقة هذه المعاملة.',
+    errorUnknownReason: 'تعذّر إكمال هذه المبادلة.',
+    errorTryAgain: 'انتظر لحظة ثم حاول مجددًا.',
+    errorChangePair: 'جرّب زوج رموز أو مسارًا آخر.',
+    errorSmallerAmount: 'جرّب مبلغًا أصغر أو راجع إعداد الانزلاق.',
+    errorCheckBalance: 'قلّل المبلغ أو أضف أموالًا إلى محفظتك.',
+    errorCheckConnection: 'تحقّق من اتصالك بالإنترنت وحاول مجددًا.',
+    errorWaitConfirmation: 'انتظر تأكيد معاملتك المعلقة قبل المحاولة مجددًا.',
+    errorUseStablecoin: 'جرّب USDC أو USDT أو USDL.',
   },
   a11y: {
     openMenu: 'فتح القائمة',
@@ -2706,7 +3062,7 @@ const ar: MessageCatalog = {
     saveContact: 'حفظ جهة الاتصال',
     updateContact: 'تحديث جهة الاتصال',
     deleteContact: 'حذف جهة الاتصال',
-    deleteConfirm: 'سيؤدي هذا إلى إزالة جهة الاتصال هذه نهائيًا من دفتر العناوين.',
+    deleteConfirm: '{address}. تُزال جهة الاتصال من دفتر عناوينك. لا يُرسل شيء ولا تتحرك أي أموال.',
     noContacts: 'لا توجد جهات اتصال بعد',
     noContactsHint: 'احفظ عناوين المحافظ للإرسال السريع',
     searchPlaceholder: 'البحث في جهات الاتصال…',
@@ -2718,9 +3074,9 @@ const ar: MessageCatalog = {
     editDuplicate: 'تعديل {name}',
     checksumError: 'يوجد خطأ في كتابة هذا العنوان (المجموع الاختباري). تحقّق منه وحاول مرة أخرى',
     ownAccount: 'هذا أحد حساباتك',
-    contactAdded: 'تمت الإضافة',
-    contactUpdated: 'تم التحديث',
-    contactDeleted: 'تم الحذف',
+    contactAdded: 'تمت إضافة {name}',
+    contactUpdated: 'تم تحديث {name}',
+    contactDeleted: 'تم حذف {name}',
     oneContact: 'جهة اتصال واحدة',
     contactCount: '{count} جهات اتصال',
     enterName: 'أدخل اسمًا',
@@ -2728,11 +3084,11 @@ const ar: MessageCatalog = {
     notFound: 'لم يتم العثور على جهة الاتصال',
     notFoundHint: 'ربما تم حذفها.',
     delete: 'حذف',
-    deleteTitle: 'حذف جهة الاتصال هذه؟',
+    deleteTitle: 'حذف {name}؟',
+    noChanges: 'لا توجد تغييرات',
   },
   account: {
     title: 'الحساب',
-    switchAccount: 'تبديل الحساب',
   },
   desktop: {
     skipToContent: 'انتقل إلى المحتوى',
@@ -2847,7 +3203,7 @@ const ar: MessageCatalog = {
     pasteFailed: 'تعذّرت قراءة الحافظة',
     scan: 'مسح رمز QR',
     clear: 'مسح',
-    sendingTo: 'الإرسال إلى: {name}',
+    sendingTo: 'جارٍ الإرسال إلى {name}',
     emptyRecipients: 'لا توجد نتائج',
     noRecipients:
       'الصق عنوانًا أو امسحه. تظهر هنا حساباتك الأخرى والمستلمون الأخيرون وجهات الاتصال.',
@@ -2878,8 +3234,7 @@ const ar: MessageCatalog = {
     rejectedTitle: 'لم تتم الموافقة على الطلب',
     chainMismatch: 'تم هذا الإرسال على السلسلة {id}. بدّل الشبكة صراحةً لإرساله مرة أخرى.',
     feeInfoTitle: 'رسوم الشبكة',
-    feeInfoBody:
-      'الرسوم المعروضة هي أقصى ما قد يكلفه هذا الإرسال؛ وعادةً ما تأخذ الشبكة أقل. يحدد وضع الرسوم ومصدره السعر، ويرتب الرقم التسلسلي معاملاتك.',
+    feeInfoBody: 'تدفع رسوم الشبكة للمدققين لإدراج تحويلك. تُقدّر الآن وتُحصّل بعملة PAX.',
     sending: 'جارٍ الإرسال',
     failedTitle: 'فشل الإرسال',
     waitingConnection: 'في انتظار الاتصال',
@@ -2914,6 +3269,35 @@ const ar: MessageCatalog = {
     fundsCompleted: 'وصل {amount} إلى {to}.',
     fundsNotSent: 'لم يُرسل التحويل؛ أموالك لا تزال في حسابك.',
     paletteSendTo: 'إرسال إلى {name}',
+    feeUnavailableTitle: 'الرسوم غير متاحة',
+    feeUnavailableBody: 'تعذّر تقدير رسوم الشبكة',
+    contextChanged: 'تغيّرت المحفظة أو الشبكة. راجع الطلب مجددًا قبل الإرسال.',
+    networkMismatch: 'اربط محفظتك بالشبكة المحددة قبل الإرسال.',
+    scanInvalid: 'رمز QR هذا ليس عنوان محفظة أو طلب دفع صالحًا.',
+    scanNetworkMismatch: 'اربط محفظتك بالشبكة المحددة قبل المسح.',
+    scanChainMismatch: 'طلب الدفع هذا للشبكة {id}. بدّل الشبكة قبل مسحه مجددًا.',
+    scanAssetsLoading: 'انتظر تحميل أصول محفظتك قبل المسح.',
+    scanAssetUnavailable: 'الأصل المطلوب غير متاح في محفظتك.',
+    scanPrecisionUnavailable: 'تعذّرت قراءة مبلغ هذا الأصل.',
+    scanInvalidFields: 'يحتوي طلب الدفع على حقل غير مدعوم أو مكرر.',
+    scanConflictingAmounts: 'يحتوي طلب الدفع على مبالغ متعارضة.',
+    scanInvalidGas: 'يحتوي طلب الدفع على رسوم شبكة غير صالحة.',
+    scanInvalidAmount: 'مبلغ الدفع في رمز QR هذا غير صالح.',
+    transactionFailed: 'فشلت المعاملة',
+    submittedStorageUnavailable:
+      'تم إرسال التحويل. تعذّر على هذا المتصفح حفظ تفاصيله لإعادة التحميل.',
+    observationStorageUnavailable:
+      'يمكنك التحقق من التحويل الآن، لكن تعذّر على هذا المتصفح حفظ شبكته لإعادة التحميل.',
+    account: 'حساب',
+    unknownToken: 'رمز غير معروف',
+    lessThan: '< {amount}',
+    replacedBy: 'استُبدل بـ {hash}',
+    savedEvidence: 'تم حفظ تأكيد الكتلة {block}؛ تحقّق من الشبكة لمعرفة الحالة الحالية.',
+    transferStatus: 'حالة التحويل',
+    success: 'نجاح',
+    gasLimit: 'حد الغاز',
+    maxFeePerGas: 'أقصى رسوم لكل وحدة غاز',
+    unknownSymbol: '—',
   },
   activity: {
     title: 'النشاط',
@@ -2955,7 +3339,7 @@ const ar: MessageCatalog = {
     gasUsed: 'الغاز المستخدم',
     gasPrice: 'سعر الغاز',
     loadingTransaction: 'جارٍ تحميل المعاملة',
-    loadFailed: 'تعذر تحميل المعاملة',
+    loadFailed: 'تعذّر تحميل هذه المعاملة.',
     revertReason: 'سبب الإلغاء',
     failedTitle: 'فشلت المعاملة',
     failedFunds: 'لم يتحرك المبلغ؛ أُنفقت رسوم الشبكة فقط.',
@@ -2970,6 +3354,18 @@ const ar: MessageCatalog = {
     search: 'ابحث في النشاط',
     searchEmpty: 'لا يوجد نشاط مطابق',
     showMore: 'عرض المزيد',
+    today: 'اليوم',
+    yesterday: 'أمس',
+    earlier: 'سابقًا',
+    justNow: 'الآن',
+    minutesAgo: 'قبل {count} د',
+    lastUpdated: 'آخر تحديث {time}',
+    noWalletTransfer: 'لا يوجد تحويل من المحفظة',
+    tokenTransferCount: '{count} تحويلات رموز',
+    tokenTransferOne: '{count} تحويل رمز',
+    gasUnits: '{count} غاز',
+    lessThan: '< {amount}',
+    amountUnavailable: '—',
   },
   onboarding: {
     welcomePage2Title: 'سجّل الدخول دون عبارة استرداد',
@@ -3116,31 +3512,24 @@ const fr: MessageCatalog = {
     resetWallet: 'Réinitialiser le portefeuille',
     manageContacts: 'Gérer les contacts',
     accounts: 'Comptes',
-    addAccount: 'Ajouter un compte',
     deriveNext: 'Dériver le prochain compte HD',
     importPrivateKey: 'Importer une clé privée',
     importKeySubtitle: 'Ajouter un compte unique par clé',
     lockWallet: 'Verrouiller le portefeuille',
-    exportRecoveryPhrase: 'Exporter la phrase de récupération',
     hideRecoveryPhrase: 'Masquer la phrase de récupération',
     hidePrivateKey: 'Masquer la clé privée',
     exportPkSubtitle: 'Exporter la clé privée du compte actif',
     viewOnExplorer: "Voir sur l'explorateur",
-    addressBook: "Carnet d'adresses",
     contactsSubtitle: 'Gérer les adresses enregistrées',
     displayPreferences: "Préférences d'affichage",
     networkRpc: 'Réseau et RPC',
     advancedSubtitle: 'Nonce, gas, outils développeur',
     notificationsSubtitle: 'Alertes de prix, mises à jour des tx',
     connectedDappsSubtitle: 'Gérer les sessions dApps',
-    walletMode: 'Mode portefeuille',
     switchWalletMode: 'Changer de mode',
     selfCustodySubtitle: 'Passer en auto-garde',
     managedSubtitle: 'Passer en portefeuille géré',
-    dangerZone: 'Zone de danger',
-    eraseWallet: 'Effacer le portefeuille',
     eraseConfirm: 'Appuyez à nouveau pour effacer',
-    freshAuth: 'Authentification requise',
     freshAuthMnemonic: 'Entrez votre code PIN pour exporter la phrase de récupération.',
     freshAuthPk: 'Entrez votre code PIN pour exporter la clé privée.',
     verificationFailed: 'Échec de la vérification',
@@ -3171,7 +3560,6 @@ const fr: MessageCatalog = {
     noConnectedDappsHint: 'Les dApps que vous visitez dans le navigateur apparaîtront ici',
     lastVisited: 'Dernière visite',
     revoke: 'Révoquer',
-    revokeAll: 'Révoquer toutes les sessions',
     searchPlaceholder: 'Rechercher dans les réglages',
     searchNoResults: 'Aucun réglage ne correspond',
     copyAddress: 'Copier l’adresse',
@@ -3422,6 +3810,76 @@ const fr: MessageCatalog = {
     chart: 'Graphique du prix',
     chartUnavailable: "Pas encore d'historique de prix",
     chartHint: 'Le taux ci-dessus vient de la cotation en direct.',
+    connectWallet: 'Connecter le portefeuille',
+    enterAmount: 'Saisissez un montant',
+    noRoute: 'Aucun itinéraire',
+    insufficientFees: 'Solde insuffisant pour les frais',
+    swapAnyway: 'Échanger quand même',
+    review: 'Vérifier',
+    slippageInvalid: 'Saisissez de {min} à {max}',
+    leg: 'Étape d’échange {count}',
+    approval: 'Autorisation',
+    resultUnknown: 'Résultat inconnu',
+    confirmed: 'Confirmé',
+    reverted: 'Annulé par le réseau',
+    pending: 'En attente',
+    failed: 'L’échange a échoué',
+    fundsUnmoved: 'Vos fonds n’ont pas bougé.',
+    fundsFeeOnly:
+      'Vos jetons restent dans votre portefeuille ; seuls les frais de réseau ont été dépensés.',
+    fundsPartial:
+      'Certaines étapes ont abouti. Les étapes ci-dessous indiquent où se trouvent vos fonds.',
+    fundsPending:
+      'Vos fonds sont peut-être encore en cours de transfert. Vérifiez l’état avant de réessayer.',
+    errorPoolTitle: 'La réserve n’est pas disponible',
+    errorPoolReason: 'Il n’existe aucune réserve de liquidité pour cette paire de jetons.',
+    errorSlippageTitle: 'Glissement dépassé',
+    errorSlippageReason: 'Le prix a changé et le montant est passé sous votre minimum.',
+    errorExpiredTitle: 'Transaction expirée',
+    errorExpiredReason: 'Le délai de l’échange a expiré avant son inclusion par le réseau.',
+    errorRouteTitle: 'L’itinéraire n’est pas disponible',
+    errorRouteReason: 'Aucun itinéraire pris en charge ne relie ces jetons.',
+    errorStablecoinTitle: 'La cryptomonnaie stable n’est pas prise en charge',
+    errorStablecoinReason: 'Cette cryptomonnaie stable ne peut pas être échangée sur Launchpad.',
+    errorAmountTitle: 'Le montant doit être supérieur à zéro',
+    errorAmountReason: 'Vous ne pouvez pas échanger zéro jeton.',
+    errorPausedTitle: 'Échange suspendu',
+    errorPausedReason: 'La plateforme d’échange est temporairement suspendue pour maintenance.',
+    errorTransferTitle: 'Le transfert de jetons a échoué',
+    errorTransferReason: 'Le jeton n’a pas autorisé le transfert.',
+    errorSafetyTitle: 'Échange bloqué par sécurité',
+    errorSafetyReason: 'Un contrôle de sécurité a bloqué cet échange.',
+    errorStaleTitle: 'Le prix n’est plus à jour',
+    errorStaleReason:
+      'Le prix n’a pas été mis à jour récemment, les cotations peuvent être inexactes.',
+    errorLiquidityTitle: 'Liquidité insuffisante',
+    errorLiquidityReason: 'La réserve n’a pas assez de liquidité pour ce montant.',
+    errorBalanceTitle: 'Solde insuffisant',
+    errorBalanceReason:
+      'Votre portefeuille n’a pas assez de jetons pour cet échange et ses frais de réseau.',
+    errorCancelledTitle: 'Transaction annulée',
+    errorCancelledReason: 'Vous avez refusé la transaction.',
+    errorSimulationTitle: 'L’échange ne peut pas continuer',
+    errorSimulationReason: 'La vérification du réseau a détecté que cet échange échouerait.',
+    errorRevertedTitle: 'Échange annulé par le réseau',
+    errorRevertedReason: 'Le réseau a annulé cet échange.',
+    errorNetworkTitle: 'Le réseau n’est pas disponible',
+    errorNetworkReason: 'Impossible de joindre le réseau.',
+    errorApprovalTitle: 'Autorisation nécessaire',
+    errorApprovalReason: 'Cet échange n’a pas encore l’autorisation de dépenser vos jetons.',
+    errorQuoteTitle: 'La cotation n’est pas disponible',
+    errorQuoteReason: 'Impossible d’obtenir un prix pour cet échange.',
+    errorPendingTitle: 'Une autre transaction est en attente',
+    errorPendingReason: 'Une transaction en attente bloque celle-ci.',
+    errorUnknownReason: 'Cet échange n’a pas pu être terminé.',
+    errorTryAgain: 'Patientez un instant, puis réessayez.',
+    errorChangePair: 'Essayez une autre paire de jetons ou un autre itinéraire.',
+    errorSmallerAmount: 'Essayez un montant inférieur ou vérifiez votre réglage de glissement.',
+    errorCheckBalance: 'Réduisez le montant ou ajoutez des fonds à votre portefeuille.',
+    errorCheckConnection: 'Vérifiez votre connexion Internet et réessayez.',
+    errorWaitConfirmation:
+      'Attendez la confirmation de votre transaction en attente avant de réessayer.',
+    errorUseStablecoin: 'Essayez USDC, USDT ou USDL.',
   },
   a11y: {
     openMenu: 'Ouvrir le menu',
@@ -3469,7 +3927,8 @@ const fr: MessageCatalog = {
     saveContact: 'Enregistrer le contact',
     updateContact: 'Mettre à jour le contact',
     deleteContact: 'Supprimer le contact',
-    deleteConfirm: "Cela supprimera définitivement ce contact de votre carnet d'adresses.",
+    deleteConfirm:
+      '{address}. Le contact est retiré de votre carnet d’adresses. Rien n’est envoyé et aucun fonds ne bouge.',
     noContacts: 'Aucun contact pour le moment',
     noContactsHint: 'Enregistrez des adresses pour un envoi rapide',
     searchPlaceholder: 'Rechercher des contacts…',
@@ -3482,9 +3941,9 @@ const fr: MessageCatalog = {
     checksumError:
       'Cette adresse contient une faute de frappe (somme de contrôle). Vérifiez-la et réessayez',
     ownAccount: 'Il s’agit de l’un de vos comptes',
-    contactAdded: 'ajouté',
-    contactUpdated: 'mis à jour',
-    contactDeleted: 'supprimé',
+    contactAdded: '{name} ajouté',
+    contactUpdated: '{name} mis à jour',
+    contactDeleted: '{name} supprimé',
     oneContact: '1 contact',
     contactCount: '{count} contacts',
     enterName: 'Saisissez un nom',
@@ -3492,11 +3951,11 @@ const fr: MessageCatalog = {
     notFound: 'Contact introuvable',
     notFoundHint: 'Il a peut-être été supprimé.',
     delete: 'Supprimer',
-    deleteTitle: 'Supprimer ce contact ?',
+    deleteTitle: 'Supprimer {name} ?',
+    noChanges: 'Aucune modification',
   },
   account: {
     title: 'Compte',
-    switchAccount: 'Changer de compte',
   },
   desktop: {
     skipToContent: 'Aller au contenu',
@@ -3611,7 +4070,7 @@ const fr: MessageCatalog = {
     pasteFailed: 'Impossible de lire le presse-papiers',
     scan: 'Scanner un QR code',
     clear: 'Effacer',
-    sendingTo: 'Envoi à : {name}',
+    sendingTo: 'Envoi à {name}',
     emptyRecipients: 'Aucun résultat',
     noRecipients:
       'Collez ou scannez une adresse. Vos autres comptes, destinataires récents et contacts s’affichent ici.',
@@ -3644,7 +4103,7 @@ const fr: MessageCatalog = {
       'Cet envoi a été fait sur la chaîne {id}. Changez de réseau explicitement pour le renvoyer.',
     feeInfoTitle: 'Frais de réseau',
     feeInfoBody:
-      'Les frais affichés sont le maximum que cet envoi peut coûter ; le réseau prend généralement moins. Le mode de frais et sa source fixent le prix, et le nonce ordonne vos transactions.',
+      'Les frais de réseau rémunèrent les validateurs pour inclure votre transfert. Ils sont estimés maintenant et facturés en PAX.',
     sending: 'Envoi en cours',
     failedTitle: 'Échec de l’envoi',
     waitingConnection: 'En attente de connexion',
@@ -3684,6 +4143,39 @@ const fr: MessageCatalog = {
     fundsCompleted: '{amount} est arrivé à {to}.',
     fundsNotSent: 'Le transfert n’a pas été envoyé ; vos fonds sont toujours sur votre compte.',
     paletteSendTo: 'Envoyer à {name}',
+    feeUnavailableTitle: 'Frais indisponibles',
+    feeUnavailableBody: 'Les frais de réseau n’ont pas pu être estimés',
+    contextChanged:
+      'Le portefeuille ou le réseau a changé. Vérifiez à nouveau la demande avant l’envoi.',
+    networkMismatch: 'Connectez votre portefeuille au réseau sélectionné avant l’envoi.',
+    scanInvalid:
+      'Ce code QR ne contient pas d’adresse de portefeuille ou de demande de paiement valide.',
+    scanNetworkMismatch: 'Connectez votre portefeuille au réseau sélectionné avant de scanner.',
+    scanChainMismatch:
+      'Cette demande de paiement concerne le réseau {id}. Changez de réseau avant de la scanner à nouveau.',
+    scanAssetsLoading: 'Attendez le chargement de vos actifs avant de scanner.',
+    scanAssetUnavailable: 'L’actif demandé n’est pas disponible dans votre portefeuille.',
+    scanPrecisionUnavailable: 'Le montant de cet actif ne peut pas être lu.',
+    scanInvalidFields: 'La demande de paiement contient un champ non pris en charge ou répété.',
+    scanConflictingAmounts: 'La demande de paiement contient des montants contradictoires.',
+    scanInvalidGas: 'La demande de paiement contient des frais de réseau invalides.',
+    scanInvalidAmount: 'Le montant du paiement dans ce code QR est invalide.',
+    transactionFailed: 'La transaction a échoué',
+    submittedStorageUnavailable:
+      'Transfert soumis. Ce navigateur n’a pas pu enregistrer ses détails pour le rechargement.',
+    observationStorageUnavailable:
+      'Vous pouvez consulter le transfert maintenant, mais ce navigateur n’a pas pu enregistrer son réseau pour le rechargement.',
+    account: 'Compte',
+    unknownToken: 'Jeton inconnu',
+    lessThan: '< {amount}',
+    replacedBy: 'Remplacé par {hash}',
+    savedEvidence:
+      'Confirmation enregistrée pour le bloc {block} ; consultez le réseau pour connaître l’état actuel.',
+    transferStatus: 'État du transfert',
+    success: 'Réussite',
+    gasLimit: 'Limite de gaz',
+    maxFeePerGas: 'Frais maximaux par unité de gaz',
+    unknownSymbol: '—',
   },
   activity: {
     title: 'Activité',
@@ -3725,7 +4217,7 @@ const fr: MessageCatalog = {
     gasUsed: 'Gaz utilisé',
     gasPrice: 'Prix du gaz',
     loadingTransaction: 'Chargement de la transaction',
-    loadFailed: 'Impossible de charger la transaction',
+    loadFailed: 'Impossible de charger cette transaction.',
     revertReason: 'Raison du rejet',
     failedTitle: 'La transaction a échoué',
     failedFunds: "Le montant n'a pas bougé ; seuls les frais de réseau ont été dépensés.",
@@ -3740,6 +4232,18 @@ const fr: MessageCatalog = {
     search: "Rechercher l'activité",
     searchEmpty: 'Aucune activité correspondante',
     showMore: 'Afficher plus',
+    today: 'Aujourd’hui',
+    yesterday: 'Hier',
+    earlier: 'Auparavant',
+    justNow: 'À l’instant',
+    minutesAgo: 'Il y a {count} min',
+    lastUpdated: 'Dernière mise à jour : {time}',
+    noWalletTransfer: 'Aucun transfert du portefeuille',
+    tokenTransferCount: '{count} transferts de jetons',
+    tokenTransferOne: '{count} transfert de jeton',
+    gasUnits: '{count} gaz',
+    lessThan: '< {amount}',
+    amountUnavailable: '—',
   },
   onboarding: {
     welcomePage2Title: 'Connectez-vous, sans phrase secrète',
@@ -3890,31 +4394,24 @@ const de: MessageCatalog = {
     resetWallet: 'Wallet zurücksetzen',
     manageContacts: 'Kontakte verwalten',
     accounts: 'Konten',
-    addAccount: 'Konto hinzufügen',
     deriveNext: 'Nächstes HD-Konto ableiten',
     importPrivateKey: 'Privaten Schlüssel importieren',
     importKeySubtitle: 'Einzelnes Konto per Schlüssel hinzufügen',
     lockWallet: 'Wallet sperren',
-    exportRecoveryPhrase: 'Wiederherstellungsphrase exportieren',
     hideRecoveryPhrase: 'Wiederherstellungsphrase verbergen',
     hidePrivateKey: 'Privaten Schlüssel verbergen',
     exportPkSubtitle: 'Privaten Schlüssel des aktiven Kontos exportieren',
     viewOnExplorer: 'Im Explorer anzeigen',
-    addressBook: 'Adressbuch',
     contactsSubtitle: 'Gespeicherte Wallet-Adressen verwalten',
     displayPreferences: 'Anzeige-Einstellungen',
     networkRpc: 'Netzwerk und RPC',
     advancedSubtitle: 'Nonce, Gas, Entwicklertools',
     notificationsSubtitle: 'Preisalarme, Transaktionsupdates',
     connectedDappsSubtitle: 'dApp-Sitzungen verwalten',
-    walletMode: 'Wallet-Modus',
     switchWalletMode: 'Wallet-Modus wechseln',
     selfCustodySubtitle: 'Zu Self-Custody Wallet wechseln',
     managedSubtitle: 'Zu verwaltetem Wallet wechseln',
-    dangerZone: 'Gefahrenzone',
-    eraseWallet: 'Wallet löschen',
     eraseConfirm: 'Erneut antippen, um das Wallet zu löschen',
-    freshAuth: 'Authentifizierung erforderlich',
     freshAuthMnemonic: 'Geben Sie Ihre PIN ein, um die Wiederherstellungsphrase zu exportieren.',
     freshAuthPk: 'Geben Sie Ihre PIN ein, um den privaten Schlüssel zu exportieren.',
     verificationFailed: 'Verifizierung fehlgeschlagen',
@@ -3946,7 +4443,6 @@ const de: MessageCatalog = {
     noConnectedDappsHint: 'dApps, die Sie im Browser besuchen, werden hier angezeigt',
     lastVisited: 'Zuletzt besucht',
     revoke: 'Widerrufen',
-    revokeAll: 'Alle Sitzungen widerrufen',
     searchPlaceholder: 'Einstellungen durchsuchen',
     searchNoResults: 'Keine passende Einstellung',
     copyAddress: 'Adresse kopieren',
@@ -4198,6 +4694,76 @@ const de: MessageCatalog = {
     chart: 'Preisdiagramm',
     chartUnavailable: 'Noch kein Preisverlauf',
     chartHint: 'Der Kurs oben stammt aus dem aktuellen Angebot.',
+    connectWallet: 'Wallet verbinden',
+    enterAmount: 'Betrag eingeben',
+    noRoute: 'Keine Route',
+    insufficientFees: 'Nicht genug für Gebühren',
+    swapAnyway: 'Trotzdem tauschen',
+    review: 'Prüfen',
+    slippageInvalid: 'Gib einen Wert von {min} bis {max} ein',
+    leg: 'Tauschschritt {count}',
+    approval: 'Genehmigung',
+    resultUnknown: 'Ergebnis unbekannt',
+    confirmed: 'Bestätigt',
+    reverted: 'Rückgängig gemacht',
+    pending: 'Ausstehend',
+    failed: 'Tausch fehlgeschlagen',
+    fundsUnmoved: 'Dein Guthaben wurde nicht bewegt.',
+    fundsFeeOnly: 'Deine Token bleiben in deinem Wallet; nur die Netzwerkgebühr wurde ausgegeben.',
+    fundsPartial:
+      'Einige Schritte wurden abgeschlossen. Die folgenden Schritte zeigen, wo dein Guthaben jetzt ist.',
+    fundsPending:
+      'Dein Guthaben kann noch unterwegs sein. Prüfe vor einem neuen Versuch den Status.',
+    errorPoolTitle: 'Pool ist nicht verfügbar',
+    errorPoolReason: 'Für dieses Token-Paar gibt es keinen Liquiditätspool.',
+    errorSlippageTitle: 'Slippage überschritten',
+    errorSlippageReason:
+      'Der Preis hat sich geändert und der Betrag liegt unter deinem Mindestbetrag.',
+    errorExpiredTitle: 'Transaktion abgelaufen',
+    errorExpiredReason: 'Die Tauschfrist ist vor der Aufnahme durch das Netzwerk abgelaufen.',
+    errorRouteTitle: 'Route ist nicht verfügbar',
+    errorRouteReason: 'Zwischen diesen Token gibt es keine unterstützte Route.',
+    errorStablecoinTitle: 'Stablecoin wird nicht unterstützt',
+    errorStablecoinReason: 'Dieser Stablecoin wird auf Launchpad nicht zum Handel unterstützt.',
+    errorAmountTitle: 'Der Betrag muss größer als null sein',
+    errorAmountReason: 'Du kannst nicht null Token tauschen.',
+    errorPausedTitle: 'Börse pausiert',
+    errorPausedReason: 'Die Börse ist wegen Wartungsarbeiten vorübergehend pausiert.',
+    errorTransferTitle: 'Token-Übertragung fehlgeschlagen',
+    errorTransferReason: 'Der Token hat die Übertragung nicht zugelassen.',
+    errorSafetyTitle: 'Tausch aus Sicherheitsgründen blockiert',
+    errorSafetyReason: 'Eine Sicherheitsprüfung hat diesen Tausch blockiert.',
+    errorStaleTitle: 'Preis ist veraltet',
+    errorStaleReason: 'Der Preis wurde kürzlich nicht aktualisiert; Angebote können ungenau sein.',
+    errorLiquidityTitle: 'Geringe Liquidität',
+    errorLiquidityReason: 'Der Pool hat für diesen Betrag nicht genug Liquidität.',
+    errorBalanceTitle: 'Guthaben unzureichend',
+    errorBalanceReason:
+      'Dein Wallet hat nicht genug Token für diesen Tausch und die Netzwerkgebühr.',
+    errorCancelledTitle: 'Transaktion abgebrochen',
+    errorCancelledReason: 'Du hast die Transaktion abgelehnt.',
+    errorSimulationTitle: 'Tausch kann nicht fortgesetzt werden',
+    errorSimulationReason:
+      'Die Netzwerkprüfung hat ergeben, dass dieser Tausch fehlschlagen würde.',
+    errorRevertedTitle: 'Tausch rückgängig gemacht',
+    errorRevertedReason: 'Das Netzwerk hat diesen Tausch rückgängig gemacht.',
+    errorNetworkTitle: 'Netzwerk ist nicht verfügbar',
+    errorNetworkReason: 'Das Netzwerk konnte nicht erreicht werden.',
+    errorApprovalTitle: 'Genehmigung erforderlich',
+    errorApprovalReason: 'Dieser Tausch hat noch keine Erlaubnis, deine Token auszugeben.',
+    errorQuoteTitle: 'Angebot ist nicht verfügbar',
+    errorQuoteReason: 'Für diesen Tausch konnte kein Preis ermittelt werden.',
+    errorPendingTitle: 'Eine andere Transaktion ist ausstehend',
+    errorPendingReason: 'Eine ausstehende Transaktion blockiert diese.',
+    errorUnknownReason: 'Dieser Tausch konnte nicht abgeschlossen werden.',
+    errorTryAgain: 'Warte einen Moment und versuche es erneut.',
+    errorChangePair: 'Versuche ein anderes Token-Paar oder eine andere Route.',
+    errorSmallerAmount: 'Versuche einen kleineren Betrag oder prüfe deine Slippage-Einstellung.',
+    errorCheckBalance: 'Verringere den Betrag oder füge deinem Wallet Guthaben hinzu.',
+    errorCheckConnection: 'Prüfe deine Internetverbindung und versuche es erneut.',
+    errorWaitConfirmation:
+      'Warte auf die Bestätigung deiner ausstehenden Transaktion, bevor du es erneut versuchst.',
+    errorUseStablecoin: 'Versuche USDC, USDT oder USDL.',
   },
   a11y: {
     openMenu: 'Menü öffnen',
@@ -4245,7 +4811,8 @@ const de: MessageCatalog = {
     saveContact: 'Kontakt speichern',
     updateContact: 'Kontakt aktualisieren',
     deleteContact: 'Kontakt löschen',
-    deleteConfirm: 'Dies wird den Kontakt dauerhaft aus Ihrem Adressbuch entfernen.',
+    deleteConfirm:
+      '{address}. Der Kontakt wird aus deinem Adressbuch entfernt. Es wird nichts gesendet und kein Guthaben bewegt.',
     noContacts: 'Noch keine Kontakte',
     noContactsHint: 'Speichern Sie Wallet-Adressen für schnelles Senden',
     searchPlaceholder: 'Kontakte suchen…',
@@ -4258,9 +4825,9 @@ const de: MessageCatalog = {
     checksumError:
       'Diese Adresse enthält einen Tippfehler (Prüfsumme). Prüfe sie und versuche es erneut',
     ownAccount: 'Dies ist eines deiner Konten',
-    contactAdded: 'hinzugefügt',
-    contactUpdated: 'aktualisiert',
-    contactDeleted: 'gelöscht',
+    contactAdded: '{name} hinzugefügt',
+    contactUpdated: '{name} aktualisiert',
+    contactDeleted: '{name} gelöscht',
     oneContact: '1 Kontakt',
     contactCount: '{count} Kontakte',
     enterName: 'Namen eingeben',
@@ -4268,11 +4835,11 @@ const de: MessageCatalog = {
     notFound: 'Kontakt nicht gefunden',
     notFoundHint: 'Er wurde möglicherweise gelöscht.',
     delete: 'Löschen',
-    deleteTitle: 'Diesen Kontakt löschen?',
+    deleteTitle: '{name} löschen?',
+    noChanges: 'Keine Änderungen',
   },
   account: {
     title: 'Konto',
-    switchAccount: 'Konto wechseln',
   },
   desktop: {
     skipToContent: 'Zum Inhalt springen',
@@ -4388,7 +4955,7 @@ const de: MessageCatalog = {
     pasteFailed: 'Die Zwischenablage konnte nicht gelesen werden',
     scan: 'QR-Code scannen',
     clear: 'Löschen',
-    sendingTo: 'Senden an: {name}',
+    sendingTo: 'Senden an {name}',
     emptyRecipients: 'Keine Ergebnisse',
     noRecipients:
       'Füge eine Adresse ein oder scanne sie. Deine anderen Konten, letzten Empfänger und Kontakte erscheinen hier.',
@@ -4421,7 +4988,7 @@ const de: MessageCatalog = {
       'Diese Sendung wurde auf Chain {id} gemacht. Wechsle das Netzwerk ausdrücklich, um sie erneut zu senden.',
     feeInfoTitle: 'Netzwerkgebühr',
     feeInfoBody:
-      'Die angezeigte Gebühr ist das Höchste, was diese Sendung kosten kann; meist nimmt das Netzwerk weniger. Gebührenmodus und Quelle bestimmen den Preis, die Nonce ordnet deine Transaktionen.',
+      'Die Netzwerkgebühr bezahlt die Validatoren für die Aufnahme deiner Überweisung. Sie wird jetzt geschätzt und in PAX berechnet.',
     sending: 'Wird gesendet',
     failedTitle: 'Senden fehlgeschlagen',
     waitingConnection: 'Warte auf Verbindung',
@@ -4461,6 +5028,39 @@ const de: MessageCatalog = {
     fundsCompleted: '{amount} ist bei {to} angekommen.',
     fundsNotSent: 'Die Überweisung wurde nicht gesendet; dein Guthaben ist noch auf deinem Konto.',
     paletteSendTo: 'An {name} senden',
+    feeUnavailableTitle: 'Gebühr nicht verfügbar',
+    feeUnavailableBody: 'Die Netzwerkgebühr konnte nicht geschätzt werden',
+    contextChanged:
+      'Das Wallet oder Netzwerk hat sich geändert. Prüfe die Anfrage vor dem Senden erneut.',
+    networkMismatch: 'Verbinde dein Wallet vor dem Senden mit dem ausgewählten Netzwerk.',
+    scanInvalid: 'Dieser QR-Code enthält keine gültige Wallet-Adresse oder Zahlungsanfrage.',
+    scanNetworkMismatch: 'Verbinde dein Wallet vor dem Scannen mit dem ausgewählten Netzwerk.',
+    scanChainMismatch:
+      'Diese Zahlungsanfrage gilt für Netzwerk {id}. Wechsle vor dem erneuten Scannen das Netzwerk.',
+    scanAssetsLoading: 'Warte vor dem Scannen, bis deine Guthaben geladen sind.',
+    scanAssetUnavailable: 'Der angeforderte Vermögenswert ist in deinem Wallet nicht verfügbar.',
+    scanPrecisionUnavailable: 'Der Betrag dieses Vermögenswerts kann nicht gelesen werden.',
+    scanInvalidFields:
+      'Die Zahlungsanfrage enthält ein nicht unterstütztes oder wiederholtes Feld.',
+    scanConflictingAmounts: 'Die Zahlungsanfrage enthält widersprüchliche Beträge.',
+    scanInvalidGas: 'Die Zahlungsanfrage enthält eine ungültige Netzwerkgebühr.',
+    scanInvalidAmount: 'Der Zahlungsbetrag in diesem QR-Code ist ungültig.',
+    transactionFailed: 'Transaktion fehlgeschlagen',
+    submittedStorageUnavailable:
+      'Überweisung übermittelt. Dieser Browser konnte die Details zum Neuladen nicht speichern.',
+    observationStorageUnavailable:
+      'Du kannst die Überweisung jetzt prüfen, aber dieser Browser konnte ihr Netzwerk zum Neuladen nicht speichern.',
+    account: 'Konto',
+    unknownToken: 'Unbekannter Token',
+    lessThan: '< {amount}',
+    replacedBy: 'Ersetzt durch {hash}',
+    savedEvidence:
+      'Gespeicherte Bestätigung für Block {block}; prüfe den aktuellen Status im Netzwerk.',
+    transferStatus: 'Überweisungsstatus',
+    success: 'Erfolg',
+    gasLimit: 'Gaslimit',
+    maxFeePerGas: 'Maximale Gebühr pro Gas',
+    unknownSymbol: '—',
   },
   activity: {
     title: 'Aktivität',
@@ -4502,7 +5102,7 @@ const de: MessageCatalog = {
     gasUsed: 'Verbrauchtes Gas',
     gasPrice: 'Gaspreis',
     loadingTransaction: 'Transaktion wird geladen',
-    loadFailed: 'Transaktion konnte nicht geladen werden',
+    loadFailed: 'Diese Transaktion konnte nicht geladen werden.',
     revertReason: 'Grund für den Abbruch',
     failedTitle: 'Transaktion fehlgeschlagen',
     failedFunds: 'Der Betrag wurde nicht bewegt; nur die Netzwerkgebühr fiel an.',
@@ -4517,6 +5117,18 @@ const de: MessageCatalog = {
     search: 'Aktivität suchen',
     searchEmpty: 'Keine passende Aktivität',
     showMore: 'Mehr anzeigen',
+    today: 'Heute',
+    yesterday: 'Gestern',
+    earlier: 'Früher',
+    justNow: 'Gerade eben',
+    minutesAgo: 'Vor {count} Min.',
+    lastUpdated: 'Zuletzt aktualisiert: {time}',
+    noWalletTransfer: 'Keine Wallet-Überweisung',
+    tokenTransferCount: '{count} Token-Übertragungen',
+    tokenTransferOne: '{count} Token-Übertragung',
+    gasUnits: '{count} Gas',
+    lessThan: '< {amount}',
+    amountUnavailable: '—',
   },
   onboarding: {
     welcomePage2Title: 'Anmelden, ohne Seed-Phrase',
@@ -4667,31 +5279,24 @@ const pt: MessageCatalog = {
     resetWallet: 'Redefinir carteira',
     manageContacts: 'Gerenciar contatos',
     accounts: 'Contas',
-    addAccount: 'Adicionar conta',
     deriveNext: 'Derivar próxima conta HD',
     importPrivateKey: 'Importar chave privada',
     importKeySubtitle: 'Adicionar conta única por chave',
     lockWallet: 'Bloquear carteira',
-    exportRecoveryPhrase: 'Exportar frase de recuperação',
     hideRecoveryPhrase: 'Ocultar frase de recuperação',
     hidePrivateKey: 'Ocultar chave privada',
     exportPkSubtitle: 'Exportar chave privada da conta ativa',
     viewOnExplorer: 'Ver no explorador',
-    addressBook: 'Catálogo de endereços',
     contactsSubtitle: 'Gerenciar endereços salvos',
     displayPreferences: 'Preferências de exibição',
     networkRpc: 'Rede e RPC',
     advancedSubtitle: 'Nonce, gas, ferramentas de desenvolvimento',
     notificationsSubtitle: 'Alertas de preço, atualizações de tx',
     connectedDappsSubtitle: 'Gerenciar sessões de dApps',
-    walletMode: 'Modo da carteira',
     switchWalletMode: 'Alternar modo da carteira',
     selfCustodySubtitle: 'Mudar para carteira de autocustódia',
     managedSubtitle: 'Mudar para carteira gerenciada',
-    dangerZone: 'Zona de perigo',
-    eraseWallet: 'Apagar carteira',
     eraseConfirm: 'Toque novamente para apagar a carteira',
-    freshAuth: 'Autenticação necessária',
     freshAuthMnemonic: 'Digite seu PIN para exportar a frase de recuperação.',
     freshAuthPk: 'Digite seu PIN para exportar a chave privada.',
     verificationFailed: 'Falha na verificação',
@@ -4724,7 +5329,6 @@ const pt: MessageCatalog = {
     noConnectedDappsHint: 'As dApps que você visita no navegador aparecerão aqui',
     lastVisited: 'Última visita',
     revoke: 'Revogar',
-    revokeAll: 'Revogar todas as sessões',
     searchPlaceholder: 'Pesquisar definições',
     searchNoResults: 'Nenhuma definição corresponde',
     copyAddress: 'Copiar endereço',
@@ -4975,6 +5579,73 @@ const pt: MessageCatalog = {
     chart: 'Gráfico de preço',
     chartUnavailable: 'Ainda sem histórico de preços',
     chartHint: 'A taxa acima vem da cotação ao vivo.',
+    connectWallet: 'Conectar carteira',
+    enterAmount: 'Insira um valor',
+    noRoute: 'Sem rota',
+    insufficientFees: 'Saldo insuficiente para taxas',
+    swapAnyway: 'Trocar mesmo assim',
+    review: 'Revisar',
+    slippageInvalid: 'Insira de {min} a {max}',
+    leg: 'Etapa de troca {count}',
+    approval: 'Aprovação',
+    resultUnknown: 'Resultado desconhecido',
+    confirmed: 'Confirmado',
+    reverted: 'Revertido',
+    pending: 'Pendente',
+    failed: 'A troca falhou',
+    fundsUnmoved: 'Seus fundos não foram movimentados.',
+    fundsFeeOnly: 'Seus tokens ficam na carteira; apenas a taxa de rede foi gasta.',
+    fundsPartial:
+      'Algumas etapas foram concluídas. As etapas abaixo mostram onde seus fundos estão agora.',
+    fundsPending:
+      'Seus fundos podem estar a caminho. Verifique o status antes de tentar novamente.',
+    errorPoolTitle: 'O pool não está disponível',
+    errorPoolReason: 'Não há pool de liquidez para este par de tokens.',
+    errorSlippageTitle: 'Deslizamento excedido',
+    errorSlippageReason: 'O preço mudou e o valor ficou abaixo do mínimo a receber.',
+    errorExpiredTitle: 'A transação expirou',
+    errorExpiredReason: 'O prazo da troca terminou antes da inclusão pela rede.',
+    errorRouteTitle: 'A rota não está disponível',
+    errorRouteReason: 'Não há uma rota compatível entre estes tokens.',
+    errorStablecoinTitle: 'A moeda estável não é compatível',
+    errorStablecoinReason: 'Esta moeda estável não é compatível com negociações no Launchpad.',
+    errorAmountTitle: 'O valor deve ser maior que zero',
+    errorAmountReason: 'Você não pode trocar zero tokens.',
+    errorPausedTitle: 'Exchange pausada',
+    errorPausedReason: 'A exchange está temporariamente pausada para manutenção.',
+    errorTransferTitle: 'A transferência de tokens falhou',
+    errorTransferReason: 'O token não permitiu a transferência.',
+    errorSafetyTitle: 'Troca bloqueada por segurança',
+    errorSafetyReason: 'Uma verificação de segurança bloqueou esta troca.',
+    errorStaleTitle: 'O preço está desatualizado',
+    errorStaleReason: 'O preço não foi atualizado recentemente e as cotações podem ser imprecisas.',
+    errorLiquidityTitle: 'Baixa liquidez',
+    errorLiquidityReason: 'O pool não tem liquidez suficiente para este valor.',
+    errorBalanceTitle: 'Saldo insuficiente',
+    errorBalanceReason: 'Sua carteira não tem tokens suficientes para esta troca e a taxa de rede.',
+    errorCancelledTitle: 'Transação cancelada',
+    errorCancelledReason: 'Você recusou a transação.',
+    errorSimulationTitle: 'A troca não pode continuar',
+    errorSimulationReason: 'A verificação da rede indicou que esta troca falharia.',
+    errorRevertedTitle: 'Troca revertida',
+    errorRevertedReason: 'A rede reverteu esta troca.',
+    errorNetworkTitle: 'A rede não está disponível',
+    errorNetworkReason: 'Não foi possível acessar a rede.',
+    errorApprovalTitle: 'Aprovação necessária',
+    errorApprovalReason: 'Esta troca ainda não tem permissão para gastar seus tokens.',
+    errorQuoteTitle: 'A cotação não está disponível',
+    errorQuoteReason: 'Não foi possível obter um preço para esta troca.',
+    errorPendingTitle: 'Outra transação está pendente',
+    errorPendingReason: 'Uma transação pendente está bloqueando esta.',
+    errorUnknownReason: 'Não foi possível concluir esta troca.',
+    errorTryAgain: 'Espere um momento e tente novamente.',
+    errorChangePair: 'Tente outro par de tokens ou outra rota.',
+    errorSmallerAmount: 'Tente um valor menor ou revise o deslizamento.',
+    errorCheckBalance: 'Reduza o valor ou adicione fundos à carteira.',
+    errorCheckConnection: 'Verifique sua conexão com a internet e tente novamente.',
+    errorWaitConfirmation:
+      'Espere sua transação pendente ser confirmada antes de tentar novamente.',
+    errorUseStablecoin: 'Tente USDC, USDT ou USDL.',
   },
   a11y: {
     openMenu: 'Abrir menu',
@@ -5022,7 +5693,8 @@ const pt: MessageCatalog = {
     saveContact: 'Salvar contato',
     updateContact: 'Atualizar contato',
     deleteContact: 'Excluir contato',
-    deleteConfirm: 'Isso removerá permanentemente este contato do seu catálogo de endereços.',
+    deleteConfirm:
+      '{address}. O contato sai da sua agenda. Nada é enviado e nenhum saldo é movimentado.',
     noContacts: 'Nenhum contato ainda',
     noContactsHint: 'Salve endereços de carteira para envio rápido',
     searchPlaceholder: 'Pesquisar contatos…',
@@ -5035,9 +5707,9 @@ const pt: MessageCatalog = {
     checksumError:
       'Este endereço tem um erro de escrita (soma de verificação). Verifique-o e tente novamente',
     ownAccount: 'Esta é uma das suas contas',
-    contactAdded: 'adicionado',
-    contactUpdated: 'atualizado',
-    contactDeleted: 'excluído',
+    contactAdded: '{name} adicionado',
+    contactUpdated: '{name} atualizado',
+    contactDeleted: '{name} excluído',
     oneContact: '1 contato',
     contactCount: '{count} contatos',
     enterName: 'Insira um nome',
@@ -5045,11 +5717,11 @@ const pt: MessageCatalog = {
     notFound: 'Contato não encontrado',
     notFoundHint: 'Pode ter sido excluído.',
     delete: 'Excluir',
-    deleteTitle: 'Excluir este contato?',
+    deleteTitle: 'Excluir {name}?',
+    noChanges: 'Sem alterações',
   },
   account: {
     title: 'Conta',
-    switchAccount: 'Trocar conta',
   },
   desktop: {
     skipToContent: 'Ir para o conteúdo',
@@ -5164,7 +5836,7 @@ const pt: MessageCatalog = {
     pasteFailed: 'Não foi possível ler a área de transferência',
     scan: 'Escanear código QR',
     clear: 'Limpar',
-    sendingTo: 'Enviando para: {name}',
+    sendingTo: 'Enviando para {name}',
     emptyRecipients: 'Nenhum resultado',
     noRecipients:
       'Cole ou escaneie um endereço. Suas outras contas, destinatários recentes e contatos aparecem aqui.',
@@ -5197,7 +5869,7 @@ const pt: MessageCatalog = {
       'Este envio foi feito na cadeia {id}. Troque de rede explicitamente para enviá-lo novamente.',
     feeInfoTitle: 'Taxa de rede',
     feeInfoBody:
-      'A taxa mostrada é o máximo que este envio pode custar; a rede costuma cobrar menos. O modo da taxa e sua origem definem o preço, e o nonce ordena suas transações.',
+      'A taxa de rede paga aos validadores para incluir sua transferência. Ela é estimada agora e cobrada em PAX.',
     sending: 'Enviando',
     failedTitle: 'Falha no envio',
     waitingConnection: 'Aguardando conexão',
@@ -5237,6 +5909,36 @@ const pt: MessageCatalog = {
     fundsCompleted: '{amount} chegou a {to}.',
     fundsNotSent: 'A transferência não foi enviada; seus fundos continuam na sua conta.',
     paletteSendTo: 'Enviar para {name}',
+    feeUnavailableTitle: 'Taxa indisponível',
+    feeUnavailableBody: 'Não foi possível estimar a taxa de rede',
+    contextChanged: 'A carteira ou a rede mudou. Revise a solicitação antes de enviar.',
+    networkMismatch: 'Conecte sua carteira à rede selecionada antes de enviar.',
+    scanInvalid: 'Este código QR não contém um endereço de carteira ou pedido de pagamento válido.',
+    scanNetworkMismatch: 'Conecte sua carteira à rede selecionada antes de ler o código.',
+    scanChainMismatch:
+      'Este pedido de pagamento é para a rede {id}. Mude de rede antes de ler o código novamente.',
+    scanAssetsLoading: 'Espere seus ativos carregarem antes de ler o código.',
+    scanAssetUnavailable: 'O ativo solicitado não está disponível na sua carteira.',
+    scanPrecisionUnavailable: 'Não é possível ler o valor deste ativo.',
+    scanInvalidFields: 'O pedido de pagamento contém um campo não compatível ou repetido.',
+    scanConflictingAmounts: 'O pedido de pagamento contém valores conflitantes.',
+    scanInvalidGas: 'O pedido de pagamento contém uma taxa de rede inválida.',
+    scanInvalidAmount: 'O valor do pagamento neste código QR é inválido.',
+    transactionFailed: 'A transação falhou',
+    submittedStorageUnavailable:
+      'Transferência enviada. Este navegador não conseguiu salvar os detalhes para recarregar.',
+    observationStorageUnavailable:
+      'Você pode consultar a transferência agora, mas este navegador não conseguiu salvar a rede para recarregar.',
+    account: 'Conta',
+    unknownToken: 'Token desconhecido',
+    lessThan: '< {amount}',
+    replacedBy: 'Substituída por {hash}',
+    savedEvidence: 'Confirmação salva do bloco {block}; consulte a rede para ver o estado atual.',
+    transferStatus: 'Status da transferência',
+    success: 'Sucesso',
+    gasLimit: 'Limite de gás',
+    maxFeePerGas: 'Taxa máxima por gás',
+    unknownSymbol: '—',
   },
   activity: {
     title: 'Atividade',
@@ -5278,7 +5980,7 @@ const pt: MessageCatalog = {
     gasUsed: 'Gás usado',
     gasPrice: 'Preço do gás',
     loadingTransaction: 'Carregando transação',
-    loadFailed: 'Não foi possível carregar a transação',
+    loadFailed: 'Não foi possível carregar esta transação.',
     revertReason: 'Motivo da reversão',
     failedTitle: 'A transação falhou',
     failedFunds: 'O valor não se moveu; apenas a taxa de rede foi gasta.',
@@ -5293,6 +5995,18 @@ const pt: MessageCatalog = {
     search: 'Buscar atividade',
     searchEmpty: 'Nenhuma atividade correspondente',
     showMore: 'Mostrar mais',
+    today: 'Hoje',
+    yesterday: 'Ontem',
+    earlier: 'Antes',
+    justNow: 'Agora mesmo',
+    minutesAgo: 'Há {count} min',
+    lastUpdated: 'Última atualização: {time}',
+    noWalletTransfer: 'Sem transferência da carteira',
+    tokenTransferCount: '{count} transferências de tokens',
+    tokenTransferOne: '{count} transferência de token',
+    gasUnits: '{count} gás',
+    lessThan: '< {amount}',
+    amountUnavailable: '—',
   },
   onboarding: {
     welcomePage2Title: 'Entre, sem frase-semente',
