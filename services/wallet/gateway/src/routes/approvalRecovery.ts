@@ -25,7 +25,7 @@ export const APPROVAL_RECOVERY_SQL = `create table if not exists wallet_approval
   domain text not null check (domain in ('evm','lx','human')),
   approval_id text not null,
   binding text not null,
-  phase text not null check (phase in ('attempting','signed','refused','settled','rejected')),
+  phase text not null check (phase in ('attempting','signed','refused','settled','rejected','absent','replaced')),
   evidence jsonb not null,
   updated_at timestamptz not null default now(),
   primary key (domain, approval_id)
@@ -44,7 +44,7 @@ export interface RecoveryEntry {
   domain: 'evm' | 'lx' | 'human';
   approval_id: string;
   binding: string;
-  phase: 'attempting' | 'signed' | 'refused' | 'settled' | 'rejected';
+  phase: 'attempting' | 'signed' | 'refused' | 'settled' | 'rejected' | 'absent' | 'replaced';
   evidence: {
     result?: SignResult;
     raw?: Hex;
@@ -52,13 +52,20 @@ export interface RecoveryEntry {
     status?: number;
     body?: Record<string, unknown>;
     signature_id?: string;
+    nonce?: number;
+    address?: Hex;
+    replacement_hash?: Hex;
   };
 }
 
 export class ApprovalRecovery {
   constructor(readonly pool: Pool) {}
   async initialize(): Promise<void> {
-    await this.pool.query(APPROVAL_RECOVERY_SQL);
+    await this.pool.query(`${APPROVAL_RECOVERY_SQL};
+      alter table wallet_approval_recovery
+        drop constraint if exists wallet_approval_recovery_phase_check,
+        add constraint wallet_approval_recovery_phase_check
+          check (phase in ('attempting','signed','refused','settled','rejected','absent','replaced'))`);
   }
   async read(
     domain: RecoveryEntry['domain'],
