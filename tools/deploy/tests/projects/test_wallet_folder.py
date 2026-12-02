@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 from collections import Counter
 from pathlib import Path
 import tomllib
@@ -38,3 +39,21 @@ def test_wallet_folder_definitions_load_as_project_services() -> None:
         for service in services
         if service["kind"] == "repo"
     )
+
+
+def test_wallet_folder_images_built_by_the_platform_hold_no_volume_instruction() -> None:
+    _, services = _platform_project.load(FOLDER)
+    inventory_read = False
+    for service in services:
+        if service["kind"] != "repo" or service.get("target") == "other":
+            continue
+        dockerfile = service["dockerfile"]
+        lines = (ROOT / dockerfile).read_text(encoding="utf-8").splitlines()
+        if service["name"] == "wallet-inventory":
+            inventory_read = True
+        for number, line in enumerate(lines, 1):
+            assert not re.match(r"^\s*VOLUME(?:\s|$)", line, re.IGNORECASE), (
+                f"{service['name']}: {dockerfile}:{number}: "
+                "the platform mounts volumes from the service definition"
+            )
+    assert inventory_read, "wallet-inventory image file must be read"
