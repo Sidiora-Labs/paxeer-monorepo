@@ -184954,7 +184954,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.222]
 title = "Answer 503 with a code of its own on the token icon and the token metadata routes of the wallet while the object store is not configured, and keep 502 for a store that fails, with four cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.221"]
