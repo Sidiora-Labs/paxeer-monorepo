@@ -82,3 +82,7 @@ export function discoverRows(
     rows: [],
   };
 }
+
+export function compareDiscoverRowNames(a: DiscoverRow, b: DiscoverRow): number {
+  return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+}

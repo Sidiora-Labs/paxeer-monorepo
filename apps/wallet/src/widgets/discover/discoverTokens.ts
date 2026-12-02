@@ -8,13 +8,19 @@
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_DISCOVER_CATEGORY } from '@/lib/discover/list';
 import type { EnrichedRankedToken } from '@/lib/queries/rankings';
-import type { DiscoverRow } from './discoverRows';
+import { compareDiscoverRowNames, type DiscoverRow } from './discoverRows';
 
 export const DISCOVER_TOKEN_WORDING = {
   fallback: 'Showing all tokens: rankings are not available right now',
   empty: 'No tokens in this list yet',
   refresh: 'Refresh',
   refreshing: 'Refreshing',
+  unavailable: 'Tokens could not be loaded',
+  source: 'Token rankings and token list',
+  retry: 'Try again',
+  stale: 'The token list did not answer. Rows may be out of date.',
+  offline: 'You are offline',
+  tokenHeading: '#  Token',
 } as const;
 
 export const DEFAULT_CATEGORY = DEFAULT_DISCOVER_CATEGORY;
@@ -126,19 +132,20 @@ export function updatedClock(updatedAt: number): string {
 
 /* ------------------------------------------------------------------ rankings page sort */
 
-export type DiscoverSort = 'rank' | 'volume' | 'price' | 'change' | 'marketCap';
+export type DiscoverSort = 'rank' | 'volume' | 'price' | 'change' | 'marketCap' | 'name';
 export type SortDirection = 'desc' | 'asc';
 
 export const DISCOVER_SORTS: readonly { value: DiscoverSort; label: string }[] = [
   { value: 'rank', label: 'Rank' },
   { value: 'volume', label: 'Volume' },
   { value: 'price', label: 'Price' },
-  { value: 'change', label: 'Price change' },
+  { value: 'change', label: '24h change' },
   { value: 'marketCap', label: 'Market cap' },
+  { value: 'name', label: 'Name' },
 ];
 
 /** Sorts offered for explorer-source rows (no volume, no change, no ranking). */
-export const EXPLORER_SORTS: readonly DiscoverSort[] = ['price', 'marketCap'];
+export const EXPLORER_SORTS: readonly DiscoverSort[] = ['price', 'marketCap', 'name'];
 
 function sortValue(row: DiscoverViewRow, sort: DiscoverSort): number | null {
   switch (sort) {
@@ -164,6 +171,11 @@ export function sortRows(
   sort: DiscoverSort,
   direction: SortDirection
 ): DiscoverViewRow[] {
+  if (sort === 'name') {
+    return [...rows].sort((a, b) =>
+      direction === 'asc' ? compareDiscoverRowNames(a, b) : compareDiscoverRowNames(b, a)
+    );
+  }
   const flip = direction === 'asc' ? -1 : 1;
   return rows
     .map((row, index) => ({ row, index, value: sortValue(row, sort) }))

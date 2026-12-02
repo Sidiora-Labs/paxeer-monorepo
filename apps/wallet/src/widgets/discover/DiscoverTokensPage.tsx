@@ -18,6 +18,7 @@ import {
   categoryLabel,
   DEFAULT_CATEGORY,
   DISCOVER_SORTS,
+  DISCOVER_TOKEN_WORDING,
   EXPLORER_SORTS,
   sortRows,
   useDiscoverCategory,
@@ -46,7 +47,8 @@ export function DiscoverTokensPage() {
   const [direction, setDirection] = useState<SortDirection>('desc');
   const [page, setPage] = useState(0);
   const explorer = tokens.source === 'explorer';
-  const activeSort: DiscoverSort = explorer && !EXPLORER_SORTS.includes(sort) ? 'rank' : sort;
+  const activeSort: DiscoverSort =
+    explorer && !EXPLORER_SORTS.includes(sort) ? EXPLORER_SORTS[0] : sort;
 
   useRefetchOnReconnect(online, tokens.refetch);
   useShellHeader({ variant: 'pushed', title: 'Token rankings' }, []);
@@ -54,7 +56,7 @@ export function DiscoverTokensPage() {
 
   const choose = (next: DiscoverSort) => {
     setSort(next);
-    setDirection('desc');
+    setDirection(next === 'name' ? 'asc' : 'desc');
   };
   const flip = () => setDirection((value) => (value === 'desc' ? 'asc' : 'desc'));
   // The table header: the active column flips, another column sorts by itself.
@@ -81,22 +83,26 @@ export function DiscoverTokensPage() {
         onSelect={setRankingCategory}
         disabled={explorer}
       />
-      <FilterMenu
-        overlayId="discover-tokens-sort"
-        label={`Sort: ${sortLabel(activeSort)}`}
-        text={sortLabel(activeSort)}
-        options={sortOptions}
-        value={activeSort}
-        onSelect={choose}
-      />
-      <button
-        type="button"
-        onClick={flip}
-        aria-label={flipLabel}
-        className="inline-flex size-hit items-center justify-center rounded-full text-pax-secondary outline-none transition-colors duration-fast active:bg-pax-state-pressed desktop:hover:bg-pax-state-hover kbd:focus-visible:shadow-focus"
-      >
-        <Arrow aria-hidden="true" className="size-icon-sm" />
-      </button>
+      {!desktop && (
+        <>
+          <FilterMenu
+            overlayId="discover-tokens-sort"
+            label={`Sort: ${sortLabel(activeSort)}`}
+            text={sortLabel(activeSort)}
+            options={sortOptions}
+            value={activeSort}
+            onSelect={choose}
+          />
+          <button
+            type="button"
+            onClick={flip}
+            aria-label={flipLabel}
+            className="inline-flex size-hit items-center justify-center rounded-full text-pax-secondary outline-none transition-colors duration-fast active:bg-pax-state-pressed desktop:hover:bg-pax-state-hover kbd:focus-visible:shadow-focus"
+          >
+            <Arrow aria-hidden="true" className="size-icon-sm" />
+          </button>
+        </>
+      )}
     </div>
   );
 
@@ -168,7 +174,17 @@ export function DiscoverTokensPage() {
   return (
     <div data-view="discover-tokens" className="pb-section">
       <div className={cn('mb-3 mt-2 px-gutter')}>{filters}</div>
+      <div
+        data-discover-columns=""
+        className="mx-gutter flex min-h-control-sm items-center justify-between gap-4 px-gutter text-footnote text-pax-secondary"
+      >
+        <span>{DISCOVER_TOKEN_WORDING.tokenHeading}</span>
+        <span>
+          {sortLabel(activeSort === 'rank' || activeSort === 'name' ? 'price' : activeSort)}
+        </span>
+      </div>
       <RankedTokenList
+        metric={activeSort}
         className="px-gutter"
         tokens={tokens}
         count={50}

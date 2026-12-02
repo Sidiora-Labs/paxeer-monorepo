@@ -14,7 +14,7 @@ import {
   Rocket,
   Route,
 } from 'lucide-react';
-import { Button, EmptyState, ErrorState, IconDisc, Skeleton, TokenLogo } from '@/components/ui';
+import { EmptyState, IconDisc, Notice, RegionState, Skeleton, TokenLogo } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { formatCompactUsd, formatPrice } from '@/lib/format';
 import type { SurfaceId } from '@/surfaces/routes';
@@ -76,11 +76,21 @@ export function TokenRankingRow({
   row,
   onOpen,
   rank = true,
+  metric = 'price',
 }: {
   row: DiscoverViewRow;
   onOpen: OpenDiscoverRow;
   rank?: boolean;
+  metric?: DiscoverSort;
 }) {
+  const amount =
+    metric === 'marketCap' ? row.marketCap : metric === 'volume' ? row.volume24h : row.price;
+  const primary =
+    amount === null
+      ? '—'
+      : metric === 'marketCap' || metric === 'volume'
+        ? formatCompactUsd(amount)
+        : formatPrice(amount);
   const top = row.source === 'ranking' && row.position <= 3;
   return (
     <GroupRow
@@ -109,10 +119,18 @@ export function TokenRankingRow({
       trailing={
         <span className="shrink-0 text-right">
           <span className="block whitespace-nowrap text-body font-semibold tabular-nums text-pax-primary">
-            {row.price === null ? '—' : formatPrice(row.price)}
+            {metric === 'change' ? <ChangeLine change={row.priceChange24h} /> : primary}
           </span>
           <span className="block text-footnote">
-            <ChangeLine change={row.priceChange24h} />
+            {metric === 'change' ? (
+              row.price === null ? (
+                '—'
+              ) : (
+                formatPrice(row.price)
+              )
+            ) : (
+              <ChangeLine change={row.priceChange24h} />
+            )}
           </span>
         </span>
       }
@@ -151,7 +169,7 @@ const TABLE_COLUMNS: readonly {
   end?: boolean;
 }[] = [
   { key: 'rank', label: '#', sort: 'rank' },
-  { key: 'token', label: 'Token', sort: 'marketCap' },
+  { key: 'token', label: 'Token', sort: 'name' },
   { key: 'price', label: 'Price', sort: 'price', end: true },
   { key: 'change', label: '24h', sort: 'change', end: true },
   { key: 'volume', label: 'Volume', sort: 'volume', end: true },
@@ -180,7 +198,8 @@ export function RankingTable({
   /** Sorts offered (others are plain header text). */
   sortable?: readonly DiscoverSort[];
 }) {
-  const Arrow = direction === 'desc' ? ArrowDown : ArrowUp;
+  const ascending = sort === 'rank' ? direction === 'desc' : direction === 'asc';
+  const Arrow = ascending ? ArrowUp : ArrowDown;
   return (
     <div
       role="table"
@@ -204,7 +223,7 @@ export function RankingTable({
               <span
                 key={column.key}
                 role="columnheader"
-                aria-sort={active ? (direction === 'desc' ? 'descending' : 'ascending') : undefined}
+                aria-sort={active ? (ascending ? 'ascending' : 'descending') : undefined}
                 className={cn(column.end && 'text-right')}
               >
                 {canSort ? (
@@ -212,7 +231,7 @@ export function RankingTable({
                     type="button"
                     onClick={() => onSort?.(column.sort as DiscoverSort)}
                     className={cn(
-                      'inline-flex items-center gap-1 rounded-control outline-none',
+                      'inline-flex min-h-hit items-center gap-1 rounded-control outline-none',
                       'desktop:hover:text-pax-primary kbd:focus-visible:shadow-focus',
                       active && 'font-semibold text-pax-primary'
                     )}
@@ -300,6 +319,7 @@ export function RankedTokenList({
   onOpen,
   categoryEmpty = false,
   order,
+  metric = 'price',
   table,
   className,
 }: {
@@ -314,6 +334,7 @@ export function RankedTokenList({
   note?: string;
   /** Client-side order of the fetched rows (rankings page sorts). */
   order?: (rows: readonly DiscoverViewRow[]) => DiscoverViewRow[];
+  metric?: DiscoverSort;
   /** Draws the rows as the desktop table (the caller passes the sorted page of rows). */
   table?: (rows: readonly DiscoverViewRow[]) => ReactNode;
   className?: string;
@@ -323,13 +344,15 @@ export function RankedTokenList({
   const failure = !online || tokens.status === 'failed' || tokens.stale;
   const errorBox = failure ? (
     <div className="pb-3">
-      <ErrorState
-        title="Could not load token rankings"
-        message={
-          online ? 'The token list did not answer. Rows may be out of date.' : 'You are offline'
+      <Notice
+        tone="warning"
+        stale
+        title={online ? DISCOVER_TOKEN_WORDING.stale : DISCOVER_TOKEN_WORDING.offline}
+        action={
+          online && !tokens.fetching
+            ? { label: DISCOVER_TOKEN_WORDING.retry, onClick: tokens.refetch }
+            : undefined
         }
-        onRetry={online ? tokens.refetch : undefined}
-        retrying={tokens.fetching}
       />
     </div>
   ) : null;
@@ -348,7 +371,17 @@ export function RankedTokenList({
   if (rows.length === 0 && failure) {
     return (
       <div data-state="failed" className={className}>
-        {errorBox}
+        <div className="rounded-card bg-pax-card">
+          <RegionState
+            kind="unavailable"
+            source={online ? DISCOVER_TOKEN_WORDING.source : DISCOVER_TOKEN_WORDING.offline}
+            onRetry={online ? tokens.refetch : undefined}
+            retryLabel={DISCOVER_TOKEN_WORDING.retry}
+            retrying={tokens.fetching}
+          >
+            {DISCOVER_TOKEN_WORDING.unavailable}
+          </RegionState>
+        </div>
       </div>
     );
   }
@@ -359,19 +392,9 @@ export function RankedTokenList({
           icon="chart"
           title={categoryEmpty ? DISCOVER_TOKEN_WORDING.empty : 'No tokens to show'}
           subtitle="Rankings appear when pools trade."
+          className="[&_button]:h-button"
+          action={{ label: DISCOVER_TOKEN_WORDING.refresh, onClick: tokens.refetch }}
         />
-        <div className="-mt-6 flex justify-center pb-6">
-          <Button
-            variant="primary"
-            size="inline"
-            className="h-button"
-            onClick={tokens.refetch}
-            loading={tokens.fetching}
-            busyLabel={DISCOVER_TOKEN_WORDING.refreshing}
-          >
-            {DISCOVER_TOKEN_WORDING.refresh}
-          </Button>
-        </div>
       </div>
     );
   }
@@ -386,7 +409,7 @@ export function RankedTokenList({
       ) : (
         <RowGroup label="Token rankings">
           {rows.map((row) => (
-            <TokenRankingRow key={row.key} row={row} onOpen={onOpen} />
+            <TokenRankingRow key={row.key} row={row} onOpen={onOpen} metric={metric} />
           ))}
         </RowGroup>
       )}
@@ -417,7 +440,7 @@ export function AppIcon({ app, size }: { app: DiscoverApp; size: 40 | 48 }) {
       <span
         aria-hidden="true"
         className={cn(
-          'inline-flex shrink-0 items-center justify-center overflow-hidden bg-pax-control',
+          'inline-flex shrink-0 items-center justify-center overflow-hidden bg-pax-token-fallback',
           size === 48 ? 'size-icon-48 rounded-control' : 'size-icon-40 rounded-full'
         )}
       >
