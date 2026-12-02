@@ -299,6 +299,7 @@ The root `.env.example` lists the runtime inputs, including the attestor load ge
 | `WALLET_CUSTODY_INVENTORY_FILE` | Path to approved signed custody inventory; required with attestor endpoints | None | No | `gateway/src/env.ts` |
 | `WALLET_CUSTODY_INVENTORY_PUBLIC_KEY_FILE` | Path to custody-inventory verification public key; required with attestor endpoints | None | No | `gateway/src/env.ts` |
 | `WALLET_GAS_STATION_URL` | Gas-station service URL for sponsored account setup | None | No | `gateway/src/env.ts` |
+| `WALLET_SEALED_KEY_BINDING` | Exactly `on` enables a wallet with a sealed key to sign and send the transaction of its own binding; every other value leaves it off. The switch stays off until the binding has been proven on a test chain. | None | No | `gateway/src/env.ts` |
 | `WALLET_IDENTITY_BINDING_PRIVATE_KEY_FILE` | Path to identity-binding signing key; configure with the tenant; required by the gateway container and with attestor endpoints | None | No | `gateway/src/env.ts` |
 | `WALLET_IDENTITY_BINDING_TENANT` | Identity-binding tenant; configure with the private-key file; required by the gateway container and with attestor endpoints | None | No | `gateway/src/env.ts` |
 | `WALLET_MASTER_KEY_VERSION` | Encryption key version recorded with wallet envelopes | 1 | No | `gateway/src/env.ts` |

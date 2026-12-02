@@ -1,15 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { Hex, TransactionSerializable, TypedDataDefinition } from 'viem';
+import { keccak256, parseSignature, parseTransaction } from 'viem';
 import {
   AttestorQuorumError,
   AttestorTokenError,
   attestorClientFromConfig,
   attestorSigner,
+  constructionDigest,
   type AttestorClient,
   type Authorisation,
   type SignResult,
 } from '../attestor/client.js';
+import type { SignBody, SignedPayload } from '../provision/bind.js';
 import type { PoolClient } from 'pg';
 import { env } from '../env.js';
 import { encrypt, decrypt, loadMasterKey } from '../crypto.js';
@@ -97,7 +100,7 @@ function toPublic(row: WalletRow): PublicWallet {
  */
 export async function findWalletByUserId(
   userId: string,
-  kind: WalletKind = 'standard'
+  kind: WalletKind = 'standard',
 ): Promise<WalletRow | null> {
   const { rows } = await query<WalletRow>(
     `select id, user_id, address, encrypted_private_key, key_version, chain_id, kind,
@@ -105,7 +108,7 @@ export async function findWalletByUserId(
        from wallets
       where user_id = $1 and kind = $2 and archived_at is null
       limit 1`,
-    [userId, kind]
+    [userId, kind],
   );
   return rows[0] ?? null;
 }
@@ -119,7 +122,7 @@ export interface SigningWallet {
 export async function loadWalletForSigning(
   client: PoolClient,
   userId: string,
-  kind: WalletKind = 'standard'
+  kind: WalletKind = 'standard',
 ): Promise<SigningWallet | null> {
   const { rows } = await client.query<
     WalletRow & { migrated_at: string | null; attestor_key_id: string | null }
@@ -130,7 +133,7 @@ export async function loadWalletForSigning(
       where user_id = $1 and kind = $2 and archived_at is null
       limit 1
       for share`,
-    [userId, kind]
+    [userId, kind],
   );
   const r = rows[0];
   if (!r) return null;
@@ -145,15 +148,13 @@ export async function findWalletByAddress(address: string): Promise<WalletRow | 
        from wallets
       where lower(address) = lower($1) and archived_at is null
       limit 1`,
-    [address]
+    [address],
   );
   return rows[0] ?? null;
 }
 
 export type ArchivedWalletLookup =
-  | { id: string }
-  | { address: string }
-  | { userId: string; kind: WalletKind };
+  { id: string } | { address: string } | { userId: string; kind: WalletKind };
 
 export interface ArchivedWalletRefusal {
   status: 410;
@@ -170,7 +171,7 @@ const ADDRESS_TEXT_RE = /^0x[0-9a-fA-F]{40}$/;
 
 export async function findArchivedWallet(
   lookup: ArchivedWalletLookup,
-  connection?: PoolClient
+  connection?: PoolClient,
 ): Promise<{ id: string; address: `0x${string}`; archived_at: string } | null> {
   let id: string | null = null;
   let address: string | null = null;
@@ -196,7 +197,7 @@ export async function findArchivedWallet(
              or lower(address) = lower($2::text)
              or (user_id = $3::uuid and kind = $4::text))
       limit 1`,
-    [id, address, userId, kind]
+    [id, address, userId, kind],
   );
   return rows[0] ?? null;
 }
@@ -237,13 +238,13 @@ export class WalletArchivedError extends Error {
  */
 export async function provisionWalletForUser(
   userId: string,
-  kind: WalletKind = 'standard'
+  kind: WalletKind = 'standard',
 ): Promise<{ wallet: PublicWallet; row: WalletRow }> {
   const existing = await findWalletByUserId(userId, kind);
   if (existing) {
     if (existing.is_disabled) {
       throw new Error(
-        `wallet for user ${userId} is disabled: ${existing.disabled_reason ?? 'unknown reason'}`
+        `wallet for user ${userId} is disabled: ${existing.disabled_reason ?? 'unknown reason'}`,
       );
     }
     return { wallet: toPublic(existing), row: existing };
@@ -260,7 +261,7 @@ export async function provisionWalletForUser(
   const { ciphertext, version } = encrypt(
     Buffer.from(privateKey.slice(2), 'hex'),
     masterKey,
-    env.WALLET_MASTER_KEY_VERSION
+    env.WALLET_MASTER_KEY_VERSION,
   );
 
   try {
@@ -269,7 +270,7 @@ export async function provisionWalletForUser(
        values ($1, $2, $3, $4, $5, $6)
        returning id, user_id, address, encrypted_private_key, key_version, chain_id, kind,
                  created_at, last_used_at, is_disabled, disabled_reason`,
-      [userId, account.address, ciphertext, version, env.HYPERPAXEER_CHAIN_ID, kind]
+      [userId, account.address, ciphertext, version, env.HYPERPAXEER_CHAIN_ID, kind],
     );
     if (!rows[0]) throw new Error('db.provisionWalletForUser: insert returned no row');
     return { wallet: toPublic(rows[0]), row: rows[0] };
@@ -281,7 +282,7 @@ export async function provisionWalletForUser(
       if (racer) return { wallet: toPublic(racer), row: racer };
     }
     throw new Error(
-      `db.provisionWalletForUser: ${err instanceof Error ? err.message : String(err)}`
+      `db.provisionWalletForUser: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
 }
@@ -300,7 +301,7 @@ export interface SigningAccount {
 export async function getSigningAccountForUser(
   userId: string,
   kind: WalletKind = 'standard',
-  accountingContext?: SignatureAccountingContext
+  accountingContext?: SignatureAccountingContext,
 ): Promise<SigningAccount> {
   const wallet = await findWalletByUserId(userId, kind);
   if (!wallet) {
@@ -308,7 +309,7 @@ export async function getSigningAccountForUser(
   }
   if (wallet.is_disabled) {
     throw new Error(
-      `wallet disabled for user ${userId}: ${wallet.disabled_reason ?? 'unknown reason'}`
+      `wallet disabled for user ${userId}: ${wallet.disabled_reason ?? 'unknown reason'}`,
     );
   }
 
@@ -322,7 +323,7 @@ export async function getSigningAccountForUser(
 export class WalletMigratedError extends Error {
   constructor(
     readonly code: 'wallet_migrated' | 'envelope_missing',
-    readonly walletId: string
+    readonly walletId: string,
   ) {
     super(`wallet ${walletId} cannot use legacy signing: ${code}`);
     this.name = 'WalletMigratedError';
@@ -348,6 +349,7 @@ export function defaultWalletAttestors(): AttestorClient | null {
 export interface CustodySigningAccount extends SigningAccount {
   path: 'attestor' | 'envelope';
   lastAttestorResult(): SignResult | null;
+  signBindingPayload?(payload: SignBody): Promise<SignedPayload>;
 }
 
 export interface CustodyAuditContext extends SignatureAccountingContext {
@@ -363,7 +365,7 @@ export async function getMigrationAwareSigningAccountForRow(
   authorisation?: Authorisation,
   configuredAttestors?: AttestorClient | null,
   connection?: PoolClient,
-  auditContext?: CustodyAuditContext
+  auditContext?: CustodyAuditContext,
 ): Promise<CustodySigningAccount> {
   connection ??= signingSessionClient();
   if (auditContext && signingSessionClient())
@@ -379,7 +381,7 @@ export async function getMigrationAwareSigningAccountForRow(
   }>(
     `select migrated_at, attestor_key_id, encrypted_private_key is not null as has_envelope,
             is_disabled, archived_at, address, kind from wallets where id = $1`,
-    [wallet.id]
+    [wallet.id],
   );
   const custody = rows[0];
   if (
@@ -396,19 +398,90 @@ export async function getMigrationAwareSigningAccountForRow(
     !usesAttestorCustody({ migratedAt: custody.migrated_at, hasEnvelope: custody.has_envelope })
   ) {
     const account = await getSigningAccountForRow(wallet, connection, auditContext);
-    return { ...account, path: 'envelope', lastAttestorResult: () => null };
+    return {
+      ...account,
+      path: 'envelope',
+      lastAttestorResult: () => null,
+      async signBindingPayload(payload) {
+        if (!auditContext) throw new Error('binding signing requires audit context');
+        let signature: Hex;
+        let txHash: Hex | null = null;
+        let nonce: number | null = null;
+        let transactionFields: Pick<SignatureLogInput, 'to_address' | 'value_wei' | 'chain_id'> =
+          {};
+        if (payload.kind === 'evm_tx') {
+          const parsed = parseTransaction(payload.transaction);
+          const transaction = {
+            ...parsed,
+            r: undefined,
+            s: undefined,
+            v: undefined,
+            yParity: undefined,
+          };
+          const raw = await account.signTransaction(transaction);
+          const signed = parseTransaction(raw);
+          if (!signed.r || !signed.s || signed.yParity === undefined)
+            throw new Error('binding transaction has no signature');
+          signature = `0x${signed.r.slice(2)}${signed.s.slice(2)}${(27 + signed.yParity).toString(16)}`;
+          txHash = keccak256(raw);
+          nonce = signed.nonce ?? null;
+          transactionFields = {
+            to_address: transaction.to ?? null,
+            value_wei: transaction.value ?? 0n,
+            chain_id: transaction.chainId ?? wallet.chain_id,
+          };
+        } else {
+          if (payload.kind === 'lx_bind') throw new Error('binding account key must use attestors');
+          const digest = constructionDigest(payload.construction);
+          if (payload.kind === 'eth_sign_digest' && payload.digest !== digest)
+            throw new Error('binding digest differs from its construction');
+          signature = await signSealedBindingDigest(wallet, digest, auditContext, connection);
+        }
+        await reconcileSignature({
+          user_id: wallet.user_id,
+          wallet_id: wallet.id,
+          address: wallet.address,
+          kind: payload.kind === 'evm_tx' ? 'transaction' : 'typed_data',
+          request_hash: auditContext.requestHash,
+          principal_did: wallet.kind === 'agent' ? auditContext.subject : null,
+          tx_hash: txHash,
+          ...transactionFields,
+        });
+        await recordSigningAudit(auditContext.connection ?? getPool(), {
+          requestId: randomUUID(),
+          clientSubject: auditContext.subject,
+          account: wallet.address,
+          walletId: wallet.id,
+          route: auditContext.route,
+          kind: payload.kind === 'evm_tx' ? 'transaction' : 'typed_data',
+          path: 'envelope',
+          decision: 'signed',
+          reasonCode: null,
+          requestHash: auditContext.requestHash,
+          sessionId: null,
+          attestorAudit: [],
+          txHash,
+          nonce,
+        });
+        return {
+          signature: signature.slice(2),
+          recoveryId: parseSignature(signature).yParity!,
+          signers: [],
+        };
+      },
+    };
   }
   if (!authorisation) {
     throw new AttestorTokenError(
       'signing_authorisation_required',
-      'attestor custody requires the owner assertion or an end-to-end agent signing authorization'
+      'attestor custody requires the owner assertion or an end-to-end agent signing authorization',
     );
   }
   const client = configuredAttestors === undefined ? defaultWalletAttestors() : configuredAttestors;
   if (!client)
     throw new AttestorQuorumError(
       'attestor_unconfigured',
-      'wallet attestor custody is unavailable'
+      'wallet attestor custody is unavailable',
     );
   if (!custody.attestor_key_id)
     throw new AttestorQuorumError('attestor_key_missing', 'wallet has no attestor key binding');
@@ -419,7 +492,7 @@ export async function getMigrationAwareSigningAccountForRow(
       address: wallet.address,
       chainId: wallet.chain_id,
     },
-    authorisation
+    authorisation,
   );
   let last: SignResult | null = null;
   const retain = async (kind: AuditKind, result: SignResult): Promise<void> => {
@@ -448,7 +521,7 @@ export async function getMigrationAwareSigningAccountForRow(
       const current = await client.query(
         `select id from wallets where id=$1 and not is_disabled and archived_at is null
          and attestor_key_id=$2 and lower(address)=lower($3) and kind=$4 for share`,
-        [wallet.id, custody!.attestor_key_id, wallet.address, wallet.kind]
+        [wallet.id, custody!.attestor_key_id, wallet.address, wallet.kind],
       );
       if (current.rowCount !== 1) throw new Error('wallet custody is unavailable');
       return operation();
@@ -479,15 +552,77 @@ export async function getMigrationAwareSigningAccountForRow(
           return signed.value;
         })) as SigningAccount['signTypedData'],
     },
-    auditContext
+    auditContext,
   );
   return { ...account, path: 'attestor', lastAttestorResult: () => last };
+}
+
+async function signSealedBindingDigest(
+  wallet: WalletRow,
+  digest: Hex,
+  context: CustodyAuditContext,
+  connection?: PoolClient,
+): Promise<Hex> {
+  if (context.subject !== wallet.user_id && wallet.kind !== 'agent')
+    throw new Error('binding signing subject differs from wallet owner');
+  const reservation = await withTransaction(async (client) => {
+    await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+      `wallet-signatures:${wallet.user_id}`,
+    ]);
+    const existing = await client.query<{
+      signature_id: string;
+      operation_hash: string;
+      signed_evidence: Hex | null;
+    }>(
+      `select signature_id::text, operation_hash, signed_evidence from wallet_signature_reservations
+       where wallet_id=$1 and kind='typed_data' and request_hash=$2 for update`,
+      [wallet.id, context.requestHash],
+    );
+    if (existing.rows[0]) {
+      if (existing.rows[0].operation_hash !== digest)
+        throw new Error('binding signature reservation cannot be retargeted');
+      return existing.rows[0];
+    }
+    await client.query("select set_config('wallet.accounting_reservation', 'on', true)");
+    const inserted = await client.query<{ id: string }>(
+      `insert into wallet_signatures (user_id,wallet_id,address,kind,request_hash,principal_did)
+       values ($1,$2,$3,'typed_data',$4,$5) returning id::text`,
+      [
+        wallet.user_id,
+        wallet.id,
+        wallet.address,
+        context.requestHash,
+        wallet.kind === 'agent' ? context.subject : null,
+      ],
+    );
+    const id = inserted.rows[0]!.id;
+    await client.query(
+      `insert into wallet_signature_reservations
+       (wallet_id,kind,request_hash,operation_hash,signature_id) values ($1,'typed_data',$2,$3,$4)`,
+      [wallet.id, context.requestHash, digest, id],
+    );
+    return { signature_id: id, operation_hash: digest, signed_evidence: null };
+  }, context.connection);
+  if (reservation.signed_evidence !== null) return reservation.signed_evidence;
+  const signature = await legacySigningOperation(
+    wallet,
+    (account) => account.sign({ hash: digest }),
+    connection,
+    context.connection === connection && connection !== undefined,
+  );
+  const completed = await (context.connection ?? getPool()).query(
+    `update wallet_signature_reservations set signed_evidence=$2 where signature_id=$1
+     and (signed_evidence is null or signed_evidence=$2) returning signature_id`,
+    [reservation.signature_id, signature],
+  );
+  if (completed.rowCount !== 1) throw new Error('binding signature differs from retained evidence');
+  return signature;
 }
 
 export async function getSigningAccountForRow(
   wallet: WalletRow,
   connection?: PoolClient,
-  accountingContext?: SignatureAccountingContext
+  accountingContext?: SignatureAccountingContext,
 ): Promise<SigningAccount> {
   connection ??= signingSessionClient();
   if (accountingContext && signingSessionClient())
@@ -500,7 +635,7 @@ export async function getSigningAccountForRow(
     kind: WalletKind;
   }>(
     'select migrated_at, encrypted_private_key, is_disabled, archived_at, kind from wallets where id = $1',
-    [wallet.id]
+    [wallet.id],
   );
   const current = rows[0];
   if (
@@ -524,24 +659,24 @@ export async function getSigningAccountForRow(
           wallet,
           (account) => account.signTransaction(transaction),
           connection,
-          accountingContext?.connection === connection && connection !== undefined
+          accountingContext?.connection === connection && connection !== undefined,
         )) as SigningAccount['signTransaction'],
       signMessage: (args) =>
         legacySigningOperation(
           wallet,
           (account) => account.signMessage(args),
           connection,
-          accountingContext?.connection === connection && connection !== undefined
+          accountingContext?.connection === connection && connection !== undefined,
         ),
       signTypedData: (async (typedData: TypedDataDefinition) =>
         legacySigningOperation(
           wallet,
           (account) => account.signTypedData(typedData),
           connection,
-          accountingContext?.connection === connection && connection !== undefined
+          accountingContext?.connection === connection && connection !== undefined,
         )) as SigningAccount['signTypedData'],
     },
-    accountingContext
+    accountingContext,
   );
 }
 
@@ -549,7 +684,7 @@ async function legacySigningOperation<T>(
   wallet: WalletRow,
   operation: (account: ReturnType<typeof privateKeyToAccount>) => Promise<T>,
   connection?: PoolClient,
-  session = false
+  session = false,
 ): Promise<T> {
   const sign = async (client: PoolClient): Promise<T> => {
     const { rows } = await client.query<{
@@ -562,7 +697,7 @@ async function legacySigningOperation<T>(
     }>(
       `select migrated_at, encrypted_private_key, is_disabled, archived_at, address, kind
           from wallets where id = $1 for share`,
-      [wallet.id]
+      [wallet.id],
     );
     const current = rows[0];
     if (
