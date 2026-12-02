@@ -7,15 +7,11 @@
  * result and the transaction detail.
  */
 import type { ReactNode } from 'react';
-import { Info } from 'lucide-react';
-import { IconButton } from '@/components/ui';
-import { TYPE } from '@/components/ui/kit-styles';
+import { FactsCard } from '@/components/ui';
+import { shortForm, TYPE } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
 
-/** 6…4 short form of a hash. */
-export function shortHash(hash: string): string {
-  return hash.length > 12 ? `${hash.slice(0, 6)}\u2026${hash.slice(-4)}` : hash;
-}
+export const shortHash = shortForm;
 
 export interface Fact {
   label: string;
@@ -25,12 +21,6 @@ export interface Fact {
   info?: { label: string; onClick: () => void };
   trailing?: ReactNode;
 }
-
-const TONE = {
-  warning: 'text-pax-warning',
-  danger: 'text-pax-error',
-  success: 'text-pax-success',
-} as const;
 
 export function FactsGroup({
   title,
@@ -42,49 +32,30 @@ export function FactsGroup({
   className?: string;
 }) {
   return (
-    <section className={cn('w-full', className)}>
-      {title && <h3 className={cn('mb-2 px-4 text-pax-subtle', TYPE.eyebrow)}>{title}</h3>}
-      <dl
-        data-ui="facts-group"
-        className="flex flex-col gap-px overflow-hidden rounded-16 bg-pax-surface"
-      >
-        {facts.map((fact) => (
-          <div
-            key={fact.label}
-            className={cn(
-              'flex min-h-row-compact flex-wrap items-center justify-between gap-x-3 bg-pax-card pl-4',
-              fact.trailing ? 'pr-1' : 'pr-4'
-            )}
-          >
-            <dt className={cn('flex min-w-0 max-w-full items-center text-pax-subtle', TYPE.rowSub)}>
-              {fact.label}
-              {fact.info && (
-                <IconButton
-                  label={fact.info.label}
-                  glyph={16}
-                  onClick={fact.info.onClick}
-                  className="-my-3 text-pax-mid"
-                >
-                  <Info aria-hidden="true" />
-                </IconButton>
-              )}
-            </dt>
-            <dd className="relative ml-auto flex min-w-0 max-w-full items-center justify-end gap-1">
+    <section data-ui="facts-group" className={cn('w-full', className)}>
+      {title && <h3 className={cn('mb-2 px-4 text-pax-secondary', TYPE.eyebrow)}>{title}</h3>}
+      <FactsCard
+        rows={facts.map((fact) => ({
+          label: fact.label,
+          info: fact.info,
+          emphasis: true,
+          tone: fact.tone === 'success' ? undefined : fact.tone,
+          value: (
+            <span className="relative ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1">
               <span
                 className={cn(
-                  'min-w-0 truncate text-right tabular-nums',
-                  TYPE.rowSubStrong,
+                  'min-w-0 break-words text-right tabular-nums',
                   fact.mono && 'font-mono',
-                  fact.tone ? TONE[fact.tone] : 'text-pax-light'
+                  fact.tone === 'success' && 'text-pax-success'
                 )}
               >
                 {fact.value}
               </span>
               {fact.trailing}
-            </dd>
-          </div>
-        ))}
-      </dl>
+            </span>
+          ),
+        }))}
+      />
     </section>
   );
 }
