@@ -5,6 +5,8 @@
 import { Facts } from './Facts';
 import { SvgIcon } from '@/components/ui/SvgIcon';
 import { DetailSection } from './Section';
+import { formatNumber, formatPercent } from '@/lib/locale/formatters';
+import { useTokenDetailWords, useTokenDetailLocale } from './words';
 
 const RISK_GREEN = 30;
 const RISK_AMBER = 60;
@@ -15,6 +17,8 @@ export interface SecurityCardProps {
 }
 
 export function SecurityCard({ top10Pct, riskRating }: SecurityCardProps) {
+  const words = useTokenDetailWords();
+  const locale = useTokenDetailLocale();
   if (top10Pct <= 0 && riskRating === null) return null;
   const riskInk =
     riskRating === null
@@ -25,19 +29,26 @@ export function SecurityCard({ top10Pct, riskRating }: SecurityCardProps) {
           ? 'text-pax-warning'
           : 'text-pax-danger';
   return (
-    <DetailSection title="Security">
+    <DetailSection title={words.security}>
       <Facts
         facts={[
           top10Pct > 0 && {
             label: (
-              <span className="inline-flex items-center gap-1.5">
-                Top 10 holders
-                <SvgIcon name="shield" className="size-icon-sm" />
+              <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
+                {words.top10Holders}
+                <SvgIcon name="shield" className="size-icon-sm shrink-0" />
               </span>
             ),
-            value: `${top10Pct.toFixed(2)}%`,
+            value: formatPercent(top10Pct, locale),
           },
-          riskRating !== null && { label: 'Risk score', value: <span className={riskInk}>{riskRating}/100</span> },
+          riskRating !== null && {
+            label: words.riskScore,
+            value: (
+              <span className={riskInk}>
+                {formatNumber(riskRating, locale)}/{formatNumber(100, locale)}
+              </span>
+            ),
+          },
         ]}
       />
     </DetailSection>

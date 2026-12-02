@@ -46,6 +46,7 @@ export interface TokenDetailHistoryRow extends Omit<TxHistoryRow, 'decimals'> {
   decimals: number | null;
   chainId: number;
   tokenAddress: string | null;
+  status: 'done' | 'pending' | 'failed';
 }
 
 export interface TokenDetailHistory {
@@ -81,6 +82,7 @@ export function useTokenDetailHistoryQuery(address: string | undefined, chainId:
           timestamp: tx.timestamp || null,
           chainId,
           tokenAddress: null,
+          status: tx.block_number === 0 ? 'pending' : tx.status ? 'done' : 'failed',
         })),
         transfers: data.token_transfers.map((transfer) => {
           const decimals = supportedTokenDecimals(transfer.token_decimals);
@@ -94,6 +96,7 @@ export function useTokenDetailHistoryQuery(address: string | undefined, chainId:
             timestamp: transfer.timestamp || null,
             chainId,
             tokenAddress: transfer.token_address.toLowerCase(),
+            status: 'done',
           };
         }),
       };

@@ -1,72 +1,84 @@
 'use client';
 
-/**
- * Market — PAX / WPAX only: market cap, circulating supply, and the 24h
- * high / low when the day's candles cover the whole window.
- */
-
-import { formatUsd } from '@/lib/format';
+import { formatCompactUsd, formatUsd } from '@/lib/format';
+import { formatCompactNumber, formatDate } from '@/lib/locale/formatters';
 import type { OhlcCandle } from '@/lib/api';
+import { fill } from '@/widgets/portfolio/words';
 import { Facts } from './Facts';
 import type { MarketWindow } from './detailQueries';
 import { DetailSection } from './Section';
-
-const PAX_CIRCULATING = 500_000_000;
+import { useTokenDetailLocale, useTokenDetailWords } from './words';
 
 export interface MarketStatsCardProps {
   paxPrice: number;
+  circulatingSupply?: number | null;
   ohlcData: OhlcCandle[];
   window: MarketWindow | null;
 }
 
-function windowTime(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  });
+export function marketDayRange(candles: readonly OhlcCandle[], window: MarketWindow | null) {
+  if (
+    !window ||
+    window.to - window.from !== 86_400_000 ||
+    !Number.isFinite(window.intervalMs) ||
+    window.intervalMs <= 0 ||
+    window.intervalMs > 86_400_000
+  )
+    return null;
+  const day = candles
+    .filter(
+      (c) =>
+        c.timestamp >= window.from &&
+        c.timestamp < window.to &&
+        Number.isFinite(c.high) &&
+        Number.isFinite(c.low) &&
+        c.low >= 0 &&
+        c.high >= c.low
+    )
+    .sort((a, b) => a.timestamp - b.timestamp);
+  if (
+    day.length < 2 ||
+    Math.min(window.to, day[day.length - 1].timestamp + window.intervalMs) - day[0].timestamp <
+      72_000_000
+  )
+    return null;
+  return { high: Math.max(...day.map((c) => c.high)), low: Math.min(...day.map((c) => c.low)) };
 }
 
-export function MarketStatsCard({ paxPrice, ohlcData, window }: MarketStatsCardProps) {
+export function MarketStatsCard({
+  paxPrice,
+  circulatingSupply,
+  ohlcData,
+  window,
+}: MarketStatsCardProps) {
+  const words = useTokenDetailWords();
+  const locale = useTokenDetailLocale();
   if (paxPrice <= 0) return null;
-
-  const last24h = window
-    ? ohlcData
-        .filter((c) => c.timestamp >= window.from && c.timestamp < window.to)
-        .sort((a, b) => a.timestamp - b.timestamp)
-    : [];
-  const has24hData = Boolean(
-    window &&
-      window.to - window.from === 86_400_000 &&
-      window.intervalMs > 0 &&
-      last24h.length > 0 &&
-      last24h[0].timestamp === window.from &&
-      last24h[last24h.length - 1].timestamp + window.intervalMs === window.to &&
-      last24h.every(
-        (c, i) =>
-          Number.isFinite(c.high) &&
-          Number.isFinite(c.low) &&
-          (i === 0 || c.timestamp - last24h[i - 1].timestamp === window.intervalMs)
-      )
-  );
-
-  const footnote = !has24hData
-    ? '24h range unavailable: incomplete coverage'
-    : window
-      ? `Window ${windowTime(window.from)} – ${windowTime(window.to)}`
+  const range = marketDayRange(ohlcData, window);
+  const supplyKnown =
+    circulatingSupply != null && Number.isFinite(circulatingSupply) && circulatingSupply > 0;
+  const footnote =
+    range && window
+      ? fill(words.window, {
+          from: formatDate(window.from, locale, { timeStyle: 'short' }),
+          to: formatDate(window.to, locale, { timeStyle: 'short' }),
+        })
       : undefined;
-
   return (
-    <DetailSection title="Market">
+    <DetailSection title={words.market}>
       <Facts
         footnote={footnote}
         facts={[
-          { label: 'Market cap', value: formatUsd(paxPrice * PAX_CIRCULATING) },
-          { label: 'Circulating', value: '500M PAX' },
-          has24hData && { label: '24h high', value: formatUsd(Math.max(...last24h.map((c) => c.high))) },
-          has24hData && { label: '24h low', value: formatUsd(Math.min(...last24h.map((c) => c.low))) },
+          supplyKnown && {
+            label: words.marketCap,
+            value: formatCompactUsd(paxPrice * circulatingSupply),
+          },
+          supplyKnown && {
+            label: words.circulating,
+            value: `${formatCompactNumber(circulatingSupply, locale)} PAX`,
+          },
+          { label: words.high24h, value: range ? formatUsd(range.high) : '—' },
+          { label: words.low24h, value: range ? formatUsd(range.low) : '—' },
         ]}
       />
     </DetailSection>
