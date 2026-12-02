@@ -185082,7 +185082,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.237]
 title = "Register every case of 10 case files of the wallet SDK with its name and its function, and execute the 39 cases that have never executed"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
