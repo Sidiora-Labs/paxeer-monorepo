@@ -25,8 +25,7 @@ interface ReadRoute {
   query: readonly string[];
 }
 
-export function readPnsApiOrigin(): string {
-  const configured = process.env.PNS_API_ORIGIN;
+function parseApiOrigin(configured: string | undefined): string | undefined {
   if (configured) {
     try {
       const url = new URL(configured);
@@ -34,10 +33,26 @@ export function readPnsApiOrigin(): string {
         return configured;
       }
     } catch {
-      // Invalid configuration must refuse name reads before contacting an upstream.
+      // Only canonical HTTP(S) origins are accepted.
     }
   }
+  return undefined;
+}
+
+export function readPnsApiOrigin(): string {
+  const origin = parseApiOrigin(process.env.PNS_API_ORIGIN);
+  if (origin) return origin;
   throw new HttpBoundaryError(503, 'name_service_not_configured', 'Name service is not configured');
+}
+
+export function readPointsApiOrigin(): string {
+  const origin = parseApiOrigin(process.env.POINTS_API_ORIGIN);
+  if (origin) return origin;
+  throw new HttpBoundaryError(
+    503,
+    'points_service_not_configured',
+    'Points service is not configured'
+  );
 }
 
 const ROUTES: Record<WalletReadRoute, ReadRoute> = {
@@ -80,7 +95,9 @@ const ROUTES: Record<WalletReadRoute, ReadRoute> = {
     query: ['name', 'only_active'],
   },
   'points-balance': {
-    origin: 'https://sidiora-points-indexer-production.up.railway.app',
+    get origin() {
+      return readPointsApiOrigin();
+    },
     path: '/points/balance/{address}',
     parameter: 'address',
     query: [],
