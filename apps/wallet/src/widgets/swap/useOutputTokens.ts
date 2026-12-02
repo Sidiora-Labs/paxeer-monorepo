@@ -7,7 +7,8 @@
  * Cached by TanStack Query so navigating away and back doesn't refetch.
  */
 
-import { useQuery } from '@tanstack/react-query';
+import { useScopedQuery } from '@/lib/queries/scope';
+import { SWAP_FORM_WORDS } from './swapButtonState';
 import { PAX_ICON_URL } from '@/lib/constants';
 import { fetchTopTokens } from '@/lib/api';
 import {
@@ -21,16 +22,26 @@ import { paxscanToSwapToken, supportedTokenDecimals } from './util';
 const QUERY_KEY = ['swapOutputTokens'] as const;
 const LIST_TTL = 60 * 60_000; // must match hlpmm-v2.ts LIST_TTL
 
-async function loadOutputTokens(): Promise<SwapToken[]> {
-  const [paxscanTokens, launchpad] = await Promise.all([
-    fetchTopTokens(),
-    fetchLaunchpadTokens().catch(() => []),
-  ]);
+interface OutputCatalogue {
+  tokens: SwapToken[];
+  warning: Error | null;
+}
 
-  return mergeOutputTokens(
-    paxscanTokens.map(paxscanToSwapToken).filter((token): token is SwapToken => token !== null),
-    launchpad
-  );
+async function loadOutputTokens(): Promise<OutputCatalogue> {
+  const [top, launchpad] = await Promise.allSettled([fetchTopTokens(), fetchLaunchpadTokens()]);
+  const incomplete =
+    top.status === 'rejected' ||
+    launchpad.status === 'rejected' ||
+    (launchpad.status === 'fulfilled' && !launchpad.value.discovery.complete);
+  return {
+    tokens: mergeOutputTokens(
+      top.status === 'fulfilled'
+        ? top.value.map(paxscanToSwapToken).filter((token): token is SwapToken => token !== null)
+        : [],
+      launchpad.status === 'fulfilled' ? launchpad.value : []
+    ),
+    warning: incomplete ? new Error(SWAP_FORM_WORDS.moreTokensFailed) : null,
+  };
 }
 
 export function mergeOutputTokens(catalogue: SwapToken[], launchpad: SwapToken[]): SwapToken[] {
@@ -55,28 +66,31 @@ export function mergeOutputTokens(catalogue: SwapToken[], launchpad: SwapToken[]
   return merged;
 }
 
-export function useOutputTokenCatalogue() {
-  return useQuery<SwapToken[]>({
+export function useOutputTokenCatalogue(enabled = true) {
+  const query = useScopedQuery<OutputCatalogue>({
     queryKey: QUERY_KEY,
     queryFn: loadOutputTokens,
-    // Token lists are semi-static — revalidate at most once per hour.
+    enabled,
     staleTime: LIST_TTL,
     gcTime: Infinity,
-    refetchOnMount: false,
+    refetchOnMount: true,
     refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    // Serve the localStorage-persisted list immediately so the UI renders
-    // without any network round-trip. TanStack treats this as fresh until
-    // initialDataUpdatedAt + staleTime has elapsed.
-    initialData: () => {
-      const cached = getCachedLaunchpadTokens();
-      return cached ? mergeOutputTokens([], cached.tokens) : undefined;
-    },
-    initialDataUpdatedAt: () => getCachedLaunchpadTokens()?.updatedAt ?? 0,
+    refetchOnReconnect: true,
+    initialData: () => ({
+      tokens: mergeOutputTokens([], getCachedLaunchpadTokens()?.tokens ?? []),
+      warning: null,
+    }),
+    initialDataUpdatedAt: 0,
   });
+  const error = query.error ?? query.data?.warning ?? null;
+  return {
+    ...query,
+    data: query.data?.tokens ?? mergeOutputTokens([], []),
+    error,
+    isError: !!error,
+  };
 }
 
 export function useOutputTokens(): SwapToken[] {
-  const query = useOutputTokenCatalogue();
-  return query.data ?? SWAP_TOKENS;
+  return useOutputTokenCatalogue().data;
 }

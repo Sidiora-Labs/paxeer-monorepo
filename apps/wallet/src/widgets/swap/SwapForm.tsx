@@ -20,7 +20,7 @@ import { useLocale } from '@/providers/LocaleProvider';
 import { fill } from './wording';
 import { useAmountFit } from './amountFit';
 import { QuoteRows } from './QuoteRows';
-import { impactLevel, NO_ROUTE_MESSAGE } from './swapButtonState';
+import { impactLevel, NO_ROUTE_MESSAGE, SWAP_FORM_WORDS } from './swapButtonState';
 import { fiatText, fiatValue, formatTokenAmount, percentText, quoteOutAmount } from './swapFormat';
 import type { InfoTopic } from './swapSession';
 import { useSwapBalances } from './useSwapBalances';
@@ -44,8 +44,7 @@ export interface SwapFormProps {
   rateInverted?: boolean;
   onToggleRate?: () => void;
   onAmountFocusChange?: (focused: boolean) => void;
-  /** Tab from the amount field: returns true when the caller moved focus (into the amount chips). */
-  onAmountTab?: () => boolean;
+  amountShortcuts?: ReactNode;
   /** Recovery notice and leg list; when given it takes the notice slot above the pay card. */
   recovery?: ReactNode;
   /** The preflight's first error, shown under the quote group. */
@@ -55,18 +54,32 @@ export interface SwapFormProps {
   desktop?: boolean;
 }
 
-function TokenButton({ token, label, onClick }: { token: SwapToken; label: string; onClick?: () => void }) {
+function TokenButton({
+  token,
+  label,
+  onClick,
+}: {
+  token: SwapToken;
+  label: string;
+  onClick?: () => void;
+}) {
   return (
     <button
       type="button"
       aria-label={label}
       onClick={onClick}
       className={cn(
-        'flex h-chip max-w-1/2 shrink-0 items-center gap-2 rounded-full bg-pax-control pl-2 pr-3 active:bg-pax-pressed',
+        'order-last flex min-h-chip max-w-1/2 shrink-0 items-center gap-2 rounded-full bg-pax-control pl-2 pr-3 active:bg-pax-pressed',
         FOCUS
       )}
     >
-      <TokenLogo symbol={token.symbol} src={rewriteLogoUrl(token.iconUrl)} size={40} ring="card" className="size-icon-28" />
+      <TokenLogo
+        symbol={token.symbol}
+        src={rewriteLogoUrl(token.iconUrl)}
+        size={40}
+        ring="card"
+        className="size-icon-28"
+      />
       <span className={cn('min-w-0 truncate text-pax-light', TYPE.bodyStrong)}>{token.symbol}</span>
       <ChevronDown aria-hidden="true" className="size-icon-sm shrink-0 text-pax-subtle" />
     </button>
@@ -74,13 +87,26 @@ function TokenButton({ token, label, onClick }: { token: SwapToken; label: strin
 }
 
 /** Amount cell (116): label row, amount row with the token chip (44), fiat and balance row. */
-function FieldCard({ children, label }: { children: ReactNode; label: string }) {
+function FieldCard({
+  children,
+  label,
+  onFocusChange,
+}: {
+  children: ReactNode;
+  label: string;
+  onFocusChange?: (focused: boolean) => void;
+}) {
   return (
     <section
       aria-label={label}
       data-ui="amount-cell"
+      onFocus={() => onFocusChange?.(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+          onFocusChange?.(false);
+      }}
       className={cn(
-        'flex h-amount-cell w-full flex-col justify-between rounded-card bg-pax-card px-4 py-3',
+        'flex min-h-amount-cell w-full flex-col justify-between rounded-card bg-pax-card px-4 py-3',
         // The cell carries the focus stroke for its field; the field itself draws no box of its own.
         'has-[input:focus-visible]:shadow-[inset_0_0_0_var(--size-focus-ring)_var(--color-text-primary)]',
         'desktop:h-auto desktop:justify-start desktop:rounded-16 desktop:bg-pax-surface desktop:p-4'
@@ -92,14 +118,26 @@ function FieldCard({ children, label }: { children: ReactNode; label: string }) 
 }
 
 /** The amount text at its measured fit (36 down to 13, never cut). */
-function FitAmount({ text, children, className }: { text: string; children: ReactNode; className?: string }) {
+function FitAmount({
+  text,
+  children,
+  className,
+}: {
+  text: string;
+  children: ReactNode;
+  className?: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const step = useAmountFit(ref, text);
   return (
     <div
       ref={ref}
       data-fit={step}
-      className={cn('relative min-w-0 flex-1 overflow-hidden whitespace-nowrap font-semibold tracking-amount tabular-nums', step, className)}
+      className={cn(
+        'relative min-w-0 flex-1 overflow-hidden whitespace-nowrap font-semibold tracking-amount tabular-nums',
+        step,
+        className
+      )}
     >
       {children}
     </div>
@@ -121,7 +159,7 @@ export function SwapForm(props: SwapFormProps) {
     rateInverted = false,
     onToggleRate,
     onAmountFocusChange,
-    onAmountTab,
+    amountShortcuts,
     recovery,
     errorLine,
     online = true,
@@ -139,11 +177,12 @@ export function SwapForm(props: SwapFormProps) {
   const hasAmount = amountNumber > 0;
   const unsupported = supportedTokenDecimals(toToken.decimals) === null;
   const overBalance = (() => {
-    if (!hasAmount || balances.fromBalanceRaw === null || balances.fromBalanceRaw === undefined) return false;
+    if (!hasAmount || balances.fromBalanceRaw === null || balances.fromBalanceRaw === undefined)
+      return false;
     const wei = parseAmountToWei(fromAmount, fromToken.decimals);
     return wei ? BigInt(wei) > balances.fromBalanceRaw : false;
   })();
-  const quote = quotes.quoting ? null : quotes.bestQuote;
+  const quote = quotes.bestQuote;
   const out = quoteOutAmount(quote);
   const noRoute = hasAmount && !quotes.quoting && quotes.quoteError === NO_ROUTE_MESSAGE;
   const quoteFailed = hasAmount && !quotes.quoting && !!quotes.quoteError && !noRoute;
@@ -154,7 +193,8 @@ export function SwapForm(props: SwapFormProps) {
   const receiveFiat = quote ? (fiatValue(toToken, out, price) ?? payFiat) : null;
   const toHeld = balances.toBalance && balances.toBalance !== '0' ? balances.toBalance : null;
   const level = impactLevel(quote?.priceImpact);
-  const showQuoteGroup = online && hasAmount && !unsupported && !noRoute && !quoteFailed && (quotes.quoting || !!quote);
+  const showQuoteGroup =
+    online && hasAmount && !unsupported && !noRoute && !quoteFailed && (quotes.quoting || !!quote);
 
   const onInput = (event: ChangeEvent<HTMLInputElement>) => {
     const value = event.target.value.replace(',', '.');
@@ -165,12 +205,23 @@ export function SwapForm(props: SwapFormProps) {
   const notice = unsupported ? (
     <Notice tone="info">{t.unsupportedToken}</Notice>
   ) : noRoute ? (
-    <Notice tone="info" action={onChooseToken ? { label: t.changeToken, onClick: () => onChooseToken('receive') } : undefined}>
+    <Notice
+      tone="info"
+      action={
+        onChooseToken
+          ? { label: t.changeToken, onClick: () => onChooseToken('receive') }
+          : undefined
+      }
+    >
       {t.noRoutePair}
     </Notice>
   ) : quoteFailed ? (
-    <Notice tone="warning" title={t.quoteUnavailable} action={{ label: tc.retry, onClick: quotes.refresh }}>
-      {quotes.quoteError}
+    <Notice
+      tone="warning"
+      title={t.quoteUnavailable}
+      action={{ label: tc.retry, onClick: quotes.refresh }}
+    >
+      {SWAP_FORM_WORDS.quoteFailed}
     </Notice>
   ) : quote && level === 'danger' ? (
     <Notice tone="error" title={t.impactVeryHigh}>
@@ -183,38 +234,44 @@ export function SwapForm(props: SwapFormProps) {
   ) : null;
 
   const seconds = quotes.quoteSecondsLeft;
-  const footnote =
-    quote && seconds > 0 ? (
-      seconds <= 10 ? (
-        <button
-          type="button"
-          onClick={quotes.refresh}
-          className={cn('-my-3 inline-flex min-h-11 items-center text-pax-accent', TYPE.rowSubStrong, FOCUS)}
-        >
-          {t.refreshQuote}
-        </button>
-      ) : (
-        fill(t.quoteRefreshesIn, { seconds: String(seconds) })
-      )
-    ) : null;
+  const footnote = quote ? (
+    <button
+      type="button"
+      aria-label={t.refreshQuote}
+      aria-busy={quotes.status === 'refreshing' || undefined}
+      disabled={quotes.status === 'refreshing'}
+      onClick={quotes.refresh}
+      className={cn(
+        '-my-3 inline-flex min-h-11 items-center text-pax-accent disabled:text-pax-mid',
+        TYPE.rowSubStrong,
+        FOCUS
+      )}
+    >
+      {quotes.status === 'refreshing'
+        ? SWAP_FORM_WORDS.updating
+        : seconds <= 10
+          ? t.refreshQuote
+          : fill(t.quoteRefreshesIn, { seconds: String(seconds) })}
+    </button>
+  ) : null;
 
   return (
     <div className="flex w-full flex-col">
       {recovery && <div className="mb-6">{recovery}</div>}
       <div className="flex flex-col">
-        <FieldCard label={t.from}>
+        <FieldCard label={t.from} onFocusChange={onAmountFocusChange}>
           {/* The balance sits on the label row, away from the switch on the seam below the cell. */}
-          <div className={cn('flex h-5 items-center justify-between gap-3 desktop:h-control-sm', TYPE.rowSub)}>
+          <div
+            className={cn(
+              'flex h-5 items-center justify-between gap-3 desktop:h-control-sm',
+              TYPE.rowSub
+            )}
+          >
             <span aria-hidden="true" className="shrink-0 text-pax-subtle">
               {t.from}
             </span>
             {balances.fromBalanceRaw !== null && balances.fromBalanceRaw !== undefined ? (
-              <button
-                type="button"
-                disabled={balances.fromBalanceRaw === BigInt(0)}
-                onClick={() =>
-                  onFromAmountChange(formatTokenAmount(balances.fromBalanceRaw!, fromToken.decimals, fromToken.decimals))
-                }
+              <span
                 className={cn(
                   '-my-3 min-h-11 min-w-0 truncate text-end tabular-nums text-pax-subtle disabled:text-pax-mid-dark',
                   FOCUS
@@ -224,12 +281,17 @@ export function SwapForm(props: SwapFormProps) {
                   amount: formatTokenAmount(balances.fromBalanceRaw, fromToken.decimals),
                   symbol: fromToken.symbol,
                 })}
-              </button>
+              </span>
             ) : balances.loading ? (
               <Skeleton tone="card" className="h-3 w-24" />
             ) : null}
           </div>
           <div className="flex h-11 items-center gap-3">
+            <TokenButton
+              token={fromToken}
+              label={t.selectPayToken}
+              onClick={() => onChooseToken?.('pay')}
+            />
             <FitAmount text={fromAmount || '0'}>
               <input
                 id="pax-swap-amount"
@@ -241,15 +303,9 @@ export function SwapForm(props: SwapFormProps) {
                 placeholder="0"
                 value={fromAmount}
                 onChange={onInput}
-                onFocus={() => onAmountFocusChange?.(true)}
-                onBlur={() => onAmountFocusChange?.(false)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Tab' && !event.shiftKey && onAmountTab?.()) event.preventDefault();
-                }}
                 className="h-hit w-full bg-transparent text-pax-light caret-pax-accent outline-none placeholder:text-pax-mid"
               />
             </FitAmount>
-            <TokenButton token={fromToken} label={t.selectPayToken} onClick={() => onChooseToken?.('pay')} />
           </div>
           <div className={cn('flex h-5 items-center desktop:h-control-xs', TYPE.rowSub)}>
             {overBalance ? (
@@ -260,6 +316,7 @@ export function SwapForm(props: SwapFormProps) {
               <span className="truncate tabular-nums text-pax-subtle">{fiatText(payFiat)}</span>
             )}
           </div>
+          {amountShortcuts}
         </FieldCard>
         {/* The seam: a zero-high row between the cells (4 on the phone, 8 on the desktop card) carries the switch. */}
         <div className="pointer-events-none relative z-10 my-0.5 flex h-0 items-center justify-center desktop:my-1">
@@ -285,16 +342,37 @@ export function SwapForm(props: SwapFormProps) {
           </button>
         </div>
         <FieldCard label={t.to}>
-          <span aria-hidden="true" className={cn('text-pax-subtle desktop:flex desktop:h-control-sm desktop:items-center', TYPE.rowSub)}>
+          <span
+            aria-hidden="true"
+            className={cn(
+              'text-pax-subtle desktop:flex desktop:h-control-sm desktop:items-center',
+              TYPE.rowSub
+            )}
+          >
             {t.to}
           </span>
           <div className="flex h-11 items-center gap-3">
+            <TokenButton
+              token={toToken}
+              label={t.selectReceiveToken}
+              onClick={() => onChooseToken?.('receive')}
+            />
             <FitAmount
               text={quote && hasAmount ? quote.amountOutDisplay : '0'}
               className={quote && hasAmount ? 'text-pax-light' : 'text-pax-mid'}
             >
-              <span aria-live="polite" aria-label={quote ? fill(t.youReceiveAmount, { amount: quote.amountOutDisplay, symbol: toToken.symbol }) : undefined}>
-                {quotes.quoting && hasAmount ? (
+              <span
+                aria-live="polite"
+                aria-label={
+                  quote
+                    ? fill(t.youReceiveAmount, {
+                        amount: quote.amountOutDisplay,
+                        symbol: toToken.symbol,
+                      })
+                    : undefined
+                }
+              >
+                {quotes.quoting && !quote && hasAmount ? (
                   <Skeleton tone="card" className="inline-block h-3 w-30" />
                 ) : noRoute || quoteFailed ? (
                   '—'
@@ -305,9 +383,13 @@ export function SwapForm(props: SwapFormProps) {
                 )}
               </span>
             </FitAmount>
-            <TokenButton token={toToken} label={t.selectReceiveToken} onClick={() => onChooseToken?.('receive')} />
           </div>
-          <div className={cn('flex h-5 items-center justify-between gap-3 text-pax-subtle desktop:h-control-xs', TYPE.rowSub)}>
+          <div
+            className={cn(
+              'flex h-5 items-center justify-between gap-3 text-pax-subtle desktop:h-control-xs',
+              TYPE.rowSub
+            )}
+          >
             <span className="truncate tabular-nums">{fiatText(receiveFiat)}</span>
             {toHeld && (
               <span className="shrink-0 truncate tabular-nums">
@@ -334,7 +416,10 @@ export function SwapForm(props: SwapFormProps) {
         </div>
       )}
       {errorLine && (
-        <p role="alert" className={cn('mt-2 flex items-center gap-1.5 px-1 text-pax-error', TYPE.footnote)}>
+        <p
+          role="alert"
+          className={cn('mt-2 flex items-center gap-1.5 px-1 text-pax-error', TYPE.footnote)}
+        >
           <AlertCircle aria-hidden="true" className="size-icon-sm shrink-0" />
           {errorLine}
         </p>
