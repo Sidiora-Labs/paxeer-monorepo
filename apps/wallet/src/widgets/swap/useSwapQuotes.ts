@@ -1,12 +1,70 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getSwapQuotes, getBestQuote, type SwapToken, type SwapQuote } from '@/lib/swap';
+import {
+  getSwapQuotes,
+  getBestQuote,
+  getSwapNetwork,
+  tokenCapability,
+  type SwapToken,
+  type SwapQuote,
+  type SwapParams,
+} from '@/lib/swap';
+import { getQuote, quoteBuy, quoteSell, quoteMultihop, TOKENS } from '@/lib/swap/sdk';
+import { toCentralSwapAddress } from '@/lib/swap/constants';
 import { parseAmountToWei, supportedTokenDecimals } from './util';
+import { NO_ROUTE_MESSAGE, SWAP_FORM_WORDS } from './swapButtonState';
 
 const QUOTE_TTL_MS = 30_000;
 
+export async function loadSwapFormQuotes(params: SwapParams): Promise<SwapQuote[]> {
+  const quotes = await getSwapQuotes(params);
+  if (quotes.length) return quotes;
+  const input = tokenCapability(params.tokenIn);
+  const output = tokenCapability(params.tokenOut);
+  if (input.state === 'unsupported' || output.state === 'unsupported') return quotes;
+  const { provider } = getSwapNetwork();
+  const amount = BigInt(params.amountIn);
+  const usdl = TOKENS.USDL.address.toLowerCase();
+  if (input.state === 'launchpad' && output.state === 'launchpad') {
+    await quoteMultihop(params.tokenIn.address, params.tokenOut.address, amount, provider);
+  } else if (input.state !== 'launchpad' && output.state !== 'launchpad') {
+    await getQuote(
+      toCentralSwapAddress(params.tokenIn),
+      toCentralSwapAddress(params.tokenOut),
+      amount,
+      provider
+    );
+  } else if (input.state === 'launchpad') {
+    if (!params.tokenOut.isNative) {
+      const first = await quoteSell(input.poolAddress, amount, provider);
+      if (params.tokenOut.address.toLowerCase() !== usdl && first.amountOut > 0n)
+        await getQuote(
+          TOKENS.USDL.address,
+          toCentralSwapAddress(params.tokenOut),
+          first.amountOut,
+          provider
+        );
+    }
+  } else if (output.state === 'launchpad' && !params.tokenIn.isNative) {
+    const first =
+      params.tokenIn.address.toLowerCase() === usdl
+        ? amount
+        : (
+            await getQuote(
+              toCentralSwapAddress(params.tokenIn),
+              TOKENS.USDL.address,
+              amount,
+              provider
+            )
+          ).amountOut;
+    if (first > 0n) await quoteBuy(output.poolAddress, first, provider);
+  }
+  return quotes;
+}
+
 export interface UseSwapQuotesResult {
+  status: 'idle' | 'quoting' | 'ready' | 'refreshing' | 'error';
   quotes: SwapQuote[];
   bestQuote: SwapQuote | null;
   quoting: boolean;
@@ -38,6 +96,7 @@ export function swapQuoteInputIdentity(options: UseSwapQuotesOptions): string {
 }
 
 interface QuoteState {
+  status: UseSwapQuotesResult['status'];
   identity: string;
   quotes: SwapQuote[];
   bestQuote: SwapQuote | null;
@@ -48,6 +107,7 @@ interface QuoteState {
 
 function emptyQuoteState(identity: string): QuoteState {
   return {
+    status: 'idle',
     identity,
     quotes: [],
     bestQuote: null,
@@ -97,7 +157,7 @@ export function useSwapQuotes(options: UseSwapQuotesOptions): UseSwapQuotesResul
         return;
       }
       try {
-        const quotes = await getSwapQuotes({
+        const quotes = await loadSwapFormQuotes({
           tokenIn: fromToken,
           tokenOut: toToken,
           amountIn: wei,
@@ -105,23 +165,27 @@ export function useSwapQuotes(options: UseSwapQuotesOptions): UseSwapQuotesResul
           recipient,
         });
         if (!isCurrent()) return;
-        const quoteExpiresAt = quotes.length ? Date.now() + QUOTE_TTL_MS : 0;
+        const quoteExpiresAt = quotes.length
+          ? Math.min(Date.now() + QUOTE_TTL_MS, quotes[0].network?.expiresAt ?? Infinity)
+          : 0;
         expiryRef.current = quoteExpiresAt;
         setNow(Date.now());
         setState({
+          status: quotes.length ? 'ready' : 'error',
           identity,
           quotes,
           bestQuote: getBestQuote(quotes),
           quoting: false,
-          quoteError: quotes.length ? '' : 'No routes found for this pair',
+          quoteError: quotes.length ? '' : NO_ROUTE_MESSAGE,
           quoteExpiresAt,
         });
-      } catch (error) {
+      } catch {
         if (!isCurrent()) return;
         expiryRef.current = 0;
         setState({
           ...emptyQuoteState(identity),
-          quoteError: error instanceof Error ? error.message : 'Quote failed',
+          status: 'error',
+          quoteError: SWAP_FORM_WORDS.quoteFailed,
         });
       }
     },
@@ -129,23 +193,28 @@ export function useSwapQuotes(options: UseSwapQuotesOptions): UseSwapQuotesResul
   );
 
   useEffect(() => {
-    const start = (delay: number) => {
+    const start = (delay: number, retain = false) => {
       const seq = ++requestSeqRef.current;
       if (debounceRef.current) clearTimeout(debounceRef.current);
       expiryRef.current = 0;
-      setState(emptyQuoteState(identity));
       if (
         paused ||
         !recipient ||
         !parseAmountToWei(fromAmount, fromToken.decimals) ||
         supportedTokenDecimals(toToken.decimals) === null
-      )
+      ) {
+        setState(emptyQuoteState(identity));
         return;
-      setState({ ...emptyQuoteState(identity), quoting: true });
+      }
+      setState((previous) =>
+        retain && previous.identity === identity && previous.bestQuote
+          ? { ...previous, status: 'refreshing', quoting: false, quoteError: '' }
+          : { ...emptyQuoteState(identity), status: 'quoting', quoting: true }
+      );
       if (delay === 0) void doFetch(seq);
       else debounceRef.current = setTimeout(() => void doFetch(seq), delay);
     };
-    fetchQuotesRef.current = () => start(0);
+    fetchQuotesRef.current = () => start(0, true);
     start(debounceMs);
     return () => {
       ++requestSeqRef.current;

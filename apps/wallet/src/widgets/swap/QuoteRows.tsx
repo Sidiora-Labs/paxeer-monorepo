@@ -63,10 +63,20 @@ function QuoteRow({
           className={cn('absolute inset-0 active:bg-pax-control', FOCUS_INSET)}
         />
       )}
-      <span className={cn('relative flex min-w-0 flex-1 items-center text-pax-subtle', compact ? TYPE.rowSub : TYPE.body)}>
+      <span
+        className={cn(
+          'relative flex min-w-0 flex-1 items-center text-pax-subtle',
+          compact ? TYPE.rowSub : TYPE.body
+        )}
+      >
         <span className="truncate">{label}</span>
         {info && onInfo && !compact && (
-          <IconButton label={t[INFO_KEY[info]]} glyph={16} onClick={() => onInfo(info)} className="-my-3 text-pax-mid">
+          <IconButton
+            label={t[INFO_KEY[info]]}
+            glyph={16}
+            onClick={() => onInfo(info)}
+            className="-my-3 text-pax-mid"
+          >
             <Info aria-hidden="true" />
           </IconButton>
         )}
@@ -107,7 +117,7 @@ export function QuoteRows({
 }) {
   const t = useLocale().t.swap;
   const bar = <Skeleton tone="card" className="ml-auto h-3 w-18" />;
-  const show = (node: ReactNode) => (quoting || !quote ? bar : node);
+  const show = (node: ReactNode) => (!quote && quoting ? bar : node);
   const level = impactLevel(quote?.priceImpact);
   let minimum: ReactNode = '—';
   if (quote) {
@@ -126,21 +136,38 @@ export function QuoteRows({
         label={t.rate}
         value={show(quote ? rateText(quote, rateInverted) : '')}
         trailing={
-          quote && !quoting ? (
-            <IconButton label={t.invertRate} glyph={16} onClick={onToggleRate} className="-my-3 -mr-3 text-pax-mid">
+          quote ? (
+            <IconButton
+              label={t.invertRate}
+              glyph={16}
+              onClick={onToggleRate}
+              className="-my-3 -mr-3 text-pax-mid"
+            >
               <ArrowLeftRight aria-hidden="true" />
             </IconButton>
           ) : undefined
         }
       />
-      <QuoteRow compact={compact} label={t.fee} info="fee" onInfo={onInfo} value={show(quote ? percentText(quote.feeBps / 100) : '')} />
+      <QuoteRow
+        compact={compact}
+        label={t.fee}
+        info="fee"
+        onInfo={onInfo}
+        value={show(quote ? percentText(quote.feeBps / 100) : '')}
+      />
       <QuoteRow
         compact={compact}
         label={t.priceImpact}
         info="impact"
         onInfo={onInfo}
         value={show(quote ? percentText(quote.priceImpact) : '')}
-        valueClass={level === 'danger' ? 'text-pax-error' : level === 'warning' ? 'text-pax-warning' : undefined}
+        valueClass={
+          level === 'danger'
+            ? 'text-pax-error'
+            : level === 'warning'
+              ? 'text-pax-warning'
+              : undefined
+        }
       />
       <QuoteRow
         compact={compact}
@@ -151,7 +178,13 @@ export function QuoteRows({
         onPress={onSlippage}
         pressLabel={fill(t.slippageChip, { percent: (slippageBps / 100).toFixed(2) })}
       />
-      <QuoteRow compact={compact} label={t.minimumReceived} info="minimum" onInfo={onInfo} value={show(minimum)} />
+      <QuoteRow
+        compact={compact}
+        label={t.minimumReceived}
+        info="minimum"
+        onInfo={onInfo}
+        value={show(minimum)}
+      />
     </>
   );
   if (details)
@@ -165,10 +198,18 @@ export function QuoteRows({
           )}
         >
           <span className="shrink-0">{t.rate}</span>
-          <span className={cn('min-w-0 flex-1 truncate text-right tabular-nums text-pax-light', TYPE.rowSubStrong)}>
+          <span
+            className={cn(
+              'min-w-0 flex-1 truncate text-right tabular-nums text-pax-light',
+              TYPE.rowSubStrong
+            )}
+          >
             {show(quote ? rateText(quote, rateInverted) : '')}
           </span>
-          <ChevronDown aria-hidden="true" className="size-icon-sm shrink-0 transition-transform duration-fast group-open:rotate-180" />
+          <ChevronDown
+            aria-hidden="true"
+            className="size-icon-sm shrink-0 transition-transform duration-fast group-open:rotate-180"
+          />
         </summary>
         <div role="group" aria-label={t.quote} className="flex flex-col pb-2">
           {rows}
