@@ -2,6 +2,8 @@ import { fetchRankings, type RankedPool, type RankingCategory } from '../api';
 import { getTokens } from '../data/api/tokens';
 import type { Token } from '../data/types/token';
 
+export const DEFAULT_DISCOVER_CATEGORY = 'trending' satisfies RankingCategory;
+
 export interface DiscoverToken {
   address: string;
   name: string;
@@ -42,11 +44,14 @@ export async function readDiscoverList(category: RankingCategory): Promise<Disco
   let items: RankedPool[];
   try {
     items = (await fetchRankings(category)).items;
-  } catch {
+  } catch (error) {
+    if (category !== DEFAULT_DISCOVER_CATEGORY) throw error;
     return readExplorerList();
   }
 
-  if (items.length > 0) return { source: 'ranking', items };
+  if (items.length > 0 || category !== DEFAULT_DISCOVER_CATEGORY) {
+    return { source: 'ranking', items };
+  }
 
   try {
     return await readExplorerList();
