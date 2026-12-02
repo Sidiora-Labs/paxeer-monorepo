@@ -170,7 +170,16 @@ async function local_provider_sends_a_signed_transaction_that_recovers_to_the_ac
       'eth_sendRawTransaction',
     ]);
     expect(context.reads[0].params).toEqual([ADDRESS, 'pending']);
-    expect(context.reads[1].params).toEqual([{ from: ADDRESS, to: RECIPIENT, value: '0x1' }]);
+    expect(context.reads[1].params).toEqual([
+      {
+        from: ADDRESS,
+        to: RECIPIENT,
+        value: '0x1',
+        ...('gasPrice' in quote
+          ? { gasPrice: '0xa' }
+          : { maxFeePerGas: '0x1e', maxPriorityFeePerGas: '0x2' }),
+      },
+    ]);
     const [raw] = context.reads[2].params as readonly string[];
     const tx = Transaction.from(raw);
     expect(tx.from).toBe(ADDRESS);
@@ -270,6 +279,41 @@ async function local_provider_asks_for_confirmation_before_every_signature() {
   expect(Transaction.from(raw).to).toBe(RECIPIENT);
 }
 
+async function local_provider_uses_the_requested_legacy_fee_for_estimation_and_signing() {
+  let quotes = 0;
+  const context = harness({
+    fee: () => {
+      quotes += 1;
+      return { maxFeePerGas: 30n, maxPriorityFeePerGas: 2n };
+    },
+  });
+  const transaction = { from: ADDRESS, to: RECIPIENT, value: '0x1', gasPrice: '0x12' };
+  const hash = await context.provider.request({
+    method: 'eth_sendTransaction',
+    params: [transaction],
+  });
+  expect(context.approvals).toEqual([{ method: 'eth_sendTransaction', params: [transaction] }]);
+  expect(context.reads.map((read) => read.method)).toEqual([
+    'eth_getTransactionCount',
+    'eth_estimateGas',
+    'eth_sendRawTransaction',
+  ]);
+  expect(context.reads[1].params).toEqual([transaction]);
+  const [raw] = context.reads[2].params as readonly string[];
+  const signed = Transaction.from(raw);
+  expect(signed.from).toBe(ADDRESS);
+  expect(signed.to).toBe(RECIPIENT);
+  expect(signed.chainId).toBe(BigInt(CHAIN_ID));
+  expect(signed.type).toBe(0);
+  expect(signed.gasPrice).toBe(18n);
+  expect(signed.gasLimit).toBe(21000n);
+  expect(signed.value).toBe(1n);
+  expect(signed.hash).toBe(hash);
+  expect(quotes).toBe(0);
+  expect(context.accesses()).toBe(1);
+  for (const key of context.keys) expect(key).toEqual(new Uint8Array(32));
+}
+
 async function local_provider_signs_nothing_while_the_key_is_locked() {
   const context = harness();
   context.lock();
@@ -321,6 +365,15 @@ async function local_provider_refuses_another_sender_and_another_chain() {
     { method: 'eth_sendTransaction', params: [{ from: ADDRESS, to: RECIPIENT, chainId: '0x1' }] },
     { method: 'eth_sendTransaction', params: [{ from: ADDRESS, to: RECIPIENT, unexpected: true }] },
     { method: 'eth_sendTransaction', params: [{ from: ADDRESS, to: RECIPIENT, nonce: -1 }] },
+    { method: 'eth_sendTransaction', params: [{ from: ADDRESS, to: RECIPIENT, gasPrice: -1 }] },
+    {
+      method: 'eth_sendTransaction',
+      params: [{ from: ADDRESS, to: RECIPIENT, gasPrice: '0x1', maxFeePerGas: '0x2' }],
+    },
+    {
+      method: 'eth_sendTransaction',
+      params: [{ from: ADDRESS, to: RECIPIENT, gasPrice: '0x1', maxPriorityFeePerGas: '0x1' }],
+    },
   ];
   for (const request of requests) {
     await expect(context.provider.request(request)).rejects.toMatchObject({
@@ -350,6 +403,10 @@ test(
 test(
   local_provider_asks_for_confirmation_before_every_signature.name,
   local_provider_asks_for_confirmation_before_every_signature
+);
+test(
+  local_provider_uses_the_requested_legacy_fee_for_estimation_and_signing.name,
+  local_provider_uses_the_requested_legacy_fee_for_estimation_and_signing
 );
 test(
   local_provider_signs_nothing_while_the_key_is_locked.name,
