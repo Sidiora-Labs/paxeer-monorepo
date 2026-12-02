@@ -6,6 +6,8 @@ import {
   DESKTOP_MEASURE,
   headingId,
   pageKey,
+  isDesktopPageReturn,
+  isDesktopTabChange,
   presentLocation,
   type PresentationOf,
   type RoutePresentation,
@@ -300,3 +302,30 @@ function pageSheetBackNamesTheLowerPage() {
   expect(scene.page.settings?.pane).toBe(pane);
 }
 it(pageSheetBackNamesTheLowerPage.name, pageSheetBackNamesTheLowerPage);
+
+function desktopPageReturnsToAnAncestorAndNotToAForwardPageOrAnotherTab() {
+  const base = loc();
+  const token = f({ name: 'token-detail', token: 'pax' });
+  const home = present(base);
+  const detail = present({
+    ...base,
+    stacks: { ...base.stacks, portfolio: [...base.stacks.portfolio, token] },
+  });
+  expect(isDesktopPageReturn(home, detail)).toBe(false);
+  expect(isDesktopPageReturn(detail, home)).toBe(true);
+  expect(isDesktopTabChange(home, detail)).toBe(false);
+  const swap = present({ ...base, tab: 'swap' });
+  expect(isDesktopPageReturn(detail, swap)).toBe(false);
+  expect(isDesktopTabChange(detail, swap)).toBe(true);
+  const settings = f({ name: 'settings' });
+  const pane = f({ name: 'settings', page: 'network' });
+  const list = present({ ...base, sheets: [[settings]] });
+  const split = present({ ...base, sheets: [[settings, pane]] });
+  expect(isDesktopPageReturn(list, split)).toBe(false);
+  expect(isDesktopPageReturn(split, list)).toBe(true);
+  expect(isDesktopPageReturn(split, home)).toBe(true);
+}
+it(
+  desktopPageReturnsToAnAncestorAndNotToAForwardPageOrAnotherTab.name,
+  desktopPageReturnsToAnAncestorAndNotToAForwardPageOrAnotherTab
+);

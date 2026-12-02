@@ -5,6 +5,7 @@
  * locale provider (surfaces, account, privacy); there it falls back to the English catalogue.
  */
 import type { ShellRoute, ShellRouteName } from '@/domains/shell';
+import type { DialogLabels } from '@/components/ui/overlay/wording';
 import { en, type MessageCatalog } from '@/lib/locale/messages';
 import { useLocale } from '@/providers/LocaleProvider';
 
@@ -13,14 +14,24 @@ export interface DesktopCopy {
   nav: MessageCatalog['nav'];
   common: MessageCatalog['common'];
   settings: MessageCatalog['settings'];
+  dialog: Required<DialogLabels>;
 }
 
 function pick(t: MessageCatalog | undefined): DesktopCopy {
+  const common = t?.common ?? en.common;
+  const desktop = t?.desktop ?? en.desktop;
   return {
-    desktop: t?.desktop ?? en.desktop,
+    desktop,
     nav: t?.nav ?? en.nav,
-    common: t?.common ?? en.common,
+    common,
     settings: t?.settings ?? en.settings,
+    dialog: {
+      back: common.back,
+      close: common.close,
+      discardTitle: desktop.discardTitle,
+      discard: desktop.discardAction,
+      keepEditing: desktop.discardKeep,
+    },
   };
 }
 
