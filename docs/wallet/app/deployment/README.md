@@ -17,7 +17,9 @@ chain and token configuration, media, push and Sentry. The complete `ARG` and
 `ENV` lists are in the linked Dockerfile. Set them before the Next.js build;
 public variables are included in the browser bundle.
 
-The runtime stage runs `deployment/start-wallet.sh` under `tini`: it starts the standalone Next.js server on loopback port 3000 and nginx on port 3001 with `deployment/nginx.conf` in front of it, and exits when either process stops. The image health check calls `/wallet/api/health?mode=liveness` through nginx on port 3001.
+The runtime stage runs [`docker/wallet-pwa/start-wallet.sh`](../../../../docker/wallet-pwa/start-wallet.sh) under `tini`. Started as root, it prepares the data directory, gives that directory and the two standard streams to user 1001, sets `HOME` to `/home/nextjs` and changes to that user with supplementary groups cleared and new privileges disabled. It then checks the proxy secret, renders edge trust and nginx configuration, starts the standalone Next.js server on the loopback port returned by the renderer and nginx in front of it, and exits when either process stops. nginx listens on `PORT` (3001 by default); the image health check calls `/wallet/api/health?mode=liveness` through that port.
+
+The deployment definition mounts its volume at `/data/paxport`, with root as owner on the platform. The image prepares it at each start, so `RATE_LIMIT_STORE_PATH` and `PUSH_DATA_DIR` need no value and keep their defaults under the volume. A `RATE_LIMIT_STORE_PATH` override used to move limiter storage off the volume is no longer needed once the image prepares its directory. If the directory still cannot be written, the limiter counts in memory and writes one JSON error line per kind of fault with the event `rate_limit_store_fault`; push-store routes answer 503 with `PUSH_STORE_UNAVAILABLE`.
 
 Run-time server variables (`BLOCKSCOUT_UPSTREAM_BASE`, S3, VAPID, push, chat, Sentry and `TRUSTED_PROXY_SECRET`) are set on the container; the full list is in the [app README](../../../../apps/wallet/README.md#configuration).
 

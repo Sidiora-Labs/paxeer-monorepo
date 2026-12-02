@@ -1,9 +1,59 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { ECDH } from 'node:crypto';
-import { AtomicJsonStore } from './atomic-json-store';
+import { AtomicJsonStore, DurableStoreCorruptError } from './atomic-json-store';
 
 const DATA_DIR = process.env.PUSH_DATA_DIR ?? '/data/paxport/push';
+
+export class PushStoreUnavailableError extends Error {
+  readonly status = 503;
+  readonly code = 'PUSH_STORE_UNAVAILABLE';
+  readonly publicMessage = 'Push storage is unavailable';
+  readonly cause: unknown;
+
+  constructor(cause: unknown) {
+    super('Push storage is unavailable');
+    this.name = 'PushStoreUnavailableError';
+    this.cause = cause;
+  }
+}
+
+export function guardPushStore<T>(
+  store: Pick<AtomicJsonStore<T>, 'read' | 'update'>
+): Pick<AtomicJsonStore<T>, 'read' | 'update'> {
+  return {
+    async read() {
+      try {
+        return await store.read();
+      } catch (error) {
+        if (error instanceof DurableStoreCorruptError) throw error;
+        throw new PushStoreUnavailableError(error);
+      }
+    },
+    async update(mutator) {
+      let mutatorFailed = false;
+      let mutatorError: unknown;
+      try {
+        return await store.update(async (current) => {
+          try {
+            return await mutator(current);
+          } catch (error) {
+            mutatorFailed = true;
+            mutatorError = error;
+            throw error;
+          }
+        });
+      } catch (error) {
+        if (
+          (mutatorFailed && Object.is(error, mutatorError)) ||
+          error instanceof DurableStoreCorruptError
+        )
+          throw error;
+        throw new PushStoreUnavailableError(error);
+      }
+    },
+  };
+}
 
 export interface StoredSubscription {
   endpoint: string;
@@ -254,19 +304,23 @@ function legacyMigration<T>(
 }
 
 export function createPushStore(dataDirectory: string) {
-  const subscriptions = new AtomicJsonStore<StoreEnvelope<StoredSubscription>>({
-    filePath: path.join(dataDirectory, 'subscriptions.json'),
-    empty: () => ({ version: 1, updatedAt: Date.now(), records: [] }),
-    parse: envelopeParser(parseStoredSubscription),
-    migrate: legacyMigration(parseStoredSubscription),
-  });
+  const subscriptions = guardPushStore(
+    new AtomicJsonStore<StoreEnvelope<StoredSubscription>>({
+      filePath: path.join(dataDirectory, 'subscriptions.json'),
+      empty: () => ({ version: 1, updatedAt: Date.now(), records: [] }),
+      parse: envelopeParser(parseStoredSubscription),
+      migrate: legacyMigration(parseStoredSubscription),
+    })
+  );
 
-  const campaigns = new AtomicJsonStore<StoreEnvelope<Campaign>>({
-    filePath: path.join(dataDirectory, 'campaigns.json'),
-    empty: () => ({ version: 1, updatedAt: Date.now(), records: [] }),
-    parse: envelopeParser(parseCampaign),
-    migrate: legacyMigration(parseCampaign),
-  });
+  const campaigns = guardPushStore(
+    new AtomicJsonStore<StoreEnvelope<Campaign>>({
+      filePath: path.join(dataDirectory, 'campaigns.json'),
+      empty: () => ({ version: 1, updatedAt: Date.now(), records: [] }),
+      parse: envelopeParser(parseCampaign),
+      migrate: legacyMigration(parseCampaign),
+    })
+  );
 
   async function upsertSubscription(input: StoredSubscription): Promise<void> {
     const subscription = parseStoredSubscription(input);

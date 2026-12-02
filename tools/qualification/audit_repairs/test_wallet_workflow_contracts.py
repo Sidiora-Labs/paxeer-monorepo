@@ -109,7 +109,7 @@ def test_pages_discovery_builds_actual_standalone_image_and_transports_it():
                    and row[-2:] == [source, destination] for row in instructions)
     assert 'CMD ["/app/start-wallet.sh"]' in dockerfile
     assert "output: 'standalone'" in (ROOT / "apps/wallet/next.config.mjs").read_text()
-    startup = (ROOT / "apps/wallet/deployment/start-wallet.sh").read_text()
+    startup = (ROOT / "docker/wallet-pwa/start-wallet.sh").read_text()
     assert "node /app/apps/wallet/server.js" in startup
     assert "nginx -e /dev/stderr" in startup
     declared = dict((key, default) for key, default in re.findall(

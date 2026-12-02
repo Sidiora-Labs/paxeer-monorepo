@@ -6,6 +6,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -307,7 +308,6 @@ def test_health_route_and_persistent_state_match_definition():
             assert Path(default).is_relative_to(service["volume"])
     docker = (CONTAINER / "Dockerfile").read_text()
     assert service["volume"] in docker
-    assert "USER nextjs" in docker
     assert "chown -R nextjs:nodejs /data/paxport /tmp/nginx" in docker
 
 
@@ -353,7 +353,6 @@ def test_nginx_renderer_rejects_invalid_ports(tmp_path, port):
 
 def test_launcher_keeps_trust_rendering_and_supervises_both_processes():
     launcher = (CONTAINER / "start-wallet.sh").read_text()
-    original = (APP / "deployment/start-wallet.sh").read_text()
     for fragment in (
         'secret="${TRUSTED_PROXY_SECRET:-}"',
         '*[!A-Za-z0-9._~+/=-]*)',
@@ -365,7 +364,6 @@ def test_launcher_keeps_trust_rendering_and_supervises_both_processes():
         'kill -0 "$node_pid"',
         'kill -0 "$nginx_pid"',
     ):
-        assert fragment in original
         assert fragment in launcher
     assert "umask 077" in launcher
     assert 'app_port="$(node /app/render-nginx.cjs /app/nginx.conf.template /tmp/nginx/nginx.conf)"' in launcher
@@ -394,3 +392,137 @@ def test_pwa_build_argument_preserves_same_origin_name_default():
     assert "if (!raw) return null;" in source
     assert "parsed = new URL(raw);" in source
     assert "'/wallet/api/pns'" in (APP / "src/lib/pns.ts").read_text()
+
+
+WALLET_PRIVILEGE_OPTIONS = [
+    "--reuid=1001",
+    "--regid=1001",
+    "--clear-groups",
+    "--no-new-privs",
+]
+
+
+def test_wallet_web_image_starts_as_root_and_installs_setpriv():
+    instructions = docker_instructions()
+    assert not {words[0] for words in instructions} & {"USER", "VOLUME"}
+    last_stage = max(index for index, words in enumerate(instructions) if words[0] == "FROM")
+    runs = [words[1:] for words in instructions[last_stage + 1:] if words[0] == "RUN"]
+    install = next(words for words in runs if words[:3] == ["apk", "add", "--no-cache"])
+    assert "setpriv" in install[:install.index("&&")]
+    help_check = next(words for words in runs if any("setpriv --help" in word for word in words))
+    assert runs.index(help_check) > runs.index(install)
+    assert "grep" in help_check
+    assert help_check[help_check.index("exit") + 1] == "1;"
+    assert help_check[help_check.index("exit") - 1] == "||"
+    for option in WALLET_PRIVILEGE_OPTIONS:
+        assert option.split("=", 1)[0] in help_check
+    docker = (CONTAINER / "Dockerfile").read_text()
+    assert "mkdir -p /data/paxport" in docker
+    assert "chown -R nextjs:nodejs /data/paxport /tmp/nginx" in docker
+    assert 'ENTRYPOINT ["/sbin/tini", "-g", "--"]' in docker
+    assert 'CMD ["/app/start-wallet.sh"]' in docker
+
+
+def wallet_start_environment(tmp_path, uid, preparation_status=0, setpriv_status=0):
+    programs = tmp_path / "bin"
+    programs.mkdir(exist_ok=True)
+    record = tmp_path / "calls.jsonl"
+    for name in ("id", "mkdir", "chown", "setpriv"):
+        program = programs / name
+        program.write_text(
+            f"#!{sys.executable}\n"
+            "import json\n"
+            "import os\n"
+            "import sys\n"
+            f"call = [{name!r}, *sys.argv[1:]]\n"
+            + ("call.append({'HOME': os.environ.get('HOME')})\n" if name == "setpriv" else "")
+            + f"with open({str(record)!r}, 'a', encoding='utf-8') as record:\n"
+            "    record.write(json.dumps(call) + '\\n')\n"
+            + (f"print({uid!r})\n" if name == "id" else "")
+            + (f"sys.exit({preparation_status})\n" if name in {"mkdir", "chown"} else "")
+            + (f"sys.exit({setpriv_status})\n" if name == "setpriv" else ""),
+            encoding="utf-8",
+        )
+        program.chmod(0o755)
+    return {"PATH": str(programs), "HOME": "/root"}, record
+
+
+def wallet_start_calls(record):
+    return [json.loads(line) for line in record.read_text(encoding="utf-8").splitlines()]
+
+
+def run_wallet_start(tmp_path, environment, arguments):
+    return subprocess.run(
+        ["/bin/sh", str(CONTAINER / "start-wallet.sh"), *arguments],
+        cwd=tmp_path,
+        env=environment,
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+
+
+def test_wallet_web_start_as_root_prepares_the_data_directory_then_drops(tmp_path):
+    volume = definition()["service"][service_name()]["volume"]
+    arguments = ["argument with spaces", "literal * $value ;"]
+    expected = [
+        ["id", "-u"],
+        ["mkdir", "-p", volume],
+        ["chown", "-R", "1001:1001", volume],
+        ["chown", "1001:1001", "/dev/stdout", "/dev/stderr"],
+        ["setpriv", *WALLET_PRIVILEGE_OPTIONS, str(CONTAINER / "start-wallet.sh"),
+         *arguments, {"HOME": "/home/nextjs"}],
+    ]
+    environment, record = wallet_start_environment(tmp_path, "0")
+    result = run_wallet_start(tmp_path, environment, arguments)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == result.stderr == ""
+    assert wallet_start_calls(record) == expected
+
+    record.unlink()
+    environment, record = wallet_start_environment(tmp_path, "0", preparation_status=1)
+    result = run_wallet_start(tmp_path, environment, arguments)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    assert wallet_start_calls(record) == expected
+    assert result.stderr.splitlines() == [
+        "Could not create /data/paxport",
+        "Could not change data directory owner",
+        "Could not change standard stream owners",
+    ]
+
+    record.unlink()
+    environment, record = wallet_start_environment(tmp_path, "0", setpriv_status=23)
+    result = run_wallet_start(tmp_path, environment, arguments)
+    assert result.returncode == 23
+    assert wallet_start_calls(record) == expected
+
+
+def test_wallet_web_start_as_another_user_changes_no_owner(tmp_path):
+    environment, record = wallet_start_environment(tmp_path, "1001")
+    environment["TRUSTED_PROXY_SECRET"] = 'invalid"secret'
+    result = run_wallet_start(tmp_path, environment, [])
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.splitlines() == [
+        "TRUSTED_PROXY_SECRET may only contain A-Z a-z 0-9 . _ ~ + / = -"
+    ]
+    assert wallet_start_calls(record) == [["id", "-u"]]
+
+
+def test_wallet_web_has_one_start_script():
+    assert not (APP / "deployment/start-wallet.sh").exists()
+    for reader in (
+        APP / "README.md",
+        ROOT / "docs/release/variables/app-wallet.md",
+        ROOT / "docs/wallet/app/deployment/README.md",
+        ROOT / "tools/qualification/audit_repairs/test_wallet_workflow_contracts.py",
+        ROOT / "tools/wallet/tests/pwa-args.test.sh",
+    ):
+        assert "deployment/start-wallet.sh" not in reader.read_text()
+    copies = [words for words in docker_instructions()
+              if words[0] == "COPY" and words[-1] == "/app/start-wallet.sh"]
+    assert len(copies) == 1
+    assert copies[0][-2] == (CONTAINER / "start-wallet.sh").relative_to(ROOT).as_posix()
+    docker = (CONTAINER / "Dockerfile").read_text()
+    assert 'CMD ["/app/start-wallet.sh"]' in docker

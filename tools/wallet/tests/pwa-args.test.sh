@@ -46,11 +46,11 @@ assert.equal(s.BLOCKSCOUT_UPSTREAM_BASE, 'https://x.example');
 nginx_conf="$app/deployment/nginx.conf"
 grep -qE 'proxy_set_header x-paxport-client-id ip:\$remote_addr;' "$nginx_conf" || err "nginx does not set x-paxport-client-id"
 grep -q 'include /tmp/nginx/proxy-secret.conf;' "$nginx_conf" || err "nginx does not include the proxy secret header"
-grep -q 'x-paxport-proxy-secret' "$app/deployment/start-wallet.sh" || err "start script does not render x-paxport-proxy-secret"
+grep -q 'x-paxport-proxy-secret' "$root/docker/wallet-pwa/start-wallet.sh" || err "start script does not render x-paxport-proxy-secret"
 node -e "const r=require('$app/railway.json');if(!r.deploy.healthcheckPath.startsWith('/wallet/'))process.exit(1)" || err "railway healthcheck is not under /wallet"
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-secret_line="$(sed -n '/^secret=/,/^printf/p' "$app/deployment/start-wallet.sh" | sed "s#/tmp/nginx/proxy-secret.conf#$tmp/out.conf#")"
+secret_line="$(sed -n '/^secret=/,/^printf/p' "$root/docker/wallet-pwa/start-wallet.sh" | sed "s#/tmp/nginx/proxy-secret.conf#$tmp/out.conf#")"
 TRUSTED_PROXY_SECRET='abcdefghijklmnopqrstuvwxyz0123456789' sh -c "$secret_line" && grep -qx 'proxy_set_header x-paxport-proxy-secret "abcdefghijklmnopqrstuvwxyz0123456789";' "$tmp/out.conf" || err "secret header not rendered"
 if TRUSTED_PROXY_SECRET='bad"; evil' sh -c "$secret_line" 2>/dev/null; then err "unsafe secret accepted"; fi
 env -u TRUSTED_PROXY_SECRET sh -c "$secret_line" && grep -qx 'proxy_set_header x-paxport-proxy-secret "";' "$tmp/out.conf" || err "unset secret does not blank the header"
