@@ -184810,7 +184810,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.195]
 title = "An unlock key from a passkey of the platform authenticator through the PRF extension, with 7 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -184842,7 +184842,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.194]
 title = "A timed session for an unlocked wallet: lock after idle time, after a hidden page, at the longest age and across the pages of the application, with 10 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -184875,7 +184875,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.193]
 title = "Recovery phrase, key derivation and a signing provider for a key that the device holds, with 13 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -185267,7 +185267,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.181]
 title = "Add one discover module to the wallet that takes its list from the ranking and, when the ranking is empty or its read fails, from the token list of the explorer, with four new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -185298,7 +185298,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.180]
 title = "Give the wallet one icon module: bundled files for its listed tokens, a fixed order of candidates for every other token and a monogram as the last one, with four new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -185330,7 +185330,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.179]
 title = "Add one market module to the wallet that resolves the price of the native coin and of a token with its source and state and reads a chart series that tells a failed read from an empty one, with six new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -185426,7 +185426,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.176]
 title = "Lead the chart routes of the wallet to a market data source that two variables of the application side name, with the key in a header and a price route of the same origin, in place of a retired address written in three route files, with five new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []

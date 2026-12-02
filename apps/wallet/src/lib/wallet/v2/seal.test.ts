@@ -283,3 +283,65 @@ test(
   item_bytes_are_zero_after_the_call_that_used_them.name,
   item_bytes_are_zero_after_the_call_that_used_them
 );
+
+async function key_slot_proof_changes_the_pin_and_preserves_the_item_and_key_slot() {
+  const { changePinWithKey } = await import('./seal');
+  const device = await deviceKey();
+  const proof = crypto.getRandomValues(new Uint8Array(32));
+  const initial = await createLock(PIN, device);
+  const opened = await openLock(initial, PIN, device);
+  const item = await opened.seal(ITEM, KIND, CONTEXT);
+  const record = await addKeySlot(initial, PIN, device, 'passkey', proof);
+  await expect(
+    changePinWithKey(record, 'passkey', new Uint8Array(32), device, OTHER_PIN)
+  ).rejects.toThrow('LOCK_REFUSED');
+  await expect(changePinWithKey(record, 'passkey', proof, device, '123456')).rejects.toThrow(
+    'PIN_INVALID'
+  );
+  const changed = await changePinWithKey(record, 'passkey', proof, device, OTHER_PIN);
+  await expect(openLock(changed, PIN, device)).rejects.toThrow('LOCK_REFUSED');
+  for (const handle of [
+    await openLock(changed, OTHER_PIN, device),
+    await openLockWithKey(changed, 'passkey', proof, device),
+  ]) {
+    await handle.withItem(item, KIND, CONTEXT, (bytes) => expect(bytes).toEqual(ITEM));
+  }
+  proof.fill(0);
+}
+
+async function key_slot_proof_adds_a_slot_without_changing_the_item_or_pin() {
+  const { addKeySlotWithKey } = await import('./seal');
+  const device = await deviceKey();
+  const proof = crypto.getRandomValues(new Uint8Array(32));
+  const next = crypto.getRandomValues(new Uint8Array(32));
+  const initial = await createLock(PIN, device);
+  const opened = await openLock(initial, PIN, device);
+  const item = await opened.seal(ITEM, KIND, CONTEXT);
+  const record = await addKeySlot(initial, PIN, device, 'passkey', proof);
+  await expect(
+    addKeySlotWithKey(record, 'passkey', new Uint8Array(32), device, 'next', next)
+  ).rejects.toThrow('LOCK_REFUSED');
+  await expect(
+    addKeySlotWithKey(record, 'passkey', proof, device, 'passkey', next)
+  ).rejects.toThrow('LOCK_REFUSED');
+  const added = await addKeySlotWithKey(record, 'passkey', proof, device, 'next', next);
+  expect(added.slots).toHaveLength(3);
+  for (const handle of [
+    await openLock(added, PIN, device),
+    await openLockWithKey(added, 'passkey', proof, device),
+    await openLockWithKey(added, 'next', next, device),
+  ]) {
+    await handle.withItem(item, KIND, CONTEXT, (bytes) => expect(bytes).toEqual(ITEM));
+  }
+  proof.fill(0);
+  next.fill(0);
+}
+
+test(
+  key_slot_proof_changes_the_pin_and_preserves_the_item_and_key_slot.name,
+  key_slot_proof_changes_the_pin_and_preserves_the_item_and_key_slot
+);
+test(
+  key_slot_proof_adds_a_slot_without_changing_the_item_or_pin.name,
+  key_slot_proof_adds_a_slot_without_changing_the_item_or_pin
+);
