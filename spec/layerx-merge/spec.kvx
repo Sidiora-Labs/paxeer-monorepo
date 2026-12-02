@@ -188039,7 +188039,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.271]
 title = "Wallet interface, receive view: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -188430,7 +188430,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.259]
 title = "Wallet interface, discover token lists: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
