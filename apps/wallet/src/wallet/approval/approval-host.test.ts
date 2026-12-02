@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { ethers } from 'ethers';
 import type { ConfirmRequest } from '@paxeer/wallet';
 import { APPROVAL_REGISTRATION_MS, createApprovalHost } from './host';
-import { approvalFacts, reviewedFacts, sameApproval, type ReviewedRequest } from './request';
+import { approvalFacts, reviewedFacts, registrationCovers, type ReviewedRequest } from './request';
 
 const ACCOUNT = '0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa';
 const TO = '0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB';
@@ -33,7 +33,7 @@ function message(text: string): ConfirmRequest {
 async function registered_request_is_approved_once_without_a_prompt() {
   const host = createApprovalHost(() => 0);
   host.register(review);
-  const specified = request({ nonce: '0x2', gas: '0x5208', maxFeePerGas: '0x1' });
+  const specified = request({ value: '0x1' });
   const pending = host.confirm(specified);
   expect(host.current()?.request).toBe(specified);
   host.answer(host.current()!.id, false);
@@ -209,7 +209,7 @@ async function typed_data_and_unreadable_requests_are_never_approved_unseen() {
   const pending = host.confirm(typed);
   expect(host.current()?.request).toBe(typed);
   const facts = approvalFacts(typed)!;
-  expect(sameApproval(facts, facts)).toBe(false);
+  expect(registrationCovers(facts, facts)).toBe(false);
   host.answer(host.current()?.id ?? -1, true);
   await expect(pending).resolves.toBe(true);
   const repeated = host.confirm(typed);

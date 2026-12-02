@@ -2,7 +2,7 @@ import type { ConfirmRequest } from '@paxeer/wallet';
 import {
   approvalFacts,
   reviewedFacts,
-  sameApproval,
+  registrationCovers,
   type ApprovalFacts,
   type ReviewedRequest,
 } from './request';
@@ -51,7 +51,7 @@ export function createApprovalHost(now: () => number = Date.now) {
         if (time - registrations[index].time >= APPROVAL_REGISTRATION_MS)
           registrations.splice(index, 1);
       }
-      const match = registrations.findIndex((entry) => sameApproval(entry.facts, facts));
+      const match = registrations.findIndex((entry) => registrationCovers(entry.facts, facts));
       if (match !== -1) {
         registrations.splice(match, 1);
         return Promise.resolve(true);
