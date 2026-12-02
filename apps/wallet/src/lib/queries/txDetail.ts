@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchTxDetail, fetchTxTokenTransfers } from '@/lib/api';
 import { BlockscoutApiError } from '@/lib/data/client';
+import { networkForChainId } from '@/lib/networks';
+import { preferencesRepository } from '@/platform/storage/repositories';
 import { queryKeys } from './keys';
 import { useScopedQuery, useWalletQueryScope } from './scope';
 
@@ -37,6 +39,10 @@ export function useTxTokenTransfersQuery(txHash: string | undefined) {
 
 export function useTxDetailQuery(txHash: string | undefined) {
   const scope = useWalletQueryScope();
+  const network = useMemo(() => {
+    const preferences = preferencesRepository.read();
+    return networkForChainId(preferences.activeChainId, preferences.networks);
+  }, [scope]);
   const openedAt = useMemo(() => Date.now(), [txHash, scope]);
   const [now, setNow] = useState(Date.now);
   const transaction = useScopedQuery({
@@ -64,7 +70,7 @@ export function useTxDetailQuery(txHash: string | undefined) {
     isIndexing ||
     Boolean(
       transaction.data &&
-        (!transaction.data.status || String(transaction.data.status) === 'pending')
+      (!transaction.data.status || String(transaction.data.status) === 'pending')
     );
   const slowPending = isPending && age >= SLOW_PENDING_MS;
   const pollInterval = slowPending ? 30_000 : 4_000;
@@ -101,6 +107,7 @@ export function useTxDetailQuery(txHash: string | undefined) {
     : undefined;
   return {
     ...transaction,
+    network,
     data,
     refetch,
     refetchTransfers,
