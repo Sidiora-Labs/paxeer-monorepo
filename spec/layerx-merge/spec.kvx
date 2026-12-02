@@ -185394,7 +185394,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.177]
 title = "Give the pool data route of the wallet one base per kind of read, with the chart history read from the path of version 2, in place of one default address that no longer answers, with four new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.176"]
