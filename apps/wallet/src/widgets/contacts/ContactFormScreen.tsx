@@ -2,9 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
-import { ActionSheet, Button, EmptyState, PastePill, TextField } from '@/components/ui';
+import { ActionSheet, Button, EmptyState, Notice, PastePill, TextField } from '@/components/ui';
 import { AlertDialog } from '@/components/ui/overlay';
-import { getContactById, type Contact } from '@/lib/contacts';
+import { DuplicateContactError, getContactById, type Contact } from '@/lib/contacts';
+import { validateEvmAddress } from '@/lib/txValidation';
+import { useWalletState } from '@/providers/WalletProvider';
+import { contactsWording, contactText } from './wording';
 import { useContacts } from '@/hooks/useContacts';
 import { useLocale } from '@/providers/LocaleProvider';
 import { KitDiscardSheet } from '@/widgets/shell/kit';
@@ -30,7 +33,7 @@ export function ContactFormScreen({
   contactId?: string;
   onLeave: () => void;
 }) {
-  const { t } = useLocale();
+  const { accounts } = useWalletState();
   const [contact] = useState<Contact | undefined>(() =>
     mode === 'edit' && contactId ? getContactById(contactId) : undefined
   );
@@ -38,7 +41,7 @@ export function ContactFormScreen({
   if (mode === 'edit' && !contact) {
     return <MissingContact onLeave={onLeave} />;
   }
-  return <ContactForm mode={mode} contact={contact} onLeave={onLeave} />;
+  return <ContactForm mode={mode} contact={contact} accounts={accounts} onLeave={onLeave} />;
 }
 
 function MissingContact({ onLeave }: { onLeave: () => void }) {
@@ -57,27 +60,34 @@ function MissingContact({ onLeave }: { onLeave: () => void }) {
   );
 }
 
-function ContactForm({
+export function ContactForm({
   mode,
   contact,
+  accounts,
   onLeave,
 }: {
   mode: 'new' | 'edit';
   contact: Contact | undefined;
+  accounts: readonly { address: string }[];
   onLeave: () => void;
 }) {
   const shell = useShell();
-  const { t } = useLocale();
-  const { add, update, remove } = useContacts();
+  const { t, locale } = useLocale();
+  const words = contactsWording[locale];
+  const { add, update, remove, findByAddress } = useContacts();
   const [formName, setFormName] = useState(contact?.name ?? '');
   const [formAddress, setFormAddress] = useState(contact?.address ?? '');
   const [formNote, setFormNote] = useState(contact?.note ?? '');
   const [formError, setFormError] = useState('');
+  const [nameError, setNameError] = useState('');
+  const [addressError, setAddressError] = useState('');
+  const [duplicate, setDuplicate] = useState<Contact | null>(null);
   const [discard, setDiscard] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
   const closeDelete = useRef<(() => void) | null>(null);
   const dirty =
-    formName !== (contact?.name ?? '') || formAddress !== (contact?.address ?? '') || formNote !== (contact?.note ?? '');
+    formName !== (contact?.name ?? '') ||
+    formAddress !== (contact?.address ?? '') ||
+    formNote !== (contact?.note ?? '');
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   const onLeaveRef = useRef(onLeave);
@@ -94,18 +104,16 @@ function ContactForm({
   useEffect(() => {
     if (!overlayOpen) {
       closeDelete.current = null;
-      setDeleteOpen(false);
     }
   }, [overlayOpen]);
   const openDelete = () => {
     closeDelete.current = shell.openOverlay(DELETE_CONTACT_OVERLAY);
-    setDeleteOpen(true);
   };
   const hideDelete = () => {
     const done = closeDelete.current;
     closeDelete.current = null;
-    setDeleteOpen(false);
     if (done) done();
+    else shell.pop();
   };
 
   const leave = () => {
@@ -134,19 +142,34 @@ function ContactForm({
 
   const handleSave = () => {
     setFormError('');
+    setNameError('');
+    setAddressError('');
+    setDuplicate(null);
     if (!formName.trim()) {
-      setFormError(t.contacts.nameRequired);
+      setNameError(t.contacts.nameRequired);
       return;
     }
     if (!formAddress.trim()) {
-      setFormError(t.contacts.addressRequired);
+      setAddressError(t.contacts.addressRequired);
       return;
     }
     if (!/^0x[a-fA-F0-9]{40}$/.test(formAddress.trim())) {
-      setFormError(t.contacts.invalidAddress);
+      setAddressError(t.contacts.invalidAddress);
       return;
     }
     try {
+      validateEvmAddress(formAddress);
+    } catch {
+      setAddressError(words.checksum);
+      return;
+    }
+    try {
+      const existing = findByAddress(formAddress);
+      if (existing && existing.id !== contact?.id) {
+        setDuplicate(existing);
+        setAddressError(contactText(words.duplicate, existing.name));
+        return;
+      }
       if (mode === 'new') {
         add(formName, formAddress, formNote || undefined);
         shell.toast({ title: `${formName} ${t.contacts.contactAdded}`, variant: 'success' });
@@ -154,13 +177,18 @@ function ContactForm({
         update(contact.id, {
           name: formName,
           address: formAddress,
-          note: formNote || undefined,
+          note: formNote,
         });
         shell.toast({ title: `${formName} ${t.contacts.contactUpdated}`, variant: 'success' });
       }
       leave();
     } catch (e: unknown) {
-      setFormError((e as Error).message || t.common.error);
+      if (e instanceof DuplicateContactError) {
+        setDuplicate(e.contact);
+        setAddressError(contactText(words.duplicate, e.contact.name));
+      } else {
+        setFormError(t.common.error);
+      }
     }
   };
 
@@ -173,7 +201,7 @@ function ContactForm({
       window.setTimeout(leave, 0);
     } catch (e: unknown) {
       hideDelete();
-      setFormError((e as Error).message || t.common.error);
+      setFormError(t.common.error);
     }
   };
 
@@ -186,7 +214,15 @@ function ContactForm({
     }
   };
 
-  const missing = !formName.trim() ? t.contacts.enterName : !formAddress.trim() ? t.contacts.enterAddress : '';
+  const ownAccount = accounts.some(
+    (account) => account.address.toLowerCase() === formAddress.trim().toLowerCase()
+  );
+
+  const missing = !formName.trim()
+    ? t.contacts.enterName
+    : !formAddress.trim()
+      ? t.contacts.enterAddress
+      : '';
   const saveLabel = missing || (mode === 'new' ? t.contacts.saveContact : t.contacts.updateContact);
   const save = (
     <Button size="block" onClick={handleSave} disabled={!!missing} data-contact-save="">
@@ -208,9 +244,12 @@ function ContactForm({
           name="name"
           label={t.contacts.name}
           autoComplete="name"
-          aria-invalid={Boolean(formError) && formError === t.contacts.nameRequired}
+          error={nameError || undefined}
           value={formName}
-          onChange={(e) => setFormName(e.target.value)}
+          onChange={(e) => {
+            setFormName(e.target.value);
+            setNameError('');
+          }}
           placeholder={t.contacts.namePlaceholder}
           maxLength={50}
         />
@@ -222,13 +261,28 @@ function ContactForm({
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          aria-invalid={Boolean(formError) && formError !== t.contacts.nameRequired}
+          error={addressError || undefined}
           value={formAddress}
-          onChange={(e) => setFormAddress(e.target.value)}
+          onChange={(e) => {
+            setFormAddress(e.target.value);
+            setAddressError('');
+            setDuplicate(null);
+          }}
           placeholder="0x…"
           className="font-mono"
           trailing={<PastePill onPaste={() => void paste()} />}
         />
+        {duplicate && (
+          <Button
+            variant="text"
+            size="compact"
+            data-contact-edit-duplicate=""
+            onClick={() => shell.pushSheetPage(`contacts/edit/${duplicate.id}`)}
+          >
+            {contactText(words.edit, duplicate.name)}
+          </Button>
+        )}
+        {ownAccount && <Notice tone="warning">{words.ownAccount}</Notice>}
         <TextField
           id="contact-note"
           name="note"
@@ -253,7 +307,11 @@ function ContactForm({
       </form>
 
       {mode === 'edit' && contact && (
-        <RowGroup className="mt-section px-gutter desktop:px-0" label={t.contacts.deleteContact} surface="raised">
+        <RowGroup
+          className="mt-section px-gutter desktop:px-0"
+          label={t.contacts.deleteContact}
+          surface="raised"
+        >
           <GroupRow
             data-contact-delete=""
             onClick={openDelete}
@@ -264,13 +322,30 @@ function ContactForm({
         </RowGroup>
       )}
 
+      {contact && (
+        <div className="mt-4 px-gutter desktop:px-0">
+          <Button
+            variant="secondary"
+            size="block"
+            data-contact-send=""
+            onClick={() => shell.navigate({ screen: 'send', to: contact.address })}
+          >
+            {contactText(words.send, contact.name)}
+          </Button>
+        </div>
+      )}
+
       {/* Phone: the main button is pinned. Desktop (the form is a dialog): it ends the form. */}
-      {desktop ? <div className="mt-section">{save}</div> : <ShellPinnedActions>{save}</ShellPinnedActions>}
+      {desktop ? (
+        <div className="mt-section">{save}</div>
+      ) : (
+        <ShellPinnedActions>{save}</ShellPinnedActions>
+      )}
 
       {contact &&
         (desktop ? (
           <AlertDialog
-            open={deleteOpen && overlayOpen}
+            open={overlayOpen}
             onClose={hideDelete}
             title={t.contacts.deleteTitle}
             cancelLabel={t.common.cancel}
@@ -282,7 +357,7 @@ function ContactForm({
           </AlertDialog>
         ) : (
           <ActionSheet
-            open={deleteOpen && overlayOpen}
+            open={overlayOpen}
             onClose={hideDelete}
             title={t.contacts.deleteTitle}
             message={t.contacts.deleteConfirm}

@@ -6,7 +6,13 @@ import type { ShellRouteName } from '@/domains/shell';
 import type { Interface } from '@/theme/interface';
 import type { ShellCore } from './context';
 import type { NavigatorConfig } from './navigator';
-import { addHold, DISCARD_OVERLAY, isAppPagePath, releaseHold, ShellProvider } from './ShellProvider';
+import {
+  addHold,
+  DISCARD_OVERLAY,
+  isAppPagePath,
+  releaseHold,
+  ShellProvider,
+} from './ShellProvider';
 import { useShellCore } from './useShell';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -245,7 +251,11 @@ async function historyStep(fn: () => void) {
   });
 }
 const escape = (target: EventTarget = document.body) =>
-  historyStep(() => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  historyStep(() =>
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    )
+  );
 /** Waits (up to 1 s) for the location to show `count` sheets: the close goes through the history. */
 async function sheetsSettle(count: number) {
   for (let i = 0; i < 20 && api().location.sheets.length !== count; i += 1) {
@@ -274,48 +284,56 @@ describe('desktop Escape', () => {
     expect(api().location.sheets).toHaveLength(0);
   });
 
-  it('asks through the discard prompt for a dirty sheet and never passes the prompt', { timeout: 5000 }, async () => {
-    await mount('desktop');
-    await act(async () => api().openSheet({ name: 'send' }));
-    await act(async () => api().setDirtyFor(api().location.sheets[0][0].id, true));
-    await escape();
-    expect(api().location.overlay).toBe(DISCARD_OVERLAY);
-    expect(api().location.sheets).toHaveLength(1);
-    await escape();
-    expect(api().location.overlay).toBe(DISCARD_OVERLAY);
-    expect(api().location.sheets).toHaveLength(1);
-  });
+  it(
+    'asks through the discard prompt for a dirty sheet and never passes the prompt',
+    { timeout: 5000 },
+    async () => {
+      await mount('desktop');
+      await act(async () => api().openSheet({ name: 'send' }));
+      await act(async () => api().setDirtyFor(api().location.sheets[0][0].id, true));
+      await escape();
+      expect(api().location.overlay).toBe(DISCARD_OVERLAY);
+      expect(api().location.sheets).toHaveLength(1);
+      await escape();
+      expect(api().location.overlay).toBe(DISCARD_OVERLAY);
+      expect(api().location.sheets).toHaveLength(1);
+    }
+  );
 
-  it('leaves Escape to a dialog, a modal layer or the window layer, and to a held flow', { timeout: 5000 }, async () => {
-    await mount('desktop');
-    await act(async () => api().openSheet({ name: 'receive' }));
-    const dialog = document.createElement('div');
-    dialog.setAttribute('role', 'dialog');
-    const field = document.createElement('input');
-    dialog.appendChild(field);
-    document.body.appendChild(dialog);
-    await escape(field);
-    expect(api().location.sheets).toHaveLength(1);
-    dialog.setAttribute('aria-modal', 'true');
-    await escape();
-    expect(api().location.sheets).toHaveLength(1);
-    dialog.remove();
-    const layer = document.createElement('div');
-    layer.setAttribute('data-window-layer', '');
-    document.body.appendChild(layer);
-    await escape();
-    expect(api().location.sheets).toHaveLength(1);
-    layer.remove();
-    let release = () => undefined as void;
-    await act(async () => {
-      release = api().hold('send');
-    });
-    await escape();
-    expect(api().location.sheets).toHaveLength(1);
-    await act(async () => release());
-    await escape();
-    await sheetsSettle(0);
-  });
+  it(
+    'leaves Escape to a dialog, a modal layer or the window layer, and to a held flow',
+    { timeout: 5000 },
+    async () => {
+      await mount('desktop');
+      await act(async () => api().openSheet({ name: 'receive' }));
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      const field = document.createElement('input');
+      dialog.appendChild(field);
+      document.body.appendChild(dialog);
+      await escape(field);
+      expect(api().location.sheets).toHaveLength(1);
+      dialog.setAttribute('aria-modal', 'true');
+      await escape();
+      expect(api().location.sheets).toHaveLength(1);
+      dialog.remove();
+      const layer = document.createElement('div');
+      layer.setAttribute('data-window-layer', '');
+      document.body.appendChild(layer);
+      await escape();
+      expect(api().location.sheets).toHaveLength(1);
+      layer.remove();
+      let release = () => undefined as void;
+      await act(async () => {
+        release = api().hold('send');
+      });
+      await escape();
+      expect(api().location.sheets).toHaveLength(1);
+      await act(async () => release());
+      await escape();
+      await sheetsSettle(0);
+    }
+  );
 
   it('is not the phone handler', { timeout: 5000 }, async () => {
     await mount('phone');
@@ -324,3 +342,82 @@ describe('desktop Escape', () => {
     expect(api().location.sheets).toHaveLength(1);
   });
 });
+
+async function heldFlowsKeepTheirHistoryAndNavigationOnBothInterfaces() {
+  for (const iface of ['phone', 'desktop'] as const) {
+    await mount(iface);
+    await act(async () => api().openSheet({ name: 'send' }));
+    await act(async () => api().pushSheetPage('to'));
+    const before = api().location;
+    const beforeUrl = url();
+    let release: () => void = () => undefined;
+    await act(async () => {
+      release = api().hold('send');
+      api().pop();
+      api().closeSheet();
+      api().switchTab('swap');
+      api().popToRoot();
+      api().retap('portfolio');
+      api().navigate({ name: 'transactions' });
+    });
+    expect(api().location).toEqual(before);
+    expect(url()).toBe(beforeUrl);
+    await escape();
+    expect(api().location).toEqual(before);
+    await historyStep(() => window.history.back());
+    expect(api().location).toEqual(before);
+    expect(url()).toBe(beforeUrl);
+    const { stack, ...stored } = before;
+    expect(window.history.state.paxportLocation).toEqual(stored);
+    expect(stack).toEqual(stored.stacks[stored.tab].map((frame) => frame.route));
+    await act(async () => release());
+    await historyStep(() => api().pop());
+    expect(api().location.sheets[0]).toHaveLength(1);
+    await act(async () => root?.unmount());
+    root = null;
+    window.history.replaceState(null, '', '/wallet/');
+  }
+}
+
+async function swapHoldsAlsoKeepPushedFramesAndRetaps() {
+  await mount('phone');
+  await act(async () => api().switchTab('swap'));
+  await act(async () => api().push({ name: 'pns' }));
+  const before = api().location;
+  await act(async () => {
+    api().hold('swap');
+    api().switchTab('portfolio');
+    api().retap('swap');
+    api().popToRoot();
+    api().pop();
+  });
+  expect(api().location).toEqual(before);
+  await historyStep(() => window.history.back());
+  expect(api().location).toEqual(before);
+}
+
+async function desktopEscapeWalksTheSendStepsBeforeDiscarding() {
+  await mount('desktop');
+  await act(async () => api().openSheet({ name: 'send' }));
+  await act(async () => api().setDirtyFor(api().location.sheets[0][0].id, true));
+  await act(async () => api().pushSheetPage('to'));
+  await act(async () => api().pushSheetPage('to/amount'));
+  await escape();
+  expect(api().location.sheets[0].at(-1)?.route).toEqual({ name: 'send', page: 'to' });
+  expect(api().location.overlay).toBeNull();
+  await escape();
+  expect(api().location.sheets[0].at(-1)?.route).toEqual({ name: 'send' });
+  await escape();
+  expect(api().location.overlay).toBe(DISCARD_OVERLAY);
+  expect(api().location.sheets).toHaveLength(1);
+}
+
+it(
+  heldFlowsKeepTheirHistoryAndNavigationOnBothInterfaces.name,
+  heldFlowsKeepTheirHistoryAndNavigationOnBothInterfaces
+);
+it(swapHoldsAlsoKeepPushedFramesAndRetaps.name, swapHoldsAlsoKeepPushedFramesAndRetaps);
+it(
+  desktopEscapeWalksTheSendStepsBeforeDiscarding.name,
+  desktopEscapeWalksTheSendStepsBeforeDiscarding
+);

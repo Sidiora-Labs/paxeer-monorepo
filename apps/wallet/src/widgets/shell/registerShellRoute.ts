@@ -7,6 +7,7 @@ import {
   DESKTOP_FORM,
   isShellRouteName,
   isTabRoute,
+  normalizeRoute,
   PAGE_RE,
   ROUTE_KIND,
   ROUTE_PARENT,
@@ -74,7 +75,9 @@ export function registerShellRoute(def: ShellRouteDefinition): void {
     throw new Error(`Shell route ${def.screen} must be registered as ${ROUTE_KIND[def.screen]}`);
   }
   if (ROUTE_PARENT[def.screen] !== def.parent) {
-    throw new Error(`Shell route ${def.screen} must name ${ROUTE_PARENT[def.screen]} as its parent`);
+    throw new Error(
+      `Shell route ${def.screen} must name ${ROUTE_PARENT[def.screen]} as its parent`
+    );
   }
   for (const key of Object.keys(def.pages ?? {})) {
     if (!isPagePattern(key)) throw new Error(`Shell page ${def.screen}/${key} is not a page path`);
@@ -220,7 +223,8 @@ export function desktopPresentation(route: ShellRoute): {
 
 /** Navigator config over the registry: tab roots are always available. */
 export const registryConfig: NavigatorConfig = {
-  hasRoute: (name) => isTabRoute(name) || registry.has(name),
+  hasRoute: (name) =>
+    isTabRoute(name) || registry.has(normalizeRoute({ name } as ShellRoute).route.name),
   hasPage: (name, path) => shellPageComponent(name, path) !== undefined,
   desktopForm: (route) => desktopPresentation(route).form,
 };

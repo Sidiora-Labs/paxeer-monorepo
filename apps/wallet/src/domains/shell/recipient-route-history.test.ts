@@ -32,7 +32,12 @@ function appRoute(): AppRouteState {
 async function mountConsumer() {
   await act(async () => {
     root = createRoot(container);
-    root.render(createElement(ShellProvider, { config: OPEN_CONFIG, children: createElement(RecipientRouteConsumer) }));
+    root.render(
+      createElement(ShellProvider, {
+        config: OPEN_CONFIG,
+        children: createElement(RecipientRouteConsumer),
+      })
+    );
   });
 }
 
@@ -90,7 +95,7 @@ async function proveRecipientHistoryAndReload(token?: string) {
   await mountConsumer();
   expectRecipient(expected);
   expect(window.location.href).toBe(savedUrl);
-  expect(window.history.state.paxportDepth).toBe(0);
+  expect(window.history.state.paxportDepth).toBe(1);
 
   await act(async () => {
     const popped = new Promise<void>((resolve) => {

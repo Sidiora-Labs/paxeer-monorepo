@@ -207,6 +207,17 @@ export function toUrl(loc: ShellLocation): string {
   return serializeRoute(topRoute(loc));
 }
 
+export function historyLocations(loc: ShellLocation): ShellLocation[] {
+  const path = [loc];
+  let current = loc;
+  for (;;) {
+    const next = pop(current);
+    if (next === current) return path.reverse();
+    path.push(next);
+    current = next;
+  }
+}
+
 /** Structural identity of a location (ignores the id counter). */
 export function locationKey(loc: ShellLocation): string {
   const frames = (list: readonly ShellFrame[]) =>
@@ -228,7 +239,10 @@ function formOf(route: ShellRoute, cfg: NavigatorConfig): DesktopForm {
  * Whether an open sheet is presented as a page or a settings pane on the desktop
  * interface (Settings, Send): the header's page links stay visible over it.
  */
-export function sheetIsDesktopPage(sheet: readonly SheetFrame[], cfg: NavigatorConfig = OPEN_CONFIG): boolean {
+export function sheetIsDesktopPage(
+  sheet: readonly SheetFrame[],
+  cfg: NavigatorConfig = OPEN_CONFIG
+): boolean {
   return sheet.some((frame) => {
     const form = formOf(frame.route, cfg);
     return form === 'page' || form === 'pane';
@@ -253,7 +267,7 @@ export function switchTab(
     }
     return { ...loc, tab, sheets: [], overlay: null };
   }
-  if (loc.tab === tab) return loc;
+  if (loc.tab === tab) return iface === 'desktop' ? popToRoot(loc) : loc;
   return { ...loc, tab, overlay: null };
 }
 
@@ -273,7 +287,8 @@ export function push(
   input: RouteInput<PushedRoute>,
   cfg: NavigatorConfig = OPEN_CONFIG
 ): ShellLocation {
-  const route = toRoute(input);
+  const route = sanitizeRoute(toRoute(input));
+  if (!route) return loc;
   if (ROUTE_KIND[route.name] !== 'pushed' || !cfg.hasRoute(route.name)) return loc;
   const stack = currentStack(loc);
   const page = pageOf(route);
@@ -345,7 +360,22 @@ export function openSheet(
   let route: ShellRoute = toRoute(input);
   if (opts.page !== undefined) route = withPage(route, opts.page);
   route = normalizeRoute(route).route;
+  const safe = sanitizeRoute(route);
+  if (!safe) return loc;
+  route = safe;
   if (ROUTE_KIND[route.name] !== 'sheet' || !cfg.hasRoute(route.name)) return loc;
+  const sheet = topSheet(loc);
+  if (sheet && pageOf(route) === undefined) {
+    const rootIndex = sheet.findLastIndex((frame) => pageOf(frame.route) === undefined);
+    if (rootIndex >= 0 && sameRoot(sheet[rootIndex].route, route)) {
+      if (rootIndex === sheet.length - 1 && loc.overlay === null) return loc;
+      return {
+        ...loc,
+        overlay: null,
+        sheets: [...loc.sheets.slice(0, -1), sheet.slice(0, rootIndex + 1)],
+      };
+    }
+  }
   const { frames, seq } = sheetFramesFor(loc, route, cfg);
   const kept = loc.sheets.length >= SHEET_LIMIT ? loc.sheets.slice(0, SHEET_LIMIT - 1) : loc.sheets;
   return { ...loc, seq, overlay: null, sheets: [...kept, frames] };
@@ -377,7 +407,8 @@ export function pushSheetPage(
     const frames = full ? [...sheet.slice(0, -1), frame] : [...sheet, frame];
     return { ...loc, seq, overlay: null, sheets: [...rest, frames] };
   }
-  const route = normalizeRoute(toRoute(target)).route;
+  const route = sanitizeRoute(normalizeRoute(toRoute(target)).route);
+  if (!route) return loc;
   if (ROUTE_KIND[route.name] !== 'sheet' || !cfg.hasRoute(route.name)) return loc;
   const own = routeFrames(loc, route, cfg, SHEET_PAGE_LIMIT);
   return { ...loc, seq: own.seq, overlay: null, sheets: [...rest, [...sheet, ...own.frames]] };
@@ -415,7 +446,7 @@ export function replace(
       tab,
       sheets: [],
       overlay: null,
-      stacks: { ...loc.stacks, [tab]: [loc.stacks[tab][0]] },
+      stacks: { ...loc.stacks, [tab]: [{ ...loc.stacks[tab][0], route }] },
     };
   }
   if (!cfg.hasRoute(route.name)) return replace(loc, { name: parentTab(route.name) }, cfg);
@@ -441,9 +472,12 @@ export function fromRoute(
   input: RouteInput,
   cfg: NavigatorConfig = OPEN_CONFIG
 ): { location: ShellLocation; droppedPage: boolean } {
-  const route = normalizeRoute(toRoute(input)).route;
+  const normalized = normalizeRoute(toRoute(input)).route;
+  const route = sanitizeRoute(normalized);
+  if (!route) return { location: initialLocation(parentTab(normalized.name)), droppedPage: true };
   if (isTabRoute(route.name)) {
-    return { location: initialLocation(route.name), droppedPage: false };
+    const base = initialLocation(route.name);
+    return { location: replace(base, route, cfg), droppedPage: false };
   }
   const tab = parentTab(route.name);
   const base = initialLocation(tab);
@@ -451,7 +485,11 @@ export function fromRoute(
   if (ROUTE_KIND[route.name] === 'pushed') {
     const { frames, seq, droppedPage } = routeFrames(base, route, cfg, SHEET_PAGE_LIMIT);
     return {
-      location: { ...base, seq, stacks: { ...base.stacks, [tab]: [...base.stacks[tab], ...frames] } },
+      location: {
+        ...base,
+        seq,
+        stacks: { ...base.stacks, [tab]: [...base.stacks[tab], ...frames] },
+      },
       droppedPage,
     };
   }
@@ -468,18 +506,21 @@ export interface ShellHistoryState {
   readonly paxportSession: string;
   readonly paxportDepth: number;
   readonly paxportLocation: ShellLocation;
+  readonly paxportEntries?: readonly (readonly [number, string])[];
 }
 
 export function toHistoryState(
   loc: ShellLocation,
   session: string,
-  depth: number
+  depth: number,
+  entries?: ReadonlyMap<number, string>
 ): ShellHistoryState {
   return {
     paxportRoute: topRoute(loc).name,
     paxportSession: session,
     paxportDepth: depth,
     paxportLocation: loc,
+    ...(entries ? { paxportEntries: [...entries] } : {}),
   };
 }
 
@@ -489,7 +530,13 @@ function readFrames(value: unknown): ShellFrame[] | null {
   for (const item of value) {
     if (typeof item !== 'object' || item === null) return null;
     const { id, route } = item as { id?: unknown; route?: unknown };
-    if (typeof id !== 'string' || id.length > 40 || typeof route !== 'object' || route === null) {
+    if (
+      typeof id !== 'string' ||
+      !/^(root:(portfolio|swap|transactions|discover)|f[1-9]\d*)$/.test(id) ||
+      id.length > 40 ||
+      typeof route !== 'object' ||
+      route === null
+    ) {
       return null;
     }
     const safe = sanitizeRoute(route as ShellRoute);
@@ -501,15 +548,22 @@ function readFrames(value: unknown): ShellFrame[] | null {
 
 /**
  * Reads a history entry's state back into a location. Every route is re-validated;
- * an entry of another session or a malformed one yields null (treated as a cold link).
+ * a malformed entry yields null. A session filter is optional for reload recovery.
  */
 export function fromHistoryState(
   value: unknown,
-  session: string
+  session?: string,
+  cfg: NavigatorConfig = OPEN_CONFIG
 ): { location: ShellLocation; depth: number } | null {
   if (typeof value !== 'object' || value === null) return null;
   const state = value as Partial<ShellHistoryState>;
-  if (state.paxportSession !== session) return null;
+  if (
+    typeof state.paxportSession !== 'string' ||
+    !state.paxportSession ||
+    state.paxportSession.length > 128
+  )
+    return null;
+  if (session !== undefined && state.paxportSession !== session) return null;
   const depth = state.paxportDepth;
   if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 0) return null;
   const raw = state.paxportLocation as Partial<ShellLocation> | undefined;
@@ -517,7 +571,7 @@ export function fromHistoryState(
   const stacks = {} as Record<TabRoute, readonly ShellFrame[]>;
   for (const tab of TAB_ROUTES) {
     const frames = readFrames((raw.stacks as Record<string, unknown> | undefined)?.[tab]);
-    if (!frames || frames[0].route.name !== tab) return null;
+    if (!frames || frames[0].route.name !== tab || frames[0].id !== rootFrameId(tab)) return null;
     if (frames.slice(1).some((f) => ROUTE_KIND[f.route.name] !== 'pushed')) return null;
     stacks[tab] = frames;
   }
@@ -530,7 +584,24 @@ export function fromHistoryState(
   }
   const overlay = raw.overlay;
   if (overlay !== null && (typeof overlay !== 'string' || overlay.length > 64)) return null;
-  const seq = typeof raw.seq === 'number' && Number.isSafeInteger(raw.seq) ? raw.seq : 0;
+  const seq = raw.seq;
+  if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0) return null;
+  const all = [...Object.values(stacks).flat(), ...sheets.flat()];
+  if (new Set(all.map((frame) => frame.id)).size !== all.length) return null;
+  if (
+    all.some(
+      (frame) =>
+        !cfg.hasRoute(frame.route.name) ||
+        (pageOf(frame.route) !== undefined && !cfg.hasPage(frame.route.name, pageOf(frame.route)!))
+    )
+  )
+    return null;
+  if (all.some((frame) => frame.id.startsWith('f') && Number(frame.id.slice(1)) > seq)) return null;
+  if (
+    state.paxportRoute !==
+    topRoute({ tab: raw.tab, stacks, sheets, overlay: overlay ?? null, seq }).name
+  )
+    return null;
   return { location: { tab: raw.tab, stacks, sheets, overlay: overlay ?? null, seq }, depth };
 }
 
@@ -553,10 +624,11 @@ export function applyRoute(
   input: RouteInput,
   cfg: NavigatorConfig = OPEN_CONFIG
 ): ShellLocation {
-  const route = normalizeRoute(toRoute(input)).route;
+  const route = sanitizeRoute(normalizeRoute(toRoute(input)).route);
+  if (!route) return loc;
   if (!cfg.hasRoute(route.name)) return applyRoute(loc, { name: parentTab(route.name) }, cfg);
   const closed = closeSheet(closeOverlay(loc), { all: true });
-  if (isTabRoute(route.name)) return switchTab(closed, route.name);
+  if (isTabRoute(route.name)) return navigate(closed, route, cfg);
   if (ROUTE_KIND[route.name] === 'pushed') {
     return push(switchTab(closed, parentTab(route.name)), route as PushedRoute, cfg);
   }
@@ -567,11 +639,16 @@ export function applyRoute(
 export function navigate(
   loc: ShellLocation,
   input: RouteInput,
-  cfg: NavigatorConfig = OPEN_CONFIG
+  cfg: NavigatorConfig = OPEN_CONFIG,
+  iface: NavigatorInterface = 'phone'
 ): ShellLocation {
-  const route = normalizeRoute(toRoute(input)).route;
+  const route = sanitizeRoute(normalizeRoute(toRoute(input)).route);
+  if (!route) return loc;
   if (!cfg.hasRoute(route.name)) return loc;
-  if (isTabRoute(route.name)) return switchTab(closeSheet(loc, { all: true }), route.name);
+  if (isTabRoute(route.name)) {
+    const next = switchTab(closeSheet(loc, { all: true }), route.name, iface, cfg);
+    return route.name === 'swap' && route.token ? replace(next, route, cfg) : next;
+  }
   if (ROUTE_KIND[route.name] === 'pushed') return push(loc, route as PushedRoute, cfg);
   const sheet = topSheet(loc);
   if (sheet) {
@@ -591,11 +668,12 @@ export function tabBarCovered(loc: ShellLocation): boolean {
   return loc.sheets.length > 0;
 }
 
-/** Re-tap of the active tab: scroll the top frame first, pop to the root on the next tap. */
-export function retapAction(input: { depth: number; armed: boolean; scrollTop: number }):
-  | 'scroll'
-  | 'pop'
-  | 'none' {
-  if (input.depth > 1) return input.armed ? 'pop' : 'scroll';
+/** Re-tap of the active tab returns pushed pages to the root before scrolling. */
+export function retapAction(input: {
+  depth: number;
+  armed: boolean;
+  scrollTop: number;
+}): 'scroll' | 'pop' | 'pop-to-root' | 'none' {
+  if (input.depth > 1) return 'pop-to-root';
   return input.scrollTop > 0 ? 'scroll' : 'none';
 }
