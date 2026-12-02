@@ -89,6 +89,18 @@ export function parseWalletReadRequest(url: URL, method = 'GET'): WalletReadRequ
   const path = url.pathname.replace(/^\/wallet\/api\/wallet(?=\/)/, '');
   if (!/^(?:\/health$|\/api\/v[12]\/)/.test(path))
     throw new TypeError('Wallet read path is invalid');
+  if (/^\/api\/v2\/addresses\/[^/]+\/(?:transactions|token-transfers)\/?$/.test(path)) {
+    const limits = query.getAll('limit');
+    const limit = Number(limits[0]);
+    if (
+      limits.length > 1 ||
+      (limits.length === 1 &&
+        (!Number.isInteger(limit) || limit < 1 || limit > 50 || String(limit) !== limits[0]))
+    ) {
+      throw new TypeError('Wallet history page bound is invalid');
+    }
+    query.delete('limit');
+  }
   const tenantPath =
     chainId === PAXEER_CONFIG.chainId ? '' : `/chain/${chainId - VIRTUAL_CHAIN_ID_BASE}`;
   const upstreamPath = `${tenantPath}${path}${query.size ? `?${query}` : ''}`;
