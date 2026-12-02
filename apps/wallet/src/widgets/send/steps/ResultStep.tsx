@@ -170,16 +170,18 @@ export function SendFailureResult({
       <Notice tone="error" className="w-full">
         {sendFailureMessage(failure, locale)}
       </Notice>
-      <ShellPinnedActions>
-        <ButtonPair>
-          <Button variant="secondary" size="block" onClick={onClose}>
-            {t.common.close}
-          </Button>
-          <Button variant="primary" size="block" onClick={onRetry}>
-            {t.send.tryAgain}
-          </Button>
-        </ButtonPair>
-      </ShellPinnedActions>
+      <div className="w-full self-stretch">
+        <ShellPinnedActions>
+          <ButtonPair className="self-stretch">
+            <Button variant="secondary" size="block" onClick={onClose}>
+              {t.common.close}
+            </Button>
+            <Button variant="primary" size="block" onClick={onRetry}>
+              {t.send.tryAgain}
+            </Button>
+          </ButtonPair>
+        </ShellPinnedActions>
+      </div>
     </div>
   );
 }
@@ -191,7 +193,7 @@ function PinnedHost({ children }: { children: React.ReactNode }) {
 export function ResultStep() {
   const flow = useSendFlow();
   const shell = useShell();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const desktop = shell.interface === 'desktop';
   useShellHeader({ variant: 'sheet-pushed', hidden: true }, []);
   const transfer = flow?.state.form.transfer ?? null;
@@ -217,6 +219,8 @@ export function ResultStep() {
         fromSymbol={details.symbol}
         toLabel={details.recipient}
         transfer={transfer}
+        locale={locale}
+        networkFee={flow.sentFee?.amountPax}
         submissionWarning={form.error || undefined}
         onDone={(terminal) => flow.finish(terminal)}
         onTerminalChange={flow.setTerminal}
