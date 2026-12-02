@@ -559,10 +559,10 @@ export const fetchTopTokens = () => getWalletTopTokens();
 export const searchTokens = (query: string) => searchWalletTokens(query);
 
 // ── PAX/WPAX Price API (wallet.api.balance.paxportwallet.com) ─────────────
+export const DEFAULT_MARKET_DATA_BASE = '/wallet/api/market';
+
 function marketDataBase(): string {
-  const base = configuredBase(PWA_NETWORK_ENV.marketData);
-  if (base === null) throw new Error(`${PWA_NETWORK_ENV.marketData} is not set`);
-  return base;
+  return configuredBase(PWA_NETWORK_ENV.marketData) ?? DEFAULT_MARKET_DATA_BASE;
 }
 
 export interface PaxPriceLatest {
