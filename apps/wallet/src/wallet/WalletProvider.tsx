@@ -43,10 +43,16 @@ import {
 import { authRedirectUrl, resolveWalletConfig, type WalletConfig } from './config';
 import { IdentitySession, type IdentityProvider, type IdentityUser } from './identity';
 import {
+  createIdentityStorage,
+  type IdentityStorage,
+  type EmbeddedLockState,
+} from './identity-store';
+import {
   authorisedAccount,
   discoverInjectedWallets,
   EMBEDDED_WALLET_INFO,
   injectedWallet,
+  identityStorageKey,
   localWallet,
   transferTransaction,
   type TransferRequest,
@@ -170,6 +176,14 @@ export interface WalletContextValue {
     view: (key: string) => T | Promise<T>
   ) => Promise<T>;
   readonly removeLocalWallet: (proof: VaultProof) => Promise<void>;
+  readonly embeddedLock: EmbeddedLockState | null;
+  readonly embeddedSession: Extract<CustodySession, { kind: 'managed' | 'locked' }> | null;
+  readonly setEmbeddedLock: (pin: string) => Promise<void>;
+  readonly removeEmbeddedLock: (proof: VaultProof) => Promise<void>;
+  readonly unlockEmbeddedPin: (pin: string) => Promise<void>;
+  readonly unlockEmbeddedPasskey: () => Promise<void>;
+  readonly lockEmbedded: () => void;
+  readonly forgetEmbeddedSession: () => Promise<void>;
   readonly embeddedAvailable: boolean;
   readonly configError: string | null;
   readonly error: string | null;
@@ -208,6 +222,8 @@ export interface WalletProviderProps {
   readonly children: ReactNode;
   readonly config?: WalletConfig | null;
   readonly identity?: IdentitySession | null;
+  readonly createIdentity?: typeof IdentitySession.create;
+  readonly identityStorage?: IdentityStorage;
   readonly eventTarget?: EventTarget;
   readonly fetch?: typeof fetch;
   readonly confirm?: PaxeerProviderConfig['confirm'];
@@ -258,6 +274,8 @@ export function WalletProvider({
   children,
   config: configProp,
   identity: identityProp,
+  createIdentity = IdentitySession.create,
+  identityStorage: identityStorageProp,
   eventTarget,
   fetch: fetchImpl,
   confirm,
@@ -280,11 +298,14 @@ export function WalletProvider({
   if (!Number.isSafeInteger(expectedChain) || expectedChain <= 0)
     throw new WalletUnavailableError('the configured wallet chain is invalid');
 
-  const identity = useMemo(() => {
-    if (identityProp !== undefined) return identityProp;
-    if (!config || typeof window === 'undefined') return null;
-    return IdentitySession.create(config, { fetch: fetchImpl });
-  }, [identityProp, config, fetchImpl]);
+  const [identity, publishIdentity] = useState<IdentitySession | null>(null);
+  const identityRef = useRef<IdentitySession | null>(null);
+  const [embeddedLock, publishEmbeddedLock] = useState<EmbeddedLockState | null>(null);
+  const embeddedLockRef = useRef<EmbeddedLockState | null>(null);
+  const setEmbeddedLockState = useCallback((state: EmbeddedLockState | null) => {
+    embeddedLockRef.current = state;
+    publishEmbeddedLock(state);
+  }, []);
 
   const [connection, publishConnection] = useState<Connection>(LOADING);
   const [writeEpoch, setWriteEpoch] = useState(0);
@@ -339,6 +360,61 @@ export function WalletProvider({
       },
     })
   );
+  const pageStorage =
+    identityStorageProp ?? (typeof window === 'undefined' ? undefined : window.localStorage);
+  const storagePending = useRef<Promise<ReturnType<typeof createIdentityStorage>> | null>(null);
+  const identityStore = useCallback(async () => {
+    if (!localEngine.available || !pageStorage) return null;
+    storagePending.current ??= (async () =>
+      createIdentityStorage(pageStorage, {
+        store: await localEngine.store(),
+        vault: await localEngine.vault(),
+      }))();
+    return storagePending.current;
+  }, [localEngine, pageStorage]);
+
+  const getIdentity = useCallback(async (): Promise<IdentitySession> => {
+    if (!config || identityProp === null)
+      throw new WalletUnavailableError(resolved.error ?? 'the embedded wallet is not configured');
+    const storage = await identityStore();
+    if ((await storage?.state()) && localEngine.session.state === 'locked')
+      throw new WalletNotReadyError('unlock embedded session');
+    if (identityRef.current) return identityRef.current;
+    const client =
+      identityProp ?? createIdentity(config, { fetch: fetchImpl, storage: storage ?? pageStorage });
+    identityRef.current = client;
+    publishIdentity(client);
+    return client;
+  }, [
+    config,
+    identityProp,
+    createIdentity,
+    fetchImpl,
+    identityStore,
+    localEngine,
+    pageStorage,
+    resolved.error,
+  ]);
+
+  const lockEmbedded = useCallback((): void => {
+    ++adoptionRef.current;
+    const current = connectionRef.current;
+    const client = identityRef.current;
+    identityRef.current = null;
+    client?.stop();
+    publishIdentity(null);
+    if (current.mode === 'embedded') {
+      setConnection({
+        ...current,
+        status: current.address ? 'locked' : 'signed-out',
+        identity: null,
+        wallet: null,
+      });
+      if (current.wallet?.provider instanceof PaxeerProvider) current.wallet.provider.disconnect();
+    }
+    if (localEngine.session.state !== 'locked') localEngine.session.lock();
+  }, [localEngine, setConnection]);
+
   const [localState, setLocalState] = useState<VaultState>({
     hasWallet: false,
     address: undefined,
@@ -499,6 +575,7 @@ export function WalletProvider({
 
   useEffect(() => {
     const stop = localEngine.session.onLock(() => {
+      if (embeddedLockRef.current) lockEmbedded();
       setLocalState((previous) => ({ ...previous, locked: true }));
       if (connectionRef.current.mode === 'local') {
         setConnection((previous) => ({
@@ -522,17 +599,20 @@ export function WalletProvider({
     return () => {
       stop();
       unbind?.();
+      if (embeddedLockRef.current || identityProp === undefined) identityRef.current?.stop();
+      identityRef.current = null;
       localEngine.session.lock();
       nodeRef.current?.provider.destroy();
       nodeRef.current = null;
     };
-  }, [localEngine, setConnection, local?.window, local?.document]);
+  }, [localEngine, lockEmbedded, setConnection, local?.window, local?.document, identityProp]);
 
   const connectEmbedded = useCallback(async (): Promise<Hex> => {
-    if (!config || !identity)
+    if (!config)
       throw new WalletUnavailableError(resolved.error ?? 'the embedded wallet is not configured');
-    ++adoptionRef.current;
     leaveLocal();
+    const identity = await getIdentity();
+    const adoption = ++adoptionRef.current;
     setBusy(true);
     setError(null);
     setConnection((prev) => ({ ...prev, status: 'connecting', mode: 'embedded' }));
@@ -541,7 +621,18 @@ export function WalletProvider({
         new WalletNetworkProvider({
           gatewayUrl: config.gatewayUrl,
           rpcUrl: config.rpcUrl,
-          token: identity.gatewayToken,
+          token: async () => {
+            if (
+              identityRef.current !== identity ||
+              (embeddedLockRef.current && localEngine.session.state === 'locked')
+            )
+              return null;
+            const token = await identity.gatewayToken();
+            return identityRef.current === identity &&
+              (!embeddedLockRef.current || localEngine.session.state === 'unlocked')
+              ? token
+              : null;
+          },
           chainId: config.chainId,
           fetch: fetchImpl,
           confirm,
@@ -551,12 +642,16 @@ export function WalletProvider({
       const [address] = await wallet.accounts();
       if (!address) throw new WalletUnavailableError('the gateway returned no wallet');
       const user = await identity.user();
+      if (adoption !== adoptionRef.current || identityRef.current !== identity)
+        throw new WalletNotReadyError('connect embedded wallet');
       custodyChoiceRepository.write('embedded');
       const chain = await wallet.chainId();
       if (chain !== activeWalletChain('embedded', expectedChain))
         throw new WalletUnavailableError(
           'the embedded wallet chain differs from the configured chain'
         );
+      if (adoption !== adoptionRef.current || identityRef.current !== identity)
+        throw new WalletNotReadyError('connect embedded wallet');
       setConnection({
         chainId: chain,
         status: 'ready',
@@ -568,12 +663,22 @@ export function WalletProvider({
       return address;
     } catch (cause) {
       setError(message(cause));
-      setConnection(signedOut('embedded'));
+      if (adoption === adoptionRef.current) setConnection(signedOut('embedded'));
       throw cause;
     } finally {
       setBusy(false);
     }
-  }, [config, identity, fetchImpl, confirm, resolved.error, expectedChain, leaveLocal]);
+  }, [
+    config,
+    getIdentity,
+    fetchImpl,
+    confirm,
+    resolved.error,
+    expectedChain,
+    leaveLocal,
+    localEngine,
+    setConnection,
+  ]);
 
   const adoptInjected = useCallback(
     async (detail: Eip6963ProviderDetail, prompt: boolean): Promise<Hex | null> => {
@@ -679,6 +784,10 @@ export function WalletProvider({
     const choice = custodyChoiceRepository.read();
     void (async () => {
       try {
+        const storage = await identityStore();
+        const locked = await storage?.state();
+        if (!alive) return;
+        setEmbeddedLockState(locked ?? null);
         if (localEngine.available) {
           const idle = localIdleRepository.read();
           localEngine.session.setIdleMinutes(idle);
@@ -692,6 +801,21 @@ export function WalletProvider({
             return;
           }
         }
+        if (locked) {
+          if (choice === 'embedded')
+            setConnection({
+              chainId: activeWalletChain('embedded', expectedRef.current),
+              status: 'locked',
+              mode: 'embedded',
+              address: ethers.getAddress(locked.address) as Hex,
+              identity: null,
+              wallet: null,
+            });
+        } else if (config && identityProp !== null) {
+          await getIdentity();
+        }
+        if (choice === 'embedded' && locked) return;
+        const identity = identityRef.current;
         if (choice === 'embedded' && identity && (await identity.session())) {
           await connectEmbedded();
           return;
@@ -716,7 +840,18 @@ export function WalletProvider({
       injectedRef.current = [];
       setInjected([]);
     };
-  }, [eventTarget, identity, connectEmbedded, adoptInjected, localEngine, refreshLocalState]);
+  }, [
+    eventTarget,
+    connectEmbedded,
+    adoptInjected,
+    localEngine,
+    refreshLocalState,
+    identityStore,
+    getIdentity,
+    setEmbeddedLockState,
+    config,
+    identityProp,
+  ]);
 
   useEffect(() => {
     if (!identity) return undefined;
@@ -791,8 +926,7 @@ export function WalletProvider({
 
   const sendEmailCode = useCallback(
     async (email: string): Promise<void> => {
-      if (!identity)
-        throw new WalletUnavailableError(resolved.error ?? 'the embedded wallet is not configured');
+      const identity = await getIdentity();
       setBusy(true);
       setError(null);
       try {
@@ -804,13 +938,12 @@ export function WalletProvider({
         setBusy(false);
       }
     },
-    [identity, redirect, resolved.error]
+    [getIdentity, redirect, resolved.error]
   );
 
   const verifyEmailCode = useCallback(
     async (email: string, code: string): Promise<Hex> => {
-      if (!identity)
-        throw new WalletUnavailableError(resolved.error ?? 'the embedded wallet is not configured');
+      const identity = await getIdentity();
       setBusy(true);
       setError(null);
       try {
@@ -822,13 +955,12 @@ export function WalletProvider({
       }
       return connectEmbedded();
     },
-    [identity, connectEmbedded, resolved.error]
+    [getIdentity, connectEmbedded, resolved.error]
   );
 
   const signInWithProvider = useCallback(
     async (provider: IdentityProvider): Promise<void> => {
-      if (!identity)
-        throw new WalletUnavailableError(resolved.error ?? 'the embedded wallet is not configured');
+      const identity = await getIdentity();
       setBusy(true);
       setError(null);
       try {
@@ -843,7 +975,7 @@ export function WalletProvider({
         setBusy(false);
       }
     },
-    [identity, redirect, resolved.error, leaveLocal]
+    [getIdentity, redirect, resolved.error, leaveLocal]
   );
 
   const requireWallet = useCallback((action: string): WalletInterface => {
@@ -882,10 +1014,21 @@ export function WalletProvider({
       setError(null);
       return;
     }
+    if (current.mode === 'embedded' && embeddedLockRef.current && !identityRef.current)
+      throw new WalletNotReadyError('unlock before sign out');
     setConnection(signedOut(null));
     setBusy(true);
     try {
-      if (current.mode === 'embedded' && identity) await identity.signOut();
+      if (current.mode === 'embedded') {
+        const client = identityRef.current;
+        if (embeddedLockRef.current && !client)
+          throw new WalletNotReadyError('unlock before sign out');
+        if (client) await client.signOut();
+        if (embeddedLockRef.current) {
+          await (await identityStore())?.forget();
+          setEmbeddedLockState(null);
+        }
+      }
       if (current.wallet?.provider instanceof PaxeerProvider) current.wallet.provider.disconnect();
       custodyChoiceRepository.remove();
       setError(null);
@@ -893,7 +1036,69 @@ export function WalletProvider({
     } finally {
       setBusy(false);
     }
-  }, [identity, lockLocal]);
+  }, [lockLocal, identityStore, setEmbeddedLockState]);
+
+  const setEmbeddedLock = useCallback(
+    async (pin: string): Promise<void> => {
+      const current = connectionRef.current;
+      if (current.mode !== 'embedded' || current.status !== 'ready' || !current.address || !config)
+        throw new WalletNotReadyError('set embedded lock');
+      const storage = await identityStore();
+      if (!storage) throw new WalletUnavailableError('device storage is unavailable');
+      await storage.enableLock(pin, identityStorageKey(config), current.address);
+      setEmbeddedLockState((await storage.state()) ?? null);
+    },
+    [config, identityStore, setEmbeddedLockState]
+  );
+
+  const unlockEmbedded = useCallback(
+    async (proof: VaultProof): Promise<void> => {
+      const storage = await identityStore();
+      if (!storage || !(await storage.state()))
+        throw new WalletUnavailableError('the embedded lock is not set');
+      leaveLocal();
+      const adoption = ++adoptionRef.current;
+      try {
+        await storage.unlock(proof);
+        if (adoption !== adoptionRef.current)
+          throw new WalletNotReadyError('unlock embedded session');
+        await connectEmbedded();
+      } catch (cause) {
+        lockEmbedded();
+        throw cause;
+      }
+    },
+    [identityStore, leaveLocal, connectEmbedded, lockEmbedded]
+  );
+
+  const unlockEmbeddedPin = useCallback(
+    (pin: string) => unlockEmbedded({ kind: 'pin', pin }),
+    [unlockEmbedded]
+  );
+  const unlockEmbeddedPasskey = useCallback(
+    () => unlockEmbedded({ kind: 'passkey' }),
+    [unlockEmbedded]
+  );
+
+  const removeEmbeddedLock = useCallback(
+    async (proof: VaultProof): Promise<void> => {
+      const storage = await identityStore();
+      if (!storage) throw new WalletUnavailableError('device storage is unavailable');
+      await storage.disableLock(proof);
+      setEmbeddedLockState(null);
+      await connectEmbedded();
+    },
+    [identityStore, setEmbeddedLockState, connectEmbedded]
+  );
+
+  const forgetEmbeddedSession = useCallback(async (): Promise<void> => {
+    lockEmbedded();
+    await (await identityStore())?.forget();
+    setEmbeddedLockState(null);
+    custodyChoiceRepository.remove();
+    await getIdentity();
+    setConnection(signedOut(null));
+  }, [identityStore, lockEmbedded, setEmbeddedLockState, setConnection, getIdentity]);
 
   const sendTransaction = useCallback(
     async (tx: WalletTransaction) => {
@@ -979,6 +1184,55 @@ export function WalletProvider({
     };
   }, [localState, expectedChain, sendTransaction, lockLocal]);
 
+  const embeddedSession = useMemo<Extract<
+    CustodySession,
+    { kind: 'managed' | 'locked' }
+  > | null>(() => {
+    if (connection.mode !== 'embedded' || !connection.address) return null;
+    const account = {
+      address: connection.address as Address,
+      chainId: connection.chainId as ChainId,
+    };
+    if (connection.status === 'locked')
+      return {
+        kind: 'locked',
+        requestedKind: 'managed',
+        snapshot: { accounts: [account], activeAccount: account, locked: true },
+        capabilities: { getReceiveAddress: async () => account.address },
+      };
+    if (connection.status !== 'ready' || !connection.identity) return null;
+    return {
+      kind: 'managed',
+      identityId: connection.identity.id,
+      snapshot: { accounts: [account], activeAccount: account, locked: false },
+      capabilities: {
+        getReceiveAddress: async () => account.address,
+        submitTransfer: async (request) => {
+          const asset = request.amount.asset;
+          if (asset.chainId !== account.chainId)
+            throw new ChainDisconnectedError(asset.chainId, account.chainId);
+          if (asset.address !== 'native' && request.data !== undefined)
+            throw new WalletUnavailableError('token transfers do not accept custom data');
+          const tx = transferTransaction(
+            {
+              to: request.to,
+              value: ethers.formatUnits(request.amount.baseUnits, asset.decimals),
+              tokenAddress: asset.address === 'native' ? undefined : asset.address,
+              decimals: asset.decimals,
+            },
+            expectedChain
+          );
+          const hash = await sendTransaction({
+            ...tx,
+            data: request.data === undefined ? tx.data : (ethers.hexlify(request.data) as Hex),
+          });
+          return { chainId: account.chainId, transactionHash: hash as HexData };
+        },
+        signOut,
+      },
+    };
+  }, [connection, expectedChain, sendTransaction, signOut, lockEmbedded]);
+
   const value = useMemo<WalletContextValue>(
     () => ({
       status: connection.status,
@@ -1001,7 +1255,15 @@ export function WalletProvider({
       lockLocal,
       refreshLocalState,
       setLocalIdleMinutes,
-      embeddedAvailable: Boolean(config && identity),
+      embeddedLock,
+      embeddedSession,
+      setEmbeddedLock,
+      removeEmbeddedLock,
+      unlockEmbeddedPin,
+      unlockEmbeddedPasskey,
+      lockEmbedded,
+      forgetEmbeddedSession,
+      embeddedAvailable: Boolean(config && identityProp !== null),
       configError: resolved.error,
       error,
       busy,
@@ -1020,6 +1282,15 @@ export function WalletProvider({
     }),
     [
       connection,
+      embeddedLock,
+      embeddedSession,
+      setEmbeddedLock,
+      removeEmbeddedLock,
+      unlockEmbeddedPin,
+      unlockEmbeddedPasskey,
+      lockEmbedded,
+      forgetEmbeddedSession,
+      identityProp,
       localEngine,
       localState,
       localSession,

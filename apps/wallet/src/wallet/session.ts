@@ -15,6 +15,10 @@ import { PAXEER_CONFIG } from '@/lib/constants';
 import type { WalletConfig } from './config';
 import type { IdentitySession } from './identity';
 
+export function identityStorageKey(config: WalletConfig): string {
+  return `sb-${new URL(config.identityUrl).hostname.split('.')[0]}-auth-token`;
+}
+
 export const EMBEDDED_WALLET_INFO: Eip6963ProviderInfo = {
   uuid: '6f1c2d8e-3b4a-4c5d-9e6f-7a8b9c0d1e2f',
   name: 'Paxeer X Wallet',
@@ -38,6 +42,7 @@ export function localWallet(
 
 export interface EmbeddedWalletOptions {
   readonly fetch?: typeof fetch;
+  readonly current?: () => boolean;
   readonly confirm?: (request: ConfirmRequest) => boolean | Promise<boolean>;
 }
 
@@ -49,7 +54,11 @@ export function embeddedWallet(
   const provider = new PaxeerProvider({
     gatewayUrl: config.gatewayUrl,
     rpcUrl: config.rpcUrl,
-    token: identity.gatewayToken,
+    token: async () => {
+      if (options.current && !options.current()) return null;
+      const token = await identity.gatewayToken();
+      return !options.current || options.current() ? token : null;
+    },
     chainId: config.chainId,
     confirm: options.confirm,
     fetch: options.fetch,
