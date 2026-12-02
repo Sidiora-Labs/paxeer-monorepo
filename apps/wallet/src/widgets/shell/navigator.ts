@@ -607,6 +607,19 @@ export function fromHistoryState(
 
 // ── external navigation ──────────────────────────────────────────────────────
 
+export function routeFromExternal(input: unknown, origin: string): ShellRoute | null {
+  if (typeof input !== 'string' || input.length > 2_048) return null;
+  if (isShellRouteName(input)) return defaultRoute(input);
+  try {
+    const incoming = new URL(input, origin);
+    if (!['https:', 'http:'].includes(incoming.protocol) || incoming.origin !== origin) return null;
+    const parsed = parseRouteUrl(incoming);
+    return parsed.ok ? parsed.value : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A bare route name as an external target. */
 export function defaultRoute(name: ShellRouteName): ShellRoute {
   switch (name) {

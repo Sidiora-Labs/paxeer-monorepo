@@ -2,7 +2,7 @@
 import { act, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { ShellRouteName } from '@/domains/shell';
+import { parseRouteUrl, serializeRoute, type ShellRouteName } from '@/domains/shell';
 import type { Interface } from '@/theme/interface';
 import type { ShellCore } from './context';
 import type { NavigatorConfig } from './navigator';
@@ -420,4 +420,30 @@ it(swapHoldsAlsoKeepPushedFramesAndRetaps.name, swapHoldsAlsoKeepPushedFramesAnd
 it(
   desktopEscapeWalksTheSendStepsBeforeDiscarding.name,
   desktopEscapeWalksTheSendStepsBeforeDiscarding
+);
+
+async function recipientNavigationKeepsTheHeldSheetAndResumesAfterRelease() {
+  await mount('phone');
+  await act(async () =>
+    api().openSheet({ name: 'send', to: '0x2222222222222222222222222222222222222222' })
+  );
+  const before = api().location;
+  let release: () => void = () => undefined;
+  await act(async () => {
+    release = api().hold('send');
+  });
+  const parsed = parseRouteUrl(serializeRoute({ name: 'pns' }));
+  expect(parsed.ok).toBe(true);
+  if (!parsed.ok) throw new Error('The names route must parse');
+  await act(async () => api().navigate(parsed.value));
+  expect(api().location).toEqual(before);
+  expect(url()).toBe('/wallet/?screen=send&to=0x2222222222222222222222222222222222222222');
+  await act(async () => release());
+  await act(async () => api().navigate(parsed.value));
+  expect(api().location.sheets).toEqual([]);
+  expect(api().location.stack.at(-1)).toEqual({ name: 'pns' });
+}
+it(
+  recipientNavigationKeepsTheHeldSheetAndResumesAfterRelease.name,
+  recipientNavigationKeepsTheHeldSheetAndResumesAfterRelease
 );

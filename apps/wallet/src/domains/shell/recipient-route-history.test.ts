@@ -67,9 +67,7 @@ async function proveRecipientHistoryAndReload(token?: string) {
   expect(appRoute().routeState).toEqual({ name: 'portfolio' });
   const historyLength = window.history.length;
   await act(async () => {
-    window.dispatchEvent(
-      new CustomEvent('paxeer:deeplink', { detail: { url: serializeRoute(parsed.value) } })
-    );
+    appRoute().navigateRoute(parsed.value);
   });
   expectRecipient(expected);
   expect(window.history.length).toBe(historyLength + 1);
