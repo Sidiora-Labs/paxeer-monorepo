@@ -51,6 +51,7 @@ const (
 var (
 	walletKeyIDPattern  = regexp.MustCompile(`^wallet:[^:]+:[^:]+:secp256k1:[0-9]+$`)
 	accountKeyIDPattern = regexp.MustCompile(`^account:[^:]+:[^:]+:ed25519:[0-9]+$`)
+	signedTextPattern   = regexp.MustCompile(`[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+`)
 )
 
 type serveSettings struct {
@@ -83,6 +84,11 @@ type privateKey = ecdsa.PrivateKey
 
 type requestEnvelope struct {
 	InventoryRequests []server.InventoryKey `json:"inventory_requests"`
+}
+
+type inventoryDocument struct {
+	Sequence string `json:"sequence"`
+	Token    string `json:"token"`
 }
 
 type postMember struct {
@@ -287,22 +293,52 @@ func (s *inventoryService) healthHandler() http.Handler {
 	return mux
 }
 
-func (s *inventoryService) round(ctx context.Context) error {
-	current, err := readInventory(filepath.Join(s.settings.stateDir, stateInventoryName), s.verifier)
+func (s *inventoryService) round(ctx context.Context) (roundErr error) {
+	step := "read of the state"
+	defer func() {
+		if roundErr != nil {
+			message := roundErr.Error()
+			if s.settings.adminToken != "" {
+				message = strings.ReplaceAll(message, s.settings.adminToken, "[redacted]")
+			}
+			message = signedTextPattern.ReplaceAllString(message, "[redacted]")
+			fmt.Fprintf(os.Stderr, "%s inventory round failed step=%q error=%q\n", time.Now().UTC().Format(time.RFC3339Nano), step, message)
+		}
+	}()
+	path := filepath.Join(s.settings.stateDir, stateInventoryName)
+	var current server.WalletInventory
+	_, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		step = "first document"
+		var token string
+		current, token, err = s.fetchFirstInventory(ctx)
+		if err != nil {
+			return err
+		}
+		step = "write"
+		if err := writeInventory(path, []byte(token+"\n")); err != nil {
+			return err
+		}
+	} else {
+		current, err = readInventory(path, s.verifier)
+	}
 	if err != nil {
 		return err
 	}
+	step = "read of the requests"
 	requests, err := s.fetchRequests(ctx)
 	if err != nil {
 		return err
 	}
 	now := time.Now()
+	step = "approval"
 	candidate, approvals, unapproved, changed, err := s.approve(current, requests, now)
 	if err != nil {
 		return err
 	}
 	renew := current.ExpiresAt-now.Unix() <= int64(s.settings.renewalMargin/time.Second)
 	if !changed && !renew {
+		step = "write"
 		if err := s.appendJournal(journalLine{Kind: "round", Time: now.UTC().Format(time.RFC3339Nano), Sequence: current.Sequence, Unapproved: unapproved}); err != nil {
 			return err
 		}
@@ -322,10 +358,12 @@ func (s *inventoryService) round(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	step = "post"
 	if err := s.postConfirmed(ctx, token, candidate); err != nil {
 		return err
 	}
-	if err := writeInventory(filepath.Join(s.settings.stateDir, stateInventoryName), []byte(token+"\n")); err != nil {
+	step = "write"
+	if err := writeInventory(path, []byte(token+"\n")); err != nil {
 		return err
 	}
 	for _, key := range approvals {
@@ -338,6 +376,35 @@ func (s *inventoryService) round(ctx context.Context) error {
 	}
 	s.markRound(time.Now())
 	return nil
+}
+
+func (s *inventoryService) fetchFirstInventory(ctx context.Context) (server.WalletInventory, string, error) {
+	var inventory server.WalletInventory
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.settings.gatewayURL+admitPath, nil)
+	if err != nil {
+		return inventory, "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+s.settings.adminToken)
+	response, err := s.client.Do(req)
+	if err != nil {
+		return inventory, "", err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return inventory, "", fmt.Errorf("gateway first inventory returned status %d", response.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(response.Body, maxTokenBytes+1025))
+	if err != nil || len(raw) > maxTokenBytes+1024 {
+		return inventory, "", errors.New("gateway first inventory is unreadable or exceeds size bound")
+	}
+	var document inventoryDocument
+	if json.Unmarshal(raw, &document) != nil {
+		return inventory, "", errors.New("gateway first inventory is invalid")
+	}
+	if s.verifier.Decode(document.Token, agent.InventoryAudience, maxLifetime, &inventory) != nil || validateInventory(inventory) != nil || document.Sequence != inventory.Sequence {
+		return inventory, "", errors.New("gateway first inventory has invalid signature, scope, lifetime or sequence")
+	}
+	return inventory, document.Token, nil
 }
 
 func nextInventorySequence(sequence string) (string, error) {

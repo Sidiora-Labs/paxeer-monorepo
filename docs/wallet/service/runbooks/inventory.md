@@ -21,9 +21,11 @@ Configure `serve` with `WALLET_INVENTORY_GATEWAY_URL`,
 `WALLET_INVENTORY_ISSUER`, `WALLET_INVENTORY_TENANT` and
 `WALLET_INVENTORY_STATE_DIR`. The bearer file contains the gateway's
 administrator token; the signing key is an owned P-256 PEM file with mode
-`0600`. Seed the persistent state directory with the current signed document
-as `inventory.jwt`, using the same issuer, tenant and signing key as the
-gateway and attestors. The journal is `journal.ndjson` in that directory.
+`0600`. When `inventory.jwt` is absent, the unit takes its first document from
+the gateway and verifies its signing key, issuer and tenant before saving it.
+You can also place the current signed document in that file by hand.
+Failed rounds appear on standard error with their time, step and error.
+The journal is `journal.ndjson` in the state directory.
 
 | Setting | Default | Behaviour |
 | --- | --- | --- |
