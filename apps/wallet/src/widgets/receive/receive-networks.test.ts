@@ -1,13 +1,29 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { rootNetwork, type Network } from '@/lib/networks';
-import { copyAddress, custodyLabel, receiveNetworks, shareAddress } from './receiveNetworks';
+import {
+  copyAddress,
+  custodyLabel,
+  receiveNetworks,
+  resolveReceiveNetwork,
+  shareAddress,
+} from './receiveNetworks';
 
-const words = { custodyEmbedded: 'Managed wallet', custodyLocal: 'Self-custody wallet', custodyInjected: 'Browser wallet' };
+const words = {
+  custodyEmbedded: 'Managed wallet',
+  custodyLocal: 'Self-custody wallet',
+  custodyInjected: 'Browser wallet',
+};
 const ADDRESS = '0x0000000000000000000000000000000000000001';
 
 function virtual(chainId: number): Network {
-  return { chainId, name: `Chain ${chainId}`, rpcUrl: '', explorerUrl: '', kind: 'virtual' } as Network;
+  return {
+    chainId,
+    name: `Chain ${chainId}`,
+    rpcUrl: '',
+    explorerUrl: '',
+    kind: 'virtual',
+  } as Network;
 }
 
 afterEach(() => {
@@ -50,7 +66,10 @@ describe('copy and share', () => {
   test('a dismissed share does not copy', async () => {
     const writeText = vi.fn();
     const abort = Object.assign(new Error('dismissed'), { name: 'AbortError' });
-    vi.stubGlobal('navigator', { share: vi.fn().mockRejectedValue(abort), clipboard: { writeText } });
+    vi.stubGlobal('navigator', {
+      share: vi.fn().mockRejectedValue(abort),
+      clipboard: { writeText },
+    });
     expect(await shareAddress(ADDRESS, 'Wallet Address')).toBe('dismissed');
     expect(writeText).not.toHaveBeenCalled();
   });
@@ -61,3 +80,22 @@ describe('copy and share', () => {
     expect(writeText).toHaveBeenCalledWith(ADDRESS);
   });
 });
+
+function receiveRoutesOnlyResolveSavedNetworks() {
+  const networks = receiveNetworks([virtual(125000001)]);
+  expect(resolveReceiveNetwork('qr/125', networks)).toEqual(rootNetwork());
+  expect(resolveReceiveNetwork('qr/125000001', networks)).toEqual(networks[1]);
+  for (const page of [
+    'qr/999',
+    'qr/NaN',
+    'qr/Infinity',
+    'qr/125/extra',
+    'qr/',
+    '',
+    'qr/9007199254740992',
+  ]) {
+    expect(resolveReceiveNetwork(page, networks)).toBeUndefined();
+  }
+}
+
+test(receiveRoutesOnlyResolveSavedNetworks.name, receiveRoutesOnlyResolveSavedNetworks);

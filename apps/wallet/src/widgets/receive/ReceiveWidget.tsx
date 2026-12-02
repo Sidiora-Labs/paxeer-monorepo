@@ -18,7 +18,7 @@ import {
   Skeleton,
   TokenLogo,
 } from '@/components/ui';
-import { TYPE } from '@/components/ui/kit-styles';
+import { TYPE, shortForm } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
 import { getAvatarPath } from '@/lib/avatar';
 import type { Network } from '@/lib/networks';
@@ -28,16 +28,18 @@ import { useWallet, useWalletState, type WalletState } from '@/providers/WalletP
 import type { WalletContextValue } from '@/wallet/WalletProvider';
 import { ShellPinnedActions } from '@/widgets/shell/ShellPinnedActions';
 import { useShell, useShellHeader } from '@/widgets/shell/useShell';
-import { copyAddress, custodyLabel, shareAddress, useReceiveNetworks } from './receiveNetworks';
+import {
+  copyAddress,
+  custodyLabel,
+  receiveNetworkLogo,
+  resolveReceiveNetwork,
+  shareAddress,
+  useReceiveNetworks,
+} from './receiveNetworks';
 import { RECEIVE_WORDS } from './wording';
 
 function fill(template: string, values: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
-}
-
-/** 6…4 short form of an address (K-30). */
-export function shortForm(address: string): string {
-  return address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address;
 }
 
 /** The address page body: QR card, account, network, address, copy and share. */
@@ -101,7 +103,7 @@ export function ReceiveAddressView({
     return (
       <div
         data-receive-page={status}
-        className="flex flex-col gap-6 px-4 pb-6 pt-2 desktop:px-0 desktop:pt-0"
+        className="flex flex-col gap-section px-4 pb-6 pt-2 desktop:px-0 desktop:pt-0"
       >
         <Notice tone="warning" title={locked ? RECEIVE_WORDS.locked : RECEIVE_WORDS.signedOut} />
         <ShellPinnedActions>
@@ -117,15 +119,20 @@ export function ReceiveAddressView({
     <div
       data-receive-page={loading ? 'loading' : 'address'}
       aria-busy={loading}
-      className="flex flex-col items-center gap-5 px-4 pb-6 pt-2 desktop:px-0 desktop:pt-0"
+      className="flex flex-col items-center gap-section px-4 pb-6 pt-2 desktop:px-0 desktop:pt-0"
     >
       {loading ? (
         <div
           role="status"
           aria-label={RECEIVE_WORDS.loading}
-          className="flex w-full flex-col items-center gap-5 motion-safe:animate-pulse"
+          className="flex w-full flex-col items-center gap-section motion-safe:animate-pulse"
         >
-          <Skeleton className={cn('rounded-16', desktop ? 'size-qr-lg' : 'size-qr')} />
+          <Skeleton
+            className={cn(
+              desktop ? 'size-qr-lg' : 'size-qr',
+              'aspect-square h-auto max-w-full shrink-0 rounded-16'
+            )}
+          />
           <div className="flex items-center gap-3" aria-hidden="true">
             <Skeleton className="size-8" />
             <div className="flex flex-col gap-2">
@@ -135,8 +142,7 @@ export function ReceiveAddressView({
           </div>
           <div className="flex flex-col items-center gap-1" aria-hidden="true">
             <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-5 w-48" />
-            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-5 w-32" />
           </div>
         </div>
       ) : (
@@ -145,15 +151,16 @@ export function ReceiveAddressView({
             value={address}
             label={fill(t.receive.qrLabel, { address })}
             size={desktop ? 240 : 200}
-            centreMark={<TokenLogo symbol="PAX" token={{ native: true }} size={28} />}
+            className="aspect-square h-auto max-w-full shrink-0"
+            centreMark={<TokenLogo {...receiveNetworkLogo(network)} size={28} />}
           />
-          <div className="flex items-center gap-3">
+          <div className="flex max-w-full items-center gap-3">
             <Avatar
               size={32}
               name={activeAccount?.name}
               art={address ? <img src={getAvatarPath(address)} alt="" /> : undefined}
             />
-            <div className="flex flex-col">
+            <div className="flex min-w-0 flex-col break-words">
               <span className={cn('text-pax-primary', TYPE.bodyStrong)}>
                 {activeAccount?.name ?? ''}
               </span>
@@ -166,8 +173,7 @@ export function ReceiveAddressView({
             >{`${t.receive.yourAddress} · ${network.name}`}</span>
             {address ? (
               <span className={cn('font-mono text-pax-primary', TYPE.subhead)} title={address}>
-                <span className="block">{address.slice(0, 21)}</span>
-                <span className="block">{address.slice(21)}</span>
+                {shortForm(address)}
               </span>
             ) : (
               <span className={cn('text-pax-tertiary', TYPE.subhead)}>—</span>
@@ -181,7 +187,7 @@ export function ReceiveAddressView({
             {RECEIVE_WORDS.loading}
           </Button>
         ) : (
-          <ButtonPair>
+          <ButtonPair className="[&>button]:h-auto [&>button]:min-h-button [&>button]:px-4 [&>button]:py-3 [&>button>span]:min-w-0 [&>button>span]:max-w-full">
             {canShare && (
               <Button
                 variant="secondary"
@@ -195,14 +201,11 @@ export function ReceiveAddressView({
             <Button
               variant="primary"
               size="block"
-              aria-label={copied ? t.receive.copied : t.send.copyAddress}
+              aria-label={RECEIVE_WORDS.copyAddress}
               disabled={!address}
               onClick={() => void copy()}
             >
-              <span className="inline-flex items-center gap-2">
-                <Check aria-hidden="true" className={cn('size-icon-sm', !copied && 'hidden')} />
-                {copied ? t.receive.copied : t.send.copyAddress}
-              </span>
+              <ReceiveCopyLabel copied={copied} copiedLabel={t.receive.copied} />
             </Button>
           </ButtonPair>
         )}
@@ -216,7 +219,6 @@ export function ReceiveAddressView({
 }
 
 export function ReceiveWidget() {
-  const shell = useShell();
   const { t } = useLocale();
   const networks = useReceiveNetworks();
   const { status } = useWallet();
@@ -224,11 +226,44 @@ export function ReceiveWidget() {
   useShellHeader({ variant: 'sheet-root', title: t.receive.title }, [t.receive.title]);
   if (status !== 'ready' || !activeAccount?.address || networks.length === 1)
     return <ReceiveAddress network={networks[0]} />;
+  return <ReceiveNetworkList networks={networks} />;
+}
+
+export function ReceiveCopyLabel({
+  copied,
+  copiedLabel,
+}: {
+  copied: boolean;
+  copiedLabel: string;
+}) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-2" aria-hidden="true">
+      <Check className={cn('size-icon-sm shrink-0', !copied && 'invisible')} />
+      <span className="grid min-w-0">
+        <span className={cn('col-start-1 row-start-1', copied && 'invisible')}>
+          {RECEIVE_WORDS.copyAddress}
+        </span>
+        <span className={cn('col-start-1 row-start-1', !copied && 'invisible')}>{copiedLabel}</span>
+      </span>
+    </span>
+  );
+}
+
+export function ReceiveNetworkList({
+  networks,
+  unavailable = false,
+}: {
+  networks: readonly Network[];
+  unavailable?: boolean;
+}) {
+  const shell = useShell();
+  const { t } = useLocale();
   return (
     <div
       data-receive-page="networks"
-      className="flex flex-col gap-4 px-4 pb-6 pt-2 desktop:px-0 desktop:pt-0"
+      className="flex flex-col gap-section px-4 pb-6 pt-2 desktop:px-0 desktop:pt-0"
     >
+      {unavailable && <Notice tone="info" title={RECEIVE_WORDS.networkUnavailable} />}
       <ListGroup eyebrow={t.receive.chooseNetwork}>
         {networks.map((network) => (
           <ListRow
@@ -236,7 +271,7 @@ export function ReceiveWidget() {
             key={network.chainId}
             kind="nav"
             size={72}
-            leading={<TokenLogo symbol="PAX" token={{ native: true }} size={40} />}
+            leading={<TokenLogo {...receiveNetworkLogo(network)} size={40} />}
             title={network.name}
             sub={fill(t.receive.chainId, { id: String(network.chainId) })}
             onClick={() => shell.pushSheetPage(`qr/${network.chainId}`)}
@@ -247,13 +282,49 @@ export function ReceiveWidget() {
   );
 }
 
+export function ReceiveNetworkView({
+  page,
+  networks,
+  activeAccount,
+  mode,
+  status,
+}: {
+  page: string;
+  networks: readonly Network[];
+  activeAccount: WalletState['activeAccount'];
+  mode: WalletContextValue['mode'];
+  status: WalletContextValue['status'];
+}) {
+  const { t } = useLocale();
+  const network = resolveReceiveNetwork(page, networks);
+  const title = network
+    ? fill(RECEIVE_WORDS.receiveOn, { network: network.name })
+    : t.receive.title;
+  useShellHeader({ variant: 'sheet-pushed', title }, [title]);
+  if (!network) return <ReceiveNetworkList networks={networks} unavailable />;
+  return (
+    <ReceiveAddressView
+      network={network}
+      activeAccount={activeAccount}
+      mode={mode}
+      status={status}
+    />
+  );
+}
+
 /** Page `qr/:chain`. */
 export function ReceiveNetworkPage({ route }: { route: ShellRoute }) {
-  const { t } = useLocale();
   const networks = useReceiveNetworks();
+  const { activeAccount } = useWalletState();
+  const { mode, status } = useWallet();
   const page = 'page' in route ? (route.page ?? '') : '';
-  const chain = Number(page.split('/')[1]);
-  const network = networks.find((entry) => entry.chainId === chain) ?? networks[0];
-  useShellHeader({ variant: 'sheet-pushed', title: t.receive.title }, [t.receive.title]);
-  return <ReceiveAddress network={network} />;
+  return (
+    <ReceiveNetworkView
+      page={page}
+      networks={networks}
+      activeAccount={activeAccount}
+      mode={mode}
+      status={status}
+    />
+  );
 }
