@@ -18,6 +18,12 @@ export const PALETTE_WORDING = {
   'palette.keyEnter': 'Enter',
   'palette.keyArrows': '↑ ↓',
   'palette.sequence': '{leader} then {key}',
+  'palette.keyAlt': 'Alt',
+  'palette.keyShift': 'Shift',
+  'palette.shortcut': '{modifier} + {key}',
+  'palette.shiftShortcut': '{modifier} + {shift} + {key}',
+  'palette.recentsReadFailed': 'Your recent searches could not be read on this device.',
+  'palette.recentsWriteFailed': 'Your recent searches could not be saved on this device.',
 
   'group.recent': 'Recent',
   'group.pages': 'Pages',

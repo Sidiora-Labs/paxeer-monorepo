@@ -16,6 +16,11 @@ import type { RouteInput } from '@/widgets/shell/navigator';
 import type { ShellRouteName } from '@/domains/shell';
 import type { ShellApi } from '../../context';
 import { installShortcuts } from './shortcuts';
+import { reportBackgroundFailure } from '@/platform/status/background-failures';
+import { isRecentItemKey, paletteRecentRepository, RECENT_LIMIT } from './recent-storage';
+import { paletteText } from './wording';
+
+export { RECENT_LIMIT } from './recent-storage';
 
 export type PaletteGroup = 'pages' | 'actions' | 'accounts' | 'tokens' | 'settings' | 'contacts';
 
@@ -148,6 +153,7 @@ export function isPaletteOpen(): boolean {
 
 export function openPalette(): void {
   if (state.open) return;
+  loadRecent();
   if (typeof document !== 'undefined') {
     const active = document.activeElement;
     opener = active instanceof HTMLElement && active !== document.body ? active : null;
@@ -187,12 +193,24 @@ export function togglePalette(): void {
 
 // ── recent items ───────────────────────────────────────────────────────────
 
-/*
- * Recent items live in memory for this page session only. Keeping them across visits needs a storage
- * accessor of the palette under `platform/storage` (none exists); a view never touches browser storage itself.
- */
-export const RECENT_LIMIT = 5;
 let recent: string[] = [];
+let recentLoaded = false;
+
+function loadRecent(): void {
+  if (recentLoaded) return;
+  try {
+    recent = [...new Set([...recent, ...paletteRecentRepository.read()])].slice(0, RECENT_LIMIT);
+    recentLoaded = true;
+  } catch {
+    reportBackgroundFailure({
+      domain: 'storage',
+      kind: 'unavailable',
+      code: 'PALETTE_RECENTS_READ_FAILED',
+      message: paletteText('palette.recentsReadFailed'),
+      retryable: true,
+    });
+  }
+}
 
 /** Keys of the items run most recently, newest first. */
 export function getRecentKeys(): readonly string[] {
@@ -200,7 +218,21 @@ export function getRecentKeys(): readonly string[] {
 }
 
 export function recordRecent(key: string): void {
+  const persistent = isRecentItemKey(key) && collectPaletteItems().some((item) => item.key === key);
+  if (persistent) loadRecent();
   recent = [key, ...recent.filter((k) => k !== key)].slice(0, RECENT_LIMIT);
+  if (!persistent) return;
+  try {
+    paletteRecentRepository.write(recent.filter(isRecentItemKey));
+  } catch {
+    reportBackgroundFailure({
+      domain: 'storage',
+      kind: 'unavailable',
+      code: 'PALETTE_RECENTS_WRITE_FAILED',
+      message: paletteText('palette.recentsWriteFailed'),
+      retryable: true,
+    });
+  }
 }
 
 // ── the shell the shortcuts navigate with ─────────────────────────────────
@@ -218,6 +250,15 @@ export function goToScreen(screen: ShellRouteName): boolean {
   return true;
 }
 
+export function runPaletteItem(key: string): boolean {
+  if (!shellSink || shellSink.interface !== 'desktop' || shellSink.holds.length > 0) return false;
+  const item = collectPaletteItems().find((entry) => entry.key === key);
+  if (!item || item.disabled) return false;
+  item.run(shellSink);
+  recordRecent(item.key);
+  return true;
+}
+
 // ── the one shortcut listener ─────────────────────────────────────────────
 
 let uninstall: (() => void) | null = null;
@@ -229,6 +270,7 @@ export function ensureShortcuts(): void {
     openPalette,
     isPaletteOpen,
     go: goToScreen,
+    runItem: runPaletteItem,
   });
 }
 
@@ -243,6 +285,7 @@ export function resetPaletteForTests(): void {
   state = { open: false, session: 0 };
   opener = null;
   recent = [];
+  recentLoaded = false;
   releasePage = null;
   shellSink = null;
   uninstall?.();

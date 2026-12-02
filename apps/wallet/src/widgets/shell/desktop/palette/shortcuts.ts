@@ -3,6 +3,7 @@
  * - Ctrl K / Cmd K toggles the palette, also from inside a field;
  * - "/" opens the palette when no field has focus;
  * - two-key sequences "g" + key go to a page (the second key within SEQUENCE_WINDOW_MS).
+ * - Alt S / Alt R run Send / Receive; Alt Shift L runs the registered Lock action.
  * No single key runs an action. Nothing acts on the phone interface, while a dialog of another
  * owner is open (the palette's own dialog excepted), during text composition, or when another
  * handler already took the key.
@@ -14,6 +15,16 @@ export const SEQUENCE_WINDOW_MS = 1000;
 
 /** The leading key of every sequence. */
 export const SEQUENCE_LEADER = 'g';
+
+export const ACTION_SHORTCUTS: readonly {
+  key: string;
+  shift: boolean;
+  itemKey: string;
+}[] = [
+  { key: 's', shift: false, itemKey: 'palette:action-send' },
+  { key: 'r', shift: false, itemKey: 'palette:action-receive' },
+  { key: 'l', shift: true, itemKey: 'lock:lock.lock-wallet' },
+];
 
 export interface ShortcutSequence {
   /** The second key, as `KeyboardEvent.key` gives it. */
@@ -93,6 +104,7 @@ export interface ShortcutActions {
   isPaletteOpen(): boolean;
   /** Goes to a page; false when it could not (no shell yet). */
   go(screen: ShellRouteName): boolean;
+  runItem?(key: string): boolean;
 }
 
 export interface ShortcutEnvironment {
@@ -199,6 +211,18 @@ export function createShortcutHandler(
     // Everything below: never from a field, never while the palette is open (it owns its keys).
     if (paletteOpen || isEditableTarget(event.target)) {
       cancel();
+      return;
+    }
+    if (event.altKey && !event.metaKey && !event.ctrlKey) {
+      cancel();
+      const shortcut = ACTION_SHORTCUTS.find(
+        (item) =>
+          item.shift === event.shiftKey &&
+          (event.code
+            ? event.code === `Key${item.key.toUpperCase()}`
+            : event.key.toLowerCase() === item.key)
+      );
+      if (shortcut && !event.repeat && actions.runItem?.(shortcut.itemKey)) event.preventDefault();
       return;
     }
     const plain = !event.metaKey && !event.ctrlKey && !event.altKey;

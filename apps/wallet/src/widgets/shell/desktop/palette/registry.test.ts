@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
+import { resetStorageForLifecycle } from '@/platform/storage/registry';
+import { getBackgroundFailures } from '@/platform/status/background-failures';
+import { paletteRecentRepository } from './recent-storage';
 import type { ShellApi } from '../../context';
 import {
   RECENT_LIMIT,
@@ -26,6 +29,7 @@ function fake(id: string, group: PaletteItem['group'] = 'tokens', title = id): P
 
 beforeEach(() => {
   resetPaletteForTests();
+  localStorage.clear();
 });
 afterEach(() => {
   resetPaletteForTests();
@@ -171,3 +175,87 @@ describe('goToScreen', () => {
     expect(goToScreen('swap')).toBe(false);
   });
 });
+
+function registeredRecentKeysSurviveARegistryRestartWithoutItemData() {
+  const items: PaletteItem[] = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'].map((id) => ({
+    id,
+    group: 'pages',
+    title: `Page ${id}`,
+    hint: 'Page information',
+    run(shell) {
+      shell.navigate({ screen: 'portfolio' });
+    },
+  }));
+  registerPaletteItems('pages', items);
+  for (const id of ['alpha', 'beta', 'gamma', 'alpha', 'delta', 'epsilon', 'zeta']) {
+    recordRecent(`pages:${id}`);
+  }
+  const expected = ['pages:zeta', 'pages:epsilon', 'pages:delta', 'pages:alpha', 'pages:gamma'];
+  expect(getRecentKeys()).toEqual(expected);
+  expect(paletteRecentRepository.read()).toEqual(expected);
+  const stored = JSON.parse(localStorage.getItem(paletteRecentRepository.registration.key)!);
+  expect(stored.value).toEqual(expected);
+  expect(JSON.stringify(stored.value)).not.toContain('Page information');
+  expect(JSON.stringify(stored.value)).not.toContain('Page alpha');
+  resetPaletteForTests();
+  registerPaletteItems('pages', items);
+  openPalette();
+  expect(getRecentKeys()).toEqual(expected);
+}
+
+test(
+  registeredRecentKeysSurviveARegistryRestartWithoutItemData.name,
+  registeredRecentKeysSurviveARegistryRestartWithoutItemData
+);
+
+function recentStorageRejectsAddressesAndNonKeyPayloads() {
+  for (const value of [
+    ['contacts:0x' + 'a'.repeat(40)],
+    ['contacts:person-0x' + 'a'.repeat(40)],
+    ['pages:page 120 PAX'],
+    ['pages:wallet', 'pages:wallet'],
+    Array.from({ length: RECENT_LIMIT + 1 }, (_, i) => `pages:page-${i}`),
+  ]) {
+    expect(() => paletteRecentRepository.write(value)).toThrow('Recent item keys are invalid');
+  }
+  expect(localStorage.getItem(paletteRecentRepository.registration.key)).toBeNull();
+}
+
+test(
+  recentStorageRejectsAddressesAndNonKeyPayloads.name,
+  recentStorageRejectsAddressesAndNonKeyPayloads
+);
+
+function invalidSavedRecentKeysResetWithAStorageSignal() {
+  localStorage.setItem(
+    paletteRecentRepository.registration.key,
+    JSON.stringify({
+      version: 1,
+      writtenAt: Date.now(),
+      value: ['contacts:0x' + 'b'.repeat(40)],
+    })
+  );
+  openPalette();
+  expect(getRecentKeys()).toEqual([]);
+  expect(localStorage.getItem(paletteRecentRepository.registration.key)).toBeNull();
+  expect(getBackgroundFailures().some((failure) => failure.code === 'STORAGE_CORRUPT')).toBe(true);
+}
+
+test(
+  invalidSavedRecentKeysResetWithAStorageSignal.name,
+  invalidSavedRecentKeysResetWithAStorageSignal
+);
+
+function recentKeysAreRemovedWhenTheAccountLeavesTheDevice() {
+  paletteRecentRepository.write(['palette:page-names']);
+  resetStorageForLifecycle('logout');
+  resetPaletteForTests();
+  openPalette();
+  expect(getRecentKeys()).toEqual([]);
+  expect(localStorage.getItem(paletteRecentRepository.registration.key)).toBeNull();
+}
+
+test(
+  recentKeysAreRemovedWhenTheAccountLeavesTheDevice.name,
+  recentKeysAreRemovedWhenTheAccountLeavesTheDevice
+);

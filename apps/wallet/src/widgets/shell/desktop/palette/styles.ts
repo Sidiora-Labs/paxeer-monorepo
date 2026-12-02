@@ -7,7 +7,7 @@ export const PALETTE_CLASSES = {
   scrim:
     'absolute inset-0 [background:var(--palette-scrim)] [backdrop-filter:var(--palette-backdrop)]',
   panel:
-    'relative mx-auto mt-palette-top flex w-full max-w-palette flex-col overflow-hidden rounded-scale-2xl bg-pax-popover shadow-float',
+    'relative mx-auto mt-palette-top flex max-h-[calc(100dvh-var(--offset-palette-top)-var(--space-palette-inset))] w-full max-w-palette flex-col overflow-hidden rounded-scale-2xl bg-pax-popover shadow-float',
   searchRow:
     'flex h-palette-row shrink-0 items-center gap-3 px-4 shadow-[inset_0_-1px_0_var(--color-border-subtle)]',
   searchIcon: 'flex size-icon-sm shrink-0 items-center justify-center text-pax-secondary',
@@ -18,11 +18,11 @@ export const PALETTE_CLASSES = {
     'group inline-flex min-h-[var(--touch-target)] min-w-[var(--touch-target)] shrink-0 items-center justify-center outline-none',
   escChipFace:
     'inline-flex h-6 items-center rounded-scale-sm bg-pax-control px-2 text-caption2 font-medium text-pax-secondary group-hover:text-pax-primary',
-  list: 'max-h-palette-list-max overflow-y-auto overscroll-contain p-2',
+  list: 'min-h-0 max-h-palette-list-max overflow-y-auto overscroll-contain p-2',
   group: 'flex flex-col pb-1 last:pb-0',
   groupLabel:
     'px-2 pb-1 pt-2 text-caption2 font-medium uppercase tracking-label text-pax-secondary',
-  row: 'relative flex cursor-pointer items-center gap-3 rounded-scale-lg p-2 text-pax-primary',
+  row: 'relative flex min-h-palette-row cursor-pointer flex-wrap items-center gap-3 rounded-scale-lg p-2 text-pax-primary',
   rowDisabled: 'cursor-default text-pax-disabled [&_[data-palette-icon]]:text-pax-disabled',
   rowHighlight: 'absolute inset-0 rounded-scale-lg bg-pax-state-focus',
   /** One fixed 18 slot: any glyph is scaled to fill it and drawn with the slot's stroke (set inline). */
