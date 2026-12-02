@@ -34,7 +34,8 @@ import {
   type TokenMetadataPublic,
   type PaxPriceLatest,
 } from '@/lib/api';
-import { BlockscoutApiError, type WalletTokenMetadata } from '@/lib/data';
+import { BlockscoutApiError, getBlockscoutClient, type WalletTokenMetadata } from '@/lib/data';
+import { PAXEER_CONFIG } from '@/lib/constants';
 
 export type TimePeriod = '1H' | '1D' | '1W' | '1M' | 'ALL';
 
@@ -62,6 +63,30 @@ export interface TokenMetaResult {
 
 export const TOKEN_META_NEGATIVE_TTL = 30_000;
 export const TOKEN_META_TTL = 5 * 60_000;
+
+export interface NativeMarketSupply {
+  available_supply?: string | number | null;
+}
+
+export function useTokenMarketSupplyQuery(chainId: number | null, enabled: boolean) {
+  return useScopedQuery<number | null>({
+    queryKey: ['tokenMarketSupply', chainId],
+    queryFn: async () => {
+      const data = await getBlockscoutClient().get<NativeMarketSupply>('/v2/stats/charts/market');
+      if (data.available_supply == null) return null;
+      if (
+        (typeof data.available_supply !== 'number' && typeof data.available_supply !== 'string') ||
+        (typeof data.available_supply === 'string' && data.available_supply.trim() === '')
+      )
+        throw new TypeError('Invalid circulating supply');
+      const supply = Number(data.available_supply);
+      if (!Number.isFinite(supply) || supply < 0) throw new TypeError('Invalid circulating supply');
+      return supply > 0 ? supply : null;
+    },
+    enabled: enabled && chainId === PAXEER_CONFIG.chainId,
+    staleTime: 60_000,
+  });
+}
 
 async function metadataOrNotFound<T>(
   producer: () => Promise<T>,

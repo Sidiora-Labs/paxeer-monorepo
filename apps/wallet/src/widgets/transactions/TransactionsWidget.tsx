@@ -2,7 +2,7 @@
 
 /**
  * Activity (tab root): native transactions and token transfers in two sections, grouped by local day, 20 per page
- * on both cursors, with the open swap of this account's journal as a pending row at the top of "Today".
+ * on both cursors, with the open swap of this account's journal at the top of "Today".
  *
  * The first page flows through `useTxHistoryQuery` (cached, deduped, refetched on focus); later pages are read with
  * the same reader and its cursors.
@@ -29,7 +29,12 @@ import { TYPE } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
 import { fetchPortfolioTransactions } from '@/lib/api';
 import { usePaxPriceQuery, useTxHistoryQuery, type TxHistoryRow } from '@/lib/queries';
-import type { WalletTokenTransferItem, WalletTransaction } from '@/lib/data';
+import { normalizeHistory } from '@/lib/queries/transactions';
+import { Onboarding } from '@/components/onboarding/Onboarding';
+import { LockScreen } from '@/widgets/lock/LockScreen';
+import type { WalletStatus } from '@/wallet/WalletProvider';
+import { ACTIVITY_WORDS } from './wording';
+import { SwapActivityResult } from './SwapActivityResult';
 import type { WalletHistoryCursor } from '@/lib/wallet-history';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { swapJournalStorage } from '@/platform/storage/swap-records';
@@ -65,16 +70,6 @@ function writeTab(tab: ActivityTab) {
   chosenTab = tab;
 }
 
-const txRow = (tx: WalletTransaction): TxHistoryRow => ({
-  hash: tx.tx_hash,
-  fromAddress: tx.from_address,
-  toAddress: tx.to_address ?? '',
-  amountRaw: /^\d+$/.test(tx.value_raw) ? tx.value_raw : '0',
-  decimals: 18,
-  symbol: 'PAX',
-  timestamp: tx.timestamp || null,
-});
-
 /** Desktop toolbar filter: direction against the wallet, then a search over hash, addresses and symbol. */
 export function filterRows(
   rows: readonly TxHistoryRow[],
@@ -89,22 +84,25 @@ export function filterRows(
     if (type === 'sent' && !sent) return false;
     if (type === 'received' && sent) return false;
     if (!q) return true;
-    return [row.hash, row.fromAddress, row.toAddress, row.symbol].some((field) => field.toLowerCase().includes(q));
+    return [
+      row.hash,
+      row.fromAddress,
+      row.toAddress,
+      row.symbol,
+      row.details?.method,
+      row.details?.approvalSymbol,
+      row.details?.swapIn,
+      row.details?.swapOut,
+    ].some((field) => field?.toLowerCase().includes(q));
   });
 }
 
-const transferRow = (item: WalletTokenTransferItem): TxHistoryRow => ({
-  hash: item.tx_hash,
-  fromAddress: item.from_address,
-  toAddress: item.to_address,
-  amountRaw: /^\d+$/.test(item.amount_raw) ? item.amount_raw : '0',
-  decimals: Number.isInteger(item.token_decimals) ? Number(item.token_decimals) : 18,
-  symbol: item.token_symbol || '???',
-  timestamp: item.timestamp || null,
-});
-
 /** The open (not yet confirmed) swap of this account's journal, polled every 8 s. */
-function usePendingSwap(account: string | null, chainId: number | null, onConfirmed: () => void): SwapIntent | null {
+function usePendingSwap(
+  account: string | null,
+  chainId: number | null,
+  onConfirmed: () => void
+): SwapIntent | null {
   const [pending, setPending] = useState<SwapIntent | null>(null);
   const previous = useRef<string | null>(null);
   const confirmed = useRef(onConfirmed);
@@ -124,7 +122,8 @@ function usePendingSwap(account: string | null, chainId: number | null, onConfir
       const progress = intent ? swapProgress(intent) : null;
       const open = intent && progress !== 'confirmed' ? intent : null;
       if (previous.current && (!open || open.id !== previous.current)) {
-        if (intent && intent.id === previous.current && progress === 'confirmed') confirmed.current();
+        if (intent && intent.id === previous.current && progress === 'confirmed')
+          confirmed.current();
       }
       previous.current = open?.id ?? null;
       setPending(open);
@@ -136,13 +135,138 @@ function usePendingSwap(account: string | null, chainId: number | null, onConfir
   return pending;
 }
 
-export function TransactionsWidget({ onTxDetail, onToast }: TransactionsWidgetProps) {
+export function ActivityAccess({
+  status,
+  mode,
+  onAttempt,
+}: {
+  status: WalletStatus;
+  mode: 'local' | 'embedded' | 'injected' | null;
+  onAttempt(running: boolean): void;
+}) {
+  if (status === 'locked')
+    return (
+      <LockScreen custody={mode === 'embedded' ? 'embedded' : 'local'} onAttempt={onAttempt} />
+    );
+  if (status === 'loading' || status === 'connecting') return <RowCardSkeleton logo={40} />;
+  return <Onboarding initialStep="embedded-signin" />;
+}
+
+export function TransactionsWidget(props: TransactionsWidgetProps) {
+  const wallet = useWallet();
+  const { activeAccount } = useWalletState();
+  const [unlocking, setUnlocking] = useState(false);
+  if (unlocking || wallet.status !== 'ready' || !activeAccount) {
+    return (
+      <ActivityAccess
+        status={unlocking ? 'locked' : wallet.status}
+        mode={wallet.mode}
+        onAttempt={setUnlocking}
+      />
+    );
+  }
+  return (
+    <ConnectedTransactionsWidget
+      key={`${wallet.chainId}:${activeAccount.address.toLowerCase()}`}
+      {...props}
+    />
+  );
+}
+
+export function ActivityPagination({
+  canShowMore,
+  paging,
+  pageError,
+  onMore,
+  onRetry,
+  wording: t,
+  retry,
+}: {
+  canShowMore: boolean;
+  paging: boolean;
+  pageError: boolean;
+  onMore(): void;
+  onRetry(): void;
+  wording: ReturnType<typeof useLocale>['t']['activity'];
+  retry: string;
+}) {
+  if (pageError)
+    return (
+      <Notice tone="warning" action={{ label: retry, onClick: onRetry }}>
+        {t.loadMoreFailed}
+      </Notice>
+    );
+  if (paging)
+    return (
+      <div role="status" aria-label={t.loadingMore}>
+        <RowCardSkeleton logo={40} />
+        <RowCardSkeleton logo={40} />
+      </div>
+    );
+  return canShowMore ? (
+    <Button variant="secondary" size="inline" className="self-center" onClick={onMore}>
+      {t.showMore}
+    </Button>
+  ) : null;
+}
+
+export function ActivityEmptySearch({
+  more,
+  title,
+  children,
+}: {
+  more: boolean;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-6 pt-8">
+      <EmptyState icon="search" title={title} compact />
+      {more && children}
+    </div>
+  );
+}
+
+export function JournalActivityRow({
+  intent,
+  onOpen,
+  wording: t,
+}: {
+  intent: SwapIntent;
+  onOpen(intent: SwapIntent): void;
+  wording: ReturnType<typeof useLocale>['t']['activity'];
+}) {
+  const progress = swapProgress(intent);
+  if (progress === 'confirmed') return null;
+  const pending = progress === 'pending' || progress === 'partial';
+  return (
+    <ActivityRow
+      icon={
+        <RowIcon
+          symbol={intent.quote.tokenIn.symbol}
+          native
+          glyph={<Repeat aria-hidden="true" />}
+          badge={<StatusBadge kind={pending ? 'pending' : 'failed'} />}
+        />
+      }
+      title={t.swap}
+      sub={pending ? t.pending : t.failed}
+      status={pending ? 'pending' : 'failed'}
+      amount={`-${formatTokenAmount(intent.quote.amountIn, intent.quote.tokenIn.decimals)} ${intent.quote.tokenIn.symbol}`}
+      onClick={() => onOpen(intent)}
+    />
+  );
+}
+
+function ConnectedTransactionsWidget({ onTxDetail, onToast }: TransactionsWidgetProps) {
   const { activeAccount } = useWalletState();
   const wallet = useWallet();
   const online = useOnlineStatus();
   const address = activeAccount?.address;
   const walletAddress = address ?? '';
-  const { t: catalog } = useLocale();
+  const { t: catalog, locale } = useLocale();
+  const words = ACTIVITY_WORDS[locale];
+  const [result, setResult] = useState<SwapIntent | null>(null);
   const t = catalog.activity;
   const [tab, setTab] = useState<ActivityTab>('tx');
   useEffect(() => setTab(readTab()), []);
@@ -167,7 +291,9 @@ export function TransactionsWidget({ onTxDetail, onToast }: TransactionsWidgetPr
   useEffect(() => {
     setMore({ transactions: [], transfers: [] });
     setPageError(false);
-    setCursor(first ? { transactions: first.nextPageParams, transfers: first.nextTransferPageParams } : null);
+    setCursor(
+      first ? { transactions: first.nextPageParams, transfers: first.nextTransferPageParams } : null
+    );
   }, [first]);
 
   const done = !cursor || (!cursor.transactions && !cursor.transfers);
@@ -176,18 +302,18 @@ export function TransactionsWidget({ onTxDetail, onToast }: TransactionsWidgetPr
     setPaging(true);
     setPageError(false);
     try {
-      const page = await fetchPortfolioTransactions(address, PAGE, cursor);
+      const page = normalizeHistory(await fetchPortfolioTransactions(address, PAGE, cursor));
       setMore((previous) => ({
         transactions: cursor.transactions
-          ? [...previous.transactions, ...(page.transactions ?? []).map(txRow)]
+          ? [...previous.transactions, ...page.transactions]
           : previous.transactions,
         transfers: cursor.transfers
-          ? [...previous.transfers, ...(page.token_transfers ?? []).map(transferRow)]
+          ? [...previous.transfers, ...page.transfers]
           : previous.transfers,
       }));
       setCursor({
-        transactions: cursor.transactions ? page.next_page_params : null,
-        transfers: cursor.transfers ? page.next_transfer_page_params : null,
+        transactions: cursor.transactions ? page.nextPageParams : null,
+        transfers: cursor.transfers ? page.nextTransferPageParams : null,
       });
     } catch {
       setPageError(true);
@@ -217,7 +343,10 @@ export function TransactionsWidget({ onTxDetail, onToast }: TransactionsWidgetPr
 
   const now = new Date();
   const rows = useMemo(
-    () => [...((tab === 'tx' ? first?.transactions : first?.transfers) ?? []), ...(tab === 'tx' ? more.transactions : more.transfers)],
+    () => [
+      ...((tab === 'tx' ? first?.transactions : first?.transfers) ?? []),
+      ...(tab === 'tx' ? more.transactions : more.transfers),
+    ],
     [tab, first, more]
   );
   // Desktop: the toolbar's type and search narrow the loaded rows; the first 25 show, "Show more" adds 25.
@@ -225,7 +354,10 @@ export function TransactionsWidget({ onTxDetail, onToast }: TransactionsWidgetPr
     () => (desktop ? filterRows(rows, walletAddress, type, query) : rows),
     [desktop, rows, walletAddress, type, query]
   );
-  const shown = useMemo(() => (desktop ? filtered.slice(0, limit) : filtered), [desktop, filtered, limit]);
+  const shown = useMemo(
+    () => (desktop ? filtered.slice(0, limit) : filtered),
+    [desktop, filtered, limit]
+  );
   const groups = useMemo(() => groupByDay(shown, (row) => row.timestamp, new Date()), [shown]);
   const narrowed = desktop && (type !== 'all' || query.trim() !== '');
   const canShowMore = desktop && (filtered.length > limit || !done);
@@ -255,26 +387,19 @@ export function TransactionsWidget({ onTxDetail, onToast }: TransactionsWidgetPr
   };
 
   const pendingRow = pending ? (
-    <ActivityRow
-      key={`pending-${pending.id}`}
-      icon={
-        <RowIcon
-          symbol={pending.quote.tokenIn.symbol}
-          native
-          glyph={<Repeat aria-hidden="true" />}
-          badge={<StatusBadge kind="pending" />}
-        />
-      }
-      title={t.swap}
-      sub={t.pending}
-      status="pending"
-      amount={`-${formatTokenAmount(pending.quote.amountIn, pending.quote.tokenIn.decimals)} ${pending.quote.tokenIn.symbol}`}
-      onClick={(() => {
-        const hash = pending.transactions.findLast((tx) => tx.hash)?.hash;
-        return hash && onTxDetail ? () => onTxDetail(hash) : undefined;
-      })()}
-    />
+    <JournalActivityRow intent={pending} onOpen={setResult} wording={t} />
   ) : null;
+  const pagination = (
+    <ActivityPagination
+      canShowMore={canShowMore}
+      paging={paging}
+      pageError={pageError}
+      onMore={showMore}
+      onRetry={() => void loadMore()}
+      wording={t}
+      retry={catalog.common.retry}
+    />
+  );
 
   const todayLabel = dayLabel(now, now);
   const sections = [
@@ -290,7 +415,13 @@ export function TransactionsWidget({ onTxDetail, onToast }: TransactionsWidgetPr
     <div className="flex w-full flex-col pb-6">
       {desktop ? (
         <div data-ui="activity-toolbar" className="flex h-hit items-center gap-4 lg:h-9">
-          <SegmentedControl label={t.sections} value={tab} options={sections} onChange={changeTab} className="h-button w-60 lg:h-9" />
+          <SegmentedControl
+            label={t.sections}
+            value={tab}
+            options={sections}
+            onChange={changeTab}
+            className="h-button w-60 lg:h-9"
+          />
           <div role="group" aria-label={t.typeFilter} className="flex items-center gap-2">
             {types.map((option) => (
               <Chip
@@ -330,13 +461,19 @@ export function TransactionsWidget({ onTxDetail, onToast }: TransactionsWidgetPr
         <div className="px-4 pt-6 desktop:px-0">
           {notice}
           {first && txQuery.dataUpdatedAt > 0 && (
-            <p className={cn('mt-2 px-4 text-pax-mid', TYPE.footnote)}>{updatedLabel(txQuery.dataUpdatedAt)}</p>
+            <p className={cn('mt-2 px-4 text-pax-mid', TYPE.footnote)}>
+              {updatedLabel(txQuery.dataUpdatedAt)}
+            </p>
           )}
         </div>
       )}
 
       {loading ? (
-        <div className="flex flex-col gap-3 px-4 pt-6 desktop:px-0" role="status" aria-label={t.loading}>
+        <div
+          className="flex flex-col gap-3 px-4 pt-6 desktop:px-0"
+          role="status"
+          aria-label={t.loading}
+        >
           <Skeleton className="h-3 w-16" />
           <div className="flex flex-col gap-px overflow-hidden rounded-16 bg-pax-surface">
             {Array.from({ length: 6 }, (_, i) => (
@@ -345,9 +482,12 @@ export function TransactionsWidget({ onTxDetail, onToast }: TransactionsWidgetPr
           </div>
         </div>
       ) : narrowed && shown.length === 0 ? (
-        <div className="pt-8">
-          <EmptyState icon="search" title={t.searchEmpty} compact />
-        </div>
+        <ActivityEmptySearch
+          more={canShowMore || paging || pageError}
+          title={!done ? words.noLoadedMatch : t.searchEmpty}
+        >
+          {pagination}
+        </ActivityEmptySearch>
       ) : !hasRows ? (
         failed ? null : (
           <div className="pt-8">
@@ -378,33 +518,19 @@ export function TransactionsWidget({ onTxDetail, onToast }: TransactionsWidgetPr
                   paxPrice={paxPrice?.latest}
                   time={timeLabel(row.timestamp, now)}
                   wording={t}
+                  locale={locale}
                 />
               ))}
             </ListGroup>
           ))}
           <div ref={sentinel} aria-hidden="true" />
-          {pageError ? (
-            <Notice tone="warning" action={{ label: catalog.common.retry, onClick: () => void loadMore() }}>
-              {t.loadMoreFailed}
-            </Notice>
-          ) : paging ? (
-            <div
-              className="flex flex-col gap-px overflow-hidden rounded-16 bg-pax-surface"
-              role="status"
-              aria-label={t.loadingMore}
-            >
-              <RowCardSkeleton logo={40} className="rounded-none" />
-              <RowCardSkeleton logo={40} className="rounded-none" />
-            </div>
-          ) : canShowMore ? (
-            <Button variant="secondary" size="inline" className="self-center" onClick={showMore}>
-              {t.showMore}
-            </Button>
-          ) : done && first && !narrowed ? (
+          {pagination}
+          {!pageError && !paging && !canShowMore && done && first && !narrowed && (
             <p className={cn('pt-1 text-center text-pax-mid', TYPE.footnote)}>{t.noMore}</p>
-          ) : null}
+          )}
         </div>
       )}
+      {result && <SwapActivityResult intent={result} onClose={() => setResult(null)} />}
     </div>
   );
 }

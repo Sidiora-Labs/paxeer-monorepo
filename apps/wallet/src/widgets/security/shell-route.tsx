@@ -15,14 +15,22 @@ import { useSecurityHeader } from './deps';
 import { DeviceLockPage } from './DeviceLockPage';
 import { SecretPage } from './SecretPage';
 import { SecurityPage } from './SecurityPage';
-import { W } from './wording';
+import { useSecurityWording, type SecurityWording } from './wording';
 
-function page(title: string, Body: ComponentType, largeTitle = true): ShellRouteComponent {
+function page(
+  titleKey: keyof Pick<
+    SecurityWording,
+    'security' | 'changePin' | 'autoLock' | 'deviceLock' | 'recoveryPhrase' | 'privateKey'
+  >,
+  Body: ComponentType,
+  largeTitle = true
+): ShellRouteComponent {
   function SecurityShellPage() {
+    const title = useSecurityWording()[titleKey];
     useSecurityHeader({ variant: 'sheet-pushed', title, largeTitle }, [title]);
     return <Body />;
   }
-  SecurityShellPage.displayName = `SecurityShellPage(${title})`;
+  SecurityShellPage.displayName = `SecurityShellPage(${titleKey})`;
   return SecurityShellPage;
 }
 
@@ -31,12 +39,12 @@ const PrivateKeyPage = () => <SecretPage kind="key" />;
 
 /** The Security pages of the Settings sheet, keyed by page path. */
 export const securityShellPages: Record<string, ShellRouteComponent> = {
-  security: page(W.security, SecurityPage),
-  'security/change-pin': page(W.changePin, ChangePinPage, false),
-  'security/auto-lock': page(W.autoLock, AutoLockPage),
-  'security/device-lock': page(W.deviceLock, DeviceLockPage, false),
-  'security/recovery-phrase': page(W.recoveryPhrase, RecoveryPhrasePage, false),
-  'security/private-key': page(W.privateKey, PrivateKeyPage, false),
+  security: page('security', SecurityPage),
+  'security/change-pin': page('changePin', ChangePinPage, false),
+  'security/auto-lock': page('autoLock', AutoLockPage),
+  'security/device-lock': page('deviceLock', DeviceLockPage, false),
+  'security/recovery-phrase': page('recoveryPhrase', RecoveryPhrasePage, false),
+  'security/private-key': page('privateKey', PrivateKeyPage, false),
 };
 
 /** Desktop forms of the Security pages: Change PIN is a 420 dialog; the others stay panes of the split. */

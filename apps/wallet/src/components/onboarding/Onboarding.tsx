@@ -3,10 +3,19 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useWallet } from '@/wallet/WalletProvider';
 import { WalletSetup as SetupFlowPage, type SetupFlow } from '@/widgets/walletSetup';
+import { LockKeyhole } from 'lucide-react';
+import { shortForm } from '@/components/ui/kit-styles';
+import { ListGroup, ListRow } from '@/components/ui/rows';
+import { signInReturnRepository } from '@/app/auth/return-address';
+import { signInDraftRepository } from './sign-in-state';
 import { EmbeddedSignIn } from './EmbeddedSignIn';
 import { useOnboardingCopy } from './onboarding-copy';
 import { SelfCustodyOptions } from './SelfCustodyOptions';
-import { useOnboardingStep, type OnboardingStep, type OnboardingStepApi } from './use-onboarding-step';
+import {
+  useOnboardingStep,
+  type OnboardingStep,
+  type OnboardingStepApi,
+} from './use-onboarding-step';
 import { WalletSetup } from './WalletSetup';
 import { Welcome } from './Welcome';
 
@@ -14,6 +23,7 @@ export type { OnboardingStep, OnboardingStepApi } from './use-onboarding-step';
 
 interface OnboardingProps {
   initialStep?: OnboardingStep;
+  onDone?: () => void;
   /**
    * Pages of the steps this host does not draw itself (PIN, passkey and the self-custody flows).
    * Return null for a step that is not yours; the host then shows the welcome.
@@ -50,7 +60,12 @@ const SETUP_FLOW: Partial<Record<OnboardingStep, SetupFlow>> = {
  * The onboarding step host: the full-screen frame outside the shell for signed-out and connecting
  * sessions. Steps are history entries (`history.state.onboarding`, step names only).
  */
-export function Onboarding({ initialStep, renderStep, deviceOptions }: OnboardingProps = {}) {
+export function Onboarding({
+  initialStep,
+  onDone,
+  renderStep,
+  deviceOptions,
+}: OnboardingProps = {}) {
   const wallet = useWallet();
   const copy = useOnboardingCopy();
   const api = useOnboardingStep(initialStep ?? 'welcome');
@@ -65,29 +80,91 @@ export function Onboarding({ initialStep, renderStep, deviceOptions }: Onboardin
     if (connectingEmbedded && step !== 'embedded-setup') go('embedded-setup', 'replace');
   }, [connectingEmbedded, step, go]);
 
-  // The setup page left without a result (signed out, no error): back to the welcome.
+  const embeddedReady = wallet.status === 'ready' && wallet.mode === 'embedded';
+  const hasDevice = wallet.hasLocalWallet || wallet.localState?.hasWallet;
+  const address = wallet.localState?.address;
+  const deviceSubtitle = address ? (
+    <>
+      {copy.deviceWallet} ·{' '}
+      <span className="font-mono" aria-label={address}>
+        {shortForm(address)}
+      </span>
+    </>
+  ) : (
+    copy.deviceWallet
+  );
+  const [retry, setRetry] = useState(0);
+  const [setupError, setSetupError] = useState(false);
+
   useEffect(() => {
-    if (step === 'embedded-setup' && !connecting && !wallet.error) go('welcome', 'replace');
-  }, [step, connecting, wallet.error, go]);
+    if (embeddedReady && wallet.embeddedLock) onDone?.();
+  }, [embeddedReady, wallet.embeddedLock, onDone]);
+
+  const unlockDevice = async () => {
+    setError(null);
+    try {
+      await wallet.connectLocal();
+      go('welcome', 'replace');
+    } catch {
+      setError(copy.walletNotConnected);
+    }
+  };
+
+  const unlockRow = hasDevice ? (
+    <ListGroup surface="raised">
+      <ListRow
+        kind="nav"
+        icon={<LockKeyhole />}
+        size={72}
+        title={copy.unlockDevice}
+        sub={deviceSubtitle}
+        label={`${copy.unlockDevice}${address ? `, ${address}` : ''}`}
+        disabled={wallet.busy}
+        onClick={() => void unlockDevice()}
+        className="desktop:bg-pax-control"
+      />
+    </ListGroup>
+  ) : undefined;
+
+  const backToSignIn = async () => {
+    try {
+      await wallet.signOut();
+      setSetupError(false);
+      go('embedded-signin', 'replace');
+    } catch {
+      setSetupError(true);
+    }
+  };
 
   const connectInjected = async (uuid: string) => {
     setError(null);
     try {
       await wallet.connectInjected(uuid);
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : copy.walletNotConnected);
+      setError(copy.walletNotConnected);
     }
   };
 
-  const shownError = error ?? wallet.error ?? null;
+  const shownError = error ?? (wallet.error ? copy.walletNotConnected : null);
 
-  if (step === 'embedded-setup' || connectingEmbedded) {
+  if (step === 'embedded-setup' || connectingEmbedded || embeddedReady) {
     return (
       <WalletSetup
-        error={connecting ? null : (wallet.error ?? null)}
-        onBackToStart={() => {
-          setError(null);
+        key={retry}
+        ready={embeddedReady}
+        error={setupError ? copy.setupReason : connecting ? null : (wallet.error ?? null)}
+        onBackToStart={() => void backToSignIn()}
+        onRetry={() => {
+          setSetupError(false);
+          setRetry((value) => value + 1);
+          void wallet.connectEmbedded().catch(() => setSetupError(true));
+        }}
+        onProtect={wallet.setEmbeddedLock}
+        onDone={() => {
+          signInDraftRepository.remove();
+          signInReturnRepository.remove();
           go('welcome', 'replace');
+          onDone?.();
         }}
       />
     );
@@ -116,7 +193,7 @@ export function Onboarding({ initialStep, renderStep, deviceOptions }: Onboardin
         replace={wallet.hasLocalWallet || wallet.localState.hasWallet}
         // Cancel returns to the choice; a written wallet makes the provider ready and the shell takes over.
         onCancel={() => back('self-custody')}
-        onDone={() => undefined}
+        onDone={() => go('welcome', 'replace')}
       />
     );
   }
@@ -133,6 +210,8 @@ export function Onboarding({ initialStep, renderStep, deviceOptions }: Onboardin
         }}
         onConnectInjected={(uuid) => void connectInjected(uuid)}
         deviceOptions={deviceOptions?.(api)}
+        unlockRow={unlockRow}
+        replacing={hasDevice}
         localAvailable={wallet.localAvailable}
         onSetup={(flow) => {
           setError(null);
@@ -154,6 +233,7 @@ export function Onboarding({ initialStep, renderStep, deviceOptions }: Onboardin
       selfCustodyAvailable={wallet.localAvailable || wallet.injected.length > 0}
       busy={wallet.busy}
       error={shownError}
+      deviceOptions={unlockRow}
       onEmbedded={() => {
         setError(null);
         go('embedded-signin');

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
- * Every step name the onboarding frame knows. History carries these names and nothing else:
+ * Every step name the onboarding frame knows. History carries step names and navigation positions:
  * no phrase, key, PIN, email or code is ever written to `history.state`.
  *
  * Part A draws: welcome, embedded-signin, embedded-code, embedded-setup, self-custody.
@@ -40,7 +40,8 @@ export function readOnboardingStep(state: unknown): OnboardingStep | null {
 /** The entry's state with its step replaced; other keys of the entry (if any) are kept as they are. */
 function withStep(step: OnboardingStep): Record<string, unknown> {
   const current = typeof window === 'undefined' ? null : window.history.state;
-  const base = typeof current === 'object' && current !== null ? (current as Record<string, unknown>) : {};
+  const base =
+    typeof current === 'object' && current !== null ? (current as Record<string, unknown>) : {};
   return { ...base, onboarding: step };
 }
 
@@ -55,7 +56,7 @@ export interface OnboardingStepApi {
 }
 
 /**
- * The onboarding step host. The first render writes the initial step into the current history
+ * The onboarding step host. The first render restores the saved step in the current history
  * entry (replaceState); later steps push or replace; `popstate` restores the step of the entry.
  */
 export function useOnboardingStep(initial: OnboardingStep = 'welcome'): OnboardingStepApi {
@@ -64,25 +65,38 @@ export function useOnboardingStep(initial: OnboardingStep = 'welcome'): Onboardi
   const pushed = useRef(0);
 
   useEffect(() => {
-    window.history.replaceState(withStep(initial), '');
-    pushed.current = 0;
+    const restored = readOnboardingStep(window.history.state);
+    const url = new URL(window.location.href);
+    const requested = url.searchParams.get('onboarding');
+    const first = isOnboardingStep(requested) ? requested : (restored ?? initial);
+    const position = window.history.state?.onboardingPosition;
+    pushed.current = Number.isSafeInteger(position) && position >= 0 ? position : 0;
+    const state: Record<string, unknown> = {
+      ...withStep(first),
+      onboardingPosition: pushed.current,
+    };
+    if (requested === 'embedded-signin') state.onboardingRetry = true;
+    url.searchParams.delete('onboarding');
+    window.history.replaceState(state, '', url);
+    setStep(first);
     const onPop = (event: PopStateEvent) => {
       const restored = readOnboardingStep(event.state);
-      pushed.current = Math.max(0, pushed.current - 1);
+      const position = event.state?.onboardingPosition;
+      pushed.current = Number.isSafeInteger(position) && position >= 0 ? position : 0;
       setStep(restored ?? 'welcome');
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-    // The initial step is written once per mount of the host.
+    // The saved step is read once per mount of the host.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const go = useCallback((next: OnboardingStep, mode: StepMode = 'push') => {
     if (mode === 'push') {
-      window.history.pushState(withStep(next), '');
       pushed.current += 1;
+      window.history.pushState({ ...withStep(next), onboardingPosition: pushed.current }, '');
     } else {
-      window.history.replaceState(withStep(next), '');
+      window.history.replaceState({ ...withStep(next), onboardingPosition: pushed.current }, '');
     }
     setStep(next);
   }, []);
@@ -92,7 +106,7 @@ export function useOnboardingStep(initial: OnboardingStep = 'welcome'): Onboardi
       window.history.back();
       return;
     }
-    window.history.replaceState(withStep(fallback), '');
+    window.history.replaceState({ ...withStep(fallback), onboardingPosition: 0 }, '');
     setStep(fallback);
   }, []);
 

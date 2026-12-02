@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
+import { LocaleProvider } from '@/providers/LocaleProvider';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { mount, type Mounted } from '@/account/test/render';
+import { mount as mountTree, type Mounted } from '@/account/test/render';
 import type { VaultProof } from '@/lib/wallet/v2/vault';
 
 const h = vi.hoisted(() => ({
@@ -35,7 +36,9 @@ vi.mock('@/widgets/lock', () => ({
 }));
 
 vi.mock('@/widgets/shell/ShellPinnedActions', () => ({
-  ShellPinnedActions: (p: { children: unknown }) => <div data-test="pinned">{p.children as never}</div>,
+  ShellPinnedActions: (p: { children: unknown }) => (
+    <div data-test="pinned">{p.children as never}</div>
+  ),
 }));
 
 import { ProviderGapError } from './provider-gaps';
@@ -48,11 +51,23 @@ import { DeviceLockPage } from './DeviceLockPage';
 import { AutoLockPage } from './AutoLockPage';
 import { W } from './wording';
 
+function mount(node: ReactNode) {
+  return mountTree(<LocaleProvider>{node}</LocaleProvider>);
+}
+
 const PROOF: VaultProof = { kind: 'passkey' };
 
 type Fn = ReturnType<typeof vi.fn>;
 
-function makeDeps(over: { proof?: VaultProof | null; mode?: string; kind?: string; lock?: boolean; iface?: string } = {}) {
+function makeDeps(
+  over: {
+    proof?: VaultProof | null;
+    mode?: string;
+    kind?: string;
+    lock?: boolean;
+    iface?: string;
+  } = {}
+) {
   const proofResult = over.proof === undefined ? PROOF : over.proof;
   const wallet = {
     mode: over.mode ?? 'local',
@@ -73,7 +88,9 @@ function makeDeps(over: { proof?: VaultProof | null; mode?: string; kind?: strin
     changeLocalPin: vi.fn(async () => undefined),
     addLocalPasskey: vi.fn(async () => undefined),
     removeLocalPasskey: vi.fn(async () => undefined),
-    showLocalPhrase: vi.fn(async (_p: VaultProof, view: (s: string) => unknown) => view('alpha beta gamma')),
+    showLocalPhrase: vi.fn(async (_p: VaultProof, view: (s: string) => unknown) =>
+      view('alpha beta gamma')
+    ),
     showLocalKey: vi.fn(async (_p: VaultProof, view: (s: string) => unknown) => view('test-key')),
     removeLocalWallet: vi.fn(async () => undefined),
     setEmbeddedLock: vi.fn(async () => undefined),
@@ -104,7 +121,9 @@ async function flush() {
 }
 
 function bodyButton(text: string): HTMLButtonElement {
-  const button = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.trim() === text);
+  const button = Array.from(document.body.querySelectorAll('button')).find(
+    (b) => b.textContent?.trim() === text
+  );
   if (!button) throw new Error(`no button ${text}`);
   return button as HTMLButtonElement;
 }
@@ -173,7 +192,10 @@ describe('useSecretReveal', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     expect(view.text('[data-test="value"]')).toBe('covered');
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'visible',
+    });
   });
 });
 
@@ -271,7 +293,9 @@ describe('RemoveWalletFlow', () => {
     view = await mount(<RemoveWalletFlow open onClose={() => undefined} />);
     await press(bodyButton(W.removeWallet));
     await flush();
-    const box = document.body.querySelector<HTMLInputElement>('[data-remove-wallet] input[type="checkbox"]');
+    const box = document.body.querySelector<HTMLInputElement>(
+      '[data-remove-wallet] input[type="checkbox"]'
+    );
     expect(box).not.toBeNull();
     await press(box!);
     return d;
@@ -309,9 +333,13 @@ describe('RemoveWalletFlow on the desktop', () => {
     await flush();
     expect(document.body.querySelector('[role="alertdialog"]')).not.toBeNull();
     const action = document.body.querySelector<HTMLButtonElement>('[data-overlay-action]')!;
+    expect(action.disabled).toBe(true);
     await press(action);
     expect(d.proof).not.toHaveBeenCalled();
     await press(document.body.querySelector('[data-remove-wallet] input[type="checkbox"]')!);
+    expect(document.body.querySelector<HTMLButtonElement>('[data-overlay-action]')!.disabled).toBe(
+      false
+    );
     await press(document.body.querySelector('[data-overlay-action]')!);
     expect(d.wallet.removeLocalWallet).toHaveBeenCalledWith(PROOF);
   });
@@ -341,14 +369,14 @@ describe('SecurityPage', () => {
     expect(d.wallet.addLocalPasskey).toHaveBeenCalledWith(PROOF);
   });
 
-  test('the passkey support gap shows "not available on this device yet"', async () => {
+  test('a failed passkey support check shows its unavailable message', async () => {
     h.support = async () => {
       throw new ProviderGapError('devicePasskeySupport');
     };
     makeDeps();
     view = await mount(<SecurityPage />);
     await flush();
-    expect(view.container.textContent).toContain(W.notAvailable);
+    expect(view.container.textContent).toContain(W.supportUnavailable);
   });
 
   test('a browser wallet shows the one info box', async () => {

@@ -8,7 +8,7 @@
 import type { ReactNode } from 'react';
 import { FOCUS } from '@/components/ui/kit-styles';
 import { parseHttpsUrl } from '@/domains/shared';
-import { tokenDetailWords as words } from './words';
+import { useTokenDetailWords } from './words';
 import { SvgIcon } from '@/components/ui/SvgIcon';
 
 export interface SocialLinksProps {
@@ -30,15 +30,16 @@ function LinkChip({ label, href, leading }: { label: string; href: string; leadi
       href={destination.value.toString()}
       target="_blank"
       rel="noopener noreferrer"
-      className={`inline-flex min-h-hit items-center gap-2 rounded-full bg-pax-control px-3 text-subhead text-pax-primary ${FOCUS}`}
+      className={`inline-flex min-h-hit min-w-0 max-w-full items-center gap-2 rounded-full bg-pax-control px-3 text-subhead text-pax-primary ${FOCUS}`}
     >
       {leading}
-      {label}
+      <span className="min-w-0 break-words [overflow-wrap:anywhere]">{label}</span>
     </a>
   );
 }
 
 export function SocialLinks({ website, twitter, telegram }: SocialLinksProps) {
+  const words = useTokenDetailWords();
   if (!website && !twitter && !telegram) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 desktop:px-0">

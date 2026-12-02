@@ -8,7 +8,7 @@
 import type { ReactNode } from 'react';
 import { formatUsd } from '@/lib/format';
 import type { TokenIconInput } from '@/lib/token-icons/icons';
-import { tokenDetailWords as words } from './words';
+import { useTokenDetailWords } from './words';
 import { TokenLogo } from '@/components/ui/identity';
 import { maskFigure } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
@@ -55,9 +55,10 @@ export function PositionCard({
   changeUsd,
   actions,
 }: PositionCardProps) {
+  const words = useTokenDetailWords();
   const w = usePortfolioWords();
   const masked = useBalanceMasked();
-  const sign = changeUsd === null ? 'zero' : signOf(Number(changeUsd.toFixed(2)));
+  const sign = changeUsd === null ? 'zero' : signOf(changeUsd);
   return (
     <DetailSection title={w.yourBalance}>
       {loading ? (
@@ -90,7 +91,7 @@ export function PositionCard({
                   : formatUsd(valueUsd)}
               {!masked && priceKnown && precisionKnown && changeUsd !== null && (
                 <span className={cn('ms-2', TONE[sign])}>
-                  {`${sign === 'down' ? '−' : '+'}${formatUsd(Math.abs(changeUsd))}`}
+                  {`${sign === 'down' ? '−' : sign === 'up' ? '+' : ''}${formatUsd(Math.abs(changeUsd))}`}
                 </span>
               )}
             </p>

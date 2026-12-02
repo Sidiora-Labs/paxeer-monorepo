@@ -42,13 +42,19 @@ export function SplashScreen({ children }: SplashScreenProps) {
             data-view="splash"
             initial={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: EXIT_MS / 1000, ease: 'linear' }}
+            transition={{ duration: reducedMotion ? 0 : EXIT_MS / 1000, ease: 'linear' }}
             aria-hidden="true"
-            className="pointer-events-none fixed inset-0 z-splash flex items-center justify-center overflow-hidden bg-pax-surface motion-reduce:hidden desktop:hidden"
+            className="pointer-events-none fixed inset-0 z-splash flex items-center justify-center overflow-hidden bg-pax-page motion-reduce:hidden desktop:hidden"
           >
             {/* Artwork slot `brand-mark`, 64 x 64. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/wallet/paxport_wallet.png" alt="" width={64} height={64} className="size-16 object-contain" />
+            <img
+              src="/wallet/paxport_wallet.png"
+              alt=""
+              width={64}
+              height={64}
+              className="size-16 object-contain"
+            />
           </motion.div>
         )}
       </AnimatePresence>

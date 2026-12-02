@@ -1,6 +1,9 @@
 import type { ProofReason } from '@/widgets/lock';
 
-type AskProof<P> = (reason: ProofReason, options?: { readonly previousError?: unknown }) => Promise<P | null>;
+type AskProof<P> = (
+  reason: ProofReason,
+  options?: { readonly previousError?: unknown }
+) => Promise<P | null>;
 
 function isPinRetry(error: unknown): boolean {
   if (!error || typeof error !== 'object' || !('code' in error)) return false;
@@ -16,9 +19,10 @@ function isPinRetry(error: unknown): boolean {
 export async function withProof<P, T>(
   proof: AskProof<P>,
   reason: ProofReason,
-  call: (given: P) => Promise<T>
+  call: (given: P) => Promise<T>,
+  initialProof?: P
 ): Promise<{ done: true; value: T } | { done: false }> {
-  let given = await proof(reason);
+  let given = initialProof ?? (await proof(reason));
   while (given) {
     try {
       return { done: true, value: await call(given) };

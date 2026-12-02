@@ -4,9 +4,10 @@
 
 import { formatUsd, formatPrice, formatCompactUsd } from '@/lib/format';
 import type { SidioraPoolStats } from '@/lib/api';
+import { formatNumber } from '@/lib/locale/formatters';
 import { RegionMessage } from '@/widgets/portfolio/states';
 import { usePortfolioWords } from '@/widgets/portfolio/words';
-import { tokenDetailWords as words } from './words';
+import { useTokenDetailWords, useTokenDetailLocale } from './words';
 import { Facts } from './Facts';
 import { DetailSection } from './Section';
 
@@ -17,10 +18,12 @@ export interface PerformanceCardProps {
 }
 
 export function PerformanceCard({ stats, unavailable, onRetry }: PerformanceCardProps) {
+  const words = useTokenDetailWords();
+  const locale = useTokenDetailLocale();
   const w = usePortfolioWords();
   if (unavailable)
     return (
-      <DetailSection title="24h performance">
+      <DetailSection title={words.performance}>
         <RegionMessage
           tone="unavailable"
           text={words.poolUnavailable}
@@ -34,21 +37,24 @@ export function PerformanceCard({ stats, unavailable, onRetry }: PerformanceCard
   const trades24h = (stats.buyCount24h || 0) + (stats.sellCount24h || 0);
   const uniqueTraders = stats.uniqueTraders24h || 0;
   return (
-    <DetailSection title="24h performance">
+    <DetailSection title={words.performance}>
       <Facts
         facts={[
           {
-            label: 'Volume',
+            label: words.volume,
             value: volume24h >= 1000 ? formatCompactUsd(volume24h) : formatUsd(volume24h),
           },
-          { label: 'Trades', value: trades24h.toLocaleString() },
-          uniqueTraders > 0 && { label: 'Unique traders', value: uniqueTraders.toLocaleString() },
+          { label: words.trades, value: formatNumber(trades24h, locale) },
+          uniqueTraders > 0 && {
+            label: words.uniqueTraders,
+            value: formatNumber(uniqueTraders, locale),
+          },
           Boolean(stats.high24h) && {
-            label: '24h high',
+            label: words.high24h,
             value: formatPrice(parseFloat(stats.high24h!) / 1e18),
           },
           Boolean(stats.low24h) && {
-            label: '24h low',
+            label: words.low24h,
             value: formatPrice(parseFloat(stats.low24h!) / 1e18),
           },
         ]}

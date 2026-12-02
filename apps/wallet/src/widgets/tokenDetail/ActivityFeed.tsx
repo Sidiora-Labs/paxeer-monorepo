@@ -6,11 +6,12 @@
  */
 
 import { useState } from 'react';
-import { shortenAddress } from '@/lib/format';
 import { IconDisc } from '@/components/ui/identity';
-import { maskFigure } from '@/components/ui/kit-styles';
+import { maskFigure, shortForm } from '@/components/ui/kit-styles';
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
-import { cn } from '@/lib/cn';
+import { ActivityRow, ListGroup } from '@/components/ui/rows';
+import { StatusBadge } from '@/widgets/transactions/TransactionRow';
+import { useTokenDetailWords } from './words';
 import { signedAmount, tokenAmount } from '@/widgets/portfolio/figures';
 import { useBalanceMasked } from '@/widgets/portfolio/balanceMask';
 import { GhostPill, RegionMessage, SkeletonRows } from '@/widgets/portfolio/states';
@@ -36,6 +37,7 @@ export function ActivityFeed({
   onTxDetail,
 }: ActivityFeedProps) {
   const w = usePortfolioWords();
+  const words = useTokenDetailWords();
   const masked = useBalanceMasked();
   const [expanded, setExpanded] = useState(false);
   const addr = walletAddress.toLowerCase();
@@ -52,7 +54,7 @@ export function ActivityFeed({
         <RegionMessage text={w.noActivity} />
       ) : (
         <>
-          <ul className="-mx-4">
+          <ListGroup role="list" label={w.activity} className="min-w-0">
             {shown.map((row, index) => {
               const sent = row.fromAddress.toLowerCase() === addr;
               const amount =
@@ -63,50 +65,50 @@ export function ActivityFeed({
                 ) : (
                   signedAmount(sent, tokenAmount(row.amountRaw, row.decimals), row.symbol)
                 );
+              const counterparty = sent ? row.toAddress : row.fromAddress;
               return (
-                <li key={row.hash + index}>
-                  <button
-                    type="button"
-                    onClick={() => onTxDetail?.(row.hash)}
-                    className="flex min-h-row w-full items-center gap-3 ps-4 text-start outline-none transition-colors duration-fast hover:bg-pax-state-hover active:bg-pax-state-pressed focus-visible:shadow-focus-inset"
-                  >
-                    <IconDisc size={40}>
-                      {sent ? (
-                        <ArrowUpRight aria-hidden="true" className="size-icon-md" />
-                      ) : (
-                        <ArrowDownLeft aria-hidden="true" className="size-icon-md" />
-                      )}
-                    </IconDisc>
-                    <span
-                      className={cn(
-                        'flex min-w-0 flex-1 flex-wrap items-center gap-3 self-stretch py-2 pe-4',
-                        index > 0 && 'shadow-[inset_0_1px_0_var(--color-border-separator)]'
-                      )}
-                    >
-                      <span className="min-w-0 flex-1 basis-24">
-                        <span className="block break-words text-body font-medium text-pax-primary">
-                          {sent ? w.sent : w.received}
-                        </span>
-                        <span className="block break-words text-footnote text-pax-secondary">
-                          {fill(sent ? w.toAddress : w.fromAddress, {
-                            address: shortenAddress(sent ? row.toAddress : row.fromAddress),
-                          })}
-                        </span>
-                      </span>
-                      <span
-                        className={cn(
-                          'min-w-0 max-w-full break-words text-end text-subhead tabular-nums [overflow-wrap:anywhere]',
-                          sent ? 'text-pax-primary' : 'text-pax-success'
+                <ActivityRow
+                  key={row.hash + index}
+                  icon={
+                    <span className="relative shrink-0">
+                      <IconDisc size={40}>
+                        {sent ? (
+                          <ArrowUpRight aria-hidden="true" className="size-icon-md" />
+                        ) : (
+                          <ArrowDownLeft aria-hidden="true" className="size-icon-md" />
                         )}
-                      >
-                        {masked ? maskFigure('row') : amount}
-                      </span>
+                      </IconDisc>
+                      <StatusBadge
+                        kind={row.status === 'done' ? (sent ? 'sent' : 'received') : row.status}
+                      />
                     </span>
-                  </button>
-                </li>
+                  }
+                  title={sent ? w.sent : w.received}
+                  sub={
+                    row.status === 'pending' ? (
+                      words.pending
+                    ) : row.status === 'failed' ? (
+                      words.failed
+                    ) : (
+                      <span
+                        className="font-mono [overflow-wrap:anywhere]"
+                        aria-label={counterparty}
+                      >
+                        {fill(sent ? w.toAddress : w.fromAddress, {
+                          address: shortForm(counterparty),
+                        })}
+                      </span>
+                    )
+                  }
+                  amount={masked ? maskFigure('row') : amount}
+                  direction={sent ? 'out' : 'in'}
+                  status={row.status}
+                  onClick={onTxDetail ? () => onTxDetail(row.hash) : undefined}
+                  className="min-w-0 [overflow-wrap:anywhere]"
+                />
               );
             })}
-          </ul>
+          </ListGroup>
           {rows.length > VISIBLE_ROWS && (
             <div className="flex justify-center">
               <GhostPill aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>

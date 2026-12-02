@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useWalletState } from '@/providers/WalletProvider';
 import { useWallet } from '@/wallet/WalletProvider';
+import { showWalletShell } from '@/components/onboarding/shell-entry';
 import { Onboarding } from '@/components/onboarding/Onboarding';
 import { routeGuard, type ShellRoute } from '@/domains/shell';
 import { LockGate, ProofHost } from '@/widgets/lock';
@@ -26,8 +27,13 @@ function SignedInShell() {
 }
 
 export function ShellWidget() {
-  const { ready, activeAccount } = useWalletState();
-  const { status, mode } = useWallet();
+  const { activeAccount } = useWalletState();
+  const { status, mode, embeddedLock } = useWallet();
+  const [protectionAnswered, setProtectionAnswered] = useState(false);
+  useEffect(() => {
+    if (status === 'signed-out') setProtectionAnswered(false);
+  }, [status]);
+  const finishOnboarding = useCallback(() => setProtectionAnswered(true), []);
   const hydrated = status !== 'loading';
   const hasAccount = Boolean(activeAccount);
   const router = useRouter();
@@ -44,12 +50,21 @@ export function ShellWidget() {
     [hasAccount, mode, status]
   );
 
-  if (!hydrated || !ready) {
+  if (!hydrated) {
     return (
       // Loader (task 171): the splash's mark at its final size on the same surface, still under reduced motion.
-      <div role="status" className="flex min-h-dvh items-center justify-center bg-pax-surface desktop:bg-pax-page">
+      <div
+        role="status"
+        className="flex min-h-dvh items-center justify-center bg-pax-surface desktop:bg-pax-page"
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/wallet/paxport_wallet.png" alt="" width={64} height={64} className="size-16 object-contain" />
+        <img
+          src="/wallet/paxport_wallet.png"
+          alt=""
+          width={64}
+          height={64}
+          className="size-16 object-contain"
+        />
         <span className="sr-only">Loading wallet</span>
       </div>
     );
@@ -58,15 +73,19 @@ export function ShellWidget() {
   // The lock wraps every branch: during an unlock the provider passes through signed-out, and the gate keeps
   // the lock (and the last unlocked view, inert) up until the unlock ends. Signed out it shows its children.
   // While a setup flow holds a branch, that branch stays whatever the status says (setup N3).
-  const showShell = setupHold === 'shell' || (setupHold !== 'first-run' && status === 'ready' && mode !== null);
+  const showShell = showWalletShell({
+    hold: setupHold,
+    status,
+    mode,
+    protectedDevice: embeddedLock !== null,
+    protectionAnswered,
+  });
   const content = showShell ? (
     <ShellProvider guard={guard} routerPush={routerPush}>
       <SignedInShell />
     </ShellProvider>
-  ) : status === 'connecting' && setupHold !== 'first-run' ? (
-    <Onboarding initialStep="embedded-setup" />
   ) : (
-    <Onboarding />
+    <Onboarding onDone={finishOnboarding} />
   );
   return <LockGate>{content}</LockGate>;
 }

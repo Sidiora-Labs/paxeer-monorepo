@@ -20,6 +20,8 @@ export interface SelfCustodyOptionsProps {
    * with its footnote), drawn above the browser wallets. Supplied by the self-custody flows.
    */
   deviceOptions?: ReactNode;
+  unlockRow?: ReactNode;
+  replacing?: boolean;
   /** This browser can keep an encrypted wallet (the three device rows are enabled). */
   localAvailable?: boolean;
   /** Opens a setup flow (create, restore, import) in the first-run frame. */
@@ -34,6 +36,8 @@ export function SelfCustodyOptions({
   onBack,
   onConnectInjected,
   deviceOptions,
+  unlockRow,
+  replacing = false,
   localAvailable = false,
   onSetup,
 }: SelfCustodyOptionsProps) {
@@ -47,6 +51,7 @@ export function SelfCustodyOptions({
           {error}
         </Notice>
       )}
+      {unlockRow && <div className="mt-6">{unlockRow}</div>}
       {deviceOptions && <div className="mt-6 flex flex-col gap-6">{deviceOptions}</div>}
       {!deviceOptions && onSetup && (
         <ListGroup
@@ -67,7 +72,7 @@ export function SelfCustodyOptions({
               kind="nav"
               icon={icon}
               title={title}
-              sub={sub}
+              sub={replacing ? copy.replacesDevice : sub}
               disabled={!localAvailable || busy}
               onClick={() => onSetup(flow)}
               className="desktop:bg-pax-control"
@@ -87,7 +92,11 @@ export function SelfCustodyOptions({
               onClick={() => onConnectInjected(detail.info.uuid)}
               leading={
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={detail.info.icon} alt="" className="size-10 shrink-0 rounded-10 object-contain" />
+                <img
+                  src={detail.info.icon}
+                  alt=""
+                  className="size-10 shrink-0 rounded-10 object-contain"
+                />
               }
               title={detail.info.name}
               sub={copy.browserWalletSub}
