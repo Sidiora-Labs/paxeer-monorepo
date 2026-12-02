@@ -4,6 +4,14 @@ import { headers } from 'next/headers';
 import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
 import { QueryProvider } from '@/providers/QueryProvider';
+import { LocaleProvider } from '@/providers/LocaleProvider';
+import { PWAProvider } from '@/providers/PWAProvider';
+import {
+  InstallBanner,
+  NotificationPrompt,
+  UpdateBanner,
+  OfflineIndicator,
+} from '@/components/pwa/PWAComponents';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { themeStyleSheet } from '@/theme/styles';
 import { ThemeBootstrap } from '@/theme/bootstrap';
@@ -283,8 +291,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <ThemeProvider>
           <KonstaRoot>
             <QueryProvider>
-              <ErrorBoundary>{children}</ErrorBoundary>
-              <Toaster />
+              <LocaleProvider>
+                <PWAProvider>
+                  <ErrorBoundary>{children}</ErrorBoundary>
+                  <InstallBanner />
+                  <NotificationPrompt />
+                  <UpdateBanner />
+                  <OfflineIndicator />
+                  <Toaster />
+                </PWAProvider>
+              </LocaleProvider>
             </QueryProvider>
           </KonstaRoot>
         </ThemeProvider>
