@@ -184689,7 +184689,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.207]
 title = "Declare in the image file of the wallet web every public setting that the application reads and name in the record the settings of the market routes and of the pool route, so that both checks of the repository on them pass"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -184721,7 +184721,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.206]
 title = "Let the edge of the wallet web answer the bare address and the bare sign-in callback with a redirect under /wallet and pass the health paths of the repository to the application without a redirect, with a test script of six named checks that serves the rendered template"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -184784,7 +184784,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.204]
 title = "Bring the pool route of the wallet to the answers that the launchpad services give today: a ranking page from the snapshot of the data interface, the distribution of holders from the wallet map, and an empty chart series for a pool without history, with eight new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.177"]
