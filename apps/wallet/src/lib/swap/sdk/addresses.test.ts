@@ -26,7 +26,10 @@ function sidiora_contracts_are_the_generation_2_surfaces() {
   }
 }
 
-test(sidiora_contracts_are_the_generation_2_surfaces);
+test(
+  sidiora_contracts_are_the_generation_2_surfaces.name,
+  sidiora_contracts_are_the_generation_2_surfaces
+);
 
 function wallet_token_registries_agree() {
   for (const symbol of ['USDC', 'USDT', 'USDL', 'WPAX9'] as const) {
@@ -51,4 +54,4 @@ function wallet_token_registries_agree() {
   expect(SWAP_SDK_TOKENS.USDL.address.toLowerCase()).toBe(usdl);
 }
 
-test(wallet_token_registries_agree);
+test(wallet_token_registries_agree.name, wallet_token_registries_agree);

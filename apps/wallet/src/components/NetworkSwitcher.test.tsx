@@ -143,5 +143,11 @@ async function network_switcher_refuses_a_mismatched_chain_id() {
   }
 }
 
-test(network_switcher_adds_switches_and_removes_virtual_chains);
-test(network_switcher_refuses_a_mismatched_chain_id);
+test(
+  network_switcher_adds_switches_and_removes_virtual_chains.name,
+  network_switcher_adds_switches_and_removes_virtual_chains
+);
+test(
+  network_switcher_refuses_a_mismatched_chain_id.name,
+  network_switcher_refuses_a_mismatched_chain_id
+);

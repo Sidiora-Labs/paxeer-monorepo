@@ -271,6 +271,15 @@ async function settings_network_view_keeps_custom_rpc_save_and_reset_controls() 
   }
 }
 
-test(settings_network_view_adds_switches_removes_and_persists_virtual_networks);
-test(settings_network_view_refuses_a_mismatched_endpoint_chain_id);
-test(settings_network_view_keeps_custom_rpc_save_and_reset_controls);
+test(
+  settings_network_view_adds_switches_removes_and_persists_virtual_networks.name,
+  settings_network_view_adds_switches_removes_and_persists_virtual_networks
+);
+test(
+  settings_network_view_refuses_a_mismatched_endpoint_chain_id.name,
+  settings_network_view_refuses_a_mismatched_endpoint_chain_id
+);
+test(
+  settings_network_view_keeps_custom_rpc_save_and_reset_controls.name,
+  settings_network_view_keeps_custom_rpc_save_and_reset_controls
+);

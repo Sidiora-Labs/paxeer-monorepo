@@ -59,4 +59,7 @@ function account_hooks_report_the_chain_node_and_its_consensus_reason(): void {
   expect(readFileSync(path.join(__dirname, 'hooks.ts'), 'utf8')).not.toMatch(/LayerX kernel/i);
 }
 
-test(account_hooks_report_the_chain_node_and_its_consensus_reason);
+test(
+  account_hooks_report_the_chain_node_and_its_consensus_reason.name,
+  account_hooks_report_the_chain_node_and_its_consensus_reason
+);
