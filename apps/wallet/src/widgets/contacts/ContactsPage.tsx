@@ -10,17 +10,13 @@ import { useLocale } from '@/providers/LocaleProvider';
 import { RowGroup, ROW_HAIRLINE } from '@/widgets/discover/RowGroup';
 import { useFrame, useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { ContactFormScreen } from './ContactFormScreen';
-import { FOCUS_INSET } from '@/components/ui/kit-styles';
+import { FOCUS_INSET, shortForm } from '@/components/ui/kit-styles';
 import { contactsWording, contactText } from './wording';
 
 function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   const letters = words.length > 1 ? `${words[0][0]}${words[1][0]}` : (words[0] ?? '').slice(0, 2);
   return letters.toUpperCase() || '?';
-}
-
-function shortAddress(address: string): string {
-  return address.length > 13 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address;
 }
 
 /**
@@ -105,22 +101,17 @@ function ContactsList({
 
   if (contacts.length === 0) {
     return (
-      <div data-view="contacts" className="pb-10 desktop:pb-section">
+      <div
+        data-view="contacts"
+        className="pb-10 desktop:pb-section"
+        ref={(node) => node?.querySelector('button')?.setAttribute('data-contacts-add', '')}
+      >
         <EmptyState
           icon="contacts"
           title={t.contacts.noContacts}
           subtitle={t.contacts.noContactsHint}
+          action={{ label: t.contacts.addContact, onClick: onAdd }}
         />
-        <div className="flex justify-center">
-          <Button
-            variant="secondary"
-            leading={<Plus aria-hidden="true" />}
-            onClick={onAdd}
-            data-contacts-add=""
-          >
-            {t.contacts.addContact}
-          </Button>
-        </div>
       </div>
     );
   }
@@ -170,7 +161,7 @@ function ContactsList({
                         {contact.name}
                       </span>
                       <span className="block text-footnote font-normal text-pax-secondary">
-                        <span className="font-mono">{shortAddress(contact.address)}</span>
+                        <span className="font-mono">{shortForm(contact.address)}</span>
                         {contact.note ? (
                           <span className="block truncate" title={contact.note}>
                             {contact.note}

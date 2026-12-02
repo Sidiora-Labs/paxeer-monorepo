@@ -1,9 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { parseHttpsUrl } from '@/domains/shared';
-import {
-  ALLOWED_MEDIA_ORIGINS,
-  isAllowedMediaContentType,
-} from '@/lib/security/media-policy';
+import { ALLOWED_MEDIA_ORIGINS, isAllowedMediaContentType } from '@/lib/security/media-policy';
 import {
   boundaryErrorResponse,
   HttpBoundaryError,
@@ -26,7 +23,7 @@ export async function GET(request: NextRequest) {
   try {
     const upstream = await fetch(parsed.value, {
       method: 'GET',
-      headers: { Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif' },
+      headers: { Accept: 'image/webp,image/png,image/jpeg,image/gif' },
       cache: 'no-store',
       redirect: 'error',
       signal: timeout.signal,
@@ -34,7 +31,7 @@ export async function GET(request: NextRequest) {
     if (!upstream.ok) {
       return publicError(502, 'MEDIA_UPSTREAM_FAILED', 'Media is unavailable');
     }
-    const contentType = upstream.headers.get('content-type')?.split(';')[0]?.trim();
+    const contentType = upstream.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
     if (!contentType || !isAllowedMediaContentType(contentType)) {
       return publicError(415, 'MEDIA_TYPE_REJECTED', 'Media type is not allowed');
     }

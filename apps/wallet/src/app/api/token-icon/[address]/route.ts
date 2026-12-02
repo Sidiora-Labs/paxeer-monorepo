@@ -3,6 +3,17 @@ import { getObjectBytes } from '@/lib/railwayS3';
 import { publicError } from '@/server/http';
 import { missingObjectStoreSettings } from '@/server/object-store-settings';
 
+const missingSettingsAtStart = missingObjectStoreSettings();
+if (missingSettingsAtStart.length > 0) {
+  console.warn(`Token icon storage is not configured: ${missingSettingsAtStart.join(', ')}`);
+}
+
+function iconNotFound() {
+  const response = publicError(404, 'TOKEN_ICON_NOT_FOUND', 'Token icon was not found');
+  response.headers.set('Cache-Control', 'public, max-age=86400');
+  return response;
+}
+
 const IMAGE_TYPES = new Set(['image/gif', 'image/jpeg', 'image/png', 'image/webp']);
 
 export async function GET(
@@ -16,7 +27,7 @@ export async function GET(
   }
 
   if (missingObjectStoreSettings().length > 0) {
-    return publicError(503, 'OBJECT_STORE_UNSET', 'Object store is not configured');
+    return iconNotFound();
   }
 
   const key = `launchpad/tokenIcons/${address}.png`;
@@ -24,7 +35,7 @@ export async function GET(
   try {
     const object = await getObjectBytes(key, 1_048_576);
     if (!object) {
-      return publicError(404, 'TOKEN_ICON_NOT_FOUND', 'Token icon was not found');
+      return iconNotFound();
     }
     if (!object.contentType || !IMAGE_TYPES.has(object.contentType)) {
       return publicError(502, 'TOKEN_ICON_TYPE_INVALID', 'Token icon has an unsupported format');
