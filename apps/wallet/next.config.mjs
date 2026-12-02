@@ -12,6 +12,7 @@ const layerxSdkDir = path.resolve(appDir, '../../services/agent/sdk/typescript')
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  typescript: { tsconfigPath: 'tsconfig.build.json' },
   basePath: '/wallet',
   trailingSlash: true,
   outputFileTracingRoot: path.resolve(appDir, '../..'),
