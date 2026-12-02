@@ -184977,7 +184977,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.202]
 title = "The sign-in session of the embedded mode rests under the lock of the device where the holder set one: a storage for the identity client and the locked start of the provider, with 9 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.197"]
