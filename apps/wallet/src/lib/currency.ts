@@ -113,8 +113,9 @@ async function fetchRates(): Promise<void> {
       rates,
       fetchedAt: cache.fetchedAt,
     });
-    announceRates();
   } catch {
+    return;
+  } finally {
     announceRates();
   }
 }

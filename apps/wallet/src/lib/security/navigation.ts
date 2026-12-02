@@ -1,4 +1,5 @@
 import { parseHttpsUrl } from '@/domains/shared';
+import { rootNetwork, type Network } from '@/lib/networks';
 
 export const EXTERNAL_NAVIGATION_ORIGINS: ReadonlySet<string> = new Set([
   'https://app.hyperpax.xyz',
@@ -10,8 +11,8 @@ export const EXTERNAL_NAVIGATION_ORIGINS: ReadonlySet<string> = new Set([
 ]);
 
 export function validatedExternalUrl(input: string): URL | null {
+  if (/[\\\u0000-\u0020]/.test(input)) return null;
   const parsed = parseHttpsUrl(input, {
-    allowedOrigins: EXTERNAL_NAVIGATION_ORIGINS,
     maxLength: 2048,
   });
   return parsed.ok ? parsed.value : null;
@@ -26,16 +27,25 @@ export function openExternalUrl(input: string): boolean {
   return opened !== null;
 }
 
-export function openExplorerPath(path = ''): boolean {
-  if (typeof window === 'undefined') return false;
-  if (path && (!path.startsWith('/') || path.startsWith('//'))) return false;
-  const url = new URL(`/explorer${path}`, window.location.origin);
+export function explorerUrl(path = '', network: Network = rootNetwork()): string | null {
+  const base = validatedExternalUrl(network.explorerUrl);
+  if (!base || base.search || base.hash) return null;
+  if (path && (!path.startsWith('/') || path.startsWith('//'))) return null;
+  if (/[\\\u0000-\u0020]/.test(path) || /%2f|%5c/i.test(path)) return null;
+  const pathname = path.split(/[?#]/, 1)[0];
+  if (/(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(pathname)) return null;
+  const prefix = base.pathname.replace(/\/+$/, '');
+  const url = validatedExternalUrl(`${base.origin}${prefix}${path || '/'}`);
   if (
-    url.origin !== window.location.origin ||
-    (url.pathname !== '/explorer' && !url.pathname.startsWith('/explorer/'))
+    !url ||
+    url.origin !== base.origin ||
+    (url.pathname !== prefix && !url.pathname.startsWith(`${prefix}/`))
   )
-    return false;
-  const opened = window.open(url.toString(), '_blank', 'noopener,noreferrer');
-  if (opened) opened.opener = null;
-  return opened !== null;
+    return null;
+  return url.toString();
+}
+
+export function openExplorerPath(path = '', network: Network = rootNetwork()): boolean {
+  const url = explorerUrl(path, network);
+  return url !== null && openExternalUrl(url);
 }

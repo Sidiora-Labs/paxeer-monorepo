@@ -35,7 +35,7 @@ export async function resolveTokenPrice(
   if (identity.market && identity.symbol) {
     try {
       const response = await fetch(
-        `/wallet/api/market/${identity.market}/price?symbol=${identity.symbol}`,
+        `/wallet/api/market/${identity.market}/price?symbol=${encodeURIComponent(identity.symbol)}`,
         { headers: { Accept: 'application/json' } }
       );
       if (response.ok) {
