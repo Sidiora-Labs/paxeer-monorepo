@@ -38,9 +38,16 @@ The journal is `journal.ndjson` in the state directory.
 Durations are positive values such as `1m` and `240h`; limits are integers
 from 1 through 65536. `WALLET_INVENTORY_LISTEN_ADDR` overrides the listener
 address. `/healthz` succeeds while a completed round is at most three
-intervals old. The image materialises its base64-encoded
+intervals old.
+
+The image declares no volume. The service definition mounts its volume at
+`WALLET_INVENTORY_STATE_DIR` (`/data`). The image starts as root only to create
+the state directory and give it and its contents to user and group `65532`.
+It then drops privileges to that user, materialises its base64-encoded
 `WALLET_INVENTORY_PRIVATE_KEY` and `WALLET_INVENTORY_ADMIN_TOKEN` inputs as
-the configured secret files and runs `serve` as an unprivileged user.
+the configured secret files, and runs `serve` as that user. Started as another
+user, it changes no owner. The volume needs no settings beyond those in the
+service definition.
 
 The unattended service renews the document before its lifetime ends, preserving
 its members and keys. A renewal is published only after the gateway confirms
