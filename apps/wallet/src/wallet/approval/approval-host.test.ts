@@ -33,9 +33,12 @@ function message(text: string): ConfirmRequest {
 async function registered_request_is_approved_once_without_a_prompt() {
   const host = createApprovalHost(() => 0);
   host.register(review);
-  await expect(
-    host.confirm(request({ nonce: '0x2', gas: '0x5208', maxFeePerGas: '0x1' }))
-  ).resolves.toBe(true);
+  const specified = request({ nonce: '0x2', gas: '0x5208', maxFeePerGas: '0x1' });
+  const pending = host.confirm(specified);
+  expect(host.current()?.request).toBe(specified);
+  host.answer(host.current()!.id, false);
+  await expect(pending).resolves.toBe(false);
+  await expect(host.confirm(request())).resolves.toBe(true);
   expect(host.current()).toBeNull();
   host.close();
 }
@@ -51,11 +54,11 @@ async function identical_request_without_a_new_registration_raises_the_prompt() 
   const again = request();
   const rejected = host.confirm(again);
   expect(host.current()?.request).toBe(again);
-  host.answer(false);
+  host.answer(host.current()?.id ?? -1, false);
   await expect(rejected).resolves.toBe(false);
   const approved = host.confirm(request());
   expect(host.current()).not.toBeNull();
-  host.answer(true);
+  host.answer(host.current()?.id ?? -1, true);
   await expect(approved).resolves.toBe(true);
   expect(host.current()).toBeNull();
 }
@@ -77,7 +80,7 @@ async function request_that_differs_in_one_fact_raises_the_prompt() {
     const different = request(changes);
     const pending = host.confirm(different);
     expect(host.current()?.request).toBe(different);
-    host.answer(false);
+    host.answer(host.current()?.id ?? -1, false);
     await expect(pending).resolves.toBe(false);
     await expect(host.confirm(request())).resolves.toBe(true);
     host.close();
@@ -86,7 +89,7 @@ async function request_that_differs_in_one_fact_raises_the_prompt() {
   host.register({ kind: 'message', account: ACCOUNT, message: 'Shown text' });
   const pending = host.confirm(message('Different text'));
   expect(host.current()?.facts.kind).toBe('message');
-  host.answer(false);
+  host.answer(host.current()?.id ?? -1, false);
   await expect(pending).resolves.toBe(false);
   await expect(host.confirm(message('Shown text'))).resolves.toBe(true);
   host.register(review);
@@ -117,13 +120,13 @@ async function registration_ends_at_its_release_and_after_its_time() {
   release();
   const released = host.confirm(request());
   expect(host.current()).not.toBeNull();
-  host.answer(false);
+  host.answer(host.current()?.id ?? -1, false);
   await expect(released).resolves.toBe(false);
   host.register(review);
   time = APPROVAL_REGISTRATION_MS;
   const expired = host.confirm(request());
   expect(host.current()).not.toBeNull();
-  host.answer(false);
+  host.answer(host.current()?.id ?? -1, false);
   await expect(expired).resolves.toBe(false);
   host.register(review);
   time += APPROVAL_REGISTRATION_MS - 1;
@@ -150,15 +153,15 @@ async function waiting_requests_are_shown_in_the_order_of_their_arrival() {
   const pending = requests.map((entry) => host.confirm(entry));
   expect(seen).toEqual([requests[0]]);
   expect(host.current()?.request).toBe(requests[0]);
-  host.answer(true);
+  host.answer(host.current()?.id ?? -1, true);
   expect(host.current()?.request).toBe(requests[1]);
-  host.answer(false);
+  host.answer(host.current()?.id ?? -1, false);
   expect(host.current()?.request).toBe(requests[2]);
-  host.answer(true);
+  host.answer(host.current()?.id ?? -1, true);
   await expect(Promise.all(pending)).resolves.toEqual([true, false, true]);
   expect(seen).toEqual([...requests, null]);
   unsubscribe();
-  host.answer(true);
+  host.answer(host.current()?.id ?? -1, true);
   expect(host.current()).toBeNull();
   const last = host.confirm(request());
   expect(seen).toHaveLength(4);
@@ -182,7 +185,7 @@ async function closed_approval_host_refuses_every_request() {
   expect(host.current()).toBeNull();
   await expect(host.confirm(request())).resolves.toBe(false);
   host.register(review)();
-  host.answer(true);
+  host.answer(host.current()?.id ?? -1, true);
   await expect(host.confirm(request())).resolves.toBe(false);
   expect(host.current()).toBeNull();
 }
@@ -207,11 +210,11 @@ async function typed_data_and_unreadable_requests_are_never_approved_unseen() {
   expect(host.current()?.request).toBe(typed);
   const facts = approvalFacts(typed)!;
   expect(sameApproval(facts, facts)).toBe(false);
-  host.answer(true);
+  host.answer(host.current()?.id ?? -1, true);
   await expect(pending).resolves.toBe(true);
   const repeated = host.confirm(typed);
   expect(host.current()?.facts.kind).toBe('typed-data');
-  host.answer(false);
+  host.answer(host.current()?.id ?? -1, false);
   await expect(repeated).resolves.toBe(false);
   for (const unreadable of [
     { method: 'unknown', params: [] },

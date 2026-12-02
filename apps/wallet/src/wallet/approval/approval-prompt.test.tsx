@@ -3,13 +3,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
 import type { ConfirmRequest } from '@paxeer/wallet';
 import { preferencesRepository } from '@/platform/storage/repositories';
 import { virtualNetwork } from '@/lib/networks';
 import { ApprovalHost, useReviewedRequest } from './ApprovalHost';
-import type { createApprovalHost } from './host';
+import { APPROVAL_INERT_MS, type createApprovalHost } from './host';
 
 const ACCOUNT = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const TO = '0x1111111111111111111111111111111111111111';
@@ -20,6 +20,7 @@ let confirm: ReturnType<typeof createApprovalHost>['confirm'];
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.useFakeTimers();
   localStorage.clear();
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -28,6 +29,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   container.remove();
+  vi.useRealTimers();
 });
 async function mount(strict = false) {
   await act(async () => {
@@ -81,6 +83,7 @@ async function press(label: string) {
     (entry) => entry.textContent === label || entry.getAttribute('aria-label') === label
   );
   expect(button, label).toBeDefined();
+  if (label === 'Approve') await act(async () => vi.advanceTimersByTime(APPROVAL_INERT_MS));
   await act(async () => button!.click());
 }
 
@@ -133,7 +136,7 @@ async function prompt_shows_the_facts_of_a_transaction_and_of_a_message() {
     transaction({ to: undefined, value: '0x1', chainId: '0x7e', data: '0x12345678abcd' })
   );
   expect(row('To')).toBe('Contract creation');
-  expect(row('Amount')).toBe('0.000000000000000001 PAX');
+  expect(row('Amount in PAX')).toBe('0.000000000000000001 PAX');
   expect(row('Network')).toBe('Unknown network (126)');
   expect(row('Call data')).toBe('0x12345678 · 6 bytes');
   await press('Reject');

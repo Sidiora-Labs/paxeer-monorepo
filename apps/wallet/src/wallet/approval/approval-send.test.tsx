@@ -4,10 +4,9 @@ import { act, useLayoutEffect, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
-import type { ConfirmRequest, RequestArguments } from '@paxeer/wallet';
+import type { ConfirmRequest } from '@paxeer/wallet';
 import { createMemoryStore } from '@/lib/wallet/v2/store';
 import type { LocalWalletEnvironment } from '@/lib/wallet/local';
-import type { SessionChannel } from '@/lib/wallet/v2/session';
 import { LocaleProvider } from '@/providers/LocaleProvider';
 import { SendConfirmation } from '@/widgets/send/SendConfirmation';
 import { WalletProvider, useWallet, type WalletContextValue } from '@/wallet/WalletProvider';
@@ -21,118 +20,20 @@ import {
   type TestGateway,
 } from '@/wallet/test/gateway';
 import { ApprovedWalletProvider } from './ApprovalHost';
+import { APPROVAL_INERT_MS } from './host';
+import {
+  NodeDouble,
+  CredentialsDouble,
+  BrowserChannel,
+  BrowserWindow,
+  BrowserDocument,
+} from './test-support';
 
 const PIN = '593827';
 const PHRASE = `${'test '.repeat(11)}junk`;
 const ADDRESS = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const TO = '0x1111111111111111111111111111111111111111';
-
-class NodeDouble extends ethers.JsonRpcProvider {
-  readonly calls: RequestArguments[] = [];
-  readonly sent: string[] = [];
-  feeCalls = 0;
-
-  constructor() {
-    super('http://localhost', 125, { staticNetwork: true });
-  }
-
-  override async send(
-    method: string,
-    params: readonly unknown[] | Record<string, unknown>
-  ): Promise<unknown> {
-    this.calls.push({ method, params });
-    switch (method) {
-      case 'eth_getBalance':
-        return '0x2a';
-      case 'eth_getTransactionCount':
-        return '0x0';
-      case 'eth_estimateGas':
-        return '0x5208';
-      case 'eth_sendRawTransaction': {
-        if (!Array.isArray(params) || typeof params[0] !== 'string')
-          throw new Error('TRANSACTION_REQUIRED');
-        this.sent.push(params[0]);
-        return ethers.keccak256(params[0]);
-      }
-      default:
-        throw new Error('READ_UNAVAILABLE');
-    }
-  }
-
-  override async getFeeData(): Promise<ethers.FeeData> {
-    this.feeCalls += 1;
-    return new ethers.FeeData(null, 200_000_000_000n, 100_000_000_000n);
-  }
-}
-
-class CredentialsDouble implements Pick<CredentialsContainer, 'create' | 'get'> {
-  creates = 0;
-  gets = 0;
-  readonly secrets = new Map<string, CryptoKey>();
-
-  private async answer(id: Uint8Array, extensions?: AuthenticationExtensionsClientInputs) {
-    const secret = this.secrets.get(ethers.hexlify(id));
-    if (!secret) return null;
-    const { prf } = extensions as AuthenticationExtensionsClientInputs & {
-      prf: { eval: { first: Uint8Array<ArrayBuffer> } };
-    };
-    const first = await crypto.subtle.sign('HMAC', secret, prf.eval.first);
-    return {
-      id: ethers.hexlify(id),
-      type: 'public-key',
-      rawId: new Uint8Array(id).buffer,
-      getClientExtensionResults: () => ({ prf: { enabled: true, results: { first } } }),
-    };
-  }
-
-  async create(options: CredentialCreationOptions = {}): Promise<Credential | null> {
-    this.creates += 1;
-    const id = crypto.getRandomValues(new Uint8Array(16));
-    this.secrets.set(
-      ethers.hexlify(id),
-      await crypto.subtle.generateKey({ name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-    );
-    return this.answer(id, options.publicKey?.extensions);
-  }
-
-  async get(options: CredentialRequestOptions = {}): Promise<Credential | null> {
-    this.gets += 1;
-    const id = options.publicKey?.allowCredentials?.[0]?.id;
-    if (!id) return null;
-    const bytes = ArrayBuffer.isView(id)
-      ? new Uint8Array(id.buffer, id.byteOffset, id.byteLength)
-      : new Uint8Array(id);
-    return this.answer(bytes, options.publicKey?.extensions);
-  }
-}
-
-class BrowserChannel extends EventTarget implements SessionChannel {
-  static opened: BrowserChannel[] = [];
-  closed = false;
-  constructor(readonly name: string) {
-    super();
-    BrowserChannel.opened.push(this);
-  }
-  readonly messages: unknown[] = [];
-  postMessage(message: unknown): void {
-    this.messages.push(structuredClone(message));
-    for (const channel of BrowserChannel.opened) {
-      if (channel !== this && !channel.closed && channel.name === this.name) {
-        channel.dispatchEvent(new MessageEvent('message', { data: structuredClone(message) }));
-      }
-    }
-  }
-  close(): void {
-    this.closed = true;
-  }
-}
-
-class BrowserWindow extends EventTarget {
-  readonly BroadcastChannel = BrowserChannel;
-}
-class BrowserDocument extends EventTarget {
-  hidden = false;
-}
+const realSetTimeout = globalThis.setTimeout;
 
 let root: Root | null;
 let container: HTMLDivElement;
@@ -217,13 +118,14 @@ afterEach(async () => {
   node.destroy();
   container.remove();
   await gateway?.close();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 async function until(check: () => boolean) {
   for (let attempt = 0; attempt < 200; attempt += 1) {
     if (check()) return;
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise((resolve) => realSetTimeout(resolve, 10));
     });
   }
   throw new Error(`Condition not reached: ${current?.status}, ${current?.error}`);
@@ -248,6 +150,7 @@ async function renderLocal(children: ReactNode = null) {
   });
 }
 async function restore() {
+  vi.useFakeTimers();
   await renderLocal();
   await act(async () => {
     await wallet().restoreLocalWallet(PHRASE, PIN);
@@ -266,6 +169,7 @@ async function press(label: string, within: ParentNode = document) {
     (entry) => entry.textContent === label
   );
   expect(button, label).toBeDefined();
+  if (label === 'Approve') await act(async () => vi.advanceTimersByTime(APPROVAL_INERT_MS));
   await act(async () => button!.click());
 }
 
