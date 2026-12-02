@@ -185013,7 +185013,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.227]
 title = "Separate the building of the name transactions from their signing in the name library of the wallet, so that a review registers the encoded transaction and signing sends exactly that one, with 10 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.224"]
