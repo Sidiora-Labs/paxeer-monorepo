@@ -184808,7 +184808,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.213]
 title = "Send the binding step of the wallet provider at most once in a browser session for one wallet, and the creation call only where the wallet read says that there is no wallet, with the behaviour of task 22.39.1376 kept and five new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -184936,7 +184936,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.209]
 title = "Consume the two reserved names of a wallet read at the read route before a read is forwarded, so that every forwarded read matches the contract of the read interface, with a case for each path family"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
