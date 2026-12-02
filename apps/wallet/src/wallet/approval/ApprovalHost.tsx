@@ -23,6 +23,7 @@ import { preferencesRepository } from '@/platform/storage/repositories';
 import { WalletProvider, type WalletProviderProps } from '@/wallet/WalletProvider';
 import { APPROVAL_INERT_MS, createApprovalHost, type WaitingApproval } from './host';
 import type { ApprovalFacts } from './request';
+import { callFacts } from './call-facts';
 
 type Host = ReturnType<typeof createApprovalHost>;
 const ReviewedContext = createContext<Host['register'] | null>(null);
@@ -119,20 +120,19 @@ function approvalRows(
         value: `${ethers.formatEther(facts.value)} PAX`,
       });
     }
+    const scope = getWalletQueryScope();
+    const portfolio =
+      networkForChainId(preferences.activeChainId, preferences.networks).chainId === facts.chainId
+        ? client?.getQueryData<Awaited<ReturnType<typeof fetchPortfolio>>>(
+            queryKeys.portfolio(facts.account, scope)
+          )
+        : undefined;
+    const token = portfolio?.token_holdings?.find(
+      (entry) => entry.contract_address.toLowerCase() === facts.to?.toLowerCase()
+    );
     if (facts.to && facts.data.length >= 138) {
       const call = transferCall(facts.data);
       if (call?.name === 'transfer') {
-        const scope = getWalletQueryScope();
-        const portfolio =
-          networkForChainId(preferences.activeChainId, preferences.networks).chainId ===
-          facts.chainId
-            ? client?.getQueryData<Awaited<ReturnType<typeof fetchPortfolio>>>(
-                queryKeys.portfolio(facts.account, scope)
-              )
-            : undefined;
-        const token = portfolio?.token_holdings?.find(
-          (entry) => entry.contract_address.toLowerCase() === facts.to!.toLowerCase()
-        );
         const known =
           token &&
           token.decimals_known &&
@@ -153,6 +153,11 @@ function approvalRows(
           { label: 'Token contract', value: facts.to }
         );
       }
+    }
+    const call = callFacts(facts, token);
+    if (call) {
+      if (call.request) rows[0] = { label: 'Request', value: call.request };
+      rows.push(...call.rows);
     }
     const fee =
       facts.gasLimit !== undefined && facts.maxFeePerGas !== undefined
