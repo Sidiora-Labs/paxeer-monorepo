@@ -13,16 +13,17 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react';
-import { Chip, SearchField } from '@/components/ui';
+import { Button, Chip, SearchField, SectionHeader } from '@/components/ui';
 import { Popover } from '@/components/ui/overlay';
 import { cn } from '@/lib/cn';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useRankingsQuery, type RankingCategory } from '@/lib/queries/rankings';
 import { useDiscoverListQuery } from '@/lib/discover';
-import { openExplorerPath } from '@/lib/security/navigation';
+import { useLocale } from '@/providers/LocaleProvider';
+import { explorerUrl, openExplorerPath } from '@/lib/security/navigation';
 import { useFrame, useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { handPnsQuery } from '@/widgets/pns/handoff';
-import { DISCOVER_APPS } from './discoverApps';
+import { DISCOVER_APPS, DISCOVER_MESSAGES } from './discoverApps';
 import { discoverRows, type DiscoverRow } from './discoverRows';
 import {
   categoryLabel,
@@ -139,23 +140,22 @@ function SectionTitle({
   return (
     <div
       className={cn(
-        'flex min-h-hit items-center justify-between gap-3 px-gutter desktop:px-0',
+        'flex min-h-hit items-center justify-between gap-4 px-gutter desktop:px-4',
         className
       )}
     >
-      <h2 className="text-footnote font-semibold uppercase tracking-label text-pax-secondary desktop:text-title desktop:normal-case desktop:tracking-normal desktop:text-pax-strong">
-        {title}
-      </h2>
+      <SectionHeader muted title={title} className="min-w-0 px-0" />
       {action && (
-        <button
+        <Button
           type="button"
+          size="compact"
+          variant="text"
           onClick={action.onClick}
           data-discover-see-all=""
-          className="-my-2 inline-flex min-h-hit items-center gap-1 rounded-control text-subhead font-semibold text-pax-action-text outline-none kbd:focus-visible:shadow-focus"
+          trailing={<ChevronRight aria-hidden="true" className="size-icon-sm" />}
         >
           {action.label}
-          <ChevronRight aria-hidden="true" className="size-icon-sm" />
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -177,11 +177,7 @@ function useDiscoverActions() {
     },
     [shell]
   );
-  const openAnyApp = useCallback(
-    (app: Parameters<typeof openApp>[0]) =>
-      app.target.kind === 'names' ? openNames('') : openApp(app),
-    [openApp, openNames]
-  );
+  const openAnyApp = openApp;
   return { openTokens, openNames, openAnyApp };
 }
 
@@ -189,6 +185,7 @@ function useDiscoverActions() {
 
 function DiscoverPhone() {
   const shell = useShell();
+  const { t } = useLocale();
   const frame = useFrame();
   const online = useOnlineStatus();
   const openRow = useOpenDiscoverRow();
@@ -261,9 +258,17 @@ function DiscoverPhone() {
           shell.setTabBarHidden(SEARCH_OVERLAY, focused);
         },
       },
-      trailing: [{ icon: 'explorer', label: 'Open explorer', onPress: () => openExplorerPath('') }],
+      trailing: explorerUrl()
+        ? [
+            {
+              icon: 'explorer',
+              label: t.settings.viewOnExplorer,
+              onPress: () => openExplorerPath(''),
+            },
+          ]
+        : [],
     },
-    [query, enterSearch, cancelSearch, changeQuery, shell]
+    [query, enterSearch, cancelSearch, changeQuery, shell, t]
   );
 
   const scrollToApps = () =>
@@ -441,6 +446,7 @@ export function CategoryChips({
 }
 
 function DiscoverDesktop() {
+  const { locale, t } = useLocale();
   const online = useOnlineStatus();
   const openRow = useOpenDiscoverRow();
   const { openTokens, openNames, openAnyApp } = useDiscoverActions();
@@ -456,9 +462,17 @@ function DiscoverDesktop() {
     {
       variant: 'root-search',
       title: 'Discover',
-      trailing: [{ icon: 'explorer', label: 'Open explorer', onPress: () => openExplorerPath('') }],
+      trailing: explorerUrl()
+        ? [
+            {
+              icon: 'explorer',
+              label: t.settings.viewOnExplorer,
+              onPress: () => openExplorerPath(''),
+            },
+          ]
+        : [],
     },
-    []
+    [t]
   );
 
   const searching = searchFocused || query !== '';
@@ -543,7 +557,7 @@ function DiscoverDesktop() {
 
           <SectionTitle
             className="mt-section"
-            title="Token rankings"
+            title={DISCOVER_MESSAGES[locale].rankings}
             action={{ label: 'See all', onClick: openTokens }}
           />
           <div className="mb-4 mt-3">

@@ -2,14 +2,9 @@
 
 import type { HTMLAttributes, ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { ListGroup } from '@/components/ui';
 import { cn } from '@/lib/cn';
 
-/**
- * Row group of the discover, names and contacts views: one rounded card (r20, desktop r24) on the card surface,
- * rows of 56 (or 72 for two-line rows), hairlines that start after the leading media. The kit's `ListGroup`
- * still draws the earlier gap-separated group; these views use this one until the kit's group follows the
- * same recipe.
- */
 export function RowGroup({
   label,
   children,
@@ -27,22 +22,9 @@ export function RowGroup({
   surface?: 'card' | 'raised';
 }) {
   return (
-    <section className={cn('w-full', className)}>
-      {title && (
-        <h3 className="mb-2 px-gutter text-footnote font-semibold uppercase tracking-label text-pax-secondary">
-          {title}
-        </h3>
-      )}
-      <ul
-        aria-label={label ?? title}
-        className={cn(
-          'overflow-hidden rounded-card',
-          surface === 'raised' ? 'bg-pax-raised-card' : 'bg-pax-card'
-        )}
-      >
-        {children}
-      </ul>
-    </section>
+    <ListGroup eyebrow={title} label={label} surface={surface} className={className}>
+      <ul aria-label={label ?? title}>{children}</ul>
+    </ListGroup>
   );
 }
 

@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { RowGroup, GroupRow } from './RowGroup';
 import { expect, test } from 'vitest';
 import type { EnrichedRankedToken } from '@/lib/api';
 import type { DiscoverList, DiscoverToken } from '@/lib/discover/list';
@@ -305,3 +308,26 @@ test(
   discover_row_of_the_explorer_carries_what_the_explorer_knows
 );
 test(discover_view_is_wired_to_both_reads.name, discover_view_is_wired_to_both_reads);
+
+function discover_group_titles_use_the_kit_eyebrow_and_card_inset() {
+  const markup = renderToStaticMarkup(
+    createElement(RowGroup, {
+      title: 'Your names',
+      className: 'px-gutter',
+      children: createElement(GroupRow, { title: 'alice.pax' }),
+    })
+  );
+  const heading = markup.match(/<h3[^>]*>/)?.[0];
+  expect(heading).toBeDefined();
+  expect(heading).toContain('data-ui="row-group-title"');
+  expect(heading).toContain('px-4');
+  expect(heading).not.toContain('px-gutter');
+  expect(heading).toContain('text-footnote');
+  expect(heading).toContain('uppercase');
+  expect(markup).toContain('rounded-card');
+  expect(markup).toContain('aria-label="Your names"');
+}
+test(
+  discover_group_titles_use_the_kit_eyebrow_and_card_inset.name,
+  discover_group_titles_use_the_kit_eyebrow_and_card_inset
+);
