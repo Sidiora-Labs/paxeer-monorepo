@@ -184997,7 +184997,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1382]
 title = "Let the wallet web write its data directory on a volume that is mounted with root as owner, and keep a fault of the limiter store away from the data routes"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -219833,7 +219833,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1385]
 title = "Let the wallet gateway log each member that did not acknowledge an inventory publish, with its node id, its code and the status of its answer, and one summary line where it answers 502"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -219866,7 +219866,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1384]
 title = "Let the inventory unit keep the signed document that it has posted and post that same document again until the gateway retains it, and name the status and the member codes of a refused post in its line"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
