@@ -185148,7 +185148,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.244]
 title = "The storage of the wallet app gains a marker that says only that the PIN of the device has exactly six digits, and the provider keeps it and gives it as the read pinFormat, with 14 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
