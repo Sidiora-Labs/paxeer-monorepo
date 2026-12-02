@@ -6,7 +6,7 @@ import { act, createElement, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ethers } from 'ethers';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { initBlockscout } from '@/lib/data/client';
 import { queryKeys } from '@/lib/queries/keys';
 import { shortenAddress } from '@/lib/format';
@@ -14,6 +14,13 @@ import { WalletProvider, useWallet, type WalletContextValue } from '@/wallet/Wal
 import { announceInjected, INJECTED_UUID, TestInjectedProvider } from '@/wallet/test/injected';
 import { LocaleProvider } from '@/providers/LocaleProvider';
 import { TxDetailWidget } from './TxDetailWidget';
+import { ShellProvider } from '@/widgets/shell/ShellProvider';
+import { useShellCore } from '@/widgets/shell/useShell';
+import type { ShellCore } from '@/widgets/shell/context';
+import { topRoute } from '@/widgets/shell/navigator';
+import { getShellRoute } from '@/widgets/shell/registerShellRoute';
+import type { Transaction } from '@/lib/data/types/transaction';
+import './shell-route';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -26,6 +33,7 @@ const hash = ethers.id('transaction detail fixture');
 const codec = new ethers.Interface([
   'event Transfer(address indexed from, address indexed to, uint256 value)',
   'function decimals() view returns (uint8)',
+  'function approve(address spender, uint256 amount)',
 ]);
 
 // Explorer peer fixture: endpoint values come from the ERC-20 ABI codec.
@@ -38,7 +46,7 @@ function transfer(from: string, to: string, value: bigint, symbol: string, decim
     from: { hash: decoded.args[0] as string },
     to: { hash: decoded.args[1] as string },
     total: { value: decoded.args[2].toString() as string },
-    token: { symbol, decimals, icon_url: '/wallet/default_icon.webp' },
+    token: { address_hash: pool, symbol, decimals, icon_url: '/wallet/default_icon.webp' },
   };
 }
 
@@ -49,12 +57,18 @@ function transaction() {
     to: { hash: router },
     value: '0',
     fee: { value: ethers.parseEther('0.000021').toString() },
-    status: 'ok',
+    status: 'ok' as string | null,
+    raw_input: '0x',
+    decoded_input: null as Transaction['decoded_input'],
     timestamp: '2026-01-01T00:00:00Z',
   };
 }
 
 let server: Server;
+let transactionStatus: number;
+let transferResponseStatus: number;
+let shell: ShellCore | null;
+const realSetTimeout = globalThis.setTimeout;
 let transfers: ReturnType<typeof transfer>[];
 let tx: ReturnType<typeof transaction>;
 let requests: string[];
@@ -75,9 +89,20 @@ beforeAll(async () => {
     requests.push(path);
     response.setHeader('Content-Type', 'application/json');
     if (path === `/api/v2/transactions/${hash}`) {
-      response.end(JSON.stringify(tx));
+      response.statusCode = transactionStatus;
+      response.end(JSON.stringify(transactionStatus === 200 ? tx : { message: 'Not found' }));
     } else if (path === `/api/v2/transactions/${hash}/token-transfers`) {
+      response.statusCode = transferResponseStatus;
       response.end(JSON.stringify({ items: transfers, next_page_params: null }));
+    } else if (path === `/api/v2/tokens/${router}`) {
+      response.end(
+        JSON.stringify({
+          address_hash: router,
+          name: 'Whole token',
+          symbol: 'WHOLE',
+          decimals: '0',
+        })
+      );
     } else {
       response.statusCode = 404;
       response.end(JSON.stringify({ error: `Unexpected fixture request: ${path}` }));
@@ -98,6 +123,11 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/wallet/');
+  document.documentElement.setAttribute('data-interface', 'desktop');
+  transactionStatus = 200;
+  transferResponseStatus = 200;
+  shell = null;
   localStorage.clear();
   injected.authorised = false;
   tx = transaction();
@@ -112,6 +142,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
+  vi.useRealTimers();
   client.clear();
   stopAnnouncement?.();
   container.remove();
@@ -122,21 +153,37 @@ function Probe() {
   useLayoutEffect(() => {
     current = wallet;
   });
-  return createElement(TxDetailWidget, { txHash: hash });
+  return createElement(TxDetailWidget, {
+    txHash: hash,
+    header: (title) => createElement('h1', null, title),
+  });
 }
 
 async function until(check: () => boolean) {
   await expect
     .poll(async () => {
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await new Promise((resolve) => realSetTimeout(resolve, 10));
+        if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
       });
       return check();
     })
     .toBe(true);
 }
 
-async function mount() {
+function RouteProbe() {
+  const core = useShellCore();
+  const wallet = useWallet();
+  useLayoutEffect(() => {
+    shell = core;
+    current = wallet;
+  });
+  const route = topRoute(core.location);
+  const Component = getShellRoute('tx-detail')!.component;
+  return route.name === 'tx-detail' ? createElement(Component, { route }) : null;
+}
+
+async function mount(options: { settle?: boolean; route?: boolean } = {}) {
   const target = new EventTarget();
   stopAnnouncement = announceInjected(target, injected).stop;
   await act(async () => {
@@ -152,7 +199,13 @@ async function mount() {
             config: null,
             identity: null,
             eventTarget: target,
-            children: createElement(Probe),
+            children: options.route
+              ? createElement(ShellProvider, {
+                  interface: 'desktop',
+                  config: { hasRoute: () => true, hasPage: () => true },
+                  children: createElement(RouteProbe),
+                })
+              : createElement(Probe),
           })
         )
       )
@@ -163,6 +216,11 @@ async function mount() {
     if (!current) throw new Error('Wallet did not mount');
     await current.connectInjected(INJECTED_UUID);
   });
+  if (options.route) return;
+  if (options.settle === false) {
+    await until(() => current?.status === 'ready');
+    return;
+  }
   await until(
     () =>
       current?.status === 'ready' &&
@@ -214,7 +272,7 @@ async function tx_detail_multiple_wallet_transfers_keep_each_direction_and_count
     transfer(router, owner, ethers.parseUnits('1.25', 6), 'OUTPUT', 6),
   ];
   await mount();
-  expect(headline()).toBe('2 token transfers');
+  expect(headline()).toBe('−7 WHOLE → +1.25 OUTPUT');
   const rows = container.querySelector('[aria-label="Token transfers"]');
   expect(rows?.textContent).toContain(`Sent WHOLETo ${shortenAddress(pool)}-7 WHOLE`);
   expect(rows?.textContent).toContain(`Received OUTPUTFrom ${shortenAddress(router)}+1.25 OUTPUT`);
@@ -287,9 +345,203 @@ test.each([null, undefined, '', ' ', false, -1, 1.5, '1.5', '1e2', 81, '81', 255
       transfers.push(transfer(owner, router, 7n, 'WHOLE', 0));
       await client.refetchQueries({ queryKey: queryKeys.txTransfers(hash) });
     });
-    await until(() => headline() === '2 token transfers');
+    await until(
+      () => headline() === '−7 WHOLE → +Amount unavailable (precision unknown; raw: 42) UNKNOWN'
+    );
     const rows = container.querySelector('[aria-label="Token transfers"]');
     expect(rows?.textContent).toContain('Amount unavailable (precision unknown; raw: 42) UNKNOWN');
     expect(rows?.textContent).toContain('-7 WHOLE');
   }
 );
+
+async function tx_detail_native_swap_includes_paid_and_received_assets() {
+  tx.value = ethers.parseEther('1.500000000000000001').toString();
+  transfers = [transfer(router, owner, 7n, 'WHOLE', 0)];
+  await mount();
+  expect(container.querySelector('h1')?.textContent).toBe('Swap');
+  expect(headline()).toBe('−1.500000000000000001 PAX → +7 WHOLE');
+}
+
+async function tx_detail_token_swap_includes_both_legs() {
+  transfers = [
+    transfer(owner, router, 42n, 'WHOLE', 0),
+    transfer(router, owner, 1250000n, 'OUTPUT', 6),
+  ];
+  await mount();
+  expect(container.querySelector('h1')?.textContent).toBe('Swap');
+  expect(headline()).toBe('−42 WHOLE → +1.25 OUTPUT');
+}
+
+async function tx_detail_approval_shows_spender_and_exact_or_unlimited_amount() {
+  tx.raw_input = codec.encodeFunctionData('approve', [pool, 42n]);
+  await mount();
+  await until(() => container.querySelector('h1')?.textContent === 'Approve WHOLE');
+  expect(detail('Spender')).toBe(`Spender${shortenAddress(ethers.getAddress(pool))}`);
+  expect(detail('Approval amount')).toBe('Approval amount42');
+  expect(container.querySelector('[data-ui="tx-amount"]')).toBeNull();
+  await act(async () => {
+    tx.raw_input = codec.encodeFunctionData('approve', [pool, ethers.MaxUint256]);
+    await client.refetchQueries({ queryKey: queryKeys.txDetail(hash) });
+  });
+  await until(() => detail('Approval amount') === 'Approval amountUnlimited');
+}
+
+async function tx_detail_contract_call_shows_method_without_zero_amount() {
+  const call = new ethers.Interface(['function settle(uint256 epoch)']);
+  tx.raw_input = call.encodeFunctionData('settle', [7n]);
+  tx.decoded_input = {
+    method_id: tx.raw_input.slice(0, 10),
+    method_call: 'settle(uint256 epoch)',
+    parameters: [{ name: 'epoch', type: 'uint256', value: '7' }],
+  };
+  await mount();
+  expect(container.querySelector('h1')?.textContent).toBe('Contract call');
+  expect(detail('Method')).toBe('Methodsettle(uint256 epoch)');
+  expect(container.querySelector('[data-ui="tx-amount"]')).toBeNull();
+}
+
+async function tick(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+  await act(async () => {
+    await new Promise((resolve) => realSetTimeout(resolve, 50));
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+}
+
+async function tx_detail_not_found_polls_as_pending_then_displays_indexed_record() {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  transactionStatus = 404;
+  await mount({ settle: false });
+  await until(() => container.textContent?.includes('Pending') === true);
+  expect(container.textContent).not.toContain('Couldn’t load');
+  transactionStatus = 200;
+  tx.value = ethers.parseEther('2').toString();
+  const reads = requests.length;
+  await tick(4000);
+  expect(requests.slice(reads)).toEqual(
+    expect.arrayContaining([
+      `/api/v2/transactions/${hash}`,
+      `/api/v2/transactions/${hash}/token-transfers`,
+    ])
+  );
+  expect(headline()).toBe('-2 PAX');
+  expect(detail('Status')).toBe('StatusConfirmed');
+}
+
+async function tx_detail_pending_poll_refreshes_transfers_at_confirmation() {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  tx.status = null;
+  tx.raw_input = '0x12345678';
+  await mount();
+  expect(detail('Status')).toBe('StatusPending');
+  tx.status = 'ok';
+  transfers = [transfer(router, owner, 42n, 'WHOLE', 0)];
+  await tick(4000);
+  expect(headline()).toBe('+42 WHOLE');
+  expect(detail('Status')).toBe('StatusConfirmed');
+  expect(container.textContent).toContain('Received WHOLE');
+}
+
+async function tx_detail_transfer_failure_has_retry_and_retains_transaction() {
+  transferResponseStatus = 503;
+  tx.value = ethers.parseEther('2').toString();
+  await mount({ settle: false });
+  await until(() => container.textContent?.includes('Token transfers unavailable') === true);
+  expect(detail('Status')).toBe('StatusConfirmed');
+  expect(headline()).toBe('-2 PAX');
+  transferResponseStatus = 200;
+  transfers = [transfer(owner, router, 42n, 'WHOLE', 0)];
+  const retry = Array.from(container.querySelectorAll('button')).find(
+    (button) => button.textContent === 'Retry'
+  );
+  expect(retry).toBeDefined();
+  await act(async () => retry!.click());
+  await until(() => headline() === '-42 WHOLE');
+  expect(container.textContent).not.toContain('Token transfers unavailable');
+}
+
+async function tx_detail_long_pending_slows_polling_and_explains_status() {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  tx.status = null;
+  tx.value = ethers.parseEther('2').toString();
+  await mount();
+  vi.setSystemTime(Date.now() + 10 * 60_000);
+  await tick(4000);
+  expect(container.textContent).toContain('Still pending. Check it in the explorer.');
+  const reads = requests.length;
+  await tick(29_000);
+  expect(requests).toHaveLength(reads);
+  await tick(1000);
+  expect(requests.slice(reads)).toEqual(
+    expect.arrayContaining([
+      `/api/v2/transactions/${hash}`,
+      `/api/v2/transactions/${hash}/token-transfers`,
+    ])
+  );
+}
+
+async function tx_detail_not_found_grace_expires_after_five_minutes() {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  transactionStatus = 404;
+  await mount({ settle: false });
+  await until(() => container.textContent?.includes('Pending') === true);
+  vi.setSystemTime(Date.now() + 5 * 60_000);
+  await tick(4000);
+  expect(container.textContent).not.toContain('Pending');
+  expect(container.querySelector('h2')?.textContent).toBe('Could not load transaction');
+  const reads = requests.length;
+  await tick(30_000);
+  expect(requests).toHaveLength(reads);
+}
+
+async function tx_detail_token_navigation_replaces_sheet_and_back_returns_to_portfolio() {
+  transfers = [transfer(router, owner, 42n, 'WHOLE', 0), transfer(router, owner, 7n, 'OUTPUT', 0)];
+  await mount({ route: true });
+  expect(shell).not.toBeNull();
+  await act(async () => shell!.openSheet({ name: 'tx-detail', hash }));
+  await until(() => container.querySelector('[aria-label="Token transfers"] button') !== null);
+  const depth = shell!.depth;
+  const rows = container.querySelector('[aria-label="Token transfers"]')!;
+  await act(async () => rows.querySelector<HTMLButtonElement>('button')!.click());
+  await new Promise((resolve) => realSetTimeout(resolve, 30));
+  expect(topRoute(shell!.location)).toEqual({ name: 'token-detail', token: pool, symbol: 'WHOLE' });
+  expect(shell!.location.sheets).toHaveLength(0);
+  expect(shell!.depth).toBe(depth);
+  await act(async () => {
+    const popped = new Promise<void>((resolve) =>
+      window.addEventListener('popstate', () => resolve(), { once: true })
+    );
+    shell!.pop();
+    await popped;
+  });
+  expect(topRoute(shell!.location)).toEqual({ name: 'portfolio' });
+  expect(shell!.location.sheets).toHaveLength(0);
+}
+
+async function tx_detail_fact_values_contain_copy_live_regions() {
+  tx.value = ethers.parseEther('2').toString();
+  await mount();
+  const regions = container.querySelectorAll('dd [aria-live="polite"]');
+  expect(regions.length).toBeGreaterThan(0);
+  for (const region of regions)
+    expect(region.closest('dd')?.classList.contains('relative')).toBe(true);
+}
+
+for (const scenario of [
+  tx_detail_native_swap_includes_paid_and_received_assets,
+  tx_detail_token_swap_includes_both_legs,
+  tx_detail_approval_shows_spender_and_exact_or_unlimited_amount,
+  tx_detail_contract_call_shows_method_without_zero_amount,
+  tx_detail_not_found_polls_as_pending_then_displays_indexed_record,
+  tx_detail_pending_poll_refreshes_transfers_at_confirmation,
+  tx_detail_transfer_failure_has_retry_and_retains_transaction,
+  tx_detail_long_pending_slows_polling_and_explains_status,
+  tx_detail_not_found_grace_expires_after_five_minutes,
+  tx_detail_token_navigation_replaces_sheet_and_back_returns_to_portfolio,
+  tx_detail_fact_values_contain_copy_live_regions,
+])
+  test(scenario.name, scenario);

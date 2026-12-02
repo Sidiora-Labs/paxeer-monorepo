@@ -1,8 +1,10 @@
 'use client';
 
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchTxDetail, fetchTxTokenTransfers } from '@/lib/api';
+import { BlockscoutApiError } from '@/lib/data/client';
 import { queryKeys } from './keys';
-import { useScopedQuery } from './scope';
+import { useScopedQuery, useWalletQueryScope } from './scope';
 
 type TransactionTransfers = Awaited<ReturnType<typeof fetchTxTokenTransfers>>;
 export type TransferStatus = 'pending' | 'complete' | 'unavailable';
@@ -13,6 +15,9 @@ export interface TxDetailResult {
   transferStatus: TransferStatus;
   transferError: Error | null;
 }
+
+const INDEXING_GRACE_MS = 5 * 60_000;
+const SLOW_PENDING_MS = 10 * 60_000;
 
 export function useTxTokenTransfersQuery(txHash: string | undefined) {
   return useScopedQuery<TransactionTransfers>({
@@ -31,14 +36,56 @@ export function useTxTokenTransfersQuery(txHash: string | undefined) {
 }
 
 export function useTxDetailQuery(txHash: string | undefined) {
+  const scope = useWalletQueryScope();
+  const openedAt = useMemo(() => Date.now(), [txHash, scope]);
+  const [now, setNow] = useState(Date.now);
   const transaction = useScopedQuery({
     queryKey: queryKeys.txDetail(txHash ?? ''),
     queryFn: () => fetchTxDetail(txHash as string),
     enabled: Boolean(txHash),
     staleTime: 30_000,
-    retry: 1,
+    retry: (count, error) =>
+      !(error instanceof BlockscoutApiError && error.status === 404) && count < 1,
   });
   const transfers = useTxTokenTransfersQuery(txHash);
+  const { refetch: refetchTransaction } = transaction;
+  const { refetch: refetchTransfers } = transfers;
+  const refetch = useCallback(
+    () => Promise.all([refetchTransaction(), refetchTransfers()]),
+    [refetchTransaction, refetchTransfers]
+  );
+  const age = Math.max(now, Date.now()) - openedAt;
+  const isIndexing =
+    !transaction.data &&
+    transaction.error instanceof BlockscoutApiError &&
+    transaction.error.status === 404 &&
+    age < INDEXING_GRACE_MS;
+  const isPending =
+    isIndexing ||
+    Boolean(
+      transaction.data &&
+        (!transaction.data.status || String(transaction.data.status) === 'pending')
+    );
+  const slowPending = isPending && age >= SLOW_PENDING_MS;
+  const pollInterval = slowPending ? 30_000 : 4_000;
+
+  useEffect(() => {
+    if (!txHash || !isPending) return;
+    const timer = window.setTimeout(() => {
+      setNow(Date.now());
+      void refetch();
+    }, pollInterval);
+    return () => window.clearTimeout(timer);
+  }, [
+    txHash,
+    isPending,
+    pollInterval,
+    refetch,
+    now,
+    transaction.dataUpdatedAt,
+    transaction.errorUpdatedAt,
+  ]);
+
   const transferStatus: TransferStatus = transfers.isError
     ? 'unavailable'
     : transfers.isPending
@@ -55,9 +102,12 @@ export function useTxDetailQuery(txHash: string | undefined) {
   return {
     ...transaction,
     data,
-    error: transaction.error ?? transfers.error,
-    isError: transaction.isError || transfers.isError,
-    isLoading: transaction.isLoading || transfers.isLoading,
-    refetchTransfers: transfers.refetch,
+    refetch,
+    refetchTransfers,
+    isIndexing,
+    isPendingTransaction: isPending,
+    slowPending,
+    isError: transaction.isError && !isIndexing,
+    isRefetching: transaction.isRefetching || transfers.isRefetching,
   };
 }

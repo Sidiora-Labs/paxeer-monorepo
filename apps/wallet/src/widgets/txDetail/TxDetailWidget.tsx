@@ -4,7 +4,7 @@
  * Transaction detail (page sheet on the phone, 420 dialog on the desktop): status and amount, then titled inset
  * groups of 44 rows (details; transaction with the hash 6…4 in mono with copy and gas) and the wallet's token
  * transfers of one transaction. The widget holds no shell: the route passes the band (`header`) and the pinned actions (`pinned`).
- * While the status is pending the record is read again every 4 s; the first non-pending read calls `onConfirmed`.
+ * Pending records and transfers refresh together; confirmed records call `onConfirmed`.
  */
 
 import { useEffect, useRef, type ReactNode } from 'react';
@@ -17,8 +17,13 @@ import { rewriteLogoUrl } from '@/lib/mediaProxy';
 import { cn } from '@/lib/cn';
 import { usePaxPriceQuery } from '@/lib/queries';
 import { useTxDetailQuery } from '@/lib/queries/txDetail';
+import { useScopedQuery } from '@/lib/queries/scope';
+import { fetchTokenInfo } from '@/lib/api';
+import type { Transaction } from '@/lib/data/types/transaction';
+import { txDetailWording as words } from './wording';
 import {
   ActivityRow,
+  Button,
   CopyButton,
   IconButton,
   IconDisc,
@@ -80,7 +85,36 @@ interface DetailTransfer {
   total?: { value?: string | null } | null;
 }
 
-const POLL_MS = 4000;
+const APPROVAL = new ethers.Interface(['function approve(address spender, uint256 amount)']);
+
+function approvalOf(tx: Transaction | undefined): { spender: string; amount: string } | null {
+  if (!tx) return null;
+  try {
+    const decoded = APPROVAL.parseTransaction({ data: tx.raw_input });
+    if (decoded?.name === 'approve')
+      return { spender: String(decoded.args[0]), amount: String(decoded.args[1]) };
+  } catch {
+    // The indexer may expose decoded input before raw input.
+  }
+  if (!tx.decoded_input?.method_call?.startsWith('approve(')) return null;
+  const spender = tx.decoded_input.parameters[0]?.value;
+  const amount = tx.decoded_input.parameters[1]?.value;
+  return typeof spender === 'string' &&
+    ethers.isAddress(spender) &&
+    typeof amount === 'string' &&
+    /^\d+$/.test(amount) &&
+    BigInt(amount) <= ethers.MaxUint256
+    ? { spender, amount }
+    : null;
+}
+
+function exactTransferAmount(raw: string | null | undefined, precision: number | null): string {
+  if (precision === null || raw == null || !/^\d+$/.test(raw))
+    return transferAmount(raw, precision);
+  const [whole, fraction] = ethers.formatUnits(raw, precision).split('.');
+  const trimmed = fraction?.replace(/0+$/, '');
+  return `${BigInt(whole).toLocaleString('en-US')}${trimmed ? `.${trimmed}` : ''}`;
+}
 
 function tokenPrecision(value: unknown): number | null {
   if (value == null) return null;
@@ -143,16 +177,29 @@ function tokenAddressOf(transfer: DetailTransfer): string {
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
 /** The prefilled send entry of a failed send of this wallet, or null for any other failed kind. */
-export function failedSendRetry(tx: any, address: string, chain: string | undefined): TxDetailRetry | null {
+export function failedSendRetry(
+  tx: any,
+  address: string,
+  chain: string | undefined
+): TxDetailRetry | null {
   if (!tx || tx.status !== 'error' || tx.from?.hash?.toLowerCase() !== address) return null;
   const target: string = tx.to?.hash ?? '';
   const input: string = tx.raw_input ?? tx.input ?? '0x';
-  if (ADDRESS.test(target) && (input === '0x' || input === '') && /^\d+$/.test(String(tx.value ?? ''))) {
+  if (
+    ADDRESS.test(target) &&
+    (input === '0x' || input === '') &&
+    /^\d+$/.test(String(tx.value ?? ''))
+  ) {
     const value = BigInt(String(tx.value));
-    if (value > 0n) return { token: 'pax', to: target, amount: ethers.formatUnits(value, 18), chain };
+    if (value > 0n)
+      return { token: 'pax', to: target, amount: ethers.formatUnits(value, 18), chain };
   }
   const decoded = tx.decoded_input;
-  if (ADDRESS.test(target) && typeof decoded?.method_call === 'string' && decoded.method_call.startsWith('transfer(')) {
+  if (
+    ADDRESS.test(target) &&
+    typeof decoded?.method_call === 'string' &&
+    decoded.method_call.startsWith('transfer(')
+  ) {
     const to = decoded.parameters?.[0]?.value;
     // The token's precision is not on a failed record: the send entry gets token and recipient only.
     if (typeof to === 'string' && ADDRESS.test(to)) return { token: target, to, chain };
@@ -180,6 +227,14 @@ export function TxDetailWidget({
   const { data: paxPrice } = usePaxPriceQuery();
 
   const tx = data?.tx as any;
+  const approval = approvalOf(data?.tx);
+  const approvalToken = useScopedQuery({
+    queryKey: ['txApprovalToken', tx?.to?.hash ?? ''],
+    queryFn: () => fetchTokenInfo(tx.to.hash),
+    enabled: Boolean(approval && tx?.to?.hash),
+    staleTime: 30_000,
+    retry: 1,
+  });
   const tokenTransfers = (data?.tokenTransfers ?? []) as DetailTransfer[];
 
   const addr = activeAccount?.address?.toLowerCase() || '';
@@ -196,14 +251,48 @@ export function TxDetailWidget({
   const decimals = primaryTransfer ? tokenPrecision(primaryTransfer.token?.decimals) : 18;
   const rawAmount = primaryTransfer ? primaryTransfer.total?.value : tx?.value;
   const iconUrl = primaryTransfer ? rewriteLogoUrl(primaryTransfer.token?.icon_url) : PAX_ICON_URL;
-  const amountLabel = multipleTransfers
-    ? `${relevantTransfers.length} token transfers`
-    : direction === 'unrelated'
-      ? 'No wallet transfer'
-      : `${direction === 'self' ? '' : isSent ? '-' : '+'}${transferAmount(rawAmount, decimals)} ${symbol}`;
+  const nativeDirection = transferDirection(tx?.from?.hash, tx?.to?.hash, addr);
+  const nativeMovement = /^\d+$/.test(String(tx?.value ?? '')) && BigInt(tx.value) > 0n;
+  const outgoing = relevantTransfers
+    .filter((tt) => transferDirection(tt.from?.hash, tt.to?.hash, addr) === 'sent')
+    .map(
+      (tt) =>
+        `${exactTransferAmount(tt.total?.value, tokenPrecision(tt.token?.decimals))} ${tt.token?.symbol || '???'}`
+    );
+  const incoming = relevantTransfers
+    .filter((tt) => transferDirection(tt.from?.hash, tt.to?.hash, addr) === 'received')
+    .map(
+      (tt) =>
+        `${exactTransferAmount(tt.total?.value, tokenPrecision(tt.token?.decimals))} ${tt.token?.symbol || '???'}`
+    );
+  if (nativeMovement && nativeDirection === 'sent')
+    outgoing.unshift(`${exactTransferAmount(tx.value, 18)} PAX`);
+  if (nativeMovement && nativeDirection === 'received')
+    incoming.unshift(`${exactTransferAmount(tx.value, 18)} PAX`);
+  const swapLike = outgoing.length > 0 && incoming.length > 0;
+  const contractCall =
+    !approval &&
+    !nativeMovement &&
+    relevantTransfers.length === 0 &&
+    Boolean(
+      tx?.decoded_input?.method_call || tx?.method || (tx?.raw_input && tx.raw_input !== '0x')
+    );
+  const amountLabel =
+    approval || contractCall
+      ? null
+      : swapLike
+        ? `${outgoing.map((leg) => `−${leg}`).join(' + ')} → ${incoming.map((leg) => `+${leg}`).join(' + ')}`
+        : multipleTransfers
+          ? `${relevantTransfers.length} token transfers`
+          : direction === 'unrelated'
+            ? 'No wallet transfer'
+            : `${direction === 'self' ? '' : isSent ? '-' : '+'}${transferAmount(rawAmount, decimals)} ${symbol}`;
 
   const paxValue =
-    !primaryTransfer && !multipleTransfers && direction !== 'unrelated' && /^\d+$/.test(String(tx?.value ?? ''))
+    !primaryTransfer &&
+    !multipleTransfers &&
+    direction !== 'unrelated' &&
+    /^\d+$/.test(String(tx?.value ?? ''))
       ? Number(fmtUnits(String(tx.value), 18))
       : 0;
   const fiat = paxPrice?.latest && paxValue > 0 ? formatUsd(paxValue * paxPrice.latest) : null;
@@ -216,24 +305,26 @@ export function TxDetailWidget({
     return `-${n.toFixed(6)} PAX`;
   };
 
-  const isPending = tx?.status === 'pending' || (tx && !tx.status);
+  const isPending = query.isPendingTransaction;
   const isFailed = tx?.status === 'error';
   const statusLabel = tx?.status === 'ok' ? t.confirmed : isFailed ? t.failed : t.pending;
   const statusTone = tx?.status === 'ok' ? 'success' : isFailed ? 'danger' : 'warning';
 
-  const swapLike = relevantTransfers.some((t) => transferDirection(t.from?.hash, t.to?.hash, addr) === 'sent') &&
-    relevantTransfers.some((t) => transferDirection(t.from?.hash, t.to?.hash, addr) === 'received');
   const title = !tx
     ? t.transaction
-    : swapLike
-      ? t.swap
-      : direction === 'sent'
-        ? t.sent
-        : direction === 'received'
-          ? t.received
-          : direction === 'self'
+    : approval
+      ? `${words.approve}${approvalToken.data?.symbol ? ` ${approvalToken.data.symbol}` : ''}`
+      : contractCall
+        ? t.contractCall
+        : swapLike
+          ? t.swap
+          : direction === 'sent'
             ? t.sent
-            : t.contractCall;
+            : direction === 'received'
+              ? t.received
+              : direction === 'self'
+                ? t.sent
+                : t.contractCall;
 
   const counterpartyAddress = primaryTransfer
     ? isSent
@@ -245,22 +336,21 @@ export function TxDetailWidget({
   const counterpartyLabel = isSent ? t.to : t.from;
 
   const revertReason =
-    tx?.revert_reason ?? tx?.decode?.parameters?.find((p: any) => p.name === 'revert_reason')?.value;
+    tx?.revert_reason ??
+    tx?.decode?.parameters?.find((p: any) => p.name === 'revert_reason')?.value;
 
-  // Reads again every 4 s while pending; the first settled read after a pending one is the confirmation.
+  // Announce confirmation once when a pending record settles successfully.
   const wasPending = useRef(false);
   const confirmed = useRef(onConfirmed);
   confirmed.current = onConfirmed;
   useEffect(() => {
     if (!isPending) {
-      if (wasPending.current && tx) confirmed.current?.();
+      if (wasPending.current && tx?.status === 'ok') confirmed.current?.();
       wasPending.current = false;
       return;
     }
     wasPending.current = true;
-    const timer = window.setInterval(() => void refetch(), POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [isPending, tx, refetch]);
+  }, [isPending, txHash, tx]);
 
   const gasInfo = (() => {
     if (!tx?.gas_used) return null;
@@ -282,12 +372,19 @@ export function TxDetailWidget({
     }
   })();
 
-  const chain = tx?.chain_id != null ? String(tx.chain_id) : wallet.chainId != null ? String(wallet.chainId) : undefined;
+  const chain =
+    tx?.chain_id != null
+      ? String(tx.chain_id)
+      : wallet.chainId != null
+        ? String(wallet.chainId)
+        : undefined;
   const retry = failedSendRetry(tx, addr, chain);
   const state: TxDetailPinnedContext['state'] = isLoading
     ? 'loading'
     : !tx
-      ? 'error'
+      ? query.isIndexing
+        ? 'pending'
+        : 'error'
       : isFailed
         ? 'failed'
         : isPending
@@ -300,7 +397,45 @@ export function TxDetailWidget({
     ? [
         { label: t.status, value: statusLabel, tone: statusTone },
         { label: t.date, value: tx.timestamp ? fmtDate(tx.timestamp) : '—' },
-        ...(!multipleTransfers && direction !== 'unrelated' && counterpartyAddress
+        ...(approval
+          ? ([
+              {
+                label: words.spender,
+                value: shortenAddress(approval.spender),
+                mono: true,
+                trailing: <CopyButton value={approval.spender} label={words.spender} glyph={16} />,
+              },
+              {
+                label: words.token,
+                value: approvalToken.data?.symbol || shortenAddress(tx.to.hash),
+                mono: !approvalToken.data?.symbol,
+              },
+              {
+                label: words.approvalAmount,
+                value:
+                  BigInt(approval.amount) === ethers.MaxUint256
+                    ? words.unlimited
+                    : exactTransferAmount(
+                        approval.amount,
+                        tokenPrecision(approvalToken.data?.decimals)
+                      ),
+              },
+            ] satisfies Fact[])
+          : []),
+        ...(contractCall
+          ? [
+              {
+                label: words.method,
+                value: tx.decoded_input?.method_call || tx.method || words.unknownMethod,
+              },
+            ]
+          : []),
+        ...(!approval &&
+        !contractCall &&
+        !swapLike &&
+        !multipleTransfers &&
+        direction !== 'unrelated' &&
+        counterpartyAddress
           ? [
               {
                 label: counterpartyLabel,
@@ -331,7 +466,12 @@ export function TxDetailWidget({
             <>
               <CopyButton value={fullHash} label={t.copyHash} glyph={16} onCopied={onCopied} />
               {onPaxscan && !explorerAction && (
-                <IconButton label={t.viewInExplorer} glyph={16} onClick={() => onPaxscan(`/tx/${fullHash}`)} className="text-pax-mid">
+                <IconButton
+                  label={t.viewInExplorer}
+                  glyph={16}
+                  onClick={() => onPaxscan(`/tx/${fullHash}`)}
+                  className="text-pax-mid"
+                >
                   <ExternalLink aria-hidden="true" />
                 </IconButton>
               )}
@@ -358,18 +498,43 @@ export function TxDetailWidget({
       {header?.(title)}
       <div className="flex-1 px-4 pb-6 pt-6">
         {isLoading ? (
-          <div className="flex flex-col items-center pt-4" role="status" aria-label={t.loadingTransaction}>
+          <div
+            className="flex flex-col items-center pt-4"
+            role="status"
+            aria-label={t.loadingTransaction}
+          >
             <Skeleton className="size-14 rounded-full" />
             <Skeleton className="mt-4 h-6 w-[120px]" />
             <Skeleton className="mt-2 h-3 w-20" />
             <div className="mt-6 flex w-full flex-col gap-px overflow-hidden rounded-16 bg-pax-surface">
               {Array.from({ length: 5 }, (_, i) => (
-                <div key={i} className="flex min-h-11 items-center justify-between bg-pax-card px-4">
+                <div
+                  key={i}
+                  className="flex min-h-11 items-center justify-between bg-pax-card px-4"
+                >
                   <Skeleton className="h-3 w-16" />
                   <Skeleton className="h-3 w-[72px]" />
                 </div>
               ))}
             </div>
+          </div>
+        ) : query.isIndexing ? (
+          <div className="flex flex-col items-center pt-8 text-center" role="status">
+            <IconDisc role="warning" size={56}>
+              <Spinner size={20} />
+            </IconDisc>
+            <h2 className={cn('mt-4 text-pax-off-white', TYPE.title3)}>{t.pending}</h2>
+            <FactsGroup
+              className="mt-6"
+              facts={[
+                {
+                  label: t.hash,
+                  value: shortHash(txHash),
+                  mono: true,
+                  trailing: <CopyButton value={txHash} label={t.copyHash} glyph={16} />,
+                },
+              ]}
+            />
           </div>
         ) : !tx ? (
           <div className="flex flex-col items-center pt-8 text-center" aria-live="polite">
@@ -377,9 +542,7 @@ export function TxDetailWidget({
               <AlertTriangle aria-hidden="true" />
             </IconDisc>
             <h2 className={cn('mt-4 text-pax-off-white', TYPE.title3)}>{t.loadFailed}</h2>
-            <p className={cn('mt-2 text-pax-subtle', TYPE.callout)}>
-              {error ? (error as Error).message : t.checkConnection}
-            </p>
+            <p className={cn('mt-2 text-pax-subtle', TYPE.callout)}>{t.checkConnection}</p>
           </div>
         ) : (
           <>
@@ -405,17 +568,25 @@ export function TxDetailWidget({
                   )}
                 </span>
               )}
-              <p
-                data-ui="tx-amount"
-                className="mt-4 max-w-full break-words text-size-30 font-bold tabular-nums text-pax-off-white"
-              >
-                {amountLabel}
-              </p>
-              {fiat && <p className={cn('mt-1 tabular-nums text-pax-subtle', TYPE.rowSub)}>{fiat}</p>}
+              {amountLabel && (
+                <p
+                  data-ui="tx-amount"
+                  className="mt-4 max-w-full break-words text-size-30 font-bold tabular-nums text-pax-off-white"
+                >
+                  {amountLabel}
+                </p>
+              )}
+              {fiat && (
+                <p className={cn('mt-1 tabular-nums text-pax-subtle', TYPE.rowSub)}>{fiat}</p>
+              )}
             </div>
 
             {isFailed && (
-              <Notice tone="error" title={revertReason ? t.revertReason : t.failedTitle} className="mt-6">
+              <Notice
+                tone="error"
+                title={revertReason ? t.revertReason : t.failedTitle}
+                className="mt-6"
+              >
                 {revertReason ? <span className="break-all font-mono">{revertReason}</span> : null}
                 {revertReason ? ' ' : null}
                 {t.failedFunds}
@@ -423,8 +594,22 @@ export function TxDetailWidget({
             )}
 
             <FactsGroup className="mt-6" title={t.detailsGroup} facts={details} />
+            {data?.transferStatus === 'unavailable' && (
+              <Notice tone="error" title={words.transfersUnavailable} className="mt-6">
+                <p>{words.transfersSource}</p>
+                <Button
+                  variant="text"
+                  loading={isRefetching}
+                  onClick={() => void query.refetchTransfers()}
+                >
+                  {words.retry}
+                </Button>
+              </Notice>
+            )}
             {stale && dataUpdatedAt > 0 && (
-              <p className={cn('mt-2 px-4 text-pax-mid', TYPE.footnote)}>{updatedLabel(dataUpdatedAt)}</p>
+              <p className={cn('mt-2 px-4 text-pax-mid', TYPE.footnote)}>
+                {updatedLabel(dataUpdatedAt)}
+              </p>
             )}
             <FactsGroup className="mt-6" title={t.transactionGroup} facts={technical} />
 
@@ -457,7 +642,9 @@ export function TxDetailWidget({
                       }
                       amount={`${ttSelf ? '' : ttSent ? '-' : '+'}${ttAmt} ${ttSym}`}
                       direction={ttSent || ttSelf ? 'out' : 'in'}
-                      onClick={token && onTransferToken ? () => onTransferToken(token, ttSym) : undefined}
+                      onClick={
+                        token && onTransferToken ? () => onTransferToken(token, ttSym) : undefined
+                      }
                     />
                   );
                 })}
@@ -466,7 +653,18 @@ export function TxDetailWidget({
           </>
         )}
       </div>
-      {pinned?.({ state, hash: fullHash, retry, refetch: () => void refetch(), refetching: isRefetching })}
+      {query.slowPending && (
+        <p className={cn('px-4 pb-2 text-pax-subtle', TYPE.footnote)} role="status">
+          {words.stillPending}
+        </p>
+      )}
+      {pinned?.({
+        state,
+        hash: fullHash,
+        retry,
+        refetch: () => void refetch(),
+        refetching: isRefetching,
+      })}
     </div>
   );
 }
