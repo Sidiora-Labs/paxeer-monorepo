@@ -12,7 +12,7 @@ import { getAvatarPath } from '@/lib/avatar';
 import type { ShellHeaderAccount } from '@/components/nav/ShellHeader';
 import { useInterface } from '@/theme/interface';
 import { KitSpinner } from './kit';
-import { InterfaceWatch } from './InterfaceWatch';
+import { PHONE_WORDING } from './phoneWording';
 import { useShellCore } from './useShell';
 
 function GateLoading() {
@@ -22,7 +22,7 @@ function GateLoading() {
       className="flex min-h-screen items-center justify-center"
       style={{ backgroundColor: 'var(--color-surface-raised)' }}
     >
-      <KitSpinner size={32} label="Loading wallet" />
+      <KitSpinner size={32} label={PHONE_WORDING.loading} />
     </div>
   );
 }
@@ -35,7 +35,9 @@ const PhoneShellLayout = dynamic(() => import('./ShellLayout').then((m) => m.She
 const DesktopShellLayout = dynamic<Record<string, never>>(
   () =>
     // The desktop chrome owns this module; it is imported only here, as its own chunk.
-    import('./desktop/DesktopShellLayout') as Promise<{ default: ComponentType<Record<string, never>> }>,
+    import('./desktop/DesktopShellLayout') as Promise<{
+      default: ComponentType<Record<string, never>>;
+    }>,
   { ssr: false, loading: GateLoading }
 );
 
@@ -45,7 +47,7 @@ export function InterfaceGate(): JSX.Element {
   const { activeAccount } = useWalletState();
   const account = useMemo<ShellHeaderAccount>(
     () => ({
-      name: activeAccount?.name || 'Account 1',
+      name: activeAccount?.name || PHONE_WORDING.accountFallback,
       avatarSrc: getAvatarPath(activeAccount?.address || ''),
       onPress: () => openSheet({ name: 'accounts' }),
     }),
@@ -53,9 +55,6 @@ export function InterfaceGate(): JSX.Element {
   );
   if (iface === null) return <GateLoading />;
   return (
-    <>
-      <InterfaceWatch />
-      {iface === 'desktop' ? <DesktopShellLayout /> : <PhoneShellLayout account={account} />}
-    </>
+    <>{iface === 'desktop' ? <DesktopShellLayout /> : <PhoneShellLayout account={account} />}</>
   );
 }

@@ -56,7 +56,9 @@ function hasSearchRow(config: Pick<HeaderConfig, 'variant' | 'search'>): boolean
 }
 
 /** Height of a bar as the frame pads its content (CSS length). */
-export function headerHeight(config: Pick<HeaderConfig, 'variant' | 'largeTitle' | 'search'>): string {
+export function headerHeight(
+  config: Pick<HeaderConfig, 'variant' | 'largeTitle' | 'search'>
+): string {
   const base = isSheetVariant(config.variant) ? SHEET_BAND : `${CHROME.barTop} + ${CHROME.row}`;
   const parts = [base];
   if (config.largeTitle) parts.push(CHROME.largeRow);
@@ -78,16 +80,18 @@ export const HEADER_HEIGHT: Readonly<Record<HeaderVariant, string>> = {
 
 /** Where a page outside the shell goes back to when there is no history to go back through. */
 export function fallbackBackTarget(pathname: string): string {
-  const path = pathname.replace(/\/+$/, '') || '/';
+  const path = pathname.replace(/^\/wallet(?=\/|$)/, '').replace(/\/+$/, '') || '/';
   if (path === '/account') return '/wallet/?screen=settings&page=account';
-  if (path.startsWith('/account/')) return '/wallet/account';
+  if (path.startsWith('/account/')) return '/wallet/account/';
   if (path.startsWith('/surfaces/')) return '/wallet/?screen=discover';
   return '/wallet/';
 }
 
 function sameOriginReferrer(): boolean {
   try {
-    return Boolean(document.referrer) && new URL(document.referrer).origin === window.location.origin;
+    return (
+      Boolean(document.referrer) && new URL(document.referrer).origin === window.location.origin
+    );
   } catch {
     return false;
   }
@@ -239,7 +243,10 @@ function Trailing({ trailing, max }: { trailing: HeaderConfig['trailing']; max: 
     );
   }
   return (
-    <div data-shell-header-trailing="" className="flex min-w-0 shrink items-center justify-end overflow-hidden">
+    <div
+      data-shell-header-trailing=""
+      className="flex min-w-0 shrink items-center justify-end overflow-hidden"
+    >
       {trailing as ReactNode}
     </div>
   );
@@ -279,7 +286,12 @@ function SearchRow({ search }: { search: NonNullable<HeaderConfig['search']> }) 
       data-shell-search=""
       data-active={active ? 'true' : undefined}
       className="pointer-events-auto flex items-center"
-      style={{ height: CHROME.row, marginBottom: CHROME.gap, paddingInline: CHROME.gutter, gap: CHROME.gap }}
+      style={{
+        height: CHROME.row,
+        marginBottom: CHROME.gap,
+        paddingInline: CHROME.gutter,
+        gap: CHROME.gap,
+      }}
     >
       <div className="min-w-0 flex-1">
         <KitSearchField
@@ -406,13 +418,25 @@ export function ShellHeader(props: ShellHeaderProps) {
       data-shell-glass=""
       className={cn(
         'pointer-events-none absolute inset-x-0 top-0 android:[backdrop-filter:none]',
-        large ? undefined : props.glass === undefined ? 'opacity-0 group-data-[scrolled]/bar:opacity-100' : undefined
+        large
+          ? undefined
+          : props.glass === undefined
+            ? 'opacity-0 group-data-[scrolled]/bar:opacity-100'
+            : undefined
       )}
       style={{
         ...GLASS,
         transition: large ? undefined : 'opacity var(--motion-fast) var(--motion-ease-standard)',
-        height: large ? `calc(100% - ${CHROME.largeRow}${hasSearchRow({ variant, search }) ? ` - ${SEARCH_ROW}` : ''})` : '100%',
-        opacity: large ? 'var(--shell-collapse, 0)' : props.glass === undefined ? undefined : props.glass ? 1 : 0,
+        height: large
+          ? `calc(100% - ${CHROME.largeRow}${hasSearchRow({ variant, search }) ? ` - ${SEARCH_ROW}` : ''})`
+          : '100%',
+        opacity: large
+          ? 'var(--shell-collapse, 0)'
+          : props.glass === undefined
+            ? undefined
+            : props.glass
+              ? 1
+              : 0,
       }}
     />
   );
@@ -436,7 +460,10 @@ export function ShellHeader(props: ShellHeaderProps) {
         data-shell-header={variant}
         data-large-title={large ? '' : undefined}
         className="group/bar pointer-events-none relative"
-        style={{ zIndex: CHROME.zHeader, paddingTop: `calc(${CHROME.grabberTop} + ${CHROME.grabberHeight})` }}
+        style={{
+          zIndex: CHROME.zHeader,
+          paddingTop: `calc(${CHROME.grabberTop} + ${CHROME.grabberHeight})`,
+        }}
       >
         {glassLayer}
         {heading}
@@ -455,7 +482,10 @@ export function ShellHeader(props: ShellHeaderProps) {
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-center"
-              style={{ height: CHROME.row, paddingInline: `calc(${CHROME.row} + ${CHROME.gutter})` }}
+              style={{
+                height: CHROME.row,
+                paddingInline: `calc(${CHROME.row} + ${CHROME.gutter})`,
+              }}
             >
               {barTitle}
             </div>
@@ -553,7 +583,12 @@ export function ShellHeader(props: ShellHeaderProps) {
 
   // root-account: the account switcher heads the page; no title.
   return (
-    <header ref={bar} data-shell-header="root-account" className="group/bar pointer-events-none" style={BAR_LAYER}>
+    <header
+      ref={bar}
+      data-shell-header="root-account"
+      className="group/bar pointer-events-none"
+      style={BAR_LAYER}
+    >
       {glassLayer}
       {heading}
       <div
@@ -569,9 +604,7 @@ export function ShellHeader(props: ShellHeaderProps) {
           style={{ height: CHROME.row, gap: CHROME.gap }}
         >
           <KitAvatar src={account?.avatarSrc} name={name} size={32} />
-          <span className={`min-w-0 truncate ${CHROME_TYPE.title}`}>
-            {name}
-          </span>
+          <span className={`min-w-0 truncate ${CHROME_TYPE.title}`}>{name}</span>
           <KitChevronDownGlyph />
         </button>
         <Trailing trailing={trailing} max={2} />

@@ -6,7 +6,16 @@
  * toast) uses is taken here, so a kit or token change is absorbed in this one file.
  */
 import { useRef, type ReactNode } from 'react';
-import { ArrowLeftRight, ChevronDown, ChevronLeft, Clock, Compass, Wallet, X, type LucideIcon } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ChevronDown,
+  ChevronLeft,
+  Clock,
+  Compass,
+  Wallet,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import {
   ActionSheet,
   Avatar,
@@ -135,7 +144,13 @@ const TAB_GLYPHS: Readonly<Record<string, LucideIcon>> = {
 export function KitTabGlyph({ name, current }: { name: string; current: boolean }) {
   const Glyph = TAB_GLYPHS[name];
   if (!Glyph) return <SvgIcon name={name} className="size-6" />;
-  return <Glyph aria-hidden="true" className="size-icon-tab" strokeWidth={current ? ICON_STROKE.tabCurrent : ICON_STROKE.tab} />;
+  return (
+    <Glyph
+      aria-hidden="true"
+      className="size-icon-tab"
+      strokeWidth={current ? ICON_STROKE.tabCurrent : ICON_STROKE.tab}
+    />
+  );
 }
 
 export function KitBackGlyph() {
@@ -143,7 +158,9 @@ export function KitBackGlyph() {
 }
 
 export function KitChevronDownGlyph() {
-  return <ChevronDown aria-hidden="true" className="size-4 shrink-0" strokeWidth={ICON_STROKE.chevron} />;
+  return (
+    <ChevronDown aria-hidden="true" className="size-4 shrink-0" strokeWidth={ICON_STROKE.chevron} />
+  );
 }
 
 function glyphOf(icon: string | ReactNode, glyph: 20 | 24): ReactNode {
@@ -191,7 +208,11 @@ export function KitAvatar(props: { src?: string; name: string; size: 20 | 32 | 4
     <Avatar
       size={props.size}
       initials={initialsOf(props.name)}
-      art={props.src ? <img src={props.src} alt="" className="h-full w-full object-cover" /> : undefined}
+      art={
+        props.src ? (
+          <img src={props.src} alt="" className="h-full w-full object-cover" />
+        ) : undefined
+      }
     />
   );
 }
@@ -271,9 +292,16 @@ export function KitSheetHeader(props: {
         data-shell-back=""
         onClick={props.onBack}
         disabled={props.backDisabled}
-        className={cn('flex size-hit items-center justify-center rounded-full disabled:text-pax-disabled', FOCUS)}
+        className={cn(
+          'flex size-hit items-center justify-center rounded-full disabled:text-pax-disabled',
+          FOCUS
+        )}
       >
-        <ChevronLeft aria-hidden="true" className="size-icon-lg" strokeWidth={ICON_STROKE.chevron} />
+        <ChevronLeft
+          aria-hidden="true"
+          className="size-icon-lg"
+          strokeWidth={ICON_STROKE.chevron}
+        />
       </button>
     ) : null;
   const close =
@@ -295,7 +323,9 @@ export function KitSheetHeader(props: {
       data-shell-sheet-header={props.variant}
       className={cn(
         'grid items-center',
-        props.glass ? 'bg-pax-glass [backdrop-filter:blur(var(--size-glass-blur))] android:[backdrop-filter:none]' : undefined
+        props.glass
+          ? 'bg-pax-glass [backdrop-filter:blur(var(--size-glass-blur))] android:[backdrop-filter:none]'
+          : undefined
       )}
       style={{
         height: CHROME.row,
@@ -333,7 +363,7 @@ export function KitDiscardSheet(props: { open: boolean; onDiscard(): void; onKee
   return (
     <ActionSheet
       open={props.open}
-      title="Discard changes?"
+      title={PHONE_WORDING.discardTitle}
       onClose={() => {
         closing.current = true;
         queueMicrotask(() => {
@@ -341,8 +371,12 @@ export function KitDiscardSheet(props: { open: boolean; onDiscard(): void; onKee
         });
       }}
       actions={[
-        { label: 'Discard', destructive: true, onSelect: () => settle(props.onDiscard) },
-        { label: 'Keep editing', onSelect: () => settle(props.onKeep) },
+        {
+          label: PHONE_WORDING.discard,
+          destructive: true,
+          onSelect: () => settle(props.onDiscard),
+        },
+        { label: PHONE_WORDING.keepEditing, onSelect: () => settle(props.onKeep) },
       ]}
     />
   );
@@ -363,7 +397,9 @@ export function setDesktopToastSink(sink: DesktopToastSink | null): void {
 }
 
 function onDesktop(): boolean {
-  return typeof document !== 'undefined' && document.documentElement.dataset.interface === 'desktop';
+  return (
+    typeof document !== 'undefined' && document.documentElement.dataset.interface === 'desktop'
+  );
 }
 
 /**
@@ -375,7 +411,11 @@ export function kitToast(input: ToastInput): { id: string; dismiss(): void } {
   if (desktopToastSink && onDesktop()) {
     desktopToastSeq += 1;
     const id = `desktop-toast-${desktopToastSeq}`;
-    desktopToastSink({ ...input, duration: input.duration ?? (input.action ? undefined : TOAST_MS), id });
+    desktopToastSink({
+      ...input,
+      duration: input.duration ?? (input.action ? undefined : TOAST_MS),
+      id,
+    });
     // The desktop stack owns the toast's life; it dismisses by its own duration or control.
     return { id, dismiss: () => undefined };
   }
