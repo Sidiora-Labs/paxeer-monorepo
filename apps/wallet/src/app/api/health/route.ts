@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { resolveWalletConfig } from '@/wallet/config';
 import { PAXEER_CONFIG } from '@/lib/constants';
+import { READ_UPSTREAM_BASE, READ_UPSTREAM_HEALTH_PATH } from '@/lib/read-upstream';
 import { captureError, logEvent } from '@/lib/observability';
 import { readBoundedUpstream } from '@/server/http';
 
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
 const SEMANTIC_VERSION =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
 
-type CheckStatus = 'ok' | 'degraded';
+type CheckStatus = 'ok' | 'degraded' | 'off';
 
 interface HealthCheck {
   status: CheckStatus;
@@ -63,9 +64,10 @@ async function checkRpc(signal: AbortSignal): Promise<void> {
   }
 }
 
-async function checkHttp(url: string, signal: AbortSignal): Promise<void> {
+async function checkHttp(url: string, signal: AbortSignal, headers?: HeadersInit): Promise<void> {
   const res = await fetch(url, {
     method: 'GET',
+    headers,
     signal,
     cache: 'no-store',
     redirect: 'error',
@@ -129,31 +131,42 @@ export async function GET(request: Request) {
     );
   }
   const wallet = resolveWalletConfig();
-  const walletUrl =
-    (select: (config: { identityUrl: string; gatewayUrl: string }) => string) =>
-    async (signal: AbortSignal) => {
-      if (!wallet.ok) throw wallet.error;
-      await checkHttp(select(wallet.config), signal);
-    };
   let apiVersion: string | undefined;
+  const pushPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const pushPrivateKey = process.env.VAPID_PRIVATE_KEY;
   const checks = {
     rpc: await timedCheck((signal) => checkRpc(signal)),
     indexer: await timedCheck((signal) =>
-      checkHttp(`${PAXEER_CONFIG.portfolioApiBase}/health`, signal)
+      checkHttp(`${READ_UPSTREAM_BASE}${READ_UPSTREAM_HEALTH_PATH}`, signal)
     ),
-    supabase: await timedCheck(walletUrl((config) => `${config.identityUrl}/auth/v1/health`)),
+    supabase: await timedCheck(async (signal) => {
+      if (!wallet.ok) throw wallet.error;
+      await checkHttp(`${wallet.config.identityUrl}/auth/v1/health`, signal, {
+        apikey: wallet.config.identityKey,
+      });
+    }),
     embeddedWallet: await timedCheck(async (signal) => {
       if (!wallet.ok) throw wallet.error;
       apiVersion = await checkWalletHealth(`${wallet.config.gatewayUrl}/healthz`, signal);
     }),
-    push: await timedCheck(async () => {
-      if (!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) {
-        throw new Error('VAPID keys are not configured');
-      }
-    }),
+    push: {
+      status:
+        !pushPublicKey && !pushPrivateKey
+          ? 'off'
+          : pushPublicKey && pushPrivateKey
+            ? 'ok'
+            : 'degraded',
+      latencyMs: 0,
+    } satisfies HealthCheck,
   };
 
-  const degraded = Object.values(checks).some((check) => check.status !== 'ok');
+  const degraded = Object.values(checks).some((check) => check.status === 'degraded');
+  const requiredDegraded = [
+    checks.rpc,
+    checks.indexer,
+    checks.supabase,
+    checks.embeddedWallet,
+  ].some((check) => check.status === 'degraded');
   logEvent(degraded ? 'warn' : 'info', 'health_check', { degraded });
   if (degraded && process.env.HEALTH_CAPTURE_DEGRADED === 'true') {
     captureError(new Error('Health check degraded'), 'health_check_degraded', {
@@ -170,7 +183,7 @@ export async function GET(request: Request) {
       checks,
     },
     {
-      status: degraded ? 503 : 200,
+      status: requiredDegraded ? 503 : 200,
       headers: { 'Cache-Control': 'no-store' },
     }
   );
