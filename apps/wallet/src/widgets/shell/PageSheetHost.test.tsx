@@ -7,6 +7,7 @@ import type { ShellCore } from './context';
 import { OPEN_CONFIG, topFrame } from './navigator';
 import { PageSheetHost, contentHeight, useTopFrameHeight } from './PageSheetHost';
 import { ShellProvider } from './ShellProvider';
+import { surfaceTokens } from '@/theme/tokens';
 import { ShellPinnedActions } from './ShellPinnedActions';
 import { registerShellRoute, resetShellRoutes } from './registerShellRoute';
 import { useShellCore } from './useShell';
@@ -226,3 +227,53 @@ async function fittedSheetLiftsAndCapsAboveKeyboard() {
 it(heldSheetControlsStayDisabled.name, heldSheetControlsStayDisabled);
 it(reducedMotionKeepsSheetDragging.name, reducedMotionKeepsSheetDragging);
 it(fittedSheetLiftsAndCapsAboveKeyboard.name, fittedSheetLiftsAndCapsAboveKeyboard);
+
+async function fullHeightSheetsKeepTheSafeTopGap() {
+  await mountSheets();
+  for (const name of ['settings', 'send'] as const) {
+    await act(async () => shell.openSheet({ name }));
+    const sheets = container.querySelectorAll<HTMLElement>('[data-shell-sheet]');
+    const sheet = sheets[sheets.length - 1];
+    expect(sheet.dataset.shellSheetSize).toBe('full');
+    expect(sheet.style.height).toBe('var(--size-sheet-large)');
+    expect(surfaceTokens['--size-sheet-large']).toBe(
+      'calc(100dvh - max(var(--safe-area-top), 1rem))'
+    );
+    expect(
+      sheet.querySelector('[data-shell-frame]')!.classList.contains('bg-pax-raised-sheet')
+    ).toBe(true);
+  }
+}
+
+async function fittedSheetBandUsesTheRaisedSurfaceAndOneGutter() {
+  function ReceiveActions() {
+    return (
+      <ShellPinnedActions>
+        <button type="button">Continue</button>
+      </ShellPinnedActions>
+    );
+  }
+  registerShellRoute({
+    screen: 'receive',
+    kind: 'sheet',
+    parent: 'portfolio',
+    component: ReceiveActions,
+  });
+  await mountSheets();
+  await act(async () => shell.openSheet({ name: 'receive' }));
+  const band = container.querySelector<HTMLElement>('[data-shell-pinned]')!;
+  const actions = band.querySelector<HTMLElement>('[data-pinned-actions]')!;
+  expect(band.style.paddingInline).toBe('');
+  expect(actions.classList.contains('px-4')).toBe(true);
+  expect(actions.classList.contains('bg-pax-raised-sheet')).toBe(true);
+  expect(actions.className).toContain(
+    'before:bg-[linear-gradient(to_bottom,transparent,var(--color-raised-sheet))]'
+  );
+  expect(actions.classList.contains('before:h-6')).toBe(true);
+}
+
+it(fullHeightSheetsKeepTheSafeTopGap.name, fullHeightSheetsKeepTheSafeTopGap);
+it(
+  fittedSheetBandUsesTheRaisedSurfaceAndOneGutter.name,
+  fittedSheetBandUsesTheRaisedSurfaceAndOneGutter
+);

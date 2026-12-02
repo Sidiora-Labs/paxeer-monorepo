@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { keyboardMotion } from '@/theme/motion';
 import { useInterface } from '@/theme/interface';
-import { ShellChromeContext, ShellCoreContext } from './context';
+import { FrameContext, ShellChromeContext, ShellCoreContext } from './context';
 import { CHROME, PinnedActions } from './kit';
 import { useKeyboardInset } from './useKeyboardInset';
 import { usePinnedArea, usePinnedPlacement } from './useShell';
@@ -37,7 +37,7 @@ function useHeight(ref: React.RefObject<HTMLElement | null>): number {
   return height;
 }
 
-/** The band's fixed layer: the phone column, the gutter, the given bottom edge. */
+/** The band's fixed layer: the phone column and the given bottom edge. */
 function bandStyle(bottom: string, zIndex: string | number, hidden: boolean): CSSProperties {
   return {
     position: 'fixed',
@@ -46,7 +46,6 @@ function bandStyle(bottom: string, zIndex: string | number, hidden: boolean): CS
     marginInline: 'auto',
     width: '100%',
     maxWidth: CHROME.column,
-    paddingInline: CHROME.gutter,
     bottom,
     zIndex,
     visibility: hidden ? 'hidden' : 'visible',
@@ -65,8 +64,16 @@ function InFlow({ children, footnote, accessory }: PinnedProps) {
   );
 }
 
+const BAND_SURFACE =
+  "relative before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:content-['']";
+const PAGE_SURFACE =
+  'bg-pax-page before:bg-[linear-gradient(to_bottom,transparent,var(--color-surface-page))]';
+const SHEET_SURFACE =
+  'bg-pax-raised-sheet before:bg-[linear-gradient(to_bottom,transparent,var(--color-raised-sheet))]';
+
 /** In the shell: the shell places the band, reserves the frame's bottom pad and hides it when covered. */
 function InShell({ children, footnote, accessory }: PinnedProps) {
+  const frame = useContext(FrameContext);
   const box = useRef<HTMLDivElement>(null);
   const height = useHeight(box);
   usePinnedArea(height);
@@ -82,7 +89,12 @@ function InShell({ children, footnote, accessory }: PinnedProps) {
         position: placement.position,
       }}
     >
-      <PinnedActions variant="inline" footnote={footnote} accessory={accessory}>
+      <PinnedActions
+        variant="inline"
+        footnote={footnote}
+        accessory={accessory}
+        className={`${BAND_SURFACE} ${frame?.sheetId ? SHEET_SURFACE : PAGE_SURFACE}`}
+      >
         {children}
       </PinnedActions>
     </div>
@@ -119,7 +131,12 @@ function Standalone({ children, footnote, accessory }: PinnedProps) {
         data-pinned-mode="page"
         style={bandStyle(bottom, CHROME.zPinned, false)}
       >
-        <PinnedActions variant="inline" footnote={footnote} accessory={accessory}>
+        <PinnedActions
+          variant="inline"
+          footnote={footnote}
+          accessory={accessory}
+          className={`${BAND_SURFACE} ${PAGE_SURFACE}`}
+        >
           {children}
         </PinnedActions>
       </div>

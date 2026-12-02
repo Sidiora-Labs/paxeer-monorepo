@@ -173,7 +173,12 @@ export function Frame({
         }}
       >
         {before}
-        <div ref={scrollRef} data-shell-frame="" style={style}>
+        <div
+          ref={scrollRef}
+          data-shell-frame=""
+          className={inSheet ? 'bg-pax-raised-sheet' : 'bg-pax-page'}
+          style={style}
+        >
           {topSurface ? (
             <div data-shell-status="" className="px-4 pt-2 empty:hidden">
               <BackgroundStatus />

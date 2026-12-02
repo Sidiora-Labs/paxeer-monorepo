@@ -73,7 +73,7 @@ const TABBABLE =
 
 function tabbables(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(TABBABLE)).filter(
-    (el) => el.closest('[hidden]') === null
+    (el) => el.closest('[hidden], [inert], [aria-hidden="true"]') === null
   );
 }
 
