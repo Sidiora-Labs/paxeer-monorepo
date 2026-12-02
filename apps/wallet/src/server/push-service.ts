@@ -3,6 +3,7 @@
 // broadcast push with retry, cleanup of expired subscriptions, and campaigns.
 
 import webpush from 'web-push';
+import type { NotificationCategory } from '@/pwa/notification-preferences';
 import { Agent, type AgentOptions } from 'node:https';
 import {
   parseStoredSubscription,
@@ -30,6 +31,7 @@ export interface DeliveryOutcome {
 // ── Push Payload Builder ────────────────────────────────────────────────────
 
 export interface PushPayload {
+  category?: NotificationCategory;
   title: string;
   body: string;
   icon?: string;
@@ -43,6 +45,7 @@ export interface PushPayload {
 
 function buildPayload(payload: PushPayload): string {
   return JSON.stringify({
+    category: payload.category,
     title: payload.title,
     body: payload.body,
     icon: payload.icon || '/wallet/icons/android/launchericon-192x192.png',
@@ -281,7 +284,8 @@ export function createPushService(store: PushStore, options: PushServiceOptions)
       title: 'Transaction Received',
       body: `You received ${amountStr}${fromStr}.`,
       tag: `tx-${txHash.slice(0, 16)}`,
-      url: '/',
+      url: `/wallet/?screen=tx-detail&hash=${encodeURIComponent(txHash)}`,
+      category: 'tx_received',
       actions: [{ action: 'view', title: 'View' }],
     });
   }
@@ -297,7 +301,8 @@ export function createPushService(store: PushStore, options: PushServiceOptions)
       title: 'We miss you!',
       body: 'Your portfolio may have changed — check in to see how your tokens are doing.',
       tag: 'inactivity-nudge',
-      url: '/',
+      url: '/wallet/',
+      category: 'news',
     });
   }
 
@@ -343,6 +348,7 @@ export function createPushService(store: PushStore, options: PushServiceOptions)
       if (!claimed?.claim) continue;
       const token = claimed.claim.token;
       const payload: PushPayload = {
+        category: 'news',
         title: campaign.title,
         body: campaign.body,
         url: campaign.url,

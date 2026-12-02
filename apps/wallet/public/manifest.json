@@ -6,7 +6,6 @@
   "start_url": "/wallet/",
   "scope": "/wallet/",
   "display": "standalone",
-  "orientation": "portrait",
   "background_color": "#0A0C12",
   "theme_color": "#0A0C12",
   "lang": "en",

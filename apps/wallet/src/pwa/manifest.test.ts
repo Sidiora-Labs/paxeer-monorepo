@@ -46,6 +46,8 @@ describe('web app manifest', () => {
     expect(manifest.start_url).toBe('/wallet/');
     expect(manifest.scope).toBe('/wallet/');
     expect(manifest.display).toBe('standalone');
+    expect(manifest).not.toHaveProperty('orientation');
+    expect(buildManifest()).not.toHaveProperty('orientation');
     expect(manifest.prefer_related_applications).toBe(false);
     expect(manifest.description.length).toBeGreaterThan(0);
   });

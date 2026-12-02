@@ -5,6 +5,12 @@
 import { pushUnsubscribeMessage } from '@/app/api/push/subscribe/unsubscribe-intent';
 import { reportBackgroundFailure } from '@/platform/status/background-failures';
 import { pushDeletionRepository, retainPushDeletion } from './push-deletions';
+import { preferencesRepository } from '@/platform/storage/repositories';
+import {
+  localNotificationCategory,
+  notificationAllowed,
+  parseNotificationPreferences,
+} from '@/pwa/notification-preferences';
 
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || '';
 const PUSH_API_BASE = '/wallet/api/push';
@@ -141,6 +147,13 @@ export async function showLocalNotification(
   title: string,
   options?: NotificationOptions
 ): Promise<void> {
+  if (
+    !notificationAllowed(
+      localNotificationCategory(options),
+      parseNotificationPreferences(preferencesRepository.read().notifications)
+    )
+  )
+    return;
   const registration = await getServiceWorkerRegistration();
   if (!registration) return;
 
@@ -292,11 +305,17 @@ async function sendPushRegistration(
   }
   if (pushWallet !== wallet) return fail('WALLET_CHANGED');
   try {
-    const url = new URL(`${PUSH_API_BASE}/subscribe`, window.location.origin);
+    const url = new URL(`${PUSH_API_BASE}/subscribe/`, window.location.origin);
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...subscription, walletAddress: wallet.address, signature, issuedAt }),
+      body: JSON.stringify({
+        ...subscription,
+        walletAddress: wallet.address,
+        signature,
+        issuedAt,
+        notifications: parseNotificationPreferences(preferencesRepository.read().notifications),
+      }),
       signal: AbortSignal.timeout(10_000),
       cache: 'no-store',
     });
@@ -396,9 +415,14 @@ async function reconcilePushDeletions(): Promise<boolean> {
   return pushDeletionRepository.read().length === 0;
 }
 
-async function removeSubscriptionFromServer(
+function requirePushWallet(): NonNullable<typeof pushWallet> {
+  if (!pushWallet) throw new Error('Push deletion requires the owning wallet');
+  return pushWallet;
+}
+
+export async function removeSubscriptionFromServer(
   endpoint: string,
-  wallet: NonNullable<typeof pushWallet>
+  wallet: NonNullable<typeof pushWallet> = requirePushWallet()
 ): Promise<void> {
   const issuedAt = Math.floor(Date.now() / 1_000);
   const signature = await wallet.signMessage(
@@ -408,7 +432,7 @@ async function removeSubscriptionFromServer(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10_000);
   try {
-    const response = await fetch(`${PUSH_API_BASE}/subscribe`, {
+    const response = await fetch(new URL(`${PUSH_API_BASE}/subscribe/`, window.location.origin), {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ endpoint, walletAddress: wallet.address, issuedAt, signature }),
