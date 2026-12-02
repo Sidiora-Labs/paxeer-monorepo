@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import { PNG } from "pngjs";
-import { addressPattern, DEVICES, FINDING_KINDS, GEOMETRY_WIDTHS, LIMITS, MODES, outputDirectory, renderMatrix, surfaceOutput, within } from "./config.mjs";
+import { addressPattern, DEVICES, FINDING_KINDS, GEOMETRY_WIDTHS, LIMITS, MODES, outputDirectory, readDevices, readViewDevices, renderMatrix, surfaceOutput, within } from "./config.mjs";
 import { startSurface } from "./server.mjs";
 import { beginIntentionalShifts, doubleText, endIntentionalShifts, focusedElement, focusSnapshot, measureContrast, measurePage, observePage } from "./browser.mjs";
 import { geometryFindings, measureParts, readGeometry, writeGeometry } from "./geometry.mjs";
@@ -149,8 +149,9 @@ export async function readSurface(filename) {
   const file = await realpath(resolve(filename));
   const base = dirname(file);
   const value = JSON.parse(await readFile(file, "utf8"));
-  object(value, ["name", "directory", "build", "buildMs", "outputs", "start", "address", "readyPath", "readyMs", "views", "answers", "typeScale", "geometry", "reportedKinds", "embeddedMessages"], "surface");
+  object(value, ["name", "directory", "build", "buildMs", "outputs", "start", "address", "readyPath", "readyMs", "views", "answers", "typeScale", "geometry", "reportedKinds", "embeddedMessages", "devices"], "surface");
   const embeddedMessages = readEmbeddedMessages(value.embeddedMessages);
+  if (value.devices !== undefined) value.devices = readDevices(value.devices);
   text(value.name, "surface.name");
   if (value.reportedKinds !== undefined) {
     array(value.reportedKinds, "surface.reportedKinds");
@@ -204,8 +205,9 @@ export async function readSurface(filename) {
   localPath(value.readyPath, "surface.readyPath");
   array(value.views, "surface.views", true);
   for (const view of value.views) {
-    object(view, ["name", "path", "ready", "states", "expects", "answers", "modes", "parts"], "view");
+    object(view, ["name", "path", "ready", "states", "expects", "answers", "modes", "parts", "widths", "extraDevices"], "view");
     text(view.name, "view.name");
+    readViewDevices(view, value.devices);
     if (view.ready !== undefined) readSteps(view.ready, "view.ready");
     if (view.parts !== undefined) {
       array(view.parts, `View ${view.name} parts`);
@@ -431,7 +433,9 @@ async function openBrowser(worker) {
 }
 
 async function renderView(worker, surface, view, state, configuration, out, index, renderMs, geometry, navigationMs) {
-  const { width, height, scheme, mode } = configuration;
+  const { width, height, scheme, mode, device, pointer } = configuration;
+  const deviceContext = device === undefined ? {} : { device };
+  const touch = pointer === undefined ? width <= LIMITS.touchWidth : pointer === "coarse";
   let context;
   let active = true;
   let step = "navigation";
@@ -461,7 +465,7 @@ async function renderView(worker, surface, view, state, configuration, out, inde
   const endedFailures = [];
   const failedResponses = [];
   const consoleErrors = [];
-  const render = { view: view.name, state: state.name, size: { width, height }, scheme, mode, rendered: false, hasContent: false, cancelled: 0, retried: false, firstDeadlineStep: null, firstLoadFailure: null, embeddedMessages: [], screenshot: out ? `${String(index + 1).padStart(5, "0")}.png` : null, findings };
+  const render = { view: view.name, state: state.name, ...deviceContext, size: { width, height }, scheme, mode, rendered: false, hasContent: false, cancelled: 0, retried: false, firstDeadlineStep: null, firstLoadFailure: null, embeddedMessages: [], screenshot: out ? `${String(index + 1).padStart(5, "0")}.png` : null, findings };
   let page;
   const work = async () => {
     try {
@@ -469,7 +473,7 @@ async function renderView(worker, surface, view, state, configuration, out, inde
         viewport: { width, height }, colorScheme: scheme,
         reducedMotion: mode === "reduced-motion" ? "reduce" : "no-preference",
         serviceWorkers: "block", deviceScaleFactor: 1,
-        hasTouch: width <= LIMITS.touchWidth,
+        hasTouch: touch,
       });
       if (!active) { await context.close(); return; }
       context.on("close", () => { active = false; });
@@ -588,7 +592,7 @@ async function renderView(worker, surface, view, state, configuration, out, inde
       startStep("settle");
       await settlePage(page);
       startStep("measurement");
-      const measurements = await page.evaluate(measurePage, { limits: LIMITS, typeScale: surface.typeScale, doubled: mode === "double-text", reduced: mode === "reduced-motion" });
+      const measurements = await page.evaluate(measurePage, { limits: LIMITS, typeScale: surface.typeScale, touch, doubled: mode === "double-text", reduced: mode === "reduced-motion" });
       if (!active) return;
       findings.push(...measurements.filter((finding) => !geometry?.writing || finding.kind === "load"));
       if (geometry) {
@@ -670,7 +674,7 @@ async function renderView(worker, surface, view, state, configuration, out, inde
     }
   }
   const completed = { ...render };
-  completed.findings = findings.map((finding) => ({ view: view.name, state: state.name, size: render.size, scheme, mode, ...finding }));
+  completed.findings = findings.map((finding) => ({ view: view.name, state: state.name, size: render.size, scheme, mode, ...deviceContext, ...finding }));
   const failingFindings = findings.filter((finding) => !surface.reportedKinds?.includes(finding.kind));
   const loadRetryCause = failingFindings.length && failingFindings.every((finding) => finding.kind === "load" && retryCauses.has(finding))
     ? { cause: retryCauses.get(failingFindings[0]), ...failingFindings[0].values } : null;
@@ -684,6 +688,60 @@ function jobCount(value = Math.min(availableParallelism(), 4)) {
   return Number(value);
 }
 
+export function planRenders(surface, selected, geometry = null, writing = false) {
+  const views = selected ? surface.views.filter((view) => view.name === selected) : surface.views;
+  if (!views.length) throw new Error(`Unknown view: ${selected}`);
+  if (writing && !surface.geometry) throw new Error("--write-geometry requires surface.geometry");
+  if (writing && !views.some((view) => view.parts?.length)) throw new Error("--write-geometry requires a selected view with parts");
+  if (writing && !views.some((view) => view.parts?.length && surface.geometry.widths.some((width) => view.widths === undefined || view.widths.includes(width)))) {
+    throw new Error("--write-geometry requires a selected view with parts at a geometry width in its widths");
+  }
+  return views.flatMap((view) => {
+    const initial = { name: "default", steps: [], expects: view.expects, modes: view.modes };
+    const allowedWidth = (width) => view.widths === undefined || view.widths.includes(width);
+    const entries = geometry?.entries.filter((entry) => entry.view === view.name && allowedWidth(entry.width)) ?? [];
+    const tracksGeometry = surface.geometry && (view.parts?.length || entries.length);
+    const configurations = tracksGeometry ? surface.geometry.widths.filter(allowedWidth).map((width) => ({ width, height: 900, scheme: "dark", mode: "default" })) : [];
+    if (writing && !view.parts?.length) return [];
+    return (writing ? [initial] : [initial, ...(view.states ?? [])]).flatMap((state) => {
+      const modeWidths = view.widths?.filter((width) => [390, 1440].includes(width));
+      if (modeWidths?.length === 0 && view.widths.length) modeWidths.push(Math.min(...view.widths));
+      let matrix;
+      if (writing) matrix = configurations;
+      else if (view.widths === undefined) matrix = renderMatrix(state.modes);
+      else matrix = DEVICES.filter((size) => allowedWidth(size.width)).flatMap((size) =>
+        ["light", "dark"].flatMap((scheme) => MODES.filter((mode) => state.modes.includes(mode) && (mode === "default" || modeWidths.includes(size.width))).map((mode) => ({ ...size, scheme, mode }))),
+      );
+      if (!writing && state === initial) {
+        for (const configuration of configurations) {
+          if (!matrix.some((entry) => entry.width === configuration.width && entry.height === configuration.height && entry.scheme === configuration.scheme && entry.mode === configuration.mode)) matrix.push(configuration);
+        }
+      }
+      if (!writing) {
+        for (const name of view.extraDevices ?? []) {
+          const device = surface.devices.find((device) => device.name === name);
+          const mode = device.textScale === 2 ? "double-text" : "default";
+          if (!state.modes.includes(mode)) continue;
+          for (const scheme of ["light", "dark"]) {
+            matrix.push({ width: device.width, height: device.height, scheme, mode, device: name, ...(device.pointer === undefined ? {} : { pointer: device.pointer }) });
+          }
+        }
+      }
+      return matrix.map((configuration) => {
+        let plan;
+        if (configuration.device === undefined && state === initial && configuration.mode === "default" && configuration.scheme === "dark" && configuration.height === 900 && configurations.some((entry) => entry.width === configuration.width)) {
+          const stored = entries.filter((entry) => entry.width === configuration.width);
+          const parts = new Map((writing ? [] : stored).map((entry) => [entry.part, { name: entry.part, selector: entry.selector }]));
+          for (const part of view.parts ?? []) parts.set(part.name, part);
+          plan = { stored, parts: [...parts.values()], writing };
+        }
+        const { width, height, ...context } = configuration;
+        return { view, state, size: { width, height }, ...context, geometry: plan };
+      });
+    });
+  });
+}
+
 export async function checkSurface({ surface: filename, out: destination, view: selected, jobs, renderMs = LIMITS.renderMs, navigationMs = LIMITS.navigationMs, writeGeometry: writing = false }, print = console.log) {
   const count = jobCount(jobs);
   if (!Number.isSafeInteger(renderMs) || renderMs <= 0 || renderMs > LIMITS.renderMs) throw new Error("renderMs must be a positive whole number within the render limit");
@@ -691,44 +749,22 @@ export async function checkSurface({ surface: filename, out: destination, view: 
   const surface = await readSurface(filename);
   if (writing && !surface.geometry) throw new Error("--write-geometry requires surface.geometry");
   const geometry = surface.geometry ? await readGeometry(surface.geometry.file, writing) : null;
+  const tasks = planRenders(surface, selected, geometry, writing);
   const out = writing ? null : await outputDirectory(destination);
   const views = selected ? surface.views.filter((view) => view.name === selected) : surface.views;
   if (!views.length) throw new Error(`Unknown view: ${selected}`);
-  if (writing && !views.some((view) => view.parts?.length)) throw new Error("--write-geometry requires a selected view with parts");
   if (out) await mkdir(out, { recursive: true });
   const summaries = views.map((view) => ({
     name: view.name,
     modes: view.modes,
+    ...(view.widths === undefined ? {} : { widths: view.widths }),
+    ...(view.extraDevices === undefined ? {} : { extraDevices: view.extraDevices }),
     answers: view.answers.length,
     states: (view.states ?? []).map((state) => ({ name: state.name, modes: state.modes, answers: state.answers.length })),
   }));
   const reducedModeCount = summaries.reduce((total, view) => total + Number(view.modes.length < MODES.length) + view.states.filter((state) => state.modes.length < MODES.length).length, 0);
   const result = { surface: surface.name, buildMs: surface.buildMs ?? LIMITS.buildMs, readyMs: surface.readyMs ?? LIMITS.readyMs, outputs: [], devices: DEVICES, limits: LIMITS, views: summaries, reducedModeCount, retriedCount: 0, renders: [], findings: [], passed: false };
-  const tasks = views.flatMap((view) => {
-    const initial = { name: "default", steps: [], expects: view.expects, modes: view.modes };
-    const entries = geometry?.entries.filter((entry) => entry.view === view.name) ?? [];
-    const tracksGeometry = surface.geometry && (view.parts?.length || entries.length);
-    const configurations = tracksGeometry ? surface.geometry.widths.map((width) => ({ width, height: 900, scheme: "dark", mode: "default" })) : [];
-    if (writing && !view.parts?.length) return [];
-    return (writing ? [initial] : [initial, ...(view.states ?? [])]).flatMap((state) => {
-      const matrix = writing ? configurations : renderMatrix(state.modes);
-      if (!writing && state === initial) {
-        for (const configuration of configurations) {
-          if (!matrix.some((entry) => entry.width === configuration.width && entry.height === configuration.height && entry.scheme === configuration.scheme && entry.mode === configuration.mode)) matrix.push(configuration);
-        }
-      }
-      return matrix.map((configuration) => {
-        let plan;
-        if (state === initial && configuration.mode === "default" && configuration.scheme === "dark" && configuration.height === 900 && configurations.some((entry) => entry.width === configuration.width)) {
-          const stored = entries.filter((entry) => entry.width === configuration.width);
-          const parts = new Map((writing ? [] : stored).map((entry) => [entry.part, { name: entry.part, selector: entry.selector }]));
-          for (const part of view.parts ?? []) parts.set(part.name, part);
-          plan = { stored, parts: [...parts.values()], writing };
-        }
-        return { view, state, configuration, geometry: plan };
-      });
-    });
-  });
+  if (surface.devices !== undefined) result.extraDevices = surface.devices;
   const reported = (findings) => findings.filter((finding) => surface.reportedKinds?.includes(finding.kind)).length;
   const counts = (findings) => surface.reportedKinds === undefined ? "" : `, ${reported(findings)} reported, ${findings.length - reported(findings)} failing`;
   const workers = Array.from({ length: Math.min(count, tasks.length) }, () => ({}));
@@ -741,7 +777,8 @@ export async function checkSurface({ surface: filename, out: destination, view: 
       try {
         while (next < tasks.length) {
           const index = next++;
-          const { view, state, configuration, geometry: plan } = tasks[index];
+          const { view, state, size, geometry: plan, ...context } = tasks[index];
+          const configuration = { ...size, ...context };
           await openBrowser(worker);
           const first = await renderView(worker, surface, view, state, configuration, out, index, renderMs, plan, navigationMs);
           let render = first.render;
@@ -793,10 +830,26 @@ export async function main(args = process.argv.slice(2)) {
   const { values } = parseArgs({ args, options: { surface: { type: "string" }, out: { type: "string" }, view: { type: "string" }, list: { type: "boolean" }, jobs: { type: "string" }, "write-geometry": { type: "boolean" } }, allowPositionals: false });
   if (values.jobs !== undefined) jobCount(values.jobs);
   if (values.list) {
-    for (const device of DEVICES) console.log(`${device.width} x ${device.height}`);
+    if (!values.surface) {
+      for (const device of DEVICES) console.log(`${device.width} x ${device.height}`);
+      return 0;
+    }
+    const surface = await readSurface(values.surface);
+    const geometry = surface.geometry ? await readGeometry(surface.geometry.file) : null;
+    const renders = planRenders(surface, values.view, geometry, false);
+    for (const view of surface.views.filter((view) => !values.view || view.name === values.view)) {
+      const planned = renders.filter((render) => render.view === view);
+      const sizes = DEVICES.filter((size) => planned.some((render) => render.device === undefined && render.size.width === size.width && render.size.height === size.height)).map((size) => `${size.width} x ${size.height}`);
+      for (const name of view.extraDevices ?? []) {
+        const device = surface.devices.find((device) => device.name === name);
+        sizes.push(`${name} (${device.width} x ${device.height})`);
+      }
+      console.log(`${view.name}: ${sizes.join(", ")}; ${planned.length} renders`);
+    }
+    console.log(`Total: ${renders.length} renders`);
     return 0;
   }
-  if (!values.surface || (!values.out && !values["write-geometry"])) throw new Error("Usage: node tools/ui-check/check.mjs --surface FILE [--out DIRECTORY | --write-geometry] [--view NAME] [--jobs COUNT] | --list");
+  if (!values.surface || (!values.out && !values["write-geometry"])) throw new Error("Usage: node tools/ui-check/check.mjs --surface FILE [--out DIRECTORY | --write-geometry] [--view NAME] [--jobs COUNT] | --list [--surface FILE [--view NAME]]");
   const result = await checkSurface({ ...values, writeGeometry: values["write-geometry"] });
   return result.passed ? 0 : 1;
 }
