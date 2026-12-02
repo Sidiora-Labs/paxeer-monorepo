@@ -370,7 +370,12 @@ export function SendWidget({ onBack, preSelectTokenAddress, onPaxscan }: SendWid
           triggerLabel={`Send ${selectedToken?.symbol || ''}`}
           token={
             selectedToken
-              ? { symbol: selectedToken.symbol, iconUrl: selectedToken.iconUrl }
+              ? {
+                  symbol: selectedToken.symbol,
+                  iconUrl: selectedToken.iconUrl,
+                  address: selectedToken.address,
+                  decimals: selectedToken.decimals,
+                }
               : undefined
           }
           amount={form.amount}

@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { custodyChoiceRepository } from '@/platform/storage/repositories';
-import { WalletProvider, useWallet } from '@/wallet/WalletProvider';
+import { useWallet } from '@/wallet/WalletProvider';
+import { ApprovedWalletProvider } from '@/wallet/approval/ApprovalHost';
 
 const TIMEOUT_MS = 8_000;
 
@@ -15,9 +16,9 @@ export default function CallbackClient() {
     setArmed(true);
   }, []);
   return armed ? (
-    <WalletProvider>
+    <ApprovedWalletProvider>
       <CallbackInner />
-    </WalletProvider>
+    </ApprovedWalletProvider>
   ) : null;
 }
 
