@@ -188416,7 +188416,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.270]
 title = "Wallet interface, installable app, offline page and push: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
