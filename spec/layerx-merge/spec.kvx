@@ -185517,7 +185517,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.230]
 title = "The function useReviewedRequest outside the approval host throws a typed error in development and under test and reports once in a built app, where it registered nothing in silence, with 5 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -221109,7 +221109,7 @@ do_7 = "One further path (decision 4200). The list of paths of this task gains o
 
 [task.22.44.234]
 title = "Prove the first identity binding of a wallet with a sealed key on an isolated chain with a follower node, with a rehearsal attestor set, in one command that writes a record, with 7 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []

@@ -516,9 +516,9 @@ export function WalletProvider({
   const runLocal = useCallback(
     async (
       operation: (vault: ReturnType<typeof createVault>) => Promise<void>,
-      select = false
+      select: boolean | 'after-success' = false
     ): Promise<void> => {
-      if (select) {
+      if (select === true) {
         lockLocal();
         custodyChoiceRepository.write('local');
         setConnection(signedOut('local'));
@@ -531,6 +531,10 @@ export function WalletProvider({
         if (adoption !== adoptionRef.current) {
           lockLocal();
           throw new WalletNotReadyError('local wallet');
+        }
+        if (select === 'after-success') {
+          custodyChoiceRepository.write('local');
+          setConnection(signedOut('local'));
         }
       } catch (cause) {
         setError(message(cause));
@@ -559,11 +563,11 @@ export function WalletProvider({
     () => ({
       generateLocalPhrase: async (words?: 12 | 24) => (await localEngine.vault()).create(words),
       createLocalWallet: (phrase: string, pin: string) =>
-        runLocal((vault) => vault.create(phrase, pin), true),
+        runLocal((vault) => vault.create(phrase, pin), 'after-success'),
       restoreLocalWallet: (phrase: string, pin: string, replace = false, confirmedLoss = false) =>
-        runLocal((vault) => vault.restore(phrase, pin, replace, confirmedLoss), true),
+        runLocal((vault) => vault.restore(phrase, pin, replace, confirmedLoss), 'after-success'),
       importLocalKey: (key: string, pin: string, replace = false, confirmedLoss = false) =>
-        runLocal((vault) => vault.importKey(key, pin, replace, confirmedLoss), true),
+        runLocal((vault) => vault.importKey(key, pin, replace, confirmedLoss), 'after-success'),
       unlockLocalPin: (pin: string) => runLocal((vault) => vault.unlockPin(pin), true),
       unlockLocalPasskey: () => runLocal((vault) => vault.unlockPasskey(), true),
       changeLocalPin: (proof: VaultProof, nextPin: string) =>
@@ -1075,6 +1079,7 @@ export function WalletProvider({
       const adoption = ++adoptionRef.current;
       try {
         await storage.unlock(proof);
+        await refreshLocalState();
         if (adoption !== adoptionRef.current)
           throw new WalletNotReadyError('unlock embedded session');
         await connectEmbedded();
@@ -1083,7 +1088,7 @@ export function WalletProvider({
         throw cause;
       }
     },
-    [identityStore, leaveLocal, connectEmbedded, lockEmbedded]
+    [identityStore, leaveLocal, connectEmbedded, lockEmbedded, refreshLocalState]
   );
 
   const unlockEmbeddedPin = useCallback(
