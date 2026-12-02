@@ -1,8 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertCircle } from 'lucide-react';
 import { exchange, type IntentLeg, type ModuleTransaction } from '@paxeer/wallet';
 import { SegmentedControl, TextField } from '@/components/ui/primitives';
+import { ChipRow } from '@/components/ui';
+import { SelectField } from '@/components/ui/controls';
+import { TYPE } from '@/components/ui/kit-styles';
+import { cn } from '@/lib/cn';
 import { TOKENS } from '@/lib/constants';
 import {
   buildPerpsPosition,
@@ -14,10 +19,14 @@ import {
 } from './perpsCollateral';
 import { FeeChoice } from './FeeChoice';
 import {
+  AmountField,
   BuildError,
+  checkField,
+  formWords,
   SendButton,
   SentResult,
   SurfaceFrame,
+  SurfaceNotice,
   TransactionPreview,
   buildOrError,
 } from './Surface';
@@ -201,83 +210,138 @@ export function ExchangeView({ sidRate, legs, collateralEndpoint }: ExchangeView
   );
   const state = useModuleSend(surfaceModule, provider, address, fee, approval);
 
+  const decimalsOf = collateral?.decimals ?? null;
+  const marketError = checkField(marketId, (text) => parseSurfaceId(text));
+  const leverageError = checkField(leverage, (text) => parseSurfaceAmount(text, 18));
+  const idError = checkField(id, (text) => parseSurfaceId(text));
+  const collateralAmountError =
+    decimalsOf === null ? null : checkField(collateralAmount, (text) => parseSurfaceAmount(text, decimalsOf));
+  const amountError =
+    decimalsOf === null ? null : checkField(amount, (text) => parseSurfaceAmount(text, decimalsOf));
+  const fieldShown = Boolean(
+    action === 'open'
+      ? marketError || leverageError || collateralAmountError
+      : action === 'close' || action === 'cancel'
+        ? idError
+        : amountError
+  );
+
+  const missing =
+    action === 'open'
+      ? !marketId
+        ? 'Enter a market id'
+        : !collateralAmount
+          ? 'Enter a collateral amount'
+          : !leverage
+            ? 'Enter the leverage'
+            : undefined
+      : action === 'close'
+        ? id ? undefined : 'Enter a position id'
+        : action === 'cancel'
+          ? id ? undefined : 'Enter an order id'
+          : amount
+            ? undefined
+            : 'Enter an amount';
+
   return (
-    <SurfaceFrame title="Exchange" connected={surfaceModule !== null}>
-      <SegmentedControl
-        label="Exchange action"
-        value={action}
-        options={ACTIONS}
-        onChange={setAction}
-      />
-      {action === 'open' && (
+    <SurfaceFrame
+      title="Exchange"
+      connected={surfaceModule !== null}
+      form={
         <>
-          <TextField
-            label="Market id"
-            name="marketId"
-            value={marketId}
-            onChange={(e) => setMarketId(e.target.value)}
+          <ChipRow
+            label="Exchange action"
+            value={action}
+            options={ACTIONS}
+            onChange={setAction}
           />
-          <SegmentedControl label="Side" value={side} options={SIDES} onChange={setSide} />
-          <label className="block text-sm text-pax-light">
-            Collateral asset
-            <select
-              className="mt-2 w-full rounded-xl bg-pax-control p-3 text-pax-light focus-visible:ring-2 focus-visible:ring-pax-accent"
-              name="collateralToken"
-              aria-label="Collateral asset"
-              value={collateralToken}
-              disabled={!tokens?.length}
-              onChange={(event) => setCollateralToken(event.target.value)}
+          {action === 'open' && (
+            <>
+              <TextField
+                label="Market id"
+                name="marketId"
+                inputMode="numeric"
+                value={marketId}
+                error={marketError ?? undefined}
+                onChange={(e) => setMarketId(e.target.value)}
+              />
+              <SegmentedControl label="Side" value={side} options={SIDES} onChange={setSide} />
+              <SelectField
+                label="Collateral asset"
+                name="collateralToken"
+                aria-label="Collateral asset"
+                value={collateralToken}
+                disabled={!tokens?.length}
+                onChange={(event) => setCollateralToken(event.target.value)}
+                options={(tokens ?? []).map((token) => ({
+                  value: token.address,
+                  label: `${token.symbol} · ${token.address}`,
+                }))}
+              />
+              <AmountField
+                label={`Collateral amount (${collateral?.symbol ?? 'asset unavailable'})`}
+                name="collateralAmount"
+                value={collateralAmount}
+                error={collateralAmountError}
+                onChange={setCollateralAmount}
+              />
+              <TextField
+                label="Leverage (x)"
+                name="leverage"
+                inputMode="decimal"
+                value={leverage}
+                error={leverageError ?? undefined}
+                onChange={(e) => setLeverage(e.target.value)}
+              />
+            </>
+          )}
+          {(action === 'close' || action === 'cancel') && (
+            <TextField
+              label={action === 'close' ? 'Position id' : 'Order id'}
+              name="id"
+              inputMode="numeric"
+              value={id}
+              error={idError ?? undefined}
+              onChange={(e) => setId(e.target.value)}
+            />
+          )}
+          {(action === 'deposit' || action === 'withdraw') && (
+            <AmountField
+              label={`Amount (${collateral?.symbol ?? 'asset unavailable'})`}
+              name="amount"
+              value={amount}
+              error={amountError}
+              onChange={setAmount}
+            />
+          )}
+          {pull > 0n && (
+            <SurfaceNotice role="approve-step">
+              {state.approving
+                ? `Approving the exact ${collateral?.symbol} amount for the perps venue`
+                : `If the perps venue allowance is short, one approve for the exact ${collateral?.symbol} amount is sent first`}
+            </SurfaceNotice>
+          )}
+          {collateralError && (
+            <p
+              role="status"
+              data-role="collateral-status"
+              className={cn('flex items-start gap-1.5 px-1 text-pax-secondary', TYPE.footnote)}
             >
-              {(tokens ?? []).map((token) => (
-                <option key={token.address} value={token.address}>
-                  {token.symbol} · {token.address}
-                </option>
-              ))}
-            </select>
-          </label>
-          <TextField
-            label={`Collateral amount (${collateral?.symbol ?? 'asset unavailable'})`}
-            name="collateralAmount"
-            value={collateralAmount}
-            onChange={(e) => setCollateralAmount(e.target.value)}
-          />
-          <TextField
-            label="Leverage (x)"
-            name="leverage"
-            value={leverage}
-            onChange={(e) => setLeverage(e.target.value)}
+              <AlertCircle aria-hidden="true" className="mt-px size-icon-sm shrink-0 text-pax-danger" />
+              <span className="min-w-0 break-words">{formWords(collateralError)}</span>
+            </p>
+          )}
+          <BuildError error={built.error} fieldShown={fieldShown} />
+          <SendButton
+            label="Send to the perps venue"
+            missing={missing}
+            transaction={transaction}
+            blocked={fee.blocked}
+            state={state}
           />
         </>
-      )}
-      {(action === 'close' || action === 'cancel') && (
-        <TextField
-          label={action === 'close' ? 'Position id' : 'Order id'}
-          name="id"
-          value={id}
-          onChange={(e) => setId(e.target.value)}
-        />
-      )}
-      {(action === 'deposit' || action === 'withdraw') && (
-        <TextField
-          label={`Amount (${collateral?.symbol ?? 'asset unavailable'})`}
-          name="amount"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-        />
-      )}
-      {pull > 0n && (
-        <p data-role="approve-step" className="text-xs text-pax-muted">
-          {state.approving
-            ? `Approving the exact ${collateral?.symbol} amount for the perps venue`
-            : `If the perps venue allowance is short, one approve for the exact ${collateral?.symbol} amount is sent first`}
-        </p>
-      )}
-      {collateralError && (
-        <p role="status" data-role="collateral-status">
-          {collateralError}
-        </p>
-      )}
-      <BuildError error={built.error} />
+      }
+    >
       <TransactionPreview transaction={transaction} />
       <FeeChoice
         provider={provider}
@@ -286,12 +350,6 @@ export function ExchangeView({ sidRate, legs, collateralEndpoint }: ExchangeView
         selection={fee}
         sidRate={sidRate}
         legs={legs}
-      />
-      <SendButton
-        label="Send to the perps venue"
-        transaction={transaction}
-        blocked={fee.blocked}
-        state={state}
       />
       <SentResult state={state} />
     </SurfaceFrame>

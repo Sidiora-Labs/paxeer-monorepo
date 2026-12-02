@@ -10,6 +10,21 @@ import {
 export const APPROVAL_REGISTRATION_MS = 60000;
 export const APPROVAL_INERT_MS = 600;
 
+export async function confirmEmbeddedRequest(
+  request: ConfirmRequest,
+  confirm: (request: ConfirmRequest) => Promise<boolean>,
+  delegate?: (request: ConfirmRequest) => boolean | Promise<boolean>
+): Promise<boolean> {
+  if (
+    request.method === 'eth_sendTransaction' ||
+    request.method === 'paxeer_sendTransactionReceipted'
+  ) {
+    const approved = await confirm({ method: 'eth_sendTransaction', params: request.params });
+    if (!approved) return false;
+  }
+  return delegate ? delegate(request) : true;
+}
+
 export class ApprovalRegistrationError extends Error {
   readonly code = 'registration_end_invalid';
 

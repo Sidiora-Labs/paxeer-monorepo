@@ -1,10 +1,10 @@
 'use client';
 
-// ── Shared shimmer base ──────────────────────────────────────────────────────
-// Uses the .shimmer utility class from globals.css
+// ── Shared skeleton base ─────────────────────────────────────────────────────
+// Static shapes (foundation 6.45): shimmer fill, no animation, reduced-motion safe.
 
 function Shimmer({ className = '' }: { className?: string }) {
-  return <div className={`shimmer max-w-full rounded-lg ${className}`} />;
+  return <div aria-hidden="true" className={`max-w-full rounded-lg bg-[var(--color-overlay-shimmer)] ${className}`} />;
 }
 
 // ── Portfolio skeleton ───────────────────────────────────────────────────────
@@ -162,5 +162,5 @@ export function TextSkeleton({
   width?: string;
   height?: string;
 }) {
-  return <div className={`shimmer max-w-full rounded ${width} ${height}`} />;
+  return <div aria-hidden="true" className={`max-w-full rounded bg-[var(--color-overlay-shimmer)] ${width} ${height}`} />;
 }

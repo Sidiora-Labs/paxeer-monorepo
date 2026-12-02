@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { themeStyleSheet } from '@/theme/styles';
+import * as kit from './index';
 import { describe, expect, it } from 'vitest';
 
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
@@ -98,5 +99,91 @@ describe('professional visual system', () => {
     ]) {
       expect(primitives).toMatch(new RegExp(`export (?:const|function) ${name}\\b`));
     }
+  });
+
+  it('exports every catalogue component of the kit from its index', () => {
+    const required = [
+      // the original twelve
+      'Button',
+      'TextField',
+      'AmountText',
+      'SegmentedControl',
+      'Switch',
+      'Dialog',
+      'Sheet',
+      'Menu',
+      'ToastRegion',
+      'Skeleton',
+      'ErrorState',
+      'ApprovalSummary',
+      // catalogue
+      'ButtonPair',
+      'PinnedActions',
+      'IconButton',
+      'ActionTile',
+      'TokenRow',
+      'ActivityRow',
+      'AccountRow',
+      'ContactRow',
+      'RankingRow',
+      'ListGroup',
+      'ListRow',
+      'SearchField',
+      'AmountEntry',
+      'PastePill',
+      'Chip',
+      'Radio',
+      'Checkbox',
+      'Avatar',
+      'TokenLogo',
+      'IconDisc',
+      'ChangeChip',
+      'ChangeText',
+      'PriceChart',
+      'QrCard',
+      'AddressPill',
+      'Notice',
+      'FactsCard',
+      'ActionSheet',
+      'Spinner',
+      'Progress',
+      'EmptyState',
+      'Toast',
+      'Toaster',
+      'SheetHeader',
+      'DotPager',
+      'StepIndicator',
+      'Carousel',
+      'Banner',
+      'UnderlineTabs',
+      'Keypad',
+      'PinField',
+      'LockScreen',
+      'ProofPrompt',
+      'HashRow',
+      'CopyButton',
+      'PhraseGrid',
+      'PhraseWordField',
+      'RevealCover',
+      'CollectibleTile',
+      'ModalPanel',
+      // additions from the view blueprints
+      'StatusPill',
+      'FootnoteLink',
+      'OrDivider',
+      'TokenLogoPair',
+      'RankMedal',
+      'FieldStatus',
+      'SectionHeader',
+      'Badge',
+      'SelectField',
+      'DisclosureRow',
+      'AddressWell',
+      'maskFigure',
+      'formatWait',
+    ];
+    const exported = kit as Record<string, unknown>;
+    const missing = required.filter((name) => typeof exported[name] !== 'function');
+    expect(missing).toEqual([]);
   });
 });

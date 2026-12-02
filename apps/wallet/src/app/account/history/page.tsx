@@ -1,24 +1,16 @@
 'use client';
 
-import Link from 'next/link';
+import { AccountSignedOut } from '@/app/account/AccountSignedOut';
 
 import { HistoryView } from '@/account/HistoryView';
 import { useWallet } from '@/wallet/WalletProvider';
+import { useAccountWords } from '../accountPageTitle';
 
 export default function AccountHistoryPage() {
   const wallet = useWallet();
+  const words = useAccountWords();
   if (wallet.status !== 'ready' || !wallet.address) {
-    return (
-      <div className="wallet-space-y-3">
-        <p className="text-sm text-pax-muted">Sign in to see your chain history.</p>
-        <Link
-          href="/"
-          className="inline-flex items-center rounded-xl bg-pax-control px-4 py-3 text-sm font-semibold"
-        >
-          Sign in to wallet
-        </Link>
-      </div>
-    );
+    return <AccountSignedOut title={words.signInHistory} />;
   }
   return <HistoryView account={wallet.address} />;
 }

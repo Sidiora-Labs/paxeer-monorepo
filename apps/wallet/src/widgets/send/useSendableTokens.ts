@@ -10,7 +10,6 @@
 
 import { useMemo } from 'react';
 import { formatBalance } from '@/lib/format';
-import { PAX_ICON_URL } from '@/lib/constants';
 import { usePortfolioQuery } from '@/lib/queries';
 
 export interface SendableToken {
@@ -22,6 +21,8 @@ export interface SendableToken {
   /** undefined = native PAX */
   address?: string;
   iconUrl?: string;
+  /** USD price of one token from the portfolio; null when unknown. */
+  priceUsd: string | null;
 }
 
 export interface UseSendableTokensResult {
@@ -49,7 +50,7 @@ export function useSendableTokens(address: string | undefined): UseSendableToken
           decimals: 18,
           balance: '0',
           balanceRaw: '0',
-          iconUrl: PAX_ICON_URL,
+          priceUsd: null,
         },
       ];
     }
@@ -63,7 +64,7 @@ export function useSendableTokens(address: string | undefined): UseSendableToken
       decimals: 18,
       balance: formatBalance(nativeRaw, 18, 4),
       balanceRaw: nativeRaw,
-      iconUrl: PAX_ICON_URL,
+      priceUsd: portfolio.native_balance?.price_usd ?? null,
     });
 
     if (portfolio.token_holdings) {
@@ -79,6 +80,7 @@ export function useSendableTokens(address: string | undefined): UseSendableToken
           balanceRaw: raw,
           address: h.contract_address,
           iconUrl: h.icon_url || undefined,
+          priceUsd: h.price_usd ?? null,
         });
       });
     }

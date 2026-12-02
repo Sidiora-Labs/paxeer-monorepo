@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
+import { useOnboardingCopy } from '@/components/onboarding/onboarding-copy';
+import { StatusPage } from '@/components/onboarding/StatusPage';
+import { Spinner } from '@/components/ui/feedback';
+import { Button } from '@/components/ui/primitives';
 import { custodyChoiceRepository } from '@/platform/storage/repositories';
 import { useWallet } from '@/wallet/WalletProvider';
 import { ApprovedWalletProvider } from '@/wallet/approval/ApprovalHost';
@@ -24,12 +28,16 @@ export default function CallbackClient() {
 
 function CallbackInner() {
   const router = useRouter();
+  const copy = useOnboardingCopy();
   const { status, configError, error: walletError } = useWallet();
   const [timedOut, setTimedOut] = useState(false);
 
   const handleRetry = useCallback(() => {
     router.replace('/');
   }, [router]);
+
+  // Focus moves to the heading once when the failure appears.
+  const focusTitle = useCallback((element: HTMLHeadingElement | null) => element?.focus(), []);
 
   useEffect(() => {
     if (status === 'ready') router.replace('/');
@@ -41,37 +49,30 @@ function CallbackInner() {
   }, []);
 
   const error = configError
-    ? 'Embedded wallet is not configured.'
+    ? copy.callbackUnconfigured
     : (walletError ??
-      (status === 'signed-out' || timedOut ? 'Sign-in did not complete. Please try again.' : null));
+      (status === 'signed-out' || timedOut ? copy.callbackIncomplete : null));
+
+  if (error) {
+    return (
+      <StatusPage
+        view="auth-callback"
+        role="danger"
+        glyph={<AlertTriangle />}
+        title={copy.signInFailed}
+        titleRef={focusTitle}
+        message={error}
+        messageRole="alert"
+        action={
+          <Button size="block" onClick={handleRetry}>
+            {copy.tryAgain}
+          </Button>
+        }
+      />
+    );
+  }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-6">
-      <div className="flex flex-col items-center gap-4 max-w-sm text-center">
-        {error ? (
-          <>
-            <div className="w-12 h-12 rounded-full bg-pax-error-muted flex items-center justify-center text-pax-error text-xl">
-              !
-            </div>
-            <p className="text-sm text-pax-light">Sign-in failed</p>
-            <p className="text-xs text-pax-muted">{error}</p>
-            <button
-              onClick={handleRetry}
-              className="mt-2 px-4 py-2 rounded-xl bg-pax-accent text-pax-on-accent text-xs font-semibold press-scale"
-            >
-              Try again
-            </button>
-          </>
-        ) : (
-          <>
-            <Loader2
-              aria-label="Finishing sign-in"
-              className="h-10 w-10 animate-spin text-pax-accent"
-            />
-            <p className="text-sm text-pax-muted">Finishing sign-in…</p>
-          </>
-        )}
-      </div>
-    </div>
+    <StatusPage view="auth-callback" busy glyph={<Spinner size={32} />} title={copy.callbackLoading} />
   );
 }

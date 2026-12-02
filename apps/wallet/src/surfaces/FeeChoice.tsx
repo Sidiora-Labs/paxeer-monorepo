@@ -9,9 +9,19 @@ import {
   type ModuleProvider,
   type ModuleTransaction,
 } from '@paxeer/wallet';
-import { Button } from '@/components/ui/primitives';
+import { Button, FactsCard, ListGroup, Notice, TextField } from '@/components/ui';
+import { FOCUS_INSET, STROKE_STRONG, TYPE } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
-import { SurfaceFrame } from './Surface';
+import {
+  FOOTNOTE,
+  GROUP,
+  GROUP_ROW,
+  RegionEmpty,
+  SECTION_TITLE,
+  SurfaceFrame,
+  SurfaceHashRow,
+} from './Surface';
+import { SURFACE_WORDS, feeOutcomeWords, phaseWords } from './wording';
 import { errorMessage, useFeeSelection, useSurfaceWallet, type FeeSelection } from './useSurface';
 
 export interface FeeChoiceProps {
@@ -36,13 +46,9 @@ export function quantity(value: unknown, field: string): bigint {
   return BigInt(value);
 }
 
-const REASON_COPY: Readonly<Record<string, string>> = {
-  'refused:safe_first_delegation':
-    'SID sponsored fees need the embedded wallet. Sign in with the embedded wallet or pay gas in PAX.',
-};
-
-export function reasonText(reason: string): string {
-  return REASON_COPY[reason] ?? reason;
+/** Words for an outcome code of the fee hook (R40); null for a cancellation by the user. */
+export function reasonText(reason: string): string | null {
+  return feeOutcomeWords(reason);
 }
 
 export function pathText(entry: FeeChoiceEntry): string {
@@ -129,7 +135,7 @@ export function FeeChoice({
   }, [selection.choice, selection.prepare, transaction, estimate, maximumSid]);
 
   const gasText = (entry: FeeChoiceEntry): string => {
-    if (estimateError) return `gas estimate failed: ${estimateError}`;
+    if (estimateError) return SURFACE_WORDS.fee.estimateFailed;
     if (!estimate) return transaction ? 'estimating gas' : 'no transaction yet';
     const gasCost = estimate.gasLimit * estimate.gasPrice;
     if (entry.id === 'pax_gas') return helper.denominate('pax_gas', gasCost).display;
@@ -148,171 +154,263 @@ export function FeeChoice({
         ? 'Use PAX for gas'
         : null;
 
+  const sponsoredLocked = ['signing', 'submitted', 'recovering', 'unknown'].includes(
+    selection.sponsored.phase
+  );
+  const batch = selection.sponsored.batch;
+
   return (
-    <section aria-label="Fee choice" className="wallet-space-y-3 rounded-2xl bg-pax-surface p-4">
-      <h2 className="text-sm font-semibold text-pax-light">Chain gas</h2>
-      <ul role="radiogroup" aria-label="Fee path" className="wallet-space-y-2">
-        {helper.choices.map((entry) => (
-          <li key={entry.id}>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={choice === entry.id}
-              data-fee-choice={entry.id}
-              onClick={() => setChoice(entry.id)}
-              className={cn(
-                'w-full wallet-space-y-1 rounded-xl px-3 py-2.5 text-left',
-                choice === entry.id ? 'bg-pax-overlay' : 'bg-pax-card'
-              )}
-            >
-              <span data-role="label" className="block text-sm font-semibold text-pax-light">
-                {entry.label}
-              </span>
-              <span data-role="denomination" className="block text-xs text-pax-muted">
-                {denominationText(entry)}
-              </span>
-              <span data-role="path" className="block text-xs text-pax-muted">
-                {pathText(entry)}
-              </span>
-              <span data-role="gas" className="block text-xs tabular-nums text-pax-light">
-                {gasText(entry)}
-              </span>
-            </button>
-          </li>
-        ))}
+    <section aria-label="Fee choice" className="flex flex-col gap-2">
+      <h2 className={SECTION_TITLE}>Chain gas</h2>
+      {/* phone: one row group of radio rows; desktop: a card of three segments (I-3, blueprint 4.15) */}
+      <ul
+        role="radiogroup"
+        aria-label="Fee path"
+        className={cn(GROUP, 'desktop:grid desktop:grid-cols-3 desktop:gap-1 desktop:p-1')}
+      >
+        {helper.choices.map((entry) => {
+          const selected = choice === entry.id;
+          return (
+            <li key={entry.id} className={cn(GROUP_ROW, 'desktop:before:hidden')}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                data-fee-choice={entry.id}
+                onClick={() => setChoice(entry.id)}
+                className={cn(
+                  'flex min-h-row-tall w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left transition-colors duration-fast active:bg-pax-container-high',
+                  'desktop:h-full desktop:flex-col desktop:flex-nowrap desktop:items-stretch desktop:gap-2 desktop:rounded-inset desktop:px-3',
+                  selected && 'desktop:bg-pax-card desktop:shadow-[inset_0_0_0_1.5px_var(--color-action-primary)]',
+                  FOCUS_INSET
+                )}
+              >
+                <span className="min-w-0 flex-1">
+                  <span
+                    data-role="label"
+                    className={cn('block break-words text-pax-primary', TYPE.body)}
+                  >
+                    {entry.label}
+                  </span>
+                  <span className={cn('block text-pax-secondary', TYPE.footnote)}>
+                    <span data-role="denomination" className="block break-words">
+                      {denominationText(entry)}
+                    </span>
+                    <span className="sr-only"> · </span>
+                    <span data-role="path" className="block break-words">
+                      {pathText(entry)}
+                    </span>
+                  </span>
+                </span>
+                <span
+                  data-role="gas"
+                  className={cn(
+                    // phone: the gas line takes its own row under the label and the mark, so double text never
+                    // squeezes the label column (I-3)
+                    'order-last w-full break-words tabular-nums text-pax-primary desktop:order-none',
+                    TYPE.rowSubStrong
+                  )}
+                >
+                  {gasText(entry)}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'flex size-5 shrink-0 items-center justify-center rounded-full desktop:hidden',
+                    selected ? 'bg-pax-fill' : STROKE_STRONG
+                  )}
+                >
+                  {selected && <span className="size-2 rounded-full bg-pax-on-fill" />}
+                </span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
-      <p data-role="fee-denom" className="text-xs text-pax-muted">
+      <p data-role="fee-denom" className={FOOTNOTE}>
         {feeDenom === null
           ? denomError
-            ? `fee token unknown: ${denomError}`
+            ? SURFACE_WORDS.fee.denomUnknown
             : 'reading the fee token'
           : feeDenom === ''
             ? 'Fee token: none, gas is paid in PAX'
             : `Fee token: ${feeDenom}`}
       </p>
       {feeDenom !== null && denomError && (
-        <p role="alert" className="text-xs text-pax-error">
-          {denomError}
+        <p role="alert" data-reason={denomError} className={cn('px-1 text-pax-danger', TYPE.footnote)}>
+          {SURFACE_WORDS.fee.denomUnknown}
+        </p>
+      )}
+      {blocked && (
+        <p
+          data-role="fee-blocked"
+          data-reason={blocked}
+          className={cn('px-1 text-pax-danger', TYPE.footnote)}
+        >
+          {reasonText(blocked)}
         </p>
       )}
       {preferenceAction && (
         <Button
           variant="secondary"
+          size="block"
           data-action="fee-preference"
           disabled={updating}
           onClick={() => void applyPreference()}
+          className="desktop:w-auto desktop:self-start"
         >
           {preferenceAction}
         </Button>
       )}
-      {blocked && (
-        <p data-role="fee-blocked" data-reason={blocked} className="text-xs text-pax-muted">
-          {reasonText(blocked)}
-        </p>
-      )}
       {choice === 'sid_sponsored' && (
-        <section aria-label="SID sponsored quote" className="wallet-space-y-2">
-          <label className="block text-xs text-pax-muted">
-            Maximum SID (6 decimals)
-            <input
-              className="mt-2 w-full rounded-xl bg-pax-control px-3 py-2 text-base text-pax-light outline-hidden focus:bg-pax-overlay focus-visible:ring-2 focus-visible:ring-pax-accent"
-              aria-label="Maximum SID"
-              inputMode="decimal"
-              value={maximumSid}
-              aria-invalid={maximumSidError !== null}
-              aria-describedby={maximumSidError ? 'maximum-sid-error' : undefined}
-              onChange={(event) => {
-                selection.cancel();
-                setMaximumSid(event.target.value);
-              }}
-              disabled={['signing', 'submitted', 'recovering', 'unknown'].includes(
-                selection.sponsored.phase
-              )}
-            />
-          </label>
+        <section aria-label="SID sponsored quote" className="mt-4 flex flex-col gap-3">
+          <TextField
+            label="Maximum SID (6 decimals)"
+            aria-label="Maximum SID"
+            inputMode="decimal"
+            value={maximumSid}
+            aria-invalid={maximumSidError !== null}
+            aria-describedby={maximumSidError ? 'maximum-sid-error' : undefined}
+            onChange={(event) => {
+              selection.cancel();
+              setMaximumSid(event.target.value);
+            }}
+            disabled={sponsoredLocked}
+          />
           {maximumSidError && (
-            <p id="maximum-sid-error" role="alert" className="text-xs text-pax-error">
+            <p
+              id="maximum-sid-error"
+              role="alert"
+              className={cn('-mt-1 flex items-start gap-1.5 px-1 text-pax-danger', TYPE.footnote)}
+            >
               {maximumSidError}
             </p>
           )}
-          <p data-role="sponsored-phase">{selection.sponsored.phase}</p>
-          {selection.sponsored.reason && (
-            <p role="alert" data-role="sponsored-reason" data-reason={selection.sponsored.reason}>
+          <FactsCard
+            rows={[
+              {
+                label: 'Quote',
+                value: (
+                  <span>
+                    {phaseWords(selection.sponsored.phase)}
+                    <span data-role="sponsored-phase" hidden>
+                      {selection.sponsored.phase}
+                    </span>
+                  </span>
+                ),
+              },
+            ]}
+          />
+          {selection.sponsored.reason && reasonText(selection.sponsored.reason) && (
+            <Notice
+              tone="error"
+              data-role="sponsored-reason"
+              data-reason={selection.sponsored.reason}
+            >
               {reasonText(selection.sponsored.reason)}
-            </p>
+            </Notice>
           )}
-          {selection.sponsored.batch && (
-            <div data-role="sponsored-construction">
-              <p data-role="sponsored-sid">
-                SID payment:{' '}
-                {
-                  helper.denominate('sid_sponsored', selection.sponsored.batch.quote.tokenAmount)
-                    .display
-                }
+          {batch && (
+            <div data-role="sponsored-construction" className="flex flex-col gap-3">
+              <FactsCard
+                rows={[
+                  {
+                    label: 'SID payment',
+                    value: (
+                      <span data-role="sponsored-sid">
+                        <span className="sr-only">SID payment: </span>
+                        {helper.denominate('sid_sponsored', batch.quote.tokenAmount).display}
+                      </span>
+                    ),
+                    emphasis: true,
+                  },
+                  {
+                    label: 'Maximum',
+                    value: (
+                      <span data-role="sponsored-maximum">
+                        <span className="sr-only">Maximum: </span>
+                        {helper.denominate('sid_sponsored', batch.quote.maxTokenAmount).display}
+                      </span>
+                    ),
+                  },
+                  {
+                    label: 'PAX gas',
+                    value: (
+                      <span data-role="sponsored-pax">
+                        <span className="sr-only">PAX gas: </span>
+                        {helper.denominate('pax_gas', batch.quote.gasCost).display}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+              <p className={cn('break-all', FOOTNOTE)}>
+                Account {batch.account} · chain {batch.chainId.toString()} · expires{' '}
+                {batch.quote.deadline.toString()}
               </p>
-              <p data-role="sponsored-maximum">
-                Maximum:{' '}
-                {
-                  helper.denominate('sid_sponsored', selection.sponsored.batch.quote.maxTokenAmount)
-                    .display
-                }
-              </p>
-              <p data-role="sponsored-pax">
-                PAX gas:{' '}
-                {helper.denominate('pax_gas', selection.sponsored.batch.quote.gasCost).display}
-              </p>
-              <p>
-                Account {selection.sponsored.batch.account} · chain{' '}
-                {selection.sponsored.batch.chainId.toString()} · expires{' '}
-                {selection.sponsored.batch.quote.deadline.toString()}
-              </p>
-              {selection.sponsored.batch.calls.map((call, index) => (
-                <p key={index}>
+              {batch.calls.map((call, index) => (
+                <p key={index} className={cn('break-all font-mono', FOOTNOTE)}>
                   Call {index}: {call.to} · {call.value.toString()} PAX atomic units · {call.data}
                 </p>
               ))}
-              <p data-role="sponsored-digest">{selection.sponsored.digest}</p>
+              <p data-role="sponsored-digest" className={cn('break-all font-mono', FOOTNOTE)}>
+                {selection.sponsored.digest}
+              </p>
             </div>
           )}
-          <Button
-            data-action="sponsored-consent"
-            disabled={selection.sponsored.phase !== 'quoted'}
-            onClick={selection.approve}
-          >
-            Approve this exact SID construction
-          </Button>
-          <Button variant="secondary" data-action="sponsored-cancel" onClick={selection.cancel}>
-            Cancel consent
-          </Button>
-          <Button
-            variant="secondary"
-            data-action="sponsored-recover"
-            onClick={() => void selection.recover()}
-          >
-            Refresh retained station status
-          </Button>
+          <div className="flex flex-col gap-3 desktop:flex-row desktop:flex-wrap desktop:items-center">
+            <Button
+              size="block"
+              data-action="sponsored-consent"
+              disabled={selection.sponsored.phase !== 'quoted'}
+              onClick={selection.approve}
+              className="desktop:w-auto"
+            >
+              Approve this exact SID construction
+            </Button>
+            <Button
+              variant="secondary"
+              size="block"
+              data-action="sponsored-cancel"
+              onClick={selection.cancel}
+              className="desktop:w-auto"
+            >
+              Cancel consent
+            </Button>
+            <Button
+              variant="text"
+              data-action="sponsored-recover"
+              onClick={() => void selection.recover()}
+            >
+              Refresh retained station status
+            </Button>
+          </div>
           {selection.sponsored.txHash && (
-            <p data-role="sponsored-hash">{selection.sponsored.txHash}</p>
+            <ListGroup>
+              <SurfaceHashRow
+                label="Sponsored transaction"
+                hash={selection.sponsored.txHash}
+                role="sponsored-hash"
+              />
+            </ListGroup>
           )}
         </section>
       )}
-      <h2 className="text-sm font-semibold text-pax-light">LayerX fees</h2>
+      <h2 className={cn('mt-4', SECTION_TITLE)}>LayerX fees</h2>
       {layerxLegs.length === 0 ? (
-        <p data-role="layerx-none" className="text-xs text-pax-muted">
-          This action has no LayerX leg
-        </p>
+        <RegionEmpty data-role="layerx-none">This action has no LayerX leg</RegionEmpty>
       ) : (
-        <ul aria-label="LayerX fee per leg" className="wallet-space-y-1">
+        <ul aria-label="LayerX fee per leg" className={GROUP}>
           {layerxLegs.map((leg) => (
             <li
               key={leg.index}
               data-layerx-leg={leg.index}
-              className="flex justify-between text-xs"
+              className={cn(GROUP_ROW, 'flex min-h-row items-center gap-3 px-4 py-2')}
             >
-              <span className="text-pax-muted">
+              <span className={cn('min-w-0 flex-1 break-words text-pax-secondary', TYPE.body)}>
                 Leg {leg.index} · {leg.mechanism}
               </span>
-              <span className="tabular-nums text-pax-light">
+              <span className={cn('shrink-0 tabular-nums text-pax-primary', TYPE.bodyStrong)}>
                 {leg.fee.amount} {leg.fee.currency}
               </span>
             </li>

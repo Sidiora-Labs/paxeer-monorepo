@@ -1,28 +1,18 @@
 'use client';
 
 /**
- * Token detail widget — orchestrator for the per-token deep-dive screen.
- *
- * Composes:
- * - {@link PriceHero}        — price + period change
- * - {@link PriceChart}       — area chart + period selector + scrub
- * - {@link TokenActions}     — Send / Receive / Swap row
- * - {@link PositionCard}     — wallet's holding (when > 0)
- * - {@link PerformanceCard}  — Sidiora 24h volume / trades
- * - {@link MarketStatsCard}  — PAX/WPAX market cap + 24h high/low
- * - {@link SecurityCard}     — top-10 holders + risk score
- * - {@link SocialLinks}      — website / X / Telegram
- * - {@link InfoCard}         — name / symbol / contract / decimals / etc.
- * - {@link ActivityFeed}     — token-scoped tx history
+ * Token page. Phone: the chart card (price 28, change 15, plot, range control below), the
+ * action band, the balance card, the fact cards, links and the token's activity.
+ * Desktop: back to the Wallet, the identity row, then two columns (chart card; balance card
+ * with the band, fact cards) and the activity below both.
  *
  * All data routes through TanStack Query hooks (`@/lib/queries`) so caches
- * are shared with other screens (no duplicate fetches when navigating between
- * portfolio → token detail).
+ * are shared with the Wallet tab.
  */
 
-import { useMemo, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useWallet, useWalletState } from '@/providers/WalletProvider';
-import { formatBalance } from '@/lib/format';
+import { formatBalance, formatPrice } from '@/lib/format';
 import {
   usePortfolioQuery,
   usePaxPriceQuery,
@@ -30,10 +20,22 @@ import {
   useTokenPoolDataQuery,
   useTokenCandlesQuery,
   useCrossversePriceQuery,
+  TIME_PERIODS,
   type TimePeriod,
 } from '@/lib/queries';
 import { getCrossverseSymbol } from '@/lib/api';
+import { PAX_ICON_URL, PAXEER_CONFIG } from '@/lib/constants';
+import { safeMediaPath } from '@/lib/security/media-policy';
+import { SegmentedControl } from '@/components/ui/primitives';
+import { TokenLogo } from '@/components/ui/identity';
+import { useInterface } from '@/theme/interface';
+import { TwoColumn } from '@/widgets/shell/desktop/TwoColumn';
+import { SkeletonRows } from '@/widgets/portfolio/states';
+import { fill, usePortfolioWords } from '@/widgets/portfolio/words';
 import type { AppRoute } from '@/widgets/shell/useAppRoute';
+import { tokenAmount } from '@/widgets/portfolio/figures';
+import { DEFAULT_TOKEN_ICON } from '@/widgets/portfolio/holdingTypes';
+import { useWalletToast } from '@/widgets/portfolio/shellBridge';
 import { PriceHero, type PriceChangeInfo } from './PriceHero';
 import { PriceChart, type ChartPoint } from './PriceChart';
 import { TokenActions } from './TokenActions';
@@ -44,8 +46,8 @@ import { SecurityCard } from './SecurityCard';
 import { SocialLinks } from './SocialLinks';
 import { InfoCard } from './InfoCard';
 import { ActivityFeed } from './ActivityFeed';
+import { DetailSection } from './Section';
 import { CHAIN_ID, TOKENS } from '@/lib/swap/sdk/addresses';
-import { PAXEER_CONFIG } from '@/lib/constants';
 import {
   supportedTokenDecimals,
   useMarketDayQuery,
@@ -74,6 +76,8 @@ export interface TokenDetailWidgetProps {
   onNavigate: (route: AppRoute) => void;
   onTxDetail?: (hash: string) => void;
   onSendToken?: (tokenAddress: string) => void;
+  /** The resolved token name, for the header title. */
+  onIdentity?: (name: string) => void;
 }
 
 export function TokenDetailWidget({
@@ -81,10 +85,13 @@ export function TokenDetailWidget({
   onNavigate,
   onTxDetail,
   onSendToken,
+  onIdentity,
 }: TokenDetailWidgetProps) {
   const { activeAccount } = useWalletState();
   const { chainId } = useWallet();
   const { tokenId, isPax, isWpax } = resolveTokenDetailIdentity(routeTokenId, chainId);
+  const w = usePortfolioWords();
+  const desktop = useInterface() === 'desktop';
   const cvSymbol = !isPax && !isWpax ? getCrossverseSymbol(tokenId) : null;
 
   const [period, setPeriod] = useState<TimePeriod>('1D');
@@ -224,86 +231,178 @@ export function TokenDetailWidget({
     return { pct, dollar: diff, positive: diff >= 0 };
   }, [scrubPoint, chartPoints]);
 
-  const handleScrubMove = useCallback((p: ChartPoint) => setScrubPoint(p), []);
-  const handleScrubLeave = useCallback(() => setScrubPoint(null), []);
+  const handleScrub = useCallback((p: ChartPoint | null) => setScrubPoint(p), []);
 
   const displayPrice = isScrubbing ? scrubPoint!.price : priceUsd;
   const heroChange = isScrubbing ? scrubChange : periodChange;
-  const positive = heroChange?.positive ?? true;
+
+  // The range's line stays drawn (tertiary) while the next range loads.
+  const previousPoints = useRef<ChartPoint[]>([]);
+  useEffect(() => {
+    if (chartPoints.length > 1) previousPoints.current = chartPoints;
+  }, [chartPoints]);
+
+  useEffect(() => {
+    if (!loading) onIdentity?.(tokenName);
+  }, [loading, tokenName, onIdentity]);
+
+  const toast = useWalletToast();
+  const copyContract = async (address: string) => {
+    try {
+      await navigator.clipboard.writeText(address);
+      toast({ title: w.copied, variant: 'success' });
+    } catch {
+      toast({ title: w.copyFailed, variant: 'destructive' });
+    }
+  };
+
+  const rangeLabel = TIME_PERIODS.find((item) => item.id === period)?.label ?? period;
+  const changeLabel = periodChange
+    ? `${periodChange.dollar < 0 ? '−' : '+'}${formatPrice(Math.abs(periodChange.dollar))}`
+    : w.noChange;
+  const precisionKnown = tokenDecimals !== null;
+  // Remote logos load through the media proxy; the page policy blocks them directly.
+  const logo = safeMediaPath(
+    isPax || isWpax ? PAX_ICON_URL : publicMeta?.images?.logo || holding?.icon_url || DEFAULT_TOKEN_ICON
+  );
+
+  const chartCard = (
+    <section
+      aria-label={tokenName}
+      className="mx-4 flex flex-col gap-2 rounded-card bg-pax-card p-4 desktop:mx-0"
+    >
+      <PriceHero loading={loading} displayPrice={displayPrice} change={displayPrice > 0 ? heroChange : null} />
+      <PriceChart
+        points={displayPrice > 0 || isScrubbing ? chartPoints : []}
+        loading={loading}
+        refetching={!loading && chartLoading}
+        previous={previousPoints.current}
+        error={!loading && !chartLoading && candlesQuery.isError}
+        onRetry={() => void candlesQuery.refetch()}
+        positive={periodChange?.positive ?? true}
+        label={fill(w.priceChart, { range: rangeLabel, change: changeLabel })}
+        onScrub={handleScrub}
+        // Desktop plot 320 (220 below 1024) has no size token yet; the plot token stands in.
+        className="h-plot"
+      />
+      <SegmentedControl
+        label={w.priceRange}
+        value={period}
+        options={TIME_PERIODS.map((item) => ({ value: item.id, label: item.label }))}
+        onChange={(next) => {
+          setScrubPoint(null);
+          setPeriod(next);
+        }}
+      />
+    </section>
+  );
+
+  const actions = (
+    <TokenActions
+      tokenId={tokenId}
+      onNavigate={onNavigate}
+      onSendToken={onSendToken}
+      precisionKnown={precisionKnown}
+      stretch={desktop}
+    />
+  );
+
+  const balance = loading ? (
+    <PositionCard loading name="" symbol="" amount="" valueUsd={0} changeUsd={null} actions={desktop ? actions : undefined} />
+  ) : balanceNum !== null && valueUsd !== null ? (
+    <PositionCard
+      name={tokenName}
+      symbol={tokenSymbol}
+      logo={logo}
+      amount={tokenAmount(balanceRaw, tokenDecimals ?? 18)}
+      valueUsd={valueUsd}
+      changeUsd={periodChange ? balanceNum * periodChange.dollar : null}
+      actions={desktop ? actions : undefined}
+    />
+  ) : desktop ? (
+    <div className="rounded-card bg-pax-card p-4">{actions}</div>
+  ) : null;
+
+  const facts = loading ? (
+    <DetailSection title="">
+      <div className="-mx-4">
+        <SkeletonRows count={3} />
+      </div>
+    </DetailSection>
+  ) : (
+    <>
+      {(isPax || isWpax) && (
+        <MarketStatsCard
+          paxPrice={paxPrice}
+          ohlcData={marketDayQuery.data?.candles ?? []}
+          window={marketDayQuery.data?.window ?? null}
+        />
+      )}
+      {isSidioraToken && <PerformanceCard stats={poolStats} />}
+      <SecurityCard top10Pct={top10Pct} riskRating={riskRating} />
+      <InfoCard
+        isPax={isPax}
+        tokenId={tokenId}
+        tokenName={tokenName}
+        tokenSymbol={tokenSymbol}
+        tokenDecimals={tokenDecimals}
+        totalSupply={totalSupply}
+        marketCap={marketCap}
+        holderCount={holderCount}
+        createdAt={createdAt}
+        onCopyContract={(address) => void copyContract(address)}
+      />
+      <SocialLinks
+        website={publicMeta?.socials?.website ?? null}
+        twitter={publicMeta?.socials?.twitter ?? null}
+        telegram={publicMeta?.socials?.telegram ?? null}
+      />
+    </>
+  );
+
+  const activity = loading ? null : (
+    <ActivityFeed
+      rows={tokenActivity}
+      walletAddress={activeAccount?.address ?? ''}
+      loading={txHistoryQuery.isPending}
+      unavailable={chainId !== PAXEER_CONFIG.chainId || txHistoryQuery.isError}
+      onTxDetail={onTxDetail}
+    />
+  );
+
+  if (desktop) {
+    return (
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col items-start gap-2">
+          {/* Back to the Wallet is the shell's page bar. */}
+          <div className="flex h-control-md min-w-0 items-center gap-3">
+            <TokenLogo symbol={tokenSymbol} src={logo} size={40} />
+            <h1 className="truncate text-title font-semibold text-pax-strong">{loading ? w.tokenFallback : tokenName}</h1>
+            {!loading && <span className="text-subhead text-pax-secondary">{tokenSymbol}</span>}
+          </div>
+        </div>
+        <TwoColumn
+          sideWidth={396}
+          main={chartCard}
+          side={
+            <div className="flex flex-col gap-4">
+              {balance}
+              {facts}
+            </div>
+          }
+        />
+        {activity}
+      </div>
+    );
+  }
 
   return (
-    <div className="flex flex-col">
-      <div className="pb-28">
-        <PriceHero
-          loading={loading}
-          displayPrice={displayPrice}
-          scrubTime={scrubPoint?.time ?? null}
-          change={heroChange}
-          isScrubbing={isScrubbing}
-        />
-
-        <PriceChart
-          points={chartPoints}
-          loading={loading}
-          chartLoading={chartLoading}
-          positive={positive}
-          period={period}
-          onPeriodChange={setPeriod}
-          onScrubMove={handleScrubMove}
-          onScrubLeave={handleScrubLeave}
-        />
-
-        <TokenActions
-          tokenId={tokenId}
-          onNavigate={onNavigate}
-          onSendToken={onSendToken}
-          precisionKnown={tokenDecimals !== null}
-        />
-
-        <div className="grid grid-cols-2 gap-2.5 px-3 mt-4">
-          {!loading && balanceNum !== null && valueUsd !== null && (
-            <PositionCard balanceNum={balanceNum} valueUsd={valueUsd} tokenSymbol={tokenSymbol} />
-          )}
-
-          {isSidioraToken && <PerformanceCard stats={poolStats} />}
-
-          {(isPax || isWpax) && (
-            <MarketStatsCard
-              paxPrice={paxPrice}
-              ohlcData={marketDayQuery.data?.candles ?? []}
-              window={marketDayQuery.data?.window ?? null}
-            />
-          )}
-
-          <SecurityCard top10Pct={top10Pct} riskRating={riskRating} />
-
-          <SocialLinks
-            website={publicMeta?.socials?.website ?? null}
-            twitter={publicMeta?.socials?.twitter ?? null}
-            telegram={publicMeta?.socials?.telegram ?? null}
-          />
-
-          <InfoCard
-            isPax={isPax}
-            tokenId={tokenId}
-            tokenName={tokenName}
-            tokenSymbol={tokenSymbol}
-            tokenDecimals={tokenDecimals}
-            totalSupply={totalSupply}
-            marketCap={marketCap}
-            holderCount={holderCount}
-            createdAt={createdAt}
-          />
-
-          <ActivityFeed
-            rows={tokenActivity}
-            walletAddress={activeAccount?.address ?? ''}
-            loading={txHistoryQuery.isPending}
-            unavailable={chainId !== PAXEER_CONFIG.chainId || txHistoryQuery.isError}
-            onTxDetail={onTxDetail}
-          />
-        </div>
-      </div>
+    <div className="flex flex-col gap-4 pb-4">
+      <div className="mt-2">{chartCard}</div>
+      <div className="py-2">{actions}</div>
+      {balance}
+      {facts}
+      {activity}
     </div>
   );
 }

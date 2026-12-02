@@ -7,6 +7,7 @@ import { QueryProvider } from '@/providers/QueryProvider';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { themeStyleSheet } from '@/theme/styles';
 import { ThemeBootstrap } from '@/theme/bootstrap';
+import { interfaceBootstrapScript } from '@/theme/interface';
 import { DEFAULT_THEME_COLOR } from '@/theme/catalogue';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { APPLE_TOUCH_ICON, FAVICON_ICON, MANIFEST_URL } from '@/pwa/manifest';
@@ -42,6 +43,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           dangerouslySetInnerHTML={{ __html: themeStyleSheet() }}
         />
         <ThemeBootstrap nonce={nonce} />
+        <script
+          id="interface-bootstrap"
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: interfaceBootstrapScript() }}
+        />
         <link rel="apple-touch-icon" sizes={APPLE_TOUCH_ICON.sizes} href={APPLE_TOUCH_ICON.src} />
         <link rel="icon" type="image/png" sizes={FAVICON_ICON.sizes} href={FAVICON_ICON.src} />
         <meta name="apple-mobile-web-app-capable" content="yes" />

@@ -9,14 +9,28 @@ import {
   type InferenceRoom,
   type InferencePeer,
 } from '../../../../services/agent/sdk/typescript/src/inference_market';
-import { TextField } from '@/components/ui/primitives';
+import { ListGroup, TextField } from '@/components/ui';
+import { SelectField } from '@/components/ui/controls';
+import { TYPE } from '@/components/ui/kit-styles';
+import { cn } from '@/lib/cn';
 import { FeeChoice } from './FeeChoice';
 import {
+  AmountField,
   BuildError,
+  checkField,
+  GROUP,
+  GROUP_ROW,
+  RegionEmpty,
+  RegionLoading,
+  RegionUnavailable,
   SendButton,
   SentResult,
   SurfaceFrame,
+  SurfaceRegion,
   TransactionPreview,
+  VALUE_LABEL,
+  VALUE_ROW,
+  VALUE_TEXT,
   buildOrError,
 } from './Surface';
 import {
@@ -92,185 +106,213 @@ export function InferenceAskForm({
       ),
     [room, askRef, settlement, price, totalCap]
   );
+  const priceError = checkField(price, (text) => {
+    const value = parseSurfaceAmount(text, 18);
+    if (value === 0n || value % 1000n !== 0n)
+      throw new Error('Enter a positive price per thousand with at most 15 decimal places.');
+  });
+  const totalCapError = checkField(totalCap, (text) => {
+    if (parseSurfaceAmount(text, 18) === 0n) throw new RangeError('Invalid inference market quantity');
+  });
+  const fieldShown = Boolean(priceError || totalCapError);
   return (
     <form
       aria-label="Fund an ask"
       onSubmit={(event) => event.preventDefault()}
-      className="wallet-space-y-4"
+      className="flex flex-col gap-4"
     >
-      <label className="block wallet-space-y-2 text-sm text-pax-light">
-        Model and room
-        <select
-          name="model"
-          value={roomId}
-          onChange={(event) => {
-            setRoomId(event.target.value);
-            setAskRef('');
-            setSettlement('');
-          }}
-          className="w-full rounded-xl bg-pax-control p-3"
-        >
-          <option value="">Choose a model and room</option>
-          {rooms
+      <SelectField
+        label="Model and room"
+        name="model"
+        value={roomId}
+        onChange={(event) => {
+          setRoomId(event.target.value);
+          setAskRef('');
+          setSettlement('');
+        }}
+        options={[
+          { value: '', label: 'Choose a model and room' },
+          ...rooms
             .filter((entry) => entry.state === 0)
-            .map((entry) => (
-              <option key={entry.roomId} value={entry.roomId}>
-                {entry.modelDigest} · {entry.roomId}
-              </option>
-            ))}
-        </select>
-      </label>
-      <label className="block wallet-space-y-2 text-sm text-pax-light">
-        Open ask
-        <select
-          name="askRef"
-          value={askRef}
-          onChange={(event) => setAskRef(event.target.value)}
-          className="w-full rounded-xl bg-pax-control p-3"
-        >
-          <option value="">Choose an unfunded ask</option>
-          {room?.askStreams
+            .map((entry) => ({
+              value: entry.roomId,
+              label: `${entry.modelDigest} · ${entry.roomId}`,
+            })),
+        ]}
+      />
+      <SelectField
+        label="Open ask"
+        name="askRef"
+        value={askRef}
+        onChange={(event) => setAskRef(event.target.value)}
+        options={[
+          { value: '', label: 'Choose an unfunded ask' },
+          ...(room?.askStreams ?? [])
             .filter((entry) => entry.stream === null)
-            .map((entry) => (
-              <option key={entry.askId} value={entry.askId}>
-                {entry.askId}
-              </option>
-            ))}
-        </select>
-      </label>
+            .map((entry) => ({ value: entry.askId, label: entry.askId })),
+        ]}
+      />
       {room && (
-        <p className="break-all text-xs text-pax-muted">
+        <p className={cn('-mt-2 break-all px-1 text-pax-secondary', TYPE.footnote)}>
           Settlement account: {room.profile.settlementAccount}
         </p>
       )}
       <TextField
         label="Settlement wallet address"
         name="settlementAddress"
+        autoComplete="off"
+        spellCheck={false}
         value={settlement}
         onChange={(event) => setSettlement(event.target.value)}
       />
-      <TextField
+      <AmountField
         label="Price cap per thousand tokens (PAX)"
         name="priceCap"
-        inputMode="decimal"
         value={price}
-        onChange={(event) => setPrice(event.target.value)}
+        error={priceError}
+        onChange={setPrice}
       />
-      <TextField
+      <AmountField
         label="Total cap (PAX)"
         name="totalCap"
-        inputMode="decimal"
         value={totalCap}
-        onChange={(event) => setTotalCap(event.target.value)}
+        error={totalCapError}
+        onChange={setTotalCap}
       />
-      <BuildError error={built.error} />
+      <BuildError error={built.error} fieldShown={fieldShown} />
       <TransactionPreview transaction={built.value} />
       {children(built.value, room)}
     </form>
   );
 }
 
+const DATA_ROW = 'flex items-start justify-between gap-3';
+const DATA_LABEL = 'min-w-0 text-pax-secondary';
+const DATA_VALUE = cn('min-w-0 break-all text-right tabular-nums text-pax-primary', TYPE.rowSubStrong);
+
 export function InferenceAskList({ rooms }: { readonly rooms: readonly InferenceRoom[] }) {
   const asks = rooms.flatMap((room) => room.askStreams.map((ask) => ({ room, ask })));
   return (
-    <section aria-label="Inference asks" className="wallet-space-y-3">
-      <h2 className="font-semibold text-pax-light">Asks</h2>
-      {asks.length === 0 && <p className="text-sm text-pax-muted">No open asks.</p>}
-      <ul className="wallet-space-y-3">
-        {asks.map(({ room, ask }) => (
-          <li
-            key={`${room.roomId}:${ask.askId}`}
-            data-ask={ask.askId}
-            className="wallet-space-y-2 rounded-2xl bg-pax-card p-4 text-xs text-pax-light"
-          >
-            <p className="break-all">Model: {room.modelDigest}</p>
-            <p className="break-all">Ask: {ask.askId}</p>
-            {ask.stream === null ? (
-              <p>Stream not funded</p>
-            ) : (
-              <>
-                <p className="break-all">Stream: {ask.streamId}</p>
-                <dl className="wallet-space-y-1">
-                  <div>
-                    <dt>Stream reading (tokens)</dt>
-                    <dd data-field="reading">{ask.stream.cumulativeMeter.toString()}</dd>
-                  </div>
-                  <div>
-                    <dt>Remaining cap (PAX)</dt>
-                    <dd data-field="remaining-cap">
-                      {formatUnits(ask.stream.totalCap - ask.stream.accruedTotal, 18)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Settled (PAX)</dt>
-                    <dd data-field="settled">{formatUnits(ask.stream.settledTotal, 18)}</dd>
-                  </div>
-                  <div>
-                    <dt>Status</dt>
-                    <dd>
-                      {ask.stream.closed
-                        ? 'Closed'
-                        : ask.stream.paused
-                          ? 'Paused'
-                          : ask.stream.underfunded
-                            ? 'Underfunded'
-                            : 'Open'}
-                    </dd>
-                  </div>
-                </dl>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
+    <SurfaceRegion label="Inference asks" title="Asks">
+      {asks.length === 0 && <RegionEmpty>No open asks.</RegionEmpty>}
+      {asks.length > 0 && (
+        <ul className={GROUP}>
+          {asks.map(({ room, ask }) => (
+            <li
+              key={`${room.roomId}:${ask.askId}`}
+              data-ask={ask.askId}
+              className={cn(GROUP_ROW, 'flex min-h-row-tall flex-col justify-center gap-0.5 px-4 py-3')}
+            >
+              <p className={cn('break-all text-pax-primary', TYPE.body)}>Model: {room.modelDigest}</p>
+              <p className={cn('break-all font-mono text-pax-secondary', TYPE.rowSub)}>Ask: {ask.askId}</p>
+              {ask.stream === null ? (
+                <p className={cn('text-pax-secondary', TYPE.rowSub)}>Stream not funded</p>
+              ) : (
+                <>
+                  <p className={cn('break-all font-mono text-pax-secondary', TYPE.rowSub)}>
+                    Stream: {ask.streamId}
+                  </p>
+                  <dl className={cn('mt-2 flex flex-col gap-1', TYPE.rowSub)}>
+                    <div className={DATA_ROW}>
+                      <dt className={DATA_LABEL}>Stream reading (tokens)</dt>
+                      <dd data-field="reading" className={DATA_VALUE}>
+                        {ask.stream.cumulativeMeter.toString()}
+                      </dd>
+                    </div>
+                    <div className={DATA_ROW}>
+                      <dt className={DATA_LABEL}>Remaining cap (PAX)</dt>
+                      <dd data-field="remaining-cap" className={DATA_VALUE}>
+                        {formatUnits(ask.stream.totalCap - ask.stream.accruedTotal, 18)}
+                      </dd>
+                    </div>
+                    <div className={DATA_ROW}>
+                      <dt className={DATA_LABEL}>Settled (PAX)</dt>
+                      <dd data-field="settled" className={DATA_VALUE}>
+                        {formatUnits(ask.stream.settledTotal, 18)}
+                      </dd>
+                    </div>
+                    <div className={DATA_ROW}>
+                      <dt className={DATA_LABEL}>Status</dt>
+                      <dd className={DATA_VALUE}>
+                        {ask.stream.closed
+                          ? 'Closed'
+                          : ask.stream.paused
+                            ? 'Paused'
+                            : ask.stream.underfunded
+                              ? 'Underfunded'
+                              : 'Open'}
+                      </dd>
+                    </div>
+                  </dl>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </SurfaceRegion>
   );
 }
 
+const EARNING_VALUE = cn(VALUE_TEXT, 'font-mono');
+
 export function InferenceEarnings({
   earnings,
+  onRetry,
 }: {
   readonly earnings: InferenceRead<{
     readonly peer: InferencePeer;
     readonly credit: InferenceRead<InferenceCredit>;
   }>;
+  readonly onRetry?: () => void;
 }) {
   return (
-    <section
-      aria-label="Peer earnings"
-      className="wallet-space-y-2 rounded-2xl bg-pax-card p-4 text-xs text-pax-light"
-    >
-      <h2 className="text-base font-semibold">Peer earnings</h2>
+    <SurfaceRegion label="Peer earnings" title="Peer earnings">
       {earnings.state === 'loading' ? (
-        <p role="status">Loading peer earnings…</p>
+        <RegionLoading rows={3} label="Loading peer earnings…" />
       ) : earnings.state === 'unavailable' ? (
-        <p role="status">{earnings.reason}</p>
+        <RegionUnavailable onRetry={onRetry}>{earnings.reason}</RegionUnavailable>
       ) : (
-        <>
-          <p className="break-all">Peer: {earnings.value.peer.peerKey}</p>
-          <p>Enrolled: {earnings.value.peer.enrolled ? 'Yes' : 'No'}</p>
-          <p>Faults: {earnings.value.peer.faultCount}</p>
+        <div className="flex flex-col gap-4">
+          <ListGroup>
+            <p className={VALUE_ROW}>
+              <span className={VALUE_LABEL}>Peer:</span>{' '}
+              <span className={EARNING_VALUE}>{earnings.value.peer.peerKey}</span>
+            </p>
+            <p className={VALUE_ROW}>
+              <span className={VALUE_LABEL}>Enrolled:</span>{' '}
+              <span className={VALUE_TEXT}>{earnings.value.peer.enrolled ? 'Yes' : 'No'}</span>
+            </p>
+            <p className={VALUE_ROW}>
+              <span className={VALUE_LABEL}>Faults:</span>{' '}
+              <span className={VALUE_TEXT}>{earnings.value.peer.faultCount}</span>
+            </p>
+          </ListGroup>
           {earnings.value.credit.state === 'loading' ? (
-            <p>Loading credits…</p>
+            <RegionLoading rows={4} label="Loading credits…" />
           ) : earnings.value.credit.state === 'unavailable' ? (
-            <p role="status">{earnings.value.credit.reason}</p>
+            <RegionUnavailable onRetry={onRetry}>{earnings.value.credit.reason}</RegionUnavailable>
           ) : (
-            <dl className="wallet-space-y-1">
-              <div>
-                <dt>Reward asset</dt>
-                <dd className="break-all">{earnings.value.credit.value.asset}</dd>
+            <dl className={GROUP}>
+              <div className={VALUE_ROW}>
+                <dt className={VALUE_LABEL}>Reward asset</dt>
+                <dd className={EARNING_VALUE}>{earnings.value.credit.value.asset}</dd>
               </div>
-              <div>
-                <dt>Credited (base units)</dt>
-                <dd data-field="credit">{earnings.value.credit.value.earned.toString()}</dd>
+              <div className={VALUE_ROW}>
+                <dt className={VALUE_LABEL}>Credited (base units)</dt>
+                <dd data-field="credit" className={VALUE_TEXT}>
+                  {earnings.value.credit.value.earned.toString()}
+                </dd>
               </div>
-              <div>
-                <dt>Claimed (base units)</dt>
-                <dd data-field="claimed">{earnings.value.credit.value.claimed.toString()}</dd>
+              <div className={VALUE_ROW}>
+                <dt className={VALUE_LABEL}>Claimed (base units)</dt>
+                <dd data-field="claimed" className={VALUE_TEXT}>
+                  {earnings.value.credit.value.claimed.toString()}
+                </dd>
               </div>
-              <div>
-                <dt>Claimable (base units)</dt>
-                <dd data-field="claimable">
+              <div className={VALUE_ROW}>
+                <dt className={VALUE_LABEL}>Claimable (base units)</dt>
+                <dd data-field="claimable" className={VALUE_TEXT}>
                   {(
                     earnings.value.credit.value.earned - earnings.value.credit.value.claimed
                   ).toString()}
@@ -278,9 +320,9 @@ export function InferenceEarnings({
               </div>
             </dl>
           )}
-        </>
+        </div>
       )}
-    </section>
+    </SurfaceRegion>
   );
 }
 
@@ -348,8 +390,14 @@ function InferenceFunding({
         selection={fee}
         sidRate={sidRate}
       />
-      <SendButton label="Fund ask" transaction={transaction} blocked={fee.blocked} state={state} />
       <SentResult state={state} />
+      <SendButton
+        label="Fund ask"
+        missing="Complete the ask"
+        transaction={transaction}
+        blocked={fee.blocked}
+        state={state}
+      />
     </>
   );
 }
@@ -369,13 +417,17 @@ export function InferenceView({
   );
   const earnings = useInferenceEarnings(provider, address, source);
   return (
-    <SurfaceFrame title="Inference" connected={provider !== null && address !== null}>
-      {asks.state === 'loading' ? (
-        <p role="status">Loading inference rooms…</p>
-      ) : asks.state === 'unavailable' ? (
-        <p role="alert">{asks.reason}</p>
-      ) : (
-        <>
+    <SurfaceFrame
+      title="Inference"
+      connected={provider !== null && address !== null}
+      form={
+        asks.state === 'loading' ? (
+          <RegionLoading rows={5} label="Loading inference rooms…" />
+        ) : asks.state === 'unavailable' ? (
+          <RegionUnavailable role="alert" onRetry={refresh}>
+            {asks.reason}
+          </RegionUnavailable>
+        ) : (
           <InferenceAskForm rooms={asks.value}>
             {(transaction, room) => (
               <InferenceFunding
@@ -386,9 +438,10 @@ export function InferenceView({
               />
             )}
           </InferenceAskForm>
-          <InferenceAskList rooms={asks.value} />
-        </>
-      )}
+        )
+      }
+    >
+      {asks.state === 'ready' && <InferenceAskList rooms={asks.value} />}
       <InferenceEarnings earnings={earnings} />
     </SurfaceFrame>
   );

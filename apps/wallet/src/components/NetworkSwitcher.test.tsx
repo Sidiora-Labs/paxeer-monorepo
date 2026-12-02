@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react';
 import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { mount } from '@/account/test/render';
 import { getActiveRpcUrl, PAXEER_CONFIG, RPC_CHANGED_EVENT } from '@/lib/constants';
@@ -21,6 +22,17 @@ afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
 });
+
+/** Removing a network asks first (a 420 alert dialog, portalled to the document); this presses its Remove. */
+async function confirmRemoval() {
+  const action = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button, [role="dialog"] button')).find(
+    (button) => button.textContent?.trim() === 'Remove'
+  );
+  expect(action, 'the removal asks for confirmation').toBeDefined();
+  await act(async () => {
+    action!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+}
 
 function chainIdResponse(chainId: number) {
   return new Response(
@@ -94,6 +106,7 @@ async function network_switcher_adds_switches_and_removes_virtual_chains() {
     expect(preferencesRepository.read().networks).toEqual([first, second]);
 
     await view.click('[aria-label="Remove Virtual chain 2"]');
+    await confirmRemoval();
     expect(preferencesRepository.read().networks).toEqual([first]);
     expect(getActiveRpcUrl()).toBe(first.rpcUrl);
 
@@ -103,6 +116,7 @@ async function network_switcher_adds_switches_and_removes_virtual_chains() {
     await view.click(firstSelector);
     observedRpcUrls.length = 0;
     await view.click('[aria-label="Remove Virtual chain 1"]');
+    await confirmRemoval();
     expect(preferencesRepository.read().networks).toEqual([]);
     expect(preferencesRepository.read().activeChainId).toBe(rootNetwork().chainId);
     expect(getActiveRpcUrl()).toBe(PAXEER_CONFIG.rpcUrl);

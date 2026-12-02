@@ -1,27 +1,86 @@
 'use client';
 
-import { motion } from 'framer-motion';
-import { Clock, AlertTriangle, ExternalLink, Fuel } from 'lucide-react';
-import { useWalletState } from '@/providers/WalletProvider';
-import { shortenAddress } from '@/lib/format';
-import { PAX_ICON_URL } from '@/lib/constants';
-import { SvgIcon } from '@/components/ui/SvgIcon';
-import { useTxDetailQuery } from '@/lib/queries/txDetail';
-import { ethers } from 'ethers';
-import Image from 'next/image';
+/**
+ * Transaction detail (page sheet on the phone, 420 dialog on the desktop): status and amount, then titled inset
+ * groups of 44 rows (details; transaction with the hash 6…4 in mono with copy and gas) and the wallet's token
+ * transfers of one transaction. The widget holds no shell: the route passes the band (`header`) and the pinned actions (`pinned`).
+ * While the status is pending the record is read again every 4 s; the first non-pending read calls `onConfirmed`.
+ */
 
-interface TxDetailWidgetProps {
+import { useEffect, useRef, type ReactNode } from 'react';
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, ExternalLink, X } from 'lucide-react';
+import { ethers } from 'ethers';
+import { useWallet, useWalletState } from '@/providers/WalletProvider';
+import { formatUsd, shortenAddress } from '@/lib/format';
+import { PAX_ICON_URL } from '@/lib/constants';
+import { rewriteLogoUrl } from '@/lib/mediaProxy';
+import { cn } from '@/lib/cn';
+import { usePaxPriceQuery } from '@/lib/queries';
+import { useTxDetailQuery } from '@/lib/queries/txDetail';
+import {
+  ActivityRow,
+  CopyButton,
+  IconButton,
+  IconDisc,
+  ListGroup,
+  Notice,
+  Skeleton,
+  Spinner,
+  TokenLogo,
+} from '@/components/ui';
+import { TYPE } from '@/components/ui/kit-styles';
+import { useLocale } from '@/providers/LocaleProvider';
+import { FactsGroup, shortHash, type Fact } from '@/widgets/swap/FactsGroup';
+import { updatedLabel } from '@/widgets/transactions/groupByDay';
+import { RowIcon, StatusBadge } from '@/widgets/transactions/TransactionRow';
+
+/** Prefilled send entry of a failed native or token send (rule 5). */
+export interface TxDetailRetry {
+  token: string;
+  to: string;
+  amount?: string;
+  chain?: string;
+}
+
+export interface TxDetailPinnedContext {
+  state: 'loading' | 'error' | 'pending' | 'confirmed' | 'failed';
+  hash: string;
+  retry: TxDetailRetry | null;
+  refetch: () => void;
+  refetching: boolean;
+}
+
+export interface TxDetailWidgetProps {
   txHash: string;
   onBack?: () => void;
   onPaxscan?: (path?: string) => void;
+  /** Band of the sheet, given the title ("Sent", "Received", "Swap", "Contract call", "Transaction"). */
+  header?: (title: string) => ReactNode;
+  /** Pinned actions of the sheet. */
+  pinned?: (context: TxDetailPinnedContext) => ReactNode;
+  /** A pending transaction was read as settled. */
+  onConfirmed?: () => void;
+  /** Transfer row tap: the token contract and its symbol. */
+  onTransferToken?: (token: string, symbol: string) => void;
+  onCopied?: () => void;
+  /** The explorer is the pinned (or footer) action; when false the hash row carries the explorer link. */
+  explorerAction?: boolean;
 }
 
 interface DetailTransfer {
   from?: { hash?: string } | null;
   to?: { hash?: string } | null;
-  token?: { symbol?: string; decimals?: unknown; icon_url?: string | null } | null;
+  token?: {
+    symbol?: string;
+    decimals?: unknown;
+    icon_url?: string | null;
+    address?: string | null;
+    address_hash?: string | null;
+  } | null;
   total?: { value?: string | null } | null;
 }
+
+const POLL_MS = 4000;
 
 function tokenPrecision(value: unknown): number | null {
   if (value == null) return null;
@@ -77,9 +136,48 @@ function fmtDate(ts: string) {
   }
 }
 
-export function TxDetailWidget({ txHash, onBack, onPaxscan }: TxDetailWidgetProps) {
+function tokenAddressOf(transfer: DetailTransfer): string {
+  return transfer.token?.address_hash || transfer.token?.address || '';
+}
+
+const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+
+/** The prefilled send entry of a failed send of this wallet, or null for any other failed kind. */
+export function failedSendRetry(tx: any, address: string, chain: string | undefined): TxDetailRetry | null {
+  if (!tx || tx.status !== 'error' || tx.from?.hash?.toLowerCase() !== address) return null;
+  const target: string = tx.to?.hash ?? '';
+  const input: string = tx.raw_input ?? tx.input ?? '0x';
+  if (ADDRESS.test(target) && (input === '0x' || input === '') && /^\d+$/.test(String(tx.value ?? ''))) {
+    const value = BigInt(String(tx.value));
+    if (value > 0n) return { token: 'pax', to: target, amount: ethers.formatUnits(value, 18), chain };
+  }
+  const decoded = tx.decoded_input;
+  if (ADDRESS.test(target) && typeof decoded?.method_call === 'string' && decoded.method_call.startsWith('transfer(')) {
+    const to = decoded.parameters?.[0]?.value;
+    // The token's precision is not on a failed record: the send entry gets token and recipient only.
+    if (typeof to === 'string' && ADDRESS.test(to)) return { token: target, to, chain };
+  }
+  return null;
+}
+
+export function TxDetailWidget({
+  txHash,
+  onBack: _onBack,
+  onPaxscan,
+  header,
+  pinned,
+  onConfirmed,
+  onTransferToken,
+  onCopied,
+  explorerAction = true,
+}: TxDetailWidgetProps) {
+  const { t: catalog } = useLocale();
+  const t = catalog.activity;
   const { activeAccount } = useWalletState();
-  const { data, isLoading, error } = useTxDetailQuery(txHash);
+  const wallet = useWallet();
+  const query = useTxDetailQuery(txHash);
+  const { data, isLoading, error, refetch, isRefetching, dataUpdatedAt } = query;
+  const { data: paxPrice } = usePaxPriceQuery();
 
   const tx = data?.tx as any;
   const tokenTransfers = (data?.tokenTransfers ?? []) as DetailTransfer[];
@@ -97,14 +195,18 @@ export function TxDetailWidget({ txHash, onBack, onPaxscan }: TxDetailWidgetProp
   const symbol = primaryTransfer ? primaryTransfer.token?.symbol || '???' : 'PAX';
   const decimals = primaryTransfer ? tokenPrecision(primaryTransfer.token?.decimals) : 18;
   const rawAmount = primaryTransfer ? primaryTransfer.total?.value : tx?.value;
-  const iconUrl = primaryTransfer
-    ? primaryTransfer.token?.icon_url || '/wallet/default_icon.webp'
-    : PAX_ICON_URL;
+  const iconUrl = primaryTransfer ? rewriteLogoUrl(primaryTransfer.token?.icon_url) : PAX_ICON_URL;
   const amountLabel = multipleTransfers
     ? `${relevantTransfers.length} token transfers`
     : direction === 'unrelated'
       ? 'No wallet transfer'
       : `${direction === 'self' ? '' : isSent ? '-' : '+'}${transferAmount(rawAmount, decimals)} ${symbol}`;
+
+  const paxValue =
+    !primaryTransfer && !multipleTransfers && direction !== 'unrelated' && /^\d+$/.test(String(tx?.value ?? ''))
+      ? Number(fmtUnits(String(tx.value), 18))
+      : 0;
+  const fiat = paxPrice?.latest && paxValue > 0 ? formatUsd(paxValue * paxPrice.latest) : null;
 
   const fmtFee = () => {
     if (!tx?.fee?.value) return '0 PAX';
@@ -114,53 +216,63 @@ export function TxDetailWidget({ txHash, onBack, onPaxscan }: TxDetailWidgetProp
     return `-${n.toFixed(6)} PAX`;
   };
 
-  const statusLabel =
-    tx?.status === 'ok' ? 'Succeeded' : tx?.status === 'error' ? 'Failed' : 'Pending';
-  const statusColor =
-    tx?.status === 'ok'
-      ? 'text-pax-success'
-      : tx?.status === 'error'
-        ? 'text-pax-error'
-        : 'text-pax-warning';
-  const directionLabel = multipleTransfers
-    ? 'Token transfers'
-    : direction === 'self'
-      ? 'Self transfer'
-      : direction === 'unrelated'
-        ? 'Transaction'
-        : isSent
-          ? 'Sent'
-          : 'Received';
-  const directionColor =
-    multipleTransfers || direction === 'self' || direction === 'unrelated'
-      ? 'text-pax-muted'
-      : isSent
-        ? 'text-pax-error'
-        : 'text-pax-success';
-  const counterparty = primaryTransfer
-    ? shortenAddress(isSent ? primaryTransfer.to?.hash || '' : primaryTransfer.from?.hash || '')
-    : shortenAddress(isSent ? tx?.to?.hash || '' : tx?.from?.hash || '');
-  const counterpartyLabel = isSent ? 'To' : 'From';
-
-  const isPending = tx?.status === 'pending';
+  const isPending = tx?.status === 'pending' || (tx && !tx.status);
   const isFailed = tx?.status === 'error';
-  const revertReason =
-    tx?.revert_reason ??
-    tx?.decode?.parameters?.find((p: any) => p.name === 'revert_reason')?.value;
+  const statusLabel = tx?.status === 'ok' ? t.confirmed : isFailed ? t.failed : t.pending;
+  const statusTone = tx?.status === 'ok' ? 'success' : isFailed ? 'danger' : 'warning';
 
-  const fmtGasUsed = () => {
+  const swapLike = relevantTransfers.some((t) => transferDirection(t.from?.hash, t.to?.hash, addr) === 'sent') &&
+    relevantTransfers.some((t) => transferDirection(t.from?.hash, t.to?.hash, addr) === 'received');
+  const title = !tx
+    ? t.transaction
+    : swapLike
+      ? t.swap
+      : direction === 'sent'
+        ? t.sent
+        : direction === 'received'
+          ? t.received
+          : direction === 'self'
+            ? t.sent
+            : t.contractCall;
+
+  const counterpartyAddress = primaryTransfer
+    ? isSent
+      ? primaryTransfer.to?.hash || ''
+      : primaryTransfer.from?.hash || ''
+    : isSent
+      ? tx?.to?.hash || ''
+      : tx?.from?.hash || '';
+  const counterpartyLabel = isSent ? t.to : t.from;
+
+  const revertReason =
+    tx?.revert_reason ?? tx?.decode?.parameters?.find((p: any) => p.name === 'revert_reason')?.value;
+
+  // Reads again every 4 s while pending; the first settled read after a pending one is the confirmation.
+  const wasPending = useRef(false);
+  const confirmed = useRef(onConfirmed);
+  confirmed.current = onConfirmed;
+  useEffect(() => {
+    if (!isPending) {
+      if (wasPending.current && tx) confirmed.current?.();
+      wasPending.current = false;
+      return;
+    }
+    wasPending.current = true;
+    const timer = window.setInterval(() => void refetch(), POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [isPending, tx, refetch]);
+
+  const gasInfo = (() => {
     if (!tx?.gas_used) return null;
     const used = Number(tx.gas_used);
     const limit = Number(tx.gas_limit || tx.gas || 0);
-    const utilPct = limit > 0 ? Math.round((used / limit) * 100) : null;
     return {
       used: used.toLocaleString(),
       limit: limit > 0 ? limit.toLocaleString() : null,
-      utilPct,
+      utilPct: limit > 0 ? Math.round((used / limit) * 100) : null,
     };
-  };
-
-  const fmtGasPrice = () => {
+  })();
+  const gasPriceLabel = (() => {
     if (!tx?.gas_price) return null;
     try {
       const gwei = Number(ethers.formatUnits(tx.gas_price, 'gwei'));
@@ -168,248 +280,193 @@ export function TxDetailWidget({ txHash, onBack, onPaxscan }: TxDetailWidgetProp
     } catch {
       return null;
     }
-  };
+  })();
 
-  const gasInfo = fmtGasUsed();
-  const gasPriceLabel = fmtGasPrice();
+  const chain = tx?.chain_id != null ? String(tx.chain_id) : wallet.chainId != null ? String(wallet.chainId) : undefined;
+  const retry = failedSendRetry(tx, addr, chain);
+  const state: TxDetailPinnedContext['state'] = isLoading
+    ? 'loading'
+    : !tx
+      ? 'error'
+      : isFailed
+        ? 'failed'
+        : isPending
+          ? 'pending'
+          : 'confirmed';
+  const stale = !!tx && !!error;
+
+  const fullHash: string = tx?.hash ?? txHash;
+  const details: Fact[] = tx
+    ? [
+        { label: t.status, value: statusLabel, tone: statusTone },
+        { label: t.date, value: tx.timestamp ? fmtDate(tx.timestamp) : '—' },
+        ...(!multipleTransfers && direction !== 'unrelated' && counterpartyAddress
+          ? [
+              {
+                label: counterpartyLabel,
+                value: shortenAddress(counterpartyAddress),
+                mono: true,
+                trailing: (
+                  <CopyButton
+                    value={counterpartyAddress}
+                    label={isSent ? t.copyRecipient : t.copySender}
+                    glyph={16}
+                    onCopied={onCopied}
+                  />
+                ),
+              } satisfies Fact,
+            ]
+          : []),
+        { label: t.network, value: 'Paxeer' },
+        { label: t.networkFee, value: fmtFee() },
+      ]
+    : [];
+  const technical: Fact[] = tx
+    ? [
+        {
+          label: t.hash,
+          value: shortHash(fullHash),
+          mono: true,
+          trailing: (
+            <>
+              <CopyButton value={fullHash} label={t.copyHash} glyph={16} onCopied={onCopied} />
+              {onPaxscan && !explorerAction && (
+                <IconButton label={t.viewInExplorer} glyph={16} onClick={() => onPaxscan(`/tx/${fullHash}`)} className="text-pax-mid">
+                  <ExternalLink aria-hidden="true" />
+                </IconButton>
+              )}
+            </>
+          ),
+        },
+        ...(tx.block_number != null || tx.block != null
+          ? [{ label: t.block, value: String(tx.block_number ?? tx.block) } satisfies Fact]
+          : []),
+        ...(gasInfo
+          ? [
+              {
+                label: t.gasUsed,
+                value: `${gasInfo.used}${gasInfo.limit ? ` / ${gasInfo.limit}` : ''}${gasInfo.utilPct !== null ? ` (${gasInfo.utilPct}%)` : ''}`,
+              } satisfies Fact,
+            ]
+          : []),
+        ...(gasPriceLabel ? [{ label: t.gasPrice, value: gasPriceLabel } satisfies Fact] : []),
+      ]
+    : [];
 
   return (
-    <div className="flex flex-col min-h-[100dvh]">
-      <div className="flex-1 px-4 pt-6 pb-4">
+    <div className="flex flex-col">
+      {header?.(title)}
+      <div className="flex-1 px-4 pb-6 pt-6">
         {isLoading ? (
-          <div className="wallet-space-y-4 pt-12">
-            <div className="h-8 w-24 mx-auto shimmer rounded-lg" />
-            <div className="h-16 w-16 mx-auto shimmer rounded-full" />
-            <div className="h-12 w-48 mx-auto shimmer rounded-lg" />
-            <div className="h-48 shimmer rounded-2xl mt-8" />
+          <div className="flex flex-col items-center pt-4" role="status" aria-label={t.loadingTransaction}>
+            <Skeleton className="size-14 rounded-full" />
+            <Skeleton className="mt-4 h-6 w-[120px]" />
+            <Skeleton className="mt-2 h-3 w-20" />
+            <div className="mt-6 flex w-full flex-col gap-px overflow-hidden rounded-16 bg-pax-surface">
+              {Array.from({ length: 5 }, (_, i) => (
+                <div key={i} className="flex min-h-11 items-center justify-between bg-pax-card px-4">
+                  <Skeleton className="h-3 w-16" />
+                  <Skeleton className="h-3 w-[72px]" />
+                </div>
+              ))}
+            </div>
           </div>
-        ) : error ? (
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex flex-col items-center justify-center text-center py-16 px-4 gap-4 mt-4"
-          >
-            <div className="w-16 h-16 rounded-2xl bg-pax-error-muted flex items-center justify-center">
-              <AlertTriangle className="w-7 h-7 text-pax-error" />
-            </div>
-            <div className="wallet-space-y-1">
-              <p className="text-base font-semibold text-pax-light">Could not load transaction</p>
-              <p className="text-sm text-pax-muted max-w-size-260 leading-relaxed">
-                {(error as Error).message}
-              </p>
-            </div>
-            {onPaxscan && (
-              <button
-                type="button"
-                onClick={() => onPaxscan(`/tx/${txHash}`)}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-pax-overlay text-sm font-medium press-scale"
-              >
-                <ExternalLink className="w-4 h-4" />
-                Try PaxScan
-              </button>
-            )}
-          </motion.div>
-        ) : tx ? (
+        ) : !tx ? (
+          <div className="flex flex-col items-center pt-8 text-center" aria-live="polite">
+            <IconDisc role="danger" size={56}>
+              <AlertTriangle aria-hidden="true" />
+            </IconDisc>
+            <h2 className={cn('mt-4 text-pax-off-white', TYPE.title3)}>{t.loadFailed}</h2>
+            <p className={cn('mt-2 text-pax-subtle', TYPE.callout)}>
+              {error ? (error as Error).message : t.checkConnection}
+            </p>
+          </div>
+        ) : (
           <>
-            <div className="text-center pt-4 pb-6">
-              <p className={`text-lg font-semibold mb-4 ${directionColor}`}>{directionLabel}</p>
-              <div className="relative w-16 h-16 mx-auto mb-5">
-                <Image
-                  src={iconUrl}
-                  alt={symbol}
-                  className="w-16 h-16 rounded-full bg-pax-overlay object-cover"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = '/wallet/default_icon.webp';
-                  }}
-                  width={64}
-                  height={64}
-                />
-                <div
-                  className={`absolute -bottom-1 -right-1 w-7 h-7 rounded-full flex items-center justify-center ${isSent ? 'bg-pax-error' : 'bg-pax-success'}`}
-                >
-                  <SvgIcon
-                    name={isSent ? 'arrow-up-right' : 'arrow-down-left'}
-                    className="w-3.5 h-3.5"
-                  />
-                </div>
-              </div>
-              <p className={`text-3xl font-bold tracking-tight ${directionColor}`}>{amountLabel}</p>
-            </div>
-
-            {/* Pending banner */}
-            {isPending && (
-              <motion.div
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="flex items-center gap-3 mb-4 px-4 py-3 rounded-xl bg-pax-warning-muted"
-              >
-                <Clock className="w-4 h-4 text-pax-warning shrink-0" />
-                <div className="flex-1">
-                  <p className="text-xs font-semibold text-pax-warning">Transaction Pending</p>
-                  <p className="text-size-11 text-pax-warning/80 mt-0.5">
-                    Waiting for confirmation on the network
-                  </p>
-                </div>
-              </motion.div>
-            )}
-
-            {/* Failed revert reason */}
-            {isFailed && revertReason && (
-              <motion.div
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="mb-4 px-4 py-3 rounded-xl bg-pax-error-muted  "
-              >
-                <p className="text-xs font-semibold text-pax-error mb-1">Revert reason</p>
-                <p className="text-xs text-pax-error font-mono break-all leading-relaxed">
-                  {revertReason}
-                </p>
-              </motion.div>
-            )}
-
-            <div className="glass-card  divide-pax-line overflow-hidden">
-              <DetailRow label="Date" value={tx.timestamp ? fmtDate(tx.timestamp) : '—'} />
-              <DetailRow label="Status" value={statusLabel} valueClass={statusColor} />
-              {!multipleTransfers && direction !== 'unrelated' && (
-                <DetailRow label={counterpartyLabel} value={counterparty} mono />
+            <div className="flex flex-col items-center text-center">
+              {isPending ? (
+                <IconDisc role="warning" size={56}>
+                  <Spinner size={20} />
+                </IconDisc>
+              ) : isFailed ? (
+                <IconDisc role="danger" size={56}>
+                  <X aria-hidden="true" />
+                </IconDisc>
+              ) : (
+                <span className="relative inline-flex size-14">
+                  <TokenLogo symbol={symbol} src={iconUrl} size={64} className="size-14" />
+                  {direction !== 'unrelated' && !multipleTransfers && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -bottom-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full bg-pax-control text-pax-light ring-2 ring-pax-bg [&_svg]:size-3"
+                    >
+                      {isSent ? <ArrowUpRight /> : <ArrowDownLeft />}
+                    </span>
+                  )}
+                </span>
               )}
-              <DetailRow label="Network" value="Paxeer" />
-              <DetailRow label="Network Fee" value={fmtFee()} />
-              <button
-                type="button"
-                onClick={() => onPaxscan?.(`/tx/${tx.hash}`)}
-                className="w-full py-3 text-center text-sm font-medium text-pax-accent hover:bg-pax-control transition-colors"
+              <p
+                data-ui="tx-amount"
+                className="mt-4 max-w-full break-words text-size-30 font-bold tabular-nums text-pax-off-white"
               >
-                View on PaxScan
-              </button>
+                {amountLabel}
+              </p>
+              {fiat && <p className={cn('mt-1 tabular-nums text-pax-subtle', TYPE.rowSub)}>{fiat}</p>}
             </div>
 
-            {/* Gas breakdown */}
-            {(gasInfo || gasPriceLabel) && (
-              <div className="glass-card mt-4 overflow-hidden">
-                <div className="flex items-center gap-2 px-4 py-3  ">
-                  <Fuel className="w-3.5 h-3.5 text-pax-muted" />
-                  <p className="text-xs font-semibold text-pax-muted">Gas Breakdown</p>
-                </div>
-                {gasInfo && (
-                  <div className="px-4 py-3 wallet-space-y-2">
-                    <div className="flex justify-between">
-                      <span className="text-xs text-pax-muted">Gas used</span>
-                      <span className="text-xs font-medium">
-                        {gasInfo.used}
-                        {gasInfo.limit ? ` / ${gasInfo.limit}` : ''}
-                        {gasInfo.utilPct !== null && (
-                          <span className="ml-1 text-pax-muted">({gasInfo.utilPct}%)</span>
-                        )}
-                      </span>
-                    </div>
-                    {gasInfo.utilPct !== null && (
-                      <div className="h-1.5 rounded-full bg-pax-control overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            gasInfo.utilPct > 90
-                              ? 'bg-pax-error'
-                              : gasInfo.utilPct > 70
-                                ? 'bg-pax-warning'
-                                : 'bg-pax-accent'
-                          }`}
-                          style={{ width: `${Math.min(gasInfo.utilPct, 100)}%` }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                )}
-                {gasPriceLabel && (
-                  <div className="flex justify-between px-4 py-3  ">
-                    <span className="text-xs text-pax-muted">Gas price</span>
-                    <span className="text-xs font-medium">{gasPriceLabel}</span>
-                  </div>
-                )}
-              </div>
+            {isFailed && (
+              <Notice tone="error" title={revertReason ? t.revertReason : t.failedTitle} className="mt-6">
+                {revertReason ? <span className="break-all font-mono">{revertReason}</span> : null}
+                {revertReason ? ' ' : null}
+                {t.failedFunds}
+              </Notice>
             )}
 
-            {multipleTransfers && (
-              <div
-                aria-label="Token transfers"
-                className="glass-card mt-4  divide-pax-line overflow-hidden"
-              >
-                <div className="px-4 py-3">
-                  <p className="text-xs font-semibold text-pax-muted">
-                    Token Transfers ({relevantTransfers.length})
-                  </p>
-                </div>
+            <FactsGroup className="mt-6" title={t.detailsGroup} facts={details} />
+            {stale && dataUpdatedAt > 0 && (
+              <p className={cn('mt-2 px-4 text-pax-mid', TYPE.footnote)}>{updatedLabel(dataUpdatedAt)}</p>
+            )}
+            <FactsGroup className="mt-6" title={t.transactionGroup} facts={technical} />
+
+            {relevantTransfers.length > 0 && (
+              <ListGroup eyebrow={t.tokenTransfers} label={t.tokenTransfers} className="mt-6">
                 {relevantTransfers.map((tt, i) => {
                   const ttDirection = transferDirection(tt.from?.hash, tt.to?.hash, addr);
                   const ttSent = ttDirection === 'sent';
                   const ttSelf = ttDirection === 'self';
                   const ttSym = tt.token?.symbol || '???';
-                  const ttDec = tokenPrecision(tt.token?.decimals);
-                  const ttAmt = transferAmount(tt.total?.value, ttDec);
+                  const ttAmt = transferAmount(tt.total?.value, tokenPrecision(tt.token?.decimals));
+                  const token = tokenAddressOf(tt);
                   return (
-                    <div key={i} className="flex items-center gap-3 px-4 py-3">
-                      <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${ttSent ? 'bg-pax-error-muted' : 'bg-pax-success-muted'}`}
-                      >
-                        <SvgIcon
-                          name={ttSent ? 'arrow-up-right' : 'arrow-down-left'}
-                          className="w-3.5 h-3.5"
+                    <ActivityRow
+                      key={i}
+                      className="rounded-none"
+                      icon={
+                        <RowIcon
+                          symbol={ttSym}
+                          native={false}
+                          glyph={null}
+                          badge={<StatusBadge kind={ttSent || ttSelf ? 'sent' : 'received'} />}
                         />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium">
-                          {ttSelf ? 'Self transfer' : ttSent ? 'Sent' : 'Received'} {ttSym}
-                        </p>
-                        <p className="text-xs text-pax-muted truncate">
-                          {ttSent
-                            ? `To ${shortenAddress(tt.to?.hash || '')}`
-                            : `From ${shortenAddress(tt.from?.hash || '')}`}
-                        </p>
-                      </div>
-                      <p
-                        className={`text-sm font-medium shrink-0 ${ttSent ? 'text-pax-error' : 'text-pax-success'}`}
-                      >
-                        {ttSelf ? '' : ttSent ? '-' : '+'}
-                        {ttAmt} {ttSym}
-                      </p>
-                    </div>
+                      }
+                      title={`${ttSelf ? t.selfTransfer : ttSent ? t.sent : t.received} ${ttSym}`}
+                      sub={
+                        ttSent
+                          ? `${t.to} ${shortenAddress(tt.to?.hash || '')}`
+                          : `${t.from} ${shortenAddress(tt.from?.hash || '')}`
+                      }
+                      amount={`${ttSelf ? '' : ttSent ? '-' : '+'}${ttAmt} ${ttSym}`}
+                      direction={ttSent || ttSelf ? 'out' : 'in'}
+                      onClick={token && onTransferToken ? () => onTransferToken(token, ttSym) : undefined}
+                    />
                   );
                 })}
-              </div>
+              </ListGroup>
             )}
           </>
-        ) : null}
+        )}
       </div>
-
-      <div className="px-4 pb-6 pt-2">
-        <button
-          type="button"
-          onClick={onBack}
-          className="min-h-[var(--touch-target)] w-full py-3 rounded-2xl bg-pax-overlay text-pax-light font-semibold text-sm press-scale hover:bg-pax-overlay transition-colors"
-        >
-          Close
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function DetailRow({
-  label,
-  value,
-  valueClass = '',
-  mono = false,
-}: {
-  label: string;
-  value: string;
-  valueClass?: string;
-  mono?: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between px-4 py-3">
-      <span className="text-sm text-pax-muted">{label}</span>
-      <span className={`text-sm font-medium text-right ${mono ? 'font-mono' : ''} ${valueClass}`}>
-        {value}
-      </span>
+      {pinned?.({ state, hash: fullHash, retry, refetch: () => void refetch(), refetching: isRefetching })}
     </div>
   );
 }

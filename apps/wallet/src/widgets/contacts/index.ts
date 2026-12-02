@@ -1,1 +1,1 @@
-export { ContactsWidget } from './ContactsWidget';
+export { ContactsShellPage, contactsShellPages } from './shell-route';

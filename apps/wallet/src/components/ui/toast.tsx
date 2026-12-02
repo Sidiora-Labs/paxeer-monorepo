@@ -1,78 +1,105 @@
 'use client';
 
+import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { X, CheckCircle2, AlertTriangle, Info } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { ToasterToast } from './use-toast';
-import { motionDurations, springMotion } from '@/theme/motion';
+import { MOTION_TOKENS_MS, motionEaseOut } from '@/theme/motion';
+import { Spinner } from './feedback';
+import { FOCUS, TYPE } from './kit-styles';
 
 interface ToastItemProps {
   toast: ToasterToast;
   onClose: () => void;
 }
 
-const VARIANT_STYLES: Record<NonNullable<ToasterToast['variant']>, string> = {
-  default: 'bg-pax-overlay',
-  success: 'bg-pax-success-surface',
-  destructive: 'bg-pax-error-surface',
-};
-
 const VARIANT_ICON = {
   default: Info,
   success: CheckCircle2,
-  destructive: AlertTriangle,
+  warning: AlertTriangle,
+  destructive: AlertCircle,
+} as const;
+const VARIANT_INK = {
+  default: 'text-pax-info',
+  success: 'text-pax-success',
+  warning: 'text-pax-warning',
+  destructive: 'text-pax-danger',
 } as const;
 
-const VARIANT_ICON_CLASS: Record<NonNullable<ToasterToast['variant']>, string> = {
-  default: 'text-pax-accent',
-  success: 'text-pax-success',
-  destructive: 'text-pax-error',
-};
+const enter = { duration: MOTION_TOKENS_MS['popup-in'] / 1000, ease: motionEaseOut };
+const leave = { duration: MOTION_TOKENS_MS['popup-out'] / 1000, ease: motionEaseOut };
 
+/**
+ * Toast (B-5, K-17): a neutral glass capsule (the raised card without blur on Android) with the float shadow,
+ * the status icon in its tone colour and 15 primary text; never an accent or destructive fill. One at a time,
+ * 2000 ms, polite; an error is announced assertively. Action toast: trailing text button, no auto-hide. Swipe
+ * down dismisses.
+ */
 export function ToastItem({ toast, onClose }: ToastItemProps) {
   const variant = toast.variant ?? 'default';
   const Icon = VARIANT_ICON[variant];
+  const destructive = variant === 'destructive';
+  const tall = Boolean(toast.description || toast.action);
+  const [busy, setBusy] = useState(false);
 
   return (
     <motion.div
       layout
-      initial={{ opacity: 0, y: 'calc(-1 * var(--space-3))', scale: 0.96 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{
-        opacity: 0,
-        x: 'var(--space-6)',
-        scale: 0.96,
-        transition: { duration: motionDurations.fast },
+      data-ui="toast"
+      data-variant={variant}
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0, transition: enter }}
+      exit={{ opacity: 0, y: 16, transition: leave }}
+      drag="y"
+      dragConstraints={{ top: 0, bottom: 0 }}
+      dragElastic={{ top: 0, bottom: 0.6 }}
+      onDragEnd={(_, info) => {
+        if (info.offset.y > 24 || info.velocity.y > 400) onClose();
       }}
-      transition={springMotion}
       className={cn(
-        'pax-toast pointer-events-auto flex items-start gap-2.5 rounded-2xl px-3.5 py-3 shadow-menu backdrop-blur-xs',
-        VARIANT_STYLES[variant]
+        'pointer-events-auto mx-auto flex w-full max-w-toast items-center gap-3 pl-4 text-pax-primary shadow-float',
+        'bg-pax-glass backdrop-blur-[var(--size-glass-blur)] android:bg-pax-raised-card android:backdrop-blur-none',
+        tall ? 'min-h-row rounded-card py-3' : 'min-h-hit rounded-full py-2.5',
+        toast.actionButton ? 'pr-1' : 'pr-4'
       )}
-      role={variant === 'destructive' ? 'alert' : 'status'}
+      role={destructive ? 'alert' : 'status'}
+      aria-live={destructive ? 'assertive' : 'polite'}
     >
-      <Icon className={cn('mt-0.5 w-4 h-4 shrink-0', VARIANT_ICON_CLASS[variant])} />
-      <div className="flex-1 min-w-0 wallet-space-y-0.5">
-        {toast.title && (
-          <div className="text-size-13 font-semibold leading-tight text-pax-light">
-            {toast.title}
-          </div>
-        )}
-        {toast.description && (
-          <div className="text-size-11 leading-snug text-pax-muted break-words">
-            {toast.description}
-          </div>
-        )}
+      <Icon aria-hidden="true" className={cn('size-glyph shrink-0', VARIANT_INK[variant])} />
+      <div className={cn('min-w-0 flex-1', TYPE.subhead)}>
+        {toast.title && <div className="break-words font-medium">{toast.title}</div>}
+        {toast.description && <div className="break-words text-pax-secondary">{toast.description}</div>}
         {toast.action && <div className="pt-1">{toast.action}</div>}
       </div>
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Dismiss notification"
-        className="p-1 -mr-1 rounded-md text-pax-muted hover:text-pax-light hover:bg-pax-control transition-colors press-scale"
-      >
-        <X className="w-3.5 h-3.5" />
-      </button>
+      {toast.actionButton && (
+        <button
+          type="button"
+          aria-busy={busy || undefined}
+          disabled={busy}
+          onClick={async () => {
+            const result = toast.actionButton?.onClick();
+            if (result && typeof (result as Promise<unknown>).then === 'function') {
+              setBusy(true);
+              try {
+                await result;
+              } catch {
+                // The caller reports its own failure; the toast leaves either way.
+              }
+            }
+            onClose();
+          }}
+          className={cn(
+            'inline-flex h-hit shrink-0 items-center rounded-full px-3 text-pax-action-text active:bg-pax-state-pressed',
+            FOCUS,
+            TYPE.subhead,
+            'font-semibold'
+          )}
+        >
+          {busy && <Spinner size={16} className="mr-2" />}
+          {toast.actionButton.label}
+        </button>
+      )}
     </motion.div>
   );
 }

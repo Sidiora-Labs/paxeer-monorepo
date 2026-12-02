@@ -1,0 +1,322 @@
+'use client';
+
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Search } from 'lucide-react';
+import { Avatar, Chip, EmptyState, ErrorState, Spinner } from '@/components/ui';
+import { REGISTRATION_DURATION_1Y, formatPaxPrice, isValidLabel, pnsConfigured } from '@/lib/pns';
+import { configuredPnsController } from '@/widgets/pns/pnsRegistration';
+import { usePnsSearch } from '@/widgets/pns/usePnsSearch';
+import { matchApps, type DiscoverApp } from './discoverApps';
+import { AppRow, TokenRankingRow, TokenRowSkeleton, type OpenDiscoverRow } from './RankedTokenList';
+import { GroupRow, RowGroup } from './RowGroup';
+import type { DiscoverTokens, DiscoverViewRow } from './discoverTokens';
+
+/* ------------------------------------------------------------------ recents (memory only, this session) */
+
+let recents: readonly string[] = [];
+const recentListeners = new Set<() => void>();
+
+function emitRecents() {
+  recentListeners.forEach((listener) => listener());
+}
+
+export function addRecentSearch(query: string): void {
+  const value = query.trim();
+  if (!value) return;
+  recents = [value, ...recents.filter((item) => item.toLowerCase() !== value.toLowerCase())].slice(0, 6);
+  emitRecents();
+}
+
+export function clearRecentSearches(): void {
+  recents = [];
+  emitRecents();
+}
+
+export function useRecentSearches(): readonly string[] {
+  return useSyncExternalStore(
+    (listener) => {
+      recentListeners.add(listener);
+      return () => recentListeners.delete(listener);
+    },
+    () => recents,
+    () => recents
+  );
+}
+
+/* ------------------------------------------------------------------ matching */
+
+/** Name and symbol by substring; token or pool address by prefix (at least 4 characters after 0x). */
+export function matchTokens(rows: readonly DiscoverViewRow[], query: string): DiscoverViewRow[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [];
+  const byAddress = /^0x[0-9a-f]{4,}$/.test(needle);
+  const seen = new Set<string>();
+  const out: DiscoverViewRow[] = [];
+  for (const row of rows) {
+    if (seen.has(row.key)) continue;
+    const hit = byAddress
+      ? row.tokenAddress.toLowerCase().startsWith(needle) || (row.poolAddress ?? '').toLowerCase().startsWith(needle)
+      : row.name.toLowerCase().includes(needle) || row.symbol.toLowerCase().includes(needle);
+    if (hit) {
+      seen.add(row.key);
+      out.push(row);
+    }
+  }
+  return out.slice(0, 50);
+}
+
+/** The label a query names, or null when it is not a valid .pax label. */
+export function nameLabel(query: string): string | null {
+  const label = query.trim().toLowerCase().replace(/\.pax$/, '');
+  return label && isValidLabel(label) ? label : null;
+}
+
+function useDebounced(value: string, ms: number): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(timer);
+  }, [value, ms]);
+  return value === '' ? '' : settled;
+}
+
+/* ------------------------------------------------------------------ rows */
+
+/** The Names row: availability of `<label>.pax` with its price. Mounted only while the label is valid. */
+function NameResult({ label, online, onOpen }: { label: string; online: boolean; onOpen: (label: string) => void }) {
+  const client = useMemo(() => configuredPnsController(), []);
+  const search = usePnsSearch(client, label, REGISTRATION_DURATION_1Y);
+  const status = !online ? (
+    <span className="text-pax-danger">Search failed</span>
+  ) : search.error ? (
+    <span className="text-pax-danger">Search failed</span>
+  ) : search.searching || !search.result ? (
+    <span className="inline-flex items-center gap-1.5 text-pax-secondary">
+      <Spinner size={16} />
+      Checking…
+    </span>
+  ) : search.result.available ? (
+    <span className="text-pax-success">Available · {formatPaxPrice(search.result.price.total)} PAX</span>
+  ) : (
+    <span className="text-pax-secondary">Taken</span>
+  );
+  return (
+    <GroupRow
+      onClick={() => onOpen(label)}
+      media={<Avatar size={40} initials={label.slice(0, 2).toUpperCase()} />}
+      title={`${label}.pax`}
+      titleClassName="font-semibold"
+      sub={status}
+      chevron
+    />
+  );
+}
+
+/** A result group: section title, "Show more" past three rows, the rows in one row group. */
+function Group({
+  title,
+  count,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="mt-section first-of-type:mt-0">
+      <div className="flex min-h-hit items-center justify-between gap-3 px-gutter desktop:px-0">
+        <h2 className="text-footnote font-semibold uppercase tracking-label text-pax-secondary">{title}</h2>
+        {count > 3 && (
+          <button
+            type="button"
+            onClick={onToggle}
+            className="-my-2 inline-flex min-h-hit items-center text-subhead font-semibold text-pax-action-text outline-none kbd:focus-visible:shadow-focus"
+          >
+            {open ? 'Show less' : 'Show more'}
+          </button>
+        )}
+      </div>
+      <div className="px-gutter desktop:px-0">
+        <RowGroup label={title}>{children}</RowGroup>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ the search state */
+
+export function DiscoverSearch({
+  query,
+  onQuery,
+  pool,
+  trending,
+  online,
+  onOpenRow,
+  onOpenApp,
+  onOpenName,
+}: {
+  query: string;
+  onQuery: (value: string) => void;
+  /** Rows of every loaded list (the current category and the trending prefetch of 50). */
+  pool: DiscoverTokens[];
+  trending: DiscoverTokens;
+  online: boolean;
+  onOpenRow: OpenDiscoverRow;
+  onOpenApp: (app: DiscoverApp) => void;
+  onOpenName: (label: string) => void;
+}) {
+  const recent = useRecentSearches();
+  const settled = useDebounced(query, 250);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  useEffect(() => setExpanded({}), [settled]);
+
+  const rows = useMemo(() => pool.flatMap((list) => list.rows), [pool]);
+  const tokens = useMemo(() => matchTokens(rows, settled), [rows, settled]);
+  const apps = useMemo(() => matchApps(settled), [settled]);
+  const label = settled ? nameLabel(settled) : null;
+  const names = label !== null && pnsConfigured();
+  const tokensLoading = pool.some((list) => list.status === 'loading') && tokens.length === 0;
+  const tokensFailed = !online || pool.every((list) => list.status === 'failed');
+
+  const remember = () => addRecentSearch(query);
+  const openRow: OpenDiscoverRow = (row) => {
+    remember();
+    onOpenRow(row);
+  };
+  const openApp = (app: DiscoverApp) => {
+    remember();
+    onOpenApp(app);
+  };
+
+  if (!settled) {
+    return (
+      <div role="region" aria-label="Search results" className="pb-6 pt-3">
+        {recent.length > 0 && (
+          <section className="mb-section">
+            <div className="flex min-h-hit items-center justify-between gap-3 px-gutter desktop:px-0">
+              <h2 className="text-footnote font-semibold uppercase tracking-label text-pax-secondary">Recent</h2>
+              <button
+                type="button"
+                onClick={clearRecentSearches}
+                className="-my-2 inline-flex min-h-hit items-center text-subhead font-semibold text-pax-action-text outline-none kbd:focus-visible:shadow-focus"
+              >
+                Clear
+              </button>
+            </div>
+            <div className="flex gap-2 overflow-x-auto px-gutter [scrollbar-width:none] desktop:px-0 [&::-webkit-scrollbar]:hidden">
+              {recent.map((item) => (
+                <Chip key={item} leading={<Search className="size-icon-sm" />} onClick={() => onQuery(item)}>
+                  {item}
+                </Chip>
+              ))}
+            </div>
+          </section>
+        )}
+        <div className="flex min-h-hit items-center px-gutter desktop:px-0">
+          <h2 className="text-footnote font-semibold uppercase tracking-label text-pax-secondary">Trending tokens</h2>
+        </div>
+        <div className="px-gutter desktop:px-0">
+          {trending.rows.length === 0 && trending.status === 'loading' ? (
+            <div className="overflow-hidden rounded-card bg-pax-card">
+              {Array.from({ length: 5 }, (_, index) => (
+                <TokenRowSkeleton key={index} />
+              ))}
+            </div>
+          ) : trending.rows.length === 0 ? (
+            <ErrorState
+              title="Search is not available"
+              message={online ? 'The token list did not answer. Try again in a moment.' : 'You are offline. Search needs a connection.'}
+              onRetry={online ? trending.refetch : undefined}
+              retrying={trending.fetching}
+            />
+          ) : (
+            <RowGroup label="Trending tokens">
+              {trending.rows.slice(0, 5).map((row) => (
+                <TokenRankingRow key={row.key} row={row} onOpen={openRow} />
+              ))}
+            </RowGroup>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const tokensShown = expanded.tokens ? tokens : tokens.slice(0, 3);
+  const appsShown = expanded.apps ? apps : apps.slice(0, 3);
+  const showTokens = tokens.length > 0 || tokensLoading || tokensFailed;
+  const nothing = !names && apps.length === 0 && tokens.length === 0 && !tokensLoading && !tokensFailed;
+  const announce = [names ? '1 name' : '', apps.length ? `${apps.length} apps` : '', tokens.length ? `${tokens.length} tokens` : '']
+    .filter(Boolean)
+    .join(', ');
+
+  return (
+    <div role="region" aria-label="Search results" className="pb-6 pt-3">
+      <p aria-live="polite" className="sr-only">
+        {nothing ? `No results for “${settled}”` : announce}
+      </p>
+      {nothing ? (
+        <EmptyState
+          icon="search"
+          title={`No results for “${settled}”`}
+          subtitle="Try a token name, a symbol, an address or a .pax name."
+        />
+      ) : (
+        <>
+          {names && label && (
+            <Group title="Names" count={1} open={false} onToggle={() => undefined}>
+              <NameResult
+                label={label}
+                online={online}
+                onOpen={(value) => {
+                  remember();
+                  onOpenName(value);
+                }}
+              />
+            </Group>
+          )}
+          {apps.length > 0 && (
+            <Group
+              title="Apps"
+              count={apps.length}
+              open={Boolean(expanded.apps)}
+              onToggle={() => setExpanded((value) => ({ ...value, apps: !value.apps }))}
+            >
+              {appsShown.map((app) => (
+                <AppRow key={app.id} app={app} onOpen={openApp} />
+              ))}
+            </Group>
+          )}
+          {showTokens && (
+            <Group
+              title="Tokens"
+              count={tokens.length}
+              open={Boolean(expanded.tokens)}
+              onToggle={() => setExpanded((value) => ({ ...value, tokens: !value.tokens }))}
+            >
+              {tokens.length > 0 ? (
+                tokensShown.map((row) => <TokenRankingRow key={row.key} row={row} onOpen={openRow} rank={false} />)
+              ) : tokensLoading ? (
+                <li>
+                  <TokenRowSkeleton rank={false} />
+                  <TokenRowSkeleton rank={false} />
+                </li>
+              ) : (
+                <li className="p-gutter">
+                  <ErrorState
+                    title="Token search is not available"
+                    message={online ? 'The token list did not answer.' : 'You are offline. Search needs a connection.'}
+                    onRetry={online ? () => pool.forEach((list) => list.refetch()) : undefined}
+                  />
+                </li>
+              )}
+            </Group>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

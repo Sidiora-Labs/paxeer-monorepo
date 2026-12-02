@@ -86,12 +86,12 @@ export function WhatsNewModal() {
             {/* Header */}
             <div className="px-5 pt-7 pb-4 flex items-start justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-pax-accent-muted flex items-center justify-center">
-                  <Sparkles className="w-6 h-6 text-pax-accent" />
+                <div className="w-12 h-12 rounded-2xl bg-pax-action-muted flex items-center justify-center">
+                  <Sparkles className="w-6 h-6 text-pax-action-text" />
                 </div>
                 <div>
                   <p className="text-base font-bold">What's New</p>
-                  <p className="text-xs text-pax-muted">Version {CURRENT_VERSION}</p>
+                  <p className="text-xs text-pax-secondary">Version {CURRENT_VERSION}</p>
                 </div>
               </div>
               <button
@@ -99,7 +99,7 @@ export function WhatsNewModal() {
                 aria-label="Close What's New"
                 className="p-1.5 rounded-full bg-pax-control press-scale"
               >
-                <X className="w-4 h-4 text-pax-muted" />
+                <X className="w-4 h-4 text-pax-secondary" />
               </button>
             </div>
 
@@ -118,11 +118,11 @@ export function WhatsNewModal() {
                 >
                   <item.icon
                     aria-hidden="true"
-                    className="w-5 h-5 shrink-0 mt-0.5 text-pax-accent"
+                    className="w-5 h-5 shrink-0 mt-0.5 text-pax-action-text"
                   />
                   <div>
                     <p className="text-sm font-semibold">{item.title}</p>
-                    <p className="text-xs text-pax-muted leading-relaxed">{item.description}</p>
+                    <p className="text-xs text-pax-secondary leading-relaxed">{item.description}</p>
                   </div>
                 </motion.div>
               ))}
@@ -132,7 +132,7 @@ export function WhatsNewModal() {
             <div className="px-5">
               <button
                 onClick={handleDismiss}
-                className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-pax-accent text-pax-on-accent font-semibold text-sm press-scale"
+                className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-pax-fill text-pax-on-fill font-semibold text-sm press-scale"
               >
                 Get Started
                 <ArrowRight className="w-4 h-4" />

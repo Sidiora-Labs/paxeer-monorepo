@@ -12,9 +12,12 @@ import {
   type TransferTruth,
 } from '@paxeer/wallet';
 import { StatusLadder } from '@/account/StatusLadder';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ModalPanel } from '@/components/ui/primitives';
-import { SvgIcon } from '@/components/ui/SvgIcon';
+import { motion } from 'framer-motion';
+import type { ComponentType, ReactNode } from 'react';
+import { ExternalLink, X } from 'lucide-react';
+import { Button, ButtonPair, CopyButton, FactsCard, IconDisc, Notice, PinnedActions, Spinner } from '@/components/ui';
+import { TYPE } from '@/components/ui/kit-styles';
+import { cn } from '@/lib/cn';
 import { transferObservationsRepository } from '@/platform/storage/repositories';
 import { motionDurations, motionEase } from '@/theme/motion';
 import {
@@ -36,6 +39,35 @@ interface TransferSuccessProps {
   submissionWarning?: string;
   onExplorerView?: () => void;
   onDone: (terminal: boolean) => void;
+  /** Offered on a reverted or replaced transfer: sends the same transfer again. */
+  onRetry?: () => void;
+  /** Places the actions; the kit's inline pinned area by default, the shell's pinned area in a sheet. */
+  actionsHost?: ComponentType<{ children: ReactNode }>;
+  /** Wording of the result, defaulting to English. */
+  labels?: TransferSuccessLabels;
+  /** Status icon size: 40 in a phone sheet, 56 in the desktop card. */
+  iconSize?: 40 | 56;
+}
+
+/** Title keys of the result: each observed truth, plus completed and receipted. */
+export type TransferTitleKey = TransferTruth | 'completed' | 'receipted';
+
+export interface TransferSuccessLabels {
+  done?: string;
+  close?: string;
+  retry?: string;
+  /** Accessible name of the explorer link. */
+  explorer?: string;
+  /** Visible text of the explorer link. */
+  explorerLink?: string;
+  copy?: string;
+  from?: string;
+  to?: string;
+  amount?: string;
+  /** Titles by state (sentence case in the wording catalogue). */
+  titles?: Partial<Record<TransferTitleKey, string>>;
+  /** What happened to the funds, by state (W-8); `{amount}` and `{to}` are filled in. */
+  funds?: Partial<Record<TransferTitleKey, string>>;
 }
 
 const draw = {
@@ -58,7 +90,7 @@ const draw = {
 
 function AnimatedCheckmark() {
   return (
-    <motion.svg animate="visible" className="h-20 w-20" initial="hidden" viewBox="0 0 100 100">
+    <motion.svg animate="visible" className="size-6" initial="hidden" viewBox="0 0 100 100">
       <title>Success</title>
       <motion.circle
         custom={0}
@@ -236,6 +268,10 @@ export function TransferSuccessResult({
   submissionWarning,
   onExplorerView,
   onDone,
+  onRetry,
+  actionsHost: ActionsHost = InlineActions,
+  labels = {},
+  iconSize = 40,
   observation,
   error,
 }: TransferSuccessProps & { observation: TransferObservation; error: string }) {
@@ -245,227 +281,125 @@ export function TransferSuccessResult({
   const receipted =
     observation.truth === 'included' &&
     statusLadder.highest(observation.steps)?.rung === 'receipted';
-  const phase: 'processing' | 'completed' = completed ? 'completed' : 'processing';
-
-  const shortHash = txHash.length > 16 ? `${txHash.slice(0, 10)}...${txHash.slice(-8)}` : txHash;
+  const failed = observation.truth === 'reverted' || observation.truth === 'replaced';
+  const terminal = completed || failed;
+  const shortHash = txHash.length > 12 ? `${txHash.slice(0, 6)}…${txHash.slice(-4)}` : txHash;
+  const key: TransferTitleKey = completed ? 'completed' : receipted ? 'receipted' : observation.truth;
+  const title =
+    labels.titles?.[key] ??
+    (completed ? 'Transfer Completed' : receipted ? 'Receipted' : TRUTH_TITLES[observation.truth]);
+  const amountText = `${toAmount || fromAmount} ${toSymbol || fromSymbol}`;
+  const funds = labels.funds?.[key]?.replace('{amount}', amountText).replace('{to}', toLabel);
 
   return (
-    <ModalPanel
-      onDismiss={() =>
-        onDone(completed || observation.truth === 'reverted' || observation.truth === 'replaced')
-      }
+    <div
       aria-label="Transfer status"
       data-transfer-hash={transfer.hash}
       data-transfer-chain={transfer.chainId}
-      className="pax-result-panel fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-pax-bg backdrop-blur-xs px-6 py-6"
+      className="flex w-full flex-col items-center gap-4 px-4 pb-6 pt-6"
     >
-      <motion.div
-        initial={{ opacity: 0, y: 'var(--space-5)' }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: motionDurations.settle, ease: motionEase }}
-        className="my-auto w-full max-w-sm flex flex-col items-center"
+      <div className="order-last w-full">
+        <ActionsHost>
+          {failed && onRetry ? (
+            <ButtonPair>
+              <Button variant="secondary" size="block" onClick={() => onDone(terminal)}>
+                {labels.close ?? 'Close'}
+              </Button>
+              <Button variant="primary" size="block" onClick={onRetry}>
+                {labels.retry ?? 'Try again'}
+              </Button>
+            </ButtonPair>
+          ) : (
+            <Button variant="primary" size="block" onClick={() => onDone(terminal)}>
+              {completed ? (labels.done ?? 'Done') : (labels.close ?? 'Close')}
+            </Button>
+          )}
+        </ActionsHost>
+      </div>
+
+      <IconDisc role={completed ? 'success' : failed ? 'danger' : 'warning'} size={iconSize}>
+        {completed ? <AnimatedCheckmark /> : failed ? <X aria-hidden="true" /> : <Spinner size={20} />}
+      </IconDisc>
+      <motion.h2
+        key={transfer.hash}
+        data-truth={observation.truth}
+        aria-live="polite"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: motionDurations.fade, ease: motionEase }}
+        className={cn('text-center text-pax-strong', TYPE.headline)}
       >
-        {/* Animated icon */}
-        <div className="relative flex items-center justify-center size-[var(--size-success-mark)] mb-5">
-          <motion.div
-            animate={{ opacity: [0, 0.8, 0.6] }}
-            className={`absolute inset-0 rounded-full blur-2xl ${completed ? 'bg-pax-success-muted' : 'bg-pax-control'}`}
-            initial={{ opacity: 0 }}
-            transition={{
-              duration: motionDurations.shimmer,
-              times: [0, motionDurations.settle / motionDurations.shimmer, 1],
-            }}
-          />
-          <AnimatePresence mode="wait">
-            {phase === 'completed' ? (
-              <motion.div
-                key="check"
-                initial={{ opacity: 0, scale: 0.5, rotate: -90 }}
-                animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                transition={{ duration: motionDurations.settle, ease: motionEase }}
-              >
-                <AnimatedCheckmark />
-              </motion.div>
-            ) : (
-              <motion.div
-                key="spinner"
-                exit={{ opacity: 0, scale: 0.5, rotate: 180 }}
-                transition={{ duration: motionDurations.fade }}
-                className="relative"
-              >
-                <motion.div
-                  animate={{ rotate: 360 }}
-                  className="absolute inset-0 rounded-full  "
-                  style={{}}
-                  transition={{
-                    rotate: { duration: motionDurations.scan, repeat: Infinity, ease: 'linear' },
-                  }}
-                />
-                <div className="rounded-full bg-pax-card p-4">
-                  <span aria-hidden="true" className="text-2xl">
-                    {observation.truth === 'reverted' || observation.truth === 'replaced'
-                      ? '!'
-                      : '…'}
-                  </span>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+        {title}
+      </motion.h2>
+      <p data-transfer-summary className={cn('-mt-2 text-center text-pax-secondary', TYPE.rowSub)}>
+        {funds ?? amountText}
+      </p>
 
-        {/* Title */}
-        <AnimatePresence mode="wait">
-          <motion.h2
-            key={transfer.hash}
-            data-truth={observation.truth}
-            initial={{ opacity: 0, y: 'var(--space-2-5)' }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 'calc(-1 * var(--space-2-5))' }}
-            transition={{ duration: motionDurations.fade }}
-            className="text-lg font-bold mb-1"
-          >
-            {completed
-              ? 'Transfer Completed'
-              : receipted
-                ? 'Receipted'
-                : TRUTH_TITLES[observation.truth]}
-          </motion.h2>
-        </AnimatePresence>
+      {(error || submissionWarning) && (
+        <Notice tone="warning" className="w-full">
+          {error && <span role="alert">{error}</span>}
+          {submissionWarning && <span className="block">{submissionWarning}</span>}
+        </Notice>
+      )}
 
-        <AnimatePresence mode="wait">
-          <motion.p
-            key={phase}
-            initial={{ opacity: 0, y: 'var(--space-1)' }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 'calc(-1 * var(--space-1))' }}
-            transition={{ duration: motionDurations.quick }}
-            className={`text-xs mb-5 ${observation.truth === 'reverted' ? 'text-pax-error' : 'text-pax-success'}`}
-          >
-            {shortHash}
-          </motion.p>
-        </AnimatePresence>
+      <FactsCard
+        className="w-full"
+        rows={[
+          { label: labels.from ?? 'From', value: fromLabel || '—' },
+          { label: labels.to ?? 'To', value: toLabel || '—' },
+          { label: labels.amount ?? 'Amount', value: `${fromAmount} ${fromSymbol}`, emphasis: true },
+        ]}
+      />
 
-        <div className="w-full mb-4">
-          <StatusLadder steps={observation.steps} />
-          {observation.lastVerified && observation.steps.length === 0 && (
-            <p data-retained-evidence className="mt-2 text-size-11 text-pax-muted">
-              Saved evidence for block {observation.lastVerified.blockNumber}; current status
-              requires revalidation.
-            </p>
-          )}
-          {observation.replacementHash && (
-            <p className="mt-2 text-size-11 break-all">
-              Replacement: {observation.replacementHash}
-            </p>
-          )}
-          {submissionWarning && (
-            <p role="alert" className="mt-2 text-size-11 text-pax-muted">
-              {submissionWarning}
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="mt-2 text-size-11 text-pax-muted">
-              {error}
-            </p>
-          )}
-        </div>
-
-        {/* Transfer card */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: motionDurations.normal, duration: motionDurations.settle }}
-          className="w-full"
-        >
-          <motion.div
-            animate={{ gap: phase === 'completed' ? 'var(--space-0)' : 'var(--space-2)' }}
-            className="flex flex-col"
-            transition={{ duration: motionDurations.settle, ease: motionEase }}
-          >
-            {/* From */}
-            <div
-              className={`glass-card p-3 transition-all duration-normal ${phase === 'completed' ? 'rounded-b-none ' : ''}`}
-            >
-              <span className="flex items-center gap-1 text-size-10 text-pax-muted mb-1">
-                <SvgIcon name="arrow-up" className="w-3 h-3" /> From
-              </span>
-              <div className="flex items-center gap-2">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-pax-control font-medium text-sm text-pax-accent">
-                  {fromSymbol[0]}
-                </span>
-                <div className="flex flex-col">
-                  <motion.span animate={{ opacity: 1 }} className="text-sm font-medium">
-                    {fromAmount} {fromSymbol}
-                  </motion.span>
-                  <span className="text-size-10 text-pax-muted">{fromLabel}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* To */}
-            <div
-              className={`glass-card p-3 transition-all duration-normal ${phase === 'completed' ? 'rounded-t-none ' : ''}`}
-            >
-              <span className="flex items-center gap-1 text-size-10 text-pax-muted mb-1">
-                <SvgIcon name="arrow-down" className="w-3 h-3" /> To
-              </span>
-              <div className="flex items-center gap-2">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-pax-control font-medium text-sm text-pax-accent">
-                  {(toSymbol || fromSymbol)[0]}
-                </span>
-                <div className="flex flex-col">
-                  <motion.span animate={{ opacity: 1 }} className="text-sm font-medium">
-                    {toAmount || fromAmount} {toSymbol || fromSymbol}
-                  </motion.span>
-                  <span className="text-size-10 text-pax-muted">{toLabel}</span>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        </motion.div>
-
-        <AnimatePresence>
-          {
-            <motion.div
-              initial={{ opacity: 0, y: 'var(--space-2-5)' }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: motionDurations.quick, duration: motionDurations.fade }}
-              className="flex flex-wrap justify-center gap-3 mt-6 w-full"
-            >
-              {(onExplorerView || explorerUrl) && (
-                <a
-                  href={explorerUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={
-                    onExplorerView
-                      ? (event) => {
-                          event.preventDefault();
-                          onExplorerView();
-                        }
-                      : undefined
-                  }
-                  className="flex flex-none items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-pax-control text-xs font-medium press-scale"
-                >
-                  <SvgIcon name="external-link" className="w-4 h-4" /> Explorer
-                </a>
-              )}
-              <button
-                onClick={() =>
-                  onDone(
-                    completed ||
-                      observation.truth === 'reverted' ||
-                      observation.truth === 'replaced'
-                  )
+      <div
+        data-testid="transaction-hash"
+        className="flex min-h-row-compact w-full items-center gap-2 rounded-16 bg-pax-raised-card py-1 pl-4 pr-1"
+      >
+        <span className={cn('min-w-0 flex-1 truncate font-mono text-pax-primary', TYPE.rowSub)}>{shortHash}</span>
+        <CopyButton value={txHash} label={labels.copy ?? 'Copy transaction hash'} glyph={16} />
+      </div>
+      {(onExplorerView || explorerUrl) && (
+        <a
+          href={explorerUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={labels.explorer ?? 'Explorer'}
+          onClick={
+            onExplorerView
+              ? (event) => {
+                  event.preventDefault();
+                  onExplorerView();
                 }
-                className="flex-none px-6 py-2.5 rounded-xl bg-pax-accent text-pax-on-accent text-xs font-semibold press-scale"
-              >
-                {completed ? 'Done' : 'Close'}
-              </button>
-            </motion.div>
+              : undefined
           }
-        </AnimatePresence>
-      </motion.div>
-    </ModalPanel>
+          className={cn(
+            'inline-flex min-h-row-compact items-center gap-1 rounded-6 px-2 text-pax-action-text active:opacity-60',
+            TYPE.bodyStrong
+          )}
+        >
+          {labels.explorerLink ?? 'View in explorer'}
+          <ExternalLink aria-hidden="true" className="size-4" />
+        </a>
+      )}
+      {observation.replacementHash && (
+        <p className={cn('w-full break-all text-pax-secondary', TYPE.footnote)}>
+          Replaced by {observation.replacementHash}
+        </p>
+      )}
+
+      <div className="w-full rounded-16 bg-pax-raised-card p-4">
+        <StatusLadder steps={observation.steps} />
+        {observation.lastVerified && observation.steps.length === 0 && (
+          <p data-retained-evidence className={cn('mt-2 text-pax-secondary', TYPE.footnote)}>
+            Saved evidence for block {observation.lastVerified.blockNumber}; current status requires
+            revalidation.
+          </p>
+        )}
+      </div>
+    </div>
   );
+}
+
+function InlineActions({ children }: { children: ReactNode }) {
+  return <PinnedActions variant="inline">{children}</PinnedActions>;
 }

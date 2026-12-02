@@ -1,80 +1,265 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Bell, BellOff, WifiOff, RefreshCw } from 'lucide-react';
-import { SvgIcon } from '@/components/ui/SvgIcon';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Bell, BellOff, Download } from 'lucide-react';
+import { useKeyboardInset } from '@/widgets/shell/useKeyboardInset';
+import { Notice, StatusPill } from '@/components/ui/feedback';
+import { useOnboardingCopy } from '@/components/onboarding/onboarding-copy';
+import { IconDisc } from '@/components/ui/identity';
+import { Dialog } from '@/components/ui/overlay';
+import { TYPE } from '@/components/ui/kit-styles';
+import { Button, ButtonPair, Sheet } from '@/components/ui/primitives';
+import { ListGroup, ListRow } from '@/components/ui/rows';
+import { toast } from '@/components/ui/use-toast';
+import { cn } from '@/lib/cn';
 import { usePWA } from '@/providers/PWAProvider';
+import { useInterface } from '@/theme/interface';
 
-// ── Install Banner ──────────────────────────────────────────────────────────
-// Shown as a slide-up banner when the app is installable
+// ── Prompt queue ────────────────────────────────────────────────────────────
+// One prompt at a time, and only while the shell is idle: on a tab root with no sheet, no overlay,
+// no open dialog and no lock screen. The first wanted prompt in PRIORITY order takes the slot and
+// keeps it until it no longer wants it.
 
-export function InstallBanner() {
-  const { showInstallPrompt, promptInstall, dismissInstallPrompt, isStandalone } = usePWA();
+export type PromptId = 'install' | 'notifications';
 
-  if (!showInstallPrompt || isStandalone) return null;
+const PRIORITY: readonly PromptId[] = ['install', 'notifications'];
+const IDLE_POLL_MS = 1000;
 
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+interface ShellLocation {
+  tab?: string;
+  stacks?: Record<string, unknown[]>;
+  sheets?: unknown[];
+  overlay?: string | null;
+}
 
+function readShellLocation(): ShellLocation | null {
+  if (typeof window === 'undefined') return null;
+  const state = window.history.state as { paxportLocation?: ShellLocation } | null;
+  return state?.paxportLocation ?? null;
+}
+
+/** The shell is idle: a tab root with nothing stacked or open over it (an overlay of `own` is allowed). */
+export function shellIsIdle(own?: PromptId | null): boolean {
+  if (typeof document === 'undefined') return false;
+  const location = readShellLocation();
+  if (!location) return false;
+  if (location.sheets && location.sheets.length > 0) return false;
+  if (location.overlay && location.overlay !== own) return false;
+  const stack = location.tab ? location.stacks?.[location.tab] : undefined;
+  if (stack && stack.length > 1) return false;
+  if (document.querySelector('[data-view="lock"]')) return false;
+  const dialogs = Array.from(document.querySelectorAll('dialog[open]'));
+  if (dialogs.some((dialog) => !dialog.querySelector('[data-pwa-prompt]'))) return false;
+  return true;
+}
+
+const queue = {
+  wanted: new Set<PromptId>(),
+  active: null as PromptId | null,
+  listeners: new Set<() => void>(),
+};
+
+function emit() {
+  queue.listeners.forEach((listener) => listener());
+}
+
+function evaluateQueue() {
+  const before = queue.active;
+  if (queue.active && !queue.wanted.has(queue.active)) queue.active = null;
+  if (!queue.active && shellIsIdle()) {
+    queue.active = PRIORITY.find((id) => queue.wanted.has(id)) ?? null;
+  }
+  if (queue.active !== before) emit();
+}
+
+function subscribeQueue(listener: () => void) {
+  queue.listeners.add(listener);
+  return () => {
+    queue.listeners.delete(listener);
+  };
+}
+
+/** Test hook: forget every wanted prompt and the active one. */
+export function resetPromptQueue() {
+  queue.wanted.clear();
+  queue.active = null;
+  emit();
+}
+
+/** Whether prompt `id` may show now; `wanted` says it would like to. */
+export function usePromptQueue(id: PromptId, wanted: boolean): boolean {
+  const active = useSyncExternalStore(
+    subscribeQueue,
+    () => queue.active,
+    () => null
+  );
+
+  useEffect(() => {
+    if (wanted) queue.wanted.add(id);
+    else queue.wanted.delete(id);
+    evaluateQueue();
+    if (!wanted) return;
+    const timer = window.setInterval(evaluateQueue, IDLE_POLL_MS);
+    window.addEventListener('popstate', evaluateQueue);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('popstate', evaluateQueue);
+    };
+  }, [id, wanted]);
+
+  useEffect(
+    () => () => {
+      queue.wanted.delete(id);
+      evaluateQueue();
+    },
+    [id]
+  );
+
+  return wanted && active === id;
+}
+
+// ── Overlay history entry ───────────────────────────────────────────────────
+// A prompt sheet is an overlay of the shell's current location: opening pushes a copy of the entry with
+// `paxportLocation.overlay` set; closing goes back; a back gesture that leaves the entry dismisses it.
+
+function useOverlayEntry(open: boolean, id: PromptId, onDismiss: () => void) {
+  const pushed = useRef(false);
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
+
+  useEffect(() => {
+    if (!open) return;
+    const state = (window.history.state ?? {}) as {
+      paxportDepth?: number;
+      paxportLocation?: ShellLocation & { seq?: number };
+    };
+    window.history.pushState(
+      {
+        ...state,
+        paxportDepth: (state.paxportDepth ?? 0) + 1,
+        paxportLocation: { ...(state.paxportLocation ?? {}), overlay: id },
+      },
+      ''
+    );
+    pushed.current = true;
+    const onPop = () => {
+      if (!pushed.current) return;
+      if (readShellLocation()?.overlay === id) return;
+      pushed.current = false;
+      dismissRef.current();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      if (pushed.current) {
+        pushed.current = false;
+        if (readShellLocation()?.overlay === id) window.history.back();
+      }
+    };
+  }, [open, id]);
+}
+
+const isIOSDevice = () => typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
+
+function SheetDisc({ children }: { children: React.ReactNode }) {
+  // Kit gap: the sheet variant of the kit dialog draws no `icon`, so the disc sits in the body.
   return (
-    <div className="pax-banner fixed bottom-24 left-3 right-3 mx-auto max-w-md z-50 animate-slide-up">
-      <div className="glass-card   p-4 shadow-menu">
-        <button
-          onClick={dismissInstallPrompt}
-          aria-label="Dismiss installation prompt"
-          className="absolute top-3 right-3 p-1 text-pax-muted press-scale"
-        >
-          <SvgIcon name="x" className="w-4 h-4" />
-        </button>
-
-        <div className="pax-banner-heading flex items-start gap-3">
-          <div className="w-11 h-11 rounded-xl bg-pax-accent-muted flex items-center justify-center shrink-0">
-            <SvgIcon name="arrow-left" className="w-5 h-5 rotate-90" />
-          </div>
-          <div className="flex-1 min-w-0 pr-12">
-            <p className="text-sm font-semibold">Install Paxeer Wallet</p>
-            <p className="text-xs text-pax-muted mt-0.5">
-              {isIOS
-                ? 'Tap the share button, then "Add to Home Screen"'
-                : 'Add to your home screen for the best experience'}
-            </p>
-          </div>
-        </div>
-
-        {!isIOS ? (
-          <button
-            onClick={promptInstall}
-            className="mt-3 w-full py-2.5 rounded-xl bg-pax-accent text-pax-on-accent text-sm font-semibold press-scale transition-colors hover:bg-pax-accent"
-          >
-            Install App
-          </button>
-        ) : (
-          <div className="mt-3 flex items-center gap-2 text-xs text-pax-muted">
-            <SvgIcon name="share" className="w-3.5 h-3.5" />
-            <span>
-              Tap <strong className="text-pax-light">Share</strong> →{' '}
-              <strong className="text-pax-light">Add to Home Screen</strong>
-            </span>
-          </div>
-        )}
-      </div>
+    <div className="flex justify-center">
+      <IconDisc role="accent" size={56}>
+        {children}
+      </IconDisc>
     </div>
   );
 }
 
-// ── Notification Prompt ─────────────────────────────────────────────────────
-// Shown as a toast-like banner asking to enable push notifications
+// ── Install sheet ───────────────────────────────────────────────────────────
 
-export function NotificationPrompt() {
-  const {
-    showNotificationPrompt,
-    subscribePush,
-    dismissNotificationPrompt,
-    notificationPermission,
-  } = usePWA();
+export function InstallSheet() {
+  const { showInstallPrompt, promptInstall, dismissInstallPrompt, isStandalone } = usePWA();
+  const copy = useOnboardingCopy();
+  // Desktop offers installing through the footer's "Install app" link (chrome), never through this sheet.
+  const desktop = useInterface() === 'desktop';
+  const [running, setRunning] = useState(false);
+  const wanted = !desktop && ((showInstallPrompt && !isStandalone) || running);
+  const open = usePromptQueue('install', wanted);
+  const dismiss = useCallback(() => {
+    if (!running) dismissInstallPrompt();
+  }, [running, dismissInstallPrompt]);
+  useOverlayEntry(open, 'install', dismiss);
+
+  const ios = isIOSDevice();
+
+  const install = async () => {
+    setRunning(true);
+    try {
+      await promptInstall();
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <Sheet
+      open={open}
+      onClose={dismiss}
+      title={copy.installTitle}
+      description={ios ? copy.installBodyIos : copy.installBody}
+      closeLabel={copy.dismissInstall}
+    >
+      <div data-pwa-prompt="install" className="flex flex-col gap-6">
+        <SheetDisc>
+          <Download className="size-7" />
+        </SheetDisc>
+        {ios && (
+          <ListGroup label={copy.installSteps}>
+            <ListRow kind="value" icon={<span className={cn(TYPE.bodyStrong, 'text-pax-accent')}>1</span>} title={copy.installStepShare} />
+            <ListRow
+              kind="value"
+              icon={<span className={cn(TYPE.bodyStrong, 'text-pax-accent')}>2</span>}
+              title={copy.installStepAdd}
+            />
+          </ListGroup>
+        )}
+        <ButtonPair vertical>
+          {!ios && (
+            <Button size="block" onClick={() => void install()} loading={running} disabled={running}>
+              {copy.installAction}
+            </Button>
+          )}
+          <Button
+            variant={ios ? 'secondary' : 'text'}
+            size="block"
+            onClick={dismiss}
+            disabled={running}
+            aria-label={copy.dismissInstall}
+          >
+            {copy.notNow}
+          </Button>
+        </ButtonPair>
+      </div>
+    </Sheet>
+  );
+}
+
+// ── Notification sheet ──────────────────────────────────────────────────────
+
+export function NotificationSheet() {
+  const { showNotificationPrompt, subscribePush, dismissNotificationPrompt, notificationPermission } = usePWA();
+  const copy = useOnboardingCopy();
+  const desktop = useInterface() === 'desktop';
   const [error, setError] = useState<string | null>(null);
   const [subscribing, setSubscribing] = useState(false);
-
-  if (!showNotificationPrompt || notificationPermission !== 'default') return null;
+  // Held open while subscribing or after a failed setup, even once the provider has cleared its flag.
+  const held = subscribing || error !== null;
+  const wanted = (showNotificationPrompt && notificationPermission === 'default') || held;
+  const open = usePromptQueue('notifications', wanted);
+  const dismiss = useCallback(() => {
+    if (subscribing) return;
+    setError(null);
+    dismissNotificationPrompt();
+  }, [subscribing, dismissNotificationPrompt]);
+  // The phone sheet is an overlay of the shell's history entry; the desktop dialog keeps the URL.
+  useOverlayEntry(open && !desktop, 'notifications', dismiss);
 
   const handleAllow = async () => {
     setError(null);
@@ -82,106 +267,156 @@ export function NotificationPrompt() {
     try {
       const subscription = await subscribePush();
       if (!subscription && Notification.permission === 'granted') {
-        setError('Notifications were allowed, but push setup failed. Please retry.');
+        setError(copy.pushSetupFailed);
+      } else if (subscription) {
+        toast({ title: copy.notificationsOn, variant: 'success' });
       }
     } catch {
-      setError('Notifications were allowed, but push setup failed. Please retry.');
+      setError(copy.pushSetupFailed);
     } finally {
       setSubscribing(false);
     }
   };
 
+  const actions = (
+    <ButtonPair vertical={!desktop}>
+      {desktop && (
+        <Button variant="secondary" size="block" onClick={dismiss} disabled={subscribing} aria-label={copy.dismissNotifications}>
+          {copy.notNow}
+        </Button>
+      )}
+      <Button size="block" onClick={() => void handleAllow()} loading={subscribing} disabled={subscribing}>
+        {subscribing ? copy.notificationsEnabling : copy.notificationsEnable}
+      </Button>
+      {!desktop && (
+        <Button variant="text" size="block" onClick={dismiss} disabled={subscribing} aria-label={copy.dismissNotifications}>
+          {copy.notNow}
+        </Button>
+      )}
+    </ButtonPair>
+  );
+
+  if (desktop) {
+    return (
+      <Dialog open={open} onClose={dismiss} title={copy.notificationsTitle} footer={actions}>
+        <div data-pwa-prompt="notifications" className="flex flex-col gap-4">
+          <p className="text-body text-pax-secondary">{copy.notificationsBody}</p>
+          {error && <Notice tone="error">{error}</Notice>}
+        </div>
+      </Dialog>
+    );
+  }
+
   return (
-    <div className="pax-banner fixed top-[calc(var(--safe-area-top)+var(--space-16))] left-3 right-3 mx-auto max-w-md z-50 animate-slide-down">
-      <div className="glass-card   p-4 shadow-menu">
-        <button
-          onClick={dismissNotificationPrompt}
-          aria-label="Dismiss notification prompt"
-          className="absolute top-3 right-3 p-1 text-pax-muted press-scale"
-        >
-          <SvgIcon name="x" className="w-4 h-4" />
-        </button>
-
-        <div className="pax-banner-heading flex items-start gap-3">
-          <div className="w-11 h-11 rounded-xl bg-pax-warning-muted flex items-center justify-center shrink-0">
-            <Bell className="w-5 h-5 text-pax-warning" />
-          </div>
-          <div className="flex-1 min-w-0 pr-12">
-            <p className="text-sm font-semibold">Enable Notifications</p>
-            <p className="text-xs text-pax-muted mt-0.5">
-              Get alerts for transactions, price changes & more
-            </p>
-          </div>
-        </div>
-
-        <div className="flex gap-2 mt-3">
-          <button
-            onClick={dismissNotificationPrompt}
-            aria-label="Dismiss notification prompt"
-            disabled={subscribing}
-            className="flex-1 py-2 rounded-xl bg-pax-control text-sm font-medium text-pax-muted press-scale"
-          >
-            Not now
-          </button>
-          <button
-            onClick={handleAllow}
-            disabled={subscribing}
-            className="flex-1 py-2 rounded-xl bg-pax-accent text-pax-on-accent text-sm font-semibold press-scale disabled:opacity-60"
-          >
-            {subscribing ? 'Enabling…' : 'Enable'}
-          </button>
-        </div>
-        {error && (
-          <p className="mt-3 rounded-xl   bg-pax-error-muted px-3 py-2 text-xs font-medium text-pax-error">
-            {error}
-          </p>
-        )}
+    <Sheet
+      open={open}
+      onClose={dismiss}
+      title={copy.notificationsTitle}
+      description={copy.notificationsBody}
+      closeLabel={copy.dismissNotifications}
+    >
+      <div data-pwa-prompt="notifications" className="flex flex-col gap-6">
+        <SheetDisc>
+          <Bell className="size-7" />
+        </SheetDisc>
+        {error && <Notice tone="error">{error}</Notice>}
+        {actions}
       </div>
+    </Sheet>
+  );
+}
+
+// ── Update toast ────────────────────────────────────────────────────────────
+// An action toast that stays until "Refresh" is pressed or it is swiped away; offered once per page life.
+
+export function UpdateToast() {
+  const { updateAvailable, applyUpdate } = usePWA();
+  const copy = useOnboardingCopy();
+  const offered = useRef(false);
+  useEffect(() => {
+    if (!updateAvailable || offered.current) return;
+    offered.current = true;
+    // A neutral action toast; on desktop the kit routes it to the shell's toast stack.
+    toast({ title: copy.updateReady, actionButton: { label: copy.updateRefresh, onClick: applyUpdate } });
+  }, [updateAvailable, applyUpdate, copy.updateReady, copy.updateRefresh]);
+  return null;
+}
+
+// ── Offline pill ────────────────────────────────────────────────────────────
+// A warning status pill 8 above the highest bottom element (tab bar, pinned actions, keyboard).
+
+const BOTTOM_ELEMENTS = [
+  'nav.pax-bottom-nav:not([data-hidden])',
+  '[data-shell-pinned]:not([aria-hidden="true"])',
+  '[data-pinned-actions]',
+].join(', ');
+
+function measureBottomEdge(keyboard: number): number {
+  let edge = keyboard;
+  document.querySelectorAll<HTMLElement>(BOTTOM_ELEMENTS).forEach((element) => {
+    const rect = element.getBoundingClientRect();
+    if (rect.height === 0) return;
+    edge = Math.max(edge, Math.round(window.innerHeight - rect.top));
+  });
+  return edge;
+}
+
+export function OfflinePill() {
+  const copy = useOnboardingCopy();
+  // Desktop shows the state in the header's network control (chrome); the pill is the phone's.
+  const desktop = useInterface() === 'desktop';
+  const [offline, setOffline] = useState(false);
+  const [edge, setEdge] = useState(0);
+  const keyboard = useKeyboardInset();
+
+  useEffect(() => {
+    const goOffline = () => setOffline(true);
+    const goOnline = () => setOffline(false);
+    setOffline(!navigator.onLine);
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('online', goOnline);
+    return () => {
+      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('online', goOnline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!offline) return;
+    const update = () => setEdge(measureBottomEdge(keyboard));
+    update();
+    const timer = window.setInterval(update, 500);
+    window.addEventListener('resize', update);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('resize', update);
+    };
+  }, [offline, keyboard]);
+
+  if (!offline || desktop) return null;
+
+  return (
+    <div
+      data-ui="offline-pill"
+      className="pointer-events-none fixed inset-x-0 z-toast flex justify-center"
+      style={{ bottom: edge > 0 ? `${edge + 8}px` : 'calc(var(--safe-area-bottom) + 8px)' }}
+    >
+      {/* Kit gap: the status pill has one fixed glyph per role, so it cannot draw a wifi-off glyph. */}
+      <StatusPill role="warning">{copy.noConnection}</StatusPill>
     </div>
   );
 }
 
-// ── Floating App Icon ───────────────────────────────────────────────────────
-// A small floating button shown when the app is installable but banner is dismissed
+// ── Names kept for the page that mounts these ───────────────────────────────
 
+export const InstallBanner = InstallSheet;
+export const NotificationPrompt = NotificationSheet;
+export const UpdateBanner = UpdateToast;
+export const OfflineIndicator = OfflinePill;
+
+/** The floating install icon is gone; installing is offered by the install sheet only. */
 export function FloatingAppIcon() {
-  const { showFloatingIcon, promptInstall, isStandalone } = usePWA();
-  const [expanded, setExpanded] = useState(false);
-
-  if (!showFloatingIcon || isStandalone) return null;
-
-  const isIOS = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
-
-  const handleClick = () => {
-    if (isIOS) {
-      setExpanded(!expanded);
-    } else {
-      promptInstall();
-    }
-  };
-
-  return (
-    <div className="pax-floating-install fixed bottom-28 right-4 z-50">
-      {expanded && isIOS && (
-        <div className="mb-2 glass-card   p-3 rounded-xl text-xs text-pax-muted w-52 animate-fade-in shadow-menu">
-          <div className="flex items-center gap-2">
-            <SvgIcon name="share" className="w-3.5 h-3.5" />
-            <span>
-              Tap <strong className="text-pax-light">Share</strong> →{' '}
-              <strong className="text-pax-light">Add to Home Screen</strong>
-            </span>
-          </div>
-        </div>
-      )}
-      <button
-        onClick={handleClick}
-        className="w-12 h-12 rounded-full bg-pax-accent text-pax-on-accent shadow-card shadow-menu flex items-center justify-center press-scale animate-bounce-subtle"
-        aria-label="Install App"
-      >
-        <SvgIcon name="apps" className="w-5 h-5" />
-      </button>
-    </div>
-  );
+  return null;
 }
 
 // ── Notification Toggle (inline, for use in Settings) ───────────────────────
@@ -250,66 +485,5 @@ export function NotificationToggle({ className = '' }: { className?: string }) {
         />
       </div>
     </button>
-  );
-}
-
-// ── Update Banner ───────────────────────────────────────────────────────────
-// Shown when a new service worker version is detected
-
-export function UpdateBanner() {
-  const { updateAvailable, applyUpdate } = usePWA();
-
-  if (!updateAvailable) return null;
-
-  return (
-    <div className="pax-banner fixed top-[calc(var(--safe-area-top)+var(--space-16))] left-3 right-3 mx-auto max-w-md z-50 animate-slide-down">
-      <div className="glass-card   p-4 shadow-menu">
-        <div className="pax-banner-heading flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-pax-accent-muted flex items-center justify-center shrink-0">
-            <RefreshCw className="w-5 h-5 text-pax-accent" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold">Update Available</p>
-            <p className="text-xs text-pax-muted mt-0.5">A new version of Paxeer Wallet is ready</p>
-          </div>
-        </div>
-        <button
-          onClick={applyUpdate}
-          className="mt-3 w-full py-2.5 rounded-xl bg-pax-accent text-pax-on-accent text-sm font-semibold press-scale transition-colors hover:bg-pax-accent"
-        >
-          Refresh Now
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// ── Offline Indicator ───────────────────────────────────────────────────────
-// Shown as a small banner when the device goes offline
-
-export function OfflineIndicator() {
-  const [offline, setOffline] = useState(false);
-
-  useEffect(() => {
-    const goOffline = () => setOffline(true);
-    const goOnline = () => setOffline(false);
-    setOffline(!navigator.onLine);
-    window.addEventListener('offline', goOffline);
-    window.addEventListener('online', goOnline);
-    return () => {
-      window.removeEventListener('offline', goOffline);
-      window.removeEventListener('online', goOnline);
-    };
-  }, []);
-
-  if (!offline) return null;
-
-  return (
-    <div className="pax-offline-status fixed bottom-[calc(var(--safe-area-bottom)+var(--space-24))] left-1/2 z-[80] -translate-x-1/2 animate-fade-in pointer-events-none">
-      <div className="flex items-center gap-2 px-4 py-2 rounded-full   bg-pax-warning-surface text-pax-warning text-xs font-semibold shadow-menu">
-        <WifiOff className="w-3.5 h-3.5 shrink-0" />
-        <span>No connection</span>
-      </div>
-    </div>
   );
 }

@@ -1,0 +1,213 @@
+// @vitest-environment jsdom
+import { act, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KonstaRoot } from '@/theme/KonstaRoot';
+import { Toaster } from '@/components/ui/toaster';
+import { TokenList } from './TokenList';
+import { HeroBalance } from './HeroBalance';
+import { setBalanceMasked, toggleBalanceMask } from './balanceMask';
+import { compactFigure } from '@/components/ui/amount';
+import { ActionBand } from './ActionBand';
+import type { PortfolioHolding } from './holdingTypes';
+
+/** The figure the total shows: the fitted text without the kit's hidden measuring copy. */
+function shownTotal(root: ParentNode): string {
+  const figure = root.querySelector('h1 [data-role="total"]');
+  if (!figure) throw new Error('no fitted total');
+  return figure.textContent ?? '';
+}
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const TOKEN = '0x00000000000000000000000000000000000000aa';
+const ACCOUNT = '0x00000000000000000000000000000000000000bb';
+const HOLDINGS: PortfolioHolding[] = [
+  {
+    contract_address: TOKEN,
+    symbol: 'ROWT',
+    name: 'Row token',
+    balance_raw: '25',
+    decimals: 0,
+    value_usd: '50',
+    price_usd: '2',
+  },
+];
+
+let root: Root | null = null;
+let container: HTMLDivElement;
+
+async function render(element: ReactElement) {
+  await act(async () => {
+    root ??= createRoot(container);
+    root.render(
+      <KonstaRoot>
+        {element}
+        <Toaster />
+      </KonstaRoot>
+    );
+  });
+}
+
+function press(row: Element) {
+  row.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+}
+
+function sheetButton(label: string) {
+  return Array.from(document.body.querySelectorAll('button')).find((item) => item.textContent?.trim() === label);
+}
+
+beforeEach(() => {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  setBalanceMasked(false);
+});
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  container.remove();
+  document.body.innerHTML = '';
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('Wallet tab token list', () => {
+  it('lists PAX first with the unit price as the second right line', async () => {
+    await render(<TokenList address={ACCOUNT} nativeBalance="1.5" nativeValueUsd={3} paxPrice={2} holdings={HOLDINGS} />);
+    const rows = container.querySelectorAll('[aria-label="Tokens"] li[data-token-id]');
+    expect(Array.from(rows).map((row) => row.getAttribute('data-token-id'))).toEqual(['pax', TOKEN]);
+    expect(rows[0].textContent).toContain('Paxeer');
+    expect(rows[0].textContent).toContain('1.5 PAX');
+    expect(rows[1].textContent).toContain('25 ROWT');
+    expect(rows[1].textContent).toContain('$50.00');
+    expect(rows[1].textContent).toContain('$2.00');
+  });
+
+  it('a 500 ms press opens the row actions and copy fires the Copied toast', async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const onHideToken = vi.fn();
+    await render(
+      <TokenList
+        address={ACCOUNT}
+        nativeBalance="1.5"
+        nativeValueUsd={3}
+        paxPrice={2}
+        holdings={HOLDINGS}
+        onHideToken={onHideToken}
+      />
+    );
+    const row = container.querySelector(`li[data-token-id="${TOKEN}"]`)!;
+    await act(async () => {
+      press(row);
+      vi.advanceTimersByTime(499);
+    });
+    expect(sheetButton('View details')).toBeUndefined();
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(sheetButton('View details')).toBeDefined();
+    expect(sheetButton('Copy contract address')).toBeDefined();
+    expect(sheetButton('Hide token')).toBeDefined();
+    await act(async () => {
+      sheetButton('Copy contract address')!.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(writeText).toHaveBeenCalledWith(TOKEN);
+    expect(document.body.textContent).toContain('Copied');
+  });
+
+  it('the PAX row offers the account address copy and no hide action', async () => {
+    vi.useFakeTimers();
+    await render(<TokenList address={ACCOUNT} nativeBalance="1.5" nativeValueUsd={3} paxPrice={2} holdings={HOLDINGS} />);
+    await act(async () => {
+      press(container.querySelector('li[data-token-id="pax"]')!);
+      vi.advanceTimersByTime(500);
+    });
+    expect(sheetButton('Copy address')).toBeDefined();
+    expect(sheetButton('Hide token')).toBeUndefined();
+  });
+
+  it('hide token from the row actions hides that address', async () => {
+    vi.useFakeTimers();
+    const onHideToken = vi.fn();
+    await render(
+      <TokenList nativeBalance="1" nativeValueUsd={1} paxPrice={1} holdings={HOLDINGS} onHideToken={onHideToken} />
+    );
+    await act(async () => {
+      container.querySelector(`li[data-token-id="${TOKEN}"]`)!.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+      );
+    });
+    await act(async () => {
+      sheetButton('Hide token')!.click();
+    });
+    expect(onHideToken).toHaveBeenCalledWith(TOKEN);
+  });
+
+  it('a short tap opens token detail', async () => {
+    const onTokenDetail = vi.fn();
+    await render(
+      <TokenList nativeBalance="1" nativeValueUsd={1} paxPrice={1} holdings={HOLDINGS} onTokenDetail={onTokenDetail} />
+    );
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(`li[data-token-id="${TOKEN}"] button`)!.click();
+    });
+    expect(onTokenDetail).toHaveBeenCalledWith(TOKEN, 'ROWT');
+  });
+
+  it('the eye toggle masks the total and keeps the mask across a remount', async () => {
+    const hero = (
+      <HeroBalance totalUsd={1234.5} loading={false} paxPrice={2} dailyPnlUsd="3" dailyPnlPercent="1.5" />
+    );
+    await render(hero);
+    expect(shownTotal(container)).toBe('$1,234.50');
+    await act(async () => toggleBalanceMask());
+    expect(shownTotal(container)).toBe('••••••');
+    expect(container.textContent).toContain('PAX ••••');
+    await act(async () => root?.unmount());
+    root = null;
+    await render(hero);
+    expect(shownTotal(container)).toBe('••••••');
+    await render(<TokenList nativeBalance="1" nativeValueUsd={1} paxPrice={1} holdings={HOLDINGS} masked />);
+    expect(container.querySelector(`li[data-token-id="${TOKEN}"]`)?.textContent).not.toContain('$50.00');
+    await act(async () => toggleBalanceMask());
+  });
+});
+
+describe('compact step of the fitted total', () => {
+  it('groups digits and keeps three integer digits before the suffix', () => {
+    expect(compactFigure('$999,990,000,000,000.00')).toBe('$999.99T');
+    expect(compactFigure('$12,345,678.90')).toBe('$12.35M');
+    expect(compactFigure('$999,995.00')).toBe('$1M');
+  });
+
+  it('takes the exponent form beyond 999.99T', () => {
+    expect(compactFigure('$12,345,679,000,000,000,000.00')).toBe('$1.23e19');
+    expect(compactFigure('$1,000,000,000,000,000.00')).toBe('$1e15');
+  });
+
+  it('keeps a value below a thousand as it is', () => {
+    expect(compactFigure('$999.99')).toBe('$999.99');
+    expect(compactFigure('••••••')).toBe('••••••');
+  });
+});
+
+describe('home action marks', () => {
+  const actions = ['receive', 'send', 'swap', 'bridge'].map((id) => ({ id, label: id, icon: null, onPress: () => {} }));
+
+  it('the marked band carries one stable mark per action', async () => {
+    await render(<ActionBand actions={actions} label="Actions" mark="home-action" />);
+    const marks = [...container.querySelectorAll('button[data-role]')].map((b) => b.getAttribute('data-role'));
+    expect(marks).toEqual(['home-action-receive', 'home-action-send', 'home-action-swap', 'home-action-bridge']);
+  });
+
+  it('an unmarked band carries no action marks', async () => {
+    await render(<ActionBand actions={actions} label="Actions" />);
+    expect(container.querySelectorAll('button[data-role]')).toHaveLength(0);
+  });
+});

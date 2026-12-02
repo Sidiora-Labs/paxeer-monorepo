@@ -6,10 +6,30 @@
 
 @theme {
   --default-transition-duration: var(--motion-fast);
+  /* One typeface stack everywhere: the library root (.k-ios / .k-material) takes the token stack, the same one the
+     body and every body-level portal (popovers, dialogs, toasts, the palette, the window layer) inherit. */
+  --font-ios: var(--font-sans);
+  --font-material: var(--font-sans);
 }
 
 @custom-variant dark (&:where(.dark, .dark *));
 @custom-variant hover (&:hover);
+
+/* Interface, platform and input modality, written on <html> before first paint. Without an attribute the
+   phone interface, the iOS platform and pointer input hold. */
+@custom-variant desktop (&:where(html[data-interface='desktop'], html[data-interface='desktop'] *));
+@custom-variant phone (&:where(html:not([data-interface='desktop']), html:not([data-interface='desktop']) *));
+@custom-variant android (&:where(html[data-platform='android'], html[data-platform='android'] *));
+@custom-variant ios (&:where(html:not([data-platform='android']), html:not([data-platform='android']) *));
+/* R41: the dense control heights of the desktop interface, only from 1024 wide; below it every control is 44. Kit only. */
+@custom-variant dense {
+  @media (min-width: 1024px) {
+    &:where(html[data-interface='desktop'], html[data-interface='desktop'] *) {
+      @slot;
+    }
+  }
+}
+@custom-variant kbd (&:where(html[data-input='keyboard'], html[data-input='keyboard'] *));
 
 @layer base {
   button,
@@ -47,11 +67,115 @@
   dialog {
     margin: auto;
   }
+
+  /*
+   * Row group fill (ListGroup reads --group-fill): a group takes the next step of the ladder over the surface it
+   * sits on. On the page and on a raised sheet it is the card (raised card) — the default; on a card-level
+   * surface (a card, the raised page frame `bg-pax-surface`) it is the control step; on a raised card the
+   * raised control. A page-level surface below resets it.
+   */
+  .bg-pax-card,
+  .bg-pax-surface,
+  html[data-interface='desktop'] .desktop\:bg-pax-card {
+    --group-fill: var(--color-surface-control);
+  }
+  .bg-pax-raised-card {
+    --group-fill: var(--color-raised-control);
+  }
+  .bg-pax-page,
+  .bg-pax-raised-sheet,
+  html[data-interface='desktop'] .desktop\:bg-pax-page {
+    --group-fill: initial;
+  }
 }
 
 html:root {
   background-color: var(--color-surface-base);
   color: var(--color-text-primary);
+}
+
+body {
+  background: var(--color-surface-base);
+}
+
+/* Konsta colour slots re-pointed onto the wallet tokens. The library components the kit wraps
+   (toggle, radio, checkbox, preloader, progress bar) read these slots; the wallet tokens already switch
+   per theme, so light and dark resolve through the same var(). Kept out of the theme style sheet,
+   which must not name a library colour. */
+:root,
+.dark {
+  --color-ios-light-surface: var(--color-surface-base);
+  --color-ios-light-surface-1: var(--color-surface-raised);
+  --color-ios-light-surface-1-shade: var(--color-surface-pressed);
+  --color-ios-light-surface-1-tint: var(--color-surface-pressed);
+  --color-ios-light-surface-2: var(--color-surface-card);
+  --color-ios-light-surface-3: var(--color-surface-overlay);
+  --color-ios-light-surface-variant: var(--color-surface-control);
+  --color-ios-dark-surface: var(--color-surface-base);
+  --color-ios-dark-surface-1: var(--color-surface-raised);
+  --color-ios-dark-surface-1-shade: var(--color-surface-pressed);
+  --color-ios-dark-surface-1-tint: var(--color-surface-pressed);
+  --color-ios-dark-surface-2: var(--color-surface-card);
+  --color-ios-dark-surface-3: var(--color-surface-overlay);
+  --color-ios-dark-surface-variant: var(--color-surface-control);
+  --color-ios-light-glass: var(--color-overlay-glass);
+  --color-ios-dark-glass: var(--color-overlay-glass);
+  --k-color-primary: var(--color-action-fill);
+  --k-color-ios-primary: var(--color-action-fill);
+  --k-color-ios-primary-tint: var(--color-action-text);
+  --k-color-ios-primary-shade: var(--color-action-fill-pressed);
+  --k-color-md-light-primary: var(--color-action-fill);
+  --k-color-md-dark-primary: var(--color-action-fill);
+  --color-md-light-primary: var(--color-action-fill);
+  --color-md-light-on-primary: var(--color-action-on-fill);
+  --color-md-light-primary-container: var(--color-surface-control);
+  --color-md-light-on-primary-container: var(--color-text-primary);
+  --color-md-light-secondary: var(--color-surface-control);
+  --color-md-light-on-secondary: var(--color-text-primary);
+  --color-md-light-secondary-container: var(--color-surface-control);
+  --color-md-light-on-secondary-container: var(--color-text-primary);
+  --color-md-light-surface: var(--color-surface-page);
+  --color-md-light-surface-1: var(--color-surface-container);
+  --color-md-light-surface-2: var(--color-surface-card);
+  --color-md-light-surface-3: var(--color-surface-card);
+  --color-md-light-surface-4: var(--color-surface-control);
+  --color-md-light-surface-5: var(--color-surface-pressed);
+  --color-md-light-surface-variant: var(--color-surface-control);
+  --color-md-light-on-surface: var(--color-text-primary);
+  --color-md-light-on-surface-variant: var(--color-text-secondary);
+  --color-md-light-outline: var(--color-border-input);
+  --color-md-light-outline-variant: var(--color-border-separator);
+  --color-md-dark-primary: var(--color-action-fill);
+  --color-md-dark-on-primary: var(--color-action-on-fill);
+  --color-md-dark-primary-container: var(--color-surface-control);
+  --color-md-dark-on-primary-container: var(--color-text-primary);
+  --color-md-dark-secondary: var(--color-surface-control);
+  --color-md-dark-on-secondary: var(--color-text-primary);
+  --color-md-dark-secondary-container: var(--color-surface-control);
+  --color-md-dark-on-secondary-container: var(--color-text-primary);
+  --color-md-dark-surface: var(--color-surface-page);
+  --color-md-dark-surface-1: var(--color-surface-container);
+  --color-md-dark-surface-2: var(--color-surface-card);
+  --color-md-dark-surface-3: var(--color-surface-card);
+  --color-md-dark-surface-4: var(--color-surface-control);
+  --color-md-dark-surface-5: var(--color-surface-pressed);
+  --color-md-dark-surface-variant: var(--color-surface-control);
+  --color-md-dark-on-surface: var(--color-text-primary);
+  --color-md-dark-on-surface-variant: var(--color-text-secondary);
+  --color-md-dark-outline: var(--color-border-input);
+  --color-md-dark-outline-variant: var(--color-border-separator);
+  --k-hairline-color: var(--color-border-separator);
+}
+
+.dark {
+  background-color: var(--color-surface-base);
+  color: var(--color-text-primary);
+}
+
+/* The phone column: the shell's outer column element is 480 wide and centred above that width. */
+.pax-column {
+  max-width: var(--size-column);
+  margin-inline: auto;
 }
 
 @layer utilities {
@@ -80,7 +204,7 @@ html:root {
 
   :root {
     color-scheme: light dark;
-    accent-color: var(--color-action-primary);
+    accent-color: var(--color-action-fill);
   }
   html {
     box-sizing: border-box;
@@ -149,8 +273,8 @@ html:root {
   }
 
   ::selection {
-    color: var(--color-action-on-primary);
-    background: var(--color-action-primary);
+    color: var(--color-action-on-fill);
+    background: var(--color-action-fill);
   }
 
   @media (forced-colors: active) {
@@ -340,6 +464,23 @@ html:root {
   }
 
   /* QR Scanner scan line */
+  /* Field error: one shake of ±4 over 300 ms. */
+  @keyframes pin-shake {
+    0%,
+    100% {
+      transform: translateX(0);
+    }
+    16%,
+    50%,
+    83% {
+      transform: translateX(calc(-1 * var(--offset-shake)));
+    }
+    33%,
+    66% {
+      transform: translateX(var(--offset-shake));
+    }
+  }
+
   @keyframes scan-line {
     0% {
       top: var(--offset-scan);
@@ -410,11 +551,34 @@ html:root {
     cursor: pointer;
   }
 
+  /* The theme writes the motion properties inline on :root, so these need !important to win. Library pieces
+     (the toggle) carry their own durations, hence the blanket rule as well. */
   @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0ms !important;
+    }
     :root {
-      --motion-fast: 0ms;
-      --motion-normal: 0ms;
-      --motion-slow: 0ms;
+      --motion-fast: 0ms !important;
+      --motion-normal: 0ms !important;
+      --motion-slow: 0ms !important;
+      --motion-popup-in: 0ms !important;
+      --motion-popup-in-large: 0ms !important;
+      --motion-popup-out: 0ms !important;
+      --motion-page: 0ms !important;
+      --motion-expand: 0ms !important;
+      --motion-indicator: 0ms !important;
+      --motion-layout: 0ms !important;
+      --motion-draw: 0ms !important;
+      --motion-push: 0ms !important;
+      --motion-sheet: 0ms !important;
+      --motion-backdrop: 0ms !important;
+      --motion-dialog: 0ms !important;
+      --motion-keyboard: 0ms !important;
+      --motion-shake: 0ms !important;
+      --motion-palette-out: 0ms !important;
+      --motion-morph: 0ms !important;
     }
   }
 
@@ -426,7 +590,8 @@ html:root {
     transition-duration: 0ms !important;
   }
 
-  :focus-visible {
+  /* Kit controls ([data-ui]) and the native fields inside kit wrappers draw their own focus state. */
+  :focus-visible:where(:not([data-ui], [data-ui] :is(input, textarea, select))) {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
     outline-offset: var(--offset-focus-ring);
   }
@@ -436,20 +601,22 @@ html:root {
     transform: scaleX(-1);
   }
 
-  /* Ensure touch targets meet 44px minimum */
-  button,
-  [role='button'],
-  summary,
-  a,
-  input,
-  select,
-  textarea {
+  /* Ensure touch targets meet 44px minimum. Kit controls ([data-ui]) draw their own size and reach
+     the 44 hit area with a transparent pseudo-element instead. Each selector keeps its own
+     specificity so later zero-specificity layout rules do not undo the minimum. */
+  button:where(:not([data-ui], [data-ui] *)),
+  [role='button']:where(:not([data-ui], [data-ui] *)),
+  summary:where(:not([data-ui], [data-ui] *)),
+  a:where(:not([data-ui], [data-ui] *)),
+  input:where(:not([data-ui], [data-ui] *)),
+  select:where(:not([data-ui], [data-ui] *)),
+  textarea:where(:not([data-ui], [data-ui] *)) {
     min-height: var(--touch-target);
   }
   @media (max-width: 834px) {
-    button,
-    [role='button'],
-    summary {
+    button:where(:not([data-ui], [data-ui] *)),
+    [role='button']:where(:not([data-ui], [data-ui] *)),
+    summary:where(:not([data-ui], [data-ui] *)) {
       min-width: var(--touch-target);
     }
     a {
@@ -468,7 +635,7 @@ html:root {
     }
   }
 
-  .pax-modal-panel[open] {
+  .pax-modal-panel:not([data-kit-panel])[open] {
     border-style: none;
     position: fixed;
     inset: auto var(--space-0) var(--space-0);
@@ -485,8 +652,33 @@ html:root {
     overflow: hidden;
     overscroll-behavior: contain;
   }
+  /* Kit panels: the sheet rises on the push curve, the dialog scales in on ease-out, the scrim fades. */
+  .pax-modal-panel[data-kit-panel='sheet'][open] {
+    animation: kit-sheet-in var(--motion-sheet) var(--motion-ease-push);
+  }
+  .pax-modal-panel[data-kit-panel='dialog'][open] {
+    animation: kit-dialog-in var(--motion-dialog) var(--motion-ease-out);
+  }
+  .pax-modal-panel[data-kit-panel][open]::backdrop {
+    animation: fade-in var(--motion-backdrop) var(--motion-ease-standard);
+  }
+  :root[data-interface='desktop'] .pax-modal-panel[data-kit-panel]::backdrop {
+    background: var(--color-overlay-scrim-desktop);
+    backdrop-filter: blur(var(--blur-scrim-desktop));
+  }
+  @keyframes kit-sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes kit-dialog-in {
+    from {
+      opacity: 0;
+      transform: scale(var(--scale-press));
+    }
+  }
   @media (min-width: 640px) {
-    .pax-modal-panel[open] {
+    .pax-modal-panel:not([data-kit-panel])[open] {
       inset-block: var(--space-4);
       margin-block: auto;
       height: fit-content;
@@ -530,23 +722,6 @@ html:root {
   }
   .flex:has(> button.whitespace-nowrap):not(.overflow-x-auto) {
     flex-wrap: wrap;
-  }
-
-  .pax-toast {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .pax-toast > svg {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .pax-toast > button {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .pax-toast > div {
-    grid-column: 1 / -1;
-    grid-row: 2;
   }
 
   .pax-bottom-nav {
@@ -751,7 +926,7 @@ html:root {
       [role='slider']
     ):is([class^='bg-pax-'], [class*=' bg-pax-'], input, textarea, select):not(.bg-pax-accent):not(
       .bg-transparent
-    ) {
+    ):where(:not([data-ui], [data-ui] *)) {
     --color-text-strong: var(--color-control-ink);
     --color-text-primary: var(--color-control-ink);
     --color-text-secondary: var(--color-control-ink);
@@ -773,13 +948,20 @@ html:root {
     color: var(--color-control-ink);
   }
 
-  body :is(button, [role='button'], [role='radio'], [role='checkbox']).bg-pax-accent {
+  body
+    :is(button, [role='button'], [role='radio'], [role='checkbox']).bg-pax-accent:where(
+      :not([data-ui], [data-ui] *)
+    ) {
     --color-action-on-primary: var(--color-action-control-ink);
     --color-focus-ring: var(--color-action-control-ink);
     background-color: var(--color-action-control-fill);
   }
 
-  body :is(button, input, textarea, select, a, [tabindex]):focus-visible {
+  /* B-7: the ring shows only under keyboard input; text fields of the kit change their boundary instead. */
+  :root[data-input='keyboard']
+    body
+    :is(button, a, [tabindex]):where(:not([data-ui], [data-ui] *)):focus-visible,
+  body :is(input, textarea, select):where(:not([data-ui], [data-ui] *)):focus-visible {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
     outline-offset: calc(-1 * var(--size-focus-ring));
     box-shadow: inset 0 0 0 var(--size-focus-ring) var(--color-focus-ring);
@@ -788,7 +970,7 @@ html:root {
     height: min(40rem, calc(100dvh - var(--space-8)));
   }
 
-  .pax-discover-slide:focus-visible::after {
+  :root[data-input='keyboard'] .pax-discover-slide:focus-visible::after {
     content: '';
     position: absolute;
     inset: var(--space-1);

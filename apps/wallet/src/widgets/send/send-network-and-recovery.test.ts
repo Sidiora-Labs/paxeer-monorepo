@@ -22,7 +22,7 @@ import {
 import { WalletProvider, useWallet, type WalletContextValue } from '@/wallet/WalletProvider';
 import { TestInjectedProvider, INJECTED_KEY, announceInjected } from '@/wallet/test/injected';
 import type { WalletConfig } from '@/wallet/config';
-import { useSendWidgetState } from './SendWidget';
+import { useSendWidgetState } from './sendState';
 import { readTokenPrecision } from './useSendableTokens';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

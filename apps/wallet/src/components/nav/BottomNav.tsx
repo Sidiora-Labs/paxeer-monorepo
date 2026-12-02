@@ -1,22 +1,25 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
-import { cn } from '@/lib/cn';
-import { SvgIcon } from '@/components/ui/SvgIcon';
-import type { AppRoute } from '@/widgets/shell/useAppRoute';
+import { useLayoutEffect, useRef, type CSSProperties } from 'react';
+import type { TabRoute } from '@/domains/shell';
+import { TAB_ITEMS } from '@/components/nav/items';
+import { CHROME, CHROME_TYPE, FOCUS_RING, KitTabGlyph, TAB_CLEARANCE, cn } from '@/widgets/shell/kit';
+import { PHONE_WORDING } from '@/widgets/shell/phoneWording';
 
-interface BottomNavProps {
-  active: AppRoute;
-  onNavigate: (route: AppRoute) => void;
+export interface BottomNavProps {
+  active: TabRoute;
+  /** Tap of an inactive tab. */
+  onNavigate: (tab: TabRoute) => void;
+  /** Tap of the active tab (scroll to top, then pop to the root). */
+  onRetap?: (tab: TabRoute) => void;
+  /** Hidden (keyboard open or a view's reason): slides down out of view. */
+  hidden?: boolean;
+  /** A sheet or a pushed flow covers the bar: it leaves and takes no input. */
+  covered?: boolean;
 }
 
-const tabs: { id: AppRoute; label: string; icon: string }[] = [
-  { id: 'portfolio', label: 'Wallet', icon: 'wallet' },
-  { id: 'transactions', label: 'Activity', icon: 'clock' },
-  { id: 'swap', label: 'Swap', icon: 'swap' },
-  { id: 'discover', label: 'Discover', icon: 'compass' },
-  { id: 'settings', label: 'Settings', icon: 'settings' },
-];
+/** The four destinations, in order (re-exported from the shared list). */
+export { TAB_ITEMS };
 
 function haptic() {
   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -24,51 +27,96 @@ function haptic() {
   }
 }
 
-export function BottomNav({ active, onNavigate }: BottomNavProps) {
+/** Distance the bar travels when it leaves: its own height, its inset and the safe edge. */
+const LEAVE = `translateY(calc(${CHROME.tabBar} + ${CHROME.tabBarInset} + ${CHROME.safeBottom}))`;
+
+/**
+ * The floating tab bar: a glass capsule 64 high, 16 from the sides and from the bottom safe
+ * edge, four labelled destinations, a capsule behind the current one. Pages keep the 96
+ * clearance above the safe edge (published as `--bottom-nav-height` on the parent).
+ */
+export function BottomNav({ active, onNavigate, onRetap, hidden = false, covered = false }: BottomNavProps) {
   const nav = useRef<HTMLElement>(null);
+  const away = hidden || covered;
   useLayoutEffect(() => {
-    const element = nav.current;
-    const parent = element?.parentElement;
-    if (!element || !parent) return;
-    const reserve = () =>
-      parent.style.setProperty(
-        '--bottom-nav-height',
-        `${element.getBoundingClientRect().height}px`
-      );
-    reserve();
-    const observer = new ResizeObserver(reserve);
-    observer.observe(element);
+    const parent = nav.current?.parentElement;
+    if (!parent) return;
+    parent.style.setProperty('--bottom-nav-height', TAB_CLEARANCE);
     return () => {
-      observer.disconnect();
       parent.style.removeProperty('--bottom-nav-height');
     };
   }, []);
+  useLayoutEffect(() => {
+    const element = nav.current;
+    if (!element) return;
+    if (covered) element.setAttribute('inert', '');
+    else element.removeAttribute('inert');
+  }, [covered]);
+  const index = Math.max(
+    0,
+    TAB_ITEMS.findIndex((item) => item.route === active)
+  );
+  const count = TAB_ITEMS.length;
+  const style: CSSProperties = {
+    position: 'fixed',
+    left: 0,
+    right: 0,
+    bottom: `calc(${CHROME.safeBottom} + ${CHROME.tabBarInset})`,
+    marginInline: 'auto',
+    width: `calc(100% - 2 * ${CHROME.tabBarInset})`,
+    maxWidth: `calc(${CHROME.column} - 2 * ${CHROME.tabBarInset})`,
+    height: CHROME.tabBar,
+    zIndex: CHROME.zTabBar,
+    backgroundColor: 'var(--color-overlay-nav)',
+    backdropFilter: `blur(${CHROME.glassBlur})`,
+    WebkitBackdropFilter: `blur(${CHROME.glassBlur})`,
+    transform: away ? LEAVE : 'translateY(0)',
+    transition: 'transform var(--motion-normal) var(--motion-ease-standard)',
+  };
   return (
     <nav
       ref={nav}
       aria-label="Primary"
-      className="pax-bottom-nav fixed bottom-0 inset-x-0 glass-nav safe-area-pb z-50"
+      aria-hidden={covered ? 'true' : undefined}
+      data-hidden={hidden ? 'true' : undefined}
+      data-covered={covered ? 'true' : undefined}
+      className="pax-bottom-nav rounded-full shadow-float android:[backdrop-filter:none]"
+      style={style}
     >
-      <div className="pax-bottom-tabs grid grid-cols-5 items-center min-h-16 max-w-lg mx-auto px-2">
-        {tabs.map(({ id, label, icon }) => {
-          const isActive = active === id;
+      <div className="relative grid h-full" style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))`, padding: CHROME.gap }}>
+        <span
+          aria-hidden="true"
+          data-tab-indicator={TAB_ITEMS[index].route}
+          className="pointer-events-none absolute rounded-full bg-pax-control"
+          style={{
+            top: CHROME.gap,
+            bottom: CHROME.gap,
+            left: `calc(${CHROME.gap} + (100% - 2 * ${CHROME.gap}) / ${count} * ${index})`,
+            width: `calc((100% - 2 * ${CHROME.gap}) / ${count})`,
+          }}
+        />
+        {TAB_ITEMS.map(({ route, labelKey, icon }) => {
+          const label = PHONE_WORDING.tab(labelKey);
+          const isActive = active === route;
           return (
             <button
-              key={id}
+              key={route}
               type="button"
               aria-current={isActive ? 'page' : undefined}
-              aria-label={label}
+              data-tab={route}
               onClick={() => {
                 haptic();
-                onNavigate(id);
+                if (isActive) onRetap?.(route);
+                else onNavigate(route);
               }}
               className={cn(
-                'flex flex-col items-center justify-center gap-0.5 py-1 px-1 min-w-0 flex-1 transition-all press-scale',
-                isActive ? 'text-pax-accent' : 'text-pax-muted'
+                'relative flex min-w-0 flex-col items-center justify-center rounded-full',
+                FOCUS_RING,
+                isActive ? 'text-pax-action-text' : 'text-pax-tertiary'
               )}
             >
-              <SvgIcon name={icon} className="w-5 h-5" />
-              <span className="text-size-10 font-medium max-w-full">{label}</span>
+              <KitTabGlyph name={icon} current={isActive} />
+              <span className={cn('whitespace-nowrap', CHROME_TYPE.tabLabel)}>{label}</span>
             </button>
           );
         })}

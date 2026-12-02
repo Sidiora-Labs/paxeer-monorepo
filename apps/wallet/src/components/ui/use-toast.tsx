@@ -1,12 +1,20 @@
 'use client';
 
+import { TOAST_DURATION_MS } from '@/theme/motion';
+
 import * as React from 'react';
 
 type ToastProps = {
   title?: React.ReactNode;
   description?: React.ReactNode;
-  variant?: 'default' | 'destructive' | 'success';
+  /** warning carries a decline or refusal (T-16); destructive an error, announced assertively. */
+  variant?: 'default' | 'destructive' | 'success' | 'warning';
   action?: React.ReactElement;
+  /** Action toast: trailing text button; the toast then stays until acted on or swiped away. */
+  /** A returned promise keeps the toast open with a spinner in the button until it settles. */
+  actionButton?: { label: string; onClick: () => void | Promise<unknown> };
+  /** Milliseconds before the toast leaves; defaults to `TOAST_DURATION_MS` (2000). Ignored for action toasts. */
+  duration?: number;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 };
@@ -15,8 +23,9 @@ type ToasterToast = ToastProps & {
   id: string;
 };
 
-const TOAST_LIMIT = 3;
-const TOAST_REMOVE_DELAY = 4500;
+/** One toast at a time, `TOAST_DURATION_MS` (2000). */
+const TOAST_LIMIT = 1;
+const TOAST_REMOVE_DELAY = TOAST_DURATION_MS;
 
 const actionTypes = {
   ADD_TOAST: 'ADD_TOAST',
@@ -46,13 +55,13 @@ interface State {
 
 const toastTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
 
-const addToRemoveQueue = (toastId: string) => {
+const addToRemoveQueue = (toastId: string, delay: number = TOAST_REMOVE_DELAY) => {
   if (toastTimeouts.has(toastId)) return;
 
   const timeout = setTimeout(() => {
     toastTimeouts.delete(toastId);
     dispatch({ type: 'REMOVE_TOAST', toastId });
-  }, TOAST_REMOVE_DELAY);
+  }, delay);
 
   toastTimeouts.set(toastId, timeout);
 };
@@ -126,8 +135,8 @@ function toast({ ...props }: Toast) {
     },
   });
 
-  // Schedule auto-dismiss so toasts disappear even if never manually closed.
-  addToRemoveQueue(id);
+  // Auto-dismiss, except action toasts, which wait for the action or a swipe.
+  if (!props.actionButton) addToRemoveQueue(id, props.duration ?? TOAST_REMOVE_DELAY);
 
   return { id, dismiss, update };
 }

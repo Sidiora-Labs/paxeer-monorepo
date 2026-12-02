@@ -65,9 +65,10 @@ let balancesModule: typeof import('./useSwapBalances');
 let outputModule: typeof import('./useOutputTokens');
 let quotesModule: typeof import('./useSwapQuotes');
 let selectionModule: typeof import('./useSwapQuoteSelection');
-let modalModule: typeof import('./PaxSwapModal');
+let modalModule: typeof import('./SwapForm');
 let confirmModule: typeof import('./SwapConfirmDialog');
 let walletModule: typeof import('@/wallet/WalletProvider');
+let localeModule: typeof import('@/providers/LocaleProvider');
 let cache: typeof import('@/lib/metaCache');
 let repositories: typeof import('@/platform/storage/repositories');
 let keys: typeof import('@/lib/queries/keys');
@@ -225,9 +226,10 @@ beforeAll(async () => {
   outputModule = await import('./useOutputTokens');
   quotesModule = await import('./useSwapQuotes');
   selectionModule = await import('./useSwapQuoteSelection');
-  modalModule = await import('./PaxSwapModal');
+  modalModule = await import('./SwapForm');
   confirmModule = await import('./SwapConfirmDialog');
   walletModule = await import('@/wallet/WalletProvider');
+  localeModule = await import('@/providers/LocaleProvider');
   cache = await import('@/lib/metaCache');
   repositories = await import('@/platform/storage/repositories');
   keys = await import('@/lib/queries/keys');
@@ -502,12 +504,15 @@ function renderQuoteViews(): string {
       createElement(
         QueryClientProvider,
         { client },
-        createElement(walletModule.WalletProvider, {
+        createElement(
+          localeModule.LocaleProvider,
+          null,
+          createElement(walletModule.WalletProvider, {
           config: null,
           children: createElement(
             MotionConfig,
             { isStatic: true },
-            createElement(modalModule.PaxSwapModal, {
+            createElement(modalModule.SwapForm, {
               ...params,
               quotes: latestSelection.quotes,
               onFromTokenChange: (token) => {
@@ -536,7 +541,8 @@ function renderQuoteViews(): string {
               onConfirm: latestSelection.closeApproval,
             })
           ),
-        })
+          })
+        )
       )
     );
   } finally {

@@ -58,8 +58,9 @@ afterEach(async () => {
 
 describe('AppearanceSettings', () => {
   it('renders a picker for every choice with the current selection checked', () => {
+    // The radiogroup is the kit's inset group; its picker name sits on the wrapper around it.
     const groups = [...container.querySelectorAll('[role="radiogroup"]')].map((group) =>
-      group.getAttribute('data-group')
+      group.closest('[data-group]')?.getAttribute('data-group')
     );
     expect(groups).toEqual(['theme']);
     for (const id of ['system', ...THEME_IDS]) option('theme', id);

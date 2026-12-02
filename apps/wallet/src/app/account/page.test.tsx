@@ -8,6 +8,7 @@ import { IdentitySession } from '@/wallet/identity';
 import { WalletProvider, useWallet, type WalletContextValue } from '@/wallet/WalletProvider';
 import { EMAIL, EMAIL_CODE, startGateway } from '@/wallet/test/gateway';
 import AccountPage from './page';
+import { accountPageTitle } from './accountPageTitle';
 
 async function account_page_offers_no_deposit_link() {
   const endpoint = await startAccountEndpoint();
@@ -42,6 +43,12 @@ async function account_page_offers_no_deposit_link() {
       );
       await view.until(() => currentWallet().status === 'signed-out', 'wallet signed out');
       expect(view.container.textContent).toContain('Sign in to see the unified account.');
+      expect(
+        view.all('[data-account-signed-out] a').map((link) => ({
+          href: link.getAttribute('href'),
+          label: link.textContent,
+        }))
+      ).toEqual([{ href: '/', label: 'Sign in to wallet' }]);
       expect(view.query('a[href="/account/deposit"]')).toBeNull();
 
       await act(async () => {
@@ -69,4 +76,13 @@ async function account_page_offers_no_deposit_link() {
   }
 }
 
-test(account_page_offers_no_deposit_link.name, account_page_offers_no_deposit_link);
+test('account page titles follow the path', () => {
+  expect(accountPageTitle('/account')).toBe('Account');
+  expect(accountPageTitle('/wallet/account/')).toBe('Account');
+  expect(accountPageTitle('/account/history')).toBe('History');
+  expect(accountPageTitle('/wallet/account/plan')).toBe('Move value');
+  expect(accountPageTitle(null)).toBe('Account');
+  expect(accountPageTitle('/account/unknown')).toBe('Account');
+});
+
+test('account page offers no deposit link', account_page_offers_no_deposit_link);
