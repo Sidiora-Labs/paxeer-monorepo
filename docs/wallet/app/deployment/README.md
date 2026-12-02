@@ -30,3 +30,5 @@ Run-time server variables (`BLOCKSCOUT_UPSTREAM_BASE`, S3, VAPID, push, chat, Se
 ## After a deployment
 
 `GET /wallet/api/health?mode=readiness` reports process, upstream and push configuration checks; `?mode=liveness` reports only that the process answers. Recovery procedures are in [operations/runbooks.md](../operations/runbooks.md).
+
+The nginx edge redirects the exact root `/` to `/wallet/` with status 302; redirects `/auth/callback` and `/auth/callback/` to `/wallet/auth/callback/` with status 302 and the original query; keeps redirect locations as paths on every listener port; forwards `/wallet/api/health` and `/wallet/api/health/live` internally with a closing slash and the original query, returning the application response without an edge redirect; and passes every other path unchanged through the existing proxy headers. Check the rendered template with `sh apps/wallet/deployment/edge-paths.test.sh --served` from the repository root.
