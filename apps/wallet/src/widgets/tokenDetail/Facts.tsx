@@ -4,14 +4,19 @@
 
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
-import { Figure } from './Figure';
 
 export interface Fact {
   label: ReactNode;
   value: ReactNode;
 }
 
-export function Facts({ facts, footnote }: { facts: readonly (Fact | false | null | undefined)[]; footnote?: string }) {
+export function Facts({
+  facts,
+  footnote,
+}: {
+  facts: readonly (Fact | false | null | undefined)[];
+  footnote?: string;
+}) {
   const shown = facts.filter((fact): fact is Fact => Boolean(fact));
   return (
     <>
@@ -19,12 +24,16 @@ export function Facts({ facts, footnote }: { facts: readonly (Fact | false | nul
         {shown.map((fact, index) => (
           <div
             key={index}
-            className={cn('flex min-h-control-md items-center justify-between gap-4', index > 0 && 'shadow-[inset_0_1px_0_var(--color-border-separator)]')}
+            className={cn(
+              'flex min-h-control-md flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2',
+              index > 0 && 'shadow-[inset_0_1px_0_var(--color-border-separator)]'
+            )}
           >
-            <dt className="min-w-0 max-w-1/2 text-subhead text-pax-secondary [overflow-wrap:anywhere]">{fact.label}</dt>
-            <dd className="flex min-w-0 flex-1 justify-end text-end text-subhead tabular-nums text-pax-primary">
-              {/* A figure is fitted by the kit and compacted, never ended with "…". */}
-              {typeof fact.value === 'string' ? <Figure role="fact" text={fact.value} className="text-end" /> : fact.value}
+            <dt className="min-w-0 flex-1 basis-32 text-subhead text-pax-secondary [overflow-wrap:anywhere]">
+              {fact.label}
+            </dt>
+            <dd className="min-w-0 flex-1 basis-32 break-words text-end text-subhead tabular-nums text-pax-primary [overflow-wrap:anywhere]">
+              <span data-role="fact">{fact.value}</span>
             </dd>
           </div>
         ))}

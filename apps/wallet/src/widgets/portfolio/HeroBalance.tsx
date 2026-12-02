@@ -13,21 +13,31 @@ import { cn } from '@/lib/cn';
 import { useBalanceMasked } from './balanceMask';
 import { Figure } from '@/widgets/tokenDetail/Figure';
 import { signOf } from './figures';
-import { usePortfolioWords } from './words';
+import { fill, usePortfolioWords } from './words';
+import { GhostPill } from './states';
 
 export interface HeroBalanceProps {
-  totalUsd: number;
+  totalUsd: number | null;
   loading: boolean;
-  paxPrice: number;
+  paxPrice: number | null;
   dailyPnlUsd: string | null;
   dailyPnlPercent: string | null;
   /** No figures could be read: the total shows "—" and the lines below hide. */
   unavailable?: boolean;
+  priceUnavailable?: boolean;
+  onRetryPrice?: () => void;
+  unpricedTokens?: number;
+  unknownPrecisionTokens?: number;
+  changeExclusions?: number;
   /** Desktop: controls at the end of the change line (the eye button). */
   trailing?: ReactNode;
 }
 
-const TONE = { up: 'text-pax-success', down: 'text-pax-danger', zero: 'text-pax-secondary' } as const;
+const TONE = {
+  up: 'text-pax-success',
+  down: 'text-pax-danger',
+  zero: 'text-pax-secondary',
+} as const;
 
 export function HeroBalance({
   totalUsd,
@@ -37,6 +47,11 @@ export function HeroBalance({
   dailyPnlPercent,
   unavailable = false,
   trailing,
+  priceUnavailable = false,
+  onRetryPrice,
+  unpricedTokens = 0,
+  unknownPrecisionTokens = 0,
+  changeExclusions = 0,
 }: HeroBalanceProps) {
   const labelId = useId();
   const masked = useBalanceMasked();
@@ -44,13 +59,21 @@ export function HeroBalance({
 
   const pnl = dailyPnlUsd != null ? Number(dailyPnlUsd) : null;
   const pnlValid = pnl !== null && Number.isFinite(pnl);
-  const pct = dailyPnlPercent != null && Number.isFinite(Number(dailyPnlPercent)) ? Number(dailyPnlPercent) : null;
+  const pct =
+    dailyPnlPercent != null && Number.isFinite(Number(dailyPnlPercent))
+      ? Number(dailyPnlPercent)
+      : null;
   const sign = pnlValid ? signOf(pnl) : 'zero';
-  const mark = sign === 'down' ? '−' : '+';
+  const mark = sign === 'down' ? '−' : sign === 'up' ? '+' : '';
   const changeText = pnlValid
-    ? `${mark}${formatUsd(Math.abs(pnl))}${pct !== null ? ` (${mark}${Math.abs(pct).toFixed(2)}%)` : ''}`
+    ? `${mark}${formatUsd(Math.abs(pnl))}${pct !== null && sign !== 'zero' ? ` (${mark}${Math.abs(pct).toFixed(1)}%)` : ''}`
     : null;
-  const totalText = unavailable ? '—' : masked ? maskFigure('total') : formatUsd(totalUsd);
+  const totalText =
+    unavailable || priceUnavailable || totalUsd === null
+      ? '—'
+      : masked
+        ? maskFigure('total')
+        : formatUsd(totalUsd);
 
   return (
     <section
@@ -63,7 +86,10 @@ export function HeroBalance({
         {w.totalBalance}
       </p>
       {loading ? (
-        <div aria-hidden="true" className="flex w-full flex-col items-center gap-2 py-2 desktop:items-start">
+        <div
+          aria-hidden="true"
+          className="flex w-full flex-col items-center gap-2 py-2 desktop:items-start"
+        >
           <span className="h-10 w-48 animate-pulse rounded-full bg-pax-container-high" />
           <span className="h-4 w-28 animate-pulse rounded-full bg-pax-container-high" />
         </div>
@@ -77,18 +103,21 @@ export function HeroBalance({
             className={cn(
               'text-display font-semibold tracking-display tabular-nums',
               'flex-1 desktop:w-auto desktop:flex-initial',
-              unavailable ? 'text-pax-tertiary' : 'text-pax-strong'
+              unavailable || priceUnavailable ? 'text-pax-tertiary' : 'text-pax-strong'
             )}
           />
           {trailing}
         </div>
       )}
-      {!loading && !unavailable && changeText && (
+      {!loading && !unavailable && !priceUnavailable && changeText && (
         <div className="mt-1 flex min-h-6 flex-wrap items-center justify-center gap-x-3 gap-y-1 desktop:justify-start">
           {changeText && (
             <p
               aria-label={masked ? `${w.today} ${maskFigure('row')}` : `${w.today} ${changeText}`}
-              className={cn('text-subhead font-medium tabular-nums', masked ? 'text-pax-secondary' : TONE[sign])}
+              className={cn(
+                'text-subhead font-medium tabular-nums',
+                masked ? 'text-pax-secondary' : TONE[sign]
+              )}
             >
               {masked ? maskFigure('row') : changeText}
               <span className="ms-1 text-pax-secondary">{w.today}</span>
@@ -96,9 +125,32 @@ export function HeroBalance({
           )}
         </div>
       )}
-      {!loading && !unavailable && paxPrice > 0 && (
+      {!loading && !unavailable && paxPrice !== null && paxPrice > 0 && (
         <p className="mt-1 text-footnote tabular-nums text-pax-secondary desktop:hidden">
           PAX {masked ? maskFigure('row') : formatPrice(paxPrice)}
+        </p>
+      )}
+      {!loading && !unavailable && priceUnavailable && (
+        <div className="mt-1 flex flex-wrap items-center justify-center gap-2 desktop:justify-start">
+          <p className="text-footnote text-pax-secondary">{w.priceUnavailable}</p>
+          <GhostPill className="min-h-hit" onClick={onRetryPrice}>
+            {w.tryAgain}
+          </GhostPill>
+        </div>
+      )}
+      {!loading && !unavailable && unpricedTokens > 0 && (
+        <p className="mt-1 text-footnote text-pax-secondary">
+          {fill(w.unpricedTokens, { n: unpricedTokens })}
+        </p>
+      )}
+      {!loading && !unavailable && unknownPrecisionTokens > 0 && (
+        <p className="mt-1 text-footnote text-pax-secondary">
+          {fill(w.unknownPrecision, { n: unknownPrecisionTokens })}
+        </p>
+      )}
+      {!loading && !unavailable && changeText && changeExclusions > 0 && (
+        <p className="mt-1 text-footnote text-pax-secondary">
+          {fill(w.changeExclusions, { n: changeExclusions })}
         </p>
       )}
     </section>

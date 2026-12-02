@@ -39,6 +39,9 @@ import {
 import type { AppRoute } from '@/widgets/shell/useAppRoute';
 import { queryKeys } from '@/lib/queries/keys';
 import { scopedQueryKey } from '@/lib/queries/scope';
+import { SocialLinks } from './SocialLinks';
+import { TokenActions } from './TokenActions';
+import { tokenExplorerPath, type TokenActionRoute } from './navigation';
 import { preferencesRepository } from '@/platform/storage/repositories';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -65,6 +68,9 @@ let metadataPrecision: number | undefined;
 let chainPrecision: string | null;
 let holdingPrecision: string | null;
 let includeHolding: boolean;
+let candleAnswer: 'ready' | 'empty' | 'unavailable';
+let poolAddress: string | undefined;
+let poolUnavailable: boolean;
 let requests: URL[];
 let sent: string[];
 let navigated: AppRoute[];
@@ -171,16 +177,50 @@ async function startReadServer(): Promise<void> {
     requests.push(url);
     const path = url.pathname;
     let body: unknown;
-    if (path === '/wallet/api/candle/pax/history') {
+    if (
+      (path.includes('/candle/') || path.includes('/sdk/candles/')) &&
+      candleAnswer === 'unavailable'
+    ) {
+      res.writeHead(503, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Price history is not available' }));
+      return;
+    }
+    if (path.includes('/stats/') && poolUnavailable) {
+      res.writeHead(503, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Pool data is not available' }));
+      return;
+    }
+    if (path.endsWith('/holders/distribution')) {
+      body = {
+        totalHolders: 2,
+        brackets: [],
+        top10: [],
+        top10Pct: '0',
+        top20Pct: '0',
+        top50Pct: '0',
+      };
+    } else if (path.includes('/stats/')) {
+      body = {
+        poolAddress,
+        tokenAddress: TOKEN_A,
+        price: '2000000000000000000',
+        volume24h: '4000000',
+      };
+    } else if (path.includes('/sdk/candles/history')) {
+      body = { s: 'no_data' };
+    } else if (path === '/wallet/api/candle/pax/history') {
       const end = Math.floor((Number(url.searchParams.get('to')) * 1000) / INTERVAL) * INTERVAL;
       const fullDay = url.searchParams.get('countback') === '97';
-      const timestamps = fullDay
-        ? [
-            end - DAY - INTERVAL,
-            ...Array.from({ length: 96 }, (_, i) => end - DAY + i * INTERVAL),
-            end + INTERVAL,
-          ]
-        : [end - INTERVAL];
+      const timestamps =
+        candleAnswer === 'empty'
+          ? []
+          : fullDay
+            ? [
+                end - DAY - INTERVAL,
+                ...Array.from({ length: 96 }, (_, i) => end - DAY + i * INTERVAL),
+                end + INTERVAL,
+              ]
+            : [end - INTERVAL];
       body = {
         s: 'ok',
         t: timestamps.map((t) => t / 1000),
@@ -227,6 +267,7 @@ async function startReadServer(): Promise<void> {
       body = {
         token_address: path.split('/').at(-1)?.replace('.json', ''),
         decimals: metadataPrecision,
+        pool_address: poolAddress,
       };
     } else {
       res.writeHead(404, { 'content-type': 'application/json' });
@@ -314,7 +355,9 @@ function button(label: string): HTMLButtonElement {
 }
 
 function balanceCard(): string | null {
-  const heading = Array.from(container.querySelectorAll('h2')).find((h) => h.textContent === 'Your balance');
+  const heading = Array.from(container.querySelectorAll('h2')).find(
+    (h) => h.textContent === 'Your balance'
+  );
   return heading?.closest('section')?.textContent ?? null;
 }
 
@@ -343,6 +386,10 @@ beforeEach(async () => {
   chainPrecision = '0';
   holdingPrecision = '0';
   includeHolding = true;
+  candleAnswer = 'ready';
+  poolAddress = undefined;
+  poolUnavailable = false;
+  document.documentElement.dataset.interface = 'phone';
   current = null;
   root = null;
   gateway = await startGateway();
@@ -572,7 +619,9 @@ async function token_detail_precision_is_null_aware_and_validated() {
     });
     // The final loop iteration has no holding, so missing precision stays unknown.
     expect(metric('Decimals')).toBe('Unknown');
-    expect(balanceCard()).toBeNull();
+    expect(balanceCard()).toContain('Amount unavailable');
+    expect(balanceCard()).toContain('—');
+    expect(balanceCard()).not.toContain('$');
     expect(button('Send').getAttribute('aria-disabled')).toBe('true');
     expect(button('Swap').getAttribute('aria-disabled')).toBe('true');
     expect(tileEnabled('Send')).toBe(false);
@@ -595,7 +644,9 @@ async function token_detail_zero_balance_with_known_precision_keeps_send_enabled
         'success' && metric('Decimals') === '0'
   );
   expect(balanceCard()).toContain('0 ');
-  expect(balanceCard()).toContain('$0.00');
+  expect(balanceCard()).toContain('—');
+  expect(balanceCard()).not.toContain('$0.00');
+  expect(container.textContent).toContain('No price data');
   expect(tileEnabled('Send')).toBe(true);
   await act(async () => button('Send').click());
   expect(sent).toEqual([TOKEN_B.toLowerCase()]);
@@ -700,3 +751,197 @@ function walletContext(): WalletContextValue {
   if (!current) throw new Error('The wallet context has not rendered');
   return current;
 }
+
+async function candle_fetch_rejects_sets_isError_and_retry_recovers() {
+  candleAnswer = 'unavailable';
+  await mount('pax');
+  await until(() => container.textContent!.includes('Chart unavailable'));
+  const key = scopedQueryKey(['tokenCandles', CHAIN_ID, 'pax', '1D', null, true, false]);
+  expect(client.getQueryState(key)?.status).toBe('error');
+  expect(container.textContent).toContain('Source: Price history');
+  expect(balanceCard()).toContain('1 PAX');
+  expect(tileEnabled('Send')).toBe(true);
+  candleAnswer = 'ready';
+  await act(async () => button('Try again').click());
+  await until(() => client.getQueryState(key)?.status === 'success');
+  expect(container.textContent).not.toContain('Chart unavailable');
+}
+
+async function empty_candle_answer_shows_no_price_data_without_retry() {
+  candleAnswer = 'empty';
+  await mount('pax');
+  await until(() => container.textContent!.includes('No price data'));
+  expect(
+    client.getQueryState(scopedQueryKey(['tokenCandles', CHAIN_ID, 'pax', '1D', null, true, false]))
+      ?.status
+  ).toBe('success');
+  expect(container.textContent).not.toContain('Chart unavailable');
+  expect(container.textContent).not.toContain('Try again');
+}
+
+async function pool_fetch_rejects_shows_unavailable_and_retry_recovers() {
+  poolAddress = TOKEN_B;
+  poolUnavailable = true;
+  await mount(TOKEN_A);
+  await until(() => container.textContent!.includes('Pool data is not available'));
+  const key = scopedQueryKey(['tokenPoolData', TOKEN_B.toLowerCase()]);
+  expect(client.getQueryState(key)?.status).toBe('error');
+  expect(container.textContent).toContain('Source: Token market data');
+  expect(tileEnabled('Send')).toBe(true);
+  poolUnavailable = false;
+  await act(async () => button('Try again').click());
+  await until(() => client.getQueryState(key)?.status === 'success');
+  expect(container.textContent).not.toContain('Pool data is not available');
+  expect(metric('Volume')).toBe('$4.00');
+}
+
+async function decimals_unknown_hides_base_units_value_and_disables_send() {
+  metadataPrecision = undefined;
+  chainPrecision = null;
+  holdingPrecision = null;
+  await mount(TOKEN_A);
+  await until(() => metric('Decimals') === 'Unknown');
+  expect(balanceCard()).toContain('Amount unavailable');
+  expect(balanceCard()).toContain('—');
+  expect(balanceCard()).not.toContain('42');
+  expect(balanceCard()).not.toContain('$');
+  expect(container.textContent).toContain("This token's precision is unknown");
+  expect(tileEnabled('Send')).toBe(false);
+  expect(tileEnabled('Swap')).toBe(false);
+  expect(tileEnabled('Receive')).toBe(true);
+}
+
+async function token_logos_try_bundled_then_route_then_letter_disc() {
+  await mount('pax');
+  const logo = () => container.querySelector('[data-ui="token-logo"]');
+  expect(logo()?.querySelector('img')?.getAttribute('src')).toBe('/wallet/tokens/PAX.png');
+  await openToken(TOKEN_A);
+  expect(logo()?.querySelector('img')?.getAttribute('src')).toBe(
+    `/wallet/api/token-icon/${TOKEN_A.toLowerCase()}`
+  );
+  await act(async () => logo()!.querySelector('img')!.dispatchEvent(new Event('error')));
+  expect(logo()?.querySelector('img')).toBeNull();
+  expect(logo()?.querySelector('[data-ui="token-monogram"]')?.textContent).toBe('SA');
+  expect(container.querySelector('img[src*="default_icon"]')).toBeNull();
+}
+
+async function swap_and_receive_carry_the_resolved_token() {
+  const routes: TokenActionRoute[] = [];
+  root = createRoot(container);
+  await act(async () =>
+    root!.render(
+      createElement(TokenActions, {
+        tokenId: TOKENS.WPAX9.address.toLowerCase(),
+        onNavigate: (route) => navigated.push(route),
+        onTokenNavigate: (route) => routes.push(route),
+      })
+    )
+  );
+  await act(async () => {
+    button('Swap').click();
+    button('Receive').click();
+  });
+  expect(routes).toEqual([
+    { name: 'swap', token: TOKENS.WPAX9.address.toLowerCase() },
+    { name: 'receive', token: TOKENS.WPAX9.address.toLowerCase() },
+  ]);
+  expect(navigated).toEqual([]);
+}
+
+async function explorer_uses_resolved_wpax_contract_and_native_home() {
+  const wrapped = resolveTokenDetailIdentity('wpax', CHAIN_ID);
+  expect(tokenExplorerPath(wrapped.tokenId, CHAIN_ID)).toBe(
+    `/token/${TOKENS.WPAX9.address.toLowerCase()}`
+  );
+  expect(tokenExplorerPath('pax', CHAIN_ID)).toBe('');
+  expect(tokenExplorerPath('wpax', CHAIN_ID)).toBeNull();
+  expect(tokenExplorerPath(TOKEN_A, null)).toBeNull();
+  expect(tokenExplorerPath(TOKEN_A, 125000002, { chainId: 125000002, explorerUrl: '' })).toBeNull();
+  expect(tokenExplorerPath(TOKEN_A, 125000002)).toBeNull();
+  document.documentElement.dataset.interface = 'desktop';
+  await mount('wpax');
+  expect(button('Explorer ↗')).toBeDefined();
+  expect(container.querySelector('h1')).toBeNull();
+}
+
+async function social_links_show_https_project_and_hide_unsafe_destinations() {
+  root = createRoot(container);
+  for (const website of [
+    'http://project.example.test',
+    'javascript:alert(1)',
+    'invalid',
+    'https://user:password@project.example.test',
+  ]) {
+    await act(async () =>
+      root!.render(
+        createElement(SocialLinks, {
+          website,
+          twitter: 'javascript:alert(1)',
+          telegram: 'http://t.me/project',
+        })
+      )
+    );
+    expect(container.querySelectorAll('a, button')).toHaveLength(0);
+  }
+  await act(async () =>
+    root!.render(
+      createElement(SocialLinks, {
+        website: 'https://project.example.test/docs',
+        twitter: '@project',
+        telegram: 'project',
+      })
+    )
+  );
+  const links = Array.from(container.querySelectorAll('a'));
+  expect(links.map((link) => link.href)).toEqual([
+    'https://project.example.test/docs',
+    'https://x.com/project',
+    'https://t.me/project',
+  ]);
+  for (const link of links) {
+    expect(link.target).toBe('_blank');
+    expect(link.rel).toBe('noopener noreferrer');
+  }
+}
+
+async function contract_copy_control_exposes_full_address_and_polite_status() {
+  await mount(TOKEN_A);
+  const copy = container.querySelector(`[aria-label="Copy contract address"]`);
+  expect(copy?.tagName).toBe('BUTTON');
+  expect(container.querySelector(`[aria-label="${TOKEN_A.toLowerCase()}"]`)).not.toBeNull();
+  expect(copy?.parentElement?.querySelector('[role="status"][aria-live="polite"]')).not.toBeNull();
+}
+
+test(
+  candle_fetch_rejects_sets_isError_and_retry_recovers.name,
+  candle_fetch_rejects_sets_isError_and_retry_recovers
+);
+test(
+  empty_candle_answer_shows_no_price_data_without_retry.name,
+  empty_candle_answer_shows_no_price_data_without_retry
+);
+test(
+  pool_fetch_rejects_shows_unavailable_and_retry_recovers.name,
+  pool_fetch_rejects_shows_unavailable_and_retry_recovers
+);
+test(
+  decimals_unknown_hides_base_units_value_and_disables_send.name,
+  decimals_unknown_hides_base_units_value_and_disables_send
+);
+test(
+  token_logos_try_bundled_then_route_then_letter_disc.name,
+  token_logos_try_bundled_then_route_then_letter_disc
+);
+test(swap_and_receive_carry_the_resolved_token.name, swap_and_receive_carry_the_resolved_token);
+test(
+  explorer_uses_resolved_wpax_contract_and_native_home.name,
+  explorer_uses_resolved_wpax_contract_and_native_home
+);
+test(
+  social_links_show_https_project_and_hide_unsafe_destinations.name,
+  social_links_show_https_project_and_hide_unsafe_destinations
+);
+test(
+  contract_copy_control_exposes_full_address_and_polite_status.name,
+  contract_copy_control_exposes_full_address_and_polite_status
+);

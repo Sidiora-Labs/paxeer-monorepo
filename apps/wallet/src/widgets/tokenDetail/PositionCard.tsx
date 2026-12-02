@@ -7,6 +7,8 @@
 
 import type { ReactNode } from 'react';
 import { formatUsd } from '@/lib/format';
+import type { TokenIconInput } from '@/lib/token-icons/icons';
+import { tokenDetailWords as words } from './words';
 import { TokenLogo } from '@/components/ui/identity';
 import { maskFigure } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
@@ -23,6 +25,9 @@ export interface PositionCardProps {
   name: string;
   symbol: string;
   logo?: string;
+  token?: TokenIconInput;
+  precisionKnown?: boolean;
+  priceKnown?: boolean;
   /** Amount text without the symbol. */
   amount: string;
   valueUsd: number;
@@ -32,12 +37,19 @@ export interface PositionCardProps {
   actions?: ReactNode;
 }
 
-const TONE = { up: 'text-pax-success', down: 'text-pax-danger', zero: 'text-pax-secondary' } as const;
+const TONE = {
+  up: 'text-pax-success',
+  down: 'text-pax-danger',
+  zero: 'text-pax-secondary',
+} as const;
 
 export function PositionCard({
   loading = false,
   symbol,
   logo,
+  token,
+  precisionKnown = true,
+  priceKnown = true,
   amount,
   valueUsd,
   changeUsd,
@@ -54,15 +66,29 @@ export function PositionCard({
         </div>
       ) : (
         <div className="flex items-center gap-3">
-          <TokenLogo symbol={symbol} src={logo} size={40} className="desktop:hidden" />
+          <TokenLogo
+            symbol={symbol}
+            src={logo}
+            token={token}
+            size={40}
+            className="desktop:hidden"
+          />
           <div className="min-w-0 flex-1">
-            <Figure
-              text={masked ? maskFigure('row') : `${amount} ${symbol}`}
-              className="text-title font-semibold tabular-nums text-pax-strong desktop:text-price desktop:tracking-amount"
-            />
+            {precisionKnown ? (
+              <Figure
+                text={masked ? maskFigure('row') : `${amount} ${symbol}`}
+                className="text-title font-semibold tabular-nums text-pax-strong desktop:text-price desktop:tracking-amount"
+              />
+            ) : (
+              <p className="text-subhead text-pax-secondary">{words.amountUnavailable}</p>
+            )}
             <p className="text-subhead tabular-nums text-pax-secondary">
-              {masked ? maskFigure('row') : formatUsd(valueUsd)}
-              {!masked && changeUsd !== null && (
+              {masked
+                ? maskFigure('row')
+                : !priceKnown || !precisionKnown
+                  ? '—'
+                  : formatUsd(valueUsd)}
+              {!masked && priceKnown && precisionKnown && changeUsd !== null && (
                 <span className={cn('ms-2', TONE[sign])}>
                   {`${sign === 'down' ? '−' : '+'}${formatUsd(Math.abs(changeUsd))}`}
                 </span>
