@@ -62,10 +62,10 @@ export function PageBar(p: {
       }`}
     >
       <div
-        className="mx-auto flex min-h-hit w-full min-w-0 flex-wrap items-center justify-center gap-x-3 px-gutter-desktop py-1"
+        className="mx-auto flex min-h-hit w-full min-w-0 flex-wrap items-center justify-center gap-x-3 px-gutter-desktop"
         style={{ maxWidth: DESKTOP_VAR.gridMax }}
       >
-        <p className="min-w-0">{p.children}</p>
+        <p className="min-w-0 break-words py-2">{p.children}</p>
         {p.action ? (
           <button
             type="button"

@@ -32,10 +32,9 @@ export function registerDesktopAnchor(
   anchors.set(route, [...(anchors.get(route) ?? []), ref]);
   publish();
   return () => {
-    anchors.set(
-      route,
-      (anchors.get(route) ?? []).filter((each) => each !== ref)
-    );
+    const remaining = (anchors.get(route) ?? []).filter((each) => each !== ref);
+    if (remaining.length) anchors.set(route, remaining);
+    else anchors.delete(route);
     publish();
   };
 }

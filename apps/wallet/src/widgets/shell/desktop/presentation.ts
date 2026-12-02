@@ -44,6 +44,7 @@ export const DESKTOP_VAR = {
   side: { 396: 'var(--size-side-column)', 480: 'var(--size-form)' },
   form: { 420: 'var(--size-form-narrow)', 480: 'var(--size-form)', 512: 'var(--size-dialog-512)' },
   prose: 'var(--size-prose)',
+  measure: 'var(--size-measure)',
   settingsList: 'var(--size-settings-list)',
   settingsPane: 'var(--size-settings-pane)',
   toast: 'var(--size-toast)',
@@ -387,8 +388,20 @@ export function headingId(frame: ShellFrame): string {
   return `shell-title-${frame.id}`;
 }
 
-/** The key that changes when another page is shown (drives scroll-to-top and h1 focus). */
+/** The key that changes when another page or Settings pane is shown. */
 export function pageKey(scene: DesktopScene): string {
   const pane = scene.page.settings?.pane;
   return pane ? `${scene.page.frame.id}/${pane.id}` : scene.page.frame.id;
+}
+
+export function isDesktopPageReturn(previous: DesktopScene, next: DesktopScene): boolean {
+  const target = next.page.settings?.pane ?? next.page.frame;
+  const source = previous.page.settings?.pane ?? previous.page.frame;
+  return (
+    target.id !== source.id && previous.pageFrames.some((entry) => entry.frame.id === target.id)
+  );
+}
+
+export function isDesktopTabChange(previous: DesktopScene, next: DesktopScene): boolean {
+  return previous.pageFrames[0]?.frame.id !== next.pageFrames[0]?.frame.id;
 }
