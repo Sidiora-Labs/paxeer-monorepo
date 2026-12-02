@@ -255,18 +255,19 @@ async function approval_host_draws_nothing_while_no_request_waits() {
     expect(document.querySelector('dialog')).toBeNull();
     expect(container.childNodes).toHaveLength(0);
   }
-  let register: ReturnType<typeof useReviewedRequest> | undefined;
+  const { ApprovalHostMissingError } = await import('./ApprovalHost');
   function Outside() {
-    register = useReviewedRequest();
+    useReviewedRequest();
     return null;
   }
-  await act(async () => {
-    root = createRoot(container);
-    root.render(<Outside />);
-  });
-  const release = register!({ kind: 'message', account: ACCOUNT, message: 'Shown' });
-  expect(release).toBeTypeOf('function');
-  release();
+  const rendering = Promise.resolve(
+    act(async () => {
+      root = createRoot(container);
+      root.render(<Outside />);
+    })
+  );
+  await expect(rendering).rejects.toBeInstanceOf(ApprovalHostMissingError);
+  await expect(rendering).rejects.toHaveProperty('code', 'approval_host_missing');
   expect(container.childNodes).toHaveLength(0);
 }
 test(

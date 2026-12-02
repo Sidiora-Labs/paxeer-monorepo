@@ -18,13 +18,26 @@ import { getWalletQueryScope } from '@/lib/queries/scope';
 import type { ConfirmRequest } from '@paxeer/wallet';
 import { Button, Dialog, ApprovalSummary } from '@/components/ui/primitives';
 import { networkForChainId } from '@/lib/networks';
+import { captureError } from '@/lib/observability';
 import { preferencesRepository } from '@/platform/storage/repositories';
 import { WalletProvider, type WalletProviderProps } from '@/wallet/WalletProvider';
 import { APPROVAL_INERT_MS, createApprovalHost, type WaitingApproval } from './host';
 import type { ApprovalFacts } from './request';
 
 type Host = ReturnType<typeof createApprovalHost>;
-const ReviewedContext = createContext<Host['register']>(() => () => {});
+const ReviewedContext = createContext<Host['register'] | null>(null);
+const registerOutsideHost: Host['register'] = () => () => {};
+let missingHostReported = false;
+
+export class ApprovalHostMissingError extends Error {
+  readonly code = 'approval_host_missing';
+
+  constructor() {
+    super('useReviewedRequest: the component is rendered outside the approval host.');
+    this.name = 'ApprovalHostMissingError';
+  }
+}
+
 const tokenCalls = new ethers.Interface([
   'function transfer(address to, uint256 amount) returns (bool)',
   'function approve(address spender, uint256 amount) returns (bool)',
@@ -301,7 +314,14 @@ export function ApprovalHost({
 }
 
 export function useReviewedRequest(): Host['register'] {
-  return useContext(ReviewedContext);
+  const register = useContext(ReviewedContext);
+  if (register !== null) return register;
+  if (process.env.NODE_ENV !== 'production') throw new ApprovalHostMissingError();
+  if (!missingHostReported) {
+    missingHostReported = true;
+    captureError(new ApprovalHostMissingError(), 'approval_host_missing');
+  }
+  return registerOutsideHost;
 }
 
 export function ApprovedWalletProvider(
