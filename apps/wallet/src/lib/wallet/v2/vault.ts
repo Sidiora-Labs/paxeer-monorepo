@@ -54,13 +54,16 @@ export class VaultError extends Error {
   }
 }
 
-interface StoredWallet {
+interface StoredLock {
   readonly id: string;
+  readonly lock: LockRecord;
+  readonly passkey?: { readonly id: string; readonly slot: PasskeySlot };
+}
+
+interface StoredWallet extends StoredLock {
   readonly address: string;
   readonly kind: WalletKind;
-  readonly lock: LockRecord;
   readonly item: ItemRecord;
-  readonly passkey?: { readonly id: string; readonly slot: PasskeySlot };
 }
 
 export interface VaultState {
@@ -102,6 +105,8 @@ export interface VaultOptions {
 }
 
 const WALLET = 'vault-wallet';
+const DEVICE_LOCK = 'vault-device-lock';
+const sessionKey = (key: string) => `vault-session:${key}`;
 const operations = new WeakMap<WalletStore, Promise<unknown>>();
 
 export function createVault(options: VaultOptions) {
@@ -131,7 +136,30 @@ export function createVault(options: VaultOptions) {
   async function wallet(): Promise<StoredWallet> {
     const record = await store.get<StoredWallet>(WALLET);
     if (!record) throw new VaultError('WALLET_MISSING');
-    return record;
+    const shared = await store.get<StoredLock>(DEVICE_LOCK);
+    return shared ? { ...record, ...shared } : record;
+  }
+
+  async function lockRecord(): Promise<StoredLock> {
+    const shared = await store.get<StoredLock>(DEVICE_LOCK);
+    if (shared) return shared;
+    return wallet();
+  }
+
+  async function saveLock(input: StoredLock): Promise<void> {
+    const record: StoredLock = {
+      id: input.id,
+      lock: input.lock,
+      ...(input.passkey ? { passkey: input.passkey } : {}),
+    };
+    const local = await store.get<StoredWallet>(WALLET);
+    const entries = [];
+    if (local) {
+      const { passkey: _passkey, ...rest } = local;
+      entries.push([WALLET, { ...rest, ...record }] as const);
+    }
+    if (await store.get(DEVICE_LOCK)) entries.push([DEVICE_LOCK, record] as const);
+    await store.write(entries);
   }
 
   async function deviceKey(): Promise<CryptoKey> {
@@ -141,7 +169,7 @@ export function createVault(options: VaultOptions) {
   }
 
   async function freshProof<T>(
-    record: StoredWallet,
+    record: StoredLock,
     proof: VaultProof,
     operation: (opened: OpenedLock, device: CryptoKey, slotKey?: Uint8Array) => Promise<T>
   ): Promise<T> {
@@ -184,12 +212,15 @@ export function createVault(options: VaultOptions) {
         throw new VaultError('REPLACEMENT_CONFIRMATION_REQUIRED');
       }
       const device = await getOrCreateDeviceKey(store);
-      const lock = await createLock(pin, device);
-      const opened = await openLock(lock, pin, device);
+      const shared = await store.get<StoredLock>(DEVICE_LOCK);
+      const lock = shared?.lock ?? (await createLock(pin, device));
+      const opened = shared
+        ? await freshProof(shared, { kind: 'pin', pin }, async (value) => value)
+        : await openLock(lock, pin, device);
       const item = await opened.seal(bytes, kind, address);
-      const id = hexlify(crypto.getRandomValues(new Uint8Array(16)));
+      const id = shared?.id ?? hexlify(crypto.getRandomValues(new Uint8Array(16)));
       await store.write([
-        [WALLET, { id, address, kind, lock, item } satisfies StoredWallet],
+        [WALLET, { ...shared, id, address, kind, lock, item } satisfies StoredWallet],
         ['pin-attempts', { failures: 0, lastFailure: 0 } satisfies PinAttempts],
       ]);
       session.lock();
@@ -232,9 +263,86 @@ export function createVault(options: VaultOptions) {
   }
 
   return {
+    ensureSessionLock(pin: string): Promise<void> {
+      return run(async () => {
+        let record = await store.get<StoredLock>(DEVICE_LOCK);
+        record ??= await store.get<StoredWallet>(WALLET);
+        const device = await getOrCreateDeviceKey(store);
+        if (!record) {
+          record = {
+            id: hexlify(crypto.getRandomValues(new Uint8Array(16))),
+            lock: await createLock(pin, device),
+          };
+        }
+        const opened = await freshProof(record, { kind: 'pin', pin }, async (value) => value);
+        await store.put<StoredLock>(DEVICE_LOCK, {
+          id: record.id,
+          lock: record.lock,
+          ...(record.passkey ? { passkey: record.passkey } : {}),
+        });
+        session.unlock(new VaultHolding(record.id, opened));
+      });
+    },
+    unlockSession(proof: VaultProof): Promise<void> {
+      return run(async () => {
+        const record = await lockRecord();
+        await freshProof(record, proof, async (opened) => {
+          session.unlock(new VaultHolding(record.id, opened));
+        });
+      });
+    },
+    withSessionProof<T>(
+      proof: VaultProof,
+      operation: (opened: OpenedLock) => Promise<T>
+    ): Promise<T> {
+      return run(async () => freshProof(await lockRecord(), proof, operation));
+    },
+    sealSession(key: string, value: string): Promise<void> {
+      return run(async () => {
+        const holding = session.use((value) => value);
+        const bytes = new TextEncoder().encode(value);
+        try {
+          const item = await holding.use((opened) => opened.seal(bytes, 'session', key));
+          session.use((current) => {
+            if (current !== holding) throw new VaultError('SESSION_LOCKED');
+          });
+          await store.put(sessionKey(key), item);
+        } finally {
+          bytes.fill(0);
+        }
+      });
+    },
+    openSession(key: string): Promise<string | null> {
+      return run(async () => {
+        if (session.state === 'locked') return null;
+        const item = await store.get<ItemRecord>(sessionKey(key));
+        if (!item) return null;
+        const holding = session.use((value) => value);
+        const value = await holding.use((opened) =>
+          opened.withItem(item, 'session', key, (bytes) => new TextDecoder().decode(bytes))
+        );
+        return session.use((current) => {
+          if (current !== holding) throw new VaultError('SESSION_LOCKED');
+          return value;
+        });
+      });
+    },
+    deleteSession(key: string): Promise<void> {
+      return run(() => store.delete(sessionKey(key)));
+    },
+    releaseSessionLock(): Promise<void> {
+      return run(async () => {
+        session.lock();
+        await store.delete(DEVICE_LOCK);
+        if (!(await store.get(WALLET))) {
+          await store.delete('pin-attempts');
+          await store.delete('device-key');
+        }
+      });
+    },
     state(): Promise<VaultState> {
       return run(async () => {
-        const record = await store.get<StoredWallet>(WALLET);
+        const record = (await store.get(WALLET)) ? await wallet() : undefined;
         const attempts = await store.get<PinAttempts>('pin-attempts');
         const now = options.clock();
         if (
@@ -321,20 +429,20 @@ export function createVault(options: VaultOptions) {
     },
     changePin(proof: VaultProof, nextPin: string): Promise<void> {
       return run(async () => {
-        const record = await wallet();
+        const record = await lockRecord();
         await freshProof(record, proof, async (_opened, device, slotKey) => {
           const lock =
             proof.kind === 'pin'
               ? await changePin(record.lock, proof.pin, nextPin, device)
               : await changePinWithKey(record.lock, record.passkey!.id, slotKey!, device, nextPin);
-          await store.put(WALLET, { ...record, lock } satisfies StoredWallet);
+          await saveLock({ ...record, lock });
           session.lock();
         });
       });
     },
     addPasskey(proof: VaultProof): Promise<void> {
       return run(async () => {
-        const record = await wallet();
+        const record = await lockRecord();
         await freshProof(record, proof, async (_opened, device, slotKey) => {
           const result = await options.passkey.enrolPasskey(options.browser, options.enrollment);
           if (!result.ok) throw new VaultError(result.code);
@@ -353,11 +461,7 @@ export function createVault(options: VaultOptions) {
                     key
                   );
             if (record.passkey) lock = removeKeySlot(lock, record.passkey.id);
-            await store.put(WALLET, {
-              ...record,
-              lock,
-              passkey: { id, slot },
-            } satisfies StoredWallet);
+            await saveLock({ ...record, lock, passkey: { id, slot } });
             session.lock();
           } finally {
             key.fill(0);
@@ -367,12 +471,12 @@ export function createVault(options: VaultOptions) {
     },
     removePasskey(proof: VaultProof): Promise<void> {
       return run(async () => {
-        const record = await wallet();
+        const record = await lockRecord();
         await freshProof(record, proof, async () => {
           if (!record.passkey) throw new VaultError('PASSKEY_MISSING');
           const lock = removeKeySlot(record.lock, record.passkey.id);
           const { passkey: _passkey, ...rest } = record;
-          await store.put(WALLET, { ...rest, lock } satisfies StoredWallet);
+          await saveLock({ ...rest, lock });
           session.lock();
         });
       });
@@ -403,8 +507,10 @@ export function createVault(options: VaultOptions) {
         await freshProof(record, proof, async () => {
           session.lock();
           await store.delete(WALLET);
-          await store.delete('pin-attempts');
-          await store.delete('device-key');
+          if (!(await store.get(DEVICE_LOCK))) {
+            await store.delete('pin-attempts');
+            await store.delete('device-key');
+          }
         });
       });
     },

@@ -184671,7 +184671,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1380]
 title = "Bring the launchpad event vectors of the wallet SDK to the 16 events of the launchpad precompile ABI with four new vectors, so that the whole suite of the wallet SDK passes"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -184702,7 +184702,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.208]
 title = "Draw in the sign-in view of the wallet a button only for a sign-in method that is on, from one public setting with the default email, Google and GitHub, with five new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.207"]
@@ -184864,7 +184864,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1376]
 title = "Connect an existing wallet in the wallet SDK when the binding step cannot complete, and give a typed error for a provision that the service refuses"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.39.1380"]
@@ -185093,7 +185093,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.197]
 title = "A wallet on the device as the third mode of the wallet provider, with the status locked and the stored choice local, with 5 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.196"]
@@ -219466,7 +219466,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1378]
 title = "Complete the identity stage for a wallet whose key the wallet gateway keeps sealed, behind a switch that is off unless it is set on"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.39.1375", "22.39.1379"]
