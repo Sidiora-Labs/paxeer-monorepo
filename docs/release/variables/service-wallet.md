@@ -273,6 +273,7 @@ The root `.env.example` lists the runtime inputs, including the attestor load ge
 | `LAYERX_FILES_OWNER_WALLET_IDENTITY_BINDING_PUBLIC_KEY` | Ownership override for the materialized WALLET_IDENTITY_BINDING_PUBLIC_KEY file | LAYERX_FILES_OWNER | No | `docker/common/env-files.sh` |
 | `LAYERX_FILES_TABLE` | Container secret-file mapping table path | /etc/layerx/files.tsv | No | `docker/common/env-files.sh` |
 | `LAYERX_TRUSTED_PROXIES` | Comma-separated proxy IP addresses or CIDRs trusted for client attribution | Empty | No | `gateway/src/env.ts` |
+| `LAYERX_TRUSTED_PROXY_HOPS` | Whole-number trusted hop count from 0 to 8 for client attribution. Use for a front without fixed addresses; a positive count cannot be combined with `LAYERX_TRUSTED_PROXIES`. A count larger than the real number of hops lets a caller supply its own address. | 0 | No | `gateway/src/env.ts` |
 | `LOADTEST_KEYGEN_TIMEOUT` | Key generation timeout as a positive Go duration; command-line settings override environment values | 10m | No | `attestor/cmd/loadtest/main.go` |
 | `LOADTEST_SESSION_TIMEOUT` | Signing session timeout as a positive Go duration; command-line settings override environment values | 2m | No | `attestor/cmd/loadtest/main.go` |
 | `LOG_LEVEL` | Gateway logging level | info | No | `gateway/src/env.ts` |
