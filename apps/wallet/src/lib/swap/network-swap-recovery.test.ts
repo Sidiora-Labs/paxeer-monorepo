@@ -3,7 +3,10 @@ import { once } from 'node:events';
 import { ethers } from 'ethers';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { createSwapEvm } from './evm-22-33-121.fixture';
-import { executeSwap, prepareSidioraMultihop } from './executor';
+import { executeSwap, prepareSidioraMultihop, ensureApproval } from './executor';
+import { buildSwap, swapReviews, validateSwapBuild, swapApproval, v4Approval } from './build';
+import { vaultApproval, approveVault } from './sdk/pecor';
+import { routerApproval, approveRouter } from './sdk/sidiora';
 import { fetchLaunchpadTokens, getCachedLaunchpadTokens } from './hlpmm-v2';
 import { getSwapQuotes, getBestQuote } from './quoter';
 import { isSidioraToken, type SwapToken } from './constants';
@@ -31,6 +34,9 @@ class MemorySwapStorage implements SwapStorage {
     this.records.delete(key);
   }
 }
+
+const rpcProviders: ethers.JsonRpcProvider[] = [];
+const rpcSubmissions: { to: string; data: string }[] = [];
 
 let evm: Awaited<ReturnType<typeof createSwapEvm>>;
 let stack: Awaited<ReturnType<Awaited<ReturnType<typeof createSwapEvm>>['markets']>>;
@@ -112,12 +118,42 @@ beforeAll(async () => {
   server = createServer(async (request, response) => {
     const url = new URL(request.url!, 'http://localhost');
     requests.push(`${url.pathname}${url.search}`);
-    if (url.pathname === '/metadata') {
+    if (request.method === 'POST') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(Buffer.from(chunk));
+      const call: { id: number; method: string; params: readonly unknown[] } = JSON.parse(
+        Buffer.concat(chunks).toString()
+      );
+      try {
+        const result = await evm.request(call);
+        if (call.method === 'eth_sendTransaction') {
+          rpcSubmissions.push(call.params[0] as { to: string; data: string });
+        }
+        response.setHeader('Content-Type', 'application/json');
+        response.end(JSON.stringify({ jsonrpc: '2.0', id: call.id, result }));
+      } catch (error) {
+        const failure = error as { code?: number; message: string; data?: string };
+        response.setHeader('Content-Type', 'application/json');
+        response.end(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: call.id,
+            error: {
+              code: failure.code ?? -32000,
+              message: failure.message,
+              data: failure.data,
+            },
+          })
+        );
+      }
+      return;
+    }
+    if (url.pathname === '/metadata/') {
       response.setHeader('Content-Type', 'application/json');
       response.end('{}');
       return;
     }
-    if (url.pathname !== '/api/v2/tokens') {
+    if (url.pathname !== '/api/v2/tokens/') {
       response.writeHead(404).end();
       return;
     }
@@ -173,6 +209,7 @@ afterAll(async () => {
       server.close((error) => (error ? reject(error) : resolve()))
     );
   }
+  rpcProviders.forEach((provider) => provider.destroy());
   evm?.provider.destroy();
 });
 
@@ -233,6 +270,7 @@ async function finding_30_indexed_tokens_require_selected_chain_registry_members
   expect(found.some((token) => token.address === TOKENS.USDL.address)).toBe(false);
   expect(getCachedLaunchpadTokens(storage)?.tokens).toEqual([...found]);
   expect(requests.filter((path) => path.startsWith('/api/v2/tokens'))).toHaveLength(2);
+  expect(requests.every((path) => new URL(path, base).pathname.endsWith('/'))).toBe(true);
   // Cache and discovered memberships never carry across endpoint changes, including on the same chain.
   selectNetwork('memory://same-chain-different-tenant');
   expect(getCachedLaunchpadTokens(storage)).toBeNull();
@@ -544,7 +582,195 @@ async function finding_5_restart_reconciles_bridge_receipt_and_resumes_exact_set
   expect(await reopened.actions()).toEqual([]);
 }
 
+async function withPreservedSwapAllowances(proof: () => Promise<void>): Promise<void> {
+  const token = stack.markets[0].contract;
+  const previous = await Promise.all(
+    [CONTRACTS.Router, CONTRACTS.PECORVault].map(async (spender) => ({
+      spender,
+      amount: (await token.allowance(evm.owner, spender)) as bigint,
+    }))
+  );
+  try {
+    await proof();
+  } finally {
+    for (const { spender, amount } of previous) {
+      await stack.send(token, 'approve', spender, amount);
+      expect(await token.allowance(evm.owner, spender)).toBe(amount);
+    }
+  }
+}
+
+function rpcProvider() {
+  const provider = new ethers.JsonRpcProvider(base, undefined, {
+    batchMaxCount: 1,
+    cacheTimeout: -1,
+  });
+  provider.pollingInterval = 10;
+  rpcProviders.push(provider);
+  return provider;
+}
+
+async function swap_signer_uses_the_confirmed_account_and_chain_across_provider_instances() {
+  await withPreservedSwapAllowances(async () => {
+    const reader = rpcProvider();
+    const sender = rpcProvider();
+    const signer = await sender.getSigner();
+    expect(signer.provider).not.toBe(reader);
+    selectNetwork(base, 125, reader);
+    const otherChain = await createSwapEvm(126);
+    try {
+      for (const built of [false, true]) {
+        storage = new MemorySwapStorage();
+        const params = {
+          ...parameters(),
+          amountIn: ethers.parseUnits('1', 6).toString(),
+          recipient: evm.owner.toLowerCase(),
+        };
+        const quote = getBestQuote(await getSwapQuotes(params))!;
+        expect(quote.protocol).toBe('sidiora-multihop');
+        await stack.send(stack.markets[0].contract, 'approve', CONTRACTS.Router, 0);
+        const build = await buildSwap(quote, params, evm.owner);
+        expect(build.transactions.map((entry) => entry.kind)).toEqual(['approval', 'swap']);
+        const reviews = swapReviews(build);
+        expect(reviews).toEqual(
+          build.transactions.map((entry) => ({
+            kind: 'transaction',
+            account: evm.owner,
+            transaction: entry.transaction,
+          }))
+        );
+        await validateSwapBuild(signer, build);
+        const before = await sender.getTransactionCount(evm.owner);
+        for (const invalid of [
+          new ethers.VoidSigner(ethers.ZeroAddress, sender),
+          new ethers.VoidSigner(evm.owner, otherChain.provider),
+          new ethers.VoidSigner(evm.owner),
+        ]) {
+          await expect(
+            executeSwap(invalid, quote, params, { storage, ...(built ? { build } : {}) })
+          ).rejects.toThrow(built ? 'Swap build is stale' : 'Swap signer does not match');
+          expect(storage.records.size).toBe(0);
+          expect(await sender.getTransactionCount(evm.owner)).toBe(before);
+        }
+        const first = stack.markets[0].contract;
+        const second = stack.markets[1].contract;
+        const beforeIn: bigint = await first.balanceOf(evm.owner);
+        const beforeOut: bigint = await second.balanceOf(evm.owner);
+        rpcSubmissions.length = 0;
+        const result = await executeSwap(signer, quote, params, {
+          storage,
+          ...(built ? { build } : {}),
+        });
+        expect(result.receipt.status).toBe(1);
+        expect(new SwapRecovery(evm.owner, quote.network!, storage).read()?.state).toBe(
+          'confirmed'
+        );
+        expect(await first.balanceOf(evm.owner)).toBe(beforeIn - BigInt(params.amountIn));
+        expect(await second.balanceOf(evm.owner)).toBe(beforeOut + BigInt(quote.amountOut));
+        expect(rpcSubmissions).toHaveLength(2);
+        const approval = new ethers.Interface([
+          'function approve(address,uint256) returns (bool)',
+        ]).parseTransaction(rpcSubmissions[0])!;
+        expect(approval.name).toBe('approve');
+        expect(approval.args.toArray()).toEqual([CONTRACTS.Router, BigInt(params.amountIn)]);
+        expect(await first.allowance(evm.owner, CONTRACTS.Router)).toBe(0n);
+      }
+    } finally {
+      otherChain.provider.destroy();
+    }
+  });
+}
+
+async function swap_approvals_encode_only_the_amount_for_each_route() {
+  const first = stack.markets[0].token;
+  const second = stack.markets[1].token;
+  const baseQuote = (await confirmed()).quote;
+  const erc20 = new ethers.Interface(['function approve(address,uint256) returns (bool)']);
+  for (const amount of [1n, 1000n, ethers.parseUnits('1', 6), ethers.parseEther('1000')]) {
+    for (const approval of [
+      vaultApproval(first.address, amount),
+      routerApproval(first.address, amount),
+      v4Approval(first.address, amount),
+    ]) {
+      expect(approval.amount).toBe(amount);
+      expect(approval.unlimited).toBe(false);
+      expect(approval.requiredAllowance).toBe(amount);
+      expect(erc20.decodeFunctionData('approve', approval.transaction.data).toArray()).toEqual([
+        approval.spender,
+        amount,
+      ]);
+      expect(approval.amount).not.toBe(ethers.MaxUint256);
+    }
+    for (const [protocol, tokenIn, tokenOut, spender] of [
+      ['pecor', TOKENS.USDL, TOKENS.WETH, CONTRACTS.PECORVault],
+      ['sidiora', TOKENS.USDL, first, CONTRACTS.Router],
+      ['sidiora', first, TOKENS.USDL, CONTRACTS.Router],
+      ['sidiora-multihop', first, second, CONTRACTS.Router],
+      ['pecor-v4-multihop', first, TOKENS.WETH, CONTRACTS.PECORRouter],
+    ] as const) {
+      const approval = swapApproval({
+        ...baseQuote,
+        network: undefined,
+        protocol,
+        tokenIn,
+        tokenOut,
+        amountIn: amount.toString(),
+      })!;
+      expect(approval.spender).toBe(spender);
+      expect(approval.token).toBe(tokenIn.address);
+      expect(approval.amount).toBe(amount);
+      expect(approval.unlimited).toBe(false);
+      expect(erc20.decodeFunctionData('approve', approval.transaction.data).toArray()).toEqual([
+        spender,
+        amount,
+      ]);
+    }
+  }
+}
+
+async function swap_approval_is_sent_only_when_the_amount_exceeds_the_allowance() {
+  await withPreservedSwapAllowances(async () => {
+    const first = stack.markets[0];
+    const amount = ethers.parseUnits('1', 6);
+    for (const [spender, approve] of [
+      [CONTRACTS.PECORVault, approveVault],
+      [CONTRACTS.Router, approveRouter],
+    ] as const) {
+      for (const allowance of [0n, amount - 1n, amount, amount + 1n]) {
+        await stack.send(first.contract, 'approve', spender, allowance);
+        const nonce = await evm.provider.getTransactionCount(evm.owner);
+        expect(await approve(first.token.address, evm.signer, amount)).toBe(allowance < amount);
+        expect(await evm.provider.getTransactionCount(evm.owner)).toBe(
+          nonce + (allowance < amount ? 1 : 0)
+        );
+        expect(await first.contract.allowance(evm.owner, spender)).toBe(
+          allowance < amount ? amount : allowance
+        );
+      }
+    }
+    await stack.send(first.contract, 'approve', CONTRACTS.PECORVault, 0);
+    expect(await ensureApproval(evm.signer, first.token.address, amount)).toBe(true);
+    expect(await first.contract.allowance(evm.owner, CONTRACTS.PECORVault)).toBe(amount);
+
+    for (const allowance of [amount, amount + 1n]) {
+      await stack.send(first.contract, 'approve', CONTRACTS.Router, allowance);
+      const params = { ...parameters(), amountIn: amount.toString() };
+      const quote = getBestQuote(await getSwapQuotes(params))!;
+      const build = await buildSwap(quote, params, evm.owner);
+      expect(build.transactions.map((entry) => entry.kind)).toEqual(['swap']);
+      const nonce = await evm.provider.getTransactionCount(evm.owner);
+      const result = await executeSwap(evm.signer, quote, params, { storage });
+      expect(result.receipt.status).toBe(1);
+      expect(await evm.provider.getTransactionCount(evm.owner)).toBe(nonce + 1);
+      expect(await first.contract.allowance(evm.owner, CONTRACTS.Router)).toBe(allowance - amount);
+    }
+  });
+}
+
 for (const proof of [
+  swap_signer_uses_the_confirmed_account_and_chain_across_provider_instances,
+  swap_approvals_encode_only_the_amount_for_each_route,
+  swap_approval_is_sent_only_when_the_amount_exceeds_the_allowance,
   finding_29_registry_capability_controls_route_selection,
   finding_30_indexed_tokens_require_selected_chain_registry_membership,
   finding_31_failed_pages_preserve_good_inventory_and_bound_exposes_continuation,

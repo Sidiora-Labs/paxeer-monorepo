@@ -233,7 +233,7 @@ const routes: Route[] = [
     method: 'swapExactInToNative',
     spender: CONTRACTS.PECORVault,
     approvalToken: TOKENS.USDL.address,
-    unlimited: true,
+    unlimited: false,
   },
   {
     protocol: 'pecor',
@@ -242,7 +242,7 @@ const routes: Route[] = [
     method: 'swapExactIn',
     spender: CONTRACTS.PECORVault,
     approvalToken: TOKENS.USDL.address,
-    unlimited: true,
+    unlimited: false,
   },
   {
     protocol: 'sidiora',
@@ -251,7 +251,7 @@ const routes: Route[] = [
     method: 'buy',
     spender: CONTRACTS.Router,
     approvalToken: TOKENS.USDL.address,
-    unlimited: true,
+    unlimited: false,
   },
   {
     protocol: 'sidiora',
@@ -260,7 +260,7 @@ const routes: Route[] = [
     method: 'sell',
     spender: CONTRACTS.Router,
     approvalToken: FIRST.address,
-    unlimited: true,
+    unlimited: false,
   },
   {
     protocol: 'sidiora-multihop',
@@ -269,7 +269,7 @@ const routes: Route[] = [
     method: 'swapTokenForToken',
     spender: CONTRACTS.Router,
     approvalToken: FIRST.address,
-    unlimited: true,
+    unlimited: false,
   },
   {
     protocol: 'sidiora-multihop',
@@ -278,7 +278,7 @@ const routes: Route[] = [
     method: 'swapTokenForToken',
     spender: CONTRACTS.Router,
     approvalToken: SECOND.address,
-    unlimited: true,
+    unlimited: false,
   },
   {
     protocol: 'pecor-v4-multihop',
@@ -425,7 +425,7 @@ async function swap_build_gives_what_the_execution_of_today_sends_on_every_route
 
 async function swap_build_holds_an_approval_only_where_the_allowance_is_short() {
   for (const route of routes) {
-    const required = route.spender === CONTRACTS.Router ? ethers.MaxUint256 : 1000n;
+    const required = 1000n;
     for (const allowance of [0n, required - 1n, required, ethers.MaxUint256]) {
       const { provider, signer, quote, params } = await setup(route, allowance);
       const build = await buildSwap(quote, params, ACCOUNT);
@@ -439,7 +439,7 @@ async function swap_build_holds_an_approval_only_where_the_allowance_is_short() 
         expect(approval).toMatchObject({
           token: route.approvalToken,
           spender: route.spender,
-          amount: route.unlimited ? ethers.MaxUint256 : 1000n,
+          amount: 1000n,
           unlimited: route.unlimited,
         });
         expect(approval.transaction.to).toBe(route.approvalToken);
@@ -616,6 +616,7 @@ async function swap_with_a_build_refuses_an_ended_quote_and_another_network() {
     if (changed === 'provider') {
       const other = new TableProvider();
       providers.push(other);
+      other.chain = 126;
       signing = new RecordingSigner(other);
     }
     await stale(

@@ -3,6 +3,7 @@ import { rewriteLogoUrl } from '@/lib/mediaProxy';
 import type { SwapToken } from './constants';
 import {
   getSwapNetwork,
+  swapReadUrl,
   quoteNetwork,
   assertQuoteNetwork,
   resolveTokenCapability,
@@ -42,7 +43,13 @@ async function enrichWithSidioraMetadata(
       const chunk = missing.slice(i, i + METADATA_BATCH_SIZE);
       const addrList = chunk.map((t) => t.address).join(',');
       try {
-        const res = await fetch(`${getSwapNetwork().metadataUrl}?addresses=${addrList}`);
+        const res = await fetch(
+          swapReadUrl(
+            getSwapNetwork().metadataUrl,
+            '',
+            new URLSearchParams({ addresses: addrList })
+          )
+        );
         if (!res.ok) continue;
         const data: Record<string, any> = await res.json();
         for (const [k, v] of Object.entries(data)) {
@@ -136,7 +143,7 @@ export async function fetchLaunchpadTokens(
     while (pages < 10 && scanned < 500) {
       assertQuoteNetwork(source);
       const qs = new URLSearchParams({ ...continuation, type: 'ERC-20' });
-      const url = `${network.indexerUrl.replace(/\/$/, '')}/api/v2/tokens?${qs}`;
+      const url = swapReadUrl(network.indexerUrl, '/api/v2/tokens', qs);
       if (visited.has(url)) throw new Error('Token index returned a repeated cursor');
       visited.add(url);
       const response = await fetch(url);
