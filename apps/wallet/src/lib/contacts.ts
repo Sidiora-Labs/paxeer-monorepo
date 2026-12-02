@@ -4,6 +4,17 @@ import { validateEvmAddress } from '@/lib/txValidation';
 
 export type Contact = ContactRecord;
 
+export function hasContactChanges(
+  contact: Contact,
+  values: Pick<Contact, 'name' | 'address' | 'note'>
+): boolean {
+  return (
+    values.name.trim() !== contact.name ||
+    values.address.trim() !== contact.address ||
+    (values.note?.trim() || undefined) !== contact.note
+  );
+}
+
 export class DuplicateContactError extends Error {
   constructor(readonly contact: Contact) {
     super('A contact with this address already exists');
