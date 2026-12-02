@@ -14,6 +14,12 @@ const adminToken = randomBytes(32).toString('hex');
 const chain = new TestChain(125);
 const clients = new Set<AttestorClient>();
 const pools: Array<typeof import('../src/db/pool.js')> = [];
+const inventoryWarningLines: string[] = [];
+const inventoryWarningStream = {
+  write(line: string): void {
+    inventoryWarningLines.push(line);
+  }
+};
 const newerKey: WalletInventoryKey = {
   key_id: 'custody-inventory-admitted-key',
   epoch: 0,
@@ -37,6 +43,7 @@ let tls: Agent;
 let originalToken: string;
 let admittedToken: string;
 let followingToken: string;
+let recoveryToken: string;
 let originalInventory: WalletInventory;
 let endpoints: string[];
 
@@ -144,7 +151,7 @@ beforeAll(async () => {
   authority = await import('../src/agent/authority.js');
   await trackConfiguredClient();
   const { adminRoutes } = await import('../src/routes/admin.js');
-  app = Fastify();
+  app = Fastify({ logger: { level: 'warn', stream: inventoryWarningStream } });
   await app.register(adminRoutes);
   await app.ready();
 }, 180_000);
@@ -318,4 +325,115 @@ test(
 test(
   custodyInventoryRefreshesOtherGatewayWithoutRestart.name,
   custodyInventoryRefreshesOtherGatewayWithoutRestart
+);
+
+function inventoryWarnings(): Record<string, unknown>[] {
+  return inventoryWarningLines.map((text) => {
+    const { level, time, pid, hostname, reqId, ...line } = JSON.parse(text);
+    expect(level).toBe(40);
+    expect(time).toEqual(expect.any(Number));
+    expect(pid).toEqual(expect.any(Number));
+    expect(hostname).toEqual(expect.any(String));
+    expect(reqId).toEqual(expect.any(String));
+    return line;
+  });
+}
+
+async function inventoryPublishLogsEachMemberThatDidNotAcknowledge(): Promise<void> {
+  inventoryWarningLines.length = 0;
+  const before = await retainedInventory();
+  recoveryToken = signedInventory('6', [newerKey, followingKey]);
+  expect(await peerInventory(endpoints[4]!, recoveryToken)).toEqual({
+    status: 200,
+    body: { node_id: originalInventory.members[4]!.id, sequence: '6', status: 'admitted' }
+  });
+  const firstToken = signedInventory('5', [newerKey, followingKey]);
+  const first = await admit(firstToken);
+  expect(first.statusCode).toBe(502);
+  expect(first.json()).toEqual({
+    sequence: '5',
+    members: originalInventory.members.map((member, index) =>
+      index === 4
+        ? { node_id: member.id, sequence: null, error: 'inventory_refused' }
+        : { node_id: member.id, sequence: '5' }
+    )
+  });
+  const memberLines = originalInventory.members.map((member) => ({
+    node_id: member.id,
+    member_error: 'inventory_refused',
+    cause_category: 'token',
+    cause_code: 'agent_invalid',
+    upstream_status: 401,
+    msg: 'inventory member did not acknowledge'
+  }));
+  const firstLines = [
+    memberLines[4],
+    {
+      sequence: '5',
+      members: 5,
+      acknowledged: 4,
+      not_acknowledged: 1,
+      msg: 'inventory publication not retained'
+    }
+  ];
+  expect(inventoryWarnings()).toEqual(firstLines);
+
+  const secondToken = signedInventory('5', [newerKey, followingKey]);
+  expect(secondToken).not.toBe(firstToken);
+  const second = await admit(secondToken);
+  expect(second.statusCode).toBe(502);
+  expect(second.json()).toEqual({
+    sequence: '5',
+    members: originalInventory.members.map((member) => ({
+      node_id: member.id,
+      sequence: null,
+      error: 'inventory_refused'
+    }))
+  });
+  expect(inventoryWarnings()).toEqual([
+    ...firstLines,
+    ...memberLines,
+    {
+      sequence: '5',
+      members: 5,
+      acknowledged: 0,
+      not_acknowledged: 5,
+      msg: 'inventory publication not retained'
+    }
+  ]);
+  for (const line of inventoryWarningLines) {
+    for (const token of [firstToken, secondToken, recoveryToken]) {
+      expect(line).not.toContain(token);
+      for (const part of token.split('.')) expect(line).not.toContain(part);
+    }
+    expect(line).not.toContain(adminToken);
+    expect(line).not.toContain(`Bearer ${adminToken}`);
+    for (const member of originalInventory.members) expect(line).not.toContain(member.spki_sha256);
+    for (const endpoint of endpoints) expect(line).not.toContain(endpoint);
+  }
+  expect(await retainedInventory()).toEqual(before);
+}
+
+async function inventoryPublishThatIsRetainedLogsNoWarnLine(): Promise<void> {
+  inventoryWarningLines.length = 0;
+  const response = await admit(recoveryToken);
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({
+    sequence: '6',
+    members: originalInventory.members.map((member) => ({ node_id: member.id, sequence: '6' }))
+  });
+  expect(await retainedInventory()).toEqual({
+    inventory_sequence: '6',
+    inventory_token: recoveryToken
+  });
+  expect(inventoryWarningLines).toEqual([]);
+}
+
+test(
+  inventoryPublishLogsEachMemberThatDidNotAcknowledge.name,
+  inventoryPublishLogsEachMemberThatDidNotAcknowledge
+);
+test(
+  inventoryPublishThatIsRetainedLogsNoWarnLine.name,
+  inventoryPublishThatIsRetainedLogsNoWarnLine
 );
