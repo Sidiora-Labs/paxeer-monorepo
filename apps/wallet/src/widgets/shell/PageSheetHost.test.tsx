@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
-import { act, useRef } from 'react';
+import { act, useLayoutEffect, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { contentHeight, useTopFrameHeight } from './PageSheetHost';
+import { MotionConfig, visualElementStore } from 'framer-motion';
+import type { ShellCore } from './context';
+import { OPEN_CONFIG, topFrame } from './navigator';
+import { PageSheetHost, contentHeight, useTopFrameHeight } from './PageSheetHost';
+import { ShellProvider } from './ShellProvider';
+import { ShellPinnedActions } from './ShellPinnedActions';
+import { registerShellRoute, resetShellRoutes } from './registerShellRoute';
+import { useShellCore } from './useShell';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -36,7 +43,9 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
+  resetShellRoutes();
   container.remove();
+  document.documentElement.style.removeProperty('--shell-keyboard-inset');
 });
 
 /** A fitted sheet's top frame: content of 300 and a bottom padding that makes room for the band. */
@@ -92,3 +101,128 @@ describe('fitted page sheet', () => {
     frame.remove();
   });
 });
+
+let shell: ShellCore;
+function SheetProbe() {
+  const core = useShellCore();
+  useLayoutEffect(() => {
+    shell = core;
+  });
+  return <PageSheetHost />;
+}
+
+async function mountSheets() {
+  window.history.replaceState(null, '', '/wallet/');
+  root = createRoot(container);
+  await act(async () =>
+    root!.render(
+      <MotionConfig reducedMotion="always">
+        <ShellProvider config={OPEN_CONFIG} interface="phone">
+          <SheetProbe />
+        </ShellProvider>
+      </MotionConfig>
+    )
+  );
+}
+
+async function heldSheetControlsStayDisabled() {
+  await mountSheets();
+  await act(async () => shell.openSheet({ name: 'send' }));
+  let release = () => {};
+  await act(async () => {
+    release = shell.hold('send');
+  });
+  const previous = shell.location;
+  const close = container.querySelector<HTMLButtonElement>('[data-shell-close]')!;
+  expect(close.disabled).toBe(true);
+  expect(close.getAttribute('aria-disabled')).toBe('true');
+  expect(close.style.opacity).toBe('0.4');
+  await act(async () => close.click());
+  await act(async () => container.querySelector<HTMLElement>('[data-shell-scrim]')!.click());
+  expect(shell.location).toBe(previous);
+  await act(async () => release());
+  expect(close.disabled).toBe(false);
+  expect(close.getAttribute('aria-disabled')).toBe('false');
+  await act(async () => shell.pushSheetPage('to'));
+  const back = container.querySelector<HTMLButtonElement>('[data-shell-back]')!;
+  let backCalls = 0;
+  await act(async () => {
+    shell.setHeaderFor(topFrame(shell.location).id, {
+      variant: 'sheet-pushed',
+      onBack: () => {
+        backCalls += 1;
+        return true;
+      },
+    });
+    release = shell.hold('send');
+  });
+  const pushed = shell.location;
+  expect(back.disabled).toBe(true);
+  expect(back.getAttribute('aria-disabled')).toBe('true');
+  expect(back.style.opacity).toBe('0.4');
+  await act(async () => back.click());
+  expect(backCalls).toBe(0);
+  expect(shell.location).toBe(pushed);
+  await act(async () => release());
+  await act(async () => back.click());
+  expect(backCalls).toBe(1);
+}
+
+async function reducedMotionKeepsSheetDragging() {
+  await mountSheets();
+  await act(async () => shell.openSheet({ name: 'receive' }));
+  const sheet = container.querySelector<HTMLElement>('[data-shell-sheet]')!;
+  const props = visualElementStore.get(sheet)!.getProps();
+  expect(props.drag).toBe('y');
+  expect(props.animate).toMatchObject({ transition: { duration: 0 } });
+  let release = () => {};
+  await act(async () => {
+    release = shell.hold('receive');
+  });
+  expect(visualElementStore.get(sheet)!.getProps().drag).toBe(false);
+  await act(async () => release());
+  expect(visualElementStore.get(sheet)!.getProps().drag).toBe('y');
+}
+
+async function fittedSheetLiftsAndCapsAboveKeyboard() {
+  function ReceiveForm() {
+    return (
+      <>
+        <label>
+          Amount
+          <input name="amount" />
+        </label>
+        <ShellPinnedActions>
+          <button type="button">Continue</button>
+        </ShellPinnedActions>
+      </>
+    );
+  }
+  registerShellRoute({
+    screen: 'receive',
+    kind: 'sheet',
+    parent: 'portfolio',
+    component: ReceiveForm,
+  });
+  await mountSheets();
+  await act(async () => shell.openSheet({ name: 'receive' }));
+  await act(async () => shell.setTabBarHidden('keyboard', true));
+  document.documentElement.style.setProperty('--shell-keyboard-inset', '300px');
+  const sheet = container.querySelector<HTMLElement>('[data-shell-sheet]')!;
+  expect(sheet.dataset.shellSheetSize).toBe('fit');
+  expect(sheet.style.bottom).toBe('var(--shell-keyboard-inset, 0px)');
+  expect(sheet.style.maxHeight).toContain('100dvh - var(--shell-keyboard-inset, 0px)');
+  expect(sheet.style.maxHeight).toContain('max(');
+  const band = sheet.querySelector<HTMLElement>('[data-shell-pinned]')!;
+  expect(band.style.position).toBe('absolute');
+  expect(band.style.bottom).toBe('var(--space-2)');
+  const frame = sheet.querySelector<HTMLElement>('[data-shell-frame]')!;
+  expect(frame.style.paddingBottom).toContain('calc(0px +');
+  expect(frame.style.paddingBottom).not.toContain('--shell-keyboard-inset');
+  await act(async () => shell.setTabBarHidden('keyboard', false));
+  expect(sheet.style.bottom).toBe('0px');
+}
+
+it(heldSheetControlsStayDisabled.name, heldSheetControlsStayDisabled);
+it(reducedMotionKeepsSheetDragging.name, reducedMotionKeepsSheetDragging);
+it(fittedSheetLiftsAndCapsAboveKeyboard.name, fittedSheetLiftsAndCapsAboveKeyboard);
