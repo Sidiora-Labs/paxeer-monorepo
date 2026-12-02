@@ -1,6 +1,8 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withSentryConfig } from '@sentry/nextjs';
+import { retiredWorkerRewrites } from './scripts/retired-workers.mjs';
+import { finalizeOfflinePrecache } from './scripts/offline-precache.mjs';
 
 const appDir = path.dirname(fileURLToPath(import.meta.url));
 const walletSdk = path.resolve(appDir, '../../sdk/wallet/src/index.ts');
@@ -17,6 +19,9 @@ const nextConfig = {
   trailingSlash: true,
   outputFileTracingRoot: path.resolve(appDir, '../..'),
   reactStrictMode: true,
+  compiler: {
+    runAfterProductionCompile: finalizeOfflinePrecache,
+  },
   experimental: {
     externalDir: true,
     extensionAlias: {
@@ -30,6 +35,7 @@ const nextConfig = {
   async rewrites() {
     return {
       beforeFiles: [
+        ...retiredWorkerRewrites,
         {
           source: '/api/pns/api/v1/addresses\\:lookup/',
           destination: '/api/pns/api/v1/addresses-lookup/',
@@ -46,6 +52,14 @@ const nextConfig = {
   // PWA headers
   async headers() {
     return [
+      ...retiredWorkerRewrites.map(({ source }) => ({
+        source,
+        basePath: false,
+        headers: [
+          { key: 'Cache-Control', value: 'no-store' },
+          { key: 'Service-Worker-Allowed', value: '/' },
+        ],
+      })),
       {
         source: '/(.*)',
         headers: [
@@ -63,6 +77,13 @@ const nextConfig = {
           },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options', value: 'DENY' },
+        ],
+      },
+      {
+        source: '/retire-worker.js',
+        headers: [
+          { key: 'Cache-Control', value: 'no-store' },
+          { key: 'Service-Worker-Allowed', value: '/' },
         ],
       },
       {

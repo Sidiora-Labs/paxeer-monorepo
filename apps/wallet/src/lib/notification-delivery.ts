@@ -3,6 +3,8 @@ import { getAddressTransactions, getAddressTokenTransfers } from './data/api/add
 import type { Transaction, TokenTransfer, PaginatedResponse } from './data';
 import { boundedHistoryParams } from './wallet-history';
 import { validateWalletChainId } from './wallet-read-contract';
+import { preferencesRepository } from '@/platform/storage/repositories';
+import { notificationAllowed, parseNotificationPreferences } from '@/pwa/notification-preferences';
 
 interface StreamCursor {
   block: number;
@@ -82,41 +84,8 @@ const deliveryRepository = defineStorageRepository<DeliveryState>({
   },
 });
 
-export interface CampaignAnnouncement {
-  id: string;
-  title: string;
-  startsAt: number;
-  endsAt: number;
-  eligibility: { text: string; sourceUrl: string; verifiedAt: number };
-}
-
-export function parseCampaignAnnouncement(input: unknown): CampaignAnnouncement {
-  if (!input || typeof input !== 'object') throw new TypeError('Campaign announcement is invalid');
-  const campaign = input as CampaignAnnouncement;
-  if (
-    typeof campaign.id !== 'string' ||
-    !/^[A-Za-z0-9_-]{1,80}$/.test(campaign.id) ||
-    typeof campaign.title !== 'string' ||
-    campaign.title.length < 1 ||
-    campaign.title.length > 120 ||
-    !Number.isSafeInteger(campaign.startsAt) ||
-    !Number.isSafeInteger(campaign.endsAt) ||
-    campaign.startsAt < 0 ||
-    campaign.endsAt <= campaign.startsAt ||
-    !campaign.eligibility ||
-    typeof campaign.eligibility.text !== 'string' ||
-    campaign.eligibility.text.length < 1 ||
-    campaign.eligibility.text.length > 500 ||
-    !Number.isSafeInteger(campaign.eligibility.verifiedAt) ||
-    campaign.eligibility.verifiedAt < 0 ||
-    campaign.eligibility.verifiedAt > campaign.startsAt
-  )
-    throw new TypeError('Campaign announcement is invalid');
-  const source = new URL(campaign.eligibility.sourceUrl);
-  if (source.protocol !== 'https:' || source.username || source.password)
-    throw new TypeError('Campaign eligibility source is invalid');
-  return campaign;
-}
+export { parseCampaignAnnouncement, type CampaignAnnouncement } from '@/pwa/campaign-announcement';
+import { parseCampaignAnnouncement } from '@/pwa/campaign-announcement';
 
 export type NotificationSink = (title: string, options: NotificationOptions) => Promise<void>;
 interface Activity {
@@ -252,16 +221,36 @@ export class NotificationDelivery {
     }));
     for (const activity of [...native.incoming, ...token.incoming]) {
       if (this.stopped) return;
+      if (
+        !notificationAllowed(
+          'tx_received',
+          parseNotificationPreferences(preferencesRepository.read().notifications)
+        )
+      )
+        continue;
       await this.notify('Transaction Received', {
         body: 'You received a committed transfer.',
         tag: `${key}:${activity.id}`,
-        data: { url: '/', chainId, walletAddress: address, eventId: activity.id },
+        data: {
+          url: `/wallet/?screen=tx-detail&hash=${encodeURIComponent(activity.id.split(':')[1])}`,
+          category: 'tx_received',
+          chainId,
+          walletAddress: address,
+          eventId: activity.id,
+        },
       });
     }
   }
 
   async checkCampaign(now = Date.now()): Promise<void> {
-    const url = new URL('/wallet/api/notifications/campaign', window.location.origin);
+    if (
+      !notificationAllowed(
+        'news',
+        parseNotificationPreferences(preferencesRepository.read().notifications)
+      )
+    )
+      return;
+    const url = new URL('/wallet/api/notifications/campaign/', window.location.origin);
     const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
     if (response.status === 204) return;
     if (!response.ok) throw new Error(`Campaign announcement unavailable (${response.status})`);
@@ -280,7 +269,7 @@ export class NotificationDelivery {
     await this.notify(campaign.title, {
       body: `${new Date(campaign.startsAt).toISOString()} – ${new Date(campaign.endsAt).toISOString()}. ${campaign.eligibility.text} Eligibility: ${campaign.eligibility.sourceUrl}`,
       tag: `campaign:${campaign.id}`,
-      data: { url: campaign.eligibility.sourceUrl, campaignId: campaign.id },
+      data: { url: campaign.url ?? '/wallet/', category: 'news', campaignId: campaign.id },
     });
   }
 }

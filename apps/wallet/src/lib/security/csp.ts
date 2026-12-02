@@ -31,7 +31,10 @@ export function connectOrigins(env: PwaNetworkEnv = processPwaNetworkEnv()): Con
 
 function directive(policy: string, name: string): string[] | null {
   for (const part of policy.split(';')) {
-    const tokens = part.trim().split(/\s+/).filter((token) => token.length > 0);
+    const tokens = part
+      .trim()
+      .split(/\s+/)
+      .filter((token) => token.length > 0);
     if (tokens[0] === name) return tokens.slice(1);
   }
   return null;
@@ -39,7 +42,7 @@ function directive(policy: string, name: string): string[] | null {
 
 export function assertConnectSrcCoversConfigured(
   policy: string,
-  env: PwaNetworkEnv = processPwaNetworkEnv(),
+  env: PwaNetworkEnv = processPwaNetworkEnv()
 ): void {
   const sources = directive(policy, 'connect-src');
   if (sources === null) throw new Error('the policy has no connect-src directive');
@@ -64,7 +67,7 @@ export function createCspNonce(): string {
 
 export function buildContentSecurityPolicy(
   nonce: string,
-  env: PwaNetworkEnv = processPwaNetworkEnv(),
+  env: PwaNetworkEnv = processPwaNetworkEnv()
 ): string {
   const connect = connectOrigins(env).map((entry) => entry.origin);
   const directives = [
@@ -84,5 +87,7 @@ export function buildContentSecurityPolicy(
     "frame-ancestors 'none'",
     'upgrade-insecure-requests',
   ];
-  return directives.join('; ');
+  const policy = directives.join('; ');
+  assertConnectSrcCoversConfigured(policy, env);
+  return policy;
 }

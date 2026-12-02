@@ -568,3 +568,34 @@ test(
   campaign_retry_policy_persists_exhaustion_without_marking_transient_attempts_sent,
   campaign_retry_policy_persists_exhaustion_without_marking_transient_attempts_sent
 );
+
+async function push_received_transfer_opens_its_transaction_and_nudge_opens_portfolio() {
+  const directory = await scratchDirectory();
+  const peer = await pushEndpoint((_, response) => response.writeHead(201).end());
+  try {
+    const store = createPushStore(directory);
+    const subscription = peer.subscription('/transfer-link');
+    await store.upsertSubscription(subscription);
+    const service = createPushService(store, peer.options);
+    const hash = `0x${'a'.repeat(64)}`;
+    expect((await service.notifyTransactionReceived(subscription.walletAddress, hash)).sent).toBe(
+      1
+    );
+    expect(peer.received[0].payload.url).toBe(`/wallet/?screen=tx-detail&hash=${hash}`);
+    expect(peer.received[0].payload.category).toBe('tx_received');
+    await store.removeSubscription(subscription.endpoint);
+    await store.upsertSubscription(peer.subscription('/portfolio-link'));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect((await service.sendInactivityNudges(0)).sent).toBe(1);
+    expect(peer.received[1].payload.url).toBe('/wallet/');
+    expect(peer.received[1].payload.category).toBe('news');
+  } finally {
+    await peer.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+test(
+  push_received_transfer_opens_its_transaction_and_nudge_opens_portfolio.name,
+  push_received_transfer_opens_its_transaction_and_nudge_opens_portfolio
+);

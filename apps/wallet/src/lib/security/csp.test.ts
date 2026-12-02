@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PWA_NETWORK_ENV, PwaConfigError, networkOnlyBases, type PwaNetworkEnv } from '@/pwa/config';
+import {
+  PWA_NETWORK_ENV,
+  PwaConfigError,
+  networkOnlyBases,
+  type PwaNetworkEnv,
+} from '@/pwa/config';
 import {
   assertConnectSrcCoversConfigured,
   buildContentSecurityPolicy,
@@ -20,10 +25,15 @@ const FULL: PwaNetworkEnv = {
   NEXT_PUBLIC_POINTS_API_BASE: 'https://points.example.com',
   NEXT_PUBLIC_MARKET_DATA_API: 'https://market.example.com/api',
   NEXT_PUBLIC_FX_RATES_API: 'https://rates.example.com/v6',
+  NEXT_PUBLIC_PERPS_GATEWAY_URL: 'https://perps.example.com/v1',
+  NEXT_PUBLIC_PAXAI_VIEWS_URL: 'https://inference.example.com/views',
 };
 
 function connectSrc(policy: string): string[] {
-  const part = policy.split(';').map((entry) => entry.trim()).find((entry) => entry.startsWith('connect-src '));
+  const part = policy
+    .split(';')
+    .map((entry) => entry.trim())
+    .find((entry) => entry.startsWith('connect-src '));
   return part ? part.split(/\s+/).slice(1) : [];
 }
 
@@ -44,6 +54,8 @@ describe('connect-src from configuration', () => {
       'https://points.example.com',
       'https://market.example.com',
       'https://rates.example.com',
+      'https://perps.example.com',
+      'https://inference.example.com',
       'wss://identity.example.com',
     ]);
     expect(() => assertConnectSrcCoversConfigured(policy, FULL)).not.toThrow();
@@ -74,9 +86,12 @@ describe('connect-src from configuration', () => {
 
   it('names the variable of a missing origin', () => {
     for (const variable of Object.values(PWA_NETWORK_ENV)) {
-      const policy = buildContentSecurityPolicy(createCspNonce(), { ...FULL, [variable]: undefined });
+      const policy = buildContentSecurityPolicy(createCspNonce(), {
+        ...FULL,
+        [variable]: undefined,
+      });
       expect(() => assertConnectSrcCoversConfigured(policy, FULL)).toThrow(
-        `connect-src lacks the origin of ${variable}`,
+        `connect-src lacks the origin of ${variable}`
       );
     }
   });
@@ -84,15 +99,15 @@ describe('connect-src from configuration', () => {
   it('names the origin of an extra source', () => {
     const policy = buildContentSecurityPolicy(createCspNonce(), FULL).replace(
       "connect-src 'self'",
-      "connect-src 'self' https://extra.example.org",
+      "connect-src 'self' https://extra.example.org"
     );
     expect(() => assertConnectSrcCoversConfigured(policy, FULL)).toThrow(
-      'connect-src carries https://extra.example.org, which no configuration name yields',
+      'connect-src carries https://extra.example.org, which no configuration name yields'
     );
     const wider = buildContentSecurityPolicy(createCspNonce(), FULL);
     const narrower = { ...FULL, NEXT_PUBLIC_FX_RATES_API: undefined };
     expect(() => assertConnectSrcCoversConfigured(wider, narrower)).toThrow(
-      'connect-src carries https://rates.example.com, which no configuration name yields',
+      'connect-src carries https://rates.example.com, which no configuration name yields'
     );
   });
 
@@ -112,7 +127,9 @@ describe('connect-src from configuration', () => {
       }
       expect(expected).toBeInstanceOf(PwaConfigError);
       expect(() => buildContentSecurityPolicy(createCspNonce(), env)).toThrow(PwaConfigError);
-      expect(() => buildContentSecurityPolicy(createCspNonce(), env)).toThrow((expected as Error).message);
+      expect(() => buildContentSecurityPolicy(createCspNonce(), env)).toThrow(
+        (expected as Error).message
+      );
     }
   });
 
@@ -122,6 +139,8 @@ describe('connect-src from configuration', () => {
   });
 
   it('covers the release environment', () => {
-    expect(() => assertConnectSrcCoversConfigured(buildContentSecurityPolicy(createCspNonce()))).not.toThrow();
+    expect(() =>
+      assertConnectSrcCoversConfigured(buildContentSecurityPolicy(createCspNonce()))
+    ).not.toThrow();
   });
 });

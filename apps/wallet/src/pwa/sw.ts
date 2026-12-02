@@ -1,8 +1,13 @@
-import { OFFLINE_URL, PRECACHE_URLS, cacheNames, staleCaches, strategyFor } from './caching';
+import { OFFLINE_URL, offlineAssetUrls, cacheNames, staleCaches, strategyFor } from './caching';
 import { MANIFEST_ICONS } from './manifest';
-import { parsePendingPushRenewal } from './push-renewal';
+import { parsePendingPushRenewal } from './pending-push-renewal';
+import { notificationAllowed, parseNotificationPreferences } from './notification-preferences';
 
-declare const __PAXEER_SW__: { readonly version: string; readonly networkOnly: readonly string[] };
+declare const __PAXEER_SW__: {
+  readonly version: string;
+  readonly networkOnly: readonly string[];
+  readonly precache: readonly string[];
+};
 
 interface WorkerExtendableEvent extends Event {
   waitUntil(promise: Promise<unknown>): void;
@@ -71,10 +76,19 @@ const scope = self as unknown as WorkerScope;
 const names = cacheNames(__PAXEER_SW__.version);
 const networkOnly = __PAXEER_SW__.networkOnly;
 const notificationIcon = MANIFEST_ICONS[0].src;
+const NOTIFICATION_PREFERENCES_CACHE = 'paxeer-notification-preferences-v1';
+const preferencesKey = new URL('/wallet/__notification-preferences', scope.location.origin).href;
 
 async function precache(): Promise<void> {
   const cache = await caches.open(names.shell);
-  await cache.addAll(PRECACHE_URLS.map((url) => new Request(url, { cache: 'reload' })));
+  await cache.addAll(__PAXEER_SW__.precache.map((url) => new Request(url, { cache: 'reload' })));
+  const offline = await cache.match(OFFLINE_URL);
+  if (!offline) throw new Error('Offline page was not cached');
+  await cache.addAll(
+    offlineAssetUrls(await offline.text(), scope.location.origin).map(
+      (url) => new Request(url, { cache: 'reload' })
+    )
+  );
 }
 
 async function purge(): Promise<void> {
@@ -113,7 +127,7 @@ function notificationTarget(raw: unknown): string {
     const candidate = new URL(raw, scope.location.origin);
     if (
       candidate.origin === scope.location.origin &&
-      candidate.pathname === '/wallet/' &&
+      candidate.pathname.startsWith('/wallet/') &&
       !candidate.username &&
       !candidate.password
     ) {
@@ -160,9 +174,25 @@ function withRenewalStore<T>(operation: (cache: Cache) => Promise<T>): Promise<T
 }
 
 scope.addEventListener('message', (event) => {
-  const data = event.data as { type?: unknown; id?: unknown } | null;
+  const data = event.data as { type?: unknown; id?: unknown; preferences?: unknown } | null;
   if (data?.type === 'SKIP_WAITING') {
     event.waitUntil(scope.skipWaiting());
+  } else if (data?.type === 'NOTIFICATION_PREFERENCES') {
+    event.waitUntil(
+      (async () => {
+        const source = event.source && new URL(event.source.url);
+        if (
+          !source ||
+          source.origin !== scope.location.origin ||
+          !source.pathname.startsWith('/wallet/')
+        ) {
+          throw new Error('Notification preferences require a wallet client');
+        }
+        const preferences = parseNotificationPreferences(data.preferences);
+        const cache = await caches.open(NOTIFICATION_PREFERENCES_CACHE);
+        await cache.put(preferencesKey, new Response(JSON.stringify(preferences)));
+      })()
+    );
   } else if (data?.type === 'PUSH_RENEWAL_READ' || data?.type === 'PUSH_RENEWAL_ACK') {
     const port = event.ports?.[0];
     if (!port) return;
@@ -233,15 +263,27 @@ scope.addEventListener('push', (event) => {
       ? (input as Record<string, unknown>)
       : {};
   event.waitUntil(
-    scope.registration.showNotification(presentationString(payload.title, 120, 'Paxeer Wallet'), {
-      body: presentationString(payload.body, 500, 'You have a new notification.'),
-      icon: notificationAsset(payload.icon),
-      badge: notificationAsset(payload.badge),
-      data: { url: notificationTarget(payload.url) },
-      tag: presentationString(payload.tag, 128, 'paxeer-default'),
-      requireInteraction:
-        typeof payload.requireInteraction === 'boolean' ? payload.requireInteraction : false,
-    })
+    (async () => {
+      const cache = await caches.open(NOTIFICATION_PREFERENCES_CACHE);
+      const saved = await cache.match(preferencesKey);
+      if (
+        saved &&
+        !notificationAllowed(payload.category, parseNotificationPreferences(await saved.json()))
+      )
+        return;
+      await scope.registration.showNotification(
+        presentationString(payload.title, 120, 'Paxeer Wallet'),
+        {
+          body: presentationString(payload.body, 500, 'You have a new notification.'),
+          icon: notificationAsset(payload.icon),
+          badge: notificationAsset(payload.badge),
+          data: { url: notificationTarget(payload.url) },
+          tag: presentationString(payload.tag, 128, 'paxeer-default'),
+          requireInteraction:
+            typeof payload.requireInteraction === 'boolean' ? payload.requireInteraction : false,
+        }
+      );
+    })()
   );
 });
 

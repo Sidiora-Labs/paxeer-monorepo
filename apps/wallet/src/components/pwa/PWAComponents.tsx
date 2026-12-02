@@ -14,6 +14,9 @@ import { toast } from '@/components/ui/use-toast';
 import { cn } from '@/lib/cn';
 import { usePWA } from '@/providers/PWAProvider';
 import { useInterface } from '@/theme/interface';
+import { createPortal } from 'react-dom';
+import { isIosSafari } from '@/providers/PWAProvider';
+import { usePwaCopy } from './copy';
 
 // ── Prompt queue ────────────────────────────────────────────────────────────
 // One prompt at a time, and only while the shell is idle: on a tab root with no sheet, no overlay,
@@ -159,7 +162,7 @@ function useOverlayEntry(open: boolean, id: PromptId, onDismiss: () => void) {
   }, [open, id]);
 }
 
-const isIOSDevice = () => typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
+const isIOSDevice = () => typeof navigator !== 'undefined' && isIosSafari(navigator);
 
 function SheetDisc({ children }: { children: React.ReactNode }) {
   // Kit gap: the sheet variant of the kit dialog draws no `icon`, so the disc sits in the body.
@@ -212,7 +215,11 @@ export function InstallSheet() {
         </SheetDisc>
         {ios && (
           <ListGroup label={copy.installSteps}>
-            <ListRow kind="value" icon={<span className={cn(TYPE.bodyStrong, 'text-pax-accent')}>1</span>} title={copy.installStepShare} />
+            <ListRow
+              kind="value"
+              icon={<span className={cn(TYPE.bodyStrong, 'text-pax-accent')}>1</span>}
+              title={copy.installStepShare}
+            />
             <ListRow
               kind="value"
               icon={<span className={cn(TYPE.bodyStrong, 'text-pax-accent')}>2</span>}
@@ -222,7 +229,12 @@ export function InstallSheet() {
         )}
         <ButtonPair vertical>
           {!ios && (
-            <Button size="block" onClick={() => void install()} loading={running} disabled={running}>
+            <Button
+              size="block"
+              onClick={() => void install()}
+              loading={running}
+              disabled={running}
+            >
               {copy.installAction}
             </Button>
           )}
@@ -244,7 +256,12 @@ export function InstallSheet() {
 // ── Notification sheet ──────────────────────────────────────────────────────
 
 export function NotificationSheet() {
-  const { showNotificationPrompt, subscribePush, dismissNotificationPrompt, notificationPermission } = usePWA();
+  const {
+    showNotificationPrompt,
+    subscribePush,
+    dismissNotificationPrompt,
+    notificationPermission,
+  } = usePWA();
   const copy = useOnboardingCopy();
   const desktop = useInterface() === 'desktop';
   const [error, setError] = useState<string | null>(null);
@@ -281,15 +298,32 @@ export function NotificationSheet() {
   const actions = (
     <ButtonPair vertical={!desktop}>
       {desktop && (
-        <Button variant="secondary" size="block" onClick={dismiss} disabled={subscribing} aria-label={copy.dismissNotifications}>
+        <Button
+          variant="secondary"
+          size="block"
+          onClick={dismiss}
+          disabled={subscribing}
+          aria-label={copy.dismissNotifications}
+        >
           {copy.notNow}
         </Button>
       )}
-      <Button size="block" onClick={() => void handleAllow()} loading={subscribing} disabled={subscribing}>
+      <Button
+        size="block"
+        onClick={() => void handleAllow()}
+        loading={subscribing}
+        disabled={subscribing}
+      >
         {subscribing ? copy.notificationsEnabling : copy.notificationsEnable}
       </Button>
       {!desktop && (
-        <Button variant="text" size="block" onClick={dismiss} disabled={subscribing} aria-label={copy.dismissNotifications}>
+        <Button
+          variant="text"
+          size="block"
+          onClick={dismiss}
+          disabled={subscribing}
+          aria-label={copy.dismissNotifications}
+        >
           {copy.notNow}
         </Button>
       )}
@@ -326,20 +360,40 @@ export function NotificationSheet() {
   );
 }
 
-// ── Update toast ────────────────────────────────────────────────────────────
-// An action toast that stays until "Refresh" is pressed or it is swiped away; offered once per page life.
-
 export function UpdateToast() {
   const { updateAvailable, applyUpdate } = usePWA();
-  const copy = useOnboardingCopy();
-  const offered = useRef(false);
+  const pwaCopy = usePwaCopy();
+  const desktop = useInterface() === 'desktop';
+  const [footer, setFooter] = useState<Element | null>(null);
   useEffect(() => {
-    if (!updateAvailable || offered.current) return;
-    offered.current = true;
-    // A neutral action toast; on desktop the kit routes it to the shell's toast stack.
-    toast({ title: copy.updateReady, actionButton: { label: copy.updateRefresh, onClick: applyUpdate } });
-  }, [updateAvailable, applyUpdate, copy.updateReady, copy.updateRefresh]);
-  return null;
+    if (!desktop || !updateAvailable) return;
+    const locate = () =>
+      setFooter(document.querySelector('[data-desktop-footer="full"] [data-footer-start]'));
+    locate();
+    const observer = new MutationObserver(locate);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [desktop, updateAvailable]);
+  if (!updateAvailable) return null;
+  const control = (
+    <span
+      data-pwa-update=""
+      className="inline-flex flex-wrap items-center gap-2 text-caption text-pax-secondary"
+      role="status"
+    >
+      {pwaCopy.ready}
+      <Button variant="text" size="compact" onClick={applyUpdate}>
+        {pwaCopy.restart}
+      </Button>
+    </span>
+  );
+  return desktop ? (
+    footer && createPortal(control, footer)
+  ) : (
+    <div className="fixed inset-x-4 bottom-tab-clearance z-toast rounded-control bg-pax-card p-4">
+      {control}
+    </div>
+  );
 }
 
 // ── Offline pill ────────────────────────────────────────────────────────────
@@ -422,6 +476,7 @@ export function FloatingAppIcon() {
 // ── Notification Toggle (inline, for use in Settings) ───────────────────────
 
 export function NotificationToggle({ className = '' }: { className?: string }) {
+  const copy = usePwaCopy();
   const { pushSupported, notificationPermission, isSubscribed, subscribePush, unsubscribePush } =
     usePWA();
   const [loading, setLoading] = useState(false);
@@ -439,7 +494,7 @@ export function NotificationToggle({ className = '' }: { className?: string }) {
     return (
       <div className={`flex items-center gap-2 text-xs text-pax-error ${className}`}>
         <BellOff className="w-3.5 h-3.5 shrink-0" />
-        <span>Notifications blocked — enable in browser settings</span>
+        <span>{copy.blocked}</span>
       </div>
     );
   }
