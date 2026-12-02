@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * Size-change watch. When the interface query answers differently from the interface the
+ * Coarse-pointer devices keep their initial interface for the lifetime of the page.
+ * On a fine-pointer window, when the interface query answers differently from the interface the
  * page was painted in, and the answer has held for 400 ms, the page reloads into the other
  * interface (the URL is kept: the shell writes every location into it). It does not reload
  * while a flow holds the page (a hold or a dirty sheet), nor when the page itself came from
@@ -9,19 +10,18 @@
  * The first-run frame's hold (`data-first-run-hold` on an element of the document) counts as a hold.
  */
 import { useEffect, useRef } from 'react';
-import {
-  decideInterface,
-  INTERFACE_QUERY,
-  readInterface,
-  type Interface,
-} from '@/theme/interface';
+import { decideInterface, INTERFACE_QUERY, readInterface, type Interface } from '@/theme/interface';
 import { useShellChrome, useShellCore } from './useShell';
 
+export const COARSE_POINTER_QUERY = '(pointer: coarse)';
+export const FINE_POINTER_QUERY = '(pointer: fine)';
 export const SETTLE_MS = 400;
 export const RELOAD_GUARD_MS = 30_000;
 
 /** Whether the page was loaded by a reload less than 30 s ago; then the wait left, else 0. */
-export function reloadGuardLeft(perf: Pick<Performance, 'now' | 'getEntriesByType'> | undefined): number {
+export function reloadGuardLeft(
+  perf: Pick<Performance, 'now' | 'getEntriesByType'> | undefined
+): number {
   if (!perf || typeof perf.getEntriesByType !== 'function') return 0;
   const entry = perf.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
   if (!entry || entry.type !== 'reload') return 0;
@@ -72,13 +72,18 @@ export function InterfaceWatch({ reload = defaultReload }: InterfaceWatchProps =
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
+    if (
+      window.matchMedia(COARSE_POINTER_QUERY).matches ||
+      !window.matchMedia(FINE_POINTER_QUERY).matches
+    )
+      return;
     const media = window.matchMedia(INTERFACE_QUERY);
     let settle: ReturnType<typeof setTimeout> | null = null;
     let guard: ReturnType<typeof setTimeout> | null = null;
     let done = false;
 
     const check = () => {
-      if (done) return;
+      if (done || settle !== null) return;
       const decision = watchDecision({
         painted: readInterface(),
         wanted: decideInterface(media.matches),
@@ -101,6 +106,11 @@ export function InterfaceWatch({ reload = defaultReload }: InterfaceWatchProps =
     checkRef.current = check;
 
     const onChange = () => {
+      pendingRef.current = false;
+      if (guard !== null) {
+        clearTimeout(guard);
+        guard = null;
+      }
       if (settle !== null) clearTimeout(settle);
       settle = setTimeout(() => {
         settle = null;
@@ -128,7 +138,8 @@ export function InterfaceWatch({ reload = defaultReload }: InterfaceWatchProps =
       checkRef.current = () => undefined;
       if (settle !== null) clearTimeout(settle);
       if (guard !== null) clearTimeout(guard);
-      if (typeof media.removeEventListener === 'function') media.removeEventListener('change', onChange);
+      if (typeof media.removeEventListener === 'function')
+        media.removeEventListener('change', onChange);
       else media.removeListener(onChange);
     };
   }, []);

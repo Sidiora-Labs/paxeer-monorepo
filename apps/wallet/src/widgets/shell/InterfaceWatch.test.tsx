@@ -4,13 +4,21 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShellCore } from './context';
 import { OPEN_CONFIG } from './navigator';
-import { InterfaceWatch, reloadGuardLeft, SETTLE_MS, watchDecision } from './InterfaceWatch';
+import {
+  COARSE_POINTER_QUERY,
+  FINE_POINTER_QUERY,
+  InterfaceWatch,
+  reloadGuardLeft,
+  SETTLE_MS,
+  watchDecision,
+} from './InterfaceWatch';
 import { ShellProvider } from './ShellProvider';
 import { useShellCore } from './useShell';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let matches = false;
+let coarsePointer = false;
 let listeners: (() => void)[] = [];
 let navigationType = 'navigate';
 let root: Root | null = null;
@@ -52,13 +60,18 @@ async function mount() {
 beforeEach(() => {
   vi.useFakeTimers();
   matches = false;
+  coarsePointer = false;
   listeners = [];
   navigationType = 'navigate';
   reload.mockReset();
   document.documentElement.setAttribute('data-interface', 'desktop');
   window.matchMedia = ((query: string) => ({
     get matches() {
-      return matches;
+      return query === COARSE_POINTER_QUERY
+        ? coarsePointer
+        : query === FINE_POINTER_QUERY
+          ? !coarsePointer
+          : matches;
     },
     media: query,
     addEventListener: (_type: string, listener: () => void) => listeners.push(listener),
@@ -87,11 +100,21 @@ afterEach(async () => {
 
 describe('interface watch (pure)', () => {
   it('decides stay, wait or reload', () => {
-    expect(watchDecision({ painted: 'desktop', wanted: 'desktop', held: true, guardLeft: 5 })).toBe('stay');
-    expect(watchDecision({ painted: null, wanted: 'phone', held: false, guardLeft: 0 })).toBe('stay');
-    expect(watchDecision({ painted: 'desktop', wanted: 'phone', held: true, guardLeft: 0 })).toBe('wait-hold');
-    expect(watchDecision({ painted: 'desktop', wanted: 'phone', held: false, guardLeft: 1 })).toBe('wait-guard');
-    expect(watchDecision({ painted: 'phone', wanted: 'desktop', held: false, guardLeft: 0 })).toBe('reload');
+    expect(watchDecision({ painted: 'desktop', wanted: 'desktop', held: true, guardLeft: 5 })).toBe(
+      'stay'
+    );
+    expect(watchDecision({ painted: null, wanted: 'phone', held: false, guardLeft: 0 })).toBe(
+      'stay'
+    );
+    expect(watchDecision({ painted: 'desktop', wanted: 'phone', held: true, guardLeft: 0 })).toBe(
+      'wait-hold'
+    );
+    expect(watchDecision({ painted: 'desktop', wanted: 'phone', held: false, guardLeft: 1 })).toBe(
+      'wait-guard'
+    );
+    expect(watchDecision({ painted: 'phone', wanted: 'desktop', held: false, guardLeft: 0 })).toBe(
+      'reload'
+    );
   });
 
   it('guards only a reload younger than 30 s', () => {
@@ -107,6 +130,39 @@ describe('interface watch (pure)', () => {
 });
 
 describe('interface watch', () => {
+  for (const initial of ['phone', 'desktop'] as const) {
+    it(`keeps the initial ${initial} interface on a coarse-pointer device after rotation`, async () => {
+      coarsePointer = true;
+      matches = initial === 'phone';
+      document.documentElement.setAttribute('data-interface', initial);
+      await mount();
+      act(() => resizeTo(!matches));
+      act(() => vi.advanceTimersByTime(5_000));
+      act(() => resizeTo(initial === 'phone'));
+      act(() => vi.advanceTimersByTime(5_000));
+      expect(reload).not.toHaveBeenCalled();
+      expect(document.documentElement.getAttribute('data-interface')).toBe(initial);
+    });
+  }
+
+  it('waits for the latest resize to settle when a hold ends', async () => {
+    await mount();
+    let release: () => void = () => undefined;
+    await act(async () => {
+      release = api().hold('send');
+    });
+    act(() => resizeTo(true));
+    act(() => vi.advanceTimersByTime(SETTLE_MS));
+    expect(reload).not.toHaveBeenCalled();
+    act(() => resizeTo(true));
+    await act(async () => release());
+    expect(reload).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(SETTLE_MS - 1));
+    expect(reload).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('reloads 400 ms after the last change into the other interface', async () => {
     await mount();
     act(() => resizeTo(true));

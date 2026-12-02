@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TabRoute } from '@/domains/shell';
+import { PHONE_WORDING } from '@/widgets/shell/phoneWording';
 import { BottomNav } from './BottomNav';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -56,10 +57,16 @@ describe('tab bar', () => {
   it('shows four labelled destinations in the order Wallet, Swap, Activity, Discover', async () => {
     await render({ active: 'portfolio' });
     expect(items().map((b) => b.textContent)).toEqual(['Wallet', 'Swap', 'Activity', 'Discover']);
-    expect(items().map((b) => b.dataset.tab)).toEqual(['portfolio', 'swap', 'transactions', 'discover']);
+    expect(items().map((b) => b.dataset.tab)).toEqual([
+      'portfolio',
+      'swap',
+      'transactions',
+      'discover',
+    ]);
     // The label is the accessible name: no separate aria-label, and Settings is not a tab.
     expect(items().every((b) => b.getAttribute('aria-label') === null)).toBe(true);
     expect(nav().textContent).not.toContain('Settings');
+    expect(nav().getAttribute('aria-label')).toBe(PHONE_WORDING.primaryNavigation);
   });
 
   it('marks only the current destination with aria-current="page"', async () => {

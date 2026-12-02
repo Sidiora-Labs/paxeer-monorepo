@@ -7,6 +7,7 @@ import {
   ShellHeader,
   TITLE_MIN_SCALE,
   collapseProgress,
+  fallbackBackTarget,
   headerHeight,
   titleFit,
 } from './ShellHeader';
@@ -62,7 +63,9 @@ describe('collapse and title fit', () => {
 describe('navigation bar', () => {
   it('outside the shell, a pushed bar with a large title keeps one heading and goes back', async () => {
     const back = vi.fn();
-    await render(<ShellHeader variant="pushed" title="Account" largeTitle titleId="page-title" onBack={back} />);
+    await render(
+      <ShellHeader variant="pushed" title="Account" largeTitle titleId="page-title" onBack={back} />
+    );
     const headings = container.querySelectorAll('h1');
     expect(headings).toHaveLength(1);
     expect(headings[0].id).toBe('page-title');
@@ -102,9 +105,14 @@ describe('navigation bar', () => {
   it('offers Cancel while the search is in use and clears it', async () => {
     const onChange = vi.fn();
     await render(
-      <ShellHeader variant="root-search" search={{ value: 'pax', placeholder: 'Search', onChange }} />
+      <ShellHeader
+        variant="root-search"
+        search={{ value: 'pax', placeholder: 'Search', onChange }}
+      />
     );
-    const cancel = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Cancel');
+    const cancel = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Cancel'
+    );
     expect(cancel).toBeDefined();
     await act(async () => cancel?.click());
     expect(onChange).toHaveBeenCalledWith('');
@@ -113,11 +121,35 @@ describe('navigation bar', () => {
   it('heads the Wallet tab with the account switcher and no visible title', async () => {
     const onPress = vi.fn();
     await render(
-      <ShellHeader variant="root-account" heading="Wallet" titleId="t" account={{ name: 'Main', onPress }} />
+      <ShellHeader
+        variant="root-account"
+        heading="Wallet"
+        titleId="t"
+        account={{ name: 'Main', onPress }}
+      />
     );
     expect(container.querySelector('[data-shell-large-title]')).toBeNull();
     expect(container.querySelector('h1')?.textContent).toBe('Wallet');
-    await act(async () => container.querySelector<HTMLButtonElement>('[data-shell-account]')?.click());
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-shell-account]')?.click()
+    );
     expect(onPress).toHaveBeenCalled();
+  });
+});
+
+describe('standalone back targets', () => {
+  it.each([
+    ['/wallet/account/history/', '/wallet/account/'],
+    ['/wallet/account/plan/', '/wallet/account/'],
+    ['/wallet/account/', '/wallet/?screen=settings&page=account'],
+    ['/wallet/surfaces/bridge/', '/wallet/?screen=discover'],
+    ['/wallet/privacy/', '/wallet/'],
+    ['/account/history/', '/wallet/account/'],
+    ['/surfaces/bridge/', '/wallet/?screen=discover'],
+    ['/walletish/account/history/', '/wallet/'],
+  ])('returns the parent of %s', (path, expected) => {
+    const target = fallbackBackTarget(path);
+    expect(target).toBe(expected);
+    expect(new URL(target, window.location.origin).pathname.endsWith('/')).toBe(true);
   });
 });

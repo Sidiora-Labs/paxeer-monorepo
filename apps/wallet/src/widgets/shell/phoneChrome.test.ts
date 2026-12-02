@@ -1,3 +1,5 @@
+import { fallbackBackTarget } from '@/components/nav/ShellHeader';
+import { PHONE_WORDING } from './phoneWording';
 import { describe, expect, it } from 'vitest';
 import { isFullHeightSheet, sheetDismissible, sheetDragDismisses } from './PageSheetHost';
 import { documentTitle, toastBottom } from './ShellLayout';
@@ -18,7 +20,11 @@ describe('stack', () => {
 
   it('gives tab roots other than Wallet a large title of their tab', () => {
     expect(stackDefaultHeader('portfolio', true)).toEqual({ variant: 'root-account' });
-    expect(stackDefaultHeader('swap', true)).toEqual({ variant: 'root-account', title: 'Swap', largeTitle: true });
+    expect(stackDefaultHeader('swap', true)).toEqual({
+      variant: 'root-account',
+      title: 'Swap',
+      largeTitle: true,
+    });
     expect(stackDefaultHeader('transactions', true).title).toBe('Activity');
     expect(stackDefaultHeader('discover', false)).toEqual({ variant: 'pushed' });
   });
@@ -62,7 +68,19 @@ describe('layout', () => {
     const base = { keyboardOpen: false, inSheet: false, tabBarShown: true, pinnedPx: 0 };
     expect(toastBottom(base)).toContain('--size-tab-clearance');
     expect(toastBottom({ ...base, pinnedPx: 60 })).toContain('60px');
-    expect(toastBottom({ ...base, inSheet: true, tabBarShown: false })).not.toContain('--size-tab-bar');
+    expect(toastBottom({ ...base, inSheet: true, tabBarShown: false })).not.toContain(
+      '--size-tab-bar'
+    );
     expect(toastBottom({ ...base, keyboardOpen: true })).toContain('--shell-keyboard-inset');
+  });
+});
+
+describe('standalone phone chrome', () => {
+  it('returns account history to the account and surfaces to Discover', () => {
+    expect(fallbackBackTarget('/wallet/account/history/')).toBe('/wallet/account/');
+    expect(fallbackBackTarget('/wallet/surfaces/bridge/')).toBe('/wallet/?screen=discover');
+    expect(fallbackBackTarget('/wallet/privacy/')).toBe('/wallet/');
+    expect(PHONE_WORDING.keepEditing).toBe('Keep editing');
+    expect(PHONE_WORDING.discardTitle).toBe('Discard changes?');
   });
 });

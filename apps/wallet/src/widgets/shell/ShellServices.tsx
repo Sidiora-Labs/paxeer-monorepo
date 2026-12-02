@@ -3,11 +3,12 @@
 import { useEffect, useRef } from 'react';
 import { useWalletState } from '@/providers/WalletProvider';
 import { pendingSendRepository } from '@/platform/storage/repositories';
+import { InterfaceWatch } from './InterfaceWatch';
 import { useNotificationLifecycle } from './useNotificationLifecycle';
 
 /**
  * Session services rendered once inside the shell provider: the notification
- * lifecycle, and dropping a pending send when the active account changes.
+ * lifecycle, interface watch, and dropping a pending send when the active account changes.
  */
 export function ShellServices() {
   useNotificationLifecycle();
@@ -20,5 +21,5 @@ export function ShellServices() {
     }
     previous.current = current;
   }, [activeAccount?.address]);
-  return null;
+  return <InterfaceWatch />;
 }
