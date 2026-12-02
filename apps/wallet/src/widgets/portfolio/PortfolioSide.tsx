@@ -1,14 +1,6 @@
 'use client';
 
-/**
- * Desktop side column of the Wallet tab: the value chart card and the recent activity card
- * (five rows of 52, "View all" to Activity).
- *
- * The wallet reads no value history of the portfolio yet, so the chart card shows its
- * unknown form at the plot's final height (a data need, not drawn from guesses).
- */
-
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useWallet } from '@/providers/WalletProvider';
 import { shortenAddress } from '@/lib/format';
 import { PAXEER_CONFIG } from '@/lib/constants';
@@ -16,13 +8,19 @@ import { IconDisc } from '@/components/ui/identity';
 import { maskFigure } from '@/components/ui/kit-styles';
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { useTokenDetailHistoryQuery, type TokenDetailHistoryRow } from '@/widgets/tokenDetail/detailQueries';
+import {
+  useTokenDetailHistoryQuery,
+  type TokenDetailHistoryRow,
+} from '@/widgets/tokenDetail/detailQueries';
 import { signedAmount, tokenAmount } from './figures';
 import { GhostPill, RegionMessage, SkeletonRows } from './states';
 import { fill, usePortfolioWords } from './words';
+import { usePortfolioValueQuery } from '@/lib/queries/portfolioValue';
+import type { PortfolioValueRange } from '@/lib/api';
+import { SegmentedControl } from '@/components/ui/primitives';
+import { PriceChart } from '@/widgets/tokenDetail/PriceChart';
 
 const RECENT_ROWS = 5;
-// Plot height: the blueprint's 220 has no size token yet (needs file); the 160 plot token stands in.
 
 function relativeTime(timestamp: string | null, locale?: string): string {
   if (!timestamp) return '';
@@ -41,14 +39,59 @@ function relativeTime(timestamp: string | null, locale?: string): string {
   return format.format(0, 'minute');
 }
 
-export function ValueChartCard() {
+export function ValueChartCard({ address }: { address?: string }) {
   const w = usePortfolioWords();
+  const [range, setRange] = useState<PortfolioValueRange>('30d');
+  const history = usePortfolioValueQuery(address, range);
+  const points =
+    history.data?.points.map((point) => ({ time: point.timestamp, price: point.value })) ?? [];
+  const state = history.isPending
+    ? 'loading'
+    : history.isError
+      ? 'error'
+      : points.length === 0
+        ? 'empty'
+        : 'ready';
   return (
-    <section aria-label={w.valueTitle} className="rounded-card bg-pax-card p-4">
+    <section aria-label={w.valueTitle} className="min-w-0 rounded-card bg-pax-card p-4">
       <h2 className="text-title font-semibold text-pax-strong">{w.valueTitle}</h2>
-      <div data-region-state="unknown" className="mt-2 flex h-plot items-center justify-center rounded-inset bg-pax-container-high">
-        <p className="px-4 text-center text-subhead text-pax-secondary">{w.valueHistoryNone}</p>
+      <div data-region-state={state} className="mt-2">
+        {state === 'error' ? (
+          <RegionMessage
+            className="min-h-plot-desktop-narrow"
+            tone="unavailable"
+            text={w.historyFailed}
+            action={{ label: w.tryAgain, onPress: () => void history.refetch() }}
+          />
+        ) : state === 'empty' ? (
+          <RegionMessage className="min-h-plot-desktop-narrow" text={w.historyEmpty} />
+        ) : (
+          <PriceChart
+            className="h-plot-desktop-narrow"
+            points={points}
+            loading={state === 'loading'}
+            positive={points.length < 2 || points[points.length - 1].price >= points[0].price}
+            label={history.data?.source === 'native' ? w.nativeHistory : w.valueTitle}
+          />
+        )}
       </div>
+      {history.data?.source === 'native' && (
+        <p className="mt-2 text-footnote text-pax-secondary">{w.nativeHistory}</p>
+      )}
+      <SegmentedControl
+        label={w.historyRange}
+        value={range}
+        onChange={setRange}
+        size="sm"
+        className="mt-4 [&_button]:whitespace-nowrap"
+        options={[
+          { value: '1d', label: w.rangeDay },
+          { value: '7d', label: w.rangeWeek },
+          { value: '30d', label: w.rangeMonth },
+          { value: '1y', label: w.rangeYear },
+          { value: 'all', label: w.rangeAll },
+        ]}
+      />
     </section>
   );
 }

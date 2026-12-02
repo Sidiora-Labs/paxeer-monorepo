@@ -2,15 +2,39 @@
 
 import { useEffect, useRef, type ReactNode } from 'react';
 import { AlertTriangle, AtSign, Check, ChevronRight, Star } from 'lucide-react';
-import { Button, ButtonPair, EmptyState, FactsCard, HashRow, IconDisc, ListGroup, Progress, Spinner } from '@/components/ui';
+import {
+  Button,
+  ButtonPair,
+  EmptyState,
+  FactsCard,
+  HashRow,
+  IconDisc,
+  ListGroup,
+  Progress,
+  Spinner,
+} from '@/components/ui';
 import { cn } from '@/lib/cn';
-import { PNS_TLD, shortenAddr } from '@/lib/pns';
+import { PNS_TLD, REGISTRATION_DURATION_1Y, shortenAddr } from '@/lib/pns';
 import { openExplorerPath } from '@/lib/security/navigation';
 import { ROW_HAIRLINE, RowGroup } from '@/widgets/discover/RowGroup';
 import { useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { useNames, type NamesController } from './namesController';
 import { cut, ErrorBox, NamesActions, useNamesOverlay } from './NamesParts';
 import { ConfirmSheet } from './NamesSheets';
+import type { PnsRegistrationIntent } from './pnsRegistration';
+import { NAMES_WORDING as W } from './wording';
+
+export function registrationFacts(intent: PnsRegistrationIntent | null) {
+  const years = intent ? intent.duration / REGISTRATION_DURATION_1Y : null;
+  return [
+    { label: 'Name', value: intent ? `${intent.label}.${PNS_TLD}` : '—' },
+    {
+      label: 'Duration',
+      value: years === null ? '—' : `${years} ${years === 1 ? 'year' : 'years'}`,
+    },
+    { label: 'Owner', value: intent ? shortenAddr(intent.account) : '—' },
+  ];
+}
 
 type StepState = 'pending' | 'active' | 'done';
 
@@ -115,27 +139,44 @@ function NamesProgress({ names }: { names: NamesController }) {
     shell.toast({ title: 'Name registered', variant: 'success' });
   }, [regStep, shell]);
 
+  useEffect(() => {
+    if (registration.reviewing && !confirm.open) confirm.show();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registration.reviewing]);
+
   // Confirm pushes this page before the signer answers: while the start is busy the commit step shows as running.
-  if (!intent && !registration.error && !registration.busy) return <NoRegistration />;
+  if (!intent && !registration.error && !registration.busy && !registration.reviewing)
+    return <NoRegistration />;
 
   const leaveToSearch = () => {
     names.setTab('register');
     shell.pop();
   };
 
+  if (registration.reviewing) {
+    return (
+      <div data-view="pns-register">
+        <Hero tone="accent" title={W.reviewRegistration} sub={label} />
+        <NamesActions>
+          <ButtonPair>
+            <Button variant="secondary" onClick={leaveToSearch}>
+              Back to search
+            </Button>
+            <Button onClick={confirm.show}>{W.reviewRegistration}</Button>
+          </ButtonPair>
+        </NamesActions>
+        <ConfirmSheet names={names} overlay={confirm} />
+      </div>
+    );
+  }
+
   if (regStep === 'done') {
-    const owner = names.account ?? intent?.account ?? '';
     return (
       <div data-view="pns-register" className="pb-48 desktop:pb-section">
         <Hero tone="success" title="Name registered" sub={`${label} is now yours`} />
-        <FactsCard
-          className="mx-gutter mt-section desktop:mx-0"
-          rows={[
-            { label: 'Name', value: label },
-            { label: 'Duration', value: names.duration.label },
-            { label: 'Owner', value: owner ? shortenAddr(owner) : '—' },
-          ]}
-        />
+        <div className="mt-section px-gutter desktop:px-0">
+          <FactsCard rows={registrationFacts(intent)} />
+        </div>
         {names.successTxHash && (
           <ListGroup className="mt-4 px-gutter desktop:px-0">
             <HashRow
@@ -153,7 +194,8 @@ function NamesProgress({ names }: { names: NamesController }) {
             busy={names.actionLoading === 'primary'}
             disabled={!!names.actionLoading}
             onClick={async () => {
-              if (await names.handleSetPrimary(label)) shell.toast({ title: 'Primary name set', variant: 'success' });
+              if (await names.handleSetPrimary(label))
+                shell.toast({ title: 'Primary name set', variant: 'success' });
             }}
           />
           <RowButton
@@ -166,7 +208,9 @@ function NamesProgress({ names }: { names: NamesController }) {
             }}
           />
         </RowGroup>
-        {names.actionError && <ErrorBox className="mx-gutter mt-4 desktop:mx-0">{names.actionError}</ErrorBox>}
+        {names.actionError && (
+          <ErrorBox className="mx-gutter mt-4 desktop:mx-0">{names.actionError}</ErrorBox>
+        )}
         <NamesActions>
           <ButtonPair vertical>
             <Button
@@ -179,7 +223,11 @@ function NamesProgress({ names }: { names: NamesController }) {
               Done
             </Button>
             {names.successTxHash && (
-              <Button size="block" variant="text" onClick={() => openExplorerPath(`/tx/${names.successTxHash}`)}>
+              <Button
+                size="block"
+                variant="text"
+                onClick={() => openExplorerPath(`/tx/${names.successTxHash}`)}
+              >
                 View on explorer
               </Button>
             )}
@@ -191,6 +239,8 @@ function NamesProgress({ names }: { names: NamesController }) {
 
   if (regStep === 'error') {
     const restartable = status === 'expired' || status === 'reverted';
+    const needsReview =
+      restartable || !intent?.transactions.some((entry) => entry.kind === 'commit');
     return (
       <div data-view="pns-register" className="pb-40 desktop:pb-section">
         <Hero tone="danger" title="Registration failed" sub={label} />
@@ -211,9 +261,9 @@ function NamesProgress({ names }: { names: NamesController }) {
             <Button
               disabled={registration.busy}
               onClick={() => {
-                if (restartable) {
-                  registration.acknowledge();
-                  confirm.show();
+                if (needsReview) {
+                  if (restartable) registration.acknowledge();
+                  registration.review();
                 } else {
                   void registration.resume();
                 }
@@ -238,12 +288,21 @@ function NamesProgress({ names }: { names: NamesController }) {
 
   return (
     <div data-view="pns-register" className="pb-40 desktop:pb-section">
-      <Hero tone="accent" title={`Registering ${label}`} sub="Keep this page open or come back later. The wallet resumes on its own." />
+      <Hero
+        tone="accent"
+        title={`Registering ${label}`}
+        sub="Keep this page open or come back later. The wallet resumes on its own."
+      />
       <ol
         className="mx-gutter mt-section overflow-hidden rounded-card bg-pax-card desktop:mx-0"
         aria-label="Registration steps"
       >
-        <StepRow index={1} state={step(1)} title="Requesting name" sub="Sending commitment to the network" />
+        <StepRow
+          index={1}
+          state={step(1)}
+          title="Requesting name"
+          sub="Sending commitment to the network"
+        />
         <StepRow
           index={2}
           state={step(2)}
@@ -251,14 +310,28 @@ function NamesProgress({ names }: { names: NamesController }) {
           sub="Prevents front-running"
         >
           {waiting && countdown > 0 && (
-            <Progress className="mt-2" label="Commitment age" value={Math.min(1, Math.max(0, 1 - countdown / 60))} />
+            <Progress
+              className="mt-2"
+              label="Commitment age"
+              value={Math.min(1, Math.max(0, 1 - countdown / 60))}
+            />
           )}
         </StepRow>
-        <StepRow index={3} state={step(3)} title="Completing registration" sub="Securing your name on-chain" />
+        <StepRow
+          index={3}
+          state={step(3)}
+          title="Completing registration"
+          sub="Securing your name on-chain"
+        />
       </ol>
       {resumable && (
         <NamesActions>
-          <Button size="block" variant="secondary" disabled={registration.busy} onClick={() => void registration.resume()}>
+          <Button
+            size="block"
+            variant="secondary"
+            disabled={registration.busy}
+            onClick={() => void registration.resume()}
+          >
             Resume registration
           </Button>
         </NamesActions>
@@ -267,7 +340,15 @@ function NamesProgress({ names }: { names: NamesController }) {
   );
 }
 
-function Hero({ tone, title, sub }: { tone: 'accent' | 'success' | 'danger'; title: string; sub: string }) {
+function Hero({
+  tone,
+  title,
+  sub,
+}: {
+  tone: 'accent' | 'success' | 'danger';
+  title: string;
+  sub: string;
+}) {
   return (
     <div className="mt-section flex flex-col items-center px-gutter text-center">
       <IconDisc size={80} role={tone}>
@@ -316,15 +397,27 @@ function RowButton({
       >
         <span
           aria-hidden="true"
-          className={cn('shrink-0 [&_svg]:size-glyph', danger ? 'text-pax-danger' : 'text-pax-action-text')}
+          className={cn(
+            'shrink-0 [&_svg]:size-glyph',
+            danger ? 'text-pax-danger' : 'text-pax-action-text'
+          )}
         >
           {busy ? <Spinner size={20} /> : icon}
         </span>
-        <span className={cn('flex min-h-row min-w-0 flex-1 items-center gap-3 self-stretch pr-gutter', ROW_HAIRLINE)}>
+        <span
+          className={cn(
+            'flex min-h-row min-w-0 flex-1 items-center gap-3 self-stretch pr-gutter',
+            ROW_HAIRLINE
+          )}
+        >
           <span
             className={cn(
               'min-w-0 flex-1 truncate text-body',
-              disabled && !busy ? 'text-pax-disabled' : danger ? 'text-pax-danger' : 'text-pax-primary'
+              disabled && !busy
+                ? 'text-pax-disabled'
+                : danger
+                  ? 'text-pax-danger'
+                  : 'text-pax-primary'
             )}
           >
             {title}

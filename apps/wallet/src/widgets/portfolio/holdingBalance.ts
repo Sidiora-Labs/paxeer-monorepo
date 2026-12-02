@@ -1,10 +1,14 @@
 import { formatBalance } from '@/lib/format';
 import { readTokenPrecision } from '@/widgets/send/useSendableTokens';
+import { AMOUNT_UNAVAILABLE } from './words';
 import type { PortfolioHolding } from './holdingTypes';
 
-export function holdingBalance(holding: PortfolioHolding): string {
+export function holdingBalance(
+  holding: PortfolioHolding,
+  unavailable = AMOUNT_UNAVAILABLE
+): string {
   const decimals = readTokenPrecision(holding.decimals ?? null);
-  if (decimals === null) return 'Precision unavailable';
+  if (holding.decimals_known === false || decimals === null) return unavailable;
   const raw = holding.balance_raw ?? '0';
   if (decimals === 0) return raw;
   const formatted = formatBalance(raw, decimals, 4);

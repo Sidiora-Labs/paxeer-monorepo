@@ -9,7 +9,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
 import { initBlockscout, type TokenBalance } from '@/lib/data';
-import { fetchPortfolio } from '@/lib/api';
+import { fetchPortfolio, fetchBalance } from '@/lib/api';
+import { scopedQueryKey } from '@/lib/queries/scope';
+import { setBalanceMasked } from './balanceMask';
 import {
   clearBackgroundFailure,
   getBackgroundFailures,
@@ -69,6 +71,10 @@ let holdings: TokenBalance[];
 let balances: Map<string, string>;
 let requests: string[];
 let failReads: boolean;
+let priceStatus: number;
+let portfolioBarrier: Promise<void> | undefined;
+let priceBarrier: Promise<void> | undefined;
+const marketBase = process.env.NEXT_PUBLIC_MARKET_DATA_API;
 
 function tokenBalance(index: number, decimals = '0', value = '7', rate = '2'): TokenBalance {
   return {
@@ -107,6 +113,8 @@ beforeEach(async () => {
   for (const failure of getBackgroundFailures()) clearBackgroundFailure(failure.id);
   localStorage.clear();
   sessionStorage.clear();
+  setBalanceMasked(false);
+  document.documentElement.setAttribute('data-interface', 'phone');
   expect(scopedPendingSendsRepository.read()).toEqual({});
   blockUntil = { current: 0 };
   peer = new TestInjectedProvider(ROOT_CHAIN);
@@ -121,22 +129,42 @@ beforeEach(async () => {
   ]);
   requests = [];
   failReads = false;
+  priceStatus = 200;
+  portfolioBarrier = undefined;
+  priceBarrier = undefined;
   latestSend = null;
   latestWallet = null;
   latestPortfolio = undefined;
   root = null;
-  server = createServer((request, response) => {
+  server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost');
-    const read = parseWalletReadRequest(url);
-    for (const [key, value] of Object.entries(walletReadResponseHeaders(read)))
-      response.setHeader(key, value);
     const path = url.pathname;
     requests.push(path);
     if (failReads) {
+      const read = parseWalletReadRequest(url);
+      for (const [key, value] of Object.entries(walletReadResponseHeaders(read)))
+        response.setHeader(key, value);
       response.statusCode = 503;
       respond(response, { error: 'recorded temporary indexer failure' });
       return;
     }
+    if (path === '/pax/price/') {
+      await priceBarrier;
+      response.statusCode = priceStatus;
+      respond(response, {
+        symbol: 'PAX',
+        price: 2,
+        timestamp: new Date().toISOString(),
+        open: 2,
+        high: 2,
+        low: 2,
+      });
+      return;
+    }
+    const read = parseWalletReadRequest(url);
+    for (const [key, value] of Object.entries(walletReadResponseHeaders(read)))
+      response.setHeader(key, value);
+    await portfolioBarrier;
     const match = path.match(/^\/api\/v2\/addresses\/(0x[0-9a-fA-F]{40})(.*)$/);
     if (!match) {
       response.statusCode = 404;
@@ -173,6 +201,7 @@ beforeEach(async () => {
   if (!address || typeof address === 'string') throw new Error('Portfolio fixture did not bind.');
   serverUrl = `http://127.0.0.1:${address.port}`;
   initBlockscout({ baseUrl: serverUrl });
+  process.env.NEXT_PUBLIC_MARKET_DATA_API = serverUrl;
   config = {
     chainId: ROOT_CHAIN,
     gatewayUrl: serverUrl,
@@ -182,6 +211,7 @@ beforeEach(async () => {
     authRedirectUrl: null,
   };
   client = queryClient();
+  client.setQueryData(scopedQueryKey(['paxDayPrice']), 1);
   container = document.createElement('div');
   document.body.appendChild(container);
 });
@@ -201,6 +231,9 @@ afterEach(async () => {
     vi.useRealTimers();
     localStorage.clear();
     sessionStorage.clear();
+    document.documentElement.removeAttribute('data-interface');
+    if (marketBase === undefined) delete process.env.NEXT_PUBLIC_MARKET_DATA_API;
+    else process.env.NEXT_PUBLIC_MARKET_DATA_API = marketBase;
   }
 });
 function SendProbe() {
@@ -330,9 +363,9 @@ function cached(address = peer.wallet.address) {
 }
 /** Row balances shown as `text` (the sub line reads "<balance> <symbol>"; the kit's measuring copy is skipped). */
 function amountsShown(text: string) {
-  return Array.from(container.querySelectorAll('[aria-label="Tokens"] li [data-role="row-amount"]')).filter(
-    (item) => item.textContent?.startsWith(`${text} `)
-  );
+  return Array.from(
+    container.querySelectorAll('[aria-label="Tokens"] li [data-role="row-amount"]')
+  ).filter((item) => item.textContent?.startsWith(`${text} `));
 }
 
 async function portfolio_zero_decimals_all_layouts_and_unknown_precision() {
@@ -351,7 +384,13 @@ async function portfolio_zero_decimals_all_layouts_and_unknown_precision() {
       decimals,
     }));
     await mount(createElement(TokenList, { ...props, holdings: unknown }));
-    expect(amountsShown('Precision unavailable')).toHaveLength(5);
+    expect(container.querySelectorAll('[aria-label="Tokens"] li')).toHaveLength(6);
+    expect(
+      [...container.querySelectorAll('[aria-label="Tokens"] li')].filter((row) =>
+        row.textContent?.includes('Amount unavailable')
+      )
+    ).toHaveLength(5);
+    expect(amountsShown('7')).toHaveLength(0);
   }
   expect(requests.some((path) => path.endsWith('/token-balances'))).toBe(true);
 }
@@ -362,7 +401,9 @@ function WalletTabWithManageSheet() {
     'div',
     null,
     createElement(PortfolioWidget, { onNavigate: () => {}, onManageTokens: () => setOpen(true) }),
-    open ? createElement('div', { 'data-sheet': 'manage-tokens' }, createElement(ManageTokensSheet)) : null
+    open
+      ? createElement('div', { 'data-sheet': 'manage-tokens' }, createElement(ManageTokensSheet))
+      : null
   );
 }
 
@@ -375,7 +416,9 @@ function tokenRows() {
 }
 
 function toggle(name: string) {
-  const control = container.querySelector<HTMLInputElement>(`[data-sheet] input[aria-label="${name}"]`);
+  const control = container.querySelector<HTMLInputElement>(
+    `[data-sheet] input[aria-label="${name}"]`
+  );
   if (!control) throw new Error(`Missing real switch: ${name}`);
   control.click();
 }
@@ -622,4 +665,219 @@ test(
 test(
   pending_failed_reconcile_remains_durable_and_retries.name,
   pending_failed_reconcile_remains_durable_and_retries
+);
+
+function prepareDesktopData() {
+  client.setQueryData(queryKeys.portfolioChart(peer.wallet.address, '30d'), {
+    source: 'portfolio',
+    points: [],
+  });
+  client.setQueryData(['tokenDetailHistory', ROOT_CHAIN, peer.wallet.address.toLowerCase()], {
+    transactions: [],
+    transfers: [],
+  });
+}
+
+async function home_empty_account_rows_receive_and_primary_action() {
+  holdings = [];
+  balances.set(peer.wallet.address.toLowerCase(), '0');
+  client.setQueryData(queryKeys.paxPrice(), { latest: 2 });
+  await readySend();
+  prepareDesktopData();
+  client.removeQueries({ queryKey: queryKeys.portfolio(peer.wallet.address) });
+  let release: () => void = () => {};
+  portfolioBarrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  document.documentElement.setAttribute('data-interface', 'desktop');
+  const destinations: string[] = [];
+  await mount(createElement(PortfolioWidget, { onNavigate: (route) => destinations.push(route) }));
+  expect(
+    container.querySelector('[data-role="home-action-send"]')?.hasAttribute('data-primary')
+  ).toBe(true);
+  release();
+  portfolioBarrier = undefined;
+  await until(
+    () =>
+      container.querySelector('[data-role="home-action-receive"]')?.hasAttribute('data-primary') ===
+      true
+  );
+  expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
+  const native = container.querySelector('tbody tr[data-token-id="pax"]')!;
+  expect(container.querySelectorAll('tbody tr')).toHaveLength(1);
+  expect(native.textContent).toContain('$2.00');
+  expect(native.textContent).toContain('$0.00');
+  expect(container.textContent).not.toContain('No tokens yet');
+  expect(
+    container.querySelector('[data-role="home-action-send"]')?.hasAttribute('data-primary')
+  ).toBe(false);
+  await act(async () => {
+    [...container.querySelectorAll('button')]
+      .find(
+        (button) => !button.hasAttribute('data-role') && button.textContent?.trim() === 'Receive'
+      )!
+      .click();
+  });
+  expect(destinations).toEqual(['receive']);
+  await act(async () => document.documentElement.setAttribute('data-interface', 'phone'));
+  await until(() => container.querySelector('li[data-token-id="pax"]') !== null);
+  expect(container.querySelectorAll('li[data-token-id]')).toHaveLength(1);
+  expect(container.querySelector('li[data-token-id="pax"]')?.textContent).toContain('0 PAX');
+  expect(container.querySelector('li[data-token-id="pax"]')?.textContent).toContain('$2.00');
+  expect(container.textContent).not.toContain('No tokens yet');
+  expect(
+    [...container.querySelectorAll('button')].some(
+      (button) => !button.hasAttribute('data-role') && button.textContent?.trim() === 'Receive'
+    )
+  ).toBe(true);
+  expect(container.textContent).toContain('Manage tokens');
+  balances.set(peer.wallet.address.toLowerCase(), '1000000000000000000');
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: queryKeys.portfolio(peer.wallet.address) });
+  });
+  await until(
+    () =>
+      container.querySelector('[data-role="home-action-send"]')?.hasAttribute('data-primary') ===
+      true
+  );
+  expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
+}
+
+async function home_unpriced_holdings_stay_visible_with_dust_filter_and_exclusion_note() {
+  holdings = [tokenBalance(0, '0', '7'), tokenBalance(1, '0', '1', '0.1')];
+  holdings[0].token!.exchange_rate = null;
+  portfolioFiltersRepository.update(() => ({ hideDust: true, hiddenTokens: [] }));
+  client.setQueryData(queryKeys.paxPrice(), { latest: 2 });
+  await readySend();
+  await mount(createElement(PortfolioWidget, { onNavigate: () => {} }));
+  await until(() => tokenListText().includes('Portfolio token 0'));
+  expect(tokenListText()).not.toContain('Portfolio token 1');
+  expect(container.textContent).toContain('Excludes 1 tokens without a price');
+  expect(
+    container.querySelector(
+      `li[data-token-id="${TOKEN_ADDRESSES[0].toLowerCase()}"] [data-role="row-value"]`
+    )?.textContent
+  ).toBe('—');
+}
+
+async function home_balance_summary_error_does_not_mark_home_stale() {
+  await readySend();
+  failReads = true;
+  await expect(
+    client.fetchQuery({
+      queryKey: queryKeys.balance(peer.wallet.address),
+      queryFn: () => fetchBalance(peer.wallet.address),
+    })
+  ).rejects.toMatchObject({ status: 503 });
+  failReads = false;
+  client.setQueryData(queryKeys.paxPrice(), { latest: 2 });
+  await mount(createElement(PortfolioWidget, { onNavigate: () => {} }));
+  await until(() => tokenListText().includes('Portfolio token 0'));
+  expect(client.getQueryState(queryKeys.balance(peer.wallet.address))?.status).toBe('error');
+  expect(container.textContent).not.toContain('Balances could not refresh');
+  expect(container.querySelector('[data-region="total"] [data-role="total"]')?.textContent).toBe(
+    '$94.00'
+  );
+}
+
+async function home_price_error_preserves_native_balance_and_retry_restores_value() {
+  holdings = [];
+  await readySend();
+  priceStatus = 503;
+  await mount(createElement(PortfolioWidget, { onNavigate: () => {} }));
+  await until(() => container.textContent?.includes('Price unavailable') === true);
+  const native = () => container.querySelector('li[data-token-id="pax"]')!;
+  expect(native().textContent).toContain('12 PAX');
+  expect(native().querySelector('[data-role="row-value"]')?.textContent).toBe('—');
+  expect(container.querySelector('[data-region="total"] [data-role="total"]')?.textContent).toBe(
+    '—'
+  );
+  expect(container.textContent).not.toContain('$0.00');
+  priceStatus = 200;
+  await act(async () => {
+    [...container.querySelectorAll('button')]
+      .find((button) => button.textContent === 'Try again')!
+      .click();
+  });
+  await until(() => native().querySelector('[data-role="row-value"]')?.textContent === '$24.00');
+  expect(container.querySelector('[data-region="total"] [data-role="total"]')?.textContent).toBe(
+    '$24.00'
+  );
+}
+
+async function home_bridge_action_opens_bridge_page() {
+  const pages: string[] = [];
+  client.setQueryData(queryKeys.paxPrice(), { latest: 2 });
+  await readySend();
+  await mount(
+    createElement(PortfolioWidget, { onNavigate: () => {}, onOpenPage: (path) => pages.push(path) })
+  );
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('[data-role="home-action-bridge"]')!.click()
+  );
+  expect(pages).toEqual(['/wallet/surfaces/bridge/']);
+}
+
+test(
+  home_empty_account_rows_receive_and_primary_action.name,
+  home_empty_account_rows_receive_and_primary_action
+);
+test(
+  home_unpriced_holdings_stay_visible_with_dust_filter_and_exclusion_note.name,
+  home_unpriced_holdings_stay_visible_with_dust_filter_and_exclusion_note
+);
+test(
+  home_balance_summary_error_does_not_mark_home_stale.name,
+  home_balance_summary_error_does_not_mark_home_stale
+);
+test(
+  home_price_error_preserves_native_balance_and_retry_restores_value.name,
+  home_price_error_preserves_native_balance_and_retry_restores_value
+);
+test(home_bridge_action_opens_bridge_page.name, home_bridge_action_opens_bridge_page);
+
+async function home_price_pending_keeps_total_and_native_value_loading() {
+  holdings = [];
+  await readySend();
+  let release: () => void = () => {};
+  priceBarrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await mount(createElement(PortfolioWidget, { onNavigate: () => {} }));
+  await until(() => !!container.querySelector('li[data-token-id="pax"]'));
+  expect(container.querySelector('[data-region="total"] h1')).toBeNull();
+  expect(container.querySelector('[data-region="total"] .animate-pulse')).not.toBeNull();
+  expect(
+    container.querySelector('li[data-token-id="pax"] [data-region-state="loading"]')
+  ).not.toBeNull();
+  expect(container.textContent).not.toContain('$0.00');
+  release();
+  priceBarrier = undefined;
+  await until(
+    () =>
+      container.querySelector('[data-region="total"] [data-role="total"]')?.textContent === '$24.00'
+  );
+}
+
+async function home_unknown_precision_is_excluded_from_total() {
+  holdings = [tokenBalance(0, '0', '1000000000000000000', '2')];
+  holdings[0].token!.decimals = null;
+  client.setQueryData(queryKeys.paxPrice(), { latest: 2 });
+  await readySend();
+  await mount(createElement(PortfolioWidget, { onNavigate: () => {} }));
+  await until(() => tokenListText().includes('Amount unavailable'));
+  expect(tokenListText()).not.toContain('1000000000000000000');
+  expect(container.querySelector('[data-region="total"] [data-role="total"]')?.textContent).toBe(
+    '$24.00'
+  );
+  expect(container.textContent).toContain('Excludes 1 tokens with unknown precision');
+}
+
+test(
+  home_price_pending_keeps_total_and_native_value_loading.name,
+  home_price_pending_keeps_total_and_native_value_loading
+);
+test(
+  home_unknown_precision_is_excluded_from_total.name,
+  home_unknown_precision_is_excluded_from_total
 );

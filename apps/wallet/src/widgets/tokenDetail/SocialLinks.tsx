@@ -2,13 +2,14 @@
 
 /**
  * Link chips — website / X / Telegram. X and Telegram values may be raw handles
- * or full URLs; an address that fails validation leaves its chip disabled.
+ * or full URLs; only valid HTTPS destinations are shown.
  */
 
 import type { ReactNode } from 'react';
-import { Chip } from '@/components/ui/controls';
+import { FOCUS } from '@/components/ui/kit-styles';
+import { parseHttpsUrl } from '@/domains/shared';
+import { tokenDetailWords as words } from './words';
 import { SvgIcon } from '@/components/ui/SvgIcon';
-import { openExternalUrl, validatedExternalUrl } from '@/lib/security/navigation';
 
 export interface SocialLinksProps {
   website?: string | null;
@@ -16,21 +17,24 @@ export interface SocialLinksProps {
   telegram?: string | null;
 }
 
-const ensureUrl = (value: string, prefix: string): string =>
-  value.startsWith('http') ? value : `${prefix}${value}`;
+function socialUrl(value: string, prefix: string): string {
+  const trimmed = value.trim();
+  return /^@?[a-z0-9_]+$/i.test(trimmed) ? `${prefix}${trimmed.replace(/^@/, '')}` : trimmed;
+}
 
 function LinkChip({ label, href, leading }: { label: string; href: string; leading: ReactNode }) {
-  const destination = validatedExternalUrl(href);
+  const destination = parseHttpsUrl(href, { maxLength: 2048 });
+  if (!destination.ok) return null;
   return (
-    <Chip
-      leading={leading}
-      aria-disabled={destination ? undefined : true}
-      onClick={() => {
-        if (destination) openExternalUrl(destination.toString());
-      }}
+    <a
+      href={destination.value.toString()}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`inline-flex min-h-hit items-center gap-2 rounded-full bg-pax-control px-3 text-subhead text-pax-primary ${FOCUS}`}
     >
+      {leading}
       {label}
-    </Chip>
+    </a>
   );
 }
 
@@ -38,14 +42,24 @@ export function SocialLinks({ website, twitter, telegram }: SocialLinksProps) {
   if (!website && !twitter && !telegram) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 desktop:px-0">
-      {website && <LinkChip label="Website" href={website} leading={<SvgIcon name="globe" className="size-icon-sm" />} />}
+      {website && (
+        <LinkChip
+          label={words.website}
+          href={website}
+          leading={<SvgIcon name="globe" className="size-icon-sm" />}
+        />
+      )}
       {twitter && (
-        <LinkChip label="X" href={ensureUrl(twitter, 'https://x.com/')} leading={<span aria-hidden="true">X</span>} />
+        <LinkChip
+          label={words.twitter}
+          href={socialUrl(twitter, 'https://x.com/')}
+          leading={<span aria-hidden="true">X</span>}
+        />
       )}
       {telegram && (
         <LinkChip
-          label="Telegram"
-          href={ensureUrl(telegram, 'https://t.me/')}
+          label={words.telegram}
+          href={socialUrl(telegram, 'https://t.me/')}
           leading={<span aria-hidden="true">TG</span>}
         />
       )}

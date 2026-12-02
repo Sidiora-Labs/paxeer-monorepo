@@ -12,6 +12,7 @@
  */
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { tokenDetailWords as words } from './words';
 import { Spinner } from '@/components/ui/feedback';
 import { cn } from '@/lib/cn';
 import { RegionMessage } from '@/widgets/portfolio/states';
@@ -66,11 +67,16 @@ function geometry(points: readonly ChartPoint[], width: number, height: number) 
   const plotWidth = Math.max(1, width - RIGHT_INSET);
   const x = (index: number) => (points.length > 1 ? (index / (points.length - 1)) * plotWidth : 0);
   const y = (price: number) =>
-    span > 0 ? PLOT_TOP + (1 - (price - min) / span) * (PLOT_BOTTOM - PLOT_TOP) : (PLOT_TOP + PLOT_BOTTOM) / 2;
+    span > 0
+      ? PLOT_TOP + (1 - (price - min) / span) * (PLOT_BOTTOM - PLOT_TOP)
+      : (PLOT_TOP + PLOT_BOTTOM) / 2;
   const path = (from: number, to: number) =>
     points
       .slice(from, to + 1)
-      .map((point, offset) => `${offset ? 'L' : 'M'}${x(from + offset).toFixed(2)},${y(point.price).toFixed(2)}`)
+      .map(
+        (point, offset) =>
+          `${offset ? 'L' : 'M'}${x(from + offset).toFixed(2)},${y(point.price).toFixed(2)}`
+      )
       .join(' ');
   return { x, y, path, plotWidth, plotBottom: PLOT_BOTTOM };
 }
@@ -113,7 +119,8 @@ export function PriceChart({
     setLabelWidth(timeRef.current?.offsetWidth ?? 0);
   }, [cursor]);
 
-  const drawn = refetching && points.length < 2 && previous && previous.length > 1 ? previous : points;
+  const drawn =
+    refetching && points.length < 2 && previous && previous.length > 1 ? previous : points;
   const hasLine = drawn.length > 1;
   const interactive = points.length > 1 && !refetching && !error && !loading;
   const stroke = positive ? 'var(--color-status-success)' : 'var(--color-status-danger)';
@@ -164,18 +171,27 @@ export function PriceChart({
 
   if (error) {
     return (
-      <div data-ui="price-chart" className={cn('flex w-full items-center justify-center', className)}>
+      <div
+        data-ui="price-chart"
+        className={cn('flex w-full flex-col items-center justify-center', className)}
+      >
         <RegionMessage
           tone="unavailable"
           text={w.chartFailed}
           action={onRetry ? { label: w.tryAgain, onPress: onRetry } : undefined}
         />
+        <p className="text-footnote text-pax-secondary">{words.chartSource}</p>
       </div>
     );
   }
 
   const { x, y, path, plotWidth, plotBottom } = geometry(
-    hasLine ? drawn : [{ time: 0, price: 0 }, { time: 1, price: 0 }],
+    hasLine
+      ? drawn
+      : [
+          { time: 0, price: 0 },
+          { time: 1, price: 0 },
+        ],
     width,
     height
   );
@@ -183,7 +199,10 @@ export function PriceChart({
   const PLOT_BOTTOM = plotBottom;
   const scrubbing = cursor !== null && interactive && cursor < points.length;
   const cursorX = scrubbing ? x(cursor) : 0;
-  const labelLeft = Math.min(Math.max(cursorX - labelWidth / 2, LABEL_EDGE), width - LABEL_EDGE - labelWidth);
+  const labelLeft = Math.min(
+    Math.max(cursorX - labelWidth / 2, LABEL_EDGE),
+    width - LABEL_EDGE - labelWidth
+  );
   const lastIndex = drawn.length - 1;
 
   return (
@@ -223,9 +242,22 @@ export function PriceChart({
             className="block overflow-visible"
           >
             {!hasLine ? (
-              <line x1={0} x2={plotWidth} y1={HEIGHT / 2} y2={HEIGHT / 2} stroke={TERTIARY} strokeWidth={2} />
+              <line
+                x1={0}
+                x2={plotWidth}
+                y1={HEIGHT / 2}
+                y2={HEIGHT / 2}
+                stroke={TERTIARY}
+                strokeWidth={2}
+              />
             ) : refetching ? (
-              <path d={path(0, lastIndex)} fill="none" stroke={TERTIARY} strokeWidth={2} strokeLinejoin="round" />
+              <path
+                d={path(0, lastIndex)}
+                fill="none"
+                stroke={TERTIARY}
+                strokeWidth={2}
+                strokeLinejoin="round"
+              />
             ) : scrubbing ? (
               <>
                 <line
@@ -238,7 +270,14 @@ export function PriceChart({
                   strokeWidth={1}
                   strokeDasharray="4 4"
                 />
-                <line x1={cursorX} x2={cursorX} y1={PLOT_TOP} y2={PLOT_BOTTOM} stroke={TERTIARY} strokeWidth={1} />
+                <line
+                  x1={cursorX}
+                  x2={cursorX}
+                  y1={PLOT_TOP}
+                  y2={PLOT_BOTTOM}
+                  stroke={TERTIARY}
+                  strokeWidth={1}
+                />
                 <path
                   data-role="chart-line"
                   d={path(0, cursor)}
@@ -248,9 +287,22 @@ export function PriceChart({
                   strokeLinejoin="round"
                 />
                 {cursor < lastIndex && (
-                  <path d={path(cursor, lastIndex)} fill="none" stroke={TERTIARY} strokeWidth={2} strokeLinejoin="round" />
+                  <path
+                    d={path(cursor, lastIndex)}
+                    fill="none"
+                    stroke={TERTIARY}
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                  />
                 )}
-                <circle cx={cursorX} cy={y(points[cursor].price)} r={6} fill={stroke} stroke={RAISED} strokeWidth={2} />
+                <circle
+                  cx={cursorX}
+                  cy={y(points[cursor].price)}
+                  r={6}
+                  fill={stroke}
+                  stroke={RAISED}
+                  strokeWidth={2}
+                />
               </>
             ) : (
               <>
@@ -262,7 +314,14 @@ export function PriceChart({
                   strokeWidth={2}
                   strokeLinejoin="round"
                 />
-                <circle cx={x(lastIndex)} cy={y(drawn[lastIndex].price)} r={4} fill={stroke} stroke={RAISED} strokeWidth={2} />
+                <circle
+                  cx={x(lastIndex)}
+                  cy={y(drawn[lastIndex].price)}
+                  r={4}
+                  fill={stroke}
+                  stroke={RAISED}
+                  strokeWidth={2}
+                />
               </>
             )}
           </svg>
@@ -283,7 +342,7 @@ export function PriceChart({
           )}
           {!hasLine && !refetching && (
             <p className="absolute inset-x-0 top-1/2 mt-3 text-center text-footnote text-pax-secondary">
-              {w.noChartData}
+              {words.noPriceData}
             </p>
           )}
         </>

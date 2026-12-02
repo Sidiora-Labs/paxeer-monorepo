@@ -67,6 +67,7 @@ export interface WalletTokenHolding {
   balance_raw: string;
   balance: string;
   price_usd: string | null;
+  price_usd_24h?: string | null;
   value_usd: string | null;
   icon_url: string | null;
   token_type: string | null;
@@ -227,7 +228,7 @@ function formatUsdAmount(amount: UsdAmount | null): string | null {
 
 function tokenUsdAmount(balance: TokenBalance): UsdAmount | null {
   const decimals = balance.token?.decimals;
-  if (decimals == null || !/^\d+$/.test(decimals)) return null;
+  if (decimals == null || !/^\d+$/.test(decimals) || Number(decimals) > 36) return null;
   return computeUsdAmount(balance.value, Number(decimals), balance.token?.exchange_rate ?? null);
 }
 
@@ -236,8 +237,11 @@ function isFungibleBalance(balance: TokenBalance): boolean {
 }
 
 function mapTokenHolding(balance: TokenBalance): WalletTokenHolding {
-  const decimalsKnown = Boolean(balance.token?.decimals);
-  const decimals = balance.token?.decimals ? parseInt(balance.token.decimals, 10) : 0;
+  const precision = balance.token?.decimals;
+  const parsed = precision != null && /^\d+$/.test(precision) ? Number(precision) : null;
+  const decimalsKnown =
+    parsed !== null && Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 36;
+  const decimals = decimalsKnown ? parsed : 0;
   return {
     contract_address: balance.token?.address_hash || '',
     symbol: balance.token?.symbol || null,
@@ -604,8 +608,116 @@ export async function getWalletCoinBalanceHistory(addressHash: string) {
   return getAddressCoinBalanceHistory(addressHash);
 }
 
-export async function getWalletCoinBalanceHistoryByDay(addressHash: string) {
-  return getAddressCoinBalanceHistoryByDay(addressHash);
+export async function getWalletCoinBalanceHistoryByDay(
+  addressHash: string,
+  options?: WalletReadOptions
+) {
+  return getAddressCoinBalanceHistoryByDay(addressHash, options);
+}
+
+export interface WalletValuePoint {
+  timestamp: number;
+  value: number;
+}
+
+export function nativeValueHistory(
+  history: CoinBalanceHistoryByDay,
+  prices: readonly { timestamp: number; close: number }[]
+): WalletValuePoint[] {
+  const closes = new Map(
+    prices.map((point) => [new Date(point.timestamp).toISOString().slice(0, 10), point.close])
+  );
+  return history.items
+    .map((item) => {
+      const timestamp = Date.parse(item.date);
+      const price = closes.get(item.date.slice(0, 10));
+      if (
+        !Number.isFinite(timestamp) ||
+        !/^\d+$/.test(item.value) ||
+        price == null ||
+        !Number.isFinite(price) ||
+        price < 0
+      ) {
+        throw new Error('Native value history has no matching daily price');
+      }
+      const value = Number(formatWei(item.value, 18)) * price;
+      if (!Number.isFinite(value)) throw new Error('Invalid native value history');
+      return { timestamp, value };
+    })
+    .sort((a, b) => a.timestamp - b.timestamp);
+}
+
+export interface DailyChangeHolding {
+  contract_address?: string;
+  decimals?: number | null;
+  decimals_known?: boolean;
+  balance_raw?: string | null;
+  price_usd?: string | number | null;
+  price_usd_24h?: string | number | null;
+}
+
+export function calculateWalletDailyChange(
+  nativeRaw: string,
+  nativePrice: number | null,
+  nativePreviousPrice: number | null,
+  holdings: readonly DailyChangeHolding[],
+  wrappedNativeAddresses: readonly string[] = []
+): { usd: string | null; percent: string | null; excluded: number } {
+  let current = 0;
+  let previous = 0;
+  let compared = 0;
+  let excluded = 0;
+  const add = (
+    raw: string,
+    decimals: number | null | undefined,
+    known: boolean | undefined,
+    now: number | null,
+    then: number | null
+  ) => {
+    if (!/^\d+$/.test(raw) || BigInt(raw) === 0n) return;
+    if (
+      known === false ||
+      decimals == null ||
+      !Number.isInteger(decimals) ||
+      decimals < 0 ||
+      decimals > 36 ||
+      now === null ||
+      then === null ||
+      !Number.isFinite(now) ||
+      !Number.isFinite(then) ||
+      now < 0 ||
+      then < 0
+    ) {
+      excluded += 1;
+      return;
+    }
+    const amount = Number(formatWei(raw, decimals));
+    if (!Number.isFinite(amount * now) || !Number.isFinite(amount * then)) {
+      excluded += 1;
+      return;
+    }
+    current += amount * now;
+    previous += amount * then;
+    compared += 1;
+  };
+  const quote = (value: string | number | null | undefined) =>
+    value == null || value === '' ? null : Number(value);
+  add(nativeRaw, 18, true, nativePrice, nativePreviousPrice);
+  for (const holding of holdings) {
+    const wrapped = wrappedNativeAddresses.includes((holding.contract_address ?? '').toLowerCase());
+    add(
+      holding.balance_raw ?? '0',
+      holding.decimals,
+      holding.decimals_known,
+      wrapped ? nativePrice : quote(holding.price_usd),
+      wrapped ? nativePreviousPrice : quote(holding.price_usd_24h)
+    );
+  }
+  return {
+    usd: compared > 0 ? String(current - previous) : null,
+    percent: compared > 0 && previous > 0 ? String(((current - previous) / previous) * 100) : null,
+    excluded,
+  };
 }
 
 // ── Facade: NFTs ────────────────────────────────────────────────────────────

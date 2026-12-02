@@ -44,6 +44,11 @@ import {
   getWalletAddressCounters,
   getWalletCoinBalanceHistory,
 } from '@/lib/data';
+import {
+  getWalletCoinBalanceHistoryByDay,
+  nativeValueHistory,
+  type WalletValuePoint,
+} from './data/facades/wallet';
 import type {
   WalletPortfolio,
   WalletTokenHolding,
@@ -237,8 +242,62 @@ export const fetchPnlHistory = (address: string, days = 30): Promise<PnlHistoryR
 
 export const fetchPortfolioValueChart = (
   address: string,
-  period: ChartPeriod = '30d'
+  period: ChartPeriod | 'all' = '30d'
 ): Promise<ChartResponse> => apiGet(`/api/v1/portfolio/${address}/charts/value`, { period });
+
+export type PortfolioValueRange = '1d' | '7d' | '30d' | '1y' | 'all';
+
+export interface PortfolioValueHistory {
+  source: 'portfolio' | 'native';
+  points: WalletValuePoint[];
+}
+
+export async function fetchPortfolioValueHistory(
+  address: string,
+  range: PortfolioValueRange
+): Promise<PortfolioValueHistory> {
+  try {
+    const chart = await fetchPortfolioValueChart(address, range);
+    const points = chart.data
+      .map((point) => {
+        const timestamp = Date.parse(point.date);
+        const value = point.value.trim() ? Number(point.value) : NaN;
+        if (!Number.isFinite(timestamp) || !Number.isFinite(value) || value < 0)
+          throw new Error('Invalid portfolio value history');
+        return { timestamp, value };
+      })
+      .sort((a, b) => a.timestamp - b.timestamp);
+    return { source: 'portfolio', points };
+  } catch (error) {
+    if (!(error instanceof PortfolioApiError) || ![404, 501].includes(error.status)) throw error;
+    const history = await getWalletCoinBalanceHistoryByDay(address);
+    if (history.items.length === 0) return { source: 'native', points: [] };
+    const days =
+      range === 'all'
+        ? Math.max(
+            1,
+            Math.ceil(
+              (Date.now() - Math.min(...history.items.map((item) => Date.parse(item.date)))) /
+                86400000
+            ) + 1
+          )
+        : { '1d': 2, '7d': 8, '30d': 31, '1y': 366 }[range];
+    const cutoff = range === 'all' ? -Infinity : Date.now() - days * 86400000;
+    const items = history.items.filter((item) => Date.parse(item.date) >= cutoff);
+    if (items.length === 0) return { source: 'native', points: [] };
+    const prices = await fetchPaxHistory('PAX', 1440, days);
+    return { source: 'native', points: nativeValueHistory({ ...history, items }, prices.ohlc) };
+  }
+}
+
+export async function fetchPaxDayPrice(): Promise<number | null> {
+  const history = await fetchPaxHistory('PAX', 60, 26);
+  const target = Date.now() - 86400000;
+  const point = history.ohlc
+    .filter((candle) => candle.timestamp <= target && candle.timestamp > target - 3600000)
+    .sort((a, b) => b.timestamp - a.timestamp)[0];
+  return point && Number.isFinite(point.close) && point.close >= 0 ? point.close : null;
+}
 
 export const fetchPnlChart = (
   address: string,
@@ -618,6 +677,8 @@ export async function fetchPaxPriceLatest(symbol: string = 'PAX'): Promise<PaxPr
   const res = await fetch(`${marketDataBase()}/pax/price/?symbol=${symbol}`);
   if (!res.ok) throw new Error(`Price API ${res.status}`);
   const data: PaxPriceResponse = await res.json();
+  if (typeof data.price !== 'number' || !Number.isFinite(data.price) || data.price < 0)
+    throw new Error('Invalid PAX price');
   return {
     latest: data.price,
     lastUpdated: new Date(data.timestamp).getTime(),
@@ -637,7 +698,8 @@ export async function fetchPaxHistory(
   if (!res.ok) throw new Error(`History API ${res.status}`);
   const data: PaxHistoryResponse = await res.json();
 
-  if (data.s !== 'ok' || !data.t || data.t.length === 0) {
+  if (data.s !== 'ok' && data.s !== 'no_data') throw new Error('Price history unavailable');
+  if (data.s === 'no_data' || !data.t || data.t.length === 0) {
     return { interval: `${resolution}m`, count: 0, ohlc: [], lastUpdated: Date.now() };
   }
 
@@ -734,7 +796,8 @@ export async function fetchSidioraCandles(
   );
   if (!res.ok) throw new Error(`Candles API ${res.status}`);
   const data: PaxHistoryResponse = await res.json();
-  if (data.s !== 'ok' || !data.t || data.t.length === 0) {
+  if (data.s !== 'ok' && data.s !== 'no_data') throw new Error('Price history unavailable');
+  if (data.s === 'no_data' || !data.t || data.t.length === 0) {
     return { interval: resolution, count: 0, ohlc: [], lastUpdated: Date.now() };
   }
   const ohlc: OhlcCandle[] = data.t.map((timestamp, i) => ({
@@ -792,7 +855,8 @@ export async function fetchCrossverseHistory(
   );
   if (!res.ok) throw new Error(`Crossverse history API ${res.status}`);
   const data: PaxHistoryResponse = await res.json();
-  if (data.s !== 'ok' || !data.t || data.t.length === 0) {
+  if (data.s !== 'ok' && data.s !== 'no_data') throw new Error('Price history unavailable');
+  if (data.s === 'no_data' || !data.t || data.t.length === 0) {
     return { interval: `${resolution}m`, count: 0, ohlc: [], lastUpdated: Date.now() };
   }
   const ohlc: OhlcCandle[] = data.t.map((timestamp, i) => ({
@@ -834,7 +898,8 @@ export async function fetchSidCandles(
   );
   if (!res.ok) throw new Error(`SID Candles API ${res.status}`);
   const data: PaxHistoryResponse = await res.json();
-  if (data.s !== 'ok' || !data.t || data.t.length === 0) {
+  if (data.s !== 'ok' && data.s !== 'no_data') throw new Error('Price history unavailable');
+  if (data.s === 'no_data' || !data.t || data.t.length === 0) {
     return { interval: resolution, count: 0, ohlc: [], lastUpdated: Date.now() };
   }
   const ohlc: OhlcCandle[] = data.t.map((timestamp, i) => ({

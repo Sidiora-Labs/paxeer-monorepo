@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { RefreshCw } from 'lucide-react';
 import {
   Badge,
@@ -9,6 +9,7 @@ import {
   FactsCard,
   FieldStatus,
   Notice,
+  RegionState,
   SegmentedControl,
   TextField,
 } from '@/components/ui';
@@ -20,6 +21,7 @@ import { useShell } from '@/widgets/shell/useShell';
 import { DURATIONS, labelOf, type NamesController, type NamesTab } from './namesController';
 import { NameAvatar, NameRowSkeleton, SectionTitle, useNamesOverlay } from './NamesParts';
 import { ConfirmSheet } from './NamesSheets';
+import { NAMES_WORDING as W } from './wording';
 
 const TABS: readonly { value: NamesTab; label: string }[] = [
   { value: 'register', label: 'Register' },
@@ -39,7 +41,13 @@ export function useOpenName(names: NamesController) {
  * Root of the pushed page `pns`: the Register and My names choice under the page heading (the shell draws the
  * heading: the bar title on the phone, the page h1 on the desktop). On the desktop the content is a 480 column.
  */
-export function NamesMain({ names, focusSearch }: { names: NamesController; focusSearch: boolean }) {
+export function NamesMain({
+  names,
+  focusSearch,
+}: {
+  names: NamesController;
+  focusSearch: boolean;
+}) {
   return (
     <div data-view="pns" className="pb-6 desktop:pb-section">
       <div className="mt-2 px-gutter desktop:mt-0 desktop:px-0" data-names-tabs="">
@@ -50,7 +58,11 @@ export function NamesMain({ names, focusSearch }: { names: NamesController; focu
           onChange={names.setTab}
         />
       </div>
-      {names.tab === 'register' ? <RegisterTab names={names} focusSearch={focusSearch} /> : <MyNamesTab names={names} />}
+      {names.tab === 'register' ? (
+        <RegisterTab names={names} focusSearch={focusSearch} />
+      ) : (
+        <MyNamesTab names={names} />
+      )}
     </div>
   );
 }
@@ -74,6 +86,10 @@ function registerLabel(names: NamesController, valid: boolean): string {
 
 function RegisterTab({ names, focusSearch }: { names: NamesController; focusSearch: boolean }) {
   const shell = useShell();
+  const field = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focusSearch) field.current?.querySelector('input')?.focus();
+  }, [focusSearch]);
   const openName = useOpenName(names);
   const confirm = useNamesOverlay('pns-confirm');
   const { search, registration, query } = names;
@@ -84,7 +100,12 @@ function RegisterTab({ names, focusSearch }: { names: NamesController; focusSear
   const price = result?.available ? result.price : null;
 
   const registerDisabled =
-    !price || !names.account || !registration.enabled || !!intent || registration.busy || search.searching;
+    !price ||
+    !names.account ||
+    !registration.enabled ||
+    !!intent ||
+    registration.busy ||
+    search.searching;
   const footnote = !names.account
     ? 'Sign in to register a name.'
     : !names.onNameNetwork
@@ -92,12 +113,7 @@ function RegisterTab({ names, focusSearch }: { names: NamesController; focusSear
       : undefined;
 
   const action = (
-    <Button
-      size="block"
-      data-names-register=""
-      disabled={registerDisabled}
-      onClick={confirm.show}
-    >
+    <Button size="block" data-names-register="" disabled={registerDisabled} onClick={confirm.show}>
       {registerLabel(names, valid)}
     </Button>
   );
@@ -111,9 +127,11 @@ function RegisterTab({ names, focusSearch }: { names: NamesController; focusSear
         </p>
       </div>
 
-      {intent && <IntentNotice names={names} onOpen={() => shell.push({ name: 'pns', page: 'register' })} />}
+      {intent && (
+        <IntentNotice names={names} onOpen={() => shell.push({ name: 'pns', page: 'register' })} />
+      )}
 
-      <div className="mt-4 px-gutter desktop:px-0">
+      <div ref={field} className="mt-4 px-gutter desktop:px-0">
         <TextField
           id="pns-search"
           autoFocus={focusSearch}
@@ -130,7 +148,9 @@ function RegisterTab({ names, focusSearch }: { names: NamesController; focusSear
         />
         <div className="mt-2 min-h-6" aria-live="polite" data-names-availability="">
           {query && !valid ? (
-            <FieldStatus state="danger">Use 3 to 64 lowercase letters, numbers or hyphens</FieldStatus>
+            <FieldStatus state="danger">
+              Use 3 to 64 lowercase letters, numbers or hyphens
+            </FieldStatus>
           ) : search.error ? (
             <FieldStatus state="danger" action={{ label: 'Try again', onClick: names.retrySearch }}>
               The name service could not be reached
@@ -169,24 +189,33 @@ function RegisterTab({ names, focusSearch }: { names: NamesController; focusSear
           label="Registration duration"
           value={names.duration.value}
           options={DURATIONS}
-          onChange={(value) => names.setDuration(DURATIONS.find((entry) => entry.value === value) ?? DURATIONS[0])}
+          onChange={(value) =>
+            names.setDuration(DURATIONS.find((entry) => entry.value === value) ?? DURATIONS[0])
+          }
         />
       </div>
 
       {price && (
         <>
-          <FactsCard
-            className="mx-gutter mt-section desktop:mx-0"
-            rows={[
-              { label: 'Name', value: `${resultLabel}.${PNS_TLD}` },
-              { label: 'Duration', value: names.duration.label },
-              { label: 'Base price', value: `${formatPaxPrice(price.base)} PAX` },
-              ...(price.premium > 0n
-                ? [{ label: 'Premium', value: `${formatPaxPrice(price.premium)} PAX`, tone: 'warning' as const }]
-                : []),
-              { label: 'Total', value: `${formatPaxPrice(price.total)} PAX`, emphasis: true },
-            ]}
-          />
+          <div className="mt-section px-gutter desktop:px-0">
+            <FactsCard
+              rows={[
+                { label: 'Name', value: `${resultLabel}.${PNS_TLD}` },
+                { label: 'Duration', value: names.duration.label },
+                { label: 'Base price', value: `${formatPaxPrice(price.base)} PAX` },
+                ...(price.premium > 0n
+                  ? [
+                      {
+                        label: 'Premium',
+                        value: `${formatPaxPrice(price.premium)} PAX`,
+                        tone: 'warning' as const,
+                      },
+                    ]
+                  : []),
+                { label: 'Total', value: `${formatPaxPrice(price.total)} PAX`, emphasis: true },
+              ]}
+            />
+          </div>
           <p className="mt-2 px-gutter text-footnote text-pax-tertiary desktop:px-0">
             You sign twice, about 60 seconds apart, so nobody can take the name in between.
           </p>
@@ -213,7 +242,12 @@ function IntentNotice({ names, onOpen }: { names: NamesController; onOpen: () =>
   const className = 'mx-gutter mt-4 desktop:mx-0';
   if (names.regStep === 'error') {
     return (
-      <Notice tone="error" title="Registration failed" action={{ label: 'View', onClick: onOpen }} className={className}>
+      <Notice
+        tone="error"
+        title="Registration failed"
+        action={{ label: 'View', onClick: onOpen }}
+        className={className}
+      >
         {names.regError}
       </Notice>
     );
@@ -245,13 +279,32 @@ function MyNamesTab({ names }: { names: NamesController }) {
   const openName = useOpenName(names);
   const { ownedDomains, primaryDomain, loadingOwned, ownedLoaded } = names;
 
-  useEffect(() => {
-    void names.loadMyNames();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh once when the tab opens
-  }, []);
-
   if (!names.account) {
-    return <EmptyState icon="wallet" title="No account" subtitle="Sign in to see the names of your address." />;
+    return (
+      <EmptyState
+        icon="wallet"
+        title="No account"
+        subtitle="Sign in to see the names of your address."
+      />
+    );
+  }
+
+  if (names.ownedError) {
+    return (
+      <div
+        className="mx-gutter mt-section rounded-card bg-pax-card desktop:mx-0"
+        data-names-mine=""
+      >
+        <RegionState
+          kind="unavailable"
+          source={W.source}
+          onRetry={() => void names.loadMyNames()}
+          retrying={loadingOwned}
+        >
+          {W.ownedFailed}
+        </RegionState>
+      </div>
+    );
   }
 
   if (loadingOwned && !ownedLoaded) {
@@ -313,7 +366,10 @@ function MyNamesTab({ names }: { names: NamesController }) {
       )}
 
       {ownedDomains.length > 0 && (
-        <RowGroup title="Your names" className={cn('px-gutter desktop:px-0', primaryDomain && 'mt-section')}>
+        <RowGroup
+          title="Your names"
+          className={cn('px-gutter desktop:px-0', primaryDomain && 'mt-section')}
+        >
           {ownedDomains.map((domain) => {
             const expiry = expiryLine(domain);
             const primary = primaryDomain?.name === domain.name;
@@ -327,7 +383,11 @@ function MyNamesTab({ names }: { names: NamesController }) {
                     {primary && <Badge>Primary</Badge>}
                   </span>
                 }
-                sub={<span className={expiry.danger ? 'text-pax-danger' : undefined}>{expiry.text}</span>}
+                sub={
+                  <span className={expiry.danger ? 'text-pax-danger' : undefined}>
+                    {expiry.text}
+                  </span>
+                }
                 chevron
                 onClick={() => openName(domain.name)}
               />

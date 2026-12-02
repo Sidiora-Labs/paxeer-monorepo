@@ -4,17 +4,23 @@
 import { useState } from 'react';
 import type { ShellRoute } from '@/domains/shell';
 import { registerShellRoute } from '@/widgets/shell/registerShellRoute';
-import { useShellHeader } from '@/widgets/shell/useShell';
+import { useWallet } from '@/providers/WalletProvider';
+import { tokenExplorerPath } from './navigation';
+import { useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { useViewAdapters } from '@/widgets/shell/useViewAdapters';
 import { usePortfolioWords } from '@/widgets/portfolio/words';
-import { TokenDetailWidget } from './TokenDetailWidget';
+import { TokenDetailWidget, resolveTokenDetailIdentity } from './TokenDetailWidget';
 
 function TokenDetailRoute({ route }: { route: ShellRoute }) {
   const a = useViewAdapters();
+  const shell = useShell();
+  const { chainId } = useWallet();
   const token = route.name === 'token-detail' ? route.token : '';
   const symbol = route.name === 'token-detail' ? route.symbol : undefined;
   const [name, setName] = useState<string | null>(null);
   const { onPaxscan } = a;
+  const resolved = resolveTokenDetailIdentity(token, chainId);
+  const explorerPath = tokenExplorerPath(resolved.tokenId, chainId);
   const w = usePortfolioWords();
   // Title: the token name once known; before data the symbol of the link, then "Token".
   const title = name ?? symbol ?? w.tokenFallback;
@@ -23,17 +29,17 @@ function TokenDetailRoute({ route }: { route: ShellRoute }) {
       variant: 'pushed',
       title,
       trailing:
-        token && token !== 'pax'
+        explorerPath !== null
           ? [
               {
                 icon: 'external-link',
                 label: w.viewOnExplorer,
-                onPress: () => onPaxscan(`/token/${token}`),
+                onPress: () => onPaxscan(explorerPath),
               },
             ]
           : undefined,
     },
-    [title, token, onPaxscan, w]
+    [title, explorerPath, onPaxscan, w]
   );
   return (
     <TokenDetailWidget
@@ -41,6 +47,7 @@ function TokenDetailRoute({ route }: { route: ShellRoute }) {
       onNavigate={a.onNavigate}
       onTxDetail={a.onTxDetail}
       onSendToken={a.onSendToken}
+      onTokenNavigate={(next) => shell.navigate(next)}
       onIdentity={setName}
     />
   );

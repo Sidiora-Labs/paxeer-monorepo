@@ -9,6 +9,7 @@ import {
   isValidLabel,
   type PriceResult,
 } from '@/lib/pns';
+import { isNameCancellation } from './outcomes';
 import { defineStorageRepository, type StorageRepository } from '@/platform/storage/registry';
 
 const recoveryAbi = [
@@ -402,6 +403,11 @@ export class PnsRegistrationSession {
         saved.hash = error.hash;
         this.publish(intent);
       }
+      if (isNameCancellation(error) && saved.hash === null) {
+        intent.transactions = intent.transactions.filter((entry) => entry !== saved);
+        intent.status = kind === 'commit' ? 'committing' : 'ready';
+        this.publish(intent);
+      }
       throw error;
     }
   }
@@ -467,8 +473,19 @@ export class PnsRegistrationSession {
         this.publish(intent);
         return;
       }
-      if (!commit)
-        throw new Error('PNS commitment was saved before broadcast; reconcile it before retrying');
+      if (!commit) {
+        if (!reveal)
+          throw new Error(
+            'PNS commitment was saved before broadcast; reconcile it before retrying'
+          );
+        await this.send(
+          signer,
+          intent,
+          'commit',
+          this.client.contract.interface.encodeFunctionData('commit', [intent.commitmentHash])
+        );
+        return;
+      }
       const receipt = await this.observe(provider, intent, commit);
       if (!receipt) {
         intent.status = 'committing';
