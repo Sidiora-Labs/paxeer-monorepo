@@ -185482,7 +185482,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.231]
 title = "A registration with the approval host ends at the end that its flow gives, within the bound of 60 seconds, and at the unmount of the component that made it, with 10 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.229", "22.44.230"]
@@ -221075,7 +221075,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.238]
 title = "Register every case of 9 case files of the wallet gateway and of its demo with its name and its function, and execute the 18 cases that have never executed"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
