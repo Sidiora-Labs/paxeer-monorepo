@@ -149,3 +149,125 @@ export async function perpsCollateralApproval(
   if (call.functionName === 'withdraw') return undefined;
   return module.approval(owner, token.address, amount);
 }
+
+export interface PerpsMarket {
+  readonly id: string;
+  readonly name: string;
+  readonly symbol: string;
+  readonly maxLeverage: string;
+  readonly enabled: boolean;
+}
+
+export interface PerpsAccountItem {
+  readonly id: string;
+  readonly marketId: string;
+  readonly isLong: boolean;
+}
+
+export interface PerpsChoices {
+  readonly markets: readonly PerpsMarket[];
+  readonly positions: readonly PerpsAccountItem[];
+  readonly orders: readonly PerpsAccountItem[];
+}
+
+export const PERPS_CHOICES_QUERY = `query WalletPerpsChoices($userAddress: String!, $offset: Int!) {
+  markets { marketId name symbol maxLeverage enabled }
+  positions(userAddress: $userAddress, status: "open", limit: 100, offset: $offset) {
+    positionId userAddress marketId isLong status
+  }
+  orders(userAddress: $userAddress, status: "active", limit: 100, offset: $offset) {
+    orderId userAddress marketId isLong status
+  }
+}`;
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export async function readPerpsChoices(
+  endpoint: string | null,
+  owner: string
+): Promise<PerpsChoices> {
+  if (!endpoint) throw new Error('Perps markets are unavailable.');
+  const positions: PerpsAccountItem[] = [];
+  const orders: PerpsAccountItem[] = [];
+  let markets: PerpsMarket[] = [];
+  for (let offset = 0; ; offset += 100) {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify({
+        query: PERPS_CHOICES_QUERY,
+        variables: { userAddress: owner.toLowerCase(), offset },
+      }),
+    });
+    if (!response.ok) throw new Error('Perps markets are unavailable.');
+    const answer: unknown = await response.json();
+    if (
+      !record(answer) ||
+      ('errors' in answer && (!Array.isArray(answer.errors) || answer.errors.length)) ||
+      !record(answer.data)
+    )
+      throw new Error('Invalid perps markets.');
+    const data = answer.data;
+    if (
+      !Array.isArray(data.markets) ||
+      !Array.isArray(data.positions) ||
+      !Array.isArray(data.orders)
+    )
+      throw new Error('Invalid perps markets.');
+    const pageMarkets = new Map<string, PerpsMarket>();
+    for (const market of data.markets) {
+      if (
+        !record(market) ||
+        !Number.isSafeInteger(market.marketId) ||
+        Number(market.marketId) < 0 ||
+        typeof market.name !== 'string' ||
+        !market.name.trim() ||
+        typeof market.symbol !== 'string' ||
+        typeof market.maxLeverage !== 'string' ||
+        typeof market.enabled !== 'boolean'
+      )
+        throw new Error('Invalid perps market.');
+      const id = String(market.marketId);
+      if (pageMarkets.has(id) || parseSurfaceAmount(market.maxLeverage, 18) === 0n)
+        throw new Error('Invalid perps market.');
+      pageMarkets.set(id, {
+        id,
+        name: market.name,
+        symbol: market.symbol,
+        maxLeverage: market.maxLeverage,
+        enabled: market.enabled,
+      });
+    }
+    if (offset === 0) markets = [...pageMarkets.values()];
+    else if (JSON.stringify(markets) !== JSON.stringify([...pageMarkets.values()]))
+      throw new Error('Perps markets changed while reading.');
+    const append = (rows: unknown[], target: PerpsAccountItem[], key: string, status: string) => {
+      if (rows.length > 100) throw new Error('Invalid perps account page.');
+      for (const row of rows) {
+        if (
+          !record(row) ||
+          typeof row[key] !== 'string' ||
+          typeof row.userAddress !== 'string' ||
+          row.userAddress.toLowerCase() !== owner.toLowerCase() ||
+          row.status !== status ||
+          typeof row.isLong !== 'boolean' ||
+          !Number.isSafeInteger(row.marketId)
+        )
+          throw new Error('Invalid perps account item.');
+        const id = row[key];
+        if (typeof id !== 'string') throw new Error('Invalid perps account item.');
+        parseSurfaceId(id);
+        if (target.some((item) => item.id === id) || !pageMarkets.has(String(row.marketId)))
+          throw new Error('Invalid perps account item.');
+        target.push({ id, marketId: String(row.marketId), isLong: row.isLong });
+      }
+    };
+    append(data.positions, positions, 'positionId', 'open');
+    append(data.orders, orders, 'orderId', 'active');
+    if (data.positions.length < 100 && data.orders.length < 100)
+      return { markets, positions, orders };
+  }
+}

@@ -107,7 +107,10 @@ const CAPS: SurfaceCapsSnapshot = {
     },
   ],
 };
-const UNAVAILABLE: WalletCapsState = { state: 'unavailable', reason: 'consensus_unavailable' };
+const UNAVAILABLE = {
+  state: 'unavailable',
+  reason: 'consensus_unavailable',
+} satisfies WalletCapsState;
 
 const send = (container: HTMLElement) =>
   container.querySelector<HTMLButtonElement>('[data-action="send"]');
@@ -258,7 +261,9 @@ describe('WebDataView', () => {
     ).toBe('The network has not agreed on these caps yet.');
     expect(
       container
-        .querySelector('[data-caps-state="unavailable"] [role="status"]:not([data-role="budgets-unavailable"])')
+        .querySelector(
+          '[data-caps-state="unavailable"] [role="status"]:not([data-role="budgets-unavailable"])'
+        )
         ?.getAttribute('data-reason')
     ).toBe('consensus_unavailable');
     expect(container.querySelector('[data-grant]')).toBeNull();
@@ -422,7 +427,9 @@ describe('WebDataView', () => {
     ).toBe('The network has not agreed on these caps yet.');
     expect(
       container
-        .querySelector('[data-caps-state="unavailable"] [role="status"]:not([data-role="budgets-unavailable"])')
+        .querySelector(
+          '[data-caps-state="unavailable"] [role="status"]:not([data-role="budgets-unavailable"])'
+        )
         ?.getAttribute('data-reason')
     ).toBe('consensus_unavailable');
     expect(container.querySelector('[data-role="caps-observation"]')).toBeNull();
@@ -668,3 +675,31 @@ function proof_layerxledger_0x101a() {
     expect(() => decodePayerGrantIssued(log)).toThrow('invalid grant log');
 }
 test('proof_layerxledger_0x101a', proof_layerxledger_0x101a);
+
+async function web_data_unavailable_caps_offer_retry_without_submitting_a_request() {
+  let refreshes = 0;
+  mounted = await mountSurface(
+    chain,
+    <WebDataView
+      sidRate={null}
+      caps={UNAVAILABLE}
+      refreshCaps={() => {
+        refreshes += 1;
+      }}
+    />
+  );
+  const { container } = mounted;
+  const region = container.querySelector('[aria-label="402 draws"]');
+  const retry = Array.from(region!.querySelectorAll('button')).find(
+    (button) => button.textContent === 'Try again'
+  );
+  expect(retry).toBeDefined();
+  await click(retry ?? null, 'retry caps');
+  expect(refreshes).toBe(1);
+  expect(chain.sent).toEqual([]);
+  expect(container.querySelector('[name="query"]')).not.toBeNull();
+}
+test(
+  web_data_unavailable_caps_offer_retry_without_submitting_a_request.name,
+  web_data_unavailable_caps_offer_retry_without_submitting_a_request
+);

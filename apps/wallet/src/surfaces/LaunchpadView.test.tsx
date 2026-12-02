@@ -12,6 +12,7 @@ import {
 } from '@sidiora/layerx-sdk/browser';
 import { launchpad } from '@paxeer/wallet';
 import * as walletModules from '@paxeer/wallet';
+import { formatUnits, decodeFunctionData, getAddress, parseAbi } from 'viem';
 import { LaunchpadView } from './LaunchpadView';
 import * as surface from './Surface';
 import { SPONSORED_APPROVE_UNSUPPORTED } from './useSurface';
@@ -66,7 +67,7 @@ describe('LaunchpadView', () => {
       await typeInto(container, 'deadlineMinutes', '');
       await typeInto(container, 'pool', fixture.pool);
       await typeInto(container, 'amountIn', '1');
-      await typeInto(container, 'minOut', fixture.minOut);
+      await typeInto(container, 'minOut', formatUnits(BigInt(fixture.minOut), 18));
       for (const minutes of ['', '0', '-5', '1.5']) {
         await typeInto(container, 'deadlineMinutes', minutes);
         expect(fieldError(container, 'deadlineMinutes')).toBe(
@@ -81,6 +82,7 @@ describe('LaunchpadView', () => {
         expect(chain.sent).toHaveLength(0);
       }
 
+      await until(() => container.textContent?.includes('WPAX') === true, 'token metadata');
       await typeInto(container, 'deadlineMinutes', '10');
       const order = {
         pool: fixture.pool,
@@ -110,10 +112,11 @@ describe('LaunchpadView', () => {
         expect(chain.sent).toHaveLength(0);
       }
 
+      await typeInto(container, 'minOut', fixture.minOut);
       await typeInto(container, 'deadlineMinutes', '10');
       expect(sell).toHaveBeenCalledExactlyOnceWith({
         pool: fixture.pool,
-        amountIn: 1n,
+        amountIn: 10n ** 18n,
         minOut: BigInt(fixture.minOut) * 10n ** 6n,
         deadline: order.deadline,
       });
@@ -137,7 +140,7 @@ describe('LaunchpadView', () => {
     const { container } = mounted;
     await typeInto(container, 'pool', fixture.pool);
     await typeInto(container, 'amountIn', '1');
-    await typeInto(container, 'minOut', fixture.minOut);
+    await typeInto(container, 'minOut', formatUnits(BigInt(fixture.minOut), 18));
     await until(() => send(container)?.disabled === false, 'buy ready');
     await click(container.querySelector('[data-fee-choice="sid_sponsored"]'), 'SID sponsored');
     expect(
@@ -178,7 +181,7 @@ describe('LaunchpadView', () => {
     const { container } = mounted;
     await typeInto(container, 'pool', fixture.pool);
     await typeInto(container, 'amountIn', '1');
-    await typeInto(container, 'minOut', fixture.minOut);
+    await typeInto(container, 'minOut', formatUnits(BigInt(fixture.minOut), 18));
     await until(() => send(container)?.disabled === false, 'buy ready');
     await click(send(container), 'buy');
     await until(
@@ -227,12 +230,10 @@ describe('LaunchpadView', () => {
     mounted = await mountSurface(chain, <LaunchpadView sidRate={null} now={now} />);
     const { container } = mounted;
 
-    expect(fieldName(container, 'amountIn')).toBe(
-      'Pay (USDL)'
-    );
+    expect(fieldName(container, 'amountIn')).toBe('Pay (USDL)');
     await typeInto(container, 'pool', fixture.pool);
     await typeInto(container, 'amountIn', '1');
-    await typeInto(container, 'minOut', fixture.minOut);
+    await typeInto(container, 'minOut', formatUnits(BigInt(fixture.minOut), 18));
     await until(() => send(container)?.disabled === false, 'send enabled');
     await click(send(container), 'send');
     await until(
@@ -286,11 +287,9 @@ describe('LaunchpadView', () => {
     const { container } = mounted;
 
     await click(radio(container, 'Launchpad action', 'Sell'), 'sell action');
-    expect(fieldName(container, 'minOut')).toBe(
-      'Receive at least (USDL)'
-    );
+    expect(fieldName(container, 'minOut')).toBe('You receive at least (USDL)');
     await typeInto(container, 'pool', fixture.pool);
-    await typeInto(container, 'amountIn', fixture.amountIn);
+    await typeInto(container, 'amountIn', formatUnits(BigInt(fixture.amountIn), 18));
     await typeInto(container, 'minOut', '2.5');
     await until(() => send(container)?.disabled === false, 'sell send enabled');
     await click(send(container), 'send');
@@ -346,7 +345,14 @@ describe('LaunchpadView', () => {
     await click(radio(container, 'Launchpad action', 'Create'), 'create action');
     await typeInto(container, 'name', fixture.name);
     await typeInto(container, 'symbol', fixture.symbol);
-    await typeInto(container, 'feeStrategy', String(fixture.feeStrategy));
+    await click(
+      radio(
+        container,
+        'Fee strategy',
+        ['Claim', 'Burn', 'Airdrop', 'Liquidity rewards'][fixture.feeStrategy]!
+      ),
+      'fee strategy'
+    );
     await until(() => send(container)?.disabled === false, 'send enabled');
     expect(container.querySelector('[data-role="created-market"]')).toBeNull();
     await click(send(container), 'send');
@@ -397,7 +403,14 @@ describe('LaunchpadView', () => {
     await click(radio(container, 'Launchpad action', 'Create'), 'create action');
     await typeInto(container, 'name', fixture.name);
     await typeInto(container, 'symbol', fixture.symbol);
-    await typeInto(container, 'feeStrategy', String(fixture.feeStrategy));
+    await click(
+      radio(
+        container,
+        'Fee strategy',
+        ['Claim', 'Burn', 'Airdrop', 'Liquidity rewards'][fixture.feeStrategy]!
+      ),
+      'fee strategy'
+    );
     await until(() => send(container)?.disabled === false, 'send enabled');
     await click(send(container), 'send');
     await until(
@@ -427,3 +440,88 @@ describe('LaunchpadView', () => {
     ).toBe(expectedField(spec, 'pool', vector.fields.pool));
   });
 });
+
+async function launchpad_deadline_counts_from_send_time_and_token_amounts_use_metadata() {
+  const fixture = callFixtures().launchpad.sell as { pool: string; deadline: string };
+  for (const action of ['Buy', 'Sell'] as const) {
+    let clock = (Number(fixture.deadline) - 600) * 1000;
+    const request = vi.spyOn(chain, 'request');
+    mounted = await mountSurface(chain, <LaunchpadView sidRate={null} now={() => clock} />);
+    const { container } = mounted;
+    await click(radio(container, 'Launchpad action', action), action);
+    await typeInto(container, 'pool', fixture.pool);
+    await typeInto(container, 'amountIn', '1.5');
+    await typeInto(container, 'minOut', '2.5');
+    await until(() => send(container)?.disabled === false, 'order ready');
+    const buying = action === 'Buy';
+    expect(fieldName(container, 'amountIn')).toBe(buying ? 'Pay (USDL)' : 'You sell (WPAX)');
+    expect(fieldName(container, 'minOut')).toBe(
+      buying ? 'You receive at least (WPAX)' : 'You receive at least (USDL)'
+    );
+    const asset = buying ? chain.launchpadUsdl : chain.launchpadToken;
+    const amount = buying ? 1_500_000n : 1_500_000_000_000_000_000n;
+    const allowanceKey = `${asset}:${chain.address.slice(2).padStart(64, '0')}${LAUNCHPAD_PRECOMPILE.slice(2).padStart(64, '0')}`;
+    chain.allowances.set(allowanceKey, amount);
+    clock += 300_000;
+    await click(send(container), 'send after reading preview');
+    const sent = request.mock.calls
+      .map(([args]) => args)
+      .find((args) => args.method === 'paxeer_sendTransactionReceipted');
+    expect(sent).toBeDefined();
+    const params = sent?.params as [{ data: `0x${string}` }];
+    const decoded = decodeFunctionData({
+      abi: parseAbi([
+        `function ${buying ? 'buy' : 'sell'}(address pool, uint256 amountIn, uint256 minOut, uint256 deadline)`,
+      ]),
+      data: params[0].data,
+    });
+    expect(decoded.args).toEqual([
+      getAddress(fixture.pool),
+      amount,
+      buying ? 2_500_000_000_000_000_000n : 2_500_000n,
+      BigInt(Math.floor(clock / 1000) + 600),
+    ]);
+    expect(container.querySelector<HTMLInputElement>('[name="amountIn"]')?.value).toBe('1.5');
+    await mounted.unmount();
+    mounted = null;
+    request.mockRestore();
+  }
+}
+test(
+  launchpad_deadline_counts_from_send_time_and_token_amounts_use_metadata.name,
+  launchpad_deadline_counts_from_send_time_and_token_amounts_use_metadata
+);
+
+async function launchpad_create_validates_name_and_symbol_and_offers_named_fee_strategies() {
+  mounted = await mountSurface(chain, <LaunchpadView sidRate={null} />);
+  const { container } = mounted;
+  await click(radio(container, 'Launchpad action', 'Create'), 'create');
+  expect(fieldError(container, 'name')).toBe('Enter a name');
+  expect(fieldError(container, 'symbol')).toBe('Use up to 11 letters or digits');
+  expect(send(container)?.disabled).toBe(true);
+  await typeInto(container, 'name', 'x'.repeat(33));
+  expect(fieldError(container, 'name')).toBe('Use up to 32 characters');
+  await typeInto(container, 'name', '   ');
+  expect(fieldError(container, 'name')).toBe('Enter a name');
+  await typeInto(container, 'name', 'New market');
+  for (const value of ['', 'abc', 'A-B', 'ABCDEFGHIJKL']) {
+    await typeInto(container, 'symbol', value);
+    expect(fieldError(container, 'symbol')).toBe('Use up to 11 letters or digits');
+    expect(send(container)?.disabled).toBe(true);
+    expect(container.querySelector('[data-role="build-error"]')).toBeNull();
+  }
+  await typeInto(container, 'symbol', 'ABC123');
+  expect(fieldError(container, 'symbol')).toBe('');
+  expect(container.querySelector('input[name="feeStrategy"]')).toBeNull();
+  for (const label of ['Claim', 'Burn', 'Airdrop', 'Liquidity rewards']) {
+    const control = radio(container, 'Fee strategy', label);
+    await click(control, label);
+    expect(control?.getAttribute('aria-checked')).toBe('true');
+    await until(() => send(container)?.disabled === false, 'named strategy ready');
+  }
+  expect(chain.sent).toEqual([]);
+}
+test(
+  launchpad_create_validates_name_and_symbol_and_offers_named_fee_strategies.name,
+  launchpad_create_validates_name_and_symbol_and_offers_named_fee_strategies
+);

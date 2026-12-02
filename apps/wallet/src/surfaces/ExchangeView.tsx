@@ -14,9 +14,12 @@ import {
   perpsCollateralApproval,
   perpsCollateralEndpoint,
   readPerpsCollateral,
+  readPerpsChoices,
+  type PerpsChoices,
   requirePerpsCollateral,
   type PerpsCollateral,
 } from './perpsCollateral';
+import { SURFACE_FORM_WORDS as WORDS } from './config';
 import { FeeChoice } from './FeeChoice';
 import {
   AmountField,
@@ -137,12 +140,57 @@ export function ExchangeView({ sidRate, legs, collateralEndpoint }: ExchangeView
   const [id, setId] = useState('');
   const [amount, setAmount] = useState('');
 
+  const [choiceRevision, setChoiceRevision] = useState(0);
+  const [choices, setChoices] = useState<{
+    provider: typeof provider;
+    owner: string;
+    endpoint: string | null;
+    value: PerpsChoices;
+  } | null>(null);
+  const [choicesError, setChoicesError] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setChoices(null);
+    setChoicesError(false);
+    if (!provider || !address) return;
+    void readPerpsChoices(endpoint.value, address).then(
+      (value) => {
+        if (alive) setChoices({ provider, owner: address, endpoint: endpoint.value, value });
+      },
+      () => {
+        if (alive) setChoicesError(true);
+      }
+    );
+    return () => {
+      alive = false;
+    };
+  }, [provider, address, endpoint.value, choiceRevision]);
+  const available =
+    choices?.provider === provider &&
+    choices?.owner === address &&
+    choices?.endpoint === endpoint.value
+      ? choices.value
+      : null;
+  const market = available?.markets.find((item) => item.id === marketId && item.enabled) ?? null;
+  const accountItems = (action === 'close' ? available?.positions : available?.orders) ?? [];
+  const accountItem = accountItems.find((item) => item.id === id) ?? null;
+  const leverageError =
+    checkField(leverage, (value) => {
+      if (parseSurfaceAmount(value, 18) === 0n)
+        throw new RangeError('Invalid inference market quantity');
+    }) ||
+    (leverage &&
+    market &&
+    parseSurfaceAmount(leverage, 18) > parseSurfaceAmount(market.maxLeverage, 18)
+      ? WORDS.leverage(market.maxLeverage)
+      : null);
+
   const built = useMemo(() => {
     if (!surfaceModule) return { value: null, error: null };
     return buildOrError<Built | null>(() => {
       switch (action) {
         case 'open': {
-          if (!marketId || !collateralAmount || !leverage) return null;
+          if (!market || !collateralAmount || !leverage || leverageError) return null;
           if (!tokens)
             throw new Error(collateralError ?? 'Perps collateral configuration is unavailable.');
           return buildPerpsPosition(surfaceModule, tokens, {
@@ -154,9 +202,13 @@ export function ExchangeView({ sidRate, legs, collateralEndpoint }: ExchangeView
           });
         }
         case 'close':
-          return id ? { tx: surfaceModule.closePosition(parseSurfaceId(id)), pull: 0n } : null;
+          return accountItem
+            ? { tx: surfaceModule.closePosition(parseSurfaceId(id)), pull: 0n }
+            : null;
         case 'cancel':
-          return id ? { tx: surfaceModule.cancelOrder(parseSurfaceId(id)), pull: 0n } : null;
+          return accountItem
+            ? { tx: surfaceModule.cancelOrder(parseSurfaceId(id)), pull: 0n }
+            : null;
         case 'deposit': {
           if (!amount) return null;
           if (!tokens)
@@ -184,6 +236,9 @@ export function ExchangeView({ sidRate, legs, collateralEndpoint }: ExchangeView
     action,
     marketId,
     side,
+    market,
+    leverageError,
+    accountItem,
     collateralToken,
     collateralAmount,
     leverage,
@@ -209,13 +264,20 @@ export function ExchangeView({ sidRate, legs, collateralEndpoint }: ExchangeView
     [surfaceModule, provider, collateral, endpoint.value, action]
   );
   const state = useModuleSend(surfaceModule, provider, address, fee, approval);
+  useEffect(() => {
+    if (state.sent?.status === 'confirmed') {
+      setId('');
+      setChoiceRevision((value) => value + 1);
+    }
+  }, [state.sent?.hash, state.sent?.status]);
 
   const decimalsOf = collateral?.decimals ?? null;
   const marketError = checkField(marketId, (text) => parseSurfaceId(text));
-  const leverageError = checkField(leverage, (text) => parseSurfaceAmount(text, 18));
   const idError = checkField(id, (text) => parseSurfaceId(text));
   const collateralAmountError =
-    decimalsOf === null ? null : checkField(collateralAmount, (text) => parseSurfaceAmount(text, decimalsOf));
+    decimalsOf === null
+      ? null
+      : checkField(collateralAmount, (text) => parseSurfaceAmount(text, decimalsOf));
   const amountError =
     decimalsOf === null ? null : checkField(amount, (text) => parseSurfaceAmount(text, decimalsOf));
   const fieldShown = Boolean(
@@ -229,16 +291,20 @@ export function ExchangeView({ sidRate, legs, collateralEndpoint }: ExchangeView
   const missing =
     action === 'open'
       ? !marketId
-        ? 'Enter a market id'
+        ? WORDS.chooseMarket
         : !collateralAmount
           ? 'Enter a collateral amount'
           : !leverage
             ? 'Enter the leverage'
             : undefined
       : action === 'close'
-        ? id ? undefined : 'Enter a position id'
+        ? id
+          ? undefined
+          : WORDS.choosePosition
         : action === 'cancel'
-          ? id ? undefined : 'Enter an order id'
+          ? id
+            ? undefined
+            : WORDS.chooseOrder
           : amount
             ? undefined
             : 'Enter an amount';
@@ -249,21 +315,27 @@ export function ExchangeView({ sidRate, legs, collateralEndpoint }: ExchangeView
       connected={surfaceModule !== null}
       form={
         <>
-          <ChipRow
-            label="Exchange action"
-            value={action}
-            options={ACTIONS}
-            onChange={setAction}
-          />
+          <ChipRow label="Exchange action" value={action} options={ACTIONS} onChange={setAction} />
           {action === 'open' && (
             <>
-              <TextField
-                label="Market id"
+              <SelectField
+                label="Market"
                 name="marketId"
-                inputMode="numeric"
                 value={marketId}
-                error={marketError ?? undefined}
-                onChange={(e) => setMarketId(e.target.value)}
+                disabled={!available?.markets.some((item) => item.enabled)}
+                onChange={(event) => setMarketId(event.target.value)}
+                options={[
+                  {
+                    value: '',
+                    label:
+                      available && !available.markets.some((item) => item.enabled)
+                        ? WORDS.noMarkets
+                        : WORDS.chooseMarket,
+                  },
+                  ...(available?.markets ?? [])
+                    .filter((item) => item.enabled)
+                    .map((item) => ({ value: item.id, label: `${item.name} (${item.symbol})` })),
+                ]}
               />
               <SegmentedControl label="Side" value={side} options={SIDES} onChange={setSide} />
               <SelectField
@@ -296,13 +368,29 @@ export function ExchangeView({ sidRate, legs, collateralEndpoint }: ExchangeView
             </>
           )}
           {(action === 'close' || action === 'cancel') && (
-            <TextField
-              label={action === 'close' ? 'Position id' : 'Order id'}
+            <SelectField
+              label={action === 'close' ? 'Position' : 'Order'}
               name="id"
-              inputMode="numeric"
               value={id}
-              error={idError ?? undefined}
-              onChange={(e) => setId(e.target.value)}
+              disabled={accountItems.length === 0}
+              onChange={(event) => setId(event.target.value)}
+              options={[
+                {
+                  value: '',
+                  label:
+                    action === 'close'
+                      ? accountItems.length
+                        ? WORDS.choosePosition
+                        : WORDS.noPositions
+                      : accountItems.length
+                        ? WORDS.chooseOrder
+                        : WORDS.noOrders,
+                },
+                ...accountItems.map((item) => ({
+                  value: item.id,
+                  label: `${available?.markets.find((entry) => entry.id === item.marketId)?.name} · ${item.isLong ? 'Long' : 'Short'} · ${item.id}`,
+                })),
+              ]}
             />
           )}
           {(action === 'deposit' || action === 'withdraw') && (
@@ -327,9 +415,21 @@ export function ExchangeView({ sidRate, legs, collateralEndpoint }: ExchangeView
               data-role="collateral-status"
               className={cn('flex items-start gap-1.5 px-1 text-pax-secondary', TYPE.footnote)}
             >
-              <AlertCircle aria-hidden="true" className="mt-px size-icon-sm shrink-0 text-pax-danger" />
+              <AlertCircle
+                aria-hidden="true"
+                className="mt-px size-icon-sm shrink-0 text-pax-danger"
+              />
               <span className="min-w-0 break-words">{formWords(collateralError)}</span>
             </p>
+          )}
+          {choicesError && (action === 'open' || action === 'close' || action === 'cancel') && (
+            <SurfaceNotice role="venue-choices">
+              {action === 'open'
+                ? WORDS.marketsUnavailable
+                : action === 'close'
+                  ? WORDS.positionsUnavailable
+                  : WORDS.ordersUnavailable}
+            </SurfaceNotice>
           )}
           <BuildError error={built.error} fieldShown={fieldShown} />
           <SendButton

@@ -57,9 +57,16 @@ export interface WebDataViewProps {
   readonly legs?: readonly IntentLeg[];
 }
 
-const CAPS_ROW = cn(GROUP_ROW, 'flex min-h-row-compact flex-wrap items-center gap-x-3 px-4 py-2.5 text-pax-primary', TYPE.rowSub);
+const CAPS_ROW = cn(
+  GROUP_ROW,
+  'flex min-h-row-compact flex-wrap items-center gap-x-3 px-4 py-2.5 text-pax-primary',
+  TYPE.rowSub
+);
 const CAPS_LABEL = 'shrink-0 text-pax-secondary';
-const CAPS_VALUE = cn('min-w-0 flex-1 break-all text-right tabular-nums text-pax-primary', TYPE.rowSubStrong);
+const CAPS_VALUE = cn(
+  'min-w-0 flex-1 break-all text-right tabular-nums text-pax-primary',
+  TYPE.rowSubStrong
+);
 
 export function DrawCaps({
   caps,
@@ -111,12 +118,20 @@ export function DrawCaps({
             </p>
           </ListGroup>
           {caps.history?.source === 'indexer' ? (
-            <p data-role="caps-history" data-history-source="indexer" className={cn(FOOTNOTE, '-mt-4')}>
+            <p
+              data-role="caps-history"
+              data-history-source="indexer"
+              className={cn(FOOTNOTE, '-mt-4')}
+            >
               Grants from the indexer · indexed height {caps.history.indexed_height ?? 'unknown'} ·
               chain height {caps.history.chain_height}
             </p>
           ) : caps.history?.source === 'chain_scan' ? (
-            <p data-role="caps-history" data-history-source="chain_scan" className={cn(FOOTNOTE, '-mt-4')}>
+            <p
+              data-role="caps-history"
+              data-history-source="chain_scan"
+              className={cn(FOOTNOTE, '-mt-4')}
+            >
               Grant history is limited to the chain scan window, blocks {caps.history.floor} to{' '}
               {caps.history.head}
             </p>
@@ -235,11 +250,17 @@ export function WebDataView({ sidRate, caps, refreshCaps, legs }: WebDataViewPro
 
   const missing =
     action === 'refund'
-      ? requestId ? undefined : 'Enter a request id'
+      ? requestId
+        ? undefined
+        : 'Enter a request id'
       : !query
-        ? action === 'fetch' ? 'Enter a URL' : 'Enter a search query'
+        ? action === 'fetch'
+          ? 'Enter a URL'
+          : 'Enter a search query'
         : callFee === null
-          ? feeError ? 'Request fee unavailable' : 'Reading the request fee'
+          ? feeError
+            ? 'Request fee unavailable'
+            : 'Reading the request fee'
           : undefined;
 
   return (
@@ -291,7 +312,10 @@ export function WebDataView({ sidRate, caps, refreshCaps, legs }: WebDataViewPro
                   )}
                 >
                   {feeError && (
-                    <AlertCircle aria-hidden="true" className="size-icon-sm shrink-0 text-pax-danger" />
+                    <AlertCircle
+                      aria-hidden="true"
+                      className="size-icon-sm shrink-0 text-pax-danger"
+                    />
                   )}
                   <span className="min-w-0 break-words">
                     {feeError
@@ -326,7 +350,7 @@ export function WebDataView({ sidRate, caps, refreshCaps, legs }: WebDataViewPro
       />
       <SentResult state={state} />
       <div className="flex flex-col gap-2">
-        <DrawCaps caps={caps} />
+        <DrawCaps caps={caps} onRetry={refreshCaps} />
         <Button variant="text" size="inline" className="self-start" onClick={refreshCaps}>
           Refresh caps
         </Button>

@@ -1,3 +1,7 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { queryKeys } from '@/lib/queries/keys';
+import type { WalletPortfolio } from '@/lib/data';
+import { readProductionToken } from './tokenMetadata';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ReactElement } from 'react';
@@ -222,7 +226,12 @@ export class SurfaceChain implements Eip1193Provider {
     return this;
   }
 
-  private answer(to: string, data: string): string {
+  private answer(to: string, data: string): string | Promise<string> {
+    if (
+      to === this.launchpadToken.toLowerCase() &&
+      (data === abiSelector('decimals()') || data === abiSelector('symbol()'))
+    )
+      return readProductionToken(data);
     if (to === FEE_TOKEN_PRECOMPILE && data.startsWith(GET_FEE_DENOM))
       return abiString(this.feeDenom);
     if (to === XWEB_PRECOMPILE.toLowerCase() && data === XWEB_PARAMS)
@@ -361,7 +370,11 @@ export async function until(check: () => boolean, what: string): Promise<void> {
   throw new Error(`condition not reached: ${what}`);
 }
 
-export async function mountSurface(chain: SurfaceChain, element: ReactElement): Promise<Mounted> {
+export async function mountSurface(
+  chain: SurfaceChain,
+  element: ReactElement,
+  portfolio?: WalletPortfolio
+): Promise<Mounted> {
   window.localStorage.clear();
   custodyChoiceRepository.write('injected');
   const target = new EventTarget();
@@ -379,13 +392,19 @@ export async function mountSurface(chain: SurfaceChain, element: ReactElement): 
   );
   const container = document.createElement('div');
   document.body.appendChild(container);
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  if (portfolio) queryClient.setQueryData(queryKeys.portfolio(chain.address), portfolio);
   let root: Root | null = null;
   await act(async () => {
     root = createRoot(container);
     root.render(
-      <WalletProvider config={null} identity={null} eventTarget={target}>
-        {element}
-      </WalletProvider>
+      <QueryClientProvider client={queryClient}>
+        <WalletProvider config={null} identity={null} eventTarget={target}>
+          {element}
+        </WalletProvider>
+      </QueryClientProvider>
     );
   });
   await until(
@@ -400,10 +419,33 @@ export async function mountSurface(chain: SurfaceChain, element: ReactElement): 
       await act(async () => {
         root?.unmount();
       });
+      queryClient.clear();
       stop();
       container.remove();
     },
   };
+}
+
+export async function selectOption(
+  container: HTMLElement,
+  name: string,
+  value: string
+): Promise<void> {
+  await until(() => {
+    const select = container.querySelector<HTMLSelectElement>(`select[name="${name}"]`);
+    return Boolean(
+      select &&
+      !select.disabled &&
+      Array.from(select.options).some((option) => option.value === value)
+    );
+  }, `${name} option available`);
+  const select = container.querySelector<HTMLSelectElement>(`select[name="${name}"]`)!;
+  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+  if (!setter) throw new Error('no select value setter');
+  await act(async () => {
+    setter.call(select, value);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 }
 
 export async function typeInto(container: HTMLElement, name: string, value: string): Promise<void> {
@@ -440,7 +482,8 @@ export function text(container: HTMLElement, selector: string): string {
 /** The error line shown under the named field (its described-by text), or '' when the field shows none. */
 export function fieldError(container: HTMLElement, name: string): string {
   const input = container.querySelector<HTMLInputElement>(`input[name="${name}"]`);
-  if (!input?.getAttribute('aria-invalid') || input.getAttribute('aria-invalid') === 'false') return '';
+  if (!input?.getAttribute('aria-invalid') || input.getAttribute('aria-invalid') === 'false')
+    return '';
   return (input.getAttribute('aria-describedby') ?? '')
     .split(/\s+/u)
     .map((id) => (id ? (container.ownerDocument.getElementById(id)?.textContent ?? '') : ''))
