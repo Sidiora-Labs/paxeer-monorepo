@@ -2,17 +2,10 @@ import { reportBackgroundFailure } from '@/platform/status/background-failures';
 
 export type StorageArea = 'local' | 'session';
 export type StorageSensitivity =
-  | 'public'
-  | 'preferences'
-  | 'private-metadata'
-  | 'security-relevant';
+  'public' | 'preferences' | 'private-metadata' | 'security-relevant';
 export type StorageCorruption = 'reset-and-signal' | 'fail-closed';
 export type StorageLifecycle =
-  | 'reset'
-  | 'logout'
-  | 'custody-switch'
-  | 'account-removal'
-  | 'uninstall';
+  'reset' | 'logout' | 'custody-switch' | 'account-removal' | 'uninstall';
 
 export interface StorageRegistration {
   readonly id: string;
@@ -49,6 +42,8 @@ export interface PersistedStorageValue<T> {
 }
 
 interface RepositoryDefinition<T> extends StorageRegistration {
+  readonly accountScoped?: boolean;
+  readonly removeAccount?: (value: T, address: string) => T;
   readonly fallback: () => T;
   readonly parse: (input: unknown) => T;
   readonly migrateLegacy?: (storage: StorageReader) => StorageMigration | undefined;
@@ -57,10 +52,10 @@ interface RepositoryDefinition<T> extends StorageRegistration {
 
 export interface StorageRepository<T> {
   readonly registration: StorageRegistration;
-  read(): T;
-  write(value: T): PersistedStorageValue<T>;
-  update(updater: (current: T) => T): T;
-  remove(): void;
+  read(account?: string | null): T;
+  write(value: T, account?: string | null): PersistedStorageValue<T>;
+  update(updater: (current: T) => T, account?: string | null): T;
+  remove(account?: string | null): void;
 }
 
 export class StorageCorruptionError extends Error {
@@ -83,8 +78,34 @@ export class StoragePersistenceError extends Error {
 
 const definitions = new Map<string, RepositoryDefinition<unknown>>();
 const namespaces = new Map<string, StorageNamespaceDefinition>();
+const repositories = new Map<string, StorageRepository<unknown>>();
+const accountRemovals = new Map<string, (value: unknown, address: string) => unknown>();
+let activeStorageAccount: string | null = null;
+
+export function storageAccountAddress(address: string): string {
+  if (!/^0x[0-9a-f]{40}$/i.test(address)) throw new TypeError('Storage account is invalid');
+  return address.toLowerCase();
+}
+
+export function selectStorageAccount(address: string | null): void {
+  const account = address === null ? null : storageAccountAddress(address);
+  if (account !== null) {
+    for (const definition of new Set(definitions.values())) {
+      if (definition.accountScoped) repositories.get(definition.id)!.read(account);
+    }
+  }
+  activeStorageAccount = account;
+}
+
+export function registerStorageAccountRemoval(
+  id: string,
+  remove: (value: unknown, address: string) => unknown
+): void {
+  accountRemovals.set(id, remove);
+}
 
 interface StorageNamespaceDefinition extends StorageRegistration {
+  readonly belongsToAccount?: (key: string, address: string) => boolean;
   readonly corruption: 'fail-closed';
   readonly maxRecords: number;
   readonly parse: (key: string, value: string) => void;
@@ -253,7 +274,14 @@ export function defineStorageRepository<T>(
     throw new StoragePersistenceError(definition.id, code, cause);
   };
 
-  const writeTo = (storage: Storage, value: T): PersistedStorageValue<T> => {
+  const keyFor = (account: string | null | undefined): string => {
+    const address = account === undefined ? activeStorageAccount : account;
+    return definition.accountScoped && address !== null
+      ? `${definition.key}:${storageAccountAddress(address)}`
+      : definition.key;
+  };
+
+  const writeTo = (storage: Storage, value: T, key: string): PersistedStorageValue<T> => {
     const parsed = definition.parse(value);
     const serialized = JSON.stringify({
       version: definition.version,
@@ -264,19 +292,20 @@ export function defineStorageRepository<T>(
       return refuse('STORAGE_QUOTA_EXCEEDED');
     }
     try {
-      storage.setItem(definition.key, serialized);
+      storage.setItem(key, serialized);
     } catch (cause) {
       return refuse('STORAGE_WRITE_FAILED', cause);
     }
     return { persisted: true, value: parsed };
   };
 
-  return {
+  const repository: StorageRepository<T> = {
     registration: definition,
-    read(): T {
+    read(account): T {
       const storage = browserStorage(definition.area);
       if (!storage) return definition.fallback();
-      const raw = storage.getItem(definition.key);
+      const key = keyFor(account);
+      const raw = storage.getItem(key);
       if (raw !== null) {
         try {
           if (new TextEncoder().encode(raw).byteLength > definition.quotaBytes) {
@@ -284,10 +313,20 @@ export function defineStorageRepository<T>(
           }
           return definition.parse(envelope(JSON.parse(raw) as unknown, definition.version));
         } catch {
-          storage.removeItem(definition.key);
+          storage.removeItem(key);
           signal(definition, 'STORAGE_CORRUPT');
           return definition.fallback();
         }
+      }
+      if (
+        definition.accountScoped &&
+        key !== definition.key &&
+        storage.getItem(definition.key) !== null
+      ) {
+        const value = repository.read(null);
+        const persisted = writeTo(storage, value, key);
+        storage.removeItem(definition.key);
+        return persisted.value;
       }
       if (!definition.migrateLegacy) return definition.fallback();
       let migration: StorageMigration;
@@ -301,7 +340,7 @@ export function defineStorageRepository<T>(
         signal(definition, 'STORAGE_MIGRATION_FAILED');
         return definition.fallback();
       }
-      const persisted = writeTo(storage, parsed);
+      const persisted = writeTo(storage, parsed, key);
       try {
         removeLegacy(storage, migration.sourceKeys);
       } catch {
@@ -315,22 +354,25 @@ export function defineStorageRepository<T>(
       }
       return persisted.value;
     },
-    write(value: T): PersistedStorageValue<T> {
+    write(value: T, account): PersistedStorageValue<T> {
       const storage = browserStorage(definition.area);
       if (!storage) return refuse('STORAGE_UNAVAILABLE');
-      return writeTo(storage, value);
+      return writeTo(storage, value, keyFor(account));
     },
-    update(updater: (current: T) => T): T {
-      const next = definition.parse(updater(this.read()));
-      return this.write(next).value;
+    update(updater: (current: T) => T, account): T {
+      const next = definition.parse(updater(this.read(account)));
+      return this.write(next, account).value;
     },
-    remove(): void {
+    remove(account): void {
       const storage = browserStorage(definition.area);
       if (!storage) return;
-      storage.removeItem(definition.key);
-      removeLegacy(storage);
+      const key = keyFor(account);
+      storage.removeItem(key);
+      if (key === definition.key) removeLegacy(storage);
     },
   };
+  repositories.set(definition.id, repository);
+  return repository;
 }
 
 export function storageCatalog(): readonly StorageRegistration[] {
@@ -354,20 +396,38 @@ export function storageCatalog(): readonly StorageRegistration[] {
   }));
 }
 
-export function resetStorageForLifecycle(lifecycle: StorageLifecycle): void {
+export function resetStorageForLifecycle(lifecycle: StorageLifecycle, account?: string): void {
+  const address = account === undefined ? undefined : storageAccountAddress(account);
   for (const definition of new Map(
     [...definitions.values()].map((item) => [item.id, item])
   ).values()) {
     if (!definition.resetOn.includes(lifecycle)) continue;
     const storage = browserStorage(definition.area);
-    storage?.removeItem(definition.key);
-    for (const legacyKey of definition.legacyKeys ?? []) {
-      storage?.removeItem(legacyKey);
+    const removeAccount = definition.removeAccount ?? accountRemovals.get(definition.id);
+    if (lifecycle === 'account-removal' && address && !definition.accountScoped && !removeAccount)
+      continue;
+    if (lifecycle === 'account-removal' && (definition.accountScoped || removeAccount)) {
+      if (!address) continue;
+      const repository = repositories.get(definition.id)!;
+      if (definition.accountScoped) repository.remove(address);
+      else repository.update((value) => removeAccount!(value, address));
+      continue;
     }
+    storage?.removeItem(definition.key);
+    if (definition.accountScoped && storage) {
+      for (const key of namespaceKeys(storage, `${definition.key}:`)) storage.removeItem(key);
+    }
+    for (const legacyKey of definition.legacyKeys ?? []) storage?.removeItem(legacyKey);
   }
   for (const definition of namespaces.values()) {
-    if (!definition.resetOn.includes(lifecycle)) continue;
+    const targeted = lifecycle === 'account-removal' && definition.belongsToAccount;
+    if (!targeted && !definition.resetOn.includes(lifecycle)) continue;
+    if (targeted && !address) continue;
     const storage = browserStorage(definition.area);
-    if (storage) for (const key of namespaceKeys(storage, definition.key)) storage.removeItem(key);
+    if (storage) {
+      for (const key of namespaceKeys(storage, definition.key)) {
+        if (!targeted || definition.belongsToAccount!(key, address!)) storage.removeItem(key);
+      }
+    }
   }
 }
