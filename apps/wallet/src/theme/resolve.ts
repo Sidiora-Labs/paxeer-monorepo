@@ -35,17 +35,13 @@ export function resolveThemeWith(
     });
   });
   for (const status of ['success', 'danger', 'warning', 'info'] as const) {
-    properties['--color-status-' + status + '-muted'] = theme.colors.overlay['shimmer-strong'];
-    properties['--color-status-' + status + '-surface'] = theme.colors.surface.control;
     properties['--color-control-' + status] = theme.colors.status[status];
   }
-  properties['--color-action-primary-muted-surface'] = theme.colors.surface.control;
-  properties['--color-action-text'] = theme.colors.action.primary;
-  properties['--color-action-control-fill'] = theme.colors.action.primary;
-  properties['--color-action-control-ink'] = theme.colors.action['on-primary'];
+  properties['--color-action-control-fill'] = theme.colors.action.fill;
+  properties['--color-action-control-ink'] = theme.colors.action['on-fill'];
   properties['--color-control-fill'] = theme.colors.surface.control;
   properties['--color-control-ink'] = theme.colors.text.primary;
-  properties['--color-control-accent'] = theme.colors.action.primary;
+  properties['--color-control-accent'] = theme.colors.action.text;
   data.aliases.forEach(function (alias) {
     properties[alias[0]] = 'var(' + alias[1] + ')';
   });
@@ -82,17 +78,22 @@ export function resolveThemeWith(
     properties['--radius-' + name] = name === 'full' ? '999px' : rem(radius[name]);
   });
 
-  properties['--elevation-sheet'] = theme.shadow.sheet;
-  properties['--elevation-menu'] = theme.shadow.menu;
-  properties['--elevation-card'] = 'var(--shadow-ios-thumb)';
-  properties['--elevation-popover'] = theme.shadow.menu;
+  // Shadows only on floating layers (popover, menu, toast, tab bar, flip disc); sheets and cards carry none.
+  properties['--elevation-float'] = theme.shadow.float;
+  properties['--elevation-sheet'] = 'none';
+  properties['--elevation-menu'] = theme.shadow.float;
+  properties['--elevation-card'] = 'none';
+  properties['--elevation-popover'] = theme.shadow.float;
   properties['--motion-ease-standard'] = data.motion.ease;
-
-  properties['--motion-fast'] = env.reducedMotion ? '0ms' : data.motion.fast + 'ms';
-  properties['--motion-normal'] = env.reducedMotion ? '0ms' : data.motion.normal + 'ms';
-  properties['--motion-slow'] = env.reducedMotion ? '0ms' : data.motion.slow + 'ms';
-  properties['--motion-scale'] = env.reducedMotion ? '0' : '1';
+  properties['--motion-ease-out'] = data.motion.easeOut;
+  properties['--motion-ease-push'] = data.motion.easePush;
   properties['--pax-ease'] = data.motion.ease;
+
+  const motion = data.motion.tokens;
+  Object.keys(motion).forEach(function (name) {
+    properties['--motion-' + name] = env.reducedMotion ? '0ms' : motion[name] + 'ms';
+  });
+  properties['--motion-scale'] = env.reducedMotion ? '0' : '1';
 
   return {
     id: themeId,

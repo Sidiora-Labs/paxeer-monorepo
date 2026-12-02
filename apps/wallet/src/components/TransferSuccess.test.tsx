@@ -312,3 +312,91 @@ test(
   transfer_success_completes_only_at_the_committed_rung.name,
   transfer_success_completes_only_at_the_committed_rung
 );
+
+async function transfer_success_offers_a_retry_on_a_failed_transfer_in_the_host_of_the_caller() {
+  const identity = { hash: `0x${'ef'.repeat(32)}`, chainId: 125 };
+  const reverted: TransferObservation = {
+    ...submittedTransfer(identity),
+    truth: 'reverted',
+    blockNumber: 42,
+    blockHash: `0x${'cd'.repeat(32)}`,
+  };
+  const dismissed: boolean[] = [];
+  let retries = 0;
+  const view = await mount(
+    <TransferSuccessResult
+      fromLabel="Sender"
+      fromAmount="1"
+      fromSymbol="PAX"
+      toLabel="Recipient"
+      transfer={identity}
+      observation={reverted}
+      error="Execution reverted"
+      onDone={(value) => dismissed.push(value)}
+      onRetry={() => {
+        retries += 1;
+      }}
+      actionsHost={({ children }) => <section data-host="pinned">{children}</section>}
+      labels={{ close: 'Close', retry: 'Try again' }}
+    />
+  );
+  try {
+    expect(view.text('h2')).toBe('Transfer Reverted');
+    expect(view.all('[data-host="pinned"] button').map((button) => button.textContent)).toEqual([
+      'Close',
+      'Try again',
+    ]);
+    expect(view.text('[role="alert"]')).toBe('Execution reverted');
+    expect(view.query('[data-testid="transaction-hash"]')).not.toBeNull();
+    await view.click('[data-host="pinned"] button:last-child');
+    expect(retries).toBe(1);
+    await view.click('[data-host="pinned"] button');
+    expect(dismissed).toEqual([true]);
+  } finally {
+    await view.unmount();
+  }
+}
+
+test(
+  transfer_success_offers_a_retry_on_a_failed_transfer_in_the_host_of_the_caller.name,
+  transfer_success_offers_a_retry_on_a_failed_transfer_in_the_host_of_the_caller
+);
+
+async function transfer_result_takes_the_titles_and_the_funds_sentence_of_the_caller() {
+  const identity = { hash: `0x${'ab'.repeat(32)}`, chainId: 125 };
+  const reverted: TransferObservation = {
+    ...submittedTransfer(identity),
+    truth: 'reverted',
+    blockNumber: 42,
+    blockHash: `0x${'cd'.repeat(32)}`,
+  };
+  const view = await mount(
+    <TransferSuccessResult
+      fromLabel="Sender"
+      fromAmount="1.25"
+      fromSymbol="PAX"
+      toLabel="Recipient"
+      transfer={identity}
+      observation={reverted}
+      error=""
+      onDone={() => {}}
+      labels={{
+        titles: { reverted: 'Transfer reverted' },
+        funds: { reverted: 'The transfer was reverted: {amount} stayed in your account.' },
+        explorerLink: 'View in explorer',
+      }}
+    />
+  );
+  try {
+    expect(view.text('h2')).toBe('Transfer reverted');
+    expect(view.text('[data-transfer-summary]')).toBe('The transfer was reverted: 1.25 PAX stayed in your account.');
+    expect(view.text('[data-testid="transaction-hash"]')).toBe('0xabab…abab');
+  } finally {
+    await view.unmount();
+  }
+}
+
+test(
+  transfer_result_takes_the_titles_and_the_funds_sentence_of_the_caller.name,
+  transfer_result_takes_the_titles_and_the_funds_sentence_of_the_caller
+);

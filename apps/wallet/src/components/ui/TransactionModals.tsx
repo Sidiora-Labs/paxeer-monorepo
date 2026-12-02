@@ -47,13 +47,13 @@ export function InsufficientGasModal({
   return (
     <ModalShell open={open} onClose={onClose}>
       <div className="flex flex-col items-center text-center gap-4 pt-4">
-        <div className="w-14 h-14 rounded-2xl bg-pax-warning-muted flex items-center justify-center">
+        <div className="w-14 h-14 rounded-2xl bg-pax-warning-container flex items-center justify-center">
           <Fuel className="w-7 h-7 text-pax-warning" />
         </div>
 
         <div className="wallet-space-y-1">
           <h3 className="text-base font-bold">Insufficient Gas</h3>
-          <p className="text-sm text-pax-muted leading-relaxed">
+          <p className="text-sm text-pax-secondary leading-relaxed">
             You need PAX to pay network fees. Add some to your wallet to continue.
           </p>
         </div>
@@ -62,14 +62,14 @@ export function InsufficientGasModal({
           <div className="w-full glass-card  list-separated">
             {requiredGas && (
               <div className="flex flex-wrap gap-2 justify-between px-4 py-3">
-                <span className="basis-32 flex-1 text-sm text-pax-muted">Estimated fee</span>
+                <span className="basis-32 flex-1 text-sm text-pax-secondary">Estimated fee</span>
                 <span className="basis-32 flex-1 text-sm font-medium">{requiredGas} PAX</span>
               </div>
             )}
             {availableBalance && (
               <div className="flex flex-wrap gap-2 justify-between px-4 py-3">
-                <span className="basis-32 flex-1 text-sm text-pax-muted">Your balance</span>
-                <span className="basis-32 flex-1 text-sm font-medium text-pax-error">
+                <span className="basis-32 flex-1 text-sm text-pax-secondary">Your balance</span>
+                <span className="basis-32 flex-1 text-sm font-medium text-pax-danger">
                   {availableBalance} PAX
                 </span>
               </div>
@@ -84,7 +84,7 @@ export function InsufficientGasModal({
                 onBuyPax();
                 onClose();
               }}
-              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-pax-accent text-pax-on-accent font-semibold text-sm press-scale"
+              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-pax-fill text-pax-on-fill font-semibold text-sm press-scale"
             >
               <Zap className="w-4 h-4" />
               Buy PAX
@@ -92,7 +92,7 @@ export function InsufficientGasModal({
           )}
           <button
             onClick={onClose}
-            className="w-full py-3 rounded-2xl bg-pax-control text-sm font-medium text-pax-muted press-scale"
+            className="w-full py-3 rounded-2xl bg-pax-control text-sm font-medium text-pax-secondary press-scale"
           >
             Cancel
           </button>
@@ -128,20 +128,20 @@ export function TxTimeoutModal({
   return (
     <ModalShell open={open} onClose={onClose}>
       <div className="flex flex-col items-center text-center gap-4 pt-4">
-        <div className="w-14 h-14 rounded-2xl bg-pax-warning-muted flex items-center justify-center">
+        <div className="w-14 h-14 rounded-2xl bg-pax-warning-container flex items-center justify-center">
           <Clock className="w-7 h-7 text-pax-warning" />
         </div>
 
         <div className="wallet-space-y-1">
           <h3 className="text-base font-bold">Transaction Pending</h3>
-          <p className="text-sm text-pax-muted leading-relaxed">
+          <p className="text-sm text-pax-secondary leading-relaxed">
             Your transaction has been pending for {elapsedLabel}. The network may be congested.
           </p>
         </div>
 
         {txHash && (
           <div className="w-full px-4 py-3 rounded-xl bg-pax-control text-center">
-            <p className="text-size-11 font-mono text-pax-muted break-all">{txHash}</p>
+            <p className="text-size-11 font-mono text-pax-secondary break-all">{txHash}</p>
           </div>
         )}
 
@@ -152,7 +152,7 @@ export function TxTimeoutModal({
                 onSpeedUp();
                 onClose();
               }}
-              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-pax-accent text-pax-on-accent font-semibold text-sm press-scale"
+              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-pax-fill text-pax-on-fill font-semibold text-sm press-scale"
             >
               <Zap className="w-4 h-4" />
               Speed Up (increase gas)
@@ -164,14 +164,14 @@ export function TxTimeoutModal({
                 onCancel();
                 onClose();
               }}
-              className="w-full py-3.5 rounded-2xl bg-pax-error-muted text-pax-error text-sm font-semibold press-scale  "
+              className="w-full py-3.5 rounded-2xl bg-pax-danger-container text-pax-danger text-sm font-semibold press-scale  "
             >
               Cancel Transaction
             </button>
           )}
           <button
             onClick={onClose}
-            className="w-full py-3 rounded-2xl bg-pax-control text-sm font-medium text-pax-muted press-scale"
+            className="w-full py-3 rounded-2xl bg-pax-control text-sm font-medium text-pax-secondary press-scale"
           >
             Wait longer
           </button>
@@ -215,13 +215,13 @@ export function RateLimitModal({
   return (
     <ModalShell open={open} onClose={onClose}>
       <div className="flex flex-col items-center text-center gap-4 pt-4">
-        <div className="w-14 h-14 rounded-2xl bg-pax-warning-muted flex items-center justify-center">
+        <div className="w-14 h-14 rounded-2xl bg-pax-warning-container flex items-center justify-center">
           <AlertTriangle className="w-7 h-7 text-pax-warning" />
         </div>
 
         <div className="wallet-space-y-1">
           <h3 className="text-base font-bold">Rate Limit Reached</h3>
-          <p className="text-sm text-pax-muted leading-relaxed">
+          <p className="text-sm text-pax-secondary leading-relaxed">
             Too many requests in a short time. Please wait before trying again.
           </p>
         </div>
@@ -229,10 +229,10 @@ export function RateLimitModal({
         {countdown > 0 ? (
           <div className="w-20 h-20 rounded-full   flex flex-col items-center justify-center">
             <span className="text-2xl font-mono font-bold text-pax-warning">{countdown}</span>
-            <span className="text-size-10 text-pax-muted">sec</span>
+            <span className="text-size-10 text-pax-secondary">sec</span>
           </div>
         ) : (
-          <div className="w-14 h-14 rounded-2xl bg-pax-success-muted flex items-center justify-center">
+          <div className="w-14 h-14 rounded-2xl bg-pax-success-container flex items-center justify-center">
             <Zap className="w-6 h-6 text-pax-success" />
           </div>
         )}
@@ -244,14 +244,14 @@ export function RateLimitModal({
                 onRetry();
                 onClose();
               }}
-              className="w-full py-3.5 rounded-2xl bg-pax-accent text-pax-on-accent font-semibold text-sm press-scale"
+              className="w-full py-3.5 rounded-2xl bg-pax-fill text-pax-on-fill font-semibold text-sm press-scale"
             >
               Try Again
             </button>
           )}
           <button
             onClick={onClose}
-            className="w-full py-3 rounded-2xl bg-pax-control text-sm font-medium text-pax-muted press-scale"
+            className="w-full py-3 rounded-2xl bg-pax-control text-sm font-medium text-pax-secondary press-scale"
           >
             Dismiss
           </button>
@@ -283,19 +283,19 @@ export function ContractRevertModal({
     <ModalShell open={open} onClose={onClose}>
       <div className="flex flex-col gap-4 pt-4">
         <div className="pax-transaction-heading flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-pax-error-muted flex items-center justify-center shrink-0">
-            <X className="w-6 h-6 text-pax-error" />
+          <div className="w-12 h-12 rounded-2xl bg-pax-danger-container flex items-center justify-center shrink-0">
+            <X className="w-6 h-6 text-pax-danger" />
           </div>
           <div>
             <h3 className="text-base font-bold">Transaction Failed</h3>
-            <p className="text-xs text-pax-muted mt-0.5">Contract rejected the transaction</p>
+            <p className="text-xs text-pax-secondary mt-0.5">Contract rejected the transaction</p>
           </div>
         </div>
 
         {revertReason && (
-          <div className="rounded-xl bg-pax-error-muted   px-4 py-3 wallet-space-y-1">
-            <p className="text-xs font-semibold text-pax-error">Revert reason</p>
-            <p className="text-xs text-pax-error font-mono leading-relaxed break-words">
+          <div className="rounded-xl bg-pax-danger-container   px-4 py-3 wallet-space-y-1">
+            <p className="text-xs font-semibold text-pax-danger">Revert reason</p>
+            <p className="text-xs text-pax-danger font-mono leading-relaxed break-words">
               {revertReason}
             </p>
           </div>
@@ -303,8 +303,8 @@ export function ContractRevertModal({
 
         {txHash && (
           <div className="px-4 py-3 rounded-xl bg-pax-control flex items-center justify-between">
-            <span className="text-xs text-pax-muted">Transaction</span>
-            <span className="text-xs font-mono text-pax-light">{shortHash}</span>
+            <span className="text-xs text-pax-secondary">Transaction</span>
+            <span className="text-xs font-mono text-pax-primary">{shortHash}</span>
           </div>
         )}
 
@@ -322,7 +322,7 @@ export function ContractRevertModal({
           )}
           <button
             onClick={onClose}
-            className="w-full py-3 rounded-2xl bg-pax-control text-sm font-medium text-pax-muted press-scale"
+            className="w-full py-3 rounded-2xl bg-pax-control text-sm font-medium text-pax-secondary press-scale"
           >
             Close
           </button>

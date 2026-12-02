@@ -40,8 +40,8 @@ const InputOTPSlot = React.forwardRef<
     <div
       ref={ref}
       className={cn(
-        'relative flex min-w-0 h-11 w-10 flex-1 items-center justify-center rounded-lg bg-pax-control text-sm transition-all',
-        isActive && 'z-10 ring-2 ring-pax-accent ring-offset-pax-bg',
+        'relative flex min-w-0 h-11 w-10 flex-1 items-center justify-center rounded-lg bg-pax-control text-sm transition-all motion-reduce:transition-none',
+        isActive && 'z-10 ring-2 ring-pax-action-text ring-offset-pax-page',
         className
       )}
       {...props}
@@ -49,7 +49,7 @@ const InputOTPSlot = React.forwardRef<
       {char}
       {hasFakeCaret && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="animate-caret-blink h-4 w-px bg-pax-light duration-spinner" />
+          <div className="animate-caret-blink h-4 w-px bg-pax-primary duration-spinner" />
         </div>
       )}
     </div>
@@ -62,7 +62,7 @@ const InputOTPSeparator = React.forwardRef<
   React.ComponentPropsWithoutRef<'div'>
 >(({ ...props }, ref) => (
   <div ref={ref} role="separator" {...props}>
-    <span className="w-1 h-px bg-pax-muted inline-block" />
+    <span className="w-1 h-px bg-pax-secondary inline-block" />
   </div>
 ));
 InputOTPSeparator.displayName = 'InputOTPSeparator';

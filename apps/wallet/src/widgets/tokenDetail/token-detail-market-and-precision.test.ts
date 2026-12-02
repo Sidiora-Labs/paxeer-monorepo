@@ -313,11 +313,24 @@ function button(label: string): HTMLButtonElement {
   return found;
 }
 
+function balanceCard(): string | null {
+  const heading = Array.from(container.querySelectorAll('h2')).find((h) => h.textContent === 'Your balance');
+  return heading?.closest('section')?.textContent ?? null;
+}
+
+function tileEnabled(label: string): boolean {
+  const tile = button(label);
+  expect(tile.disabled).toBe(tile.getAttribute('aria-disabled') === 'true');
+  return !tile.disabled;
+}
+
 function metric(label: string): string | null {
-  const found = Array.from(container.querySelectorAll('p, span')).find(
+  const found = Array.from(container.querySelectorAll('p, span, dt')).find(
     (p) => p.textContent === label
   );
-  return found?.parentElement?.lastElementChild?.textContent ?? null;
+  const value = found?.parentElement?.lastElementChild;
+  // A fitted figure shows its text once; the kit's hidden measuring copy is not read.
+  return value?.querySelector('[data-role="fact"]')?.textContent ?? value?.textContent ?? null;
 }
 
 beforeEach(async () => {
@@ -362,9 +375,9 @@ afterEach(async () => {
 
 async function market_stats_window_is_independent_of_chart_period() {
   await mount('pax');
-  await until(() => metric('24h High') !== null);
-  expect(metric('24h High')).toBe('$7.00');
-  expect(metric('24h Low')).toBe('$2.00');
+  await until(() => metric('24h high') !== null);
+  expect(metric('24h high')).toBe('$7.00');
+  expect(metric('24h low')).toBe('$2.00');
   const market = client.getQueryData<MarketSeries>([
     'tokenDetailMarketDay',
     CHAIN_ID,
@@ -376,8 +389,8 @@ async function market_stats_window_is_independent_of_chart_period() {
   for (const period of ['1H', '1W', 'ALL']) {
     await act(async () => button(period).click());
     await until(() => client.isFetching() === 0);
-    expect(metric('24h High')).toBe('$7.00');
-    expect(metric('24h Low')).toBe('$2.00');
+    expect(metric('24h high')).toBe('$7.00');
+    expect(metric('24h low')).toBe('$2.00');
   }
   expect(requests.filter((r) => r.searchParams.get('countback') === '97')).toHaveLength(1);
   expect(requests.some((r) => r.searchParams.get('resolution') === '1')).toBe(true);
@@ -406,18 +419,18 @@ async function market_stats_window_reports_missing_coverage() {
       root!.render(createElement(MarketStatsCard, { paxPrice: 3, ohlcData: incomplete, window }))
     );
     expect(container.textContent).toContain('24h range unavailable: incomplete coverage');
-    expect(metric('24h High')).toBeNull();
-    expect(metric('24h Low')).toBeNull();
+    expect(metric('24h high')).toBeNull();
+    expect(metric('24h low')).toBeNull();
   }
 }
 
 async function wpax_address_detection_uses_active_chain_and_exact_alias() {
   await mount(ethers.getAddress(TOKENS.WPAX9.address));
-  await until(() => metric('24h High') !== null);
+  await until(() => metric('24h high') !== null);
   expect(metric('Symbol')).toBe('WPAX');
   expect(metric('Name')).toBe('Wrapped PAX');
-  expect(metric('24h High')).toBe('$7.00');
-  expect(metric('24h Low')).toBe('$2.00');
+  expect(metric('24h high')).toBe('$7.00');
+  expect(metric('24h low')).toBe('$2.00');
   expect(container.textContent).toContain('$3.00');
   expect(requests.some((r) => r.searchParams.get('symbol') === 'WPAX')).toBe(true);
   expect(requests.some((r) => r.pathname.includes('/metadata/'))).toBe(false);
@@ -467,7 +480,7 @@ async function wpax_address_detection_uses_active_chain_and_exact_alias() {
       metric('Symbol') !== '???'
   );
   expect(metric('Symbol')).toBe('SAME');
-  expect(metric('24h High')).toBeNull();
+  expect(metric('24h high')).toBeNull();
   expect(container.textContent).toContain('Activity unavailable for this network');
   expect(
     client.getQueryData([
@@ -483,12 +496,15 @@ async function token_detail_zero_decimals_preserves_units_through_display_and_ac
   await until(
     () =>
       client.getQueryState(queryKeys.portfolio(loadConstructions().address))?.status ===
-        'success' && metric('Balance') !== null
+        'success' &&
+      balanceCard() !== null &&
+      metric('Decimals') !== null &&
+      container.textContent!.includes('−42 SAME')
   );
   expect(metric('Decimals')).toBe('0');
-  expect(metric('Balance')).toBe('42 SAME');
-  expect(metric('Value')).toBe('$84.00');
-  expect(button('Send').disabled).toBe(false);
+  expect(balanceCard()).toContain('42 SAME');
+  expect(balanceCard()).toContain('$84.00');
+  expect(tileEnabled('Send')).toBe(true);
   await act(async () => {
     button('Send').click();
     button('Swap').click();
@@ -500,7 +516,7 @@ async function token_detail_zero_decimals_preserves_units_through_display_and_ac
       queryKeys.portfolio(loadConstructions().address)
     )?.token_holdings[0]
   ).toMatchObject({ balance_raw: '42', decimals: 0 });
-  expect(container.textContent).toContain('-42.0 SAME');
+  expect(container.textContent).toContain('−42 SAME');
 }
 
 async function token_detail_precision_is_null_aware_and_validated() {
@@ -539,7 +555,7 @@ async function token_detail_precision_is_null_aware_and_validated() {
         metric('Decimals') === '0'
     );
     expect(metric('Decimals')).toBe('0');
-    expect(button('Send').disabled).toBe(false);
+    expect(tileEnabled('Send')).toBe(true);
   }
   expect(supportedTokenDecimals(80)).toBe(80);
   for (const invalid of [null, undefined, -1, 1.5, 81, 256, NaN, Infinity, '0']) {
@@ -556,10 +572,12 @@ async function token_detail_precision_is_null_aware_and_validated() {
     });
     // The final loop iteration has no holding, so missing precision stays unknown.
     expect(metric('Decimals')).toBe('Unknown');
-    expect(metric('Balance')).toBeNull();
-    expect(button('Send').disabled).toBe(true);
-    expect(button('Swap').disabled).toBe(true);
-    expect(button('Receive').disabled).toBe(false);
+    expect(balanceCard()).toBeNull();
+    expect(button('Send').getAttribute('aria-disabled')).toBe('true');
+    expect(button('Swap').getAttribute('aria-disabled')).toBe('true');
+    expect(tileEnabled('Send')).toBe(false);
+    expect(tileEnabled('Swap')).toBe(false);
+    expect(tileEnabled('Receive')).toBe(true);
     await act(async () => {
       button('Send').click();
       button('Swap').click();
@@ -567,6 +585,20 @@ async function token_detail_precision_is_null_aware_and_validated() {
     expect(sent).toEqual([]);
     expect(navigated).toEqual([]);
   }
+}
+
+async function token_detail_zero_balance_with_known_precision_keeps_send_enabled() {
+  await mount(TOKEN_B);
+  await until(
+    () =>
+      client.getQueryState(queryKeys.portfolio(loadConstructions().address))?.status ===
+        'success' && metric('Decimals') === '0'
+  );
+  expect(balanceCard()).toContain('0 ');
+  expect(balanceCard()).toContain('$0.00');
+  expect(tileEnabled('Send')).toBe(true);
+  await act(async () => button('Send').click());
+  expect(sent).toEqual([TOKEN_B.toLowerCase()]);
 }
 
 async function token_activity_symbol_identity_survives_transport_and_filters_contract_and_chain() {
@@ -595,6 +627,8 @@ async function token_activity_symbol_identity_survives_transport_and_filters_con
     Array.from(container.querySelectorAll('button')).filter((b) =>
       b.textContent?.startsWith('Sent')
     );
+  // The activity rows draw after the history query settles; wait for them, then count.
+  await until(() => sentRows().length > 0);
   expect(sentRows()).toHaveLength(1);
   await act(async () => sentRows()[0].click());
   expect(selectedTransactions).toEqual([HASH_A]);
@@ -610,10 +644,14 @@ async function token_activity_symbol_identity_survives_transport_and_filters_con
   });
   expect(sentRows()).toHaveLength(1);
   await openToken(TOKEN_B);
+  // The activity rows draw after the history query settles; wait for them, then count.
+  await until(() => sentRows().length > 0);
   expect(sentRows()).toHaveLength(1);
   await act(async () => sentRows()[0].click());
   expect(selectedTransactions).toEqual([HASH_A, HASH_B]);
   await openToken('pax');
+  // The activity rows draw after the history query settles; wait for them, then count.
+  await until(() => sentRows().length > 0);
   expect(sentRows()).toHaveLength(1);
   await act(async () => sentRows()[0].click());
   expect(selectedTransactions).toEqual([HASH_A, HASH_B, HASH_NATIVE]);
@@ -648,6 +686,10 @@ test(
 test(
   token_detail_precision_is_null_aware_and_validated.name,
   token_detail_precision_is_null_aware_and_validated
+);
+test(
+  token_detail_zero_balance_with_known_precision_keeps_send_enabled.name,
+  token_detail_zero_balance_with_known_precision_keeps_send_enabled
 );
 test(
   token_activity_symbol_identity_survives_transport_and_filters_contract_and_chain.name,

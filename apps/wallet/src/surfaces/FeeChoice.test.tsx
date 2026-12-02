@@ -513,7 +513,8 @@ describe('FeeChoice', () => {
     expect(chain.calls).toContainEqual({ to: FEE_TOKEN_PRECOMPILE, data: getFeeDenom });
 
     await click(choice(container, 'sid_native'), 'sid native');
-    expect(text(container, '[data-role="fee-blocked"]')).toBe(
+    expect(text(container, '[data-role="fee-blocked"]')).toBe('Set SID as the fee token first.');
+    expect(container.querySelector('[data-role="fee-blocked"]')?.getAttribute('data-reason')).toBe(
       `set ${SIDIORA_FEE_DENOM} as the fee token first`
     );
     const action = () => container.querySelector('[data-action="fee-preference"]');
@@ -538,7 +539,8 @@ describe('FeeChoice', () => {
     expect(container.querySelector('[data-role="fee-blocked"]')).toBeNull();
 
     await click(choice(container, 'pax_gas'), 'pax gas');
-    expect(text(container, '[data-role="fee-blocked"]')).toBe(
+    expect(text(container, '[data-role="fee-blocked"]')).toBe('Clear the fee token preference first.');
+    expect(container.querySelector('[data-role="fee-blocked"]')?.getAttribute('data-reason')).toBe(
       'clear the fee token preference first'
     );
     expect(action()?.textContent).toBe('Use PAX for gas');

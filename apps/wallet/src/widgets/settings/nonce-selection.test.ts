@@ -8,7 +8,7 @@ import { LocaleProvider } from '@/providers/LocaleProvider';
 import { PWAProvider } from '@/providers/PWAProvider';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { WalletProvider } from '@/wallet/WalletProvider';
-import { SettingsWidget } from './SettingsWidget';
+import { AdvancedPage } from './pages/AdvancedPage';
 
 // Supply jsdom's missing browser media-query API using CSS evaluation.
 class CssMediaQueryList extends EventTarget implements MediaQueryList {
@@ -87,13 +87,12 @@ async function openAdvancedSettings(): Promise<Mounted> {
       identity: null,
       children: createElement(LocaleProvider, {
         children: createElement(ThemeProvider, {
-          children: createElement(PWAProvider, { children: createElement(SettingsWidget) }),
+          children: createElement(PWAProvider, { children: createElement(AdvancedPage) }),
         }),
       }),
     })
   );
   try {
-    await clickSettingsButton(view, messages.settings.advanced);
     expect(view.text('h2')).toBe(messages.settings.advanced);
     return view;
   } catch (error) {

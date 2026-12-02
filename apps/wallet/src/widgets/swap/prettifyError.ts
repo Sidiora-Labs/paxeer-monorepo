@@ -227,3 +227,49 @@ export function prettifySwapError(raw: string): PrettyError {
 
     return TRUNCATED_FALLBACK(raw);
 }
+
+// ── Tone and funds (refusal = warning, failure = destructive; every failure says what happened to the funds) ──
+
+export type SwapErrorTone = 'warning' | 'error';
+
+export interface SwapErrorDescription extends PrettyError {
+  tone: SwapErrorTone;
+  /** What happened to the funds, in one sentence. */
+  funds: string;
+}
+
+/** The person (or their wallet) declined: a refusal, not a failure. */
+export function isSwapRefusal(raw: string): boolean {
+  const e = (raw || '').toLowerCase();
+  return e.includes('user rejected') || e.includes('action_rejected') || e.includes('user denied');
+}
+
+export const FUNDS = {
+  unmoved: 'Your funds did not move.',
+  feeOnly: 'Your tokens stay in your wallet; only the network fee was spent.',
+  partial: 'Some steps went through. The steps below show where your funds are now.',
+  pending: 'Your funds may still be on their way. Check the status before trying again.',
+} as const;
+
+/**
+ * Title, reason, tip, tone and funds sentence of a swap error. `stage` says how far the swap got: `before` (nothing
+ * broadcast), `onchain` (a transaction was mined and reverted), `partial` (some legs confirmed) or `pending`.
+ */
+export function describeSwapError(
+  raw: string,
+  stage: 'before' | 'onchain' | 'partial' | 'pending' = 'before'
+): SwapErrorDescription {
+  const pretty = prettifySwapError(raw);
+  if (isSwapRefusal(raw)) return { ...pretty, tone: 'warning', funds: FUNDS.unmoved };
+  const funds =
+    stage === 'partial'
+      ? FUNDS.partial
+      : stage === 'pending'
+        ? FUNDS.pending
+        : stage === 'onchain'
+          ? FUNDS.feeOnly
+          : FUNDS.unmoved;
+  // An unknown error shows as a failed swap, never as its raw text alone.
+  const title = pretty.title === 'Something went wrong' ? 'Swap failed' : pretty.title;
+  return { ...pretty, title, tone: 'error', funds };
+}

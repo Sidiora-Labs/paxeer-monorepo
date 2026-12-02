@@ -7,13 +7,18 @@ import {
   type LaunchpadSpend,
   type ModuleTransaction,
 } from '@paxeer/wallet';
-import { SegmentedControl, TextField } from '@/components/ui/primitives';
+import { FactsCard, SegmentedControl, TextField } from '@/components/ui/primitives';
+import { CopyButton } from '@/components/ui/controls';
+import { shortForm } from '@/components/ui/kit-styles';
 import { FeeChoice } from './FeeChoice';
 import {
+  AmountField,
   BuildError,
+  checkField,
   SendButton,
   SentResult,
   SurfaceFrame,
+  SurfaceNotice,
   TransactionPreview,
   buildOrError,
 } from './Surface';
@@ -24,6 +29,7 @@ import {
   useModuleSend,
   useSurfaceWallet,
 } from './useSurface';
+import { SURFACE_WORDS } from './wording';
 
 export type LaunchpadAction = 'buy' | 'sell' | 'create' | 'claim';
 
@@ -135,75 +141,137 @@ export function LaunchpadView({ sidRate, legs, now = Date.now }: LaunchpadViewPr
       ? state.sent.events.find((event) => event.event === 'MarketCreated')?.fields.pool
       : undefined;
 
+  const buying = action === 'buy';
+  const nftError = checkField(nftId, (text) => parseSurfaceId(text));
+  const amountInError = checkField(amountIn, (text) => parseSurfaceAmount(text, buying ? 6 : 0));
+  const minOutError = checkField(minOut, (text) => parseSurfaceAmount(text, buying ? 0 : 6));
+  const deadlineError =
+    deadlineMinutes === '' ? SURFACE_WORDS.field.deadline : checkField(deadlineMinutes, parseDeadlineMinutes);
+  const fieldShown = Boolean(
+    action === 'claim'
+      ? nftError
+      : action === 'create'
+        ? false
+        : amountInError || minOutError || deadlineError
+  );
+
+  const missing =
+    action === 'claim'
+      ? nftId ? undefined : 'Enter a fee NFT id'
+      : action === 'create'
+        ? !name
+          ? 'Enter a name'
+          : !symbol
+            ? 'Enter a symbol'
+            : undefined
+        : !pool
+          ? 'Enter a pool address'
+          : !amountIn
+            ? 'Enter an amount'
+            : !minOut
+              ? 'Enter the least you receive'
+              : undefined;
+
   return (
-    <SurfaceFrame title="Launchpad" connected={surfaceModule !== null}>
-      <SegmentedControl
-        label="Launchpad action"
-        value={action}
-        options={ACTIONS}
-        onChange={setAction}
-      />
-      {action === 'claim' && (
-        <TextField
-          label="Fee NFT id"
-          name="nftId"
-          value={nftId}
-          onChange={(e) => setNftId(e.target.value)}
-        />
-      )}
-      {(action === 'buy' || action === 'sell') && (
+    <SurfaceFrame
+      title="Launchpad"
+      connected={surfaceModule !== null}
+      form={
         <>
-          <TextField
-            label="Pool address"
-            name="pool"
-            value={pool}
-            onChange={(e) => setPool(e.target.value)}
+          <SegmentedControl
+            label="Launchpad action"
+            value={action}
+            options={ACTIONS}
+            onChange={setAction}
           />
-          <TextField
-            label={action === 'buy' ? 'Pay (USDL)' : 'Sell (token base units)'}
-            name="amountIn"
-            value={amountIn}
-            onChange={(e) => setAmountIn(e.target.value)}
-          />
-          <TextField
-            label={
-              action === 'buy' ? 'Receive at least (token base units)' : 'Receive at least (USDL)'
-            }
-            name="minOut"
-            value={minOut}
-            onChange={(e) => setMinOut(e.target.value)}
-          />
-          <TextField
-            label="Deadline (minutes)"
-            name="deadlineMinutes"
-            value={deadlineMinutes}
-            onChange={(e) => setDeadlineMinutes(e.target.value)}
+          {action === 'claim' && (
+            <TextField
+              label="Fee NFT id"
+              name="nftId"
+              inputMode="numeric"
+              value={nftId}
+              error={nftError ?? undefined}
+              onChange={(e) => setNftId(e.target.value)}
+            />
+          )}
+          {(action === 'buy' || action === 'sell') && (
+            <>
+              <TextField
+                label="Pool address"
+                name="pool"
+                autoComplete="off"
+                spellCheck={false}
+                value={pool}
+                onChange={(e) => setPool(e.target.value)}
+              />
+              <AmountField
+                label={action === 'buy' ? 'Pay (USDL)' : 'Sell (token base units)'}
+                name="amountIn"
+                value={amountIn}
+                error={amountInError}
+                onChange={setAmountIn}
+              />
+              <AmountField
+                label={
+                  action === 'buy' ? 'Receive at least (token base units)' : 'Receive at least (USDL)'
+                }
+                name="minOut"
+                value={minOut}
+                error={minOutError}
+                onChange={setMinOut}
+              />
+              <TextField
+                label="Deadline (minutes)"
+                name="deadlineMinutes"
+                inputMode="numeric"
+                value={deadlineMinutes}
+                error={deadlineError ?? undefined}
+                onChange={(e) => setDeadlineMinutes(e.target.value)}
+              />
+            </>
+          )}
+          {action === 'create' && (
+            <>
+              <TextField
+                label="Name"
+                name="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <TextField
+                label="Symbol"
+                name="symbol"
+                value={symbol}
+                onChange={(e) => setSymbol(e.target.value)}
+              />
+              {/* the fee strategy stays a number field: the set of strategies is not known to the wallet */}
+              <TextField
+                label="Fee strategy"
+                name="feeStrategy"
+                inputMode="numeric"
+                value={feeStrategy}
+                onChange={(e) => setFeeStrategy(e.target.value)}
+              />
+            </>
+          )}
+          <BuildError error={built.error} fieldShown={fieldShown} />
+          {spend && (
+            <SurfaceNotice role="approve-step">
+              {state.approving
+                ? 'Approving the exact amount for the launchpad router'
+                : 'If the launchpad router allowance is short, one approve for the exact amount is sent first'}
+            </SurfaceNotice>
+          )}
+          <SendButton
+            label="Send to the launchpad"
+            missing={missing}
+            transaction={transaction}
+            blocked={fee.blocked}
+            state={state}
           />
         </>
-      )}
-      {action === 'create' && (
-        <>
-          <TextField
-            label="Name"
-            name="name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <TextField
-            label="Symbol"
-            name="symbol"
-            value={symbol}
-            onChange={(e) => setSymbol(e.target.value)}
-          />
-          <TextField
-            label="Fee strategy"
-            name="feeStrategy"
-            value={feeStrategy}
-            onChange={(e) => setFeeStrategy(e.target.value)}
-          />
-        </>
-      )}
-      <BuildError error={built.error} />
+      }
+    >
       <TransactionPreview transaction={transaction} />
       <FeeChoice
         provider={provider}
@@ -213,24 +281,28 @@ export function LaunchpadView({ sidRate, legs, now = Date.now }: LaunchpadViewPr
         sidRate={sidRate}
         legs={legs}
       />
-      {spend && (
-        <p data-role="approve-step" className="text-xs text-pax-muted">
-          {state.approving
-            ? 'Approving the exact amount for the launchpad router'
-            : 'If the launchpad router allowance is short, one approve for the exact amount is sent first'}
-        </p>
-      )}
-      <SendButton
-        label="Send to the launchpad"
-        transaction={transaction}
-        blocked={fee.blocked}
-        state={state}
-      />
       <SentResult state={state} />
       {typeof createdMarket === 'string' && (
-        <p className="break-all text-sm text-pax-light">
-          Created market: <span data-role="created-market">{createdMarket}</span>
-        </p>
+        <FactsCard
+          rows={[
+            {
+              label: 'Created market',
+              value: (
+                <span className="inline-flex items-center gap-1">
+                  <span aria-hidden="true">{shortForm(createdMarket)}</span>
+                  <span data-role="created-market" className="sr-only">
+                    {createdMarket}
+                  </span>
+                  <CopyButton
+                    value={createdMarket}
+                    label="Copy market address"
+                    className="-my-3 -mr-3"
+                  />
+                </span>
+              ),
+            },
+          ]}
+        />
       )}
     </SurfaceFrame>
   );

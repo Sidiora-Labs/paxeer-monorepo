@@ -1,197 +1,523 @@
 'use client';
 
-import { useState } from 'react';
-import Image from 'next/image';
-import { Flame, Zap, Sparkles, BarChart3, Activity, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, AtSign, BarChart3, Check, ChevronRight, Flame, LayoutGrid, MoreHorizontal, Sparkles, Zap } from 'lucide-react';
+import { Chip, SearchField } from '@/components/ui';
+import { Popover } from '@/components/ui/overlay';
+import { cn } from '@/lib/cn';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useRankingsQuery, type RankingCategory } from '@/lib/queries/rankings';
 import { useDiscoverListQuery } from '@/lib/discover';
-import type { AppRoute } from '@/widgets/shell/useAppRoute';
-import { openExternalUrl, openExplorerPath } from '@/lib/security/navigation';
-import { DiscoverRankingSkeleton } from '@/components/ui/Skeletons';
-import { RankedTokenList } from './RankedTokenList';
-import { discoverRows } from './discoverRows';
+import { openExplorerPath } from '@/lib/security/navigation';
+import { useFrame, useShell, useShellHeader } from '@/widgets/shell/useShell';
+import { handPnsQuery } from '@/widgets/pns/handoff';
+import { DISCOVER_APPS } from './discoverApps';
+import { discoverRows, type DiscoverRow } from './discoverRows';
+import {
+  categoryLabel,
+  DISCOVER_CATEGORIES,
+  useDiscoverCategory,
+  viewRows,
+  type DiscoverCategory,
+  type DiscoverTokens,
+} from './discoverTokens';
 import { DiscoverCarousel } from './DiscoverCarousel';
-import Link from 'next/link';
-import { SURFACE_ROUTES } from '@/surfaces/routes';
+import { FilterMenu, useOpenApp, type FilterOption } from './DiscoverParts';
+import { DiscoverSearch, addRecentSearch } from './DiscoverSearch';
+import { AppCard, AppRow, RankedTokenList, RankingTable } from './RankedTokenList';
+import { RowGroup } from './RowGroup';
 
-const BANNER_SLIDES = [
-  { src: '/wallet/1c56896f-202b-4da0-a145-5e469abf0f85.png', alt: 'Paxeer Banner 1' },
-  { src: '/wallet/6751fc7c-8b71-48f5-b454-c34299955eb3.png', alt: 'Paxeer Banner 2' },
-];
+/* ------------------------------------------------------------------ the token reads (219: rows from both sources) */
 
-interface DiscoverWidgetProps {
-  onNavigate: (route: AppRoute) => void;
-  onTokenTrade?: (poolAddress: string, symbol?: string) => void;
+type RankingRead = ReturnType<typeof useRankingsQuery>;
+type ListRead = ReturnType<typeof useDiscoverListQuery>;
+
+function useTokens(rankings: RankingRead, list: ListRead): DiscoverTokens {
+  const discover = discoverRows(rankings, list);
+  const rows = viewRows(discover.rows, rankings.data);
+  const refetch = useCallback(() => {
+    void rankings.refetch();
+    void list.refetch();
+  }, [rankings, list]);
+  return {
+    rows,
+    status: discover.state,
+    source: discover.source,
+    stale: discover.source === 'ranking' && rankings.isError,
+    updatedAt: rankings.dataUpdatedAt || list.dataUpdatedAt || null,
+    fetching: rankings.isFetching || list.isFetching,
+    refetch,
+  };
 }
 
-const RANKING_TABS: {
-  id: RankingCategory;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}[] = [
-  { id: 'trending', label: 'Trending', icon: Flame },
-  { id: 'breakout', label: 'Breakout', icon: Zap },
-  { id: 'new', label: 'New', icon: Sparkles },
-  { id: 'top_volume', label: 'Volume', icon: BarChart3 },
-  { id: 'movers', label: 'Movers', icon: Activity },
-];
-
-export function DiscoverWidget({ onNavigate, onTokenTrade }: DiscoverWidgetProps) {
-  const [rankingCategory, setRankingCategory] = useState<RankingCategory>('trending');
-
+/** Rows of a category for the Discover root (the first 10 of a request for 20). */
+export function useDiscoverTokens(rankingCategory: RankingCategory): DiscoverTokens {
   const rankings = useRankingsQuery(rankingCategory);
   const list = useDiscoverListQuery(rankingCategory);
-  const discover = discoverRows(rankings, list);
+  return useTokens(rankings, list);
+}
 
+/** Rows of a category for the rankings page and the search prefetch (up to 50). */
+export function useDiscoverTokensPage(rankingCategory: RankingCategory): DiscoverTokens {
+  const rankings = useRankingsQuery(rankingCategory, 50);
+  const list = useDiscoverListQuery(rankingCategory);
+  return useTokens(rankings, list);
+}
+
+/** A ranked pool opens its trade page; a token known only to the explorer opens its explorer page. */
+export function useOpenDiscoverRow(): (row: DiscoverRow) => void {
+  const shell = useShell();
+  return useCallback(
+    (row: DiscoverRow) => {
+      if (row.poolAddress !== null) {
+        shell.openTrade(row.poolAddress);
+        return;
+      }
+      const address = row.tokenAddress;
+      openExplorerPath(`/token/${address}`);
+    },
+    [shell]
+  );
+}
+
+/** Refetch once when the browser comes back online. */
+export function useRefetchOnReconnect(online: boolean, refetch: () => void): void {
+  const was = useRef(online);
+  useEffect(() => {
+    if (online && !was.current) refetch();
+    was.current = online;
+  }, [online, refetch]);
+}
+
+export const CATEGORY_OPTIONS: readonly FilterOption<DiscoverCategory>[] = DISCOVER_CATEGORIES.map((entry) => ({
+  value: entry.value,
+  label: entry.label,
+  icon: {
+    trending: <Flame />,
+    breakout: <Zap />,
+    new: <Sparkles />,
+    top_volume: <BarChart3 />,
+    movers: <Activity />,
+  }[entry.value],
+}));
+
+/** Shown above the rows while they are tokens known to the explorer. */
+export const EXPLORER_NOTE = 'Tokens known to the explorer. No pool is ranked yet.';
+
+export const DISCOVER_DISCLAIMER = 'Market data from Paxeer pools. Prices are indicative.';
+
+/* ------------------------------------------------------------------ the tab root */
+
+const SEARCH_OVERLAY = 'discover-search';
+
+/** Categories shown as chips on the desktop; the rest sit in the "More" popover. */
+const CHIP_CATEGORIES = 3;
+
+/** Section title of the Discover root (13 uppercase muted), with an optional action at the end. */
+function SectionTitle({
+  title,
+  action,
+  className,
+}: {
+  title: string;
+  action?: { label: string; onClick: () => void; attr?: string };
+  className?: string;
+}) {
   return (
-    <div className="grid grid-cols-2 gap-2.5 px-3 pt-3 pb-24">
-      <div className="col-span-2 px-1 pt-1">
-        <h3 className="text-size-13 font-bold text-pax-muted uppercase tracking-[0.06em]">Apps</h3>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => openExternalUrl('https://www.kindlelaunch.com')}
-        className="row-span-2 bg-pax-surface rounded-3xl p-4 flex flex-col justify-between text-left press-scale min-h-card-featured"
-      >
-        <div className="w-12 h-12 rounded-2xl overflow-hidden shrink-0">
-          <Image
-            src="/wallet/Kindle-Launch-logo-dark.webp"
-            alt="Sidiora.Fun"
-            width={48}
-            height={48}
-            className="w-full h-full object-contain"
-          />
-        </div>
-        <div className="mt-auto pt-3">
-          <p className="text-base font-extrabold leading-tight">KindleLaunch</p>
-          <p className="text-size-11 text-pax-muted mt-1">Launch and trade tokens</p>
-        </div>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => openExplorerPath()}
-        className="bg-pax-surface rounded-3xl p-4 flex flex-col justify-between text-left press-scale min-h-card-medium"
-      >
-        <div className="w-9 h-9 rounded-xl overflow-hidden shrink-0">
-          <Image
-            src="/wallet/paxscan.svg"
-            alt="PaxScan"
-            width={36}
-            height={36}
-            className="w-full h-full object-contain"
-          />
-        </div>
-        <div className="mt-auto pt-2">
-          <p className="text-size-13 font-bold">PaxScan</p>
-        </div>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => onNavigate('pns')}
-        className="bg-pax-surface rounded-3xl p-4 flex flex-col justify-between text-left press-scale min-h-card-medium"
-      >
-        <div className="w-9 h-9 rounded-xl overflow-hidden shrink-0">
-          <Image
-            src="/wallet/pns.svg"
-            alt="PNS"
-            width={36}
-            height={36}
-            className="w-full h-full object-contain"
-          />
-        </div>
-        <div className="mt-auto pt-2">
-          <p className="text-size-13 font-bold">PNS</p>
-        </div>
-      </button>
-
-      <div className="col-span-2 px-1 pt-1">
-        <h3 className="text-size-13 font-bold text-pax-muted uppercase tracking-[0.06em]">
-          Paxeer X
-        </h3>
-      </div>
-      {SURFACE_ROUTES.map((route) => (
-        <Link
-          key={route.id}
-          href={route.href}
-          className="bg-pax-surface rounded-3xl p-4 flex flex-col justify-between text-left press-scale min-h-card-small"
+    <div className={cn('flex min-h-hit items-center justify-between gap-3 px-gutter desktop:px-0', className)}>
+      <h2 className="text-footnote font-semibold uppercase tracking-label text-pax-secondary desktop:text-title desktop:normal-case desktop:tracking-normal desktop:text-pax-strong">
+        {title}
+      </h2>
+      {action && (
+        <button
+          type="button"
+          onClick={action.onClick}
+          data-discover-see-all=""
+          className="-my-2 inline-flex min-h-hit items-center gap-1 rounded-control text-subhead font-semibold text-pax-action-text outline-none kbd:focus-visible:shadow-focus"
         >
-          <p className="text-size-13 font-bold">{route.label}</p>
-          <p className="text-size-11 text-pax-muted mt-1">{route.description}</p>
-        </Link>
-      ))}
-
-      <DiscoverCarousel slides={BANNER_SLIDES} />
-
-      <div className="col-span-2 flex items-center gap-2 px-1 pt-1">
-        <Flame className="w-4 h-4 text-pax-warning" />
-        <h3 className="text-size-13 font-bold text-pax-muted uppercase tracking-[0.06em]">
-          Discover Tokens
-        </h3>
-      </div>
-
-      <div className="col-span-2 flex gap-2 overflow-x-auto no-scrollbar">
-        {RANKING_TABS.map((tab) => {
-          const active = rankingCategory === tab.id;
-          const TabIcon = tab.icon;
-          return (
-            <button
-              type="button"
-              key={tab.id}
-              onClick={() => setRankingCategory(tab.id)}
-              onFocus={(event) =>
-                event.currentTarget.scrollIntoView({
-                  block: 'nearest',
-                  inline: 'nearest',
-                  behavior: 'instant',
-                })
-              }
-              className={`flex shrink-0 scroll-m-4 items-center gap-2 px-3 py-1.5 rounded-lg text-size-11 font-medium whitespace-nowrap press-scale transition-all ${
-                active ? 'bg-pax-accent/15 text-pax-accent' : 'bg-pax-control text-pax-muted'
-              }`}
-            >
-              <TabIcon className="w-3 h-3" />
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {discover.source === 'explorer' && (
-        <p className="col-span-2 text-size-11 text-pax-muted">
-          Tokens known to the explorer. No pool is ranked yet.
-        </p>
-      )}
-
-      {discover.state === 'loading' ? (
-        <div className="col-span-2">
-          <DiscoverRankingSkeleton rows={6} />
-        </div>
-      ) : discover.state === 'failed' ? (
-        <div className="col-span-2 flex flex-col items-center justify-center py-10 gap-3 text-center">
-          <p className="text-sm text-pax-muted">Could not load token rankings</p>
-          <button
-            type="button"
-            onClick={() => {
-              void rankings.refetch();
-              void list.refetch();
-            }}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-pax-control text-xs font-medium press-scale"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Retry
-          </button>
-        </div>
-      ) : (
-        <RankedTokenList
-          ranked={discover.rows}
-          loading={false}
-          onTokenTrade={onTokenTrade}
-          onTokenExplore={(address) => openExplorerPath(`/token/${address}`)}
-        />
+          {action.label}
+          <ChevronRight aria-hidden="true" className="size-icon-sm" />
+        </button>
       )}
     </div>
+  );
+}
+
+export function DiscoverWidget() {
+  const shell = useShell();
+  return shell.interface === 'desktop' ? <DiscoverDesktop /> : <DiscoverPhone />;
+}
+
+function useDiscoverActions() {
+  const shell = useShell();
+  const openApp = useOpenApp();
+  const openTokens = useCallback(() => shell.push({ name: 'discover-tokens' }), [shell]);
+  const openNames = useCallback(
+    (label = '') => {
+      handPnsQuery(label, true);
+      shell.push({ name: 'pns' });
+    },
+    [shell]
+  );
+  const openAnyApp = useCallback(
+    (app: Parameters<typeof openApp>[0]) => (app.target.kind === 'names' ? openNames('') : openApp(app)),
+    [openApp, openNames]
+  );
+  return { openTokens, openNames, openAnyApp };
+}
+
+/* ------------------------------------------------------------------ phone */
+
+function DiscoverPhone() {
+  const shell = useShell();
+  const frame = useFrame();
+  const online = useOnlineStatus();
+  const openRow = useOpenDiscoverRow();
+  const { openTokens, openNames, openAnyApp } = useDiscoverActions();
+  const [rankingCategory, setRankingCategory] = useDiscoverCategory();
+  const tokens = useDiscoverTokens(rankingCategory);
+  const searching = shell.location.overlay === SEARCH_OVERLAY;
+  // The search state prefetches the trending list of 50; it is read only while the state is open.
+  const [query, setQuery] = useState('');
+  const queryRef = useRef('');
+  const appsHeader = useRef<HTMLDivElement>(null);
+  const closeSearch = useRef<(() => void) | null>(null);
+  const savedScroll = useRef(0);
+
+  useRefetchOnReconnect(online, tokens.refetch);
+
+  const changeQuery = useCallback((value: string) => {
+    queryRef.current = value;
+    setQuery(value);
+  }, []);
+
+  const enterSearch = useCallback(() => {
+    if (shell.location.overlay === SEARCH_OVERLAY) return;
+    savedScroll.current = frame.scrollRef.current?.scrollTop ?? 0;
+    closeSearch.current = shell.openOverlay(SEARCH_OVERLAY);
+  }, [shell, frame.scrollRef]);
+
+  const cancelSearch = useCallback(() => {
+    const close = closeSearch.current;
+    closeSearch.current = null;
+    if (close) close();
+  }, []);
+
+  // Leaving the state by any path (the bar's Cancel, history back, a result tap): clear, restore the scroll.
+  const wasSearching = useRef(searching);
+  useEffect(() => {
+    if (wasSearching.current && !searching) {
+      closeSearch.current = null;
+      changeQuery('');
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      const scroller = frame.scrollRef.current;
+      const top = savedScroll.current;
+      requestAnimationFrame(() => scroller?.scrollTo({ top }));
+    }
+    wasSearching.current = searching;
+    shell.setTabBarHidden(SEARCH_OVERLAY, false);
+  }, [searching, frame.scrollRef, shell, changeQuery]);
+
+  useEffect(() => () => shell.setTabBarHidden(SEARCH_OVERLAY, false), [shell]);
+
+  useShellHeader(
+    {
+      variant: 'root-search',
+      title: 'Discover',
+      largeTitle: true,
+      search: {
+        value: query,
+        placeholder: 'Search apps, tokens, names',
+        onChange: changeQuery,
+        onFocusChange: (focused) => {
+          if (focused) enterSearch();
+          // The bar's Cancel clears the field, then leaves it: an empty field that loses focus ends the state.
+          else if (queryRef.current === '') cancelSearch();
+          shell.setTabBarHidden(SEARCH_OVERLAY, focused);
+        },
+      },
+      trailing: [{ icon: 'explorer', label: 'Open explorer', onPress: () => openExplorerPath('') }],
+    },
+    [query, enterSearch, cancelSearch, changeQuery, shell]
+  );
+
+  const scrollToApps = () => appsHeader.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  return (
+    <div data-view="discover">
+      {searching && (
+        <SearchState
+          query={query}
+          onQuery={changeQuery}
+          current={tokens}
+          online={online}
+          onOpenRow={(row) => {
+            cancelSearch();
+            openRow(row);
+          }}
+          onOpenApp={(app) => {
+            cancelSearch();
+            if (app.target.kind === 'names') window.setTimeout(() => openNames(''), 0);
+            else openAnyApp(app);
+          }}
+          onOpenName={(label) => {
+            cancelSearch();
+            window.setTimeout(() => openNames(label), 0);
+          }}
+        />
+      )}
+      <div hidden={searching} className="pb-section">
+        <div className="mt-2 flex gap-2 overflow-x-auto px-gutter [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <Chip leading={<BarChart3 className="size-icon-sm" />} onClick={openTokens}>
+            Tokens
+          </Chip>
+          <Chip leading={<LayoutGrid className="size-icon-sm" />} onClick={scrollToApps}>
+            Apps
+          </Chip>
+          <Chip leading={<AtSign className="size-icon-sm" />} onClick={() => openNames('')}>
+            Names
+          </Chip>
+        </div>
+
+        <div className="mt-4">
+          <DiscoverCarousel />
+        </div>
+
+        <SectionTitle className="mt-section" title="Top tokens" action={{ label: 'See all', onClick: openTokens }} />
+        <div className="mb-3 px-gutter">
+          <FilterMenu
+            overlayId="discover-category"
+            label={`Category: ${categoryLabel(rankingCategory)}`}
+            text={categoryLabel(rankingCategory)}
+            options={CATEGORY_OPTIONS}
+            value={rankingCategory}
+            onSelect={setRankingCategory}
+          />
+        </div>
+        <RankedTokenList
+          className="px-gutter"
+          tokens={tokens}
+          count={10}
+          online={online}
+          onOpen={openRow}
+          categoryEmpty={rankingCategory !== 'trending'}
+          note={EXPLORER_NOTE}
+        />
+
+        <div ref={appsHeader} className="mt-section scroll-mt-section">
+          <SectionTitle title="Apps" />
+        </div>
+        <RowGroup label="Apps" className="px-gutter">
+          {DISCOVER_APPS.map((app) => (
+            <AppRow key={app.id} app={app} onOpen={openAnyApp} />
+          ))}
+        </RowGroup>
+
+        <p className="mt-section px-gutter text-center text-footnote text-pax-tertiary">{DISCOVER_DISCLAIMER}</p>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ desktop */
+
+/** Category chips (32) and the rest in a "More" popover of 320. */
+function CategoryChips({ value, onSelect }: { value: DiscoverCategory; onSelect: (value: DiscoverCategory) => void }) {
+  const [more, setMore] = useState(false);
+  const anchor = useRef<HTMLSpanElement>(null);
+  const shown = CATEGORY_OPTIONS.slice(0, CHIP_CATEGORIES);
+  const rest = CATEGORY_OPTIONS.slice(CHIP_CATEGORIES);
+  const restSelected = rest.find((option) => option.value === value);
+  return (
+    <div role="group" aria-label="Token category" className="flex flex-wrap items-center gap-2" data-discover-categories="">
+      {shown.map((option) => (
+        <Chip
+          key={option.value}
+          selected={option.value === value}
+          aria-pressed={option.value === value}
+          onClick={() => onSelect(option.value)}
+        >
+          {option.label}
+        </Chip>
+      ))}
+      {rest.length > 0 && (
+        <span ref={anchor} className="inline-flex">
+          <Chip
+            variant="filter"
+            selected={Boolean(restSelected)}
+            aria-haspopup="dialog"
+            aria-expanded={more}
+            onClick={() => setMore((open) => !open)}
+            leading={restSelected ? undefined : <MoreHorizontal className="size-icon-sm" />}
+            data-discover-more=""
+          >
+            {restSelected ? restSelected.label : 'More'}
+          </Chip>
+        </span>
+      )}
+      <Popover open={more} onClose={() => setMore(false)} anchor={anchor} width={320} label="More categories">
+        <ul className="py-1">
+          {rest.map((option) => {
+            const selected = option.value === value;
+            return (
+              <li key={option.value}>
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => {
+                    onSelect(option.value);
+                    setMore(false);
+                  }}
+                  className="flex h-row-settings w-full items-center gap-3 px-gutter text-left text-body text-pax-primary outline-none transition-colors duration-fast hover:bg-pax-state-hover kbd:focus-visible:shadow-focus-inset [&_svg]:size-glyph"
+                >
+                  <span className="shrink-0 text-pax-secondary">{option.icon}</span>
+                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                  {selected && <Check aria-hidden="true" className="shrink-0 text-pax-action-text" />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </Popover>
+    </div>
+  );
+}
+
+function DiscoverDesktop() {
+  const online = useOnlineStatus();
+  const openRow = useOpenDiscoverRow();
+  const { openTokens, openNames, openAnyApp } = useDiscoverActions();
+  const [rankingCategory, setRankingCategory] = useDiscoverCategory();
+  const tokens = useDiscoverTokens(rankingCategory);
+  const [query, setQuery] = useState('');
+
+  useRefetchOnReconnect(online, tokens.refetch);
+
+  // The page heading (h1) and the explorer action beside it are drawn by the shell.
+  useShellHeader(
+    {
+      variant: 'root-search',
+      title: 'Discover',
+      trailing: [{ icon: 'explorer', label: 'Open explorer', onPress: () => openExplorerPath('') }],
+    },
+    []
+  );
+
+  const searching = query !== '';
+
+  return (
+    <div data-view="discover" className="pb-section">
+      <div className="max-w-form">
+        <SearchField
+          id="discover-search"
+          label="Search apps, tokens, names"
+          placeholder="Search apps, tokens, names"
+          value={query}
+          onValueChange={setQuery}
+          enterKeyHint="search"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && query) {
+              event.preventDefault();
+              event.stopPropagation();
+              setQuery('');
+            } else if (event.key === 'Enter') {
+              addRecentSearch(query);
+            }
+          }}
+        />
+      </div>
+
+      {searching ? (
+        <div className="max-w-form" data-discover-results="">
+          <SearchState
+            query={query}
+            onQuery={setQuery}
+            current={tokens}
+            online={online}
+            onOpenRow={(row) => {
+              setQuery('');
+              openRow(row);
+            }}
+            onOpenApp={(app) => {
+              setQuery('');
+              openAnyApp(app);
+            }}
+            onOpenName={(label) => {
+              setQuery('');
+              openNames(label);
+            }}
+          />
+        </div>
+      ) : (
+        <>
+          <div className="mt-section">
+            <DiscoverCarousel />
+          </div>
+
+          <SectionTitle className="mt-section" title="Apps" />
+          <ul aria-label="Apps" className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {DISCOVER_APPS.map((app) => (
+              <li key={app.id} className="flex">
+                <AppCard app={app} onOpen={openAnyApp} />
+              </li>
+            ))}
+          </ul>
+
+          <SectionTitle
+            className="mt-section"
+            title="Token rankings"
+            action={{ label: 'See all', onClick: openTokens }}
+          />
+          <div className="mb-4 mt-3">
+            <CategoryChips value={rankingCategory} onSelect={setRankingCategory} />
+          </div>
+          <RankedTokenList
+            tokens={tokens}
+            count={10}
+            online={online}
+            onOpen={openRow}
+            categoryEmpty={rankingCategory !== 'trending'}
+            note={EXPLORER_NOTE}
+            table={(rows) => <RankingTable rows={rows} onOpen={openRow} />}
+          />
+
+          <p className="mt-section text-footnote text-pax-tertiary">{DISCOVER_DISCLAIMER}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The search state body; mounts the trending prefetch of 50 only while open. */
+function SearchState({
+  query,
+  onQuery,
+  current,
+  online,
+  onOpenRow,
+  onOpenApp,
+  onOpenName,
+}: {
+  query: string;
+  onQuery: (value: string) => void;
+  current: DiscoverTokens;
+  online: boolean;
+  onOpenRow: (row: DiscoverRow) => void;
+  onOpenApp: Parameters<typeof DiscoverSearch>[0]['onOpenApp'];
+  onOpenName: (label: string) => void;
+}) {
+  const trending = useDiscoverTokensPage('trending');
+  const pool = useMemo(() => [trending, current], [trending, current]);
+  return (
+    <DiscoverSearch
+      query={query}
+      onQuery={onQuery}
+      pool={pool}
+      trending={trending}
+      online={online}
+      onOpenRow={onOpenRow}
+      onOpenApp={onOpenApp}
+      onOpenName={onOpenName}
+    />
   );
 }

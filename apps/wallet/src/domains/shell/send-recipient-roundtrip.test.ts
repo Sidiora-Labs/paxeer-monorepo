@@ -3,6 +3,8 @@ import { act, createElement, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { useAppRoute, type AppRouteState } from '../../widgets/shell/useAppRoute';
+import { ShellProvider } from '../../widgets/shell/ShellProvider';
+import { OPEN_CONFIG } from '../../widgets/shell/navigator';
 import { parseRouteQuery, parseRouteUrl, serializeRoute, type ShellRoute } from '.';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -29,7 +31,7 @@ function appRoute(): AppRouteState {
 async function mountRouteConsumer() {
   await act(async () => {
     root = createRoot(container);
-    root.render(createElement(RouteConsumer));
+    root.render(createElement(ShellProvider, { config: OPEN_CONFIG, children: createElement(RouteConsumer) }));
   });
 }
 

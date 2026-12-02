@@ -1,13 +1,18 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useContext, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Check, Trash2 } from 'lucide-react';
+import { Button, ButtonPair, Dialog, TextField } from '@/components/ui';
+import { FOCUS, FOCUS_INSET, TYPE } from '@/components/ui/kit-styles';
 import { announceRpcChanged, PAXEER_CONFIG, RPC_CHANGED_EVENT } from '@/lib/constants';
 import {
   networkForChainId,
   rootNetwork,
   virtualNetwork,
   VIRTUAL_CHAIN_ID_BASE,
+  type Network,
 } from '@/lib/networks';
+import { ShellCoreContext } from '@/widgets/shell/context';
 import { preferencesRepository } from '@/platform/storage/repositories';
 
 function useNetworkPreferences() {
@@ -58,13 +63,81 @@ function parseVirtualId(input: string): number {
   return id;
 }
 
-export function NetworkSwitcher() {
+/** The words of the switcher; the settings page passes the catalogue's, English stands in alone. */
+export interface NetworkSwitcherLabels {
+  region: string;
+  networks: string;
+  active: string;
+  /** `{id}` is replaced. */
+  chainId: string;
+  /** `{name}` is replaced. */
+  remove: string;
+  /** `{name}` is replaced. */
+  removeTitle: string;
+  removeNote: string;
+  removeAction: string;
+  cancel: string;
+  addTitle: string;
+  addField: string;
+  addAction: string;
+  checking: string;
+  atLimit: string;
+  switched: string;
+  removed: string;
+  /** `{name}` is replaced. */
+  added: string;
+}
+
+const ENGLISH: NetworkSwitcherLabels = {
+  region: 'Wallet networks',
+  networks: 'Networks',
+  active: 'Active',
+  chainId: 'Chain ID {id}',
+  remove: 'Remove {name}',
+  removeTitle: 'Remove {name}?',
+  removeNote: 'You can add it again later with its chain ID.',
+  removeAction: 'Remove',
+  cancel: 'Cancel',
+  addTitle: 'Add a network',
+  addField: 'Virtual chain ID or explorer chain URL',
+  addAction: 'Add network',
+  checking: 'Checking network…',
+  atLimit: 'Remove a network before adding another.',
+  switched: 'Network switched',
+  removed: 'Network removed',
+  added: '{name} added. Select it to switch networks.',
+};
+
+export function NetworkSwitcher({ labels = ENGLISH }: { labels?: NetworkSwitcherLabels }) {
   const preferences = useNetworkPreferences();
   const active = networkForChainId(preferences.activeChainId, preferences.networks);
   const [input, setInput] = useState('');
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
+
+  // Inside the shell a toast confirms and the dialog is an overlay of the history (Escape and
+  // back close it); outside the shell (send flow fallback, tests) the dialog stands alone.
+  const shell = useContext(ShellCoreContext);
+  const [removing, setRemoving] = useState<Network | null>(null);
+  const closeOverlay = useRef<(() => void) | null>(null);
+  const overlay = shell?.location.overlay ?? null;
+  useEffect(() => {
+    if (removing && closeOverlay.current && overlay !== 'remove-network') {
+      closeOverlay.current = null;
+      setRemoving(null);
+    }
+  }, [overlay, removing]);
+  const askRemove = (network: Network) => {
+    if (shell) closeOverlay.current = shell.openOverlay('remove-network');
+    setRemoving(network);
+  };
+  const closeRemove = () => {
+    const close = closeOverlay.current;
+    closeOverlay.current = null;
+    setRemoving(null);
+    close?.();
+  };
 
   const switchNetwork = (chainId: number) => {
     try {
@@ -74,7 +147,8 @@ export function NetworkSwitcher() {
       }
       announceRpcChanged();
       setError('');
-      setStatus('Network switched.');
+      setStatus(labels.switched);
+      shell?.toast({ title: labels.switched });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not switch networks.');
     }
@@ -93,7 +167,8 @@ export function NetworkSwitcher() {
       }
       announceRpcChanged();
       setError('');
-      setStatus('Network removed.');
+      setStatus(labels.removed);
+      shell?.toast({ title: labels.removed });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not remove the network.');
     }
@@ -140,7 +215,7 @@ export function NetworkSwitcher() {
           throw new Error('This network is already saved.');
         }
         if (current.networks.length >= 32)
-          throw new Error('Remove a network before adding another.');
+          throw new Error(labels.atLimit);
         return { ...current, networks: [...current.networks, network] };
       });
       if (
@@ -150,7 +225,7 @@ export function NetworkSwitcher() {
       }
       announceRpcChanged();
       setInput('');
-      setStatus(`${network.name} added. Select it to switch networks.`);
+      setStatus(labels.added.replace('{name}', network.name));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not add the network.');
     } finally {
@@ -158,75 +233,104 @@ export function NetworkSwitcher() {
     }
   };
 
+  const networks = [rootNetwork(), ...preferences.networks];
+  const atLimit = preferences.networks.length >= 32;
   return (
-    <section
-      aria-label="Wallet networks"
-      className="bg-pax-surface rounded-2xl p-4 wallet-space-y-3"
-    >
-      <h3 className="text-sm font-semibold">Networks</h3>
-      <ul className="wallet-space-y-2">
-        {[rootNetwork(), ...preferences.networks].map((network) => (
-          <li
-            key={network.chainId}
-            data-chain-id={network.chainId}
-            className="flex items-center gap-2"
-          >
-            <button
-              type="button"
-              aria-pressed={active.chainId === network.chainId}
-              onClick={() => switchNetwork(network.chainId)}
-              className="flex-1 rounded-xl bg-pax-control p-3 text-left text-sm press-scale"
+    <section aria-label={labels.region} className="flex w-full flex-col">
+      <h3 className={`mb-3 px-1 text-pax-subtle ${TYPE.eyebrow}`}>{labels.networks}</h3>
+      <ul className="flex flex-col gap-px overflow-hidden rounded-inset bg-pax-surface">
+        {networks.map((network) => {
+          const selected = active.chainId === network.chainId;
+          return (
+            <li
+              key={network.chainId}
+              data-chain-id={network.chainId}
+              className="flex min-h-18 items-center bg-pax-card pr-2"
             >
-              <span>
-                {network.name}
-                {active.chainId === network.chainId ? ' · Active' : ''}
-              </span>
-              <span className="block text-xs text-pax-muted">Chain ID {network.chainId}</span>
-            </button>
-            {network.kind === 'virtual' && (
               <button
                 type="button"
-                aria-label={`Remove ${network.name}`}
-                onClick={() => removeNetwork(network.chainId)}
-                className="p-2 text-xs press-scale"
+                aria-pressed={selected}
+                onClick={() => switchNetwork(network.chainId)}
+                className={`flex min-h-18 min-w-0 flex-1 items-center gap-3 self-stretch pl-4 text-left transition-colors duration-fast active:bg-pax-control ${FOCUS_INSET}`}
               >
-                Remove
+                <span className="min-w-0 flex-1">
+                  <span className={`block truncate text-pax-light ${TYPE.body}`}>
+                    {network.name}
+                    {selected ? <span className="sr-only">{` · ${labels.active}`}</span> : null}
+                  </span>
+                  <span className={`block truncate text-pax-subtle ${TYPE.rowSub}`}>
+                    {labels.chainId.replace('{id}', String(network.chainId))}
+                  </span>
+                </span>
               </button>
-            )}
-          </li>
-        ))}
+              {network.kind === 'virtual' && (
+                <button
+                  type="button"
+                  aria-label={labels.remove.replace('{name}', network.name)}
+                  onClick={() => askRemove(network)}
+                  className={`flex size-hit shrink-0 items-center justify-center rounded-full text-pax-subtle active:bg-pax-control ${FOCUS}`}
+                >
+                  <Trash2 aria-hidden="true" className="size-glyph" />
+                </button>
+              )}
+              <span className="flex w-9 shrink-0 items-center justify-center" aria-hidden="true">
+                {selected ? <Check data-network-check="" className="size-glyph text-pax-accent" strokeWidth={2} /> : null}
+              </span>
+            </li>
+          );
+        })}
       </ul>
-      <form onSubmit={addNetwork} className="wallet-space-y-2">
-        <label htmlFor="virtual-chain-id" className="block text-xs text-pax-muted">
-          Virtual chain ID or explorer chain URL
-        </label>
-        <input
+      <h3 className={`mb-3 mt-6 px-1 text-pax-subtle ${TYPE.eyebrow}`}>{labels.addTitle}</h3>
+      <form onSubmit={addNetwork} className="flex flex-col gap-4" data-settings-row="add-network">
+        <TextField
           id="virtual-chain-id"
+          label={labels.addField}
+          hideLabel
           value={input}
           onChange={(event) => setInput(event.target.value)}
           placeholder="1 or https://…/chains/1"
           required
           maxLength={512}
-          className="w-full rounded-xl bg-pax-control px-3 py-2.5 text-sm"
+          disabled={atLimit}
+          aria-invalid={Boolean(error)}
+          hint={atLimit ? labels.atLimit : undefined}
         />
-        <button
-          type="submit"
-          disabled={adding || !input.trim()}
-          className="w-full rounded-xl bg-pax-accent py-2.5 text-sm font-semibold text-pax-on-accent press-scale disabled:opacity-30"
-        >
-          {adding ? 'Checking network…' : 'Add network'}
-        </button>
+        <Button type="submit" variant="secondary" size="block" loading={adding} disabled={adding || !input.trim()}>
+          {adding ? labels.checking : labels.addAction}
+        </Button>
       </form>
       {error && (
-        <p role="alert" className="text-xs text-pax-error">
+        <p role="alert" className={`mt-2 px-1 text-pax-error ${TYPE.footnote}`}>
           {error}
         </p>
       )}
       {status && (
-        <p role="status" className="text-xs text-pax-muted">
+        <p role="status" className={`mt-2 px-1 text-pax-subtle ${TYPE.footnote}`}>
           {status}
         </p>
       )}
+      <Dialog
+        open={removing !== null}
+        onClose={closeRemove}
+        title={removing ? labels.removeTitle.replace('{name}', removing.name) : ''}
+        description={labels.removeNote}
+      >
+        <ButtonPair destructive>
+          <Button variant="secondary" onClick={closeRemove}>
+            {labels.cancel}
+          </Button>
+          <Button
+            variant="danger"
+            onClick={() => {
+              const target = removing;
+              closeRemove();
+              if (target) removeNetwork(target.chainId);
+            }}
+          >
+            {labels.removeAction}
+          </Button>
+        </ButtonPair>
+      </Dialog>
     </section>
   );
 }

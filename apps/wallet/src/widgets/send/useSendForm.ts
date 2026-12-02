@@ -35,6 +35,12 @@ export interface SubmittedTransfer extends TransferIdentity {
   amount: string;
 }
 
+/** What a submit ended with: the identity of a sent transfer, a refused form, or the error of a failed send. */
+export type SubmitOutcome =
+  | { status: 'sent'; transfer: SubmittedTransfer }
+  | { status: 'invalid' }
+  | { status: 'failed'; error: unknown };
+
 export interface UseSendFormResult {
   to: string;
   amount: string;
@@ -52,7 +58,7 @@ export interface UseSendFormResult {
   openConfirm: (token?: SendableToken | null) => void;
   closeConfirm: () => void;
   validateBeforeConfirm: (token: SendableToken | null) => boolean;
-  submit: (token: SendableToken | null) => Promise<void>;
+  submit: (token: SendableToken | null) => Promise<SubmitOutcome>;
 }
 
 const computePortion = (balanceRaw: string, pct: number, decimals: number): string | null => {
@@ -130,6 +136,7 @@ export function useSendForm(): UseSendFormResult {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [transfer, setTransfer] = useState<SubmittedTransfer | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const activeTransfer =
     transfer?.sender.toLowerCase() === sender?.toLowerCase() &&
     transfer?.chainId === chainId &&
@@ -163,7 +170,6 @@ export function useSendForm(): UseSendFormResult {
     }
     setTransfer(null);
   }, [sender, chainId]);
-  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const applyPercentage = useCallback((pct: number, token: SendableToken | null) => {
     if (
@@ -225,8 +231,9 @@ export function useSendForm(): UseSendFormResult {
   }, []);
 
   const submit = useCallback(
-    async (token: SendableToken | null) => {
-      if (!token || !sender || chainId === null || !validateBeforeConfirm(token)) return;
+    async (token: SendableToken | null): Promise<SubmitOutcome> => {
+      if (!token || !sender || chainId === null || !validateBeforeConfirm(token))
+        return { status: 'invalid' };
       setLoading(true);
       setError('');
       try {
@@ -277,8 +284,10 @@ export function useSendForm(): UseSendFormResult {
           txHash: hash,
           timestamp: Date.now(),
         });
+        return { status: 'sent', transfer: identity };
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Transaction failed');
+        return { status: 'failed', error: e };
       } finally {
         setLoading(false);
       }

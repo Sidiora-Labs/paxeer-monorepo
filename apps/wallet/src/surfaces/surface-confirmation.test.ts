@@ -28,7 +28,7 @@ import {
   readPerpsCollateral,
 } from './perpsCollateral';
 import { proveBridgeRung } from './test/bridgeRung';
-import { SurfaceChain, click, mountSurface, radio, text, typeInto, until } from './test/chain';
+import { SurfaceChain, click, fieldError, mountSurface, radio, text, typeInto, until } from './test/chain';
 import { DID, GrantChain, HEAD } from './test/grants';
 import { PerpsConfiguration } from './test/perpsConfiguration';
 import { RecordedBridgeChain } from './test/recordedReceipts';
@@ -239,7 +239,9 @@ async function collateral_selection_uses_served_asset_precision_and_refuses_stal
     await typeInto(container, 'leverage', '5');
     const send = () => container.querySelector<HTMLButtonElement>('[data-action="send"]');
     expect(send()?.disabled).toBe(true);
-    expect(text(container, '[data-role="build-error"]')).toContain('asset precision');
+    expect(fieldError(container, 'collateralAmount')).toBe(
+      'Enter an amount with no more decimals than the asset has.'
+    );
     await typeInto(container, 'collateralAmount', '1.234567');
     await until(() => send()?.disabled === false, 'supported position enabled');
     expect(text(container, '[data-role="approve-step"]')).toContain('exact USDL amount');

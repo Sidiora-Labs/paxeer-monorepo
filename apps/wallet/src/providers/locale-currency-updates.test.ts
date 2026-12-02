@@ -7,6 +7,13 @@ import { currencyRatesRepository, preferencesRepository } from '@/platform/stora
 import { HeroBalance, type HeroBalanceProps } from '@/widgets/portfolio/HeroBalance';
 import { LocaleProvider, useLocale } from './LocaleProvider';
 
+/** The figure the total shows: the fitted text without the kit's hidden measuring copy. */
+function shownTotal(root: ParentNode): string {
+  const figure = root.querySelector('h1 [data-role="total"]');
+  if (!figure) throw new Error('no fitted total');
+  return figure.textContent ?? '';
+}
+
 const portfolio: HeroBalanceProps = {
   totalUsd: 100,
   loading: false,
@@ -57,7 +64,7 @@ async function mounted_portfolio_refreshes_after_currency_rates_event() {
   );
   try {
     const amount = view.query('h1');
-    expect(view.text('h1')).toBe('€80.00');
+    expect(shownTotal(view.container)).toBe('€80.00');
     expect(view.text('section')).toContain('+€8.00');
     expect(view.text('section')).toContain('PAX €1.60');
     expect(view.query('section')?.getAttribute('data-currency-revision')).toBe('0');
@@ -69,7 +76,7 @@ async function mounted_portfolio_refreshes_after_currency_rates_event() {
 
     expect(events).toEqual([CURRENCY_RATES_EVENT]);
     expect(view.query('h1')).toBe(amount);
-    expect(view.text('h1')).toBe('€90.00');
+    expect(shownTotal(view.container)).toBe('€90.00');
     expect(view.text('section')).toContain('+€9.00');
     expect(view.text('section')).toContain('PAX €1.80');
     expect(view.query('section')?.getAttribute('data-currency-revision')).toBe('1');
@@ -83,7 +90,7 @@ async function mounted_portfolio_refreshes_after_currency_rates_event() {
 
     expect(events).toEqual([CURRENCY_RATES_EVENT, CURRENCY_RATES_EVENT]);
     expect(view.query('h1')).toBe(amount);
-    expect(view.text('h1')).toBe('€110.00');
+    expect(shownTotal(view.container)).toBe('€110.00');
     expect(view.query('section')?.getAttribute('data-currency-revision')).toBe('2');
     expect(view.query('section')?.getAttribute('data-locale')).toBe('en');
     expect(preferencesRepository.read()).toEqual(preferences);
@@ -99,7 +106,7 @@ async function mounted_portfolio_refreshes_when_display_currency_changes() {
   );
   try {
     const amount = view.query('h1');
-    expect(view.text('h1')).toBe('€80.00');
+    expect(shownTotal(view.container)).toBe('€80.00');
 
     await act(async () => {
       preferencesRepository.write({ ...preferencesRepository.read(), currency: 'GBP' });
@@ -107,7 +114,7 @@ async function mounted_portfolio_refreshes_when_display_currency_changes() {
     });
 
     expect(view.query('h1')).toBe(amount);
-    expect(view.text('h1')).toBe('£50.00');
+    expect(shownTotal(view.container)).toBe('£50.00');
     expect(view.text('section')).toContain('+£5.00');
     expect(view.text('section')).toContain('PAX £1.00');
     expect(view.query('section')?.getAttribute('data-currency-revision')).toBe('1');
@@ -119,7 +126,7 @@ async function mounted_portfolio_refreshes_when_display_currency_changes() {
     });
 
     expect(view.query('h1')).toBe(amount);
-    expect(view.text('h1')).toBe('$100.00');
+    expect(shownTotal(view.container)).toBe('$100.00');
     expect(view.query('section')?.getAttribute('data-currency-revision')).toBe('2');
     expect(view.query('section')?.getAttribute('data-locale')).toBe('en');
   } finally {

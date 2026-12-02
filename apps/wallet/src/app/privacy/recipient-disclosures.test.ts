@@ -13,7 +13,7 @@ function privacy_recipient_drift_discloses_current_recipients_in_the_rendered_pa
       .trim();
   const disclosures = html
     .match(/<section>[\s\S]*?<\/section>/g)
-    ?.find((section) => visibleText(section).includes('2. Data We Collect'));
+    ?.find((section) => visibleText(section).includes('2. Data we collect'));
   expect(disclosures).toBeDefined();
   const text = visibleText(disclosures!);
 

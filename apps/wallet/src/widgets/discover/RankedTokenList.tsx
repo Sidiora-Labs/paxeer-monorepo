@@ -1,206 +1,477 @@
 'use client';
 
-import { TrendingUp, TrendingDown, Loader2 } from 'lucide-react';
-import { formatPrice } from '@/lib/format';
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import {
+  ArrowDown,
+  ArrowLeftRight,
+  ArrowUp,
+  BarChart3,
+  ChevronRight,
+  Coins,
+  Cpu,
+  ExternalLink,
+  Globe,
+  Rocket,
+  Route,
+} from 'lucide-react';
+import { Button, EmptyState, ErrorState, IconDisc, Skeleton, TokenLogo } from '@/components/ui';
+import { cn } from '@/lib/cn';
+import { formatCompactUsd, formatPrice } from '@/lib/format';
+import type { SurfaceId } from '@/surfaces/routes';
+import type { DiscoverApp } from './discoverApps';
 import type { DiscoverRow } from './discoverRows';
-import Image from 'next/image';
+import {
+  changeText,
+  updatedClock,
+  type DiscoverSort,
+  type DiscoverTokens,
+  type DiscoverViewRow,
+  type SortDirection,
+} from './discoverTokens';
+import { GroupRow, HAIRLINE_BELOW, ROW_HAIRLINE, ROW_HAIRLINE_FIRST, RowGroup } from './RowGroup';
 
-interface RankedTokenListProps {
-  ranked: DiscoverRow[];
-  loading: boolean;
-  onTokenTrade?: (poolAddress: string, symbol?: string) => void;
-  onTokenExplore: (tokenAddress: string) => void;
+const DEFAULT_ICON = '/wallet/default_icon.webp';
+
+/* ------------------------------------------------------------------ token rows */
+
+/** The 24h change in tone: up in the success colour, down in the danger colour, "—" when unknown. */
+export function ChangeLine({ change }: { change: number | null }) {
+  const value = changeText(change);
+  if (!value) return <span className="text-pax-tertiary">—</span>;
+  return (
+    <span
+      data-sign={value.sign}
+      className={cn(
+        'tabular-nums',
+        value.sign === 'up' ? 'text-pax-success' : value.sign === 'down' ? 'text-pax-danger' : 'text-pax-secondary'
+      )}
+    >
+      {value.text}
+    </span>
+  );
 }
 
-export function RankedTokenList({
-  ranked,
-  loading,
-  onTokenTrade,
-  onTokenExplore,
-}: RankedTokenListProps) {
-  if (loading) {
-    return (
-      <div className="col-span-2 flex items-center justify-center py-8">
-        <Loader2 className="w-5 h-5 text-pax-muted animate-spin" />
-      </div>
-    );
-  }
+export function rowLabel(row: DiscoverViewRow, withRank = true): string {
+  const change = changeText(row.priceChange24h);
+  const price = row.price === null ? '—' : formatPrice(row.price);
+  return `${withRank ? `${row.position}. ` : ''}${row.name}, ${row.symbol}, price ${price}, ${
+    change ? change.text : '—'
+  } in 24 hours`;
+}
 
-  if (ranked.length === 0) {
-    return (
-      <div className="col-span-2 bg-pax-surface rounded-3xl py-8 text-center">
-        <p className="text-xs text-pax-muted">No tokens found</p>
-      </div>
-    );
-  }
+function rowSub(row: DiscoverViewRow): string {
+  return row.marketCap && row.marketCap > 0 ? formatCompactUsd(row.marketCap) : row.symbol;
+}
 
+/** Opens a row: a ranked pool opens its trade page, a token known only to the explorer opens its explorer page. */
+export type OpenDiscoverRow = (row: DiscoverRow) => void;
+
+/** One ranked token: rank, logo, name over market cap, price over the 24h change. A row of 56 in a group. */
+export function TokenRankingRow({
+  row,
+  onOpen,
+  rank = true,
+}: {
+  row: DiscoverViewRow;
+  onOpen: OpenDiscoverRow;
+  rank?: boolean;
+}) {
+  const top = row.source === 'ranking' && row.position <= 3;
   return (
-    <>
-      {ranked.slice(0, 1).map((token) => {
-        const positive = token.priceChange24h !== null && token.priceChange24h >= 0;
-        return (
-          <button
-            type="button"
-            key={token.key}
-            onClick={() =>
-              token.poolAddress !== null
-                ? onTokenTrade?.(token.poolAddress, token.symbol)
-                : onTokenExplore(token.tokenAddress)
-            }
-            className="col-span-2 bg-pax-surface rounded-3xl px-card-inline py-4 flex items-center gap-3.5 text-left press-scale"
-          >
-            <div className="relative w-10 h-10 rounded-full bg-pax-control overflow-hidden shrink-0">
-              <Image
-                src={token.logoUrl || '/wallet/default_icon.webp'}
-                alt={token.symbol}
-                fill
-                sizes="40px"
-                className="w-full h-full object-cover rounded-full"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = '/wallet/default_icon.webp';
-                }}
-              />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <p className="text-sm font-bold truncate">{token.symbol}</p>
-                {token.rank !== null && (
-                  <span className="text-size-9 font-bold text-pax-muted">#{token.rank}</span>
-                )}
-              </div>
-              <p className="text-size-11 text-pax-muted truncate">{token.name}</p>
-            </div>
-            <div className="text-right shrink-0">
-              {token.price !== null && (
-                <p className="text-sm font-bold">{formatPrice(token.price)}</p>
+    <GroupRow
+      data-label={rowLabel(row, rank)}
+      data-source={row.source}
+      label={rowLabel(row, rank)}
+      onClick={() => onOpen(row)}
+      media={
+        <span className="flex items-center gap-3">
+          {rank && (
+            <span
+              className={cn(
+                'w-6 shrink-0 text-center text-footnote tabular-nums',
+                top ? 'font-semibold text-pax-primary' : 'text-pax-tertiary'
               )}
-              {token.priceChange24h !== null && (
-                <p
-                  className={`text-size-10 font-bold flex items-center justify-end gap-0.5 ${positive ? 'text-pax-success' : 'text-pax-error'}`}
-                >
-                  {positive ? (
-                    <TrendingUp className="w-2.5 h-2.5" />
-                  ) : (
-                    <TrendingDown className="w-2.5 h-2.5" />
-                  )}
-                  {positive ? '+' : ''}
-                  {token.priceChange24h.toFixed(1)}%
-                </p>
-              )}
-            </div>
-          </button>
-        );
-      })}
+            >
+              {row.position}
+            </span>
+          )}
+          <TokenLogo symbol={row.symbol} src={row.logoUrl || DEFAULT_ICON} size={40} />
+        </span>
+      }
+      title={row.name}
+      titleClassName="font-semibold"
+      sub={rank ? rowSub(row) : row.symbol}
+      trailing={
+        <span className="shrink-0 text-right">
+          <span className="block whitespace-nowrap text-body font-semibold tabular-nums text-pax-primary">
+            {row.price === null ? '—' : formatPrice(row.price)}
+          </span>
+          <span className="block text-footnote">
+            <ChangeLine change={row.priceChange24h} />
+          </span>
+        </span>
+      }
+    />
+  );
+}
 
-      {ranked.slice(1, 3).map((token) => {
-        const positive = token.priceChange24h !== null && token.priceChange24h >= 0;
-        return (
-          <button
-            type="button"
-            key={token.key}
-            onClick={() =>
-              token.poolAddress !== null
-                ? onTokenTrade?.(token.poolAddress, token.symbol)
-                : onTokenExplore(token.tokenAddress)
-            }
-            className="bg-pax-surface rounded-3xl p-4 flex flex-col justify-between text-left press-scale min-h-card-token"
-          >
-            <div className="flex items-center gap-2.5">
-              <div className="relative w-icon-30 h-icon-30 rounded-full bg-pax-control overflow-hidden shrink-0">
-                <Image
-                  src={token.logoUrl || '/wallet/default_icon.webp'}
-                  alt={token.symbol}
-                  fill
-                  sizes="40px"
-                  className="w-full h-full object-cover rounded-full"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = '/wallet/default_icon.webp';
-                  }}
-                />
-              </div>
-              <div className="min-w-0">
-                <p className="text-size-13 font-bold truncate">{token.symbol}</p>
-                {token.rank !== null && (
-                  <p className="text-size-10 text-pax-muted">#{token.rank}</p>
-                )}
-              </div>
-            </div>
-            <div className="mt-auto pt-2">
-              {token.price !== null && (
-                <p className="text-size-15 font-bold">{formatPrice(token.price)}</p>
-              )}
-              {token.priceChange24h !== null && (
-                <p
-                  className={`text-size-10 font-bold mt-0.5 ${positive ? 'text-pax-success' : 'text-pax-error'}`}
-                >
-                  {positive ? '+' : ''}
-                  {token.priceChange24h.toFixed(1)}%
-                </p>
-              )}
-            </div>
-          </button>
-        );
-      })}
+/** Ranking-row skeleton: rank, logo, two lines at the start, two at the end. */
+export function TokenRowSkeleton({ rank = true }: { rank?: boolean }) {
+  return (
+    <div aria-hidden="true" className="flex min-h-row items-center gap-3 px-gutter">
+      {rank && (
+        <span className="inline-flex w-6 shrink-0 justify-center">
+          <Skeleton className="w-4" tone="card" />
+        </span>
+      )}
+      <Skeleton className="size-icon-40 shrink-0" tone="card" />
+      <span className="flex min-w-0 flex-1 flex-col gap-2">
+        <Skeleton className="w-28" tone="card" />
+        <Skeleton className="w-16" tone="card" />
+      </span>
+      <span className="flex shrink-0 flex-col items-end gap-2">
+        <Skeleton className="w-16" tone="card" />
+        <Skeleton className="w-10" tone="card" />
+      </span>
+    </div>
+  );
+}
 
-      {ranked.length > 3 && (
-        <div className="col-span-2 bg-pax-surface rounded-3xl  divide-pax-line overflow-hidden">
-          {ranked.slice(3).map((token) => {
-            const positive = token.priceChange24h !== null && token.priceChange24h >= 0;
+/* ------------------------------------------------------------------ desktop table */
+
+const TABLE_COLUMNS: readonly { key: DiscoverSort | 'token'; label: string; sort?: DiscoverSort; end?: boolean }[] = [
+  { key: 'rank', label: '#', sort: 'rank' },
+  { key: 'token', label: 'Token', sort: 'marketCap' },
+  { key: 'price', label: 'Price', sort: 'price', end: true },
+  { key: 'change', label: '24h', sort: 'change', end: true },
+  { key: 'volume', label: 'Volume', sort: 'volume', end: true },
+];
+
+const TABLE_GRID = 'grid grid-cols-[var(--size-icon-40)_minmax(0,1fr)_var(--size-card-token)_var(--size-card-small)_var(--size-card-token)] items-center gap-4';
+
+/**
+ * Rankings table of the desktop: rank, token, price, 24h, volume in rows of 56. With `onSort` the header cells
+ * sort the rows (a second press flips the direction).
+ */
+export function RankingTable({
+  rows,
+  onOpen,
+  sort,
+  direction = 'desc',
+  onSort,
+  sortable,
+}: {
+  rows: readonly DiscoverViewRow[];
+  onOpen: OpenDiscoverRow;
+  sort?: DiscoverSort;
+  direction?: SortDirection;
+  onSort?: (sort: DiscoverSort) => void;
+  /** Sorts offered (others are plain header text). */
+  sortable?: readonly DiscoverSort[];
+}) {
+  const Arrow = direction === 'desc' ? ArrowDown : ArrowUp;
+  return (
+    <div role="table" aria-label="Token rankings" className="overflow-hidden rounded-card bg-pax-card">
+      <div role="rowgroup">
+        <div
+          role="row"
+          className={cn(TABLE_GRID, HAIRLINE_BELOW, 'min-h-control-lg px-gutter text-footnote text-pax-secondary')}
+        >
+          {TABLE_COLUMNS.map((column) => {
+            const canSort = !!onSort && !!column.sort && (!sortable || sortable.includes(column.sort));
+            const active = canSort && sort === column.sort;
             return (
-              <button
-                type="button"
-                key={token.key}
-                onClick={() =>
-                  token.poolAddress !== null
-                    ? onTokenTrade?.(token.poolAddress, token.symbol)
-                    : onTokenExplore(token.tokenAddress)
-                }
-                className="w-full flex items-center gap-3 px-4 py-3 press-scale text-left"
+              <span
+                key={column.key}
+                role="columnheader"
+                aria-sort={active ? (direction === 'desc' ? 'descending' : 'ascending') : undefined}
+                className={cn(column.end && 'text-right')}
               >
-                <div className="relative w-8 h-8 rounded-full bg-pax-control overflow-hidden shrink-0">
-                  <Image
-                    src={token.logoUrl || '/wallet/default_icon.webp'}
-                    alt={token.symbol}
-                    fill
-                    sizes="40px"
-                    className="w-full h-full object-cover rounded-full"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/wallet/default_icon.webp';
-                    }}
-                  />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="text-size-13 font-semibold truncate">{token.symbol}</p>
-                    {token.rank !== null && (
-                      <span className="text-size-9 font-bold text-pax-muted">#{token.rank}</span>
+                {canSort ? (
+                  <button
+                    type="button"
+                    onClick={() => onSort?.(column.sort as DiscoverSort)}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-control outline-none',
+                      'desktop:hover:text-pax-primary kbd:focus-visible:shadow-focus',
+                      active && 'font-semibold text-pax-primary'
                     )}
-                  </div>
-                  <p className="text-size-10 text-pax-muted truncate">{token.name}</p>
-                </div>
-                <div className="text-right shrink-0">
-                  {token.price !== null && (
-                    <p className="text-xs font-semibold">{formatPrice(token.price)}</p>
-                  )}
-                  {token.priceChange24h !== null && (
-                    <p
-                      className={`text-size-10 font-semibold flex items-center justify-end gap-0.5 ${positive ? 'text-pax-success' : 'text-pax-error'}`}
-                    >
-                      {positive ? (
-                        <TrendingUp className="w-2.5 h-2.5" />
-                      ) : (
-                        <TrendingDown className="w-2.5 h-2.5" />
-                      )}
-                      {positive ? '+' : ''}
-                      {token.priceChange24h.toFixed(1)}%
-                    </p>
-                  )}
-                </div>
-              </button>
+                  >
+                    {column.label}
+                    {active && <Arrow aria-hidden="true" className="size-icon-xs" />}
+                  </button>
+                ) : (
+                  column.label
+                )}
+              </span>
             );
           })}
         </div>
+      </div>
+      <div role="rowgroup">
+        {rows.map((row) => (
+          <div
+            key={row.key}
+            role="row"
+            tabIndex={0}
+            data-label={rowLabel(row)}
+            data-source={row.source}
+            aria-label={rowLabel(row)}
+            onClick={() => onOpen(row)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                onOpen(row);
+              }
+            }}
+            className={cn(
+              TABLE_GRID,
+              'min-h-row cursor-pointer px-gutter outline-none',
+              ROW_HAIRLINE_FIRST,
+              'transition-colors duration-fast hover:bg-pax-state-hover active:bg-pax-state-pressed kbd:focus-visible:shadow-focus-inset'
+            )}
+          >
+            <span role="cell" className="text-footnote tabular-nums text-pax-tertiary">
+              {row.position}
+            </span>
+            <span role="cell" className="flex min-w-0 items-center gap-3">
+              <TokenLogo symbol={row.symbol} src={row.logoUrl || DEFAULT_ICON} size={40} />
+              <span className="min-w-0">
+                <span className="block truncate text-body font-semibold text-pax-primary">{row.name}</span>
+                <span className="block truncate text-footnote text-pax-secondary">{row.symbol}</span>
+              </span>
+            </span>
+            <span role="cell" className="truncate text-right text-body tabular-nums text-pax-primary">
+              {row.price === null ? '—' : formatPrice(row.price)}
+            </span>
+            <span role="cell" className="text-right text-body">
+              <ChangeLine change={row.priceChange24h} />
+            </span>
+            <span role="cell" className="truncate text-right text-body tabular-nums text-pax-secondary">
+              {row.volume24h && row.volume24h > 0 ? formatCompactUsd(row.volume24h) : '—'}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ the read's states */
+
+/**
+ * The ranked list with every state of the read: skeleton, empty, failed (with or without rows), offline.
+ * Shared by the Discover root and the rankings page. On the desktop (`table`) the rows are the rankings table.
+ */
+export function RankedTokenList({
+  tokens,
+  count,
+  online,
+  onOpen,
+  categoryEmpty = false,
+  note,
+  order,
+  table,
+  className,
+}: {
+  tokens: DiscoverTokens;
+  /** Rows shown (Discover shows 10 of a request for 20). */
+  count: number;
+  online: boolean;
+  onOpen: OpenDiscoverRow;
+  /** A category other than the default: the empty title names the list. */
+  categoryEmpty?: boolean;
+  /** Line above explorer-source rows. */
+  note?: string;
+  /** Client-side order of the fetched rows (rankings page sorts). */
+  order?: (rows: readonly DiscoverViewRow[]) => DiscoverViewRow[];
+  /** Draws the rows as the desktop table (the caller passes the sorted page of rows). */
+  table?: (rows: readonly DiscoverViewRow[]) => ReactNode;
+  className?: string;
+}) {
+  const all = order ? order(tokens.rows) : tokens.rows;
+  const rows = all.slice(0, count);
+  const failure = !online || tokens.status === 'failed' || tokens.stale;
+  const errorBox = failure ? (
+    <div className="pb-3">
+      <ErrorState
+        title="Could not load token rankings"
+        message={online ? 'The token list did not answer. Rows may be out of date.' : 'You are offline'}
+        onRetry={online ? tokens.refetch : undefined}
+        retrying={tokens.fetching}
+      />
+    </div>
+  ) : null;
+
+  if (rows.length === 0 && tokens.status === 'loading' && online) {
+    return (
+      <div data-state="loading" aria-busy="true" className={className}>
+        <div className="overflow-hidden rounded-card bg-pax-card">
+          {Array.from({ length: Math.min(count, 10) }, (_, index) => (
+            <TokenRowSkeleton key={index} />
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (rows.length === 0 && failure) {
+    return (
+      <div data-state="failed" className={className}>
+        {errorBox}
+      </div>
+    );
+  }
+  if (rows.length === 0) {
+    return (
+      <div data-state="empty" className={className}>
+        <EmptyState
+          icon="chart"
+          title={categoryEmpty ? 'No tokens in this list yet' : 'No tokens to show'}
+          subtitle="Rankings appear when pools trade."
+        />
+        <div className="-mt-6 flex justify-center pb-6">
+          <Button variant="secondary" size="compact" onClick={tokens.refetch} loading={tokens.fetching}>
+            Refresh
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div data-state="rows" className={className}>
+      {errorBox}
+      {tokens.source === 'explorer' && note && <p className="pb-2 text-footnote text-pax-secondary">{note}</p>}
+      {table ? (
+        table(rows)
+      ) : (
+        <RowGroup label="Token rankings">
+          {rows.map((row) => (
+            <TokenRankingRow key={row.key} row={row} onOpen={onOpen} />
+          ))}
+        </RowGroup>
       )}
-    </>
+      {failure && tokens.updatedAt && (
+        <p className="mt-2 text-center text-footnote text-pax-tertiary">Last updated {updatedClock(tokens.updatedAt)}</p>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ apps */
+
+const SURFACE_GLYPH: Record<SurfaceId, typeof Coins> = {
+  exchange: ArrowLeftRight,
+  bridge: Route,
+  launchpad: Rocket,
+  fees: Coins,
+  'web-data': Globe,
+  inference: Cpu,
+};
+
+/** App icon: artwork (radius 12 at 48, round at 40) or a tinted disc with the surface glyph. */
+export function AppIcon({ app, size }: { app: DiscoverApp; size: 40 | 48 }) {
+  if (app.art) {
+    return (
+      <span
+        aria-hidden="true"
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center overflow-hidden bg-pax-control',
+          size === 48 ? 'size-icon-48 rounded-control' : 'size-icon-40 rounded-full'
+        )}
+      >
+        <img src={app.art} alt="" className="size-full object-contain" />
+      </span>
+    );
+  }
+  const Glyph = app.surface ? SURFACE_GLYPH[app.surface] : BarChart3;
+  return (
+    <IconDisc size={40} className={size === 48 ? 'size-icon-48 rounded-control' : undefined}>
+      <Glyph />
+    </IconDisc>
+  );
+}
+
+/** Wraps a target: Next link for the surfaces (hard navigation inside the base path), button otherwise. */
+export function AppTarget({
+  app,
+  onOpen,
+  className,
+  label,
+  children,
+}: {
+  app: DiscoverApp;
+  onOpen: (app: DiscoverApp) => void;
+  className: string;
+  label?: string;
+  children: ReactNode;
+}) {
+  if (app.target.kind === 'surface') {
+    return (
+      <Link href={app.target.href} aria-label={label} className={className} data-discover-app={app.id}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <button type="button" aria-label={label} onClick={() => onOpen(app)} className={className} data-discover-app={app.id}>
+      {children}
+    </button>
+  );
+}
+
+const APP_ROW = cn(
+  'flex min-h-row-tall w-full items-center gap-3 pl-gutter text-left outline-none transition-colors duration-fast',
+  'active:bg-pax-state-pressed desktop:hover:bg-pax-state-hover kbd:focus-visible:shadow-focus-inset'
+);
+
+/** Apps row of a row group (72): icon, title over the line, chevron or the leaves-the-wallet glyph. */
+export function AppRow({ app, onOpen }: { app: DiscoverApp; onOpen: (app: DiscoverApp) => void }) {
+  return (
+    <li className="group/row">
+      <AppTarget app={app} onOpen={onOpen} className={APP_ROW}>
+        <AppIcon app={app} size={40} />
+        <span className={cn('flex min-h-row-tall min-w-0 flex-1 items-center gap-3 self-stretch pr-gutter', ROW_HAIRLINE)}>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-body font-semibold text-pax-primary">{app.title}</span>
+            <span className="block truncate text-footnote text-pax-secondary">{app.sub}</span>
+          </span>
+          {app.leaves ? (
+            <ExternalLink aria-hidden="true" className="size-chevron shrink-0 text-pax-tertiary" />
+          ) : (
+            <ChevronRight aria-hidden="true" className="size-chevron shrink-0 text-pax-tertiary" />
+          )}
+        </span>
+      </AppTarget>
+    </li>
+  );
+}
+
+/** App card of the desktop grid (card recipe): icon 48, title, line, about; the whole card is the target. */
+export function AppCard({ app, onOpen }: { app: DiscoverApp; onOpen: (app: DiscoverApp) => void }) {
+  // The card surface sits on a wrapper: the global control rule repaints any non-kit button that carries a
+  // `bg-pax-*` class with the control fill, which made the button-backed cards greyer than the link-backed ones.
+  return (
+    <div className="flex w-full rounded-card bg-pax-card">
+    <AppTarget
+      app={app}
+      onOpen={onOpen}
+      className={cn(
+        'flex min-h-card-app w-full items-center gap-4 rounded-card px-gutter py-5 text-left outline-none',
+        'transition-colors duration-fast hover:bg-pax-state-hover active:bg-pax-state-pressed kbd:focus-visible:shadow-focus'
+      )}
+    >
+      <AppIcon app={app} size={48} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-body font-semibold text-pax-primary">{app.title}</span>
+        <span className="block truncate text-footnote text-pax-secondary">{app.sub}</span>
+      </span>
+      {app.leaves ? (
+        <ExternalLink aria-hidden="true" className="size-chevron shrink-0 text-pax-tertiary" />
+      ) : (
+        <ChevronRight aria-hidden="true" className="size-chevron shrink-0 text-pax-tertiary" />
+      )}
+    </AppTarget>
+    </div>
   );
 }
