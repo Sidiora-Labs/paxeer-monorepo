@@ -18202,6 +18202,12 @@ value = "One. The type check of the build reads a build configuration that leave
 basis = "Gotcha 5125."
 affects = []
 
+[decision.4182]
+title = "The event vectors of the wallet SDK follow the precompile ABI: four vectors are added by hand, the case stays as it is, and task 22.39.1376 waits for them"
+value = "One. The ABI of the precompile is the source. The vector file is brought to it; the case that compares both is not loosened, skipped or cut down, and no name is filtered out of the comparison. Two. The four vectors are written by hand in the form of the existing ones, since the file has no generator. A generator for the vector file is no part of the task. Three. No existing vector changes, so the fixture files of apps/wallet that were written from four of them stay equal, and the path list of the task is the vector file alone. Four. The verification is the type check and the whole suite of the wallet SDK in the form of task 22.39.145, and a search for each of the four names in the vector file. Five. Task 22.39.1376 requires task 22.39.1380: its verification runs the whole suite, which passes only with the four vectors. No other open task runs a case of sdk/wallet."
+basis = "Gotcha 5126."
+affects = []
+
 [feature.1]
 name = "kernel"
 scope = "The LayerX C kernel and its cgo host inside paxd: include/layerx/, src/, modules/lxphost/, layerxproof/, custodyproof/ and the kernel tests tests/arith, tests/codec, tests/crypto, tests/fuzz; the activity executor, result-code registry, module contexts and the host entry HostExecute with its staged writeback."
@@ -47862,6 +47868,15 @@ tests = ["services/agent/crates/layerx-crypto/tests/disclosure_call.rs::auth_lif
 verification_contract = "cargo test --locked --manifest-path services/agent/Cargo.toml -p layerx-crypto --test disclosure_call -- --exact auth_lifecycle_call_discloses_the_governance_payload unknown_target_or_selector_is_refused"
 do_1 = "decode_method (services/agent/crates/layerx-crypto/src/disclosure/call.rs:233) routes on target(&call.to, suffix) for 0x101a (:241), 0x101b (:349) and the bank send; add a 0x101c arm whose only selector is the first four bytes of keccak256('recordLifecycle(bytes,bytes32)') with two arguments (dynamic bytes at argument 0, a 32-byte idempotency key at argument 1): the payload must be at least 4 bytes, payload[0] == 0x71, payload[1] in {1, 3}, and its variant, field count and length must match the shapes the kernel decoder admits for that ordinal (src/modules/governance/lxp_governance.c:158-172); otherwise MalformedPayload. Return ConstructMethod::AuthLifecycle { payload: Vec<u8>, idempotency_key: [u8; 32] } added to the enum at :6-50."
 symbols = ["ConstructMethod", "decode_method"]
+
+[capability.22.39.1380]
+title = "Bring the launchpad event vectors of the wallet SDK to the 16 events of the launchpad precompile ABI with four new vectors, so that the whole suite of the wallet SDK passes"
+reqs = ["22998.1"]
+touches = ["sdk/wallet/test/fixtures/modules/events.json"]
+tests = []
+verification_contract = "pnpm --dir sdk/wallet --ignore-workspace exec tsc --noEmit -p tsconfig.json && pnpm --dir sdk/wallet --ignore-workspace exec vitest run && grep -e ChainLaunched sdk/wallet/test/fixtures/modules/events.json > /dev/null && grep -e ChainRevenueClaimed sdk/wallet/test/fixtures/modules/events.json > /dev/null && grep -e ChainRevenueEpochOpened sdk/wallet/test/fixtures/modules/events.json > /dev/null && grep -e LaunchedChainRetired sdk/wallet/test/fixtures/modules/events.json > /dev/null"
+do_1 = "The state. The case modules_events decode logs encoded from each precompile ABI of sdk/wallet/test/modules.test.ts (line 1121) calls checkEvents (line 206) once for each of the four sections of sdk/wallet/test/fixtures/modules/events.json, which the case file reads in line 96. checkEvents first compares the sorted event names of the vectors of a section with the sorted event names of one precompile ABI (line 216), then encodes each vector as a log from its ABI entry and compares what the module decodes with the fields of the vector. The third call (line 1135) takes the launchpad section and the events of precompiles/launchpad/abi.json (line 1137). That ABI has 16 events since commit 591a5924bd of 2026-11-11, which added ChainLaunched (line 3250), ChainRevenueEpochOpened (line 3299), ChainRevenueClaimed (line 3342) and LaunchedChainRetired (line 3379) and changed no file under sdk/wallet. The launchpad section has the 12 events that the ABI had before that commit; its last change is commit 5577807085 of 2026-11-08. So the comparison of the names fails in the third call with 12 names against 16, the case fails, and with it every verification that runs the whole suite of sdk/wallet; the fourth call and the count in line 1148 are not reached. Nothing else is behind. The table LAUNCHPAD_EVENTS that decodes (line 237 of services/agent/sdk/typescript/src/generated/precompile-writes.ts, written from the ABI by a generator) holds the 16 events with the inputs of the ABI, and the sections exchange, bridge and webData have the event names of their ABI files, 30, 2 and 4. The vector file has no generator: its vectors are written by hand."
+symbols = []
 
 [capability.22.44.208]
 title = "Draw in the sign-in view of the wallet a button only for a sign-in method that is on, from one public setting with the default email, Google and GitHub, with five new cases"
@@ -184654,6 +184669,37 @@ stop_condition = "Stop on the bounded gate result; record exact revision, comman
 path_policy = "Existing paths are modified in place. Planned paths must be created or explicitly mapped to an existing module before implementation; a planned path never authorizes a duplicate implementation tree. A task touches only the paths it declares."
 evidence_policy = "Retain credentials, operational inventories and raw qualification records in access-controlled storage; publish only reviewed technical product material."
 
+[task.22.39.1380]
+title = "Bring the launchpad event vectors of the wallet SDK to the 16 events of the launchpad precompile ABI with four new vectors, so that the whole suite of the wallet SDK passes"
+status = "pending"
+mode = "BUILD"
+wave = 1
+requires = []
+reqs = ["22998.1"]
+capabilities = ["22.39.1380"]
+interfaces = []
+do_1 = "The state. The case modules_events decode logs encoded from each precompile ABI of sdk/wallet/test/modules.test.ts (line 1121) calls checkEvents (line 206) once for each of the four sections of sdk/wallet/test/fixtures/modules/events.json, which the case file reads in line 96. checkEvents first compares the sorted event names of the vectors of a section with the sorted event names of one precompile ABI (line 216), then encodes each vector as a log from its ABI entry and compares what the module decodes with the fields of the vector. The third call (line 1135) takes the launchpad section and the events of precompiles/launchpad/abi.json (line 1137). That ABI has 16 events since commit 591a5924bd of 2026-11-11, which added ChainLaunched (line 3250), ChainRevenueEpochOpened (line 3299), ChainRevenueClaimed (line 3342) and LaunchedChainRetired (line 3379) and changed no file under sdk/wallet. The launchpad section has the 12 events that the ABI had before that commit; its last change is commit 5577807085 of 2026-11-08. So the comparison of the names fails in the third call with 12 names against 16, the case fails, and with it every verification that runs the whole suite of sdk/wallet; the fourth call and the count in line 1148 are not reached. Nothing else is behind. The table LAUNCHPAD_EVENTS that decodes (line 237 of services/agent/sdk/typescript/src/generated/precompile-writes.ts, written from the ABI by a generator) holds the 16 events with the inputs of the ABI, and the sections exchange, bridge and webData have the event names of their ABI files, 30, 2 and 4. The vector file has no generator: its vectors are written by hand."
+do_2 = "The work. Add four vectors to the launchpad section of sdk/wallet/test/fixtures/modules/events.json, one for each of the four events, each at the place that the order by name of the section gives it: ChainLaunched, ChainRevenueClaimed and ChainRevenueEpochOpened before ConfigUpdated, and LaunchedChainRetired between FeeStrategyChanged and MarketCreated. A vector has the form of the 12 existing ones: the key event with the name of the event, and the key fields with one entry for every input of the ABI entry, indexed or not, under the name of the input and in the order of the inputs. An address is 0x and 40 hex digits in lower case. An unsigned integer is a string of decimal digits: for uint32 a value from 2147483648 to 4294967295, for uint64 a value from 9223372036854775808 to 18446744073709551615, and for uint256 a value above 18446744073709551615, so that a field that is read with a smaller width does not pass. No two fields of one vector have the same value, so that two exchanged fields do not pass. The inputs in the order of the ABI. ChainLaunched: chain uint32, pool address, token address, chainId uint64, nftId uint256, creator address, timestamp uint256, blockNumber uint256. ChainRevenueEpochOpened: chain uint32, epoch uint64, epochAmount uint256, snapshotBlock uint64, eligibleSupply uint256, timestamp uint256, blockNumber uint256. ChainRevenueClaimed: chain uint32, epoch uint64, holder address, amount uint256, timestamp uint256, blockNumber uint256. LaunchedChainRetired: chain uint32, holder address, bond uint256, timestamp uint256, blockNumber uint256. The first input of each of the four, chain, is indexed and of the type uint32; no existing vector of the file has an indexed input of that type, so these four are the first proof of it. Read the four entries in the ABI file at the time of the work; where the file differs from this list, the file prevails."
+do_3 = "The bounds. The only file that changes is sdk/wallet/test/fixtures/modules/events.json. No existing vector of any section changes in a key, in a value or in its place among the existing ones: apps/wallet/src/surfaces/test/fixtures/generate-surface-receipts.mjs reads the file (line 22) and takes OrderPlaced, MarketCreated, Swap and XWebRequested out of it by name (lines 269, 329, 351 and 385), and the fixture files that it wrote stay equal that way. The file keeps its indentation of two spaces and ends with one newline. The case file, the ABI files, the generated table and the modules under sdk/wallet/src stay as they are. No case is loosened, skipped, marked todo or cut down by a filter of names, and the comparison in line 216 stays. After the work the case decodes 52 vectors, the sum of the four tables in line 1148. The fourth call and that count have not run since the change of the ABI; what they show is repaired only where the cause lies in the four new vectors."
+do_4 = "The line numbers of this task are those of commit 56f9fad539; where the main line has changed a file since, find each line by what this text and the gotcha say that it holds. First run each command of the build and of the verification by hand, in the order of the command line, in the working tree. Repair what a command shows inside the paths and repeat it until the whole sequence passes. These runs by hand are part of the work of this task and are not left out; they are made with the commands themselves, they are not the counted runs and they use no repair cycle. Where a search at the end of a command finds nothing, run the part before the search alone and read its output. Then run the verification. A case of the verification that does not pass for a cause outside the paths: change nothing there and give test, file and first message in the final message. No case of a new file is marked todo or skipped in the final revision unless this text says so. Before each commit read the output of git status. The spec tool changes spec/layerx-merge/spec.kvx when it records the task: leave that file as it is and do not restore it. Do not ask a question and wait for its answer: decide and name the decision in the final message. Run the build once and the verification once at the final revision."
+symbols = []
+touches = ["sdk/wallet/test/fixtures/modules/events.json"]
+tests = []
+planned_paths = []
+build_cmd = "npm ci --ignore-scripts --no-audit --no-fund && npm --prefix services/agent/sdk/typescript run build && pnpm --dir sdk/wallet --ignore-workspace install --frozen-lockfile --ignore-scripts && pnpm --dir sdk/wallet --ignore-workspace exec tsc --noEmit -p tsconfig.json"
+verify_cmd = "pnpm --dir sdk/wallet --ignore-workspace exec tsc --noEmit -p tsconfig.json && pnpm --dir sdk/wallet --ignore-workspace exec vitest run && grep -e ChainLaunched sdk/wallet/test/fixtures/modules/events.json > /dev/null && grep -e ChainRevenueClaimed sdk/wallet/test/fixtures/modules/events.json > /dev/null && grep -e ChainRevenueEpochOpened sdk/wallet/test/fixtures/modules/events.json > /dev/null && grep -e LaunchedChainRetired sdk/wallet/test/fixtures/modules/events.json > /dev/null"
+gate_kind = "planned"
+sandbox_profile = "node"
+owner_role = "fm-wallet"
+rollback = "Revert the task's commit."
+max_builds = 1
+max_verify_runs = 1
+max_repair_cycles = 2
+time_limit_minutes = 120
+stop_condition = "Stop on the bounded gate result; record exact revision, command, exit code and private evidence location. Do not mark complete without the declared evidence."
+path_policy = "Existing paths are modified in place. Planned paths must be created or explicitly mapped to an existing module before implementation; a planned path never authorizes a duplicate implementation tree. A task touches only the paths it declares."
+evidence_policy = "Retain credentials, operational inventories and raw qualification records in access-controlled storage; publish only reviewed technical product material."
+
 [task.22.44.208]
 title = "Draw in the sign-in view of the wallet a button only for a sign-in method that is on, from one public setting with the default email, Google and GitHub, with five new cases"
 status = "pending"
@@ -184821,7 +184867,7 @@ title = "Connect an existing wallet in the wallet SDK when the binding step cann
 status = "pending"
 mode = "BUILD"
 wave = 1
-requires = []
+requires = ["22.39.1380"]
 reqs = ["22998.1"]
 capabilities = ["22.39.1376"]
 interfaces = []
