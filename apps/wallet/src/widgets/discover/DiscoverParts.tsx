@@ -2,15 +2,15 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { openExplorerPath, openExternalUrl } from '@/lib/security/navigation';
 import { useShell } from '@/widgets/shell/useShell';
 import { handPnsQuery } from '@/widgets/pns/handoff';
 import type { DiscoverApp } from './discoverApps';
-import { AppIcon, AppTarget } from './RankedTokenList';
+import { AppIcon } from './RankedTokenList';
 
-/** Opens an app of the Discover list (surfaces are Next links and never reach this). */
+/** Opens wallet pages through the shell and external apps in a new tab. */
 export function useOpenApp(): (app: DiscoverApp) => void {
   const shell = useShell();
   return useCallback(
@@ -98,7 +98,9 @@ export function FilterMenu<T extends string>({
   useEffect(() => {
     if (!open || !place) return;
     const items = panel.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]');
-    const selected = Array.from(items ?? []).find((item) => item.getAttribute('aria-checked') === 'true');
+    const selected = Array.from(items ?? []).find(
+      (item) => item.getAttribute('aria-checked') === 'true'
+    );
     (selected ?? items?.[0])?.focus();
   }, [open, place]);
 
@@ -106,8 +108,9 @@ export function FilterMenu<T extends string>({
     const done = close.current;
     close.current = null;
     if (done) done();
+    else if (shell.location.overlay === overlayId) shell.pop();
     trigger.current?.focus();
-  }, []);
+  }, [shell, overlayId]);
 
   const choose = (next: T) => {
     dismiss();
@@ -132,7 +135,9 @@ export function FilterMenu<T extends string>({
           className={cn(
             'inline-flex h-control-sm items-center gap-2 rounded-full bg-pax-control px-3.5 text-subhead font-medium',
             'kbd:group-focus-visible:shadow-focus',
-            disabled ? 'text-pax-disabled' : 'text-pax-primary group-active:bg-pax-state-pressed desktop:group-hover:bg-pax-state-hover'
+            disabled
+              ? 'text-pax-disabled'
+              : 'text-pax-primary group-active:bg-pax-state-pressed desktop:group-hover:bg-pax-state-hover'
           )}
         >
           {text}
@@ -144,7 +149,11 @@ export function FilterMenu<T extends string>({
         typeof document !== 'undefined' &&
         createPortal(
           <div data-discover-menu={overlayId}>
-            <div aria-hidden="true" className="fixed inset-0 z-popover bg-pax-scrim desktop:bg-transparent" onClick={dismiss} />
+            <div
+              aria-hidden="true"
+              className="fixed inset-0 z-popover bg-pax-scrim desktop:bg-transparent"
+              onClick={dismiss}
+            />
             <div
               ref={panel}
               role="menu"
@@ -175,17 +184,26 @@ export function FilterMenu<T extends string>({
                     key={option.value}
                     type="button"
                     role="menuitemradio"
+                    disabled={disabled}
                     aria-checked={selected}
                     onClick={() => choose(option.value)}
                     className="flex h-row-settings w-full items-center gap-3 px-gutter text-left text-body outline-none focus-visible:bg-pax-state-focus active:bg-pax-state-pressed desktop:hover:bg-pax-state-hover"
                   >
                     {option.icon && (
-                      <span aria-hidden="true" className="inline-flex size-glyph shrink-0 text-pax-secondary [&_svg]:size-glyph">
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex size-glyph shrink-0 text-pax-secondary [&_svg]:size-glyph"
+                      >
                         {option.icon}
                       </span>
                     )}
                     <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                    {selected && <Check aria-hidden="true" className="size-glyph shrink-0 text-pax-action-text" />}
+                    {selected && (
+                      <Check
+                        aria-hidden="true"
+                        className="size-glyph shrink-0 text-pax-action-text"
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -215,11 +233,17 @@ export function FeaturedCard({
   onOpen: (app: DiscoverApp) => void;
 }) {
   return (
-    <div role="group" aria-roledescription="slide" aria-label={`${index + 1} of ${count}`} className="flex min-h-[var(--size-card-row)]">
-      <AppTarget
-        app={app}
-        onOpen={onOpen}
-        label={`Open ${app.title}`}
+    <div
+      role="group"
+      aria-roledescription="slide"
+      aria-label={`${index + 1} of ${count}`}
+      className="flex min-h-[var(--size-card-row)]"
+    >
+      <button
+        type="button"
+        onClick={() => onOpen(app)}
+        data-discover-app={app.id}
+        aria-label={`Open ${app.title}`}
         className={cn(
           'flex size-full flex-col rounded-card bg-pax-card p-gutter text-left outline-none transition-colors duration-fast',
           'active:bg-pax-state-pressed desktop:hover:bg-pax-state-hover kbd:focus-visible:shadow-focus'
@@ -228,7 +252,9 @@ export function FeaturedCard({
         <span className="flex items-center gap-3">
           <AppIcon app={app} size={48} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-body font-semibold text-pax-primary">{app.title}</span>
+            <span className="block truncate text-body font-semibold text-pax-primary">
+              {app.title}
+            </span>
             <span className="block truncate text-footnote text-pax-secondary">{app.sub}</span>
           </span>
           <span
@@ -236,16 +262,31 @@ export function FeaturedCard({
             className="inline-flex h-control-sm shrink-0 items-center rounded-full bg-pax-control px-4 text-subhead font-semibold text-pax-primary"
           >
             Open
+            {app.leaves ? (
+              <ExternalLink className="ml-2 size-chevron" />
+            ) : (
+              <ChevronRight className="ml-2 size-chevron" />
+            )}
           </span>
         </span>
         {app.about && <span className="mt-3 text-callout text-pax-secondary">{app.about}</span>}
-      </AppTarget>
+      </button>
     </div>
   );
 }
 
 /** Image slide: no text, not focusable; a load failure leaves the card fill only. */
-export function ImageSlide({ src, alt, index, count }: { src: string; alt: string; index: number; count: number }) {
+export function ImageSlide({
+  src,
+  alt,
+  index,
+  count,
+}: {
+  src: string;
+  alt: string;
+  index: number;
+  count: number;
+}) {
   const [failed, setFailed] = useState(false);
   return (
     <div

@@ -3,7 +3,14 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import type { TabRoute } from '@/domains/shell';
 import { TAB_ITEMS } from '@/components/nav/items';
-import { CHROME, CHROME_TYPE, FOCUS_RING, KitTabGlyph, TAB_CLEARANCE, cn } from '@/widgets/shell/kit';
+import {
+  CHROME,
+  CHROME_TYPE,
+  FOCUS_RING,
+  KitTabGlyph,
+  TAB_CLEARANCE,
+  cn,
+} from '@/widgets/shell/kit';
 import { PHONE_WORDING } from '@/widgets/shell/phoneWording';
 
 export interface BottomNavProps {
@@ -35,7 +42,13 @@ const LEAVE = `translateY(calc(${CHROME.tabBar} + ${CHROME.tabBarInset} + ${CHRO
  * edge, four labelled destinations, a capsule behind the current one. Pages keep the 96
  * clearance above the safe edge (published as `--bottom-nav-height` on the parent).
  */
-export function BottomNav({ active, onNavigate, onRetap, hidden = false, covered = false }: BottomNavProps) {
+export function BottomNav({
+  active,
+  onNavigate,
+  onRetap,
+  hidden = false,
+  covered = false,
+}: BottomNavProps) {
   const nav = useRef<HTMLElement>(null);
   const away = hidden || covered;
   useLayoutEffect(() => {
@@ -76,14 +89,17 @@ export function BottomNav({ active, onNavigate, onRetap, hidden = false, covered
   return (
     <nav
       ref={nav}
-      aria-label="Primary"
+      aria-label={PHONE_WORDING.primaryNavigation}
       aria-hidden={covered ? 'true' : undefined}
       data-hidden={hidden ? 'true' : undefined}
       data-covered={covered ? 'true' : undefined}
       className="pax-bottom-nav rounded-full shadow-float android:[backdrop-filter:none]"
       style={style}
     >
-      <div className="relative grid h-full" style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))`, padding: CHROME.gap }}>
+      <div
+        className="relative grid h-full"
+        style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))`, padding: CHROME.gap }}
+      >
         <span
           aria-hidden="true"
           data-tab-indicator={TAB_ITEMS[index].route}

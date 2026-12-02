@@ -23,7 +23,10 @@ function emitRecents() {
 export function addRecentSearch(query: string): void {
   const value = query.trim();
   if (!value) return;
-  recents = [value, ...recents.filter((item) => item.toLowerCase() !== value.toLowerCase())].slice(0, 6);
+  recents = [value, ...recents.filter((item) => item.toLowerCase() !== value.toLowerCase())].slice(
+    0,
+    5
+  );
   emitRecents();
 }
 
@@ -55,7 +58,8 @@ export function matchTokens(rows: readonly DiscoverViewRow[], query: string): Di
   for (const row of rows) {
     if (seen.has(row.key)) continue;
     const hit = byAddress
-      ? row.tokenAddress.toLowerCase().startsWith(needle) || (row.poolAddress ?? '').toLowerCase().startsWith(needle)
+      ? row.tokenAddress.toLowerCase().startsWith(needle) ||
+        (row.poolAddress ?? '').toLowerCase().startsWith(needle)
       : row.name.toLowerCase().includes(needle) || row.symbol.toLowerCase().includes(needle);
     if (hit) {
       seen.add(row.key);
@@ -67,7 +71,10 @@ export function matchTokens(rows: readonly DiscoverViewRow[], query: string): Di
 
 /** The label a query names, or null when it is not a valid .pax label. */
 export function nameLabel(query: string): string | null {
-  const label = query.trim().toLowerCase().replace(/\.pax$/, '');
+  const label = query
+    .trim()
+    .toLowerCase()
+    .replace(/\.pax$/, '');
   return label && isValidLabel(label) ? label : null;
 }
 
@@ -83,7 +90,15 @@ function useDebounced(value: string, ms: number): string {
 /* ------------------------------------------------------------------ rows */
 
 /** The Names row: availability of `<label>.pax` with its price. Mounted only while the label is valid. */
-function NameResult({ label, online, onOpen }: { label: string; online: boolean; onOpen: (label: string) => void }) {
+function NameResult({
+  label,
+  online,
+  onOpen,
+}: {
+  label: string;
+  online: boolean;
+  onOpen: (label: string) => void;
+}) {
   const client = useMemo(() => configuredPnsController(), []);
   const search = usePnsSearch(client, label, REGISTRATION_DURATION_1Y);
   const status = !online ? (
@@ -96,7 +111,9 @@ function NameResult({ label, online, onOpen }: { label: string; online: boolean;
       Checking…
     </span>
   ) : search.result.available ? (
-    <span className="text-pax-success">Available · {formatPaxPrice(search.result.price.total)} PAX</span>
+    <span className="text-pax-success">
+      Available · {formatPaxPrice(search.result.price.total)} PAX
+    </span>
   ) : (
     <span className="text-pax-secondary">Taken</span>
   );
@@ -129,7 +146,9 @@ function Group({
   return (
     <section className="mt-section first-of-type:mt-0">
       <div className="flex min-h-hit items-center justify-between gap-3 px-gutter desktop:px-0">
-        <h2 className="text-footnote font-semibold uppercase tracking-label text-pax-secondary">{title}</h2>
+        <h2 className="text-footnote font-semibold uppercase tracking-label text-pax-secondary">
+          {title}
+        </h2>
         {count > 3 && (
           <button
             type="button"
@@ -198,7 +217,9 @@ export function DiscoverSearch({
         {recent.length > 0 && (
           <section className="mb-section">
             <div className="flex min-h-hit items-center justify-between gap-3 px-gutter desktop:px-0">
-              <h2 className="text-footnote font-semibold uppercase tracking-label text-pax-secondary">Recent</h2>
+              <h2 className="text-footnote font-semibold uppercase tracking-label text-pax-secondary">
+                Recent
+              </h2>
               <button
                 type="button"
                 onClick={clearRecentSearches}
@@ -209,7 +230,11 @@ export function DiscoverSearch({
             </div>
             <div className="flex gap-2 overflow-x-auto px-gutter [scrollbar-width:none] desktop:px-0 [&::-webkit-scrollbar]:hidden">
               {recent.map((item) => (
-                <Chip key={item} leading={<Search className="size-icon-sm" />} onClick={() => onQuery(item)}>
+                <Chip
+                  key={item}
+                  leading={<Search className="size-icon-sm" />}
+                  onClick={() => onQuery(item)}
+                >
                   {item}
                 </Chip>
               ))}
@@ -217,7 +242,9 @@ export function DiscoverSearch({
           </section>
         )}
         <div className="flex min-h-hit items-center px-gutter desktop:px-0">
-          <h2 className="text-footnote font-semibold uppercase tracking-label text-pax-secondary">Trending tokens</h2>
+          <h2 className="text-footnote font-semibold uppercase tracking-label text-pax-secondary">
+            Trending tokens
+          </h2>
         </div>
         <div className="px-gutter desktop:px-0">
           {trending.rows.length === 0 && trending.status === 'loading' ? (
@@ -229,7 +256,11 @@ export function DiscoverSearch({
           ) : trending.rows.length === 0 ? (
             <ErrorState
               title="Search is not available"
-              message={online ? 'The token list did not answer. Try again in a moment.' : 'You are offline. Search needs a connection.'}
+              message={
+                online
+                  ? 'The token list did not answer. Try again in a moment.'
+                  : 'You are offline. Search needs a connection.'
+              }
               onRetry={online ? trending.refetch : undefined}
               retrying={trending.fetching}
             />
@@ -248,8 +279,13 @@ export function DiscoverSearch({
   const tokensShown = expanded.tokens ? tokens : tokens.slice(0, 3);
   const appsShown = expanded.apps ? apps : apps.slice(0, 3);
   const showTokens = tokens.length > 0 || tokensLoading || tokensFailed;
-  const nothing = !names && apps.length === 0 && tokens.length === 0 && !tokensLoading && !tokensFailed;
-  const announce = [names ? '1 name' : '', apps.length ? `${apps.length} apps` : '', tokens.length ? `${tokens.length} tokens` : '']
+  const nothing =
+    !names && apps.length === 0 && tokens.length === 0 && !tokensLoading && !tokensFailed;
+  const announce = [
+    names ? '1 name' : '',
+    apps.length ? `${apps.length} apps` : '',
+    tokens.length ? `${tokens.length} tokens` : '',
+  ]
     .filter(Boolean)
     .join(', ');
 
@@ -298,7 +334,9 @@ export function DiscoverSearch({
               onToggle={() => setExpanded((value) => ({ ...value, tokens: !value.tokens }))}
             >
               {tokens.length > 0 ? (
-                tokensShown.map((row) => <TokenRankingRow key={row.key} row={row} onOpen={openRow} rank={false} />)
+                tokensShown.map((row) => (
+                  <TokenRankingRow key={row.key} row={row} onOpen={openRow} rank={false} />
+                ))
               ) : tokensLoading ? (
                 <li>
                   <TokenRowSkeleton rank={false} />
@@ -308,7 +346,11 @@ export function DiscoverSearch({
                 <li className="p-gutter">
                   <ErrorState
                     title="Token search is not available"
-                    message={online ? 'The token list did not answer.' : 'You are offline. Search needs a connection.'}
+                    message={
+                      online
+                        ? 'The token list did not answer.'
+                        : 'You are offline. Search needs a connection.'
+                    }
                     onRetry={online ? () => pool.forEach((list) => list.refetch()) : undefined}
                   />
                 </li>

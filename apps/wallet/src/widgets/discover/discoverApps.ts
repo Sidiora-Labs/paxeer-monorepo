@@ -17,7 +17,7 @@ export interface DiscoverApp {
   art?: string;
   surface?: SurfaceId;
   target: DiscoverAppTarget;
-  /** Leaves the shell (new tab or hard load). */
+  /** Opens outside the wallet in a new tab. */
   leaves: boolean;
   /** Two-line description on a featured card. */
   about?: string;
@@ -54,7 +54,7 @@ export const DISCOVER_APPS: readonly DiscoverApp[] = [
     sub: route.description,
     surface: route.id,
     target: { kind: 'surface', href: route.href } as DiscoverAppTarget,
-    leaves: true,
+    leaves: false,
   })),
 ];
 
@@ -66,7 +66,10 @@ function surfaceApp(id: SurfaceId): DiscoverApp {
 
 /** Featured carousel cards, in order; the names card never shows the apps row's short title. */
 export const FEATURED_APPS: readonly DiscoverApp[] = [
-  { ...DISCOVER_APPS[0], about: 'Create a token with its own pool and trade it from the first block.' },
+  {
+    ...DISCOVER_APPS[0],
+    about: 'Create a token with its own pool and trade it from the first block.',
+  },
   { ...surfaceApp('exchange'), about: 'Trade Paxeer markets with limit orders and margin.' },
   { ...surfaceApp('bridge'), about: 'Move your assets from Paxeer to other networks.' },
   { ...DISCOVER_APPS[1], about: 'Look up blocks, transactions, tokens and addresses.' },

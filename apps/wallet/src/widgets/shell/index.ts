@@ -14,6 +14,8 @@ export {
   type ShellRouteDefinition,
 } from './registerShellRoute';
 export { InterfaceGate } from './InterfaceGate';
+export { ShellServices } from './ShellServices';
+export { ShellSessionHosts } from './ShellSessionHosts';
 export { WindowLayer, type WindowLayerProps } from './WindowLayer';
 export type {
   FrameKind,

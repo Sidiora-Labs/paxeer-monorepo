@@ -19,7 +19,11 @@ let mounts = 0;
 function SetupHost() {
   const shell = useShell();
   mounts += 1;
-  return <p data-host="account-setup" data-interface={shell.interface} />;
+  return (
+    <p data-host="account-setup" data-interface={shell.interface}>
+      <input aria-label="Account name" defaultValue="Main" />
+    </p>
+  );
 }
 function Broken(): JSX.Element {
   throw new Error('host failed');
@@ -64,17 +68,32 @@ describe('session hosts', () => {
     });
   }
 
-  it('mounts a host registered after the shell, and a failing host leaves the shell standing', { timeout: 5000 }, async () => {
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    await mount('desktop');
-    expect(container.querySelector('[data-host]')).toBeNull();
-    await act(async () => {
-      registerShellHost('broken', Broken);
-      registerShellHost('account-setup', SetupHost);
-    });
-    expect(container.querySelector('[data-host="account-setup"]')).not.toBeNull();
-    expect(container.querySelector('[data-after]')).not.toBeNull();
-    expect(mounts).toBeGreaterThan(0);
-    spy.mockRestore();
-  });
+  it(
+    'mounts a host registered after the shell, and a failing host leaves the shell standing',
+    { timeout: 5000 },
+    async () => {
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await mount('desktop');
+      expect(container.querySelector('[data-host]')).toBeNull();
+      await act(async () => {
+        registerShellHost('broken', Broken);
+        registerShellHost('account-setup', SetupHost);
+      });
+      expect(container.querySelector('[data-host="account-setup"]')).not.toBeNull();
+      expect(container.querySelector('[data-after]')).not.toBeNull();
+      expect(mounts).toBeGreaterThan(0);
+      spy.mockRestore();
+    }
+  );
+});
+
+it('keeps typed input when another session host registers', async () => {
+  registerShellHost('account-setup', SetupHost);
+  await mount('phone');
+  const input = container.querySelector<HTMLInputElement>('input');
+  if (!input) throw new Error('Account name is missing');
+  input.value = 'Travel';
+  await act(async () => registerShellHost('additional-setup', SetupHost));
+  expect(container.querySelector('input')).toBe(input);
+  expect(input.value).toBe('Travel');
 });

@@ -10,6 +10,11 @@ const TAB_WORDS: Record<string, string> = {
 };
 
 export const PHONE_WORDING = {
+  primaryNavigation: 'Primary',
+  loading: 'Loading wallet',
+  discardTitle: 'Discard changes?',
+  discard: 'Discard',
+  keepEditing: 'Keep editing',
   back: 'Back',
   close: 'Close',
   cancel: 'Cancel',

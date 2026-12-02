@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import {
   JsonRpcClient,
+  LADDER_RUNGS,
   observeTransfer,
   recoverTransferObservation,
   statusLadder,
@@ -15,9 +16,19 @@ import { StatusLadder } from '@/account/StatusLadder';
 import { motion } from 'framer-motion';
 import type { ComponentType, ReactNode } from 'react';
 import { ExternalLink, X } from 'lucide-react';
-import { Button, ButtonPair, CopyButton, FactsCard, IconDisc, Notice, PinnedActions, Spinner } from '@/components/ui';
+import {
+  Button,
+  ButtonPair,
+  CopyButton,
+  FactsCard,
+  IconDisc,
+  Notice,
+  PinnedActions,
+  Spinner,
+} from '@/components/ui';
 import { TYPE } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
+import { openExplorerPath } from '@/lib/security/navigation';
 import { transferObservationsRepository } from '@/platform/storage/repositories';
 import { motionDurations, motionEase } from '@/theme/motion';
 import {
@@ -39,6 +50,7 @@ interface TransferSuccessProps {
   submissionWarning?: string;
   onExplorerView?: () => void;
   onDone: (terminal: boolean) => void;
+  onTerminalChange?: (terminal: boolean) => void;
   /** Offered on a reverted or replaced transfer: sends the same transfer again. */
   onRetry?: () => void;
   /** Places the actions; the kit's inline pinned area by default, the shell's pinned area in a sheet. */
@@ -64,6 +76,7 @@ export interface TransferSuccessLabels {
   from?: string;
   to?: string;
   amount?: string;
+  waitingConnection?: string;
   /** Titles by state (sentence case in the wording catalogue). */
   titles?: Partial<Record<TransferTitleKey, string>>;
   /** What happened to the funds, by state (W-8); `{amount}` and `{to}` are filled in. */
@@ -149,15 +162,44 @@ export function createTransferObservationClient(url: string): JsonRpcClient {
   });
 }
 
+export interface TransferReadState {
+  observation: TransferObservation;
+  failedReads: number;
+}
+
+export function transferReadFailed(state: TransferReadState): TransferReadState {
+  return { observation: state.observation, failedReads: state.failedReads + 1 };
+}
+
+export function transferReadSucceeded(
+  state: TransferReadState,
+  next: TransferObservation
+): TransferReadState {
+  const sameBlock =
+    next.blockHash &&
+    next.blockHash === state.observation.blockHash &&
+    next.truth === state.observation.truth;
+  const observation =
+    next.warning &&
+    sameBlock &&
+    LADDER_RUNGS.indexOf(statusLadder.highest(state.observation.steps)?.rung ?? 'submitted') >
+      LADDER_RUNGS.indexOf(statusLadder.highest(next.steps)?.rung ?? 'submitted')
+      ? { ...next, steps: state.observation.steps }
+      : next;
+  return { observation, failedReads: next.warning ? state.failedReads + 1 : 0 };
+}
+
 export function useTransferObservation(identity: TransferIdentity): {
   observation: TransferObservation;
   error: string;
   origin: TransferOrigin | null;
+  waitingForConnection: boolean;
 } {
   const [observation, setObservation] = useState<TransferObservation>(() =>
     submittedTransfer(identity)
   );
   const [error, setError] = useState('');
+  const [waitingForConnection, setWaitingForConnection] = useState(false);
   const [origin, setOrigin] = useState<TransferOrigin | null>(null);
 
   useEffect(() => {
@@ -167,15 +209,16 @@ export function useTransferObservation(identity: TransferIdentity): {
     let current = recoverObservation(identity);
     setObservation(current);
     setError('');
+    setWaitingForConnection(false);
+    let reads: TransferReadState = { observation: current, failedReads: 0 };
     let retainedOrigin: TransferOrigin;
     let persistenceError = '';
     setOrigin(null);
     try {
       retainedOrigin = resolveTransferOrigin(identity);
       setOrigin(retainedOrigin);
-    } catch (caught) {
-      setObservation({ ...current, truth: 'unknown', steps: [], blockNumber: null });
-      setError(caught instanceof Error ? caught.message : 'The submitted network is unavailable.');
+    } catch {
+      setWaitingForConnection(true);
       return;
     }
     const persist = (next: TransferObservation) => {
@@ -200,21 +243,16 @@ export function useTransferObservation(identity: TransferIdentity): {
           url: retainedOrigin.statusUrl,
         });
         if (cancelled) return;
-        current = next;
-        setObservation(next);
-        persist(next);
-        setError([next.warning, persistenceError].filter(Boolean).join(' '));
-      } catch (e) {
+        reads = transferReadSucceeded(reads, next);
+        current = reads.observation;
+        setObservation(current);
+        persist(current);
+        setError(persistenceError);
+        setWaitingForConnection(reads.failedReads >= 3);
+      } catch {
         if (!cancelled) {
-          current = {
-            ...current,
-            truth: 'unknown',
-            steps: [],
-            blockNumber: null,
-            blockHash: undefined,
-          };
-          setObservation(current);
-          setError(e instanceof Error ? e.message : 'The transaction status could not be read');
+          reads = transferReadFailed(reads);
+          setWaitingForConnection(reads.failedReads >= 3);
         }
       } finally {
         running = false;
@@ -237,21 +275,28 @@ export function useTransferObservation(identity: TransferIdentity): {
     observation: matches ? observation : submittedTransfer(identity),
     error: matches ? error : '',
     origin: matches && origin?.chainId === identity.chainId ? origin : null,
+    waitingForConnection: matches && waitingForConnection,
   };
 }
 
 export function TransferSuccess(props: TransferSuccessProps) {
-  const { observation, error, origin } = useTransferObservation(props.transfer);
-  const explorerUrl = origin
-    ? `${origin.explorerUrl.replace(/\/+$/, '')}/tx/${props.transfer.hash}`
-    : undefined;
+  const { observation, error, origin, waitingForConnection } = useTransferObservation(
+    props.transfer
+  );
   return (
     <TransferSuccessResult
       {...props}
-      explorerUrl={explorerUrl}
-      onExplorerView={undefined}
+      explorerUrl={undefined}
+      onExplorerView={
+        origin?.explorerUrl
+          ? () => {
+              openExplorerPath(`/tx/${props.transfer.hash}`);
+            }
+          : undefined
+      }
       observation={observation}
       error={error}
+      waitingForConnection={waitingForConnection}
     />
   );
 }
@@ -268,13 +313,19 @@ export function TransferSuccessResult({
   submissionWarning,
   onExplorerView,
   onDone,
+  onTerminalChange,
   onRetry,
   actionsHost: ActionsHost = InlineActions,
   labels = {},
   iconSize = 40,
   observation,
   error,
-}: TransferSuccessProps & { observation: TransferObservation; error: string }) {
+  waitingForConnection = false,
+}: TransferSuccessProps & {
+  observation: TransferObservation;
+  error: string;
+  waitingForConnection?: boolean;
+}) {
   const txHash = transfer.hash;
   const completed =
     observation.truth === 'included' && observation.steps.some((step) => step.rung === 'committed');
@@ -283,8 +334,15 @@ export function TransferSuccessResult({
     statusLadder.highest(observation.steps)?.rung === 'receipted';
   const failed = observation.truth === 'reverted' || observation.truth === 'replaced';
   const terminal = completed || failed;
+  useEffect(() => {
+    onTerminalChange?.(terminal);
+  }, [onTerminalChange, terminal]);
   const shortHash = txHash.length > 12 ? `${txHash.slice(0, 6)}…${txHash.slice(-4)}` : txHash;
-  const key: TransferTitleKey = completed ? 'completed' : receipted ? 'receipted' : observation.truth;
+  const key: TransferTitleKey = completed
+    ? 'completed'
+    : receipted
+      ? 'receipted'
+      : observation.truth;
   const title =
     labels.titles?.[key] ??
     (completed ? 'Transfer Completed' : receipted ? 'Receipted' : TRUTH_TITLES[observation.truth]);
@@ -318,7 +376,13 @@ export function TransferSuccessResult({
       </div>
 
       <IconDisc role={completed ? 'success' : failed ? 'danger' : 'warning'} size={iconSize}>
-        {completed ? <AnimatedCheckmark /> : failed ? <X aria-hidden="true" /> : <Spinner size={20} />}
+        {completed ? (
+          <AnimatedCheckmark />
+        ) : failed ? (
+          <X aria-hidden="true" />
+        ) : (
+          <Spinner size={20} />
+        )}
       </IconDisc>
       <motion.h2
         key={transfer.hash}
@@ -347,7 +411,11 @@ export function TransferSuccessResult({
         rows={[
           { label: labels.from ?? 'From', value: fromLabel || '—' },
           { label: labels.to ?? 'To', value: toLabel || '—' },
-          { label: labels.amount ?? 'Amount', value: `${fromAmount} ${fromSymbol}`, emphasis: true },
+          {
+            label: labels.amount ?? 'Amount',
+            value: `${fromAmount} ${fromSymbol}`,
+            emphasis: true,
+          },
         ]}
       />
 
@@ -355,12 +423,26 @@ export function TransferSuccessResult({
         data-testid="transaction-hash"
         className="flex min-h-row-compact w-full items-center gap-2 rounded-16 bg-pax-raised-card py-1 pl-4 pr-1"
       >
-        <span className={cn('min-w-0 flex-1 truncate font-mono text-pax-primary', TYPE.rowSub)}>{shortHash}</span>
+        <span className={cn('min-w-0 flex-1 truncate font-mono text-pax-primary', TYPE.rowSub)}>
+          {shortHash}
+        </span>
         <CopyButton value={txHash} label={labels.copy ?? 'Copy transaction hash'} glyph={16} />
       </div>
       {(onExplorerView || explorerUrl) && (
         <a
           href={explorerUrl}
+          role={onExplorerView ? 'link' : undefined}
+          tabIndex={onExplorerView ? 0 : undefined}
+          onKeyDown={
+            onExplorerView
+              ? (event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    onExplorerView();
+                  }
+                }
+              : undefined
+          }
           target="_blank"
           rel="noopener noreferrer"
           aria-label={labels.explorer ?? 'Explorer'}
@@ -389,6 +471,15 @@ export function TransferSuccessResult({
 
       <div className="w-full rounded-16 bg-pax-raised-card p-4">
         <StatusLadder steps={observation.steps} />
+        {waitingForConnection && (
+          <p
+            data-transfer-connection
+            role="status"
+            className={cn('mt-2 text-pax-secondary', TYPE.footnote)}
+          >
+            {labels.waitingConnection ?? 'Waiting for connection'}
+          </p>
+        )}
         {observation.lastVerified && observation.steps.length === 0 && (
           <p data-retained-evidence className={cn('mt-2 text-pax-secondary', TYPE.footnote)}>
             Saved evidence for block {observation.lastVerified.blockNumber}; current status requires

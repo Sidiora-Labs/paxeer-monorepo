@@ -56,10 +56,14 @@ import {
   outcomeUnknownBody,
   RpcPool,
   RpcResponseError,
+  TransactionHeldError,
   TransactionRejectedError,
   sharedRpcPool,
 } from '../rpc/pool.js';
 import {
+  NonceGapError,
+  NonceSigningBusyError,
+  type NonceLease,
   NonceBelowLatestError,
   NonceOutstandingError,
   NonceLockReleaseError,
@@ -193,7 +197,49 @@ class RouteRefusal extends Error {
   }
 }
 
+export const SEND_REFUSAL_MESSAGES = {
+  nonce_gap: 'The supplied nonce is above the next available nonce.',
+  nonce_used: 'The supplied nonce has already been used.',
+  nonce_gap_pending: 'An earlier transaction is still being resolved.',
+  insufficient_funds: 'The wallet does not have enough funds to send this transaction.',
+  simulation_failed: 'The transaction could not be simulated successfully.',
+  send_in_progress: 'A send is already in progress for this wallet.',
+  send_failed: 'The transaction could not be sent.',
+} as const;
+
+export type SendRefusalCode = keyof typeof SEND_REFUSAL_MESSAGES;
+
+function sendRefusalCode(reason: string): SendRefusalCode {
+  if (Object.hasOwn(SEND_REFUSAL_MESSAGES, reason)) return reason as SendRefusalCode;
+  if (reason === 'nonce_below_latest') return 'nonce_used';
+  if (reason === 'nonce_unresolved' || reason === 'nonce_conflict') return 'nonce_gap_pending';
+  if (
+    reason === 'nonce_outstanding' ||
+    reason.startsWith('rate_limited') ||
+    reason === 'policy_rate_limit'
+  )
+    return 'send_in_progress';
+  return 'send_failed';
+}
+
+export function sendRefusalBody(
+  reason: string,
+  body: Record<string, unknown> = {}
+): Record<string, unknown> {
+  const code = sendRefusalCode(reason);
+  return {
+    error: code,
+    message: SEND_REFUSAL_MESSAGES[code],
+    ...(typeof body.expected_nonce === 'number' ? { expected_nonce: body.expected_nonce } : {}),
+    ...(typeof body.supplied_nonce === 'number' && code === 'nonce_gap'
+      ? { supplied_nonce: body.supplied_nonce }
+      : {}),
+    ...(typeof body.request_id === 'string' ? { request_id: body.request_id } : {}),
+  };
+}
+
 interface SigningContext {
+  sendTx?: TxRequest;
   attestorOnly?: boolean;
   requestId: string;
   subject: string;
@@ -204,6 +250,7 @@ interface SigningContext {
 }
 
 interface WalletStage {
+  lease?: NonceLease;
   client: PoolClient;
   sw: SigningWallet;
   signer: WalletSigner;
@@ -352,7 +399,10 @@ export async function signRoutes(
         nonce: null,
       });
       for (const [k, v] of Object.entries(headers)) void reply.header(k, v);
-      return reply.code(status).send({ ...body, request_id: ctx.requestId });
+      return reply.code(status).send({
+        ...(ctx.sendTx ? sendRefusalBody(reasonCode, body) : body),
+        request_id: ctx.requestId,
+      });
     };
 
     if (ctx.to) {
@@ -415,94 +465,166 @@ export async function signRoutes(
         }
         throw err;
       }
-      await client.query('BEGIN');
-      transactionOpen = true;
-      await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
-        `human-sign:${ctx.subject}`,
-      ]);
-      sw = await loadWalletForSigning(client, ctx.subject);
-      if (!sw || sw.row.id !== walletId || sw.row.is_disabled)
-        throw new RouteRefusal(403, 'wallet_disabled', { error: 'WALLET_DISABLED' });
-      const decision = await evaluate(
-        { user_id: ctx.subject, value_wei: valueWei },
-        client.query.bind(client)
-      );
-      if (!decision.allow) {
-        throw new RouteRefusal(
-          decision.code === 'POLICY_UNAVAILABLE' ? 503 : 403,
-          `policy_${decision.code.toLowerCase()}`,
-          { error: decision.code, message: decision.message }
+      const execute = async (lease?: NonceLease): Promise<Completed> => {
+        await client.query('BEGIN');
+        transactionOpen = true;
+        await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+          `human-sign:${ctx.subject}`,
+        ]);
+        sw = await loadWalletForSigning(client, ctx.subject);
+        if (!sw || sw!.row.id !== walletId || sw!.row.is_disabled)
+          throw new RouteRefusal(403, 'wallet_disabled', { error: 'WALLET_DISABLED' });
+        const decision = await evaluate(
+          { user_id: ctx.subject, value_wei: valueWei },
+          client.query.bind(client)
         );
-      }
-      if (ctx.attestorOnly) requireQuorumWallet(sw);
-      if (valueWei > 0n) {
-        try {
-          dailyReservationId = await reserveHumanDailyValue(client, {
-            user_id: ctx.subject,
-            wallet_id: sw.row.id,
-            address: sw.row.address,
-            kind: ctx.kind,
-            to_address: ctx.to,
-            value_wei: valueWei,
-            chain_id: sw.row.chain_id,
-            request_hash: ctx.requestHash,
-            ip: req.ip,
-            user_agent: req.headers['user-agent'] ?? null,
-          });
-        } catch {
-          throw new RouteRefusal(503, 'policy_unavailable', {
-            error: 'POLICY_UNAVAILABLE',
-            message: 'daily signing authority could not be reserved',
-          });
+        if (!decision.allow) {
+          throw new RouteRefusal(
+            decision.code === 'POLICY_UNAVAILABLE' ? 503 : 403,
+            `policy_${decision.code.toLowerCase()}`,
+            { error: decision.code, message: decision.message }
+          );
         }
-      }
-      // This charge survives signing errors, uncertain broadcasts and process loss.
-      await client.query('COMMIT');
-      transactionOpen = false;
-      sw = await loadWalletForSigning(client, ctx.subject);
-      if (!sw || sw.row.id !== walletId || sw.row.is_disabled) {
-        throw new RouteRefusal(403, 'wallet_disabled', { error: 'WALLET_DISABLED' });
-      }
-      if (ctx.attestorOnly) requireQuorumWallet(sw);
-      const accountSigner = await walletSigner(sw, attestors, bearerToken(req), client, ctx);
-      const signer: WalletSigner = {
-        ...accountSigner,
-        async signTransaction(tx) {
-          if (dailyReservationId !== null) {
-            dailyReservationId = await bindHumanSignatureReservation(
-              {
-                user_id: ctx.subject,
-                wallet_id: sw!.row.id,
-                address: sw!.row.address,
-                kind: 'transaction',
-                request_hash: ctx.requestHash,
-                to_address: tx.to ?? null,
-                value_wei: tx.value ?? 0n,
-                chain_id: tx.chainId ?? sw!.row.chain_id,
-              },
-              keccak256(serializeTransaction(tx)),
-              dailyReservationId,
-              client
-            );
+        if (ctx.attestorOnly) requireQuorumWallet(sw);
+        if (valueWei > 0n) {
+          try {
+            dailyReservationId = await reserveHumanDailyValue(client, {
+              user_id: ctx.subject,
+              wallet_id: sw!.row.id,
+              address: sw!.row.address,
+              kind: ctx.kind,
+              to_address: ctx.to,
+              value_wei: valueWei,
+              chain_id: sw!.row.chain_id,
+              request_hash: ctx.requestHash,
+              ip: req.ip,
+              user_agent: req.headers['user-agent'] ?? null,
+            });
+          } catch {
+            throw new RouteRefusal(503, 'policy_unavailable', {
+              error: 'POLICY_UNAVAILABLE',
+              message: 'daily signing authority could not be reserved',
+            });
           }
-          const signed = await accountSigner.signTransaction(tx);
-          if (dailyReservationId !== null) {
-            const recorded = await client.query(
-              'update wallet_signatures set tx_hash=$2 where id=$1 and wallet_id=$3',
-              [dailyReservationId, keccak256(signed.value), sw!.row.id]
-            );
-            if (recorded.rowCount !== 1)
-              throw new Error('daily reservation hash was not persisted');
-            if (ctx.route === '/v1/wallet/send')
-              await humanSends.retain(dailyReservationId, signed.value, client);
-          }
-          return signed;
-        },
+        }
+        // This charge survives signing errors, uncertain broadcasts and process loss.
+        await client.query('COMMIT');
+        transactionOpen = false;
+        sw = await loadWalletForSigning(client, ctx.subject);
+        if (!sw || sw!.row.id !== walletId || sw!.row.is_disabled) {
+          throw new RouteRefusal(403, 'wallet_disabled', { error: 'WALLET_DISABLED' });
+        }
+        if (ctx.attestorOnly) requireQuorumWallet(sw);
+        const accountSigner = await walletSigner(sw, attestors, bearerToken(req), client, ctx);
+        const signer: WalletSigner = {
+          ...accountSigner,
+          async signTransaction(tx) {
+            if (dailyReservationId !== null) {
+              dailyReservationId = await bindHumanSignatureReservation(
+                {
+                  user_id: ctx.subject,
+                  wallet_id: sw!.row.id,
+                  address: sw!.row.address,
+                  kind: 'transaction',
+                  request_hash: ctx.requestHash,
+                  to_address: tx.to ?? null,
+                  value_wei: tx.value ?? 0n,
+                  chain_id: tx.chainId ?? sw!.row.chain_id,
+                },
+                keccak256(serializeTransaction(tx)),
+                dailyReservationId,
+                client
+              );
+            }
+            const signed = await accountSigner.signTransaction(tx);
+            if (dailyReservationId !== null) {
+              const recorded = await client.query(
+                'update wallet_signatures set tx_hash=$2 where id=$1 and wallet_id=$3',
+                [dailyReservationId, keccak256(signed.value), sw!.row.id]
+              );
+              if (recorded.rowCount !== 1)
+                throw new Error('daily reservation hash was not persisted');
+            }
+            if (ctx.sendTx) {
+              const reservation = await client.query<{ signature_id: string }>(
+                `select signature_id::text from wallet_signature_reservations
+               where wallet_id=$1 and kind='transaction' and tx_hash=$2`,
+                [sw!.row.id, keccak256(signed.value)]
+              );
+              const signatureId = reservation.rows[0]?.signature_id;
+              if (!signatureId) throw new Error('send signature accounting is missing');
+              await humanSends.retain(signatureId, signed.value, client);
+            }
+            return signed;
+          },
+        };
+        return work({ client, sw: sw!, signer, lease });
       };
-      completed = await work({ client, sw, signer });
+      completed = ctx.sendTx
+        ? await nonces.withSigningLock(client, sw.row.address, async (lease) => {
+            const prior = await humanSends.findRequest(ctx.subject, ctx.requestHash, client);
+            if (prior) {
+              const hash = prior.evidence.tx_hash!;
+              const receipt = await rpc.sequencerReceipt(hash).catch(() => null);
+              const terminal = await humanSends.outcome(hash, ctx.subject);
+              const pending =
+                prior.phase === 'signed' && (receipt === null || receipt.rung === 'submitted');
+              return {
+                status: pending ? 202 : 200,
+                body: pending
+                  ? {
+                      ...(receipt?.rung === 'submitted'
+                        ? { status: 'held' }
+                        : { error: 'outcome_unknown' }),
+                      tx_hash: hash,
+                      nonce: prior.evidence.nonce,
+                      ...(receipt && receipt.rung !== 'submitted'
+                        ? { receipt, rung: receipt.rung }
+                        : {}),
+                      retry: 'poll_receipt',
+                      poll: 'eth_getTransactionReceipt',
+                      outcome_url: `/v1/wallet/send/${hash}`,
+                      must_not_resubmit: true,
+                    }
+                  : receipt && receipt.rung !== 'submitted'
+                    ? { tx_hash: hash, nonce: prior.evidence.nonce, receipt, rung: receipt.rung }
+                    : terminal!,
+                decision: 'broadcast',
+                path,
+                account: sw!.row.address,
+                walletId: sw!.row.id,
+                attestor: null,
+                txHash: hash,
+                nonce: prior.evidence.nonce ?? null,
+                reasonCode: null,
+              };
+            }
+            if (ctx.sendTx!.nonce !== undefined) {
+              const nonce = ctx.sendTx!.nonce;
+              await lease.checkClientNonce(nonce);
+              const expected = await lease.peek();
+              if (nonce > expected) throw new NonceGapError(nonce, expected);
+              if (nonce < expected) throw new NonceOutstandingError(nonce);
+            }
+            return execute(lease);
+          })
+        : await execute();
     } catch (err) {
       if (transactionOpen) await client.query('ROLLBACK').catch(() => undefined);
       client.release(err instanceof NonceLockReleaseError);
+      if (ctx.sendTx) {
+        req.log.warn({ err, route: ctx.route }, 'send refused');
+        if (err instanceof NonceGapError)
+          return refuse(409, 'nonce_gap', {
+            expected_nonce: err.expected,
+            supplied_nonce: err.nonce,
+          });
+        if (err instanceof NonceBelowLatestError)
+          return refuse(409, 'nonce_used', { expected_nonce: err.latest });
+        if (err instanceof NonceOutstandingError || err instanceof NonceSigningBusyError)
+          return refuse(409, 'send_in_progress', {});
+        if (err instanceof NonceUnresolvedError) return refuse(409, 'nonce_gap_pending', {});
+      }
       if (err instanceof RouteRefusal) return refuse(err.status, err.code, err.body, err.headers);
       if (err instanceof CustodyAuthorityError)
         return refuse(503, err.code, { error: err.code, replication_pending: true });
@@ -574,9 +696,13 @@ export async function signRoutes(
       });
     } catch (err) {
       if (err instanceof RpcResponseError) {
-        throw new RouteRefusal(422, 'simulation_failed', {
+        app.log.warn({ err }, 'transaction simulation refused');
+        const code = /insufficient funds/i.test(err.message)
+          ? 'insufficient_funds'
+          : 'simulation_failed';
+        throw new RouteRefusal(422, code, {
           error: 'simulation_failed',
-          message: err.message,
+          message: SEND_REFUSAL_MESSAGES.simulation_failed,
         });
       }
       throw err;
@@ -760,163 +886,198 @@ export async function signRoutes(
     );
   });
 
-  app.post('/v1/wallet/send', { preHandler: requireAuth }, async (req, reply) => {
+  app.get('/v1/wallet/send/:hash', { preHandler: requireAuth }, async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
-    const parsed = SendTxBody.safeParse(req.body);
-    if (!parsed.success) {
-      return reply.code(400).send({ error: 'invalid_body', issues: parsed.error.issues });
-    }
-    const userId = req.user!.id;
-    const { tx } = parsed.data;
-    const valueWei = tx.value ? BigInt(tx.value) : 0n;
-    const chainId = tx.chainId ?? env.HYPERPAXEER_CHAIN_ID;
-    const requestHash = hashRequest({ tx });
-    return run(
-      req,
-      reply,
-      {
-        requestId: randomUUID(),
-        subject: userId,
-        route: '/v1/wallet/send',
-        kind: 'transaction',
-        requestHash,
-        to: tx.to,
-      },
-      valueWei,
-      async ({ client, sw, signer }) => {
-        const prepared = await prepareTx(signer, tx);
-        const outcome = await nonces.withSigningLock(client, sw.row.address, async (lease) => {
-          if (tx.nonce !== undefined) {
-            try {
-              await lease.reserveClientNonce(tx.nonce);
-            } catch (err) {
-              if (err instanceof NonceBelowLatestError) {
-                throw new RouteRefusal(409, 'nonce_below_latest', {
-                  error: 'nonce_below_latest',
-                  nonce: err.nonce,
-                  latest: err.latest,
-                });
-              }
-              throw err;
-            }
-          }
-          const nonce = tx.nonce ?? (await lease.next());
-          const signed = await signer.signTransaction({ ...prepared, nonce });
-          const sent = await broadcastReserved(lease, nonce, signed.value, async (raw) => {
-            try {
-              return await rpc.sendRawTransactionVia(raw);
-            } catch (error) {
-              if (error instanceof TransactionRejectedError && valueWei > 0n) {
-                const journal = await client.query<{ approval_id: string }>(
-                  "select approval_id from wallet_approval_recovery where domain='human' and binding=$1",
-                  [keccak256(raw)]
-                );
-                if (journal.rows[0]) await humanSends.rejected(journal.rows[0].approval_id, client);
-              }
-              throw error;
-            }
-          });
-          return sent.hash !== null
-            ? { ok: true as const, hash: sent.hash, nonce, signed }
-            : { ok: false as const, error: sent.error as Error, nonce, signed };
-        });
-        if (!outcome.ok && outcome.error instanceof NonceConflictError) {
-          return {
-            status: 409,
-            body: {
-              error: 'nonce_conflict',
-              nonce: outcome.nonce,
-              detail: outcome.error.message,
-              retry: 'prepare',
-              member: outcome.error.member,
-              members: outcome.error.members,
-            },
-            decision: 'broadcast_failed',
-            path: signer.path,
-            account: sw.row.address,
-            walletId: sw.row.id,
-            attestor: outcome.signed.attestor,
-            txHash: null,
-            nonce: outcome.nonce,
-            reasonCode: 'nonce_conflict',
-          };
-        }
-        if (!outcome.ok && outcome.error instanceof BroadcastOutcomeUnknownError) {
-          return {
-            status: 202,
-            body: outcomeUnknownBody(outcome.error),
-            decision: 'broadcast_failed',
-            path: signer.path,
-            account: sw.row.address,
-            walletId: sw.row.id,
-            attestor: outcome.signed.attestor,
-            txHash: outcome.error.hash,
-            nonce: outcome.nonce,
-            reasonCode: 'broadcast_outcome_unknown',
-          };
-        }
-        if (!outcome.ok) {
-          req.log.error({ err: outcome.error, userId }, 'send_transaction broadcast failed');
-          return {
-            status: outcome.error instanceof TransactionRejectedError ? 422 : 202,
-            body:
-              outcome.error instanceof TransactionRejectedError
-                ? { error: 'send_rejected', detail: outcome.error.message }
-                : {
-                    error: 'outcome_unknown',
-                    tx_hash: keccak256(outcome.signed.value),
-                    nonce: outcome.nonce,
-                    retry: 'poll_receipt',
-                    must_not_resubmit: true,
-                  },
-            decision: 'broadcast_failed',
-            path: signer.path,
-            account: sw.row.address,
-            walletId: sw.row.id,
-            attestor: outcome.signed.attestor,
-            txHash: null,
-            nonce: outcome.nonce,
-            reasonCode:
-              outcome.error instanceof RpcResponseError
-                ? `rpc_${outcome.error.code}`
-                : 'rpc_unavailable',
-          };
-        }
-        const signatureLog: SignatureLogInput = {
-          user_id: userId,
-          wallet_id: sw.row.id,
-          address: sw.row.address,
-          kind: 'transaction',
-          to_address: tx.to ?? null,
-          value_wei: valueWei,
-          chain_id: chainId,
-          request_hash: requestHash,
-          tx_hash: outcome.hash,
-          ip: ipOf(req),
-          user_agent: req.headers['user-agent'] ?? null,
-        };
-        const receipt = await sequencerReceipt(outcome.hash);
-        return {
-          status: receipt.status,
-          body: {
-            tx_hash: outcome.hash,
-            address: sw.row.address,
-            chain_id: chainId,
-            ...receipt.body,
-          },
-          decision: 'broadcast',
-          path: signer.path,
-          account: sw.row.address,
-          walletId: sw.row.id,
-          attestor: outcome.signed.attestor,
-          txHash: outcome.hash,
-          nonce: outcome.nonce,
-          reasonCode: null,
-          signatureLog,
-        };
-      }
-    );
+    const hash = z
+      .string()
+      .regex(/^0x[0-9a-fA-F]{64}$/)
+      .safeParse((req.params as { hash: unknown }).hash);
+    if (!hash.success) return reply.code(400).send(sendRefusalBody('send_failed'));
+    const outcome = await humanSends.outcome(hash.data as Hex, req.user!.id);
+    return outcome ? reply.send(outcome) : reply.code(404).send(sendRefusalBody('send_failed'));
   });
+
+  app.post(
+    '/v1/wallet/send',
+    {
+      preHandler: requireAuth,
+      onSend: async (req, reply, payload) => {
+        if (reply.statusCode < 400 || typeof payload !== 'string') return payload;
+        const body = JSON.parse(payload) as Record<string, unknown>;
+        req.log.warn({ code: body.error }, 'send refused');
+        return JSON.stringify(sendRefusalBody(String(body.error), body));
+      },
+    },
+    async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const parsed = SendTxBody.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'invalid_body', issues: parsed.error.issues });
+      }
+      const userId = req.user!.id;
+      const { tx } = parsed.data;
+      const valueWei = tx.value ? BigInt(tx.value) : 0n;
+      const chainId = tx.chainId ?? env.HYPERPAXEER_CHAIN_ID;
+      const requestHash = hashRequest({ tx });
+      return run(
+        req,
+        reply,
+        {
+          sendTx: tx,
+          requestId: randomUUID(),
+          subject: userId,
+          route: '/v1/wallet/send',
+          kind: 'transaction',
+          requestHash,
+          to: tx.to,
+        },
+        valueWei,
+        async ({ client, sw, signer, lease }) => {
+          if (!lease) throw new Error('send requires a nonce lease');
+          const prepared = await prepareTx(signer, tx);
+          const outcome = await (async () => {
+            if (tx.nonce !== undefined) await lease.reserveClientNonce(tx.nonce);
+            const nonce = tx.nonce ?? (await lease.next());
+            const signed = await signer.signTransaction({ ...prepared, nonce });
+            const sent = await broadcastReserved(lease, nonce, signed.value, async (raw) => {
+              try {
+                return await rpc.sendRawTransactionVia(raw);
+              } catch (error) {
+                if (error instanceof TransactionRejectedError) {
+                  const journal = await client.query<{ approval_id: string }>(
+                    "select approval_id from wallet_approval_recovery where domain='human' and binding=$1",
+                    [keccak256(raw)]
+                  );
+                  if (journal.rows[0])
+                    await humanSends.rejected(journal.rows[0].approval_id, client);
+                }
+                throw error;
+              }
+            });
+            return sent.hash !== null
+              ? { ok: true as const, hash: sent.hash, nonce, signed }
+              : { ok: false as const, error: sent.error as Error, nonce, signed };
+          })();
+          if (!outcome.ok && outcome.error instanceof TransactionHeldError) {
+            return {
+              status: 202,
+              body: {
+                status: 'held',
+                tx_hash: outcome.error.hash,
+                nonce: outcome.nonce,
+                retry: 'poll_receipt',
+                poll: 'eth_getTransactionReceipt',
+                outcome_url: `/v1/wallet/send/${outcome.error.hash}`,
+                must_not_resubmit: true,
+              },
+              decision: 'broadcast',
+              path: signer.path,
+              account: sw.row.address,
+              walletId: sw.row.id,
+              attestor: outcome.signed.attestor,
+              txHash: outcome.error.hash,
+              nonce: outcome.nonce,
+              reasonCode: null,
+            };
+          }
+          if (!outcome.ok && outcome.error instanceof NonceConflictError) {
+            req.log.warn({ err: outcome.error, userId }, 'send nonce conflict');
+            return {
+              status: 409,
+              body: sendRefusalBody('nonce_gap_pending'),
+              decision: 'broadcast_failed',
+              path: signer.path,
+              account: sw.row.address,
+              walletId: sw.row.id,
+              attestor: outcome.signed.attestor,
+              txHash: null,
+              nonce: outcome.nonce,
+              reasonCode: 'nonce_conflict',
+            };
+          }
+          if (!outcome.ok && outcome.error instanceof BroadcastOutcomeUnknownError) {
+            return {
+              status: 202,
+              body: outcomeUnknownBody(outcome.error),
+              decision: 'broadcast_failed',
+              path: signer.path,
+              account: sw.row.address,
+              walletId: sw.row.id,
+              attestor: outcome.signed.attestor,
+              txHash: outcome.error.hash,
+              nonce: outcome.nonce,
+              reasonCode: 'broadcast_outcome_unknown',
+            };
+          }
+          if (!outcome.ok) {
+            req.log.error({ err: outcome.error, userId }, 'send_transaction broadcast failed');
+            return {
+              status: outcome.error instanceof TransactionRejectedError ? 422 : 202,
+              body:
+                outcome.error instanceof TransactionRejectedError
+                  ? sendRefusalBody(
+                      /insufficient funds/i.test(outcome.error.message)
+                        ? 'insufficient_funds'
+                        : 'send_failed'
+                    )
+                  : {
+                      error: 'outcome_unknown',
+                      tx_hash: keccak256(outcome.signed.value),
+                      nonce: outcome.nonce,
+                      retry: 'poll_receipt',
+                      poll: 'eth_getTransactionReceipt',
+                      outcome_url: `/v1/wallet/send/${keccak256(outcome.signed.value)}`,
+                      must_not_resubmit: true,
+                    },
+              decision: 'broadcast_failed',
+              path: signer.path,
+              account: sw.row.address,
+              walletId: sw.row.id,
+              attestor: outcome.signed.attestor,
+              txHash: null,
+              nonce: outcome.nonce,
+              reasonCode:
+                outcome.error instanceof RpcResponseError
+                  ? `rpc_${outcome.error.code}`
+                  : 'rpc_unavailable',
+            };
+          }
+          const signatureLog: SignatureLogInput = {
+            user_id: userId,
+            wallet_id: sw.row.id,
+            address: sw.row.address,
+            kind: 'transaction',
+            to_address: tx.to ?? null,
+            value_wei: valueWei,
+            chain_id: chainId,
+            request_hash: requestHash,
+            tx_hash: outcome.hash,
+            ip: ipOf(req),
+            user_agent: req.headers['user-agent'] ?? null,
+          };
+          const receipt = await sequencerReceipt(outcome.hash);
+          return {
+            status: receipt.status,
+            body: {
+              tx_hash: outcome.hash,
+              address: sw.row.address,
+              chain_id: chainId,
+              ...receipt.body,
+            },
+            decision: 'broadcast',
+            path: signer.path,
+            account: sw.row.address,
+            walletId: sw.row.id,
+            attestor: outcome.signed.attestor,
+            txHash: outcome.hash,
+            nonce: outcome.nonce,
+            reasonCode: null,
+            signatureLog,
+          };
+        }
+      );
+    }
+  );
 
   app.post('/v1/wallet/sign-message', { preHandler: requireAuth }, async (req, reply) => {
     const parsed = SignMessageBody.safeParse(req.body);
