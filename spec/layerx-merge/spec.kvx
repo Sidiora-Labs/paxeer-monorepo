@@ -185046,7 +185046,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.226]
 title = "Separate the building of a swap from its signing in the swap library of the wallet, so that a review registers the encoded transactions and signing sends exactly those, with 9 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.224"]
