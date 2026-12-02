@@ -47,9 +47,15 @@ function iconParams(tokenAddress = address) {
   return { params: Promise.resolve({ address: tokenAddress }) };
 }
 
-async function expectError(response: Response, status: number, code: string, message: string) {
+async function expectError(
+  response: Response,
+  status: number,
+  code: string,
+  message: string,
+  cacheControl = 'no-store'
+) {
   expect(response.status).toBe(status);
-  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(response.headers.get('cache-control')).toBe(cacheControl);
   expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
   expect(await response.json()).toEqual({ error: { code, message } });
 }
@@ -90,7 +96,7 @@ async function token_metadata_answers_503_while_the_object_store_is_unset() {
   }
 }
 
-async function token_icon_answers_503_while_the_object_store_is_unset() {
+async function token_icon_answers_404_with_a_day_of_caching_while_the_object_store_is_unset() {
   const { GET } = await import('../token-icon/[address]/route');
   for (const value of [undefined, '', ' \t\n ']) {
     for (const missing of [...settingNames.map((name) => [name]), [...settingNames]]) {
@@ -98,9 +104,10 @@ async function token_icon_answers_503_while_the_object_store_is_unset() {
       for (const name of missing) vi.stubEnv(name, value);
       await expectError(
         await GET(iconRequest(), iconParams()),
-        503,
-        'OBJECT_STORE_UNSET',
-        'Object store is not configured'
+        404,
+        'TOKEN_ICON_NOT_FOUND',
+        'Token icon was not found',
+        'public, max-age=86400'
       );
       expectNoStoreReads();
     }
@@ -113,6 +120,7 @@ async function object_store_routes_answer_400_before_they_read_the_settings() {
   const settingsRead = vi.spyOn(settings, 'missingObjectStoreSettings');
   const { GET: metadataGET } = await import('./route');
   const { GET: iconGET } = await import('../token-icon/[address]/route');
+  settingsRead.mockClear();
   await expectError(
     await metadataGET(metadataRequest('?unknown=value')),
     400,
@@ -177,7 +185,8 @@ async function object_store_routes_keep_502_for_a_store_that_fails() {
     await iconGET(iconRequest(), iconParams()),
     404,
     'TOKEN_ICON_NOT_FOUND',
-    'Token icon was not found'
+    'Token icon was not found',
+    'public, max-age=86400'
   );
 }
 
@@ -186,8 +195,8 @@ test(
   token_metadata_answers_503_while_the_object_store_is_unset
 );
 test(
-  token_icon_answers_503_while_the_object_store_is_unset.name,
-  token_icon_answers_503_while_the_object_store_is_unset
+  token_icon_answers_404_with_a_day_of_caching_while_the_object_store_is_unset.name,
+  token_icon_answers_404_with_a_day_of_caching_while_the_object_store_is_unset
 );
 test(
   object_store_routes_answer_400_before_they_read_the_settings.name,
