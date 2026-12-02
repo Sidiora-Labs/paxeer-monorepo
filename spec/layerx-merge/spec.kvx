@@ -184917,7 +184917,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.223]
 title = "Give the wallet that holds its own key an approval host on every page, so that a request that a review step showed is signed once and every other request waits for an answer in a prompt, with 15 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
