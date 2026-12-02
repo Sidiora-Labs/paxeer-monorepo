@@ -2,47 +2,110 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Search } from 'lucide-react';
-import { Avatar, Chip, EmptyState, ErrorState, Spinner } from '@/components/ui';
-import { REGISTRATION_DURATION_1Y, formatPaxPrice, isValidLabel, pnsConfigured } from '@/lib/pns';
+import {
+  Avatar,
+  Chip,
+  EmptyState,
+  ErrorState,
+  Spinner,
+  StatusPill,
+  Button,
+  SectionHeader,
+} from '@/components/ui';
+import { REGISTRATION_DURATION_1Y, isValidLabel, pnsConfigured } from '@/lib/pns';
 import { configuredPnsController } from '@/widgets/pns/pnsRegistration';
 import { usePnsSearch } from '@/widgets/pns/usePnsSearch';
-import { matchApps, type DiscoverApp } from './discoverApps';
+import { useLocale } from '@/providers/LocaleProvider';
+import { formatRawTokenAmount } from '@/lib/locale/formatters';
+import { defineStorageRepository } from '@/platform/storage/registry';
+import type { PnsController } from '@/widgets/pns/pnsRegistration';
+import { DISCOVER_MESSAGES, matchApps, type DiscoverApp } from './discoverApps';
 import { AppRow, TokenRankingRow, TokenRowSkeleton, type OpenDiscoverRow } from './RankedTokenList';
 import { GroupRow, RowGroup } from './RowGroup';
 import type { DiscoverTokens, DiscoverViewRow } from './discoverTokens';
 
-/* ------------------------------------------------------------------ recents (memory only, this session) */
+const EMPTY_RECENTS: readonly string[] = [];
 
-let recents: readonly string[] = [];
+export const recentSearchesRepository = defineStorageRepository<readonly string[]>({
+  id: 'discover-recent-searches',
+  key: 'paxport:v1:discover-recent-searches',
+  owner: 'discover',
+  schema: 'SearchQuery[0..5]',
+  version: 1,
+  area: 'local',
+  sensitivity: 'private-metadata',
+  retention: 'Five most recent searches until cleared, logout, reset, or uninstall',
+  quotaBytes: 16_384,
+  migration: 'No persisted search history precedes this schema',
+  resetOn: ['reset', 'logout', 'account-removal', 'uninstall'],
+  corruption: 'reset-and-signal',
+  prohibitedData: [
+    'mnemonic',
+    'private key',
+    'unlock secret',
+    'session capability',
+    'authentication credential',
+  ],
+  fallback: () => EMPTY_RECENTS,
+  parse: (input) => {
+    if (
+      !Array.isArray(input) ||
+      input.length > 5 ||
+      input.some((item) => typeof item !== 'string' || !item.trim() || item !== item.trim())
+    )
+      throw new TypeError('Invalid recent searches');
+    if (new Set(input.map((item: string) => item.toLowerCase())).size !== input.length)
+      throw new TypeError('Duplicate recent searches');
+    return input;
+  },
+});
+
+let recents: readonly string[] = EMPTY_RECENTS;
 const recentListeners = new Set<() => void>();
 
-function emitRecents() {
+function refreshRecents() {
+  const stored = recentSearchesRepository.read();
+  if (stored.length === recents.length && stored.every((item, index) => item === recents[index]))
+    return;
+  recents = stored;
   recentListeners.forEach((listener) => listener());
 }
 
 export function addRecentSearch(query: string): void {
   const value = query.trim();
   if (!value) return;
-  recents = [value, ...recents.filter((item) => item.toLowerCase() !== value.toLowerCase())].slice(
-    0,
-    5
+  recentSearchesRepository.update((current) =>
+    [value, ...current.filter((item) => item.toLowerCase() !== value.toLowerCase())].slice(0, 5)
   );
-  emitRecents();
+  refreshRecents();
 }
 
 export function clearRecentSearches(): void {
-  recents = [];
-  emitRecents();
+  recentSearchesRepository.remove();
+  refreshRecents();
+}
+
+function subscribeRecents(listener: () => void): () => void {
+  recentListeners.add(listener);
+  refreshRecents();
+  const changed = (event: StorageEvent) => {
+    if (event.key === null || event.key === recentSearchesRepository.registration.key)
+      refreshRecents();
+  };
+  window.addEventListener('storage', changed);
+  window.addEventListener('pageshow', refreshRecents);
+  return () => {
+    recentListeners.delete(listener);
+    window.removeEventListener('storage', changed);
+    window.removeEventListener('pageshow', refreshRecents);
+  };
 }
 
 export function useRecentSearches(): readonly string[] {
   return useSyncExternalStore(
-    (listener) => {
-      recentListeners.add(listener);
-      return () => recentListeners.delete(listener);
-    },
+    subscribeRecents,
     () => recents,
-    () => recents
+    () => EMPTY_RECENTS
   );
 }
 
@@ -90,42 +153,115 @@ function useDebounced(value: string, ms: number): string {
 /* ------------------------------------------------------------------ rows */
 
 /** The Names row: availability of `<label>.pax` with its price. Mounted only while the label is valid. */
-function NameResult({
+export function NameResult({
   label,
   online,
   onOpen,
+  client,
 }: {
   label: string;
   online: boolean;
   onOpen: (label: string) => void;
+  client: PnsController;
 }) {
-  const client = useMemo(() => configuredPnsController(), []);
-  const search = usePnsSearch(client, label, REGISTRATION_DURATION_1Y);
+  const { t } = useLocale();
+  const [request, setRequest] = useState(0);
+  return (
+    <NameAvailability
+      key={`${label}:${online}:${request}`}
+      label={label}
+      online={online}
+      onOpen={onOpen}
+      client={client}
+      retry={() => setRequest((value) => value + 1)}
+      retryLabel={t.common.retry}
+    />
+  );
+}
+
+function NameAvailability({
+  label,
+  online,
+  onOpen,
+  client,
+  retry,
+  retryLabel,
+}: {
+  label: string;
+  online: boolean;
+  onOpen: (label: string) => void;
+  client: PnsController;
+  retry: () => void;
+  retryLabel: string;
+}) {
+  const search = usePnsSearch(client, online ? label : '', REGISTRATION_DURATION_1Y);
+  const unavailable = Boolean(search.error);
   const status = !online ? (
-    <span className="text-pax-danger">Search failed</span>
-  ) : search.error ? (
-    <span className="text-pax-danger">Search failed</span>
+    <NameSearchStatus label={label} state="offline" />
+  ) : unavailable ? (
+    <NameSearchStatus label={label} state="unavailable" />
   ) : search.searching || !search.result ? (
-    <span className="inline-flex items-center gap-1.5 text-pax-secondary">
-      <Spinner size={16} />
-      Checking…
-    </span>
+    <NameSearchStatus label={label} state="checking" />
   ) : search.result.available ? (
-    <span className="text-pax-success">
-      Available · {formatPaxPrice(search.result.price.total)} PAX
-    </span>
+    <NameSearchStatus label={label} state="available" price={search.result.price.total} />
   ) : (
-    <span className="text-pax-secondary">Taken</span>
+    <NameSearchStatus label={label} state="taken" />
   );
   return (
     <GroupRow
-      onClick={() => onOpen(label)}
+      onClick={online && !unavailable ? () => onOpen(label) : undefined}
       media={<Avatar size={40} initials={label.slice(0, 2).toUpperCase()} />}
       title={`${label}.pax`}
       titleClassName="font-semibold"
       sub={status}
-      chevron
+      trailing={
+        online && unavailable ? (
+          <Button size="compact" variant="text" onClick={retry}>
+            {retryLabel}
+          </Button>
+        ) : undefined
+      }
+      chevron={online && !unavailable}
     />
+  );
+}
+
+export function NameSearchStatus({
+  label,
+  state,
+  price,
+}:
+  | {
+      label: string;
+      state: 'offline' | 'unavailable' | 'checking' | 'taken';
+      price?: never;
+    }
+  | {
+      label: string;
+      state: 'available';
+      price: bigint;
+    }) {
+  const { locale, t } = useLocale();
+  const words = DISCOVER_MESSAGES[locale];
+  if (state === 'checking')
+    return (
+      <span className="inline-flex items-center gap-2 text-pax-secondary">
+        <Spinner size={16} />
+        {words.checking}
+      </span>
+    );
+  if (state === 'available')
+    return (
+      <StatusPill role="success">
+        {words.available.replace('{price}', formatRawTokenAmount(price.toString(), 18, locale))}
+      </StatusPill>
+    );
+  if (state === 'taken')
+    return <StatusPill role="warning">{words.taken.replace('{name}', label)}</StatusPill>;
+  return (
+    <StatusPill role={state === 'offline' ? 'warning' : 'danger'}>
+      {state === 'offline' ? t.common.offline : words.nameUnavailable}
+    </StatusPill>
   );
 }
 
@@ -143,22 +279,20 @@ function Group({
   onToggle: () => void;
   children: React.ReactNode;
 }) {
+  const { locale } = useLocale();
+  const words = DISCOVER_MESSAGES[locale];
   return (
     <section className="mt-section first-of-type:mt-0">
-      <div className="flex min-h-hit items-center justify-between gap-3 px-gutter desktop:px-0">
-        <h2 className="text-footnote font-semibold uppercase tracking-label text-pax-secondary">
-          {title}
-        </h2>
-        {count > 3 && (
-          <button
-            type="button"
-            onClick={onToggle}
-            className="-my-2 inline-flex min-h-hit items-center text-subhead font-semibold text-pax-action-text outline-none kbd:focus-visible:shadow-focus"
-          >
-            {open ? 'Show less' : 'Show more'}
-          </button>
-        )}
-      </div>
+      <SectionHeader
+        muted
+        title={title}
+        className="min-h-hit px-gutter desktop:px-4"
+        action={
+          count > 3
+            ? { label: open ? words.showLess : words.showMore, onClick: onToggle }
+            : undefined
+        }
+      />
       <div className="px-gutter desktop:px-0">
         <RowGroup label={title}>{children}</RowGroup>
       </div>
@@ -188,6 +322,9 @@ export function DiscoverSearch({
   onOpenApp: (app: DiscoverApp) => void;
   onOpenName: (label: string) => void;
 }) {
+  const { locale } = useLocale();
+  const words = DISCOVER_MESSAGES[locale];
+  const pnsClient = useMemo(() => (pnsConfigured() ? configuredPnsController() : null), []);
   const recent = useRecentSearches();
   const settled = useDebounced(query, 250);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -216,18 +353,12 @@ export function DiscoverSearch({
       <div role="region" aria-label="Search results" className="pb-6 pt-3">
         {recent.length > 0 && (
           <section className="mb-section">
-            <div className="flex min-h-hit items-center justify-between gap-3 px-gutter desktop:px-0">
-              <h2 className="text-footnote font-semibold uppercase tracking-label text-pax-secondary">
-                Recent
-              </h2>
-              <button
-                type="button"
-                onClick={clearRecentSearches}
-                className="-my-2 inline-flex min-h-hit items-center text-subhead font-semibold text-pax-action-text outline-none kbd:focus-visible:shadow-focus"
-              >
-                Clear
-              </button>
-            </div>
+            <SectionHeader
+              muted
+              title={words.recent}
+              className="min-h-hit px-gutter desktop:px-4"
+              action={{ label: words.clear, onClick: clearRecentSearches }}
+            />
             <div className="flex gap-2 overflow-x-auto px-gutter [scrollbar-width:none] desktop:px-0 [&::-webkit-scrollbar]:hidden">
               {recent.map((item) => (
                 <Chip
@@ -241,11 +372,7 @@ export function DiscoverSearch({
             </div>
           </section>
         )}
-        <div className="flex min-h-hit items-center px-gutter desktop:px-0">
-          <h2 className="text-footnote font-semibold uppercase tracking-label text-pax-secondary">
-            Trending tokens
-          </h2>
-        </div>
+        <SectionHeader muted title={words.trending} className="min-h-hit px-gutter desktop:px-4" />
         <div className="px-gutter desktop:px-0">
           {trending.rows.length === 0 && trending.status === 'loading' ? (
             <div className="overflow-hidden rounded-card bg-pax-card">
@@ -265,7 +392,7 @@ export function DiscoverSearch({
               retrying={trending.fetching}
             />
           ) : (
-            <RowGroup label="Trending tokens">
+            <RowGroup label={words.trending}>
               {trending.rows.slice(0, 5).map((row) => (
                 <TokenRankingRow key={row.key} row={row} onOpen={openRow} />
               ))}
@@ -302,10 +429,11 @@ export function DiscoverSearch({
         />
       ) : (
         <>
-          {names && label && (
-            <Group title="Names" count={1} open={false} onToggle={() => undefined}>
+          {names && label && pnsClient && (
+            <Group title={words.names} count={1} open={false} onToggle={() => undefined}>
               <NameResult
                 label={label}
+                client={pnsClient}
                 online={online}
                 onOpen={(value) => {
                   remember();
@@ -316,7 +444,7 @@ export function DiscoverSearch({
           )}
           {apps.length > 0 && (
             <Group
-              title="Apps"
+              title={words.apps}
               count={apps.length}
               open={Boolean(expanded.apps)}
               onToggle={() => setExpanded((value) => ({ ...value, apps: !value.apps }))}
@@ -328,7 +456,7 @@ export function DiscoverSearch({
           )}
           {showTokens && (
             <Group
-              title="Tokens"
+              title={words.tokens}
               count={tokens.length}
               open={Boolean(expanded.tokens)}
               onToggle={() => setExpanded((value) => ({ ...value, tokens: !value.tokens }))}

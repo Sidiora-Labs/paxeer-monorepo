@@ -7,7 +7,8 @@ import { cn } from '@/lib/cn';
 import { openExplorerPath, openExternalUrl } from '@/lib/security/navigation';
 import { useShell } from '@/widgets/shell/useShell';
 import { handPnsQuery } from '@/widgets/pns/handoff';
-import type { DiscoverApp } from './discoverApps';
+import { DISCOVER_MESSAGES, type DiscoverApp } from './discoverApps';
+import { useLocale } from '@/providers/LocaleProvider';
 import { AppIcon } from './RankedTokenList';
 
 /** Opens wallet pages through the shell and external apps in a new tab. */
@@ -23,7 +24,7 @@ export function useOpenApp(): (app: DiscoverApp) => void {
           openExplorerPath('');
           return;
         case 'names':
-          handPnsQuery('', false);
+          handPnsQuery('', true);
           shell.push({ name: 'pns' });
           return;
         case 'surface':
@@ -217,8 +218,7 @@ export function FilterMenu<T extends string>({
 
 /* ------------------------------------------------------------------ featured card */
 
-/** Height of a featured slide: the row card height, within the 200 cap of featured artwork. */
-const SLIDE_HEIGHT = 'h-[var(--size-card-row)]';
+const SLIDE_HEIGHT = 'min-h-card-featured overflow-hidden rounded-card bg-pax-card';
 
 /** Featured app card (own markup inside a carousel card): one target labelled "Open <title>". */
 export function FeaturedCard({
@@ -232,42 +232,44 @@ export function FeaturedCard({
   count: number;
   onOpen: (app: DiscoverApp) => void;
 }) {
+  const { locale } = useLocale();
+  const words = DISCOVER_MESSAGES[locale];
   return (
     <div
       role="group"
       aria-roledescription="slide"
       aria-label={`${index + 1} of ${count}`}
-      className="flex min-h-[var(--size-card-row)]"
+      className={cn(SLIDE_HEIGHT, 'flex')}
     >
       <button
         type="button"
         onClick={() => onOpen(app)}
         data-discover-app={app.id}
-        aria-label={`Open ${app.title}`}
+        aria-label={`${words.open} ${app.title}`}
         className={cn(
-          'flex size-full flex-col rounded-card bg-pax-card p-gutter text-left outline-none transition-colors duration-fast',
-          'active:bg-pax-state-pressed desktop:hover:bg-pax-state-hover kbd:focus-visible:shadow-focus'
+          'flex w-full flex-1 flex-col overflow-hidden rounded-card bg-pax-card p-4 text-left outline-none transition-colors duration-fast',
+          'active:bg-pax-state-pressed desktop:hover:bg-pax-state-hover kbd:focus-visible:shadow-focus-inset'
         )}
       >
-        <span className="flex items-center gap-3">
+        <span className="flex w-full flex-wrap items-center justify-between gap-2">
           <AppIcon app={app} size={48} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-body font-semibold text-pax-primary">
-              {app.title}
-            </span>
-            <span className="block truncate text-footnote text-pax-secondary">{app.sub}</span>
-          </span>
           <span
             aria-hidden="true"
-            className="inline-flex h-control-sm shrink-0 items-center rounded-full bg-pax-control px-4 text-subhead font-semibold text-pax-primary"
+            className="inline-flex min-h-hit items-center gap-2 rounded-full bg-pax-control px-4 py-2 text-subhead font-semibold text-pax-primary"
           >
-            Open
+            {words.open}
             {app.leaves ? (
-              <ExternalLink className="ml-2 size-chevron" />
+              <ExternalLink className="size-chevron shrink-0" />
             ) : (
-              <ChevronRight className="ml-2 size-chevron" />
+              <ChevronRight className="size-chevron shrink-0" />
             )}
           </span>
+        </span>
+        <span className="mt-2 block w-full whitespace-normal break-words text-title font-semibold text-pax-primary">
+          {app.title}
+        </span>
+        <span className="mt-2 block w-full whitespace-normal break-words text-footnote text-pax-secondary">
+          {app.sub}
         </span>
         {app.about && <span className="mt-3 text-callout text-pax-secondary">{app.about}</span>}
       </button>
@@ -293,7 +295,7 @@ export function ImageSlide({
       role="group"
       aria-roledescription="slide"
       aria-label={`${index + 1} of ${count}`}
-      className={cn(SLIDE_HEIGHT, 'overflow-hidden rounded-card bg-pax-card')}
+      className={cn(SLIDE_HEIGHT, 'relative')}
     >
       {!failed && (
         <img
@@ -301,7 +303,7 @@ export function ImageSlide({
           alt={alt}
           draggable={false}
           onError={() => setFailed(true)}
-          className="size-full object-cover"
+          className="absolute inset-0 size-full object-cover"
         />
       )}
     </div>

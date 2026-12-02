@@ -2,7 +2,8 @@
 
 /** Shell registration of this view directory. View tasks edit only this file. */
 import { registerShellRoute } from '@/widgets/shell/registerShellRoute';
-import { DiscoverWidget, DiscoverTokensPage } from './index';
+import { DiscoverWidget } from './DiscoverWidget';
+import { DiscoverTokensPage } from './DiscoverTokensPage';
 import './palette';
 
 // Desktop: both are wide pages (the root's search keeps itself to 480; the rankings table takes the track).
@@ -20,4 +21,4 @@ registerShellRoute({
   component: DiscoverTokensPage,
   desktop: { layout: 'wide' },
 });
-export { DiscoverWidget, DiscoverTokensPage } from './index';
+export { DiscoverWidget, DiscoverTokensPage };
