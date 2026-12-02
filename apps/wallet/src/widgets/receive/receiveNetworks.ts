@@ -84,3 +84,20 @@ export async function shareAddress(
   }
   return (await copyAddress(address)) ? 'copied' : 'failed';
 }
+
+export function resolveReceiveNetwork(
+  page: string,
+  networks: readonly Network[]
+): Network | undefined {
+  const match = /^qr\/(\d+)$/.exec(page);
+  if (!match) return undefined;
+  const chain = Number(match[1]);
+  if (!Number.isSafeInteger(chain)) return undefined;
+  return networks.find((network) => network.chainId === chain);
+}
+
+export function receiveNetworkLogo(network: Network): { symbol: string; token?: { native: true } } {
+  return network.kind === 'root'
+    ? { symbol: 'PAX', token: { native: true } }
+    : { symbol: network.name };
+}
