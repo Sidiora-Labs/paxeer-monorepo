@@ -53,7 +53,7 @@ export function Spinner({
   );
 }
 
-/** Progress bar (6.47): track 4 on the control fill, accent fill, determinate only. Wraps the library bar. */
+/** Progress bar (6.47): track 4 on the neutral ink, accent fill, determinate only. Wraps the library bar. */
 export function Progress({
   value,
   label,
@@ -77,14 +77,24 @@ export function Progress({
     >
       <Progressbar
         progress={clamped}
-        colors={{ trackBgIos: 'bg-pax-control', activeBgIos: 'bg-pax-fill' }}
+        colors={{
+          trackBgIos: 'bg-pax-tertiary',
+          trackBgMaterial: 'bg-pax-tertiary',
+          activeBgIos: 'bg-pax-fill',
+          activeBgMaterial: 'bg-pax-fill',
+        }}
         className="h-1! w-full"
       />
     </div>
   );
 }
 
-const NOTICE_ICON = { warning: AlertTriangle, info: Info, error: AlertCircle, success: CheckCircle2 } as const;
+const NOTICE_ICON = {
+  warning: AlertTriangle,
+  info: Info,
+  error: AlertCircle,
+  success: CheckCircle2,
+} as const;
 const NOTICE_FILL = {
   warning: 'bg-pax-warning-container',
   info: 'bg-pax-info-container',
@@ -141,7 +151,13 @@ export function Notice({
       <Icon aria-hidden="true" className={cn('size-glyph shrink-0', NOTICE_INK[tone])} />
       <div className="min-w-0 flex-1">
         {title && <p className={cn(TYPE.subhead, 'font-medium text-pax-primary')}>{title}</p>}
-        {children && <div className={cn(TYPE.subhead, title ? 'mt-0.5 text-pax-secondary' : 'text-pax-primary')}>{children}</div>}
+        {children && (
+          <div
+            className={cn(TYPE.subhead, title ? 'mt-0.5 text-pax-secondary' : 'text-pax-primary')}
+          >
+            {children}
+          </div>
+        )}
       </div>
       {info}
       {action && (
@@ -189,7 +205,7 @@ export function StepIndicator({
           key={index}
           className={cn(
             'h-1 flex-1 rounded-full',
-            index < current ? 'bg-pax-fill' : 'bg-pax-control'
+            index < current ? 'bg-pax-fill' : 'bg-pax-tertiary'
           )}
         />
       ))}
@@ -277,7 +293,11 @@ export function FieldStatus({
   className?: string;
 }) {
   const ink =
-    state === 'success' ? 'text-pax-success' : state === 'danger' ? 'text-pax-danger' : 'text-pax-secondary';
+    state === 'success'
+      ? 'text-pax-success'
+      : state === 'danger'
+        ? 'text-pax-danger'
+        : 'text-pax-secondary';
   return (
     <div
       id={id}
@@ -297,7 +317,12 @@ export function FieldStatus({
         <button
           type="button"
           onClick={action.onClick}
-          className={cn(HIT, FOCUS, TYPE.rowSubStrong, 'shrink-0 rounded-6 text-pax-action-text active:opacity-60')}
+          className={cn(
+            HIT,
+            FOCUS,
+            TYPE.rowSubStrong,
+            'shrink-0 rounded-6 text-pax-action-text active:opacity-60'
+          )}
         >
           {action.label}
         </button>

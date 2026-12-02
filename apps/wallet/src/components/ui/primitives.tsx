@@ -95,13 +95,21 @@ export function Button({
         FOCUS,
         BUTTON_FILL[variant],
         PRESS_SCALE,
-        disabled && !loading && filled && 'bg-pax-control text-pax-secondary shadow-none active:scale-100 active:bg-pax-control active:shadow-none',
-        disabled && !loading && !filled && 'text-pax-disabled active:scale-100 active:bg-transparent',
+        disabled &&
+          !loading &&
+          filled &&
+          'bg-pax-control text-pax-secondary shadow-none active:scale-100 active:bg-pax-control active:shadow-none',
+        disabled &&
+          !loading &&
+          !filled &&
+          'text-pax-disabled active:scale-100 active:bg-transparent',
         loading && 'active:scale-100',
         resolvedSize === 'block' && 'h-button w-full px-6',
-        resolvedSize === 'inline' && (filled ? 'h-control-lg min-w-button-min px-6' : 'min-h-hit min-w-hit px-4'),
+        resolvedSize === 'inline' &&
+          (filled ? 'h-control-lg min-w-button-min px-6' : 'min-h-hit min-w-hit px-4'),
         // R39: the phone measures the element itself, so the compact button is 44 there; 32 only on the desktop.
-        resolvedSize === 'compact' && cn('h-hit min-w-hit px-4 dense:h-control-sm dense:min-w-0', TYPE.rowSubStrong),
+        resolvedSize === 'compact' &&
+          cn('h-hit min-w-hit px-4 dense:h-control-sm dense:min-w-0', TYPE.rowSubStrong),
         shake && 'animate-shake',
         className
       )}
@@ -120,8 +128,15 @@ export function Button({
       {busyLabel !== undefined && !leading ? (
         // Both labels share one grid cell, so the button is as wide as the wider of them in both states.
         <span className="grid min-w-0 [grid-template-areas:'label'] [&>*]:[grid-area:label]">
-          <span className={cn('inline-flex items-center justify-center gap-2', loading && 'invisible')}>{children}</span>
-          <span aria-hidden={!loading} className={cn('inline-flex items-center justify-center gap-2', !loading && 'invisible')}>
+          <span
+            className={cn('inline-flex items-center justify-center gap-2', loading && 'invisible')}
+          >
+            {children}
+          </span>
+          <span
+            aria-hidden={!loading}
+            className={cn('inline-flex items-center justify-center gap-2', !loading && 'invisible')}
+          >
             {loading && <Spinner size={20} />}
             {busyLabel}
           </span>
@@ -129,10 +144,17 @@ export function Button({
       ) : (
         <>
           {children !== undefined && children !== null && (
-            <span className={cn('inline-flex items-center gap-2', loading && !leading && 'invisible')}>{children}</span>
+            <span
+              className={cn('inline-flex items-center gap-2', loading && !leading && 'invisible')}
+            >
+              {children}
+            </span>
           )}
           {loading && !leading && (
-            <Spinner size={20} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
+            <Spinner
+              size={20}
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+            />
           )}
         </>
       )}
@@ -174,7 +196,9 @@ export function ButtonPair({
     <div
       className={cn(
         'flex w-full',
-        vertical ? 'flex-col gap-2 [&>button]:w-full' : cn(destructive ? 'gap-3' : 'gap-2', '[&>button]:min-w-0 [&>button]:flex-1'),
+        vertical
+          ? 'flex-col gap-2 [&>button]:w-full'
+          : cn(destructive ? 'gap-3' : 'gap-2', '[&>button]:min-w-0 [&>button]:flex-1'),
         className
       )}
     >
@@ -225,7 +249,9 @@ export function PinnedActions({
       )}
     >
       {accessory && <div className="mb-3 flex justify-center">{accessory}</div>}
-      {footnote && <p className={cn('mb-3 text-center text-pax-secondary', TYPE.footnote)}>{footnote}</p>}
+      {footnote && (
+        <p className={cn('mb-3 text-center text-pax-secondary', TYPE.footnote)}>{footnote}</p>
+      )}
       {children}
     </div>
   );
@@ -249,8 +275,17 @@ type AreaFieldProps = FieldBase &
   TextareaHTMLAttributes<HTMLTextAreaElement> & { variant: 'multiline' | 'autosize' };
 
 export function TextField(props: InputFieldProps | AreaFieldProps) {
-  const { label, hideLabel = false, error, hint, trailing, className, id: suppliedId, variant = 'default', ...rest } =
-    props;
+  const {
+    label,
+    hideLabel = false,
+    error,
+    hint,
+    trailing,
+    className,
+    id: suppliedId,
+    variant = 'default',
+    ...rest
+  } = props;
   const generatedId = useId();
   const id = suppliedId ?? generatedId;
   const descriptionId = `${id}-description`;
@@ -268,7 +303,9 @@ export function TextField(props: InputFieldProps | AreaFieldProps) {
   const disabled = Boolean((rest as { disabled?: boolean }).disabled);
   // 6.21 / 6.25: the error or hint line is `<id>-description`; ids the caller passes are kept beside it.
   const callerDescribed = (rest as { 'aria-describedby'?: string })['aria-describedby'];
-  const described = [callerDescribed, error || hint ? descriptionId : undefined].filter(Boolean).join(' ') || undefined;
+  const described =
+    [callerDescribed, error || hint ? descriptionId : undefined].filter(Boolean).join(' ') ||
+    undefined;
   // B-7 / T-22 / T-23: the boundary marks the field; focus turns it to the primary text colour (no ring); an
   // invalid field draws the destructive boundary with its 3 ring at 14 %; focus thickens that boundary so the
   // focused invalid field still changes visibly.
@@ -286,7 +323,10 @@ export function TextField(props: InputFieldProps | AreaFieldProps) {
   );
   return (
     <div data-ui="text-field" className="block w-full">
-      <label htmlFor={id} className={cn('mb-2 block text-pax-secondary', TYPE.subhead, hideLabel && 'sr-only')}>
+      <label
+        htmlFor={id}
+        className={cn('mb-2 block text-pax-secondary', TYPE.subhead, hideLabel && 'sr-only')}
+      >
         {label}
       </label>
       <div
@@ -342,7 +382,11 @@ export function TextField(props: InputFieldProps | AreaFieldProps) {
         <p
           id={descriptionId}
           aria-live="polite"
-          className={cn('mt-2 flex items-start gap-1.5 px-1', TYPE.footnote, error ? 'text-pax-danger' : 'text-pax-secondary')}
+          className={cn(
+            'mt-2 flex items-start gap-1.5 px-1',
+            TYPE.footnote,
+            error ? 'text-pax-danger' : 'text-pax-secondary'
+          )}
         >
           {error && <AlertCircle aria-hidden="true" className="mt-px size-icon-sm shrink-0" />}
           <span>{error ?? hint}</span>
@@ -430,7 +474,9 @@ export function SegmentedControl<T extends string>({
       className={cn(
         'relative isolate flex w-full bg-pax-container p-0.5',
         // The height is a floor: under double text a label wraps and the control grows; a label is never cut.
-        size === 'sm' ? 'min-h-hit dense:min-h-segment-sm rounded-full' : 'min-h-control-lg rounded-control',
+        size === 'sm'
+          ? 'min-h-hit dense:min-h-segment-sm rounded-full'
+          : 'min-h-control-lg rounded-control',
         className
       )}
     >
@@ -443,7 +489,12 @@ export function SegmentedControl<T extends string>({
         )}
         style={{
           width: `calc((100% - var(--space-1)) / ${options.length})`,
-          transform: `translateX(${Math.max(0, options.findIndex((option) => option.value === value)) * 100}%)`,
+          transform: `translateX(${
+            Math.max(
+              0,
+              options.findIndex((option) => option.value === value)
+            ) * 100
+          }%)`,
         }}
       />
       {options.map((option) => {
@@ -464,30 +515,46 @@ export function SegmentedControl<T extends string>({
                   ? -1
                   : 0;
               let next: number | null =
-                event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : step ? index : null;
+                event.key === 'Home'
+                  ? 0
+                  : event.key === 'End'
+                    ? options.length - 1
+                    : step
+                      ? index
+                      : null;
               if (next === null) return;
               // Skip options that cannot be chosen.
               for (let tries = 0; tries < options.length; tries += 1) {
                 if (step) next = (next + step + options.length) % options.length;
                 if (usable(next)) break;
-                if (!step) next = (next + (event.key === 'End' ? -1 : 1) + options.length) % options.length;
+                if (!step)
+                  next = (next + (event.key === 'End' ? -1 : 1) + options.length) % options.length;
               }
               if (!usable(next)) return;
               event.preventDefault();
               onChange(options[next].value);
               const controls =
-                event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+                event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                  '[role="radio"]'
+                );
               controls?.[next].focus();
             }}
             disabled={disabled || option.disabled}
             onClick={() => onChange(option.value)}
-            className={cn('group relative flex min-w-0 flex-1 basis-0 items-center justify-center rounded-control px-1.5 py-1 text-center disabled:cursor-not-allowed', FOCUS_INSET)}
+            className={cn(
+              'group relative flex min-w-0 flex-1 basis-0 items-center justify-center rounded-control px-1.5 py-1 text-center disabled:cursor-not-allowed',
+              FOCUS_INSET
+            )}
           >
             <span
               className={cn(
                 'min-w-0 wrap-anywhere hyphens-auto transition-colors motion-reduce:transition-none duration-indicator',
                 TYPE.segment,
-                disabled || option.disabled ? 'text-pax-disabled' : selected ? 'text-pax-primary' : 'text-pax-secondary'
+                disabled || option.disabled
+                  ? 'text-pax-disabled'
+                  : selected
+                    ? 'text-pax-primary'
+                    : 'text-pax-secondary'
               )}
             >
               {option.label}
@@ -502,7 +569,7 @@ export function SegmentedControl<T extends string>({
 /* ------------------------------------------------------------------ switch (6.29) */
 
 /**
- * Switch: wraps the library toggle (iOS shape) re-pointed to the wallet colours: track 51 x 31, knob 27 with 2
+ * Switch: wraps the platform library toggle re-pointed to the wallet colours: track 51 x 31, knob 27 with 2
  * inset; off tertiary, on accent, disabled pressed. The whole row is the target.
  */
 export function Switch({
@@ -545,8 +612,14 @@ export function Switch({
       )}
     >
       <span className={cn('min-w-0', hideLabel && 'sr-only')}>
-        <span className={cn('block', TYPE.body, disabled ? 'text-pax-disabled' : 'text-pax-primary')}>{label}</span>
-        {description && <span className={cn('block text-pax-secondary', TYPE.rowSub)}>{description}</span>}
+        <span
+          className={cn('block', TYPE.body, disabled ? 'text-pax-disabled' : 'text-pax-primary')}
+        >
+          {label}
+        </span>
+        {description && (
+          <span className={cn('block text-pax-secondary', TYPE.rowSub)}>{description}</span>
+        )}
       </span>
       <Toggle
         component="span"
@@ -557,14 +630,23 @@ export function Switch({
           bgIos: track ?? 'bg-pax-tertiary',
           checkedBgIos: track ?? 'bg-pax-fill',
           thumbBgIos: 'bg-[var(--color-switch-thumb)]',
+          bgMaterial: track ?? 'bg-pax-tertiary',
+          checkedBgMaterial: track ?? 'bg-pax-fill',
+          borderMaterial: '',
+          checkedBorderMaterial: '',
+          thumbBgMaterial: 'bg-[var(--color-switch-thumb)]',
+          checkedThumbBgMaterial: 'bg-[var(--color-switch-thumb)]',
         }}
         className={cn(
-          'h-[31px]! w-[51px]! shrink-0 p-0!',
-          '[&>span:nth-of-type(1)]:hidden [&>span:nth-of-type(3)]:hidden',
-          '[&>span:nth-of-type(2)]:scale-100! [&>span:nth-of-type(2)]:transition-colors motion-reduce:[&>span:nth-of-type(2)]:transition-none',
-          '[&>span:nth-of-type(4)]:start-[2px]! [&>span:nth-of-type(4)]:top-[2px]! [&>span:nth-of-type(4)]:h-[27px]! [&>span:nth-of-type(4)]:w-[27px]! [&>span:nth-of-type(4)]:scale-100! [&>span:nth-of-type(4)]:shadow-none! [&>span:nth-of-type(4)]:bg-[var(--color-switch-thumb)]!',
-          '[&>span:nth-of-type(4)>span]:hidden',
-          checked ? '[&>span:nth-of-type(4)]:translate-x-5!' : '[&>span:nth-of-type(4)]:translate-x-0!'
+          '[&>input]:not-sr-only [&>input]:absolute [&>input]:inset-0 [&>input]:m-0 [&>input]:size-full [&>input]:cursor-inherit [&>input]:opacity-0 [&>span]:pointer-events-none',
+          'shrink-0 [.k-ios_&]:h-[31px]! [.k-ios_&]:w-[51px]! [.k-ios_&]:p-0!',
+          'ios:[&>span:nth-of-type(1)]:hidden ios:[&>span:nth-of-type(3)]:hidden desktop:[&>span:nth-of-type(1)]:hidden desktop:[&>span:nth-of-type(3)]:hidden',
+          'ios:[&>span:nth-of-type(2)]:scale-100! ios:[&>span:nth-of-type(2)]:transition-colors ios:motion-reduce:[&>span:nth-of-type(2)]:transition-none desktop:[&>span:nth-of-type(2)]:scale-100! desktop:[&>span:nth-of-type(2)]:transition-colors desktop:motion-reduce:[&>span:nth-of-type(2)]:transition-none',
+          'ios:[&>span:nth-of-type(4)]:start-[2px]! ios:[&>span:nth-of-type(4)]:top-[2px]! ios:[&>span:nth-of-type(4)]:h-[27px]! ios:[&>span:nth-of-type(4)]:w-[27px]! ios:[&>span:nth-of-type(4)]:scale-100! ios:[&>span:nth-of-type(4)]:shadow-none! ios:[&>span:nth-of-type(4)]:bg-[var(--color-switch-thumb)]! desktop:[&>span:nth-of-type(4)]:start-[2px]! desktop:[&>span:nth-of-type(4)]:top-[2px]! desktop:[&>span:nth-of-type(4)]:h-[27px]! desktop:[&>span:nth-of-type(4)]:w-[27px]! desktop:[&>span:nth-of-type(4)]:scale-100! desktop:[&>span:nth-of-type(4)]:shadow-none! desktop:[&>span:nth-of-type(4)]:bg-[var(--color-switch-thumb)]!',
+          'ios:[&>span:nth-of-type(4)>span]:hidden desktop:[&>span:nth-of-type(4)>span]:hidden',
+          checked
+            ? 'ios:[&>span:nth-of-type(4)]:translate-x-5! desktop:[&>span:nth-of-type(4)]:translate-x-5!'
+            : 'ios:[&>span:nth-of-type(4)]:translate-x-0! desktop:[&>span:nth-of-type(4)]:translate-x-0!'
         )}
       />
     </label>
@@ -784,7 +866,10 @@ function useDragDismiss(onDismiss: () => void) {
     setOffset(0);
     if (distance > height * 0.25 || velocity > 800) onDismiss();
   };
-  return { offset, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp } };
+  return {
+    offset,
+    handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp },
+  };
 }
 
 /** Close control of a sheet or dialog (PS-10): a 32 disc on the control fill with a 16 X, in a 44 target. */
@@ -906,24 +991,32 @@ export function Dialog({
               title={title}
               titleId={titleId}
               glyph={glyph}
-              close={close ? { label: closeLabel, onClose: dismiss, disabled: closeDisabled } : undefined}
+              close={
+                close ? { label: closeLabel, onClose: dismiss, disabled: closeDisabled } : undefined
+              }
             />
           </div>
           <div
             className={cn(
-              'min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-2',
+              'relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-2',
               footer ? 'pb-4' : 'pb-[max(var(--space-4),var(--safe-area-bottom))]'
             )}
           >
             {description && (
-              <p id={descriptionId} className={cn('mb-4 text-center text-pax-secondary', TYPE.subhead)}>
+              <p
+                id={descriptionId}
+                className={cn('mb-4 text-center text-pax-secondary', TYPE.subhead)}
+              >
                 {description}
               </p>
             )}
             {children}
           </div>
           {footer && (
-            <div data-sheet-footer="" className="shrink-0 px-4 pb-[max(var(--space-4),var(--safe-area-bottom))] pt-2">
+            <div
+              data-sheet-footer=""
+              className="shrink-0 px-4 pb-[max(var(--space-4),var(--safe-area-bottom))] pt-2"
+            >
               {footer}
             </div>
           )}
@@ -939,7 +1032,14 @@ export function Dialog({
               {description}
             </p>
           )}
-          {close && <CloseDisc label={closeLabel} onClick={dismiss} disabled={closeDisabled} className="absolute right-1 top-1" />}
+          {close && (
+            <CloseDisc
+              label={closeLabel}
+              onClick={dismiss}
+              disabled={closeDisabled}
+              className="absolute right-1 top-1"
+            />
+          )}
           <div className="mt-6 text-left">{children}</div>
           {footer && <div className="mt-6">{footer}</div>}
         </>
@@ -1002,7 +1102,12 @@ export function SheetHeader({
       leadingKind === 'close' ? (
         <CloseDisc label={leadingLabel ?? 'Close'} onClick={onLeading} disabled={leadingDisabled} />
       ) : (
-        <IconButton label={leadingLabel ?? 'Back'} glyph={20} onClick={onLeading} disabled={leadingDisabled}>
+        <IconButton
+          label={leadingLabel ?? 'Back'}
+          glyph={20}
+          onClick={onLeading}
+          disabled={leadingDisabled}
+        >
           <ChevronLeft aria-hidden="true" />
         </IconButton>
       )
@@ -1019,7 +1124,13 @@ export function SheetHeader({
       )}
     >
       <div className="flex items-center justify-start">{drawn ?? (!bare && leading)}</div>
-      <h2 id={titleId} className={cn('flex min-w-0 items-center justify-center gap-2 text-center text-pax-primary', TYPE.title)}>
+      <h2
+        id={titleId}
+        className={cn(
+          'flex min-w-0 items-center justify-center gap-2 text-center text-pax-primary',
+          TYPE.title
+        )}
+      >
         {glyph && (
           <span aria-hidden="true" className="inline-flex shrink-0 [&_svg]:size-glyph">
             {glyph}
@@ -1028,7 +1139,12 @@ export function SheetHeader({
         <span className="min-w-0 break-words">{title}</span>
       </h2>
       <div className="flex items-center justify-end">
-        {!bare && (close ? <CloseDisc label={close.label} onClick={close.onClose} disabled={close.disabled} /> : trailing)}
+        {!bare &&
+          (close ? (
+            <CloseDisc label={close.label} onClick={close.onClose} disabled={close.disabled} />
+          ) : (
+            trailing
+          ))}
       </div>
     </header>
   );
@@ -1057,7 +1173,12 @@ export function ActionSheet({
   hideTitle?: boolean;
   /** One line under the title (the consequence of the action). */
   message?: ReactNode;
-  actions: readonly { label: string; icon?: ReactNode; onSelect: () => void; destructive?: boolean }[];
+  actions: readonly {
+    label: string;
+    icon?: ReactNode;
+    onSelect: () => void;
+    destructive?: boolean;
+  }[];
   /** Label of the separate Cancel group; `null` leaves it out. */
   cancelLabel?: string | null;
 }) {
@@ -1086,16 +1207,30 @@ export function ActionSheet({
           {title}
         </h2>
       ) : (
-        <div data-ui="action-sheet-head" className="mb-2 flex flex-col gap-1 px-4 pb-2 pt-1 text-center">
-          <h2 id={titleId} className={cn(hideTitle ? 'sr-only' : 'break-words text-pax-primary', TYPE.rowSubStrong)}>
+        <div
+          data-ui="action-sheet-head"
+          className="mb-2 flex flex-col gap-1 px-4 pb-2 pt-1 text-center"
+        >
+          <h2
+            id={titleId}
+            className={cn(
+              hideTitle ? 'sr-only' : 'break-words text-pax-primary',
+              TYPE.rowSubStrong
+            )}
+          >
             {title}
           </h2>
-          {message && <p className={cn('break-words text-pax-secondary', TYPE.footnote)}>{message}</p>}
+          {message && (
+            <p className={cn('break-words text-pax-secondary', TYPE.footnote)}>{message}</p>
+          )}
         </div>
       )}
       <ul className="flex flex-col overflow-hidden rounded-card bg-pax-raised-card">
         {actions.map((action, index) => (
-          <li key={action.label} className={cn(index > 0 && 'shadow-[inset_0_1px_0_var(--color-border-separator)]')}>
+          <li
+            key={action.label}
+            className={cn(index > 0 && 'shadow-[inset_0_1px_0_var(--color-border-separator)]')}
+          >
             <button
               type="button"
               data-ui="action-sheet-row"
@@ -1106,7 +1241,10 @@ export function ActionSheet({
               className={cn(row, action.destructive ? 'text-pax-danger' : 'text-pax-action-text')}
             >
               {action.icon && (
-                <span aria-hidden="true" className="inline-flex size-glyph shrink-0 [&_svg]:size-glyph">
+                <span
+                  aria-hidden="true"
+                  className="inline-flex size-glyph shrink-0 [&_svg]:size-glyph"
+                >
                   {action.icon}
                 </span>
               )}
@@ -1117,7 +1255,12 @@ export function ActionSheet({
       </ul>
       {cancelLabel !== null && (
         <div className="mt-2 overflow-hidden rounded-card bg-pax-raised-card">
-          <button type="button" data-ui="action-sheet-cancel" onClick={onClose} className={cn(row, 'font-semibold text-pax-action-text')}>
+          <button
+            type="button"
+            data-ui="action-sheet-cancel"
+            onClick={onClose}
+            className={cn(row, 'font-semibold text-pax-action-text')}
+          >
             {cancelLabel}
           </button>
         </div>
@@ -1275,10 +1418,11 @@ export function Menu({
 export function ToastRegion({ children }: { children: ReactNode }) {
   return (
     <div
+      data-ui="toaster"
       role="status"
       aria-live="polite"
       aria-relevant="additions"
-      className="pointer-events-none fixed inset-x-4 bottom-[calc(var(--safe-area-bottom)+var(--size-tab-bar)+1rem)] z-toast mx-auto flex max-w-[calc(var(--size-column)-2rem)] flex-col gap-2"
+      className="pointer-events-none fixed inset-x-4 bottom-[var(--shell-toast-bottom,calc(var(--safe-area-bottom)+var(--size-tab-clearance)))] z-toast mx-auto flex max-w-toast flex-col gap-2"
     >
       {children}
     </div>
@@ -1286,13 +1430,21 @@ export function ToastRegion({ children }: { children: ReactNode }) {
 }
 
 /** Skeleton (6.45): static shapes, shimmer fill on the page, the stronger fill on cards. */
-export function Skeleton({ className, tone = 'page' }: { className?: string; tone?: 'page' | 'card' }) {
+export function Skeleton({
+  className,
+  tone = 'page',
+}: {
+  className?: string;
+  tone?: 'page' | 'card';
+}) {
   return (
     <span
       aria-hidden="true"
       className={cn(
         'block rounded-full',
-        tone === 'card' ? 'bg-[var(--color-overlay-shimmer-strong)]' : 'bg-[var(--color-overlay-shimmer)]',
+        tone === 'card'
+          ? 'bg-[var(--color-overlay-shimmer-strong)]'
+          : 'bg-[var(--color-overlay-shimmer)]',
         'h-3',
         className
       )}
@@ -1300,12 +1452,12 @@ export function Skeleton({ className, tone = 'page' }: { className?: string; ton
   );
 }
 
-/** Error state (9.11): inline error box with Retry, or the page form with disc 80. */
+/** Error state (9.11): inline error box with Try again, or the page form with disc 80. */
 export function ErrorState({
   title,
   message,
   onRetry,
-  retryLabel = 'Retry',
+  retryLabel = 'Try again',
   retrying = false,
   retryDisabled = false,
   variant = 'inline',
@@ -1325,7 +1477,11 @@ export function ErrorState({
 }) {
   if (variant === 'page') {
     return (
-      <div role="alert" aria-live="assertive" className="flex flex-col items-center px-4 pt-10 text-center">
+      <div
+        role="alert"
+        aria-live="assertive"
+        className="flex flex-col items-center px-4 pt-10 text-center"
+      >
         <IconDisc role="danger" size={96}>
           <AlertTriangle />
         </IconDisc>
@@ -1347,14 +1503,24 @@ export function ErrorState({
     );
   }
   return (
-    <div role="alert" aria-live="assertive" className="flex w-full items-start gap-3 rounded-notice bg-pax-danger-container p-4">
+    <div
+      role="alert"
+      aria-live="assertive"
+      className="flex w-full items-start gap-3 rounded-notice bg-pax-danger-container p-4"
+    >
       <AlertCircle aria-hidden="true" className="mt-px size-glyph shrink-0 text-pax-danger" />
       <div className="min-w-0 flex-1">
         <h2 className={cn('text-pax-danger', TYPE.bodyStrong)}>{title}</h2>
         <p className={cn('mt-1 text-pax-primary', TYPE.callout)}>{message}</p>
       </div>
       {onRetry && (
-        <Button variant="text" className="-my-2 -mr-2 shrink-0 self-center px-2" loading={retrying} disabled={retryDisabled} onClick={onRetry}>
+        <Button
+          variant="text"
+          className="-my-2 -mr-2 shrink-0 self-center px-2"
+          loading={retrying}
+          disabled={retryDisabled}
+          onClick={onRetry}
+        >
           {retryLabel}
         </Button>
       )}
@@ -1387,11 +1553,19 @@ export function FactsCard({ rows, className }: { rows: readonly FactRow[]; class
       )}
     >
       {rows.map((row) => (
-        <div key={row.label} className="flex min-h-row-compact flex-wrap items-center justify-between gap-x-3 px-4 py-1">
+        <div
+          key={row.label}
+          className="flex min-h-row-compact flex-wrap items-center justify-between gap-x-3 px-4 py-1"
+        >
           <dt className={cn('flex min-w-0 items-center text-pax-secondary', TYPE.subhead)}>
             {row.label}
             {row.info && (
-              <IconButton label={row.info.label} glyph={16} onClick={row.info.onClick} className="-my-3 text-pax-tertiary">
+              <IconButton
+                label={row.info.label}
+                glyph={16}
+                onClick={row.info.onClick}
+                className="-my-3 text-pax-tertiary"
+              >
                 <AlertCircle aria-hidden="true" />
               </IconButton>
             )}
@@ -1401,7 +1575,11 @@ export function FactsCard({ rows, className }: { rows: readonly FactRow[]; class
               'min-w-0 max-w-full break-words text-right tabular-nums',
               TYPE.subhead,
               row.emphasis && 'font-semibold',
-              row.tone === 'warning' ? 'text-pax-warning' : row.tone === 'danger' ? 'text-pax-danger' : 'text-pax-primary'
+              row.tone === 'warning'
+                ? 'text-pax-warning'
+                : row.tone === 'danger'
+                  ? 'text-pax-danger'
+                  : 'text-pax-primary'
             )}
           >
             {row.value}
