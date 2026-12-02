@@ -4,7 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import { ActionSheet, Button, EmptyState, Notice, PastePill, TextField } from '@/components/ui';
 import { AlertDialog } from '@/components/ui/overlay';
-import { DuplicateContactError, getContactById, type Contact } from '@/lib/contacts';
+import {
+  DuplicateContactError,
+  getContactById,
+  hasContactChanges,
+  type Contact,
+} from '@/lib/contacts';
+import { shortForm } from '@/components/ui/kit-styles';
 import { validateEvmAddress } from '@/lib/txValidation';
 import { useWalletState } from '@/providers/WalletProvider';
 import { contactsWording, contactText } from './wording';
@@ -16,10 +22,6 @@ import { GroupRow, RowGroup } from '@/widgets/discover/RowGroup';
 import { useShell, useShellHeader } from '@/widgets/shell/useShell';
 
 export const DELETE_CONTACT_OVERLAY = 'delete-contact';
-
-function cut(value: string, head: number, tail: number): string {
-  return value.length <= head + tail + 1 ? value : `${value.slice(0, head)}…${value.slice(-tail)}`;
-}
 
 /**
  * New or edit form of a contact. `onLeave` returns to the list (the page pops its frame).
@@ -89,6 +91,14 @@ export function ContactForm({
     formAddress !== (contact?.address ?? '') ||
     formNote !== (contact?.note ?? '');
   const dirtyRef = useRef(dirty);
+  const unchanged =
+    mode === 'edit' &&
+    !!contact &&
+    !hasContactChanges(contact, {
+      name: formName,
+      address: formAddress,
+      note: formNote,
+    });
   dirtyRef.current = dirty;
   const onLeaveRef = useRef(onLeave);
   onLeaveRef.current = onLeave;
@@ -141,6 +151,7 @@ export function ContactForm({
   );
 
   const handleSave = () => {
+    if (unchanged) return;
     setFormError('');
     setNameError('');
     setAddressError('');
@@ -171,15 +182,15 @@ export function ContactForm({
         return;
       }
       if (mode === 'new') {
-        add(formName, formAddress, formNote || undefined);
-        shell.toast({ title: `${formName} ${t.contacts.contactAdded}`, variant: 'success' });
+        const saved = add(formName, formAddress, formNote || undefined);
+        shell.toast({ title: contactText(words.added, saved.name), variant: 'success' });
       } else if (contact) {
-        update(contact.id, {
+        const saved = update(contact.id, {
           name: formName,
           address: formAddress,
           note: formNote,
         });
-        shell.toast({ title: `${formName} ${t.contacts.contactUpdated}`, variant: 'success' });
+        shell.toast({ title: contactText(words.updated, saved.name), variant: 'success' });
       }
       leave();
     } catch (e: unknown) {
@@ -197,7 +208,7 @@ export function ContactForm({
     try {
       remove(contact.id);
       hideDelete();
-      shell.toast({ title: `${contact.name} ${t.contacts.contactDeleted}`, variant: 'success' });
+      shell.toast({ title: contactText(words.deleted, contact.name), variant: 'success' });
       window.setTimeout(leave, 0);
     } catch (e: unknown) {
       hideDelete();
@@ -223,9 +234,16 @@ export function ContactForm({
     : !formAddress.trim()
       ? t.contacts.enterAddress
       : '';
-  const saveLabel = missing || (mode === 'new' ? t.contacts.saveContact : t.contacts.updateContact);
+  const saveLabel = unchanged
+    ? words.noChanges
+    : missing || (mode === 'new' ? t.contacts.saveContact : t.contacts.updateContact);
   const save = (
-    <Button size="block" onClick={handleSave} disabled={!!missing} data-contact-save="">
+    <Button
+      size="block"
+      onClick={handleSave}
+      disabled={!!missing || unchanged}
+      data-contact-save=""
+    >
       {saveLabel}
     </Button>
   );
@@ -233,7 +251,7 @@ export function ContactForm({
   return (
     <div data-view="contact-form" className="pb-32 desktop:pb-0">
       <form
-        className="space-y-4 px-gutter pt-4 desktop:px-0 desktop:pt-0"
+        className="flex flex-col gap-section px-gutter pt-4 desktop:px-0 desktop:pt-0"
         onSubmit={(event) => {
           event.preventDefault();
           handleSave();
@@ -253,25 +271,30 @@ export function ContactForm({
           placeholder={t.contacts.namePlaceholder}
           maxLength={50}
         />
-        <TextField
-          id="contact-address"
-          name="address"
-          label={t.contacts.walletAddress}
-          autoComplete="off"
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          error={addressError || undefined}
-          value={formAddress}
-          onChange={(e) => {
-            setFormAddress(e.target.value);
-            setAddressError('');
-            setDuplicate(null);
-          }}
-          placeholder="0x…"
-          className="font-mono"
-          trailing={<PastePill onPaste={() => void paste()} />}
-        />
+        <div className="[&_[data-ui=text-field]>div]:min-h-0 [&_.self-center]:self-start">
+          <TextField
+            id="contact-address"
+            variant="multiline"
+            rows={2}
+            wrap="soft"
+            name="address"
+            label={t.contacts.walletAddress}
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            error={addressError || undefined}
+            value={formAddress}
+            onChange={(e) => {
+              setFormAddress(e.target.value);
+              setAddressError('');
+              setDuplicate(null);
+            }}
+            placeholder="0x…"
+            className="min-h-0 break-all font-mono"
+            trailing={<PastePill onPaste={() => void paste()} />}
+          />
+        </div>
         {duplicate && (
           <Button
             variant="text"
@@ -323,7 +346,7 @@ export function ContactForm({
       )}
 
       {contact && (
-        <div className="mt-4 px-gutter desktop:px-0">
+        <div className="mt-section px-gutter desktop:px-0">
           <Button
             variant="secondary"
             size="block"
@@ -347,20 +370,20 @@ export function ContactForm({
           <AlertDialog
             open={overlayOpen}
             onClose={hideDelete}
-            title={t.contacts.deleteTitle}
+            title={contactText(words.deleteTitle, contact.name)}
             cancelLabel={t.common.cancel}
             actionLabel={t.contacts.delete}
             tone="destructive"
             onAction={handleDelete}
           >
-            {contact.name} · {cut(contact.address, 8, 6)}. {t.contacts.deleteConfirm}
+            {words.deleteMessage.replace('{address}', shortForm(contact.address))}
           </AlertDialog>
         ) : (
           <ActionSheet
             open={overlayOpen}
             onClose={hideDelete}
-            title={t.contacts.deleteTitle}
-            message={t.contacts.deleteConfirm}
+            title={contactText(words.deleteTitle, contact.name)}
+            message={words.deleteMessage.replace('{address}', shortForm(contact.address))}
             actions={[
               {
                 label: t.contacts.deleteContact,

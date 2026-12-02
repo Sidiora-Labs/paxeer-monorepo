@@ -13,6 +13,7 @@ import {
   loadContacts,
   getContactById,
   DuplicateContactError,
+  hasContactChanges,
 } from '@/lib/contacts';
 import { ContactForm, DELETE_CONTACT_OVERLAY } from './ContactFormScreen';
 import { ContactTestShell } from './test-support';
@@ -20,6 +21,10 @@ import type { ShellCore } from '@/widgets/shell/context';
 import { topRoute } from '@/widgets/shell/navigator';
 import { SUPPORTED_LOCALES } from '@/lib/locale';
 import { contactsWording, contactText } from './wording';
+import { Toaster } from '@/components/ui/toaster';
+import { shortForm } from '@/components/ui/kit-styles';
+import { collectPaletteItems } from '@/widgets/shell/desktop/palette/registry';
+import './palette';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,14 +53,17 @@ async function mountView(child: ReactElement, iface: 'phone' | 'desktop' = 'desk
   await act(async () => {
     root ??= createRoot(host);
     root.render(
-      <ContactTestShell
-        interface={iface}
-        onShell={(value) => {
-          shell = value;
-        }}
-      >
-        {child}
-      </ContactTestShell>
+      <>
+        <ContactTestShell
+          interface={iface}
+          onShell={(value) => {
+            shell = value;
+          }}
+        >
+          {child}
+        </ContactTestShell>
+        <Toaster />
+      </>
     );
   });
 }
@@ -74,8 +82,12 @@ function form(contactId?: string, accounts: readonly { address: string }[] = [])
 
 async function fillField(id: string, value: string) {
   await act(async () => {
-    const input = host.querySelector<HTMLInputElement>(`#${id}`)!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    const input = host.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${id}`)!;
+    const prototype =
+      input instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
@@ -211,7 +223,184 @@ function contactWordingCoversEverySupportedLocale() {
     expect(contactText(words.duplicate, 'Ada')).toContain('Ada');
     expect(contactText(words.edit, 'Ada')).toContain('Ada');
     expect(contactText(words.send, 'Ada')).toContain('Ada');
+    for (const message of [words.added, words.updated, words.deleted, words.deleteTitle]) {
+      expect(message).toContain('{name}');
+      expect(contactText(message, '  Ada  ')).toContain('Ada');
+      expect(contactText(message, '  Ada  ')).not.toContain('  Ada  ');
+    }
+    expect(words.deleteMessage).toContain('{address}');
   }
+  expect(contactText('{name} added', '  $&  ')).toBe('$& added');
+}
+
+async function emptyContactsUsesItsPrimaryActionOnBothInterfaces() {
+  for (const iface of ['phone', 'desktop'] as const) {
+    await mountView(<ContactsShellPage />, iface);
+    const action = host.querySelector<HTMLButtonElement>('[data-contacts-add]')!;
+    expect(action.tagName).toBe('BUTTON');
+    expect(action.textContent).toBe('Add contact');
+    expect(action.dataset.variant).toBe('primary');
+    expect(action.parentElement?.querySelector('[data-role="empty-title"]')?.textContent).toBe(
+      'No contacts yet'
+    );
+    expect(host.querySelectorAll('button')).toHaveLength(1);
+    await click('[data-contacts-add]');
+    expect(topRoute(shell.location)).toMatchObject({ name: 'settings', page: 'contacts/new' });
+    await act(async () => shell.replace({ screen: 'settings', page: 'contacts' }));
+  }
+}
+
+async function contactValidationBelongsOnlyToItsField() {
+  await mountView(form());
+  await act(async () => {
+    host
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+  expect(host.querySelector('#contact-name')?.getAttribute('aria-invalid')).toBe('true');
+  expect(host.querySelector('#contact-name-description')?.textContent).toBe('Name is required');
+  expect(host.querySelector('#contact-address')?.getAttribute('aria-invalid')).toBe('false');
+  await fillField('contact-name', 'Ada');
+  await fillField('contact-address', 'invalid');
+  await click('[data-contact-save]');
+  expect(host.querySelector('#contact-address-description')?.textContent).toContain(
+    'not a valid wallet address'
+  );
+  expect(host.querySelector('#contact-address')?.getAttribute('aria-describedby')).toBe(
+    'contact-address-description'
+  );
+  expect(host.querySelector('#contact-name')?.getAttribute('aria-invalid')).toBe('false');
+  expect(host.querySelector('form > [role="alert"]')).toBeNull();
+  expect(loadContacts()).toEqual([]);
+}
+
+async function unchangedContactCannotBeSavedOnEitherInterface() {
+  const ada = addContact('Ada', ADA, 'Friend');
+  for (const iface of ['phone', 'desktop'] as const) {
+    await mountView(form(ada.id), iface);
+    const save = () => host.querySelector<HTMLButtonElement>('[data-contact-save]')!;
+    expect(save().disabled).toBe(true);
+    expect(save().textContent).toBe('No changes');
+    await fillField('contact-name', '  Ada  ');
+    expect(save().disabled).toBe(true);
+    await act(async () => {
+      host
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(getContactById(ada.id)).toEqual(ada);
+    await fillField('contact-note', 'Colleague');
+    expect(save().disabled).toBe(false);
+    expect(save().textContent).toBe('Save changes');
+    await fillField('contact-note', 'Friend');
+    expect(save().disabled).toBe(true);
+    await fillField('contact-name', 'Ada');
+    const address = host.querySelector<HTMLTextAreaElement>('#contact-address')!;
+    expect(address.tagName).toBe('TEXTAREA');
+    expect(address.rows).toBe(2);
+    expect(address.wrap).toBe('soft');
+    expect(address.value).toBe(ADA);
+    expect(address.classList.contains('font-mono')).toBe(true);
+    expect(host.querySelector('form')?.classList.contains('gap-section')).toBe(true);
+  }
+}
+
+function contactChangeComparisonMatchesStoredValues() {
+  const ada = addContact('  Ada  ', ADA, '  Friend  ');
+  expect(hasContactChanges(ada, { name: ' Ada ', address: ` ${ADA} `, note: ' Friend ' })).toBe(
+    false
+  );
+  expect(hasContactChanges(ada, { ...ada, name: 'Ada L' })).toBe(true);
+  expect(hasContactChanges(ada, { ...ada, address: GRACE })).toBe(true);
+  expect(hasContactChanges(ada, { ...ada, note: '' })).toBe(true);
+  const grace = addContact('Grace', GRACE);
+  expect(hasContactChanges(grace, { ...grace, note: '  ' })).toBe(false);
+}
+
+async function deleteConfirmationNamesTheContactOnBothInterfaces() {
+  const ada = addContact('Ada', ADA);
+  for (const iface of ['phone', 'desktop'] as const) {
+    await mountView(form(ada.id), iface);
+    await click('[data-contact-delete]');
+    const dialog = document.querySelector('[role="dialog"], [role="alertdialog"]')!;
+    expect(dialog.textContent).toContain('Delete Ada?');
+    expect(dialog.textContent).toContain(
+      `${shortForm(ADA)}. The contact leaves your address book. Nothing is sent and no funds move.`
+    );
+    const cancel = Array.from(dialog.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Cancel'
+    )!;
+    await act(async () => {
+      const back = new Promise<void>((resolve) =>
+        window.addEventListener('popstate', () => resolve(), { once: true })
+      );
+      cancel.click();
+      await back;
+    });
+    expect(getContactById(ada.id)).toEqual(ada);
+  }
+}
+
+async function contactAddedToastUsesTheTrimmedStoredName() {
+  await mountView(form());
+  await fillField('contact-name', '  Ada  ');
+  await fillField('contact-address', ADA);
+  await click('[data-contact-save]');
+  expect(document.querySelector('[data-ui="toaster"]')?.textContent).toContain('Ada added');
+  expect(document.querySelector('[data-ui="toaster"]')?.textContent).not.toContain('  Ada  ');
+  const ada = loadContacts()[0];
+  expect(ada.name).toBe('Ada');
+}
+
+async function contactUpdatedToastUsesTheTrimmedStoredName() {
+  const ada = addContact('Ada', ADA);
+  await mountView(form(ada.id));
+  await fillField('contact-name', '  Ada L  ');
+  await click('[data-contact-save]');
+  expect(document.querySelector('[data-ui="toaster"]')?.textContent).toContain('Ada L updated');
+  expect(getContactById(ada.id)?.name).toBe('Ada L');
+}
+
+async function contactDeletedToastUsesTheTrimmedStoredName() {
+  const ada = addContact('  Ada L  ', ADA);
+  await mountView(form(ada.id));
+  await click('[data-contact-delete]');
+  const remove = Array.from(document.querySelectorAll('[role="alertdialog"] button')).find(
+    (button) => button.textContent === 'Delete'
+  ) as HTMLButtonElement;
+  expect(remove).toBeDefined();
+  await act(async () => {
+    remove.click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+  expect(document.querySelector('[data-ui="toaster"]')?.textContent).toContain('Ada L deleted');
+  expect(loadContacts()).toEqual([]);
+}
+
+async function contactStorageFailureDoesNotInvalidateTheAddress() {
+  for (let index = 1; index <= 500; index++) {
+    addContact(`Contact ${index}`, `0x${index.toString(16).padStart(40, '0')}`);
+  }
+  await mountView(form());
+  await fillField('contact-name', 'Ada');
+  await fillField('contact-address', `0x${'f'.repeat(40)}`);
+  await click('[data-contact-save]');
+  expect(host.querySelector('form > [role="alert"]')?.textContent).toBeTruthy();
+  expect(host.querySelector('#contact-address')?.getAttribute('aria-invalid')).toBe('false');
+  expect(host.querySelector('#contact-name')?.getAttribute('aria-invalid')).toBe('false');
+  expect(host.querySelector('#contact-address-description')).toBeNull();
+  expect(loadContacts()).toHaveLength(500);
+}
+
+async function contactsListAndPaletteUseTheSharedShortAddress() {
+  const ada = addContact('Ada', ADA);
+  await mountView(<ContactsShellPage />);
+  const address = host.querySelector('[data-contact-row] .font-mono')!;
+  expect(address.textContent).toBe('0x0000…0001');
+  expect(address.textContent).toBe(shortForm(ada.address));
+  expect(
+    collectPaletteItems().find((item) => item.key === `contacts:contact-${ada.id}`)?.hint
+  ).toBe(shortForm(ada.address));
 }
 
 for (const scenario of [
@@ -223,6 +412,16 @@ for (const scenario of [
   restoredDeleteConfirmationFollowsHistory,
   contactStoragePreservesValidationAndDuplicateIdentity,
   contactWordingCoversEverySupportedLocale,
+  emptyContactsUsesItsPrimaryActionOnBothInterfaces,
+  contactValidationBelongsOnlyToItsField,
+  unchangedContactCannotBeSavedOnEitherInterface,
+  contactChangeComparisonMatchesStoredValues,
+  deleteConfirmationNamesTheContactOnBothInterfaces,
+  contactAddedToastUsesTheTrimmedStoredName,
+  contactUpdatedToastUsesTheTrimmedStoredName,
+  contactDeletedToastUsesTheTrimmedStoredName,
+  contactStorageFailureDoesNotInvalidateTheAddress,
+  contactsListAndPaletteUseTheSharedShortAddress,
 ])
   test(scenario.name, scenario);
 
