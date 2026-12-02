@@ -321,7 +321,9 @@ export function RecipientStep() {
               glyph={16}
               onClick={() => {
                 edit('');
-                box.current?.querySelector<HTMLTextAreaElement>('#send-recipient')?.focus();
+                box.current
+                  ?.querySelector<HTMLTextAreaElement>('#send-recipient')
+                  ?.focus({ preventScroll: true });
               }}
             >
               <X aria-hidden="true" />
