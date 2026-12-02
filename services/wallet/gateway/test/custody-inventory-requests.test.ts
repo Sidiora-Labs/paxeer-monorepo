@@ -1,8 +1,8 @@
 import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, test } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { startIdentityProvider, type IdentityProvider } from './support/identity.js';
 import { startPostgres, type EphemeralPostgres } from './support/postgres.js';
@@ -187,4 +187,60 @@ describe('GET /v1/admin/custody-inventory/requests', () => {
       inventory_requests: [],
     });
   });
+});
+
+describe('GET /v1/admin/custody-inventory', () => {
+  async function inventoryDocumentRouteRefusesWithoutAdministratorToken(): Promise<void> {
+    for (const headers of [{}, { authorization: `Bearer ${randomBytes(32).toString('hex')}` }]) {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/v1/admin/custody-inventory',
+        headers,
+      });
+      expect(response.statusCode).toBe(401);
+      expect(response.json()).toEqual({ error: 'unauthorized' });
+      expect(response.body).not.toContain(readFileSync(inventoryFile, 'utf8'));
+    }
+  }
+  test(
+    inventoryDocumentRouteRefusesWithoutAdministratorToken.name,
+    inventoryDocumentRouteRefusesWithoutAdministratorToken
+  );
+
+  async function inventoryDocumentRouteGivesSequenceAndToken(): Promise<void> {
+    const token = readFileSync(inventoryFile, 'utf8');
+    const claims = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')) as {
+      sequence: string;
+    };
+    const response = await app.inject({
+      method: 'GET',
+      url: '/v1/admin/custody-inventory',
+      headers: { authorization: `Bearer ${ADMIN_TOKEN}` },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.json()).toEqual({ sequence: claims.sequence, token });
+  }
+  test(inventoryDocumentRouteGivesSequenceAndToken.name, inventoryDocumentRouteGivesSequenceAndToken);
+
+  async function inventoryDocumentRouteRefusesAnUnusableDocument(): Promise<void> {
+    const token = readFileSync(inventoryFile, 'utf8');
+    writeFileSync(inventoryFile, 'invalid inventory');
+    try {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/v1/admin/custody-inventory',
+        headers: { authorization: `Bearer ${ADMIN_TOKEN}` },
+      });
+      expect(response.statusCode).toBe(503);
+      expect(response.json()).toEqual({ error: 'custody_authority_unavailable' });
+      expect(response.headers['cache-control']).toBe('no-store');
+    } finally {
+      writeFileSync(inventoryFile, token);
+    }
+  }
+  test(
+    inventoryDocumentRouteRefusesAnUnusableDocument.name,
+    inventoryDocumentRouteRefusesAnUnusableDocument
+  );
 });

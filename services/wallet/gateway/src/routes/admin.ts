@@ -9,6 +9,7 @@ import {
   CustodyAuthorityError,
   CustodyInventoryConflictError,
   admitWalletInventory,
+  currentWalletInventory,
   verifyWalletInventory,
   findWalletInventoryKey,
   loadWalletInventory,
@@ -89,6 +90,19 @@ function importReceipt(r: z.infer<typeof LegacyImport>) {
 }
 
 export async function adminRoutes(app: FastifyInstance): Promise<void> {
+  app.get(CUSTODY_INVENTORY_PATH, async (req, reply) => {
+    if (!authorized(req)) return reply.code(401).send({ error: 'unauthorized' });
+    reply.header('Cache-Control', 'no-store');
+    try {
+      const current = currentWalletInventory();
+      return reply.send({ sequence: current.inventory.sequence, token: current.token });
+    } catch (error) {
+      if (error instanceof CustodyAuthorityError)
+        return reply.code(error.statusCode).send({ error: error.code });
+      throw error;
+    }
+  });
+
   app.post(CUSTODY_INVENTORY_PATH, { bodyLimit: 2_200_000 }, async (req, reply) => {
     if (!authorized(req)) return reply.code(401).send({ error: 'unauthorized' });
     const parsed = z
