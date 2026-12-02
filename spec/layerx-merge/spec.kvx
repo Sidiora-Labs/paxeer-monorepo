@@ -185447,7 +185447,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.232]
 title = "The approval prompt says what an unregistered swap call, token approval or name call does, decoded with the interfaces that the builders of the swap and name libraries encode with, with 11 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.226", "22.44.227", "22.44.231"]
