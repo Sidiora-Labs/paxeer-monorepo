@@ -83,5 +83,5 @@ async function emptyEmailSubmissionIdentifiesTheField() {
   }
 }
 
-test(emailValidationFollowsInteraction);
-test(emptyEmailSubmissionIdentifiesTheField);
+test(emailValidationFollowsInteraction.name, emailValidationFollowsInteraction);
+test(emptyEmailSubmissionIdentifiesTheField.name, emptyEmailSubmissionIdentifiesTheField);

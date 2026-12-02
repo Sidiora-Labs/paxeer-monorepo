@@ -14,7 +14,7 @@ async function railwayExampleNamesOnlyEnvSchemaKeys() {
   const declaration = source.statements
     .filter(ts.isVariableStatement)
     .flatMap((statement) => statement.declarationList.declarations)
-    .find((item) => ts.isIdentifier(item.name) && item.name.text === 'Env');
+    .find((item) => ts.isIdentifier(item.name) && item.name.text === 'EnvSchema');
   expect(declaration?.initializer).toBeDefined();
 
   let shape: ts.ObjectLiteralExpression | undefined;
@@ -36,6 +36,10 @@ async function railwayExampleNamesOnlyEnvSchemaKeys() {
   expect(shape).toBeDefined();
   const schemaKeys = new Set(
     shape!.properties.map((property) => {
+      if (ts.isShorthandPropertyAssignment(property)) {
+        expect(ts.isIdentifier(property.name)).toBe(true);
+        return property.name.text;
+      }
       expect(ts.isPropertyAssignment(property)).toBe(true);
       const name = property.name!;
       expect(ts.isIdentifier(name) || ts.isStringLiteral(name)).toBe(true);
@@ -89,7 +93,7 @@ async function envCatalogDocumentsSequencerRpcUrl() {
 
 async function envCatalogMarksStationRequiredForProvisioning() {
   const WALLET_GAS_STATION_URL = 'WALLET_GAS_STATION_URL';
-  const schema = EnvSchema.innerType().innerType();
+  const schema = EnvSchema.in;
   expect(schema.keyof().options).toContain(WALLET_GAS_STATION_URL);
   expect(schema.shape[WALLET_GAS_STATION_URL].isOptional()).toBe(true);
 
@@ -111,7 +115,10 @@ async function envCatalogMarksStationRequiredForProvisioning() {
   expect(assignments).toEqual([`${WALLET_GAS_STATION_URL}=`]);
 }
 
-test(railwayExampleNamesOnlyEnvSchemaKeys);
-test(envCatalogOmitsSponsorKey);
-test(envCatalogDocumentsSequencerRpcUrl);
-test(envCatalogMarksStationRequiredForProvisioning);
+test(railwayExampleNamesOnlyEnvSchemaKeys.name, railwayExampleNamesOnlyEnvSchemaKeys);
+test(envCatalogOmitsSponsorKey.name, envCatalogOmitsSponsorKey);
+test(envCatalogDocumentsSequencerRpcUrl.name, envCatalogDocumentsSequencerRpcUrl);
+test(
+  envCatalogMarksStationRequiredForProvisioning.name,
+  envCatalogMarksStationRequiredForProvisioning
+);

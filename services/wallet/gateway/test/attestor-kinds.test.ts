@@ -8,6 +8,7 @@ function signKindsExcludeRetiredKinds(): void {
     eip712: 'secp256k1',
     personal_message: 'secp256k1',
     eth_sign_digest: 'secp256k1',
+    eip7702_authorization: 'secp256k1',
     lx_send_authorization: 'ed25519',
     lx_bind: 'ed25519',
     lx_grant: 'ed25519',
@@ -77,4 +78,4 @@ function signKindsExcludeRetiredKinds(): void {
   );
 }
 
-test(signKindsExcludeRetiredKinds);
+test(signKindsExcludeRetiredKinds.name, signKindsExcludeRetiredKinds);

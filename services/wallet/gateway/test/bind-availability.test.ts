@@ -83,5 +83,8 @@ async function kernelAvailabilityUnavailableWhenAddrCallFails(): Promise<void> {
   }
 }
 
-test(kernelAvailabilityReadsBindNonceView);
-test(kernelAvailabilityUnavailableWhenAddrCallFails);
+test(kernelAvailabilityReadsBindNonceView.name, kernelAvailabilityReadsBindNonceView);
+test(
+  kernelAvailabilityUnavailableWhenAddrCallFails.name,
+  kernelAvailabilityUnavailableWhenAddrCallFails
+);
