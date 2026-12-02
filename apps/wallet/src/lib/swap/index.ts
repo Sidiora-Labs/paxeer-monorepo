@@ -24,3 +24,6 @@ export type { SwapNetwork, QuoteNetwork, TokenCapability } from './network';
 export type { TokenDiscovery, LaunchpadTokens } from './hlpmm-v2';
 export { SwapRecovery } from './recovery';
 export type { SwapOperation } from './recovery';
+
+export { buildSwap, swapReviews, SwapBuildStaleError } from './build';
+export type { SwapBuild, SwapBuildEntry, SwapBuildTransaction, SwapBuildStaleCause } from './build';

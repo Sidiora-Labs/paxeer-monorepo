@@ -27,16 +27,37 @@ function deadline(seconds = 300): bigint {
  * Approve the PECORVault to spend a token.
  * Safe to call repeatedly — no-ops if already approved.
  */
+export function vaultApproval(tokenAddress: string, amount: bigint = MAX_UINT256) {
+  return {
+    token: tokenAddress,
+    spender: CONTRACTS.PECORVault,
+    amount: MAX_UINT256,
+    unlimited: true,
+    requiredAllowance: amount,
+    transaction: {
+      to: tokenAddress as `0x${string}`,
+      data: new ethers.Interface(ERC20_ABI).encodeFunctionData('approve', [
+        CONTRACTS.PECORVault,
+        MAX_UINT256,
+      ]) as `0x${string}`,
+      value: 0n,
+    },
+  };
+}
+
 export async function approveVault(
   tokenAddress: string,
   signer: ethers.Signer,
   amount: bigint = MAX_UINT256
 ): Promise<boolean> {
+  const approval = vaultApproval(tokenAddress, amount);
   const token = new ethers.Contract(tokenAddress, ERC20_ABI, signer);
   const owner = await signer.getAddress();
-  const current = (await token.allowance(owner, CONTRACTS.PECORVault)) as bigint;
-  if (current >= amount) return false;
-  const tx = await token.approve(CONTRACTS.PECORVault, MAX_UINT256);
+  const current = (await token.allowance(owner, approval.spender)) as bigint;
+  if (current >= approval.requiredAllowance) return false;
+  const tx = await token.approve(
+    ...token.interface.decodeFunctionData('approve', approval.transaction.data)
+  );
   await tx.wait();
   return true;
 }
