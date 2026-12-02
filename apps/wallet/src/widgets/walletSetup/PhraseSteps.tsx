@@ -15,7 +15,7 @@ import { SetupFrame, STEP_BODY, STEP_TITLE, type SetupFrameProps } from './Setup
 import { useRevealTimer } from './useRevealTimer';
 import { WORDING as W } from './wording';
 
-export type FrameBase = Pick<SetupFrameProps, 'host' | 'onBack' | 'closes' | 'steps'>;
+export type FrameBase = Pick<SetupFrameProps, 'host' | 'embedded' | 'onBack' | 'closes' | 'steps'>;
 
 /** How long the copy control shows its tick (the kit's copy confirmation). */
 const COPIED_MS = 1200;
@@ -31,8 +31,13 @@ function EmptyCells({ count }: { count: number }) {
   return (
     <div aria-hidden="true" className={cn('grid grid-cols-2 gap-2', PHRASE_COLUMNS)}>
       {Array.from({ length: count }, (_, index) => (
-        <div key={index} className="flex h-hit min-w-0 items-center gap-2 rounded-control bg-pax-control px-3">
-          <span className="w-5 shrink-0 text-right text-footnote tabular-nums text-pax-tertiary">{index + 1}</span>
+        <div
+          key={index}
+          className="flex h-hit min-w-0 items-center gap-2 rounded-control bg-pax-control px-3"
+        >
+          <span className="w-5 shrink-0 text-right text-footnote tabular-nums text-pax-tertiary">
+            {index + 1}
+          </span>
           <span className="h-2 w-12 rounded-full bg-pax-separator" />
         </div>
       ))}
@@ -50,10 +55,12 @@ export function PhraseShown({
   wroteDown,
   onWroteDown,
   failure,
+  onUnlock,
 }: {
   frame: FrameBase;
   /** The phrase could not be drawn: what happened and what to do. */
-  failure?: { title: string; body: string } | null;
+  failure?: { title: string; body: string; unlock?: boolean } | null;
+  onUnlock(): void;
   /** Null while the phrase is drawn. */
   words: readonly string[] | null;
   count: 12 | 24;
@@ -146,11 +153,21 @@ export function PhraseShown({
       {failure && (
         <Notice tone="error" title={failure.title} className="mt-4">
           {failure.body}
+          {failure.unlock && (
+            <Button variant="text" size="compact" onClick={onUnlock}>
+              {W.unlockIt}
+            </Button>
+          )}
         </Notice>
       )}
       {revealed && (
         <div className="mt-2 flex items-center justify-between">
-          <Button variant="text" size="compact" leading={<EyeOff aria-hidden="true" />} onClick={hide}>
+          <Button
+            variant="text"
+            size="compact"
+            leading={<EyeOff aria-hidden="true" />}
+            onClick={hide}
+          >
             {W.hide}
           </Button>
           <Button
@@ -185,13 +202,34 @@ export function PhraseConfirm({
   frame,
   words,
   onConfirmed,
+  onRestart,
+}: {
+  frame: FrameBase;
+  words: readonly string[] | null;
+  onConfirmed(): void;
+  onRestart(): void;
+}) {
+  useEffect(() => {
+    if (words === null) onRestart();
+  }, [words, onRestart]);
+  return words === null ? null : (
+    <PhraseChoices frame={frame} words={words} onConfirmed={onConfirmed} />
+  );
+}
+
+function PhraseChoices({
+  frame,
+  words,
+  onConfirmed,
 }: {
   frame: FrameBase;
   words: readonly string[];
   onConfirmed(): void;
 }) {
   const [positions] = useState(() => pickPositions(3, words.length));
-  const [choices] = useState(() => positions.map((position) => choicesFor(words, position, wordlist)));
+  const [choices] = useState(() =>
+    positions.map((position) => choicesFor(words, position, wordlist))
+  );
   const [right, setRight] = useState<readonly boolean[]>(() => positions.map(() => false));
   const [wrong, setWrong] = useState<{ row: number; word: string; tick: number } | null>(null);
   const left = right.filter((done) => !done).length;
@@ -221,12 +259,15 @@ export function PhraseConfirm({
       <div className="mt-6 flex flex-col gap-6">
         {positions.map((position, row) => (
           <section key={position} aria-label={W.confirmChoices(position + 1)}>
-            <h2 className="mb-2 text-subhead font-semibold text-pax-secondary">{W.confirmWord(position + 1)}</h2>
+            <h2 className="mb-2 text-subhead font-semibold text-pax-secondary">
+              {W.confirmWord(position + 1)}
+            </h2>
             <div
               key={wrong?.row === row ? wrong.tick : 0}
               className={cn(
                 'grid grid-cols-3 gap-2',
-                wrong?.row === row && 'motion-safe:animate-[pin-shake_var(--motion-shake)_ease-in-out]'
+                wrong?.row === row &&
+                  'motion-safe:animate-[pin-shake_var(--motion-shake)_ease-in-out]'
               )}
             >
               {choices[row].map((word) => {

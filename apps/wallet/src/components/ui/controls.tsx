@@ -39,7 +39,12 @@ export function IconButton({
   variant?: 'plain' | 'disc' | 'accent';
   glyph?: 16 | 20 | 24;
 }) {
-  const glyphSize = glyph === 16 ? '[&_svg]:size-icon-sm' : glyph === 24 ? '[&_svg]:size-icon-lg' : '[&_svg]:size-glyph';
+  const glyphSize =
+    glyph === 16
+      ? '[&_svg]:size-icon-sm'
+      : glyph === 24
+        ? '[&_svg]:size-icon-lg'
+        : '[&_svg]:size-glyph';
   return (
     <button
       type={type}
@@ -78,7 +83,13 @@ export function IconButton({
 
 type ChipVariant = 'choice' | 'filter' | 'token';
 
-function chipFace(variant: ChipVariant, selected: boolean, empty: boolean, hasLeading: boolean, small = false) {
+function chipFace(
+  variant: ChipVariant,
+  selected: boolean,
+  empty: boolean,
+  hasLeading: boolean,
+  small = false
+) {
   return cn(
     'inline-flex items-center whitespace-nowrap rounded-full transition-colors motion-reduce:transition-none duration-fast',
     'group-disabled:bg-pax-control group-disabled:text-pax-disabled',
@@ -87,12 +98,16 @@ function chipFace(variant: ChipVariant, selected: boolean, empty: boolean, hasLe
           'h-chip gap-2 pr-3',
           hasLeading ? 'pl-2' : 'pl-4',
           TYPE.bodyStrong,
-          empty ? 'bg-pax-fill text-pax-on-fill group-active:bg-pax-fill-pressed' : 'bg-pax-control text-pax-primary group-active:bg-pax-pressed',
+          empty
+            ? 'bg-pax-fill text-pax-on-fill group-active:bg-pax-fill-pressed'
+            : 'bg-pax-control text-pax-primary group-active:bg-pax-pressed',
           '[&_img]:size-icon-28 [&_img]:rounded-full [&>svg]:size-chevron'
         )
       : cn(
           small ? 'min-h-control-xs gap-1.5' : 'min-h-control-sm gap-2',
-          variant === 'filter' ? cn(small ? 'px-3' : 'px-3.5', TYPE.subhead) : cn(small ? 'px-2.5' : 'px-3', TYPE.rowSubStrong),
+          variant === 'filter'
+            ? cn(small ? 'px-3' : 'px-3.5', TYPE.subhead)
+            : cn(small ? 'px-2.5' : 'px-3', TYPE.rowSubStrong),
           hasLeading && variant === 'choice' && 'pr-3.5',
           selected
             ? 'bg-pax-fill text-pax-on-fill group-active:bg-pax-fill-pressed'
@@ -137,7 +152,16 @@ export function Chip({
 }) {
   const chevron = variant !== 'choice' && <ChevronDown aria-hidden="true" />;
   const face = (
-    <span data-size={size === 'sm' && variant !== 'token' ? 'sm' : undefined} className={chipFace(variant, selected || current, empty, Boolean(leading), size === 'sm' && variant !== 'token')}>
+    <span
+      data-size={size === 'sm' && variant !== 'token' ? 'sm' : undefined}
+      className={chipFace(
+        variant,
+        selected || current,
+        empty,
+        Boolean(leading),
+        size === 'sm' && variant !== 'token'
+      )}
+    >
       {leading}
       {children}
       {chevron}
@@ -214,11 +238,17 @@ export function ChipRow<T extends string>({
     const start = chosen.offsetLeft - container.offsetLeft;
     const end = start + chosen.offsetWidth;
     if (start < container.scrollLeft) container.scrollLeft = start;
-    else if (end > container.scrollLeft + container.clientWidth) container.scrollLeft = end - container.clientWidth;
+    else if (end > container.scrollLeft + container.clientWidth)
+      container.scrollLeft = end - container.clientWidth;
   }, [value]);
   const move = (from: number, key: string) => {
-    const step = ['ArrowRight', 'ArrowDown'].includes(key) ? 1 : ['ArrowLeft', 'ArrowUp'].includes(key) ? -1 : 0;
-    let next: number | null = key === 'Home' ? 0 : key === 'End' ? options.length - 1 : step ? from : null;
+    const step = ['ArrowRight', 'ArrowDown'].includes(key)
+      ? 1
+      : ['ArrowLeft', 'ArrowUp'].includes(key)
+        ? -1
+        : 0;
+    let next: number | null =
+      key === 'Home' ? 0 : key === 'End' ? options.length - 1 : step ? from : null;
     if (next === null) return null;
     for (let tries = 0; tries < options.length; tries += 1) {
       if (step) next = (next + step + options.length) % options.length;
@@ -258,7 +288,9 @@ export function ChipRow<T extends string>({
               if (next === null) return;
               event.preventDefault();
               onChange(options[next].value);
-              event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus();
+              event.currentTarget.parentElement
+                ?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
+                [next]?.focus();
             }}
           >
             {option.label}
@@ -277,7 +309,8 @@ const MARK_BASE =
   '[&>i]:size-[22px]! [&>i]:[border-color:transparent]! [&>i]:text-pax-on-fill! [&>i]:transition-colors motion-reduce:[&>i]:transition-none [&>i]:duration-fast';
 const MARK_FOCUS =
   'has-[input:focus-visible]:[&>i]:outline-2 has-[input:focus-visible]:[&>i]:outline-offset-2 has-[input:focus-visible]:[&>i]:outline-[var(--color-focus-ring)]';
-const MARK_DISABLED = 'has-[input:disabled]:[&>i]:bg-pax-control has-[input:disabled]:[&>i]:shadow-none';
+const MARK_DISABLED =
+  'has-[input:disabled]:[&>i]:bg-pax-control has-[input:disabled]:[&>i]:shadow-none';
 
 /** Radio (6.30): wraps the library radio, re-pointed to the wallet colours; on = accent fill with an 8 dot. */
 export function Radio({
@@ -307,14 +340,20 @@ export function Radio({
       checked={checked}
       disabled={disabled}
       onChange={() => onChange(value)}
-      colors={{ borderIos: '', borderCheckedIos: '' }}
+      colors={{
+        borderIos: '',
+        borderCheckedIos: '',
+        borderMaterial: '',
+        borderCheckedMaterial: '',
+        bgCheckedMaterial: 'bg-pax-on-fill',
+      }}
       className={cn(
         'shrink-0',
         MARK_BASE,
         checked ? MARK_ON : MARK_OFF,
         MARK_FOCUS,
         MARK_DISABLED,
-        "[&>i>svg]:hidden [&>i]:after:size-2 [&>i]:after:rounded-full [&>i]:after:bg-pax-on-fill [&>i]:after:content-['']",
+        "ios:[&>i>svg]:hidden ios:[&>i]:after:size-2 ios:[&>i]:after:rounded-full ios:[&>i]:after:bg-pax-on-fill ios:[&>i]:after:content-['']",
         !checked && '[&>i]:after:hidden',
         className
       )}
@@ -358,7 +397,14 @@ export function Checkbox({
       checked={checked}
       disabled={disabled}
       onChange={(event: ChangeEvent<HTMLInputElement>) => onCheckedChange(event.target.checked)}
-      colors={{ borderIos: '', borderCheckedIos: '', bgCheckedIos: '' }}
+      colors={{
+        borderIos: '',
+        borderCheckedIos: '',
+        bgCheckedIos: 'bg-pax-fill',
+        borderMaterial: '',
+        borderCheckedMaterial: '',
+        bgCheckedMaterial: 'bg-pax-fill',
+      }}
       className={cn(
         'min-h-[var(--size-hit)] items-center gap-3 text-pax-primary',
         TYPE.body,
@@ -403,7 +449,11 @@ export function SearchField({
   // B-20: a round 44 search on the control fill (the raised control inside a sheet); focus draws the primary
   // text inset, the clear control is a 44 target.
   return (
-    <div data-ui="search-field" data-variant={variant} className={cn('flex h-search w-full items-center', className)}>
+    <div
+      data-ui="search-field"
+      data-variant={variant}
+      className={cn('flex h-search w-full items-center', className)}
+    >
       <div
         className={cn(
           'flex h-full w-full items-center gap-2 rounded-full pl-4 pr-0',
@@ -430,7 +480,10 @@ export function SearchField({
             data-ui="search-clear"
             aria-label={clearLabel}
             onClick={() => onValueChange('')}
-            className={cn('inline-flex size-hit shrink-0 items-center justify-center rounded-full text-pax-secondary active:bg-pax-state-pressed', FOCUS)}
+            className={cn(
+              'inline-flex size-hit shrink-0 items-center justify-center rounded-full text-pax-secondary active:bg-pax-state-pressed',
+              FOCUS
+            )}
           >
             <X aria-hidden="true" className="size-icon-sm" />
           </button>
@@ -472,6 +525,33 @@ export function PastePill({
 
 /* ------------------------------------------------------------------ copy controls (9.8) */
 
+function useCopyFeedback() {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    },
+    []
+  );
+  const copy = async (value: string) => {
+    if (!navigator.clipboard) return false;
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      return false;
+    }
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    setCopied(true);
+    timer.current = window.setTimeout(() => {
+      setCopied(false);
+      timer.current = null;
+    }, COPY_FEEDBACK_MS);
+    return true;
+  };
+  return { copied, copy };
+}
+
 /** Copy icon button: copies, then swaps to a success tick for `COPY_FEEDBACK_MS`. */
 export function CopyButton({
   value,
@@ -488,44 +568,32 @@ export function CopyButton({
   glyph?: 16 | 20;
   className?: string;
 }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
+  const { copied, copy } = useCopyFeedback();
   return (
-    <>
-    {/* B-22: the tick shows for COPY_FEEDBACK_MS and "Copied" is announced politely. */}
-    <span role="status" aria-live="polite" className="sr-only">
-      {copied ? copiedLabel : ''}
+    <span data-ui="copy-control" className={cn('relative inline-flex', className)}>
+      <span role="status" aria-live="polite" className="sr-only">
+        {copied ? copiedLabel : ''}
+      </span>
+      <IconButton
+        label={copied ? copiedLabel : label}
+        glyph={glyph}
+        className={copied ? 'text-pax-success' : 'text-pax-secondary'}
+        onClick={async () => {
+          if (await copy(value)) onCopied?.();
+        }}
+      >
+        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+      </IconButton>
     </span>
-    <IconButton
-      label={copied ? copiedLabel : label}
-      glyph={glyph}
-      className={cn(copied ? 'text-pax-success' : 'text-pax-secondary', className)}
-      onClick={async () => {
-        try {
-          await navigator.clipboard?.writeText(value);
-        } catch {
-          // Clipboard refusal leaves the control as it was.
-          return;
-        }
-        setCopied(true);
-        onCopied?.();
-      }}
-    >
-      {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-    </IconButton>
-    </>
   );
 }
 
-/** Address pill (6.40): full pill, short address, copy glyph; the whole pill copies. */
+/** Address pill: the whole pill copies, with an in-place check and a polite confirmation. */
 export function AddressPill({
   address,
   display,
   label,
+  copiedLabel = 'Copied',
   onCopied,
   onCopyFailed,
   className,
@@ -534,35 +602,42 @@ export function AddressPill({
   /** Short form shown; the caller formats it (§8). */
   display: string;
   label: string;
+  copiedLabel?: string;
   onCopied?: () => void;
   /** The clipboard refused (the caller may show the address to copy by hand). */
   onCopyFailed?: () => void;
   className?: string;
 }) {
+  const { copied, copy } = useCopyFeedback();
   return (
-    <button
-      type="button"
-      data-ui="address-pill"
-      aria-label={label}
-      onClick={async () => {
-        try {
-          await navigator.clipboard?.writeText(address);
-          onCopied?.();
-        } catch {
-          onCopyFailed?.();
-        }
-      }}
-      className={cn(
-        'inline-flex min-h-control-lg w-full items-center justify-center gap-3 rounded-full bg-pax-control px-4 font-mono text-pax-primary active:bg-pax-pressed',
-        TYPE.body,
-        FOCUS,
-        PRESS_SCALE,
-        className
-      )}
-    >
-      <span className="min-w-0 break-all">{display}</span>
-      <Copy aria-hidden="true" className="size-icon-sm shrink-0 text-pax-secondary" />
-    </button>
+    <span className="relative inline-flex w-full">
+      <span role="status" aria-live="polite" className="sr-only">
+        {copied ? copiedLabel : ''}
+      </span>
+      <button
+        type="button"
+        data-ui="address-pill"
+        aria-label={copied ? copiedLabel : label}
+        onClick={async () => {
+          if (await copy(address)) onCopied?.();
+          else onCopyFailed?.();
+        }}
+        className={cn(
+          'inline-flex min-h-control-lg w-full items-center justify-center gap-3 rounded-full bg-pax-control px-4 font-mono text-pax-primary active:bg-pax-pressed',
+          TYPE.body,
+          FOCUS,
+          PRESS_SCALE,
+          className
+        )}
+      >
+        <span className="min-w-0 break-all">{display}</span>
+        {copied ? (
+          <Check aria-hidden="true" className="size-icon-sm shrink-0 text-pax-success" />
+        ) : (
+          <Copy aria-hidden="true" className="size-icon-sm shrink-0 text-pax-secondary" />
+        )}
+      </button>
+    </span>
   );
 }
 
@@ -600,14 +675,17 @@ export function UnderlineTabs<T extends string>({
               event.preventDefault();
               const next = options[(index + step + options.length) % options.length];
               onChange(next.value);
-              const tabs = event.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role=tab]');
+              const tabs =
+                event.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role=tab]');
               tabs?.[(index + step + options.length) % options.length]?.focus();
             }}
             className={cn(
               'relative h-11 rounded-6 transition-colors motion-reduce:transition-none duration-fast after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:content-[""]',
               TYPE.headline,
               FOCUS,
-              active ? 'text-pax-strong after:bg-pax-fill' : 'text-pax-secondary after:bg-transparent'
+              active
+                ? 'text-pax-strong after:bg-pax-fill'
+                : 'text-pax-secondary after:bg-transparent'
             )}
           >
             {option.label}
@@ -635,10 +713,14 @@ export function SelectField({
 }) {
   const generated = useId();
   const id = suppliedId ?? generated;
-  const current = options.find((option) => option.value === props.value)?.label ?? options[0]?.label;
+  const current =
+    options.find((option) => option.value === props.value)?.label ?? options[0]?.label;
   return (
     <div data-ui="select-field" className={cn('w-full', className)}>
-      <label htmlFor={id} className={cn('mb-2 block text-pax-secondary', TYPE.rowSub, hideLabel && 'sr-only')}>
+      <label
+        htmlFor={id}
+        className={cn('mb-2 block text-pax-secondary', TYPE.rowSub, hideLabel && 'sr-only')}
+      >
         {label}
       </label>
       <div
@@ -698,7 +780,13 @@ export function FootnoteLink({
   );
 }
 
-export function OrDivider({ children = 'or', className }: { children?: ReactNode; className?: string }) {
+export function OrDivider({
+  children = 'or',
+  className,
+}: {
+  children?: ReactNode;
+  className?: string;
+}) {
   return (
     <div className={cn('flex h-6 items-center gap-3', className)}>
       <span aria-hidden="true" className="h-px flex-1 bg-pax-control" />
@@ -779,7 +867,11 @@ export function AmountEntry({
         <label
           ref={fitBox}
           data-ui="amount-entry-field"
-          className={cn('relative flex w-full min-w-0 flex-wrap items-baseline justify-center gap-x-2 rounded-control', FOCUS_WITHIN, style)}
+          className={cn(
+            'relative flex w-full min-w-0 flex-wrap items-baseline justify-center gap-x-2 rounded-control',
+            FOCUS_WITHIN,
+            style
+          )}
         >
           <span className="sr-only">{label}</span>
           <input
@@ -790,23 +882,37 @@ export function AmountEntry({
             aria-invalid={Boolean(error)}
             id={id}
             enterKeyHint={enterKeyHint}
-            aria-describedby={[describedBy, error ? errorId : undefined].filter(Boolean).join(' ') || undefined}
+            aria-describedby={
+              [describedBy, error ? errorId : undefined].filter(Boolean).join(' ') || undefined
+            }
             onChange={(event) => onValueChange(event.target.value.replace(',', '.'))}
             size={Math.max(1, value.length || 1)}
             className="min-w-0 bg-transparent text-center text-pax-primary caret-[var(--color-action-text)] outline-none placeholder:text-pax-tertiary"
           />
           {unit && <span className="shrink-0 text-pax-secondary">{unit}</span>}
-          <span aria-hidden="true" className="pointer-events-none invisible absolute inset-x-0 top-0 h-0 overflow-hidden">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none invisible absolute inset-x-0 top-0 h-0 max-w-full overflow-hidden"
+          >
             <span ref={mirror} className="inline-block whitespace-nowrap">
               {value || '0'} {unit}
             </span>
           </span>
         </label>
-        {onFlip && <FlipDisc label={flipLabel} onFlip={onFlip} className="absolute right-0 top-1/2 -translate-y-1/2" />}
+        {onFlip && (
+          <FlipDisc
+            label={flipLabel}
+            onFlip={onFlip}
+            className="absolute right-0 top-1/2 -translate-y-1/2"
+          />
+        )}
       </div>
       <div className={cn('mt-2 text-center', TYPE.converted)}>
         {quoting ? (
-          <span aria-hidden="true" className="mx-auto block h-3 w-shimmer-line animate-pulse rounded-full bg-pax-control" />
+          <span
+            aria-hidden="true"
+            className="mx-auto block h-3 w-shimmer-line animate-pulse rounded-full bg-pax-control"
+          />
         ) : error ? (
           <span id={errorId} aria-live="polite" className="text-pax-danger">
             {error}
@@ -815,8 +921,16 @@ export function AmountEntry({
           <span className="text-pax-secondary tabular-nums">{converted ?? '—'}</span>
         )}
       </div>
-      {balance && <div className={cn('mt-2 flex items-center justify-center gap-2 text-pax-secondary', TYPE.footnote)}>{balance}</div>}
+      {balance && (
+        <div
+          className={cn(
+            'mt-2 flex items-center justify-center gap-2 text-pax-secondary',
+            TYPE.footnote
+          )}
+        >
+          {balance}
+        </div>
+      )}
     </div>
   );
 }
-

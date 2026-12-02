@@ -26,7 +26,9 @@ function lengthInPx(value: string, rootPx: number): number {
 
 /** The ramp of the interface the document is in (`html[data-interface="desktop"]` takes the desktop ramp). */
 export function activeRamp(): readonly TypeStep[] {
-  return typeof document !== 'undefined' && document.documentElement.dataset.interface === 'desktop' ? DESKTOP_RAMP : PHONE_RAMP;
+  return typeof document !== 'undefined' && document.documentElement.dataset.interface === 'desktop'
+    ? DESKTOP_RAMP
+    : PHONE_RAMP;
 }
 
 /**
@@ -43,7 +45,8 @@ export function fitFontSize(
 ): { size: number; lineHeight: number; compact: boolean } {
   const steps = ramp.filter(([size]) => size <= max && size >= floor).sort((a, b) => b[0] - a[0]);
   const top = steps[0] ?? ([max, max] as const);
-  if (available <= 0 || needed <= available) return { size: top[0], lineHeight: top[1], compact: false };
+  if (available <= 0 || needed <= available)
+    return { size: top[0], lineHeight: top[1], compact: false };
   for (const [size, lineHeight] of steps) {
     if ((needed * size) / max <= available) return { size, lineHeight, compact: false };
   }
@@ -102,7 +105,10 @@ export function compactFigure(text: string): string {
 export function useFitText(
   target: RefObject<HTMLElement | null>,
   key: unknown,
-  { measure, onCompact }: { measure?: RefObject<HTMLElement | null>; onCompact?: (compact: boolean) => void } = {}
+  {
+    measure,
+    onCompact,
+  }: { measure?: RefObject<HTMLElement | null>; onCompact?: (compact: boolean) => void } = {}
 ) {
   useLayoutEffect(() => {
     const element = target.current;
@@ -160,7 +166,8 @@ export function FitText({
   const ref = useRef<HTMLSpanElement>(null);
   const measure = useRef<HTMLSpanElement>(null);
   const [compact, setCompact] = useState(false);
-  const text = typeof children === 'string' || typeof children === 'number' ? String(children) : undefined;
+  const text =
+    typeof children === 'string' || typeof children === 'number' ? String(children) : undefined;
   useFitText(ref, children, { measure, onCompact: setCompact });
   const shown = compact && text !== undefined ? compactFigure(text) : children;
   return (
@@ -168,10 +175,17 @@ export function FitText({
       ref={ref}
       data-ui="fit-text"
       aria-label={label ?? (shown !== children ? text : undefined)}
-      className={cn('relative block w-full min-w-0 whitespace-nowrap', size === 'display' ? TYPE.display : TYPE.amount, className)}
+      className={cn(
+        'relative block w-full min-w-0 whitespace-nowrap',
+        size === 'display' ? TYPE.display : TYPE.amount,
+        className
+      )}
     >
       {shown}
-      <span aria-hidden="true" className="pointer-events-none invisible absolute inset-x-0 top-0 h-0 overflow-hidden">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none invisible absolute inset-x-0 top-0 h-0 max-w-full overflow-hidden"
+      >
         <span ref={measure} className="inline-block whitespace-nowrap">
           {children}
         </span>
@@ -271,36 +285,59 @@ export function AmountCell({
                 value={value}
                 aria-label={inputLabel ?? (typeof label === 'string' ? label : undefined)}
                 aria-invalid={Boolean(error)}
-                aria-describedby={[describedBy, error ? errorId : undefined].filter(Boolean).join(' ') || undefined}
+                aria-describedby={
+                  [describedBy, error ? errorId : undefined].filter(Boolean).join(' ') || undefined
+                }
                 onChange={(event) => onValueChange(event.target.value.replace(',', '.'))}
                 className="w-full min-w-0 bg-transparent text-pax-primary caret-[var(--color-action-text)] outline-none placeholder:text-pax-tertiary"
               />
-              <span ref={mirror} aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0 whitespace-nowrap">
-                {value || placeholder}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none invisible absolute inset-x-0 top-0 h-0 max-w-full overflow-hidden"
+              >
+                <span ref={mirror} className="inline-block whitespace-nowrap">
+                  {value || placeholder}
+                </span>
               </span>
             </>
           ) : (
             <>
-              <span aria-hidden={compact || undefined} className={cn(value ? 'text-pax-primary' : 'text-pax-tertiary')}>
+              <span
+                aria-hidden={compact || undefined}
+                className={cn(value ? 'text-pax-primary' : 'text-pax-tertiary')}
+              >
                 {value && compact ? compactFigure(value) : value || '—'}
               </span>
               {value && compact && <span className="sr-only">{value}</span>}
-              <span aria-hidden="true" className="pointer-events-none invisible absolute inset-x-0 top-0 h-0 overflow-hidden">
-                <span ref={mirror} className="inline-block whitespace-nowrap">{value || '—'}</span>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none invisible absolute inset-x-0 top-0 h-0 max-w-full overflow-hidden"
+              >
+                <span ref={mirror} className="inline-block whitespace-nowrap">
+                  {value || '—'}
+                </span>
               </span>
             </>
           )}
         </div>
         {token && <div className="shrink-0">{token}</div>}
       </div>
-      <div className={cn('flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1', TYPE.footnote)}>
+      <div
+        className={cn(
+          'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1',
+          TYPE.footnote
+        )}
+      >
         <span className="min-w-0">
           {error ? (
             <span id={errorId} aria-live="polite" className="text-pax-danger">
               {error}
             </span>
           ) : quoting ? (
-            <span aria-hidden="true" className="block h-3 w-shimmer-line animate-pulse rounded-full bg-pax-control" />
+            <span
+              aria-hidden="true"
+              className="block h-3 w-shimmer-line animate-pulse rounded-full bg-pax-control"
+            />
           ) : (
             <span className="text-pax-secondary tabular-nums">{fiat ?? '—'}</span>
           )}
@@ -313,10 +350,7 @@ export function AmountCell({
                 type="button"
                 data-ui="max"
                 onClick={onMax}
-                className={cn(
-                  'group inline-flex h-hit items-center rounded-full',
-                  FOCUS
-                )}
+                className={cn('group inline-flex h-hit items-center rounded-full', FOCUS)}
               >
                 <span
                   className={cn(

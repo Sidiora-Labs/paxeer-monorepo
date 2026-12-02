@@ -1,30 +1,167 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle } from 'lucide-react';
 import { Checkbox } from '@/components/ui/controls';
 import { IconDisc } from '@/components/ui/identity';
 import { ActionSheet, Button, Dialog as KitDialog } from '@/components/ui/primitives';
-import { AlertDialog, Dialog } from '@/components/ui/overlay';
+import {
+  hideSiblings,
+  lockScroll,
+  pushLayer,
+  restoreFocus,
+  trapTab,
+} from '@/components/ui/overlay/layers';
+import { useOverlayRoot } from '@/components/ui/overlay/presence';
+import { OVERLAY } from '@/components/ui/overlay/styles';
+import { cn } from '@/lib/cn';
 import { useInterface } from '@/theme/interface';
 import { WORDING as W } from './wording';
 
+function DesktopPrompt({
+  open,
+  title,
+  children,
+  cancelLabel,
+  actionLabel,
+  onClose,
+  onAction,
+  busy = false,
+  actionDisabled = false,
+  alternative,
+}: {
+  open: boolean;
+  title: string;
+  children: ReactNode;
+  cancelLabel: string;
+  actionLabel: string;
+  onClose(): void;
+  onAction(): void;
+  busy?: boolean;
+  actionDisabled?: boolean;
+  alternative?: ReactNode;
+}) {
+  const root = useOverlayRoot(open);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const bodyId = useId();
+  const latest = useRef({ onClose, busy });
+  latest.current = { onClose, busy };
+  const dismiss = () => {
+    if (!latest.current.busy) latest.current.onClose();
+  };
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    if (!root || !node) return;
+    const opener = document.activeElement;
+    const show = typeof node.showModal === 'function';
+    if (show) node.showModal();
+    else node.setAttribute('open', '');
+    const reveal = hideSiblings(root);
+    const unlock = lockScroll(root);
+    const pop = pushLayer({
+      kind: 'alertdialog',
+      contains: (target) => node.contains(target),
+      onEscape: dismiss,
+      onOutsidePress: () => {},
+      onTab: (event) => trapTab(event, node, node),
+    });
+    node.querySelector<HTMLButtonElement>('[data-setup-cancel]')?.focus({ preventScroll: true });
+    return () => {
+      pop();
+      unlock();
+      reveal();
+      if (show && node.open) node.close();
+      restoreFocus(opener);
+    };
+  }, [root]);
+  if (!open || !root) return null;
+  return createPortal(
+    <dialog
+      ref={dialog}
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      aria-describedby={bodyId}
+      tabIndex={-1}
+      data-setup-prompt=""
+      className={cn(
+        OVERLAY.dialogPanel,
+        OVERLAY.dialogWidth[420],
+        OVERLAY.alertPanel,
+        'fixed inset-0 m-auto backdrop:bg-pax-scrim-desktop backdrop:backdrop-blur-[var(--blur-scrim-desktop)]'
+      )}
+      onCancel={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        dismiss();
+      }}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          dismiss();
+        } else if (event.key === 'Tab')
+          trapTab(event.nativeEvent, event.currentTarget, event.currentTarget);
+      }}
+    >
+      <h2 id={titleId} className={OVERLAY.alertTitle}>
+        {title}
+      </h2>
+      <div id={bodyId} className={OVERLAY.alertBody}>
+        {children}
+      </div>
+      <div className={OVERLAY.alertActions}>
+        <Button
+          data-setup-cancel=""
+          variant="secondary"
+          size="inline"
+          disabled={busy}
+          onClick={onClose}
+        >
+          {cancelLabel}
+        </Button>
+        <Button
+          variant="danger"
+          size="inline"
+          disabled={actionDisabled}
+          loading={busy}
+          busyLabel={W.saving}
+          onClick={onAction}
+        >
+          {actionLabel}
+        </Button>
+      </div>
+      {alternative}
+    </dialog>,
+    root
+  );
+}
+
 /** Leaving a flow with entered values: Discard or Keep editing (focus starts on Keep editing). */
-export function DiscardPrompt({ open, onDiscard, onKeep }: { open: boolean; onDiscard(): void; onKeep(): void }) {
+export function DiscardPrompt({
+  open,
+  onDiscard,
+  onKeep,
+}: {
+  open: boolean;
+  onDiscard(): void;
+  onKeep(): void;
+}) {
   const desktop = useInterface() === 'desktop';
   if (desktop) {
     return (
-      <AlertDialog
+      <DesktopPrompt
         open={open}
         onClose={onKeep}
         title={W.discardTitle}
         cancelLabel={W.keepEditing}
         actionLabel={W.discard}
         onAction={onDiscard}
-        tone="destructive"
       >
         {W.discardBody}
-      </AlertDialog>
+      </DesktopPrompt>
     );
   }
   return (
@@ -32,6 +169,7 @@ export function DiscardPrompt({ open, onDiscard, onKeep }: { open: boolean; onDi
       open={open}
       onClose={onKeep}
       title={W.discardTitle}
+      message={W.discardBody}
       cancelLabel={W.keepEditing}
       actions={[{ label: W.discard, onSelect: onDiscard, destructive: true }]}
     />
@@ -52,6 +190,7 @@ export function ReplacePrompt({
   busy,
   onConfirm,
   onCancel,
+  onUnlock,
 }: {
   open: boolean;
   stage: 'replace' | 'loss';
@@ -59,29 +198,39 @@ export function ReplacePrompt({
   busy: boolean;
   onConfirm(): void;
   onCancel(): void;
+  onUnlock(): void;
 }) {
   const desktop = useInterface() === 'desktop';
   const [held, setHeld] = useState(false);
   useEffect(() => {
-    if (!open) setHeld(false);
+    setHeld(false);
   }, [open, stage]);
 
   if (stage === 'replace') {
-    const body = subject === 'key' ? W.replaceBodyKey : subject === 'create' ? W.replaceBodyCreate : W.replaceBodyPhrase;
+    const body =
+      subject === 'key'
+        ? W.replaceBodyKey
+        : subject === 'create'
+          ? W.replaceBodyCreate
+          : W.replaceBodyPhrase;
     if (desktop) {
       return (
-        <AlertDialog
+        <DesktopPrompt
           open={open}
           onClose={onCancel}
           title={W.replaceTitle}
-          cancelLabel={W.cancel}
+          cancelLabel={W.keepWallet}
           actionLabel={W.replaceAction}
           onAction={onConfirm}
-          tone="destructive"
           busy={busy}
+          alternative={
+            <Button variant="text" disabled={busy} onClick={onUnlock}>
+              {W.unlockIt}
+            </Button>
+          }
         >
           {body}
-        </AlertDialog>
+        </DesktopPrompt>
       );
     }
     return (
@@ -98,7 +247,10 @@ export function ReplacePrompt({
               {W.replaceAction}
             </Button>
             <Button variant="text" disabled={busy} onClick={onCancel}>
-              {W.cancel}
+              {W.keepWallet}
+            </Button>
+            <Button variant="text" disabled={busy} onClick={onUnlock}>
+              {W.unlockIt}
             </Button>
           </div>
         }
@@ -108,7 +260,12 @@ export function ReplacePrompt({
     );
   }
 
-  const title = subject === 'key' ? W.lossTitleKey : subject === 'create' ? W.lossTitleCreate : W.lossTitlePhrase;
+  const title =
+    subject === 'key'
+      ? W.lossTitleKey
+      : subject === 'create'
+        ? W.lossTitleCreate
+        : W.lossTitlePhrase;
   const check = subject === 'key' ? W.lossCheckKey : W.lossCheckPhrase;
   const body = (
     <div className="flex flex-col gap-4">
@@ -134,23 +291,20 @@ export function ReplacePrompt({
   );
   if (desktop) {
     return (
-      <Dialog
+      <DesktopPrompt
         open={open}
-        onClose={() => {
-          if (!busy) onCancel();
-        }}
+        onClose={onCancel}
         title={title}
-        footer={
-          <div className="flex justify-end gap-3">
-            <Button variant="secondary" size="inline" disabled={busy} onClick={onCancel}>
-              {W.cancel}
-            </Button>
-            {confirm}
-          </div>
-        }
+        cancelLabel={W.keepWallet}
+        actionLabel={W.replaceAction}
+        onAction={() => {
+          if (held) onConfirm();
+        }}
+        actionDisabled={!held}
+        busy={busy}
       >
         {body}
-      </Dialog>
+      </DesktopPrompt>
     );
   }
   return (
@@ -169,7 +323,7 @@ export function ReplacePrompt({
         <div className="flex flex-col gap-2">
           {confirm}
           <Button variant="text" disabled={busy} onClick={onCancel}>
-            {W.cancel}
+            {W.keepWallet}
           </Button>
         </div>
       }

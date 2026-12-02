@@ -21,7 +21,9 @@ export type MachineEvent =
   | { readonly type: 'cancel'; readonly dirty: boolean }
   | { readonly type: 'discard' }
   | { readonly type: 'keep' }
-  | { readonly type: 'written' };
+  | { readonly type: 'written' }
+  | { readonly type: 'open-existing' }
+  | { readonly type: 'restart-create' };
 
 /** The steps of `flow`; the passkey step is dropped where passkeys are not supported. */
 export function stepsFor(flow: SetupFlow, options: { passkey: boolean }): StepId[] {
@@ -30,7 +32,14 @@ export function stepsFor(flow: SetupFlow, options: { passkey: boolean }): StepId
 }
 
 export function startMachine(flow: SetupFlow, options: { passkey: boolean }): MachineState {
-  return { flow, steps: stepsFor(flow, options), index: 0, written: false, prompt: null, exit: null };
+  return {
+    flow,
+    steps: stepsFor(flow, options),
+    index: 0,
+    written: false,
+    prompt: null,
+    exit: null,
+  };
 }
 
 export function currentStep(state: MachineState): StepId {
@@ -68,6 +77,12 @@ function leave(state: MachineState, dirty: boolean): MachineState {
 export function reduce(state: MachineState, event: MachineEvent): MachineState {
   if (state.exit) return state;
   switch (event.type) {
+    case 'open-existing':
+      return { ...state, prompt: null, exit: 'done' };
+    case 'restart-create':
+      return state.flow === 'create' && !state.written
+        ? { ...state, index: 0, prompt: null }
+        : state;
     case 'forward': {
       if (currentStep(state) === 'done') return { ...state, exit: 'done' };
       // The step after the PIN is only reached by writing the wallet.

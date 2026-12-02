@@ -41,7 +41,7 @@ export const OVERLAY = {
   dialogTitle: 'min-w-0 flex-1 text-title font-semibold text-pax-primary outline-none',
   /** The close control keeps the end of the row also when the title is hidden. */
   dialogClose: 'ms-auto',
-  dialogBody: 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 text-body',
+  dialogBody: 'relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 text-body',
   dialogFooter: 'flex shrink-0 items-center justify-end gap-3 px-6',
 
   alertPanel: 'px-6',

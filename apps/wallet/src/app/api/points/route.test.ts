@@ -8,7 +8,7 @@ async function points_route_reports_an_unconfigured_service_without_caching() {
   vi.stubEnv('POINTS_API_ORIGIN', undefined);
   const address = `0x${'1'.repeat(40)}`;
   const response = await GET(
-    new NextRequest(`https://wallet.invalid/wallet/api/points/balance/${address}`),
+    new NextRequest(`https://wallet.invalid/wallet/api/points/balance/${address}/`),
     { params: Promise.resolve({ address }) }
   );
   expect(response.status).toBe(503);

@@ -22,16 +22,19 @@ export function PinStep({
   frame,
   deviceLock,
   onPin,
+  onUnlock,
   failure,
   busy,
 }: {
   frame: FrameBase;
   deviceLock: boolean;
   onPin(pin: string): Promise<void>;
+  onUnlock(): void;
   failure: MessageFailure | null;
   busy: boolean;
 }) {
   const [pin, setPin] = useState('');
+  const [attempt, setAttempt] = useState(0);
   // A refused PIN is entered again from empty; nothing typed outlives the step.
   useEffect(() => {
     if (failure?.pin) setPin('');
@@ -41,6 +44,11 @@ export function PinStep({
   const notice = failure && (
     <Notice tone="error" title={failure.title} className="mt-4">
       {failure.body}
+      {failure.unlock && (
+        <Button variant="text" size="compact" disabled={busy} onClick={onUnlock}>
+          {W.unlockIt}
+        </Button>
+      )}
     </Notice>
   );
   const submit = (value: string) => {
@@ -50,7 +58,18 @@ export function PinStep({
   if (!deviceLock) {
     return (
       <SetupFrame {...frame} view="setup-pin">
-        <SetPinFlow presentation="bare" onDone={onPin} onCancel={frame.onBack} />
+        <SetPinFlow
+          key={attempt}
+          presentation="bare"
+          onDone={async (value) => {
+            try {
+              await onPin(value);
+            } catch {
+              setAttempt((current) => current + 1);
+            }
+          }}
+          onCancel={frame.onBack}
+        />
         {notice}
       </SetupFrame>
     );
@@ -67,7 +86,8 @@ export function PinStep({
           loading={busy}
           busyLabel={W.saving}
           onClick={() => submit(pin)}
-          size="block" data-setup-main=""
+          size="block"
+          data-setup-main=""
         >
           {ready ? W.continueLabel : W.devicePinNeed}
         </Button>
@@ -95,7 +115,15 @@ export function PinStep({
 }
 
 /** The passkey offer of the lock module; the wallet is written, so there is no way back. */
-export function PasskeyStep({ frame, pin, onNext }: { frame: FrameBase; pin: string | null; onNext(): void }) {
+export function PasskeyStep({
+  frame,
+  pin,
+  onNext,
+}: {
+  frame: FrameBase;
+  pin: string | null;
+  onNext(): void;
+}) {
   return (
     <SetupFrame {...frame} view="setup-passkey">
       <PasskeyOptIn

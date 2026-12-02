@@ -75,7 +75,17 @@ import {
   toast,
   useToast,
 } from './index';
-import { AmountCell, AmountPair, Card, EmptyState, InfoButton, LargeTitle, RegionState, compactFigure, fitFontSize } from './index';
+import {
+  AmountCell,
+  AmountPair,
+  Card,
+  EmptyState,
+  InfoButton,
+  LargeTitle,
+  RegionState,
+  compactFigure,
+  fitFontSize,
+} from './index';
 import { DESKTOP_RAMP, PHONE_RAMP } from '@/theme/tokens';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -100,7 +110,11 @@ afterEach(async () => {
 });
 
 function byName(container: ParentNode, role: string, name: string): HTMLElement {
-  const match = [...container.querySelectorAll<HTMLElement>(`[role="${role}"], ${role === 'button' ? 'button' : role === 'link' ? 'a[href]' : role === 'textbox' ? 'input:not([type]), input[type=text], textarea' : '_'}`)].find(
+  const match = [
+    ...container.querySelectorAll<HTMLElement>(
+      `[role="${role}"], ${role === 'button' ? 'button' : role === 'link' ? 'a[href]' : role === 'textbox' ? 'input:not([type]), input[type=text], textarea' : '_'}`
+    ),
+  ].find(
     (element) =>
       (element.getAttribute('aria-label') ?? element.textContent ?? '').trim() === name ||
       element.getAttribute('aria-label') === name
@@ -110,7 +124,8 @@ function byName(container: ParentNode, role: string, name: string): HTMLElement 
 }
 
 /** Class names that would draw a library colour instead of a wallet token. */
-const LIBRARY_COLOUR = /(?:^|\s|:)(?:bg|text|border|shadow)-(?:primary|black|white|md-)|shadow-ios|touch-ripple/;
+const LIBRARY_COLOUR =
+  /(?:^|\s|:)(?:bg|text|border|shadow)-(?:primary|black|white|md-)|shadow-ios|touch-ripple/;
 
 describe('wallet kit: buttons', () => {
   it('button variants keep their names, show loading in place of the label and disable without opacity', async () => {
@@ -131,7 +146,13 @@ describe('wallet kit: buttons', () => {
       </div>
     );
     const buttons = [...view.querySelectorAll('button')];
-    expect(buttons.map((button) => button.dataset.variant)).toEqual(['primary', 'secondary', 'danger', 'text', 'primary']);
+    expect(buttons.map((button) => button.dataset.variant)).toEqual([
+      'primary',
+      'secondary',
+      'danger',
+      'text',
+      'primary',
+    ]);
     await act(async () => buttons[0].click());
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(buttons[0].className).toContain('h-control-lg');
@@ -152,7 +173,11 @@ describe('wallet kit: buttons', () => {
 
   it('button pair, pinned actions and icon buttons', async () => {
     const view = await render(
-      <PinnedActions variant="tab-root" footnote="Fee shown before you confirm" accessory={<span>accessory</span>}>
+      <PinnedActions
+        variant="tab-root"
+        footnote="Fee shown before you confirm"
+        accessory={<span>accessory</span>}
+      >
         <ButtonPair>
           <Button variant="secondary">Cancel</Button>
           <Button>Confirm</Button>
@@ -162,7 +187,9 @@ describe('wallet kit: buttons', () => {
         </IconButton>
       </PinnedActions>
     );
-    expect(view.querySelector('[data-pinned-actions=tab-root]')?.className).toContain('var(--size-tab-bar)');
+    expect(view.querySelector('[data-pinned-actions=tab-root]')?.className).toContain(
+      'var(--size-tab-bar)'
+    );
     expect(view.textContent).toContain('Fee shown before you confirm');
     const flip = byName(view, 'button', 'Switch currency');
     expect(flip.className).toContain('size-hit');
@@ -175,7 +202,11 @@ describe('wallet kit: fields', () => {
   it('text field variants link label, error and trailing slot', async () => {
     const view = await render(
       <div>
-        <TextField label="Address" error="Not a valid address" trailing={<PastePill onPaste={() => undefined} />} />
+        <TextField
+          label="Address"
+          error="Not a valid address"
+          trailing={<PastePill onPaste={() => undefined} />}
+        />
         <TextField label="Code" variant="code" />
         <TextField label="Note" variant="autosize" />
         <TextField label="Phrase" variant="multiline" readOnly />
@@ -202,17 +233,33 @@ describe('wallet kit: fields', () => {
     const view = await render(
       <div>
         <SearchField label="Search tokens" value="pax" onValueChange={onSearch} variant="sheet" />
-        <SelectField label="Currency" options={[{ value: 'usd', label: 'US dollar' }]} value="usd" onChange={() => undefined} />
-        <AmountEntry label="Amount" value="" unit="PAX" onValueChange={onAmount} error="Insufficient PAX" onFlip={() => undefined} />
+        <SelectField
+          label="Currency"
+          options={[{ value: 'usd', label: 'US dollar' }]}
+          value="usd"
+          onChange={() => undefined}
+        />
+        <AmountEntry
+          label="Amount"
+          value=""
+          unit="PAX"
+          onValueChange={onAmount}
+          error="Insufficient PAX"
+          onFlip={() => undefined}
+        />
       </div>
     );
     await act(async () => byName(view, 'button', 'Clear').click());
     expect(onSearch).toHaveBeenCalledWith('');
-    expect(view.querySelector('select')?.id).toBe(view.querySelector('label')?.nextElementSibling ? view.querySelector('select')?.id : '');
+    expect(view.querySelector('select')?.id).toBe(
+      view.querySelector('label')?.nextElementSibling ? view.querySelector('select')?.id : ''
+    );
     const amount = view.querySelector<HTMLInputElement>('[data-ui=amount-entry] input')!;
     expect(amount.inputMode).toBe('decimal');
     expect(amount.placeholder).toBe('0');
-    expect(document.getElementById(amount.getAttribute('aria-describedby')!)?.textContent).toBe('Insufficient PAX');
+    expect(document.getElementById(amount.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Insufficient PAX'
+    );
     expect(byName(view, 'button', 'Switch currency')).toBeTruthy();
   });
 
@@ -227,7 +274,11 @@ describe('wallet kit: fields', () => {
       </div>
     );
     const lines = view.querySelectorAll('[data-ui=field-status]');
-    expect([...lines].map((line) => line.getAttribute('aria-live'))).toEqual(['polite', 'polite', 'polite']);
+    expect([...lines].map((line) => line.getAttribute('aria-live'))).toEqual([
+      'polite',
+      'polite',
+      'polite',
+    ]);
     expect(lines[0].className).toContain('text-pax-success');
     expect(lines[1].className).toContain('text-pax-danger');
     expect(lines[2].querySelector('[data-ui=spinner]')).not.toBeNull();
@@ -246,7 +297,11 @@ describe('wallet kit: library controls are re-pointed', () => {
     );
     const inputs = [...view.querySelectorAll<HTMLInputElement>('input[role=switch]')];
     expect(inputs).toHaveLength(3);
-    expect(inputs.map((input) => input.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
+    expect(inputs.map((input) => input.getAttribute('aria-checked'))).toEqual([
+      'false',
+      'true',
+      'false',
+    ]);
     expect(inputs[0].closest('label')?.textContent).toContain('Hide balances');
     await act(async () => inputs[0].click());
     expect(onChange).toHaveBeenCalledWith(true);
@@ -258,7 +313,9 @@ describe('wallet kit: library controls are re-pointed', () => {
     expect(toggles[0].className).toContain('w-[51px]!');
     expect(toggles[0].className).toContain('[&>span:nth-of-type(4)>span]:hidden');
     for (const toggle of toggles) {
-      const [glow, trackSpan, ring, thumb] = [...toggle.querySelectorAll<HTMLElement>(':scope > span')];
+      const [glow, trackSpan, ring, thumb] = [
+        ...toggle.querySelectorAll<HTMLElement>(':scope > span'),
+      ];
       expect(trackSpan.className).not.toMatch(LIBRARY_COLOUR);
       expect(thumb.className).toContain('bg-[var(--color-switch-thumb)]');
       expect(glow && ring).toBeTruthy();
@@ -267,7 +324,9 @@ describe('wallet kit: library controls are re-pointed', () => {
     expect(toggles[0].className).toContain('[&>span:nth-of-type(1)]:hidden');
     expect(toggles[0].className).toContain('[&>span:nth-of-type(3)]:hidden');
     expect(toggles[0].className).toContain('[&>span:nth-of-type(4)]:shadow-none!');
-    expect(toggles[0].className).toContain('[&>span:nth-of-type(4)]:bg-[var(--color-switch-thumb)]!');
+    expect(toggles[0].className).toContain(
+      '[&>span:nth-of-type(4)]:bg-[var(--color-switch-thumb)]!'
+    );
   });
 
   it('radio, checkbox and progress carry no library colour', async () => {
@@ -296,14 +355,16 @@ describe('wallet kit: library controls are re-pointed', () => {
     }
     // Radio and checkbox: the library mark keeps its own ink, so the component overrides it with wallet tokens.
     for (const control of view.querySelectorAll<HTMLElement>('.k-radio, .k-checkbox')) {
-      expect(control.querySelector('i')!.className).not.toMatch(/(?:^|\s)bg-(?:primary|black|white|md-)/);
+      expect(control.querySelector('i')!.className).not.toMatch(
+        /(?:^|\s)bg-(?:primary|black|white|md-)/
+      );
       expect(control.className).toContain('[&>i]:[border-color:transparent]!');
       expect(control.className).toContain('[&>i]:text-pax-on-fill!');
       expect(control.className).toContain('has-[input:disabled]:[&>i]:bg-pax-control');
     }
     expect(view.querySelector('.k-radio')!.className).toContain('[&>i>svg]:hidden');
     expect(view.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')).toBe('50');
-    expect(view.querySelector('.k-progressbar')?.className).toContain('bg-pax-control');
+    expect(view.querySelector('.k-progressbar')?.className).toContain('bg-pax-tertiary');
   });
 });
 
@@ -312,17 +373,36 @@ describe('wallet kit: choice and navigation pieces', () => {
     const onSegment = vi.fn();
     const view = await render(
       <div>
-        <SegmentedControl label="Range" value="1D" options={[{ value: '1D', label: '1D' }, { value: '1W', label: '1W' }]} onChange={onSegment} />
+        <SegmentedControl
+          label="Range"
+          value="1D"
+          options={[
+            { value: '1D', label: '1D' },
+            { value: '1W', label: '1W' },
+          ]}
+          onChange={onSegment}
+        />
         <Chip selected>All</Chip>
         <Chip variant="filter">Network</Chip>
         <Chip leading={<svg />} disabled>
           Popular
         </Chip>
-        <UnderlineTabs label="Sections" value="a" options={[{ value: 'a', label: 'Tokens' }, { value: 'b', label: 'Collectibles' }]} onChange={() => undefined} />
+        <UnderlineTabs
+          label="Sections"
+          value="a"
+          options={[
+            { value: 'a', label: 'Tokens' },
+            { value: 'b', label: 'Collectibles' },
+          ]}
+          onChange={() => undefined}
+        />
       </div>
     );
     const segments = [...view.querySelectorAll('[role=radio]')];
-    expect(segments.map((segment) => segment.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+    expect(segments.map((segment) => segment.getAttribute('aria-checked'))).toEqual([
+      'true',
+      'false',
+    ]);
     await act(async () => (segments[1] as HTMLElement).click());
     expect(onSegment).toHaveBeenCalledWith('1W');
     expect(segments[0].closest('[role=radiogroup]')?.className).toContain('h-control-lg');
@@ -345,11 +425,23 @@ describe('wallet kit: choice and navigation pieces', () => {
         <ListRow kind="tick" title="1 minute" checked onCheckedChange={onTick} />
         <ListRow kind="tick" title="5 minutes" checked={false} onCheckedChange={onTick} />
         <ListRow kind="toggle" title="Face unlock" checked onCheckedChange={() => undefined} />
-        <ListRow kind="radio" name="mode" title="Private" checked onCheckedChange={() => undefined} />
+        <ListRow
+          kind="radio"
+          name="mode"
+          title="Private"
+          checked
+          onCheckedChange={() => undefined}
+        />
         <ListRow kind="stacked" title="Address" value="0xabc" />
         <ListRow kind="action" title="Export" loading />
         <ListRow kind="destructive" title="Remove wallet" onClick={() => undefined} />
-        <ListRow kind="nav" title="Profile" leading={<Avatar initials="AB" />} sub="Account" onClick={() => undefined} />
+        <ListRow
+          kind="nav"
+          title="Profile"
+          leading={<Avatar initials="AB" />}
+          sub="Account"
+          onClick={() => undefined}
+        />
       </ListGroup>
     );
     const ticks = [...view.querySelectorAll('button[role=radio]')];
@@ -359,7 +451,9 @@ describe('wallet kit: choice and navigation pieces', () => {
     expect(view.querySelector('[role=radiogroup]')?.getAttribute('aria-labelledby')).toBeTruthy();
     expect(byName(view, 'button', 'Copy')).toBeTruthy();
     expect(view.querySelector('input[role=switch]')).not.toBeNull();
-    const action = [...view.querySelectorAll('button')].find((button) => button.textContent?.includes('Export'))!;
+    const action = [...view.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Export')
+    )!;
     expect(action.getAttribute('aria-busy')).toBe('true');
     const rows = [...view.querySelectorAll<HTMLElement>('[data-ui=list-row]')];
     expect(rows[rows.length - 1].className).toContain('min-h-20');
@@ -371,12 +465,47 @@ describe('wallet kit: choice and navigation pieces', () => {
     const onOpen = vi.fn();
     const view = await render(
       <div>
-        <TokenRow logo={<TokenLogo symbol="PAX" />} name="Paxeer" amount="1.5 PAX" value="$3.00" change={<ChangeText sign="up">1.2%</ChangeText>} onClick={onOpen} />
+        <TokenRow
+          logo={<TokenLogo symbol="PAX" />}
+          name="Paxeer"
+          amount="1.5 PAX"
+          value="$3.00"
+          change={<ChangeText sign="up">1.2%</ChangeText>}
+          onClick={onOpen}
+        />
         <TokenRow logo={null} name="" amount="" loading />
-        <ActivityRow icon={<IconDisc>i</IconDisc>} title="Sent" sub="Pending" amount="1 PAX" status="pending" />
-        <AccountRow avatar={<Avatar initials="M" />} name="Main" address="0x12…34" selected onClick={() => undefined} trailing={<IconButton label="Account options"><svg /></IconButton>} />
-        <ContactRow avatar={<Avatar initials="J" />} name="Jo" address="0x99…11" onClick={() => undefined} />
-        <RankingRow rank={1} medal logo={<TokenLogo symbol="A" size={40} />} name="Alpha" price="$1" />
+        <ActivityRow
+          icon={<IconDisc>i</IconDisc>}
+          title="Sent"
+          sub="Pending"
+          amount="1 PAX"
+          status="pending"
+        />
+        <AccountRow
+          avatar={<Avatar initials="M" />}
+          name="Main"
+          address="0x12…34"
+          selected
+          onClick={() => undefined}
+          trailing={
+            <IconButton label="Account options">
+              <svg />
+            </IconButton>
+          }
+        />
+        <ContactRow
+          avatar={<Avatar initials="J" />}
+          name="Jo"
+          address="0x99…11"
+          onClick={() => undefined}
+        />
+        <RankingRow
+          rank={1}
+          medal
+          logo={<TokenLogo symbol="A" size={40} />}
+          name="Alpha"
+          price="$1"
+        />
         <RankMedal rank={2} />
         <RankMedal rank={7} />
       </div>
@@ -401,7 +530,12 @@ describe('wallet kit: choice and navigation pieces', () => {
         <DisclosureRow title="Name purchase" sub="Today" amount="5 PAX">
           details
         </DisclosureRow>
-        <HashRow label="Transaction" hash="0xhash" display="0xhash" explorerHref="https://example.invalid/tx" />
+        <HashRow
+          label="Transaction"
+          hash="0xhash"
+          display="0xhash"
+          explorerHref="https://example.invalid/tx"
+        />
         <AddressWell label="Recipient" address="0x1234567890" />
       </div>
     );
@@ -434,9 +568,13 @@ describe('wallet kit: identity, feedback and media', () => {
         </ChangeChip>
       </div>
     );
-    expect(view.querySelector('[role=img][aria-label="Main account"]')?.className).toContain('bg-pax-action-muted');
+    expect(view.querySelector('[role=img][aria-label="Main account"]')?.className).toContain(
+      'bg-pax-action-muted'
+    );
     expect(view.textContent).toContain('P');
-    expect(view.querySelector('[data-role=danger]')?.className).toContain('bg-pax-danger-container');
+    expect(view.querySelector('[data-role=danger]')?.className).toContain(
+      'bg-pax-danger-container'
+    );
     const chips = view.querySelectorAll('[data-sign]');
     expect(chips[0].textContent).toBe('−2.5%');
     expect(chips[1].className).toContain('bg-pax-success');
@@ -465,7 +603,12 @@ describe('wallet kit: identity, feedback and media', () => {
     expect(onRetry).toHaveBeenCalled();
     expect(view.querySelector('[role=note]')?.className).toContain('bg-pax-warning-container');
     const steps = view.querySelector('[aria-label="Step 2 of 4"]')!.children;
-    expect([...steps].map((step) => step.className.includes('bg-pax-fill'))).toEqual([true, true, false, false]);
+    expect([...steps].map((step) => step.className.includes('bg-pax-fill'))).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
     expect(view.querySelector('[data-active]')).not.toBeNull();
     const pill = view.querySelector('[data-ui=status-pill]')!;
     expect(pill.getAttribute('role')).toBe('status');
@@ -478,12 +621,19 @@ describe('wallet kit: identity, feedback and media', () => {
     const view = await render(
       <div>
         <ErrorState title="Could not load" message="Try again later" onRetry={() => undefined} />
-        <ErrorState variant="page" title="Offline" message="Check the connection" onRetry={() => undefined} retrying secondary={{ label: 'Go to wallet', onClick: () => undefined }} />
+        <ErrorState
+          variant="page"
+          title="Offline"
+          message="Check the connection"
+          onRetry={() => undefined}
+          retrying
+          secondary={{ label: 'Go to wallet', onClick: () => undefined }}
+        />
       </div>
     );
     const alerts = view.querySelectorAll('[role=alert]');
     expect(alerts).toHaveLength(2);
-    expect(alerts[0].textContent).toContain('Retry');
+    expect(alerts[0].textContent).toContain('Try again');
     expect(alerts[1].querySelector('[aria-busy=true]')).not.toBeNull();
     expect(byName(view, 'button', 'Go to wallet')).toBeTruthy();
   });
@@ -494,7 +644,12 @@ describe('wallet kit: identity, feedback and media', () => {
         rows={[
           { label: 'Rate', value: '1 PAX = 2 USD' },
           { label: 'Price impact', value: '6%', tone: 'warning' },
-          { label: 'Slippage', value: '16%', tone: 'danger', info: { label: 'About slippage', onClick: () => undefined } },
+          {
+            label: 'Slippage',
+            value: '16%',
+            tone: 'danger',
+            info: { label: 'About slippage', onClick: () => undefined },
+          },
         ]}
       />
     );
@@ -519,7 +674,9 @@ describe('wallet kit: identity, feedback and media', () => {
     );
     const chart = view.querySelector<HTMLElement>('[aria-label="Price over one day"]')!;
     expect(chart.querySelector('path')?.getAttribute('stroke')).toBe('var(--color-status-success)');
-    expect(view.querySelector('[aria-label="No price data"] path')?.getAttribute('stroke')).toBe('var(--color-text-tertiary)');
+    expect(view.querySelector('[aria-label="No price data"] path')?.getAttribute('stroke')).toBe(
+      'var(--color-text-tertiary)'
+    );
     expect(view.textContent).toContain('No data yet');
     const qr = view.querySelector('[data-ui=qr-card]')!;
     expect(qr.className).toContain('rounded-16');
@@ -553,8 +710,21 @@ describe('wallet kit: security pieces', () => {
     const onDelete = vi.fn();
     const view = await render(
       <div>
-        <Keypad onDigit={onDigit} onDelete={onDelete} corner={{ kind: 'done', enabled: false, onPress: onDone }} />
-        <Keypad onDigit={onDigit} onDelete={onDelete} corner={{ kind: 'biometric', label: 'Use face unlock', icon: <svg />, onPress: () => undefined }} />
+        <Keypad
+          onDigit={onDigit}
+          onDelete={onDelete}
+          corner={{ kind: 'done', enabled: false, onPress: onDone }}
+        />
+        <Keypad
+          onDigit={onDigit}
+          onDelete={onDelete}
+          corner={{
+            kind: 'biometric',
+            label: 'Use face unlock',
+            icon: <svg />,
+            onPress: () => undefined,
+          }}
+        />
         <Keypad onDigit={onDigit} onDelete={onDelete} />
       </div>
     );
@@ -610,9 +780,13 @@ describe('wallet kit: sheets and dialogs', () => {
     );
     const alert = document.querySelector<HTMLElement>('dialog[data-kit-panel=dialog]')!;
     expect(alert.getAttribute('aria-labelledby')).toBeTruthy();
-    expect(document.getElementById(alert.getAttribute('aria-labelledby')!)?.textContent).toBe('Remove contact?');
+    expect(document.getElementById(alert.getAttribute('aria-labelledby')!)?.textContent).toBe(
+      'Remove contact?'
+    );
     expect(alert.querySelector('[aria-label="Close dialog"]')).toBeNull();
-    await act(async () => alert.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: -10, clientY: -10 })));
+    await act(async () =>
+      alert.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: -10, clientY: -10 }))
+    );
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -624,9 +798,32 @@ describe('wallet kit: sheets and dialogs', () => {
         <Sheet open onClose={onClose} title="Select token">
           <p>list</p>
         </Sheet>
-        <ActionSheet open onClose={() => undefined} title="Activity actions" actions={[{ label: 'Share', onSelect: onShare }, { label: 'Hide', destructive: true, onSelect: () => undefined }]} />
-        <SheetHeader title="Receive" leading={<IconButton label="Back"><svg /></IconButton>} />
-        <SheetHeader title="Sent" bare leading={<IconButton label="Hidden"><svg /></IconButton>} />
+        <ActionSheet
+          open
+          onClose={() => undefined}
+          title="Activity actions"
+          actions={[
+            { label: 'Share', onSelect: onShare },
+            { label: 'Hide', destructive: true, onSelect: () => undefined },
+          ]}
+        />
+        <SheetHeader
+          title="Receive"
+          leading={
+            <IconButton label="Back">
+              <svg />
+            </IconButton>
+          }
+        />
+        <SheetHeader
+          title="Sent"
+          bare
+          leading={
+            <IconButton label="Hidden">
+              <svg />
+            </IconButton>
+          }
+        />
       </div>
     );
     const sheet = document.querySelector<HTMLElement>('dialog[data-kit-panel=sheet]')!;
@@ -646,8 +843,22 @@ describe('wallet kit: sheets and dialogs', () => {
     const onBack = vi.fn();
     const view = await render(
       <div>
-        <SheetHeader title="Settings" leadingKind="close" leadingLabel="Close settings" trailing={<IconButton label="Add"><svg /></IconButton>} />
-        <SheetHeader title="Network" leadingKind="back" leadingLabel="Back to settings" onLeading={onBack} />
+        <SheetHeader
+          title="Settings"
+          leadingKind="close"
+          leadingLabel="Close settings"
+          trailing={
+            <IconButton label="Add">
+              <svg />
+            </IconButton>
+          }
+        />
+        <SheetHeader
+          title="Network"
+          leadingKind="back"
+          leadingLabel="Back to settings"
+          onLeading={onBack}
+        />
         <SheetHeader title="Done" bare leadingKind="close" leadingLabel="Not drawn" />
       </div>
     );
@@ -668,7 +879,12 @@ describe('wallet kit: copy controls, tiles and formatters', () => {
     const view = await render(
       <div>
         <CopyButton value="0xabc" label="Copy hash" />
-        <AddressPill address="0xabcdef" display="0xab…ef" label="Copy address" onCopied={onCopied} />
+        <AddressPill
+          address="0xabcdef"
+          display="0xab…ef"
+          label="Copy address"
+          onCopied={onCopied}
+        />
         <ActionTile icon={<svg />} label="Send" disabled />
         <CollectibleTile name="Badge #1" collection="Badges" />
       </div>
@@ -725,9 +941,17 @@ describe('wallet kit: toast store', () => {
 describe('wallet kit: additions asked by the view tasks', () => {
   it('ranking row takes an accessible label', async () => {
     const view = await render(
-      <RankingRow rank={4} logo={null} name="Alpha" price="$1" label="4. Alpha, ALP, price $1, +2% in 24 hours" />
+      <RankingRow
+        rank={4}
+        logo={null}
+        name="Alpha"
+        price="$1"
+        label="4. Alpha, ALP, price $1, +2% in 24 hours"
+      />
     );
-    expect(byName(view, 'button', '4. Alpha, ALP, price $1, +2% in 24 hours').getAttribute('data-ui')).toBe('ranking-row');
+    expect(
+      byName(view, 'button', '4. Alpha, ALP, price $1, +2% in 24 hours').getAttribute('data-ui')
+    ).toBe('ranking-row');
   });
 
   it('token logo falls back to the symbol initial when the image fails', async () => {
@@ -749,7 +973,12 @@ describe('wallet kit: additions asked by the view tasks', () => {
 
   it('list row draws its leading glyph and becomes a link with an address', async () => {
     const view = await render(
-      <ListRow title="Network" icon={<svg data-glyph="" />} href="/settings/network" value="Paxeer" />
+      <ListRow
+        title="Network"
+        icon={<svg data-glyph="" />}
+        href="/settings/network"
+        value="Paxeer"
+      />
     );
     const link = byName(view, 'link', 'NetworkPaxeer');
     expect(link.getAttribute('href')).toBe('/settings/network');
@@ -787,7 +1016,13 @@ describe('wallet kit: additions asked by the view tasks', () => {
     const view = await render(
       <div>
         <ErrorState title="Could not load" message="Offline" onRetry={onRetry} retryDisabled />
-        <ErrorState variant="page" title="Offline" message="Check the connection" onRetry={onRetry} retryDisabled />
+        <ErrorState
+          variant="page"
+          title="Offline"
+          message="Check the connection"
+          onRetry={onRetry}
+          retryDisabled
+        />
         <ErrorState title="Could not load" message="Loading" onRetry={onRetry} retrying />
       </div>
     );
@@ -803,21 +1038,65 @@ describe('wallet kit: additions asked by the view tasks', () => {
 describe('wallet kit: pieces asked by the views', () => {
   it('fits a figure in phone ramp steps down to 28, then compacts it', () => {
     // A figure 440 wide at 44 needs 10 px per size step.
-    expect(fitFontSize(450, 440, 44, PHONE_RAMP, 28)).toEqual({ size: 44, lineHeight: 52, compact: false });
-    expect(fitFontSize(370, 440, 44, PHONE_RAMP, 28)).toEqual({ size: 36, lineHeight: 44, compact: false });
-    expect(fitFontSize(350, 440, 44, PHONE_RAMP, 28)).toEqual({ size: 34, lineHeight: 41, compact: false });
-    expect(fitFontSize(300, 440, 44, PHONE_RAMP, 28)).toEqual({ size: 28, lineHeight: 34, compact: false });
-    expect(fitFontSize(270, 440, 44, PHONE_RAMP, 28)).toEqual({ size: 28, lineHeight: 34, compact: true });
+    expect(fitFontSize(450, 440, 44, PHONE_RAMP, 28)).toEqual({
+      size: 44,
+      lineHeight: 52,
+      compact: false,
+    });
+    expect(fitFontSize(370, 440, 44, PHONE_RAMP, 28)).toEqual({
+      size: 36,
+      lineHeight: 44,
+      compact: false,
+    });
+    expect(fitFontSize(350, 440, 44, PHONE_RAMP, 28)).toEqual({
+      size: 34,
+      lineHeight: 41,
+      compact: false,
+    });
+    expect(fitFontSize(300, 440, 44, PHONE_RAMP, 28)).toEqual({
+      size: 28,
+      lineHeight: 34,
+      compact: false,
+    });
+    expect(fitFontSize(270, 440, 44, PHONE_RAMP, 28)).toEqual({
+      size: 28,
+      lineHeight: 34,
+      compact: true,
+    });
     // The amount role (36) never steps above its own size.
-    expect(fitFontSize(400, 360, 36, PHONE_RAMP, 28)).toEqual({ size: 36, lineHeight: 44, compact: false });
+    expect(fitFontSize(400, 360, 36, PHONE_RAMP, 28)).toEqual({
+      size: 36,
+      lineHeight: 44,
+      compact: false,
+    });
   });
 
   it('fits a figure in desktop ramp steps down to 24, then compacts it', () => {
-    expect(fitFontSize(450, 440, 44, DESKTOP_RAMP, 24)).toEqual({ size: 44, lineHeight: 52, compact: false });
-    expect(fitFontSize(370, 440, 44, DESKTOP_RAMP, 24)).toEqual({ size: 36, lineHeight: 44, compact: false });
-    expect(fitFontSize(310, 440, 44, DESKTOP_RAMP, 24)).toEqual({ size: 30, lineHeight: 36, compact: false });
-    expect(fitFontSize(250, 440, 44, DESKTOP_RAMP, 24)).toEqual({ size: 24, lineHeight: 32, compact: false });
-    expect(fitFontSize(230, 440, 44, DESKTOP_RAMP, 24)).toEqual({ size: 24, lineHeight: 32, compact: true });
+    expect(fitFontSize(450, 440, 44, DESKTOP_RAMP, 24)).toEqual({
+      size: 44,
+      lineHeight: 52,
+      compact: false,
+    });
+    expect(fitFontSize(370, 440, 44, DESKTOP_RAMP, 24)).toEqual({
+      size: 36,
+      lineHeight: 44,
+      compact: false,
+    });
+    expect(fitFontSize(310, 440, 44, DESKTOP_RAMP, 24)).toEqual({
+      size: 30,
+      lineHeight: 36,
+      compact: false,
+    });
+    expect(fitFontSize(250, 440, 44, DESKTOP_RAMP, 24)).toEqual({
+      size: 24,
+      lineHeight: 32,
+      compact: false,
+    });
+    expect(fitFontSize(230, 440, 44, DESKTOP_RAMP, 24)).toEqual({
+      size: 24,
+      lineHeight: 32,
+      compact: true,
+    });
   });
 
   it('compacts a figure with K, M, B or T and never ends it with an ellipsis', () => {
@@ -851,7 +1130,16 @@ describe('wallet kit: pieces asked by the views', () => {
     const view = await render(
       <AmountPair
         onFlip={onFlip}
-        top={<AmountCell label="You pay" value="1.5" onValueChange={() => undefined} fiat="$3" balance="Balance 2" onMax={onMax} />}
+        top={
+          <AmountCell
+            label="You pay"
+            value="1.5"
+            onValueChange={() => undefined}
+            fiat="$3"
+            balance="Balance 2"
+            onMax={onMax}
+          />
+        }
         bottom={<AmountCell label="You receive" value="" />}
       />
     );
@@ -870,7 +1158,13 @@ describe('wallet kit: pieces asked by the views', () => {
       <div>
         <LargeTitle id="page-title">Swap</LargeTitle>
         <ListGroup title="Details">
-          <ListRow title="Continue with a provider" label="Provider" size={60} loading onClick={() => undefined} />
+          <ListRow
+            title="Continue with a provider"
+            label="Provider"
+            size={60}
+            loading
+            onClick={() => undefined}
+          />
         </ListGroup>
       </div>
     );
@@ -899,7 +1193,9 @@ describe('wallet kit: pieces asked by the views', () => {
     );
     expect(view.querySelector('[data-role=empty-title]')!.textContent).toBe('Nothing yet');
     expect(view.querySelector('a[data-ui=empty-action]')!.getAttribute('href')).toBe('/market');
-    expect(view.querySelector('[data-ui=hash-row]')!.getAttribute('data-value')).toBe('0xabcdef0123456789');
+    expect(view.querySelector('[data-ui=hash-row]')!.getAttribute('data-value')).toBe(
+      '0xabcdef0123456789'
+    );
     expect(view.querySelector('[data-ui=qr-card]')!.className).toContain('size-qr-lg');
     expect(view.querySelector('[data-role=accent]')!.className).toContain('size-empty-disc');
     expect((view.querySelector('[data-ui=spinner]') as HTMLElement).style.width).toBe('40px');
@@ -911,9 +1207,22 @@ describe('wallet kit: the remaining standard pieces', () => {
   it('row trailing slot, warning pin line, small segmented pill and the 32 disc', async () => {
     const view = await render(
       <div>
-        <ListRow title="Explorer" onClick={() => undefined} trailing={<span data-mark="external" />} />
+        <ListRow
+          title="Explorer"
+          onClick={() => undefined}
+          trailing={<span data-mark="external" />}
+        />
         <PinField length={2} label="PIN" error="Two attempts left" tone="warning" />
-        <SegmentedControl label="Range" size="sm" value="a" options={[{ value: 'a', label: 'Day' }, { value: 'b', label: 'Week' }]} onChange={() => undefined} />
+        <SegmentedControl
+          label="Range"
+          size="sm"
+          value="a"
+          options={[
+            { value: 'a', label: 'Day' },
+            { value: 'b', label: 'Week' },
+          ]}
+          onChange={() => undefined}
+        />
         <IconDisc size={32}>
           <svg />
         </IconDisc>
@@ -922,8 +1231,12 @@ describe('wallet kit: the remaining standard pieces', () => {
     const row = view.querySelector('[data-ui=list-row]')!;
     expect(row.querySelector('[data-mark=external]')).not.toBeNull();
     expect(row.querySelector('svg')).toBeNull();
-    expect(view.querySelector('[data-ui=pin-field] [aria-live]')?.className).toContain('text-pax-warning');
-    expect(view.querySelector('[data-ui=pin-field] [role=img]')?.className).toContain('animate-shake');
+    expect(view.querySelector('[data-ui=pin-field] [aria-live]')?.className).toContain(
+      'text-pax-warning'
+    );
+    expect(view.querySelector('[data-ui=pin-field] [role=img]')?.className).toContain(
+      'animate-shake'
+    );
     expect(view.querySelector('[data-ui=segmented]')?.className).toContain('h-segment-sm');
     expect(view.querySelector('[data-role=accent]')?.className).toContain('size-8');
   });
@@ -932,18 +1245,26 @@ describe('wallet kit: the remaining standard pieces', () => {
     const view = await render(
       <div>
         <Chip size="sm">Sent</Chip>
-        <ListRow kind="value" title="Signed in as" value="a-very-long-account-name-that-must-wrap" />
+        <ListRow
+          kind="value"
+          title="Signed in as"
+          value="a-very-long-account-name-that-must-wrap"
+        />
         <TextField label="Amount" name="amount" error="Too much" />
       </div>
     );
     const chip = view.querySelector('[data-ui=chip]')!;
     expect(chip.className).toContain('h-hit');
     expect(chip.querySelector('[data-size=sm]')?.className).toContain('h-control-xs');
-    const value = [...view.querySelectorAll('[data-ui=list-row] span')].find((node) => node.textContent?.startsWith('a-very'))!;
+    const value = [...view.querySelectorAll('[data-ui=list-row] span')].find((node) =>
+      node.textContent?.startsWith('a-very')
+    )!;
     expect(value.className).toContain('break-words');
     expect(value.className).not.toContain('shrink-0');
     const box = view.querySelector('[data-ui=text-field] input')!.parentElement!;
-    expect(box.className).toContain('focus-within:shadow-[inset_0_0_0_var(--size-focus-ring)_var(--color-status-danger)');
+    expect(box.className).toContain(
+      'focus-within:shadow-[inset_0_0_0_var(--size-focus-ring)_var(--color-status-danger)'
+    );
     // The focus change is immediate (no transition on the field box), so a check reads the final ring at once.
     expect(box.className).not.toContain('transition');
   });
@@ -964,7 +1285,16 @@ describe('wallet kit: the remaining standard pieces', () => {
     const view = await render(
       <div>
         <Button size="compact">Retry</Button>
-        <SegmentedControl label="Range" size="sm" value="a" options={[{ value: 'a', label: 'Day' }, { value: 'b', label: 'Week' }]} onChange={() => undefined} />
+        <SegmentedControl
+          label="Range"
+          size="sm"
+          value="a"
+          options={[
+            { value: 'a', label: 'Day' },
+            { value: 'b', label: 'Week' },
+          ]}
+          onChange={() => undefined}
+        />
       </div>
     );
     const button = view.querySelector('[data-ui=button]')!;
@@ -976,35 +1306,66 @@ describe('wallet kit: the remaining standard pieces', () => {
     // From the condition on: the dense heights, only through the one dense variant.
     expect(button.className).toContain('dense:h-control-sm');
     expect(segments.className).toContain('dense:min-h-segment-sm');
-    expect(`${button.className} ${segments.className}`).not.toMatch(/(^|\s)(desktop:)?(min-)?h-(control-sm|segment-sm)(\s|$)/);
+    expect(`${button.className} ${segments.className}`).not.toMatch(
+      /(^|\s)(desktop:)?(min-)?h-(control-sm|segment-sm)(\s|$)/
+    );
     // The variant is the desktop interface AND at least 1024 wide.
     const css = readFileSync(join(__dirname, '../../app/globals.css'), 'utf8');
-    const dense = css.slice(css.indexOf('@custom-variant dense'), css.indexOf('@custom-variant kbd'));
+    const dense = css.slice(
+      css.indexOf('@custom-variant dense'),
+      css.indexOf('@custom-variant kbd')
+    );
     expect(dense).toContain('@media (min-width: 1024px)');
     expect(dense).toContain("html[data-interface='desktop']");
     // No kit piece sets a dense height on the bare desktop variant any more.
-    const kit = readdirSync(__dirname).filter((file) => file.endsWith('.tsx') && !file.endsWith('.test.tsx'));
-    for (const file of kit) expect(readFileSync(join(__dirname, file), 'utf8'), file).not.toMatch(/desktop:(min-)?h-/);
+    const kit = readdirSync(__dirname).filter(
+      (file) => file.endsWith('.tsx') && !file.endsWith('.test.tsx')
+    );
+    for (const file of kit)
+      expect(readFileSync(join(__dirname, file), 'utf8'), file).not.toMatch(/desktop:(min-)?h-/);
   });
 
   it('needs of the views: action sheet head, hash row, avatar row, amount input and paste pill', async () => {
     const sheet = await render(
-      <ActionSheet open onClose={() => undefined} title="Delete contact?" message="It leaves this device." actions={[{ label: 'Delete', destructive: true, onSelect: () => undefined }]} />
+      <ActionSheet
+        open
+        onClose={() => undefined}
+        title="Delete contact?"
+        message="It leaves this device."
+        actions={[{ label: 'Delete', destructive: true, onSelect: () => undefined }]}
+      />
     );
     void sheet;
     const head = document.querySelector('[data-ui=action-sheet-head]')!;
     expect(head.querySelector('h2')!.className).not.toContain('sr-only');
     expect(head.querySelector('p')!.textContent).toBe('It leaves this device.');
-    const hash = await render(<HashRow label="Hash" hash="0xab" display="0xab" icon={<span>i</span>} />);
+    const hash = await render(
+      <HashRow label="Hash" hash="0xab" display="0xab" icon={<span>i</span>} />
+    );
     const row = hash.querySelector('[data-ui=hash-row]')!;
     expect(row.className).toMatch(/(^|\s)min-h-row(\s|$)/);
     expect(row.className).toContain('--row-divider-inset');
-    const avatar = await render(<ListRow title="Holder name" sub="managed" leading={<span>A</span>} onClick={() => undefined} />);
+    const avatar = await render(
+      <ListRow
+        title="Holder name"
+        sub="managed"
+        leading={<span>A</span>}
+        onClick={() => undefined}
+      />
+    );
     const rowEl = avatar.querySelector('[data-ui=list-row]')!;
     expect(rowEl.className).toContain('flex-wrap');
     expect(rowEl.querySelector('.flex-\\[1_1_var\\(--size-text-column-min\\)\\]')).not.toBeNull();
     const amount = await render(
-      <AmountCell label="Amount" value="1" onValueChange={() => undefined} name="amount" id="amount-in" aria-describedby="hint" error="Too much" />
+      <AmountCell
+        label="Amount"
+        value="1"
+        onValueChange={() => undefined}
+        name="amount"
+        id="amount-in"
+        aria-describedby="hint"
+        error="Too much"
+      />
     );
     const input = amount.querySelector('input')!;
     expect(input.name).toBe('amount');
@@ -1020,7 +1381,15 @@ describe('wallet kit: the remaining standard pieces', () => {
     const view = await render(
       <div>
         <Chip>All</Chip>
-        <SegmentedControl label="Range" value="a" options={[{ value: 'a', label: 'Day' }, { value: 'b', label: 'Week' }]} onChange={() => undefined} />
+        <SegmentedControl
+          label="Range"
+          value="a"
+          options={[
+            { value: 'a', label: 'Day' },
+            { value: 'b', label: 'Week' },
+          ]}
+          onChange={() => undefined}
+        />
       </div>
     );
     const moving = [...view.querySelectorAll<HTMLElement>('[class*="transition-"]')];
@@ -1037,7 +1406,9 @@ describe('wallet kit: the remaining standard pieces', () => {
       { value: 'bridge', label: 'Bridge' },
       { value: 'claim', label: 'Claim fees' },
     ];
-    const view = await render(<ChipRow label="Action" value="withdraw" options={options} onChange={onChange} />);
+    const view = await render(
+      <ChipRow label="Action" value="withdraw" options={options} onChange={onChange} />
+    );
     const row = view.querySelector('[data-ui=chip-row]')!;
     expect(row.getAttribute('role')).toBe('radiogroup');
     expect(row.className).toContain('overflow-x-auto');
@@ -1049,9 +1420,13 @@ describe('wallet kit: the remaining standard pieces', () => {
     expect(chips[1].getAttribute('aria-checked')).toBe('true');
     expect(chips[1].hasAttribute('aria-pressed')).toBe(false);
     expect(chips[1].querySelector('span')?.className).toContain('whitespace-nowrap');
-    await act(async () => chips[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
+    await act(async () =>
+      chips[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    );
     expect(onChange).toHaveBeenLastCalledWith('bridge');
-    await act(async () => chips[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })));
+    await act(async () =>
+      chips[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    );
     expect(onChange).toHaveBeenLastCalledWith('claim');
   });
 
@@ -1081,28 +1456,95 @@ describe('wallet kit: the remaining standard pieces', () => {
     const noop = () => {};
     const pieces: [string, ReactElement][] = [
       ['button', <Button key="b">Go</Button>],
-      ['icon button', <IconButton key="i" label="About">i</IconButton>],
-      ['icon button disc', <IconButton key="d" label="About" variant="disc">i</IconButton>],
-      ['chip', <Chip key="c" onClick={noop}>All</Chip>],
-      ['chip row', <ChipRow key="r" label="Kind" value="a" options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }, { value: 'c', label: 'C' }, { value: 'd', label: 'D' }, { value: 'e', label: 'E' }]} onChange={noop} />],
-      ['segmented option', <SegmentedControl key="s" label="Pick" value="a" options={[{ value: 'a', label: 'One' }, { value: 'b', label: 'Two' }]} onChange={noop} />],
+      [
+        'icon button',
+        <IconButton key="i" label="About">
+          i
+        </IconButton>,
+      ],
+      [
+        'icon button disc',
+        <IconButton key="d" label="About" variant="disc">
+          i
+        </IconButton>,
+      ],
+      [
+        'chip',
+        <Chip key="c" onClick={noop}>
+          All
+        </Chip>,
+      ],
+      [
+        'chip row',
+        <ChipRow
+          key="r"
+          label="Kind"
+          value="a"
+          options={[
+            { value: 'a', label: 'A' },
+            { value: 'b', label: 'B' },
+            { value: 'c', label: 'C' },
+            { value: 'd', label: 'D' },
+            { value: 'e', label: 'E' },
+          ]}
+          onChange={noop}
+        />,
+      ],
+      [
+        'segmented option',
+        <SegmentedControl
+          key="s"
+          label="Pick"
+          value="a"
+          options={[
+            { value: 'a', label: 'One' },
+            { value: 'b', label: 'Two' },
+          ]}
+          onChange={noop}
+        />,
+      ],
       ['list row as button', <ListRow key="l" title="Row" onClick={noop} />],
-      ['tab', <UnderlineTabs key="t" label="Tabs" value="a" options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} onChange={noop} />],
+      [
+        'tab',
+        <UnderlineTabs
+          key="t"
+          label="Tabs"
+          value="a"
+          options={[
+            { value: 'a', label: 'A' },
+            { value: 'b', label: 'B' },
+          ]}
+          onChange={noop}
+        />,
+      ],
       ['switch', <Switch key="w" checked={false} onCheckedChange={noop} label="On" />],
       ['checkbox', <Checkbox key="k" checked={false} onCheckedChange={noop} label="Agree" />],
       ['radio', <Radio key="o" checked={false} onChange={noop} name="n" value="v" label="Pick" />],
-      ['select trigger', <SelectField key="f" label="Net" options={[{ value: 'a', label: 'A' }]} defaultValue="a" />],
+      [
+        'select trigger',
+        <SelectField key="f" label="Net" options={[{ value: 'a', label: 'A' }]} defaultValue="a" />,
+      ],
       ['address pill', <AddressPill key="p" address="x" display="x" label="Copy" />],
       ['paste pill', <PastePill key="q" onPaste={noop} />],
       ['close disc', <CloseDisc key="x" onClick={noop} />],
-      ['menu trigger', <Menu key="m" label="More"><button type="button">A</button></Menu>],
-      ['amount entry', <AmountEntry key="ae" value="1" onValueChange={noop} label="Amount" unit="PAX" />],
+      [
+        'menu trigger',
+        <Menu key="m" label="More">
+          <button type="button">A</button>
+        </Menu>,
+      ],
+      [
+        'amount entry',
+        <AmountEntry key="ae" value="1" onValueChange={noop} label="Amount" unit="PAX" />,
+      ],
       ['amount cell', <AmountCell key="ac" label="Amount" value="1" onValueChange={noop} />],
     ];
     const ring = /focus-visible\]?:(\[&>i\]:)?outline-2/;
     for (const [name, element] of pieces) {
       const view = await render(element);
-      const focusable = [...view.querySelectorAll<HTMLElement>('button:not([role=menu] *), input, select, a[href]')];
+      const focusable = [
+        ...view.querySelectorAll<HTMLElement>('button:not([role=menu] *), input, select, a[href]'),
+      ];
       expect(focusable.length, name).toBeGreaterThan(0);
       for (const target of focusable) {
         let node: HTMLElement | null = target;
@@ -1119,7 +1561,9 @@ describe('wallet kit: the remaining standard pieces', () => {
   it('phrase words never truncate and a covered secret is not in the page (K-11, setup N7)', async () => {
     const grid = await render(<PhraseGrid words={['abandon', 'zoologicalword']} readOnly />);
     for (const cell of grid.querySelectorAll('[data-ui=phrase-word] *')) {
-      expect(cell.className).not.toMatch(/truncate|break-all|line-clamp|text-ellipsis|overflow-hidden/);
+      expect(cell.className).not.toMatch(
+        /truncate|break-all|line-clamp|text-ellipsis|overflow-hidden/
+      );
     }
     const covered = await render(
       <RevealCover revealed={false} onReveal={() => undefined}>
@@ -1138,17 +1582,38 @@ describe('wallet kit: the remaining standard pieces', () => {
 
   it('segmented labels never clip at double text: nothing inside hides overflow and a long word wraps anywhere (165 N13)', async () => {
     const view = await render(
-      <SegmentedControl label="Range" value="a" options={[{ value: 'a', label: '1 day' }, { value: 'b', label: '1 week' }, { value: 'c', label: '1 month' }, { value: 'd', label: 'Everything' }]} onChange={() => undefined} />
+      <SegmentedControl
+        label="Range"
+        value="a"
+        options={[
+          { value: 'a', label: '1 day' },
+          { value: 'b', label: '1 week' },
+          { value: 'c', label: '1 month' },
+          { value: 'd', label: 'Everything' },
+        ]}
+        onChange={() => undefined}
+      />
     );
     const control = view.querySelector('[data-ui=segmented]')!;
     for (const node of [control, ...control.querySelectorAll('*')]) {
-      expect(node.getAttribute('class') ?? '').not.toMatch(/overflow-(hidden|clip)|truncate|line-clamp|(^|\s)h-(?!full)/);
+      expect(node.getAttribute('class') ?? '').not.toMatch(
+        /overflow-(hidden|clip)|truncate|line-clamp|(^|\s)h-(?!full)/
+      );
     }
-    for (const label of control.querySelectorAll('[data-ui=segment] > span')) expect(label.className).toContain('wrap-anywhere');
+    for (const label of control.querySelectorAll('[data-ui=segment] > span'))
+      expect(label.className).toContain('wrap-anywhere');
   });
 
   it('amount entry never reaches past its cell at double text and rings the cell on keyboard focus (166 N12)', async () => {
-    const view = await render(<AmountEntry value="123456789.123456" onValueChange={() => undefined} label="Amount" unit="PAX" id="send-amount" />);
+    const view = await render(
+      <AmountEntry
+        value="123456789.123456"
+        onValueChange={() => undefined}
+        label="Amount"
+        unit="PAX"
+        id="send-amount"
+      />
+    );
     const field = view.querySelector<HTMLElement>('[data-ui=amount-entry-field]')!;
     // The unit wraps under the figure when both do not fit at the floor; the input can shrink inside the cell.
     expect(field.className).toContain('flex-wrap');
@@ -1171,21 +1636,38 @@ describe('wallet kit: the remaining standard pieces', () => {
       { value: 'b', label: 'Two', disabled: true },
       { value: 'c', label: 'Three' },
     ];
-    const view = await render(<SegmentedControl label="Pick" value="a" options={options} onChange={onSegment} />);
+    const view = await render(
+      <SegmentedControl label="Pick" value="a" options={options} onChange={onSegment} />
+    );
     const segments = [...view.querySelectorAll('[role=radio]')] as HTMLButtonElement[];
     expect(segments[1].disabled).toBe(true);
-    await act(async () => segments[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
+    await act(async () =>
+      segments[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    );
     expect(onSegment).toHaveBeenCalledWith('c');
-    const off = await render(<SegmentedControl label="Pick" value="a" options={options} onChange={onSegment} disabled />);
+    const off = await render(
+      <SegmentedControl label="Pick" value="a" options={options} onChange={onSegment} disabled />
+    );
     expect(off.querySelector('[role=radiogroup]')?.getAttribute('aria-disabled')).toBe('true');
-    expect(([...off.querySelectorAll('[role=radio]')] as HTMLButtonElement[]).every((segment) => segment.disabled)).toBe(true);
+    expect(
+      ([...off.querySelectorAll('[role=radio]')] as HTMLButtonElement[]).every(
+        (segment) => segment.disabled
+      )
+    ).toBe(true);
   });
 
   it('card template, info control with its dialog, region states', async () => {
     const onRetry = vi.fn();
     const view = await render(
       <div>
-        <Card title="Market" info={<InfoButton label="About market" title="Market" partial>Figures from one source.</InfoButton>}>
+        <Card
+          title="Market"
+          info={
+            <InfoButton label="About market" title="Market" partial>
+              Figures from one source.
+            </InfoButton>
+          }
+        >
           <RegionState kind="empty">No activity yet</RegionState>
         </Card>
         <RegionState kind="unavailable" source="Price source" onRetry={onRetry}>
@@ -1198,7 +1680,9 @@ describe('wallet kit: the remaining standard pieces', () => {
     expect(card.getAttribute('aria-labelledby')).toBeTruthy();
     expect(view.querySelector('[data-partial=true]')).not.toBeNull();
     await act(async () => byName(view, 'button', 'About market').click());
-    expect(document.querySelector('dialog[data-kit-panel=dialog]')?.textContent).toContain('Figures from one source.');
+    expect(document.querySelector('dialog[data-kit-panel=dialog]')?.textContent).toContain(
+      'Figures from one source.'
+    );
     await act(async () => byName(document.body, 'button', 'Try again').click());
     expect(onRetry).toHaveBeenCalled();
   });

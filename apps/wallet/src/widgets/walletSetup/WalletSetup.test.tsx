@@ -17,7 +17,14 @@ const TEST_PIN = '135790';
 const wallet = {
   localAvailable: true,
   hasLocalWallet: false,
-  localState: { hasWallet: false, address: null, kind: null, hasPasskey: false, locked: true, waitSeconds: 0 },
+  localState: {
+    hasWallet: false,
+    address: null,
+    kind: null,
+    hasPasskey: false,
+    locked: true,
+    waitSeconds: 0,
+  },
   localIdleMinutes: 5,
   embeddedLock: null,
   embeddedAvailable: false,
@@ -75,7 +82,10 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
-async function mount(flow: SetupFlow, props: { replace?: boolean; onDone?: () => void; onCancel?: () => void } = {}) {
+async function mount(
+  flow: SetupFlow,
+  props: { replace?: boolean; onDone?: () => void; onCancel?: () => void } = {}
+) {
   await act(async () => {
     root = createRoot(container);
     root.render(
@@ -100,7 +110,8 @@ function type(input: HTMLInputElement, value: string) {
 
 function buttonNamed(text: string): HTMLButtonElement {
   const found = [...document.querySelectorAll('button')].find(
-    (button) => button.textContent?.trim().startsWith(text) || button.getAttribute('aria-label') === text
+    (button) =>
+      button.textContent?.trim().startsWith(text) || button.getAttribute('aria-label') === text
   );
   if (!found) throw new Error(`no button named ${text}`);
   return found;
@@ -121,7 +132,9 @@ describe('WalletSetup replace path', () => {
       .mockRejectedValueOnce(vaultError('REPLACEMENT_CONFIRMATION_REQUIRED'))
       .mockResolvedValueOnce(undefined);
     await mount('import');
-    await act(async () => type(document.querySelector('[data-key-field]') as HTMLInputElement, KEY));
+    await act(async () =>
+      type(document.querySelector('[data-key-field]') as HTMLInputElement, KEY)
+    );
     await click(document.querySelector('[data-setup-main]') as Element);
     await click(document.querySelector('[data-test-set-pin]') as Element);
     expect(wallet.importLocalKey).toHaveBeenLastCalledWith(KEY, TEST_PIN, false, false);
@@ -139,30 +152,40 @@ describe('WalletSetup replace path', () => {
     await click(tick);
     await click(buttonNamed(W.replaceAction));
     expect(wallet.importLocalKey).toHaveBeenLastCalledWith(KEY, TEST_PIN, true, true);
-    expect(document.querySelector('[data-setup-step]')?.getAttribute('data-setup-step')).toBe('done');
+    expect(document.querySelector('[data-setup-step]')?.getAttribute('data-setup-step')).toBe(
+      'done'
+    );
   });
 
-  it('asks before the first call when the host opens the flow to replace', async () => {
+  it('asks before input and the first call when the host opens the flow to replace', async () => {
     await mount('import', { replace: true });
-    await act(async () => type(document.querySelector('[data-key-field]') as HTMLInputElement, KEY));
-    await click(document.querySelector('[data-setup-main]') as Element);
-    await click(document.querySelector('[data-test-set-pin]') as Element);
+    expect(document.querySelector('[data-key-field]')).toBeNull();
     expect(wallet.importLocalKey).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain(W.replaceTitle);
     await click(buttonNamed(W.replaceAction));
+    await act(async () =>
+      type(document.querySelector('[data-key-field]') as HTMLInputElement, KEY)
+    );
+    await click(document.querySelector('[data-setup-main]') as Element);
+    await click(document.querySelector('[data-test-set-pin]') as Element);
     expect(wallet.importLocalKey).toHaveBeenLastCalledWith(KEY, TEST_PIN, true, false);
   });
 
-  it('leaving the replace path changes nothing and says so', async () => {
+  it('leaving the replace path changes nothing and returns to the choice', async () => {
+    const onCancel = vi.fn();
     wallet.importLocalKey.mockRejectedValueOnce(vaultError('WALLET_EXISTS'));
-    await mount('import');
-    await act(async () => type(document.querySelector('[data-key-field]') as HTMLInputElement, KEY));
+    await mount('import', { onCancel });
+    await act(async () =>
+      type(document.querySelector('[data-key-field]') as HTMLInputElement, KEY)
+    );
     await click(document.querySelector('[data-setup-main]') as Element);
     await click(document.querySelector('[data-test-set-pin]') as Element);
-    await click(buttonNamed(W.cancel));
+    await click(buttonNamed(W.keepWallet));
     expect(wallet.importLocalKey).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('[data-setup-step]')?.getAttribute('data-setup-step')).toBe('entry');
-    expect(document.body.textContent).toContain(W.errorExistsTitle);
+    expect(document.querySelector('[data-setup-step]')).toBeNull();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).not.toContain(W.errorExistsTitle);
+    expect(setupHeld()).toBeNull();
   });
 });
 
@@ -202,7 +225,12 @@ describe('WalletSetup leaving and unmount', () => {
       const value = useMemo(() => ({ hold, holds }) as unknown as ShellCore, [hold, holds]);
       return (
         <ShellCoreContext.Provider value={value}>
-          <WalletSetup flow="import" host="shell" onDone={() => undefined} onCancel={() => undefined} />
+          <WalletSetup
+            flow="import"
+            host="shell"
+            onDone={() => undefined}
+            onCancel={() => undefined}
+          />
         </ShellCoreContext.Provider>
       );
     }
@@ -242,8 +270,15 @@ describe('WalletSetup leaving and unmount', () => {
     for (let i = 0; i < 12; i += 1) await act(async () => type(fields[i], phrase[i]));
     await click(document.querySelector('[data-setup-main]') as Element);
     await click(document.querySelector('[data-test-set-pin]') as Element);
-    expect(wallet.restoreLocalWallet).toHaveBeenLastCalledWith(phrase.join(' '), TEST_PIN, false, false);
-    expect(document.querySelector('[data-setup-step]')?.getAttribute('data-setup-step')).toBe('done');
+    expect(wallet.restoreLocalWallet).toHaveBeenLastCalledWith(
+      phrase.join(' '),
+      TEST_PIN,
+      false,
+      false
+    );
+    expect(document.querySelector('[data-setup-step]')?.getAttribute('data-setup-step')).toBe(
+      'done'
+    );
     expect(document.body.textContent).not.toContain(phrase.join(' '));
   });
 });
