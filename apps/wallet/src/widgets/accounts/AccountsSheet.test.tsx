@@ -6,7 +6,15 @@ import { AccountsSheetView, accountsHeader } from './AccountsSheet';
 import { settingsAwayFromDefault } from './settingsChanged';
 import { AccountsPanel, type AccountsPanelLabels } from './AccountsPanel';
 import { ListRow } from '@/components/ui';
-import { addressInRows, addressShort, COPIED_TICK_MS, custodyWord } from './accountFacts';
+import type { ListedAccount } from '@/wallet/WalletProvider';
+import {
+  accountEditPage,
+  accountKindLabel,
+  addressInRows,
+  addressShort,
+  COPIED_TICK_MS,
+  custodyWord,
+} from './accountFacts';
 
 vi.mock('@/lib/queries', () => ({
   usePortfolioQuery: () => ({
@@ -267,3 +275,54 @@ test('the total is the kit fitting figure, never cut by an ellipsis', async () =
     await view.unmount();
   }
 });
+
+function accountKindsAndEditPathsNameTheSelectedAccount() {
+  const phrase: ListedAccount = {
+    id: 'local:0x1234',
+    mode: 'local',
+    name: 'Savings',
+    address: ADDRESS,
+    secretId: 'phrase-one',
+    kind: 'phrase',
+    path: "m/44'/60'/0'/0/0",
+    hidden: false,
+    lastOfSecret: false,
+  };
+  const sibling: ListedAccount = { ...phrase, id: 'local:0x5678', name: 'Spending' };
+  const another: ListedAccount = {
+    ...phrase,
+    id: 'local:0x9012',
+    secretId: 'phrase-two',
+    lastOfSecret: true,
+  };
+  const imported: ListedAccount = {
+    ...another,
+    id: 'local:0xabcd',
+    secretId: 'key-one',
+    kind: 'single-key',
+    path: null,
+  };
+  const embedded: ListedAccount = {
+    ...phrase,
+    id: 'embedded',
+    mode: 'embedded',
+    kind: 'embedded',
+    secretId: null,
+    path: null,
+  };
+  const accounts = [embedded, phrase, sibling, another, imported];
+  expect(accounts.map((account) => accountKindLabel(account, accounts))).toEqual([
+    'Email',
+    'Recovery phrase 1',
+    'Recovery phrase 1',
+    'Recovery phrase 2',
+    'Imported key',
+  ]);
+  expect(accountEditPage(phrase)).toBe('edit/0x1234');
+  expect(accountEditPage(sibling)).toBe('edit/0x5678');
+  expect(accountEditPage(embedded)).toBe('edit/embedded');
+}
+test(
+  accountKindsAndEditPathsNameTheSelectedAccount.name,
+  accountKindsAndEditPathsNameTheSelectedAccount
+);

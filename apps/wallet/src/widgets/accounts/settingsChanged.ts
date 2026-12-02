@@ -34,10 +34,17 @@ export function useSettingsAwayFromDefault(refreshKey: unknown): boolean {
     setAway(read());
     const refresh = () => setAway(read());
     window.addEventListener(RPC_CHANGED_EVENT, refresh);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
     window.addEventListener('storage', refresh);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.removeEventListener(RPC_CHANGED_EVENT, refresh);
       window.removeEventListener('storage', refresh);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [refreshKey]);
   return away;

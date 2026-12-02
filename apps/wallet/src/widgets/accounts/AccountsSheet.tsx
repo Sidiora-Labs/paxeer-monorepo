@@ -5,22 +5,27 @@
  * the header carries the Settings glyph, with a dot while a setting stands away from its
  * default; the desktop popover has no header, so the panel draws its own Settings row.
  */
-import { useMemo } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { ListRow } from '@/components/ui';
 import type { HeaderConfig, ShellApi } from '@/widgets/shell/context';
 import { useFrameInfo, useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { useLocale } from '@/providers/LocaleProvider';
 import { useInterface } from '@/theme/interface';
-import { useWallet, useWalletState } from '@/wallet/WalletProvider';
-import { accountOptions } from './AccountChoices';
+import { useWallet } from '@/wallet/WalletProvider';
 import {
   AccountsPanel,
   AccountSub,
   SettingsGlyphWithDot,
   type AccountsPanelLabels,
 } from './AccountsPanel';
-import { useAccountFacts, type AccountFacts } from './accountFacts';
+import {
+  ACCOUNT_WORDS as A,
+  accountEditPage,
+  useAccountAccess,
+  useAccountFacts,
+  type AccountFacts,
+} from './accountFacts';
 import { useSettingsAwayFromDefault } from './settingsChanged';
 import { useAccountsPalette } from './palette';
 
@@ -94,7 +99,34 @@ export function AccountsSheet() {
   const { t } = useLocale();
   const facts = useAccountFacts();
   const wallet = useWallet();
-  const state = useWalletState();
+  const access = useAccountAccess();
+  const [refreshError, setRefreshError] = useState('');
+  const hold = useRef<(() => void) | null>(null);
+  const { hold: holdShell } = shell;
+  const onReorderChange = useCallback(
+    (editing: boolean) => {
+      if (editing && !hold.current) hold.current = holdShell('account-reorder');
+      if (!editing) {
+        hold.current?.();
+        hold.current = null;
+      }
+    },
+    [holdShell]
+  );
+  useEffect(
+    () => () => {
+      hold.current?.();
+    },
+    []
+  );
+  const refresh = async () => {
+    setRefreshError('');
+    try {
+      await wallet.refreshLocalState();
+    } catch {
+      setRefreshError(A.unavailable);
+    }
+  };
   const desktop = useInterface() === 'desktop';
   const { pushSheetPage, toast } = shell;
   const dot = useSettingsAwayFromDefault(frame?.isTop);
@@ -106,13 +138,20 @@ export function AccountsSheet() {
     settingsLabel,
     dot,
   ]);
-  useAccountsPalette({
-    address: facts.address,
-    name: facts.name,
-    copyAddress: t.settings.copyAddress,
-    copied: t.settings.addressCopied,
-  });
-  const onCopied = useMemo(() => () => void toast({ title: t.settings.addressCopied }), [toast, t]);
+  useAccountsPalette(
+    {
+      address: facts.address,
+      name: facts.name,
+      copyAddress: t.settings.copyAddress,
+      copied: t.settings.addressCopied,
+    },
+    {
+      accounts: wallet.accounts,
+      activeId: wallet.activeAccount?.id,
+      select: (id) => access(() => wallet.switchAccount(id)),
+    }
+  );
+  const onCopied = () => void toast({ title: t.settings.addressCopied });
   const labels: AccountsPanelLabels = {
     copyAddress: t.settings.copyAddress,
     settings: settingsLabel,
@@ -127,23 +166,31 @@ export function AccountsSheet() {
   return (
     <AccountsPanel
       facts={facts}
-      accounts={state.accounts}
-      activeId={state.activeAccount?.id}
+      listedAccounts={wallet.accounts}
+      activeId={wallet.activeAccount?.id}
+      onSelectAccount={async (id) => {
+        await access(() => wallet.switchAccount(id));
+        shell.closeSheet();
+      }}
+      onEditAccount={(id) => {
+        const account = wallet.accounts.find((entry) => entry.id === id);
+        if (account) pushSheetPage(accountEditPage(account));
+      }}
+      onReorderAccounts={(ids) => access(() => wallet.reorderAccounts(ids))}
+      onReorderChange={onReorderChange}
+      error={
+        refreshError ||
+        (wallet.localState.migrationError || (wallet.mode === 'local' && wallet.error)
+          ? A.unavailable
+          : '')
+      }
+      onRetry={refresh}
       labels={labels}
       onOpenDetails={() => pushSheetPage('account')}
       onCopied={onCopied}
       addRow={
-        facts.loading ||
-        !accountOptions({
-          ...wallet,
-          hasLocalWallet: wallet.hasLocalWallet || wallet.localState.hasWallet,
-        }).device ? null : (
-          <ListRow
-            kind="nav"
-            icon={<Plus />}
-            title={t.settings.addOrConnect}
-            onClick={() => pushSheetPage('add')}
-          />
+        facts.loading || !wallet.localAvailable ? null : (
+          <ListRow kind="nav" icon={<Plus />} title={A.add} onClick={() => pushSheetPage('add')} />
         )
       }
       desktop={

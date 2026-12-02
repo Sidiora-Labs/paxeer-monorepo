@@ -7,11 +7,14 @@
  * the address strip, the total with its eye, the round actions, the account rows and the
  * Settings row (with the dot while a setting stands away from its default).
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
+  ArrowUp,
+  ArrowDown,
+  GripVertical,
   Check,
   Copy,
   Eye,
@@ -32,6 +35,7 @@ import { Pencil } from 'lucide-react';
 import { Dialog as DesktopDialog } from '@/components/ui/overlay';
 import { useInterface } from '@/theme/interface';
 import type { WalletAccount } from '@/lib/wallet/types';
+import type { ListedAccount } from '@/wallet/WalletProvider';
 import { formatAccountTotal } from './accountTotal';
 import { W } from './wording';
 import { AccountFigure } from './AccountFigure';
@@ -40,7 +44,14 @@ import { SettingsGroup } from '@/widgets/settings/SettingsGroup';
 import { FOCUS, FOCUS_INSET, TYPE, maskFigure } from '@/components/ui/kit-styles';
 import { usePaxPriceQuery, usePortfolioQuery } from '@/lib/queries';
 import { KitAvatar } from '@/widgets/shell/kit';
-import { addressInRows, useCopyAddress, type AccountFacts } from './accountFacts';
+import {
+  ACCOUNT_WORDS as A,
+  accountActionCancelled,
+  accountKindLabel,
+  addressInRows,
+  useCopyAddress,
+  type AccountFacts,
+} from './accountFacts';
 
 export interface AccountsPanelLabels {
   copyAddress: string;
@@ -61,6 +72,12 @@ export interface AccountsPanelProps {
   onCopied?(): void;
   accounts?: readonly WalletAccount[];
   activeId?: string;
+  listedAccounts?: readonly ListedAccount[];
+  onEditAccount?(id: string): void;
+  onReorderAccounts?(ids: readonly string[]): Promise<void>;
+  onReorderChange?(editing: boolean): void;
+  error?: string;
+  onRetry?(): Promise<void>;
   onSelectAccount?(id: string): Promise<void>;
   onRenameAccount?(id: string, name: string): Promise<void>;
   /** The "Add or connect wallet" row, last in the account group. */
@@ -143,7 +160,7 @@ function RoundAction({
       >
         {icon}
       </span>
-      <span className={`truncate ${TYPE.caption}`}>{label}</span>
+      <span className={`text-center ${TYPE.caption}`}>{label}</span>
     </button>
   );
 }
@@ -210,22 +227,33 @@ function AccountListRow({
   custody,
   onSelect,
   onRename,
+  busy,
+  editLabel,
+  reorder,
 }: {
   account: Pick<WalletAccount, 'id' | 'name' | 'address'>;
   selected: boolean;
   custody?: string;
   onSelect(): void;
   onRename(): void;
+  busy?: boolean;
+  editLabel?: string;
+  reorder?: ReactNode;
 }) {
   const total = useAccountTotal(account.address);
   return (
-    <div className="flex min-h-row flex-wrap items-center gap-2 bg-pax-raised-card pe-2">
+    <div
+      data-sort-id={account.id}
+      className="flex min-h-14 flex-wrap items-center gap-2 bg-pax-raised-card pe-2 desktop:min-h-12"
+    >
+      {reorder}
       <span data-account-row="" className="contents">
         <button
           type="button"
           aria-current={selected || undefined}
           onClick={onSelect}
-          className={`flex min-h-row min-w-0 flex-1 basis-32 flex-wrap items-center gap-2 px-2 py-2 text-left ${FOCUS_INSET}`}
+          disabled={busy}
+          className={`flex min-h-14 desktop:min-h-12 min-w-0 flex-1 basis-32 flex-wrap items-center gap-2 px-2 py-2 text-left ${FOCUS_INSET}`}
         >
           <span className="relative shrink-0">
             <KitAvatar src={getAccountAvatar(account.address)} name={account.name} size={40} />
@@ -257,9 +285,16 @@ function AccountListRow({
           </span>
         </button>
       </span>
-      <IconButton className="ms-auto" label={`${W.rename}: ${account.name}`} onClick={onRename}>
-        <Pencil />
-      </IconButton>
+      {reorder ? null : (
+        <IconButton
+          className="ms-auto"
+          disabled={busy}
+          label={`${editLabel ?? W.rename}: ${account.name}`}
+          onClick={onRename}
+        >
+          <Pencil />
+        </IconButton>
+      )}
     </div>
   );
 }
@@ -275,6 +310,12 @@ export function AccountsPanel({
   activeId,
   onSelectAccount,
   onRenameAccount,
+  listedAccounts,
+  onEditAccount,
+  onReorderAccounts,
+  onReorderChange,
+  error,
+  onRetry,
 }: AccountsPanelProps) {
   const { copied, copy } = useCopyAddress(facts.address, onCopied);
   const interfaceName = useInterface();
@@ -283,12 +324,32 @@ export function AccountsPanel({
   const [renaming, setRenaming] = useState<Pick<WalletAccount, 'id' | 'name'> | null>(null);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showHidden, setShowHidden] = useState(false);
+  const [order, setOrder] = useState<readonly string[] | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const dragged = useRef<string | null>(null);
+  const running = useRef(false);
+  const local = listedAccounts?.filter((account) => account.mode === 'local') ?? [];
+  const editing = order !== null;
+  useEffect(() => {
+    onReorderChange?.(editing);
+    return () => onReorderChange?.(false);
+  }, [editing, onReorderChange]);
+  const sorted =
+    order && listedAccounts
+      ? [
+          ...listedAccounts.filter((account) => account.mode !== 'local'),
+          ...order.flatMap((id) => listedAccounts.filter((account) => account.id === id)),
+          ...local.filter((account) => !order.includes(account.id)),
+        ]
+      : listedAccounts;
   const list =
+    sorted?.filter((account) => editing || showHidden || !account.hidden) ??
     accounts ??
     (facts.address ? [{ id: facts.address, name: facts.name, address: facts.address }] : []);
   const select = async (id: string) => {
-    if (busy) return;
-    if (id === (activeId ?? facts.address)) {
+    if (running.current || editing) return;
+    if (!onSelectAccount && id === (activeId ?? facts.address)) {
       onOpenDetails();
       return;
     }
@@ -297,25 +358,33 @@ export function AccountsPanel({
       return;
     }
     setNotice('');
+    running.current = true;
     setBusy(true);
     try {
       await onSelectAccount(id);
-    } catch {
-      setNotice(W.switchFailed);
+    } catch (error) {
+      if (!accountActionCancelled(error)) setNotice(W.switchFailed);
     } finally {
+      running.current = false;
       setBusy(false);
     }
   };
   const rename = async () => {
-    if (!renaming || !name.trim() || !onRenameAccount || busy) return;
+    if (!renaming || !onRenameAccount || running.current) return;
+    if (!name.trim() || name.trim().length > 24) {
+      setNotice(A.nameInvalid);
+      return;
+    }
+    running.current = true;
     setNotice('');
     setBusy(true);
     try {
       await onRenameAccount(renaming.id, name.trim());
       setRenaming(null);
-    } catch {
-      setNotice(W.renameFailed);
+    } catch (error) {
+      if (!accountActionCancelled(error)) setNotice(W.renameFailed);
     } finally {
+      running.current = false;
       setBusy(false);
     }
   };
@@ -331,6 +400,13 @@ export function AccountsPanel({
         value={name}
         onChange={(event) => setName(event.target.value)}
         readOnly={busy}
+        maxLength={24}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            void rename();
+          }
+        }}
       />
       {notice ? <Notice tone="error">{notice}</Notice> : null}
     </>
@@ -341,7 +417,7 @@ export function AccountsPanel({
         {W.cancel}
       </Button>
       <Button
-        disabled={!name.trim()}
+        disabled={!name.trim() || name.trim().length > 24}
         loading={busy}
         busyLabel={W.saving}
         onClick={() => void rename()}
@@ -350,17 +426,163 @@ export function AccountsPanel({
       </Button>
     </ButtonPair>
   );
+  const move = (id: string, target: number) => {
+    setOrder((current) => {
+      if (!current || running.current) return current;
+      const from = current.indexOf(id);
+      if (from < 0 || target < 0 || target >= current.length || from === target) return current;
+      const next = [...current];
+      next.splice(from, 1);
+      next.splice(target, 0, id);
+      return next;
+    });
+    const account = local.find((entry) => entry.id === id);
+    if (account) setAnnouncement(`${account.name}: ${target + 1} / ${local.length}`);
+  };
+  const saveOrder = async () => {
+    if (!order || !onReorderAccounts || running.current) return;
+    running.current = true;
+    setBusy(true);
+    setNotice('');
+    try {
+      const currentIds = local.map((account) => account.id);
+      const next = [
+        ...order.filter((id) => currentIds.includes(id)),
+        ...currentIds.filter((id) => !order.includes(id)),
+      ];
+      await onReorderAccounts(next);
+      setOrder(null);
+    } catch (error) {
+      if (!accountActionCancelled(error)) setNotice(A.reorderFailed);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  };
   const rows = (
     <>
+      {onReorderAccounts || listedAccounts?.some((account) => account.hidden) ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {listedAccounts?.some((account) => account.hidden) && !editing ? (
+            <Button
+              variant="text"
+              aria-pressed={showHidden}
+              onClick={() => setShowHidden((value) => !value)}
+            >
+              {A.showHidden}
+            </Button>
+          ) : (
+            <span />
+          )}
+          {onReorderAccounts && (local.length > 1 || editing) ? (
+            <Button
+              variant="text"
+              disabled={busy}
+              loading={busy && editing}
+              busyLabel={W.saving}
+              onClick={() =>
+                editing ? void saveOrder() : setOrder(local.map((account) => account.id))
+              }
+            >
+              {editing ? A.done : A.edit}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <span className="sr-only" role="status">
+        {announcement}
+      </span>
+      {error ? (
+        <Notice tone="error" title={A.unavailable}>
+          <p>{error}</p>
+          {onRetry ? (
+            <Button variant="text" onClick={() => void onRetry()}>
+              {A.tryAgain}
+            </Button>
+          ) : null}
+        </Notice>
+      ) : null}
       <SettingsGroup>
         {list.map((account) => (
           <AccountListRow
             key={account.id}
             account={account}
             selected={account.id === (activeId ?? facts.address)}
-            custody={accounts ? undefined : facts.custody}
+            custody={
+              listedAccounts
+                ? (() => {
+                    const entry = listedAccounts.find((item) => item.id === account.id)!;
+                    return `${accountKindLabel(entry, listedAccounts)}${entry.hidden ? ` · ${A.hidden}` : ''}`;
+                  })()
+                : accounts
+                  ? undefined
+                  : facts.custody
+            }
+            busy={busy || editing}
+            editLabel={onEditAccount ? A.editAccount : undefined}
+            reorder={
+              editing && order?.includes(account.id) ? (
+                <div className="flex items-center" data-reorder-controls="">
+                  <button
+                    type="button"
+                    aria-label={`${A.move}: ${account.name}`}
+                    disabled={busy}
+                    className={`flex size-hit touch-none items-center justify-center text-pax-secondary ${FOCUS_INSET}`}
+                    onKeyDown={(event) => {
+                      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                        event.preventDefault();
+                        move(
+                          account.id,
+                          order.indexOf(account.id) + (event.key === 'ArrowUp' ? -1 : 1)
+                        );
+                      }
+                    }}
+                    onPointerDown={(event) => {
+                      dragged.current = account.id;
+                      event.currentTarget.setPointerCapture?.(event.pointerId);
+                    }}
+                    onPointerMove={(event) => {
+                      if (dragged.current !== account.id) return;
+                      const target = document
+                        .elementFromPoint(event.clientX, event.clientY)
+                        ?.closest('[data-sort-id]')
+                        ?.getAttribute('data-sort-id');
+                      if (target && order.includes(target)) move(account.id, order.indexOf(target));
+                    }}
+                    onPointerUp={() => {
+                      dragged.current = null;
+                    }}
+                    onPointerCancel={() => {
+                      dragged.current = null;
+                    }}
+                  >
+                    <GripVertical aria-hidden="true" className="size-glyph" />
+                  </button>
+                  <div className="flex flex-col">
+                    <IconButton
+                      label={`${A.moveUp}: ${account.name}`}
+                      disabled={busy || order.indexOf(account.id) === 0}
+                      onClick={() => move(account.id, order.indexOf(account.id) - 1)}
+                    >
+                      <ArrowUp />
+                    </IconButton>
+                    <IconButton
+                      label={`${A.moveDown}: ${account.name}`}
+                      disabled={busy || order.indexOf(account.id) === order.length - 1}
+                      onClick={() => move(account.id, order.indexOf(account.id) + 1)}
+                    >
+                      <ArrowDown />
+                    </IconButton>
+                  </div>
+                </div>
+              ) : undefined
+            }
             onSelect={() => void select(account.id)}
             onRename={() => {
+              if (onEditAccount) {
+                onEditAccount(account.id);
+                return;
+              }
               if (!onRenameAccount) {
                 setNotice(W.renameUnavailable);
                 return;
@@ -380,9 +602,9 @@ export function AccountsPanel({
             disabled={!facts.address}
           />
         )}
-        {addRow ?? null}
+        {editing ? null : (addRow ?? null)}
       </SettingsGroup>
-      {notice && !renaming ? <Notice tone="info">{notice}</Notice> : null}
+      {notice && !renaming ? <Notice tone="error">{notice}</Notice> : null}
       {interfaceName === 'desktop' ? (
         <DesktopDialog
           open={renaming !== null}

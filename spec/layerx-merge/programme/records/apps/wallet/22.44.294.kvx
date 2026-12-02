@@ -1,0 +1,3 @@
+local_native_and_token_send_execute_on_the_test_chain = true
+cases_todo_or_skipped = 0
+sequencer_enabled = true
