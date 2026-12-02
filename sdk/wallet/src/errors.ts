@@ -112,6 +112,30 @@ export class GatewayRefusalError extends ProviderRpcError {
   }
 }
 
+export function isRetriableProvisionCode(code: string): boolean {
+  return (
+    code === 'gas_station_unavailable' ||
+    code === 'attestor_unavailable' ||
+    code === 'custody_inventory_pending' ||
+    code === 'custody_authority_unavailable'
+  );
+}
+
+export class WalletProvisionUnavailableError extends ProviderRpcError {
+  public readonly retriable: boolean;
+
+  constructor(
+    public readonly gatewayCode: string,
+    public readonly status: number,
+    message = 'wallet provision is unavailable',
+  ) {
+    const retriable = isRetriableProvisionCode(gatewayCode);
+    super(PROVIDER_ERROR_CODES.disconnected, message, { gatewayCode, status, retriable });
+    this.name = 'WalletProvisionUnavailableError';
+    this.retriable = retriable;
+  }
+}
+
 export class RpcResponseError extends ProviderRpcError {
   constructor(code: number, message: string, data?: unknown) {
     super(code, message, data);
