@@ -3,6 +3,14 @@ import { getBlockscoutClient } from '../data/client';
 import type { ChainStats } from '../data/api/stats';
 import type { Token } from '../data/types/token';
 import { marketIdentity, positiveDecimal, type MarketReadOptions } from './token';
+import { walletApiUrl } from '../constants';
+
+export function tokenMarketPriceUrl(
+  market: NonNullable<ReturnType<typeof marketIdentity>['market']>,
+  symbol: string
+): string {
+  return walletApiUrl(`/wallet/api/market/${market}/price?symbol=${encodeURIComponent(symbol)}`);
+}
 
 export type TokenPrice =
   | { price: string; source: 'explorer' | 'market'; state: 'live'; read_at: string }
@@ -34,10 +42,9 @@ export async function resolveTokenPrice(
 
   if (identity.market && identity.symbol) {
     try {
-      const response = await fetch(
-        `/wallet/api/market/${identity.market}/price?symbol=${encodeURIComponent(identity.symbol)}`,
-        { headers: { Accept: 'application/json' } }
-      );
+      const response = await fetch(tokenMarketPriceUrl(identity.market, identity.symbol), {
+        headers: { Accept: 'application/json' },
+      });
       if (response.ok) {
         const data: PaxPriceResponse = await response.json();
         const price = positiveDecimal(data.price);

@@ -13,8 +13,14 @@
 
 import { currencyRatesRepository, preferencesRepository } from '@/platform/storage/repositories';
 import { PWA_NETWORK_ENV, configuredBase } from '@/pwa/config';
+import { walletApiUrl } from './constants';
 
 export const DEFAULT_FX_RATES_BASE = '/wallet/api/fx';
+
+export function currencyRatesUrl(): string {
+  const base = configuredBase(PWA_NETWORK_ENV.fxRates) ?? DEFAULT_FX_RATES_BASE;
+  return walletApiUrl(base, 'latest/USD');
+}
 
 // Supported fiat currencies (matching the settings dropdown)
 export const FIAT_CURRENCIES = [
@@ -86,8 +92,7 @@ function isStale(): boolean {
 
 async function fetchRates(): Promise<void> {
   try {
-    const base = configuredBase(PWA_NETWORK_ENV.fxRates) ?? DEFAULT_FX_RATES_BASE;
-    const res = await fetch(`${base}/latest/USD`, { signal: AbortSignal.timeout(10_000) });
+    const res = await fetch(currencyRatesUrl(), { signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as {
       result?: unknown;

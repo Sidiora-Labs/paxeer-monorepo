@@ -2,6 +2,16 @@ import { TOKENS as SWAP_SDK_TOKENS } from '@/lib/swap/sdk/addresses';
 import { preferencesRepository } from '../platform/storage/repositories';
 import { networkForChainId } from './networks';
 
+export function walletApiUrl(base: string, path = ''): string {
+  const input = path ? `${base.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}` : base;
+  const suffixAt = input.search(/[?#]/);
+  const pathname = suffixAt === -1 ? input : input.slice(0, suffixAt);
+  const suffix = suffixAt === -1 ? '' : input.slice(suffixAt);
+  return `${pathname.replace(/\/+$/, '')}/${suffix}`;
+}
+
+const WALLET_API_BASE = '/wallet/api/wallet';
+
 export const PAXEER_CONFIG = {
   rpcUrl: process.env.NEXT_PUBLIC_PAXEER_RPC_URL ?? '',
   chainId: Number(process.env.NEXT_PUBLIC_CHAIN_ID) || 125,
@@ -10,18 +20,18 @@ export const PAXEER_CONFIG = {
   // `/wallet/api/wallet/[...path]` forwards to BLOCKSCOUT_UPSTREAM_BASE on the
   // server. Keeping these as relative paths means no upstream host ever
   // ships in the client bundle, and Capacitor + PWA share one origin.
-  paxscanApi: '/wallet/api/wallet',
+  paxscanApi: WALLET_API_BASE,
   // Cutover: the proxy upstream (BLOCKSCOUT_UPSTREAM_BASE) now points at the
   // first-party paxeer-indexer read API, which serves the Blockscout v2
   // contract at /api/v2 and the wallet BFF (portfolio/holdings/balance,
   // market, candles, ws/stream) at /api/v1. The deprecated Sidiora
   // portfolio/spot bases use the same-origin proxy so every legacy
   // caller also lands on the indexer.
-  portfolioApiBase: '/wallet/api/wallet',
-  blockscoutApiBase: '/wallet/api/wallet',
+  portfolioApiBase: WALLET_API_BASE,
+  blockscoutApiBase: WALLET_API_BASE,
   /** @deprecated Use blockscoutApiBase — kept for callers that hit /api/v2 directly */
-  indexerApiBase: '/wallet/api/wallet/api/v2',
-  spotApiBase: '/wallet/api/wallet',
+  indexerApiBase: `${WALLET_API_BASE}/api/v2`,
+  spotApiBase: WALLET_API_BASE,
   sessionTimeoutMs: 15 * 60 * 1000,
   encryptionTimeoutMs: 30 * 60 * 1000,
 } as const;

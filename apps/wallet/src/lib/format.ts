@@ -1,9 +1,9 @@
 import { convertFromUsd, formatUsdAsFiat, type FiatCurrency } from '@/lib/currency';
 import { preferencesRepository } from '@/platform/storage/repositories';
+import { shortForm } from '@/components/ui/kit-styles';
 
-export function shortenAddress(addr: string, chars = 4): string {
-  if (!addr) return '';
-  return `${addr.slice(0, chars + 2)}...${addr.slice(-chars)}`;
+export function shortenAddress(addr: string, _chars = 4): string {
+  return shortForm(addr);
 }
 
 export function formatBalance(wei: string | bigint, decimals = 18, display = 4): string {
