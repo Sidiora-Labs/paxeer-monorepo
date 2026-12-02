@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sdkLimiter } from '@/lib/rateLimit';
-import type { PaxHistoryResponse } from '@/lib/api';
+import type { RankingCategory } from '@/lib/api';
+import {
+  chartHistory,
+  poolHistoryUnavailable,
+  poolHolders,
+  poolRankings,
+  POOL_RANKING_CATEGORIES,
+} from '../pool-contract';
 import { poolSource } from '../pool-source';
 import {
   boundaryErrorResponse,
@@ -19,46 +26,33 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-function chartHistory(body: ArrayBuffer): PaxHistoryResponse {
-  const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error('Invalid pool history');
+function rankingPage(query: URLSearchParams): { limit: number; offset: number } {
+  for (const [key, value] of query) {
+    if (
+      (key !== 'limit' && key !== 'offset') ||
+      query.getAll(key).length !== 1 ||
+      !/^\d+$/.test(value)
+    ) {
+      throw new HttpBoundaryError(400, 'QUERY_INVALID', 'Query is invalid');
+    }
   }
-  const history = value as Record<string, unknown>;
-  if (history.s === 'no_data') {
-    return { s: 'no_data', t: [], o: [], h: [], l: [], c: [], v: [] };
-  }
-  function numbers(input: unknown): input is number[] {
-    return Array.isArray(input) && input.every((n) => typeof n === 'number' && Number.isFinite(n));
-  }
+  const limit = Number(query.get('limit') ?? 20);
+  const offset = Number(query.get('offset') ?? 0);
   if (
-    history.s !== 'ok' ||
-    !numbers(history.t) ||
-    !numbers(history.o) ||
-    !numbers(history.h) ||
-    !numbers(history.l) ||
-    !numbers(history.c) ||
-    !numbers(history.v)
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 100 ||
+    !Number.isInteger(offset) ||
+    offset < 0 ||
+    offset > 99
   ) {
-    throw new Error('Invalid pool history');
+    throw new HttpBoundaryError(400, 'QUERY_INVALID', 'Query is invalid');
   }
-  const length = history.t.length;
-  if (
-    ![history.o, history.h, history.l, history.c, history.v].every(
-      (values) => values.length === length
-    )
-  ) {
-    throw new Error('Invalid pool history');
-  }
-  return {
-    s: history.s,
-    t: history.t,
-    o: history.o,
-    h: history.h,
-    l: history.l,
-    c: history.c,
-    v: history.v,
-  };
+  return { limit, offset };
+}
+
+function parsedBody(body: ArrayBuffer): unknown {
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
 }
 
 export async function GET(
@@ -81,8 +75,28 @@ export async function GET(
       return publicError(503, 'POOL_SOURCE_UNSET', 'Pool data is not configured');
     }
     const historyRead = source.dedicated && kind === 'candles' && rest.join('/') === 'history';
-    const path = historyRead ? 'v2/udf/history' : rest.join('/');
-    const upstream = `${source.base}${path ? `/${path}` : ''}${request.nextUrl.search}`;
+    const rankingRead =
+      source.dedicated && kind === 'ranking' && rest.length === 2 && rest[0] === 'rankings';
+    const holdersRead =
+      source.dedicated &&
+      kind === 'stats' &&
+      rest.length === 4 &&
+      rest[0] === 'stats' &&
+      rest[2] === 'holders' &&
+      rest[3] === 'distribution';
+    let path = historyRead ? 'v2/udf/history' : rest.join('/');
+    let query = request.nextUrl.search;
+    let page: { category: RankingCategory; limit: number; offset: number } | undefined;
+    if (rankingRead) {
+      if (!Object.prototype.hasOwnProperty.call(POOL_RANKING_CATEGORIES, rest[1])) {
+        return publicError(404, 'POOL_CATEGORY_UNKNOWN', 'Pool ranking category is unknown');
+      }
+      const category = rest[1] as RankingCategory;
+      page = { category, ...rankingPage(request.nextUrl.searchParams) };
+      path = `v2/rankings/${POOL_RANKING_CATEGORIES[category]}`;
+      query = `?limit=${Math.min(100, page.limit + page.offset)}`;
+    }
+    const upstream = `${source.base}${path ? `/${path}` : ''}${query}`;
     const upstreamRes = await fetch(upstream, {
       method: 'GET',
       headers: { Accept: 'application/json' },
@@ -96,9 +110,33 @@ export async function GET(
       allowedContentTypes: new Set(['application/json']),
     });
 
-    const responseBody = historyRead && upstreamRes.ok ? JSON.stringify(chartHistory(body)) : body;
+    let status = upstreamRes.status;
+    let responseBody: ArrayBuffer | string = body;
+    if (page && status === 200) {
+      responseBody = JSON.stringify(
+        poolRankings(parsedBody(body), page.category, page.limit, page.offset)
+      );
+    } else if (holdersRead && status === 200) {
+      const value = parsedBody(body);
+      const mapped = poolHolders(value);
+      if (mapped !== value) responseBody = JSON.stringify(mapped);
+    } else if (historyRead && upstreamRes.ok) {
+      responseBody = JSON.stringify(chartHistory(parsedBody(body)));
+    } else if (historyRead && (status === 503 || status === 404)) {
+      let value: unknown;
+      try {
+        value = parsedBody(body);
+      } catch {
+        // Non-JSON error bodies retain the source status and body.
+      }
+      const empty = poolHistoryUnavailable(value, status);
+      if (empty) {
+        responseBody = JSON.stringify(empty);
+        status = 200;
+      }
+    }
     return new NextResponse(responseBody, {
-      status: upstreamRes.status,
+      status,
       headers: {
         'Content-Type': contentType,
         'Cache-Control': 'private, max-age=5, stale-while-revalidate=15',
