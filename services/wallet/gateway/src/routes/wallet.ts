@@ -19,7 +19,8 @@ import {
   WalletArchivedError,
   archivedWalletGuard,
   findWalletByUserId,
-  provisionWalletForUser
+  provisionWalletForUser,
+  type PublicWallet
 } from '../db/wallets.js';
 import { getPool } from '../db/pool.js';
 import { env } from '../env.js';
@@ -99,6 +100,30 @@ async function unifiedColumns(walletId: string): Promise<UnifiedColumns> {
   return rows[0] ?? { did: null, main_account_id: null, binding_state: 'unbound' };
 }
 
+async function walletIdentityBinding(
+  provision: ProvisionDeps | null,
+  userId: string,
+  wallet: Pick<PublicWallet, 'id' | 'address'>,
+  unified: UnifiedColumns
+): Promise<string | null> {
+  if (
+    !provision?.identityBinding ||
+    unified.binding_state !== 'bound' ||
+    !unified.did ||
+    unified.main_account_id !== mainAccountId(unified.did)
+  )
+    return null;
+  return produceIdentityBinding(provision, userId, {
+    state: 'active',
+    awaiting: null,
+    walletId: wallet.id,
+    address: wallet.address,
+    did: unified.did,
+    mainAccountId: unified.main_account_id,
+    bindMessage: null
+  });
+}
+
 export async function walletRoutes(
   app: FastifyInstance,
   opts: WalletRoutesOptions = {}
@@ -130,6 +155,16 @@ export async function walletRoutes(
         }
         const { wallet } = await provisionWalletForUser(userId, 'standard');
         return reply.send({ wallet, identityBinding: null });
+      }
+      if (
+        provision.station === null &&
+        stage.data.stage === undefined &&
+        stage.data.funding === undefined
+      ) {
+        const { wallet } = await provisionWalletForUser(userId, 'standard');
+        const unified = await unifiedColumns(wallet.id);
+        const identityBinding = await walletIdentityBinding(provision, userId, wallet, unified);
+        return reply.send({ wallet: { ...wallet, ...unified }, identityBinding });
       }
       const out = await provisionAccount(
         provision,
@@ -199,23 +234,9 @@ export async function walletRoutes(
     const unified = await unifiedColumns(wallet.id);
     const provision = deps();
     const kernel = await readKernelAvailability(provision ? provision.rpc : sharedRpcPool());
-    let identityBinding: string | null = null;
+    const identityBinding = await walletIdentityBinding(provision, userId, wallet, unified);
     let capsContext: Record<string, unknown> | null = null;
-    if (
-      provision?.identityBinding &&
-      unified.binding_state === 'bound' &&
-      unified.did &&
-      unified.main_account_id === mainAccountId(unified.did)
-    ) {
-      identityBinding = await produceIdentityBinding(provision, userId, {
-        state: 'active',
-        awaiting: null,
-        walletId: wallet.id,
-        address: wallet.address as `0x${string}`,
-        did: unified.did,
-        mainAccountId: unified.main_account_id,
-        bindMessage: null
-      });
+    if (identityBinding && provision?.identityBinding) {
       const assertion = bearerToken(req);
       const claims = await verifyAccessToken(assertion);
       if (

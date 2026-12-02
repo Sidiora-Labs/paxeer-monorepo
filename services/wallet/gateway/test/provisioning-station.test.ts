@@ -28,6 +28,7 @@ import {
 import Fastify from 'fastify';
 import type { WalletInventoryKey } from '../src/agent/authority.js';
 import type { SponsoredBindRequest } from '../src/provision/bind.js';
+import type { PublicWallet } from '../src/db/wallets.js';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { startPostgres, type EphemeralPostgres } from './support/postgres.js';
 import { startIdentityProvider, type IdentityProvider } from './support/identity.js';
@@ -592,7 +593,7 @@ afterAll(async () => {
 
 async function exerciseStationProvisioning(
   scenario: 'response_lost' | 'expired' | 'unresolved'
-): Promise<void> {
+): Promise<string> {
   const { GasStationClient } = await import('../src/sponsor/station.js');
   const { constructionDigest, sponsorQuoteDigest } = await import('../src/attestor/client.js');
   const { env } = await import('../src/env.js');
@@ -1006,7 +1007,7 @@ async function exerciseStationProvisioning(
       }
       expect(chain.sent).toHaveLength(sentBefore + 1);
       await assertRecoveredStationBinding(deps, userId);
-      return;
+      return userId;
     }
     const response = await api.inject({
       method: 'POST',
@@ -1067,6 +1068,7 @@ async function exerciseStationProvisioning(
     await assertRecoveredStationBinding(deps, userId);
     expect(submitRequests).toHaveLength(2);
     expect(chain.sent).toHaveLength(1);
+    return userId;
   } finally {
     await api.close();
     await new Promise<void>((resolve, reject) =>
@@ -1114,6 +1116,225 @@ async function provisionKeepsUnresolvedStationRequest(): Promise<void> {
   await exerciseStationProvisioning('unresolved');
 }
 
+async function existingWalletsForProvisionWithoutStage() {
+  const { provisionWalletForUser } = await import('../src/db/wallets.js');
+  const sealedUserId = randomUUID();
+  const { wallet: sealed } = await provisionWalletForUser(sealedUserId);
+  const userId = randomUUID();
+  const keyId = `wallet:${userId}:standard:secp256k1:0`;
+  const deps = routesModule.provisionDepsFromEnv();
+  if (!deps?.attestors) throw new Error('attestor fixture unavailable');
+  expect(deps.station).toBeNull();
+  approveInventory([
+    {
+      key_id: keyId,
+      owner: userId,
+      curve: 'secp256k1',
+      epoch: 0,
+      public_key: '',
+      operations: ['generate'],
+    },
+  ]);
+  const key = await deps.attestors.generate(keyId, 'secp256k1', userId);
+  const { rows } = await deps.pool.query<PublicWallet>(
+    `insert into wallets (user_id,address,encrypted_private_key,key_version,chain_id,kind,migrated_at,attestor_key_id)
+    values ($1,$2,null,1,$3,'standard',now(),$4)
+    returning id,address,chain_id,kind,created_at,last_used_at`,
+    [userId, key.address, CHAIN_ID, keyId]
+  );
+  expect(rows).toHaveLength(1);
+  return [
+    { userId: sealedUserId, wallet: sealed },
+    { userId, wallet: rows[0]! },
+  ];
+}
+
+async function postProvisionWithoutStage(userId: string) {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/v1/wallet/provision',
+    headers: { authorization: `Bearer ${await idp.mintUserToken(userId)}` },
+  });
+  expect(response.statusCode, response.body).toBe(200);
+  const body = response.json<{
+    wallet: PublicWallet & {
+      did: string | null;
+      main_account_id: string | null;
+      binding_state: string;
+    };
+    identityBinding: string | null;
+  }>();
+  expect(Object.keys(body).sort()).toEqual(['identityBinding', 'wallet']);
+  expect(Object.keys(body.wallet).sort()).toEqual(
+    [
+      'id',
+      'address',
+      'chain_id',
+      'kind',
+      'created_at',
+      'last_used_at',
+      'did',
+      'main_account_id',
+      'binding_state',
+    ].sort()
+  );
+  expect(body.wallet.kind).toBe('standard');
+  expect(body.wallet.chain_id).toBe(CHAIN_ID);
+  return body;
+}
+
+async function provisionWithoutStageAnswersAnExistingWallet(): Promise<void> {
+  const subjects = await existingWalletsForProvisionWithoutStage();
+  for (const { userId, wallet } of subjects) {
+    const body = await postProvisionWithoutStage(userId);
+    expect(body.wallet).toMatchObject({
+      id: wallet.id,
+      address: wallet.address,
+      binding_state: 'unbound',
+      did: null,
+      main_account_id: null,
+    });
+    expect(body.identityBinding).toBeNull();
+    const me = await app.inject({
+      method: 'GET',
+      url: '/v1/wallet/me',
+      headers: { authorization: `Bearer ${await idp.mintUserToken(userId)}` },
+    });
+    expect(me.statusCode, me.body).toBe(200);
+    const { kind, ...readWallet } = body.wallet;
+    expect(me.json().wallet).toEqual(readWallet);
+    expect(me.json().identityBinding).toBeNull();
+  }
+}
+
+async function provisionWithoutStageSealsAWalletForANewSubject(): Promise<void> {
+  const { getSigningAccountForUser } = await import('../src/db/wallets.js');
+  const userId = randomUUID();
+  expect(
+    (await poolModule.getPool().query('select id from wallets where user_id = $1', [userId])).rows
+  ).toHaveLength(0);
+  const body = await postProvisionWithoutStage(userId);
+  expect(body.wallet).toMatchObject({ binding_state: 'unbound', did: null, main_account_id: null });
+  expect(body.identityBinding).toBeNull();
+  const { rows } = await poolModule
+    .getPool()
+    .query(
+      'select id,address,encrypted_private_key,attestor_key_id from wallets where user_id = $1',
+      [userId]
+    );
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    id: body.wallet.id,
+    address: body.wallet.address,
+    attestor_key_id: null,
+    encrypted_private_key: expect.any(String),
+  });
+  const again = await postProvisionWithoutStage(userId);
+  expect(again).toEqual(body);
+  const account = await getSigningAccountForUser(userId, 'standard', {
+    subject: userId,
+    requestHash: randomBytes(32).toString('hex'),
+  });
+  expect(account.address).toBe(body.wallet.address);
+  const signature = await account.signMessage({ message: 'wallet provision' });
+  const { verifyMessage } = await import('viem');
+  expect(
+    await verifyMessage({ address: account.address, message: 'wallet provision', signature })
+  ).toBe(true);
+  expect(
+    (await poolModule.getPool().query('select id from wallets where user_id = $1', [userId])).rows
+  ).toHaveLength(1);
+}
+
+async function provisionWithoutStageOpensNoProvisioningRecord(): Promise<void> {
+  const subjects = await existingWalletsForProvisionWithoutStage();
+  const userIds = [...subjects.map(({ userId }) => userId), randomUUID()];
+  const requests = stationRpcRequests.length;
+  const sent = chain.sent.length;
+  const auditFiles = endpoints.map((_, i) =>
+    join(workDir, `node-${i + 1}-data`, 'audit', 'audit.log')
+  );
+  const auditBefore = auditFiles.map((path) => readFileSync(path));
+  for (const userId of userIds) {
+    const body = await postProvisionWithoutStage(userId);
+    expect(body.identityBinding).toBeNull();
+    expect(body.wallet.binding_state).toBe('unbound');
+    expect((await postProvisionWithoutStage(userId)).wallet).toEqual(body.wallet);
+  }
+  expect(
+    (
+      await poolModule
+        .getPool()
+        .query('select * from account_provisioning where user_id = any($1::uuid[])', [userIds])
+    ).rows
+  ).toHaveLength(0);
+  expect(stationRpcRequests).toHaveLength(requests);
+  expect(chain.sent).toHaveLength(sent);
+  expect(auditFiles.map((path) => readFileSync(path))).toEqual(auditBefore);
+}
+
+async function provisionWithoutStageGivesABoundWalletItsIdentityToken(): Promise<void> {
+  const { decodeJwt, jwtVerify, importSPKI } = await import('jose');
+  const userId = await exerciseStationProvisioning('unresolved');
+  const deps = routesModule.provisionDepsFromEnv();
+  expect(deps?.station).toBeNull();
+  const { rows } = await poolModule
+    .getPool()
+    .query('select id,did,main_account_id,binding_state from wallets where user_id = $1', [userId]);
+  expect(rows).toHaveLength(1);
+  const wallet = rows[0]!;
+  expect(wallet.binding_state).toBe('bound');
+  expect(wallet.main_account_id).toBe(bindModule.mainAccountId(wallet.did));
+  const sent = chain.sent.length;
+  const body = await postProvisionWithoutStage(userId);
+  expect(body.wallet).toMatchObject(wallet);
+  expect(body.identityBinding).toEqual(expect.any(String));
+  if (!body.identityBinding) throw new Error('bound wallet has no identity binding');
+  const publicKey = await importSPKI(
+    readFileSync(join(workDir, 'authority-public.pem'), 'utf8'),
+    'ES256'
+  );
+  const { payload } = await jwtVerify(body.identityBinding, publicKey, {
+    issuer: `${idp.url}/auth/v1`,
+    algorithms: ['ES256'],
+  });
+  expect(payload).toMatchObject({ sub: userId, did: wallet.did, tenant: 'provisioning-test' });
+  const me = await app.inject({
+    method: 'GET',
+    url: '/v1/wallet/me',
+    headers: { authorization: `Bearer ${await idp.mintUserToken(userId)}` },
+  });
+  expect(me.statusCode, me.body).toBe(200);
+  expect(me.json().identityBinding).toEqual(expect.any(String));
+  const { iat, exp, nbf, ...claims } = payload;
+  const {
+    iat: readIat,
+    exp: readExp,
+    nbf: readNbf,
+    ...readClaims
+  } = decodeJwt(me.json().identityBinding);
+  expect(readClaims).toEqual(claims);
+  const { kind, ...readWallet } = body.wallet;
+  expect(me.json().wallet).toEqual(readWallet);
+  expect(chain.sent).toHaveLength(sent);
+}
+
+async function provisionWithTheStageIdentityStillRefusesWithoutStation(): Promise<void> {
+  const userId = randomUUID();
+  const response = await app.inject({
+    method: 'POST',
+    url: '/v1/wallet/provision',
+    headers: { authorization: `Bearer ${await idp.mintUserToken(userId)}` },
+    payload: { stage: 'identity' },
+  });
+  expect(response.statusCode, response.body).toBe(503);
+  expect(Object.keys(response.json()).sort()).toEqual(['error', 'message']);
+  expect(response.json()).toMatchObject({ error: 'gas_station_unconfigured' });
+  expect(
+    (await poolModule.getPool().query('select * from wallets where user_id = $1', [userId])).rows
+  ).toHaveLength(0);
+}
+
 async function provisionRefusesWithoutStation(): Promise<void> {
   const { env } = await import('../src/env.js');
   const { GasStationClient } = await import('../src/sponsor/station.js');
@@ -1138,6 +1359,7 @@ async function provisionRefusesWithoutStation(): Promise<void> {
     method: 'POST',
     url: '/v1/wallet/provision',
     headers: { authorization: `Bearer ${await idp.mintUserToken(userId)}` },
+    payload: { stage: 'identity' },
   });
   expect(response.statusCode, response.body).toBe(503);
   expect(response.json()).toMatchObject({ error: 'gas_station_unconfigured' });
@@ -1155,3 +1377,26 @@ test(
   LONG
 );
 test(provisionKeepsUnresolvedStationRequest, provisionKeepsUnresolvedStationRequest, LONG);
+test(
+  provisionWithoutStageAnswersAnExistingWallet,
+  provisionWithoutStageAnswersAnExistingWallet,
+  LONG
+);
+test(
+  provisionWithoutStageSealsAWalletForANewSubject,
+  provisionWithoutStageSealsAWalletForANewSubject
+);
+test(
+  provisionWithoutStageOpensNoProvisioningRecord,
+  provisionWithoutStageOpensNoProvisioningRecord,
+  LONG
+);
+test(
+  provisionWithoutStageGivesABoundWalletItsIdentityToken,
+  provisionWithoutStageGivesABoundWalletItsIdentityToken,
+  LONG
+);
+test(
+  provisionWithTheStageIdentityStillRefusesWithoutStation,
+  provisionWithTheStageIdentityStillRefusesWithoutStation
+);
