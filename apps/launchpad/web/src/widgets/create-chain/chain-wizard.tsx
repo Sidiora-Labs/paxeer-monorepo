@@ -389,7 +389,7 @@ export default function ChainWizard() {
               <div role="radiogroup" aria-label="Chain size" className="grid gap-3 sm:grid-cols-3">
                 {tiers.map(value => (
                   <label key={value} data-selected={tier === value} className={cn('flex min-w-0 flex-col gap-2 rounded-md p-3 text-sm', tier === value ? 'bg-accent-soft-strong' : 'bg-surface-2', !tierAvailable(value) ? 'cursor-not-allowed text-text-muted' : 'cursor-pointer text-text')}>
-                    <span className="flex min-h-touch-target-min flex-wrap items-center gap-2"><input className="size-touch-target-min shrink-0 accent-accent" type="radio" name="chain-size" value={value} checked={tier === value} disabled={locked || !tierAvailable(value)} onChange={() => setTier(value)} /> {tierNames[value]}</span>
+                    <span className="flex min-h-touch-target-min flex-wrap items-center gap-2"><input className="size-icon-md shrink-0 accent-accent" type="radio" name="chain-size" value={value} checked={tier === value} disabled={locked || !tierAvailable(value)} onChange={() => setTier(value)} /> {tierNames[value]}</span>
                     {tier === value ? <span className="inline-flex items-center gap-1 font-bold"><Check aria-hidden="true" className="size-icon-sm" />Selected</span> : null}
                     <span>Up to {SIZE_TIERS[value].gas.toLocaleString('en-US')} gas and {SIZE_TIERS[value].bytes.toLocaleString('en-US')} bytes per block.</span>
                     {params && !tierAvailable(value) ? <span>Currently unavailable</span> : null}

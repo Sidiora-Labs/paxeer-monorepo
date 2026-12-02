@@ -151,7 +151,7 @@ export function QrScanner({ open, onClose, onScan }: QrScannerProps) {
       onDismiss={onClose}
       aria-label={p.scanQr}
       tabIndex={-1}
-      className="pax-scanner fixed inset-0 z-[60] bg-pax-bg flex flex-col outline-none"
+      className="pax-scanner fixed inset-0 z-[60] bg-pax-bg flex flex-col outline-hidden"
     >
       {/* Hidden container for file-based QR scanning */}
       <div id="qr-file-scan" className="hidden" />
@@ -161,7 +161,7 @@ export function QrScanner({ open, onClose, onScan }: QrScannerProps) {
         <button
           onClick={onClose}
           aria-label={t.common.close}
-          className="p-2.5 rounded-full bg-pax-control backdrop-blur-sm press-scale"
+          className="p-2.5 rounded-full bg-pax-control backdrop-blur-xs press-scale"
         >
           <SvgIcon name="x" className="w-5 h-5" />
         </button>
@@ -170,14 +170,14 @@ export function QrScanner({ open, onClose, onScan }: QrScannerProps) {
           <button
             onClick={handleFileImport}
             aria-label={p.importQr}
-            className="p-2.5 rounded-full bg-pax-control backdrop-blur-sm press-scale"
+            className="p-2.5 rounded-full bg-pax-control backdrop-blur-xs press-scale"
           >
             <ImagePlus className="w-5 h-5 text-pax-light" />
           </button>
           <button
             onClick={handleFlipCamera}
             aria-label={p.switchCamera}
-            className="p-2.5 rounded-full bg-pax-control backdrop-blur-sm press-scale"
+            className="p-2.5 rounded-full bg-pax-control backdrop-blur-xs press-scale"
           >
             <SwitchCamera className="w-5 h-5 text-pax-light" />
           </button>
@@ -194,7 +194,7 @@ export function QrScanner({ open, onClose, onScan }: QrScannerProps) {
       {/* Instructions / Error */}
       <div className="px-6 pb-8 safe-area-pb text-center">
         {error ? (
-          <div className="bg-pax-error-muted rounded-xl px-4 py-3 space-y-2">
+          <div className="bg-pax-error-muted rounded-xl px-4 py-3 wallet-space-y-2">
             <p className="text-xs text-pax-error">{error}</p>
             <button
               onClick={handleRetry}

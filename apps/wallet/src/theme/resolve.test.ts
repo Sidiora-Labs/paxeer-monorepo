@@ -1,15 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  ACCENT_IDS,
-  ACCENT_INKS,
-  DEFAULT_SELECTION,
-  THEME_IDS,
-  SIZE_IDS,
-  DENSITY_IDS,
-  themeCatalogue,
-} from './catalogue';
-import { bestInk } from './contrast';
-import { parseSelection, resolveTheme, resolveThemeWith } from './resolve';
+import { DEFAULT_SELECTION, THEME_IDS, themeCatalogue } from './catalogue';
+import { parseSelection, resolveTheme } from './resolve';
 import type { ResolvedTheme, ThemeEnvironment } from './schema';
 
 const DARK: ThemeEnvironment = { colorScheme: 'dark', reducedMotion: false };
@@ -22,53 +13,17 @@ function computedPx(resolved: ResolvedTheme, property: string): number {
   return parseFloat(value) * themeCatalogue.layout.rootPx * root;
 }
 
-function action_control_ink_uses_catalogue_candidates() {
-  expect(themeCatalogue.accentInks).toBe(ACCENT_INKS);
-  for (const theme of THEME_IDS) {
-    for (const accent of ACCENT_IDS) {
-      const selection = { ...DEFAULT_SELECTION, theme, accent };
-      const resolved = resolveTheme(selection, DARK);
-      const fill = resolved.properties['--color-action-control-fill'];
-      expect(resolved.properties['--color-action-control-ink']).toBe(bestInk(fill, ACCENT_INKS));
-      for (const accentInks of [
-        ['#ffffff', '#000000'],
-        ['#fff', '#fff'],
-        ['#111410'],
-        ['rgb(255, 255, 255)', 'rgba(0, 0, 0, 1)'],
-        ['rgb(255 255 255 / 1)', 'rgb(0 0 0)'],
-      ]) {
-        const data = { ...themeCatalogue, accentInks };
-        expect(resolveThemeWith(data, selection, DARK)).toEqual({
-          ...resolved,
-          properties: {
-            ...resolved.properties,
-            '--color-action-control-ink': bestInk(fill, accentInks),
-          },
-        });
-      }
-      expect(() =>
-        resolveThemeWith({ ...themeCatalogue, accentInks: [] }, selection, DARK)
-      ).toThrow('no ink candidates');
-    }
-  }
-}
-
 describe('resolveTheme', () => {
-  it(
-    'chooses action control ink from the supplied catalogue with the same contrast',
-    action_control_ink_uses_catalogue_candidates
-  );
-
-  it('reproduces the current rendering under the default selection', () => {
+  it('resolves the iOS theme with the fixed layout scale', () => {
     const resolved = resolveTheme(DEFAULT_SELECTION, DARK);
     expect(resolved.id).toBe('dark');
     expect(resolved.scheme).toBe('dark');
     expect(resolved.properties).toMatchObject({
-      '--color-surface-base': '#141413',
-      '--color-surface-raised': '#1c1c1a',
-      '--color-text-primary': '#eee9e2',
-      '--color-action-primary': '#2262d1',
-      '--color-action-primary-muted': '#194796',
+      '--color-surface-base': 'var(--color-ios-dark-surface)',
+      '--color-surface-raised': 'var(--color-ios-dark-surface-1)',
+      '--color-text-primary': '#ffffff',
+      '--color-action-primary': 'var(--color-ios-primary)',
+      '--color-action-primary-muted': 'var(--color-ios-primary-tint)',
       '--pax-bg': 'var(--color-surface-base)',
       '--pax-accent': 'var(--color-action-primary)',
       '--font-size-md': '1rem',
@@ -78,81 +33,40 @@ describe('resolveTheme', () => {
       '--touch-target': '2.75rem',
       '--radius-lg': '1rem',
       '--root-font-size': '100%',
-      '--font-sans':
-        "'Paxeer Sans Rounded', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+      '--font-sans': themeCatalogue.typography.sans,
       '--motion-normal': '200ms',
       '--motion-scale': '1',
     });
   });
 
   it('follows the system colour scheme only when the selection says system', () => {
-    const system = { ...DEFAULT_SELECTION, theme: 'system' as const };
-    expect(resolveTheme(system, DARK).id).toBe('dark');
-    expect(resolveTheme(system, LIGHT).id).toBe('light');
-    expect(resolveTheme(system, LIGHT).scheme).toBe('light');
-    expect(resolveTheme(system, LIGHT).properties['--color-surface-base']).toBe(
+    expect(resolveTheme(DEFAULT_SELECTION, DARK).id).toBe('dark');
+    expect(resolveTheme(DEFAULT_SELECTION, LIGHT).id).toBe('light');
+    expect(resolveTheme(DEFAULT_SELECTION, LIGHT).scheme).toBe('light');
+    expect(resolveTheme(DEFAULT_SELECTION, LIGHT).properties['--color-surface-base']).toBe(
       themeCatalogue.themes.light.colors.surface.base
     );
-    expect(resolveTheme(system, LIGHT).properties['--color-action-primary-muted']).toBe(
-      themeCatalogue.accents.blue.muted.light
-    );
-    expect(resolveTheme(DEFAULT_SELECTION, LIGHT).id).toBe('dark');
-    expect(resolveTheme({ ...DEFAULT_SELECTION, theme: 'contrast-light' }, DARK).id).toBe(
-      'contrast-light'
-    );
+    expect(resolveTheme({ theme: 'dark' }, LIGHT).id).toBe('dark');
+    expect(resolveTheme({ theme: 'light' }, DARK).id).toBe('light');
   });
 
-  it('scales the type scale, spacing and control heights together for every size preset', () => {
-    const regular = resolveTheme(DEFAULT_SELECTION, DARK);
-    for (const size of SIZE_IDS) {
-      const resolved = resolveTheme({ ...DEFAULT_SELECTION, size }, DARK);
-      const scale = themeCatalogue.sizes[size].scale;
-      expect(resolved.properties['--font-scale']).toBe(String(scale));
-      for (const property of [
-        '--font-size-xs',
-        '--font-size-md',
-        '--font-size-xl',
-        '--space-2',
-        '--space-4',
-        '--space-8',
-        '--density-control',
-      ]) {
-        expect(
-          computedPx(resolved, property) / computedPx(regular, property),
-          `${size} ${property}`
-        ).toBeCloseTo(scale, 6);
-      }
+  it('keeps the regular type scale, spacing and control heights', () => {
+    for (const theme of THEME_IDS) {
+      const resolved = resolveTheme({ theme }, DARK);
+      expect(resolved.properties['--font-scale']).toBe('1');
+      expect(resolved.properties['--root-font-size']).toBe('100%');
+      expect(computedPx(resolved, '--font-size-md')).toBe(16);
+      expect(computedPx(resolved, '--space-4')).toBe(16);
+      expect(computedPx(resolved, '--density-control')).toBe(44);
     }
-    expect(
-      computedPx(resolveTheme({ ...DEFAULT_SELECTION, size: 'large' }, DARK), '--font-size-md')
-    ).toBeCloseTo(18, 6);
-    expect(
-      computedPx(resolveTheme({ ...DEFAULT_SELECTION, size: 'compact' }, DARK), '--font-size-md')
-    ).toBeCloseTo(14, 6);
   });
 
-  it('tightens spacing and controls under dense density, leaving the typography scale untouched', () => {
-    const comfortable = resolveTheme(DEFAULT_SELECTION, DARK);
-    const dense = resolveTheme({ ...DEFAULT_SELECTION, density: 'dense' }, DARK);
-    const factor = themeCatalogue.densities.dense.factor;
-    expect(computedPx(dense, '--space-4') / computedPx(comfortable, '--space-4')).toBeCloseTo(
-      factor,
-      6
-    );
-    expect(
-      computedPx(dense, '--density-control') / computedPx(comfortable, '--density-control')
-    ).toBeCloseTo(factor, 6);
-    expect(dense.properties['--font-size-md']).toBe(comfortable.properties['--font-size-md']);
-  });
-
-  it('never lets a touch target fall below the minimum under any size and density', () => {
-    for (const size of SIZE_IDS) {
-      for (const density of DENSITY_IDS) {
-        const resolved = resolveTheme({ ...DEFAULT_SELECTION, size, density }, DARK);
-        expect(computedPx(resolved, '--touch-target')).toBeGreaterThanOrEqual(
-          themeCatalogue.layout.touchTargetPx - 0.01
-        );
-      }
+  it('never lets a touch target fall below the minimum', () => {
+    for (const theme of THEME_IDS) {
+      const resolved = resolveTheme({ theme }, DARK);
+      expect(computedPx(resolved, '--touch-target')).toBeGreaterThanOrEqual(
+        themeCatalogue.layout.touchTargetPx - 0.01
+      );
     }
   });
 
@@ -166,26 +80,13 @@ describe('resolveTheme', () => {
     expect(resolveTheme(DEFAULT_SELECTION, DARK).properties['--motion-fast']).toBe('120ms');
   });
 
-  it('applies the font choice to the text roles and keeps the monospace role for addresses and amounts', () => {
-    const system = resolveTheme({ ...DEFAULT_SELECTION, font: 'system' }, DARK);
-    expect(system.properties['--font-sans']).toBe(themeCatalogue.fonts.system.sans);
-    expect(system.properties['--font-display']).toBe(themeCatalogue.fonts.system.display);
-    const mono = resolveTheme({ ...DEFAULT_SELECTION, font: 'mono' }, DARK);
-    expect(mono.properties['--font-sans']).toBe(themeCatalogue.typography.mono);
-    for (const resolved of [system, mono, resolveTheme(DEFAULT_SELECTION, DARK)]) {
+  it('uses the system font for text and the system monospace role for addresses and amounts', () => {
+    for (const theme of THEME_IDS) {
+      const resolved = resolveTheme({ theme }, DARK);
+      expect(resolved.properties['--font-sans']).toBe(themeCatalogue.typography.sans);
+      expect(resolved.properties['--font-display']).toBe(themeCatalogue.typography.sans);
       expect(resolved.properties['--font-mono']).toBe(themeCatalogue.typography.mono);
     }
-  });
-
-  it('applies the accent to every action token', () => {
-    const teal = resolveTheme({ ...DEFAULT_SELECTION, accent: 'teal' }, DARK);
-    expect(teal.properties['--color-action-primary']).toBe(themeCatalogue.accents.teal.primary);
-    expect(teal.properties['--color-action-primary-muted']).toBe(
-      themeCatalogue.accents.teal.muted.dark
-    );
-    expect(teal.properties['--color-action-on-primary']).toBe(
-      themeCatalogue.accents.teal.onPrimary
-    );
   });
 });
 
@@ -195,25 +96,10 @@ describe('parseSelection', () => {
     expect(parseSelection('not json')).toBeNull();
     expect(parseSelection('[]')).toBeNull();
     expect(parseSelection('"dark"')).toBeNull();
-    expect(
-      parseSelection(
-        JSON.stringify({
-          theme: 'system',
-          accent: 'rose',
-          font: 'mono',
-          size: 'large',
-          density: 'dense',
-        })
-      )
-    ).toEqual({
-      theme: 'system',
-      accent: 'rose',
-      font: 'mono',
-      size: 'large',
-      density: 'dense',
-    });
-    expect(
-      parseSelection(JSON.stringify({ theme: 'neon', accent: 'toString', size: 'huge' }))
-    ).toEqual(DEFAULT_SELECTION);
+    for (const theme of ['system', ...THEME_IDS]) {
+      expect(parseSelection(JSON.stringify({ theme }))).toEqual({ theme });
+    }
+    expect(parseSelection(JSON.stringify({ theme: 'neon' }))).toEqual(DEFAULT_SELECTION);
+    expect(parseSelection(JSON.stringify({ theme: 'toString' }))).toEqual(DEFAULT_SELECTION);
   });
 });

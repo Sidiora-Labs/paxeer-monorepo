@@ -30,7 +30,7 @@ export function MetadataView({tokenAddress,tradePanel,data,pending,error,image}:
     <p className="[overflow-wrap:anywhere] text-xs text-text-faint">Onchain name: {displayCoinText(data.token.name,tokenAddress)}</p>
     <p className="break-words">{data.description}</p>
     {data.socialLinks.filter(link=>safeLink(link.url)).map(link=><a key={link.url} href={link.url} rel="noopener noreferrer" target="_blank" className="self-start rounded-sm text-xs text-text-muted underline underline-offset-2">{link.label}</a>)}
-    {displayedImage ? <img src={displayedImage.variants['512']} srcSet={`${displayedImage.variants['256']} 256w, ${displayedImage.variants['512']} 512w, ${displayedImage.variants['1024']} 1024w`} sizes="(max-width: 512px) 100vw, 512px" width={displayedImage.width} height={displayedImage.height} className="max-w-full rounded-md" style={{maxWidth:'100%',height:'auto'}} alt="Coin image" onError={()=>setFailedAddress(displayedImage.variants['512'])} /> : null}
+    {displayedImage ? <img src={displayedImage.variants['512']} srcSet={`${displayedImage.variants['256']} 256w, ${displayedImage.variants['512']} 512w, ${displayedImage.variants['1024']} 1024w`} sizes="84px" width={displayedImage.width} height={displayedImage.height} className="size-avatar-profile shrink-0 rounded-coin object-cover" alt="Coin image" onError={()=>setFailedAddress(displayedImage.variants['512'])} /> : null}
    </> : null}
   </div>
  </section>

@@ -1,4 +1,4 @@
-import { createPrivateKey, sign } from 'node:crypto';
+import { createHash, createPrivateKey, sign } from 'node:crypto';
 import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import type { Pool } from 'pg';
@@ -17,6 +17,7 @@ import {
   WalletArchivedError,
   agentWalletUserId,
   findArchivedWallet,
+  getMigrationAwareSigningAccountForRow,
   type WalletKind
 } from '../db/wallets.js';
 import {
@@ -54,14 +55,7 @@ import { GasStationClient as StationClient, StationAdapterError } from '../spons
 export type GasStationClient = StationClient;
 
 export type ProvisionState =
-  | 'new'
-  | 'evm_key'
-  | 'identity'
-  | 'bind_signed'
-  | 'funded'
-  | 'bind_sent'
-  | 'active'
-  | 'refused';
+  'new' | 'evm_key' | 'identity' | 'bind_signed' | 'funded' | 'bind_sent' | 'active' | 'refused';
 
 export type ProvisionSubject =
   | { kind: 'standard'; userId: string; token: string | null; funding?: 'self' }
@@ -79,6 +73,7 @@ export interface ProvisionDeps {
   attestors: AttestorDaemonClient | null;
   nonces: NonceStore;
   station: GasStationClient | null;
+  sealedKeyBinding?: boolean;
   chainId: number;
   gasCapWei: bigint;
   receiptTimeoutMs: number;
@@ -529,7 +524,10 @@ async function signStationPayload(
   wallet: WalletRecord,
   payload: SignBody
 ) {
-  if (!wallet.attestor_key_id)
+  if (
+    !wallet.attestor_key_id &&
+    !(deps.sealedKeyBinding === true && wallet.encrypted_private_key && wallet.migrated_at === null)
+  )
     throw new ProvisionError(
       'wallet_key_missing',
       503,
@@ -558,7 +556,22 @@ async function signStationPayload(
       ...subject.custody
     };
   }
-  return requireAttestors(deps).signAuthorized(wallet.attestor_key_id, payload, authorisation);
+  if (wallet.attestor_key_id)
+    return requireAttestors(deps).signAuthorized(wallet.attestor_key_id, payload, authorisation);
+  const account = await getMigrationAwareSigningAccountForRow(
+    wallet,
+    authorisation,
+    undefined,
+    undefined,
+    {
+      subject: subject.kind === 'standard' ? subject.userId : subject.did,
+      route: '/v1/wallet/provision/bind',
+      requestHash: createHash('sha256').update(JSON.stringify(payload)).digest('hex')
+    }
+  );
+  if (account.path !== 'envelope' || !account.signBindingPayload)
+    throw new ProvisionError('wallet_key_missing', 503, 'binding requires a sealed wallet key');
+  return account.signBindingPayload(payload);
 }
 
 /** Apply the same typed station refusal to interactive provisioning and the backfill command. */

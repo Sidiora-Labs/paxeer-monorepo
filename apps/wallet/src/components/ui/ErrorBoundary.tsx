@@ -49,7 +49,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <div className="w-16 h-16 rounded-2xl bg-pax-error-muted flex items-center justify-center">
             <AlertTriangle className="w-7 h-7 text-pax-error" />
           </div>
-          <div className="space-y-1">
+          <div className="wallet-space-y-1">
             <p className="text-base font-semibold text-pax-light">Something broke</p>
             <p className="text-sm text-pax-muted max-w-size-260 leading-relaxed">
               The screen could not be displayed. Retry, or share reference{' '}

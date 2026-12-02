@@ -186,6 +186,11 @@ export interface RpcPoolOptions {
   lagThresholdBlocks: number;
   timeoutMs: number;
   healthIntervalMs: number;
+  afterBroadcastReads?: number;
+  afterBroadcastPauseMs?: number;
+  afterBroadcastTotalMs?: number;
+  afterBroadcastNow?: () => number;
+  afterBroadcastWait?: (ms: number) => Promise<void>;
 }
 
 export interface SequencerReceiptView {
@@ -456,6 +461,42 @@ export class RpcPool {
     return (await this.post(this.sequencerEndpoint(), 'pax_sequencerReceipt', [hash])) as SequencerReceiptResult | null;
   }
 
+  async sequencerReceiptAfterBroadcast(
+    hash: Hex
+  ): Promise<SequencerReceiptResult | null> {
+    const endpoint = this.sequencerEndpoint();
+    const reads = this.opts.afterBroadcastReads ?? 3;
+    const pause = this.opts.afterBroadcastPauseMs ?? 250;
+    const total = this.opts.afterBroadcastTotalMs ?? 1500;
+    const now = this.opts.afterBroadcastNow ?? (() => performance.now());
+    const wait =
+      this.opts.afterBroadcastWait ??
+      ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    const started = now();
+    for (let read = 1; ; read++) {
+      const timeout =
+        read === 1
+          ? this.opts.timeoutMs
+          : Math.max(1, Math.min(this.opts.timeoutMs, total - (now() - started)));
+      try {
+        return (await this.post(
+          endpoint,
+          'pax_sequencerReceipt',
+          [hash],
+          timeout
+        )) as SequencerReceiptResult | null;
+      } catch (error) {
+        const retryable =
+          error instanceof RpcTransportError ||
+          (error instanceof RpcResponseError &&
+            error.code === -32000 &&
+            error.message === 'pax_sequencerReceipt served by sequencer');
+        if (!retryable || read >= reads || now() - started + pause >= total) throw error;
+        await wait(pause);
+      }
+    }
+  }
+
   private sequencerEndpoint(): string {
     if (!this.opts.sequencerUrl) throw new RpcUnavailableError('SEQUENCER_RPC_URL is not configured');
     return this.opts.sequencerUrl;
@@ -522,9 +563,9 @@ export class RpcPool {
   }
 
   /** One request to one member, recording when the member started failing this method. */
-  private async post(url: string, method: string, params: unknown[]): Promise<unknown> {
+  private async post(url: string, method: string, params: unknown[], timeoutMs = this.opts.timeoutMs): Promise<unknown> {
     try {
-      const result = await this.postOnce(url, method, params);
+      const result = await this.postOnce(url, method, params, timeoutMs);
       const failures = this.failingSince.get(url);
       failures?.delete(method);
       if (failures?.size === 0) this.failingSince.delete(url);
@@ -540,15 +581,15 @@ export class RpcPool {
     }
   }
 
-  private async postOnce(url: string, method: string, params: unknown[]): Promise<unknown> {
+  private async postOnce(url: string, method: string, params: unknown[], timeoutMs = this.opts.timeoutMs): Promise<unknown> {
     const controller = new AbortController();
-    const deadline = performance.now() + this.opts.timeoutMs;
+    const deadline = performance.now() + timeoutMs;
     const checkDeadline = (): void => {
       if (controller.signal.aborted || performance.now() >= deadline) {
-        throw new RpcTransportError(`RPC deadline exceeded after ${this.opts.timeoutMs}ms`);
+        throw new RpcTransportError(`RPC deadline exceeded after ${timeoutMs}ms`);
       }
     };
-    const timer = setTimeout(() => controller.abort(), this.opts.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       let res: Response;
       try {
@@ -599,6 +640,9 @@ export function rpcPoolFromConfig(cfg: {
   RPC_LAG_THRESHOLD_BLOCKS: number;
   RPC_TIMEOUT_MS: number;
   RPC_HEALTH_INTERVAL_MS: number;
+  SEQUENCER_RECEIPT_READS?: number;
+  SEQUENCER_RECEIPT_PAUSE_MS?: number;
+  SEQUENCER_RECEIPT_TOTAL_MS?: number;
 }): RpcPool {
   return new RpcPool({
     urls: cfg.RPC_URLS,
@@ -607,6 +651,9 @@ export function rpcPoolFromConfig(cfg: {
     lagThresholdBlocks: cfg.RPC_LAG_THRESHOLD_BLOCKS,
     timeoutMs: cfg.RPC_TIMEOUT_MS,
     healthIntervalMs: cfg.RPC_HEALTH_INTERVAL_MS,
+    afterBroadcastReads: cfg.SEQUENCER_RECEIPT_READS,
+    afterBroadcastPauseMs: cfg.SEQUENCER_RECEIPT_PAUSE_MS,
+    afterBroadcastTotalMs: cfg.SEQUENCER_RECEIPT_TOTAL_MS,
   });
 }
 

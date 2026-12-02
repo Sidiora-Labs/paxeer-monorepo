@@ -177,7 +177,7 @@ export function TxDetailWidget({ txHash, onBack, onPaxscan }: TxDetailWidgetProp
     <div className="flex flex-col min-h-[100dvh]">
       <div className="flex-1 px-4 pt-6 pb-4">
         {isLoading ? (
-          <div className="space-y-4 pt-12">
+          <div className="wallet-space-y-4 pt-12">
             <div className="h-8 w-24 mx-auto shimmer rounded-lg" />
             <div className="h-16 w-16 mx-auto shimmer rounded-full" />
             <div className="h-12 w-48 mx-auto shimmer rounded-lg" />
@@ -192,7 +192,7 @@ export function TxDetailWidget({ txHash, onBack, onPaxscan }: TxDetailWidgetProp
             <div className="w-16 h-16 rounded-2xl bg-pax-error-muted flex items-center justify-center">
               <AlertTriangle className="w-7 h-7 text-pax-error" />
             </div>
-            <div className="space-y-1">
+            <div className="wallet-space-y-1">
               <p className="text-base font-semibold text-pax-light">Could not load transaction</p>
               <p className="text-sm text-pax-muted max-w-size-260 leading-relaxed">
                 {(error as Error).message}
@@ -292,7 +292,7 @@ export function TxDetailWidget({ txHash, onBack, onPaxscan }: TxDetailWidgetProp
                   <p className="text-xs font-semibold text-pax-muted">Gas Breakdown</p>
                 </div>
                 {gasInfo && (
-                  <div className="px-4 py-3 space-y-2">
+                  <div className="px-4 py-3 wallet-space-y-2">
                     <div className="flex justify-between">
                       <span className="text-xs text-pax-muted">Gas used</span>
                       <span className="text-xs font-medium">

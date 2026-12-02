@@ -198,7 +198,7 @@ let inventoryRefreshError: unknown = null;
 let inventoryRefreshTimer: NodeJS.Timeout | null = null;
 let inventoryRefreshPending: Promise<void> | null = null;
 
-function currentWalletInventory(): { token: string; inventory: WalletInventory } {
+export function currentWalletInventory(): { token: string; inventory: WalletInventory } {
   if (inventoryRefreshError)
     throw new CustodyAuthorityError('retained wallet custody inventory is unavailable');
   const candidates: Array<{ token: string; inventory: WalletInventory }> = [];

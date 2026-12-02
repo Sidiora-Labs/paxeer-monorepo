@@ -143,6 +143,7 @@ export function ContactsWidget({ onBack }: ContactsWidgetProps) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -8, scale: 0.95 }}
               transition={{ duration: motionDurations.normal }}
+              style={{ translate: 'none' }}
               className="fixed top-[calc(env(safe-area-inset-top,0px)+70px)] left-1/2 -translate-x-1/2 z-50"
             >
               <div className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-pax-card   shadow-2xl">
@@ -169,7 +170,7 @@ export function ContactsWidget({ onBack }: ContactsWidgetProps) {
           className="min-h-[var(--touch-target)] p-2 rounded-full bg-pax-accent/10 press-scale"
           aria-label={t.contacts.addContact}
         >
-          <SvgIcon name="plus" className="w-4.5 h-4.5" />
+          <SvgIcon name="plus" className="w-auto h-auto" />
         </button>
       </div>
 
@@ -193,7 +194,7 @@ export function ContactsWidget({ onBack }: ContactsWidgetProps) {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t.contacts.searchPlaceholder}
-            className="w-full pl-10 pr-4 py-3 rounded-xl bg-pax-control   text-sm outline-none  transition-colors placeholder:text-pax-muted"
+            className="w-full pl-10 pr-4 py-3 rounded-xl bg-pax-control   text-sm outline-hidden  transition-colors placeholder:text-pax-muted"
           />
           {searchQuery && (
             <button
@@ -236,7 +237,7 @@ export function ContactsWidget({ onBack }: ContactsWidgetProps) {
               </p>
             </div>
           ) : (
-            <div className="space-y-1.5">
+            <div className="wallet-space-y-1.5">
               {filteredContacts.map((c) => (
                 <div
                   key={c.id}

@@ -75,7 +75,7 @@ export function HistoryView({ account, pageSize = 20 }: { account: string; pageS
   }, [load]);
 
   return (
-    <section aria-label="History" className="space-y-3 rounded-3xl bg-pax-surface p-4">
+    <section aria-label="History" className="wallet-space-y-3 rounded-3xl bg-pax-surface p-4">
       <h2 className="text-sm font-bold">History</h2>
       {state.items.length === 0 && state.loading && <Skeleton className="h-24 w-full" />}
       {state.started && state.items.length === 0 && !state.loading && !state.error && (
@@ -86,7 +86,7 @@ export function HistoryView({ account, pageSize = 20 }: { account: string; pageS
           const decimals = item.asset_metadata?.decimals ?? null;
           const symbol = assetLabel(item);
           return (
-            <li key={item.id} data-item={item.id} className="space-y-2 py-3">
+            <li key={item.id} data-item={item.id} className="wallet-space-y-2 py-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold">

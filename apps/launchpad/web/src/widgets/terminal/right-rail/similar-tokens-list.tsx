@@ -50,7 +50,7 @@ export function SimilarSortMenu({ sort, onChange }: { sort: SimilarSort; onChang
       size="sm"
       align="end"
       trigger={<span className="inline-flex items-center gap-1 text-xs font-bold">{sortLabels[sort]}<ArrowDownUp aria-hidden="true" className="size-3" /></span>}
-      triggerClassName="h-6 border border-transparent bg-transparent px-2 text-text-muted hover:border-control-edge hover:bg-surface-hover"
+      triggerClassName="h-6 border border-transparent bg-transparent px-2 text-text-muted hover:bg-surface-hover"
       items={(Object.keys(sortLabels) as SimilarSort[]).map(value => ({ id: value, label: value === 'liq' ? 'Liquidity' : value === 'vol' ? '24h volume' : 'Market cap', selected: value === sort, onSelect: () => onChange(value) }))}
     />
   );

@@ -450,6 +450,7 @@
   "positions.adjustMargin.failed": "Marj ayarlanamadı",
   "positions.adjustMargin.marginCannotMoreThanMax": "Teminat maksimum değeri aşamaz",
   "orders.orderHistory": "Emir geçmişi",
+  "orders.olderNotListed": "Eski emirler burada listelenmez. Bu liste en son emirlerinizi gösterir.",
   "orders.status.pending": "Beklemede",
   "orders.status.filled": "Dolduruldu",
   "orders.status.partialFilled": "Kısmen dolduruldu",

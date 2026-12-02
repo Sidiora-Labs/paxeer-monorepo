@@ -5,6 +5,8 @@
  * These interfaces match the API server's JSON response format exactly.
  */
 
+import type { WalletValuation } from './data/facades/wallet';
+
 // ─── Health ──────────────────────────────────────────────────────────────────
 
 /** GET /health */
@@ -101,6 +103,8 @@ export interface Portfolio {
   native_balance: NativeBalance;
   token_holdings: TokenHolding[];
   total_value_usd: string | null;
+  valuation: WalletValuation;
+  collectible_count: number;
   token_count: number;
   transaction_count: number;
   transfer_count: number;
@@ -121,6 +125,7 @@ export interface TokenHolding {
   symbol: string | null;
   name: string | null;
   decimals: number;
+  decimals_known: boolean;
   balance_raw: string;
   balance: string;
   price_usd: string | null;
@@ -131,21 +136,21 @@ export interface TokenHolding {
 // ─── Transactions ────────────────────────────────────────────────────────────
 
 export type TransactionType =
-  | "native_transfer"
-  | "transfer"
-  | "token_transfer"
-  | "nft_transfer"
-  | "swap"
-  | "add_liquidity"
-  | "remove_liquidity"
-  | "stake"
-  | "unstake"
-  | "claim_rewards"
-  | "contract_deploy"
-  | "contract_call"
-  | "approval"
-  | "bridge"
-  | "unknown";
+  | 'native_transfer'
+  | 'transfer'
+  | 'token_transfer'
+  | 'nft_transfer'
+  | 'swap'
+  | 'add_liquidity'
+  | 'remove_liquidity'
+  | 'stake'
+  | 'unstake'
+  | 'claim_rewards'
+  | 'contract_deploy'
+  | 'contract_call'
+  | 'approval'
+  | 'bridge'
+  | 'unknown';
 
 /** GET /api/v1/portfolio/:address/transactions — response wrapper */
 export interface TransactionResponse {
@@ -165,7 +170,7 @@ export interface EnrichedTransaction {
   to_address: string | null;
   value_raw: string;
   value: string;
-  direction: "in" | "out";
+  direction: 'in' | 'out';
   gas_used: string;
   gas_price: string;
   gas_fee: string;
@@ -181,12 +186,13 @@ export interface TokenTransferItem {
   token_symbol: string | null;
   token_name: string | null;
   token_decimals: number | null;
+  decimals_known: boolean;
   from_address: string;
   to_address: string;
   amount_raw: string;
   amount: string;
-  direction: "in" | "out";
-  token_type: "ERC-20" | "ERC-721" | "ERC-1155";
+  direction: 'in' | 'out';
+  token_type: 'ERC-20' | 'ERC-721' | 'ERC-1155';
   block_number: number;
   timestamp: string;
   log_index: number;
@@ -197,9 +203,11 @@ export interface TokenTransferItem {
 /** GET /api/v1/portfolio/:address/balance */
 export interface BalanceResponse {
   address: string;
-  native_balance_usd: string;
-  token_balance_usd: string;
-  total_balance_usd: string;
+  native_balance_usd: string | null;
+  token_balance_usd: string | null;
+  total_balance_usd: string | null;
+  valuation: WalletValuation;
+  collectible_count: number;
   native_balance: string;
   token_count: number;
   daily_pnl_usd: string | null;
@@ -225,8 +233,8 @@ export interface PnlHistoryItem {
 
 // ─── Charts ──────────────────────────────────────────────────────────────────
 
-export type ChartType = "portfolio_value" | "pnl" | "holdings_count" | "tx_volume";
-export type ChartPeriod = "1d" | "7d" | "30d" | "90d" | "1y";
+export type ChartType = 'portfolio_value' | 'pnl' | 'holdings_count' | 'tx_volume';
+export type ChartPeriod = '1d' | '7d' | '30d' | '90d' | '1y';
 
 /** GET /api/v1/portfolio/:address/charts/* */
 export interface ChartResponse {
@@ -243,7 +251,7 @@ export interface ChartDataPoint {
 
 // ─── Phase 2: Enrichment ────────────────────────────────────────────────────
 
-export type RankTier = "PLEBEIAN" | "LEGIONARY" | "CENTURION" | "PRAETORIAN" | "IMPERATOR";
+export type RankTier = 'PLEBEIAN' | 'LEGIONARY' | 'CENTURION' | 'PRAETORIAN' | 'IMPERATOR';
 
 /** GET /api/v1/:address/rank */
 export interface UserRank {
@@ -290,7 +298,7 @@ export interface BehavioralAnalysis {
   avg_time_between_trades: number;
 }
 
-export type FundStatus = "pending" | "funded" | "unknown";
+export type FundStatus = 'pending' | 'funded' | 'unknown';
 
 /** GET /api/v1/:address/profile */
 export interface UserProfile {
@@ -307,7 +315,8 @@ export interface UserProfile {
 
 // ─── Phase 3: Asset Charts ─────────────────────────────────────────────────
 
-export type CandleTimeframe = "1m" | "2m" | "3m" | "5m" | "15m" | "30m" | "1h" | "4h" | "8h" | "1D" | "1W";
+export type CandleTimeframe =
+  '1m' | '2m' | '3m' | '5m' | '15m' | '30m' | '1h' | '4h' | '8h' | '1D' | '1W';
 
 /** GET /api/v1/charts/:symbol */
 export interface AssetChartResponse {
@@ -330,7 +339,7 @@ export interface Candle {
 
 // ─── Phase 3: DEX ──────────────────────────────────────────────────────────
 
-export type TrendingCategory = "hot" | "warm" | "cold";
+export type TrendingCategory = 'hot' | 'warm' | 'cold';
 
 /** GET /api/v1/trending */
 export interface TrendingResponse {
@@ -377,7 +386,7 @@ export interface DexSwap {
   spot_price: string;
   fee_usid: string;
   price_impact: string;
-  side: "BUY" | "SELL";
+  side: 'BUY' | 'SELL';
 }
 
 // ─── Query Params ────────────────────────────────────────────────────────────
@@ -501,7 +510,7 @@ export interface RewardsHistoryResponse {
 
 export interface RewardsHistoryEntry {
   id: string;
-  type: "earn" | "spend" | "burn";
+  type: 'earn' | 'spend' | 'burn';
   points: number;
   description: string;
   source: string;

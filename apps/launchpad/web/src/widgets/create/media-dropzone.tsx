@@ -50,7 +50,7 @@ export function MediaDropzone({ id, staged, onStaged, onClear, remembered = null
     void accept(event.dataTransfer?.files ?? null);
   }
 
-  const zoneTone = error ? 'border-danger bg-surface-2' : dragOver ? 'border-control-edge bg-surface-hover' : 'border-control-edge bg-surface-2';
+  const zoneTone = error ? 'border-danger bg-surface-2' : dragOver ? 'border-surface-3 bg-surface-hover' : 'border-surface-3 bg-surface-2';
 
   return (
     <div className={cn('flex flex-col gap-2', className)}>

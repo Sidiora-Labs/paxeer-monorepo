@@ -450,6 +450,7 @@
   "positions.adjustMargin.failed": "فشل تعديل الهامش",
   "positions.adjustMargin.marginCannotMoreThanMax": "لا يمكن أن يتجاوز الهامش الحد الأقصى",
   "orders.orderHistory": "سجل الأوامر",
+  "orders.olderNotListed": "الأوامر الأقدم غير مدرجة هنا. تعرض هذه القائمة أحدث أوامرك.",
   "orders.status.pending": "قيد الانتظار",
   "orders.status.filled": "مُنفَّذ بالكامل",
   "orders.status.partialFilled": "مُنفَّذ جزئياً",

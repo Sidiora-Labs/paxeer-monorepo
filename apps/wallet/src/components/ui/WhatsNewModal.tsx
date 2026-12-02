@@ -72,7 +72,7 @@ export function WhatsNewModal() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: motionDurations.normal }}
-            className="absolute inset-0 z-0 bg-pax-scrim backdrop-blur-sm"
+            className="absolute inset-0 z-0 bg-pax-scrim backdrop-blur-xs"
             onClick={handleDismiss}
           />
           <ModalPanel
@@ -104,7 +104,7 @@ export function WhatsNewModal() {
             </div>
 
             {/* Items */}
-            <div className="px-5 space-y-3 mb-5">
+            <div className="px-5 wallet-space-y-3 mb-5">
               {WHATS_NEW.map((item, i) => (
                 <motion.div
                   key={item.title}

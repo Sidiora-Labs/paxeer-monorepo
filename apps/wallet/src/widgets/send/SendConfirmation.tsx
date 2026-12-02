@@ -175,7 +175,7 @@ export const SendConfirmation = ({
         {triggerLabel}
       </Button>
       <Dialog open={isOpen} onClose={handleClose} title={p.confirmSend}>
-        <div className="space-y-4">
+        <div className="wallet-space-y-4">
           <ApprovalSummary rows={rows} />
           <Button variant="quiet" onClick={handleCopyAddress} aria-label="Copy address">
             <Copy className="h-4 w-4" aria-hidden="true" />

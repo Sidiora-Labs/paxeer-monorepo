@@ -99,7 +99,7 @@ export function PaletteInput({
   pasteState: 'idle' | 'denied' | 'empty';
 }) {
   return (
-    <div className="sl-field flex min-w-0 flex-wrap items-center gap-2 rounded-sm bg-surface-2 px-[calc(var(--sl-space-3)-var(--sl-edge-width))] focus-within:outline-2 focus-within:outline-focus [&>button]:-my-[var(--sl-edge-width)]">
+    <div className="sl-field flex min-w-0 flex-wrap items-center gap-2 rounded-sm bg-surface-2 px-[calc(var(--sl-space-3)-var(--sl-edge-width))] [&>button]:-my-[var(--sl-edge-width)]">
       <Search
         aria-hidden="true"
         className="size-icon-md shrink-0 text-text-faint"
@@ -422,4 +422,23 @@ export function resultToSelect(
     logo: row.images.logo,
     marketCap: marketCap ?? '0',
   };
+}
+
+export function RememberRecentViews({ remember, privateMode, onChange }: {
+  remember: boolean;
+  privateMode: boolean;
+  onChange: (remember: boolean) => void;
+}) {
+  return (
+    <label className="flex min-h-control-height-sm cursor-pointer items-center gap-2">
+      <input
+        type="checkbox"
+        checked={remember && !privateMode}
+        disabled={privateMode}
+        onChange={(event) => onChange(event.target.checked)}
+        className="size-icon-md shrink-0 accent-[var(--sl-accent)]"
+      />
+      Remember recent views on this device
+    </label>
+  );
 }

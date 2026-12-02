@@ -171,7 +171,7 @@ export default function TradePanel({ poolAddress }: TradePanelProps) {
           trailing={<TradeSettingsPopover slippageBps={t.slippageBps} onSlippageChange={t.setSlippageBps} deadlineSeconds={EXECUTION_DEADLINE_SECONDS} spender={t.deployment?.spender ?? null} size="md" />}
         />
 
-        <fieldset className="m-0 min-w-0 space-y-3 p-0 border-0">
+        <fieldset className="min-w-0 space-y-3 p-0 border-0">
           <legend className="sr-only">{t.isBuy ? 'Buy' : 'Sell'} {tokenSymbol}</legend>
 
           <AmountInput

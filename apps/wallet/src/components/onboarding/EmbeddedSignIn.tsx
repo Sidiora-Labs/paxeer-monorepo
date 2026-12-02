@@ -5,18 +5,21 @@ import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 import { BsGoogle, BsDiscord, BsGithub, BsApple, BsTwitterX } from 'react-icons/bs';
 import { useWallet } from '@/wallet/WalletProvider';
 import type { IdentityProvider } from '@/wallet/identity';
+import { isSignInMethodEnabled } from '@/wallet/sign-in-methods';
 
-const SOCIAL_PROVIDERS: Array<{
-  id: IdentityProvider;
-  label: string;
-  Icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: 'google', label: 'Google', Icon: BsGoogle },
-  { id: 'discord', label: 'Discord', Icon: BsDiscord },
-  { id: 'github', label: 'GitHub', Icon: BsGithub },
-  { id: 'apple', label: 'Apple', Icon: BsApple },
-  { id: 'twitter', label: 'X', Icon: BsTwitterX },
-];
+const SOCIAL_PROVIDERS = (
+  [
+    { id: 'google', label: 'Google', Icon: BsGoogle },
+    { id: 'discord', label: 'Discord', Icon: BsDiscord },
+    { id: 'github', label: 'GitHub', Icon: BsGithub },
+    { id: 'apple', label: 'Apple', Icon: BsApple },
+    { id: 'twitter', label: 'X', Icon: BsTwitterX },
+  ] satisfies Array<{
+    id: IdentityProvider;
+    label: string;
+    Icon: React.ComponentType<{ className?: string }>;
+  }>
+).filter(({ id }) => isSignInMethodEnabled(id));
 
 interface EmbeddedSignInProps {
   onBack: () => void;
@@ -125,7 +128,7 @@ export function EmbeddedSignIn({ onBack }: EmbeddedSignInProps) {
                   void handleVerify();
               }}
               disabled={busy}
-              className="min-w-0 min-h-12 flex-1 bg-transparent text-base outline-none placeholder:text-pax-mid disabled:opacity-50"
+              className="min-w-0 min-h-12 flex-1 bg-transparent text-base outline-hidden placeholder:text-pax-mid disabled:opacity-50"
             />
             <button
               type="button"
@@ -200,46 +203,50 @@ export function EmbeddedSignIn({ onBack }: EmbeddedSignInProps) {
           ))}
         </div>
 
-        <label htmlFor="signin-email" className="text-sm font-semibold">
-          Email
-        </label>
-        <div className="pax-signin-field bg-pax-control flex min-h-12 w-full items-center justify-start gap-3 rounded-2xl pl-4 pr-1">
-          <input
-            type="email"
-            id="signin-email"
-            aria-label="Email"
-            aria-invalid={Boolean(anyError)}
-            aria-describedby={anyError ? 'signin-error' : undefined}
-            name="email"
-            autoCapitalize="none"
-            spellCheck={false}
-            autoComplete="email"
-            inputMode="email"
-            autoFocus
-            placeholder="you@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229)
-                void handleSendCode();
-            }}
-            disabled={busy}
-            className="min-w-0 min-h-12 flex-1 bg-transparent text-base outline-none placeholder:text-pax-mid disabled:opacity-50"
-          />
-          <button
-            type="button"
-            aria-label="Send code"
-            onClick={() => void handleSendCode()}
-            disabled={!emailValid || busy}
-            className={`flex h-10 w-12 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 focus-visible:ring-2 focus-visible:ring-pax-accent ${emailValid ? 'bg-pax-accent text-pax-on-accent' : 'bg-pax-mid text-pax-bg cursor-not-allowed'}`}
-          >
-            {busy ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <ArrowRight className="h-5 w-5" />
-            )}
-          </button>
-        </div>
+        {isSignInMethodEnabled('email') && (
+          <>
+            <label htmlFor="signin-email" className="text-sm font-semibold">
+              Email
+            </label>
+            <div className="pax-signin-field bg-pax-control flex min-h-12 w-full items-center justify-start gap-3 rounded-2xl pl-4 pr-1">
+              <input
+                type="email"
+                id="signin-email"
+                aria-label="Email"
+                aria-invalid={Boolean(anyError)}
+                aria-describedby={anyError ? 'signin-error' : undefined}
+                name="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                autoComplete="email"
+                inputMode="email"
+                autoFocus
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229)
+                    void handleSendCode();
+                }}
+                disabled={busy}
+                className="min-w-0 min-h-12 flex-1 bg-transparent text-base outline-hidden placeholder:text-pax-mid disabled:opacity-50"
+              />
+              <button
+                type="button"
+                aria-label="Send code"
+                onClick={() => void handleSendCode()}
+                disabled={!emailValid || busy}
+                className={`flex h-10 w-12 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 focus-visible:ring-2 focus-visible:ring-pax-accent ${emailValid ? 'bg-pax-accent text-pax-on-accent' : 'bg-pax-mid text-pax-bg cursor-not-allowed'}`}
+              >
+                {busy ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <ArrowRight className="h-5 w-5" />
+                )}
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

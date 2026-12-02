@@ -1,6 +1,6 @@
 'use client';
 
-import { ACCENT_IDS, DENSITY_IDS, FONT_IDS, SIZE_IDS, THEME_IDS } from './catalogue';
+import { THEME_IDS } from './catalogue';
 import { useTheme } from './ThemeProvider';
 import type { ThemeSelection } from './schema';
 
@@ -82,21 +82,18 @@ function OptionGroup<T extends string>({
 }
 
 export function ThemePreview() {
-  const { resolved, catalogue, selection } = useTheme();
+  const { resolved, catalogue } = useTheme();
   return (
     <div
       data-testid="theme-preview"
       data-theme-preview={resolved.id}
-      className="rounded-2xl bg-pax-card p-4 space-y-3"
+      className="rounded-2xl bg-pax-card p-4 wallet-space-y-3"
       style={{ boxShadow: 'var(--elevation-menu)' }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-display text-lg font-semibold text-pax-off-white">
           {catalogue.themes[resolved.id].label}
         </p>
-        <span className="rounded-full bg-pax-control px-2 py-0.5 text-xs text-pax-subtle">
-          {catalogue.sizes[selection.size].label}
-        </span>
       </div>
       <p className="text-sm text-pax-light">Balance</p>
       <p className="font-mono tabular-nums text-xl text-pax-off-white">1,024.50 PAX</p>
@@ -126,7 +123,7 @@ export function AppearanceSettings() {
     })),
   ];
   return (
-    <div className="space-y-5" data-testid="appearance-settings">
+    <div className="wallet-space-y-5" data-testid="appearance-settings">
       <ThemePreview />
       <OptionGroup
         name="theme"
@@ -134,38 +131,6 @@ export function AppearanceSettings() {
         options={themeOptions}
         value={selection.theme}
         onChange={(theme) => setSelection({ theme })}
-      />
-      <OptionGroup
-        name="accent"
-        label="Accent"
-        options={ACCENT_IDS.map((id) => ({
-          id,
-          label: catalogue.accents[id].label,
-          swatch: catalogue.accents[id].primary,
-        }))}
-        value={selection.accent}
-        onChange={(accent) => setSelection({ accent })}
-      />
-      <OptionGroup
-        name="font"
-        label="Font"
-        options={FONT_IDS.map((id) => ({ id, label: catalogue.fonts[id].label }))}
-        value={selection.font}
-        onChange={(font) => setSelection({ font })}
-      />
-      <OptionGroup
-        name="size"
-        label="Text size"
-        options={SIZE_IDS.map((id) => ({ id, label: catalogue.sizes[id].label }))}
-        value={selection.size}
-        onChange={(size) => setSelection({ size })}
-      />
-      <OptionGroup
-        name="density"
-        label="Density"
-        options={DENSITY_IDS.map((id) => ({ id, label: catalogue.densities[id].label }))}
-        value={selection.density}
-        onChange={(density) => setSelection({ density })}
       />
     </div>
   );

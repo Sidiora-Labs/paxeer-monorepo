@@ -16,10 +16,7 @@ export const SHELL_ROUTE_NAMES = [
 
 export type ShellRouteName = (typeof SHELL_ROUTE_NAMES)[number];
 
-type StaticRouteName = Exclude<
-  ShellRouteName,
-  'send' | 'token-detail' | 'tx-detail'
->;
+type StaticRouteName = Exclude<ShellRouteName, 'send' | 'token-detail' | 'tx-detail'>;
 
 export type ShellRoute =
   | { readonly name: StaticRouteName }
@@ -31,7 +28,7 @@ export type ShellRoute =
     }
   | { readonly name: 'tx-detail'; readonly hash: string };
 
-export type CustodyMode = 'embedded' | 'injected';
+export type CustodyMode = 'embedded' | 'injected' | 'local';
 export type RouteDataState =
   | 'loading'
   | 'empty'
@@ -65,12 +62,9 @@ const ALL_STATES: Readonly<Record<RouteDataState, 'render'>> = {
   ready: 'render',
 };
 
-const ALL_CUSTODY: readonly CustodyMode[] = ['embedded', 'injected'];
+const ALL_CUSTODY: readonly CustodyMode[] = ['embedded', 'injected', 'local'];
 
-function policy(
-  custody: readonly CustodyMode[],
-  options: Partial<RoutePolicy> = {},
-): RoutePolicy {
+function policy(custody: readonly CustodyMode[], options: Partial<RoutePolicy> = {}): RoutePolicy {
   return {
     custody,
     requiresUnlocked: true,
@@ -124,14 +118,10 @@ export function parseRouteUrl(input: string | URL): ParseResult<ShellRoute> {
   if (url.pathname !== '/wallet/') return invalid('Route path is invalid');
   const allowed = new Set(['screen', 'token', 'symbol', 'hash', 'to']);
   const keys = [...url.searchParams.keys()];
-  if (
-    keys.some((key) => !allowed.has(key)) ||
-    new Set(keys).size !== keys.length
-  ) {
+  if (keys.some((key) => !allowed.has(key)) || new Set(keys).size !== keys.length) {
     return invalid('Route query contains unknown fields');
   }
-  const hasOnly = (expected: readonly string[]) =>
-    keys.every((key) => expected.includes(key));
+  const hasOnly = (expected: readonly string[]) => keys.every((key) => expected.includes(key));
   const name = url.searchParams.get('screen') ?? 'portfolio';
   if (isStaticRoute(name)) {
     return hasOnly(['screen'])
@@ -240,7 +230,7 @@ export function routeGuard(
     unlocked: boolean;
     hasAccount: boolean;
     features?: ReadonlySet<string>;
-  },
+  }
 ): { allowed: true } | { allowed: false; recovery: ShellRoute } {
   const policy = ROUTE_POLICIES[route.name];
   const denied =

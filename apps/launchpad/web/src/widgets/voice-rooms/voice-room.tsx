@@ -43,12 +43,12 @@ export function VoiceRoomPanel({ snapshot, capabilities, participants, action, o
     {!trusted && <p role="status">Voice controls are not available yet</p>}
     <p className="text-sm text-text">Audio is not available yet. Recording is off</p>
     {canEnd && room && <button type="button" disabled={pending} onClick={() => { if (!pending)
-        onEnd?.({ roomId: room.roomId, expectedRevision: room.revision }); }} className="sl-field rounded-sm bg-surface-2 px-4 py-2 hover:bg-surface-hover">{room.state === 'ending' ? 'Try ending again' : 'End room'}</button>}
+        onEnd?.({ roomId: room.roomId, expectedRevision: room.revision }); }} className="border border-transparent rounded-sm bg-surface-2 px-4 py-2 hover:bg-surface-hover">{room.state === 'ending' ? 'Try ending again' : 'End room'}</button>}
     {canModerate && participants.length > 0 && <form onSubmit={moderate} aria-busy={pending} className="space-y-3"><fieldset disabled={pending} className="space-y-3">
       <label htmlFor={`${id}-participant`} className="block">Participant</label><select id={`${id}-participant`} name="participant" className="sl-field rounded-sm bg-surface-2 p-2">{participants.map(item => <option key={item.accountId} value={item.accountId}>{item.displayName}</option>)}</select>
       <label htmlFor={`${id}-action`} className="block">Action</label><select id={`${id}-action`} name="action" className="sl-field rounded-sm bg-surface-2 p-2">{moderationActions.map(value => <option key={value} value={value}>{value === 'remove' ? 'Remove from room' : value === 'ban' ? 'Ban participant' : 'Mute participant'}</option>)}</select>
       <label htmlFor={`${id}-reason`} className="block">Reason</label><textarea id={`${id}-reason`} name="reason" required maxLength={1000} className="w-full sl-field rounded-sm bg-surface-2 p-2"/>
-      <button type="submit" className="sl-field rounded-sm bg-surface-2 px-4 py-2 hover:bg-surface-hover">Apply</button>
+      <button type="submit" className="border border-transparent rounded-sm bg-surface-2 px-4 py-2 hover:bg-surface-hover">Apply</button>
     </fieldset></form>}
     <p role="status" aria-live="polite">{actionMessage(action)}</p>
   </section>;

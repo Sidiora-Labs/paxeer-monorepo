@@ -28,6 +28,7 @@ import {
   PaletteInput,
   PaletteStatus,
   ResultGroup,
+  RememberRecentViews,
   SearchTrigger,
   ShortcutChip,
   UserRow,
@@ -486,16 +487,7 @@ function SearchPalette({
           )}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-text-faint">
-          <label className="flex min-h-touch-target-min cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={remember && !privateMode}
-              disabled={privateMode}
-              onChange={(event) => setRemember(event.target.checked)}
-              className="size-touch-target-min shrink-0 accent-[var(--sl-accent)]"
-            />
-            Remember recent views on this device
-          </label>
+          <RememberRecentViews remember={remember} privateMode={privateMode} onChange={setRemember} />
           <span className="hidden items-center gap-1.5 sm:inline-flex">
             Toggle with <ShortcutChip label={shortcut} />
           </span>

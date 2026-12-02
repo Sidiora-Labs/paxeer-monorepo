@@ -57,7 +57,7 @@ export function SwapConfirmDialog({
       error={undefined}
     >
       {execError && <SwapErrorCard error={execError} />}
-      <div className="glass-card p-4 space-y-4">
+      <div className="glass-card p-4 wallet-space-y-4">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs text-pax-muted mb-1">You pay</p>
@@ -81,7 +81,7 @@ export function SwapConfirmDialog({
           <TokenBadge token={toToken} />
         </div>
       </div>
-      <div className="glass-card p-3 space-y-2 text-xs">
+      <div className="glass-card p-3 wallet-space-y-2 text-xs">
         <div className="flex justify-between">
           <span className="text-pax-muted">Route</span>
           <span className="font-medium text-pax-accent">{bestQuote.protocolLabel}</span>

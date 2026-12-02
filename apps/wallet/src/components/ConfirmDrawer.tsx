@@ -64,7 +64,7 @@ export function ConfirmDrawer({
             </motion.div>
 
             {/* Content */}
-            <motion.div variants={itemVariants} className="space-y-3 mb-5">
+            <motion.div variants={itemVariants} className="wallet-space-y-3 mb-5">
               {children}
             </motion.div>
 

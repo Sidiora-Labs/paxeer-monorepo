@@ -120,8 +120,8 @@ export function legBindings(
 
 function PlanSummary({ plan }: { plan: IntentPlan }) {
   return (
-    <div className="space-y-3" data-plan={plan.plan_digest}>
-      <ol aria-label="Plan legs" className="space-y-2">
+    <div className="wallet-space-y-3" data-plan={plan.plan_digest}>
+      <ol aria-label="Plan legs" className="wallet-space-y-2">
         {plan.legs.map((leg) => {
           const signer = plan.signing_requirements.find((entry) => entry.leg_index === leg.index);
           return (
@@ -162,9 +162,9 @@ export function journeyLadderSteps(journey: Pick<Journey, 'state'>): readonly La
 
 function JourneyView({ journey }: { journey: Journey }) {
   return (
-    <div className="space-y-2" data-journey={journey.journey_id} data-state={journey.state}>
+    <div className="wallet-space-y-2" data-journey={journey.journey_id} data-state={journey.state}>
       <StatusLadder steps={journeyLadderSteps(journey)} />
-      <ol aria-label="Journey stages" className="space-y-1 text-xs">
+      <ol aria-label="Journey stages" className="wallet-space-y-1 text-xs">
         {journey.stages.map((stage) => (
           <li
             key={stage.stage_id}
@@ -295,7 +295,7 @@ export function KernelPlan({
   const submitGate = stage.step === 'planned' ? gate : null;
 
   return (
-    <section aria-label="Kernel plan" className="space-y-3 rounded-3xl bg-pax-surface p-4">
+    <section aria-label="Kernel plan" className="wallet-space-y-3 rounded-3xl bg-pax-surface p-4">
       <h2 className="text-sm font-bold">Move value across the network</h2>
       <KernelNotice gate={gate} />
       {document.status === 'loading' && <Skeleton className="h-6 w-full" />}

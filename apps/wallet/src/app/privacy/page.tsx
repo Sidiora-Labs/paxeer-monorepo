@@ -12,7 +12,7 @@ export default function PrivacyPage() {
         <h1 className="text-3xl font-bold mb-2">Privacy Policy</h1>
         <p className="text-sm text-pax-muted mb-10">Last updated: November 1, 2026</p>
 
-        <div className="space-y-8 text-sm leading-relaxed text-pax-light">
+        <div className="wallet-space-y-8 text-sm leading-relaxed text-pax-light">
           <section>
             <h2 className="text-lg font-semibold text-pax-light mb-3">1. Introduction</h2>
             <p>
@@ -32,7 +32,7 @@ export default function PrivacyPage() {
             <h3 className="text-base font-medium text-pax-light mb-2">
               2.1 Data Stored Locally on Your Device
             </h3>
-            <ul className="list-disc list-inside space-y-1.5 ml-2">
+            <ul className="list-disc list-inside wallet-space-y-1.5 ml-2">
               <li>
                 <strong>Embedded wallet vault</strong> — For the self-custody embedded wallet,
                 encrypted private keys and recovery material are held in the browser wallet vault in
@@ -60,7 +60,7 @@ export default function PrivacyPage() {
             <h3 className="text-base font-medium text-pax-light mb-2 mt-4">
               2.2 Data Transmitted to External Services
             </h3>
-            <ul className="list-disc list-inside space-y-1.5 ml-2">
+            <ul className="list-disc list-inside wallet-space-y-1.5 ml-2">
               <li>
                 <strong>Sign-in</strong> — Sign-in goes through Supabase. Supabase processes the
                 authentication information you submit and manages your sign-in session.
@@ -108,7 +108,7 @@ export default function PrivacyPage() {
             <h3 className="text-base font-medium text-pax-light mb-2 mt-4">
               2.3 Keep Your Wallet Secrets Private
             </h3>
-            <ul className="list-disc list-inside space-y-1.5 ml-2">
+            <ul className="list-disc list-inside wallet-space-y-1.5 ml-2">
               <li>
                 Do not include private keys, recovery phrases, or your PIN in assistant messages or
                 support requests.
@@ -123,7 +123,7 @@ export default function PrivacyPage() {
 
           <section>
             <h2 className="text-lg font-semibold text-pax-light mb-3">3. How Your Data Is Used</h2>
-            <ul className="list-disc list-inside space-y-1.5 ml-2">
+            <ul className="list-disc list-inside wallet-space-y-1.5 ml-2">
               <li>
                 Encrypted wallet data is used solely to derive signing keys when you authorize a
                 transaction.
@@ -149,7 +149,7 @@ export default function PrivacyPage() {
             <h2 className="text-lg font-semibold text-pax-light mb-3">
               4. Data Storage and Security
             </h2>
-            <ul className="list-disc list-inside space-y-1.5 ml-2">
+            <ul className="list-disc list-inside wallet-space-y-1.5 ml-2">
               <li>
                 The self-custody embedded wallet encrypts its vault with AES-256 and derives
                 encryption keys from your PIN using PBKDF2 with a unique salt, attempt throttling,
@@ -273,7 +273,7 @@ export default function PrivacyPage() {
             <h2 className="text-lg font-semibold text-pax-light mb-3">
               6. Installation and Browser Permissions
             </h2>
-            <ul className="list-disc list-inside space-y-1.5 ml-2">
+            <ul className="list-disc list-inside wallet-space-y-1.5 ml-2">
               <li>
                 <strong>Installation</strong> — Paxport can be installed as a progressive web app
                 (PWA). It uses browser storage and a service worker for its web app features.
@@ -293,7 +293,7 @@ export default function PrivacyPage() {
 
           <section>
             <h2 className="text-lg font-semibold text-pax-light mb-3">7. Your Rights</h2>
-            <ul className="list-disc list-inside space-y-1.5 ml-2">
+            <ul className="list-disc list-inside wallet-space-y-1.5 ml-2">
               <li>
                 <strong>Wallet control</strong> — Self-custody wallet secrets are managed in the
                 embedded wallet vault or by your injected wallet provider.

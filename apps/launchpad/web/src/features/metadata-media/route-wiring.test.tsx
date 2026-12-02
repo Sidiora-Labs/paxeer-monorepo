@@ -280,7 +280,9 @@ async function metadata_routes_connect_editor_and_viewer() {
     const image = viewer.querySelector('img')!;
     expect(image.getAttribute('width')).toBe('1'); expect(image.getAttribute('height')).toBe('1');
     expect(image.getAttribute('srcset')).toBe(`${variants['256']} 256w, ${variants['512']} 512w, ${variants['1024']} 1024w`);
-    expect(image.getAttribute('sizes')).toBe('(max-width: 512px) 100vw, 512px');
+    expect(image.getAttribute('sizes')).toBe('84px');
+    expect([...image.classList]).toEqual(expect.arrayContaining(['size-avatar-profile', 'rounded-coin', 'object-cover']));
+    expect(image.hasAttribute('style')).toBe(false);
     expect(viewer.textContent).toContain(tokenAddress);
     expect(captureViewerImage(network, tokenAddress, approval, digest, image.src)).toEqual({ revision: '8', asset_id: operation });
     expect(requests.some(row => row.url.includes(`/tokens/${poolAddress}/`))).toBe(false);

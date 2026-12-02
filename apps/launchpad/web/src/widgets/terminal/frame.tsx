@@ -227,7 +227,7 @@ function ColumnHandle({ side, layout, onResize, onToggle }: ColumnHandleProps) {
         aria-label={open ? `Collapse ${label}` : `Expand ${label}`}
         aria-expanded={open}
         title={open ? `Collapse ${label}` : `Expand ${label}`}
-        className="absolute top-1/2 left-1/2 z-20 flex h-8 w-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-sm bg-surface-2 text-text-muted border border-control-edge transition-colors duration-fast hover:bg-surface-hover hover:text-text [&_svg]:size-icon-sm"
+        className="absolute top-1/2 left-1/2 z-20 flex h-8 w-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-sm bg-surface-2 text-text-muted border border-transparent transition-colors duration-fast hover:bg-surface-hover hover:text-text [&_svg]:size-icon-sm"
       >
         {(side === 'left') === open ? (
           <ChevronLeft aria-hidden="true" />
@@ -398,7 +398,7 @@ export default function TerminalFrame({
           />
           <DropdownMenu
             label="Terminal layout"
-            triggerClassName="border border-transparent bg-transparent text-text-muted hover:border-control-edge"
+            triggerClassName="border border-transparent bg-transparent text-text-muted"
             align="end"
             size="sm"
             trigger={<Settings aria-hidden="true" className="size-icon-sm" />}

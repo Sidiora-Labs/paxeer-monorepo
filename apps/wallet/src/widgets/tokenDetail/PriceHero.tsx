@@ -44,7 +44,7 @@ export function PriceHero({
 }: PriceHeroProps) {
   if (loading) {
     return (
-      <div className="px-5 pt-3 pb-1 space-y-2">
+      <div className="px-5 pt-3 pb-1 wallet-space-y-2">
         <div className="h-10 w-52 shimmer rounded-lg" />
         <div className="h-5 w-36 shimmer rounded-lg" />
       </div>

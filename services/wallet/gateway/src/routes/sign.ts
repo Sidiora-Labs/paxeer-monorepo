@@ -244,7 +244,7 @@ export async function signRoutes(
 
   async function sequencerReceipt(hash: Hex) {
     try {
-      const receipt = await rpc.sequencerReceipt(hash);
+      const receipt = await rpc.sequencerReceiptAfterBroadcast(hash);
       return {
         status: 200,
         body: { receipt, rung: receipt === null ? ('submitted' as const) : receipt.rung },

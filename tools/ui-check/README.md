@@ -55,7 +55,7 @@ state, width, height, scheme, mode, render status, `hasContent`, `cancelled`,
 `retried`, `firstDeadlineStep`, `firstLoadFailure` and findings. `retried` says whether the render
 runs a second time, and `firstDeadlineStep` names the step where its first
 render reaches the deadline, or is `null` without a deadline retry.
-`firstLoadFailure` holds the first eligible load finding's values and a `cause`
+`firstLoadFailure` holds the first failing finding's values and a `cause`
 of `navigation-timeout` (document unanswered), `navigation-load-timeout`
 (document answered, load event pending), `connection-closed`, or
 `screenshot-timeout` (viewport or full-page capture) for a load retry,
@@ -83,17 +83,20 @@ screenshot count, using the same screenshot name and matrix position. Geometry
 measurements and `--write-geometry` also use that render. If it succeeds without
 findings, the retry adds no finding and does not fail the check. If it reaches
 the deadline again, its deadline finding stands and there is no third render.
-The check also repeats a render once in a fresh browser when all its findings
-are load findings caused by navigation timing out before the document answers
+The check also repeats a render once in a fresh browser when it has at least one
+failing finding and all its failing findings are load findings caused by
+navigation timing out before the document answers
 (`navigation-timeout`) or after it answers while the load event is pending
 (`navigation-load-timeout`), or by an application request's connection closing or
 resetting before its answer (`connection-closed`), or by a viewport or full-page
-capture reaching its time limit (`screenshot-timeout`).
+capture reaching its time limit (`screenshot-timeout`). A failing finding has a
+kind absent from the surface's `reportedKinds`; without that list every finding
+is failing. A finding of a reported kind neither causes nor prevents a retry.
 This retry also replaces the first outcome and retains its cause in
 `firstLoadFailure`. If the second render has findings, those findings stand.
 State-step failures after navigation ends, HTTP error statuses, refused
-connections, other load causes and findings of another kind prevent a load
-retry. The 300000-millisecond bound per render,
+connections, other load causes and failing findings of another kind prevent a
+load retry. The 300000-millisecond bound per render,
 `--jobs` concurrency and finding kinds stay the same.
 
 ## Surface files
@@ -374,6 +377,8 @@ These findings retain their complete context in the render and report findings
 and contribute to the finding count in every summary. With this list, each view
 summary and the total line also give separate `reported` and `failing` counts.
 The JSON report contains `reportedKinds`, `reportedCount` and `failingCount`.
+A finding of a reported kind neither causes nor prevents a load retry; only
+failing findings decide it.
 The exit status is zero when every requested render succeeds and the failing
 count is zero. `geometry` and `load` cannot appear in the list: geometry changes,
 surface startup failures, render failures and all other loading findings remain
@@ -385,7 +390,7 @@ the regular device matrix, report and exit behavior.
 
 | Kind | Finding |
 | --- | --- |
-| `load` | Undeclared failed HTTP response, expected refusal without a matching response, failed request other than a page-cancelled request, console error, uncaught error or rejection, unmatched external request, startup or render error. A document without visible text of an element's own, media with an area (image, SVG drawing, canvas, video or embedded frame) or controls, or a viewport screenshot containing a single colour, also produces a finding. Text clipped to nothing does not count as content. The finding names the document or screenshot measurement. Full-page capture allows 10000 milliseconds per viewport of document height, rounded up, between 10000 and 60000 milliseconds. A failed full-page capture produces a finding with `source: "screenshot"`, document `height` and the applied limit in `milliseconds`; it clears the screenshot and marks the render as not rendered, retaining all findings and measurements already collected. Viewport captures keep their 10000-millisecond limit. A render has a 300000-millisecond deadline across navigation, settling, measurement, contrast, keyboard traversal and screenshots. On the first deadline, its browser is force-closed and the same render runs once more in a new browser with the same bound; only the second outcome counts. A second deadline produces a finding with `source: "deadline"` and the last started `step`; the render is marked not rendered and its browser is force-closed. A render also runs once more in a fresh browser when every finding is a load finding caused by navigation timing out before the application answers or while its load event remains pending, by an application request's connection closing or resetting before its answer, or by a viewport or full-page capture reaching its time limit (`screenshot-timeout`). The second outcome replaces the first, is marked `retried` and retains the first cause and values in `firstLoadFailure`. Findings in that second outcome stay findings. HTTP error statuses, refused connections, other load causes and findings of another kind prevent a load retry. The per-render bound, `--jobs` concurrency and finding kinds stay the same. A matching declared refusal and its browser failed-resource console line are allowed. Page-cancelled requests add to the render's `cancelled` count without a finding; a cancelled document navigation remains a finding. Requests ended by the check produce only their original finding. |
+| `load` | Undeclared failed HTTP response, expected refusal without a matching response, failed request other than a page-cancelled request, console error, uncaught error or rejection, unmatched external request, startup or render error. A document without visible text of an element's own, media with an area (image, SVG drawing, canvas, video or embedded frame) or controls, or a viewport screenshot containing a single colour, also produces a finding. Text clipped to nothing does not count as content. The finding names the document or screenshot measurement. Full-page capture allows 10000 milliseconds per viewport of document height, rounded up, between 10000 and 60000 milliseconds. A failed full-page capture produces a finding with `source: "screenshot"`, document `height` and the applied limit in `milliseconds`; it clears the screenshot and marks the render as not rendered, retaining all findings and measurements already collected. Viewport captures keep their 10000-millisecond limit. A render has a 300000-millisecond deadline across navigation, settling, measurement, contrast, keyboard traversal and screenshots. On the first deadline, its browser is force-closed and the same render runs once more in a new browser with the same bound; only the second outcome counts. A second deadline produces a finding with `source: "deadline"` and the last started `step`; the render is marked not rendered and its browser is force-closed. A render also runs once more in a fresh browser when it has at least one failing finding and every failing finding is a load finding caused by navigation timing out before the application answers or while its load event remains pending, by an application request's connection closing or resetting before its answer, or by a viewport or full-page capture reaching its time limit (`screenshot-timeout`). A failing finding has a kind absent from `reportedKinds`; without that list every finding is failing. A finding of a reported kind neither causes nor prevents a load retry. The second outcome replaces the first with all its findings, including reported kinds, is marked `retried` and retains the first failing finding's cause and values in `firstLoadFailure`. Findings in that second outcome stay findings. HTTP error statuses, refused connections, other load causes and failing findings of another kind prevent a load retry. The per-render bound, `--jobs` concurrency and finding kinds stay the same. A matching declared refusal and its browser failed-resource console line are allowed. Page-cancelled requests add to the render's `cancelled` count without a finding; a cancelled document navigation remains a finding. Requests ended by the check produce only their original finding. |
 | `sideways` | Document wider than the viewport, or visible element extending past either side or wider than the viewport. Text clipped to no area is excluded. Descendants of horizontal scroll containers are measured within those containers, whose boxes are measured against the viewport. Element geometry has a 0.5-pixel rounding tolerance. |
 | `cut` | Text with hidden or clipped overflow exceeds its box by more than 1 pixel, without declared ellipsis. Scrollable text is allowed. |
 | `contrast` | Axe measures text below 4.5:1, or large text below 3:1 (24 pixels, or bold at approximately 18.67 pixels). A custom axe check measures SVG icon fills and strokes of every control below 3:1, and visible control borders and fills only where no drawn text and no drawn icon identifies the control. Disabled controls are excluded. |

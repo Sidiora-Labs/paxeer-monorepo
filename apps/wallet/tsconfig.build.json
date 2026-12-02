@@ -1,0 +1,26 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/*.test.*",
+    "**/*.spec.*",
+    "src/**/test/**",
+    "src/**/tests/**",
+    "src/**/__tests__/**",
+    "src/**/fixtures/**",
+    "e2e",
+    "tests",
+    "vitest.config.ts",
+    "playwright.wallet-app.config.ts",
+    "src/app/api/health/health-test-fixture.ts",
+    "src/server/atomic-json-store-fixture.ts",
+    "src/lib/swap/evm-22-33-121.fixture.ts"
+  ]
+}

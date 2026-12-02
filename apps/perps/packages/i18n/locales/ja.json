@@ -450,6 +450,7 @@
   "positions.adjustMargin.failed": "証拠金調整に失敗しました",
   "positions.adjustMargin.marginCannotMoreThanMax": "証拠金は最大値を超えることはできません",
   "orders.orderHistory": "注文履歴",
+  "orders.olderNotListed": "古い注文はここには表示されません。このリストには最新の注文が表示されます。",
   "orders.status.pending": "保留中",
   "orders.status.filled": "約定済み",
   "orders.status.partialFilled": "一部約定",

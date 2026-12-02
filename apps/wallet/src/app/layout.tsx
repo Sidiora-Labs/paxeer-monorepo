@@ -1,3 +1,4 @@
+import { KonstaRoot } from '@/theme/KonstaRoot';
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import './globals.css';
@@ -33,7 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const requestHeaders = await headers();
   const nonce = requestHeaders.get('x-nonce') ?? undefined;
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <style
           nonce={nonce}
@@ -41,13 +42,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           dangerouslySetInnerHTML={{ __html: themeStyleSheet() }}
         />
         <ThemeBootstrap nonce={nonce} />
-        <link
-          rel="preload"
-          as="font"
-          href="/wallet/Paxeer_Sans_Rounded/PPPangramSansRounded-Medium.otf"
-          type="font/otf"
-          crossOrigin="anonymous"
-        />
         <link rel="apple-touch-icon" sizes={APPLE_TOUCH_ICON.sizes} href={APPLE_TOUCH_ICON.src} />
         <link rel="icon" type="image/png" sizes={FAVICON_ICON.sizes} href={FAVICON_ICON.src} />
         <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -281,10 +275,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body className="bg-pax-bg text-pax-light antialiased">
         <ThemeProvider>
-          <QueryProvider>
-            <ErrorBoundary>{children}</ErrorBoundary>
-            <Toaster />
-          </QueryProvider>
+          <KonstaRoot>
+            <QueryProvider>
+              <ErrorBoundary>{children}</ErrorBoundary>
+              <Toaster />
+            </QueryProvider>
+          </KonstaRoot>
         </ThemeProvider>
       </body>
     </html>

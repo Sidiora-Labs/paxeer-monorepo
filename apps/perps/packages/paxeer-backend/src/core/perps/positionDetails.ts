@@ -1,3 +1,5 @@
+import { formatUnits } from "viem";
+
 export interface PositionDetailFields {
   sizeBase?: string;
   liquidationPrice?: string;
@@ -5,6 +7,21 @@ export interface PositionDetailFields {
 }
 
 export type PositionDetailsById = Record<string, PositionDetailFields>;
+
+export function positionBaseQuantity(
+  sizeBase: string | undefined,
+  size: number,
+  entry: number,
+  isLong: boolean,
+): number {
+  return typeof sizeBase === "string" &&
+    /^\d+$/.test(sizeBase) &&
+    BigInt(sizeBase) > 0n
+    ? Number(formatUnits(BigInt(sizeBase), 18)) * (isLong ? 1 : -1)
+    : entry > 0
+      ? (size / entry) * (isLong ? 1 : -1)
+      : 0;
+}
 
 export function positionMarginRate(
   leverage: number,

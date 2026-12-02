@@ -97,7 +97,7 @@ export function SettingsWidget({ onNavigate, onPaxscan }: SettingsWidgetProps) {
       </div>
       <div className="col-span-2 bg-pax-surface rounded-xl  divide-pax-line overflow-hidden">
         <SettingsRow
-          icon={<SvgIcon name="user" className="w-4.5 h-4.5" />}
+          icon={<SvgIcon name="user" className="w-auto h-auto" />}
           label={t.nav.contacts}
           subtitle={t.settings.contactsSubtitle}
           onClick={() => onNavigate?.('contacts')}
@@ -133,7 +133,7 @@ export function SettingsWidget({ onNavigate, onPaxscan }: SettingsWidgetProps) {
           <SvgIcon name="chevron-right" className="w-4 h-4" />
         </button>
         <SettingsRow
-          icon={<SvgIcon name="external-link" className="w-4.5 h-4.5" />}
+          icon={<SvgIcon name="external-link" className="w-auto h-auto" />}
           label={t.settings.viewOnExplorer}
           onClick={() => onPaxscan?.(`/address/${activeAccount?.address}`)}
         />
@@ -146,7 +146,7 @@ export function SettingsWidget({ onNavigate, onPaxscan }: SettingsWidgetProps) {
       </div>
       <div className="col-span-2 bg-pax-surface rounded-xl  divide-pax-line overflow-hidden">
         <SettingsRow
-          icon={<SvgIcon name="settings" className="w-4.5 h-4.5" />}
+          icon={<SvgIcon name="settings" className="w-auto h-auto" />}
           label={t.settings.displayPreferences}
           subtitle={`${t.settings.currency}, ${t.settings.language}`}
           onClick={() => setView('preferences')}
@@ -154,23 +154,23 @@ export function SettingsWidget({ onNavigate, onPaxscan }: SettingsWidgetProps) {
         <SettingsRow
           icon={<Palette className="w-5 h-5" />}
           label="Appearance"
-          subtitle="Theme, accent, font, size and density"
+          subtitle="System, light or dark"
           onClick={() => setView('appearance')}
         />
         <SettingsRow
-          icon={<SvgIcon name="wifi" className="w-4.5 h-4.5" />}
+          icon={<SvgIcon name="wifi" className="w-auto h-auto" />}
           label={t.settings.networkRpc}
           subtitle={`${t.settings.network}, ${t.settings.customRpc}`}
           onClick={() => setView('network')}
         />
         <SettingsRow
-          icon={<SvgIcon name="sliders" className="w-4.5 h-4.5" />}
+          icon={<SvgIcon name="sliders" className="w-auto h-auto" />}
           label={t.settings.advanced}
           subtitle={t.settings.advancedSubtitle}
           onClick={() => setView('advanced')}
         />
         <SettingsRow
-          icon={<SvgIcon name="bell" className="w-4.5 h-4.5" />}
+          icon={<SvgIcon name="bell" className="w-auto h-auto" />}
           label={t.settings.notifications}
           subtitle={t.settings.notificationsSubtitle}
           onClick={() => setView('notifications')}
@@ -182,7 +182,7 @@ export function SettingsWidget({ onNavigate, onPaxscan }: SettingsWidgetProps) {
           {t.settings.about}
         </p>
       </div>
-      <div className="col-span-2 bg-pax-surface rounded-3xl p-1 space-y-1 overflow-hidden">
+      <div className="col-span-2 bg-pax-surface rounded-3xl p-1 wallet-space-y-1 overflow-hidden">
         <NotificationToggle />
         <InstallPrompt />
       </div>
@@ -236,7 +236,7 @@ function PreferencesView({ onBack }: { onBack: () => void }) {
 
   return (
     <SettingsSubPage title={t.settings.displayPreferences} onBack={onBack}>
-      <div className="space-y-5">
+      <div className="wallet-space-y-5">
         <div>
           <p className="text-size-13 font-bold text-pax-muted uppercase tracking-[0.06em] mb-3 px-1">
             {t.settings.currency}
@@ -346,8 +346,8 @@ function NetworkView({ onBack }: { onBack: () => void }) {
 
   return (
     <SettingsSubPage title={t.settings.networkRpc} onBack={onBack}>
-      <div className="space-y-4">
-        <div className="bg-pax-surface rounded-2xl p-4 space-y-2">
+      <div className="wallet-space-y-4">
+        <div className="bg-pax-surface rounded-2xl p-4 wallet-space-y-2">
           <div className="flex justify-between">
             <span className="text-xs text-pax-muted">{t.settings.network}</span>
             <span className="text-xs font-medium">{activeNetwork.name}</span>
@@ -360,7 +360,7 @@ function NetworkView({ onBack }: { onBack: () => void }) {
 
         <NetworkSwitcher />
 
-        <div className="bg-pax-surface rounded-2xl p-4 space-y-3">
+        <div className="bg-pax-surface rounded-2xl p-4 wallet-space-y-3">
           <label htmlFor="custom-rpc" className="text-sm font-semibold">
             {t.settings.customRpc}
           </label>
@@ -374,7 +374,7 @@ function NetworkView({ onBack }: { onBack: () => void }) {
             value={customRpc}
             onChange={(e) => setCustomRpc(e.target.value)}
             placeholder={t.settings.rpcPlaceholder}
-            className="w-full px-3 py-2.5 rounded-xl bg-pax-control   text-sm outline-none  placeholder:text-pax-muted"
+            className="w-full px-3 py-2.5 rounded-xl bg-pax-control   text-sm outline-hidden  placeholder:text-pax-muted"
           />
           <p id="custom-rpc-hint" className="text-size-11 text-pax-muted">
             {t.settings.rpcHint}
@@ -481,7 +481,7 @@ function AdvancedView({ onBack }: { onBack: () => void }) {
 
   return (
     <SettingsSubPage title={t.settings.advanced} onBack={onBack}>
-      <div className="space-y-4">
+      <div className="wallet-space-y-4">
         <div className="bg-pax-surface rounded-2xl  divide-pax-line overflow-hidden">
           <div className="px-4 py-2">
             <Switch
@@ -510,7 +510,7 @@ function AdvancedView({ onBack }: { onBack: () => void }) {
         </div>
 
         {devMode && (
-          <div className="bg-pax-surface rounded-2xl p-4 space-y-3">
+          <div className="bg-pax-surface rounded-2xl p-4 wallet-space-y-3">
             <p className="text-sm font-semibold">Transaction fee</p>
             <div className="grid grid-cols-2 gap-2">
               {(['auto', 'economy', 'priority', 'custom'] as const).map((mode) => (
@@ -526,16 +526,16 @@ function AdvancedView({ onBack }: { onBack: () => void }) {
             </div>
             {feeMode === 'custom' && (
               <div className="grid grid-cols-2 gap-2">
-                <label className="space-y-1 text-size-11 text-pax-muted">
+                <label className="wallet-space-y-1 text-size-11 text-pax-muted">
                   Max fee (Gwei)
                   <input
                     inputMode="decimal"
                     value={maxFee}
                     onChange={(event) => handleCustomFee('customMaxFeeGwei', event.target.value)}
-                    className="w-full rounded-lg bg-pax-control px-3 py-2 text-sm text-pax-light outline-none"
+                    className="w-full rounded-lg bg-pax-control px-3 py-2 text-sm text-pax-light outline-hidden"
                   />
                 </label>
-                <label className="space-y-1 text-size-11 text-pax-muted">
+                <label className="wallet-space-y-1 text-size-11 text-pax-muted">
                   Priority fee (Gwei)
                   <input
                     inputMode="decimal"
@@ -543,7 +543,7 @@ function AdvancedView({ onBack }: { onBack: () => void }) {
                     onChange={(event) =>
                       handleCustomFee('customPriorityFeeGwei', event.target.value)
                     }
-                    className="w-full rounded-lg bg-pax-control px-3 py-2 text-sm text-pax-light outline-none"
+                    className="w-full rounded-lg bg-pax-control px-3 py-2 text-sm text-pax-light outline-hidden"
                   />
                 </label>
               </div>
@@ -556,7 +556,7 @@ function AdvancedView({ onBack }: { onBack: () => void }) {
         )}
 
         {devMode && (
-          <div className="bg-pax-surface rounded-2xl p-4 space-y-3">
+          <div className="bg-pax-surface rounded-2xl p-4 wallet-space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-sm font-semibold">{t.settings.customNonce}</p>
               <div className="flex rounded-lg bg-pax-control overflow-hidden">
@@ -588,7 +588,7 @@ function AdvancedView({ onBack }: { onBack: () => void }) {
                   value={customNonce}
                   onChange={(e) => handleNonceChange(e.target.value)}
                   placeholder={t.settings.customNoncePlaceholder}
-                  className="w-full px-3 py-2.5 rounded-xl bg-pax-control   text-sm outline-none  placeholder:text-pax-muted"
+                  className="w-full px-3 py-2.5 rounded-xl bg-pax-control   text-sm outline-hidden  placeholder:text-pax-muted"
                 />
                 {nonceInvalid && (
                   <p id="custom-nonce-error" role="alert" className="text-size-11 text-pax-warning">

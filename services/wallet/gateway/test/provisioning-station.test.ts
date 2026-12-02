@@ -13,7 +13,7 @@ import { mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import {
   decodeFunctionData,
@@ -28,6 +28,7 @@ import {
 import Fastify from 'fastify';
 import type { WalletInventoryKey } from '../src/agent/authority.js';
 import type { SponsoredBindRequest } from '../src/provision/bind.js';
+import type { PublicWallet } from '../src/db/wallets.js';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { startPostgres, type EphemeralPostgres } from './support/postgres.js';
 import { startIdentityProvider, type IdentityProvider } from './support/identity.js';
@@ -67,10 +68,10 @@ async function canonicalStationReceipt(raw: Hex, from: Hex, sequence: number, ap
     readFileSync(
       new URL(
         '../../../../sdk/platform/conformance/fixtures/sequencer-receipt-v1.json',
-        import.meta.url
+        import.meta.url,
       ),
-      'utf8'
-    )
+      'utf8',
+    ),
   );
   const vector = vectors.cases.find((entry: { id: string }) => entry.id === 'V1-pax-transfer');
   const bytes = (hex: string) => Buffer.from(hex.replace(/^0x/, ''), 'hex');
@@ -84,7 +85,7 @@ async function canonicalStationReceipt(raw: Hex, from: Hex, sequence: number, ap
         first_height: BigInt(vector.pinnedKey.firstHeight),
         last_height: BigInt(vector.pinnedKey.lastHeight),
       },
-    ]
+    ],
   );
   const transaction = parseTransaction(raw);
   const hash = keccak256(raw);
@@ -96,7 +97,7 @@ async function canonicalStationReceipt(raw: Hex, from: Hex, sequence: number, ap
   const summary = Buffer.alloc(109 + denom.length);
   Buffer.from(
     sponsoredHashes.has(keccak256(raw)) ? sponsorAddress.slice(2) : zeroAddress.slice(2),
-    'hex'
+    'hex',
   ).copy(summary, 48);
   summary.writeBigUInt64BE(BigInt(applied.gasUsed), 0);
   summary.writeBigUInt64BE(BigInt(applied.gasUsed), 8);
@@ -154,7 +155,7 @@ async function canonicalStationReceipt(raw: Hex, from: Hex, sequence: number, ap
     encodeSequencerReceipt({
       ...unsigned,
       sequencerSignature: sign(null, digest, sequencerKey.privateKey),
-    })
+    }),
   );
   const view = {
     rung: 'receipted' as const,
@@ -196,6 +197,7 @@ let chain: TestChain;
 let sequencer: Server;
 const sequencerRequests: Array<{ method: string; params: Hex[] }> = [];
 const committedReceipts = new Set<Hex>();
+const selfFundedBindingWallets = new Set<string>();
 let workDir: string;
 let daemons: ChildProcess[] = [];
 let sponsorAddress: string;
@@ -228,7 +230,7 @@ function issueCertificates(dir: string, names: string[]): void {
   ]);
   writeFileSync(
     p('leaf.ext'),
-    'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth,clientAuth\n'
+    'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth,clientAuth\n',
   );
   for (const name of names) {
     ossl([
@@ -283,7 +285,7 @@ function health(url: string): Promise<{ ready: boolean }> {
             resolveHealth({ ready: false });
           }
         });
-      }
+      },
     );
     req.on('error', () => resolveHealth({ ready: false }));
     req.on('timeout', () => req.destroy());
@@ -343,7 +345,7 @@ beforeAll(async () => {
             raw,
             await recoverTransactionAddress({ serializedTransaction: raw }),
             Number(BigInt(receipt.blockNumber)),
-            receipt
+            receipt,
           );
           if (committedReceipts.has(hash)) {
             result = {
@@ -359,8 +361,13 @@ beforeAll(async () => {
         return;
       }
       try {
-        if (body.method === 'eth_sendRawTransaction')
-          rawTransactions.set(keccak256(body.params[0]!), body.params[0]!);
+        if (body.method === 'eth_sendRawTransaction') {
+          const raw = body.params[0]!;
+          rawTransactions.set(keccak256(raw), raw);
+          const signer = await recoverTransactionAddress({ serializedTransaction: raw });
+          if (selfFundedBindingWallets.has(signer.toLowerCase()))
+            committedReceipts.add(keccak256(raw));
+        }
         const response = await fetch(chain.url, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -385,11 +392,11 @@ beforeAll(async () => {
   writeFileSync(
     authorityPrivateKeyFile,
     authority.privateKey.export({ type: 'pkcs8', format: 'pem' }),
-    { mode: 0o600 }
+    { mode: 0o600 },
   );
   writeFileSync(
     authorityPublicKeyFile,
-    authority.publicKey.export({ type: 'spki', format: 'pem' })
+    authority.publicKey.export({ type: 'spki', format: 'pem' }),
   );
 
   const nodes = ['node-1', 'node-2', 'node-3', 'node-4', 'node-5'];
@@ -418,7 +425,7 @@ beforeAll(async () => {
         },
         selectors: { [ADDR]: [BIND_SELECTOR] },
       },
-    })
+    }),
   );
   const kernelPolicyFile = join(workDir, 'kernel-policy.json');
   writeFileSync(kernelPolicyFile, JSON.stringify(KERNEL_POLICY));
@@ -426,7 +433,7 @@ beforeAll(async () => {
   const inventoryFile = join(workDir, 'inventory.jwt');
   const issuedAt = Math.floor(Date.now() / 1000);
   const inventoryHeader = Buffer.from(
-    JSON.stringify({ alg: 'ES256', typ: 'wallet-custody-inventory+jwt' })
+    JSON.stringify({ alg: 'ES256', typ: 'wallet-custody-inventory+jwt' }),
   ).toString('base64url');
   const inventoryPayload = Buffer.from(
     JSON.stringify({
@@ -441,7 +448,7 @@ beforeAll(async () => {
       threshold: 3,
       members: nodes.map((id, i) => ({ id, spki_sha256: pins[i]! })),
       keys: [],
-    })
+    }),
   ).toString('base64url');
   const inventoryInput = `${inventoryHeader}.${inventoryPayload}`;
   const inventorySignature = sign('sha256', Buffer.from(inventoryInput), {
@@ -536,7 +543,7 @@ beforeAll(async () => {
       daemons.length = 0;
       endpoints.length = 0;
       startupError = undefined;
-    }
+    },
   );
 
   const sponsorKey = generatePrivateKey();
@@ -583,7 +590,7 @@ afterAll(async () => {
   for (const d of daemons) d.kill('SIGTERM');
   if (sequencer)
     await new Promise<void>((resolveSequencer, reject) =>
-      sequencer.close((err) => (err ? reject(err) : resolveSequencer()))
+      sequencer.close((err) => (err ? reject(err) : resolveSequencer())),
     );
   await chain?.stop();
   await idp?.stop();
@@ -591,8 +598,9 @@ afterAll(async () => {
 }, 120_000);
 
 async function exerciseStationProvisioning(
-  scenario: 'response_lost' | 'expired' | 'unresolved'
-): Promise<void> {
+  scenario: 'response_lost' | 'expired' | 'unresolved',
+  sealed?: { enabled?: boolean; funding?: 'self'; owner?: false; keyless?: true },
+): Promise<string> {
   const { GasStationClient } = await import('../src/sponsor/station.js');
   const { constructionDigest, sponsorQuoteDigest } = await import('../src/attestor/client.js');
   const { env } = await import('../src/env.js');
@@ -604,7 +612,7 @@ async function exerciseStationProvisioning(
   const submitRequests: SponsoredBindRequest[] = [];
   const endpointErrors: unknown[] = [];
   let issued: SponsoredBindRequest['batch']['quote'] | undefined;
-  let failAfterSubmit = true;
+  let failAfterSubmit = sealed === undefined;
   let submittedHash: Hex | null = null;
   let stationNow = Math.floor(Date.now() / 1000);
   let unavailable = scenario !== 'response_lost';
@@ -629,7 +637,7 @@ async function exerciseStationProvisioning(
               'chainId',
               'token',
               'decimals',
-            ].sort()
+            ].sort(),
           );
           expect(body).toMatchObject({
             chainId: '125',
@@ -648,7 +656,7 @@ async function exerciseStationProvisioning(
               `select station_request, station_quote_nonce, station_batch_nonce,
               bind_gas, bind_max_fee_wei from account_provisioning where wallet_id =
               (select id from wallets where lower(address) = lower($1))`,
-              [body.account]
+              [body.account],
             );
             expect(cleared.rows).toEqual([
               {
@@ -690,10 +698,10 @@ async function exerciseStationProvisioning(
         const request: SponsoredBindRequest = body;
         submitRequests.push(request);
         expect(Object.keys(request).sort()).toEqual(
-          ['call', 'authorization', 'batch', 'accountSignature', 'relayerSignature'].sort()
+          ['call', 'authorization', 'batch', 'accountSignature', 'relayerSignature'].sort(),
         );
         expect(Object.keys(request.batch).sort()).toEqual(
-          ['chainId', 'account', 'nonce', 'calls', 'quote'].sort()
+          ['chainId', 'account', 'nonce', 'calls', 'quote'].sort(),
         );
         expect(request.batch.quote).toEqual(issued);
         expect(request.batch.account).toBe(quoteRequests[0]!.account);
@@ -702,13 +710,13 @@ async function exerciseStationProvisioning(
           await recoverAddress({
             hash: constructionDigest(construction),
             signature: request.accountSignature,
-          })
+          }),
         ).toBe(request.batch.account);
         expect(
           await recoverAddress({
             hash: sponsorQuoteDigest(construction),
             signature: request.relayerSignature as Hex,
-          })
+          }),
         ).toBe(sponsor.address);
         const authorization = request.authorization;
         expect(authorization).toMatchObject({
@@ -725,7 +733,7 @@ async function exerciseStationProvisioning(
               nonce: authorization.nonce,
             }),
             signature: serializeSignature(authorization),
-          })
+          }),
         ).toBe(request.batch.account);
         expect(request.accountSignature).toMatch(/^0x[0-9a-f]{130}$/i);
         const decoded = decodeFunctionData({
@@ -734,7 +742,7 @@ async function exerciseStationProvisioning(
         });
         expect(decoded.functionName).toBe('executeSponsored');
         expect(decoded.args![0]).toEqual(
-          request.batch.calls.map((call) => ({ ...call, value: BigInt(call.value) }))
+          request.batch.calls.map((call) => ({ ...call, value: BigInt(call.value) })),
         );
         expect(decoded.args![2]).toBe(request.accountSignature);
         expect(decoded.args![3]).toBe(request.relayerSignature);
@@ -743,7 +751,7 @@ async function exerciseStationProvisioning(
         const persisted = await base.pool.query(
           `select station_quote_nonce::text, station_batch_nonce::text, station_request
           from account_provisioning where wallet_id = (select id from wallets where lower(address) = lower($1))`,
-          [request.batch.account]
+          [request.batch.account],
         );
         expect(persisted.rows).toHaveLength(1);
         expect(persisted.rows[0]).toEqual({
@@ -788,20 +796,20 @@ async function exerciseStationProvisioning(
           });
           expect(binding.functionName).toBe('bindLayerX');
           expect(chain.bindings.get(request.batch.account.toLowerCase())).toBe(
-            (binding.args![0] as Hex).slice(2)
+            (binding.args![0] as Hex).slice(2),
           );
           expect(chain.bindNonces.get(request.batch.account.toLowerCase())).toBe(1n);
           expect(
-            (await bindModule.readUnifiedAccount(base.rpc, request.batch.account)).didPublicKey
+            (await bindModule.readUnifiedAccount(base.rpc, request.batch.account)).didPublicKey,
           ).toBe(
             bindModule.publicKeyFromDid(
               (
                 await base.pool.query(
                   'select p.did from account_provisioning p join wallets w on w.id=p.wallet_id where lower(w.address)=lower($1)',
-                  [request.batch.account]
+                  [request.batch.account],
                 )
-              ).rows[0].did
-            )
+              ).rows[0].did,
+            ),
           );
           if (scenario === 'expired') {
             heldReceipt = chain.receipts.get(submittedHash);
@@ -833,6 +841,10 @@ async function exerciseStationProvisioning(
       ...base,
       station: new GasStationClient(`http://127.0.0.1:${address.port}`),
     };
+    if (sealed) {
+      await exerciseSealedBinding(deps, sealed, quoteRequests, submitRequests, endpointErrors);
+      return '';
+    }
     const userId = randomUUID();
     const evmId = `wallet:${userId}:standard:secp256k1:0`;
     const edId = `account:${userId}:standard:ed25519:0`;
@@ -859,7 +871,7 @@ async function exerciseStationProvisioning(
     await deps.pool.query(
       `insert into wallets (user_id,address,encrypted_private_key,key_version,chain_id,kind,migrated_at,attestor_key_id)
       values ($1,$2,null,1,$3,'standard',now(),$4)`,
-      [userId, evmKey.address, CHAIN_ID, evmId]
+      [userId, evmKey.address, CHAIN_ID, evmId],
     );
     const pending = await stateModule.provisionAccount(deps, {
       kind: 'standard',
@@ -875,7 +887,7 @@ async function exerciseStationProvisioning(
         ...key,
         public_key: key.curve === 'secp256k1' ? evmKey.publicKey : rowBefore.ed_public_key,
         operations: ['sign'],
-      }))
+      })),
     );
     await api.register(routesModule.walletRoutes, { provision: deps });
     const token = await idp.mintUserToken(userId);
@@ -893,7 +905,7 @@ async function exerciseStationProvisioning(
           `select station_request::text, station_quote_nonce::text,
         station_batch_nonce::text, bind_gas::text, bind_max_fee_wei::text, state
         from account_provisioning where user_id = $1`,
-          [userId]
+          [userId],
         )
       ).rows[0]!;
       expect(saved.state).toBe('bind_signed');
@@ -904,11 +916,11 @@ async function exerciseStationProvisioning(
       expect(BigInt(saved.bind_max_fee_wei)).toBeGreaterThan(0n);
       expect(chain.sent).toHaveLength(sentBefore);
       const auditFiles = endpoints.map((_, i) =>
-        join(workDir, `node-${i + 1}-data`, 'audit', 'audit.log')
+        join(workDir, `node-${i + 1}-data`, 'audit', 'audit.log'),
       );
       const signingBefore = auditFiles.map((path) => readFileSync(path));
       expect(signingBefore.some((log) => log.includes(Buffer.from('sign.eth_sign_digest')))).toBe(
-        true
+        true,
       );
       const stationUrl = `http://127.0.0.1:${address.port}`;
       const restarted = {
@@ -918,7 +930,7 @@ async function exerciseStationProvisioning(
       };
       if (scenario === 'unresolved') {
         await expect(
-          stateModule.provisionAccount(restarted, { kind: 'standard', userId, token })
+          stateModule.provisionAccount(restarted, { kind: 'standard', userId, token }),
         ).rejects.toMatchObject({ status: 503, code: 'gas_station_unavailable' });
         expect(endpointErrors).toEqual([]);
         expect(
@@ -927,9 +939,9 @@ async function exerciseStationProvisioning(
               `select station_request::text, station_quote_nonce::text,
           station_batch_nonce::text, bind_gas::text, bind_max_fee_wei::text, state
           from account_provisioning where user_id = $1`,
-              [userId]
+              [userId],
             )
-          ).rows[0]
+          ).rows[0],
         ).toEqual(saved);
         expect(auditFiles.map((path) => readFileSync(path))).toEqual(signingBefore);
         expect(quoteRequests).toHaveLength(1);
@@ -952,18 +964,18 @@ async function exerciseStationProvisioning(
           (
             await deps.pool.query(
               'select station_request::text from account_provisioning where user_id = $1',
-              [userId]
+              [userId],
             )
-          ).rows[0]!.station_request
+          ).rows[0]!.station_request,
         ).toBe(saved.station_request);
       } else {
         stationNow = Number(submitRequests[0]!.batch.quote.deadline) + 1;
         unavailable = false;
         await new Promise<void>((resolveClose, reject) =>
-          server.close((error) => (error ? reject(error) : resolveClose()))
+          server.close((error) => (error ? reject(error) : resolveClose())),
         );
         await new Promise<void>((resolveListen) =>
-          server.listen(address.port, '127.0.0.1', resolveListen)
+          server.listen(address.port, '127.0.0.1', resolveListen),
         );
         const currentToken = await idp.mintUserToken(userId);
         await expect(
@@ -971,7 +983,7 @@ async function exerciseStationProvisioning(
             kind: 'standard',
             userId,
             token: currentToken,
-          })
+          }),
         ).rejects.toThrow('has no receipt after 0 ms');
         expect(endpointErrors).toEqual([]);
         const requoted = (
@@ -987,7 +999,7 @@ async function exerciseStationProvisioning(
         expect(submitRequests).toHaveLength(3);
         expect(submitRequests[1]).toEqual(submitRequests[0]);
         expect(submitRequests[2]!.batch.quote.quoteNonce).not.toBe(
-          submitRequests[0]!.batch.quote.quoteNonce
+          submitRequests[0]!.batch.quote.quoteNonce,
         );
         expect(submitRequests[2]!.accountSignature).not.toBe(submitRequests[0]!.accountSignature);
         expect(submitRequests[2]!.batch.calls).toEqual(submitRequests[0]!.batch.calls);
@@ -1000,13 +1012,13 @@ async function exerciseStationProvisioning(
               userId,
               token: currentToken,
             })
-          ).state
+          ).state,
         ).toBe('active');
         expect(submitRequests).toHaveLength(3);
       }
       expect(chain.sent).toHaveLength(sentBefore + 1);
       await assertRecoveredStationBinding(deps, userId);
-      return;
+      return userId;
     }
     const response = await api.inject({
       method: 'POST',
@@ -1032,8 +1044,8 @@ async function exerciseStationProvisioning(
       bindModule.verifyEd25519(
         row.ed_public_key,
         bindModule.bindMessage(CHAIN_ID, body.wallet.address, row.bind_nonce),
-        row.bind_signature
-      )
+        row.bind_signature,
+      ),
     ).toBe(true);
     expect(chain.bindings.get(body.wallet.address.toLowerCase())).toBe(row.ed_public_key);
     expect(chain.bindNonces.get(body.wallet.address.toLowerCase())).toBe(1n);
@@ -1050,9 +1062,9 @@ async function exerciseStationProvisioning(
       (
         await deps.pool.query(
           "select * from account_setup_audit where wallet_id = $1 and event = 'topup'",
-          [body.wallet.id]
+          [body.wallet.id],
         )
-      ).rows
+      ).rows,
     ).toHaveLength(0);
     expect(await deps.rpc.sequencerReceipt(row.bind_tx_hash)).toMatchObject({
       sponsor: sponsor.address.toLowerCase(),
@@ -1067,22 +1079,242 @@ async function exerciseStationProvisioning(
     await assertRecoveredStationBinding(deps, userId);
     expect(submitRequests).toHaveLength(2);
     expect(chain.sent).toHaveLength(1);
+    return userId;
   } finally {
     await api.close();
     await new Promise<void>((resolve, reject) =>
-      server.close((error) => (error ? reject(error) : resolve()))
+      server.close((error) => (error ? reject(error) : resolve())),
     );
   }
 }
 
+async function exerciseSealedBinding(
+  base: import('../src/provision/state.js').ProvisionDeps,
+  options: { enabled?: boolean; funding?: 'self'; owner?: false; keyless?: true },
+  quoteRequests: Record<string, unknown>[],
+  submitRequests: SponsoredBindRequest[],
+  endpointErrors: unknown[],
+): Promise<void> {
+  const wallets = await import('../src/db/wallets.js');
+  const userId = randomUUID();
+  const { wallet } = await wallets.provisionWalletForUser(userId);
+  const deps =
+    options.enabled === undefined ? base : { ...base, sealedKeyBinding: options.enabled };
+  const keyId = `account:${userId}:standard:ed25519:0`;
+  const key: WalletInventoryKey = {
+    key_id: keyId,
+    owner: userId,
+    curve: 'ed25519',
+    epoch: 0,
+    public_key: '',
+    operations: ['generate'],
+  };
+  approveInventory([key]);
+  const pending = await stateModule.provisionAccount(deps, {
+    kind: 'standard',
+    userId,
+    token: null,
+    funding: options.funding,
+  });
+  expect(pending).toMatchObject({ state: 'identity', awaiting: 'owner' });
+  const provision = (
+    await deps.pool.query('select * from account_provisioning where user_id=$1', [userId])
+  ).rows[0]!;
+  approveInventory([{ ...key, public_key: provision.ed_public_key, operations: ['sign'] }]);
+  const token = await idp.mintUserToken(userId);
+  const disabled = options.enabled !== true;
+  if (disabled || options.owner === false) {
+    const nonce = await bindModule.readBindNonce(deps.rpc, wallet.address);
+    const signature = await bindModule.signBindWithAttestors(
+      deps.attestors!,
+      keyId,
+      provision.ed_public_key,
+      bindModule.bindMessage(CHAIN_ID, wallet.address, nonce),
+      token,
+    );
+    await deps.pool.query(
+      `update account_provisioning set state='bind_signed',bind_nonce=$2,bind_signature=$3 where id=$1`,
+      [provision.id, nonce.toString(), signature],
+    );
+    if (disabled) {
+      await deps.pool.query(
+        `update wallets set did=null,main_account_id=null,layerx_key_id=null,binding_state='unbound' where id=$1`,
+        [wallet.id],
+      );
+    }
+  }
+  if (options.keyless) {
+    await deps.pool.query(
+      "update wallets set encrypted_private_key=null,attestor_key_id='' where id=$1",
+      [wallet.id],
+    );
+  }
+  if (options.funding === 'self') {
+    chain.balances.set(wallet.address.toLowerCase(), 10n ** 18n);
+    selfFundedBindingWallets.add(wallet.address.toLowerCase());
+  }
+  const before = (
+    await deps.pool.query('select did,main_account_id,binding_state from wallets where id=$1', [
+      wallet.id,
+    ])
+  ).rows[0]!;
+  const sent = chain.sent.length;
+  const requests = chain.requests.length;
+  const signing = vi.spyOn(wallets, 'getMigrationAwareSigningAccountForRow');
+  try {
+    const call = () =>
+      stateModule.provisionAccount(
+        deps,
+        {
+          kind: 'standard',
+          userId,
+          token: options.owner === false ? null : token,
+          funding: options.funding,
+        },
+        'identity',
+      );
+    if (disabled || options.keyless || options.owner === false) {
+      await expect(call()).rejects.toMatchObject(
+        options.owner === false
+          ? { status: 401, code: 'owner_required' }
+          : { status: 503, code: 'wallet_key_missing' },
+      );
+      expect(signing).not.toHaveBeenCalled();
+      expect(submitRequests).toEqual([]);
+      expect(chain.sent).toHaveLength(sent);
+      expect(
+        chain.requests
+          .slice(requests)
+          .filter((request) => request.method === 'eth_sendRawTransaction'),
+      ).toEqual([]);
+      expect(
+        (await deps.pool.query('select * from signing_audit where wallet_id=$1', [wallet.id])).rows,
+      ).toEqual([]);
+      expect(
+        (await deps.pool.query('select * from wallet_signatures where wallet_id=$1', [wallet.id]))
+          .rows,
+      ).toEqual([]);
+      if (disabled) {
+        expect(quoteRequests).toHaveLength(1);
+        expect(
+          (
+            await deps.pool.query(
+              'select did,main_account_id,binding_state from wallets where id=$1',
+              [wallet.id],
+            )
+          ).rows,
+        ).toEqual([{ did: null, main_account_id: null, binding_state: before.binding_state }]);
+      }
+    } else {
+      const completed = await call();
+      expect(completed).toMatchObject({ state: 'active', awaiting: null, walletId: wallet.id });
+      expect(completed.did).toBe(bindModule.didFromPublicKey(provision.ed_public_key));
+      const row = (
+        await deps.pool.query(
+          'select did,main_account_id,layerx_key_id,binding_state,attestor_key_id,migrated_at from wallets where id=$1',
+          [wallet.id],
+        )
+      ).rows[0]!;
+      expect(row).toEqual({
+        did: completed.did,
+        main_account_id: bindModule.mainAccountId(completed.did!),
+        layerx_key_id: keyId,
+        binding_state: 'bound',
+        attestor_key_id: null,
+        migrated_at: null,
+      });
+      expect(chain.bindings.get(wallet.address.toLowerCase())).toBe(provision.ed_public_key);
+      expect(chain.sent).toHaveLength(sent + 1);
+      const audit = (
+        await deps.pool.query('select route,path,decision from signing_audit where wallet_id=$1', [
+          wallet.id,
+        ])
+      ).rows;
+      expect(audit).toHaveLength(options.funding === 'self' ? 1 : 2);
+      expect(audit).toEqual(
+        Array.from({ length: audit.length }, () => ({
+          route: '/v1/wallet/provision/bind',
+          path: 'envelope',
+          decision: 'signed',
+        })),
+      );
+      expect(
+        (await deps.pool.query('select * from wallet_signatures where wallet_id=$1', [wallet.id]))
+          .rows,
+      ).toHaveLength(audit.length);
+      if (options.funding === 'self') {
+        expect(quoteRequests).toEqual([]);
+        expect(submitRequests).toEqual([]);
+        const transaction = chain.sent[sent]!;
+        const raw = rawTransactions.get(transaction.hash)!;
+        expect(await recoverTransactionAddress({ serializedTransaction: raw })).toBe(
+          wallet.address,
+        );
+        expect(parseTransaction(raw).to).toBe(ADDR);
+        expect(parseTransaction(raw).value ?? 0n).toBe(0n);
+        expect(transaction.from).toBe(wallet.address.toLowerCase());
+      } else {
+        expect(quoteRequests).toHaveLength(1);
+        expect(submitRequests).toHaveLength(1);
+        const request = submitRequests[0]!;
+        const { constructionDigest } = await import('../src/attestor/client.js');
+        expect(
+          await recoverAddress({
+            hash: constructionDigest({ kind: 'sponsored_batch', ...request.batch }),
+            signature: request.accountSignature,
+          }),
+        ).toBe(wallet.address);
+        expect(chain.sent[sent]!.from).toBe(sponsorAddress);
+      }
+    }
+    expect(endpointErrors).toEqual([]);
+  } finally {
+    signing.mockRestore();
+    selfFundedBindingWallets.delete(wallet.address.toLowerCase());
+  }
+}
+
+async function provisionBindsAWalletWithASealedKeyThroughTheStation(): Promise<void> {
+  await exerciseStationProvisioning('response_lost', { enabled: true });
+}
+
+async function provisionBindsAWalletWithASealedKeyWithFundingSelf(): Promise<void> {
+  await exerciseStationProvisioning('response_lost', { enabled: true, funding: 'self' });
+}
+
+async function provisionSealedBindingNeedsTheOwnerToken(): Promise<void> {
+  await exerciseStationProvisioning('response_lost', {
+    enabled: true,
+    funding: 'self',
+    owner: false,
+  });
+}
+
+async function provisionBindingStillRefusesAWalletWithoutAnyKey(): Promise<void> {
+  await exerciseStationProvisioning('response_lost', { enabled: true, keyless: true });
+}
+
+async function provisionSealedBindingStaysOffWhenTheSwitchIsUnset(): Promise<void> {
+  expect(routesModule.provisionDepsFromEnv()!.sealedKeyBinding).not.toBe(true);
+  await exerciseStationProvisioning('response_lost', {});
+}
+
+async function provisionSealedBindingStaysOffForAValueThatIsNotOn(): Promise<void> {
+  const { parseSealedKeyBinding } = await import('../src/env.js');
+  for (const value of [undefined, '', 'true', '1', 'ON', 'yes', 'on ', ' on'])
+    expect(parseSealedKeyBinding(value)).toBe(false);
+  expect(parseSealedKeyBinding('on')).toBe(true);
+  await exerciseStationProvisioning('response_lost', { enabled: parseSealedKeyBinding('true') });
+}
+
 async function assertRecoveredStationBinding(
   deps: import('../src/provision/state.js').ProvisionDeps,
-  userId: string
+  userId: string,
 ): Promise<void> {
   const row = (
     await deps.pool.query(
       'select p.*,w.address from account_provisioning p join wallets w on w.id=p.wallet_id where p.user_id=$1',
-      [userId]
+      [userId],
     )
   ).rows[0]!;
   const binding = await bindModule.readUnifiedAccount(deps.rpc, row.address);
@@ -1096,7 +1328,7 @@ async function assertRecoveredStationBinding(
   const verified = await verifySequencerReceipt(
     Buffer.from(receipt.receipt.slice(2), 'hex'),
     Buffer.from(raw.slice(2), 'hex'),
-    receiptPins
+    receiptPins,
   );
   expect(toHex(verified.receipt.activityId)).toBe(row.bind_tx_hash);
   expect(verified.receipt.resultCode).toBe(0);
@@ -1114,6 +1346,225 @@ async function provisionKeepsUnresolvedStationRequest(): Promise<void> {
   await exerciseStationProvisioning('unresolved');
 }
 
+async function existingWalletsForProvisionWithoutStage() {
+  const { provisionWalletForUser } = await import('../src/db/wallets.js');
+  const sealedUserId = randomUUID();
+  const { wallet: sealed } = await provisionWalletForUser(sealedUserId);
+  const userId = randomUUID();
+  const keyId = `wallet:${userId}:standard:secp256k1:0`;
+  const deps = routesModule.provisionDepsFromEnv();
+  if (!deps?.attestors) throw new Error('attestor fixture unavailable');
+  expect(deps.station).toBeNull();
+  approveInventory([
+    {
+      key_id: keyId,
+      owner: userId,
+      curve: 'secp256k1',
+      epoch: 0,
+      public_key: '',
+      operations: ['generate'],
+    },
+  ]);
+  const key = await deps.attestors.generate(keyId, 'secp256k1', userId);
+  const { rows } = await deps.pool.query<PublicWallet>(
+    `insert into wallets (user_id,address,encrypted_private_key,key_version,chain_id,kind,migrated_at,attestor_key_id)
+    values ($1,$2,null,1,$3,'standard',now(),$4)
+    returning id,address,chain_id,kind,created_at,last_used_at`,
+    [userId, key.address, CHAIN_ID, keyId],
+  );
+  expect(rows).toHaveLength(1);
+  return [
+    { userId: sealedUserId, wallet: sealed },
+    { userId, wallet: rows[0]! },
+  ];
+}
+
+async function postProvisionWithoutStage(userId: string) {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/v1/wallet/provision',
+    headers: { authorization: `Bearer ${await idp.mintUserToken(userId)}` },
+  });
+  expect(response.statusCode, response.body).toBe(200);
+  const body = response.json<{
+    wallet: PublicWallet & {
+      did: string | null;
+      main_account_id: string | null;
+      binding_state: string;
+    };
+    identityBinding: string | null;
+  }>();
+  expect(Object.keys(body).sort()).toEqual(['identityBinding', 'wallet']);
+  expect(Object.keys(body.wallet).sort()).toEqual(
+    [
+      'id',
+      'address',
+      'chain_id',
+      'kind',
+      'created_at',
+      'last_used_at',
+      'did',
+      'main_account_id',
+      'binding_state',
+    ].sort(),
+  );
+  expect(body.wallet.kind).toBe('standard');
+  expect(body.wallet.chain_id).toBe(CHAIN_ID);
+  return body;
+}
+
+async function provisionWithoutStageAnswersAnExistingWallet(): Promise<void> {
+  const subjects = await existingWalletsForProvisionWithoutStage();
+  for (const { userId, wallet } of subjects) {
+    const body = await postProvisionWithoutStage(userId);
+    expect(body.wallet).toMatchObject({
+      id: wallet.id,
+      address: wallet.address,
+      binding_state: 'unbound',
+      did: null,
+      main_account_id: null,
+    });
+    expect(body.identityBinding).toBeNull();
+    const me = await app.inject({
+      method: 'GET',
+      url: '/v1/wallet/me',
+      headers: { authorization: `Bearer ${await idp.mintUserToken(userId)}` },
+    });
+    expect(me.statusCode, me.body).toBe(200);
+    const { kind, ...readWallet } = body.wallet;
+    expect(me.json().wallet).toEqual(readWallet);
+    expect(me.json().identityBinding).toBeNull();
+  }
+}
+
+async function provisionWithoutStageSealsAWalletForANewSubject(): Promise<void> {
+  const { getSigningAccountForUser } = await import('../src/db/wallets.js');
+  const userId = randomUUID();
+  expect(
+    (await poolModule.getPool().query('select id from wallets where user_id = $1', [userId])).rows,
+  ).toHaveLength(0);
+  const body = await postProvisionWithoutStage(userId);
+  expect(body.wallet).toMatchObject({ binding_state: 'unbound', did: null, main_account_id: null });
+  expect(body.identityBinding).toBeNull();
+  const { rows } = await poolModule
+    .getPool()
+    .query(
+      'select id,address,encrypted_private_key,attestor_key_id from wallets where user_id = $1',
+      [userId],
+    );
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    id: body.wallet.id,
+    address: body.wallet.address,
+    attestor_key_id: null,
+    encrypted_private_key: expect.any(String),
+  });
+  const again = await postProvisionWithoutStage(userId);
+  expect(again).toEqual(body);
+  const account = await getSigningAccountForUser(userId, 'standard', {
+    subject: userId,
+    requestHash: randomBytes(32).toString('hex'),
+  });
+  expect(account.address).toBe(body.wallet.address);
+  const signature = await account.signMessage({ message: 'wallet provision' });
+  const { verifyMessage } = await import('viem');
+  expect(
+    await verifyMessage({ address: account.address, message: 'wallet provision', signature }),
+  ).toBe(true);
+  expect(
+    (await poolModule.getPool().query('select id from wallets where user_id = $1', [userId])).rows,
+  ).toHaveLength(1);
+}
+
+async function provisionWithoutStageOpensNoProvisioningRecord(): Promise<void> {
+  const subjects = await existingWalletsForProvisionWithoutStage();
+  const userIds = [...subjects.map(({ userId }) => userId), randomUUID()];
+  const requests = stationRpcRequests.length;
+  const sent = chain.sent.length;
+  const auditFiles = endpoints.map((_, i) =>
+    join(workDir, `node-${i + 1}-data`, 'audit', 'audit.log'),
+  );
+  const auditBefore = auditFiles.map((path) => readFileSync(path));
+  for (const userId of userIds) {
+    const body = await postProvisionWithoutStage(userId);
+    expect(body.identityBinding).toBeNull();
+    expect(body.wallet.binding_state).toBe('unbound');
+    expect((await postProvisionWithoutStage(userId)).wallet).toEqual(body.wallet);
+  }
+  expect(
+    (
+      await poolModule
+        .getPool()
+        .query('select * from account_provisioning where user_id = any($1::uuid[])', [userIds])
+    ).rows,
+  ).toHaveLength(0);
+  expect(stationRpcRequests).toHaveLength(requests);
+  expect(chain.sent).toHaveLength(sent);
+  expect(auditFiles.map((path) => readFileSync(path))).toEqual(auditBefore);
+}
+
+async function provisionWithoutStageGivesABoundWalletItsIdentityToken(): Promise<void> {
+  const { decodeJwt, jwtVerify, importSPKI } = await import('jose');
+  const userId = await exerciseStationProvisioning('unresolved');
+  const deps = routesModule.provisionDepsFromEnv();
+  expect(deps?.station).toBeNull();
+  const { rows } = await poolModule
+    .getPool()
+    .query('select id,did,main_account_id,binding_state from wallets where user_id = $1', [userId]);
+  expect(rows).toHaveLength(1);
+  const wallet = rows[0]!;
+  expect(wallet.binding_state).toBe('bound');
+  expect(wallet.main_account_id).toBe(bindModule.mainAccountId(wallet.did));
+  const sent = chain.sent.length;
+  const body = await postProvisionWithoutStage(userId);
+  expect(body.wallet).toMatchObject(wallet);
+  expect(body.identityBinding).toEqual(expect.any(String));
+  if (!body.identityBinding) throw new Error('bound wallet has no identity binding');
+  const publicKey = await importSPKI(
+    readFileSync(join(workDir, 'authority-public.pem'), 'utf8'),
+    'ES256',
+  );
+  const { payload } = await jwtVerify(body.identityBinding, publicKey, {
+    issuer: `${idp.url}/auth/v1`,
+    algorithms: ['ES256'],
+  });
+  expect(payload).toMatchObject({ sub: userId, did: wallet.did, tenant: 'provisioning-test' });
+  const me = await app.inject({
+    method: 'GET',
+    url: '/v1/wallet/me',
+    headers: { authorization: `Bearer ${await idp.mintUserToken(userId)}` },
+  });
+  expect(me.statusCode, me.body).toBe(200);
+  expect(me.json().identityBinding).toEqual(expect.any(String));
+  const { iat, exp, nbf, ...claims } = payload;
+  const {
+    iat: readIat,
+    exp: readExp,
+    nbf: readNbf,
+    ...readClaims
+  } = decodeJwt(me.json().identityBinding);
+  expect(readClaims).toEqual(claims);
+  const { kind, ...readWallet } = body.wallet;
+  expect(me.json().wallet).toEqual(readWallet);
+  expect(chain.sent).toHaveLength(sent);
+}
+
+async function provisionWithTheStageIdentityStillRefusesWithoutStation(): Promise<void> {
+  const userId = randomUUID();
+  const response = await app.inject({
+    method: 'POST',
+    url: '/v1/wallet/provision',
+    headers: { authorization: `Bearer ${await idp.mintUserToken(userId)}` },
+    payload: { stage: 'identity' },
+  });
+  expect(response.statusCode, response.body).toBe(503);
+  expect(Object.keys(response.json()).sort()).toEqual(['error', 'message']);
+  expect(response.json()).toMatchObject({ error: 'gas_station_unconfigured' });
+  expect(
+    (await poolModule.getPool().query('select * from wallets where user_id = $1', [userId])).rows,
+  ).toHaveLength(0);
+}
+
 async function provisionRefusesWithoutStation(): Promise<void> {
   const { env } = await import('../src/env.js');
   const { GasStationClient } = await import('../src/sponsor/station.js');
@@ -1127,22 +1578,23 @@ async function provisionRefusesWithoutStation(): Promise<void> {
   const userId = randomUUID();
   for (const station of [null, new GasStationClient()]) {
     await expect(
-      stateModule.provisionAccount({ ...base, station }, { kind: 'standard', userId, token: null })
+      stateModule.provisionAccount({ ...base, station }, { kind: 'standard', userId, token: null }),
     ).rejects.toMatchObject({ status: 503, code: 'gas_station_unconfigured' });
   }
   expect(stationRpcRequests).toHaveLength(requests);
   expect((await pool.query('select count(*)::int as n from account_provisioning')).rows[0]!.n).toBe(
-    before
+    before,
   );
   const response = await app.inject({
     method: 'POST',
     url: '/v1/wallet/provision',
     headers: { authorization: `Bearer ${await idp.mintUserToken(userId)}` },
+    payload: { stage: 'identity' },
   });
   expect(response.statusCode, response.body).toBe(503);
   expect(response.json()).toMatchObject({ error: 'gas_station_unconfigured' });
   expect(
-    (await pool.query('select * from wallets where user_id = $1', [userId])).rows
+    (await pool.query('select * from wallets where user_id = $1', [userId])).rows,
   ).toHaveLength(0);
 }
 
@@ -1152,6 +1604,56 @@ test(provisionRefusesWithoutStation, provisionRefusesWithoutStation);
 test(
   provisionRequotesAfterUnsubmittedQuoteExpires,
   provisionRequotesAfterUnsubmittedQuoteExpires,
-  LONG
+  LONG,
 );
 test(provisionKeepsUnresolvedStationRequest, provisionKeepsUnresolvedStationRequest, LONG);
+test(
+  provisionWithoutStageAnswersAnExistingWallet,
+  provisionWithoutStageAnswersAnExistingWallet,
+  LONG,
+);
+test(
+  provisionWithoutStageSealsAWalletForANewSubject,
+  provisionWithoutStageSealsAWalletForANewSubject,
+);
+test(
+  provisionWithoutStageOpensNoProvisioningRecord,
+  provisionWithoutStageOpensNoProvisioningRecord,
+  LONG,
+);
+test(
+  provisionWithoutStageGivesABoundWalletItsIdentityToken,
+  provisionWithoutStageGivesABoundWalletItsIdentityToken,
+  LONG,
+);
+test(
+  provisionWithTheStageIdentityStillRefusesWithoutStation,
+  provisionWithTheStageIdentityStillRefusesWithoutStation,
+);
+
+test(
+  provisionBindsAWalletWithASealedKeyThroughTheStation,
+  provisionBindsAWalletWithASealedKeyThroughTheStation,
+  LONG,
+);
+test(
+  provisionBindsAWalletWithASealedKeyWithFundingSelf,
+  provisionBindsAWalletWithASealedKeyWithFundingSelf,
+  LONG,
+);
+test(provisionSealedBindingNeedsTheOwnerToken, provisionSealedBindingNeedsTheOwnerToken, LONG);
+test(
+  provisionBindingStillRefusesAWalletWithoutAnyKey,
+  provisionBindingStillRefusesAWalletWithoutAnyKey,
+  LONG,
+);
+test(
+  provisionSealedBindingStaysOffWhenTheSwitchIsUnset,
+  provisionSealedBindingStaysOffWhenTheSwitchIsUnset,
+  LONG,
+);
+test(
+  provisionSealedBindingStaysOffForAValueThatIsNotOn,
+  provisionSealedBindingStaysOffForAValueThatIsNotOn,
+  LONG,
+);

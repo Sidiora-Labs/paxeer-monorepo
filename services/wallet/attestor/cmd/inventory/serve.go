@@ -3,15 +3,19 @@ package main
 import (
 	"context"
 	"crypto/ecdsa"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -35,6 +39,7 @@ const (
 	EnvMaxKeysPerOwner        = "WALLET_INVENTORY_MAX_KEYS_PER_OWNER"
 	EnvListenAddr             = "WALLET_INVENTORY_LISTEN_ADDR"
 	EnvPort                   = "PORT"
+	renewalIssueTimeBound     = 5 * time.Second
 	defaultServeInterval      = time.Minute
 	defaultRenewalMargin      = 10 * 24 * time.Hour
 	defaultMaxGenerationsHour = 100
@@ -43,6 +48,7 @@ const (
 
 const (
 	stateInventoryName = "inventory.jwt"
+	statePendingName   = "pending.jwt"
 	stateJournalName   = "journal.ndjson"
 	requestsPath       = "/v1/admin/custody-inventory/requests"
 	admitPath          = "/v1/admin/custody-inventory"
@@ -51,6 +57,7 @@ const (
 var (
 	walletKeyIDPattern  = regexp.MustCompile(`^wallet:[^:]+:[^:]+:secp256k1:[0-9]+$`)
 	accountKeyIDPattern = regexp.MustCompile(`^account:[^:]+:[^:]+:ed25519:[0-9]+$`)
+	signedTextPattern   = regexp.MustCompile(`[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+`)
 )
 
 type serveSettings struct {
@@ -72,6 +79,7 @@ type inventoryService struct {
 	private  privateKey
 	verifier *agent.SignedVerifier
 	client   *http.Client
+	now      func() time.Time
 
 	mu        sync.RWMutex
 	lastRound time.Time
@@ -83,6 +91,11 @@ type privateKey = ecdsa.PrivateKey
 
 type requestEnvelope struct {
 	InventoryRequests []server.InventoryKey `json:"inventory_requests"`
+}
+
+type inventoryDocument struct {
+	Sequence string `json:"sequence"`
+	Token    string `json:"token"`
 }
 
 type postMember struct {
@@ -287,45 +300,152 @@ func (s *inventoryService) healthHandler() http.Handler {
 	return mux
 }
 
-func (s *inventoryService) round(ctx context.Context) error {
-	current, err := readInventory(filepath.Join(s.settings.stateDir, stateInventoryName), s.verifier)
-	if err != nil {
-		return err
+func (s *inventoryService) round(ctx context.Context) (roundErr error) {
+	step := "read of the state"
+	defer func() {
+		if roundErr != nil {
+			message := roundErr.Error()
+			if s.settings.adminToken != "" {
+				message = strings.ReplaceAll(message, s.settings.adminToken, "[redacted]")
+			}
+			message = signedTextPattern.ReplaceAllString(message, "[redacted]")
+			fmt.Fprintf(os.Stderr, "%s inventory round failed step=%q error=%q\n", time.Now().UTC().Format(time.RFC3339Nano), step, message)
+		}
+	}()
+	path := filepath.Join(s.settings.stateDir, stateInventoryName)
+	var current server.WalletInventory
+	_, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		step = "first document"
+		var token string
+		current, token, err = s.fetchFirstInventory(ctx)
+		if err != nil {
+			return err
+		}
+		step = "write"
+		if err := writeInventory(path, []byte(token+"\n")); err != nil {
+			return err
+		}
+	} else {
+		current, err = readInventory(path, s.verifier)
 	}
-	requests, err := s.fetchRequests(ctx)
 	if err != nil {
 		return err
 	}
 	now := time.Now()
-	candidate, approvals, unapproved, changed, err := s.approve(current, requests, now)
-	if err != nil {
-		return err
+	if s.now != nil {
+		now = s.now()
 	}
-	renew := current.ExpiresAt-now.Unix() <= int64(s.settings.renewalMargin/time.Second)
-	if !changed && !renew {
-		if err := s.appendJournal(journalLine{Kind: "round", Time: now.UTC().Format(time.RFC3339Nano), Sequence: current.Sequence, Unapproved: unapproved}); err != nil {
+	pendingPath := filepath.Join(s.settings.stateDir, statePendingName)
+	step = "read of the kept document"
+	var candidate server.WalletInventory
+	var token string
+	var approvals []server.InventoryKey
+	unapproved := 0
+	sequenceBase := current.Sequence
+	_, err = os.Lstat(pendingPath)
+	if err == nil {
+		raw, err := readBounded(pendingPath, maxTokenBytes)
+		if err != nil {
 			return err
 		}
-		s.markRound(time.Now())
-		return nil
-	}
-	sequence, err := nextInventorySequence(current.Sequence)
-	if err != nil {
+		token = strings.TrimSuffix(string(raw), "\n")
+		candidate, err = s.checkKeptInventory(token)
+		if err != nil {
+			return err
+		}
+		keptSequence, _ := strconv.ParseUint(candidate.Sequence, 10, 64)
+		stateSequence, _ := strconv.ParseUint(current.Sequence, 10, 64)
+		if keptSequence <= stateSequence {
+			step = "write of the kept document"
+			if err := os.Remove(pendingPath); err != nil {
+				return err
+			}
+			token = ""
+		} else if candidate.ExpiresAt <= now.Unix() {
+			sequenceBase = candidate.Sequence
+			token = ""
+		} else {
+			prior := make(map[string]server.InventoryKey, len(current.Keys))
+			for _, key := range current.Keys {
+				prior[key.KeyID] = key
+			}
+			for _, key := range candidate.Keys {
+				if old, ok := prior[key.KeyID]; !ok || !reflect.DeepEqual(old, key) {
+					approvals = append(approvals, key)
+				}
+			}
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	candidate.Sequence = sequence
-	if renew {
-		candidate.IssuedAt = now.Unix()
-		candidate.ExpiresAt = candidate.IssuedAt + int64(maxLifetime/time.Second)
+	if token == "" {
+		step = "read of the requests"
+		requests, err := s.fetchRequests(ctx)
+		if err != nil {
+			return err
+		}
+		step = "approval"
+		var changed bool
+		candidate, approvals, unapproved, changed, err = s.approve(current, requests, now)
+		if err != nil {
+			return err
+		}
+		renew := current.ExpiresAt-now.Unix() <= int64(s.settings.renewalMargin/time.Second)
+		if !changed && !renew {
+			if sequenceBase != current.Sequence {
+				step = "write of the kept document"
+				if err := os.Remove(pendingPath); err != nil {
+					return err
+				}
+			}
+			step = "write"
+			if err := s.appendJournal(journalLine{Kind: "round", Time: now.UTC().Format(time.RFC3339Nano), Sequence: current.Sequence, Unapproved: unapproved}); err != nil {
+				return err
+			}
+			s.markRound(time.Now())
+			return nil
+		}
+		sequence, err := nextInventorySequence(sequenceBase)
+		if err != nil {
+			return err
+		}
+		candidate.Sequence = sequence
+		if renew {
+			candidate.IssuedAt = now.Add(-renewalIssueTimeBound).Unix()
+			candidate.ExpiresAt = candidate.IssuedAt + int64(maxLifetime/time.Second)
+		}
+		token, err = encodeInventory(&s.private, candidate)
+		if err != nil {
+			return err
+		}
+		step = "write of the kept document"
+		if err := writeInventory(pendingPath, []byte(token+"\n")); err != nil {
+			return err
+		}
 	}
-	token, err := encodeInventory(&s.private, candidate)
-	if err != nil {
-		return err
-	}
+	step = "post"
 	if err := s.postConfirmed(ctx, token, candidate); err != nil {
+		var refused *inventoryPostError
+		if errors.As(err, &refused) && refused.status == http.StatusConflict && refused.code == "custody_inventory_sequence_conflict" {
+			inForce, inForceToken, fetchErr := s.fetchFirstInventory(ctx)
+			if fetchErr == nil {
+				inForceSequence, _ := strconv.ParseUint(inForce.Sequence, 10, 64)
+				keptSequence, _ := strconv.ParseUint(candidate.Sequence, 10, 64)
+				if inForceSequence >= keptSequence {
+					if writeErr := writeInventory(path, []byte(inForceToken+"\n")); writeErr != nil {
+						return fmt.Errorf("%w; cannot save document in force", err)
+					}
+					if removeErr := os.Remove(pendingPath); removeErr != nil {
+						return fmt.Errorf("%w; cannot remove kept document", err)
+					}
+				}
+			}
+		}
 		return err
 	}
-	if err := writeInventory(filepath.Join(s.settings.stateDir, stateInventoryName), []byte(token+"\n")); err != nil {
+	step = "write"
+	if err := writeInventory(path, []byte(token+"\n")); err != nil {
 		return err
 	}
 	for _, key := range approvals {
@@ -336,8 +456,82 @@ func (s *inventoryService) round(ctx context.Context) error {
 	if err := s.appendJournal(journalLine{Kind: "round", Time: now.UTC().Format(time.RFC3339Nano), Sequence: candidate.Sequence, Unapproved: unapproved}); err != nil {
 		return err
 	}
+	step = "write of the kept document"
+	if err := os.Remove(pendingPath); err != nil {
+		return err
+	}
 	s.markRound(time.Now())
 	return nil
+}
+
+// checkKeptInventory authenticates a kept document without comparing its times.
+func (s *inventoryService) checkKeptInventory(token string) (server.WalletInventory, error) {
+	var inventory server.WalletInventory
+	invalid := errors.New("kept inventory has invalid signature, scope or form")
+	if s.verifier == nil || s.verifier.Key == nil || len(token) > maxTokenBytes {
+		return inventory, invalid
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return inventory, invalid
+	}
+	header, err := base64.RawURLEncoding.Strict().DecodeString(parts[0])
+	var h struct {
+		Alg  string `json:"alg"`
+		Type string `json:"typ"`
+	}
+	if err != nil || decodeJSON(header, &h, true) != nil || h.Alg != "ES256" || h.Type != agent.InventoryAudience+"+jwt" {
+		return inventory, invalid
+	}
+	signature, err := base64.RawURLEncoding.Strict().DecodeString(parts[2])
+	if err != nil || len(signature) != 64 {
+		return inventory, invalid
+	}
+	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
+	if !ecdsa.Verify(s.verifier.Key, digest[:], new(big.Int).SetBytes(signature[:32]), new(big.Int).SetBytes(signature[32:])) {
+		return inventory, invalid
+	}
+	payload, err := base64.RawURLEncoding.Strict().DecodeString(parts[1])
+	if err != nil || decodeJSON(payload, &inventory, true) != nil {
+		return inventory, invalid
+	}
+	if inventory.Version != 1 || inventory.Issuer != s.verifier.Issuer || inventory.Tenant != s.verifier.Tenant || inventory.Audience != agent.InventoryAudience {
+		return inventory, invalid
+	}
+	n, err := strconv.ParseUint(inventory.Sequence, 10, 64)
+	if err != nil || n == 0 || strconv.FormatUint(n, 10) != inventory.Sequence || validateInventory(inventory) != nil {
+		return inventory, invalid
+	}
+	return inventory, nil
+}
+
+func (s *inventoryService) fetchFirstInventory(ctx context.Context) (server.WalletInventory, string, error) {
+	var inventory server.WalletInventory
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.settings.gatewayURL+admitPath, nil)
+	if err != nil {
+		return inventory, "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+s.settings.adminToken)
+	response, err := s.client.Do(req)
+	if err != nil {
+		return inventory, "", err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return inventory, "", fmt.Errorf("gateway first inventory returned status %d", response.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(response.Body, maxTokenBytes+1025))
+	if err != nil || len(raw) > maxTokenBytes+1024 {
+		return inventory, "", errors.New("gateway first inventory is unreadable or exceeds size bound")
+	}
+	var document inventoryDocument
+	if json.Unmarshal(raw, &document) != nil {
+		return inventory, "", errors.New("gateway first inventory is invalid")
+	}
+	if s.verifier.Decode(document.Token, agent.InventoryAudience, maxLifetime, &inventory) != nil || validateInventory(inventory) != nil || document.Sequence != inventory.Sequence {
+		return inventory, "", errors.New("gateway first inventory has invalid signature, scope, lifetime or sequence")
+	}
+	return inventory, document.Token, nil
 }
 
 func nextInventorySequence(sequence string) (string, error) {
@@ -392,7 +586,7 @@ func (s *inventoryService) postConfirmed(ctx context.Context, token string, cand
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("gateway inventory post returned status %d", response.StatusCode)
+		return refusedInventoryPost(response, candidate)
 	}
 	var result postResponse
 	decoder := json.NewDecoder(io.LimitReader(response.Body, 1<<20))
@@ -424,6 +618,64 @@ func (s *inventoryService) postConfirmed(ctx context.Context, token string, cand
 		}
 	}
 	return nil
+}
+
+type inventoryPostError struct {
+	status  int
+	code    string
+	message string
+}
+
+func (e *inventoryPostError) Error() string { return e.message }
+
+func inventoryErrorWord(raw json.RawMessage) string {
+	var word string
+	if json.Unmarshal(raw, &word) != nil || len(word) == 0 || len(word) > 64 {
+		return "unreadable"
+	}
+	for _, c := range word {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
+			return "unreadable"
+		}
+	}
+	return word
+}
+
+func refusedInventoryPost(response *http.Response, candidate server.WalletInventory) error {
+	refused := &inventoryPostError{status: response.StatusCode, message: fmt.Sprintf("gateway inventory post returned status %d", response.StatusCode)}
+	raw, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	if err != nil {
+		return refused
+	}
+	var result struct {
+		Error   json.RawMessage `json:"error"`
+		Members []struct {
+			NodeID json.RawMessage `json:"node_id"`
+			Error  json.RawMessage `json:"error"`
+		} `json:"members"`
+	}
+	if decodeJSON(raw, &result, false) != nil {
+		return refused
+	}
+	if len(result.Error) != 0 {
+		refused.code = inventoryErrorWord(result.Error)
+		refused.message += " code=" + refused.code
+	}
+	ids := make(map[string]bool, len(candidate.Members))
+	for _, member := range candidate.Members {
+		ids[member.ID] = true
+	}
+	for _, member := range result.Members {
+		if len(member.Error) == 0 || string(member.Error) == `""` {
+			continue
+		}
+		var id string
+		if json.Unmarshal(member.NodeID, &id) != nil || !ids[id] {
+			id = "unknown"
+		}
+		refused.message += " member=" + id + " error=" + inventoryErrorWord(member.Error)
+	}
+	return refused
 }
 
 func (s *inventoryService) approve(current server.WalletInventory, requests []server.InventoryKey, now time.Time) (server.WalletInventory, []server.InventoryKey, int, bool, error) {

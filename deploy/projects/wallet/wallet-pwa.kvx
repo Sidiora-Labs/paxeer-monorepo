@@ -15,17 +15,26 @@ needs = ["wallet-gateway", "gas-station"]
 PORT = "3001"
 NEXT_PUBLIC_PAXEER_WALLET_API = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_WALLET_API"
 NEXT_PUBLIC_PAXEER_RPC_URL = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_RPC_URL"
+NEXT_PUBLIC_PAXEER_HOSTED_URL = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_HOSTED_URL"
 NEXT_PUBLIC_SUPABASE_URL = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_SUPABASE_URL"
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
 NEXT_PUBLIC_AUTH_REDIRECT_URL = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_AUTH_REDIRECT_URL"
+NEXT_PUBLIC_SIGN_IN_METHODS = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_SIGN_IN_METHODS"
 NEXT_PUBLIC_PAXEER_HUMAN_API = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_HUMAN_API"
 NEXT_PUBLIC_PAXEER_EXPLORER_URL = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_EXPLORER_URL"
 NEXT_PUBLIC_EXPLORER_BASE = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_EXPLORER_BASE"
 NEXT_PUBLIC_EXPLORER_STATUS_URL = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_EXPLORER_STATUS_URL"
 NEXT_PUBLIC_PAXEER_ATTESTOR_URL = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_ATTESTOR_URL"
 NEXT_PUBLIC_PNS_API_BASE = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PNS_API_BASE"
+NEXT_PUBLIC_PNS_CONTROLLER = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PNS_CONTROLLER"
+NEXT_PUBLIC_PNS_PUBLIC_RESOLVER = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PNS_PUBLIC_RESOLVER"
+NEXT_PUBLIC_PNS_REVERSE_REGISTRAR = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PNS_REVERSE_REGISTRAR"
+NEXT_PUBLIC_PNS_SHELL_DOMAIN = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PNS_SHELL_DOMAIN"
 NEXT_PUBLIC_POINTS_API_BASE = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_POINTS_API_BASE"
 NEXT_PUBLIC_MARKET_DATA_API = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_MARKET_DATA_API"
+NEXT_PUBLIC_PERPS_GATEWAY_URL = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PERPS_GATEWAY_URL"
+NEXT_PUBLIC_PAXAI_VIEWS_URL = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PAXAI_VIEWS_URL"
+NEXT_PUBLIC_PAXAI_MARKET_ID = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PAXAI_MARKET_ID"
 NEXT_PUBLIC_FX_RATES_API = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_FX_RATES_API"
 NEXT_PUBLIC_PAXEER_GAS_SPONSOR = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_GAS_SPONSOR"
 NEXT_PUBLIC_PAXEER_GAS_PAYMASTER = "env:WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_GAS_PAYMASTER"
@@ -51,6 +60,12 @@ S3_SECRET_ACCESS_KEY = "env:WALLET_WALLET_PWA_S3_SECRET_ACCESS_KEY"
 S3_BUCKET = "env:WALLET_WALLET_PWA_S3_BUCKET"
 PNS_API_ORIGIN = "env:WALLET_WALLET_PWA_PNS_API_ORIGIN"
 PORTFOLIO_UPSTREAM_BASE = "env:WALLET_WALLET_PWA_PORTFOLIO_UPSTREAM_BASE"
+MARKET_DATA_UPSTREAM_BASE = "env:WALLET_WALLET_PWA_MARKET_DATA_UPSTREAM_BASE"
+MARKET_DATA_UPSTREAM_KEY = "env:WALLET_WALLET_PWA_MARKET_DATA_UPSTREAM_KEY"
+POOL_RANKING_UPSTREAM_BASE = "env:WALLET_WALLET_PWA_POOL_RANKING_UPSTREAM_BASE"
+POOL_STATS_UPSTREAM_BASE = "env:WALLET_WALLET_PWA_POOL_STATS_UPSTREAM_BASE"
+POOL_CHARTS_UPSTREAM_BASE = "env:WALLET_WALLET_PWA_POOL_CHARTS_UPSTREAM_BASE"
+POOL_METADATA_UPSTREAM_BASE = "env:WALLET_WALLET_PWA_POOL_METADATA_UPSTREAM_BASE"
 PUSH_ADMIN_KEY = "env:WALLET_WALLET_PWA_PUSH_ADMIN_KEY"
 TRUSTED_PROXY_SECRET = "env:WALLET_WALLET_PWA_TRUSTED_PROXY_SECRET"
 TRUSTED_EDGE_CIDRS = "env:WALLET_WALLET_PWA_TRUSTED_EDGE_CIDRS"
@@ -61,12 +76,16 @@ VAPID_PRIVATE_KEY = "env:WALLET_WALLET_PWA_VAPID_PRIVATE_KEY"
 WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_WALLET_API = "operator"
 # Paxeer JSON-RPC endpoint; absolute HTTP(S) URL for chain ID 125.
 WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_RPC_URL = "operator"
+# Hosted account endpoint; absolute HTTP(S) URL without credentials, with an empty value rejected by account configuration.
+WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_HOSTED_URL = "operator"
 # Identity service base; absolute HTTP(S) URL without credentials.
 WALLET_WALLET_PWA_NEXT_PUBLIC_SUPABASE_URL = "operator"
 # Identity provider publishable browser key; provider-issued string.
 WALLET_WALLET_PWA_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "provider"
 # Sign-in callback; absolute HTTP(S) URL or empty to use the browser origin.
 WALLET_WALLET_PWA_NEXT_PUBLIC_AUTH_REDIRECT_URL = "operator"
+# Enabled sign-in methods; comma-separated names accepted by the identity provider, or empty for application defaults.
+WALLET_WALLET_PWA_NEXT_PUBLIC_SIGN_IN_METHODS = "operator"
 # Human service base; absolute HTTP(S) URL without credentials.
 WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_HUMAN_API = "operator"
 # Account explorer base; absolute HTTP(S) URL without credentials.
@@ -79,10 +98,24 @@ WALLET_WALLET_PWA_NEXT_PUBLIC_EXPLORER_STATUS_URL = "operator"
 WALLET_WALLET_PWA_NEXT_PUBLIC_PAXEER_ATTESTOR_URL = "operator"
 # Name-indexer base for PWA connections; absolute HTTP(S) URL or empty for same-origin reads.
 WALLET_WALLET_PWA_NEXT_PUBLIC_PNS_API_BASE = "operator"
+# Name registration controller; hexadecimal EVM address, with an empty value leaving the name service unconfigured.
+WALLET_WALLET_PWA_NEXT_PUBLIC_PNS_CONTROLLER = "chain"
+# Name record resolver; hexadecimal EVM address, with an empty value leaving the name service unconfigured.
+WALLET_WALLET_PWA_NEXT_PUBLIC_PNS_PUBLIC_RESOLVER = "chain"
+# Primary-name reverse registrar; hexadecimal EVM address, with an empty value leaving the name service unconfigured.
+WALLET_WALLET_PWA_NEXT_PUBLIC_PNS_REVERSE_REGISTRAR = "chain"
+# Name website shell domain; hostname or empty to omit website links.
+WALLET_WALLET_PWA_NEXT_PUBLIC_PNS_SHELL_DOMAIN = "operator"
 # Points service base; absolute HTTP(S) URL or empty.
 WALLET_WALLET_PWA_NEXT_PUBLIC_POINTS_API_BASE = "operator"
 # Market-price service base; absolute HTTP(S) URL or empty.
 WALLET_WALLET_PWA_NEXT_PUBLIC_MARKET_DATA_API = "operator"
+# Perpetuals collateral gateway; HTTP(S) origin without credentials or empty to leave collateral reads unavailable.
+WALLET_WALLET_PWA_NEXT_PUBLIC_PERPS_GATEWAY_URL = "operator"
+# Inference reward views endpoint; URL or empty to disable the inference reward source.
+WALLET_WALLET_PWA_NEXT_PUBLIC_PAXAI_VIEWS_URL = "operator"
+# Inference reward market identifier; market ID string or empty to disable the inference reward source.
+WALLET_WALLET_PWA_NEXT_PUBLIC_PAXAI_MARKET_ID = "chain"
 # Fiat exchange-rate service base; absolute HTTP(S) URL or empty.
 WALLET_WALLET_PWA_NEXT_PUBLIC_FX_RATES_API = "operator"
 # Gas sponsor account; hexadecimal EVM address or empty.
@@ -133,6 +166,18 @@ WALLET_WALLET_PWA_S3_BUCKET = "operator"
 WALLET_WALLET_PWA_PNS_API_ORIGIN = "operator"
 # Portfolio service base; absolute HTTPS URL.
 WALLET_WALLET_PWA_PORTFOLIO_UPSTREAM_BASE = "operator"
+# Market data upstream base; absolute HTTPS URL without credentials, query or fragment, or empty for a 503 unconfigured response.
+WALLET_WALLET_PWA_MARKET_DATA_UPSTREAM_BASE = "operator"
+# Market data upstream credential; API key string or empty for a 502 unavailable response when the base is configured.
+WALLET_WALLET_PWA_MARKET_DATA_UPSTREAM_KEY = "operator"
+# Pool ranking upstream base; URL or empty to use SIDIORA_SDK_UPSTREAM, with no source when both are empty.
+WALLET_WALLET_PWA_POOL_RANKING_UPSTREAM_BASE = "operator"
+# Pool statistics upstream base; URL or empty to use SIDIORA_SDK_UPSTREAM, with no source when both are empty.
+WALLET_WALLET_PWA_POOL_STATS_UPSTREAM_BASE = "operator"
+# Pool candle charts upstream base; URL or empty to use SIDIORA_SDK_UPSTREAM, with no source when both are empty.
+WALLET_WALLET_PWA_POOL_CHARTS_UPSTREAM_BASE = "operator"
+# Pool metadata upstream base; URL or empty to use SIDIORA_SDK_UPSTREAM, with no source when both are empty.
+WALLET_WALLET_PWA_POOL_METADATA_UPSTREAM_BASE = "operator"
 # Push administration credential; random string of at least 32 characters.
 WALLET_WALLET_PWA_PUSH_ADMIN_KEY = "generated"
 # Proxy and application shared credential; random base64 string of at least 32 characters.

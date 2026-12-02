@@ -273,6 +273,7 @@ The root `.env.example` lists the runtime inputs, including the attestor load ge
 | `LAYERX_FILES_OWNER_WALLET_IDENTITY_BINDING_PUBLIC_KEY` | Ownership override for the materialized WALLET_IDENTITY_BINDING_PUBLIC_KEY file | LAYERX_FILES_OWNER | No | `docker/common/env-files.sh` |
 | `LAYERX_FILES_TABLE` | Container secret-file mapping table path | /etc/layerx/files.tsv | No | `docker/common/env-files.sh` |
 | `LAYERX_TRUSTED_PROXIES` | Comma-separated proxy IP addresses or CIDRs trusted for client attribution | Empty | No | `gateway/src/env.ts` |
+| `LAYERX_TRUSTED_PROXY_HOPS` | Whole-number trusted hop count from 0 to 8 for client attribution. Use for a front without fixed addresses; a positive count cannot be combined with `LAYERX_TRUSTED_PROXIES`. A count larger than the real number of hops lets a caller supply its own address. | 0 | No | `gateway/src/env.ts` |
 | `LOADTEST_KEYGEN_TIMEOUT` | Key generation timeout as a positive Go duration; command-line settings override environment values | 10m | No | `attestor/cmd/loadtest/main.go` |
 | `LOADTEST_SESSION_TIMEOUT` | Signing session timeout as a positive Go duration; command-line settings override environment values | 2m | No | `attestor/cmd/loadtest/main.go` |
 | `LOG_LEVEL` | Gateway logging level | info | No | `gateway/src/env.ts` |
@@ -293,11 +294,15 @@ The root `.env.example` lists the runtime inputs, including the attestor load ge
 | `RPC_LAG_THRESHOLD_BLOCKS` | Maximum RPC member lag in blocks | 20 | No | `gateway/src/env.ts` |
 | `RPC_TIMEOUT_MS` | RPC request timeout in milliseconds | 8000 | No | `gateway/src/env.ts` |
 | `RPC_URLS` | Comma-separated HTTP(S) node RPC pool | Public mainnet-beta node RPC | No | `gateway/src/env.ts` |
+| `SEQUENCER_RECEIPT_PAUSE_MS` | Pause in milliseconds (0–5000) between receipt reads after a broadcast, only after refusal by a node that does not serve the method or a transport failure, without broadcasting again | 250 | No | `gateway/src/env.ts` |
+| `SEQUENCER_RECEIPT_READS` | Maximum receipt reads (1–10) after a broadcast, only reading again after refusal by a node that does not serve the method or a transport failure; 1 keeps a single read, without broadcasting again | 3 | No | `gateway/src/env.ts` |
+| `SEQUENCER_RECEIPT_TOTAL_MS` | Total time in milliseconds (1–30000) bounding further receipt reads after a broadcast, only after refusal by a node that does not serve the method or a transport failure, without broadcasting again | 1500 | No | `gateway/src/env.ts` |
 | `SEQUENCER_RPC_URL` | Node RPC endpoint for transaction submission and receipts | First entry of RPC_URLS | No | `gateway/src/env.ts` |
 | `WALLET_AUTHORIZATION_DELEGATES` | Comma-separated EIP-7702 delegation allowlist | Empty | No | `gateway/src/env.ts` |
 | `WALLET_CUSTODY_INVENTORY_FILE` | Path to approved signed custody inventory; required with attestor endpoints | None | No | `gateway/src/env.ts` |
 | `WALLET_CUSTODY_INVENTORY_PUBLIC_KEY_FILE` | Path to custody-inventory verification public key; required with attestor endpoints | None | No | `gateway/src/env.ts` |
 | `WALLET_GAS_STATION_URL` | Gas-station service URL for sponsored account setup | None | No | `gateway/src/env.ts` |
+| `WALLET_SEALED_KEY_BINDING` | Exactly `on` enables a wallet with a sealed key to sign and send the transaction of its own binding; every other value leaves it off. The switch stays off until the binding has been proven on a test chain. | None | No | `gateway/src/env.ts` |
 | `WALLET_IDENTITY_BINDING_PRIVATE_KEY_FILE` | Path to identity-binding signing key; configure with the tenant; required by the gateway container and with attestor endpoints | None | No | `gateway/src/env.ts` |
 | `WALLET_IDENTITY_BINDING_TENANT` | Identity-binding tenant; configure with the private-key file; required by the gateway container and with attestor endpoints | None | No | `gateway/src/env.ts` |
 | `WALLET_MASTER_KEY_VERSION` | Encryption key version recorded with wallet envelopes | 1 | No | `gateway/src/env.ts` |

@@ -14,6 +14,7 @@ import { parseReceiptKeyResponse } from './rpc.js';
 import {
   ChainDisconnectedError,
   DisconnectedError,
+  GatewayRefusalError,
   InvalidParamsError,
   PROVIDER_ERROR_CODES,
   ProviderRpcError,
@@ -21,7 +22,9 @@ import {
   UnauthorizedError,
   UnsupportedMethodError,
   UserRejectedRequestError,
+  WalletProvisionUnavailableError,
   gatewayRefusal,
+  isRetriableProvisionCode,
 } from './errors.js';
 import type {
   ChainInfo,
@@ -65,6 +68,11 @@ export interface ConfirmRequest {
   params: readonly unknown[];
 }
 
+export interface BindingMarkerStore {
+  has(key: string): boolean;
+  set(key: string): void;
+}
+
 export interface PaxeerProviderConfig {
   gatewayUrl: string;
   rpcUrl: string;
@@ -72,6 +80,57 @@ export interface PaxeerProviderConfig {
   chainId?: number;
   confirm?: (request: ConfirmRequest) => boolean | Promise<boolean>;
   fetch?: typeof fetch;
+  bindingMarkerStore?: BindingMarkerStore;
+}
+
+const BINDING_MARKERS_STORAGE_KEY = 'paxeer.wallet.bindingMarkers';
+
+function createBindingMarkerStore(configured?: BindingMarkerStore): BindingMarkerStore {
+  const local = new Set<string>();
+  let shared = configured;
+  if (!shared) {
+    try {
+      const storage = globalThis.sessionStorage;
+      if (storage) {
+        const read = (): Set<string> => {
+          const keys: unknown = JSON.parse(storage.getItem(BINDING_MARKERS_STORAGE_KEY) ?? '[]');
+          if (!Array.isArray(keys) || !keys.every((key) => typeof key === 'string'))
+            throw new Error('invalid wallet binding markers');
+          return new Set(keys);
+        };
+        storage.setItem(BINDING_MARKERS_STORAGE_KEY, JSON.stringify([...read()]));
+        shared = {
+          has: (key) => read().has(key),
+          set: (key) => {
+            const keys = read();
+            keys.add(key);
+            storage.setItem(BINDING_MARKERS_STORAGE_KEY, JSON.stringify([...keys]));
+          },
+        };
+      }
+    } catch {
+      shared = undefined;
+    }
+  }
+  return {
+    has(key) {
+      if (local.has(key)) return true;
+      try {
+        return shared?.has(key) ?? false;
+      } catch {
+        shared = undefined;
+        return false;
+      }
+    },
+    set(key) {
+      local.add(key);
+      try {
+        shared?.set(key);
+      } catch {
+        shared = undefined;
+      }
+    },
+  };
 }
 
 const UNSUPPORTED_METHODS = new Set([
@@ -126,6 +185,12 @@ interface SigningContext {
   readonly token: string;
 }
 
+export interface BindingStatus {
+  state: 'bound' | 'pending' | 'unbound' | null;
+  code: string | null;
+  retriable: boolean;
+}
+
 export class PaxeerProvider implements Eip1193Provider {
   readonly isPaxeer = true;
   private readonly gatewayUrl: string;
@@ -133,6 +198,7 @@ export class PaxeerProvider implements Eip1193Provider {
   private readonly token: TokenSupplier;
   private readonly confirm?: PaxeerProviderConfig['confirm'];
   private readonly fetchImpl: typeof fetch;
+  private readonly bindingMarkers: BindingMarkerStore;
   private readonly listeners = new Map<ProviderEvent, Set<ProviderListener>>();
   private accounts: Hex[] = [];
   private chainId: number;
@@ -141,6 +207,7 @@ export class PaxeerProvider implements Eip1193Provider {
   private rpcId = 0;
   private capsGeneration = 0;
   private accountToken: string | null = null;
+  private binding: BindingStatus = { state: null, code: null, retriable: false };
 
   constructor(config: PaxeerProviderConfig) {
     if (!config.gatewayUrl) throw new Error('PaxeerProvider: gatewayUrl required');
@@ -153,6 +220,7 @@ export class PaxeerProvider implements Eip1193Provider {
     this.confirm = config.confirm;
     this.chainId = config.chainId ?? PAXEER_CHAIN_ID;
     this.fetchImpl = config.fetch ?? globalThis.fetch.bind(globalThis);
+    this.bindingMarkers = createBindingMarkerStore(config.bindingMarkerStore);
   }
 
   on(event: ProviderEvent, listener: ProviderListener): this {
@@ -172,6 +240,10 @@ export class PaxeerProvider implements Eip1193Provider {
 
   isConnected(): boolean {
     return this.connected;
+  }
+
+  bindingStatus(): BindingStatus {
+    return { ...this.binding };
   }
 
   invalidateCapsSession(): void {
@@ -194,6 +266,7 @@ export class PaxeerProvider implements Eip1193Provider {
     this.accounts = [];
     this.connected = false;
     this.accountToken = null;
+    this.binding = { state: null, code: null, retriable: false };
     if (hadAccounts) this.emit('accountsChanged', []);
     this.emit('disconnect', new DisconnectedError('the embedded wallet was disconnected'));
   }
@@ -277,19 +350,50 @@ export class PaxeerProvider implements Eip1193Provider {
     }
     let address: Hex;
     let chainId = this.chainId;
+    let binding: BindingStatus;
     if (me) {
       address = me.wallet.address;
       if (!this.activeChainSelected) chainId = me.chain.id;
-      if (needsBinding(me.wallet)) await this.completeBinding(sessionToken);
+      binding = { state: walletBindingState(me.wallet), code: null, retriable: false };
+      const markerKey = JSON.stringify([this.gatewayUrl, address.toLowerCase()]);
+      if (needsBinding(me.wallet) && !this.bindingMarkers.has(markerKey)) {
+        try {
+          const wallet = await this.completeBinding(sessionToken);
+          binding.state = walletBindingState(wallet);
+          if (needsBinding(wallet)) this.bindingMarkers.set(markerKey);
+        } catch (error) {
+          if (error instanceof GatewayRefusalError && error.status >= 500) {
+            binding.code = provisionGatewayCode(error);
+            binding.retriable = isRetriableProvisionCode(binding.code);
+          } else if (error instanceof DisconnectedError) {
+            binding.code = 'unreachable';
+            binding.retriable = true;
+          } else {
+            throw error;
+          }
+        }
+      }
     } else {
-      const provisioned = await this.gateway<{ wallet: PublicWallet }>(
-        'POST',
-        '/v1/wallet/provision',
-        undefined,
-        sessionToken
-      );
+      let provisioned: { wallet: PublicWallet };
+      try {
+        provisioned = await this.gateway<{ wallet: PublicWallet }>(
+          'POST',
+          '/v1/wallet/provision',
+          undefined,
+          sessionToken
+        );
+      } catch (error) {
+        if (error instanceof GatewayRefusalError && error.status >= 500)
+          throw new WalletProvisionUnavailableError(
+            provisionGatewayCode(error),
+            error.status,
+            error.message
+          );
+        throw error;
+      }
       address = provisioned.wallet.address;
       if (!this.activeChainSelected) chainId = provisioned.wallet.chain_id;
+      binding = { state: walletBindingState(provisioned.wallet), code: null, retriable: false };
     }
     if (!ADDRESS.test(address))
       throw new InvalidParamsError('wallet.address', 'the gateway returned an invalid address');
@@ -306,20 +410,22 @@ export class PaxeerProvider implements Eip1193Provider {
     this.accounts = [address];
     this.chainId = chainId;
     this.connected = true;
+    this.binding = binding;
     if (!wasConnected) this.emit('connect', { chainId: toQuantity(BigInt(chainId)) });
     if (chainChanged) this.emit('chainChanged', toQuantity(BigInt(chainId)));
     if (accountsChanged) this.emit('accountsChanged', [...this.accounts]);
     return [...this.accounts];
   }
 
-  private async completeBinding(sessionToken: string): Promise<void> {
+  private async completeBinding(sessionToken: string): Promise<PublicWallet> {
     try {
-      await this.gateway<{ wallet: PublicWallet }>(
+      const provisioned = await this.gateway<{ wallet: PublicWallet }>(
         'POST',
         '/v1/wallet/provision',
         undefined,
         sessionToken
       );
+      return provisioned.wallet;
     } catch (error) {
       if (error instanceof ProviderRpcError && isBindingRefused(error)) {
         const body = (error.data as { body: Record<string, unknown> }).body;
@@ -946,8 +1052,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function needsBinding(wallet: PublicWallet): boolean {
-  const state = (wallet as { binding_state?: unknown }).binding_state;
+  const state = walletBindingState(wallet);
   return state === 'unbound' || state === 'pending';
+}
+
+function walletBindingState(wallet: PublicWallet): BindingStatus['state'] {
+  const state = (wallet as { binding_state?: unknown }).binding_state;
+  return state === 'bound' || state === 'pending' || state === 'unbound' ? state : null;
+}
+
+function provisionGatewayCode(error: GatewayRefusalError): string {
+  return isRecord(error.body) && typeof error.body.error === 'string' ? error.body.error : '';
 }
 
 function isBindingRefused(error: ProviderRpcError): boolean {

@@ -2015,6 +2015,102 @@ async function persistentlyClosedApplicationRequestKeepsItsFinding() {
 }
 test(persistentlyClosedApplicationRequestKeepsItsFinding);
 
+async function reportedFindingsDoNotPreventTheSecondRenderOfAClosedRequest() {
+  const surface = await loadRetrySurface({ closes: 1, wide: true });
+  const reportedKinds = ["sideways", "cut", "contrast", "touch", "focus", "shift", "motion", "scale"];
+  try {
+    const { result, lines } = await execute("load-retry", { ...surface.options, reportedKinds }, { jobs: 1 });
+    assert.equal(result.passed, true, JSON.stringify(result.findings));
+    assert.equal(result.renders.length, 22);
+    assert.equal(result.retriedCount, 1);
+    assert.equal(surface.requests.document, 23);
+    assert.equal(surface.requests.resource, 23);
+    assert.equal(result.failingCount, 0);
+    assert.equal(result.reportedCount, result.findings.length);
+    assert.ok(result.findings.every((finding) => finding.kind !== "load"));
+    assert.ok(result.findings.some((finding) => finding.kind === "sideways"));
+    const [render, ...following] = result.renders;
+    assert.equal(render.retried, true);
+    assert.equal(render.firstDeadlineStep, null);
+    assert.equal(render.firstLoadFailure.cause, "connection-closed");
+    assert.equal(render.firstLoadFailure.source, "requestfailed");
+    assert.equal(render.firstLoadFailure.method, "GET");
+    assert.equal(render.firstLoadFailure.address, `${surface.options.address}/retry-resource.js`);
+    assert.equal(render.firstLoadFailure.resource, "script");
+    assert.match(render.firstLoadFailure.message, /socket hang up|ECONNRESET/);
+    for (const entry of result.renders) {
+      assert.equal(entry.rendered, true);
+      assert.equal(entry.hasContent, true);
+      assert.ok(entry.findings.some((finding) => finding.kind === "sideways"));
+      assert.ok(entry.findings.every((finding) => reportedKinds.includes(finding.kind)));
+    }
+    assert.equal(following.length, 21);
+    assert.ok(following.every((entry) => !entry.retried && entry.firstLoadFailure === null));
+    assert.match(lines[0], /, 0 failing, 1 retried$/);
+    assert.match(lines.at(-1), /, pass, 1 views and states with fewer than all modes, 1 retried$/);
+  } finally { await surface.close(); }
+}
+test(reportedFindingsDoNotPreventTheSecondRenderOfAClosedRequest);
+
+async function reportedFindingsKeepTheFindingOfAPersistentlyClosedRequest() {
+  const surface = await loadRetrySurface({ closes: Infinity, wide: true });
+  const reportedKinds = ["sideways", "cut", "contrast", "touch", "focus", "shift", "motion", "scale"];
+  try {
+    const { result, lines } = await execute("load-retry", { ...surface.options, reportedKinds }, { jobs: 2 });
+    assert.equal(result.passed, false);
+    assert.equal(result.renders.length, 22);
+    assert.equal(result.retriedCount, 22);
+    assert.equal(surface.requests.document, 44);
+    assert.equal(surface.requests.resource, 44);
+    assert.equal(result.failingCount, 22);
+    assert.equal(result.reportedCount, result.findings.length - 22);
+    for (const render of result.renders) {
+      assert.equal(render.rendered, true);
+      assert.equal(render.retried, true);
+      assert.equal(render.firstDeadlineStep, null);
+      assert.equal(render.firstLoadFailure.cause, "connection-closed");
+      assert.equal(render.firstLoadFailure.source, "requestfailed");
+      assert.equal(render.firstLoadFailure.address, `${surface.options.address}/retry-resource.js`);
+      assert.ok(render.findings.some((finding) => finding.kind === "sideways"));
+      const failingFindings = render.findings.filter((finding) => !reportedKinds.includes(finding.kind));
+      assert.equal(failingFindings.length, 1, JSON.stringify(render.findings));
+      assert.equal(failingFindings[0].kind, "load");
+      assert.equal(failingFindings[0].values.source, "requestfailed");
+      assert.equal(failingFindings[0].values.address, `${surface.options.address}/retry-resource.js`);
+      assert.match(failingFindings[0].values.message, /socket hang up|ECONNRESET/);
+    }
+    assert.match(lines[0], /, 22 failing, 22 retried$/);
+    assert.match(lines.at(-1), /, fail, 1 views and states with fewer than all modes, 22 retried$/);
+  } finally { await surface.close(); }
+}
+test(reportedFindingsKeepTheFindingOfAPersistentlyClosedRequest);
+
+async function failingFindingsOfAnotherKindPreventTheSecondRender() {
+  const surface = await loadRetrySurface({ closes: Infinity, wide: true });
+  try {
+    const { result, lines } = await execute("load-retry", { ...surface.options, reportedKinds: ["contrast"] }, { jobs: 2 });
+    assert.equal(result.passed, false);
+    assert.equal(result.renders.length, 22);
+    assert.equal(result.retriedCount, 0);
+    assert.equal(surface.requests.document, 22);
+    assert.equal(surface.requests.resource, 22);
+    assert.equal(result.reportedCount, 0);
+    assert.equal(result.failingCount, result.findings.length);
+    for (const render of result.renders) {
+      assert.equal(render.rendered, true);
+      assert.equal(render.retried, false);
+      assert.equal(render.firstDeadlineStep, null);
+      assert.equal(render.firstLoadFailure, null);
+      assert.ok(render.findings.some((finding) => finding.kind === "load" && finding.values.source === "requestfailed"), JSON.stringify(render.findings));
+      assert.ok(render.findings.some((finding) => finding.kind === "sideways"), JSON.stringify(render.findings));
+      assert.ok(render.findings.every((finding) => finding.kind !== "contrast"));
+    }
+    assert.match(lines[0], /, 0 retried$/);
+    assert.match(lines.at(-1), /, fail, 1 views and states with fewer than all modes, 0 retried$/);
+  } finally { await surface.close(); }
+}
+test(failingFindingsOfAnotherKindPreventTheSecondRender);
+
 async function navigationTimeoutUsesTheSecondRender() {
   const surface = await loadRetrySurface({ navigationDelayMs: LIMITS.navigationMs * 2 });
   try {

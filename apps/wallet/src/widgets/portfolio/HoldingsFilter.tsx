@@ -54,7 +54,7 @@ export function HoldingsFilter({
         {open && (
           <>
             <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-            <div className="absolute right-0 top-full mt-1.5 w-56 max-w-[calc(100vw-2rem)] bg-pax-card   rounded-xl shadow-2xl z-50 p-3 space-y-3 animate-scale-in">
+            <div className="absolute right-0 top-full mt-1.5 w-56 max-w-[calc(100vw-2rem)] bg-pax-card   rounded-xl shadow-2xl z-50 p-3 wallet-space-y-3 animate-scale-in">
               <button
                 type="button"
                 onClick={onToggleHideDust}
@@ -65,11 +65,11 @@ export function HoldingsFilter({
                   <span className="text-xs">Hide dust (&lt;$1)</span>
                 </div>
                 <div
-                  className={`w-8 h-4.5 shrink-0 rounded-full transition-all flex items-center ${
+                  className={`w-8 h-auto shrink-0 rounded-full transition-all flex items-center ${
                     hideDust ? 'bg-pax-accent justify-end' : 'bg-pax-overlay justify-start'
                   }`}
                 >
-                  <div className="w-3.5 h-3.5 rounded-full bg-pax-light mx-0.5 shadow-sm" />
+                  <div className="w-3.5 h-3.5 rounded-full bg-pax-light mx-0.5 shadow-xs" />
                 </div>
               </button>
               {allHoldings.length > 0 && (
@@ -77,7 +77,7 @@ export function HoldingsFilter({
                   <p className="text-size-10 text-pax-muted uppercase tracking-wide mb-1.5 px-2">
                     Toggle tokens
                   </p>
-                  <div className="max-h-40 overflow-y-auto space-y-0.5">
+                  <div className="max-h-40 overflow-y-auto wallet-space-y-0.5">
                     {allHoldings.map((h) => {
                       const addr = (h.contract_address || '').toLowerCase();
                       const isHid = hiddenTokens.has(addr);
@@ -94,11 +94,11 @@ export function HoldingsFilter({
                             {h.symbol || '???'}
                           </span>
                           <div
-                            className={`w-8 h-4.5 shrink-0 rounded-full transition-all flex items-center ${
+                            className={`w-8 h-auto shrink-0 rounded-full transition-all flex items-center ${
                               !isHid ? 'bg-pax-accent justify-end' : 'bg-pax-overlay justify-start'
                             }`}
                           >
-                            <div className="w-3.5 h-3.5 rounded-full bg-pax-light mx-0.5 shadow-sm" />
+                            <div className="w-3.5 h-3.5 rounded-full bg-pax-light mx-0.5 shadow-xs" />
                           </div>
                         </button>
                       );

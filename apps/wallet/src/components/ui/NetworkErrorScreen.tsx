@@ -80,7 +80,7 @@ export function NetworkErrorScreen({
         <Icon className={`w-7 h-7 ${cfg.iconClass}`} />
       </div>
 
-      <div className="space-y-1">
+      <div className="wallet-space-y-1">
         <p className="text-base font-semibold text-pax-light">{cfg.title}</p>
         <p className="text-sm text-pax-muted max-w-size-260 leading-relaxed">
           {message || cfg.subtitle}

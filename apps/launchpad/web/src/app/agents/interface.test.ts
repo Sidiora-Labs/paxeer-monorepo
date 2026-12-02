@@ -39,6 +39,10 @@ async function agentInterfaceDocumentMatchesTheKit() {
   expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
   const document: InterfaceDocument = await response.json();
   const description = agentInterfaceDescription();
+  expect(document.documentVersion).toBe(1);
+  expect(document.session).toEqual(description.session);
+  expect(document.limits).toEqual(description.limits);
+  expect(document.owner).toEqual(description.owner);
   expect(document.package).toEqual(description.package);
   expect(document.entry).toEqual(description.entry);
   expect(document.environment).toEqual({ gatewayUrl: 'KINDLE_GATEWAY_URL', dataUrl: 'KINDLE_DATA_URL', keyFile: 'KINDLE_AGENT_KEY_FILE' });
@@ -131,7 +135,7 @@ async function agentInterfaceContainsOnlyPublicConfiguration() {
   const response = GET();
   const document = await response.json();
   expect(document.endpoints).toEqual({ walletGateway: 'https://wallet.example.com', data: backendOrigins().data });
-  expect(Object.keys(document).sort()).toEqual(['chain', 'contracts', 'endpoints', 'entry', 'environment', 'package', 'tools']);
+  expect(Object.keys(document).sort()).toEqual(['chain', 'contracts', 'documentVersion', 'endpoints', 'entry', 'environment', 'limits', 'owner', 'package', 'session', 'tools']);
   expect(JSON.stringify(document)).not.toContain(sensitive);
   expect(response.headers.get('Set-Cookie')).toBeNull();
   expect(response.headers.get('Vary')).toBeNull();

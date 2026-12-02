@@ -28,7 +28,7 @@ export default function AccountLayout({ children }: { children: ReactNode }) {
     <WalletProvider config={walletConfig} identity={identity}>
       <div className="mx-auto min-h-screen max-w-md bg-pax-bg text-pax-light">
         <UniversalHeader title="Account" showBack onBack={() => router.back()} />
-        <main className="space-y-4 p-4 pt-[calc(var(--safe-area-top)+var(--space-20))]">
+        <main className="wallet-space-y-4 p-4 pt-[calc(var(--safe-area-top)+var(--space-20))]">
           {account.ok ? (
             <AccountProvider config={account.config} authorization={authorization}>
               {children}
