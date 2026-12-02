@@ -40,6 +40,10 @@ export function fill(text: string, values: Readonly<Record<string, string>>): st
 
 /** The title of a route when its view has set none. */
 export function routeTitle(route: ShellRoute, copy: DesktopCopy): string {
+  if (route.name === 'settings') {
+    if (route.page === 'preferences/currency') return copy.settings.currency;
+    if (route.page === 'preferences/language') return copy.settings.language;
+  }
   const titles: Record<ShellRouteName, string> = {
     portfolio: copy.desktop.wallet,
     swap: copy.nav.swap,

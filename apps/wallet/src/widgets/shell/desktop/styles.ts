@@ -30,4 +30,5 @@ export const FOOTER_LINK = `-mx-2 inline-flex min-h-hit min-w-hit items-center j
 export const TEXT_BUTTON = `inline-flex min-h-hit items-center gap-1 rounded-control px-2 text-callout font-medium text-pax-action-text ${HOVER} ${FOCUS}`;
 
 /** The heading of a desktop page (24/32 semibold on the desktop ramp). */
-export const PAGE_HEADING = 'min-w-0 text-heading font-semibold tracking-title text-pax-strong outline-none';
+export const PAGE_HEADING =
+  'min-w-0 text-heading font-semibold tracking-title text-pax-strong outline-none';

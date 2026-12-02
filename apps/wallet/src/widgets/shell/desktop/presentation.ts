@@ -6,6 +6,7 @@
  * its own pages, at most one anchored popover, and the shell's discard prompt. There is
  * no route, URL key or history rule of its own here: the location is the only source.
  */
+import type { RefObject } from 'react';
 import type { DesktopForm, DesktopLayout, ShellRoute, ShellRouteName } from '@/domains/shell';
 import type { FrameKind } from '../context';
 import type { ShellFrame, ShellLocation } from '../navigator';
@@ -125,6 +126,7 @@ export interface DesktopScene {
 export interface PresentOptions {
   /** Route names that have a mounted popover anchor (the account control, a list header). */
   anchors?: ReadonlySet<ShellRouteName>;
+  anchorOf?: (route: ShellRouteName) => RefObject<HTMLElement | null> | null;
 }
 
 function pageOf(route: ShellRoute): string | undefined {
@@ -167,6 +169,8 @@ export function presentLocation(
   opts: PresentOptions = {}
 ): DesktopScene {
   const anchors = opts.anchors ?? new Set<ShellRouteName>();
+  const hasAnchor = (name: ShellRouteName) =>
+    anchors.has(name) && (!opts.anchorOf || opts.anchorOf(name)?.current?.isConnected === true);
   const stack = loc.stacks[loc.tab];
   const sheets = loc.sheets;
 
@@ -217,7 +221,10 @@ export function presentLocation(
     const sheetId = sheet[0].id;
     let settings: DesktopPage['settings'] = null;
     let frame = top;
-    if (topPres.form === 'pane' || (top.route.name === 'settings' && pageOf(top.route) === undefined)) {
+    if (
+      topPres.form === 'pane' ||
+      (top.route.name === 'settings' && pageOf(top.route) === undefined)
+    ) {
       const rootIndex = topPres.form === 'pane' ? paneRoot(sheet, pageIndex) : pageIndex;
       if (rootIndex >= 0) {
         frame = sheet[rootIndex];
@@ -262,7 +269,19 @@ export function presentLocation(
       }
     }
     if (previous && !settings) back = { to: previous, action: 'pop' };
-    else back = { to: stack[stack.length - 1], action: 'close-sheet' };
+    else {
+      let below = stack[stack.length - 1];
+      for (let s = pageSheet - 1; s >= 0; s -= 1) {
+        const lower = [...sheets[s]]
+          .reverse()
+          .find((f) => isPageLevel(presentationOf(f.route).form));
+        if (lower) {
+          below = lower;
+          break;
+        }
+      }
+      back = { to: below, action: 'close-sheet' };
+    }
     page = {
       frame,
       origin: 'sheet',
@@ -302,7 +321,7 @@ export function presentLocation(
   };
 
   const top = candidates[cursor];
-  if (top && top.form === 'popover' && anchors.has(top.frame.route.name)) {
+  if (top && top.form === 'popover' && hasAnchor(top.frame.route.name)) {
     const sheet = sheets[top.sheet];
     popover = {
       frame: top.frame,
@@ -317,7 +336,8 @@ export function presentLocation(
   // The top-most modal (a popover without an anchor counts as a dialog).
   while (cursor >= 0) {
     const placed = candidates[cursor];
-    const asDialog = placed.form === 'popover' && (placed === top || !anchors.has(placed.frame.route.name));
+    const asDialog =
+      placed.form === 'popover' && (placed === top || !hasAnchor(placed.frame.route.name));
     if (isModal(placed.form) || (asDialog && placed === top && popover === null)) {
       const sheet = sheets[placed.sheet];
       const name = placed.frame.route.name;
@@ -332,7 +352,8 @@ export function presentLocation(
       }
       const frames = sheet.slice(first, placed.index + 1);
       const form: 'dialog' | 'alertdialog' = isModal(placed.form) ? placed.form : 'dialog';
-      const width = placed.pres.width ?? presentationOf(frames[0].route).width ?? DESKTOP_MEASURE.dialog;
+      const width =
+        placed.pres.width ?? presentationOf(frames[0].route).width ?? DESKTOP_MEASURE.dialog;
       modal = {
         form,
         frames,

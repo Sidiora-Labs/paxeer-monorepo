@@ -123,7 +123,8 @@ describe('ToastStack', () => {
     vi.useFakeTimers();
     await render(<ToastStack />);
     await act(async () => {
-      for (let i = 0; i < 4; i += 1) kitToast({ title: `t${i}`, variant: i === 0 ? 'destructive' : 'success' });
+      for (let i = 0; i < 4; i += 1)
+        kitToast({ title: `t${i}`, variant: i === 0 ? 'destructive' : 'success' });
     });
     const toasts = bqa('[data-toast]');
     expect(toasts).toHaveLength(TOAST_VISIBLE);
@@ -146,7 +147,9 @@ describe('ToastStack', () => {
     const toast = bq('[data-toast]') as HTMLElement;
     expect(toast.getAttribute('role')).toBe('status');
     expect(toast.getAttribute('aria-live')).toBe('polite');
-    expect(bq('[data-toast-stack]')?.querySelectorAll('button, a, input, [tabindex]')).toHaveLength(0);
+    expect(bq('[data-toast-stack]')?.querySelectorAll('button, a, input, [tabindex]')).toHaveLength(
+      0
+    );
     await act(async () => {
       vi.advanceTimersByTime(2500);
     });
@@ -170,7 +173,9 @@ describe('ToastStack', () => {
     });
     expect(bqa('[data-toast]')).toHaveLength(1);
     await act(async () => {
-      stack.dispatchEvent(new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body }));
+      stack.dispatchEvent(
+        new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body })
+      );
     });
     await act(async () => {
       vi.advanceTimersByTime(1500);
