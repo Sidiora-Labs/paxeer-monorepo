@@ -13,6 +13,7 @@ import { useShell } from '@/widgets/shell/useShell';
 import { ThemeProvider, useTheme, type ThemeContextValue } from '@/theme/ThemeProvider';
 import { ThemeEnvironmentStore } from '@/theme/environment';
 import { DEFAULT_ENVIRONMENT } from '@/theme/schema';
+import { LockGate } from '@/widgets/lock/LockGate';
 import {
   desktopPresentation,
   getShellRoute,
@@ -54,6 +55,7 @@ import CommandPalette, { paletteSections } from './CommandPalette';
 import {
   getPaletteState,
   getRecentKeys,
+  collectPaletteItems,
   openPalette,
   recordRecent,
   registerPaletteItems,
@@ -68,7 +70,7 @@ let root: Root | null = null;
 let container: HTMLDivElement;
 let opener: HTMLButtonElement;
 
-async function mount(store = phraseStore) {
+async function mount(store = phraseStore, lockGate = false) {
   await act(async () => {
     root = createRoot(container);
     root.render(
@@ -79,7 +81,13 @@ async function mount(store = phraseStore) {
             routerPush={(path) => history.pushState(null, '', path)}
           >
             <Observe />
-            <CommandPalette />
+            {lockGate ? (
+              <LockGate>
+                <CommandPalette />
+              </LockGate>
+            ) : (
+              <CommandPalette />
+            )}
           </ShellProvider>
         </ThemeProvider>
       </WalletProvider>
@@ -338,7 +346,7 @@ describe('the list', () => {
 });
 
 describe('the empty query and the icon slot', () => {
-  it('lists the tab pages in tab order, then Settings, then every other page by title; Wallet is selected', async () => {
+  it('lists the tab pages in tab order, then Names and Settings, then every other page by title; Wallet is selected', async () => {
     // Registered before the palette's own items, so registration order alone would put them first.
     registerPaletteItems('discover', [
       fake('rankings', 'pages', 'Token rankings'),
@@ -349,8 +357,15 @@ describe('the empty query and the icon slot', () => {
     const titles = options().map(
       (o) => o.querySelector('[data-palette-icon] + span')?.textContent ?? ''
     );
-    expect(titles.slice(0, 5)).toEqual(['Wallet', 'Swap', 'Activity', 'Discover', 'Settings']);
-    const rest = titles.slice(5);
+    expect(titles.slice(0, 6)).toEqual([
+      'Wallet',
+      'Swap',
+      'Activity',
+      'Discover',
+      'Names',
+      'Settings',
+    ]);
+    const rest = titles.slice(6);
     expect(rest.length).toBeGreaterThan(1);
     expect(rest).toEqual(
       [...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
@@ -759,4 +774,188 @@ async function surfaceRowsReflectAHoldStartedWhileThePaletteIsOpen() {
 test(
   'surfaceRowsReflectAHoldStartedWhileThePaletteIsOpen',
   surfaceRowsReflectAHoldStartedWhileThePaletteIsOpen
+);
+
+async function emptyQueryListsNamesAndEverySurfaceAfterTheTabs() {
+  await mount();
+  const sections = paletteSections(collectPaletteItems(), '');
+  const pages = sections.find((section) => section.id === 'pages')!.rows;
+  expect(pages.slice(0, 6).map((item) => item.title)).toEqual([
+    'Wallet',
+    'Swap',
+    'Activity',
+    'Discover',
+    'Names',
+    'Settings',
+  ]);
+  expect(pages).toHaveLength(6 + SURFACE_PAGES.length);
+  for (const surface of SURFACE_PAGES) {
+    expect(pages.map((item) => item.id)).toContain(`page-surface-${surface.id}`);
+  }
+  act(() => openPalette());
+  expect(options()).toHaveLength(pages.length);
+  expect(options()[4]?.textContent).toContain('Names');
+}
+
+test(
+  emptyQueryListsNamesAndEverySurfaceAfterTheTabs.name,
+  emptyQueryListsNamesAndEverySurfaceAfterTheTabs
+);
+
+async function emptyQueryCountsRecentItemsWithinFortyRows() {
+  await mount();
+  const page = builtinItems(null, currentWallet, false)[0]!;
+  act(() => {
+    registerPaletteItems(
+      'extra',
+      Array.from({ length: 45 }, (_, index) => ({
+        ...page,
+        id: `page-${index}`,
+        title: `Page ${index}`,
+      }))
+    );
+  });
+  const items = collectPaletteItems();
+  const recent = ['palette:page-names', 'palette:action-send'];
+  const sections = paletteSections(items, '', recent);
+  expect(sections.map((section) => section.id)).toEqual(['recent', 'pages']);
+  expect(sections[0]!.rows.map((item) => item.key)).toEqual(recent);
+  expect(sections[1]!.rows).toHaveLength(38);
+  const rows = sections.flatMap((section) => section.rows);
+  expect(rows).toHaveLength(40);
+  expect(new Set(rows.map((item) => item.key)).size).toBe(40);
+  expect(sections[1]!.rows.slice(0, 5).map((item) => item.title)).toEqual([
+    'Wallet',
+    'Swap',
+    'Activity',
+    'Discover',
+    'Settings',
+  ]);
+}
+
+test(emptyQueryCountsRecentItemsWithinFortyRows.name, emptyQueryCountsRecentItemsWithinFortyRows);
+
+function pageKey(key: string, init: KeyboardEventInit = {}, target: HTMLElement = document.body) {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+  act(() => target.dispatchEvent(event));
+  return event;
+}
+
+async function closeActionSheet() {
+  await act(async () => {
+    const popped = new Promise<void>((resolve) => {
+      window.addEventListener('popstate', () => resolve(), { once: true });
+    });
+    currentShell.closeSheet();
+    await popped;
+  });
+}
+
+async function actionShortcutsOpenSendAndReceiveWithoutTakingTypedKeys() {
+  await mount();
+  expect(pageKey('s').defaultPrevented).toBe(false);
+  expect(currentShell.location.sheets).toHaveLength(0);
+  expect(pageKey('s', { altKey: true }).defaultPrevented).toBe(true);
+  expect(currentShell.location.sheets.at(-1)?.at(-1)?.route.name).toBe('send');
+  await closeActionSheet();
+  expect(pageKey('r', { altKey: true }).defaultPrevented).toBe(true);
+  expect(currentShell.location.sheets.at(-1)?.at(-1)?.route.name).toBe('receive');
+  await closeActionSheet();
+  act(() => openPalette());
+  type('s');
+  expect(pageKey('s', {}, field()).defaultPrevented).toBe(false);
+  expect(field().value).toBe('s');
+  expect(pageKey('r', { altKey: true }, field()).defaultPrevented).toBe(false);
+  expect(currentShell.location.sheets).toHaveLength(0);
+  type('send');
+  const sendShortcut = activeOption()?.querySelector('[data-palette-shortcut]');
+  expect(sendShortcut).not.toBeNull();
+  expect(sendShortcut?.getAttribute('aria-label')).toBe('Alt + S');
+  expect(sendShortcut?.textContent).toBe('AltS');
+  type('receive');
+  const receiveShortcut = activeOption()?.querySelector('[data-palette-shortcut]');
+  expect(receiveShortcut).not.toBeNull();
+  expect(receiveShortcut?.getAttribute('aria-label')).toBe('Alt + R');
+  expect(receiveShortcut?.textContent).toBe('AltR');
+}
+
+test(
+  actionShortcutsOpenSendAndReceiveWithoutTakingTypedKeys.name,
+  actionShortcutsOpenSendAndReceiveWithoutTakingTypedKeys
+);
+
+async function actionShortcutsRespectFieldsDialogsHoldsAndThePhoneInterface() {
+  await mount();
+  const input = document.createElement('input');
+  input.type = 'search';
+  document.body.append(input);
+  input.focus();
+  expect(pageKey('s', { altKey: true }, input).defaultPrevented).toBe(false);
+  const modal = document.createElement('div');
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  document.body.append(modal);
+  expect(pageKey('s', { altKey: true }).defaultPrevented).toBe(false);
+  modal.remove();
+  let release = () => {};
+  act(() => {
+    release = currentShell.hold('send-progress');
+  });
+  expect(pageKey('s', { altKey: true }).defaultPrevented).toBe(false);
+  act(() => release());
+  document.documentElement.setAttribute('data-interface', 'phone');
+  expect(pageKey('s', { altKey: true }).defaultPrevented).toBe(false);
+  document.documentElement.setAttribute('data-interface', 'desktop');
+  expect(pageKey('s', { altKey: true, repeat: true }).defaultPrevented).toBe(false);
+  expect(pageKey('s', { altKey: true, isComposing: true }).defaultPrevented).toBe(false);
+  expect(pageKey('s', { altKey: true, ctrlKey: true }).defaultPrevented).toBe(false);
+  expect(currentShell.location.sheets).toHaveLength(0);
+  expect(getRecentKeys()).toEqual([]);
+}
+
+test(
+  actionShortcutsRespectFieldsDialogsHoldsAndThePhoneInterface.name,
+  actionShortcutsRespectFieldsDialogsHoldsAndThePhoneInterface
+);
+
+async function lockShortcutRunsTheRegisteredWalletLock() {
+  await mount(phraseStore, true);
+  await act(async () => currentWallet.unlockLocalPin('593827'));
+  expect(currentWallet.status).toBe('ready');
+  act(() => openPalette());
+  type('lock wallet');
+  const lockShortcut = activeOption()?.querySelector('[data-palette-shortcut]');
+  expect(lockShortcut).not.toBeNull();
+  expect(lockShortcut?.getAttribute('aria-label')).toBe('Alt + Shift + L');
+  expect(lockShortcut?.textContent).toBe('AltShiftL');
+  press('Escape');
+  expect(pageKey('L', { shiftKey: true }).defaultPrevented).toBe(false);
+  expect(currentWallet.status).toBe('ready');
+  expect(pageKey('L', { altKey: true, shiftKey: true }).defaultPrevented).toBe(true);
+  expect(currentWallet.status).toBe('locked');
+  expect(collectPaletteItems().some((item) => item.key === 'lock:lock.lock-wallet')).toBe(false);
+  expect(pageKey('L', { altKey: true, shiftKey: true }).defaultPrevented).toBe(false);
+}
+
+test(lockShortcutRunsTheRegisteredWalletLock.name, lockShortcutRunsTheRegisteredWalletLock);
+
+async function runningAnItemRestoresItFirstInRecentsAfterRemount() {
+  await mount();
+  act(() => openPalette());
+  type('names');
+  press('Enter');
+  expect(currentShell.location.stack.at(-1)?.name).toBe('pns');
+  act(() => root!.unmount());
+  root = null;
+  resetPaletteForTests();
+  await mount();
+  act(() => openPalette());
+  expect(getRecentKeys()[0]).toBe('palette:page-names');
+  expect(groupLabels()[0]).toBe(paletteText('group.recent'));
+  expect(options()[0]?.textContent).toContain('Names');
+}
+
+test(
+  runningAnItemRestoresItFirstInRecentsAfterRemount.name,
+  runningAnItemRestoresItFirstInRecentsAfterRemount
 );
