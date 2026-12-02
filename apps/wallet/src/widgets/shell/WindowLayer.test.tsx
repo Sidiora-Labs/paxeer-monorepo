@@ -45,6 +45,11 @@ function Frame() {
         <button type="button" data-last="">
           Continue
         </button>
+        <div ref={(element) => element?.setAttribute('inert', '')}>
+          <button type="button" data-inert-control="">
+            Hidden step
+          </button>
+        </div>
       </WindowLayer>
       <WindowLayer open={second} onClose={() => undefined} label="Second">
         <p data-second="" />
@@ -219,3 +224,17 @@ describe('the window layer', () => {
     expect(layer()).toBeNull();
   });
 });
+
+async function windowTabOrderExcludesInertSteps() {
+  await act(async () => setOpen(true));
+  const last = layer()!.querySelector<HTMLElement>('[data-last]')!;
+  const brand = layer()!.querySelector<HTMLElement>('[data-brand]')!;
+  expect(layer()!.querySelector('[data-inert-control]')!.closest('[inert]')).not.toBeNull();
+  last.focus();
+  await key('Tab');
+  expect(document.activeElement).toBe(brand);
+  await key('Tab', true);
+  expect(document.activeElement).toBe(last);
+}
+
+it(windowTabOrderExcludesInertSteps.name, windowTabOrderExcludesInertSteps);

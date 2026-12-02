@@ -8,21 +8,22 @@
 import { ArrowUpRight } from 'lucide-react';
 import { useActiveNetwork } from '@/components/NetworkSwitcher';
 import { serializeRoute } from '@/domains/shell';
-import { PAXEER_CONFIG } from '@/lib/constants';
+import { explorerUrl } from '@/lib/security/navigation';
+import { Button } from '@/components/ui';
 import { usePWA } from '@/providers/PWAProvider';
 import { useDesktopCopy } from '@/widgets/shell/desktop/copy';
 import { DESKTOP_VAR } from '@/widgets/shell/desktop/presentation';
 import { FOOTER_LINK } from '@/widgets/shell/desktop/styles';
 import { NetworkDot, useOnline } from './NetworkControl';
+import { useNavigationCopy } from './items';
 import packageInfo from '../../../package.json';
 
 /** The wallet's version, as the package states it. */
 export const WALLET_VERSION: string = packageInfo.version;
 
-function useInstall(): (() => void) | null {
+function useFooterPWA() {
   try {
-    const pwa = usePWA();
-    return pwa.isInstallable ? () => void pwa.promptInstall() : null;
+    return usePWA();
   } catch {
     return null;
   }
@@ -33,7 +34,9 @@ export function DesktopFooter(p: { variant?: 'full' | 'privacy-only' }): JSX.Ele
   const copy = useDesktopCopy();
   const network = useActiveNetwork();
   const online = useOnline();
-  const install = useInstall();
+  const pwa = useFooterPWA();
+  const words = useNavigationCopy();
+  const explorer = explorerUrl('', network);
   const privacyHref = `${serializeRoute({ name: 'portfolio' })}privacy/`;
   return (
     <footer data-desktop-footer={variant} className="w-full text-caption text-pax-secondary">
@@ -45,10 +48,32 @@ export function DesktopFooter(p: { variant?: 'full' | 'privacy-only' }): JSX.Ele
           <a href={privacyHref} data-footer-link="privacy" className={FOOTER_LINK}>
             {copy.desktop.privacy}
           </a>
-          {variant === 'full' && install ? (
-            <button type="button" data-footer-install="" onClick={install} className={FOOTER_LINK}>
+          {variant === 'full' && pwa?.isInstallable ? (
+            <button
+              type="button"
+              data-footer-install=""
+              onClick={() => void pwa.promptInstall()}
+              className={FOOTER_LINK}
+            >
               {copy.desktop.install}
             </button>
+          ) : null}
+          {variant === 'full' && pwa?.updateAvailable ? (
+            <span
+              data-footer-update=""
+              className="inline-flex flex-wrap items-center gap-2"
+              role="status"
+            >
+              {words.updateReady}
+              <Button
+                variant="text"
+                size="compact"
+                data-footer-restart=""
+                onClick={pwa.applyUpdate}
+              >
+                {words.restart}
+              </Button>
+            </span>
           ) : null}
           {variant === 'full' ? (
             <span data-footer-version="" className="tabular-nums">
@@ -57,18 +82,26 @@ export function DesktopFooter(p: { variant?: 'full' | 'privacy-only' }): JSX.Ele
           ) : null}
         </div>
         {variant === 'full' ? (
-          <div data-footer-end="" className="flex min-w-0 flex-wrap items-center justify-end gap-x-4 gap-y-2">
-            <a
-              href={PAXEER_CONFIG.explorerBase}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-footer-link="explorer"
-              className={FOOTER_LINK}
+          <div
+            data-footer-end=""
+            className="flex min-w-0 flex-wrap items-center justify-end gap-x-4 gap-y-2"
+          >
+            {explorer ? (
+              <a
+                href={explorer}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-footer-link="explorer"
+                className={FOOTER_LINK}
+              >
+                {copy.desktop.explorer}
+                <ArrowUpRight aria-hidden="true" className="size-icon-xs" />
+              </a>
+            ) : null}
+            <span
+              data-footer-network={online ? 'online' : 'offline'}
+              className="inline-flex items-center gap-2"
             >
-              {copy.desktop.explorer}
-              <ArrowUpRight aria-hidden="true" className="size-icon-xs" />
-            </a>
-            <span data-footer-network={online ? 'online' : 'offline'} className="inline-flex items-center gap-2">
               <NetworkDot online={online} />
               {online ? network.name : copy.desktop.offline}
             </span>

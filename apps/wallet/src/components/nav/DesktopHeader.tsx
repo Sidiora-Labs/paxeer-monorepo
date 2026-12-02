@@ -11,7 +11,7 @@
  * It needs no shell provider: on pages outside the shell the links lead into the wallet, the
  * search control is left out and the account control becomes a link (or "Sign in").
  */
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useState, type MouseEvent } from 'react';
 import { Search } from 'lucide-react';
 import { serializeRoute } from '@/domains/shell';
 import { ShellCoreContext } from '@/widgets/shell/context';
@@ -22,6 +22,7 @@ import { AccountControl } from './AccountControl';
 import { NetworkControl } from './NetworkControl';
 import { PageLinks } from './PageLinks';
 import { ThemeButton } from './ThemeButton';
+import { useTabNavigation } from './items';
 
 /** The product name beside the mark (a name, not wording). */
 export const BRAND_NAME = 'Paxeer Wallet';
@@ -33,12 +34,17 @@ function openSearch() {
 }
 
 function isMac(): boolean {
-  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  return (
+    typeof navigator !== 'undefined' &&
+    /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+  );
 }
 
 export function DesktopHeader(p: { variant?: 'full' | 'brand-only' }): JSX.Element {
   const variant = p.variant ?? 'full';
   const inShell = useContext(ShellCoreContext) !== null;
+  const navigateTab = useTabNavigation();
+  const Brand = variant === 'brand-only' ? 'div' : 'a';
   const copy = useDesktopCopy();
   const [mac, setMac] = useState(false);
   useEffect(() => setMac(isMac()), []);
@@ -52,19 +58,38 @@ export function DesktopHeader(p: { variant?: 'full' | 'brand-only' }): JSX.Eleme
         className="mx-auto flex min-h-desktop-header w-full min-w-0 flex-wrap items-center gap-x-6 gap-y-2 px-gutter-desktop py-2.5"
         style={{ maxWidth: DESKTOP_VAR.gridMax }}
       >
-        <a
-          href={serializeRoute({ name: 'portfolio' })}
+        <Brand
+          href={variant === 'full' ? serializeRoute({ name: 'portfolio' }) : undefined}
+          aria-label={BRAND_NAME}
+          role={variant === 'brand-only' ? 'img' : undefined}
+          onClick={(event: MouseEvent<HTMLElement>) => {
+            if (
+              !inShell ||
+              variant !== 'full' ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.shiftKey ||
+              event.altKey ||
+              event.button !== 0
+            )
+              return;
+            event.preventDefault();
+            navigateTab('portfolio');
+          }}
           data-brand=""
           // Hit area by padding with a matching negative margin: the mark stays at the gutter, the target is 44×44.
           className={`-mx-2 flex min-h-hit min-w-hit shrink-0 items-center gap-2 px-2 rounded-control text-body font-semibold text-pax-strong ${FOCUS}`}
         >
           <img src={BRAND_MARK} alt="" className="size-icon-28 shrink-0 rounded-8" />
           <span className="hidden whitespace-nowrap lg:inline">{BRAND_NAME}</span>
-        </a>
+        </Brand>
         {variant === 'full' ? (
           <>
             <PageLinks />
-            <div className="ms-auto flex min-w-0 grow flex-nowrap items-center justify-end gap-2" data-header-end="">
+            <div
+              className="ms-auto flex min-w-0 grow flex-nowrap items-center justify-end gap-2"
+              data-header-end=""
+            >
               {inShell ? (
                 <button
                   type="button"
@@ -75,7 +100,9 @@ export function DesktopHeader(p: { variant?: 'full' | 'brand-only' }): JSX.Eleme
                   className={`${HEADER_CIRCLE} xl:min-w-hit xl:max-w-header-search xl:grow xl:shrink xl:justify-start xl:gap-2 xl:bg-pax-container xl:px-3 xl:text-pax-secondary ${HAIRLINE}`}
                 >
                   <Search aria-hidden="true" className="size-icon-18 shrink-0" />
-                  <span className="hidden min-w-0 flex-1 truncate text-start text-callout xl:inline">{copy.desktop.search}</span>
+                  <span className="hidden min-w-0 flex-1 truncate text-start text-callout xl:inline">
+                    {copy.desktop.search}
+                  </span>
                   <kbd
                     aria-hidden="true"
                     data-header-search-key=""
