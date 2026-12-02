@@ -16,6 +16,10 @@ const W = LOCK_WORDS.passkey;
 
 type Phase = 'offer' | 'adding' | 'failed' | 'unlock-failed';
 
+export function requestPasskeyProof(proof?: VaultProof): Promise<VaultProof | null> {
+  return proof ? Promise.resolve(proof) : requestProof('add-passkey');
+}
+
 /**
  * The passkey opt-in after a PIN is set: "Use passkey" adds a passkey to the wallet of this device, "Not now"
  * skips. Adding a passkey locks the session (the provider's rule); with a PIN proof the opt-in unlocks again
@@ -51,7 +55,7 @@ export function PasskeyOptIn(p: {
   }, [onSkip, supported]);
 
   const add = async () => {
-    const given = proof ?? (await requestProof('device-lock'));
+    const given = await requestPasskeyProof(proof);
     if (!given || !live.current) return;
     setPhase('adding');
     const release = holdLock();

@@ -11,8 +11,12 @@ export function usePasskeySupport(): boolean | null {
     let live = true;
     const credentials = typeof navigator === 'undefined' ? undefined : navigator.credentials;
     const PublicKeyCredential =
-      typeof window === 'undefined' ? undefined : (window as { PublicKeyCredential?: unknown }).PublicKeyCredential;
-    isPasskeySupported({ credentials, PublicKeyCredential } as Parameters<typeof isPasskeySupported>[0])
+      typeof window === 'undefined'
+        ? undefined
+        : (window as { PublicKeyCredential?: unknown }).PublicKeyCredential;
+    isPasskeySupported({ credentials, PublicKeyCredential } as Parameters<
+      typeof isPasskeySupported
+    >[0])
       .then((value) => live && setSupported(value))
       .catch(() => live && setSupported(false));
     return () => {
@@ -51,4 +55,9 @@ export function useCountdown(seconds: number | undefined): number {
     return () => window.clearTimeout(timer);
   }, [left]);
   return left;
+}
+
+export function formatPinWait(seconds: number): string {
+  const remaining = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
 }
