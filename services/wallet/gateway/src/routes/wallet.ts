@@ -65,6 +65,7 @@ export function provisionDepsFromEnv(): ProvisionDeps | null {
     attestors,
     nonces: sharedNonceStore(),
     station: env.WALLET_GAS_STATION_URL ? new GasStationClient(env.WALLET_GAS_STATION_URL) : null,
+    sealedKeyBinding: env.WALLET_SEALED_KEY_BINDING,
     chainId: env.HYPERPAXEER_CHAIN_ID,
     gasCapWei: env.ACCOUNT_SETUP_GAS_CAP_WEI,
     receiptTimeoutMs: 60_000,
