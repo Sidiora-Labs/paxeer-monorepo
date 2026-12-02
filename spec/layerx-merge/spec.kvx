@@ -184917,7 +184917,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.223]
 title = "Give the wallet that holds its own key an approval host on every page, so that a request that a review step showed is signed once and every other request waits for an answer in a prompt, with 15 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -185017,7 +185017,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.220]
 title = "Read the origin of the points balance of the wallet from a setting at the time of the request and answer 503 with a code of its own while it is not set, with five cases and the setting in the files of a release"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -185049,7 +185049,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.219]
 title = "List in the discover view of the wallet the tokens that the explorer knows while the ranking of the pools has no item, through one plain function for the rows and the state of the view, with six cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -185081,7 +185081,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.218]
 title = "Take the two read paths of the swap view of the wallet from one constant of its network module, with the metadata path that the batch route of the app answers, with three cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
