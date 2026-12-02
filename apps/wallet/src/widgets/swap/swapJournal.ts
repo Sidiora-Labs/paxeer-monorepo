@@ -1,5 +1,5 @@
 import { ethers } from 'ethers';
-import { executeSwap, SwapRevertedError } from '@/lib/swap/executor';
+import { SwapRevertedError, executeSwap } from '@/lib/swap/executor';
 import { CONTRACTS, PECOR_ABI, PECOR_ROUTER_ABI, SIDIORA_ROUTER_ABI } from '@/lib/swap/sdk';
 import type { SwapParams, SwapQuote } from '@/lib/swap/types';
 

@@ -21,7 +21,11 @@ export function formatTokenAmount(raw: bigint | string, decimals: number, places
 }
 
 /** The fiat value of an amount of a token: the PAX price for PAX, one to one for a stable token. */
-export function fiatValue(token: SwapToken, amount: number, paxPrice: number | undefined): number | null {
+export function fiatValue(
+  token: SwapToken,
+  amount: number,
+  paxPrice: number | undefined
+): number | null {
   if (!Number.isFinite(amount) || amount <= 0) return null;
   if (token.isNative) return paxPrice ? amount * paxPrice : null;
   if (token.isStablecoin) return amount;

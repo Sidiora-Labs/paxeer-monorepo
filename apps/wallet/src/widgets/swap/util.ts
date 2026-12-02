@@ -12,7 +12,7 @@
  */
 
 import type { PaxscanToken } from '@/lib/api';
-import type { SwapToken, SwapQuote } from '@/lib/swap';
+import type { SwapQuote, SwapToken } from '@/lib/swap';
 
 const KNOWN_STABLECOIN_SYMBOLS = new Set(['USDC', 'USDT', 'USDL', 'USID']);
 

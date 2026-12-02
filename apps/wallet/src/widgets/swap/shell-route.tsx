@@ -27,5 +27,9 @@ registerShellRoute({
   parent: 'swap',
   component: SwapReviewSheet,
   pages: { result: SwapResult },
-  desktop: { form: 'alertdialog', width: 420, pages: { result: { form: 'alertdialog', width: 420 } } },
+  desktop: {
+    form: 'alertdialog',
+    width: 420,
+    pages: { result: { form: 'alertdialog', width: 420 } },
+  },
 });

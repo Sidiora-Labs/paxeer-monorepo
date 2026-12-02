@@ -4,8 +4,8 @@
  * Small round token badge used in swap inputs and confirm drawer.
  */
 
-import type { SwapToken } from '@/lib/swap';
 import Image from 'next/image';
+import type { SwapToken } from '@/lib/swap';
 
 export interface TokenBadgeProps {
   token: SwapToken;

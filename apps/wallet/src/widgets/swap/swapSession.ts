@@ -6,8 +6,8 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { SwapToken } from '@/lib/swap';
-import type { SwapApproval } from './useSwapQuoteSelection';
 import type { UseSwapExecutionResult } from './useSwapExecution';
+import type { SwapApproval } from './useSwapQuoteSelection';
 import type { UseSwapQuotesResult } from './useSwapQuotes';
 
 export type InfoTopic = 'impact' | 'fee' | 'slippage' | 'minimum';

@@ -9,6 +9,11 @@
  */
 
 import { useMemo } from 'react';
+import { Contract } from 'ethers';
+import type { SwapQuote } from '@/lib/swap';
+import { assertQuoteNetwork, getSwapNetwork } from '@/lib/swap/network';
+import { swapApproval } from '@/lib/swap/build';
+import { ERC20_ABI } from '@/lib/swap/sdk';
 import { usePortfolioQuery } from '@/lib/queries';
 import type { SwapToken } from '@/lib/swap';
 import type { WalletPortfolio } from '@/lib/data/facades/wallet';
@@ -79,4 +84,31 @@ export function useSwapBalances(
       loading: portfolioQuery.isPending,
     };
   }, [address, portfolioQuery.data, portfolioQuery.isPending, fromToken, toToken]);
+}
+
+export type SwapTokenApproval =
+  | { status: 'not-required' }
+  | { status: 'required'; token: SwapToken; amount: string; exact: boolean };
+
+export async function readSwapTokenApproval(
+  quote: SwapQuote,
+  account: string
+): Promise<SwapTokenApproval> {
+  if (quote.network) assertQuoteNetwork(quote.network);
+  const approval = swapApproval(quote);
+  if (!approval) return { status: 'not-required' };
+  if (approval.token.toLowerCase() !== quote.tokenIn.address.toLowerCase())
+    throw new Error('Approval token does not match the pay token');
+  const network = getSwapNetwork();
+  const token = new Contract(approval.token, ERC20_ABI, network.provider);
+  const allowance: bigint = await token.allowance(account, approval.spender);
+  if (network !== getSwapNetwork()) throw new Error('Swap network changed');
+  if (quote.network) assertQuoteNetwork(quote.network);
+  if (allowance >= approval.requiredAllowance) return { status: 'not-required' };
+  return {
+    status: 'required',
+    token: quote.tokenIn,
+    amount: quote.amountIn,
+    exact: !approval.unlimited && approval.amount === BigInt(quote.amountIn),
+  };
 }
