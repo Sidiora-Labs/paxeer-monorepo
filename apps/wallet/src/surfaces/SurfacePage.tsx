@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { EndpointClient, KernelAvailability, type KernelAvailabilityState } from '@paxeer/wallet';
-import { WalletProvider } from '@/providers/WalletProvider';
+import { ApprovedWalletProvider } from '@/wallet/approval/ApprovalHost';
 import { resolveWalletConfig } from '@/wallet/config';
 import { cn } from '@/lib/cn';
 import { processSidRate } from './config';
@@ -70,7 +70,7 @@ function SurfaceView({ surface, sidRate }: { surface: SurfaceId; sidRate: string
 export function SurfacePage({ surface }: { surface: SurfaceId }) {
   const sidRate = useMemo(() => processSidRate(), []);
   return (
-    <WalletProvider>
+    <ApprovedWalletProvider>
       <main className="mx-auto min-h-dvh max-w-lg">
         <nav
           aria-label="Paxeer X"
@@ -107,6 +107,6 @@ export function SurfacePage({ surface }: { surface: SurfaceId }) {
         </nav>
         <SurfaceView surface={surface} sidRate={sidRate} />
       </main>
-    </WalletProvider>
+    </ApprovedWalletProvider>
   );
 }

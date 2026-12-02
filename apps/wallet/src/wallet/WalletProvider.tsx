@@ -227,6 +227,7 @@ export interface WalletProviderProps {
   readonly eventTarget?: EventTarget;
   readonly fetch?: typeof fetch;
   readonly confirm?: PaxeerProviderConfig['confirm'];
+  readonly localConfirm?: Parameters<typeof createLocalWalletEngine>[1]['confirm'];
   readonly local?: LocalWalletEnvironment;
   readonly localReadProvider?: ethers.JsonRpcApiProvider;
 }
@@ -279,6 +280,7 @@ export function WalletProvider({
   eventTarget,
   fetch: fetchImpl,
   confirm,
+  localConfirm,
   local,
   localReadProvider,
 }: WalletProviderProps) {
@@ -328,6 +330,8 @@ export function WalletProvider({
 
   const confirmRef = useRef(confirm);
   confirmRef.current = confirm;
+  const localConfirmRef = useRef(localConfirm);
+  localConfirmRef.current = localConfirm;
   const readProviderRef = useRef(localReadProvider);
   readProviderRef.current = localReadProvider;
   const nodeRef = useRef<{ url: string; provider: ethers.JsonRpcProvider } | null>(null);
@@ -354,9 +358,9 @@ export function WalletProvider({
         ),
       fee: () => resolveFeeOverrides(readNode()),
       confirm: (request) => {
-        if (!confirmRef.current)
-          throw new WalletUnavailableError('wallet confirmation is unavailable');
-        return confirmRef.current(request);
+        const approve = localConfirmRef.current ?? confirmRef.current;
+        if (!approve) throw new WalletUnavailableError('wallet confirmation is unavailable');
+        return approve(request);
       },
     })
   );
