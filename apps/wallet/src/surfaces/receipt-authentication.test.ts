@@ -7,7 +7,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { webcrypto } from 'node:crypto';
 import { act, createElement } from 'react';
-import { parseTransaction, keccak256, bytesToHex, hexToBytes, type Hex } from 'viem';
+import { formatUnits, parseTransaction, keccak256, bytesToHex, hexToBytes, type Hex } from 'viem';
 import {
   JsonRpcClient,
   PaxeerProvider,
@@ -23,6 +23,7 @@ import {
   type SequencerReceiptAnswer,
 } from '@paxeer/wallet';
 import { verifySequencerReceipt } from '@sidiora/layerx-sdk/browser';
+import { buildBridgeOut } from './BridgeView';
 import { mount } from '@/account/test/render';
 import {
   authenticatedSponsoredPhase,
@@ -771,4 +772,59 @@ async function receipt_authentication_gates_sponsored_settlement_and_recovery() 
 test(
   receipt_authentication_gates_sponsored_settlement_and_recovery.name,
   receipt_authentication_gates_sponsored_settlement_and_recovery
+);
+
+async function bridge_token_precision_is_bound_to_the_authenticated_outgoing_amount() {
+  const endpoint = new RecordedReceiptEndpoint();
+  await endpoint.open();
+  try {
+    const provider = endpoint.provider();
+    const module = bridge(provider);
+    const decoded = module.decodeEvent(bridgeVector.receiptJson.logs[0]!);
+    const tx = buildBridgeOut(
+      module,
+      String(decoded.fields.chain),
+      String(decoded.fields.asset),
+      formatUnits(BigInt(String(decoded.fields.amount)), 18),
+      '18',
+      String(decoded.fields.recipient)
+    );
+    expect(tx).toEqual(call(bridgeVector));
+    const receipt = await sendModuleTransactionReceipted(
+      provider,
+      bridgeVector.receiptJson.from!,
+      tx
+    );
+    expect(surfaceReceipt(receipt, module).status).toBe('confirmed');
+    expect(surfaceReceipt(receipt, module).events[0]?.fields.amount).toBe(
+      BigInt(String(decoded.fields.amount))
+    );
+    const sixDecimalTx = buildBridgeOut(
+      module,
+      String(decoded.fields.chain),
+      String(decoded.fields.asset),
+      formatUnits(BigInt(String(decoded.fields.amount)), 18),
+      '6',
+      String(decoded.fields.recipient)
+    );
+    await expect(
+      sendModuleTransactionReceipted(provider, bridgeVector.receiptJson.from!, sixDecimalTx)
+    ).rejects.toThrow();
+    expect(() =>
+      buildBridgeOut(
+        module,
+        String(decoded.fields.chain),
+        String(decoded.fields.asset),
+        '1',
+        '18',
+        'invalid'
+      )
+    ).toThrow('Enter a valid address');
+  } finally {
+    await endpoint.close();
+  }
+}
+test(
+  bridge_token_precision_is_bound_to_the_authenticated_outgoing_amount.name,
+  bridge_token_precision_is_bound_to_the_authenticated_outgoing_amount
 );

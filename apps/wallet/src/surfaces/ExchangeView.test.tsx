@@ -18,14 +18,17 @@ import { ExchangeView, USDL } from './ExchangeView';
 import { PerpsConfiguration } from './test/perpsConfiguration';
 import {
   buildPerpsPosition,
+  PERPS_CHOICES_QUERY,
   perpsCollateralApproval,
   readPerpsCollateral,
 } from './perpsCollateral';
 import {
   SurfaceChain,
+  selectOption,
   click,
   eventVectors,
   expectedField,
+  fieldError,
   mountSurface,
   radio,
   text,
@@ -85,7 +88,7 @@ async function exchange_view_opens_a_perps_position_through_the_precompile_call_
   );
   const { container } = mounted;
 
-  await typeInto(container, 'marketId', '3');
+  await selectOption(container, 'marketId', '3');
   await typeInto(container, 'collateralAmount', '50.123456');
   await typeInto(container, 'leverage', '5');
   await until(() => !sendButton(container).disabled, 'send enabled');
@@ -129,6 +132,7 @@ async function exchange_view_opens_a_perps_position_through_the_precompile_call_
     ])
   );
   await click(radio(container, 'Side', 'Short'), 'short side');
+  await until(() => !sendButton(container).disabled, 'short side ready');
   const expected = perpsOpenPositionCall(order);
   const openAbi = perpsAbi.getFunction('openPosition');
   if (!openAbi) throw new Error('no openPosition ABI');
@@ -194,7 +198,7 @@ async function exchange_view_opens_without_approval_when_allowance_covers_collat
   );
   const { container } = mounted;
 
-  await typeInto(container, 'marketId', '3');
+  await selectOption(container, 'marketId', '3');
   await typeInto(container, 'collateralAmount', '50.123456');
   await typeInto(container, 'leverage', '5');
   await until(() => !sendButton(container).disabled, 'send enabled');
@@ -281,7 +285,7 @@ async function exchange_view_approves_the_selected_collateral_and_keeps_deposits
   expect(
     chain.calls.filter((call) => call.data.startsWith(abiSelector('allowance(address,address)')))
   ).toEqual([{ to: usdl.toLowerCase(), data: allowance(chain.address) }]);
-  await typeInto(container, 'marketId', '3');
+  await selectOption(container, 'marketId', '3');
   await typeInto(container, 'collateralAmount', '1');
   await typeInto(container, 'leverage', '5');
   await until(() => !sendButton(container).disabled, 'supported send enabled');
@@ -318,7 +322,7 @@ describe('ExchangeView', () => {
     const { container } = mounted;
 
     await click(radio(container, 'Exchange action', 'Cancel'), 'cancel action');
-    await typeInto(container, 'id', '9');
+    await selectOption(container, 'id', '9');
     await until(() => !sendButton(container).disabled, 'send enabled');
     const cancelAbi = perpsAbi.getFunction('cancelOrder');
     if (!cancelAbi) throw new Error('no cancelOrder ABI');
@@ -373,3 +377,79 @@ describe('ExchangeView', () => {
     expect(container.querySelectorAll('[data-event]')).toHaveLength(0);
   });
 });
+
+async function exchange_pickers_use_venue_names_and_account_items_and_limit_leverage() {
+  mounted = await mountSurface(
+    chain,
+    <ExchangeView sidRate={null} collateralEndpoint={configuration.endpoint} />
+  );
+  const { container } = mounted;
+  await selectOption(container, 'marketId', '3');
+  const market = container.querySelector<HTMLSelectElement>('select[name="marketId"]');
+  expect(Array.from(market!.options).map((option) => option.textContent)).toContain(
+    'Ethereum (ETH)'
+  );
+  expect(container.querySelector('input[name="marketId"]')).toBeNull();
+  await typeInto(container, 'collateralAmount', '1');
+  await typeInto(container, 'leverage', '50.000000000000000001');
+  expect(fieldError(container, 'leverage')).toBe('Up to 50×');
+  expect(sendButton(container).disabled).toBe(true);
+  expect(container.querySelector('[data-role="preview"]')).toBeNull();
+  await typeInto(container, 'leverage', '50');
+  await until(() => !sendButton(container).disabled, 'maximum leverage ready');
+  expect(fieldError(container, 'leverage')).toBe('');
+  await click(radio(container, 'Exchange action', 'Close'), 'close position');
+  expect(container.querySelector('input[name="id"]')).toBeNull();
+  await selectOption(container, 'id', '7');
+  expect(
+    container.querySelector<HTMLSelectElement>('select[name="id"]')?.selectedOptions[0]?.textContent
+  ).toBe('Ethereum · Long · 7');
+  expect(text(container, '[data-role="preview"]')).toContain(abiSelector('closePosition(uint256)'));
+  expect(sendButton(container).disabled).toBe(false);
+  await click(radio(container, 'Exchange action', 'Cancel'), 'cancel order');
+  expect(sendButton(container).disabled).toBe(true);
+  await selectOption(container, 'id', '9');
+  expect(
+    container.querySelector<HTMLSelectElement>('select[name="id"]')?.selectedOptions[0]?.textContent
+  ).toBe('Ethereum · Short · 9');
+  expect(text(container, '[data-role="preview"]')).toContain(abiSelector('cancelOrder(uint256)'));
+  expect(configuration.queries).toContainEqual({
+    query: PERPS_CHOICES_QUERY,
+    variables: { userAddress: chain.address, offset: 0 },
+  });
+  expect(chain.sent).toEqual([]);
+}
+test(
+  exchange_pickers_use_venue_names_and_account_items_and_limit_leverage.name,
+  exchange_pickers_use_venue_names_and_account_items_and_limit_leverage
+);
+
+async function exchange_empty_lists_disable_pickers_and_explain_what_is_missing() {
+  configuration.markets = [];
+  configuration.positions = [];
+  configuration.orders = [];
+  mounted = await mountSurface(
+    chain,
+    <ExchangeView sidRate={null} collateralEndpoint={configuration.endpoint} />
+  );
+  const { container } = mounted;
+  await until(
+    () => container.textContent?.includes('No markets are available') === true,
+    'empty markets'
+  );
+  expect(container.querySelector<HTMLSelectElement>('select[name="marketId"]')?.disabled).toBe(
+    true
+  );
+  await click(radio(container, 'Exchange action', 'Close'), 'empty positions');
+  expect(container.textContent).toContain('No open positions');
+  expect(container.querySelector<HTMLSelectElement>('select[name="id"]')?.disabled).toBe(true);
+  expect(sendButton(container).disabled).toBe(true);
+  await click(radio(container, 'Exchange action', 'Cancel'), 'empty orders');
+  expect(container.textContent).toContain('No open orders');
+  expect(sendButton(container).disabled).toBe(true);
+  expect(chain.sent).toEqual([]);
+}
+test(
+  exchange_empty_lists_disable_pickers_and_explain_what_is_missing.name,
+  exchange_empty_lists_disable_pickers_and_explain_what_is_missing
+);

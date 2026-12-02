@@ -2,7 +2,11 @@
 
 import { useMemo, useState } from 'react';
 import { bridge, type IntentLeg, type BridgeModule, type ModuleTransaction } from '@paxeer/wallet';
-import { TextField } from '@/components/ui/primitives';
+import { isAddress } from 'viem';
+import { TextField, TokenLogo } from '@/components/ui';
+import { SelectField } from '@/components/ui/controls';
+import { useSendableTokens } from '@/widgets/send/useSendableTokens';
+import { SURFACE_FORM_WORDS as WORDS } from './config';
 import { FeeChoice } from './FeeChoice';
 import {
   AmountField,
@@ -35,6 +39,7 @@ export function buildBridgeOut(
   decimals: string,
   recipient: string
 ): ModuleTransaction {
+  if (!isAddress(asset) || !isAddress(recipient)) throw new Error(WORDS.address);
   const precision = Number(parseSurfaceId(decimals, 8));
   return module.bridgeOut(
     parseSurfaceId(chain, 64),
@@ -51,29 +56,38 @@ export function BridgeView({ sidRate, legs }: BridgeViewProps) {
   const state = useModuleSend(surfaceModule, provider, address, fee);
   const [chain, setChain] = useState('');
   const [asset, setAsset] = useState('');
-  const [decimals, setDecimals] = useState('18');
+  const { tokens, loading } = useSendableTokens(address ?? undefined);
+  const assets = tokens.filter((token) => token.address && isAddress(token.address));
+  const token = assets.find((entry) => entry.address === asset) ?? null;
   const [amount, setAmount] = useState('');
   const [recipient, setRecipient] = useState('');
+  const recipientError = recipient && !isAddress(recipient) ? WORDS.address : null;
 
   const built = useMemo(() => {
     if (!surfaceModule) return { value: null, error: null };
     return buildOrError<ModuleTransaction | null>(() => {
-      if (!chain || !asset || !amount || !recipient) return null;
-      return buildBridgeOut(surfaceModule, chain, asset, amount, decimals, recipient);
+      if (!chain || !token?.address || !amount || !recipient || recipientError) return null;
+      return buildBridgeOut(
+        surfaceModule,
+        chain,
+        token.address,
+        amount,
+        String(token.decimals),
+        recipient
+      );
     });
-  }, [surfaceModule, chain, asset, decimals, amount, recipient]);
+  }, [surfaceModule, chain, token, amount, recipient, recipientError]);
 
   const chainError = checkField(chain, (text) => parseSurfaceId(text, 64));
-  const decimalsError = checkField(decimals, (text) => parseSurfaceAmount('0', Number(parseSurfaceId(text, 8))));
-  const amountError = decimalsError
-    ? null
-    : checkField(amount, (text) => parseSurfaceAmount(text, Number(decimals)));
-  const fieldShown = Boolean(chainError || decimalsError || amountError);
+  const amountError = token
+    ? checkField(amount, (text) => parseSurfaceAmount(text, token.decimals))
+    : null;
+  const fieldShown = Boolean(chainError || amountError || recipientError);
 
   const missing = !chain
     ? 'Enter the destination chain'
     : !asset
-      ? 'Enter the asset address'
+      ? WORDS.token
       : !amount
         ? 'Enter an amount'
         : !recipient
@@ -94,24 +108,37 @@ export function BridgeView({ sidRate, legs }: BridgeViewProps) {
             error={chainError ?? undefined}
             onChange={(e) => setChain(e.target.value)}
           />
-          <TextField
-            label="Asset address"
+          <SelectField
+            label="Asset"
             name="asset"
-            autoComplete="off"
-            spellCheck={false}
             value={asset}
-            onChange={(e) => setAsset(e.target.value)}
+            disabled={loading || assets.length === 0}
+            onChange={(event) => setAsset(event.target.value)}
+            options={[
+              {
+                value: '',
+                label: loading
+                  ? WORDS.tokensLoading
+                  : assets.length
+                    ? WORDS.token
+                    : WORDS.tokensUnavailable,
+              },
+              ...assets.map((entry) => ({
+                value: entry.address!,
+                label: `${entry.symbol} · ${entry.balance}`,
+              })),
+            ]}
           />
-          <TextField
-            label="Asset decimals"
-            name="decimals"
-            inputMode="numeric"
-            value={decimals}
-            error={decimalsError ?? undefined}
-            onChange={(e) => setDecimals(e.target.value)}
-          />
+          {token && (
+            <div className="flex items-center gap-2 text-pax-secondary">
+              <TokenLogo symbol={token.symbol} src={token.iconUrl} size={28} />
+              <span>
+                {token.symbol} · {token.balance}
+              </span>
+            </div>
+          )}
           <AmountField
-            label="Amount"
+            label={token ? `Amount (${token.symbol})` : 'Amount'}
             name="amount"
             value={amount}
             error={amountError}
@@ -123,6 +150,7 @@ export function BridgeView({ sidRate, legs }: BridgeViewProps) {
             autoComplete="off"
             spellCheck={false}
             value={recipient}
+            error={recipientError ?? undefined}
             onChange={(e) => setRecipient(e.target.value)}
           />
           <BuildError error={built.error} fieldShown={fieldShown} />

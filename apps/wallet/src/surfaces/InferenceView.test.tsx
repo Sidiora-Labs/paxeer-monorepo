@@ -3,6 +3,7 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test } from 'vitest';
 import { decodeFunctionData, parseAbi, parseUnits } from 'viem';
+import type { IntentLeg } from '@paxeer/wallet';
 import {
   decodeInferenceRoom,
   decodeInferencePeer,
@@ -14,15 +15,19 @@ import {
   InferenceAskForm,
   InferenceAskList,
   InferenceEarnings,
+  InferenceView,
 } from './InferenceView';
 import { decodeInferenceCredit } from './useSurface';
 import { SURFACE_ROUTES, type SurfaceId } from './routes';
+import { InferenceReadChain, inferenceRead } from './test/inferenceReads';
+import { mountSurface, until, click } from './test/chain';
 import { fieldError } from './test/chain';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = (byte: string) => byte.repeat(32);
-const settlementAddress = `0x${'11'.repeat(20)}`;
+const settlementAddress = (inferenceRead('resolve-account') as { evm_address: string }).evm_address;
+const readChain = new InferenceReadChain();
 const roomWire = {
   room_id: id('01'),
   host_key: id('02'),
@@ -103,7 +108,7 @@ async function enterField(container: HTMLElement, name: string, value: string): 
 
 async function inference_form_encodes_stream_open_with_the_entered_caps() {
   const container = await mount(
-    <InferenceAskForm rooms={[room]}>
+    <InferenceAskForm rooms={[room]} provider={readChain}>
       {(transaction) => <output data-role="encoded">{transaction?.data}</output>}
     </InferenceAskForm>
   );
@@ -122,6 +127,10 @@ async function inference_form_encodes_stream_open_with_the_entered_caps() {
     totalCap: parseUnits('12.5', 18),
     hostAuthorityKey: room.hostKey,
   });
+  await until(
+    () => Boolean(container.querySelector('[data-role="encoded"]')?.textContent),
+    'verified settlement transaction'
+  );
   const encoded = container.querySelector('[data-role="encoded"]')?.textContent;
   expect(encoded).toBe(expected.data);
   expect(container.querySelector('[data-role="preview"]')?.textContent).toContain(expected.to);
@@ -165,7 +174,7 @@ test(
 
 async function inference_form_refuses_unrepresentable_and_zero_caps() {
   const container = await mount(
-    <InferenceAskForm rooms={[room]}>
+    <InferenceAskForm rooms={[room]} provider={readChain}>
       {(transaction) => <output data-role="encoded">{transaction?.data}</output>}
     </InferenceAskForm>
   );
@@ -174,7 +183,9 @@ async function inference_form_refuses_unrepresentable_and_zero_caps() {
   await enterField(container, 'settlementAddress', settlementAddress);
   await enterField(container, 'priceCap', '0.000000000000000001');
   await enterField(container, 'totalCap', '1');
-  expect(fieldError(container, 'priceCap')).toBe('Enter a price above zero with at most 15 decimals.');
+  expect(fieldError(container, 'priceCap')).toBe(
+    'Enter a price above zero with at most 15 decimals.'
+  );
   expect(container.querySelector('[data-role="build-error"]')).toBeNull();
   expect(container.querySelector('[data-role="encoded"]')?.textContent).toBe('');
   expect(container.querySelector('[data-role="preview"]')).toBeNull();
@@ -330,4 +341,224 @@ function inference_route_is_registered_with_a_surface_id() {
 test(
   inference_route_is_registered_with_a_surface_id.name,
   inference_route_is_registered_with_a_surface_id
+);
+
+async function inference_settlement_checks_address_and_room_before_enabling_send() {
+  const container = await mount(
+    <InferenceAskForm rooms={[room]} provider={readChain}>
+      {(transaction) => (
+        <button data-action="send" disabled={!transaction}>
+          Fund ask
+        </button>
+      )}
+    </InferenceAskForm>
+  );
+  await enterField(container, 'model', room.roomId);
+  await enterField(container, 'askRef', id('07'));
+  await enterField(container, 'priceCap', '0.003');
+  await enterField(container, 'totalCap', '1');
+  await enterField(container, 'settlementAddress', 'invalid');
+  expect(fieldError(container, 'settlementAddress')).toBe('Enter a valid address');
+  expect(container.querySelector<HTMLButtonElement>('[data-action="send"]')?.disabled).toBe(true);
+  await enterField(container, 'settlementAddress', `0x${'22'.repeat(20)}`);
+  await until(() => Boolean(fieldError(container, 'settlementAddress')), 'settlement read');
+  expect(fieldError(container, 'settlementAddress')).toBe(
+    "This address does not match the room's settlement account"
+  );
+  await enterField(container, 'settlementAddress', settlementAddress);
+  await until(
+    () => container.querySelector<HTMLButtonElement>('[data-action="send"]')?.disabled === false,
+    'matching account'
+  );
+  expect(fieldError(container, 'settlementAddress')).toBe('');
+  expect(readChain.sent).toEqual([]);
+}
+test(
+  inference_settlement_checks_address_and_room_before_enabling_send.name,
+  inference_settlement_checks_address_and_room_before_enabling_send
+);
+
+async function inference_settlement_mismatch_is_a_field_error() {
+  const otherRoom = { ...room, profile: { ...room.profile, settlementAccount: id('06') } };
+  const container = await mount(
+    <InferenceAskForm rooms={[otherRoom]} provider={readChain}>
+      {(transaction) => (
+        <button data-action="send" disabled={!transaction}>
+          Fund ask
+        </button>
+      )}
+    </InferenceAskForm>
+  );
+  await enterField(container, 'model', room.roomId);
+  await enterField(container, 'askRef', id('07'));
+  await enterField(container, 'priceCap', '0.003');
+  await enterField(container, 'totalCap', '1');
+  await enterField(container, 'settlementAddress', settlementAddress);
+  await until(
+    () => Boolean(fieldError(container, 'settlementAddress')),
+    'room settlement mismatch'
+  );
+  expect(fieldError(container, 'settlementAddress')).toBe(
+    "This address does not match the room's settlement account"
+  );
+  expect(container.querySelector<HTMLButtonElement>('[data-action="send"]')?.disabled).toBe(true);
+  expect(container.querySelector('[data-role="build-error"]')).toBeNull();
+  expect(readChain.sent).toEqual([]);
+}
+test(
+  inference_settlement_mismatch_is_a_field_error.name,
+  inference_settlement_mismatch_is_a_field_error
+);
+
+async function inference_funded_ask_clears_selection_without_a_build_error() {
+  const renderForm = (rooms: readonly InferenceRoom[], completedHash?: string) => (
+    <InferenceAskForm rooms={rooms} provider={readChain} completedHash={completedHash}>
+      {(transaction) => <output data-role="encoded">{transaction?.data}</output>}
+    </InferenceAskForm>
+  );
+  const container = await mount(renderForm([room]));
+  await enterField(container, 'model', room.roomId);
+  await enterField(container, 'askRef', id('07'));
+  await enterField(container, 'settlementAddress', settlementAddress);
+  await enterField(container, 'priceCap', '0.003');
+  await enterField(container, 'totalCap', '1');
+  await until(
+    () => Boolean(container.querySelector('[data-role="encoded"]')?.textContent),
+    'funding ready'
+  );
+  await act(async () => root!.render(renderForm([fundedRoom()], `0x${'ab'.repeat(32)}`)));
+  expect(container.querySelector<HTMLSelectElement>('[name="model"]')?.value).toBe('');
+  expect(container.querySelector<HTMLSelectElement>('[name="askRef"]')?.value).toBe('');
+  expect(container.querySelector('[data-role="encoded"]')?.textContent).toBe('');
+  expect(container.querySelector('[data-role="build-error"]')).toBeNull();
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(container.textContent).toContain('No unfunded asks');
+  expect(container.querySelector<HTMLInputElement>('[name="priceCap"]')?.value).toBe('0.003');
+}
+test(
+  inference_funded_ask_clears_selection_without_a_build_error.name,
+  inference_funded_ask_clears_selection_without_a_build_error
+);
+
+async function inference_non_peer_has_an_empty_earnings_region() {
+  for (const answer of [
+    null,
+    { ...(inferenceRead('inference-peer') as object), enrolled: false },
+  ]) {
+    const chain = new InferenceReadChain();
+    chain.peer = answer;
+    const mounted = await mountSurface(chain, <InferenceView rewardSource={null} />);
+    try {
+      const region = () => mounted.container.querySelector('[aria-label="Peer earnings"]');
+      await until(
+        () => region()?.textContent?.includes('No earnings yet') === true,
+        'empty earnings'
+      );
+      expect(region()?.textContent).toContain('Enrol as an inference peer');
+      expect(region()?.querySelector('[data-reason]')).toBeNull();
+      expect(chain.methods).toContain('px_getInferencePeer');
+    } finally {
+      await mounted.unmount();
+    }
+  }
+}
+test(
+  inference_non_peer_has_an_empty_earnings_region.name,
+  inference_non_peer_has_an_empty_earnings_region
+);
+
+async function inference_earnings_read_failure_can_be_retried() {
+  const chain = new InferenceReadChain();
+  chain.peerUnavailable = true;
+  const mounted = await mountSurface(chain, <InferenceView rewardSource={null} />);
+  try {
+    const region = () => mounted.container.querySelector('[aria-label="Peer earnings"]');
+    await until(
+      () => region()?.textContent?.includes('Peer earnings are not available.') === true,
+      'earnings unavailable'
+    );
+    const retry = Array.from(region()!.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Try again'
+    );
+    expect(retry).toBeDefined();
+    chain.peerUnavailable = false;
+    chain.peer = null;
+    const before = chain.methods.filter((method) => method === 'px_getInferencePeer').length;
+    await click(retry ?? null, 'retry earnings');
+    await until(
+      () => region()?.textContent?.includes('No earnings yet') === true,
+      'earnings retried'
+    );
+    expect(chain.methods.filter((method) => method === 'px_getInferencePeer').length).toBe(
+      before + 1
+    );
+  } finally {
+    await mounted.unmount();
+  }
+}
+test(
+  inference_earnings_read_failure_can_be_retried.name,
+  inference_earnings_read_failure_can_be_retried
+);
+
+async function inference_fee_choice_shows_each_layerx_intent_leg() {
+  const legs: readonly IntentLeg[] = [
+    {
+      index: 1,
+      mechanism: 'kernel_send',
+      domain: 'layerx',
+      source: { kind: 'human' },
+      destination: { kind: 'agent', account: 'agent:did:layerx:main' },
+      money: { amount: '1000000', currency: 'SID' },
+      fee: { amount: '1200', currency: 'SID' },
+    },
+    {
+      index: 2,
+      mechanism: 'budget_grant',
+      domain: 'layerx',
+      source: { kind: 'agent' },
+      destination: { kind: 'agent-budget' },
+      money: { amount: '500', currency: 'SID' },
+      fee: { amount: '300', currency: 'SID' },
+    },
+  ];
+  const chain = new InferenceReadChain();
+  const mounted = await mountSurface(chain, <InferenceView legs={legs} rewardSource={null} />);
+  try {
+    const { container } = mounted;
+    await until(() => Boolean(container.querySelector('[name="model"]')), 'inference ask form');
+    await enterField(container, 'model', room.roomId);
+    await enterField(container, 'askRef', id('07'));
+    await enterField(container, 'settlementAddress', settlementAddress);
+    await enterField(container, 'priceCap', '0.003');
+    await enterField(container, 'totalCap', '1');
+    await until(
+      () => container.querySelector<HTMLButtonElement>('[data-action="send"]')?.disabled === false,
+      'inference funding ready'
+    );
+    await until(
+      () =>
+        container.querySelector('[data-fee-choice="pax_gas"] [data-role="gas"]')?.textContent ===
+        '0.000021 PAX',
+      'inference gas estimate'
+    );
+    const displayedLegs = Array.from(
+      container.querySelectorAll('[aria-label="LayerX fee per leg"] [data-layerx-leg]')
+    );
+    expect(displayedLegs.map((leg) => leg.getAttribute('data-layerx-leg'))).toEqual(['1', '2']);
+    expect(displayedLegs.map((leg) => leg.textContent)).toEqual([
+      'Leg 1 · kernel_send1200 SID',
+      'Leg 2 · budget_grant300 SID',
+    ]);
+    expect(container.querySelector('[data-role="layerx-none"]')).toBeNull();
+    expect(chain.methods).toContain('eth_estimateGas');
+    expect(chain.methods).toContain('eth_gasPrice');
+    expect(chain.sent).toEqual([]);
+  } finally {
+    await mounted.unmount();
+  }
+}
+test(
+  inference_fee_choice_shows_each_layerx_intent_leg.name,
+  inference_fee_choice_shows_each_layerx_intent_leg
 );

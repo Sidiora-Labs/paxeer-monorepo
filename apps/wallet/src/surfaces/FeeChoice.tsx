@@ -11,6 +11,7 @@ import {
 } from '@paxeer/wallet';
 import { Button, FactsCard, ListGroup, Notice, TextField } from '@/components/ui';
 import { FOCUS_INSET, STROKE_STRONG, TYPE } from '@/components/ui/kit-styles';
+import { SURFACE_FORM_WORDS as WORDS } from './config';
 import { cn } from '@/lib/cn';
 import {
   FOOTNOTE,
@@ -31,6 +32,7 @@ export interface FeeChoiceProps {
   readonly selection: FeeSelection;
   readonly sidRate: string | null;
   readonly legs?: readonly IntentLeg[];
+  readonly preferencePage?: boolean;
 }
 
 interface GasEstimate {
@@ -79,6 +81,7 @@ export function FeeChoice({
   selection,
   sidRate,
   legs = [],
+  preferencePage = false,
 }: FeeChoiceProps) {
   const helper = useMemo(() => feeChoice(), []);
   const [estimate, setEstimate] = useState<GasEstimate | null>(null);
@@ -135,6 +138,8 @@ export function FeeChoice({
   }, [selection.choice, selection.prepare, transaction, estimate, maximumSid]);
 
   const gasText = (entry: FeeChoiceEntry): string => {
+    if (preferencePage)
+      return entry.id === 'sid_sponsored' ? WORDS.sponsoredPerTransaction : WORDS.gasPerTransaction;
     if (estimateError) return SURFACE_WORDS.fee.estimateFailed;
     if (!estimate) return transaction ? 'estimating gas' : 'no transaction yet';
     const gasCost = estimate.gasLimit * estimate.gasPrice;
@@ -158,6 +163,11 @@ export function FeeChoice({
     selection.sponsored.phase
   );
   const batch = selection.sponsored.batch;
+  const sponsoredConfigured = Boolean(
+    process.env.NEXT_PUBLIC_PAXEER_WALLET_API &&
+    process.env.NEXT_PUBLIC_PAXEER_GAS_SPONSOR &&
+    process.env.NEXT_PUBLIC_PAXEER_GAS_PAYMASTER
+  );
 
   return (
     <section aria-label="Fee choice" className="flex flex-col gap-2">
@@ -181,7 +191,8 @@ export function FeeChoice({
                 className={cn(
                   'flex min-h-row-tall w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left transition-colors duration-fast active:bg-pax-container-high',
                   'desktop:h-full desktop:flex-col desktop:flex-nowrap desktop:items-stretch desktop:gap-2 desktop:rounded-inset desktop:px-3',
-                  selected && 'desktop:bg-pax-card desktop:shadow-[inset_0_0_0_1.5px_var(--color-action-primary)]',
+                  selected &&
+                    'desktop:bg-pax-card desktop:shadow-[inset_0_0_0_1.5px_var(--color-action-primary)]',
                   FOCUS_INSET
                 )}
               >
@@ -237,11 +248,15 @@ export function FeeChoice({
             : `Fee token: ${feeDenom}`}
       </p>
       {feeDenom !== null && denomError && (
-        <p role="alert" data-reason={denomError} className={cn('px-1 text-pax-danger', TYPE.footnote)}>
+        <p
+          role="alert"
+          data-reason={denomError}
+          className={cn('px-1 text-pax-danger', TYPE.footnote)}
+        >
           {SURFACE_WORDS.fee.denomUnknown}
         </p>
       )}
-      {blocked && (
+      {!preferencePage && blocked && (
         <p
           data-role="fee-blocked"
           data-reason={blocked}
@@ -259,10 +274,18 @@ export function FeeChoice({
           onClick={() => void applyPreference()}
           className="desktop:w-auto desktop:self-start"
         >
-          {preferenceAction}
+          {preferencePage ? WORDS.usePreference : preferenceAction}
         </Button>
       )}
-      {choice === 'sid_sponsored' && (
+      {preferencePage && !preferenceAction && choice !== 'sid_sponsored' && feeDenom !== null && (
+        <p role="status" className={FOOTNOTE}>
+          {WORDS.currentPreference}
+        </p>
+      )}
+      {choice === 'sid_sponsored' && !sponsoredConfigured && (
+        <p className={FOOTNOTE}>{SURFACE_WORDS.fee.stationUnset}</p>
+      )}
+      {!preferencePage && choice === 'sid_sponsored' && sponsoredConfigured && (
         <section aria-label="SID sponsored quote" className="mt-4 flex flex-col gap-3">
           <TextField
             label="Maximum SID (6 decimals)"
@@ -436,6 +459,7 @@ export function FeesView({
         provider={provider}
         address={address}
         transaction={null}
+        preferencePage
         selection={selection}
         sidRate={sidRate}
         legs={legs}

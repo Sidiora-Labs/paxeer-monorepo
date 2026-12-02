@@ -1,15 +1,31 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { formatUnits, parseAbi, decodeEventLog, decodeFunctionData, type Hex } from 'viem';
-import { sendModuleTransaction, type ModuleTransaction } from '@paxeer/wallet';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  formatUnits,
+  parseAbi,
+  decodeEventLog,
+  decodeFunctionData,
+  decodeFunctionResult,
+  encodeFunctionData,
+  isAddress,
+  type Hex,
+} from 'viem';
+import {
+  ethCall,
+  sendModuleTransaction,
+  type IntentLeg,
+  type ModuleProvider,
+  type ModuleTransaction,
+} from '@paxeer/wallet';
 import {
   fundAsk,
+  decodeInferencePeer,
   inferenceId,
   type InferenceRoom,
   type InferencePeer,
 } from '../../../../services/agent/sdk/typescript/src/inference_market';
-import { ListGroup, TextField } from '@/components/ui';
+import { Button, ListGroup, TextField } from '@/components/ui';
 import { SelectField } from '@/components/ui/controls';
 import { TYPE } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
@@ -38,7 +54,8 @@ import {
   parseSurfaceAmount,
   useFeeSelection,
   useInferenceAsks,
-  useInferenceEarnings,
+  readInferenceCredit,
+  errorMessage,
   useModuleSend,
   useSurfaceWallet,
   verifyInferenceSettlement,
@@ -47,6 +64,9 @@ import {
   type InferenceRewardSource,
   type SurfaceModule,
 } from './useSurface';
+
+import { ADDR_PRECOMPILE_ADDRESS } from '@sidiora/layerx-sdk/browser';
+import { SURFACE_FORM_WORDS as WORDS } from './config';
 
 const STREAM_EVENTS = parseAbi([
   'event AskStreamOpened(bytes32 indexed askRef, bytes32 indexed streamId, address settlementAccount)',
@@ -63,6 +83,7 @@ export function buildInferenceFunding(
   pricePerThousand: string,
   totalCap: string
 ): ModuleTransaction {
+  if (!isAddress(settlementAddress)) throw new Error(WORDS.address);
   if (room.state !== 0) throw new Error('Choose an open room.');
   inferenceId(askRef);
   const ask = room.askStreams.find((entry) => entry.askId === askRef);
@@ -83,9 +104,13 @@ export function buildInferenceFunding(
 
 export function InferenceAskForm({
   rooms,
+  provider,
+  completedHash,
   children,
 }: {
   readonly rooms: readonly InferenceRoom[];
+  readonly provider: ModuleProvider | null;
+  readonly completedHash?: string;
   readonly children: (
     transaction: ModuleTransaction | null,
     room: InferenceRoom | null
@@ -97,14 +122,85 @@ export function InferenceAskForm({
   const [price, setPrice] = useState('');
   const [totalCap, setTotalCap] = useState('');
   const room = rooms.find((entry) => entry.roomId === roomId) ?? null;
+  const [settlementCheck, setSettlementCheck] = useState<{
+    provider: ModuleProvider;
+    account: string;
+    address: string;
+    error: string | null;
+  } | null>(null);
+  useEffect(() => {
+    if (completedHash) {
+      setAskRef('');
+      setRoomId('');
+    }
+  }, [completedHash]);
+  const selectedAsk =
+    room?.state === 0 &&
+    room.openAsks.includes(askRef) &&
+    room.askStreams.some((entry) => entry.askId === askRef && entry.stream === null);
+  useEffect(() => {
+    if (askRef && !selectedAsk) setAskRef('');
+  }, [askRef, selectedAsk]);
+  const account = room?.profile.settlementAccount;
+  const [settlementRevision, setSettlementRevision] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    if (!provider || !account || !isAddress(settlement)) return;
+    const check = async () => {
+      const answer = await provider.request({ method: 'px_resolveAccount', params: [settlement] });
+      if (
+        typeof answer !== 'object' ||
+        answer === null ||
+        !('evm_address' in answer) ||
+        typeof answer.evm_address !== 'string' ||
+        !isAddress(answer.evm_address) ||
+        !('bound' in answer) ||
+        typeof answer.bound !== 'boolean' ||
+        !('layerx_account' in answer) ||
+        typeof answer.layerx_account !== 'string'
+      )
+        throw new Error(WORDS.settlementUnavailable);
+      if (alive)
+        setSettlementCheck({
+          provider,
+          account,
+          address: settlement,
+          error:
+            answer.evm_address === settlement.toLowerCase() &&
+            answer.bound &&
+            answer.layerx_account === account
+              ? null
+              : WORDS.settlementMismatch,
+        });
+    };
+    void check().catch(() => {
+      if (alive)
+        setSettlementCheck({
+          provider,
+          account,
+          address: settlement,
+          error: WORDS.settlementUnavailable,
+        });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [provider, account, settlement, settlementRevision]);
+  const checked =
+    settlementCheck?.provider === provider &&
+    settlementCheck?.account === account &&
+    settlementCheck?.address === settlement;
+  const settlementError =
+    settlement && !isAddress(settlement) ? WORDS.address : checked ? settlementCheck.error : null;
+  const settlementReady = checked && settlementError === null;
   const built = useMemo(
     () =>
       buildOrError(() =>
-        room && askRef && settlement && price && totalCap
+        room && selectedAsk && settlementReady && price && totalCap
           ? buildInferenceFunding(room, askRef, settlement, price, totalCap)
           : null
       ),
-    [room, askRef, settlement, price, totalCap]
+    [room, askRef, selectedAsk, settlementReady, settlement, price, totalCap]
   );
   const priceError = checkField(price, (text) => {
     const value = parseSurfaceAmount(text, 18);
@@ -112,15 +208,29 @@ export function InferenceAskForm({
       throw new Error('Enter a positive price per thousand with at most 15 decimal places.');
   });
   const totalCapError = checkField(totalCap, (text) => {
-    if (parseSurfaceAmount(text, 18) === 0n) throw new RangeError('Invalid inference market quantity');
+    if (parseSurfaceAmount(text, 18) === 0n)
+      throw new RangeError('Invalid inference market quantity');
   });
-  const fieldShown = Boolean(priceError || totalCapError);
+  const fieldShown = Boolean(priceError || totalCapError || settlementError);
   return (
     <form
       aria-label="Fund an ask"
       onSubmit={(event) => event.preventDefault()}
       className="flex flex-col gap-4"
     >
+      {!room && (
+        <RegionEmpty>
+          {rooms.some(
+            (entry) =>
+              entry.state === 0 &&
+              entry.askStreams.some(
+                (ask) => ask.stream === null && entry.openAsks.includes(ask.askId)
+              )
+          )
+            ? WORDS.chooseRoom
+            : WORDS.noAsks}
+        </RegionEmpty>
+      )}
       <SelectField
         label="Model and room"
         name="model"
@@ -163,8 +273,23 @@ export function InferenceAskForm({
         autoComplete="off"
         spellCheck={false}
         value={settlement}
+        error={settlementError ?? undefined}
+        hint={
+          settlement && !settlementError && !settlementReady ? WORDS.settlementChecking : undefined
+        }
         onChange={(event) => setSettlement(event.target.value)}
       />
+      {settlementError === WORDS.settlementUnavailable && (
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setSettlementCheck(null);
+            setSettlementRevision((value) => value + 1);
+          }}
+        >
+          Try again
+        </Button>
+      )}
       <AmountField
         label="Price cap per thousand tokens (PAX)"
         name="priceCap"
@@ -188,7 +313,10 @@ export function InferenceAskForm({
 
 const DATA_ROW = 'flex items-start justify-between gap-3';
 const DATA_LABEL = 'min-w-0 text-pax-secondary';
-const DATA_VALUE = cn('min-w-0 break-all text-right tabular-nums text-pax-primary', TYPE.rowSubStrong);
+const DATA_VALUE = cn(
+  'min-w-0 break-all text-right tabular-nums text-pax-primary',
+  TYPE.rowSubStrong
+);
 
 export function InferenceAskList({ rooms }: { readonly rooms: readonly InferenceRoom[] }) {
   const asks = rooms.flatMap((room) => room.askStreams.map((ask) => ({ room, ask })));
@@ -201,10 +329,17 @@ export function InferenceAskList({ rooms }: { readonly rooms: readonly Inference
             <li
               key={`${room.roomId}:${ask.askId}`}
               data-ask={ask.askId}
-              className={cn(GROUP_ROW, 'flex min-h-row-tall flex-col justify-center gap-0.5 px-4 py-3')}
+              className={cn(
+                GROUP_ROW,
+                'flex min-h-row-tall flex-col justify-center gap-0.5 px-4 py-3'
+              )}
             >
-              <p className={cn('break-all text-pax-primary', TYPE.body)}>Model: {room.modelDigest}</p>
-              <p className={cn('break-all font-mono text-pax-secondary', TYPE.rowSub)}>Ask: {ask.askId}</p>
+              <p className={cn('break-all text-pax-primary', TYPE.body)}>
+                Model: {room.modelDigest}
+              </p>
+              <p className={cn('break-all font-mono text-pax-secondary', TYPE.rowSub)}>
+                Ask: {ask.askId}
+              </p>
               {ask.stream === null ? (
                 <p className={cn('text-pax-secondary', TYPE.rowSub)}>Stream not funded</p>
               ) : (
@@ -256,20 +391,113 @@ export function InferenceAskList({ rooms }: { readonly rooms: readonly Inference
 
 const EARNING_VALUE = cn(VALUE_TEXT, 'font-mono');
 
+type PeerEarnings =
+  | InferenceRead<{
+      readonly peer: InferencePeer;
+      readonly credit: InferenceRead<InferenceCredit>;
+    }>
+  | { readonly state: 'empty' };
+
+const DID_ABI = parseAbi([
+  'function getLayerXDid(address addr) view returns (bytes32 didPublicKey, string did)',
+]);
+
+function usePeerEarnings(
+  provider: ModuleProvider | null,
+  address: string | null,
+  source: InferenceRewardSource | null
+) {
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision((value) => value + 1), []);
+  const key = useMemo(() => ({}), [provider, address, source, revision]);
+  const [retained, setRetained] = useState<{ key: object; result: PeerEarnings } | null>(null);
+  useEffect(() => {
+    if (!provider || !address) return;
+    let alive = true;
+    let busy = false;
+    const abort = new AbortController();
+    const read = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const [publicKey] = decodeFunctionResult({
+          abi: DID_ABI,
+          functionName: 'getLayerXDid',
+          data: (await ethCall(
+            provider,
+            ADDR_PRECOMPILE_ADDRESS,
+            encodeFunctionData({
+              abi: DID_ABI,
+              functionName: 'getLayerXDid',
+              args: [address as Hex],
+            })
+          )) as Hex,
+        });
+        const peerKey = inferenceId(publicKey.slice(2));
+        const answer = await provider.request({ method: 'px_getInferencePeer', params: [peerKey] });
+        if (answer === null) {
+          if (alive) setRetained({ key, result: { state: 'empty' } });
+          return;
+        }
+        const peer = decodeInferencePeer(answer);
+        if (peer.peerKey !== peerKey) throw new Error(WORDS.earningsUnavailable);
+        if (!peer.enrolled) {
+          if (alive) setRetained({ key, result: { state: 'empty' } });
+          return;
+        }
+        let credit: InferenceRead<InferenceCredit>;
+        try {
+          if (!source) throw new Error('Reward views endpoint and market are not configured.');
+          credit = {
+            state: 'ready',
+            value: await readInferenceCredit(source, peer.worker, abort.signal),
+          };
+        } catch (cause) {
+          credit = { state: 'unavailable', reason: errorMessage(cause) };
+        }
+        if (alive) setRetained({ key, result: { state: 'ready', value: { peer, credit } } });
+      } catch {
+        if (alive)
+          setRetained({ key, result: { state: 'unavailable', reason: WORDS.earningsUnavailable } });
+      } finally {
+        busy = false;
+      }
+    };
+    void read();
+    const timer = window.setInterval(() => void read(), 5_000);
+    return () => {
+      alive = false;
+      abort.abort();
+      window.clearInterval(timer);
+    };
+  }, [provider, address, source, key]);
+  const earnings: PeerEarnings =
+    !provider || !address
+      ? { state: 'unavailable', reason: WORDS.earningsUnavailable }
+      : retained?.key === key
+        ? retained.result
+        : { state: 'loading' };
+  return { earnings, refresh };
+}
+
 export function InferenceEarnings({
   earnings,
   onRetry,
 }: {
-  readonly earnings: InferenceRead<{
-    readonly peer: InferencePeer;
-    readonly credit: InferenceRead<InferenceCredit>;
-  }>;
+  readonly earnings: PeerEarnings;
   readonly onRetry?: () => void;
 }) {
   return (
     <SurfaceRegion label="Peer earnings" title="Peer earnings">
       {earnings.state === 'loading' ? (
         <RegionLoading rows={3} label="Loading peer earnings…" />
+      ) : earnings.state === 'empty' ||
+        (earnings.state === 'ready' && !earnings.value.peer.enrolled) ? (
+        <RegionEmpty>
+          {WORDS.noEarnings}
+          <br />
+          {WORDS.enrol}
+        </RegionEmpty>
       ) : earnings.state === 'unavailable' ? (
         <RegionUnavailable onRetry={onRetry}>{earnings.reason}</RegionUnavailable>
       ) : (
@@ -327,18 +555,22 @@ export function InferenceEarnings({
 }
 
 function InferenceFunding({
-  transaction,
-  room,
+  asks,
   sidRate,
+  legs,
   refresh,
 }: {
-  readonly transaction: ModuleTransaction | null;
-  readonly room: InferenceRoom | null;
+  readonly asks: InferenceRead<readonly InferenceRoom[]>;
   readonly sidRate: string | null;
+  readonly legs?: readonly IntentLeg[];
   readonly refresh: () => void;
 }) {
   const { provider, address } = useSurfaceWallet();
   const fee = useFeeSelection(provider, address);
+  const roomRef = useRef<InferenceRoom | null>(null);
+  const retainedRooms = useRef<readonly InferenceRoom[] | null>(null);
+  if (asks.state === 'ready') retainedRooms.current = asks.value;
+  const rooms = asks.state === 'ready' ? asks.value : retainedRooms.current;
   const surfaceModule = useMemo<SurfaceModule | null>(
     () =>
       provider
@@ -368,6 +600,7 @@ function InferenceFunding({
   );
   const approval = useMemo(
     () => async (_owner: string, tx: ModuleTransaction) => {
+      const room = roomRef.current;
       if (!provider || !room) throw new Error('Choose a room.');
       const {
         args: [, settlementAddress],
@@ -375,38 +608,64 @@ function InferenceFunding({
       await verifyInferenceSettlement(provider, settlementAddress, room.profile.settlementAccount);
       return undefined;
     },
-    [provider, room]
+    [provider]
   );
   const state = useModuleSend(surfaceModule, provider, address, fee, approval);
   useEffect(() => {
-    if (state.sent) refresh();
+    if (state.sent?.status === 'confirmed') refresh();
   }, [state.sent, refresh]);
   return (
     <>
-      <FeeChoice
-        provider={provider}
-        address={address}
-        transaction={transaction}
-        selection={fee}
-        sidRate={sidRate}
-      />
       <SentResult state={state} />
-      <SendButton
-        label="Fund ask"
-        missing="Complete the ask"
-        transaction={transaction}
-        blocked={fee.blocked}
-        state={state}
-      />
+      {asks.state === 'unavailable' && (
+        <RegionUnavailable onRetry={refresh}>{asks.reason}</RegionUnavailable>
+      )}
+      {rooms === null ? (
+        asks.state === 'loading' ? (
+          <RegionLoading rows={5} label="Loading inference rooms…" />
+        ) : null
+      ) : (
+        <InferenceAskForm
+          rooms={rooms}
+          provider={provider}
+          completedHash={state.sent?.status === 'confirmed' ? state.sent.hash : undefined}
+        >
+          {(transaction, room) => {
+            roomRef.current = room;
+            const sendable = asks.state === 'ready' ? transaction : null;
+            return (
+              <>
+                <FeeChoice
+                  provider={provider}
+                  address={address}
+                  transaction={sendable}
+                  selection={fee}
+                  sidRate={sidRate}
+                  legs={legs}
+                />
+                <SendButton
+                  label="Fund ask"
+                  missing="Complete the ask"
+                  transaction={sendable}
+                  blocked={fee.blocked}
+                  state={state}
+                />
+              </>
+            );
+          }}
+        </InferenceAskForm>
+      )}
     </>
   );
 }
 
 export function InferenceView({
   sidRate = null,
+  legs,
   rewardSource,
 }: {
   readonly sidRate?: string | null;
+  readonly legs?: readonly IntentLeg[];
   readonly rewardSource?: InferenceRewardSource | null;
 }) {
   const { provider, address } = useSurfaceWallet();
@@ -415,34 +674,23 @@ export function InferenceView({
     () => (rewardSource === undefined ? inferenceRewardSource() : rewardSource),
     [rewardSource]
   );
-  const earnings = useInferenceEarnings(provider, address, source);
+  const { earnings, refresh: refreshEarnings } = usePeerEarnings(provider, address, source);
   return (
     <SurfaceFrame
       title="Inference"
       connected={provider !== null && address !== null}
       form={
-        asks.state === 'loading' ? (
-          <RegionLoading rows={5} label="Loading inference rooms…" />
-        ) : asks.state === 'unavailable' ? (
-          <RegionUnavailable role="alert" onRetry={refresh}>
-            {asks.reason}
-          </RegionUnavailable>
-        ) : (
-          <InferenceAskForm rooms={asks.value}>
-            {(transaction, room) => (
-              <InferenceFunding
-                transaction={transaction}
-                room={room}
-                sidRate={sidRate}
-                refresh={refresh}
-              />
-            )}
-          </InferenceAskForm>
-        )
+        <InferenceFunding
+          key={address}
+          asks={asks}
+          sidRate={sidRate}
+          legs={legs}
+          refresh={refresh}
+        />
       }
     >
       {asks.state === 'ready' && <InferenceAskList rooms={asks.value} />}
-      <InferenceEarnings earnings={earnings} />
+      <InferenceEarnings earnings={earnings} onRetry={refreshEarnings} />
     </SurfaceFrame>
   );
 }
