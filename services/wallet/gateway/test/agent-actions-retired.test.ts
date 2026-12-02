@@ -103,7 +103,7 @@ async function layerxDepositRouteIsNotServed(): Promise<void> {
   expect(allowance.json()).toMatchObject({ error: 'agent_signature_required' });
 }
 
-test(layerxDepositRouteIsNotServed);
+test(layerxDepositRouteIsNotServed.name, layerxDepositRouteIsNotServed);
 
 async function actionKindsExcludeLayerxDeposit(): Promise<void> {
   const actions = await import('../src/db/actions.js');
@@ -170,4 +170,4 @@ async function actionKindsExcludeLayerxDeposit(): Promise<void> {
   }
 }
 
-test(actionKindsExcludeLayerxDeposit);
+test(actionKindsExcludeLayerxDeposit.name, actionKindsExcludeLayerxDeposit);

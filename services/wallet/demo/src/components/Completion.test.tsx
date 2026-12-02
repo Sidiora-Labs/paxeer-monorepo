@@ -1,11 +1,12 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { expect, test } from 'vitest';
 
 type RetiredSurface = {
   id: string;
   path: string;
   pattern?: RegExp;
+  table?: string;
 };
 
 const retiredSurfaces: readonly RetiredSurface[] = [
@@ -84,16 +85,19 @@ const retiredSurfaces: readonly RetiredSurface[] = [
   {
     id: 'interface.12.key-gw-table-layerx-accounts',
     path: 'services/wallet/gateway/migrations/005_agent_actions.sql',
+    table: 'layerx_accounts',
     pattern: /\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?layerx_accounts\b/mi,
   },
   {
     id: 'interface.12.key-gw-table-wallet-custody-authorizations',
     path: 'services/wallet/gateway/migrations/013_wallet_custody_authorizations.sql',
+    table: 'wallet_custody_authorizations',
     pattern: /\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?wallet_custody_authorizations\b/mi,
   },
   {
     id: 'interface.12.key-gw-table-wallet-custody-submissions',
     path: 'services/wallet/gateway/migrations/011_wallet_custody_submissions.sql',
+    table: 'wallet_custody_submissions',
     pattern: /\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?wallet_custody_submissions\b/mi,
   },
   {
@@ -275,6 +279,29 @@ function walletCompletionRetiredSurfacesAbsent() {
 
   for (const surface of retiredSurfaces) {
     const absolutePath = resolve(root, surface.path);
+    if (surface.table) {
+      const directory = dirname(absolutePath);
+      const migrations = readdirSync(directory).filter((name) => name.endsWith('.sql')).sort();
+      const createsTable = new RegExp(
+        `\\bcreate\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?${surface.table}\\b`,
+        'mi',
+      );
+      const dropsTable = new RegExp(
+        `\\bdrop\\s+table\\s+(?:if\\s+exists\\s+)?${surface.table}\\b`,
+        'mi',
+      );
+      let lastCreate = -1;
+      let lastDrop = -1;
+      for (const [index, migration] of migrations.entries()) {
+        const source = readFileSync(resolve(directory, migration), 'utf8');
+        if (createsTable.test(source)) lastCreate = index;
+        if (dropsTable.test(source)) lastDrop = index;
+      }
+      if (lastCreate < 0 || lastDrop <= lastCreate) {
+        remainingSurfaces.push(`${surface.id}: ${surface.path}`);
+      }
+      continue;
+    }
     if (!existsSync(absolutePath)) continue;
     if (!surface.pattern || surface.pattern.test(readFileSync(absolutePath, 'utf8'))) {
       remainingSurfaces.push(`${surface.id}: ${surface.path}`);
@@ -297,4 +324,4 @@ function walletCompletionRetiredSurfacesAbsent() {
   });
 }
 
-test(walletCompletionRetiredSurfacesAbsent);
+test(walletCompletionRetiredSurfacesAbsent.name, walletCompletionRetiredSurfacesAbsent);

@@ -10,6 +10,15 @@ import {
 export const APPROVAL_REGISTRATION_MS = 60000;
 export const APPROVAL_INERT_MS = 600;
 
+export class ApprovalRegistrationError extends Error {
+  readonly code = 'registration_end_invalid';
+
+  constructor() {
+    super('The approval registration end must be a finite number.');
+    this.name = 'ApprovalRegistrationError';
+  }
+}
+
 export interface WaitingApproval {
   readonly id: number;
   readonly request: ConfirmRequest;
@@ -19,7 +28,7 @@ export interface WaitingApproval {
 export function createApprovalHost(now: () => number = Date.now) {
   let closed = false;
   let nextId = 0;
-  const registrations: Array<{ facts: ApprovalFacts; time: number }> = [];
+  const registrations: Array<{ facts: ApprovalFacts; until: number }> = [];
   const queue: Array<{ current: WaitingApproval; resolve: (answer: boolean) => void }> = [];
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
@@ -31,11 +40,16 @@ export function createApprovalHost(now: () => number = Date.now) {
   };
   return {
     cancelAll,
-    register(review: ReviewedRequest): () => void {
+    register(review: ReviewedRequest, options?: { until: number }): () => void {
+      if (options !== undefined && !Number.isFinite(options.until))
+        throw new ApprovalRegistrationError();
       if (closed) return () => {};
       const facts = reviewedFacts(review);
       if (!facts) return () => {};
-      const registration = { facts, time: now() };
+      const time = now();
+      const until = Math.min(time + APPROVAL_REGISTRATION_MS, options?.until ?? Infinity);
+      if (until <= time) return () => {};
+      const registration = { facts, until };
       registrations.push(registration);
       return () => {
         const index = registrations.indexOf(registration);
@@ -48,8 +62,7 @@ export function createApprovalHost(now: () => number = Date.now) {
       if (!facts) return Promise.resolve(false);
       const time = now();
       for (let index = registrations.length - 1; index >= 0; index -= 1) {
-        if (time - registrations[index].time >= APPROVAL_REGISTRATION_MS)
-          registrations.splice(index, 1);
+        if (registrations[index].until <= time) registrations.splice(index, 1);
       }
       const match = registrations.findIndex((entry) => registrationCovers(entry.facts, facts));
       if (match !== -1) {

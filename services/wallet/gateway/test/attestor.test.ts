@@ -754,7 +754,7 @@ describe('AttestorClient over mutual TLS', () => {
       client.stop();
     }
   }
-  it(reviewEvmTransactionRequiresQuorumAgreement);
+  it(reviewEvmTransactionRequiresQuorumAgreement.name, reviewEvmTransactionRequiresQuorumAgreement);
 
   async function parseEvmReviewAdmitsNativeTransferWithoutMethod(): Promise<void> {
     attestorNodes[3]!.ready = false;
@@ -790,7 +790,10 @@ describe('AttestorClient over mutual TLS', () => {
       client.stop();
     }
   }
-  it(parseEvmReviewAdmitsNativeTransferWithoutMethod);
+  it(
+    parseEvmReviewAdmitsNativeTransferWithoutMethod.name,
+    parseEvmReviewAdmitsNativeTransferWithoutMethod
+  );
 
   async function reviewEvmTransactionRefusesEd25519Key(): Promise<void> {
     const client = newClient();
@@ -812,7 +815,7 @@ describe('AttestorClient over mutual TLS', () => {
       client.stop();
     }
   }
-  it(reviewEvmTransactionRefusesEd25519Key);
+  it(reviewEvmTransactionRefusesEd25519Key.name, reviewEvmTransactionRefusesEd25519Key);
 
   it('selects a quorum by health and latency with one unhealthy node', async () => {
     attestorNodes[1]!.ready = false;
