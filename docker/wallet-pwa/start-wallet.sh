@@ -2,6 +2,14 @@
 set -eu
 umask 077
 
+if [ "$(id -u)" = "0" ]; then
+  mkdir -p /data/paxport || echo "Could not create /data/paxport" >&2
+  chown -R 1001:1001 /data/paxport || echo "Could not change data directory owner" >&2
+  chown 1001:1001 /dev/stdout /dev/stderr || echo "Could not change standard stream owners" >&2
+  export HOME=/home/nextjs
+  exec setpriv --reuid=1001 --regid=1001 --clear-groups --no-new-privs "$0" "$@"
+fi
+
 node_pid=""
 nginx_pid=""
 

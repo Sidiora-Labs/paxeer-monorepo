@@ -2,7 +2,11 @@ import path from 'node:path';
 import { verifyMessage } from 'ethers';
 import { AtomicJsonStore } from '@/server/atomic-json-store';
 import { HttpBoundaryError } from '@/server/http';
-import { parseStoredSubscription, type StoredSubscription } from '@/server/push-store';
+import {
+  guardPushStore,
+  parseStoredSubscription,
+  type StoredSubscription,
+} from '@/server/push-store';
 import { pushUnsubscribeMessage } from './unsubscribe-intent';
 
 interface SubscriptionEnvelope {
@@ -33,15 +37,17 @@ function parseEnvelope(input: unknown): SubscriptionEnvelope {
   };
 }
 
-const subscriptions = new AtomicJsonStore<SubscriptionEnvelope>({
-  filePath: path.join(process.env.PUSH_DATA_DIR ?? '/data/paxport/push', 'subscriptions.json'),
-  empty: () => ({ version: 1, updatedAt: Date.now(), records: [] }),
-  parse: parseEnvelope,
-  migrate: (input) => {
-    if (!Array.isArray(input)) throw new TypeError('Legacy store is invalid');
-    return { version: 1, updatedAt: Date.now(), records: input.map(parseStoredSubscription) };
-  },
-});
+const subscriptions = guardPushStore(
+  new AtomicJsonStore<SubscriptionEnvelope>({
+    filePath: path.join(process.env.PUSH_DATA_DIR ?? '/data/paxport/push', 'subscriptions.json'),
+    empty: () => ({ version: 1, updatedAt: Date.now(), records: [] }),
+    parse: parseEnvelope,
+    migrate: (input) => {
+      if (!Array.isArray(input)) throw new TypeError('Legacy store is invalid');
+      return { version: 1, updatedAt: Date.now(), records: input.map(parseStoredSubscription) };
+    },
+  })
+);
 
 export async function removeOwnedSubscription(input: {
   endpoint: string;

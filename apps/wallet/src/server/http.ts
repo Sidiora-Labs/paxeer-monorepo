@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import type { PushStoreUnavailableError } from './push-store';
 
 export class HttpBoundaryError extends Error {
   constructor(
@@ -30,10 +31,28 @@ export function publicError(
 }
 
 export function boundaryErrorResponse(error: unknown): NextResponse {
-  if (error instanceof HttpBoundaryError) {
+  const isPushStoreUnavailableError = (
+    value: unknown,
+  ): value is PushStoreUnavailableError =>
+    value instanceof Error &&
+    value.name === 'PushStoreUnavailableError' &&
+    'status' in value &&
+    value.status === 503 &&
+    'code' in value &&
+    value.code === 'PUSH_STORE_UNAVAILABLE' &&
+    'publicMessage' in value &&
+    value.publicMessage === 'Push storage is unavailable';
+  if (
+    error instanceof HttpBoundaryError ||
+    isPushStoreUnavailableError(error)
+  ) {
     return publicError(error.status, error.code, error.publicMessage);
   }
-  return publicError(500, 'INTERNAL_ERROR', 'The request could not be completed');
+  return publicError(
+    500,
+    'INTERNAL_ERROR',
+    'The request could not be completed',
+  );
 }
 
 export async function readBoundedJson(
