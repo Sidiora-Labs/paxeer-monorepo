@@ -7,12 +7,13 @@
  * position and the document title, and moves focus on a page change.
  */
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
+import { hasEditableFocus, keyboardViewportInset } from '@/domains/shell/keyboard';
 import { BottomNav } from '@/components/nav/BottomNav';
 import type { ShellHeaderAccount } from '@/components/nav/ShellHeader';
 import { DISCARD_OVERLAY } from './ShellProvider';
 import { CHROME, KitDiscardSheet, TAB_BAR_TOP, TAB_CLEARANCE, WhatsNewModal } from './kit';
 import { PageSheetHost } from './PageSheetHost';
-import { stackDefaultHeader, tabLabel, TabStackView } from './TabStackView';
+import { stackDefaultHeader, stackPageTitle, TabStackView } from './TabStackView';
 import { topFrame } from './navigator';
 import { PHONE_WORDING } from './phoneWording';
 import { useKeyboardInset } from './useKeyboardInset';
@@ -22,7 +23,9 @@ import { useShellChrome, useShellCore } from './useShell';
 export const DOCUMENT_TITLE_SUFFIX = PHONE_WORDING.product;
 
 export function documentTitle(page: string | undefined): string {
-  return page ? `${page} · ${DOCUMENT_TITLE_SUFFIX}` : DOCUMENT_TITLE_SUFFIX;
+  return page && page !== DOCUMENT_TITLE_SUFFIX
+    ? `${page} · ${DOCUMENT_TITLE_SUFFIX}`
+    : DOCUMENT_TITLE_SUFFIX;
 }
 
 /** Where a toast stands above the bottom edge, from the state of the chrome. */
@@ -109,15 +112,23 @@ export function ShellLayout({ account }: { account: ShellHeaderAccount }) {
   const topHeader =
     chrome.headers[top.id] ??
     (sheetsOpen ? undefined : stackDefaultHeader(location.tab, stack.length === 1));
-  const pageTitle =
-    topHeader?.title || (!sheetsOpen && stack.length === 1 ? tabLabel(location.tab) : undefined);
+  const pageTitle = stackPageTitle(location.tab, !sheetsOpen && stack.length === 1, topHeader);
   useEffect(() => {
     document.title = documentTitle(pageTitle);
   }, [pageTitle]);
 
   const pinnedTop = chrome.pinned[top.id] ?? 0;
   const tabBarShown = !sheetsOpen && !chrome.tabBarHidden;
-  const keyboardOpen = chrome.keyboardOpen || keyboard > 0;
+  const viewport = typeof window === 'undefined' ? null : window.visualViewport;
+  const keyboardOpen =
+    chrome.keyboardOpen ||
+    (keyboard > 0 &&
+      viewport !== null &&
+      keyboardViewportInset(
+        window.innerHeight,
+        viewport,
+        hasEditableFocus(document.activeElement)
+      ) > 0);
 
   // Toasts stand above whatever holds the bottom of the screen (kit toaster reads the variable).
   const toastAt = toastBottom({

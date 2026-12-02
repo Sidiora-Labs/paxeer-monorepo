@@ -3,6 +3,7 @@ import { DESKTOP_FORM, SHELL_ROUTE_NAMES } from '@/domains/shell';
 import {
   desktopPresentation,
   getShellRoute,
+  isShellRouteRegistered,
   registerShellRoute,
   registryConfig,
   resetShellRoutes,
@@ -120,3 +121,20 @@ function legacyContactsUseTheSettingsRegistration() {
   expect(registryConfig.hasPage('settings', 'unknown')).toBe(false);
 }
 it(legacyContactsUseTheSettingsRegistration.name, legacyContactsUseTheSettingsRegistration);
+
+function notificationRoutesUseCanonicalRegistrations() {
+  expect(isShellRouteRegistered('portfolio')).toBe(true);
+  expect(isShellRouteRegistered('contacts')).toBe(false);
+  registerShellRoute({
+    screen: 'settings',
+    kind: 'sheet',
+    parent: 'accounts',
+    component: Empty,
+    pages: { contacts: Empty },
+  });
+  expect(isShellRouteRegistered('contacts')).toBe(true);
+  expect(isShellRouteRegistered('settings')).toBe(true);
+  expect(registryConfig.hasRoute('contacts')).toBe(true);
+  expect(isShellRouteRegistered('tx-detail')).toBe(false);
+}
+it(notificationRoutesUseCanonicalRegistrations.name, notificationRoutesUseCanonicalRegistrations);

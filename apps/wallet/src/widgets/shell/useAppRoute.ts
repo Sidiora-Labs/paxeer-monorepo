@@ -16,6 +16,7 @@ export interface AppRouteState {
   routeState: ShellRoute;
   route: AppRoute;
   setRoute: (route: AppRoute) => void;
+  navigateRoute: (route: ShellRoute) => void;
   replaceRoute: (route: ShellRoute) => void;
   goBack: (fallback?: ShellRoute) => void;
   tokenDetailId: string;
@@ -71,6 +72,7 @@ export function useAppRoute(): AppRouteState {
       routeState,
       route: routeState.name,
       setRoute,
+      navigateRoute: navigate,
       replaceRoute,
       goBack,
       tokenDetailId: tokenDetail?.token ?? '',
@@ -81,5 +83,14 @@ export function useAppRoute(): AppRouteState {
       navigateToToken,
       navigateToTx,
     };
-  }, [routeState, setRoute, replaceRoute, goBack, navigateToSend, navigateToToken, navigateToTx]);
+  }, [
+    routeState,
+    setRoute,
+    navigate,
+    replaceRoute,
+    goBack,
+    navigateToSend,
+    navigateToToken,
+    navigateToTx,
+  ]);
 }

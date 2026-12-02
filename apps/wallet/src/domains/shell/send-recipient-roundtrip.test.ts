@@ -95,9 +95,7 @@ async function sendRecipientSurvivesNavigationHistoryAndReload() {
   const expected: ShellRoute = { ...destination, to: RECIPIENT.toLowerCase() };
   const initialHistoryLength = window.history.length;
   await act(async () => {
-    window.dispatchEvent(
-      new CustomEvent('paxeer:deeplink', { detail: { url: serializeRoute(destination) } })
-    );
+    appRoute().navigateRoute(destination);
   });
   expectSendRoute(expected);
   expect(window.history.length).toBe(initialHistoryLength + 1);

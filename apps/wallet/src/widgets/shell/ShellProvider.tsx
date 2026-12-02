@@ -15,9 +15,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  isShellRouteName,
   isTabRoute,
-  parseRouteUrl,
   parseShellUrl,
   type PushedRoute,
   type SheetRoute,
@@ -25,7 +23,10 @@ import {
   type TabRoute,
 } from '@/domains/shell';
 import { openLayerCount } from '@/components/ui/overlay/layers';
-import { openExplorerPath, openExternalUrl } from '@/lib/security/navigation';
+import { explorerUrl, openExternalUrl } from '@/lib/security/navigation';
+import { networkForChainId, type Network } from '@/lib/networks';
+import { preferencesRepository } from '@/platform/storage/repositories';
+import { keyboardViewportInset, hasEditableFocus } from '@/domains/shell/keyboard';
 import { readPlatform, useInterface, type Interface } from '@/theme/interface';
 import * as nav from './navigator';
 import type { NavigatorConfig, RouteInput, ShellLocation } from './navigator';
@@ -53,24 +54,18 @@ function newSession(): string {
   );
 }
 
-/** A route from an external navigation request (event detail or worker message). */
-export function routeFromExternal(input: unknown, origin: string): ShellRoute | null {
-  if (typeof input !== 'string' || input.length > 2_048) return null;
-  if (isShellRouteName(input)) return nav.defaultRoute(input);
-  try {
-    const incoming = new URL(input, origin);
-    if (incoming.protocol === 'web+paxeer:') {
-      const normalized = new URL('/wallet/', origin);
-      incoming.searchParams.forEach((value, key) => normalized.searchParams.append(key, value));
-      const parsed = parseRouteUrl(normalized);
-      return parsed.ok ? parsed.value : null;
-    }
-    if (incoming.origin !== origin) return null;
-    const parsed = parseRouteUrl(incoming);
-    return parsed.ok ? parsed.value : null;
-  } catch {
-    return null;
-  }
+export { routeFromExternal } from './navigator';
+
+function selectedExplorerNetwork(): Network {
+  const preferences = preferencesRepository.read();
+  return networkForChainId(preferences.activeChainId, preferences.networks);
+}
+
+export function shellExplorerUrl(
+  path: string,
+  network: Network = selectedExplorerNetwork()
+): string | null {
+  return explorerUrl(path, network);
 }
 
 /** The location a URL addresses on a cold load, and whether the URL must be rewritten. */
@@ -522,22 +517,13 @@ export function ShellProvider({
 
   // ── external navigation ────────────────────────────────────────────────────
   useEffect(() => {
-    const onNavigate = (event: Event) => {
-      const detail = (event as CustomEvent<{ route?: unknown; url?: unknown }>).detail;
-      const next = routeFromExternal(detail?.route ?? detail?.url, window.location.origin);
-      if (next) applyExternal(next);
-    };
     const onWorkerMessage = (event: MessageEvent) => {
       if (event.data?.type !== 'PAXPORT_NAVIGATE') return;
-      const next = routeFromExternal(event.data.route, window.location.origin);
+      const next = nav.routeFromExternal(event.data.route, window.location.origin);
       if (next) applyExternal(next);
     };
-    window.addEventListener('paxeer:deeplink', onNavigate);
-    window.addEventListener('paxeer:push-navigate', onNavigate);
     navigator.serviceWorker?.addEventListener('message', onWorkerMessage);
     return () => {
-      window.removeEventListener('paxeer:deeplink', onNavigate);
-      window.removeEventListener('paxeer:push-navigate', onNavigate);
       navigator.serviceWorker?.removeEventListener('message', onWorkerMessage);
     };
   }, [applyExternal]);
@@ -648,10 +634,25 @@ export function ShellProvider({
     const viewport = window.visualViewport;
     if (!viewport) return;
     const check = () =>
-      setTabBarHidden(KEYBOARD_REASON, viewport.height < window.innerHeight - 120);
+      setTabBarHidden(
+        KEYBOARD_REASON,
+        keyboardViewportInset(
+          window.innerHeight,
+          viewport,
+          hasEditableFocus(document.activeElement)
+        ) > 120
+      );
     check();
     viewport.addEventListener('resize', check);
-    return () => viewport.removeEventListener('resize', check);
+    viewport.addEventListener('scroll', check);
+    document.addEventListener('focusin', check);
+    document.addEventListener('focusout', check);
+    return () => {
+      viewport.removeEventListener('resize', check);
+      viewport.removeEventListener('scroll', check);
+      document.removeEventListener('focusin', check);
+      document.removeEventListener('focusout', check);
+    };
   }, [setTabBarHidden]);
 
   // ── frame-bound state ──────────────────────────────────────────────────────
@@ -739,7 +740,8 @@ export function ShellProvider({
     []
   );
   const openExplorer = useCallback((path: string) => {
-    openExplorerPath(path);
+    const url = shellExplorerUrl(path);
+    if (url) openExternalUrl(url);
   }, []);
   const openTrade = useCallback((pool: string) => {
     if (!/^0x[0-9a-fA-F]{40}$/.test(pool)) return;
