@@ -278,7 +278,7 @@ function discover_view_is_wired_to_both_reads() {
   expect(widget).toContain('discoverRows(rankings, list)');
   expect(widget).toContain('rankings.refetch()');
   expect(widget).toContain('list.refetch()');
-  expect(widget).toContain('Tokens known to the explorer. No pool is ranked yet.');
+  expect(widget).toContain('Showing all tokens: rankings are not available right now');
   expect(widget).toContain('openExplorerPath(`/token/${address}`)');
   expect(list).toContain('DiscoverRow');
   expect(list).not.toContain('EnrichedRankedToken');

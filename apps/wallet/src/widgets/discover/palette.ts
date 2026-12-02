@@ -2,7 +2,7 @@
 import { openExplorerPath } from '@/lib/security/navigation';
 import { registerPaletteItems } from '@/widgets/shell/desktop/palette/registry';
 
-registerPaletteItems('discover', [
+export const DISCOVER_PALETTE_ITEMS = [
   {
     id: 'token-rankings',
     group: 'pages',
@@ -19,4 +19,6 @@ registerPaletteItems('discover', [
     keywords: ['explorer', 'blocks', 'transactions', 'scan'],
     run: () => openExplorerPath(''),
   },
-]);
+] satisfies Parameters<typeof registerPaletteItems>[1];
+
+registerPaletteItems('discover', DISCOVER_PALETTE_ITEMS);
