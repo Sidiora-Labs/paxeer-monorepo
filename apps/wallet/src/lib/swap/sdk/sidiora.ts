@@ -134,16 +134,37 @@ export async function quoteMultihop(
 
 // ─── Approvals ────────────────────────────────────────────────────────────────
 
+export function routerApproval(tokenAddress: string, amount: bigint = MAX_UINT256) {
+  return {
+    token: tokenAddress,
+    spender: CONTRACTS.Router,
+    amount: MAX_UINT256,
+    unlimited: true,
+    requiredAllowance: amount,
+    transaction: {
+      to: tokenAddress as `0x${string}`,
+      data: new ethers.Interface(ERC20_ABI).encodeFunctionData('approve', [
+        CONTRACTS.Router,
+        MAX_UINT256,
+      ]) as `0x${string}`,
+      value: 0n,
+    },
+  };
+}
+
 export async function approveRouter(
   tokenAddress: string,
   signer: ethers.Signer,
   amount: bigint = MAX_UINT256
 ): Promise<boolean> {
+  const approval = routerApproval(tokenAddress, amount);
   const token = new ethers.Contract(tokenAddress, ERC20_ABI, signer);
   const owner = await signer.getAddress();
-  const current = (await token.allowance(owner, CONTRACTS.Router)) as bigint;
-  if (current >= amount) return false;
-  await (await token.approve(CONTRACTS.Router, MAX_UINT256)).wait();
+  const current = (await token.allowance(owner, approval.spender)) as bigint;
+  if (current >= approval.requiredAllowance) return false;
+  await (
+    await token.approve(...token.interface.decodeFunctionData('approve', approval.transaction.data))
+  ).wait();
   return true;
 }
 

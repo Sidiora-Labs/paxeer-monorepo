@@ -38,6 +38,30 @@ function bridgeReceived(receipt: ethers.TransactionReceipt, wallet: string): big
   return received;
 }
 
+export function confirmSwap(quote: SwapQuote, params: SwapParams, network: QuoteNetwork) {
+  if (
+    !Number.isInteger(params.slippageBps) ||
+    params.slippageBps < 0 ||
+    params.slippageBps >= 10000
+  ) {
+    throw new Error('Invalid recovery slippage');
+  }
+  const minimumOut = (
+    (BigInt(quote.amountOut) * BigInt(10000 - params.slippageBps)) /
+    10000n
+  ).toString();
+  if (BigInt(minimumOut) <= 0n) throw new Error('Swap requires a positive confirmed minimum');
+  const expiry = params.deadline ?? Math.floor(network.expiresAt / 1000);
+  if (!Number.isSafeInteger(expiry) || expiry <= Math.floor(Date.now() / 1000))
+    throw new Error('Swap confirmation expired');
+  return {
+    quote: JSON.parse(JSON.stringify(quote)) as SwapQuote,
+    params: { ...params, deadline: expiry },
+    minimumOut,
+    expiresAt: Math.min(expiry * 1000, network.expiresAt),
+  };
+}
+
 export class SwapRecovery {
   private readonly key: string;
   constructor(
@@ -89,13 +113,7 @@ export class SwapRecovery {
 
   begin(quote: SwapQuote, params: SwapParams): SwapOperation {
     assertQuoteNetwork(this.network);
-    if (
-      !Number.isInteger(params.slippageBps) ||
-      params.slippageBps < 0 ||
-      params.slippageBps >= 10000
-    ) {
-      throw new Error('Invalid recovery slippage');
-    }
+    const confirmed = confirmSwap(quote, params, this.network);
     const previous = this.read();
     if (
       previous &&
@@ -105,22 +123,11 @@ export class SwapRecovery {
     ) {
       throw new Error('Reconcile the existing swap before starting another');
     }
-    const minimumOut = (
-      (BigInt(quote.amountOut) * BigInt(10000 - params.slippageBps)) /
-      10000n
-    ).toString();
-    if (BigInt(minimumOut) <= 0n) throw new Error('Swap requires a positive confirmed minimum');
-    const expiry = params.deadline ?? Math.floor(this.network.expiresAt / 1000);
-    if (!Number.isSafeInteger(expiry) || expiry <= Math.floor(Date.now() / 1000))
-      throw new Error('Swap confirmation expired');
     return this.save({
       version: 1,
       wallet: this.wallet,
       network: { ...this.network },
-      quote: JSON.parse(JSON.stringify(quote)),
-      params: { ...params, deadline: expiry },
-      minimumOut,
-      expiresAt: Math.min(expiry * 1000, this.network.expiresAt),
+      ...confirmed,
       state: 'prepared',
       resumeAttempts: 0,
     });
