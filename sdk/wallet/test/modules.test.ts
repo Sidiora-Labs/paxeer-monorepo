@@ -1702,4 +1702,7 @@ async function modules_status_refuses_a_batch_from_another_chain_or_sponsor() {
   ).rejects.toMatchObject({ code: 'sponsor_mismatch' });
   expect(signed).toHaveLength(before);
 }
-test(modules_status_refuses_a_batch_from_another_chain_or_sponsor);
+test(
+  modules_status_refuses_a_batch_from_another_chain_or_sponsor.name,
+  modules_status_refuses_a_batch_from_another_chain_or_sponsor
+);

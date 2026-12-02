@@ -316,8 +316,23 @@ async function provider_tests_removed_custody_has_no_surface_or_transport() {
   }
 }
 
-test(endpoint_tests_retired_shapes_use_merged_transport);
-test(receipt_fixture_third_shape_authenticates_every_rung);
-test(bank_types_test_nullability_keeps_zero_and_rejects_invalid_metadata);
-test(module_fixture_invalid_signed_view_uses_captured_bridge_outputs);
-test(provider_tests_removed_custody_has_no_surface_or_transport);
+test(
+  endpoint_tests_retired_shapes_use_merged_transport.name,
+  endpoint_tests_retired_shapes_use_merged_transport
+);
+test(
+  receipt_fixture_third_shape_authenticates_every_rung.name,
+  receipt_fixture_third_shape_authenticates_every_rung
+);
+test(
+  bank_types_test_nullability_keeps_zero_and_rejects_invalid_metadata.name,
+  bank_types_test_nullability_keeps_zero_and_rejects_invalid_metadata
+);
+test(
+  module_fixture_invalid_signed_view_uses_captured_bridge_outputs.name,
+  module_fixture_invalid_signed_view_uses_captured_bridge_outputs
+);
+test(
+  provider_tests_removed_custody_has_no_surface_or_transport.name,
+  provider_tests_removed_custody_has_no_surface_or_transport
+);

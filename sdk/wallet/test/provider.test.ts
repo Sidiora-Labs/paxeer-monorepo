@@ -724,7 +724,10 @@ describe('PaxeerProvider', () => {
     expect(foreignChain).toMatchObject({ code: 4901 });
   });
 
-  it(provider_paxeer_signCustody_is_refused_before_any_request);
+  it(
+    provider_paxeer_signCustody_is_refused_before_any_request.name,
+    provider_paxeer_signCustody_is_refused_before_any_request
+  );
 
   it('provider_refuses_unsupported_signing_methods_with_4200', async () => {
     const p = await connected();
@@ -751,7 +754,10 @@ describe('PaxeerProvider', () => {
     expect(err).toMatchObject({ code: 4901, requestedChainId: 1 });
   });
 
-  it(provider_paxeer_prepareCustody_is_refused_before_any_rpc_read);
+  it(
+    provider_paxeer_prepareCustody_is_refused_before_any_rpc_read.name,
+    provider_paxeer_prepareCustody_is_refused_before_any_rpc_read
+  );
 
   it('provider_proxies_every_other_method_as_a_read_to_the_rpc_base', async () => {
     const p = provider('default', { token: null });
@@ -988,6 +994,7 @@ describe('PaxeerProvider binding completion at sign-in', () => {
     }
   }
   test(
+    provider_eth_requestAccounts_sends_the_binding_step_once_in_a_browser_session_for_a_wallet_that_stays_unbound.name,
     provider_eth_requestAccounts_sends_the_binding_step_once_in_a_browser_session_for_a_wallet_that_stays_unbound
   );
 
@@ -1017,7 +1024,10 @@ describe('PaxeerProvider binding completion at sign-in', () => {
       ]);
     }
   }
-  test(provider_eth_requestAccounts_sends_the_binding_step_again_after_a_step_that_failed);
+  test(
+    provider_eth_requestAccounts_sends_the_binding_step_again_after_a_step_that_failed.name,
+    provider_eth_requestAccounts_sends_the_binding_step_again_after_a_step_that_failed
+  );
 
   async function provider_eth_requestAccounts_posts_the_creation_call_only_where_the_read_says_that_there_is_no_wallet() {
     const markers = markerStore();
@@ -1045,6 +1055,7 @@ describe('PaxeerProvider binding completion at sign-in', () => {
     expect(markers.keys.size).toBe(2);
   }
   test(
+    provider_eth_requestAccounts_posts_the_creation_call_only_where_the_read_says_that_there_is_no_wallet.name,
     provider_eth_requestAccounts_posts_the_creation_call_only_where_the_read_says_that_there_is_no_wallet
   );
 
@@ -1057,7 +1068,10 @@ describe('PaxeerProvider binding completion at sign-in', () => {
     expect(callsFor(scenario)).toEqual(['GET /v1/wallet/me']);
     expect(markers.keys.size).toBe(0);
   }
-  test(provider_eth_requestAccounts_sends_no_step_for_a_bound_wallet);
+  test(
+    provider_eth_requestAccounts_sends_no_step_for_a_bound_wallet.name,
+    provider_eth_requestAccounts_sends_no_step_for_a_bound_wallet
+  );
 
   async function provider_binding_marker_is_held_for_one_gateway_and_one_wallet() {
     const markers = markerStore();
@@ -1130,7 +1144,10 @@ describe('PaxeerProvider binding completion at sign-in', () => {
       ]);
     }
   }
-  test(provider_binding_marker_is_held_for_one_gateway_and_one_wallet);
+  test(
+    provider_binding_marker_is_held_for_one_gateway_and_one_wallet.name,
+    provider_binding_marker_is_held_for_one_gateway_and_one_wallet
+  );
 
   async function provider_eth_requestAccounts_connects_an_existing_wallet_when_the_binding_step_answers_503() {
     for (const state of ['unbound', 'pending']) {
@@ -1169,7 +1186,10 @@ describe('PaxeerProvider binding completion at sign-in', () => {
       }
     }
   }
-  test(provider_eth_requestAccounts_connects_an_existing_wallet_when_the_binding_step_answers_503);
+  test(
+    provider_eth_requestAccounts_connects_an_existing_wallet_when_the_binding_step_answers_503.name,
+    provider_eth_requestAccounts_connects_an_existing_wallet_when_the_binding_step_answers_503
+  );
 
   async function provider_eth_requestAccounts_connects_an_existing_wallet_when_the_gateway_cannot_be_reached_for_the_binding_step() {
     for (const state of ['unbound', 'pending']) {
@@ -1185,6 +1205,7 @@ describe('PaxeerProvider binding completion at sign-in', () => {
     }
   }
   test(
+    provider_eth_requestAccounts_connects_an_existing_wallet_when_the_gateway_cannot_be_reached_for_the_binding_step.name,
     provider_eth_requestAccounts_connects_an_existing_wallet_when_the_gateway_cannot_be_reached_for_the_binding_step
   );
 
@@ -1210,7 +1231,10 @@ describe('PaxeerProvider binding completion at sign-in', () => {
       expect(events.map((event) => event.event)).toEqual(['connect', 'accountsChanged']);
     }
   }
-  test(provider_bindingStatus_is_renewed_by_the_next_requestAccounts);
+  test(
+    provider_bindingStatus_is_renewed_by_the_next_requestAccounts.name,
+    provider_bindingStatus_is_renewed_by_the_next_requestAccounts
+  );
 
   async function provider_eth_requestAccounts_throws_a_typed_error_when_no_wallet_exists_and_provision_is_refused_by_the_service() {
     for (const [gatewayCode, retriable] of [
@@ -1245,6 +1269,7 @@ describe('PaxeerProvider binding completion at sign-in', () => {
     }
   }
   test(
+    provider_eth_requestAccounts_throws_a_typed_error_when_no_wallet_exists_and_provision_is_refused_by_the_service.name,
     provider_eth_requestAccounts_throws_a_typed_error_when_no_wallet_exists_and_provision_is_refused_by_the_service
   );
 
@@ -1264,7 +1289,10 @@ describe('PaxeerProvider binding completion at sign-in', () => {
       }
     }
   }
-  test(provider_eth_requestAccounts_keeps_client_errors_of_the_binding_step_as_errors);
+  test(
+    provider_eth_requestAccounts_keeps_client_errors_of_the_binding_step_as_errors.name,
+    provider_eth_requestAccounts_keeps_client_errors_of_the_binding_step_as_errors
+  );
 
   async function provider_binding_failure_preserves_session_change_and_disconnect_checks() {
     for (const change of ['token', 'disconnect']) {
@@ -1290,7 +1318,10 @@ describe('PaxeerProvider binding completion at sign-in', () => {
       }
     }
   }
-  test(provider_binding_failure_preserves_session_change_and_disconnect_checks);
+  test(
+    provider_binding_failure_preserves_session_change_and_disconnect_checks.name,
+    provider_binding_failure_preserves_session_change_and_disconnect_checks
+  );
 
   async function provider_bindingStatus_reports_a_bound_wallet_without_provision() {
     const scenario = 'bound-status';
@@ -1302,7 +1333,10 @@ describe('PaxeerProvider binding completion at sign-in', () => {
     expect(p.bindingStatus()).toEqual({ state: 'bound', code: null, retriable: false });
     expect(callsFor(scenario)).toEqual(['GET /v1/wallet/me']);
   }
-  test(provider_bindingStatus_reports_a_bound_wallet_without_provision);
+  test(
+    provider_bindingStatus_reports_a_bound_wallet_without_provision.name,
+    provider_bindingStatus_reports_a_bound_wallet_without_provision
+  );
 
   it('provider_eth_requestAccounts_completes_an_unbound_wallet_binding_with_the_user_token', async () => {
     const p = bindingProvider('unbound');
@@ -1617,7 +1651,10 @@ async function provider_sponsored_status_answers_the_sequencer_rung() {
   }
 }
 
-test(provider_sponsored_status_answers_the_sequencer_rung);
+test(
+  provider_sponsored_status_answers_the_sequencer_rung.name,
+  provider_sponsored_status_answers_the_sequencer_rung
+);
 
 async function provider_send_transaction_receipted_answers_the_receipted_sequencer_receipt() {
   const confirmations: string[] = [];
@@ -1695,8 +1732,14 @@ async function provider_eth_send_transaction_still_answers_only_the_hash() {
   ]);
 }
 
-test(provider_send_transaction_receipted_answers_the_receipted_sequencer_receipt);
-test(provider_eth_send_transaction_still_answers_only_the_hash);
+test(
+  provider_send_transaction_receipted_answers_the_receipted_sequencer_receipt.name,
+  provider_send_transaction_receipted_answers_the_receipted_sequencer_receipt
+);
+test(
+  provider_eth_send_transaction_still_answers_only_the_hash.name,
+  provider_eth_send_transaction_still_answers_only_the_hash
+);
 
 describe('WalletInterface', () => {
   async function script(wallet: WalletInterface): Promise<unknown[]> {
@@ -1773,4 +1816,7 @@ function provider_send_response_is_bound_to_chain_and_signer() {
   expect(() => assertSendTxResponse(answer, { account: `0x${'ff'.repeat(20)}` })).toThrow('signer');
   expect(() => assertSendTxResponse({ ...answer, tx_hash: '0x01' })).toThrow('malformed');
 }
-test(provider_send_response_is_bound_to_chain_and_signer);
+test(
+  provider_send_response_is_bound_to_chain_and_signer.name,
+  provider_send_response_is_bound_to_chain_and_signer
+);

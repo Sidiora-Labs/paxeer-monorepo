@@ -86,4 +86,7 @@ export function sdk_fixtures_carry_one_answer_per_sequencer_and_explorer_rung():
   }
 }
 
-test(sdk_fixtures_carry_one_answer_per_sequencer_and_explorer_rung);
+test(
+  sdk_fixtures_carry_one_answer_per_sequencer_and_explorer_rung.name,
+  sdk_fixtures_carry_one_answer_per_sequencer_and_explorer_rung
+);

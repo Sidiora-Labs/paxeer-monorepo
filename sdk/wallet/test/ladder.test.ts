@@ -60,7 +60,10 @@ const observations: Record<string, { sequencer: unknown; explorer?: ExplorerTran
   matching: { sequencer: receiptedAnswer, explorer: explorerAnswers.committed },
   mismatching: {
     sequencer: receiptedAnswer,
-    explorer: { ...explorerAnswers.committed, block_number: 999 },
+    explorer: {
+      ...explorerAnswers.committed,
+      block_number: Number(BigInt(transferBlock)) + 1,
+    },
   },
   noBlock: {
     sequencer: receiptedAnswer,
@@ -68,7 +71,7 @@ const observations: Record<string, { sequencer: unknown; explorer?: ExplorerTran
   },
   uncommitted: {
     sequencer: receiptedAnswer,
-    explorer: { ...explorerAnswers.receipted, block_number: 1000 },
+    explorer: { ...explorerAnswers.receipted, block_number: Number(BigInt(transferBlock)) },
   },
   nodeCommitted: { sequencer: sequencerAnswers.committed },
   nodeCommittedMatching: {
@@ -77,7 +80,10 @@ const observations: Record<string, { sequencer: unknown; explorer?: ExplorerTran
   },
   nodeCommittedMismatching: {
     sequencer: sequencerAnswers.committed,
-    explorer: { ...explorerAnswers.committed, block_number: 999 },
+    explorer: {
+      ...explorerAnswers.committed,
+      block_number: Number(BigInt(transferBlock)) + 1,
+    },
   },
 };
 const observationRequests: { method: string; params: unknown[] }[] = [];
@@ -219,7 +225,10 @@ function status_ladder_from_sequencer_receipt_steps_up_to_the_node_rung() {
   ]);
 }
 
-test(status_ladder_from_sequencer_receipt_steps_up_to_the_node_rung);
+test(
+  status_ladder_from_sequencer_receipt_steps_up_to_the_node_rung.name,
+  status_ladder_from_sequencer_receipt_steps_up_to_the_node_rung
+);
 
 function recover_transfer_observation_maps_legacy_rungs_onto_the_merged_ladder() {
   const identity = { hash: transferHash, chainId: 125 };
@@ -277,7 +286,10 @@ function recover_transfer_observation_maps_legacy_rungs_onto_the_merged_ladder()
   }
 }
 
-test(recover_transfer_observation_maps_legacy_rungs_onto_the_merged_ladder);
+test(
+  recover_transfer_observation_maps_legacy_rungs_onto_the_merged_ladder.name,
+  recover_transfer_observation_maps_legacy_rungs_onto_the_merged_ladder
+);
 
 async function observe_transfer_reaches_receipted_from_the_sequencer_receipt() {
   const submitted = submittedTransfer({ hash: transferHash, chainId: 125 });
@@ -332,7 +344,10 @@ async function observe_transfer_reaches_receipted_from_the_sequencer_receipt() {
   expect(missing.steps).toEqual([]);
 }
 
-test(observe_transfer_reaches_receipted_from_the_sequencer_receipt);
+test(
+  observe_transfer_reaches_receipted_from_the_sequencer_receipt.name,
+  observe_transfer_reaches_receipted_from_the_sequencer_receipt
+);
 
 async function observe_transfer_reaches_committed_only_with_a_matching_explorer_block() {
   const submitted = submittedTransfer({ hash: transferHash, chainId: 125 });
@@ -387,7 +402,10 @@ async function observe_transfer_reaches_committed_only_with_a_matching_explorer_
   expect(statusLadder.highest(nodeOnly.steps)?.rung).toBe('receipted');
 }
 
-test(observe_transfer_reaches_committed_only_with_a_matching_explorer_block);
+test(
+  observe_transfer_reaches_committed_only_with_a_matching_explorer_block.name,
+  observe_transfer_reaches_committed_only_with_a_matching_explorer_block
+);
 
 function schemaJourneyStates(): string[] {
   const text = readFileSync(new URL('journeys.kvx', schemaDir), 'utf8');
@@ -419,7 +437,10 @@ describe('statusLadder', () => {
     expect(statusLadder.highest(steps.slice(0, 2))).toEqual(steps[1]);
   }
 
-  test(ladder_rungs_are_submitted_receipted_committed_in_order);
+  test(
+    ladder_rungs_are_submitted_receipted_committed_in_order.name,
+    ladder_rungs_are_submitted_receipted_committed_in_order
+  );
 
   function ladder_journey_states_map_onto_the_three_rungs_without_an_anchor_source() {
     expectTypeOf<LadderSource>().toEqualTypeOf<'receipt' | 'explorer' | 'journey'>();
@@ -452,7 +473,10 @@ describe('statusLadder', () => {
     expect(() => statusLadder.fromExplorer('final' as SequencerRung)).toThrow(RangeError);
   }
 
-  test(ladder_journey_states_map_onto_the_three_rungs_without_an_anchor_source);
+  test(
+    ladder_journey_states_map_onto_the_three_rungs_without_an_anchor_source.name,
+    ladder_journey_states_map_onto_the_three_rungs_without_an_anchor_source
+  );
 
   it('ladder_explorer_table_maps_every_explorer_rung', () => {
     expect(statusLadder.tables.explorer).toEqual({
@@ -556,7 +580,10 @@ describe('statusLadder', () => {
     }
   }
 
-  test(ladder_explorer_status_decodes_rung_block_number_and_committed_height);
+  test(
+    ladder_explorer_status_decodes_rung_block_number_and_committed_height.name,
+    ladder_explorer_status_decodes_rung_block_number_and_committed_height
+  );
 
   function ladder_explorer_status_refuses_a_committed_answer_below_its_block() {
     const committed = explorerAnswers.committed;
@@ -572,7 +599,10 @@ describe('statusLadder', () => {
     ).toThrow(new TypeError('malformed explorer status'));
   }
 
-  test(ladder_explorer_status_refuses_a_committed_answer_below_its_block);
+  test(
+    ladder_explorer_status_refuses_a_committed_answer_below_its_block.name,
+    ladder_explorer_status_refuses_a_committed_answer_below_its_block
+  );
 
   it('ladder_maps_the_golden_journey_and_its_stages', () => {
     const recorded = JSON.parse(
