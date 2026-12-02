@@ -298,15 +298,29 @@ async function managed_wallet_is_never_led_to_the_approval_host() {
   });
   expect(wallet().mode).toBe('embedded');
   const constructions = loadConstructions();
-  let hash = '';
+  let transfer!: Promise<string>;
   let signature = '';
   await act(async () => {
-    hash = await wallet().send({ to: constructions.transaction.to, value: '0.001' });
+    transfer = wallet().send({ to: constructions.transaction.to, value: '0.001' });
+  });
+  await until(() => approval() !== undefined);
+  await act(async () => {
+    await new Promise((resolve) => realSetTimeout(resolve, APPROVAL_INERT_MS));
+  });
+  const approve = Array.from(approval()!.querySelectorAll('button')).find(
+    (button) => button.textContent === 'Approve'
+  );
+  expect(approve).toBeDefined();
+  await act(async () => approve!.click());
+  let hash = '';
+  await act(async () => {
+    hash = await transfer;
     signature = await wallet().signMessage(constructions.message);
   });
   expect(hash).toBe(fixtureBody('default', 'POST', '/v1/wallet/send').tx_hash);
   expect(ethers.verifyMessage(constructions.message, signature)).toBe(constructions.address);
-  expect(dialogsSeen).toBe(0);
+  expect(approvalPrompts).toBe(1);
+  expect(dialogsSeen).toBe(1);
   expect(document.querySelector('dialog')).toBeNull();
   await act(async () => {
     await wallet().signOut();
@@ -364,7 +378,9 @@ async function managed_wallet_is_never_led_to_the_approval_host() {
   ).toBe(ADDRESS);
   expect(localCalls.map((request) => request.method)).toEqual(['personal_sign']);
   expect(legacyCalls).toHaveLength(0);
-  expect(dialogsSeen).toBe(0);
+  expect(approvalPrompts).toBe(1);
+  expect(dialogsSeen).toBe(1);
+  expect(document.querySelector('dialog')).toBeNull();
 }
 test(
   managed_wallet_is_never_led_to_the_approval_host.name,

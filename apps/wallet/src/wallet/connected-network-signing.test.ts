@@ -126,12 +126,13 @@ async function signer_extra_fields_discarded_preserves_supported_fields() {
     gasPrice: null,
     accessList: undefined,
   });
-  expect(
-    gateway.requests.filter((entry) => entry.path === '/v1/wallet/send').map((entry) => entry.body)
-  ).toEqual([
+  const sendBodies = gateway.requests
+    .filter((entry) => entry.path === '/v1/wallet/send')
+    .map((entry) => entry.body as { tx: unknown });
+  for (const body of sendBodies) expect(body.tx).not.toHaveProperty('from');
+  expect(sendBodies).toEqual([
     {
       tx: {
-        from: constructions.address,
         to: ethers.getAddress(tx.to),
         data: tx.data,
         value: tx.value,

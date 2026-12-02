@@ -51,9 +51,12 @@ describe('wallet signer', () => {
     expect(response.from).toBe(constructions.address);
     expect(response.chainId).toBe(BigInt(PAXEER_CHAIN_ID));
     expect(gateway.requests.filter((r) => r.path === '/v1/wallet/send')).toHaveLength(1);
-    expect(gateway.requests.find((r) => r.path === '/v1/wallet/send')?.body).toEqual({
+    const body = gateway.requests.find((r) => r.path === '/v1/wallet/send')?.body as {
+      tx: unknown;
+    };
+    expect(body.tx).not.toHaveProperty('from');
+    expect(body).toEqual({
       tx: {
-        from: constructions.address,
         to: ethers.getAddress(constructions.transaction.to),
         value: '1000000000000000',
         gas: '21000',
