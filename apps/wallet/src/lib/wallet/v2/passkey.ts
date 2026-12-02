@@ -84,6 +84,10 @@ async function availability(browser: PasskeyBrowser): Promise<PasskeyErrorCode |
 }
 
 export async function isPasskeySupported(browser: PasskeyBrowser): Promise<boolean> {
+  return devicePasskeySupport(browser);
+}
+
+export async function devicePasskeySupport(browser: PasskeyBrowser): Promise<boolean> {
   return (await availability(browser)) === undefined;
 }
 

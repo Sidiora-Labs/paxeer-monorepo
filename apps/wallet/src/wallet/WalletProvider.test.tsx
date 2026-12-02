@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ethers } from 'ethers';
 import type { TypedDataPayload } from '@paxeer/wallet';
-import { custodyChoiceRepository } from '@/platform/storage/repositories';
+import { custodyChoiceRepository, preferencesRepository } from '@/platform/storage/repositories';
+import { getMessages } from '@/lib/locale/messages';
 import { IdentitySession } from './identity';
 import {
   WalletProvider,
@@ -287,9 +288,37 @@ describe('WalletProvider', () => {
     await mount({ target: new EventTarget(), config: null, identitySession: null });
     await until(() => wallet().status === 'signed-out');
     expect(wallet().embeddedAvailable).toBe(false);
-    expect(wallet().configError).toBe('the embedded wallet is not configured');
-    await expect(wallet().sendEmailCode(EMAIL)).rejects.toThrow(/not configured/);
-    await expect(wallet().connectEmbedded()).rejects.toThrow(/not configured/);
+    expect(wallet().configError).toBe(getMessages('en').onboarding.callbackUnconfigured);
+    await act(async () => {
+      await expect(wallet().sendEmailCode(EMAIL)).rejects.toThrow(/not configured/);
+      await expect(wallet().connectEmbedded()).rejects.toThrow(/not configured/);
+    });
+    expect(wallet().error).toBe(getMessages('en').onboarding.walletNotConnected);
     expect(gateway.requests).toEqual([]);
   });
+
+  async function wallet_provider_uses_the_chosen_language_for_identity_and_connection_errors() {
+    preferencesRepository.update((preferences) => ({ ...preferences, language: 'es' }));
+    await mount({ target: new EventTarget() });
+    await until(() => wallet().status === 'signed-out');
+    await act(async () => {
+      await expect(wallet().verifyEmailCode(EMAIL, '000000')).rejects.toMatchObject({
+        code: 'email_code_rejected',
+      });
+    });
+    expect(wallet().error).toBe(getMessages('es').onboarding.codeRejected);
+    expect(wallet().error).not.toContain('Token');
+    expect(wallet().busy).toBe(false);
+    await act(async () => {
+      await expect(wallet().connectInjected('unannounced')).rejects.toThrow('no longer announced');
+    });
+    expect(wallet().error).toBe(getMessages('es').onboarding.walletNotConnected);
+    expect(wallet().error).not.toContain('announced');
+    expect(wallet().busy).toBe(false);
+  }
+
+  it(
+    wallet_provider_uses_the_chosen_language_for_identity_and_connection_errors.name,
+    wallet_provider_uses_the_chosen_language_for_identity_and_connection_errors
+  );
 });
