@@ -277,6 +277,14 @@ Other exports include:
 - [`EndpointClient`](src/endpoint.ts), [`KernelClient` and `KernelAvailability`](src/kernel.ts), [`HumanClient`](src/human.ts), receipt and transfer-tracking helpers, [module clients](src/modules/), and [agent request and binding signing helpers](src/agent.ts).
 - React hooks: `usePaxeerWallet`, `useSession`, `useWallet` and `useStandardAccount`, plus the funded compatibility hooks above.
 
+`PaxeerProvider.bindingStatus()` returns `{ state, code, retriable }` without a request; read it after `eth_requestAccounts`.
+An existing wallet connects when binding encounters a server error or an unreachable gateway; client errors and refused bindings still reject.
+`state` is `bound`, `pending`, or `unbound` from the wallet read or completed provision response, and `null` before connection or after disconnect.
+`code` is the gateway error code, `unreachable` for a transport failure, or `null` when binding completed or was unnecessary.
+`retriable` is true for `gas_station_unavailable`, `attestor_unavailable`, `custody_inventory_pending`, `custody_authority_unavailable`, and transport failures; otherwise it is false.
+Call `eth_requestAccounts` again to retry binding and refresh the status.
+Without an existing wallet, a provision server error throws the exported `WalletProvisionUnavailableError` (`ProviderRpcError`, code `4900`) with `gatewayCode` (empty if absent), HTTP `status`, and `retriable`.
+
 Wallet HTTP failures use `PaxeerWalletError` with `code`, `status` and `detail`; a missing session produces `NO_SESSION` (401). JSON-RPC callers use `JsonRpcError` or `JsonRpcTransportError`. EIP-1193 provider failures use the codes in [`errors.ts`](src/errors.ts).
 
 ### Node reads and hosted operations
