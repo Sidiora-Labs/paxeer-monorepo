@@ -1,6 +1,7 @@
 import { getBytes, hexlify, JsonRpcProvider, toUtf8Bytes, verifyMessage } from 'ethers';
 import { afterEach, expect, test } from 'vitest';
 import * as passkey from './passkey';
+import { VAULT_INDEX_KEY, secretItemKey, type VaultIndex } from './accounts';
 import type { ItemRecord } from './seal';
 import { WalletSession } from './session';
 import { createMemoryStore } from './store';
@@ -56,34 +57,37 @@ async function signature(vault: ReturnType<typeof createVault>, address: string)
   expect(verifyMessage(getBytes(MESSAGE), result as string)).toBe(address);
 }
 
-async function import_refuses_a_second_wallet_without_replace() {
+async function import_adds_a_second_account_without_replace() {
   const { vault, store } = setup();
   await vault.restore(PHRASE, PIN);
-  const before = await store.get('vault-wallet');
-  expect(before).toBeDefined();
-  for (const confirmedLoss of [false, true]) {
-    await expect(vault.importKey(SINGLE_KEY, PIN, false, confirmedLoss)).rejects.toMatchObject({
-      code: 'WALLET_EXISTS',
-    });
-    expect(await store.get('vault-wallet')).toEqual(before);
-    expect((await vault.state()).address).toBe(ADDRESS);
-  }
+  const before = (await store.get<VaultIndex>(VAULT_INDEX_KEY))!;
+  expect(before.accounts).toHaveLength(1);
+  await vault.importKey(SINGLE_KEY, PIN);
+  expect((await vault.state()).accounts.map((account) => account.address)).toEqual([
+    ADDRESS,
+    SINGLE_ADDRESS,
+  ]);
+  expect(await store.get(secretItemKey(before.secrets[0].id))).toBeDefined();
+  await vault.setActive(before.accounts[0].id);
+  await signature(vault, ADDRESS);
 }
 
 test(
-  import_refuses_a_second_wallet_without_replace.name,
-  import_refuses_a_second_wallet_without_replace
+  import_adds_a_second_account_without_replace.name,
+  import_adds_a_second_account_without_replace
 );
 
 async function import_over_another_address_asks_for_the_confirmation() {
   const { vault, store } = setup();
   await vault.restore(PHRASE, PIN);
-  const before = await store.get('vault-wallet');
+  const before = await store.get<VaultIndex>(VAULT_INDEX_KEY);
   vault.lock();
-  await expect(vault.importKey(SINGLE_KEY, PIN, true)).rejects.toMatchObject({
+  await expect(
+    vault.replaceSecret(before!.secrets[0].id, { privateKey: SINGLE_KEY }, PIN, false)
+  ).rejects.toMatchObject({
     code: 'REPLACEMENT_CONFIRMATION_REQUIRED',
   });
-  expect(await store.get('vault-wallet')).toEqual(before);
+  expect(await store.get(VAULT_INDEX_KEY)).toEqual(before);
   expect((await vault.state()).address).toBe(ADDRESS);
   await vault.unlockPin(PIN);
   await signature(vault, ADDRESS);
@@ -97,15 +101,17 @@ test(
 async function import_replaces_the_wallet_when_both_are_set() {
   const { vault, store, session } = setup();
   await vault.restore(PHRASE, PIN);
-  const before = await store.get('vault-wallet');
+  const before = await store.get<VaultIndex>(VAULT_INDEX_KEY);
   for (const key of ['invalid', '0'.repeat(64)]) {
-    await expect(vault.importKey(key, PIN, true, true)).rejects.toMatchObject({
+    await expect(
+      vault.replaceSecret(before!.secrets[0].id, { privateKey: key }, PIN, true)
+    ).rejects.toMatchObject({
       code: 'VAULT_REFUSED',
     });
-    expect(await store.get('vault-wallet')).toEqual(before);
-    expect(await store.get('vault-device-lock')).toBeUndefined();
+    expect(await store.get(VAULT_INDEX_KEY)).toEqual(before);
+    expect(await store.get('vault-device-lock')).toBeDefined();
   }
-  await vault.importKey(SINGLE_KEY, PIN, true, true);
+  await vault.replaceSecret(before!.secrets[0].id, { privateKey: SINGLE_KEY }, PIN, true);
   expect(await vault.state()).toMatchObject({
     address: SINGLE_ADDRESS,
     kind: 'single-key',
@@ -131,17 +137,17 @@ async function import_replacement_leaves_no_secret_of_the_wallet_before() {
   };
   const { vault } = setup(store);
   await vault.restore(PHRASE, PIN);
-  const before = await store.get<{ item: ItemRecord }>('vault-wallet');
-  expect(before?.item).toBeDefined();
-  await vault.importKey(SINGLE_KEY, PIN, true, true);
-  expect(await store.get('vault-wallet')).toMatchObject({
-    address: SINGLE_ADDRESS,
-    kind: 'single-key',
-  });
+  const before = (await store.get<VaultIndex>(VAULT_INDEX_KEY))!;
+  const item = await store.get<ItemRecord>(secretItemKey(before.secrets[0].id));
+  expect(item).toBeDefined();
+  await vault.replaceSecret(before!.secrets[0].id, { privateKey: SINGLE_KEY }, PIN, true);
+  expect((await vault.state()).accounts).toEqual([
+    expect.objectContaining({ address: SINGLE_ADDRESS, kind: 'single-key' }),
+  ]);
   const values = await Promise.all([...keys].map((key) => store.get(key)));
   const stored = JSON.stringify(values);
   expect(stored).not.toContain(ADDRESS);
-  expect(stored).not.toContain(JSON.stringify(before!.item));
+  expect(stored).not.toContain(JSON.stringify(item));
   expect(stored).not.toContain(PHRASE);
   const restarted = setup(store);
   expect((await restarted.vault.state()).locked).toBe(true);
@@ -167,18 +173,20 @@ async function import_replacement_keeps_the_shared_lock_of_the_device() {
   await vault.ensureSessionLock(PIN);
   await vault.sealSession('device-session', 'Shared device session');
   const shared = await store.get('vault-device-lock');
-  const before = await store.get('vault-wallet');
+  const before = await store.get<VaultIndex>(VAULT_INDEX_KEY);
   expect(shared).toBeDefined();
   vault.lock();
-  await expect(vault.importKey(SINGLE_KEY, WRONG_PIN, true, true)).rejects.toMatchObject({
+  await expect(
+    vault.replaceSecret(before!.secrets[0].id, { privateKey: SINGLE_KEY }, WRONG_PIN, true)
+  ).rejects.toMatchObject({
     code: 'PIN_REFUSED',
   });
   expect(await store.get('vault-device-lock')).toEqual(shared);
-  expect(await store.get('vault-wallet')).toEqual(before);
+  expect(await store.get(VAULT_INDEX_KEY)).toEqual(before);
   expect((await vault.state()).address).toBe(ADDRESS);
   await vault.unlockPin(PIN);
   await signature(vault, ADDRESS);
-  await vault.importKey(SINGLE_KEY, PIN, true, true);
+  await vault.replaceSecret(before!.secrets[0].id, { privateKey: SINGLE_KEY }, PIN, true);
   expect(await store.get('vault-device-lock')).toEqual(shared);
   expect((await vault.state()).address).toBe(SINGLE_ADDRESS);
   expect(await vault.openSession('device-session')).toBe('Shared device session');

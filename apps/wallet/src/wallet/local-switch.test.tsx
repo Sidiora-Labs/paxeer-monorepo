@@ -75,7 +75,7 @@ class ObservedStore implements WalletStore {
   }
 
   async get<T>(key: string): Promise<T | undefined> {
-    if (key === 'vault-wallet' && this.nextRead) {
+    if (key === 'vault-index' && this.nextRead) {
       const pause = this.nextRead;
       this.nextRead = undefined;
       pause.enter();
@@ -91,7 +91,8 @@ class ObservedStore implements WalletStore {
   async write(entries: readonly StoreEntry[]): Promise<void> {
     await this.memory.write(entries);
     for (const [key, value] of entries) {
-      this.keys.add(key);
+      if (value === undefined) this.keys.delete(key);
+      else this.keys.add(key);
       this.writes.push([key, structuredClone(value)]);
     }
   }
@@ -274,7 +275,14 @@ async function openSession(mode: 'embedded' | 'injected', withDevice = true) {
   expect(wallet().status).toBe('ready');
   expect(wallet().wallet).not.toBeNull();
   expect(wallet().localState.locked).toBe(mode !== 'embedded' || !withDevice);
-  expect(wallet().localSession?.snapshot.locked).toBe(withDevice ? mode !== 'embedded' : undefined);
+  if (mode === 'embedded' && withDevice) {
+    expect(wallet().localSession).toBeNull();
+    expect(wallet().localState.accounts).toHaveLength(1);
+    expect(wallet().localState.activeId).toBeNull();
+    expect(wallet().localState.locked).toBe(false);
+  } else {
+    expect(wallet().localSession?.snapshot.locked).toBe(withDevice ? true : undefined);
+  }
   if (mode === 'embedded') expect(await clients.at(-1)!.gatewayToken()).toBe(ACCESS_TOKEN);
 }
 
@@ -354,26 +362,39 @@ async function expectFailure(operation: () => Promise<void>, code: string) {
 
 async function walletExists(mode: 'embedded' | 'injected') {
   await openSession(mode);
-  for (const operation of [
-    () => wallet().createLocalWallet(PHRASE, PIN),
-    () => wallet().restoreLocalWallet(OTHER_PHRASE, PIN),
-    () => wallet().importLocalKey(SINGLE_KEY, PIN),
-  ])
+  for (const operation of [() => wallet().createLocalWallet(PHRASE, PIN)])
     await expectFailure(operation, 'WALLET_EXISTS');
 }
 
 async function confirmationRequired(mode: 'embedded' | 'injected') {
   await openSession(mode);
   for (const operation of [
-    () => wallet().restoreLocalWallet(OTHER_PHRASE, PIN, true),
-    () => wallet().importLocalKey(SINGLE_KEY, PIN, true),
+    async () => {
+      await wallet().replaceSecret(
+        wallet().localState.accounts[0].secretId,
+        { phrase: OTHER_PHRASE },
+        PIN,
+        false
+      );
+    },
+    async () => {
+      await wallet().replaceSecret(
+        wallet().localState.accounts[0].secretId,
+        { privateKey: SINGLE_KEY },
+        PIN,
+        false
+      );
+    },
   ])
     await expectFailure(operation, 'REPLACEMENT_CONFIRMATION_REQUIRED');
 }
 
 async function refusedKey(mode: 'embedded' | 'injected') {
   await openSession(mode);
-  await expectFailure(() => wallet().importLocalKey(REFUSED_KEY, PIN, true), 'VAULT_REFUSED');
+  await expectFailure(
+    () => wallet().importLocalKey(REFUSED_KEY, PIN, true),
+    mode === 'injected' ? 'SESSION_LOCKED' : 'VAULT_REFUSED'
+  );
 }
 
 async function expectSuccessfulSwitch(
@@ -418,7 +439,7 @@ async function expectSuccessfulSwitch(
     .filter((entry) => entry.key === custodyChoiceRepository.registration.key);
   expect(choices).toHaveLength(1);
   expect(JSON.parse(choices[0].value)).toMatchObject({ value: 'local' });
-  expect(locks).toBe(before.locks);
+  expect(locks).toBe(before.locks + 1);
   expect(wallet().wallet).not.toBe(before.wallet);
   expect(await wallet().wallet!.accounts()).toEqual([address]);
   expect(ethers.verifyMessage('Device account', await wallet().signMessage('Device account'))).toBe(
@@ -562,14 +583,22 @@ async function unlocked_device_session_stays_unlocked_after_a_failed_replacement
   await mount();
   await act(async () => wallet().restoreLocalWallet(PHRASE, PIN));
   expect(wallet().localState.locked).toBe(false);
-  await expectFailure(
-    () => wallet().restoreLocalWallet(OTHER_PHRASE, PIN, true),
-    'REPLACEMENT_CONFIRMATION_REQUIRED'
-  );
-  await expectFailure(
-    () => wallet().importLocalKey(SINGLE_KEY, PIN, true),
-    'REPLACEMENT_CONFIRMATION_REQUIRED'
-  );
+  await expectFailure(async () => {
+    await wallet().replaceSecret(
+      wallet().localState.accounts[0].secretId,
+      { phrase: OTHER_PHRASE },
+      PIN,
+      false
+    );
+  }, 'REPLACEMENT_CONFIRMATION_REQUIRED');
+  await expectFailure(async () => {
+    await wallet().replaceSecret(
+      wallet().localState.accounts[0].secretId,
+      { privateKey: SINGLE_KEY },
+      PIN,
+      false
+    );
+  }, 'REPLACEMENT_CONFIRMATION_REQUIRED');
   expect(wallet().status).toBe('ready');
   expect(wallet().localState.locked).toBe(false);
 }
@@ -588,9 +617,18 @@ async function failed_call_leaves_no_secret_in_the_provider_and_the_device_sessi
       ['WALLET_EXISTS', () => wallet().createLocalWallet(PHRASE, PIN)],
       [
         'REPLACEMENT_CONFIRMATION_REQUIRED',
-        () => wallet().restoreLocalWallet(OTHER_PHRASE, PIN, true),
+        () =>
+          wallet().replaceSecret(
+            wallet().localState.accounts[0].secretId,
+            { phrase: OTHER_PHRASE },
+            PIN,
+            false
+          ),
       ],
-      ['VAULT_REFUSED', () => wallet().importLocalKey(REFUSED_KEY, PIN, true)],
+      [
+        locked ? 'SESSION_LOCKED' : 'VAULT_REFUSED',
+        () => wallet().importLocalKey(REFUSED_KEY, PIN, true),
+      ],
     ] as const) {
       const before = snapshot();
       const records = await store.entries();

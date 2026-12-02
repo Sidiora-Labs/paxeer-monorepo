@@ -449,8 +449,16 @@ async function prompt_shows_spender_and_amount_of_a_token_approval() {
 async function prompt_names_an_unlimited_token_approval_as_unlimited() {
   cacheToken();
   const approval = swapApproval(quote('sidiora', TOKENS.USDL, launchToken))!;
-  expect(approval.amount).toBe(ethers.MaxUint256);
-  await withPrompt(approval.transaction, () => {
+  const iface = new ethers.Interface(ERC20_ABI);
+  const transaction = {
+    ...approval.transaction,
+    data: iface.encodeFunctionData('approve', [CONTRACTS.Router, ethers.MaxUint256]),
+  };
+  const decoded = iface.parseTransaction(transaction)!;
+  expect(decoded.name).toBe('approve');
+  expect(decoded.args[0]).toBe(CONTRACTS.Router);
+  expect(decoded.args[1]).toBe(ethers.MaxUint256);
+  await withPrompt(transaction, () => {
     expect(row('Request')).toBe('Token approval');
     expect(row('Token amount')).toBe('Unlimited');
     expect(row('Spender')).toBe(`Router (${CONTRACTS.Router})`);

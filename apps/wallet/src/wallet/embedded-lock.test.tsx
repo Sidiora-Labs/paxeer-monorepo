@@ -407,8 +407,11 @@ async function embedded_lock_gives_no_token_and_stops_the_renewal() {
 
 async function embedded_lost_pin_leads_to_a_new_sign_in_and_deletes_only_the_session() {
   await seedLock(true);
-  const local = await store.get('vault-wallet');
-  expect(local).toMatchObject({ address: ADDRESS });
+  const local = await store.get('vault-index');
+  expect(local).toMatchObject({
+    accounts: [{ address: ADDRESS, index: 0 }],
+    secrets: [{ kind: 'phrase', fingerprint: ADDRESS }],
+  });
   const deviceKey = await store.get('device-key');
   await store.put('other-item', 'retained');
   await mount();
@@ -421,7 +424,7 @@ async function embedded_lost_pin_leads_to_a_new_sign_in_and_deletes_only_the_ses
   expect(custodyChoiceRepository.read()).toBeNull();
   expect(await store.get('embedded-lock')).toBeUndefined();
   expect(await store.get(`vault-session:${identityStorageKey(gateway.config)}`)).toBeUndefined();
-  expect(await store.get('vault-wallet')).toEqual(local);
+  expect(await store.get('vault-index')).toEqual(local);
   expect(await store.get('device-key')).toEqual(deviceKey);
   expect(await store.get('other-item')).toBe('retained');
   await act(async () => {
