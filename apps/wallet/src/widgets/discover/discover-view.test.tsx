@@ -3,7 +3,14 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import type { DiscoverRow } from './discoverRows';
 import { matchTokens, nameLabel } from './DiscoverSearch';
-import { categoryLabel, changeText, sortRows, viewRows, type DiscoverViewRow } from './discoverTokens';
+import { DISCOVER_APPS, FEATURED_APPS } from './discoverApps';
+import {
+  categoryLabel,
+  changeText,
+  sortRows,
+  viewRows,
+  type DiscoverViewRow,
+} from './discoverTokens';
 
 function row(index: number, patch: Partial<DiscoverViewRow> = {}): DiscoverViewRow {
   const hex = String(index).padStart(2, '0');
@@ -48,9 +55,10 @@ test('change text carries a sign and a true minus', () => {
 test('view rows take their position from the rank or the list order and their figures from the pool', () => {
   const base = row(1);
   const { position: _p, marketCap: _m, volume24h: _v, ...plain } = base;
-  const rows = viewRows([{ ...(plain as DiscoverRow), rank: null }], [
-    { poolAddress: base.poolAddress, marketCap: 42, volume24h: 7 } as never,
-  ]);
+  const rows = viewRows(
+    [{ ...(plain as DiscoverRow), rank: null }],
+    [{ poolAddress: base.poolAddress, marketCap: 42, volume24h: 7 } as never]
+  );
   expect(rows[0]).toMatchObject({ position: 1, marketCap: 42, volume24h: 7 });
   expect(categoryLabel('top_volume')).toBe('Volume');
 });
@@ -72,7 +80,7 @@ test('a query names a .pax label only when it is valid', () => {
 
 test('the discover views register the tab root and the rankings page', () => {
   const route = readFileSync(join(__dirname, 'shell-route.tsx'), 'utf8');
-  expect(route).toContain("screen: 'discover', kind: 'tab'");
+  expect(route).toMatch(/screen: 'discover',\s*kind: 'tab'/);
   expect(route).toContain("screen: 'discover-tokens'");
   const page = readFileSync(join(__dirname, 'DiscoverTokensPage.tsx'), 'utf8');
   expect(page).toContain('overlayId="discover-tokens-category"');
@@ -82,3 +90,18 @@ test('the discover views register the tab root and the rankings page', () => {
   expect(root).toContain('overlayId="discover-category"');
   expect(root).not.toContain('ConfirmDrawer');
 });
+
+function wallet_apps_use_internal_navigation_glyphs() {
+  const surfaces = DISCOVER_APPS.filter((app) => app.target.kind === 'surface');
+  expect(surfaces).toHaveLength(6);
+  expect(surfaces.every((app) => !app.leaves)).toBe(true);
+  expect(
+    DISCOVER_APPS.filter(
+      (app) => app.target.kind === 'external' || app.target.kind === 'explorer'
+    ).every((app) => app.leaves)
+  ).toBe(true);
+  expect(
+    FEATURED_APPS.filter((app) => app.target.kind === 'surface').every((app) => !app.leaves)
+  ).toBe(true);
+}
+test(wallet_apps_use_internal_navigation_glyphs.name, wallet_apps_use_internal_navigation_glyphs);

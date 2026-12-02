@@ -1,7 +1,18 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, AtSign, BarChart3, Check, ChevronRight, Flame, LayoutGrid, MoreHorizontal, Sparkles, Zap } from 'lucide-react';
+import {
+  Activity,
+  AtSign,
+  BarChart3,
+  Check,
+  ChevronRight,
+  Flame,
+  LayoutGrid,
+  MoreHorizontal,
+  Sparkles,
+  Zap,
+} from 'lucide-react';
 import { Chip, SearchField } from '@/components/ui';
 import { Popover } from '@/components/ui/overlay';
 import { cn } from '@/lib/cn';
@@ -89,20 +100,22 @@ export function useRefetchOnReconnect(online: boolean, refetch: () => void): voi
   }, [online, refetch]);
 }
 
-export const CATEGORY_OPTIONS: readonly FilterOption<DiscoverCategory>[] = DISCOVER_CATEGORIES.map((entry) => ({
-  value: entry.value,
-  label: entry.label,
-  icon: {
-    trending: <Flame />,
-    breakout: <Zap />,
-    new: <Sparkles />,
-    top_volume: <BarChart3 />,
-    movers: <Activity />,
-  }[entry.value],
-}));
+export const CATEGORY_OPTIONS: readonly FilterOption<DiscoverCategory>[] = DISCOVER_CATEGORIES.map(
+  (entry) => ({
+    value: entry.value,
+    label: entry.label,
+    icon: {
+      trending: <Flame />,
+      breakout: <Zap />,
+      new: <Sparkles />,
+      top_volume: <BarChart3 />,
+      movers: <Activity />,
+    }[entry.value],
+  })
+);
 
 /** Shown above the rows while they are tokens known to the explorer. */
-export const EXPLORER_NOTE = 'Tokens known to the explorer. No pool is ranked yet.';
+export const EXPLORER_NOTE = 'Showing all tokens: rankings are not available right now';
 
 export const DISCOVER_DISCLAIMER = 'Market data from Paxeer pools. Prices are indicative.';
 
@@ -124,7 +137,12 @@ function SectionTitle({
   className?: string;
 }) {
   return (
-    <div className={cn('flex min-h-hit items-center justify-between gap-3 px-gutter desktop:px-0', className)}>
+    <div
+      className={cn(
+        'flex min-h-hit items-center justify-between gap-3 px-gutter desktop:px-0',
+        className
+      )}
+    >
       <h2 className="text-footnote font-semibold uppercase tracking-label text-pax-secondary desktop:text-title desktop:normal-case desktop:tracking-normal desktop:text-pax-strong">
         {title}
       </h2>
@@ -160,7 +178,8 @@ function useDiscoverActions() {
     [shell]
   );
   const openAnyApp = useCallback(
-    (app: Parameters<typeof openApp>[0]) => (app.target.kind === 'names' ? openNames('') : openApp(app)),
+    (app: Parameters<typeof openApp>[0]) =>
+      app.target.kind === 'names' ? openNames('') : openApp(app),
     [openApp, openNames]
   );
   return { openTokens, openNames, openAnyApp };
@@ -182,6 +201,7 @@ function DiscoverPhone() {
   const queryRef = useRef('');
   const appsHeader = useRef<HTMLDivElement>(null);
   const closeSearch = useRef<(() => void) | null>(null);
+  const leavingSearch = useRef(false);
   const savedScroll = useRef(0);
 
   useRefetchOnReconnect(online, tokens.refetch);
@@ -193,19 +213,24 @@ function DiscoverPhone() {
 
   const enterSearch = useCallback(() => {
     if (shell.location.overlay === SEARCH_OVERLAY) return;
+    leavingSearch.current = false;
     savedScroll.current = frame.scrollRef.current?.scrollTop ?? 0;
     closeSearch.current = shell.openOverlay(SEARCH_OVERLAY);
   }, [shell, frame.scrollRef]);
 
   const cancelSearch = useCallback(() => {
+    if (shell.location.overlay !== SEARCH_OVERLAY || leavingSearch.current) return;
+    leavingSearch.current = true;
     const close = closeSearch.current;
     closeSearch.current = null;
     if (close) close();
-  }, []);
+    else if (shell.location.overlay === SEARCH_OVERLAY) shell.pop();
+  }, [shell]);
 
   // Leaving the state by any path (the bar's Cancel, history back, a result tap): clear, restore the scroll.
   const wasSearching = useRef(searching);
   useEffect(() => {
+    if (searching && !wasSearching.current) leavingSearch.current = false;
     if (wasSearching.current && !searching) {
       closeSearch.current = null;
       changeQuery('');
@@ -241,7 +266,8 @@ function DiscoverPhone() {
     [query, enterSearch, cancelSearch, changeQuery, shell]
   );
 
-  const scrollToApps = () => appsHeader.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const scrollToApps = () =>
+    appsHeader.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   return (
     <div data-view="discover">
@@ -280,10 +306,14 @@ function DiscoverPhone() {
         </div>
 
         <div className="mt-4">
-          <DiscoverCarousel />
+          <DiscoverCarousel onOpen={openAnyApp} />
         </div>
 
-        <SectionTitle className="mt-section" title="Top tokens" action={{ label: 'See all', onClick: openTokens }} />
+        <SectionTitle
+          className="mt-section"
+          title="Top tokens"
+          action={{ label: 'See all', onClick: openTokens }}
+        />
         <div className="mb-3 px-gutter">
           <FilterMenu
             overlayId="discover-category"
@@ -292,6 +322,7 @@ function DiscoverPhone() {
             options={CATEGORY_OPTIONS}
             value={rankingCategory}
             onSelect={setRankingCategory}
+            disabled={tokens.source === 'explorer'}
           />
         </div>
         <RankedTokenList
@@ -313,7 +344,9 @@ function DiscoverPhone() {
           ))}
         </RowGroup>
 
-        <p className="mt-section px-gutter text-center text-footnote text-pax-tertiary">{DISCOVER_DISCLAIMER}</p>
+        <p className="mt-section px-gutter text-center text-footnote text-pax-tertiary">
+          {DISCOVER_DISCLAIMER}
+        </p>
       </div>
     </div>
   );
@@ -322,18 +355,32 @@ function DiscoverPhone() {
 /* ------------------------------------------------------------------ desktop */
 
 /** Category chips (32) and the rest in a "More" popover of 320. */
-function CategoryChips({ value, onSelect }: { value: DiscoverCategory; onSelect: (value: DiscoverCategory) => void }) {
+export function CategoryChips({
+  value,
+  onSelect,
+  disabled = false,
+}: {
+  value: DiscoverCategory;
+  onSelect: (value: DiscoverCategory) => void;
+  disabled?: boolean;
+}) {
   const [more, setMore] = useState(false);
   const anchor = useRef<HTMLSpanElement>(null);
   const shown = CATEGORY_OPTIONS.slice(0, CHIP_CATEGORIES);
   const rest = CATEGORY_OPTIONS.slice(CHIP_CATEGORIES);
   const restSelected = rest.find((option) => option.value === value);
   return (
-    <div role="group" aria-label="Token category" className="flex flex-wrap items-center gap-2" data-discover-categories="">
+    <div
+      role="group"
+      aria-label="Token category"
+      className="flex flex-wrap items-center gap-2"
+      data-discover-categories=""
+    >
       {shown.map((option) => (
         <Chip
           key={option.value}
           selected={option.value === value}
+          disabled={disabled}
           aria-pressed={option.value === value}
           onClick={() => onSelect(option.value)}
         >
@@ -344,6 +391,7 @@ function CategoryChips({ value, onSelect }: { value: DiscoverCategory; onSelect:
         <span ref={anchor} className="inline-flex">
           <Chip
             variant="filter"
+            disabled={disabled}
             selected={Boolean(restSelected)}
             aria-haspopup="dialog"
             aria-expanded={more}
@@ -355,7 +403,13 @@ function CategoryChips({ value, onSelect }: { value: DiscoverCategory; onSelect:
           </Chip>
         </span>
       )}
-      <Popover open={more} onClose={() => setMore(false)} anchor={anchor} width={320} label="More categories">
+      <Popover
+        open={more && !disabled}
+        onClose={() => setMore(false)}
+        anchor={anchor}
+        width={320}
+        label="More categories"
+      >
         <ul className="py-1">
           {rest.map((option) => {
             const selected = option.value === value;
@@ -364,6 +418,7 @@ function CategoryChips({ value, onSelect }: { value: DiscoverCategory; onSelect:
                 <button
                   type="button"
                   aria-pressed={selected}
+                  disabled={disabled}
                   onClick={() => {
                     onSelect(option.value);
                     setMore(false);
@@ -372,7 +427,9 @@ function CategoryChips({ value, onSelect }: { value: DiscoverCategory; onSelect:
                 >
                   <span className="shrink-0 text-pax-secondary">{option.icon}</span>
                   <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                  {selected && <Check aria-hidden="true" className="shrink-0 text-pax-action-text" />}
+                  {selected && (
+                    <Check aria-hidden="true" className="shrink-0 text-pax-action-text" />
+                  )}
                 </button>
               </li>
             );
@@ -390,6 +447,7 @@ function DiscoverDesktop() {
   const [rankingCategory, setRankingCategory] = useDiscoverCategory();
   const tokens = useDiscoverTokens(rankingCategory);
   const [query, setQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
 
   useRefetchOnReconnect(online, tokens.refetch);
 
@@ -403,59 +461,79 @@ function DiscoverDesktop() {
     []
   );
 
-  const searching = query !== '';
+  const searching = searchFocused || query !== '';
+  const leaveSearch = () => {
+    setQuery('');
+    setSearchFocused(false);
+  };
 
   return (
     <div data-view="discover" className="pb-section">
-      <div className="max-w-form">
-        <SearchField
-          id="discover-search"
-          label="Search apps, tokens, names"
-          placeholder="Search apps, tokens, names"
-          value={query}
-          onValueChange={setQuery}
-          enterKeyHint="search"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && query) {
-              event.preventDefault();
-              event.stopPropagation();
-              setQuery('');
-            } else if (event.key === 'Enter') {
-              addRecentSearch(query);
-            }
-          }}
-        />
-      </div>
-
-      {searching ? (
-        <div className="max-w-form" data-discover-results="">
-          <SearchState
-            query={query}
-            onQuery={setQuery}
-            current={tokens}
-            online={online}
-            onOpenRow={(row) => {
-              setQuery('');
-              openRow(row);
-            }}
-            onOpenApp={(app) => {
-              setQuery('');
-              openAnyApp(app);
-            }}
-            onOpenName={(label) => {
-              setQuery('');
-              openNames(label);
+      <div
+        onFocusCapture={() => setSearchFocused(true)}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+            setSearchFocused(false);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && searching) {
+            event.preventDefault();
+            event.stopPropagation();
+            leaveSearch();
+            document.getElementById('discover-search')?.blur();
+          }
+        }}
+      >
+        <div className="max-w-form">
+          <SearchField
+            id="discover-search"
+            label="Search apps, tokens, names"
+            placeholder="Search apps, tokens, names"
+            value={query}
+            onValueChange={setQuery}
+            enterKeyHint="search"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                addRecentSearch(query);
+              }
             }}
           />
         </div>
-      ) : (
+
+        {searching && (
+          <div className="max-w-form" data-discover-results="">
+            <SearchState
+              query={query}
+              onQuery={setQuery}
+              current={tokens}
+              online={online}
+              onOpenRow={(row) => {
+                leaveSearch();
+                openRow(row);
+              }}
+              onOpenApp={(app) => {
+                leaveSearch();
+                openAnyApp(app);
+              }}
+              onOpenName={(label) => {
+                leaveSearch();
+                openNames(label);
+              }}
+            />
+          </div>
+        )}
+      </div>
+      {!searching && (
         <>
           <div className="mt-section">
-            <DiscoverCarousel />
+            <DiscoverCarousel onOpen={openAnyApp} />
           </div>
 
           <SectionTitle className="mt-section" title="Apps" />
-          <ul aria-label="Apps" className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <ul
+            aria-label="Apps"
+            className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
+          >
             {DISCOVER_APPS.map((app) => (
               <li key={app.id} className="flex">
                 <AppCard app={app} onOpen={openAnyApp} />
@@ -469,7 +547,11 @@ function DiscoverDesktop() {
             action={{ label: 'See all', onClick: openTokens }}
           />
           <div className="mb-4 mt-3">
-            <CategoryChips value={rankingCategory} onSelect={setRankingCategory} />
+            <CategoryChips
+              value={rankingCategory}
+              onSelect={setRankingCategory}
+              disabled={tokens.source === 'explorer'}
+            />
           </div>
           <RankedTokenList
             tokens={tokens}

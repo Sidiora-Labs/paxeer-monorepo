@@ -2,13 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Carousel, DotPager } from '@/components/ui';
-import { BANNER_SLIDES, FEATURED_APPS } from './discoverApps';
+import { BANNER_SLIDES, FEATURED_APPS, type DiscoverApp } from './discoverApps';
 import { FeaturedCard, ImageSlide, useOpenApp } from './DiscoverParts';
 
 const COUNT = FEATURED_APPS.length + BANNER_SLIDES.length;
 
 function reducedMotion(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  return (
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+  );
 }
 
 /**
@@ -16,7 +19,13 @@ function reducedMotion(): boolean {
  * `autoPlayMs`, paused while touched, focused or hovered and off under reduced motion; after the last slide it
  * returns to the first.
  */
-export function DiscoverCarousel({ autoPlayMs = 4500 }: { autoPlayMs?: number }) {
+export function DiscoverCarousel({
+  autoPlayMs = 4500,
+  onOpen,
+}: {
+  autoPlayMs?: number;
+  onOpen?: (app: DiscoverApp) => void;
+}) {
   const openApp = useOpenApp();
   const host = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
@@ -57,9 +66,18 @@ export function DiscoverCarousel({ autoPlayMs = 4500 }: { autoPlayMs?: number })
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHeld(false);
       }}
     >
-      <Carousel label="Featured apps" onIndexChange={(index) => setActive(Math.max(0, Math.min(COUNT - 1, index)))}>
+      <Carousel
+        label="Featured apps"
+        onIndexChange={(index) => setActive(Math.max(0, Math.min(COUNT - 1, index)))}
+      >
         {FEATURED_APPS.map((app, index) => (
-          <FeaturedCard key={app.id} app={app} index={index} count={COUNT} onOpen={openApp} />
+          <FeaturedCard
+            key={app.id}
+            app={app}
+            index={index}
+            count={COUNT}
+            onOpen={onOpen ?? openApp}
+          />
         ))}
         {BANNER_SLIDES.map((slide, index) => (
           <ImageSlide

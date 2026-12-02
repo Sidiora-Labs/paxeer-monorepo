@@ -35,7 +35,10 @@ export function RowGroup({
       )}
       <ul
         aria-label={label ?? title}
-        className={cn('overflow-hidden rounded-card', surface === 'raised' ? 'bg-pax-raised-card' : 'bg-pax-card')}
+        className={cn(
+          'overflow-hidden rounded-card',
+          surface === 'raised' ? 'bg-pax-raised-card' : 'bg-pax-card'
+        )}
       >
         {children}
       </ul>
@@ -96,21 +99,39 @@ export function GroupRow({
       {media && <span className="flex shrink-0 items-center">{media}</span>}
       <span
         className={cn(
-          'flex min-w-0 flex-1 items-center gap-3 self-stretch pr-gutter',
+          'flex min-w-[50cqw] flex-1 flex-wrap items-center gap-x-3 self-stretch pr-gutter py-2',
           ROW_HAIRLINE
         )}
       >
-        <span className="min-w-0 flex-1 py-2">
-          <span className={cn('block truncate text-body text-pax-primary', titleClassName)}>{title}</span>
-          {sub && <span className="block truncate text-footnote text-pax-secondary">{sub}</span>}
+        <span className="min-w-[50cqw] flex-1">
+          <span
+            className={cn(
+              'block whitespace-normal break-words text-body text-pax-primary',
+              titleClassName
+            )}
+          >
+            {title}
+          </span>
+          {sub && (
+            <span className="block whitespace-normal break-words text-footnote text-pax-secondary">
+              {sub}
+            </span>
+          )}
         </span>
-        {trailing}
-        {chevron && <ChevronRight aria-hidden="true" className="size-chevron shrink-0 text-pax-tertiary" />}
+        {trailing && (
+          <span className="ml-auto min-w-0 max-w-full [&>*]:max-w-full">{trailing}</span>
+        )}
       </span>
+      {chevron && (
+        <ChevronRight
+          aria-hidden="true"
+          className="mr-gutter size-chevron shrink-0 text-pax-tertiary"
+        />
+      )}
     </>
   );
   const base = cn(
-    'flex w-full items-center gap-3 pl-gutter text-left',
+    '@container flex w-full flex-wrap items-center gap-x-3 pl-gutter text-left',
     tall ? 'min-h-row-tall' : 'min-h-row',
     className
   );
