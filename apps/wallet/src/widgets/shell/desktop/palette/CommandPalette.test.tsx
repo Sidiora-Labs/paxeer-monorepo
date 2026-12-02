@@ -1,36 +1,56 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { randomBytes, webcrypto } from 'node:crypto';
+import { act, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, test, vi } from 'vitest';
 import type { ShellApi } from '../../context';
 
-const shellState = vi.hoisted(() => ({
-  iface: 'desktop' as 'desktop' | 'phone',
-  navigate: null as unknown as ReturnType<typeof import('vitest').vi.fn>,
-  openPage: null as unknown as ReturnType<typeof import('vitest').vi.fn>,
-  theme: 'dark' as 'dark' | 'light',
-  setSelection: null as unknown as ReturnType<typeof import('vitest').vi.fn>,
-}));
+import { WalletProvider, useWallet, type WalletContextValue } from '@/wallet/WalletProvider';
+import { createMemoryStore } from '@/lib/wallet/v2/store';
+import { custodyChoiceRepository } from '@/platform/storage/repositories';
+import { ShellProvider } from '@/widgets/shell/ShellProvider';
+import { useShell } from '@/widgets/shell/useShell';
+import { ThemeProvider, useTheme, type ThemeContextValue } from '@/theme/ThemeProvider';
+import { ThemeEnvironmentStore } from '@/theme/environment';
+import { DEFAULT_ENVIRONMENT } from '@/theme/schema';
+import {
+  desktopPresentation,
+  getShellRoute,
+  shellPageComponent,
+} from '@/widgets/shell/registerShellRoute';
+import '@/widgets/shell/routeRegistry';
+import { builtinItems, SURFACE_PAGES, type PaletteWallet } from './builtins';
 
-vi.mock('@/widgets/shell/useShell', () => ({
-  useShell: () =>
-    ({
-      interface: shellState.iface,
-      navigate: shellState.navigate,
-      openPage: shellState.openPage,
-    }) as unknown as ShellApi,
-}));
-vi.mock('@/theme/ThemeProvider', () => ({
-  useTheme: () => ({
-    resolved: { id: shellState.theme },
-    setSelection: shellState.setSelection,
-  }),
-}));
-vi.mock('@/widgets/shell/kit', () => ({
-  SvgIcon: ({ name }: { name: string }) => <span data-glyph={name} />,
-}));
+const shellState = { iface: 'desktop' as 'desktop' | 'phone' };
+const phraseStore = createMemoryStore();
+const keyStore = createMemoryStore();
+const emptyStore = createMemoryStore();
+const environment = new ThemeEnvironmentStore({ ...DEFAULT_ENVIRONMENT, colorScheme: 'dark' });
+let currentShell: ShellApi;
+let currentWallet: WalletContextValue;
+let currentTheme: ThemeContextValue;
 
-import CommandPalette from './CommandPalette';
+function Observe() {
+  const shell = useShell();
+  const wallet = useWallet();
+  const theme = useTheme();
+  useLayoutEffect(() => {
+    currentShell = shell;
+    currentWallet = wallet;
+    currentTheme = theme;
+  });
+  return null;
+}
+
+function ObserveWallet() {
+  const wallet = useWallet();
+  useLayoutEffect(() => {
+    currentWallet = wallet;
+  });
+  return null;
+}
+
+import CommandPalette, { paletteSections } from './CommandPalette';
 import {
   getPaletteState,
   getRecentKeys,
@@ -48,12 +68,63 @@ let root: Root | null = null;
 let container: HTMLDivElement;
 let opener: HTMLButtonElement;
 
-function mount() {
-  act(() => {
+async function mount(store = phraseStore) {
+  await act(async () => {
     root = createRoot(container);
-    root.render(<CommandPalette />);
+    root.render(
+      <WalletProvider config={null} identity={null} local={{ store }}>
+        <ThemeProvider environment={environment} storage={null}>
+          <ShellProvider
+            interface={shellState.iface}
+            routerPush={(path) => history.pushState(null, '', path)}
+          >
+            <Observe />
+            <CommandPalette />
+          </ShellProvider>
+        </ThemeProvider>
+      </WalletProvider>
+    );
   });
 }
+
+const nativeGlobals = ['crypto', 'Uint8Array', 'ArrayBuffer'].map(
+  (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)!] as const
+);
+
+beforeAll(async () => {
+  const bytes = structuredClone(new Uint8Array());
+  Object.defineProperty(globalThis, 'crypto', { configurable: true, value: webcrypto });
+  Object.defineProperty(globalThis, 'Uint8Array', { configurable: true, value: bytes.constructor });
+  Object.defineProperty(globalThis, 'ArrayBuffer', {
+    configurable: true,
+    value: bytes.buffer.constructor,
+  });
+  const seed = document.createElement('div');
+  for (const store of [phraseStore, keyStore]) {
+    const seedRoot = createRoot(seed);
+    await act(async () => {
+      seedRoot.render(
+        <WalletProvider config={null} identity={null} local={{ store }}>
+          <ObserveWallet />
+        </WalletProvider>
+      );
+    });
+    await act(async () => {
+      if (store === phraseStore) {
+        const phrase = await currentWallet.generateLocalPhrase();
+        await currentWallet.createLocalWallet(phrase, '593827');
+      } else {
+        await currentWallet.importLocalKey(`0x${randomBytes(32).toString('hex')}`, '593827');
+      }
+    });
+    await act(async () => seedRoot.unmount());
+  }
+});
+
+afterAll(() => {
+  for (const [name, descriptor] of nativeGlobals)
+    Object.defineProperty(globalThis, name, descriptor);
+});
 
 function field(): HTMLInputElement {
   const el = document.querySelector<HTMLInputElement>('[role="combobox"]');
@@ -101,10 +172,10 @@ function fake(id: string, group: PaletteItem['group'], title: string, run = vi.f
 beforeEach(() => {
   resetPaletteForTests();
   shellState.iface = 'desktop';
-  shellState.theme = 'dark';
-  shellState.navigate = vi.fn();
-  shellState.openPage = vi.fn();
-  shellState.setSelection = vi.fn();
+  localStorage.clear();
+  sessionStorage.clear();
+  custodyChoiceRepository.write('local');
+  history.replaceState(null, '', '/wallet/?screen=portfolio');
   document.documentElement.setAttribute('data-interface', 'desktop');
   Element.prototype.scrollIntoView = vi.fn();
   container = document.createElement('div');
@@ -132,9 +203,9 @@ afterEach(() => {
 });
 
 describe('opening', () => {
-  it('opens on a call made before the palette mounted, with the field focused', () => {
+  it('opens on a call made before the palette mounted, with the field focused', async () => {
     openPalette();
-    mount();
+    await mount();
     expect(document.activeElement).toBe(field());
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog?.getAttribute('aria-modal')).toBe('true');
@@ -144,12 +215,14 @@ describe('opening', () => {
     expect(wheelOverPage()).toBe(true);
   });
 
-  it('makes the page behind inert and hidden while open, and gives it back before focus returns', () => {
+  it('makes the page behind inert and hidden while open, and gives it back before focus returns', async () => {
     openPalette();
-    mount();
+    await mount();
     expect(opener.getAttribute('aria-hidden')).toBe('true');
     expect(container.getAttribute('aria-hidden')).toBe('true');
-    expect(document.querySelector('[data-command-palette]')?.hasAttribute('aria-hidden')).toBe(false);
+    expect(document.querySelector('[data-command-palette]')?.hasAttribute('aria-hidden')).toBe(
+      false
+    );
     let hiddenAtFocus: string | null = 'unset';
     opener.addEventListener('focus', () => {
       hiddenAtFocus = opener.getAttribute('aria-hidden');
@@ -160,8 +233,8 @@ describe('opening', () => {
     expect(container.hasAttribute('aria-hidden')).toBe(false);
   });
 
-  it('opens and closes with Ctrl K and opens with "/" outside a field', () => {
-    mount();
+  it('opens and closes with Ctrl K and opens with "/" outside a field', async () => {
+    await mount();
     expect(document.querySelector('[role="combobox"]')).toBeNull();
     act(() => {
       document.body.dispatchEvent(
@@ -173,35 +246,37 @@ describe('opening', () => {
     expect(document.querySelector('[role="combobox"]')).toBeNull();
     expect(document.activeElement).toBe(opener);
     act(() => {
-      opener.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }));
+      opener.dispatchEvent(
+        new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true })
+      );
     });
     expect(getPaletteState().open).toBe(true);
   });
 
-  it('draws nothing on the phone interface and closes a pending opening', () => {
+  it('draws nothing on the phone interface and closes a pending opening', async () => {
     shellState.iface = 'phone';
     openPalette();
-    mount();
+    await mount();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(getPaletteState().open).toBe(false);
   });
 
-  it('runs a "g" sequence through the shell', () => {
-    mount();
+  it('runs a "g" sequence through the shell', async () => {
+    await mount();
     act(() => {
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true }));
       document.body.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true })
       );
     });
-    expect(shellState.navigate).toHaveBeenCalledWith({ screen: 'transactions' });
+    expect(currentShell.location.tab).toBe('transactions');
   });
 });
 
 describe('the list', () => {
-  it('shows the pages for an empty query, with the shortcut hints', () => {
+  it('shows the pages for an empty query, with the shortcut hints', async () => {
     openPalette();
-    mount();
+    await mount();
     expect(groupLabels()).toEqual([paletteText('group.pages')]);
     const titles = options().map((o) => o.textContent);
     expect(titles[0]).toContain('Wallet');
@@ -211,14 +286,14 @@ describe('the list', () => {
     expect(activeOption()?.textContent).toContain('Names');
   });
 
-  it('finds an item of every group, built in or registered by a view', () => {
+  it('finds an item of every group, built in or registered by a view', async () => {
     registerPaletteItems('accounts', () => [fake('a1', 'accounts', 'Main account')]);
     registerPaletteItems('portfolio', () => [
       { ...fake('pax', 'tokens', 'Paxeer'), keywords: ['PAX'], hint: 'PAX' },
     ]);
     registerPaletteItems('contacts', () => [fake('ana', 'contacts', 'Ana Lima')]);
     openPalette();
-    mount();
+    await mount();
     const cases: [string, string, string][] = [
       ['activity', 'group.pages', 'Activity'],
       ['receive', 'group.actions', 'Receive'],
@@ -234,11 +309,11 @@ describe('the list', () => {
     }
   });
 
-  it('reads a function source again at each opening', () => {
+  it('reads a function source again at each opening', async () => {
     let name = 'Qfirst';
     registerPaletteItems('accounts', () => [fake('a', 'accounts', name)]);
     openPalette();
-    mount();
+    await mount();
     type('qfirst');
     expect(options()).toHaveLength(1);
     press('Escape');
@@ -248,9 +323,9 @@ describe('the list', () => {
     expect(options()[0]?.textContent).toContain('Qsecond');
   });
 
-  it('says so when nothing matches', () => {
+  it('says so when nothing matches', async () => {
     openPalette();
-    mount();
+    await mount();
     type('qqqzzz');
     expect(options()).toHaveLength(0);
     expect(document.querySelector('[role="listbox"]')?.hasAttribute('hidden')).toBe(true);
@@ -263,36 +338,40 @@ describe('the list', () => {
 });
 
 describe('the empty query and the icon slot', () => {
-  it('lists the tab pages in tab order, then Settings, then every other page by title; Wallet is selected', () => {
+  it('lists the tab pages in tab order, then Settings, then every other page by title; Wallet is selected', async () => {
     // Registered before the palette's own items, so registration order alone would put them first.
     registerPaletteItems('discover', [
       fake('rankings', 'pages', 'Token rankings'),
       fake('explorer', 'pages', 'Open explorer'),
     ]);
     openPalette();
-    mount();
-    const titles = options().map((o) => o.querySelector('[data-palette-icon] + span')?.textContent ?? '');
+    await mount();
+    const titles = options().map(
+      (o) => o.querySelector('[data-palette-icon] + span')?.textContent ?? ''
+    );
     expect(titles.slice(0, 5)).toEqual(['Wallet', 'Swap', 'Activity', 'Discover', 'Settings']);
     const rest = titles.slice(5);
     expect(rest.length).toBeGreaterThan(1);
-    expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
+    expect(rest).toEqual(
+      [...rest].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+    );
     expect(activeOption()?.textContent).toContain('Wallet');
   });
 
-  it('selects the first recent item when recents exist', () => {
+  it('selects the first recent item when recents exist', async () => {
     registerPaletteItems('discover', [fake('rankings', 'pages', 'Token rankings')]);
     recordRecent('discover:rankings');
     openPalette();
-    mount();
+    await mount();
     expect(activeOption()?.textContent).toContain('Token rankings');
     expect(options()[1]?.textContent).toContain('Wallet');
   });
 
-  it('reserves the icon slot on every row and draws the group glyph for an item without one', () => {
+  it('reserves the icon slot on every row and draws the group glyph for an item without one', async () => {
     registerPaletteItems('pns', [fake('register', 'pages', 'Register a name')]);
     registerPaletteItems('discover', [fake('rankings', 'actions', 'Token rankings')]);
     openPalette();
-    mount();
+    await mount();
     type('a');
     const rows = options();
     expect(rows.length).toBeGreaterThan(2);
@@ -314,9 +393,9 @@ describe('the empty query and the icon slot', () => {
 });
 
 describe('the keyboard in the palette', () => {
-  it('moves with the arrows, wraps, and jumps with Home and End', () => {
+  it('moves with the arrows, wraps, and jumps with Home and End', async () => {
     openPalette();
-    mount();
+    await mount();
     const all = options();
     expect(activeOption()).toBe(all[0]);
     expect(all[0]?.getAttribute('aria-selected')).toBe('true');
@@ -333,41 +412,44 @@ describe('the keyboard in the palette', () => {
     expect(activeOption()).toBe(all[0]);
   });
 
-  it('runs the active item with Enter through the shell, closes and returns focus', () => {
+  it('runs the active item with Enter through the shell, closes and returns focus', async () => {
     openPalette();
-    mount();
+    await mount();
     type('swap');
     expect(activeOption()?.textContent).toContain('Swap');
     press('Enter');
-    expect(shellState.navigate).toHaveBeenCalledWith({ screen: 'swap' });
+    expect(currentShell.location.tab).toBe('swap');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(document.activeElement).toBe(opener);
     expect(document.documentElement.hasAttribute('data-scroll-locked')).toBe(false);
     expect(wheelOverPage()).toBe(false);
   });
 
-  it('opens a page outside the shell through openPage', () => {
+  it('opens a page outside the shell through openPage', async () => {
     openPalette();
-    mount();
+    await mount();
     type('bridge');
     press('Enter');
-    expect(shellState.openPage).toHaveBeenCalledWith('/surfaces/bridge/');
-    expect(shellState.navigate).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/surfaces/bridge/');
+    expect(currentShell.location.tab).toBe('portfolio');
   });
 
-  it('opens a settings pane by its page', () => {
+  it('opens a settings pane by its page', async () => {
     openPalette();
-    mount();
+    await mount();
     type('change pin');
     press('Enter');
-    expect(shellState.navigate).toHaveBeenCalledWith({ screen: 'settings', page: 'security/pin' });
+    expect(currentShell.location.sheets.at(-1)?.at(-1)?.route).toEqual({
+      name: 'settings',
+      page: 'security/change-pin',
+    });
   });
 
-  it('closes with Escape without running anything and keeps focus in the field on Tab', () => {
+  it('closes with Escape without running anything and keeps focus in the field on Tab', async () => {
     const run = vi.fn();
     registerPaletteItems('tokens', [fake('t', 'tokens', 'Token')]);
     openPalette();
-    mount();
+    await mount();
     press('Tab');
     expect(document.activeElement).toBe(field());
     press('Escape');
@@ -376,11 +458,11 @@ describe('the keyboard in the palette', () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it('runs an item on click and lists it under recent at the next opening', () => {
+  it('runs an item on click and lists it under recent at the next opening', async () => {
     const run = vi.fn();
     registerPaletteItems('contacts', [fake('ana', 'contacts', 'Ana Lima', run)]);
     openPalette();
-    mount();
+    await mount();
     type('ana lima');
     act(() => options()[0]!.click());
     expect(run).toHaveBeenCalledTimes(1);
@@ -390,19 +472,18 @@ describe('the keyboard in the palette', () => {
     expect(options()[0]?.textContent).toContain('Ana Lima');
   });
 
-  it('switches the theme to the other one', () => {
+  it('switches the theme to the other one', async () => {
     openPalette();
-    mount();
+    await mount();
     type('dark');
     expect(activeOption()?.textContent).toContain(paletteText('action.themeLight'));
-    shellState.theme = 'dark';
     press('Enter');
-    expect(shellState.setSelection).toHaveBeenCalledWith({ theme: 'light' });
+    expect(currentTheme.resolved.id).toBe('light');
   });
 
-  it('closes on a press of the scrim', () => {
+  it('closes on a press of the scrim', async () => {
     openPalette();
-    mount();
+    await mount();
     const scrim = document.querySelector('[data-command-palette] > [aria-hidden="true"]');
     act(() => {
       scrim?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
@@ -412,9 +493,9 @@ describe('the keyboard in the palette', () => {
 });
 
 describe('a late registration', () => {
-  it('lists a source registered while the palette is open, and drops it when it is removed', () => {
+  it('lists a source registered while the palette is open, and drops it when it is removed', async () => {
     openPalette();
-    mount();
+    await mount();
     type('lock');
     expect(options().some((o) => o.textContent?.includes('Lock wallet'))).toBe(false);
     let off = () => {};
@@ -426,8 +507,8 @@ describe('a late registration', () => {
     expect(options().some((o) => o.textContent?.includes('Lock wallet'))).toBe(false);
   });
 
-  it('lists a source registered after the palette mounted and closed, at the next opening, and runs it', () => {
-    mount();
+  it('lists a source registered after the palette mounted and closed, at the next opening, and runs it', async () => {
+    await mount();
     act(() => openPalette());
     press('Escape');
     const run = vi.fn();
@@ -443,11 +524,11 @@ describe('a late registration', () => {
 });
 
 describe('closing', () => {
-  it('keeps an inert panel without roles for the exit, then removes it', () => {
+  it('keeps an inert panel without roles for the exit, then removes it', async () => {
     vi.useFakeTimers();
     try {
       openPalette();
-      mount();
+      await mount();
       press('Escape');
       const layer = document.querySelector('[data-command-palette]');
       expect(layer).not.toBeNull();
@@ -465,3 +546,217 @@ describe('closing', () => {
     }
   });
 });
+
+async function everySettingsItemOpensItsRegisteredPage() {
+  await mount();
+  const wallet = currentWallet;
+  const items = [
+    ...builtinItems(null, wallet, false),
+    ...builtinItems(null, { ...wallet, mode: 'embedded' }, false),
+  ].filter((item) => item.group === 'settings');
+  const expected = [
+    'account',
+    'preferences',
+    'appearance',
+    'network',
+    'notifications',
+    'contacts',
+    'security',
+    'security/change-pin',
+    'security/auto-lock',
+    'security/device-lock',
+    'security/recovery-phrase',
+    'security/private-key',
+    'advanced',
+    'about',
+  ];
+  const opened = new Set<string>();
+  for (const item of items) {
+    act(() => item.run(currentShell));
+    const route = currentShell.location.sheets.at(-1)?.at(-1)?.route;
+    expect(route?.name).toBe('settings');
+    if (!route || route.name !== 'settings' || !route.page)
+      throw new Error('A Settings page is required');
+    expect(shellPageComponent('settings', route.page), item.title).toBeDefined();
+    expect(getShellRoute('settings')?.pages).toHaveProperty(route.page);
+    opened.add(route.page);
+  }
+  expect([...opened].sort()).toEqual([...expected].sort());
+  expect(desktopPresentation({ name: 'settings', page: 'security/change-pin' })).toMatchObject({
+    form: 'dialog',
+    width: 420,
+  });
+  for (const page of ['security/recovery-phrase', 'security/private-key']) {
+    expect(desktopPresentation({ name: 'settings', page })).toMatchObject({ form: 'pane' });
+  }
+}
+
+test('everySettingsItemOpensItsRegisteredPage', everySettingsItemOpensItsRegisteredPage);
+
+async function securityItemsFollowTheAccountModeAndLocalPin() {
+  await mount();
+  const local = currentWallet;
+  const securityTitles = (wallet: PaletteWallet) =>
+    builtinItems(null, wallet, false)
+      .filter((item) => item.group === 'settings')
+      .map((item) => item.title);
+  const localTitles = securityTitles(local);
+  for (const key of [
+    'settings.pin',
+    'settings.phrase',
+    'settings.key',
+    'settings.autoLock',
+  ] as const) {
+    expect(localTitles).toContain(paletteText(key));
+  }
+  expect(localTitles).not.toContain(paletteText('settings.deviceLock'));
+  for (const mode of ['embedded', 'injected', null] as const) {
+    const titles = securityTitles({ ...local, mode });
+    for (const key of [
+      'settings.pin',
+      'settings.phrase',
+      'settings.key',
+      'settings.autoLock',
+    ] as const) {
+      expect(titles).not.toContain(paletteText(key));
+    }
+    expect(titles.includes(paletteText('settings.deviceLock'))).toBe(mode === 'embedded');
+    const ranked = builtinItems(null, { ...local, mode }, false).map((item, order) => ({
+      ...item,
+      order,
+      key: `palette:${item.id}`,
+      source: 'palette',
+    }));
+    expect(
+      paletteSections(ranked, 'pin', [])
+        .flatMap((section) => section.rows)
+        .some((item) => item.title === paletteText('settings.pin'))
+    ).toBe(false);
+  }
+  for (const wallet of [
+    { ...local, hasLocalWallet: false },
+    { ...local, localState: { ...local.localState, hasWallet: false } },
+  ]) {
+    expect(securityTitles(wallet)).not.toContain(paletteText('settings.pin'));
+    expect(securityTitles(wallet)).not.toContain(paletteText('settings.phrase'));
+    expect(securityTitles(wallet)).not.toContain(paletteText('settings.key'));
+  }
+  act(() => openPalette());
+  type('pin');
+  expect(options().some((row) => row.textContent?.includes(paletteText('settings.pin')))).toBe(
+    true
+  );
+}
+
+test('securityItemsFollowTheAccountModeAndLocalPin', securityItemsFollowTheAccountModeAndLocalPin);
+
+async function aKeyOnlyWalletOffersItsPrivateKeyWithoutARecoveryPhrase() {
+  await mount(keyStore);
+  expect(currentWallet.localState.kind).toBe('single-key');
+  act(() => openPalette());
+  type('recovery phrase');
+  expect(options().some((row) => row.textContent?.includes(paletteText('settings.phrase')))).toBe(
+    false
+  );
+  type('private key');
+  expect(activeOption()?.textContent).toContain(paletteText('settings.key'));
+  press('Enter');
+  expect(currentShell.location.sheets.at(-1)?.at(-1)?.route).toEqual({
+    name: 'settings',
+    page: 'security/private-key',
+  });
+}
+
+test(
+  'aKeyOnlyWalletOffersItsPrivateKeyWithoutARecoveryPhrase',
+  aKeyOnlyWalletOffersItsPrivateKeyWithoutARecoveryPhrase
+);
+
+async function anAccountWithoutALocalWalletOffersNoLocalSecuritySteps() {
+  await mount(emptyStore);
+  expect(currentWallet.hasLocalWallet).toBe(false);
+  act(() => openPalette());
+  for (const query of [
+    'change pin',
+    'recovery phrase',
+    'private key',
+    'auto-lock',
+    'device lock',
+  ]) {
+    type(query);
+    expect(
+      options().filter((row) =>
+        ['Change PIN', 'Show recovery phrase', 'Show private key', 'Auto-lock', 'Device lock'].some(
+          (title) => row.textContent?.startsWith(title)
+        )
+      )
+    ).toHaveLength(0);
+  }
+}
+
+test(
+  'anAccountWithoutALocalWalletOffersNoLocalSecuritySteps',
+  anAccountWithoutALocalWalletOffersNoLocalSecuritySteps
+);
+
+async function heldSurfaceRowsStayOpenOnEnterAndClick() {
+  await mount();
+  let release = () => {};
+  act(() => {
+    release = currentShell.hold('send-progress');
+    openPalette();
+  });
+  const originalUrl = window.location.href;
+  for (const surface of SURFACE_PAGES) {
+    type(paletteText(surface.title));
+    const row = options().find(
+      (option) =>
+        option.querySelector('[data-palette-icon] + span')?.textContent ===
+        paletteText(surface.title)
+    );
+    expect(row, surface.id).toBeDefined();
+    expect(row?.getAttribute('aria-disabled')).toBe('true');
+    expect(row?.textContent).toContain(paletteText('page.heldHint'));
+    act(() => row!.click());
+    press('Enter');
+    expect(getPaletteState().open).toBe(true);
+    expect(document.activeElement).toBe(field());
+    expect(window.location.href).toBe(originalUrl);
+    expect(getRecentKeys()).toEqual([]);
+  }
+  type('bridge');
+  act(() => release());
+  expect(activeOption()?.hasAttribute('aria-disabled')).toBe(false);
+  expect(activeOption()?.textContent).not.toContain(paletteText('page.heldHint'));
+  press('Enter');
+  expect(getPaletteState().open).toBe(false);
+  expect(window.location.pathname).toBe('/surfaces/bridge/');
+  expect(getRecentKeys()).toEqual(['palette:page-surface-bridge']);
+}
+
+test('heldSurfaceRowsStayOpenOnEnterAndClick', heldSurfaceRowsStayOpenOnEnterAndClick);
+
+async function surfaceRowsReflectAHoldStartedWhileThePaletteIsOpen() {
+  await mount();
+  act(() => openPalette());
+  type('bridge');
+  expect(activeOption()?.hasAttribute('aria-disabled')).toBe(false);
+  const unheldItem = builtinItems(null, currentWallet, false).find(
+    (item) => item.id === 'page-surface-bridge'
+  )!;
+  act(() => {
+    currentShell.hold('swap-progress');
+  });
+  expect(activeOption()?.getAttribute('aria-disabled')).toBe('true');
+  const originalUrl = window.location.href;
+  act(() => unheldItem.run(currentShell));
+  press('Enter');
+  expect(window.location.href).toBe(originalUrl);
+  expect(getPaletteState().open).toBe(true);
+  expect(getRecentKeys()).toEqual([]);
+}
+
+test(
+  'surfaceRowsReflectAHoldStartedWhileThePaletteIsOpen',
+  surfaceRowsReflectAHoldStartedWhileThePaletteIsOpen
+);
