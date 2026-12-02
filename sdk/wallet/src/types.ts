@@ -44,19 +44,38 @@ export interface SignTxResponse {
   chain_id: number;
 }
 
-export interface SendTxResponse {
+export interface SubmittedSendTxResponse {
   tx_hash: `0x${string}`;
   address: `0x${string}`;
   chain_id: number;
   receipt?: SequencerReceiptAnswer;
 }
 
+export interface SendTxOutcomeUnknown {
+  error: 'outcome_unknown';
+  tx_hash: `0x${string}`;
+  nonce: number;
+  retry: 'poll_receipt';
+  must_not_resubmit: true;
+  receipt?: never;
+}
+
+export interface SendTxHeld {
+  status: 'held';
+  tx_hash: `0x${string}`;
+  nonce: number;
+  retry: 'poll_receipt';
+  receipt?: never;
+}
+
+export type SendTxResponse = SubmittedSendTxResponse | SendTxOutcomeUnknown | SendTxHeld;
+
 type SendTxResponseExpectation = {
   readonly chainId?: number;
   readonly account?: string;
 };
 
-/** Reject a send answer that does not identify the requested chain and signer. */
+/** Validate submitted transfers and bind any returned chain and signer to the request. */
 export function assertSendTxResponse(
   value: unknown,
   expected: SendTxResponseExpectation = {}
@@ -64,23 +83,40 @@ export function assertSendTxResponse(
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     throw new TypeError('malformed send transaction response');
   const answer = value as Record<string, unknown>;
+  if (typeof answer.tx_hash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(answer.tx_hash))
+    throw new TypeError('malformed send transaction response');
+  const accepted = answer.error === 'outcome_unknown' || answer.status === 'held';
   if (
-    typeof answer.tx_hash !== 'string' ||
-    !/^0x[0-9a-fA-F]{64}$/.test(answer.tx_hash) ||
-    typeof answer.address !== 'string' ||
-    !/^0x[0-9a-fA-F]{40}$/.test(answer.address) ||
-    typeof answer.chain_id !== 'number' ||
-    !Number.isSafeInteger(answer.chain_id) ||
-    answer.chain_id <= 0
+    accepted &&
+    (typeof answer.nonce !== 'number' ||
+      !Number.isSafeInteger(answer.nonce) ||
+      answer.nonce < 0 ||
+      answer.retry !== 'poll_receipt' ||
+      (answer.error === 'outcome_unknown' && answer.must_not_resubmit !== true))
   )
     throw new TypeError('malformed send transaction response');
-  if (expected.chainId !== undefined && answer.chain_id !== expected.chainId)
-    throw new TypeError('send response chain differs from the requested chain');
+  if (!accepted || answer.address !== undefined) {
+    if (typeof answer.address !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(answer.address))
+      throw new TypeError('malformed send transaction response');
+    if (
+      expected.account !== undefined &&
+      answer.address.toLowerCase() !== expected.account.toLowerCase()
+    )
+      throw new TypeError('send response signer differs from the connected account');
+  }
   if (
-    expected.account !== undefined &&
-    answer.address.toLowerCase() !== expected.account.toLowerCase()
+    (!accepted || answer.chain_id !== undefined) &&
+    (typeof answer.chain_id !== 'number' ||
+      !Number.isSafeInteger(answer.chain_id) ||
+      answer.chain_id <= 0)
   )
-    throw new TypeError('send response signer differs from the connected account');
+    throw new TypeError('malformed send transaction response');
+  if (
+    answer.chain_id !== undefined &&
+    expected.chainId !== undefined &&
+    answer.chain_id !== expected.chainId
+  )
+    throw new TypeError('send response chain differs from the requested chain');
 }
 
 export interface SignMessageResponse {
