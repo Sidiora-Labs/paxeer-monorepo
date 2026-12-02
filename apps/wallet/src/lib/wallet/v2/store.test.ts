@@ -182,3 +182,30 @@ test(
   store_in_memory_and_store_of_the_browser_follow_one_interface.name,
   store_in_memory_and_store_of_the_browser_follow_one_interface
 );
+
+async function store_deletes_secrets_and_updates_the_index_in_one_batch() {
+  const browser = browserFactoryDouble();
+  for (const store of [createMemoryStore(), await createBrowserStore(browser.factory)]) {
+    await store.write([
+      ['secret', new Uint8Array([1, 2, 3])],
+      ['index', { accounts: ['one'] }],
+    ]);
+    await expect(store.write([['secret'], ['index', () => {}]])).rejects.toThrow('STORE_FAILED');
+    expect(await store.get('secret')).toEqual(new Uint8Array([1, 2, 3]));
+    expect(await store.get('index')).toEqual({ accounts: ['one'] });
+    const before = browser.transactions.length;
+    await store.write([['secret'], ['index', { accounts: [] }]]);
+    expect(await store.get('secret')).toBeUndefined();
+    expect(await store.get('index')).toEqual({ accounts: [] });
+    if (store !== undefined && browser.transactions.length > before) {
+      expect(
+        browser.transactions.slice(before).filter((entry) => entry[1] === 'readwrite')
+      ).toEqual([['entries', 'readwrite']]);
+    }
+  }
+}
+
+test(
+  store_deletes_secrets_and_updates_the_index_in_one_batch.name,
+  store_deletes_secrets_and_updates_the_index_in_one_batch
+);

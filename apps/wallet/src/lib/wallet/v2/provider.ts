@@ -23,8 +23,12 @@ import {
 import { signMessage, signTransaction, signTypedData, type KeyOperation } from './account';
 
 export class LocalProviderError extends Error {
-  constructor(readonly code: 4001 | 4100 | 4200 | -32602 | -32603) {
-    super(String(code));
+  constructor(
+    readonly code: number,
+    message = String(code),
+    readonly data?: unknown
+  ) {
+    super(message);
   }
 }
 
@@ -103,6 +107,14 @@ function invalid(): never {
   throw new LocalProviderError(-32602);
 }
 
+function checked<T>(operation: () => T): T {
+  try {
+    return operation();
+  } catch {
+    return invalid();
+  }
+}
+
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid();
   return value as Record<string, unknown>;
@@ -112,7 +124,7 @@ function uint(value: unknown): bigint {
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint') {
     return invalid();
   }
-  const number = getBigInt(value);
+  const number = checked(() => getBigInt(value));
   if (number < 0n) return invalid();
   return number;
 }
@@ -124,7 +136,11 @@ function freeze(value: unknown): void {
   }
 }
 
-export function createLocalProvider(options: LocalProviderOptions): Eip1193Provider {
+export interface LocalAccountProvider extends Eip1193Provider {
+  accountsChanged(address: string): void;
+}
+
+export function createLocalProvider(options: LocalProviderOptions): LocalAccountProvider {
   let address: string;
   let chainId: bigint;
   try {
@@ -134,11 +150,37 @@ export function createLocalProvider(options: LocalProviderOptions): Eip1193Provi
   } catch {
     throw new LocalProviderError(-32602);
   }
-  const { withKey, read, confirm, fee } = options;
+  const { withKey, confirm } = options;
+  let retired = false;
+  async function nodeCall<T>(operation: () => Promise<T> | T): Promise<T> {
+    try {
+      return await operation();
+    } catch (error) {
+      if (error && typeof error === 'object') {
+        const outer = error as {
+          code?: unknown;
+          message?: unknown;
+          error?: unknown;
+          info?: { error?: unknown };
+        };
+        const node = (outer.info?.error ?? outer.error ?? outer) as {
+          code?: unknown;
+          message?: unknown;
+          data?: unknown;
+        };
+        if (typeof node.code === 'number' && typeof node.message === 'string') {
+          throw new LocalProviderError(node.code, node.message, node.data);
+        }
+      }
+      throw error;
+    }
+  }
+  const read: RpcRead = (args) => nodeCall(() => options.read(args));
+  const fee = () => nodeCall(options.fee);
   const listeners = new Map<ProviderEvent, Set<ProviderListener>>();
 
   function assertSender(value: unknown): void {
-    if (typeof value !== 'string' || getAddress(value) !== address) invalid();
+    if (typeof value !== 'string' || checked(() => getAddress(value)) !== address) invalid();
   }
 
   async function approve(method: string, params: readonly unknown[]): Promise<void> {
@@ -152,6 +194,7 @@ export function createLocalProvider(options: LocalProviderOptions): Eip1193Provi
   }
 
   async function useKey(operation: (key: Uint8Array) => string): Promise<string> {
+    if (retired) throw new LocalProviderError(4100);
     try {
       return await withKey((key) => {
         try {
@@ -177,14 +220,14 @@ export function createLocalProvider(options: LocalProviderOptions): Eip1193Provi
     const request: TransactionLike = { chainId };
     if (tx.to !== undefined && tx.to !== null) {
       if (typeof tx.to !== 'string') invalid();
-      request.to = getAddress(tx.to);
+      request.to = checked(() => getAddress(tx.to as string));
     }
     if (tx.data !== undefined) {
       if (typeof tx.data !== 'string') invalid();
-      request.data = hexlify(getBytes(tx.data));
+      request.data = checked(() => hexlify(getBytes(tx.data as string)));
     }
     if (tx.value !== undefined) request.value = uint(tx.value);
-    if (tx.nonce !== undefined) request.nonce = getNumber(uint(tx.nonce));
+    if (tx.nonce !== undefined) request.nonce = checked(() => getNumber(uint(tx.nonce)));
     if (tx.gas !== undefined || tx.gasLimit !== undefined) {
       request.gasLimit = uint(tx.gas ?? tx.gasLimit);
     }
@@ -234,65 +277,68 @@ export function createLocalProvider(options: LocalProviderOptions): Eip1193Provi
     if (request.type === 2 && uint(request.maxPriorityFeePerGas) > uint(request.maxFeePerGas))
       invalid();
     const raw = await useKey((key) => signTransaction(key, request));
-    if (Transaction.from(raw).from !== address) throw new LocalProviderError(4100);
+    if (retired || Transaction.from(raw).from !== address) throw new LocalProviderError(4100);
     return read({ method: 'eth_sendRawTransaction', params: [raw] });
   }
 
-  const provider: Eip1193Provider = {
+  const provider: LocalAccountProvider = {
+    accountsChanged(nextAddress) {
+      address = getAddress(nextAddress);
+      retired = true;
+      for (const listener of listeners.get('accountsChanged') ?? []) listener([address]);
+    },
     async request(args) {
-      try {
-        if (!args || typeof args.method !== 'string') invalid();
-        const { method } = args;
-        if (method === 'eth_accounts' || method === 'eth_requestAccounts') return [address];
-        if (method === 'eth_chainId') return toQuantity(chainId);
-        if (!SIGNING_METHODS.has(method)) {
-          if (!READ_METHODS.has(method)) throw new LocalProviderError(4200);
-          return await read(args);
-        }
-        if (!Array.isArray(args.params)) invalid();
-        const params: unknown[] = structuredClone(args.params);
-        freeze(params);
-        if (method === 'eth_sendTransaction') return await sendTransaction(params);
-        if (params.length !== 2) invalid();
-        if (method === 'personal_sign') {
-          assertSender(params[1]);
-          if (typeof params[0] !== 'string') invalid();
-          const message = getBytes(params[0]);
-          await approve(method, params);
-          const signature = await useKey((key) => signMessage(key, message));
-          if (verifyMessage(message, signature) !== address) throw new LocalProviderError(4100);
-          return signature;
-        }
-        assertSender(params[0]);
-        const payload = record(typeof params[1] === 'string' ? JSON.parse(params[1]) : params[1]);
-        freeze(payload);
-        const domain = record(payload.domain) as TypedDataDomain;
-        if (domain.chainId !== undefined && uint(domain.chainId) !== chainId) invalid();
-        const types: Record<string, TypedDataField[]> = {};
-        for (const [name, fields] of Object.entries(record(payload.types))) {
-          if (name === 'EIP712Domain') continue;
-          if (
-            !Array.isArray(fields) ||
-            fields.some((field) => {
-              const item = record(field);
-              return typeof item.name !== 'string' || typeof item.type !== 'string';
-            })
-          )
-            invalid();
-          Object.defineProperty(types, name, { value: fields, enumerable: true });
-        }
-        const value = record(payload.message);
-        if (TypedDataEncoder.getPrimaryType(types) !== payload.primaryType) invalid();
-        TypedDataEncoder.hash(domain, types, value);
-        await approve(method, params);
-        const signature = await useKey((key) => signTypedData(key, domain, types, value));
-        if (verifyTypedData(domain, types, value, signature) !== address)
-          throw new LocalProviderError(4100);
-        return signature;
-      } catch (error) {
-        if (error instanceof LocalProviderError) throw error;
-        throw new LocalProviderError(-32602);
+      if (!args || typeof args.method !== 'string') invalid();
+      const { method } = args;
+      if (method === 'eth_accounts' || method === 'eth_requestAccounts') return [address];
+      if (method === 'eth_chainId') return toQuantity(chainId);
+      if (!SIGNING_METHODS.has(method)) {
+        if (!READ_METHODS.has(method)) throw new LocalProviderError(4200);
+        return await read(args);
       }
+      if (retired) throw new LocalProviderError(4100);
+      if (!Array.isArray(args.params)) invalid();
+      const params: unknown[] = checked(() => structuredClone(args.params as unknown[]));
+      freeze(params);
+      if (method === 'eth_sendTransaction') return await sendTransaction(params);
+      if (params.length !== 2) invalid();
+      if (method === 'personal_sign') {
+        assertSender(params[1]);
+        if (typeof params[0] !== 'string') invalid();
+        const message = checked(() => getBytes(params[0] as string));
+        await approve(method, params);
+        const signature = await useKey((key) => signMessage(key, message));
+        if (verifyMessage(message, signature) !== address) throw new LocalProviderError(4100);
+        return signature;
+      }
+      assertSender(params[0]);
+      const payload = record(
+        typeof params[1] === 'string' ? checked(() => JSON.parse(params[1] as string)) : params[1]
+      );
+      freeze(payload);
+      const domain = record(payload.domain) as TypedDataDomain;
+      if (domain.chainId !== undefined && uint(domain.chainId) !== chainId) invalid();
+      const types: Record<string, TypedDataField[]> = {};
+      for (const [name, fields] of Object.entries(record(payload.types))) {
+        if (name === 'EIP712Domain') continue;
+        if (
+          !Array.isArray(fields) ||
+          fields.some((field) => {
+            const item = record(field);
+            return typeof item.name !== 'string' || typeof item.type !== 'string';
+          })
+        )
+          invalid();
+        Object.defineProperty(types, name, { value: fields, enumerable: true });
+      }
+      const value = record(payload.message);
+      if (checked(() => TypedDataEncoder.getPrimaryType(types)) !== payload.primaryType) invalid();
+      checked(() => TypedDataEncoder.hash(domain, types, value));
+      await approve(method, params);
+      const signature = await useKey((key) => signTypedData(key, domain, types, value));
+      if (verifyTypedData(domain, types, value, signature) !== address)
+        throw new LocalProviderError(4100);
+      return signature;
     },
     on(event, listener) {
       let callbacks = listeners.get(event);
