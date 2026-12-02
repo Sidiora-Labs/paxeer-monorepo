@@ -184986,7 +184986,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.221]
 title = "Let the price and the rate reads of the wallet fall back to the routes of the app itself where the build names no base for them, with five cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.220"]
