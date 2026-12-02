@@ -29,7 +29,11 @@ function words() {
 }
 
 /** The palette items of the swap view (exported for its cases). */
-export function swapPaletteItems(text: { settings: string; slippage: string; slippageTitle: string }): PaletteItem[] {
+export function swapPaletteItems(text: {
+  settings: string;
+  slippage: string;
+  slippageTitle: string;
+}): PaletteItem[] {
   return [
     {
       id: 'swap-settings',

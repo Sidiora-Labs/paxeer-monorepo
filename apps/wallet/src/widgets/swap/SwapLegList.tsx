@@ -21,10 +21,19 @@ export function SwapLegList({ intent }: { intent: SwapIntent }) {
   return (
     <ListGroup label={t.steps}>
       {rows.map((row) => (
-        <div key={row.key} className="flex min-h-row-compact w-full items-center gap-3 bg-pax-card px-4">
-          <span className={cn('min-w-0 flex-1 truncate text-pax-subtle', TYPE.rowSub)}>{row.label}</span>
-          <span className={cn('shrink-0 tabular-nums text-pax-light', TYPE.rowSubStrong)}>{row.value}</span>
-          <span className={cn('shrink-0', TYPE.rowSubStrong, STATUS_INK[row.status])}>{legStatusText(row.status)}</span>
+        <div
+          key={row.key}
+          className="flex min-h-row-compact w-full items-center gap-3 bg-pax-card px-4"
+        >
+          <span className={cn('min-w-0 flex-1 truncate text-pax-subtle', TYPE.rowSub)}>
+            {row.label}
+          </span>
+          <span className={cn('shrink-0 tabular-nums text-pax-light', TYPE.rowSubStrong)}>
+            {row.value}
+          </span>
+          <span className={cn('shrink-0', TYPE.rowSubStrong, STATUS_INK[row.status])}>
+            {legStatusText(row.status)}
+          </span>
         </div>
       ))}
     </ListGroup>

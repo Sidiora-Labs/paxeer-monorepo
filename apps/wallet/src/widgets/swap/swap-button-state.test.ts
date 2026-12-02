@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
+import { NATIVE_PAX } from '@/lib/swap/constants';
+import { canConfirmSwapApproval } from './useSwapQuoteSelection';
 import {
   checkSlippageInput,
   formatSlippage,
@@ -41,7 +43,13 @@ describe('swap button state', () => {
     [{ quoting: true }, 'quoting', 'Getting best price', true, true],
     [{ hasQuote: false }, 'quoting', 'Getting best price', true, true],
     [{ balanceLoading: true }, 'quoting', 'Getting best price', true, true],
-    [{ hasQuote: false, quoteError: 'No routes found for this pair' }, 'no-route', 'No route', true, false],
+    [
+      { hasQuote: false, quoteError: 'No routes found for this pair' },
+      'no-route',
+      'No route',
+      true,
+      false,
+    ],
     [{ feesShort: true }, 'fees', 'Not enough for fees', true, false],
     [{ priceImpact: 3.5 }, 'swap-anyway', 'Swap anyway', false, false],
     [{}, 'review', 'Review', false, false],
@@ -86,3 +94,20 @@ describe('slippage', () => {
     expect(checkSlippageInput(text)).toEqual({ status: 'invalid', message: 'Enter 0.01% to 5%' });
   });
 });
+
+function swap_review_waits_for_the_permission_it_displays() {
+  expect(canConfirmSwapApproval({ status: 'checking' })).toBe(false);
+  expect(canConfirmSwapApproval({ status: 'unavailable' })).toBe(false);
+  expect(canConfirmSwapApproval({ status: 'not-required' })).toBe(true);
+  expect(
+    canConfirmSwapApproval({ status: 'required', token: NATIVE_PAX, amount: '1', exact: true })
+  ).toBe(true);
+  expect(
+    canConfirmSwapApproval({ status: 'required', token: NATIVE_PAX, amount: '1', exact: false })
+  ).toBe(false);
+}
+
+test(
+  'swap_review_waits_for_the_permission_it_displays',
+  swap_review_waits_for_the_permission_it_displays
+);

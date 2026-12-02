@@ -8,7 +8,7 @@
  */
 
 import { Notice } from '@/components/ui';
-import { describeSwapError, type PrettyError } from './prettifyError';
+import { type PrettyError, describeSwapError } from './prettifyError';
 
 export interface SwapErrorCardProps {
   error: string;

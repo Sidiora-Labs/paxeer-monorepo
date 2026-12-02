@@ -20,7 +20,7 @@ import {
 import { RateLimitModal } from '@/components/ui/TransactionModals';
 import type { SwapParams, SwapQuote } from '@/lib/swap/types';
 import { JournaledSwapExecution, SwapJournal } from './swapJournal';
-import { useJournaledSwapExecution, type UseSwapExecutionResult } from './useSwapExecution';
+import { type UseSwapExecutionResult, useJournaledSwapExecution } from './useSwapExecution';
 import { SwapRecoveryActions } from './SwapRecoveryActions';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

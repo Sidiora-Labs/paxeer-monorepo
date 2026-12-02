@@ -66,9 +66,13 @@ export function useAmountFit(ref: RefObject<HTMLElement | null>, text: string): 
     const run = () => {
       const style = window.getComputedStyle(element);
       const room =
-        element.clientWidth - Number.parseFloat(style.paddingLeft || '0') - Number.parseFloat(style.paddingRight || '0');
+        element.clientWidth -
+        Number.parseFloat(style.paddingLeft || '0') -
+        Number.parseFloat(style.paddingRight || '0');
       const sizes = stepSizes(element);
-      setStep(pickFit((candidate) => textWidth(text || '0', style, sizes.get(candidate) ?? 0), room));
+      setStep(
+        pickFit((candidate) => textWidth(text || '0', style, sizes.get(candidate) ?? 0), room)
+      );
     };
     run();
     if (typeof ResizeObserver === 'undefined') return;

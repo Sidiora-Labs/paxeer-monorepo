@@ -44,10 +44,19 @@ describe('swap result picture', () => {
 });
 
 describe('progress callout', () => {
-  const input = { approvalPending: false, progress: null, completedLegs: 0, expectedLegs: 2, paySymbol: 'PAX', pair: 'PAX to USDC' } as const;
+  const input = {
+    approvalPending: false,
+    progress: null,
+    completedLegs: 0,
+    expectedLegs: 2,
+    paySymbol: 'PAX',
+    pair: 'PAX to USDC',
+  } as const;
   it('names the approval, the step and the pair', () => {
     expect(progressCallout({ ...input, approvalPending: true })).toBe('Approving PAX');
-    expect(progressCallout({ ...input, progress: 'partial', completedLegs: 1 })).toBe('Step 2 of 2');
+    expect(progressCallout({ ...input, progress: 'partial', completedLegs: 1 })).toBe(
+      'Step 2 of 2'
+    );
     expect(progressCallout(input)).toBe('PAX to USDC');
   });
 });

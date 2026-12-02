@@ -7,7 +7,16 @@
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AlertTriangle, Check, ExternalLink, X } from 'lucide-react';
-import { Button, ButtonPair, CopyButton, Dialog, IconButton, IconDisc, Notice, Spinner } from '@/components/ui';
+import {
+  Button,
+  ButtonPair,
+  CopyButton,
+  Dialog,
+  IconButton,
+  IconDisc,
+  Notice,
+  Spinner,
+} from '@/components/ui';
 import { useLocale } from '@/providers/LocaleProvider';
 import { FactsGroup, shortHash, type Fact } from './FactsGroup';
 import { fill } from './wording';
@@ -42,7 +51,7 @@ export function SwapResult() {
 
   useEffect(() => {
     const live = readSwapSession();
-    if (!live || live.sessionSwap || live.leaving || moved.current) return;
+    if (live?.sessionSwap || live?.leaving || moved.current) return;
     moved.current = true;
     shell.replace({ name: 'swap' });
   }, [session, shell]);
@@ -137,8 +146,18 @@ export function SwapResult() {
         mono: true,
         trailing: (
           <>
-            <CopyButton value={hash} label={t.copyHash} glyph={16} onCopied={() => shell.toast({ title: catalog.common.copied })} />
-            <IconButton label={t.viewOnExplorer} glyph={16} onClick={() => shell.openExplorer(`/tx/${hash}`)} className="text-pax-mid">
+            <CopyButton
+              value={hash}
+              label={t.copyHash}
+              glyph={16}
+              onCopied={() => shell.toast({ title: catalog.common.copied })}
+            />
+            <IconButton
+              label={t.viewOnExplorer}
+              glyph={16}
+              onClick={() => shell.openExplorer(`/tx/${hash}`)}
+              className="text-pax-mid"
+            >
               <ExternalLink aria-hidden="true" />
             </IconButton>
           </>
@@ -184,14 +203,7 @@ export function SwapResult() {
             <Button variant="secondary" onClick={finish}>
               {catalog.common.close}
             </Button>
-            <Button
-              onClick={() => {
-                execution.clearError();
-                shell.openExplorer('');
-              }}
-            >
-              {t.getPax}
-            </Button>
+            <SwapFundingButton />
           </ButtonPair>
         </ShellPinnedActions>
       </>
@@ -319,7 +331,11 @@ function SheetBody({
   const disc = DISC[picture];
   const busy = picture === 'progress' || picture === 'timeout';
   return (
-    <div className="flex flex-col px-4 pb-6 pt-8" aria-live="polite" aria-busy={picture === 'progress' || undefined}>
+    <div
+      className="flex flex-col px-4 pb-6 pt-8"
+      aria-live="polite"
+      aria-busy={picture === 'progress' || undefined}
+    >
       <div className="flex flex-col items-center text-center">
         <IconDisc role={disc.role} size={40}>
           {disc.glyph}
@@ -327,7 +343,10 @@ function SheetBody({
         <h2
           ref={titleRef}
           tabIndex={-1}
-          className={cn('mt-4 text-pax-off-white outline-none', busy ? TYPE.bodyStrong : TYPE.title3)}
+          className={cn(
+            'mt-4 text-pax-off-white outline-none',
+            busy ? TYPE.bodyStrong : TYPE.title3
+          )}
         >
           {title}
         </h2>
@@ -336,4 +355,10 @@ function SheetBody({
       {children}
     </div>
   );
+}
+
+export function SwapFundingButton() {
+  const shell = useShell();
+  const t = useLocale().t.swap;
+  return <Button onClick={() => shell.openSheet({ name: 'receive' })}>{t.getPax}</Button>;
 }

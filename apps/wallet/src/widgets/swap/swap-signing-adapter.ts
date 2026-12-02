@@ -1,5 +1,5 @@
-import type { SwapApproval } from './useSwapQuoteSelection';
 import type { UseSwapExecutionResult } from './useSwapExecution';
+import type { SwapApproval } from './useSwapQuoteSelection';
 
 // Task 22.44.223 (approval host): the swap review cannot register what it showed through
 // `useReviewedRequest` yet. That interface takes one fully encoded transaction per registration

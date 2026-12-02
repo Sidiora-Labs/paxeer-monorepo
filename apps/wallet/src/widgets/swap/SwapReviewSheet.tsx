@@ -6,11 +6,20 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeftRight, X } from 'lucide-react';
-import { Button, ButtonPair, Checkbox, IconButton, Notice, SheetHeader, Skeleton, TokenLogo } from '@/components/ui';
+import {
+  Button,
+  ButtonPair,
+  Checkbox,
+  IconButton,
+  Notice,
+  SheetHeader,
+  Skeleton,
+  TokenLogo,
+} from '@/components/ui';
 import { rewriteLogoUrl } from '@/lib/mediaProxy';
 import { useLocale } from '@/providers/LocaleProvider';
 import { FactsGroup, type Fact } from './FactsGroup';
-import { fill } from './wording';
+import { fill, SWAP_REVIEW_WORDS } from './wording';
 import { TYPE } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
 import { useShell, useShellHeader } from '@/widgets/shell/useShell';
@@ -18,9 +27,22 @@ import { ShellPinnedActions } from '@/widgets/shell/ShellPinnedActions';
 import { useInterface } from '@/theme/interface';
 import { classifySwapError, describeSwapError } from './prettifyError';
 import { impactLevel } from './swapButtonState';
-import { fiatText, fiatValue, percentText, quoteInAmount, quoteOutAmount, rateText } from './swapFormat';
+import {
+  formatTokenAmount,
+  fiatText,
+  fiatValue,
+  percentText,
+  quoteInAmount,
+  quoteOutAmount,
+  rateText,
+} from './swapFormat';
 import { readSwapSession, useSwapSession } from './swapSession';
 import { minReceived } from './util';
+import {
+  canConfirmSwapApproval,
+  useSwapApprovalRequirement,
+  type SwapApprovalRequirement,
+} from './useSwapQuoteSelection';
 
 export function SwapReviewSheet() {
   const shell = useShell();
@@ -39,7 +61,7 @@ export function SwapReviewSheet() {
   // Cold link or a lost quote: back to the swap tab. Read live, so a render from before the publish never redirects.
   useEffect(() => {
     const live = readSwapSession();
-    if (!live || live.frozen || live.leaving || live.refreezing || moved.current) return;
+    if (live?.frozen || live?.leaving || live?.refreezing || moved.current) return;
     moved.current = true;
     shell.replace({ name: 'swap' });
   }, [session, shell]);
@@ -59,6 +81,7 @@ export function SwapReviewSheet() {
   }, [signing, intent, execError, shell]);
 
   const frozen = session?.frozen ?? null;
+  const { requirement, retry: retryApproval } = useSwapApprovalRequirement(frozen);
   const quote = frozen?.quote ?? null;
   const level = impactLevel(quote?.priceImpact);
   useEffect(() => setConsent(false), [quote]);
@@ -93,7 +116,12 @@ export function SwapReviewSheet() {
       label: t.rate,
       value: rateText(quote, session.rateInverted),
       trailing: (
-        <IconButton label={t.invertRate} glyph={16} onClick={actions.toggleRate} className="text-pax-mid">
+        <IconButton
+          label={t.invertRate}
+          glyph={16}
+          onClick={actions.toggleRate}
+          className="text-pax-mid"
+        >
           <ArrowLeftRight aria-hidden="true" />
         </IconButton>
       ),
@@ -125,32 +153,39 @@ export function SwapReviewSheet() {
     { label: t.network, value: 'Paxeer' },
   ];
 
-  const inlineError = execError && !classifySwapError(execError) ? describeSwapError(execError) : null;
+  const inlineError =
+    execError && !classifySwapError(execError) ? describeSwapError(execError) : null;
   const errorLine = !online ? t.offline : '';
-  const confirmDisabled = !online || expired || refreezing || (level === 'danger' && !consent);
+  const approvalReady = canConfirmSwapApproval(requirement);
+  const confirmDisabled =
+    !online || expired || refreezing || !approvalReady || (level === 'danger' && !consent);
 
   return (
     <div className="flex flex-col">
       {!desktop && (
-      <SheetHeader
-        title={t.reviewTitle}
-        leading={
-          desktop ? undefined : (
-          <IconButton
-            label={catalog.common.close}
-            disabled={signing}
-            onClick={actions.cancel}
-            className="text-pax-light disabled:text-pax-mid-dark"
-          >
-            <X aria-hidden="true" />
-          </IconButton>
-          )
-        }
-      />
+        <SheetHeader
+          title={t.reviewTitle}
+          leading={
+            desktop ? undefined : (
+              <IconButton
+                label={catalog.common.close}
+                disabled={signing}
+                onClick={actions.cancel}
+                className="text-pax-light disabled:text-pax-mid-dark"
+              >
+                <X aria-hidden="true" />
+              </IconButton>
+            )
+          }
+        />
       )}
       <div className="flex flex-col gap-4 px-4 pb-6">
         <div className="flex items-center gap-3 pt-2">
-          <TokenLogo symbol={quote.tokenOut.symbol} src={rewriteLogoUrl(quote.tokenOut.iconUrl)} size={40} />
+          <TokenLogo
+            symbol={quote.tokenOut.symbol}
+            src={rewriteLogoUrl(quote.tokenOut.iconUrl)}
+            size={40}
+          />
           <div className="min-w-0 flex-1">
             <p className={cn('truncate tabular-nums text-pax-off-white', TYPE.title3)}>
               {quote.amountOutDisplay} {quote.tokenOut.symbol}
@@ -158,13 +193,16 @@ export function SwapReviewSheet() {
             <p className={cn('truncate tabular-nums text-pax-subtle', TYPE.rowSub)}>
               {fill(t.forAmount, {
                 amount: `${payAmount} ${quote.tokenIn.symbol}`,
-                fiat: fiatText(payFiat ?? (quote.tokenOut.isStablecoin ? quoteOutAmount(quote) : null)),
+                fiat: fiatText(
+                  payFiat ?? (quote.tokenOut.isStablecoin ? quoteOutAmount(quote) : null)
+                ),
               })}
             </p>
           </div>
         </div>
         <FactsGroup title={t.priceGroup} facts={price} />
         <FactsGroup title={t.detailsGroup} facts={details} />
+        <SwapApprovalDetails requirement={requirement} onRetry={retryApproval} />
         {level === 'danger' ? (
           <Notice tone="error" title={t.impactVeryHigh}>
             {fill(t.impactBody, { percent: percentText(quote.priceImpact) })}
@@ -185,7 +223,10 @@ export function SwapReviewSheet() {
           </Checkbox>
         )}
         {errorLine && (
-          <p role="alert" className={cn('flex items-center gap-1.5 px-1 text-pax-error', TYPE.footnote)}>
+          <p
+            role="alert"
+            className={cn('flex items-center gap-1.5 px-1 text-pax-error', TYPE.footnote)}
+          >
             <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
             {errorLine}
           </p>
@@ -197,7 +238,11 @@ export function SwapReviewSheet() {
             <Button variant="secondary" onClick={actions.cancel}>
               {catalog.common.cancel}
             </Button>
-            <Button loading={refreezing} disabled={!online || refreezing} onClick={actions.refreshQuote}>
+            <Button
+              loading={refreezing}
+              disabled={!online || refreezing}
+              onClick={actions.refreshQuote}
+            >
               {t.refreshQuote}
             </Button>
           </ButtonPair>
@@ -213,11 +258,68 @@ export function SwapReviewSheet() {
               disabled={confirmDisabled || signing}
               onClick={() => void actions.confirm()}
             >
-              {t.confirmSwap}
+              {swapConfirmLabel(requirement, t.confirmSwap)}
             </Button>
           </ButtonPair>
         )}
       </ShellPinnedActions>
+    </div>
+  );
+}
+
+export function swapConfirmLabel(requirement: SwapApprovalRequirement, confirm: string): string {
+  if (requirement.status === 'checking') return SWAP_REVIEW_WORDS.checkingApproval;
+  if (requirement.status === 'unavailable') return SWAP_REVIEW_WORDS.approvalUnavailable;
+  return requirement.status === 'required' ? SWAP_REVIEW_WORDS.approveAndSwap : confirm;
+}
+
+export function SwapApprovalDetails({
+  requirement,
+  onRetry,
+}: {
+  requirement: SwapApprovalRequirement;
+  onRetry: () => void;
+}) {
+  if (requirement.status === 'not-required') return null;
+  if (requirement.status === 'checking')
+    return (
+      <div role="status" aria-label={SWAP_REVIEW_WORDS.checkingApproval}>
+        <Skeleton className="h-control w-full rounded-card" />
+      </div>
+    );
+  if (requirement.status === 'unavailable')
+    return (
+      <Notice tone="error" title={SWAP_REVIEW_WORDS.approvalUnavailable}>
+        {SWAP_REVIEW_WORDS.approvalReadFailed}
+        <Button variant="text" onClick={onRetry}>
+          {SWAP_REVIEW_WORDS.retryApproval}
+        </Button>
+      </Notice>
+    );
+  return (
+    <div className="flex flex-col gap-4">
+      <FactsGroup
+        facts={[
+          {
+            label: SWAP_REVIEW_WORDS.approval,
+            value: (
+              <span className="whitespace-normal break-words">
+                {fill(SWAP_REVIEW_WORDS.approvalAmount, {
+                  amount: formatTokenAmount(
+                    requirement.amount,
+                    requirement.token.decimals,
+                    requirement.token.decimals
+                  ),
+                  symbol: requirement.token.symbol,
+                })}
+              </span>
+            ),
+          },
+        ]}
+      />
+      {!requirement.exact && (
+        <Notice tone="warning">{SWAP_REVIEW_WORDS.exactApprovalUnavailable}</Notice>
+      )}
     </div>
   );
 }

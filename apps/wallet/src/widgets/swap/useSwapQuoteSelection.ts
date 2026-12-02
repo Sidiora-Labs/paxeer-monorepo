@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { SwapQuote } from '@/lib/swap';
+import { readSwapTokenApproval, type SwapTokenApproval } from './useSwapBalances';
 import { swapQuoteInputIdentity, useSwapQuotes, type UseSwapQuotesOptions } from './useSwapQuotes';
 
 export interface SwapApproval {
@@ -70,4 +71,47 @@ export function useSwapQuoteSelection(options: UseSwapQuotesOptions) {
     openApproval,
     closeApproval,
   };
+}
+
+export type SwapApprovalRequirement =
+  | SwapTokenApproval
+  | { status: 'checking' }
+  | { status: 'unavailable' };
+
+export function useSwapApprovalRequirement(approval: SwapApproval | null) {
+  const [attempt, setAttempt] = useState(0);
+  const [checked, setChecked] = useState<{
+    approval: SwapApproval;
+    attempt: number;
+    requirement: SwapApprovalRequirement;
+  } | null>(null);
+  useEffect(() => {
+    if (!approval) return;
+    let live = true;
+    void readSwapTokenApproval(approval.quote, approval.recipient).then(
+      (requirement) => {
+        if (live) setChecked({ approval, attempt, requirement });
+      },
+      () => {
+        if (live) setChecked({ approval, attempt, requirement: { status: 'unavailable' } });
+      }
+    );
+    return () => {
+      live = false;
+    };
+  }, [approval, attempt]);
+  const requirement: SwapApprovalRequirement = !approval
+    ? { status: 'not-required' }
+    : checked?.approval === approval && checked.attempt === attempt
+      ? checked.requirement
+      : { status: 'checking' };
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  return { requirement, retry };
+}
+
+export function canConfirmSwapApproval(requirement: SwapApprovalRequirement): boolean {
+  return (
+    requirement.status === 'not-required' ||
+    (requirement.status === 'required' && requirement.exact)
+  );
 }

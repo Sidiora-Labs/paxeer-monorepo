@@ -38,6 +38,7 @@ export function progressCallout(input: {
   pair: string;
 }): string {
   if (input.approvalPending) return `Approving ${input.paySymbol}`;
-  if (input.progress === 'partial') return `Step ${input.completedLegs + 1} of ${input.expectedLegs}`;
+  if (input.progress === 'partial')
+    return `Step ${input.completedLegs + 1} of ${input.expectedLegs}`;
   return input.pair;
 }

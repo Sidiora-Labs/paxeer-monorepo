@@ -26,7 +26,12 @@ export function SwapInfoSheet({
   const [titleKey, textKey] = SWAP_INFO_KEYS[topic];
   // The explanation is a centred dialog (300) with one acknowledging button.
   return (
-    <Dialog open={open} onClose={onClose} title={catalog.swap[titleKey]} description={catalog.swap[textKey]}>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={catalog.swap[titleKey]}
+      description={catalog.swap[textKey]}
+    >
       <Button size="block" onClick={onClose}>
         {catalog.swap.gotIt}
       </Button>
