@@ -97,6 +97,7 @@ const TRANSACTION_FIELDS = new Set([
   'value',
   'gas',
   'gasLimit',
+  'gasPrice',
   'maxFeePerGas',
   'maxPriorityFeePerGas',
   'nonce',
@@ -217,6 +218,11 @@ export function createLocalProvider(options: LocalProviderOptions): LocalAccount
     if (tx.from !== undefined) assertSender(tx.from);
     if (tx.chainId !== undefined && uint(tx.chainId) !== chainId) invalid();
     if (tx.gas !== undefined && tx.gasLimit !== undefined) invalid();
+    if (
+      tx.gasPrice !== undefined &&
+      (tx.maxFeePerGas !== undefined || tx.maxPriorityFeePerGas !== undefined)
+    )
+      invalid();
     const request: TransactionLike = { chainId };
     if (tx.to !== undefined && tx.to !== null) {
       if (typeof tx.to !== 'string') invalid();
@@ -231,11 +237,29 @@ export function createLocalProvider(options: LocalProviderOptions): LocalAccount
     if (tx.gas !== undefined || tx.gasLimit !== undefined) {
       request.gasLimit = uint(tx.gas ?? tx.gasLimit);
     }
+    if (tx.gasPrice !== undefined) request.gasPrice = uint(tx.gasPrice);
     if (tx.maxFeePerGas !== undefined) request.maxFeePerGas = uint(tx.maxFeePerGas);
     if (tx.maxPriorityFeePerGas !== undefined) {
       request.maxPriorityFeePerGas = uint(tx.maxPriorityFeePerGas);
     }
     await approve('eth_sendTransaction', params);
+    if (
+      request.gasPrice === undefined &&
+      (request.maxFeePerGas === undefined || request.maxPriorityFeePerGas === undefined)
+    ) {
+      const quote = await fee();
+      if ('maxFeePerGas' in quote) {
+        request.maxFeePerGas ??= uint(quote.maxFeePerGas);
+        request.maxPriorityFeePerGas ??= uint(quote.maxPriorityFeePerGas);
+      } else {
+        if (request.maxFeePerGas !== undefined || request.maxPriorityFeePerGas !== undefined)
+          invalid();
+        request.gasPrice = uint(quote.gasPrice);
+      }
+    }
+    request.type = request.maxFeePerGas !== undefined ? 2 : 0;
+    if (request.type === 2 && uint(request.maxPriorityFeePerGas) > uint(request.maxFeePerGas))
+      invalid();
     if (request.nonce === undefined) {
       request.nonce = getNumber(
         uint(
@@ -252,6 +276,7 @@ export function createLocalProvider(options: LocalProviderOptions): LocalAccount
         'to',
         'data',
         'value',
+        'gasPrice',
         'maxFeePerGas',
         'maxPriorityFeePerGas',
       ] as const) {
@@ -262,20 +287,6 @@ export function createLocalProvider(options: LocalProviderOptions): LocalAccount
       }
       request.gasLimit = uint(await read({ method: 'eth_estimateGas', params: [estimate] }));
     }
-    if (request.maxFeePerGas === undefined || request.maxPriorityFeePerGas === undefined) {
-      const quote = await fee();
-      if ('maxFeePerGas' in quote) {
-        request.maxFeePerGas ??= uint(quote.maxFeePerGas);
-        request.maxPriorityFeePerGas ??= uint(quote.maxPriorityFeePerGas);
-      } else {
-        if (request.maxFeePerGas !== undefined || request.maxPriorityFeePerGas !== undefined)
-          invalid();
-        request.gasPrice = uint(quote.gasPrice);
-      }
-    }
-    request.type = request.maxFeePerGas !== undefined ? 2 : 0;
-    if (request.type === 2 && uint(request.maxPriorityFeePerGas) > uint(request.maxFeePerGas))
-      invalid();
     const raw = await useKey((key) => signTransaction(key, request));
     if (retired || Transaction.from(raw).from !== address) throw new LocalProviderError(4100);
     return read({ method: 'eth_sendRawTransaction', params: [raw] });
