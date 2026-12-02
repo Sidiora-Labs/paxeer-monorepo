@@ -21,7 +21,12 @@ import { networkForChainId } from '@/lib/networks';
 import { captureError } from '@/lib/observability';
 import { preferencesRepository } from '@/platform/storage/repositories';
 import { WalletProvider, type WalletProviderProps } from '@/wallet/WalletProvider';
-import { APPROVAL_INERT_MS, createApprovalHost, type WaitingApproval } from './host';
+import {
+  APPROVAL_INERT_MS,
+  confirmEmbeddedRequest,
+  createApprovalHost,
+  type WaitingApproval,
+} from './host';
 import type { ApprovalFacts } from './request';
 import { callFacts } from './call-facts';
 
@@ -354,13 +359,37 @@ export function useReviewedRequest(): Host['register'] {
   return registerOutsideHost;
 }
 
-export function ApprovedWalletProvider(
-  props: Omit<WalletProviderProps, 'localConfirm' | 'localOnLock'>
-) {
+type ApprovedWalletProps = Omit<WalletProviderProps, 'localConfirm' | 'localOnLock'>;
+
+function WalletWithApproval({
+  props,
+  confirm,
+  cancelAll,
+}: {
+  props: ApprovedWalletProps;
+  confirm: Host['confirm'];
+  cancelAll: Host['cancelAll'];
+}) {
+  const delegate = props.confirm;
+  const embeddedConfirm = useCallback(
+    (request: ConfirmRequest) => confirmEmbeddedRequest(request, confirm, delegate),
+    [confirm, delegate]
+  );
+  return (
+    <WalletProvider
+      {...props}
+      confirm={embeddedConfirm}
+      localConfirm={confirm}
+      localOnLock={cancelAll}
+    />
+  );
+}
+
+export function ApprovedWalletProvider(props: ApprovedWalletProps) {
   return (
     <ApprovalHost>
       {(confirm, cancelAll) => (
-        <WalletProvider {...props} localConfirm={confirm} localOnLock={cancelAll} />
+        <WalletWithApproval props={props} confirm={confirm} cancelAll={cancelAll} />
       )}
     </ApprovalHost>
   );

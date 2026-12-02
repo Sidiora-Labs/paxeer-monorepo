@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { ethers } from 'ethers';
 import type { ConfirmRequest } from '@paxeer/wallet';
-import { APPROVAL_REGISTRATION_MS, createApprovalHost } from './host';
+import { APPROVAL_REGISTRATION_MS, confirmEmbeddedRequest, createApprovalHost } from './host';
 import { approvalFacts, reviewedFacts, registrationCovers, type ReviewedRequest } from './request';
 
 const ACCOUNT = '0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa';
@@ -242,4 +242,36 @@ async function typed_data_and_unreadable_requests_are_never_approved_unseen() {
 test(
   typed_data_and_unreadable_requests_are_never_approved_unseen.name,
   typed_data_and_unreadable_requests_are_never_approved_unseen
+);
+
+async function embedded_confirmation_requires_the_host_before_an_additional_policy() {
+  const host = createApprovalHost();
+  const delegated: ConfirmRequest[] = [];
+  const policy = (entry: ConfirmRequest) => {
+    delegated.push(entry);
+    return false;
+  };
+  for (const method of ['eth_sendTransaction', 'paxeer_sendTransactionReceipted']) {
+    const entry = { ...request(), method };
+    const refused = confirmEmbeddedRequest(entry, host.confirm, policy);
+    expect(host.current()?.facts).toEqual(approvalFacts(request()));
+    expect(delegated).toEqual([]);
+    host.answer(host.current()!.id, false);
+    await expect(refused).resolves.toBe(false);
+    expect(delegated).toEqual([]);
+    const approved = confirmEmbeddedRequest(entry, host.confirm, policy);
+    host.answer(host.current()!.id, true);
+    await expect(approved).resolves.toBe(false);
+    expect(delegated.splice(0)).toEqual([entry]);
+  }
+  const signing = message('Embedded message');
+  await expect(confirmEmbeddedRequest(signing, host.confirm, policy)).resolves.toBe(false);
+  expect(delegated).toEqual([signing]);
+  expect(host.current()).toBeNull();
+  host.close();
+  await expect(confirmEmbeddedRequest(request(), host.confirm)).resolves.toBe(false);
+}
+test(
+  embedded_confirmation_requires_the_host_before_an_additional_policy.name,
+  embedded_confirmation_requires_the_host_before_an_additional_policy
 );
