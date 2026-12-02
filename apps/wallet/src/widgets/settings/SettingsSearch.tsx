@@ -11,6 +11,7 @@ import { SettingsGlyph } from './settingsIcons';
 export interface SettingsSearchProps {
   query: string;
   mode: CustodyMode | null;
+  developerMode?: boolean;
   hasPage(slug: string): boolean;
   /** The no-results sentence; `{query}` is replaced by the query. */
   noResultsTitle: string;
@@ -20,8 +21,16 @@ export interface SettingsSearchProps {
 
 const ENGLISH = { results: 'Search results', one: '1 result', many: '{count} results' };
 
-export function SettingsSearch({ query, mode, hasPage, noResultsTitle, labels = ENGLISH, onSelect }: SettingsSearchProps) {
-  const results = searchSettings(query, { mode, hasPage });
+export function SettingsSearch({
+  query,
+  mode,
+  developerMode = false,
+  hasPage,
+  noResultsTitle,
+  labels = ENGLISH,
+  onSelect,
+}: SettingsSearchProps) {
+  const results = searchSettings(query, { mode, developerMode, hasPage });
   if (results.length === 0) {
     // The region's empty state: one muted sentence inside its card (K-20).
     return (
@@ -61,7 +70,9 @@ export function SettingsSearch({ query, mode, hasPage, noResultsTitle, labels = 
 /** Scrolls a row into view and highlights it for 1200 ms (after the page push settles). */
 export function highlightSettingsRow(row: string, delay = 450): void {
   window.setTimeout(() => {
-    const holder = Array.from(document.querySelectorAll<HTMLElement>(`[data-settings-row="${row}"]`)).at(-1);
+    const holder = Array.from(
+      document.querySelectorAll<HTMLElement>(`[data-settings-row="${row}"]`)
+    ).at(-1);
     if (!holder) return;
     const element = holder.querySelector<HTMLElement>('[data-ui="list-row"]') ?? holder;
     element.scrollIntoView?.({ block: 'center' });
