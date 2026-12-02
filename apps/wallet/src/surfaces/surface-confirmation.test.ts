@@ -28,7 +28,17 @@ import {
   readPerpsCollateral,
 } from './perpsCollateral';
 import { proveBridgeRung } from './test/bridgeRung';
-import { SurfaceChain, click, fieldError, mountSurface, radio, text, typeInto, until } from './test/chain';
+import {
+  SurfaceChain,
+  click,
+  fieldError,
+  mountSurface,
+  radio,
+  selectOption,
+  text,
+  typeInto,
+  until,
+} from './test/chain';
 import { DID, GrantChain, HEAD } from './test/grants';
 import { PerpsConfiguration } from './test/perpsConfiguration';
 import { RecordedBridgeChain } from './test/recordedReceipts';
@@ -234,7 +244,7 @@ async function collateral_selection_uses_served_asset_precision_and_refuses_stal
     ]);
     expect(select()!.value).toBe(USDL.address.toLowerCase());
     expect(container.textContent).toContain('Collateral amount (USDL)');
-    await typeInto(container, 'marketId', '3');
+    await selectOption(container, 'marketId', '3');
     await typeInto(container, 'collateralAmount', '1.2345678');
     await typeInto(container, 'leverage', '5');
     const send = () => container.querySelector<HTMLButtonElement>('[data-action="send"]');
@@ -276,7 +286,9 @@ async function collateral_selection_uses_served_asset_precision_and_refuses_stal
   );
   try {
     await until(
-      () => other.container.querySelector<HTMLSelectElement>('select')?.value === unsupported,
+      () =>
+        other.container.querySelector<HTMLSelectElement>('select[name="collateralToken"]')
+          ?.value === unsupported,
       'alternative configured asset'
     );
     expect(other.container.textContent).toContain(`Collateral amount (${unsupported})`);
@@ -340,7 +352,9 @@ async function collateral_selection_fails_closed_when_configuration_is_unavailab
     createElement(ExchangeView, { sidRate: null, collateralEndpoint: null })
   );
   try {
-    await typeInto(mounted.container, 'marketId', '3');
+    expect(
+      mounted.container.querySelector<HTMLSelectElement>('select[name="marketId"]')?.disabled
+    ).toBe(true);
     await typeInto(mounted.container, 'collateralAmount', '1');
     await typeInto(mounted.container, 'leverage', '5');
     await until(

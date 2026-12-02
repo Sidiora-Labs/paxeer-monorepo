@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   launchpad,
+  ethCall,
   type IntentLeg,
   type LaunchpadSpend,
   type ModuleTransaction,
@@ -29,6 +30,8 @@ import {
   useModuleSend,
   useSurfaceWallet,
 } from './useSurface';
+import { decodeFunctionResult, encodeFunctionData, isAddress, parseAbi, type Hex } from 'viem';
+import { SURFACE_FORM_WORDS as WORDS } from './config';
 import { SURFACE_WORDS } from './wording';
 
 export type LaunchpadAction = 'buy' | 'sell' | 'create' | 'claim';
@@ -51,14 +54,26 @@ export function launchpadOrder(
   buying: boolean,
   now: () => number
 ) {
+  return launchpadTokenOrder(pool, amountIn, minOut, minutes, buying, now, 0);
+}
+
+export function launchpadTokenOrder(
+  pool: string,
+  amountIn: string,
+  minOut: string,
+  minutes: string,
+  buying: boolean,
+  now: () => number,
+  tokenDecimals: number
+) {
   const seconds = Math.floor(now() / 1000);
   const deadline = seconds + parseDeadlineMinutes(minutes) * 60;
   if (!Number.isSafeInteger(seconds) || seconds < 0 || !Number.isSafeInteger(deadline))
     throw new RangeError('the deadline exceeds the supported range');
   return {
     pool,
-    amountIn: parseSurfaceAmount(amountIn, buying ? 6 : 0),
-    minOut: parseSurfaceAmount(minOut, buying ? 0 : 6),
+    amountIn: parseSurfaceAmount(amountIn, buying ? 6 : tokenDecimals),
+    minOut: parseSurfaceAmount(minOut, buying ? tokenDecimals : 6),
     deadline: BigInt(deadline),
   };
 }
@@ -69,6 +84,19 @@ const ACTIONS: readonly { value: LaunchpadAction; label: string }[] = [
   { value: 'create', label: 'Create' },
   { value: 'claim', label: 'Claim fees' },
 ];
+
+type FeeStrategy = '0' | '1' | '2' | '3';
+const FEE_STRATEGIES: readonly { value: FeeStrategy; label: string }[] = [
+  { value: '0', label: 'Claim' },
+  { value: '1', label: 'Burn' },
+  { value: '2', label: 'Airdrop' },
+  { value: '3', label: 'Liquidity rewards' },
+];
+const TOKEN_ABI = parseAbi([
+  'function tokenAddress() view returns (address)',
+  'function decimals() view returns (uint8)',
+  'function symbol() view returns (string)',
+]);
 
 export interface LaunchpadViewProps {
   readonly sidRate: string | null;
@@ -88,7 +116,61 @@ export function LaunchpadView({ sidRate, legs, now = Date.now }: LaunchpadViewPr
   const [deadlineMinutes, setDeadlineMinutes] = useState('10');
   const [name, setName] = useState('');
   const [symbol, setSymbol] = useState('');
-  const [feeStrategy, setFeeStrategy] = useState('0');
+  const [feeStrategy, setFeeStrategy] = useState<FeeStrategy>('0');
+  const [metadata, setMetadata] = useState<{
+    provider: typeof provider;
+    pool: string;
+    decimals: number;
+    symbol: string;
+  } | null>(null);
+  const [metadataError, setMetadataError] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setMetadataError(false);
+    if (!provider || !isAddress(pool)) return;
+    const read = async () => {
+      const token = decodeFunctionResult({
+        abi: TOKEN_ABI,
+        functionName: 'tokenAddress',
+        data: (await ethCall(
+          provider,
+          pool,
+          encodeFunctionData({ abi: TOKEN_ABI, functionName: 'tokenAddress' })
+        )) as Hex,
+      });
+      if (!isAddress(token) || BigInt(token) === 0n) throw new Error(WORDS.tokenMetadata);
+      const [decimals, symbol] = await Promise.all([
+        ethCall(provider, token, encodeFunctionData({ abi: TOKEN_ABI, functionName: 'decimals' })),
+        ethCall(provider, token, encodeFunctionData({ abi: TOKEN_ABI, functionName: 'symbol' })),
+      ]);
+      const precision = decodeFunctionResult({
+        abi: TOKEN_ABI,
+        functionName: 'decimals',
+        data: decimals as Hex,
+      });
+      const unit = decodeFunctionResult({
+        abi: TOKEN_ABI,
+        functionName: 'symbol',
+        data: symbol as Hex,
+      });
+      if (!unit.trim()) throw new Error(WORDS.tokenMetadata);
+      if (alive) setMetadata({ provider, pool, decimals: precision, symbol: unit });
+    };
+    void read().catch(() => {
+      if (alive) setMetadataError(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [provider, pool]);
+  const token = metadata?.provider === provider && metadata?.pool === pool ? metadata : null;
+  const tokenDecimals = token?.decimals ?? null;
+  const nameError = !name.trim()
+    ? WORDS.name
+    : Array.from(name).length > 32
+      ? WORDS.nameLength
+      : null;
+  const symbolError = /^[A-Z0-9]{1,11}$/u.test(symbol) ? null : WORDS.symbol;
 
   const built = useMemo(() => {
     if (!surfaceModule || !address) return { value: null, error: null };
@@ -96,15 +178,23 @@ export function LaunchpadView({ sidRate, legs, now = Date.now }: LaunchpadViewPr
       switch (action) {
         case 'buy':
         case 'sell': {
-          if (!pool || !amountIn || !minOut) return null;
+          if (!pool || !amountIn || !minOut || tokenDecimals === null) return null;
           const buying = action === 'buy';
-          const order = launchpadOrder(pool, amountIn, minOut, deadlineMinutes, buying, now);
+          const order = launchpadTokenOrder(
+            pool,
+            amountIn,
+            minOut,
+            deadlineMinutes,
+            buying,
+            now,
+            tokenDecimals
+          );
           return buying
             ? { tx: surfaceModule.buy(order), spend: { kind: 'buy', order } }
             : { tx: surfaceModule.sell(order), spend: { kind: 'sell', order } };
         }
         case 'create':
-          return name && symbol
+          return !nameError && !symbolError
             ? {
                 tx: surfaceModule.createMarket(name, symbol, Number(feeStrategy)),
                 spend: { kind: 'create' },
@@ -127,6 +217,9 @@ export function LaunchpadView({ sidRate, legs, now = Date.now }: LaunchpadViewPr
     symbol,
     feeStrategy,
     now,
+    tokenDecimals,
+    nameError,
+    symbolError,
   ]);
   const transaction = built.value?.tx ?? null;
   const spend = built.value?.spend;
@@ -136,6 +229,23 @@ export function LaunchpadView({ sidRate, legs, now = Date.now }: LaunchpadViewPr
     [surfaceModule, spend]
   );
   const state = useModuleSend(surfaceModule, provider, address, fee, approval);
+  const sendState = {
+    ...state,
+    send: async (tx: ModuleTransaction) => {
+      if ((action === 'buy' || action === 'sell') && surfaceModule && tokenDecimals !== null) {
+        const order = launchpadTokenOrder(
+          pool,
+          amountIn,
+          minOut,
+          deadlineMinutes,
+          action === 'buy',
+          now,
+          tokenDecimals
+        );
+        await state.send(action === 'buy' ? surfaceModule.buy(order) : surfaceModule.sell(order));
+      } else await state.send(tx);
+    },
+  };
   const createdMarket =
     state.sent?.rung === 'receipted' || state.sent?.rung === 'committed'
       ? state.sent.events.find((event) => event.event === 'MarketCreated')?.fields.pool
@@ -143,21 +253,31 @@ export function LaunchpadView({ sidRate, legs, now = Date.now }: LaunchpadViewPr
 
   const buying = action === 'buy';
   const nftError = checkField(nftId, (text) => parseSurfaceId(text));
-  const amountInError = checkField(amountIn, (text) => parseSurfaceAmount(text, buying ? 6 : 0));
-  const minOutError = checkField(minOut, (text) => parseSurfaceAmount(text, buying ? 0 : 6));
+  const amountInError =
+    tokenDecimals === null
+      ? null
+      : checkField(amountIn, (text) => parseSurfaceAmount(text, buying ? 6 : tokenDecimals));
+  const minOutError =
+    tokenDecimals === null
+      ? null
+      : checkField(minOut, (text) => parseSurfaceAmount(text, buying ? tokenDecimals : 6));
   const deadlineError =
-    deadlineMinutes === '' ? SURFACE_WORDS.field.deadline : checkField(deadlineMinutes, parseDeadlineMinutes);
+    deadlineMinutes === ''
+      ? SURFACE_WORDS.field.deadline
+      : checkField(deadlineMinutes, parseDeadlineMinutes);
   const fieldShown = Boolean(
     action === 'claim'
       ? nftError
       : action === 'create'
-        ? false
+        ? nameError || symbolError
         : amountInError || minOutError || deadlineError
   );
 
   const missing =
     action === 'claim'
-      ? nftId ? undefined : 'Enter a fee NFT id'
+      ? nftId
+        ? undefined
+        : 'Enter a fee NFT id'
       : action === 'create'
         ? !name
           ? 'Enter a name'
@@ -205,16 +325,14 @@ export function LaunchpadView({ sidRate, legs, now = Date.now }: LaunchpadViewPr
                 onChange={(e) => setPool(e.target.value)}
               />
               <AmountField
-                label={action === 'buy' ? 'Pay (USDL)' : 'Sell (token base units)'}
+                label={action === 'buy' ? 'Pay (USDL)' : `You sell (${token?.symbol ?? '—'})`}
                 name="amountIn"
                 value={amountIn}
                 error={amountInError}
                 onChange={setAmountIn}
               />
               <AmountField
-                label={
-                  action === 'buy' ? 'Receive at least (token base units)' : 'Receive at least (USDL)'
-                }
+                label={`You receive at least (${action === 'buy' ? (token?.symbol ?? '—') : 'USDL'})`}
                 name="minOut"
                 value={minOut}
                 error={minOutError}
@@ -236,23 +354,26 @@ export function LaunchpadView({ sidRate, legs, now = Date.now }: LaunchpadViewPr
                 label="Name"
                 name="name"
                 value={name}
+                error={nameError ?? undefined}
                 onChange={(e) => setName(e.target.value)}
               />
               <TextField
                 label="Symbol"
                 name="symbol"
                 value={symbol}
+                error={symbolError ?? undefined}
                 onChange={(e) => setSymbol(e.target.value)}
               />
-              {/* the fee strategy stays a number field: the set of strategies is not known to the wallet */}
-              <TextField
+              <SegmentedControl
                 label="Fee strategy"
-                name="feeStrategy"
-                inputMode="numeric"
                 value={feeStrategy}
-                onChange={(e) => setFeeStrategy(e.target.value)}
+                options={FEE_STRATEGIES}
+                onChange={setFeeStrategy}
               />
             </>
+          )}
+          {metadataError && (action === 'buy' || action === 'sell') && (
+            <SurfaceNotice role="token-metadata">{WORDS.tokenMetadata}</SurfaceNotice>
           )}
           <BuildError error={built.error} fieldShown={fieldShown} />
           {spend && (
@@ -267,7 +388,7 @@ export function LaunchpadView({ sidRate, legs, now = Date.now }: LaunchpadViewPr
             missing={missing}
             transaction={transaction}
             blocked={fee.blocked}
-            state={state}
+            state={sendState}
           />
         </>
       }

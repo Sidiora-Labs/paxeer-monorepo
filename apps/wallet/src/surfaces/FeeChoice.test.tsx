@@ -26,7 +26,7 @@ import { WalletProvider, useWallet } from '@/wallet/WalletProvider';
 import { IdentitySession } from '@/wallet/identity';
 import { EMAIL, EMAIL_CODE, startGateway } from '@/wallet/test/gateway';
 import { mount } from '@/account/test/render';
-import { FeeChoice, quantity } from './FeeChoice';
+import { FeeChoice, FeesView, quantity } from './FeeChoice';
 import { SendButton, SentResult, SurfaceFrame } from './Surface';
 import { useFeeSelection, useModuleSend, useSurfaceWallet } from './useSurface';
 import { SurfaceChain, click, mountSurface, text, until, type Mounted } from './test/chain';
@@ -539,7 +539,9 @@ describe('FeeChoice', () => {
     expect(container.querySelector('[data-role="fee-blocked"]')).toBeNull();
 
     await click(choice(container, 'pax_gas'), 'pax gas');
-    expect(text(container, '[data-role="fee-blocked"]')).toBe('Clear the fee token preference first.');
+    expect(text(container, '[data-role="fee-blocked"]')).toBe(
+      'Clear the fee token preference first.'
+    );
     expect(container.querySelector('[data-role="fee-blocked"]')?.getAttribute('data-reason')).toBe(
       'clear the fee token preference first'
     );
@@ -577,4 +579,46 @@ function fee_choice_refuses_noncanonical_rpc_gas_quantities() {
 test(
   fee_choice_refuses_noncanonical_rpc_gas_quantities.name,
   fee_choice_refuses_noncanonical_rpc_gas_quantities
+);
+
+async function fees_page_applies_preferences_without_transaction_controls() {
+  mounted = await mountSurface(chain, <FeesView sidRate={null} />);
+  const { container } = mounted;
+  await until(
+    () => text(container, '[data-role="fee-denom"]').includes('none'),
+    'fee preference read'
+  );
+  expect(container.textContent).not.toContain('no transaction yet');
+  expect(container.querySelector('[data-action="send"]')).toBeNull();
+  await click(choice(container, 'sid_sponsored'), 'sponsored preference');
+  expect(choice(container, 'sid_sponsored').getAttribute('aria-checked')).toBe('true');
+  expect(container.textContent).toContain('Chosen per transaction on the page that sends it');
+  expect(container.querySelector('input')).toBeNull();
+  expect(container.querySelector('[data-action="sponsored-consent"]')).toBeNull();
+  expect(container.querySelector('button:disabled')).toBeNull();
+  expect(chain.sent).toEqual([]);
+  await click(choice(container, 'sid_native'), 'SID preference');
+  const apply = container.querySelector<HTMLButtonElement>('[data-action="fee-preference"]');
+  expect(apply?.textContent).toBe('Use this');
+  expect(apply?.disabled).toBe(false);
+  await click(apply, 'apply SID preference');
+  await until(
+    () => text(container, '[data-role="fee-denom"]') === `Fee token: ${SIDIORA_FEE_DENOM}`,
+    'SID preference applied'
+  );
+  expect(chain.sent[0]?.data).toBe(feeToken(chain).setFeeDenom(SIDIORA_FEE_DENOM).data);
+  expect(chain.methods).toContain('px_getReceiptKeys');
+  expect(chain.methods).toContain('eth_getRawTransactionByHash');
+  await click(choice(container, 'pax_gas'), 'PAX preference');
+  await click(container.querySelector('[data-action="fee-preference"]'), 'apply PAX preference');
+  await until(
+    () => text(container, '[data-role="fee-denom"]') === 'Fee token: none, gas is paid in PAX',
+    'PAX preference applied'
+  );
+  expect(chain.sent[1]?.data).toBe(feeToken(chain).clearFeeDenom().data);
+  expect(container.textContent).toContain('In use');
+}
+test(
+  fees_page_applies_preferences_without_transaction_controls.name,
+  fees_page_applies_preferences_without_transaction_controls
 );

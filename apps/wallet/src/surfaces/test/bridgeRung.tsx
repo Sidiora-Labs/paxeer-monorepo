@@ -2,13 +2,21 @@ import { expect } from 'vitest';
 import { bridge } from '@paxeer/wallet';
 import { LAYERX_BRIDGE_PRECOMPILE } from '@sidiora/layerx-sdk';
 import { formatUnits, parseTransaction } from 'viem';
+import { bridgePortfolio } from './portfolio';
 import { BridgeView } from '../BridgeView';
 import { RecordedBridgeChain } from './recordedReceipts';
-import { click, mountSurface, text, typeInto, until } from './chain';
+import { click, mountSurface, selectOption, text, typeInto, until } from './chain';
 
 export async function proveBridgeRung(observe?: (container: HTMLDivElement) => void) {
   const chain = new RecordedBridgeChain();
-  const mounted = await mountSurface(chain, <BridgeView sidRate={null} />);
+  const log = chain.recording.receiptJson.logs?.[0];
+  if (!log) throw new Error('No recorded bridge log');
+  const asset = String(bridge(chain).decodeEvent(log).fields.asset);
+  const mounted = await mountSurface(
+    chain,
+    <BridgeView sidRate={null} />,
+    await bridgePortfolio(chain.address, asset)
+  );
   const { container } = mounted;
   try {
     const log = chain.recording.receiptJson.logs?.[0];
@@ -22,8 +30,7 @@ export async function proveBridgeRung(observe?: (container: HTMLDivElement) => v
     );
     expect(expected.data).toBe(parseTransaction(chain.recording.rawTransaction).data);
     await typeInto(container, 'chain', String(decoded.fields.chain));
-    await typeInto(container, 'asset', String(decoded.fields.asset));
-    await typeInto(container, 'decimals', '18');
+    await selectOption(container, 'asset', String(decoded.fields.asset));
     await typeInto(container, 'amount', formatUnits(BigInt(String(decoded.fields.amount)), 18));
     await typeInto(container, 'recipient', String(decoded.fields.recipient));
     const send = () => container.querySelector<HTMLButtonElement>('[data-action="send"]');
