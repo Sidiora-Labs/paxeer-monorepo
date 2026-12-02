@@ -184845,7 +184845,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.217]
 title = "Consume the page bound of a history read at the read contract of the wallet, so that the transactions and the token transfers of an address reach the explorer with names that it declares, with six cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
