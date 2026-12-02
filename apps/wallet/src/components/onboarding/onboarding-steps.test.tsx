@@ -13,7 +13,17 @@ vi.mock('@/wallet/WalletProvider', () => ({
 
 // The setup flows are the setup module's; here only their mount point is checked.
 vi.mock('@/widgets/walletSetup', () => ({
-  WalletSetup: ({ flow, host, onCancel, replace }: { flow: string; host: string; onCancel(): void; replace?: boolean }) => (
+  WalletSetup: ({
+    flow,
+    host,
+    onCancel,
+    replace,
+  }: {
+    flow: string;
+    host: string;
+    onCancel(): void;
+    replace?: boolean;
+  }) => (
     <main data-view={`setup-${flow}`} data-host={host} data-replace={String(Boolean(replace))}>
       <button type="button" onClick={onCancel}>
         Cancel setup
@@ -22,6 +32,8 @@ vi.mock('@/widgets/walletSetup', () => ({
   ),
 }));
 
+import { signInDraftRepository } from './sign-in-state';
+import { signInReturnRepository } from '@/app/auth/return-address';
 import { firstRunHeld } from './first-run-hold';
 import { Onboarding } from './Onboarding';
 import { ONBOARDING_STEPS } from './use-onboarding-step';
@@ -71,6 +83,8 @@ async function click(element: HTMLElement) {
 
 beforeEach(() => {
   window.history.replaceState(null, '');
+  signInDraftRepository.remove();
+  signInReturnRepository.remove();
   wallet.current = walletState();
 });
 
@@ -78,6 +92,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
   container.remove();
+  vi.useRealTimers();
 });
 
 function welcome_renders_both_ways_in() {
@@ -96,7 +111,9 @@ function welcome_disables_the_primary_and_says_unavailable_without_managed_custo
   return (async () => {
     wallet.current = walletState({ embeddedAvailable: false });
     await mount();
-    expect(container.querySelector<HTMLButtonElement>('button.pax-wallet-choice')!.disabled).toBe(true);
+    expect(container.querySelector<HTMLButtonElement>('button.pax-wallet-choice')!.disabled).toBe(
+      true
+    );
     expect(container.textContent).toContain('Unavailable');
     await act(async () => root?.unmount());
 
@@ -105,7 +122,9 @@ function welcome_disables_the_primary_and_says_unavailable_without_managed_custo
     await act(async () => {
       root!.render(<Onboarding />);
     });
-    expect(container.querySelector<HTMLButtonElement>('button.pax-wallet-choice')!.disabled).toBe(false);
+    expect(container.querySelector<HTMLButtonElement>('button.pax-wallet-choice')!.disabled).toBe(
+      false
+    );
     expect(container.textContent).not.toContain('Unavailable');
   })();
 }
@@ -130,7 +149,10 @@ function back_from_the_first_step_returns_to_the_welcome() {
     expect(window.history.state?.onboarding).toBe('welcome');
   })();
 }
-test(back_from_the_first_step_returns_to_the_welcome.name, back_from_the_first_step_returns_to_the_welcome);
+test(
+  back_from_the_first_step_returns_to_the_welcome.name,
+  back_from_the_first_step_returns_to_the_welcome
+);
 
 function history_holds_step_names_only() {
   return (async () => {
@@ -146,7 +168,7 @@ function history_holds_step_names_only() {
     const state = window.history.state as Record<string, unknown>;
     expect(state.onboarding).toBe('embedded-signin');
     expect(ONBOARDING_STEPS).toContain(state.onboarding);
-    expect(Object.keys(state)).toEqual(['onboarding']);
+    expect(Object.keys(state)).toEqual(['onboarding', 'onboardingPosition']);
     expect(JSON.stringify(state)).not.toContain('someone');
   })();
 }
@@ -159,7 +181,12 @@ function a_browser_wallet_row_connects_that_wallet() {
       connectInjected,
       injected: [
         {
-          info: { uuid: 'wallet-one', name: 'Wallet One', icon: 'data:image/svg+xml,%3Csvg/%3E', rdns: 'test.one' },
+          info: {
+            uuid: 'wallet-one',
+            name: 'Wallet One',
+            icon: 'data:image/svg+xml,%3Csvg/%3E',
+            rdns: 'test.one',
+          },
           provider: {},
         },
       ],
@@ -199,7 +226,10 @@ function a_different_email_returns_to_the_email_step_without_a_second_entry() {
     await mount();
     const start = window.history.length;
     await click(container.querySelector<HTMLButtonElement>('button.pax-wallet-choice')!);
-    await typeInto(container.querySelector<HTMLInputElement>('#signin-email')!, 'someone@example.test');
+    await typeInto(
+      container.querySelector<HTMLInputElement>('#signin-email')!,
+      'someone@example.test'
+    );
     await click(button('Send code'));
     expect(container.querySelector('[data-view="embedded-code"]')).not.toBeNull();
     expect(window.history.length).toBe(start + 2);
@@ -229,14 +259,20 @@ function typed_sign_in_text_holds_the_first_run_frame() {
     await mount();
     expect(firstRunHeld()).toBe(false);
     await click(container.querySelector<HTMLButtonElement>('button.pax-wallet-choice')!);
-    await typeInto(container.querySelector<HTMLInputElement>('#signin-email')!, 'someone@example.test');
+    await typeInto(
+      container.querySelector<HTMLInputElement>('#signin-email')!,
+      'someone@example.test'
+    );
     expect(firstRunHeld()).toBe(true);
     expect(container.querySelector('main[data-first-run-hold]')).not.toBeNull();
     await typeInto(container.querySelector<HTMLInputElement>('#signin-email')!, '');
     expect(firstRunHeld()).toBe(false);
   })();
 }
-test(typed_sign_in_text_holds_the_first_run_frame.name, typed_sign_in_text_holds_the_first_run_frame);
+test(
+  typed_sign_in_text_holds_the_first_run_frame.name,
+  typed_sign_in_text_holds_the_first_run_frame
+);
 
 function each_device_row_opens_its_setup_flow_in_the_first_run_frame_and_cancel_returns_to_the_choice() {
   return (async () => {
@@ -248,7 +284,9 @@ function each_device_row_opens_its_setup_flow_in_the_first_run_frame_and_cancel_
       ['Import a private key', 'import'],
     ] as const) {
       await click(button('Use a recovery phrase or key'));
-      const option = Array.from(container.querySelectorAll('button')).find((element) => element.textContent?.includes(row));
+      const option = Array.from(container.querySelectorAll('button')).find((element) =>
+        element.textContent?.includes(row)
+      );
       expect(option, row).toBeDefined();
       await click(option!);
       const page = container.querySelector(`main[data-view="setup-${flow}"]`);
@@ -273,7 +311,12 @@ test(
 
 function device_rows_are_disabled_with_a_reason_when_the_browser_cannot_keep_a_wallet() {
   return (async () => {
-    wallet.current = walletState({ localAvailable: false, injected: [], hasLocalWallet: false, localState: { hasWallet: false } });
+    wallet.current = walletState({
+      localAvailable: false,
+      injected: [],
+      hasLocalWallet: false,
+      localState: { hasWallet: false },
+    });
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -303,17 +346,21 @@ function the_code_submits_at_its_sixth_digit_and_a_disabled_button_says_what_it_
     expect(document.getElementById(send.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
       'Enter your email to get a code.'
     );
-    await typeInto(container.querySelector<HTMLInputElement>('#signin-email')!, 'someone@example.test');
+    await typeInto(
+      container.querySelector<HTMLInputElement>('#signin-email')!,
+      'someone@example.test'
+    );
     expect(button('Send code').getAttribute('aria-describedby')).toBeNull();
     await click(button('Send code'));
 
     const verify = button('Verify code');
-    expect(document.getElementById(verify.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-      'Enter the code from the email.'
-    );
+    expect(
+      document.getElementById(verify.getAttribute('aria-describedby') ?? '')?.textContent
+    ).toBe('Enter the code from the email.');
     await typeInto(container.querySelector<HTMLInputElement>('#signin-code')!, '12345');
     expect(verifyEmailCode).not.toHaveBeenCalled();
-    await typeInto(container.querySelector<HTMLInputElement>('#signin-code')!, '123456');
+    await typeInto(container.querySelector<HTMLInputElement>('#signin-code')!, '123 456');
+    expect(container.querySelector<HTMLInputElement>('#signin-code')!.value).toBe('123456');
     expect(verifyEmailCode).toHaveBeenCalledTimes(1);
     expect(verifyEmailCode).toHaveBeenCalledWith('someone@example.test', '123456');
   })();
@@ -325,13 +372,26 @@ test(
 
 function send_a_new_code_calls_the_same_send_again_for_the_same_address() {
   return (async () => {
+    vi.useFakeTimers();
     const sendEmailCode = vi.fn(async () => undefined);
     wallet.current = walletState({ sendEmailCode, verifyEmailCode: vi.fn(async () => undefined) });
     await mount();
     await click(container.querySelector<HTMLButtonElement>('button.pax-wallet-choice')!);
-    await typeInto(container.querySelector<HTMLInputElement>('#signin-email')!, 'someone@example.test');
+    await typeInto(
+      container.querySelector<HTMLInputElement>('#signin-email')!,
+      'someone@example.test'
+    );
     await click(button('Send code'));
-    await click(button('Send a new code'));
+    expect(button('Resend code in 0:30').disabled).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(29_000);
+    });
+    expect(button('Resend code in 0:01').disabled).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(button('Resend code').disabled).toBe(false);
+    await click(button('Resend code'));
     expect(sendEmailCode).toHaveBeenCalledTimes(2);
     expect(sendEmailCode).toHaveBeenLastCalledWith('someone@example.test');
     expect(container.textContent).toContain('A new code is on its way.');
@@ -346,11 +406,14 @@ function a_rejected_code_shows_a_fixed_line_and_never_the_provider_text() {
     wallet.current = walletState({ sendEmailCode: vi.fn(async () => undefined), verifyEmailCode });
     await mount();
     await click(container.querySelector<HTMLButtonElement>('button.pax-wallet-choice')!);
-    await typeInto(container.querySelector<HTMLInputElement>('#signin-email')!, 'someone@example.test');
+    await typeInto(
+      container.querySelector<HTMLInputElement>('#signin-email')!,
+      'someone@example.test'
+    );
     await click(button('Send code'));
     await typeInto(container.querySelector<HTMLInputElement>('#signin-code')!, '000000');
     await act(async () => undefined);
-    expect(container.textContent).toContain('That code did not work. Check it or send a new code.');
+    expect(container.textContent).toContain('That code is not right. Check it and try again.');
     expect(container.textContent).not.toContain('provider internal text');
   })();
 }

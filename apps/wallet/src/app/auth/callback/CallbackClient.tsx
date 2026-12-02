@@ -9,9 +9,18 @@ import { Spinner } from '@/components/ui/feedback';
 import { Button } from '@/components/ui/primitives';
 import { custodyChoiceRepository } from '@/platform/storage/repositories';
 import { useWallet } from '@/wallet/WalletProvider';
+import { signInDestination, signInReturnRepository, walletRouterAddress } from '../return-address';
 import { ApprovedWalletProvider } from '@/wallet/approval/ApprovalHost';
 
 const TIMEOUT_MS = 8_000;
+
+export function finishSignInCallback(replace: (address: string) => void): void {
+  const destination = signInDestination();
+  signInReturnRepository.remove();
+  replace(walletRouterAddress(destination));
+}
+
+export const SIGN_IN_RETRY = '/?onboarding=embedded-signin';
 
 export default function CallbackClient() {
   const [armed, setArmed] = useState(false);
@@ -33,14 +42,13 @@ function CallbackInner() {
   const [timedOut, setTimedOut] = useState(false);
 
   const handleRetry = useCallback(() => {
-    router.replace('/');
+    router.replace(SIGN_IN_RETRY);
   }, [router]);
 
-  // Focus moves to the heading once when the failure appears.
-  const focusTitle = useCallback((element: HTMLHeadingElement | null) => element?.focus(), []);
-
   useEffect(() => {
-    if (status === 'ready') router.replace('/');
+    if (status === 'ready') {
+      finishSignInCallback((address) => router.replace(address));
+    }
   }, [status, router]);
 
   useEffect(() => {
@@ -50,9 +58,16 @@ function CallbackInner() {
 
   const error = configError
     ? copy.callbackUnconfigured
-    : (walletError ??
-      (status === 'signed-out' || timedOut ? copy.callbackIncomplete : null));
+    : walletError || status === 'signed-out' || timedOut
+      ? copy.callbackIncomplete
+      : null;
 
+  return <CallbackStatus error={error} onRetry={handleRetry} />;
+}
+
+export function CallbackStatus({ error, onRetry }: { error: string | null; onRetry: () => void }) {
+  const copy = useOnboardingCopy();
+  const focusTitle = useCallback((element: HTMLHeadingElement | null) => element?.focus(), []);
   if (error) {
     return (
       <StatusPage
@@ -64,7 +79,7 @@ function CallbackInner() {
         message={error}
         messageRole="alert"
         action={
-          <Button size="block" onClick={handleRetry}>
+          <Button size="block" onClick={onRetry}>
             {copy.tryAgain}
           </Button>
         }
@@ -73,6 +88,11 @@ function CallbackInner() {
   }
 
   return (
-    <StatusPage view="auth-callback" busy glyph={<Spinner size={32} />} title={copy.callbackLoading} />
+    <StatusPage
+      view="auth-callback"
+      busy
+      glyph={<Spinner size={32} />}
+      title={copy.callbackLoading}
+    />
   );
 }
