@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { ShellRouteName } from '@/domains/shell';
+import {
+  parseRouteUrl,
+  serializeRoute,
+  type ShellRouteName,
+  type PushedRoute,
+} from '@/domains/shell';
 import {
   applyRoute,
   closeOverlay,
@@ -51,7 +56,9 @@ const CONFIG: NavigatorConfig = {
 
 function sheetNames(loc: ShellLocation): string[][] {
   return loc.sheets.map((sheet) =>
-    sheet.map((f) => ('page' in f.route && f.route.page ? `${f.route.name}:${f.route.page}` : f.route.name))
+    sheet.map((f) =>
+      'page' in f.route && f.route.page ? `${f.route.name}:${f.route.page}` : f.route.name
+    )
   );
 }
 
@@ -150,7 +157,13 @@ describe('shell navigator: pages of a pushed route', () => {
     loc = push(loc, { name: 'pns', page: 'name/alice' }, CONFIG);
     expect(stackNames(loc)).toHaveLength(2 + SHEET_PAGE_LIMIT);
     loc = push(loc, { name: 'pns', page: 'name/bob' }, CONFIG);
-    expect(stackNames(loc)).toEqual(['discover', 'pns', 'pns:register', 'pns:name', 'pns:name/bob']);
+    expect(stackNames(loc)).toEqual([
+      'discover',
+      'pns',
+      'pns:register',
+      'pns:name',
+      'pns:name/bob',
+    ]);
   });
 
   it('refuses a page that is not registered and pushes a new root for another token', () => {
@@ -159,7 +172,12 @@ describe('shell navigator: pages of a pushed route', () => {
     expect(push(loc, { name: 'pns', page: 'unknown' }, CONFIG)).toBe(loc);
     let token = push(initialLocation(), { name: 'token-detail', token: TOKEN }, OPEN_CONFIG);
     token = push(token, { name: 'token-detail', token: RECIPIENT, page: 'about' }, OPEN_CONFIG);
-    expect(stackNames(token)).toEqual(['portfolio', 'token-detail', 'token-detail', 'token-detail:about']);
+    expect(stackNames(token)).toEqual([
+      'portfolio',
+      'token-detail',
+      'token-detail',
+      'token-detail:about',
+    ]);
   });
 
   it('builds the root and the page frames of a cold link within the page limit', () => {
@@ -233,7 +251,13 @@ describe('shell navigator: page sheets', () => {
     loc = pushSheetPage(loc, 'security/pin', CONFIG);
     loc = pushSheetPage(loc, 'security/pin/change', CONFIG);
     expect(sheetNames(loc)).toEqual([
-      ['accounts', 'settings', 'settings:security', 'settings:security/pin', 'settings:security/pin/change'],
+      [
+        'accounts',
+        'settings',
+        'settings:security',
+        'settings:security/pin',
+        'settings:security/pin/change',
+      ],
     ]);
     const beyond = pushSheetPage(loc, 'account', CONFIG);
     expect(sheetNames(beyond)).toEqual([
@@ -277,7 +301,11 @@ describe('shell navigator: cold links and reloads', () => {
     expect(sheetNames(send.location)).toEqual([
       ['send', 'send:to', 'send:to/amount', 'send:to/amount/review'],
     ]);
-    expect(topRoute(send.location)).toEqual({ name: 'send', to: RECIPIENT, page: 'to/amount/review' });
+    expect(topRoute(send.location)).toEqual({
+      name: 'send',
+      to: RECIPIENT,
+      page: 'to/amount/review',
+    });
     const tx = fromRoute({ name: 'tx-detail', hash: HASH }, CONFIG);
     expect(tx.location.tab).toBe('transactions');
     expect(sheetNames(tx.location)).toEqual([['tx-detail']]);
@@ -318,7 +346,9 @@ describe('shell navigator: cold links and reloads', () => {
       'security',
       'security/pin/change',
     ]);
-    expect(pagePaths('settings', 'security/pin/change', CONFIG, 1)).toEqual(['security/pin/change']);
+    expect(pagePaths('settings', 'security/pin/change', CONFIG, 1)).toEqual([
+      'security/pin/change',
+    ]);
     expect(pagePaths('settings', 'nope', CONFIG)).toBeNull();
     expect(pagePaths('settings', 'Security', OPEN_CONFIG)).toBeNull();
   });
@@ -356,17 +386,25 @@ describe('shell navigator: history state', () => {
     wrongKind.paxportLocation.stacks.portfolio.push({ id: 'f9', route: { name: 'send' } });
     expect(fromHistoryState(wrongKind, 'session-a')).toBeNull();
     const tooMany = JSON.parse(JSON.stringify(state));
-    tooMany.paxportLocation.sheets = [...tooMany.paxportLocation.sheets, ...tooMany.paxportLocation.sheets, ...tooMany.paxportLocation.sheets];
+    tooMany.paxportLocation.sheets = [
+      ...tooMany.paxportLocation.sheets,
+      ...tooMany.paxportLocation.sheets,
+      ...tooMany.paxportLocation.sheets,
+    ];
     expect(fromHistoryState(tooMany, 'session-a')).toBeNull();
   });
 
   it('writes only the top frame into the URL', () => {
     let loc = push(initialLocation(), { name: 'token-detail', token: TOKEN, symbol: 'TST' });
     expect(toUrl(loc)).toBe(`/wallet/?screen=token-detail&token=${TOKEN}&symbol=TST`);
-    loc = openSheet(loc, { name: 'send', token: 'pax', to: RECIPIENT, amount: '1.5', chain: '125' });
-    expect(toUrl(loc)).toBe(
-      `/wallet/?screen=send&token=pax&to=${RECIPIENT}&amount=1.5&chain=125`
-    );
+    loc = openSheet(loc, {
+      name: 'send',
+      token: 'pax',
+      to: RECIPIENT,
+      amount: '1.5',
+      chain: '125',
+    });
+    expect(toUrl(loc)).toBe(`/wallet/?screen=send&token=pax&to=${RECIPIENT}&amount=1.5&chain=125`);
     expect(toUrl(initialLocation('swap'))).toBe('/wallet/?screen=swap');
     expect(toUrl(initialLocation())).toBe('/wallet/');
   });
@@ -435,16 +473,17 @@ describe('shell navigator: overlays, replace and external navigation', () => {
     expect(loc.tab).toBe('discover');
   });
 
-  it('re-tap of the active tab: scroll first, pop to the root on the next tap', () => {
-    expect(retapAction({ depth: 3, armed: false, scrollTop: 200 })).toBe('scroll');
-    expect(retapAction({ depth: 3, armed: true, scrollTop: 0 })).toBe('pop');
+  it('re-tap of the active tab returns to its root before scrolling', () => {
+    expect(retapAction({ depth: 3, armed: false, scrollTop: 200 })).toBe('pop-to-root');
+    expect(retapAction({ depth: 3, armed: true, scrollTop: 0 })).toBe('pop-to-root');
     expect(retapAction({ depth: 1, armed: true, scrollTop: 50 })).toBe('scroll');
     expect(retapAction({ depth: 1, armed: false, scrollTop: 0 })).toBe('none');
   });
 });
 
 describe('shell navigator: desktop tab switch', () => {
-  const settingsOpen = () => openSheet(initialLocation(), { name: 'settings', page: 'contacts' }, {}, CONFIG);
+  const settingsOpen = () =>
+    openSheet(initialLocation(), { name: 'settings', page: 'contacts' }, {}, CONFIG);
 
   it('keeps ignoring the tab switch on the phone while a sheet is open', () => {
     const loc = settingsOpen();
@@ -474,7 +513,12 @@ describe('shell navigator: desktop tab switch', () => {
   it('ignores the switch on the desktop while only dialogs or popovers are open', () => {
     const receive = openSheet(initialLocation(), { name: 'receive' }, {}, CONFIG);
     expect(switchTab(receive, 'swap', 'desktop', CONFIG)).toBe(receive);
-    const tx = openSheet(initialLocation('transactions'), { name: 'tx-detail', hash: HASH }, {}, CONFIG);
+    const tx = openSheet(
+      initialLocation('transactions'),
+      { name: 'tx-detail', hash: HASH },
+      {},
+      CONFIG
+    );
     expect(switchTab(tx, 'swap', 'desktop', CONFIG)).toBe(tx);
     const accounts = openSheet(initialLocation(), { name: 'accounts' }, {}, CONFIG);
     expect(switchTab(accounts, 'swap', 'desktop', CONFIG)).toBe(accounts);
@@ -506,3 +550,87 @@ describe('shell navigator: desktop tab switch', () => {
     expect(toUrl(back)).toBe('/wallet/?screen=token-detail&token=pax');
   });
 });
+
+function pushedRoutesAlwaysRoundTripAndInvalidContractsStayPut() {
+  const base = initialLocation();
+  for (const token of ['pax', TOKEN, '0xABCDEF1234567890ABCDEF1234567890ABCDEF12']) {
+    for (const symbol of [undefined, 'TST', 'Wrapped PAX 2', '資産', 'A'.repeat(21), '']) {
+      const next = push(base, {
+        name: 'token-detail',
+        token,
+        ...(symbol !== undefined ? { symbol } : {}),
+      });
+      const route = topRoute(next);
+      expect(route).toMatchObject({ name: 'token-detail', token: token.toLowerCase() });
+      expect(parseRouteUrl(serializeRoute(route))).toEqual({ ok: true, value: route });
+      if (symbol === 'TST') expect(route).toHaveProperty('symbol', symbol);
+      else expect(route).not.toHaveProperty('symbol');
+    }
+  }
+  for (const input of [
+    { name: 'pns', page: 'name/alice' },
+    { name: 'discover-tokens', page: 'trending' },
+  ] satisfies PushedRoute[]) {
+    const next = push(base, input);
+    for (const frame of currentStack(next)) {
+      expect(parseRouteUrl(serializeRoute(frame.route))).toEqual({ ok: true, value: frame.route });
+    }
+  }
+  for (const token of ['', 'unknown', '0x1234']) {
+    expect(push(base, { name: 'token-detail', token })).toBe(base);
+  }
+}
+
+function desktopCurrentPageLinkReturnsToItsRoot() {
+  const pushed = push(initialLocation(), { name: 'token-detail', token: TOKEN });
+  expect(topRoute(switchTab(pushed, 'portfolio', 'desktop'))).toEqual({ name: 'portfolio' });
+  expect(switchTab(pushed, 'portfolio', 'phone')).toBe(pushed);
+}
+
+function repeatedSheetNavigationUsesTheExistingRouteRoot() {
+  for (const name of ['send', 'settings'] as const) {
+    const first = navigate(initialLocation(), { name }, CONFIG);
+    expect(navigate(first, { name }, CONFIG)).toBe(first);
+    const deeper = pushSheetPage(first, name === 'send' ? 'to/amount' : 'contacts', CONFIG);
+    const next = navigate(deeper, { name }, CONFIG);
+    expect(next.sheets).toHaveLength(1);
+    expect(topRoute(next)).toEqual({ name });
+    expect(topSheet(next)?.map((frame) => frame.id)).toEqual(
+      topSheet(first)?.map((frame) => frame.id)
+    );
+  }
+  const selected = navigate(initialLocation(), { name: 'swap', token: TOKEN });
+  expect(topRoute(selected)).toEqual({ name: 'swap', token: TOKEN });
+  expect(fromRoute({ name: 'swap', token: TOKEN }).location).toEqual(selected);
+}
+
+function savedLocationsCanBeValidatedAcrossReloads() {
+  let loc = push(initialLocation(), { name: 'token-detail', token: TOKEN });
+  loc = openSheet(loc, { name: 'accounts' });
+  loc = openSheet(loc, { name: 'settings', page: 'contacts' }, {}, CONFIG);
+  const state = JSON.parse(JSON.stringify(toHistoryState(loc, 'session-a', 3)));
+  expect(fromHistoryState(state)?.location).toEqual(loc);
+  expect(fromHistoryState(state, 'session-b')).toBeNull();
+  const duplicate = structuredClone(state);
+  duplicate.paxportLocation.sheets[0][0].id = 'root:portfolio';
+  expect(fromHistoryState(duplicate)).toBeNull();
+  const counter = structuredClone(state);
+  counter.paxportLocation.seq = -1;
+  expect(fromHistoryState(counter)).toBeNull();
+  const unregistered: NavigatorConfig = {
+    hasRoute: (name) => name !== 'token-detail',
+    hasPage: () => true,
+  };
+  expect(fromHistoryState(state, undefined, unregistered)).toBeNull();
+}
+
+it(
+  pushedRoutesAlwaysRoundTripAndInvalidContractsStayPut.name,
+  pushedRoutesAlwaysRoundTripAndInvalidContractsStayPut
+);
+it(desktopCurrentPageLinkReturnsToItsRoot.name, desktopCurrentPageLinkReturnsToItsRoot);
+it(
+  repeatedSheetNavigationUsesTheExistingRouteRoot.name,
+  repeatedSheetNavigationUsesTheExistingRouteRoot
+);
+it(savedLocationsCanBeValidatedAcrossReloads.name, savedLocationsCanBeValidatedAcrossReloads);
