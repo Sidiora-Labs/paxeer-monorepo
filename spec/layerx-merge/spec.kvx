@@ -185284,7 +185284,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.229]
 title = "The approval host compares a registration with a request by what the review bound, so that a field which a layer of the wallet adds after the review raises no prompt, with 10 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -419651,7 +419651,7 @@ do_6 = "Attempt 3: the closure check is a gate over the whole issue programme; i
 
 [task.22.44.235]
 title = "A read-only check that refuses a case run with a todo or skipped case and a case file that registers a case with the function alone, with an allow list that starts empty for the three wallet projects, with 10 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
