@@ -25,6 +25,7 @@ import {
   pushSheetPage,
   replace,
   retapAction,
+  routeFromExternal,
   SHEET_LIMIT,
   SHEET_PAGE_LIMIT,
   switchTab,
@@ -634,3 +635,40 @@ it(
   repeatedSheetNavigationUsesTheExistingRouteRoot
 );
 it(savedLocationsCanBeValidatedAcrossReloads.name, savedLocationsCanBeValidatedAcrossReloads);
+
+function notificationTargetsUseWalletUrlsAndRouteNames() {
+  const origin = 'https://wallet.local';
+  const route = {
+    name: 'send',
+    token: 'pax',
+    to: RECIPIENT,
+    amount: '2',
+    chain: '125000007',
+  } as const;
+  const parsed = routeFromExternal(serializeRoute(route), origin);
+  expect(parsed).toEqual(route);
+  if (!parsed) throw new Error('The notification route must parse');
+  const location = applyRoute(initialLocation(), parsed, CONFIG);
+  expect(topRoute(location)).toEqual(route);
+  expect(parseRouteUrl(toUrl(location))).toEqual({ ok: true, value: route });
+  expect(
+    fromHistoryState(toHistoryState(location, 'notification', 1), 'notification', CONFIG)?.location
+  ).toEqual(location);
+  for (const target of [
+    undefined,
+    {},
+    '/wallet/?screen=send&to=bad',
+    '/wallet/?screen=swap&screen=send',
+    'web+paxeer:?screen=swap',
+    'https://elsewhere.invalid/wallet/',
+    'javascript:alert(1)',
+    'x'.repeat(2049),
+  ]) {
+    expect(routeFromExternal(target, origin)).toBeNull();
+  }
+  expect(routeFromExternal('swap', origin)).toEqual({ name: 'swap' });
+}
+it(
+  notificationTargetsUseWalletUrlsAndRouteNames.name,
+  notificationTargetsUseWalletUrlsAndRouteNames
+);

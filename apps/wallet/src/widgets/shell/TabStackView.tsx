@@ -51,6 +51,14 @@ export function stackDefaultHeader(tab: TabRoute, isRoot: boolean): HeaderConfig
   return { variant: 'root-account', title: tabLabel(tab), largeTitle: true };
 }
 
+export function stackPageTitle(
+  tab: TabRoute,
+  isRoot: boolean,
+  header?: HeaderConfig
+): string | undefined {
+  return header?.title || (isRoot ? tabLabel(tab) : undefined);
+}
+
 /** Where a layer of the stack stands: entering/leaving at the trailing edge, beneath at −30 %. */
 export function layerOffset(index: number, length: number): '0%' | '-30%' {
   return index < length - 1 ? (shellMotion.under as '-30%') : '0%';

@@ -221,10 +221,13 @@ export function desktopPresentation(route: ShellRoute): {
   return { layout, form, width: hint?.width };
 }
 
+export function isShellRouteRegistered(name: ShellRouteName): boolean {
+  return isTabRoute(name) || registry.has(normalizeRoute({ name } as ShellRoute).route.name);
+}
+
 /** Navigator config over the registry: tab roots are always available. */
 export const registryConfig: NavigatorConfig = {
-  hasRoute: (name) =>
-    isTabRoute(name) || registry.has(normalizeRoute({ name } as ShellRoute).route.name),
+  hasRoute: isShellRouteRegistered,
   hasPage: (name, path) => shellPageComponent(name, path) !== undefined,
   desktopForm: (route) => desktopPresentation(route).form,
 };

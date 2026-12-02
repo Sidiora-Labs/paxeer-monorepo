@@ -4,9 +4,21 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ShellRoute, ShellRouteName } from '@/domains/shell';
 import type { ShellCore } from './context';
-import { currentStack, topRoute, type NavigatorConfig } from './navigator';
-import { DISCARD_OVERLAY, ShellProvider } from './ShellProvider';
+import {
+  applyRoute,
+  currentStack,
+  initialLocation,
+  routeFromExternal,
+  topRoute,
+  type NavigatorConfig,
+} from './navigator';
+import { DISCARD_OVERLAY, shellExplorerUrl, ShellProvider } from './ShellProvider';
 import { useShellCore } from './useShell';
+import { documentTitle } from './ShellLayout';
+import { stackPageTitle, swipeFinishes } from './TabStackView';
+import { preferencesRepository } from '@/platform/storage/repositories';
+import { rootNetwork, virtualNetwork } from '@/lib/networks';
+import { explorerUrl } from '@/lib/security/navigation';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -250,44 +262,33 @@ describe('shell provider history', () => {
     expect(api().location.sheets).toEqual([]);
   });
 
-  it('applies external navigation requests and ignores foreign or malformed ones', async () => {
-    await mount();
-    await act(async () => {
-      window.dispatchEvent(new CustomEvent('paxeer:push-navigate', { detail: { route: 'pns' } }));
-    });
-    expect(api().location.tab).toBe('discover');
-    expect(url()).toBe('/wallet/?screen=pns');
-    await act(async () => {
-      window.dispatchEvent(
-        new CustomEvent('paxeer:deeplink', {
-          detail: {
-            url: 'web+paxeer:?screen=send&to=0x2222222222222222222222222222222222222222&amount=2',
-          },
-        })
-      );
-    });
-    expect(topRoute(api().location)).toEqual({
+  it('applies notification routes and rejects foreign or malformed targets', () => {
+    const origin = window.location.origin;
+    const pns = routeFromExternal('pns', origin);
+    expect(pns).toEqual({ name: 'pns' });
+    if (!pns) throw new Error('The names route must parse');
+    let location = applyRoute(initialLocation(), pns, CONFIG);
+    expect(location.tab).toBe('discover');
+    expect(topRoute(location)).toEqual({ name: 'pns' });
+    const send = routeFromExternal(
+      '/wallet/?screen=send&to=0x2222222222222222222222222222222222222222&amount=2',
+      origin
+    );
+    expect(send).toEqual({
       name: 'send',
       to: '0x2222222222222222222222222222222222222222',
       amount: '2',
     });
-    const before = url();
-    await act(async () => {
-      window.dispatchEvent(
-        new CustomEvent('paxeer:deeplink', {
-          detail: { url: 'https://elsewhere.invalid/wallet/?screen=swap' },
-        })
-      );
-      window.dispatchEvent(
-        new CustomEvent('paxeer:deeplink', { detail: { url: '/wallet/?screen=nope' } })
-      );
-      window.dispatchEvent(
-        new CustomEvent('paxeer:deeplink', { detail: { route: 'token-detail' } })
-      );
-    });
-    // A bare token-detail falls back to the Wallet tab; foreign and unknown requests do nothing.
-    expect(url()).toBe('/wallet/');
-    expect(before).not.toBe('/wallet/');
+    if (!send) throw new Error('The send route must parse');
+    location = applyRoute(location, send, CONFIG);
+    expect(topRoute(location)).toEqual(send);
+    expect(routeFromExternal('https://elsewhere.invalid/wallet/?screen=swap', origin)).toBeNull();
+    expect(routeFromExternal('/wallet/?screen=nope', origin)).toBeNull();
+    expect(routeFromExternal('web+paxeer:?screen=send', origin)).toBeNull();
+    const fallback = routeFromExternal('token-detail', origin);
+    expect(fallback).toEqual({ name: 'portfolio' });
+    if (!fallback) throw new Error('The root route must parse');
+    expect(topRoute(applyRoute(location, fallback, CONFIG))).toEqual({ name: 'portfolio' });
   });
 });
 
@@ -412,3 +413,53 @@ it(
   tokenNavigationReplacesTheSheetWithoutAQueuedClose
 );
 it(activeTabRetapPopsThenScrollsTheRoot.name, activeTabRetapPopsThenScrollsTheRoot);
+
+function documentTitleUsesTheProductWordOnce() {
+  expect(documentTitle('Wallet')).toBe('Wallet');
+  expect(documentTitle(undefined)).toBe('Wallet');
+  expect(documentTitle('')).toBe('Wallet');
+  expect(documentTitle('Swap')).toBe('Swap · Wallet');
+  expect(documentTitle(stackPageTitle('portfolio', true))).toBe('Wallet');
+  expect(documentTitle(stackPageTitle('transactions', true))).toBe('Activity · Wallet');
+  expect(stackPageTitle('portfolio', false, { variant: 'pushed', title: 'PAX' })).toBe('PAX');
+  expect(stackPageTitle('portfolio', false)).toBeUndefined();
+}
+
+function backSwipeKeepsItsDistanceAndVelocityBounds() {
+  expect(swipeFinishes(390 * 0.35, 500, 390)).toBe(false);
+  expect(swipeFinishes(390 * 0.35 + 1, 0, 390)).toBe(true);
+  expect(swipeFinishes(1, 501, 390)).toBe(true);
+  expect(swipeFinishes(0, 501, 390)).toBe(false);
+  expect(swipeFinishes(-1, 501, 390)).toBe(false);
+}
+
+function shellExplorerFollowsTheSelectedNetwork() {
+  const saved = preferencesRepository.read();
+  try {
+    const virtual = virtualNetwork(125000007, 'Payments');
+    const network = { ...virtual, rpcUrl: virtual.explorerUrl };
+    preferencesRepository.update((current) => ({
+      ...current,
+      activeChainId: network.chainId,
+      networks: [network],
+    }));
+    const path = `/tx/0x${'1'.repeat(64)}`;
+    expect(shellExplorerUrl(path)).toBe(explorerUrl(path, network));
+    expect(new URL(shellExplorerUrl(path)!).pathname).toContain('/chains/7/tx/');
+    expect(new URL(shellExplorerUrl(path)!).origin).toBe(new URL(network.explorerUrl).origin);
+    expect(new URL(shellExplorerUrl(path)!).origin).not.toBe(window.location.origin);
+    expect(shellExplorerUrl(path, { ...network, explorerUrl: '' })).toBeNull();
+    preferencesRepository.update((current) => ({
+      ...current,
+      activeChainId: rootNetwork().chainId,
+      networks: [],
+    }));
+    expect(shellExplorerUrl(path)).toBe(explorerUrl(path, rootNetwork()));
+  } finally {
+    preferencesRepository.update(() => saved);
+  }
+}
+
+it(documentTitleUsesTheProductWordOnce.name, documentTitleUsesTheProductWordOnce);
+it(backSwipeKeepsItsDistanceAndVelocityBounds.name, backSwipeKeepsItsDistanceAndVelocityBounds);
+it(shellExplorerFollowsTheSelectedNetwork.name, shellExplorerFollowsTheSelectedNetwork);
