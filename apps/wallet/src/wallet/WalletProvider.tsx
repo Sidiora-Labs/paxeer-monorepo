@@ -157,7 +157,12 @@ export interface WalletContextValue {
     replace?: boolean,
     confirmedLoss?: boolean
   ) => Promise<void>;
-  readonly importLocalKey: (key: string, pin: string) => Promise<void>;
+  readonly importLocalKey: (
+    key: string,
+    pin: string,
+    replace?: boolean,
+    confirmedLoss?: boolean
+  ) => Promise<void>;
   readonly connectLocal: () => Promise<void>;
   readonly unlockLocalPin: (pin: string) => Promise<void>;
   readonly unlockLocalPasskey: () => Promise<void>;
@@ -227,6 +232,8 @@ export interface WalletProviderProps {
   readonly eventTarget?: EventTarget;
   readonly fetch?: typeof fetch;
   readonly confirm?: PaxeerProviderConfig['confirm'];
+  readonly localConfirm?: Parameters<typeof createLocalWalletEngine>[1]['confirm'];
+  readonly localOnLock?: () => void;
   readonly local?: LocalWalletEnvironment;
   readonly localReadProvider?: ethers.JsonRpcApiProvider;
 }
@@ -279,6 +286,8 @@ export function WalletProvider({
   eventTarget,
   fetch: fetchImpl,
   confirm,
+  localConfirm,
+  localOnLock,
   local,
   localReadProvider,
 }: WalletProviderProps) {
@@ -328,6 +337,10 @@ export function WalletProvider({
 
   const confirmRef = useRef(confirm);
   confirmRef.current = confirm;
+  const localConfirmRef = useRef(localConfirm);
+  localConfirmRef.current = localConfirm;
+  const localOnLockRef = useRef(localOnLock);
+  localOnLockRef.current = localOnLock;
   const readProviderRef = useRef(localReadProvider);
   readProviderRef.current = localReadProvider;
   const nodeRef = useRef<{ url: string; provider: ethers.JsonRpcProvider } | null>(null);
@@ -354,9 +367,9 @@ export function WalletProvider({
         ),
       fee: () => resolveFeeOverrides(readNode()),
       confirm: (request) => {
-        if (!confirmRef.current)
-          throw new WalletUnavailableError('wallet confirmation is unavailable');
-        return confirmRef.current(request);
+        const approve = localConfirmRef.current ?? confirmRef.current;
+        if (!approve) throw new WalletUnavailableError('wallet confirmation is unavailable');
+        return approve(request);
       },
     })
   );
@@ -472,6 +485,7 @@ export function WalletProvider({
   }, [localEngine, setConnection]);
 
   const lockLocal = useCallback((): void => {
+    localOnLockRef.current?.();
     ++adoptionRef.current;
     localEngine.session.lock();
     setLocalState((previous) => ({ ...previous, locked: true }));
@@ -548,8 +562,8 @@ export function WalletProvider({
         runLocal((vault) => vault.create(phrase, pin), true),
       restoreLocalWallet: (phrase: string, pin: string, replace = false, confirmedLoss = false) =>
         runLocal((vault) => vault.restore(phrase, pin, replace, confirmedLoss), true),
-      importLocalKey: (key: string, pin: string) =>
-        runLocal((vault) => vault.importKey(key, pin), true),
+      importLocalKey: (key: string, pin: string, replace = false, confirmedLoss = false) =>
+        runLocal((vault) => vault.importKey(key, pin, replace, confirmedLoss), true),
       unlockLocalPin: (pin: string) => runLocal((vault) => vault.unlockPin(pin), true),
       unlockLocalPasskey: () => runLocal((vault) => vault.unlockPasskey(), true),
       changeLocalPin: (proof: VaultProof, nextPin: string) =>
@@ -575,6 +589,7 @@ export function WalletProvider({
 
   useEffect(() => {
     const stop = localEngine.session.onLock(() => {
+      localOnLockRef.current?.();
       if (embeddedLockRef.current) lockEmbedded();
       setLocalState((previous) => ({ ...previous, locked: true }));
       if (connectionRef.current.mode === 'local') {

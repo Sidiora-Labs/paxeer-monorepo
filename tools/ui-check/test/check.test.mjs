@@ -9,8 +9,9 @@ import { fileURLToPath } from "node:url";
 import test, { after, before } from "node:test";
 import { PNG } from "pngjs";
 import { chromium } from "playwright";
-import { checkSurface, FRAME_TAB_PRESSES, FRAME_TRAVERSAL_MS, keyboardFindings, readSurface } from "../check.mjs";
-import { DEVICES, LIMITS, MODES, REPOSITORY, readSurface as readConfiguredSurface, renderMatrix } from "../config.mjs";
+import { checkSurface, FRAME_TAB_PRESSES, FRAME_TRAVERSAL_MS, keyboardFindings, planRenders, readSurface } from "../check.mjs";
+import { DEVICES, GEOMETRY_WIDTHS, LIMITS, MODES, REPOSITORY, readSurface as readConfiguredSurface, renderMatrix } from "../config.mjs";
+import { readGeometry } from "../geometry.mjs";
 import { observePage } from "../browser.mjs";
 import { serveFiles, startSurface } from "../server.mjs";
 
@@ -2758,3 +2759,349 @@ async function embeddedMessageEntriesRequireDirectoryPathsAndExactText() {
   assert.deepEqual((await readSurface(await surfaceFor("clean", { embeddedMessages: [] }))).embeddedMessages, []);
 }
 test(embeddedMessageEntriesRequireDirectoryPathsAndExactText);
+
+async function deviceSurface(options = {}) {
+  const directory = await mkdtemp(join(root, "view-devices-"));
+  const filename = join(directory, "surface.json");
+  const value = {
+    name: "View devices", directory: fixtures, address: "http://localhost:0", readyPath: "/clean.html",
+    views: [{ name: "home", path: "/clean.html" }], answers: [], typeScale: [16, 24], ...options,
+  };
+  await writeFile(filename, JSON.stringify(value));
+  return { directory, filename, value };
+}
+
+async function renderDeviceSurface(surface, options = {}) {
+  const out = join(surface.directory, `renders-${++sequence}`);
+  const result = await checkSurface({ surface: surface.filename, out, ...options }, () => {});
+  if (!options.writeGeometry) assert.deepEqual(JSON.parse(await readFile(join(out, "result.json"), "utf8")), result);
+  return { result, out };
+}
+
+function plannedContext(render) {
+  return { view: render.view.name, state: render.state.name, size: render.size, scheme: render.scheme, mode: render.mode, ...(render.device === undefined ? {} : { device: render.device }) };
+}
+
+async function viewWithWidthsIsRenderedAtExactlyThoseDevices() {
+  for (const [selectedWidths, count, modeWidths] of [
+    [[390, 1440], 16, [390, 1440]], [[1024, 768], 10, [768]], [[844], 8, [844]],
+  ]) {
+    const surface = await deviceSurface({ views: [{ name: "home", path: "/clean.html", widths: selectedWidths }] });
+    for (const read of [readSurface, readConfiguredSurface]) {
+      const parsed = await read(surface.filename);
+      const plan = planRenders(parsed);
+      assert.equal(plan.length, count);
+      const expected = DEVICES.filter((size) => selectedWidths.includes(size.width)).flatMap((size) =>
+        ["light", "dark"].flatMap((scheme) => MODES.filter((mode) => mode === "default" || modeWidths.includes(size.width)).map((mode) => ({ view: "home", state: "default", size, scheme, mode }))),
+      );
+      assert.deepEqual(plan.map(plannedContext), expected);
+      if (selectedWidths.includes(390)) {
+        assert.equal(plan.filter((render) => render.size.width === 390).length, 8);
+        assert.equal(plan.filter((render) => render.size.width === 1440).length, 8);
+      }
+      if (selectedWidths[0] === 844) assert.ok(plan.every((render) => render.size.width === 844 && render.size.height === 390));
+    }
+  }
+  const surface = await deviceSurface({ views: [{ name: "home", path: "/clean.html", widths: [360, 390], modes: ["default"] }] });
+  const { result } = await renderDeviceSurface(surface);
+  assert.equal(result.passed, true, JSON.stringify(result.findings));
+  assert.equal(result.renders.length, 4);
+  assert.ok(result.renders.every((render) => render.rendered));
+  assert.deepEqual(result.renders.map(({ size, scheme, mode }) => ({ ...size, scheme, mode })), renderMatrix(["default"]).filter((entry) => [360, 390].includes(entry.width)));
+  assert.deepEqual(result.views[0].widths, [360, 390]);
+  assert.ok(!("extraDevices" in result));
+  const states = await deviceSurface({ views: [{ name: "home", path: "/clean.html", widths: [768, 1024], states: [
+    { name: "ready", steps: [{ action: "wait", text: "Surface" }], modes: ["default", "double-text"] },
+  ] }] });
+  const plan = planRenders(await readSurface(states.filename));
+  assert.equal(plan.filter((render) => render.state.name === "default").length, 10);
+  assert.equal(plan.filter((render) => render.state.name === "ready").length, 6);
+  assert.ok(plan.every((render) => [768, 1024].includes(render.size.width)));
+}
+test(viewWithWidthsIsRenderedAtExactlyThoseDevices);
+
+async function viewWithoutWidthsIsRenderedAtEveryDeviceAsBefore() {
+  const surface = await deviceSurface();
+  const parsed = await readSurface(surface.filename);
+  assert.deepEqual(planRenders(parsed).map(({ size, scheme, mode }) => ({ ...size, scheme, mode })), renderMatrix());
+  assert.equal(planRenders(parsed).length, 34);
+  surface.value.views[0].modes = ["default"];
+  await writeFile(surface.filename, JSON.stringify(surface.value));
+  const { result } = await renderDeviceSurface(surface);
+  assert.equal(result.passed, true, JSON.stringify(result.findings));
+  assert.equal(result.renders.length, 22);
+  assert.ok(result.renders.every((render) => render.rendered));
+  assert.deepEqual(result.renders.map(({ size, scheme, mode }) => ({ ...size, scheme, mode })), renderMatrix(["default"]));
+  assert.deepEqual(Object.keys(result).sort(), ["surface", "buildMs", "readyMs", "outputs", "devices", "limits", "views", "reducedModeCount", "retriedCount", "renders", "findings", "passed"].sort());
+  assert.deepEqual(Object.keys(result.views[0]).sort(), ["name", "modes", "answers", "states"].sort());
+  for (const render of result.renders) {
+    assert.deepEqual(Object.keys(render).sort(), ["view", "state", "size", "scheme", "mode", "rendered", "hasContent", "cancelled", "retried", "firstDeadlineStep", "firstLoadFailure", "embeddedMessages", "screenshot", "findings"].sort());
+  }
+}
+test(viewWithoutWidthsIsRenderedAtEveryDeviceAsBefore);
+
+async function sameDeviceRefusal(filename, pattern, exact) {
+  const messages = [];
+  for (const read of [readSurface, readConfiguredSurface]) {
+    await assert.rejects(read(filename), (error) => {
+      assert.match(error.message, pattern);
+      if (exact) assert.equal(error.message, exact);
+      messages.push(error.message);
+      return true;
+    });
+  }
+  assert.equal(messages[0], messages[1]);
+}
+
+async function unknownWidthOfAViewIsRefusedWithTheViewAndTheValue() {
+  for (const selectedWidths of [[390, 1000], "390", null, {}, [390, 390], [390, 390.5], ["390"], []]) {
+    const surface = await deviceSurface({ views: [{ name: "narrow", path: "/clean.html", widths: selectedWidths }] });
+    await sameDeviceRefusal(surface.filename, /View narrow widths/, Array.isArray(selectedWidths) && selectedWidths.includes(1000) ? "View narrow widths: 1000 is not a width of the device table" : undefined);
+  }
+  const surface = await deviceSurface({ directory: root, build: "node -e \"require('fs').writeFileSync('unexpected-width-build', 'built')\"", views: [{ name: "narrow", path: "/clean.html", widths: [390, 1000] }] });
+  await assert.rejects(checkSurface({ surface: surface.filename, out: join(surface.directory, "renders") }), /View narrow widths: 1000 is not a width of the device table/);
+  await assert.rejects(readFile(join(root, "unexpected-width-build")), { code: "ENOENT" });
+}
+test(unknownWidthOfAViewIsRefusedWithTheViewAndTheValue);
+
+async function geometryOfAViewFollowsItsWidths() {
+  const surface = await deviceSurface({ geometry: { file: "geometry.json" }, views: [
+    { name: "narrow", path: "/geometry.html", widths: [390, 430], modes: ["default"], parts: [{ name: "part", selector: "#part" }] },
+    { name: "wide", path: "/geometry.html", modes: ["default"], parts: [{ name: "other", selector: "#other" }] },
+  ] });
+  const written = await renderDeviceSurface(surface, { writeGeometry: true });
+  assert.equal(written.result.passed, true, JSON.stringify(written.result.findings));
+  const parsed = await readSurface(surface.filename);
+  const before = await readGeometry(parsed.geometry.file);
+  assert.deepEqual(before.entries.filter((entry) => entry.view === "narrow").map((entry) => entry.width), [390]);
+  const wideEntries = before.entries.filter((entry) => entry.view === "wide");
+  assert.deepEqual(wideEntries.map((entry) => entry.width), GEOMETRY_WIDTHS);
+  const narrowEntry = before.entries.find((entry) => entry.view === "narrow");
+  before.entries.push({ ...narrowEntry, width: 1280, selector: "#absent", values: { ...narrowEntry.values, left: 1000 } });
+  await writeFile(parsed.geometry.file, JSON.stringify(before));
+  const stored = await readGeometry(parsed.geometry.file);
+  const plan = planRenders(parsed, "narrow", stored);
+  assert.equal(plan.length, 4);
+  assert.ok(plan.every((render) => [390, 430].includes(render.size.width)));
+  assert.deepEqual(plan.filter((render) => render.geometry).map((render) => render.size.width), [390]);
+  const checked = await renderDeviceSurface(surface, { view: "narrow" });
+  assert.equal(checked.result.passed, true, JSON.stringify(checked.result.findings));
+  assert.deepEqual(checked.result.findings, []);
+  assert.deepEqual(await readGeometry(parsed.geometry.file), stored);
+  const replaced = await renderDeviceSurface(surface, { writeGeometry: true, view: "narrow" });
+  assert.equal(replaced.result.passed, true, JSON.stringify(replaced.result.findings));
+  const after = await readGeometry(parsed.geometry.file);
+  assert.deepEqual(after.entries.filter((entry) => entry.view === "narrow").map((entry) => entry.width), [390]);
+  assert.deepEqual(after.entries.filter((entry) => entry.view === "wide"), wideEntries);
+  surface.value.views[0].widths = [430];
+  await writeFile(surface.filename, JSON.stringify(surface.value));
+  await assert.rejects(checkSurface({ surface: surface.filename, writeGeometry: true, view: "narrow" }), /selected view with parts at a geometry width in its widths/);
+  assert.deepEqual(await readGeometry(parsed.geometry.file), after);
+}
+test(geometryOfAViewFollowsItsWidths);
+
+async function listShowsTheSizesAndTheRenderCountOfEachView() {
+  const plain = await runCli(["--list"]);
+  assert.equal(plain.code, 0, plain.stderr);
+  assert.deepEqual(plain.stdout.trim().split("\n"), DEVICES.map(({ width, height }) => `${width} x ${height}`));
+  const surface = await deviceSurface({
+    directory: root, build: "node -e \"require('fs').writeFileSync('unexpected-list-build', 'built')\"",
+    geometry: { file: "geometry.json", widths: [390] },
+    devices: [{ name: "short-window", width: 1280, height: 640 }],
+    views: [
+      { name: "narrow", path: "/clean.html", widths: [390, 360], extraDevices: ["short-window"] },
+      { name: "wide", path: "/clean.html", widths: [1440], modes: ["default"], parts: [{ name: "part", selector: "#part" }] },
+    ],
+  });
+  await writeFile(join(surface.directory, "geometry.json"), JSON.stringify({ version: 1, entries: [] }));
+  const parsed = await readSurface(surface.filename);
+  const geometry = await readGeometry(parsed.geometry.file);
+  const counts = parsed.views.map((view) => planRenders(parsed, view.name, geometry).length);
+  assert.deepEqual(counts, [12, 2]);
+  const expected = [`narrow: 360 x 900, 390 x 900, short-window (1280 x 640); ${counts[0]} renders`, `wide: 1440 x 900; ${counts[1]} renders`];
+  const listed = await runCli(["--list", "--surface", surface.filename]);
+  assert.equal(listed.code, 0, listed.stderr);
+  assert.deepEqual(listed.stdout.trim().split("\n"), [...expected, `Total: ${counts[0] + counts[1]} renders`]);
+  const selected = await runCli(["--list", "--surface", surface.filename, "--view", "narrow"]);
+  assert.equal(selected.code, 0, selected.stderr);
+  assert.deepEqual(selected.stdout.trim().split("\n"), [expected[0], `Total: ${counts[0]} renders`]);
+  const unknown = await runCli(["--list", "--surface", surface.filename, "--view", "absent"]);
+  assert.notEqual(unknown.code, 0);
+  assert.match(unknown.stderr, /Unknown view: absent/);
+  await assert.rejects(readFile(join(root, "unexpected-list-build")), { code: "ENOENT" });
+  assert.deepEqual((await readdir(surface.directory)).sort(), ["geometry.json", "surface.json"]);
+  await rm(parsed.geometry.file);
+  const missingGeometry = await runCli(["--list", "--surface", surface.filename]);
+  assert.notEqual(missingGeometry.code, 0);
+  assert.match(missingGeometry.stderr, /geometry.json/);
+}
+test(listShowsTheSizesAndTheRenderCountOfEachView);
+
+async function furtherDeviceIsRenderedOnlyByTheViewsThatNameIt() {
+  const surface = await deviceSurface({ devices: [{ name: "short-window", width: 1280, height: 640 }], views: [
+    { name: "short", path: "/short-window.html", widths: [], extraDevices: ["short-window"], ready: [{ action: "wait", text: "Short window is ready" }] },
+  ] });
+  const { result, out } = await renderDeviceSurface(surface);
+  assert.equal(result.passed, true, JSON.stringify(result.findings));
+  assert.equal(result.renders.length, 2);
+  assert.deepEqual(result.renders.map((render) => render.scheme), ["light", "dark"]);
+  assert.deepEqual(result.devices, DEVICES);
+  assert.deepEqual(result.extraDevices, [{ name: "short-window", width: 1280, height: 640, textScale: 1 }]);
+  assert.deepEqual(result.views[0].widths, []);
+  assert.deepEqual(result.views[0].extraDevices, ["short-window"]);
+  for (const render of result.renders) {
+    assert.equal(render.rendered, true);
+    assert.equal(render.device, "short-window");
+    assert.equal(render.mode, "default");
+    assert.deepEqual(render.size, { width: 1280, height: 640 });
+    assert.equal(PNG.sync.read(await readFile(join(out, render.screenshot))).width, 1280);
+    assert.ok(!("geometry" in render));
+  }
+  const planned = await deviceSurface({ devices: surface.value.devices, views: [
+    { name: "with", path: "/clean.html", extraDevices: ["short-window"], states: [{ name: "ready", steps: [{ action: "wait", text: "Surface" }] }] },
+    { name: "without", path: "/clean.html" },
+  ] });
+  const parsed = await readSurface(planned.filename);
+  const plan = planRenders(parsed);
+  assert.equal(planRenders(parsed, "without").length, 34);
+  assert.ok(planRenders(parsed, "without").every((render) => render.device === undefined));
+  for (const state of ["default", "ready"]) {
+    const entries = plan.filter((render) => render.view.name === "with" && render.state.name === state);
+    assert.equal(entries.length, 36);
+    assert.deepEqual(entries.slice(0, 34).map(({ size, scheme, mode }) => ({ ...size, scheme, mode })), renderMatrix());
+    assert.deepEqual(entries.slice(34).map((render) => [render.device, render.scheme]), [["short-window", "light"], ["short-window", "dark"]]);
+  }
+  const invalid = await deviceSurface({ views: [{ name: "unknown", path: "/clean.html", extraDevices: ["missing-device"] }] });
+  await sameDeviceRefusal(invalid.filename, /View unknown extraDevices: missing-device is not a declared device/);
+  const unused = await deviceSurface({ devices: surface.value.devices });
+  for (const read of [readSurface, readConfiguredSurface]) assert.equal(planRenders(await read(unused.filename)).length, 34);
+}
+test(furtherDeviceIsRenderedOnlyByTheViewsThatNameIt);
+
+async function furtherDeviceCarriesItsTextScaleAndItsPointer(context) {
+  const devices = [
+    { name: "large-text", width: 1280, height: 900, textScale: 2 },
+    { name: "landscape-touch", width: 844, height: 390, pointer: "coarse" },
+    { name: "phone-mouse", width: 390, height: 844, pointer: "fine" },
+  ];
+  const surface = await deviceSurface({ devices, views: [
+    { name: "text", path: "/double-text.html", widths: [390], modes: ["default", "double-text"], extraDevices: ["large-text"], states: [
+      { name: "small", modes: ["default"], steps: [{ action: "wait", text: "Text fits" }] },
+    ] },
+    { name: "no-text", path: "/double-text.html", widths: [], modes: ["default"], extraDevices: ["large-text"] },
+  ] });
+  const parsed = await readSurface(surface.filename);
+  const extra = planRenders(parsed, "text").filter((render) => render.device);
+  assert.equal(extra.length, 2);
+  assert.ok(extra.every((render) => render.mode === "double-text" && render.state.name === "default"));
+  assert.equal(planRenders(parsed, "no-text").length, 0);
+  const text = await renderDeviceSurface(surface, { view: "text" });
+  assert.ok(text.result.renders.every((render) => render.rendered));
+  for (const render of text.result.renders.filter((render) => render.state === "default")) {
+    assert.equal(render.findings.some((finding) => finding.kind === "cut"), render.mode === "double-text", JSON.stringify(render));
+    for (const finding of render.findings) {
+      if (render.device) assert.equal(finding.device, "large-text");
+      else assert.ok(!("device" in finding));
+    }
+  }
+  assert.equal(text.result.renders.filter((render) => render.device === "large-text").length, 2);
+  assert.ok(text.result.findings.filter((finding) => finding.device).every((finding) => finding.device === "large-text"));
+  const touchSurface = await deviceSurface({ devices, views: [{ name: "touch", path: "/touch.html", widths: [390, 844], modes: ["default"], extraDevices: ["landscape-touch", "phone-mouse"] }] });
+  const touch = await renderDeviceSurface(touchSurface);
+  assert.equal(touch.result.renders.length, 8);
+  for (const render of touch.result.renders) {
+    assert.equal(render.rendered, true);
+    const expectedTouch = render.device ? render.device === "landscape-touch" : render.size.width === 390;
+    assert.equal(render.findings.some((finding) => finding.kind === "touch"), expectedTouch, JSON.stringify(render));
+    for (const finding of render.findings) {
+      if (render.device) assert.equal(finding.device, render.device);
+      else assert.ok(!("device" in finding));
+    }
+  }
+  const pointers = await deviceSurface({ devices, views: [
+    { name: "coarse", path: "/pointer.html", widths: [], modes: ["default"], extraDevices: ["landscape-touch"], ready: [{ action: "wait", text: "Pointer coarse; touch true" }] },
+    { name: "fine", path: "/pointer.html", widths: [], modes: ["default"], extraDevices: ["phone-mouse"], ready: [{ action: "wait", text: "Pointer fine; touch false" }] },
+  ] });
+  const pointerResult = await renderDeviceSurface(pointers);
+  assert.equal(pointerResult.result.passed, true, JSON.stringify(pointerResult.result.findings));
+  assert.equal(pointerResult.result.renders.length, 4);
+  assert.ok(pointerResult.result.renders.every((render) => render.rendered));
+  context.diagnostic("The coarse device reports (pointer: coarse) true and touch true; the fine device reports false and touch false.");
+  const geometrySurface = await deviceSurface({ devices, geometry: { file: "geometry.json", widths: [1280] }, views: [{ name: "parts", path: "/geometry.html", widths: [], extraDevices: ["large-text"], parts: [{ name: "part", selector: "#part" }] }] });
+  const geometryParsed = await readSurface(geometrySurface.filename);
+  assert.ok(planRenders(geometryParsed, undefined, { version: 1, entries: [] }).every((render) => render.device === "large-text" && render.geometry === undefined));
+  assert.throws(() => planRenders(geometryParsed, undefined, null, true), /selected view with parts at a geometry width in its widths/);
+}
+test(furtherDeviceCarriesItsTextScaleAndItsPointer);
+
+async function surfaceFilesOfTheRepositoryPlanTheSameRendersAsBefore() {
+  const directory = join(REPOSITORY, "tools/ui-check/surfaces");
+  const filenames = (await readdir(directory, { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".json")).map((entry) => entry.name).sort();
+  assert.ok(filenames.length > 0);
+  for (const filename of filenames) {
+    const path = join(directory, filename);
+    let surface;
+    let geometry;
+    try {
+      surface = await readSurface(path);
+      geometry = surface.geometry ? await readGeometry(surface.geometry.file) : null;
+    } catch (error) {
+      assert.fail(`${filename}: ${error.message}`);
+    }
+    assert.ok(!("devices" in surface), filename);
+    const expected = surface.views.flatMap((view) => {
+      assert.ok(!("widths" in view) && !("extraDevices" in view), `${filename}: ${view.name}`);
+      const stored = geometry?.entries.filter((entry) => entry.view === view.name) ?? [];
+      const configurations = surface.geometry && (view.parts?.length || stored.length)
+        ? surface.geometry.widths.map((width) => ({ width, height: 900, scheme: "dark", mode: "default" })) : [];
+      return [{ name: "default", modes: view.modes }, ...(view.states ?? [])].flatMap((state, index) => {
+        const matrix = renderMatrix(state.modes);
+        if (index === 0) {
+          for (const configuration of configurations) {
+            if (!matrix.some((entry) => entry.width === configuration.width && entry.height === configuration.height && entry.scheme === configuration.scheme && entry.mode === configuration.mode)) matrix.push(configuration);
+          }
+        }
+        return matrix.map(({ width, height, scheme, mode }) => ({ view: view.name, state: state.name, size: { width, height }, scheme, mode }));
+      });
+    });
+    assert.deepEqual(planRenders(surface, undefined, geometry).map(plannedContext), expected, filename);
+  }
+}
+test(surfaceFilesOfTheRepositoryPlanTheSameRendersAsBefore);
+
+async function malformedDeviceFieldsAreRefusedWithTheirNames() {
+  const valid = { name: "short-window", width: 1280, height: 640 };
+  const invalid = [
+    [[{ width: 1280, height: 640 }], /Device \[0\] name/],
+    [[valid, valid], /Device short-window name must be unique/],
+    [[{ ...valid, name: "Capital" }], /Device Capital name/],
+    [[{ ...valid, width: 100 }], /Device short-window width/],
+    [[{ ...valid, height: 5000 }], /Device short-window height/],
+    [[{ ...valid, textScale: 3 }], /Device short-window textScale/],
+    [[{ ...valid, pointer: "mouse" }], /Device short-window pointer/],
+    [[{ ...valid, unknown: true }], /Device short-window: unknown field unknown/],
+    [[], /surface.devices/], [null, /surface.devices/], [{}, /surface.devices/],
+    [Array.from({ length: 17 }, (_, index) => ({ ...valid, name: `device-${index}` })), /surface.devices/],
+  ];
+  for (const field of ["width", "height"]) {
+    for (const value of [null, "390", 390.5, false]) invalid.push([[{ ...valid, [field]: value }], new RegExp(`Device short-window ${field}`)]);
+  }
+  for (const name of ["1name", "a_b", "a".repeat(41), "", null]) invalid.push([[{ ...valid, name }], /Device .* name/]);
+  for (const [devices, message] of invalid) {
+    await sameDeviceRefusal((await deviceSurface({ devices })).filename, message);
+  }
+  for (const extraDevices of [[], null, "short-window", ["short-window", "short-window"], [1]]) {
+    const surface = await deviceSurface({ devices: [valid], views: [{ name: "narrow", path: "/clean.html", extraDevices }] });
+    await sameDeviceRefusal(surface.filename, /View narrow extraDevices/);
+  }
+  const surface = await deviceSurface({ devices: [
+    { name: "a", width: 240, height: 240, textScale: 1, pointer: "fine" },
+    { name: "z".repeat(40), width: 3840, height: 2400, textScale: 2, pointer: "coarse" },
+  ], views: [{ name: "narrow", path: "/clean.html", widths: [], extraDevices: ["a"] }] });
+  for (const read of [readSurface, readConfiguredSurface]) {
+    const parsed = await read(surface.filename);
+    assert.equal(parsed.devices.length, 2);
+    assert.equal(planRenders(parsed).length, 2);
+  }
+}
+test(malformedDeviceFieldsAreRefusedWithTheirNames);

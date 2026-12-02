@@ -40,6 +40,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { walletLimiter } from '@/lib/rateLimit';
 import { PAXEER_CONFIG } from '@/lib/constants';
+import { READ_UPSTREAM_BASE as UPSTREAM_BASE } from '@/lib/read-upstream';
 import {
   parseWalletReadChainId,
   parseWalletReadRequest,
@@ -62,11 +63,6 @@ import {
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-const UPSTREAM_BASE = (process.env.BLOCKSCOUT_UPSTREAM_BASE || 'https://api.paxscan.io').replace(
-  /\/+$/,
-  ''
-);
 
 // ── Server-side cache ─────────────────────────────────────────────────────────
 

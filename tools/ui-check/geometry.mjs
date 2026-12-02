@@ -72,7 +72,7 @@ export function geometryFindings(measured, stored, writing = false) {
 }
 
 export async function writeGeometry(file, renders, previous, selected) {
-  const entries = renders.flatMap((render) => render.geometry.map((part) => ({
+  const entries = renders.filter((render) => render.device === undefined).flatMap((render) => render.geometry.map((part) => ({
     view: render.view, width: render.size.width, part: part.part, selector: part.selector, values: part.values,
   })));
   if (selected) entries.push(...previous.entries.filter((entry) => entry.view !== selected));

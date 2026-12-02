@@ -168,12 +168,12 @@ function planActivity(
   tokenNext: Record<string, unknown> | null = null
 ) {
   plan(
-    `/api/v2/addresses/${address}/transactions?limit=50`,
+    `/api/v2/addresses/${address}/transactions`,
     { items: native, next_page_params: nativeNext },
     { chain, fresh: true }
   );
   plan(
-    `/api/v2/addresses/${address}/token-transfers?limit=50`,
+    `/api/v2/addresses/${address}/token-transfers`,
     { items: token, next_page_params: tokenNext },
     { chain, fresh: true }
   );
@@ -349,26 +349,23 @@ async function finding42_fresh_reads_and_optimistic_reconciliation_require_bypas
 async function finding43_history_uses_bounded_independent_transaction_and_transfer_cursors() {
   const txCursor = { block_number: 1240, index: 1, items_count: 3 };
   const transferCursor = transfersDocument.next_page_params;
-  plan(`/api/v2/addresses/${ADDRESS}/transactions?limit=3`, {
+  plan(`/api/v2/addresses/${ADDRESS}/transactions`, {
     ...transactionsDocument,
     items: transactionsDocument.items.slice(0, 3),
     next_page_params: txCursor,
   });
-  plan(`/api/v2/addresses/${ADDRESS}/token-transfers?limit=3`, transfersDocument);
+  plan(`/api/v2/addresses/${ADDRESS}/token-transfers`, transfersDocument);
   const first = await fetchPortfolioTransactions(ADDRESS, 3);
   expect(first.transactions.map((item) => item.tx_hash)).toEqual(
     transactionsDocument.items.slice(0, 3).map((item) => item.hash)
   );
   expect(first.next_page_params).toEqual(txCursor);
   expect(first.next_transfer_page_params).toEqual(transferCursor);
-  plan(
-    `/api/v2/addresses/${ADDRESS}/transactions?block_number=1240&index=1&items_count=3&limit=3`,
-    { ...transactionsDocument, items: transactionsDocument.items.slice(3) }
-  );
-  plan(
-    `/api/v2/addresses/${ADDRESS}/token-transfers?block_number=1200&index=4&limit=3`,
-    transfersPageTwo
-  );
+  plan(`/api/v2/addresses/${ADDRESS}/transactions?block_number=1240&index=1&items_count=3`, {
+    ...transactionsDocument,
+    items: transactionsDocument.items.slice(3),
+  });
+  plan(`/api/v2/addresses/${ADDRESS}/token-transfers?block_number=1200&index=4`, transfersPageTwo);
   const second = await fetchPortfolioTransactions(ADDRESS, 3, {
     transactions: first.next_page_params,
     transfers: first.next_transfer_page_params,
@@ -577,13 +574,11 @@ async function finding18_committed_incoming_events_are_scoped_and_deduplicated_a
   await delivery.checkIncoming(ADDRESS, ROOT);
   expect(inbox.records.size).toBe(0);
   planActivity(ADDRESS, transactionsDocument.items, transfersDocument.items);
-  plan(
-    `/api/v2/addresses/${ADDRESS}/token-transfers?block_number=1200&index=4&limit=50`,
-    transfersPageTwo,
-    { fresh: true }
-  );
+  plan(`/api/v2/addresses/${ADDRESS}/token-transfers?block_number=1200&index=4`, transfersPageTwo, {
+    fresh: true,
+  });
   // A continuation is needed to prove that incoming transfers behind outbound rows are consumed.
-  exchanges.find((exchange) => exchange.path.endsWith('/token-transfers?limit=50'))!.body =
+  exchanges.find((exchange) => exchange.path.endsWith('/token-transfers'))!.body =
     transfersDocument;
   await delivery.checkIncoming(ADDRESS, ROOT);
   expect(inbox.records.size).toBe(4);
