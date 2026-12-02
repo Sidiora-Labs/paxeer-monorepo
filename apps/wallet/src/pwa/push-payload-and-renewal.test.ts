@@ -11,6 +11,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import * as caching from './caching';
 import * as manifest from './manifest';
 import * as renewal from './push-renewal';
+import * as notificationPreferences from './notification-preferences';
 
 // Browser platform fixtures retain response bytes and subscriptions across worker instances.
 class BrowserCacheStorage {
@@ -106,7 +107,8 @@ class BrowserWorker extends EventTarget implements renewal.RenewalWorker {
     const dependencies: Record<string, unknown> = {
       './caching': caching,
       './manifest': manifest,
-      './push-renewal': renewal,
+      './pending-push-renewal': renewal,
+      './notification-preferences': notificationPreferences,
     };
     vm.runInNewContext(source, {
       self: scope,
@@ -120,7 +122,11 @@ class BrowserWorker extends EventTarget implements renewal.RenewalWorker {
         if (!(name in dependencies)) throw new Error(`Unexpected worker import: ${name}`);
         return dependencies[name];
       },
-      __PAXEER_SW__: { version: 'repair-22-33-153', networkOnly: [] },
+      __PAXEER_SW__: {
+        version: 'repair-22-33-153',
+        networkOnly: [],
+        precache: caching.PRECACHE_URLS,
+      },
     });
   }
   async dispatch(type: string, input: Record<string, unknown> = {}) {
@@ -181,7 +187,7 @@ beforeAll(async () => {
   ({ getSubscription } = await import('../server/push-store'));
   server = createServer((request, response) => {
     void (async () => {
-      if (request.method !== 'POST' || request.url !== '/wallet/api/push/subscribe') {
+      if (request.method !== 'POST' || request.url !== '/wallet/api/push/subscribe/') {
         throw new Error('Unexpected registration request');
       }
       registrations++;
@@ -285,6 +291,14 @@ async function pushPayloadShape(): Promise<void> {
       requireInteraction: true,
     },
   });
+  for (const url of [
+    '/wallet/surfaces/bridge/',
+    '/wallet/?screen=tx-detail&hash=0x1234',
+    '/wallet/privacy/',
+  ]) {
+    await worker.push(JSON.stringify({ title: 'Wallet notification', url }));
+    expect(worker.notifications.at(-1)?.options.data).toEqual({ url });
+  }
   for (const url of ['javascript:alert(1)', 'https://foreign.example/wallet/', '/other/']) {
     await worker.push(JSON.stringify({ icon: url, badge: url, url }));
     const notification = worker.notifications.at(-1);
@@ -440,3 +454,45 @@ test(pushPayloadShape.name, pushPayloadShape);
 test(pushRenewalDelivery.name, pushRenewalDelivery);
 test(renewalAcknowledgementRace.name, renewalAcknowledgementRace);
 test(renewalSessionEligibility.name, renewalSessionEligibility);
+
+async function notification_preferences_suppress_categories_after_worker_restart() {
+  const storage = new BrowserCacheStorage();
+  let worker = new BrowserWorker(origin, storage, source);
+  const preferences = notificationPreferences.parseNotificationPreferences({
+    tx_received: false,
+    news: false,
+  });
+  await worker.dispatch('message', {
+    data: { type: 'NOTIFICATION_PREFERENCES', preferences },
+    source: { url: `${origin}/wallet/` },
+  });
+  await worker.push(JSON.stringify({ title: 'Transfer', category: 'tx_received' }));
+  await worker.push(JSON.stringify({ title: 'Announcement', category: 'news' }));
+  expect(worker.notifications).toEqual([]);
+  worker.stop();
+  worker = new BrowserWorker(origin, storage, source);
+  await worker.push(JSON.stringify({ title: 'Transfer', category: 'tx_received' }));
+  expect(worker.notifications).toEqual([]);
+  await worker.push(JSON.stringify({ title: 'Security', category: 'security' }));
+  expect(worker.notifications.map((notice) => notice.title)).toEqual(['Security']);
+  await worker.dispatch('message', {
+    data: {
+      type: 'NOTIFICATION_PREFERENCES',
+      preferences: notificationPreferences.parseNotificationPreferences({}),
+    },
+    source: { url: `${origin}/wallet/` },
+  });
+  await worker.push(JSON.stringify({ title: 'Transfer', category: 'tx_received' }));
+  expect(worker.notifications.map((notice) => notice.title)).toEqual(['Security', 'Transfer']);
+  await expect(
+    worker.dispatch('message', {
+      data: { type: 'NOTIFICATION_PREFERENCES', preferences },
+      source: { url: `${origin}/other/` },
+    })
+  ).rejects.toThrow('wallet client');
+}
+
+test(
+  notification_preferences_suppress_categories_after_worker_restart.name,
+  notification_preferences_suppress_categories_after_worker_restart
+);

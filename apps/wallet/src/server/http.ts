@@ -2,22 +2,10 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import type { PushStoreUnavailableError } from './push-store';
 
-export class HttpBoundaryError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    readonly publicMessage: string,
-  ) {
-    super(publicMessage);
-    this.name = 'HttpBoundaryError';
-  }
-}
+import { HttpBoundaryError } from './http-error';
+export { HttpBoundaryError } from './http-error';
 
-export function publicError(
-  status: number,
-  code: string,
-  message: string,
-): NextResponse {
+export function publicError(status: number, code: string, message: string): NextResponse {
   return NextResponse.json(
     { error: { code, message } },
     {
@@ -26,14 +14,12 @@ export function publicError(
         'Cache-Control': 'no-store',
         'Content-Type': 'application/json; charset=utf-8',
       },
-    },
+    }
   );
 }
 
 export function boundaryErrorResponse(error: unknown): NextResponse {
-  const isPushStoreUnavailableError = (
-    value: unknown,
-  ): value is PushStoreUnavailableError =>
+  const isPushStoreUnavailableError = (value: unknown): value is PushStoreUnavailableError =>
     value instanceof Error &&
     value.name === 'PushStoreUnavailableError' &&
     'status' in value &&
@@ -42,40 +28,26 @@ export function boundaryErrorResponse(error: unknown): NextResponse {
     value.code === 'PUSH_STORE_UNAVAILABLE' &&
     'publicMessage' in value &&
     value.publicMessage === 'Push storage is unavailable';
-  if (
-    error instanceof HttpBoundaryError ||
-    isPushStoreUnavailableError(error)
-  ) {
+  if (error instanceof HttpBoundaryError || isPushStoreUnavailableError(error)) {
     return publicError(error.status, error.code, error.publicMessage);
   }
-  return publicError(
-    500,
-    'INTERNAL_ERROR',
-    'The request could not be completed',
-  );
+  return publicError(500, 'INTERNAL_ERROR', 'The request could not be completed');
 }
 
-export async function readBoundedJson(
-  request: NextRequest,
-  maxBytes: number,
-): Promise<unknown> {
+export async function readBoundedJson(request: NextRequest, maxBytes: number): Promise<unknown> {
   const contentType = request.headers.get('content-type')?.split(';')[0]?.trim();
   if (contentType !== 'application/json') {
     throw new HttpBoundaryError(
       415,
       'CONTENT_TYPE_INVALID',
-      'Content-Type must be application/json',
+      'Content-Type must be application/json'
     );
   }
   const declared = request.headers.get('content-length');
   if (declared !== null) {
     const length = Number(declared);
     if (!Number.isSafeInteger(length) || length < 0 || length > maxBytes) {
-      throw new HttpBoundaryError(
-        413,
-        'BODY_TOO_LARGE',
-        'Request body exceeds the size limit',
-      );
+      throw new HttpBoundaryError(413, 'BODY_TOO_LARGE', 'Request body exceeds the size limit');
     }
   }
   const bytes = await readBoundedStream(request.body, maxBytes, {
@@ -87,11 +59,7 @@ export async function readBoundedJson(
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     return JSON.parse(text) as unknown;
   } catch {
-    throw new HttpBoundaryError(
-      400,
-      'JSON_INVALID',
-      'Request body is not valid JSON',
-    );
+    throw new HttpBoundaryError(400, 'JSON_INVALID', 'Request body is not valid JSON');
   }
 }
 
@@ -111,11 +79,7 @@ function bearerCredential(request: NextRequest): string | null {
 export function requirePushAdmin(request: NextRequest): void {
   const configured = process.env.PUSH_ADMIN_KEY;
   if (!configured || configured.length < 32) {
-    throw new HttpBoundaryError(
-      503,
-      'ADMIN_UNAVAILABLE',
-      'Administrative access is unavailable',
-    );
+    throw new HttpBoundaryError(503, 'ADMIN_UNAVAILABLE', 'Administrative access is unavailable');
   }
   const headerCredential = request.headers.get('x-push-admin-key');
   const bearer = bearerCredential(request);
@@ -124,11 +88,7 @@ export function requirePushAdmin(request: NextRequest): void {
     (!headerCredential && !bearer) ||
     !constantTimeEqual(headerCredential ?? bearer ?? '', configured)
   ) {
-    throw new HttpBoundaryError(
-      401,
-      'ADMIN_UNAUTHORIZED',
-      'Administrative authorization failed',
-    );
+    throw new HttpBoundaryError(401, 'ADMIN_UNAUTHORIZED', 'Administrative authorization failed');
   }
 }
 
@@ -151,7 +111,7 @@ export function trustedClientIdentity(request: NextRequest): string {
 
 export function timeoutSignal(
   parent: AbortSignal,
-  timeoutMs: number,
+  timeoutMs: number
 ): { signal: AbortSignal; dispose: () => void } {
   const controller = new AbortController();
   const abort = () => controller.abort(parent.reason);
@@ -169,7 +129,7 @@ export function timeoutSignal(
 
 export function encodePathSegments(
   input: unknown,
-  options: { maxSegments?: number; maxSegmentLength?: number } = {},
+  options: { maxSegments?: number; maxSegmentLength?: number } = {}
 ): string {
   const maxSegments = options.maxSegments ?? 12;
   const maxSegmentLength = options.maxSegmentLength ?? 128;
@@ -186,11 +146,7 @@ export function encodePathSegments(
         segment === '..' ||
         !/^[A-Za-z0-9._~:@+-]+$/.test(segment)
       ) {
-        throw new HttpBoundaryError(
-          400,
-          'PATH_INVALID',
-          'Request path is invalid',
-        );
+        throw new HttpBoundaryError(400, 'PATH_INVALID', 'Request path is invalid');
       }
       return encodeURIComponent(segment);
     })
@@ -203,7 +159,7 @@ export function validateQuery(
     maxPairs?: number;
     maxKeyLength?: number;
     maxValueLength?: number;
-  } = {},
+  } = {}
 ): void {
   const pairs = [...request.nextUrl.searchParams.entries()];
   if (pairs.length > (options.maxPairs ?? 32)) {
@@ -225,32 +181,24 @@ export async function readBoundedUpstream(
   options: {
     maxBytes: number;
     allowedContentTypes: ReadonlySet<string>;
-  },
+  }
 ): Promise<{ body: ArrayBuffer; contentType: string }> {
-  const contentType = response.headers
-    .get('content-type')
-    ?.split(';')[0]
-    ?.trim()
-    .toLowerCase();
+  const contentType = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
   if (!contentType || !options.allowedContentTypes.has(contentType)) {
     throw new HttpBoundaryError(
       502,
       'UPSTREAM_TYPE_INVALID',
-      'Upstream returned an unsupported response',
+      'Upstream returned an unsupported response'
     );
   }
   const rawLength = response.headers.get('content-length');
   if (rawLength !== null) {
     const declared = Number(rawLength);
-    if (
-      !Number.isSafeInteger(declared) ||
-      declared < 0 ||
-      declared > options.maxBytes
-    ) {
+    if (!Number.isSafeInteger(declared) || declared < 0 || declared > options.maxBytes) {
       throw new HttpBoundaryError(
         502,
         'UPSTREAM_TOO_LARGE',
-        'Upstream response exceeds the size limit',
+        'Upstream response exceeds the size limit'
       );
     }
   }
@@ -260,10 +208,7 @@ export async function readBoundedUpstream(
     message: 'Upstream response exceeds the size limit',
   });
   return {
-    body: bytes.buffer.slice(
-      bytes.byteOffset,
-      bytes.byteOffset + bytes.byteLength,
-    ) as ArrayBuffer,
+    body: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
     contentType,
   };
 }
@@ -271,7 +216,7 @@ export async function readBoundedUpstream(
 async function readBoundedStream(
   stream: ReadableStream<Uint8Array> | null,
   maxBytes: number,
-  error: { status: number; code: string; message: string },
+  error: { status: number; code: string; message: string }
 ): Promise<Uint8Array> {
   if (!stream) return new Uint8Array();
   const reader = stream.getReader();
@@ -302,7 +247,7 @@ async function readBoundedStream(
 
 export function limitReadableStream(
   source: ReadableStream<Uint8Array>,
-  maxBytes: number,
+  maxBytes: number
 ): ReadableStream<Uint8Array> {
   const reader = source.getReader();
   let total = 0;

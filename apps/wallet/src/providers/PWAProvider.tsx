@@ -13,6 +13,10 @@ import {
 import { pwaDismissalsRepository } from '@/platform/storage/repositories';
 import { initCurrencyService } from '@/lib/currency';
 import { registerServiceWorker, type ServiceWorkerHandle } from '@/pwa/register';
+import { toast } from '@/components/ui/use-toast';
+import { usePwaCopy } from '@/components/pwa/copy';
+import { preferencesRepository } from '@/platform/storage/repositories';
+import { parseNotificationPreferences } from '@/pwa/notification-preferences';
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -56,6 +60,17 @@ const PWAContext = createContext<PWAContextValue | null>(null);
 const INSTALL_DISMISS_DAYS = 7;
 const NOTIF_DISMISS_DAYS = 3;
 
+export function isIosSafari(navigator: Pick<Navigator, 'userAgent' | 'maxTouchPoints'>): boolean {
+  const ios =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  return (
+    ios &&
+    /Safari/.test(navigator.userAgent) &&
+    !/CriOS|FxiOS|EdgiOS|OPiOS/.test(navigator.userAgent)
+  );
+}
+
 function isDismissed(kind: 'installAt' | 'notificationAt', days: number): boolean {
   const timestamp = pwaDismissalsRepository.read()[kind];
   if (timestamp === null) return false;
@@ -72,6 +87,7 @@ function setDismissed(kind: 'installAt' | 'notificationAt') {
 // ── Provider ────────────────────────────────────────────────────────────────
 
 export function PWAProvider({ children }: { children: React.ReactNode }) {
+  const copy = usePwaCopy();
   const deferredPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
 
   const [isInstalled, setIsInstalled] = useState(false);
@@ -119,15 +135,29 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
     setNotificationPermission(getNotificationPermission());
 
     if (supported) {
-      getCurrentSubscription().then((sub) => {
-        setSubscription(sub);
-        setIsSubscribed(!!sub);
-      });
+      getCurrentSubscription()
+        .then((sub) => {
+          setSubscription(sub);
+          setIsSubscribed(!!sub);
+        })
+        .catch(() => {
+          setSubscription(null);
+          setIsSubscribed(false);
+          toast({ title: copy.failed, variant: 'destructive' });
+        });
     }
-  }, []);
+  }, [copy.failed]);
 
   // ── Listen for beforeinstallprompt ─────────────────────────────────────
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    const ios = isIosSafari(navigator);
+    if (ios && !standalone && pwaDismissalsRepository.read().installAt === null) {
+      timer = setTimeout(() => setShowInstallPrompt(true), 3000);
+    }
     const handler = (e: Event) => {
       e.preventDefault();
       deferredPromptRef.current = e as BeforeInstallPromptEvent;
@@ -135,21 +165,28 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
 
       // Show install banner after a short delay if not dismissed
       if (!isDismissed('installAt', INSTALL_DISMISS_DAYS) && !isStandalone) {
-        setTimeout(() => setShowInstallPrompt(true), 3000);
+        clearTimeout(timer);
+        timer = setTimeout(() => setShowInstallPrompt(true), 3000);
       }
     };
 
     window.addEventListener('beforeinstallprompt', handler);
 
     // Detect successful install
-    window.addEventListener('appinstalled', () => {
+    const installed = () => {
+      clearTimeout(timer);
       setIsInstalled(true);
       setIsInstallable(false);
       setShowInstallPrompt(false);
       deferredPromptRef.current = null;
-    });
+    };
+    window.addEventListener('appinstalled', installed);
 
-    return () => window.removeEventListener('beforeinstallprompt', handler);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('beforeinstallprompt', handler);
+      window.removeEventListener('appinstalled', installed);
+    };
   }, [isStandalone]);
 
   // ── Show notification prompt after install or if already installed ─────
@@ -194,14 +231,67 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const subscribePush = useCallback(async (): Promise<PushSubscription | null> => {
-    const perm = await requestPushPermission();
-    if (perm !== 'granted') return null;
+    try {
+      const perm = await requestPushPermission();
+      if (perm !== 'granted') {
+        setSubscription(null);
+        setIsSubscribed(false);
+        return null;
+      }
+      const sub = await subscribeToPush();
+      setSubscription(sub);
+      setIsSubscribed(!!sub);
+      if (!sub) toast({ title: copy.failed, variant: 'destructive' });
+      return sub;
+    } catch {
+      setSubscription(null);
+      setIsSubscribed(false);
+      setNotificationPermission(getNotificationPermission());
+      toast({ title: copy.failed, variant: 'destructive' });
+      return null;
+    }
+  }, [requestPushPermission, copy.failed]);
 
-    const sub = await subscribeToPush();
-    setSubscription(sub);
-    setIsSubscribed(!!sub);
-    return sub;
-  }, [requestPushPermission]);
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    let sent: string | null = null;
+    const sync = () => {
+      const worker = navigator.serviceWorker.controller;
+      if (!worker || new URL(worker.scriptURL).pathname !== '/wallet/sw.js') return;
+      try {
+        const preferences = parseNotificationPreferences(
+          preferencesRepository.read().notifications
+        );
+        const serialized = JSON.stringify(preferences);
+        if (sent === serialized) return;
+        worker.postMessage({ type: 'NOTIFICATION_PREFERENCES', preferences });
+        sent = serialized;
+      } catch {
+        toast({ title: copy.failed, variant: 'destructive' });
+      }
+    };
+    const onController = () => {
+      sent = null;
+      sync();
+    };
+    sync();
+    const timer = setInterval(sync, 1000);
+    navigator.serviceWorker.addEventListener('controllerchange', onController);
+    window.addEventListener('storage', sync);
+    window.addEventListener('pagehide', sync);
+    document.addEventListener('click', sync);
+    document.addEventListener('change', sync);
+    document.addEventListener('keyup', sync);
+    return () => {
+      clearInterval(timer);
+      navigator.serviceWorker.removeEventListener('controllerchange', onController);
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('pagehide', sync);
+      document.removeEventListener('click', sync);
+      document.removeEventListener('change', sync);
+      document.removeEventListener('keyup', sync);
+    };
+  }, [copy.failed]);
 
   const unsubscribePush = useCallback(async (): Promise<boolean> => {
     const success = await unsubscribeFromPush();
@@ -228,10 +318,16 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
     const container = navigator.serviceWorker;
     const handler = (event: MessageEvent) => {
       if (event.data?.type === 'PUSH_SUBSCRIPTION_CHANGED') {
-        getCurrentSubscription().then((sub) => {
-          setSubscription(sub);
-          setIsSubscribed(!!sub);
-        });
+        getCurrentSubscription()
+          .then((sub) => {
+            setSubscription(sub);
+            setIsSubscribed(!!sub);
+          })
+          .catch(() => {
+            setSubscription(null);
+            setIsSubscribed(false);
+            toast({ title: copy.failed, variant: 'destructive' });
+          });
       }
     };
     container.addEventListener('message', handler);
@@ -261,7 +357,7 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
       workerRef.current?.dispose();
       workerRef.current = null;
     };
-  }, []);
+  }, [copy.failed]);
 
   const applyUpdate = useCallback(() => {
     if (!workerRef.current?.applyUpdate()) {

@@ -89,7 +89,7 @@ beforeEach(async () => {
       const body = JSON.parse(raw) as Record<string, unknown>;
       const method = request.method ?? '';
       requests.push({ method, body });
-      if (request.url !== '/wallet/api/push/subscribe') {
+      if (request.url !== '/wallet/api/push/subscribe/') {
         response.writeHead(404).end();
         return;
       }

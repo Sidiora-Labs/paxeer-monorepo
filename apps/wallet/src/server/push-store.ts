@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { ECDH } from 'node:crypto';
 import { AtomicJsonStore, DurableStoreCorruptError } from './atomic-json-store';
+import { parseCampaignAnnouncement, type CampaignAnnouncement } from '../pwa/campaign-announcement';
+import { isWalletNotificationPath } from '../pwa/caching';
+import { HttpBoundaryError } from './http-error';
 
 const DATA_DIR = process.env.PUSH_DATA_DIR ?? '/data/paxport/push';
 
@@ -93,6 +96,7 @@ export const CAMPAIGN_MAX_ATTEMPTS = 5;
 export const INACTIVITY_COOLDOWN_MS = 3 * 24 * 60 * 60 * 1000;
 
 export interface Campaign {
+  announcement?: CampaignAnnouncement;
   id: string;
   title: string;
   body: string;
@@ -237,6 +241,11 @@ function parseRecipient(input: unknown): CampaignRecipient {
 
 export function parseCampaign(input: unknown): Campaign {
   if (!isRecord(input)) throw new TypeError('Campaign is invalid');
+  const announcement =
+    input.announcement === undefined ? undefined : parseCampaignAnnouncement(input.announcement);
+  if (announcement && (announcement.id !== input.id || announcement.title !== input.title)) {
+    throw new TypeError('Campaign announcement must identify its campaign');
+  }
   const optionalString = (value: unknown, name: string, maximum: number): string | undefined =>
     value === undefined ? undefined : boundedString(value, name, 1, maximum);
   let claim: CampaignClaim | undefined;
@@ -250,6 +259,7 @@ export function parseCampaign(input: unknown): Campaign {
   if (input.recipients !== undefined && !Array.isArray(input.recipients))
     throw new TypeError('Campaign recipients are invalid');
   return {
+    announcement,
     recipients: input.recipients?.map(parseRecipient),
     claim,
     id: boundedString(input.id, 'id', 1, 128),
@@ -445,6 +455,13 @@ export function createPushStore(dataDirectory: string) {
   }
 
   async function addCampaign(input: Campaign): Promise<void> {
+    if (input.url !== undefined && !isWalletNotificationPath(input.url)) {
+      throw new HttpBoundaryError(
+        400,
+        'CAMPAIGN_INVALID',
+        'Campaign target must belong to the wallet'
+      );
+    }
     const campaign = parseCampaign(input);
     await campaigns.update((store) => {
       if (store.records.some((item) => item.id === campaign.id)) {
