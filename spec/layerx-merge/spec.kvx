@@ -184798,7 +184798,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.205]
 title = "Let the type check of the image build of the wallet web read only files that the build stage holds: a build configuration without case files and their support, named in the settings of the framework, and a check that rebuilds the build stage from the copy lines and runs its build, with five new cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
