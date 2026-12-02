@@ -8,7 +8,6 @@ let theme: 'light' | 'dark' | 'system' = 'light';
 vi.mock('@/theme/ThemeProvider', () => ({
   useTheme: () => ({ selection: { theme }, setSelection }),
 }));
-vi.mock('@/components/ui/overlay', () => ({ Popover: () => null }));
 
 import { DesktopFooter, WALLET_VERSION } from './DesktopFooter';
 import { DesktopHeader } from './DesktopHeader';
@@ -47,6 +46,9 @@ describe('the desktop header outside the shell', () => {
   it('keeps the brand alone in the brand-only variant', async () => {
     await act(async () => root.render(<DesktopHeader variant="brand-only" />));
     expect(q('[data-brand]')).not.toBeNull();
+    expect(q('[data-brand]')?.tagName).toBe('DIV');
+    expect(q('[data-brand]')?.hasAttribute('href')).toBe(false);
+    expect(q('[data-brand]')?.getAttribute('aria-label')).toBe('Paxeer Wallet');
     expect(q('[data-page-links]')).toBeNull();
     expect(q('[data-theme-button]')).toBeNull();
   });
@@ -56,7 +58,11 @@ describe('the desktop header outside the shell', () => {
     expect(q('[data-theme-button]')?.getAttribute('aria-label')).toBe('Light theme');
     await act(async () => (q('[data-theme-button]') as HTMLButtonElement).click());
     expect(setSelection).toHaveBeenCalledWith({ theme: 'dark' });
-    expect([nextTheme('light'), nextTheme('dark'), nextTheme('system')]).toEqual(['dark', 'system', 'light']);
+    expect([nextTheme('light'), nextTheme('dark'), nextTheme('system')]).toEqual([
+      'dark',
+      'system',
+      'light',
+    ]);
   });
 });
 
