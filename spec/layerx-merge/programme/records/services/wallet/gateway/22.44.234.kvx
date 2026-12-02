@@ -1,0 +1,14 @@
+members = 5
+threshold = 3
+leader_included = true
+follower_applied = true
+state_root_equal = true
+binding_reads_back = true
+second_binding_refused = true
+below_threshold_refused = true
+bad_signature_refused = true
+second_binding_code = "LXP_ADDR_LAYERX_ADDRESS_BOUND"
+cases = 7
+passed = 7
+cases_todo_or_skipped = 0
+chain_id = 125

@@ -51,7 +51,10 @@ export async function startRpcForwarder(upstream: string) {
           typeof answer.result?.txHash === 'string' &&
           typeof answer.result?.rung === 'string'
         )
-          receiptRungs.push({ hash: answer.result.txHash, rung: answer.result.rung });
+          receiptRungs.push({
+            hash: answer.result.txHash,
+            rung: answer.result.rung
+          });
       }
       res.end(responseBody);
     } catch (error) {
@@ -91,7 +94,8 @@ export async function startLocalWalletGateway(
   rpcUrl: string,
   custodyPolicy: Required<
     Pick<Parameters<typeof startAttestorNetwork>[0], 'tokenCaps' | 'selectors' | 'trustedSpenders'>
-  >
+  >,
+  settings: Readonly<Record<string, string>> = {}
 ) {
   const rpc = await startRpcForwarder(rpcUrl);
   let identityHandle: Awaited<ReturnType<typeof startIdentity>> | undefined;
@@ -145,7 +149,8 @@ export async function startLocalWalletGateway(
       ATTESTOR_QUORUM: '3',
       ATTESTOR_TIMEOUT_MS: '120000',
       ACTION_WORKER_INTERVAL_MS: '100',
-      ACTION_CONFIRMATIONS: '1'
+      ACTION_CONFIRMATIONS: '1',
+      ...settings
     };
     delete env.WALLET_GAS_STATION_URL;
     delete env.LAYER_X_DB_URI;
@@ -162,9 +167,9 @@ export async function startLocalWalletGateway(
       const deadline = Date.now() + 60_000;
       for (;;) {
         assertProcessRunning(child, logs);
-        const ready = await fetch(`${url}/readyz`, { signal: AbortSignal.timeout(2_000) }).catch(
-          () => null
-        );
+        const ready = await fetch(`${url}/readyz`, {
+          signal: AbortSignal.timeout(2_000)
+        }).catch(() => null);
         if (ready?.status === 200) {
           assert.equal(ready.headers.get('x-served-by'), 'paxeer-wallet-gateway');
           assert.equal((await ready.json()).ready, true);
@@ -181,6 +186,7 @@ export async function startLocalWalletGateway(
       adminToken,
       network,
       identity,
+      database,
       rpc,
       logs,
       stop,
