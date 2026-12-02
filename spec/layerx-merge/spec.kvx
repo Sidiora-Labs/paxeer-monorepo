@@ -186092,7 +186092,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1361]
 title = "Take the table from the colours of the library to the tokens of the wallet out, set the root of the wallet to the iOS theme with the colours of the library, and reduce the look to the system font and to a light and a dark theme that follow the system, with six cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.160"]
