@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
 import { FootnoteLink } from '@/components/ui/controls';
 import { DotPager, Notice } from '@/components/ui/feedback';
 import { Carousel } from '@/components/ui/media';
@@ -21,6 +21,7 @@ export interface WelcomeProps {
   selfCustodyAvailable: boolean;
   busy: boolean;
   error: string | null;
+  deviceOptions?: ReactNode;
   onEmbedded: () => void;
   onSelfCustody: () => void;
 }
@@ -35,6 +36,7 @@ export function Welcome({
   busy,
   error,
   onEmbedded,
+  deviceOptions,
   onSelfCustody,
 }: WelcomeProps) {
   const copy = useOnboardingCopy();
@@ -56,7 +58,10 @@ export function Welcome({
     event.preventDefault();
     const rtl = getComputedStyle(region).direction === 'rtl';
     const forward = (event.key === 'ArrowRight') !== rtl;
-    region.scrollBy({ left: (forward ? 1 : -1) * (rtl ? -1 : 1) * region.clientWidth, behavior: 'smooth' });
+    region.scrollBy({
+      left: (forward ? 1 : -1) * (rtl ? -1 : 1) * region.clientWidth,
+      behavior: 'smooth',
+    });
   };
 
   const pages = [
@@ -68,7 +73,7 @@ export function Welcome({
   const footnote = embeddedAvailable ? (
     <>
       {copy.acceptTerms}{' '}
-      <FootnoteLink href="/privacy/" className="-my-[13px] align-baseline">
+      <FootnoteLink href="/wallet/privacy/" className="-my-[13px] align-baseline">
         {copy.privacyPolicy}
       </FootnoteLink>
     </>
@@ -92,6 +97,7 @@ export function Welcome({
       }
       pinned={
         <ButtonPair vertical>
+          {deviceOptions}
           <Button
             variant="primary"
             size="block"
@@ -101,7 +107,12 @@ export function Welcome({
           >
             {copy.signInChoice}
           </Button>
-          <Button variant="text" size="block" disabled={!selfCustodyAvailable || busy} onClick={onSelfCustody}>
+          <Button
+            variant="text"
+            size="block"
+            disabled={!selfCustodyAvailable || busy}
+            onClick={onSelfCustody}
+          >
             {copy.selfCustodyChoice}
           </Button>
         </ButtonPair>
@@ -116,44 +127,54 @@ export function Welcome({
           <p className={FRAME_BODY}>{copy.welcomeBody}</p>
         </div>
       ) : (
-      <div ref={host} onKeyDown={onKeyDown} className="-mx-4 flex min-h-0 flex-1 flex-col">
-        <Carousel label={copy.introduction} full onIndexChange={setPage} className="min-h-0 flex-1">
-          {pages.map((item, index) => {
-            const Heading = item.heading;
-            return (
-              <div
-                key={index}
-                role="group"
-                aria-roledescription="slide"
-                aria-label={`${index + 1} of ${PAGE_COUNT}`}
-                className="flex h-full flex-col"
-              >
-                <div className="flex min-h-0 flex-1 items-center justify-center pb-6">
-                  <div className="h-full max-h-[272px] w-full px-4 py-4">
-                    <OnboardingArt index={index as 0 | 1 | 2} />
+        <div ref={host} onKeyDown={onKeyDown} className="-mx-4 flex min-h-0 flex-1 flex-col">
+          <Carousel
+            label={copy.introduction}
+            full
+            onIndexChange={setPage}
+            className="min-h-0 flex-1"
+          >
+            {pages.map((item, index) => {
+              const Heading = item.heading;
+              return (
+                <div
+                  key={index}
+                  role="group"
+                  aria-roledescription="slide"
+                  aria-label={`${index + 1} of ${PAGE_COUNT}`}
+                  className="flex h-full flex-col"
+                >
+                  <div className="flex min-h-0 flex-1 items-center justify-center pb-6">
+                    <div className="h-full max-h-[272px] w-full px-4 py-4">
+                      <OnboardingArt index={index as 0 | 1 | 2} />
+                    </div>
+                  </div>
+                  <div className="px-4 text-center">
+                    <Heading className={cn(TYPE.title1, 'text-pax-strong')}>{item.title}</Heading>
+                    <p
+                      className={cn(
+                        TYPE.callout,
+                        'mx-auto mt-2 min-h-[42px] max-w-copy-320 text-pax-secondary'
+                      )}
+                    >
+                      {item.body}
+                    </p>
                   </div>
                 </div>
-                <div className="px-4 text-center">
-                  <Heading className={cn(TYPE.title1, 'text-pax-strong')}>
-                    {item.title}
-                  </Heading>
-                  <p
-                    className={cn(
-                      TYPE.callout,
-                      'mx-auto mt-2 min-h-[42px] max-w-copy-320 text-pax-secondary'
-                    )}
-                  >
-                    {item.body}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </Carousel>
-        <div className="shrink-0 pt-4" style={{ height: 'calc(194px + var(--safe-area-bottom))' }}>
-          <DotPager count={PAGE_COUNT} active={Math.min(page, PAGE_COUNT - 1)} />
+              );
+            })}
+          </Carousel>
+          <div
+            className="shrink-0 pt-4"
+            style={{
+              height: deviceOptions
+                ? 'calc(194px + var(--size-row-tall) + var(--space-2) + var(--safe-area-bottom))'
+                : 'calc(194px + var(--safe-area-bottom))',
+            }}
+          >
+            <DotPager count={PAGE_COUNT} active={Math.min(page, PAGE_COUNT - 1)} />
+          </div>
         </div>
-      </div>
       )}
     </OnboardingFrame>
   );
