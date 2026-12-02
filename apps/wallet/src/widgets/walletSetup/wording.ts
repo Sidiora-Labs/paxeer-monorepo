@@ -9,14 +9,15 @@ export const WORDING = {
   stepLabel: (current: number, total: number) => `Step ${current} of ${total}`,
 
   // Leaving a flow with entered values.
-  discardTitle: 'Discard what you entered?',
-  discardBody: 'Nothing is saved on this device until you finish.',
-  discard: 'Discard',
-  keepEditing: 'Keep editing',
+  discardTitle: 'Leave wallet setup?',
+  discardBody: 'What you entered will be lost.',
+  discard: 'Leave',
+  keepEditing: 'Stay',
 
   // Phrase shown (create).
   phraseTitle: 'Your recovery phrase',
-  phraseBody: 'Write these words down in order and keep them offline. They are the only way back into this wallet.',
+  phraseBody:
+    'Write these words down in order and keep them offline. They are the only way back into this wallet.',
   phraseWarning: 'Anyone with these words can take your funds. Never share them.',
   phraseLength: 'Phrase length',
   words12: '12 words',
@@ -49,7 +50,8 @@ export const WORDING = {
   suggestions: (n: number) => `Suggestions for word ${n}`,
   wordUnknown: (n: number) => `Word ${n} is not a recovery phrase word.`,
   wordMissing: (n: number) => `Word ${n} is missing.`,
-  phraseChecksum: 'These words are all valid, but not in an order any wallet uses. Check each word and its position.',
+  phraseChecksum:
+    'These words are all valid, but not in an order any wallet uses. Check each word and its position.',
   restoreNeed: 'Enter every word',
   restoreAction: 'Import',
 
@@ -77,6 +79,7 @@ export const WORDING = {
   replaceBodyCreate: 'The wallet on this device is replaced by the new one.',
   replaceAction: 'Replace',
   cancel: 'Cancel',
+  keepWallet: 'Keep it',
   lossTitlePhrase: 'This phrase opens a different wallet',
   lossTitleKey: 'This key opens a different wallet',
   lossTitleCreate: 'The new wallet is a different wallet',
@@ -127,7 +130,8 @@ export const WORDING = {
   addBrowser: 'Browser wallet',
   addBrowserSub: 'Connect the browser wallet you already hold the keys for.',
   addBrowserNone: 'No browser wallet found in this browser.',
-  addFootnote: 'This device switches to the wallet you add. Sign out to return to the one you use now.',
+  addFootnote:
+    'This device switches to the wallet you add. Sign out to return to the one you use now.',
   addUnavailable: 'This browser cannot keep an encrypted wallet.',
   connectFailed: 'The browser wallet did not connect. Open it, then try again.',
 } as const;
