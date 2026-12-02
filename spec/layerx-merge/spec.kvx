@@ -219435,7 +219435,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1379]
 title = "Let the wallet gateway count trusted hops for the address of the caller where the addresses of the front are not known"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
