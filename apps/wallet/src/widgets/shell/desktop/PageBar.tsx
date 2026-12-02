@@ -65,12 +65,17 @@ export function PageBar(p: {
         className="mx-auto flex min-h-hit w-full min-w-0 flex-wrap items-center justify-center gap-x-3 px-gutter-desktop py-1"
         style={{ maxWidth: DESKTOP_VAR.gridMax }}
       >
-      <p className="min-w-0">{p.children}</p>
-      {p.action ? (
-        <button type="button" data-page-bar-action="" onClick={p.action.onPress} className={`shrink-0 ${TEXT_BUTTON}`}>
-          {p.action.label}
-        </button>
-      ) : null}
+        <p className="min-w-0">{p.children}</p>
+        {p.action ? (
+          <button
+            type="button"
+            data-page-bar-action=""
+            onClick={p.action.onPress}
+            className={`shrink-0 ${TEXT_BUTTON}`}
+          >
+            {p.action.label}
+          </button>
+        ) : null}
       </div>
     </div>
   );

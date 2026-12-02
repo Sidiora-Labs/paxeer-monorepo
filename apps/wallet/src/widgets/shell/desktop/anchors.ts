@@ -13,13 +13,22 @@ const listeners = new Set<() => void>();
 let snapshot: ReadonlySet<ShellRouteName> = new Set();
 const EMPTY: ReadonlySet<ShellRouteName> = new Set();
 
+function mountedAnchors(): ReadonlySet<ShellRouteName> {
+  const next = new Set([...anchors.keys()].filter((name) => desktopAnchor(name) !== null));
+  if (next.size !== snapshot.size || [...next].some((name) => !snapshot.has(name))) snapshot = next;
+  return snapshot;
+}
+
 function publish() {
-  snapshot = new Set([...anchors.entries()].filter(([, refs]) => refs.length > 0).map(([name]) => name));
+  mountedAnchors();
   listeners.forEach((listener) => listener());
 }
 
 /** Registers an anchor; returns its removal. The latest registration of a route wins. */
-export function registerDesktopAnchor(route: ShellRouteName, ref: RefObject<HTMLElement | null>): () => void {
+export function registerDesktopAnchor(
+  route: ShellRouteName,
+  ref: RefObject<HTMLElement | null>
+): () => void {
   anchors.set(route, [...(anchors.get(route) ?? []), ref]);
   publish();
   return () => {
@@ -34,7 +43,8 @@ export function registerDesktopAnchor(route: ShellRouteName, ref: RefObject<HTML
 /** The anchor element of a route, or null. */
 export function desktopAnchor(route: ShellRouteName): RefObject<HTMLElement | null> | null {
   const refs = anchors.get(route);
-  return refs && refs.length ? refs[refs.length - 1] : null;
+  const ref = refs?.[refs.length - 1];
+  return ref?.current?.isConnected ? ref : null;
 }
 
 function subscribe(listener: () => void): () => void {
@@ -44,11 +54,7 @@ function subscribe(listener: () => void): () => void {
 
 /** Route names that have a mounted anchor. */
 export function useDesktopAnchors(): ReadonlySet<ShellRouteName> {
-  return useSyncExternalStore(
-    subscribe,
-    () => snapshot,
-    () => EMPTY
-  );
+  return useSyncExternalStore(subscribe, mountedAnchors, () => EMPTY);
 }
 
 /** Registers `ref` as the anchor of `route` while the calling component is mounted. */

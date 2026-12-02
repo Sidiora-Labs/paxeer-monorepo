@@ -18,7 +18,11 @@ export function columnWidth(layout: DesktopLayout, width: DesktopWidth = 480): s
   return undefined;
 }
 
-export function PageGrid(p: { layout: DesktopLayout; children: ReactNode; width?: DesktopWidth }): JSX.Element {
+export function PageGrid(p: {
+  layout: DesktopLayout;
+  children: ReactNode;
+  width?: DesktopWidth;
+}): JSX.Element {
   const track: CSSProperties = { maxWidth: DESKTOP_VAR.gridMax };
   const column: CSSProperties = { maxWidth: columnWidth(p.layout, p.width) };
   return (

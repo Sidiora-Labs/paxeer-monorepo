@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { act, useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShellRoute } from '@/domains/shell';
@@ -13,32 +13,6 @@ import { DesktopOverlayLayers } from './DesktopOverlayHost';
 import { DesktopPageRegion } from './DesktopPageRegion';
 import { SettingsSplit } from './SettingsSplit';
 import { useDesktopScene } from './useDesktopScene';
-
-vi.mock('@/components/ui/overlay', () => ({
-  Dialog: (p: { open: boolean; title: string; onClose(): void; onBack?(): void; children: ReactNode }) =>
-    p.open ? (
-      <div role="dialog" aria-label={p.title} data-test-dialog="">
-        {p.onBack ? <button data-test-back="" onClick={p.onBack} /> : null}
-        <button data-test-close="" onClick={p.onClose} />
-        {p.children}
-      </div>
-    ) : null,
-  AlertDialog: (p: { open: boolean; title: string; onAction(): void; onClose(): void; children: ReactNode }) =>
-    p.open ? (
-      <div role="alertdialog" aria-label={p.title}>
-        <button data-test-action="" onClick={p.onAction} />
-        <button data-test-cancel="" onClick={p.onClose} />
-        {p.children}
-      </div>
-    ) : null,
-  Popover: (p: { open: boolean; label: string; onClose(): void; children: ReactNode }) =>
-    p.open ? (
-      <div role="dialog" aria-label={p.label} data-test-popover="">
-        <button data-test-close="" onClick={p.onClose} />
-        {p.children}
-      </div>
-    ) : null,
-}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -67,7 +41,9 @@ function PaneWithButton({ route }: { route: ShellRoute }) {
 }
 /** The controls Tab visits, in document order: not disabled, not under `hidden` or `inert`. */
 function tabbable(): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>('button, a[href], input, [tabindex]')).filter(
+  return Array.from(
+    container.querySelectorAll<HTMLElement>('button, a[href], input, [tabindex]')
+  ).filter(
     (el) =>
       el.tabIndex >= 0 &&
       !(el as HTMLButtonElement).disabled &&
@@ -105,7 +81,9 @@ function PublishingRoot() {
   }, []);
   return (
     <div data-view="names-root">
-      <button type="button" data-root-control="">Register</button>
+      <button type="button" data-root-control="">
+        Register
+      </button>
     </div>
   );
 }
@@ -146,9 +124,9 @@ function api(): ShellCore {
   if (!shell) throw new Error('not mounted');
   return shell;
 }
-const q = (selector: string) => container.querySelector(selector);
+const q = (selector: string) => document.querySelector(selector);
 const visible = (selector: string) => {
-  const el = container.querySelector(selector);
+  const el = document.querySelector(selector);
   return el !== null && el.closest('[hidden]') === null;
 };
 async function run(fn: () => void) {
@@ -173,10 +151,34 @@ beforeAll(() => {
   for (const screen of ['portfolio', 'swap', 'transactions', 'discover'] as const) {
     registerShellRoute({ screen, kind: 'tab', parent: screen, component: View });
   }
-  registerShellRoute({ screen: 'token-detail', kind: 'pushed', parent: 'portfolio', component: TitledView });
-  registerShellRoute({ screen: 'pns', kind: 'pushed', parent: 'discover', component: PublishingRoot, pages: { register: ReadingPage } });
-  registerShellRoute({ screen: 'receive', kind: 'sheet', parent: 'portfolio', component: View, pages: { share: View } });
-  registerShellRoute({ screen: 'send', kind: 'sheet', parent: 'portfolio', component: View, dirtyAware: true, pages: { review: View } });
+  registerShellRoute({
+    screen: 'token-detail',
+    kind: 'pushed',
+    parent: 'portfolio',
+    component: TitledView,
+  });
+  registerShellRoute({
+    screen: 'pns',
+    kind: 'pushed',
+    parent: 'discover',
+    component: PublishingRoot,
+    pages: { register: ReadingPage },
+  });
+  registerShellRoute({
+    screen: 'receive',
+    kind: 'sheet',
+    parent: 'portfolio',
+    component: View,
+    pages: { share: View },
+  });
+  registerShellRoute({
+    screen: 'send',
+    kind: 'sheet',
+    parent: 'portfolio',
+    component: View,
+    dirtyAware: true,
+    pages: { review: View },
+  });
   registerShellRoute({ screen: 'swap-review', kind: 'sheet', parent: 'swap', component: View });
   registerShellRoute({ screen: 'accounts', kind: 'sheet', parent: 'portfolio', component: View });
   registerShellRoute({
@@ -184,7 +186,12 @@ beforeAll(() => {
     kind: 'sheet',
     parent: 'accounts',
     component: SettingsRoot,
-    pages: { appearance: View, network: View, contacts: PaneWithButton, 'contact-edit': PaneWithButton },
+    pages: {
+      appearance: View,
+      network: View,
+      contacts: PaneWithButton,
+      'contact-edit': PaneWithButton,
+    },
   });
 });
 
@@ -225,7 +232,9 @@ describe('the desktop host', () => {
     expect(visible('[data-view="token-detail"]')).toBe(true);
     expect(q('[data-view="portfolio"]')).not.toBeNull();
     expect(visible('[data-view="portfolio"]')).toBe(false);
-    const h1s = Array.from(container.querySelectorAll('h1')).filter((h) => h.closest('[hidden]') === null);
+    const h1s = Array.from(container.querySelectorAll('h1')).filter(
+      (h) => h.closest('[hidden]') === null
+    );
     expect(h1s.map((h) => h.textContent)).toEqual(['Own title']);
     expect(q('[data-page-back]')?.textContent).toContain('Wallet');
   });
@@ -256,10 +265,12 @@ describe('the desktop host', () => {
   it('shows a dialog-form sheet in a dialog over the page and closes it', async () => {
     await run(() => api().openSheet({ name: 'receive' }));
     const dialog = q('[role="dialog"]');
-    expect(dialog?.getAttribute('aria-label')).toBe('Receive');
-    expect(dialog?.querySelector('[data-shell-sheet="receive"] [data-view="receive"]')).not.toBeNull();
+    expect(dialog?.querySelector('h2')?.textContent).toBe('Receive');
+    expect(
+      dialog?.querySelector('[data-shell-sheet="receive"] [data-view="receive"]')
+    ).not.toBeNull();
     expect(visible('[data-view="portfolio"]')).toBe(true);
-    await step(() => (q('[data-test-close]') as HTMLButtonElement).click());
+    await step(() => (q('[data-overlay-close]') as HTMLButtonElement).click());
     expect(q('[role="dialog"]')).toBeNull();
   });
 
@@ -269,7 +280,9 @@ describe('the desktop host', () => {
     expect(visible('[data-page="share"]')).toBe(true);
     expect(q('[data-view="receive"][data-page=""]')).not.toBeNull();
     expect(visible('[data-view="receive"][data-page=""]')).toBe(false);
-    await step(() => (q('[data-test-back]') as HTMLButtonElement).click());
+    await step(() =>
+      (q('[data-overlay-header] button[aria-label="Back"]') as HTMLButtonElement).click()
+    );
     expect(visible('[data-view="receive"][data-page=""]')).toBe(true);
   });
 
@@ -287,25 +300,25 @@ describe('the desktop host', () => {
     const sheetId = api().location.sheets[0][0].id;
     await run(() => api().setDirtyFor(sheetId, true));
     await step(() => (q('[data-page-back]') as HTMLButtonElement).click());
-    expect(q('[role="alertdialog"]')?.getAttribute('aria-label')).toBe('Discard changes?');
-    await step(() => (q('[data-test-cancel]') as HTMLButtonElement).click());
+    expect(q('[role="alertdialog"] h2')?.textContent).toBe('Discard changes?');
+    await step(() => (q('[role="alertdialog"] button:first-of-type') as HTMLButtonElement).click());
     expect(q('[role="alertdialog"]')).toBeNull();
     expect(api().location.sheets).toHaveLength(1);
     await step(() => (q('[data-page-back]') as HTMLButtonElement).click());
-    await step(() => (q('[data-test-action]') as HTMLButtonElement).click());
+    await step(() => (q('[role="alertdialog"] button:last-of-type') as HTMLButtonElement).click());
     expect(api().location.sheets).toHaveLength(0);
   });
 
   it('opens accounts as a popover at its anchor, else as a dialog', async () => {
     await run(() => api().openSheet({ name: 'accounts' }));
-    expect(q('[data-test-dialog]')).not.toBeNull();
+    expect(q('[data-overlay="dialog"]')).not.toBeNull();
     await step(() => api().closeSheet());
     const anchor = document.createElement('button');
     document.body.appendChild(anchor);
     const remove = registerDesktopAnchor('accounts', { current: anchor });
     await run(() => api().openSheet({ name: 'accounts' }));
-    expect(q('[data-test-popover] [data-shell-popover="accounts"]')).not.toBeNull();
-    expect(q('[data-test-dialog]')).toBeNull();
+    expect(q('[data-overlay="popover"] [data-shell-popover="accounts"]')).not.toBeNull();
+    expect(q('[data-overlay="dialog"]')).toBeNull();
     await run(() => {
       remove();
       anchor.remove();
@@ -319,8 +332,10 @@ describe('the desktop host', () => {
     await run(() => {
       release = api().hold('signing');
     });
-    const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    const layer = () => document.querySelector('[role="alertdialog"] [data-shell-dialog="alertdialog"]');
+    const escape = () =>
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const layer = () =>
+      document.querySelector('[role="alertdialog"] [data-shell-dialog="alertdialog"]');
     expect(layer()).not.toBeNull();
     expect(document.querySelector('[role="alertdialog"] [data-overlay-close]')).toBeNull();
     await step(escape);
@@ -339,9 +354,10 @@ describe('the desktop host', () => {
     expect(q('[data-settings-root] nav [data-settings-section="appearance"]')).not.toBeNull();
     expect(q('[data-never-drawn]')).toBeNull();
     expect(q('[data-settings-empty]')).not.toBeNull();
-    expect(Array.from(container.querySelectorAll('h1')).filter((h) => !h.closest('[hidden]'))[0]?.textContent).toBe(
-      'Settings'
-    );
+    expect(
+      Array.from(container.querySelectorAll('h1')).filter((h) => !h.closest('[hidden]'))[0]
+        ?.textContent
+    ).toBe('Settings');
     await run(() => (q('[data-settings-section="network"]') as HTMLButtonElement).click());
     expect(visible('[data-shell-pane="settings"] [data-page="network"]')).toBe(true);
     expect(visible('[data-settings-root]')).toBe(true);
@@ -368,14 +384,17 @@ describe('the desktop host', () => {
   it('lets Tab go from the list column into the top pane, and only a covered pane is inert', async () => {
     await run(() => api().openSheet({ name: 'settings' }));
     await run(() => api().pushSheetPage('contacts'));
-    const pane = (page: string) => q(`[data-pane-control="${page}"]`)?.closest('[data-shell-pane]') as HTMLElement | null;
+    const pane = (page: string) =>
+      q(`[data-pane-control="${page}"]`)?.closest('[data-shell-pane]') as HTMLElement | null;
     expect(pane('contacts')?.hasAttribute('inert')).toBe(false);
     expect(pane('contacts')?.closest('[hidden]')).toBeNull();
     let order = tabbable();
     const listLast = order.filter((el) => el.closest('[data-settings-root]')).pop();
     expect(listLast).toBeDefined();
     // The pane's back link is drawn only below the split width (`lg:hidden`); jsdom has no layout, so it is skipped here.
-    const next = order.slice(order.indexOf(listLast!) + 1).filter((el) => !el.matches('[data-page-back]'));
+    const next = order
+      .slice(order.indexOf(listLast!) + 1)
+      .filter((el) => !el.matches('[data-page-back]'));
     expect(next[0]).toBe(q('[data-pane-control="contacts"]'));
     await run(() => api().pushSheetPage('contact-edit'));
     expect(pane('contacts')?.hasAttribute('inert')).toBe(true);

@@ -13,9 +13,15 @@ import {
 
 let n = 0;
 const f = (route: ShellRoute): ShellFrame => ({ id: `f${(n += 1)}`, route });
-const loc = (over: Partial<ShellLocation> = {}): ShellLocation => ({ ...initialLocation('portfolio'), ...over });
-const present = (l: ShellLocation, anchors: ShellRouteName[] = [], of: PresentationOf = desktopPresentation) =>
-  presentLocation(l, of, { anchors: new Set(anchors) });
+const loc = (over: Partial<ShellLocation> = {}): ShellLocation => ({
+  ...initialLocation('portfolio'),
+  ...over,
+});
+const present = (
+  l: ShellLocation,
+  anchors: ShellRouteName[] = [],
+  of: PresentationOf = desktopPresentation
+) => presentLocation(l, of, { anchors: new Set(anchors) });
 const withHints =
   (hints: Partial<Record<ShellRouteName, Partial<RoutePresentation>>>): PresentationOf =>
   (route) => ({ ...desktopPresentation(route), ...(hints[route.name] ?? {}) });
@@ -68,10 +74,18 @@ describe('the page', () => {
   it('presents a page-form sheet as the page, with a back link that closes the sheet', () => {
     const send = f({ name: 'send' });
     const scene = present(loc({ sheets: [[send]] }));
-    expect(scene.page).toMatchObject({ frame: send, origin: 'sheet', sheetId: send.id, layout: 'form' });
+    expect(scene.page).toMatchObject({
+      frame: send,
+      origin: 'sheet',
+      sheetId: send.id,
+      layout: 'form',
+    });
     expect(scene.page.back).toEqual({ to: scene.pageFrames[0].frame, action: 'close-sheet' });
     expect(scene.modal).toBeNull();
-    expect(scene.pageFrames.find((e) => e.frame === send)).toMatchObject({ kind: 'sheet-root', shown: true });
+    expect(scene.pageFrames.find((e) => e.frame === send)).toMatchObject({
+      kind: 'sheet-root',
+      shown: true,
+    });
     expect(scene.pageFrames[0].shown).toBe(false);
   });
 
@@ -93,7 +107,12 @@ describe('the page', () => {
         : desktopPresentation(route)
     );
     expect(scene.page.frame).toBe(send);
-    expect(scene.modal).toMatchObject({ form: 'alertdialog', frame: confirm, close: 'pop', canGoBack: false });
+    expect(scene.modal).toMatchObject({
+      form: 'alertdialog',
+      frame: confirm,
+      close: 'pop',
+      canGoBack: false,
+    });
     expect(scene.pageInteractive).toBe(false);
   });
 });
@@ -181,7 +200,11 @@ describe('dialogs', () => {
 
   it('takes the registered width of a dialog', () => {
     const detail = f({ name: 'tx-detail', hash: 'h' });
-    const scene = present(loc({ sheets: [[detail]] }), [], withHints({ 'tx-detail': { width: 512 } }));
+    const scene = present(
+      loc({ sheets: [[detail]] }),
+      [],
+      withHints({ 'tx-detail': { width: 512 } })
+    );
     expect(scene.modal?.width).toBe(512);
   });
 
@@ -220,7 +243,12 @@ describe('popovers', () => {
     const tokens = f({ name: 'manage-tokens' });
     const scene = present(loc({ sheets: [[tokens]] }));
     expect(scene.popover).toBeNull();
-    expect(scene.modal).toMatchObject({ form: 'dialog', frame: tokens, fromPopover: true, width: DESKTOP_MEASURE.dialog });
+    expect(scene.modal).toMatchObject({
+      form: 'dialog',
+      frame: tokens,
+      fromPopover: true,
+      width: DESKTOP_MEASURE.dialog,
+    });
   });
 
   it('pops a popover page back to its root', () => {
@@ -260,3 +288,15 @@ describe('ids', () => {
     expect(headingId({ id: 'root:swap', route: { name: 'swap' } })).toBe('shell-title-root:swap');
   });
 });
+
+function pageSheetBackNamesTheLowerPage() {
+  const send = f({ name: 'send' });
+  const review = f({ name: 'send', page: 'review' });
+  const receive = f({ name: 'receive' });
+  const settings = f({ name: 'settings' });
+  const pane = f({ name: 'settings', page: 'preferences' });
+  const scene = present(loc({ sheets: [[send, review], [receive], [settings, pane]] }));
+  expect(scene.page.back).toEqual({ to: review, action: 'close-sheet' });
+  expect(scene.page.settings?.pane).toBe(pane);
+}
+it(pageSheetBackNamesTheLowerPage.name, pageSheetBackNamesTheLowerPage);

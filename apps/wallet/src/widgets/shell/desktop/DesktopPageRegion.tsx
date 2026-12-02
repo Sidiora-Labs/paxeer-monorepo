@@ -46,7 +46,10 @@ function HeadingRow(p: {
   // the view shows those controls in its own content on the desktop.
   const trailing = p.hidden ? undefined : header?.trailing;
   return (
-    <div data-page-heading={p.level} className={`flex min-w-0 flex-col gap-2 ${p.hidden && !p.back && !trailing && !header?.search ? '' : 'mb-6'}`}>
+    <div
+      data-page-heading={p.level}
+      className={`flex min-w-0 flex-col gap-2 ${p.hidden && !p.back && !trailing && !header?.search ? '' : 'mb-6'}`}
+    >
       {p.back ? (
         <button
           type="button"
@@ -111,7 +114,8 @@ export function DesktopPageRegion({ scene }: { scene: DesktopScene }): JSX.Eleme
   const chrome = useShellChrome();
   const copy = useDesktopCopy();
   const { page } = scene;
-  const titleOf = (frame: ShellFrame) => chrome.headers[frame.id]?.title || routeTitle(frame.route, copy);
+  const titleOf = (frame: ShellFrame) =>
+    chrome.headers[frame.id]?.title || routeTitle(frame.route, copy);
 
   // Another page: back to the top of the window and the focus on its heading (not on first paint).
   const key = pageKey(scene);
@@ -121,6 +125,7 @@ export function DesktopPageRegion({ scene }: { scene: DesktopScene }): JSX.Eleme
       first.current = false;
       return;
     }
+    if (scene.modal || scene.discard) return;
     window.scrollTo({ top: 0 });
     const target = page.settings?.pane ?? page.frame;
     const handle = requestAnimationFrame(() =>
@@ -164,8 +169,12 @@ export function DesktopPageRegion({ scene }: { scene: DesktopScene }): JSX.Eleme
   );
 
   const tabEntries = scene.pageFrames.filter((e) => e.sheetId === null);
-  const shownSheet = scene.pageFrames.filter((e) => e.sheetId !== null && e.sheetId === page.sheetId);
-  const lowerSheets = scene.pageFrames.filter((e) => e.sheetId !== null && e.sheetId !== page.sheetId);
+  const shownSheet = scene.pageFrames.filter(
+    (e) => e.sheetId !== null && e.sheetId === page.sheetId
+  );
+  const lowerSheets = scene.pageFrames.filter(
+    (e) => e.sheetId !== null && e.sheetId !== page.sheetId
+  );
   const settings = page.settings;
 
   let sheetPart: ReactNode = null;
@@ -192,7 +201,10 @@ export function DesktopPageRegion({ scene }: { scene: DesktopScene }): JSX.Eleme
           isTop={entry.isTop}
           sheetId={entry.sheetId}
           shown={entry.shown}
-          attrs={{ 'data-shell-pane': entry.frame.route.name, 'data-shell-sheet': entry.frame.route.name }}
+          attrs={{
+            'data-shell-pane': entry.frame.route.name,
+            'data-shell-sheet': entry.frame.route.name,
+          }}
           before={
             entry.shown ? (
               <HeadingRow
@@ -214,7 +226,10 @@ export function DesktopPageRegion({ scene }: { scene: DesktopScene }): JSX.Eleme
         list={
           root ? (
             <SettingsListColumnContext.Provider value>
-              {pageFrame(root, { 'data-shell-sheet': root.frame.route.name, 'data-settings-root': '' })}
+              {pageFrame(root, {
+                'data-shell-sheet': root.frame.route.name,
+                'data-settings-root': '',
+              })}
             </SettingsListColumnContext.Provider>
           ) : null
         }
@@ -222,7 +237,10 @@ export function DesktopPageRegion({ scene }: { scene: DesktopScene }): JSX.Eleme
           <>
             {paneFrames}
             {settings.pane === null ? (
-              <p data-settings-empty="" className="hidden rounded-card bg-pax-container p-6 text-subhead text-pax-secondary lg:block">
+              <p
+                data-settings-empty=""
+                className="hidden rounded-card bg-pax-container p-6 text-subhead text-pax-secondary lg:block"
+              >
                 {copy.desktop.chooseSection}
               </p>
             ) : null}
@@ -233,7 +251,9 @@ export function DesktopPageRegion({ scene }: { scene: DesktopScene }): JSX.Eleme
   } else if (shownSheet.length) {
     sheetPart = (
       <div data-shell-sheet-pages="">
-        {shownSheet.map((entry) => pageFrame(entry, { 'data-shell-sheet': entry.frame.route.name }))}
+        {shownSheet.map((entry) =>
+          pageFrame(entry, { 'data-shell-sheet': entry.frame.route.name })
+        )}
       </div>
     );
   }
@@ -246,7 +266,9 @@ export function DesktopPageRegion({ scene }: { scene: DesktopScene }): JSX.Eleme
       {sheetPart}
       {lowerSheets.length ? (
         <div data-shell-covered="" hidden>
-          {lowerSheets.map((entry) => pageFrame(entry, { 'data-shell-sheet': entry.frame.route.name }))}
+          {lowerSheets.map((entry) =>
+            pageFrame(entry, { 'data-shell-sheet': entry.frame.route.name })
+          )}
         </div>
       ) : null}
     </PageGrid>

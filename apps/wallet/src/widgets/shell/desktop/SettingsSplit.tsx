@@ -10,7 +10,14 @@
  * section list and search; its children are drawn by the host as the pane. Elsewhere it draws
  * the whole split with its children as the pane.
  */
-import { createContext, useContext, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useRef,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { cn } from '@/lib/cn';
 import { useDesktopCopy } from './copy';
 import { DESKTOP_VAR } from './presentation';
@@ -33,7 +40,9 @@ function SectionList(p: {
   const copy = useDesktopCopy();
   const list = useRef<HTMLUListElement>(null);
   const onKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
-    const items = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button[data-settings-section]') ?? []);
+    const items = Array.from(
+      list.current?.querySelectorAll<HTMLButtonElement>('button[data-settings-section]') ?? []
+    );
     const index = items.indexOf(document.activeElement as HTMLButtonElement);
     if (index < 0) return;
     const next =
@@ -72,7 +81,10 @@ function SectionList(p: {
                 )}
               >
                 {section.icon ? (
-                  <span aria-hidden="true" className="flex size-icon-lg shrink-0 items-center justify-center">
+                  <span
+                    aria-hidden="true"
+                    className="flex size-icon-lg shrink-0 items-center justify-center"
+                  >
                     {section.icon}
                   </span>
                 ) : null}
@@ -87,7 +99,11 @@ function SectionList(p: {
 }
 
 /** The split itself: the list column and the pane column; below 1024 one of them. */
-export function SettingsSplitLayout(p: { list: ReactNode; pane: ReactNode; paneOpen: boolean }): JSX.Element {
+export function SettingsSplitLayout(p: {
+  list: ReactNode;
+  pane: ReactNode;
+  paneOpen: boolean;
+}): JSX.Element {
   const style = {
     '--settings-list': DESKTOP_VAR.settingsList,
     '--settings-pane': DESKTOP_VAR.settingsPane,
