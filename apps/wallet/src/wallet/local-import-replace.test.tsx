@@ -68,7 +68,7 @@ afterEach(async () => {
   });
 });
 
-async function provider_hands_replace_and_confirmation_of_an_import_to_the_vault() {
+async function provider_adds_an_import_beside_the_existing_phrase() {
   await act(async () => {
     root = createRoot(container);
     root.render(
@@ -88,24 +88,15 @@ async function provider_hands_replace_and_confirmation_of_an_import_to_the_vault
   });
   expect(wallet().address).toBe(ADDRESS);
   expect(wallet().status).toBe('ready');
-  const before = await environment.store!.get('vault-wallet');
+  const before = wallet().localState.accounts[0];
   await act(async () => {
-    await expect(wallet().importLocalKey(SINGLE_KEY, PIN)).rejects.toMatchObject({
-      code: 'WALLET_EXISTS',
-    });
+    await wallet().importLocalKey(SINGLE_KEY, PIN);
   });
-  expect(wallet().address).toBe(ADDRESS);
-  expect(await environment.store!.get('vault-wallet')).toEqual(before);
-  await act(async () => {
-    await expect(wallet().importLocalKey(SINGLE_KEY, PIN, true)).rejects.toMatchObject({
-      code: 'REPLACEMENT_CONFIRMATION_REQUIRED',
-    });
-  });
-  expect(wallet().address).toBe(ADDRESS);
-  expect(await environment.store!.get('vault-wallet')).toEqual(before);
-  await act(async () => {
-    await wallet().importLocalKey(SINGLE_KEY, PIN, true, true);
-  });
+  expect(wallet().localState.accounts.map((account) => account.address)).toEqual([
+    ADDRESS,
+    SINGLE_ADDRESS,
+  ]);
+  expect(await environment.store!.get(`vault-secret:${before.secretId}`)).toBeDefined();
   expect(wallet().address).toBe(SINGLE_ADDRESS);
   expect(wallet().mode).toBe('local');
   expect(wallet().status).toBe('ready');
@@ -115,11 +106,19 @@ async function provider_hands_replace_and_confirmation_of_an_import_to_the_vault
     kind: 'single-key',
     locked: false,
   });
+  const imported = wallet().activeAccount!;
+  await act(async () => {
+    await wallet().switchAccount(`local:${before.id}`);
+  });
+  expect(wallet().address).toBe(ADDRESS);
+  await act(async () => {
+    await wallet().switchAccount(imported.id);
+  });
   const message = 'Approve the imported device account';
   expect(verifyMessage(message, await wallet().signMessage(message))).toBe(SINGLE_ADDRESS);
 }
 
 test(
-  provider_hands_replace_and_confirmation_of_an_import_to_the_vault.name,
-  provider_hands_replace_and_confirmation_of_an_import_to_the_vault
+  provider_adds_an_import_beside_the_existing_phrase.name,
+  provider_adds_an_import_beside_the_existing_phrase
 );

@@ -24,6 +24,7 @@ export function createLocalWalletEngine(
   environment: LocalWalletEnvironment,
   options: Pick<LocalProviderOptions, 'chainId' | 'read' | 'fee'> & {
     readonly confirm: (request: ConfirmRequest) => boolean | Promise<boolean>;
+    readonly custodyChoice?: Parameters<typeof createVault>[0]['custodyChoice'];
   }
 ) {
   const now = environment.now ?? Date.now;

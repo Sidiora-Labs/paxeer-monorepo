@@ -13,7 +13,6 @@ const sendRecordings = [
   {
     request: {
       tx: {
-        from: '0xE1952Ec7230F058cd7fd9BCCb15964100e38ea04',
         to: '0x00000000000000000000000000000000000000E2',
         value: '1',
         data: '0x1234',
@@ -35,7 +34,6 @@ const sendRecordings = [
   {
     request: {
       tx: {
-        from: '0xE1952Ec7230F058cd7fd9BCCb15964100e38ea04',
         to: '0x0000000000000000000000000000000000000000',
         value: '2',
         data: '0xabcd',
@@ -306,12 +304,13 @@ async function synthetic_chain_response_binds_producer_bytes_to_signer_lookup():
   }
   expect(hashes[0]).not.toBe(hashes[1]);
   expect(accepted.size).toBe(2);
-  expect(
-    gateway.requests.filter((entry) => entry.path === '/v1/wallet/send').map((entry) => entry.body)
-  ).toEqual(
+  const sendBodies = gateway.requests
+    .filter((entry) => entry.path === '/v1/wallet/send')
+    .map((entry) => entry.body as { tx: unknown });
+  for (const body of sendBodies) expect(body.tx).not.toHaveProperty('from');
+  expect(sendBodies).toEqual(
     [0, 1].map((nonce) => ({
       tx: {
-        from: address,
         to: nonce === 0 ? ethers.getAddress(recipient) : ethers.ZeroAddress,
         value: String(nonce + 1),
         data: nonce === 0 ? '0x1234' : '0xabcd',

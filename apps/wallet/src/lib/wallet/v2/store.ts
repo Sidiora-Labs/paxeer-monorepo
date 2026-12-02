@@ -1,4 +1,4 @@
-export type StoreEntry = readonly [key: string, value: unknown];
+export type StoreEntry = readonly [key: string, value: unknown] | readonly [key: string];
 
 export interface WalletStore {
   get<T>(key: string): Promise<T | undefined>;
@@ -21,8 +21,11 @@ export function createMemoryStore(): WalletStore {
     },
     async write(entries) {
       try {
-        const copies = entries.map(([key, value]) => [key, structuredClone(value)] as const);
-        for (const [key, value] of copies) values.set(key, value);
+        const copies = entries.map((entry) => structuredClone(entry));
+        for (const entry of copies) {
+          if (entry.length === 1) values.delete(entry[0]);
+          else values.set(entry[0], entry[1]);
+        }
       } catch {
         throw new Error('STORE_FAILED');
       }
@@ -86,7 +89,10 @@ export async function createBrowserStore(factory: IDBFactory): Promise<WalletSto
     },
     async write(entries) {
       await transact('readwrite', (store) => {
-        for (const [key, value] of entries) store.put(value, key);
+        for (const entry of entries) {
+          if (entry.length === 1) store.delete(entry[0]);
+          else store.put(entry[1], entry[0]);
+        }
       });
     },
   };
