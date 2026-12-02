@@ -1,6 +1,8 @@
+import { SECURITY_MESSAGES } from './security-messages';
 import type { MessageCatalog } from './messages';
 
 export const it: MessageCatalog = {
+  security: SECURITY_MESSAGES.it,
   common: {
     ok: 'Va bene',
     cancel: 'Annulla',
@@ -91,7 +93,8 @@ export const it: MessageCatalog = {
     freshAuthMnemonic: 'Inserisci il PIN per esportare la frase di recupero.',
     freshAuthPk: 'Inserisci il PIN per esportare la chiave privata.',
     verificationFailed: 'Verifica non riuscita',
-    pkWarning: 'Non condividere mai la tua chiave privata. Chiunque lo abbia può rubare i tuoi fondi.',
+    pkWarning:
+      'Non condividere mai la tua chiave privata. Chiunque lo abbia può rubare i tuoi fondi.',
     copyPk: 'Copia la chiave privata',
     copyPhrase: 'Copia frase',
     signedInAs: 'Registrato come',
@@ -100,13 +103,15 @@ export const it: MessageCatalog = {
     switchToFunded: 'Passa al conto finanziato',
     switchToFundedSubtitle: 'Visualizza il tuo capitale finanziato, il prelievo e il livello',
     becomeFunded: 'Diventa un trader finanziato',
-    becomeFundedSubtitle: 'Commercio con capitale finanziato. Nessun deposito, si applica la quota di profitto.',
+    becomeFundedSubtitle:
+      'Commercio con capitale finanziato. Nessun deposito, si applica la quota di profitto.',
     switchToStandard: 'Passa al portafoglio standard',
     switchToStandardSubtitle: 'Visualizza il tuo portafoglio gestito standard',
     managedCustody: 'custodia gestita',
     customNonce: 'Nonce personalizzato',
     customNoncePlaceholder: 'Lascia vuoto per automatico',
-    customNonceWarning: "Impostalo solo se capisci l'ordine del Nonce. Un nonce errato può causare il fallimento di una transazione.",
+    customNonceWarning:
+      "Impostalo solo se capisci l'ordine del Nonce. Un nonce errato può causare il fallimento di una transazione.",
     saveRpc: 'Salva RPC',
     saved: 'Salvato',
     rpcPlaceholder: 'https://rpc.esempio.com',
@@ -151,7 +156,8 @@ export const it: MessageCatalog = {
     installing: 'Installazione…',
     installApp: 'Installa app',
     installIos: 'Tocca Condividi in Safari, poi Aggiungi a Home, per installare Paxeer Wallet.',
-    installMenu: 'Il browser offre l’installazione dal suo menu quando questo sito soddisfa i criteri.',
+    installMenu:
+      'Il browser offre l’installazione dal suo menu quando questo sito soddisfa i criteri.',
     aboutVersion: 'Paxeer Wallet {version}',
     feeAuto: 'Automatico',
     feeEconomy: 'Economica',
@@ -159,12 +165,14 @@ export const it: MessageCatalog = {
     feeCustom: 'Personalizzata',
     feeInvalid: 'Inserisci un importo in Gwei con al massimo 9 decimali.',
     transactionFee: 'Commissione di transazione',
-    transactionFeeNote: 'La politica di commissione scelta è usata dal firmatario in autocustodia e mostrata prima della conferma.',
+    transactionFeeNote:
+      'La politica di commissione scelta è usata dal firmatario in autocustodia e mostrata prima della conferma.',
     maxFeeGwei: 'Commissione massima (Gwei)',
     priorityFeeGwei: 'Commissione di priorità (Gwei)',
     nonce: 'Nonce',
     nonceManual: 'Manuale',
-    nonceInvalid: 'Inserisci un intero da 0 a 9007199254740991. Finché il valore non è valido si usa il nonce automatico.',
+    nonceInvalid:
+      'Inserisci un intero da 0 a 9007199254740991. Finché il valore non è valido si usa il nonce automatico.',
     nonceAutoNote: 'Il nonce è gestito automaticamente dalla catena.',
     nonceManualNote: 'Il nonce manuale viene usato una volta, poi torna la modalità automatica.',
     notifyReceived: 'Transazione ricevuta',
@@ -318,10 +326,14 @@ export const it: MessageCatalog = {
     slippageHigh: 'Tolleranza alta: potresti ottenere un prezzo peggiore.',
     fee: 'Commissione',
     gotIt: 'Ho capito',
-    infoImpact: 'Quanto questo scambio sposta il prezzo del pool a tuo sfavore. Scambi più grandi in pool più piccoli lo spostano di più.',
-    infoFee: "La commissione del pool del percorso, presa dall'importo pagato. La commissione di rete è separata e si paga in PAX.",
-    infoSlippage: 'Quanto può muoversi il prezzo tra la quotazione e lo scambio. Se si muove di più, lo scambio è annullato e si spende solo la commissione di rete.',
-    infoMinimum: 'Il minimo che ricevi con lo slippage impostato. Se lo scambio rendesse meno, viene annullato.',
+    infoImpact:
+      'Quanto questo scambio sposta il prezzo del pool a tuo sfavore. Scambi più grandi in pool più piccoli lo spostano di più.',
+    infoFee:
+      "La commissione del pool del percorso, presa dall'importo pagato. La commissione di rete è separata e si paga in PAX.",
+    infoSlippage:
+      'Quanto può muoversi il prezzo tra la quotazione e lo scambio. Se si muove di più, lo scambio è annullato e si spende solo la commissione di rete.',
+    infoMinimum:
+      'Il minimo che ricevi con lo slippage impostato. Se lo scambio rendesse meno, viene annullato.',
     aboutImpact: "Informazioni sull'impatto sul prezzo",
     aboutFee: 'Informazioni sulla commissione',
     aboutSlippage: 'Informazioni sullo slippage',
@@ -415,6 +427,11 @@ export const it: MessageCatalog = {
     nameRequired: 'Il nome è obbligatorio',
     addressRequired: "L'indirizzo è obbligatorio",
     invalidAddress: 'Indirizzo Ethereum non valido',
+    duplicateAddress: '{name} usa già questo indirizzo',
+    editDuplicate: 'Modifica {name}',
+    checksumError:
+      'Questo indirizzo contiene un errore di battitura (somma di controllo). Controllalo e riprova',
+    ownAccount: 'Questo è uno dei tuoi conti',
     contactAdded: 'aggiunto',
     contactUpdated: 'aggiornato',
     contactDeleted: 'eliminato',
@@ -546,7 +563,8 @@ export const it: MessageCatalog = {
     clear: 'Cancella',
     sendingTo: 'Invio a: {name}',
     emptyRecipients: 'Nessun risultato',
-    noRecipients: 'Incolla o scansiona un indirizzo. Qui compaiono gli altri tuoi account, i destinatari recenti e i contatti.',
+    noRecipients:
+      'Incolla o scansiona un indirizzo. Qui compaiono gli altri tuoi account, i destinatari recenti e i contatti.',
     next: 'Avanti',
     amountTitle: 'Inserisci l’importo',
     amountLabel: 'Importo',
@@ -572,9 +590,11 @@ export const it: MessageCatalog = {
     feeShortfallTitle: 'PAX insufficienti per la commissione di rete',
     feeShortfallBody: 'Necessari {needed} PAX · Disponibili {available} PAX',
     rejectedTitle: 'La richiesta non è stata approvata',
-    chainMismatch: 'Questo invio è stato fatto sulla catena {id}. Cambia rete in modo esplicito per inviarlo di nuovo.',
+    chainMismatch:
+      'Questo invio è stato fatto sulla catena {id}. Cambia rete in modo esplicito per inviarlo di nuovo.',
     feeInfoTitle: 'Commissione di rete',
-    feeInfoBody: 'La commissione mostrata è il massimo che questo invio può costare; di solito la rete prende meno. La modalità della commissione e la sua fonte fissano il prezzo, e il nonce ordina le tue transazioni.',
+    feeInfoBody:
+      'La commissione mostrata è il massimo che questo invio può costare; di solito la rete prende meno. La modalità della commissione e la sua fonte fissano il prezzo, e il nonce ordina le tue transazioni.',
     sending: 'Invio in corso',
     failedTitle: 'Invio non riuscito',
     waitingConnection: 'In attesa di connessione',
@@ -587,7 +607,8 @@ export const it: MessageCatalog = {
     enterAmount: 'Inserisci un importo',
     insufficient: '{symbol} insufficiente',
     sendingAmount: 'Invio di {amount}',
-    pendingMessage: 'Approva la richiesta se ti viene chiesto. Nulla lascia il tuo conto finché la rete non accetta il trasferimento.',
+    pendingMessage:
+      'Approva la richiesta se ti viene chiesto. Nulla lascia il tuo conto finché la rete non accetta il trasferimento.',
     groupSending: 'Invii',
     groupValue: 'Valore',
     groupDetails: 'Dettagli',
@@ -602,10 +623,14 @@ export const it: MessageCatalog = {
     resultReplaced: 'Trasferimento sostituito',
     resultReverted: 'Trasferimento annullato',
     resultIncluded: 'Trasferimento incluso',
-    fundsSubmitted: '{amount} è in viaggio verso {to}. Il saldo si aggiorna quando la rete lo include.',
-    fundsUnknown: 'La rete non ha ancora confermato questo trasferimento. Controlla l’explorer prima di inviare di nuovo.',
-    fundsReplaced: 'Un’altra transazione ha preso il posto di questa. Controlla l’explorer per vedere cosa è stato inviato.',
-    fundsReverted: 'Il trasferimento è stato annullato: {amount} è rimasto sul tuo conto; la commissione di rete è stata spesa.',
+    fundsSubmitted:
+      '{amount} è in viaggio verso {to}. Il saldo si aggiorna quando la rete lo include.',
+    fundsUnknown:
+      'La rete non ha ancora confermato questo trasferimento. Controlla l’explorer prima di inviare di nuovo.',
+    fundsReplaced:
+      'Un’altra transazione ha preso il posto di questa. Controlla l’explorer per vedere cosa è stato inviato.',
+    fundsReverted:
+      'Il trasferimento è stato annullato: {amount} è rimasto sul tuo conto; la commissione di rete è stata spesa.',
     fundsCompleted: '{amount} è arrivato a {to}.',
     fundsNotSent: 'Il trasferimento non è stato inviato; i tuoi fondi sono ancora sul tuo conto.',
     paletteSendTo: 'Invia a {name}',
@@ -668,9 +693,11 @@ export const it: MessageCatalog = {
   },
   onboarding: {
     welcomePage2Title: 'Accedi, senza frase seed',
-    welcomePage2Body: 'Il tuo wallet è legato al tuo accesso. Usalo in ogni app Paxeer senza annotare parole.',
+    welcomePage2Body:
+      'Il tuo wallet è legato al tuo accesso. Usalo in ogni app Paxeer senza annotare parole.',
     welcomePage3Title: 'Oppure tieni le tue chiavi',
-    welcomePage3Body: 'Conserva una frase di recupero o una chiave cifrata su questo dispositivo con un PIN.',
+    welcomePage3Body:
+      'Conserva una frase di recupero o una chiave cifrata su questo dispositivo con un PIN.',
     welcomeTitle: 'Paxeer Wallet',
     welcomeBody: 'Scegli come gestire il tuo wallet su Paxeer Network.',
     introduction: 'Introduzione',
@@ -686,7 +713,8 @@ export const it: MessageCatalog = {
     emailLabel: 'Email',
     sendCode: 'Invia codice',
     codeTitle: 'Controlla la tua casella di posta',
-    codeBody: 'Inserisci il codice che ti abbiamo inviato via email o apri il link di accesso su questo dispositivo.',
+    codeBody:
+      'Inserisci il codice che ti abbiamo inviato via email o apri il link di accesso su questo dispositivo.',
     codeLabel: 'Codice email',
     verifyCode: 'Verifica codice',
     differentEmail: 'Usa un’altra email',
@@ -696,7 +724,8 @@ export const it: MessageCatalog = {
     signInUnavailableTitle: 'L’accesso non è disponibile',
     signInUnavailableBody: 'Nessun metodo di accesso è attivo in questa versione.',
     selfCustodyTitle: 'Usa le tue chiavi',
-    selfCustodyBody: 'La frase di recupero o la chiave è cifrata su questo dispositivo con un PIN. Solo tu puoi recuperarla.',
+    selfCustodyBody:
+      'La frase di recupero o la chiave è cifrata su questo dispositivo con un PIN. Solo tu puoi recuperarla.',
     browserWallet: 'Wallet del browser',
     browserWalletSub: 'Collega il wallet del browser di cui hai già le chiavi.',
     walletNotConnected: 'Il wallet non si è collegato. Riprova.',
@@ -709,7 +738,8 @@ export const it: MessageCatalog = {
     callbackUnconfigured: 'L’accesso con email non è configurato in questa versione.',
     tryAgain: 'Riprova',
     offlineTitle: 'Sei offline',
-    offlineBody: 'Paxeer Wallet ha bisogno di una connessione per leggere i saldi e firmare. Nulla è stato inviato mentre eri offline.',
+    offlineBody:
+      'Paxeer Wallet ha bisogno di una connessione per leggere i saldi e firmare. Nulla è stato inviato mentre eri offline.',
     noConnection: 'Nessuna connessione',
     installTitle: 'Installa Paxeer Wallet',
     installBody: 'Aggiungilo alla schermata Home per aprirlo come un’app.',
@@ -726,7 +756,8 @@ export const it: MessageCatalog = {
     notificationsEnabling: 'Attivazione…',
     dismissNotifications: 'Chiudi invito alle notifiche',
     notificationsOn: 'Notifiche attive',
-    pushSetupFailed: 'Le notifiche sono consentite, ma non è stato possibile configurarle. Riprova.',
+    pushSetupFailed:
+      'Le notifiche sono consentite, ma non è stato possibile configurarle. Riprova.',
     updateReady: 'È pronta una nuova versione',
     updateRefresh: 'Aggiorna',
     deviceGroup: 'Questo dispositivo',
@@ -746,6 +777,7 @@ export const it: MessageCatalog = {
 };
 
 export const hi: MessageCatalog = {
+  security: SECURITY_MESSAGES.hi,
   common: {
     ok: 'ठीक है',
     cancel: 'रद्द करें',
@@ -845,13 +877,15 @@ export const hi: MessageCatalog = {
     switchToFunded: 'वित्तपोषित खाते पर स्विच करें',
     switchToFundedSubtitle: 'अपनी वित्तपोषित इक्विटी, ड्रॉडाउन और स्तर देखें',
     becomeFunded: 'एक वित्तपोषित व्यापारी बनें',
-    becomeFundedSubtitle: 'वित्त पोषित पूंजी के साथ व्यापार करें। कोई जमा नहीं, लाभ का हिस्सा लागू होता है।',
+    becomeFundedSubtitle:
+      'वित्त पोषित पूंजी के साथ व्यापार करें। कोई जमा नहीं, लाभ का हिस्सा लागू होता है।',
     switchToStandard: 'स्टैंडर्ड वॉलेट पर स्विच करें',
     switchToStandardSubtitle: 'अपना मानक प्रबंधित वॉलेट देखें',
     managedCustody: 'प्रबंधित अभिरक्षा',
     customNonce: 'कस्टम नॉन',
     customNoncePlaceholder: 'ऑटो के लिए खाली छोड़ें',
-    customNonceWarning: 'इसे केवल तभी सेट करें यदि आप नॉन ऑर्डरिंग को समझते हैं। एक गलत नॉन के कारण लेन-देन विफल हो सकता है।',
+    customNonceWarning:
+      'इसे केवल तभी सेट करें यदि आप नॉन ऑर्डरिंग को समझते हैं। एक गलत नॉन के कारण लेन-देन विफल हो सकता है।',
     saveRpc: 'आरपीसी सहेजें',
     saved: 'सहेजा गया',
     rpcPlaceholder: 'https://rpc.example.com',
@@ -895,8 +929,10 @@ export const hi: MessageCatalog = {
     installedBody: 'Paxeer Wallet इस डिवाइस पर इंस्टॉल है।',
     installing: 'इंस्टॉल हो रहा है…',
     installApp: 'ऐप इंस्टॉल करें',
-    installIos: 'Paxeer Wallet इंस्टॉल करने के लिए Safari में शेयर पर टैप करें, फिर होम स्क्रीन में जोड़ें।',
-    installMenu: 'जब यह साइट इंस्टॉल मानदंड पूरे करेगी, आपका ब्राउज़र अपने मेनू से इंस्टॉल की सुविधा देगा।',
+    installIos:
+      'Paxeer Wallet इंस्टॉल करने के लिए Safari में शेयर पर टैप करें, फिर होम स्क्रीन में जोड़ें।',
+    installMenu:
+      'जब यह साइट इंस्टॉल मानदंड पूरे करेगी, आपका ब्राउज़र अपने मेनू से इंस्टॉल की सुविधा देगा।',
     aboutVersion: 'Paxeer Wallet {version}',
     feeAuto: 'ऑटो',
     feeEconomy: 'किफ़ायती',
@@ -904,12 +940,14 @@ export const hi: MessageCatalog = {
     feeCustom: 'कस्टम',
     feeInvalid: 'अधिकतम 9 दशमलव के साथ Gwei में राशि दर्ज करें।',
     transactionFee: 'लेनदेन शुल्क',
-    transactionFeeNote: 'चुनी गई शुल्क नीति सेल्फ़-कस्टडी साइनर उपयोग करता है और पुष्टि से पहले दिखाई जाती है।',
+    transactionFeeNote:
+      'चुनी गई शुल्क नीति सेल्फ़-कस्टडी साइनर उपयोग करता है और पुष्टि से पहले दिखाई जाती है।',
     maxFeeGwei: 'अधिकतम शुल्क (Gwei)',
     priorityFeeGwei: 'प्राथमिकता शुल्क (Gwei)',
     nonce: 'नॉन्स',
     nonceManual: 'मैनुअल',
-    nonceInvalid: '0 से 9007199254740991 तक पूर्ण संख्या दर्ज करें। मान्य मान तक स्वचालित नॉन्स उपयोग होगा।',
+    nonceInvalid:
+      '0 से 9007199254740991 तक पूर्ण संख्या दर्ज करें। मान्य मान तक स्वचालित नॉन्स उपयोग होगा।',
     nonceAutoNote: 'नॉन्स चेन से स्वचालित रूप से प्रबंधित होता है।',
     nonceManualNote: 'मैनुअल नॉन्स एक बार उपयोग होता है, फिर स्वचालित मोड लौट आता है।',
     notifyReceived: 'लेनदेन प्राप्त हुआ',
@@ -1063,9 +1101,12 @@ export const hi: MessageCatalog = {
     slippageHigh: 'अधिक सहनशीलता: कीमत खराब मिल सकती है।',
     fee: 'शुल्क',
     gotIt: 'समझ गया',
-    infoImpact: 'यह ट्रेड पूल की कीमत को आपके विरुद्ध कितना बदलता है। छोटे पूल में बड़े ट्रेड इसे अधिक बदलते हैं।',
-    infoFee: 'रूट का पूल शुल्क, आपकी भुगतान राशि से लिया जाता है। नेटवर्क शुल्क अलग है और PAX में दिया जाता है।',
-    infoSlippage: 'कोट और स्वैप के बीच कीमत कितनी बदल सकती है। अधिक बदली तो स्वैप रद्द होगा और केवल नेटवर्क शुल्क लगेगा।',
+    infoImpact:
+      'यह ट्रेड पूल की कीमत को आपके विरुद्ध कितना बदलता है। छोटे पूल में बड़े ट्रेड इसे अधिक बदलते हैं।',
+    infoFee:
+      'रूट का पूल शुल्क, आपकी भुगतान राशि से लिया जाता है। नेटवर्क शुल्क अलग है और PAX में दिया जाता है।',
+    infoSlippage:
+      'कोट और स्वैप के बीच कीमत कितनी बदल सकती है। अधिक बदली तो स्वैप रद्द होगा और केवल नेटवर्क शुल्क लगेगा।',
     infoMinimum: 'आपके स्लिपेज पर मिलने वाली न्यूनतम राशि। स्वैप इससे कम देता तो रद्द हो जाता है।',
     aboutImpact: 'मूल्य प्रभाव के बारे में',
     aboutFee: 'शुल्क के बारे में',
@@ -1160,6 +1201,10 @@ export const hi: MessageCatalog = {
     nameRequired: 'नाम आवश्यक है',
     addressRequired: 'पता आवश्यक है',
     invalidAddress: 'अमान्य एथेरियम पता',
+    duplicateAddress: '{name} पहले से इस पते का उपयोग करता है',
+    editDuplicate: '{name} को संपादित करें',
+    checksumError: 'इस पते में टाइपिंग की गलती (चेकसम) है। इसे जाँचें और फिर कोशिश करें',
+    ownAccount: 'यह आपके खातों में से एक है',
     contactAdded: 'जोड़ा गया',
     contactUpdated: 'अद्यतन किया गया',
     contactDeleted: 'हटाया गया',
@@ -1291,7 +1336,8 @@ export const hi: MessageCatalog = {
     clear: 'साफ़ करें',
     sendingTo: 'इन्हें भेजा जा रहा है: {name}',
     emptyRecipients: 'कोई परिणाम नहीं मिला',
-    noRecipients: 'पता पेस्ट या स्कैन करें। आपके अन्य खाते, हाल के प्राप्तकर्ता और संपर्क यहाँ दिखते हैं।',
+    noRecipients:
+      'पता पेस्ट या स्कैन करें। आपके अन्य खाते, हाल के प्राप्तकर्ता और संपर्क यहाँ दिखते हैं।',
     next: 'आगे',
     amountTitle: 'राशि दर्ज करें',
     amountLabel: 'राशि',
@@ -1317,9 +1363,11 @@ export const hi: MessageCatalog = {
     feeShortfallTitle: 'नेटवर्क शुल्क के लिए पर्याप्त PAX नहीं',
     feeShortfallBody: 'आवश्यक {needed} PAX · उपलब्ध {available} PAX',
     rejectedTitle: 'अनुरोध स्वीकृत नहीं हुआ',
-    chainMismatch: 'यह भेजना चेन {id} पर किया गया था। इसे फिर से भेजने के लिए स्पष्ट रूप से नेटवर्क बदलें।',
+    chainMismatch:
+      'यह भेजना चेन {id} पर किया गया था। इसे फिर से भेजने के लिए स्पष्ट रूप से नेटवर्क बदलें।',
     feeInfoTitle: 'नेटवर्क शुल्क',
-    feeInfoBody: 'दिखाया गया शुल्क इस भेजने की अधिकतम लागत है; नेटवर्क आमतौर पर कम लेता है। शुल्क मोड और उसका स्रोत मूल्य तय करते हैं, और नॉन्स आपके लेनदेन का क्रम तय करता है।',
+    feeInfoBody:
+      'दिखाया गया शुल्क इस भेजने की अधिकतम लागत है; नेटवर्क आमतौर पर कम लेता है। शुल्क मोड और उसका स्रोत मूल्य तय करते हैं, और नॉन्स आपके लेनदेन का क्रम तय करता है।',
     sending: 'भेजा जा रहा है',
     failedTitle: 'भेजना विफल रहा',
     waitingConnection: 'कनेक्शन की प्रतीक्षा',
@@ -1332,7 +1380,8 @@ export const hi: MessageCatalog = {
     enterAmount: 'राशि दर्ज करें',
     insufficient: '{symbol} अपर्याप्त',
     sendingAmount: '{amount} भेजा जा रहा है',
-    pendingMessage: 'पूछे जाने पर अनुरोध स्वीकृत करें। नेटवर्क के ट्रांसफ़र स्वीकार करने तक आपके खाते से कुछ नहीं जाता।',
+    pendingMessage:
+      'पूछे जाने पर अनुरोध स्वीकृत करें। नेटवर्क के ट्रांसफ़र स्वीकार करने तक आपके खाते से कुछ नहीं जाता।',
     groupSending: 'आप भेज रहे हैं',
     groupValue: 'मूल्य',
     groupDetails: 'विवरण',
@@ -1347,8 +1396,10 @@ export const hi: MessageCatalog = {
     resultReplaced: 'ट्रांसफ़र बदला गया',
     resultReverted: 'ट्रांसफ़र पलटा गया',
     resultIncluded: 'ट्रांसफ़र शामिल',
-    fundsSubmitted: '{amount} {to} की ओर जा रहा है। नेटवर्क के शामिल करने पर आपका बैलेंस अपडेट होगा।',
-    fundsUnknown: 'नेटवर्क ने अभी तक इस ट्रांसफ़र की पुष्टि नहीं की है। फिर से भेजने से पहले एक्सप्लोरर देखें।',
+    fundsSubmitted:
+      '{amount} {to} की ओर जा रहा है। नेटवर्क के शामिल करने पर आपका बैलेंस अपडेट होगा।',
+    fundsUnknown:
+      'नेटवर्क ने अभी तक इस ट्रांसफ़र की पुष्टि नहीं की है। फिर से भेजने से पहले एक्सप्लोरर देखें।',
     fundsReplaced: 'किसी अन्य लेनदेन ने इसकी जगह ले ली। क्या भेजा गया, यह एक्सप्लोरर में देखें।',
     fundsReverted: 'ट्रांसफ़र पलटा गया: {amount} आपके खाते में रहा; नेटवर्क शुल्क खर्च हुआ।',
     fundsCompleted: '{amount} {to} तक पहुँच गया।',
@@ -1413,7 +1464,8 @@ export const hi: MessageCatalog = {
   },
   onboarding: {
     welcomePage2Title: 'साइन इन करें, बिना सीड फ़्रेज़',
-    welcomePage2Body: 'आपका वॉलेट आपके साइन-इन से जुड़ा है। शब्द लिखे बिना हर Paxeer ऐप में इसका उपयोग करें।',
+    welcomePage2Body:
+      'आपका वॉलेट आपके साइन-इन से जुड़ा है। शब्द लिखे बिना हर Paxeer ऐप में इसका उपयोग करें।',
     welcomePage3Title: 'या अपनी कुंजियाँ खुद रखें',
     welcomePage3Body: 'रिकवरी फ़्रेज़ या कुंजी को इस डिवाइस पर PIN के साथ एन्क्रिप्ट करके रखें।',
     welcomeTitle: 'Paxeer Wallet',
@@ -1441,7 +1493,8 @@ export const hi: MessageCatalog = {
     signInUnavailableTitle: 'साइन इन उपलब्ध नहीं है',
     signInUnavailableBody: 'इस संस्करण में कोई साइन-इन तरीका चालू नहीं है।',
     selfCustodyTitle: 'अपनी खुद की कीज़ उपयोग करें',
-    selfCustodyBody: 'आपका रिकवरी फ़्रेज़ या की इस डिवाइस पर PIN से एन्क्रिप्ट रहती है। केवल आप ही इसे वापस पा सकते हैं।',
+    selfCustodyBody:
+      'आपका रिकवरी फ़्रेज़ या की इस डिवाइस पर PIN से एन्क्रिप्ट रहती है। केवल आप ही इसे वापस पा सकते हैं।',
     browserWallet: 'ब्राउज़र वॉलेट',
     browserWalletSub: 'वह ब्राउज़र वॉलेट जोड़ें जिसकी कीज़ आपके पास पहले से हैं।',
     walletNotConnected: 'वॉलेट कनेक्ट नहीं हुआ। फिर से कोशिश करें।',
@@ -1454,7 +1507,8 @@ export const hi: MessageCatalog = {
     callbackUnconfigured: 'इस संस्करण में ईमेल से साइन इन सेट नहीं है।',
     tryAgain: 'फिर से कोशिश करें',
     offlineTitle: 'आप ऑफ़लाइन हैं',
-    offlineBody: 'Paxeer Wallet को आपकी शेष राशि पढ़ने और साइन करने के लिए कनेक्शन चाहिए। ऑफ़लाइन रहते हुए कुछ भी नहीं भेजा गया।',
+    offlineBody:
+      'Paxeer Wallet को आपकी शेष राशि पढ़ने और साइन करने के लिए कनेक्शन चाहिए। ऑफ़लाइन रहते हुए कुछ भी नहीं भेजा गया।',
     noConnection: 'कोई कनेक्शन नहीं',
     installTitle: 'Paxeer Wallet इंस्टॉल करें',
     installBody: 'इसे ऐप की तरह खोलने के लिए होम स्क्रीन पर जोड़ें।',
@@ -1491,6 +1545,7 @@ export const hi: MessageCatalog = {
 };
 
 export const ja: MessageCatalog = {
+  security: SECURITY_MESSAGES.ja,
   common: {
     ok: 'OK',
     cancel: 'キャンセル',
@@ -1581,7 +1636,8 @@ export const ja: MessageCatalog = {
     freshAuthMnemonic: 'PINを入力してリカバリーフレーズをエクスポートします。',
     freshAuthPk: 'PINを入力して秘密鍵をエクスポートします。',
     verificationFailed: '検証に失敗しました',
-    pkWarning: '秘密キーを決して共有しないでください。それを持っている人は誰でもあなたの資金を盗むことができます。',
+    pkWarning:
+      '秘密キーを決して共有しないでください。それを持っている人は誰でもあなたの資金を盗むことができます。',
     copyPk: '秘密鍵をコピーする',
     copyPhrase: 'コピーフレーズ',
     signedInAs: 'としてサインインしました',
@@ -1590,13 +1646,15 @@ export const ja: MessageCatalog = {
     switchToFunded: '資金付きアカウントに切り替える',
     switchToFundedSubtitle: '資金提供された株式、ドローダウン、ティアを表示します',
     becomeFunded: '資金提供トレーダーになる',
-    becomeFundedSubtitle: '資金を調達して取引します。デポジットなし、プロフィットシェアが適用されます。',
+    becomeFundedSubtitle:
+      '資金を調達して取引します。デポジットなし、プロフィットシェアが適用されます。',
     switchToStandard: '標準ウォレットに切り替える',
     switchToStandardSubtitle: '標準管理ウォレットを表示する',
     managedCustody: '管理された保管',
     customNonce: 'カスタムナンス',
     customNoncePlaceholder: '自動の場合は空白のままにします',
-    customNonceWarning: 'nonce の順序を理解している場合にのみ、これを設定してください。 nonce が正しくないと、トランザクションが失敗する可能性があります。',
+    customNonceWarning:
+      'nonce の順序を理解している場合にのみ、これを設定してください。 nonce が正しくないと、トランザクションが失敗する可能性があります。',
     saveRpc: 'RPC の保存',
     saved: '保存されました',
     rpcPlaceholder: 'https://rpc.example.com',
@@ -1640,7 +1698,8 @@ export const ja: MessageCatalog = {
     installedBody: 'Paxeer Wallet はこのデバイスにインストールされています。',
     installing: 'インストール中…',
     installApp: 'アプリをインストール',
-    installIos: 'Safari で共有をタップし、ホーム画面に追加を選ぶと Paxeer Wallet をインストールできます。',
+    installIos:
+      'Safari で共有をタップし、ホーム画面に追加を選ぶと Paxeer Wallet をインストールできます。',
     installMenu: 'このサイトが条件を満たすと、ブラウザのメニューからインストールできます。',
     aboutVersion: 'Paxeer Wallet {version}',
     feeAuto: '自動',
@@ -1649,12 +1708,14 @@ export const ja: MessageCatalog = {
     feeCustom: 'カスタム',
     feeInvalid: '小数点以下 9 桁までの Gwei の金額を入力してください。',
     transactionFee: '取引手数料',
-    transactionFeeNote: '選択した手数料ポリシーはセルフカストディの署名に使われ、確認前に表示されます。',
+    transactionFeeNote:
+      '選択した手数料ポリシーはセルフカストディの署名に使われ、確認前に表示されます。',
     maxFeeGwei: '最大手数料（Gwei）',
     priorityFeeGwei: '優先手数料（Gwei）',
     nonce: 'ナンス',
     nonceManual: '手動',
-    nonceInvalid: '0 から 9007199254740991 までの整数を入力してください。有効な値になるまで自動ナンスを使います。',
+    nonceInvalid:
+      '0 から 9007199254740991 までの整数を入力してください。有効な値になるまで自動ナンスを使います。',
     nonceAutoNote: 'ナンスはチェーンから自動で管理されます。',
     nonceManualNote: '手動ナンスは一度使われると自動モードに戻ります。',
     notifyReceived: '受け取った取引',
@@ -1808,10 +1869,14 @@ export const ja: MessageCatalog = {
     slippageHigh: '許容値が高いため、不利な価格になる場合があります。',
     fee: '手数料',
     gotIt: '了解',
-    infoImpact: 'この取引でプールの価格がどれだけ不利に動くかです。小さなプールでの大きな取引ほど大きく動きます。',
-    infoFee: 'ルートのプール手数料で、支払う数量から差し引かれます。ネットワーク手数料は別でPAXで支払います。',
-    infoSlippage: '見積もりからスワップまでに価格が動いてよい幅です。超えるとスワップは取り消され、ネットワーク手数料のみがかかります。',
-    infoMinimum: '設定したスリッページで受け取る最低数量です。これを下回る場合、スワップは取り消されます。',
+    infoImpact:
+      'この取引でプールの価格がどれだけ不利に動くかです。小さなプールでの大きな取引ほど大きく動きます。',
+    infoFee:
+      'ルートのプール手数料で、支払う数量から差し引かれます。ネットワーク手数料は別でPAXで支払います。',
+    infoSlippage:
+      '見積もりからスワップまでに価格が動いてよい幅です。超えるとスワップは取り消され、ネットワーク手数料のみがかかります。',
+    infoMinimum:
+      '設定したスリッページで受け取る最低数量です。これを下回る場合、スワップは取り消されます。',
     aboutImpact: '価格への影響について',
     aboutFee: '手数料について',
     aboutSlippage: 'スリッページについて',
@@ -1905,6 +1970,11 @@ export const ja: MessageCatalog = {
     nameRequired: '名前は必須です',
     addressRequired: '住所は必須です',
     invalidAddress: '無効なイーサリアムアドレス',
+    duplicateAddress: '{name}がこのアドレスをすでに使用しています',
+    editDuplicate: '{name}を編集',
+    checksumError:
+      'このアドレスには入力ミス（チェックサム）があります。確認してもう一度お試しください',
+    ownAccount: 'これはあなたのアカウントの一つです',
     contactAdded: '追加されました',
     contactUpdated: '更新されました',
     contactDeleted: '削除されました',
@@ -2036,7 +2106,8 @@ export const ja: MessageCatalog = {
     clear: 'クリア',
     sendingTo: '送金先: {name}',
     emptyRecipients: '結果が見つかりません',
-    noRecipients: 'アドレスを貼り付けるかスキャンしてください。ほかのアカウント、最近の受取人、連絡先がここに表示されます。',
+    noRecipients:
+      'アドレスを貼り付けるかスキャンしてください。ほかのアカウント、最近の受取人、連絡先がここに表示されます。',
     next: '次へ',
     amountTitle: '金額を入力',
     amountLabel: '金額',
@@ -2062,9 +2133,11 @@ export const ja: MessageCatalog = {
     feeShortfallTitle: 'ネットワーク手数料の PAX が不足しています',
     feeShortfallBody: '必要 {needed} PAX · 利用可能 {available} PAX',
     rejectedTitle: 'リクエストは承認されませんでした',
-    chainMismatch: 'この送金はチェーン {id} で行われました。再送金するにはネットワークを明示的に切り替えてください。',
+    chainMismatch:
+      'この送金はチェーン {id} で行われました。再送金するにはネットワークを明示的に切り替えてください。',
     feeInfoTitle: 'ネットワーク手数料',
-    feeInfoBody: '表示される手数料はこの送金にかかる上限で、通常はそれより少なく済みます。手数料モードとその取得元が価格を決め、ノンスが取引の順序を決めます。',
+    feeInfoBody:
+      '表示される手数料はこの送金にかかる上限で、通常はそれより少なく済みます。手数料モードとその取得元が価格を決め、ノンスが取引の順序を決めます。',
     sending: '送金中',
     failedTitle: '送金に失敗しました',
     waitingConnection: '接続を待っています',
@@ -2077,7 +2150,8 @@ export const ja: MessageCatalog = {
     enterAmount: '金額を入力',
     insufficient: '{symbol}が不足しています',
     sendingAmount: '{amount}を送信中',
-    pendingMessage: '求められたらリクエストを承認してください。ネットワークが送金を受け付けるまで、アカウントから何も出ていきません。',
+    pendingMessage:
+      '求められたらリクエストを承認してください。ネットワークが送金を受け付けるまで、アカウントから何も出ていきません。',
     groupSending: '送信額',
     groupValue: '価値',
     groupDetails: '詳細',
@@ -2093,9 +2167,12 @@ export const ja: MessageCatalog = {
     resultReverted: '送金が取り消されました',
     resultIncluded: '送金が取り込まれました',
     fundsSubmitted: '{amount}を{to}へ送金中です。ネットワークに取り込まれると残高が更新されます。',
-    fundsUnknown: 'ネットワークはまだこの送金を確認していません。再送信する前にエクスプローラーを確認してください。',
-    fundsReplaced: '別のトランザクションがこれに置き換わりました。送信内容をエクスプローラーで確認してください。',
-    fundsReverted: '送金は取り消されました。{amount}はアカウントに残り、ネットワーク手数料は消費されました。',
+    fundsUnknown:
+      'ネットワークはまだこの送金を確認していません。再送信する前にエクスプローラーを確認してください。',
+    fundsReplaced:
+      '別のトランザクションがこれに置き換わりました。送信内容をエクスプローラーで確認してください。',
+    fundsReverted:
+      '送金は取り消されました。{amount}はアカウントに残り、ネットワーク手数料は消費されました。',
     fundsCompleted: '{amount}が{to}に届きました。',
     fundsNotSent: '送金は送信されませんでした。資金はアカウントに残っています。',
     paletteSendTo: '{name}に送金',
@@ -2158,7 +2235,8 @@ export const ja: MessageCatalog = {
   },
   onboarding: {
     welcomePage2Title: 'シードフレーズなしでサインイン',
-    welcomePage2Body: 'ウォレットはサインインに紐づきます。単語を書き留めずにすべての Paxeer アプリで使えます。',
+    welcomePage2Body:
+      'ウォレットはサインインに紐づきます。単語を書き留めずにすべての Paxeer アプリで使えます。',
     welcomePage3Title: 'または自分の鍵を持つ',
     welcomePage3Body: 'リカバリーフレーズや鍵を、この端末に PIN で暗号化して保管します。',
     welcomeTitle: 'Paxeer Wallet',
@@ -2186,7 +2264,8 @@ export const ja: MessageCatalog = {
     signInUnavailableTitle: 'サインインは利用できません',
     signInUnavailableBody: 'このバージョンでは有効なサインイン方法がありません。',
     selfCustodyTitle: '自分の鍵を使う',
-    selfCustodyBody: 'リカバリーフレーズまたは鍵は、この端末で PIN により暗号化されます。復元できるのはあなただけです。',
+    selfCustodyBody:
+      'リカバリーフレーズまたは鍵は、この端末で PIN により暗号化されます。復元できるのはあなただけです。',
     browserWallet: 'ブラウザウォレット',
     browserWalletSub: '鍵をすでに持っているブラウザウォレットを接続します。',
     walletNotConnected: 'ウォレットが接続されませんでした。もう一度お試しください。',
@@ -2199,7 +2278,8 @@ export const ja: MessageCatalog = {
     callbackUnconfigured: 'このバージョンではメールでのサインインが設定されていません。',
     tryAgain: 'もう一度試す',
     offlineTitle: 'オフラインです',
-    offlineBody: 'Paxeer Wallet で残高の読み込みと署名を行うには接続が必要です。オフラインの間に送信されたものはありません。',
+    offlineBody:
+      'Paxeer Wallet で残高の読み込みと署名を行うには接続が必要です。オフラインの間に送信されたものはありません。',
     noConnection: '接続なし',
     installTitle: 'Paxeer Wallet をインストール',
     installBody: 'ホーム画面に追加すると、アプリのように開けます。',
@@ -2236,6 +2316,7 @@ export const ja: MessageCatalog = {
 };
 
 export const ko: MessageCatalog = {
+  security: SECURITY_MESSAGES.ko,
   common: {
     ok: '알았어',
     cancel: '취소',
@@ -2326,7 +2407,8 @@ export const ko: MessageCatalog = {
     freshAuthMnemonic: '복구 문구를 내보내려면 PIN을 입력하세요.',
     freshAuthPk: '개인 키를 내보내려면 PIN을 입력하세요.',
     verificationFailed: '확인 실패',
-    pkWarning: '개인 키를 절대 공유하지 마세요. 그것을 가진 사람은 누구나 귀하의 자금을 훔칠 수 있습니다.',
+    pkWarning:
+      '개인 키를 절대 공유하지 마세요. 그것을 가진 사람은 누구나 귀하의 자금을 훔칠 수 있습니다.',
     copyPk: '개인 키 복사',
     copyPhrase: '문구 복사',
     signedInAs: '다음 계정으로 로그인됨',
@@ -2335,13 +2417,15 @@ export const ko: MessageCatalog = {
     switchToFunded: '자금 조달 계정으로 전환',
     switchToFundedSubtitle: '펀딩 자산, 드로다운 및 등급을 확인하세요.',
     becomeFunded: '자금 트레이더 되기',
-    becomeFundedSubtitle: '자금을 조달한 자본으로 거래하세요. 보증금은 없으며 이익 분배가 적용됩니다.',
+    becomeFundedSubtitle:
+      '자금을 조달한 자본으로 거래하세요. 보증금은 없으며 이익 분배가 적용됩니다.',
     switchToStandard: '표준 지갑으로 전환',
     switchToStandardSubtitle: '표준 관리형 지갑 보기',
     managedCustody: '관리형 양육권',
     customNonce: '커스텀 논스',
     customNoncePlaceholder: '자동인 경우 비워 두세요.',
-    customNonceWarning: 'nonce 순서를 이해하는 경우에만 이 항목을 설정하세요. 잘못된 nonce로 인해 트랜잭션이 실패할 수 있습니다.',
+    customNonceWarning:
+      'nonce 순서를 이해하는 경우에만 이 항목을 설정하세요. 잘못된 nonce로 인해 트랜잭션이 실패할 수 있습니다.',
     saveRpc: 'RPC 저장',
     saved: '저장됨',
     rpcPlaceholder: 'https://rpc.example.com',
@@ -2399,7 +2483,8 @@ export const ko: MessageCatalog = {
     priorityFeeGwei: '우선 수수료 (Gwei)',
     nonce: '논스',
     nonceManual: '수동',
-    nonceInvalid: '0부터 9007199254740991까지의 정수를 입력하세요. 올바른 값이 입력될 때까지 자동 논스를 사용합니다.',
+    nonceInvalid:
+      '0부터 9007199254740991까지의 정수를 입력하세요. 올바른 값이 입력될 때까지 자동 논스를 사용합니다.',
     nonceAutoNote: '논스는 체인에서 자동으로 관리됩니다.',
     nonceManualNote: '수동 논스는 한 번 사용된 뒤 자동 모드로 돌아갑니다.',
     notifyReceived: '거래 수신',
@@ -2553,9 +2638,12 @@ export const ko: MessageCatalog = {
     slippageHigh: '허용 범위가 높아 더 나쁜 가격을 받을 수 있습니다.',
     fee: '수수료',
     gotIt: '확인',
-    infoImpact: '이 거래가 풀 가격을 불리하게 움직이는 정도입니다. 작은 풀에서 큰 거래일수록 더 많이 움직입니다.',
-    infoFee: '경로의 풀 수수료로, 지불 금액에서 차감됩니다. 네트워크 수수료는 별도이며 PAX로 지불합니다.',
-    infoSlippage: '견적과 스왑 사이에 가격이 움직일 수 있는 범위입니다. 더 움직이면 스왑이 취소되고 네트워크 수수료만 듭니다.',
+    infoImpact:
+      '이 거래가 풀 가격을 불리하게 움직이는 정도입니다. 작은 풀에서 큰 거래일수록 더 많이 움직입니다.',
+    infoFee:
+      '경로의 풀 수수료로, 지불 금액에서 차감됩니다. 네트워크 수수료는 별도이며 PAX로 지불합니다.',
+    infoSlippage:
+      '견적과 스왑 사이에 가격이 움직일 수 있는 범위입니다. 더 움직이면 스왑이 취소되고 네트워크 수수료만 듭니다.',
     infoMinimum: '설정한 슬리피지에서 받는 최소 수량입니다. 이보다 적으면 스왑이 취소됩니다.',
     aboutImpact: '가격 영향 안내',
     aboutFee: '수수료 안내',
@@ -2650,6 +2738,10 @@ export const ko: MessageCatalog = {
     nameRequired: '이름은 필수입니다',
     addressRequired: '주소가 필요합니다',
     invalidAddress: '잘못된 이더리움 주소',
+    duplicateAddress: '{name}님이 이미 이 주소를 사용하고 있습니다',
+    editDuplicate: '{name} 편집',
+    checksumError: '이 주소에 입력 오류(체크섬)가 있습니다. 확인하고 다시 시도하세요',
+    ownAccount: '내 계정 중 하나입니다',
     contactAdded: '추가됨',
     contactUpdated: '업데이트됨',
     contactDeleted: '삭제됨',
@@ -2781,7 +2873,8 @@ export const ko: MessageCatalog = {
     clear: '지우기',
     sendingTo: '받는 사람: {name}',
     emptyRecipients: '결과가 없습니다',
-    noRecipients: '주소를 붙여넣거나 스캔하세요. 다른 계정, 최근 받는 사람, 연락처가 여기에 표시됩니다.',
+    noRecipients:
+      '주소를 붙여넣거나 스캔하세요. 다른 계정, 최근 받는 사람, 연락처가 여기에 표시됩니다.',
     next: '다음',
     amountTitle: '금액 입력',
     amountLabel: '금액',
@@ -2807,9 +2900,11 @@ export const ko: MessageCatalog = {
     feeShortfallTitle: '네트워크 수수료에 필요한 PAX가 부족합니다',
     feeShortfallBody: '필요 {needed} PAX · 사용 가능 {available} PAX',
     rejectedTitle: '요청이 승인되지 않았습니다',
-    chainMismatch: '이 전송은 체인 {id}에서 이루어졌습니다. 다시 보내려면 네트워크를 직접 전환하세요.',
+    chainMismatch:
+      '이 전송은 체인 {id}에서 이루어졌습니다. 다시 보내려면 네트워크를 직접 전환하세요.',
     feeInfoTitle: '네트워크 수수료',
-    feeInfoBody: '표시된 수수료는 이 전송의 최대 비용이며 실제로는 보통 더 적게 듭니다. 수수료 모드와 그 출처가 가격을 정하고, 논스가 거래 순서를 정합니다.',
+    feeInfoBody:
+      '표시된 수수료는 이 전송의 최대 비용이며 실제로는 보통 더 적게 듭니다. 수수료 모드와 그 출처가 가격을 정하고, 논스가 거래 순서를 정합니다.',
     sending: '보내는 중',
     failedTitle: '보내기 실패',
     waitingConnection: '연결 대기 중',
@@ -2822,7 +2917,8 @@ export const ko: MessageCatalog = {
     enterAmount: '금액 입력',
     insufficient: '{symbol} 부족',
     sendingAmount: '{amount} 보내는 중',
-    pendingMessage: '요청이 표시되면 승인하세요. 네트워크가 전송을 받아들이기 전까지 계정에서 아무것도 나가지 않습니다.',
+    pendingMessage:
+      '요청이 표시되면 승인하세요. 네트워크가 전송을 받아들이기 전까지 계정에서 아무것도 나가지 않습니다.',
     groupSending: '보내는 금액',
     groupValue: '가치',
     groupDetails: '세부 정보',
@@ -2837,10 +2933,13 @@ export const ko: MessageCatalog = {
     resultReplaced: '전송 대체됨',
     resultReverted: '전송 되돌려짐',
     resultIncluded: '전송 포함됨',
-    fundsSubmitted: '{amount}이(가) {to}(으)로 가는 중입니다. 네트워크에 포함되면 잔액이 업데이트됩니다.',
-    fundsUnknown: '네트워크가 아직 이 전송을 확인하지 않았습니다. 다시 보내기 전에 익스플로러를 확인하세요.',
+    fundsSubmitted:
+      '{amount}이(가) {to}(으)로 가는 중입니다. 네트워크에 포함되면 잔액이 업데이트됩니다.',
+    fundsUnknown:
+      '네트워크가 아직 이 전송을 확인하지 않았습니다. 다시 보내기 전에 익스플로러를 확인하세요.',
     fundsReplaced: '다른 거래가 이 거래를 대체했습니다. 보낸 내용을 익스플로러에서 확인하세요.',
-    fundsReverted: '전송이 되돌려졌습니다. {amount}은(는) 계정에 남았고 네트워크 수수료는 사용되었습니다.',
+    fundsReverted:
+      '전송이 되돌려졌습니다. {amount}은(는) 계정에 남았고 네트워크 수수료는 사용되었습니다.',
     fundsCompleted: '{amount}이(가) {to}에 도착했습니다.',
     fundsNotSent: '전송되지 않았습니다. 자금은 계정에 그대로 있습니다.',
     paletteSendTo: '{name}에게 보내기',
@@ -2931,7 +3030,8 @@ export const ko: MessageCatalog = {
     signInUnavailableTitle: '로그인을 사용할 수 없습니다',
     signInUnavailableBody: '이 버전에서는 켜진 로그인 방법이 없습니다.',
     selfCustodyTitle: '내 키 사용',
-    selfCustodyBody: '복구 문구나 키는 이 기기에서 PIN으로 암호화됩니다. 복구할 수 있는 사람은 본인뿐입니다.',
+    selfCustodyBody:
+      '복구 문구나 키는 이 기기에서 PIN으로 암호화됩니다. 복구할 수 있는 사람은 본인뿐입니다.',
     browserWallet: '브라우저 지갑',
     browserWalletSub: '이미 키를 가지고 있는 브라우저 지갑을 연결하세요.',
     walletNotConnected: '지갑이 연결되지 않았습니다. 다시 시도하세요.',
@@ -2944,7 +3044,8 @@ export const ko: MessageCatalog = {
     callbackUnconfigured: '이 버전에는 이메일 로그인이 설정되어 있지 않습니다.',
     tryAgain: '다시 시도',
     offlineTitle: '오프라인 상태입니다',
-    offlineBody: 'Paxeer Wallet은 잔액을 읽고 서명하려면 연결이 필요합니다. 오프라인 동안 전송된 것은 없습니다.',
+    offlineBody:
+      'Paxeer Wallet은 잔액을 읽고 서명하려면 연결이 필요합니다. 오프라인 동안 전송된 것은 없습니다.',
     noConnection: '연결 없음',
     installTitle: 'Paxeer Wallet 설치',
     installBody: '홈 화면에 추가하면 앱처럼 열 수 있습니다.',

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, test } from 'vitest';
 import {
   SUPPORTED_LOCALES,
   DEFAULT_LOCALE,
@@ -193,3 +193,145 @@ describe('locale display names', () => {
     expect(LOCALE_DISPLAY_NAMES.ar).toBe('العربية');
   });
 });
+
+function contact_duplicate_messages_name_the_existing_contact() {
+  const en = getMessages('en').contacts;
+  expect(en.duplicateAddress).toBe('{name} already uses this address');
+  expect(en.editDuplicate).toBe('Edit {name}');
+
+  for (const locale of SUPPORTED_LOCALES) {
+    const contacts = getMessages(locale).contacts;
+    for (const template of [contacts.duplicateAddress, contacts.editDuplicate]) {
+      expect(template.match(/\{name\}/g)).toHaveLength(1);
+      expect(template.replace('{name}', 'أمل')).toContain('أمل');
+    }
+    if (locale !== 'en') {
+      expect(contacts.duplicateAddress).not.toBe(en.duplicateAddress);
+      expect(contacts.editDuplicate).not.toBe(en.editDuplicate);
+    }
+  }
+}
+
+function contact_address_messages_distinguish_checksum_errors_and_own_accounts() {
+  const en = getMessages('en').contacts;
+  expect(en.checksumError).toBe(
+    'This address has a typing error (checksum). Check it and try again'
+  );
+  expect(en.ownAccount).toBe('This is one of your accounts');
+  expect(en.checksumError).not.toBe(en.invalidAddress);
+
+  for (const locale of SUPPORTED_LOCALES) {
+    const contacts = getMessages(locale).contacts;
+    expect(contacts.checksumError.trim()).not.toBe('');
+    expect(contacts.ownAccount.trim()).not.toBe('');
+    expect(contacts.checksumError).not.toBe(contacts.invalidAddress);
+    expect(contacts.ownAccount).not.toBe(contacts.checksumError);
+    if (locale !== 'en') {
+      expect(contacts.checksumError).not.toBe(en.checksumError);
+      expect(contacts.ownAccount).not.toBe(en.ownAccount);
+    }
+  }
+}
+
+function security_titles_follow_the_selected_language() {
+  const titles = {
+    en: 'Security',
+    es: 'Seguridad',
+    fr: 'Sécurité',
+    de: 'Sicherheit',
+    pt: 'Segurança',
+    ar: 'الأمان',
+    it: 'Sicurezza',
+    hi: 'सुरक्षा',
+    ja: 'セキュリティ',
+    ko: '보안',
+  } as const;
+
+  for (const locale of SUPPORTED_LOCALES) {
+    expect(getMessages(locale).security.title).toBe(titles[locale]);
+    expect(getMessages('en').security.title).toBe(titles.en);
+  }
+}
+
+function security_catalogues_cover_pages_actions_warnings_and_errors() {
+  const en = getMessages('en').security;
+  const keys = Object.keys(en) as (keyof typeof en)[];
+  const translatedKeys = [
+    'title',
+    'changePin',
+    'autoLock',
+    'deviceLock',
+    'recoveryPhrase',
+    'privateKey',
+    'removeWallet',
+    'managedFootnote',
+    'injectedInfo',
+    'noWallet',
+    'neverShare',
+    'removeLoss',
+    'haveBackupNeeded',
+    'toastPinChanged',
+    'toastPasskeyAdded',
+    'toastDeviceLockOn',
+    'toastCopiedSecretSub',
+    'phraseUnavailable',
+    'keyUnavailable',
+    'notAvailable',
+    'pinRefused',
+    'waiting',
+    'sessionLocked',
+    'failed',
+    'failedSub',
+    'busy',
+  ] as const satisfies readonly (keyof typeof en)[];
+
+  for (const locale of SUPPORTED_LOCALES) {
+    const security = getMessages(locale).security;
+    expect(Object.keys(security).sort()).toEqual([...keys].sort());
+    for (const key of keys) {
+      expect(security[key].trim(), `${locale}.security.${key}`).not.toBe('');
+      expect(security[key].match(/\{\w+\}/g) ?? []).toEqual(en[key].match(/\{\w+\}/g) ?? []);
+    }
+    if (locale !== 'en') {
+      for (const key of translatedKeys) {
+        expect(security[key], `${locale}.security.${key}`).not.toBe(en[key]);
+      }
+    }
+    expect(security.minutesOne.replace('{count}', '1')).not.toContain('{count}');
+    expect(security.minutesOther.replace('{count}', '5')).not.toContain('{count}');
+    expect(security.word.replace('{count}', '12')).toContain('12');
+  }
+  expect(en.minutesOne.replace('{count}', '1')).toBe('1 minute');
+  expect(en.minutesOther.replace('{count}', '5')).toBe('5 minutes');
+  expect(en.word.replace('{count}', '12')).toBe('Word 12');
+}
+
+function english_retry_actions_use_sentence_case_try_again() {
+  expect(getMessages('en').common.retry).toBe('Try again');
+  for (const section of Object.values(getMessages('en'))) {
+    for (const message of Object.values(section)) {
+      expect(message).not.toMatch(/\bRetry\b|\bTry Again\b/);
+    }
+  }
+}
+
+test(
+  contact_duplicate_messages_name_the_existing_contact.name,
+  contact_duplicate_messages_name_the_existing_contact
+);
+test(
+  contact_address_messages_distinguish_checksum_errors_and_own_accounts.name,
+  contact_address_messages_distinguish_checksum_errors_and_own_accounts
+);
+test(
+  security_titles_follow_the_selected_language.name,
+  security_titles_follow_the_selected_language
+);
+test(
+  security_catalogues_cover_pages_actions_warnings_and_errors.name,
+  security_catalogues_cover_pages_actions_warnings_and_errors
+);
+test(
+  english_retry_actions_use_sentence_case_try_again.name,
+  english_retry_actions_use_sentence_case_try_again
+);
