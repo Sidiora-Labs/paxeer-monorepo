@@ -15,6 +15,7 @@ import { KitAvatar } from '@/widgets/shell/kit';
 import { useDesktopAnchor } from '@/widgets/shell/desktop/anchors';
 import { useDesktopCopy } from '@/widgets/shell/desktop/copy';
 import { FOCUS, HEADER_PILL, OPEN_EDGE } from '@/widgets/shell/desktop/styles';
+import { addressInRows } from '@/widgets/accounts/accountFacts';
 import { usePaletteAccount } from '@/widgets/accounts/paletteAccount';
 
 interface AccountView {
@@ -47,11 +48,13 @@ function Face({ account, fallback }: { account: AccountView; fallback: string })
         name={name}
         src={account.address ? getAvatarPath(account.address) : undefined}
       />
-      <span
-        data-account-name=""
-        className="hidden min-w-0 max-w-28 truncate xl:inline 2xl:max-w-account-name"
-      >
-        {name}
+      <span className="hidden min-w-0 max-w-account-name flex-col text-left xl:flex">
+        <span data-account-name="" title={name} className="truncate">
+          {name}
+        </span>
+        <span className="whitespace-nowrap font-mono text-caption text-pax-secondary">
+          {addressInRows(account.address)}
+        </span>
       </span>
     </>
   );
@@ -71,7 +74,7 @@ function ShellAccountControl({ account }: { account: AccountView }) {
       data-account-control=""
       aria-haspopup="dialog"
       aria-expanded={open}
-      aria-label={`${copy.desktop.accounts}: ${account.name || copy.desktop.accounts}`}
+      aria-label={`${copy.desktop.accounts}: ${account.name || copy.desktop.accounts}${account.address ? ` · ${addressInRows(account.address)}` : ''}`}
       onClick={() => (open ? core?.closeSheet() : core?.openSheet({ name: 'accounts' }))}
       className={`${HEADER_PILL} ps-2 ${open ? `bg-pax-control ${OPEN_EDGE}` : ''}`}
     >
@@ -103,7 +106,7 @@ export function AccountControl(): JSX.Element | null {
     <a
       href={serializeRoute({ name: 'accounts' })}
       data-account-control=""
-      aria-label={`${copy.desktop.accounts}: ${account.name || copy.desktop.accounts}`}
+      aria-label={`${copy.desktop.accounts}: ${account.name || copy.desktop.accounts}${account.address ? ` · ${addressInRows(account.address)}` : ''}`}
       className={`${HEADER_PILL} ps-2`}
     >
       <Face account={account} fallback={copy.desktop.accounts} />
