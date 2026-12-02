@@ -15,6 +15,7 @@ import { KitAvatar } from '@/widgets/shell/kit';
 import { useDesktopAnchor } from '@/widgets/shell/desktop/anchors';
 import { useDesktopCopy } from '@/widgets/shell/desktop/copy';
 import { FOCUS, HEADER_PILL, OPEN_EDGE } from '@/widgets/shell/desktop/styles';
+import { usePaletteAccount } from '@/widgets/accounts/paletteAccount';
 
 interface AccountView {
   hasWallet: boolean;
@@ -41,8 +42,15 @@ function Face({ account, fallback }: { account: AccountView; fallback: string })
   const name = account.name || fallback;
   return (
     <>
-      <KitAvatar size={32} name={name} src={account.address ? getAvatarPath(account.address) : undefined} />
-      <span data-account-name="" className="hidden min-w-0 max-w-28 truncate xl:inline 2xl:max-w-account-name">
+      <KitAvatar
+        size={32}
+        name={name}
+        src={account.address ? getAvatarPath(account.address) : undefined}
+      />
+      <span
+        data-account-name=""
+        className="hidden min-w-0 max-w-28 truncate xl:inline 2xl:max-w-account-name"
+      >
         {name}
       </span>
     </>
@@ -77,11 +85,14 @@ export function AccountControl(): JSX.Element | null {
   const core = useContext(ShellCoreContext);
   const copy = useDesktopCopy();
   const account = useAccount();
+  usePaletteAccount(account?.address ?? '');
   if (!account) return null;
   if (core && account.hasWallet) return <ShellAccountControl account={account} />;
   if (!account.hasWallet) {
     return (
-      <a href={serializeRoute({ name: 'portfolio' })} data-sign-in=""
+      <a
+        href={serializeRoute({ name: 'portfolio' })}
+        data-sign-in=""
         className={`inline-flex h-hit items-center whitespace-nowrap rounded-full bg-pax-fill px-5 text-callout font-semibold text-pax-on-fill active:bg-pax-fill-pressed ${FOCUS}`}
       >
         {copy.desktop.signIn}

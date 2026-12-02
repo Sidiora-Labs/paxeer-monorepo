@@ -8,11 +8,36 @@
  * Settings row (with the dot while a setting stands away from its default).
  */
 import { useState, type ReactNode } from 'react';
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Check, Copy, Eye, EyeOff, Settings } from 'lucide-react';
-import { AddressPill, FitText, ListRow } from '@/components/ui';
+import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUpRight,
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  Settings,
+} from 'lucide-react';
+import {
+  AddressPill,
+  ListRow,
+  Button,
+  ButtonPair,
+  Dialog,
+  IconButton,
+  Notice,
+  TextField,
+} from '@/components/ui';
+import { Pencil } from 'lucide-react';
+import { Dialog as DesktopDialog } from '@/components/ui/overlay';
+import { useInterface } from '@/theme/interface';
+import type { WalletAccount } from '@/lib/wallet/types';
+import { formatAccountTotal } from './accountTotal';
+import { W } from './wording';
+import { AccountFigure } from './AccountFigure';
+import { getAvatarPath as getAccountAvatar } from '@/lib/avatar';
 import { SettingsGroup } from '@/widgets/settings/SettingsGroup';
-import { FOCUS, TYPE, maskFigure } from '@/components/ui/kit-styles';
-import { formatBalance, formatUsd } from '@/lib/format';
+import { FOCUS, FOCUS_INSET, TYPE, maskFigure } from '@/components/ui/kit-styles';
 import { usePaxPriceQuery, usePortfolioQuery } from '@/lib/queries';
 import { KitAvatar } from '@/widgets/shell/kit';
 import { addressInRows, useCopyAddress, type AccountFacts } from './accountFacts';
@@ -34,6 +59,10 @@ export interface AccountsPanelProps {
   labels: AccountsPanelLabels;
   onOpenDetails(): void;
   onCopied?(): void;
+  accounts?: readonly WalletAccount[];
+  activeId?: string;
+  onSelectAccount?(id: string): Promise<void>;
+  onRenameAccount?(id: string, name: string): Promise<void>;
   /** The "Add or connect wallet" row, last in the account group. */
   addRow?: ReactNode;
   /** Desktop only. */
@@ -67,7 +96,11 @@ const SHIMMER = 'rounded-full bg-[var(--color-overlay-shimmer-strong)]';
 
 function Loading() {
   return (
-    <div aria-hidden="true" data-accounts-loading="" className="flex flex-col gap-px overflow-hidden rounded-inset">
+    <div
+      aria-hidden="true"
+      data-accounts-loading=""
+      className="flex flex-col gap-px overflow-hidden rounded-inset"
+    >
       <span className="flex min-h-18 items-center gap-3 bg-pax-card px-4">
         <span className={`size-10 shrink-0 ${SHIMMER}`} />
         <span className="flex flex-1 flex-col gap-2">
@@ -86,16 +119,18 @@ function Loading() {
 function useAccountTotal(address: string): string | null {
   const portfolio = usePortfolioQuery(address || undefined);
   const price = usePaxPriceQuery();
-  if (!portfolio.data) return null;
-  const native = Number(formatBalance(portfolio.data.native_balance?.balance_raw || '0', 18, 8)) * (price.data?.latest ?? 0);
-  const tokens = (portfolio.data.token_holdings ?? []).reduce(
-    (sum, holding) => sum + (holding.value_usd != null ? Number(holding.value_usd) : 0),
-    0
-  );
-  return formatUsd(native + tokens);
+  return formatAccountTotal(portfolio.data, price.data?.latest);
 }
 
-function RoundAction({ label, icon, onPress }: { label: string; icon: ReactNode; onPress(): void }) {
+function RoundAction({
+  label,
+  icon,
+  onPress,
+}: {
+  label: string;
+  icon: ReactNode;
+  onPress(): void;
+}) {
   return (
     <button
       type="button"
@@ -148,7 +183,7 @@ function DesktopIdentity({
         <div className="flex items-center gap-2">
           {/* The kit's fitting figure: steps down the ramp, then K/M/B/T; never cut by an ellipsis. */}
           <span data-accounts-total="" className="min-w-0 flex-1 text-pax-off-white">
-            <FitText size="amount">{total === null ? '—' : hidden ? maskFigure('total') : total}</FitText>
+            <AccountFigure value={total === null ? '—' : hidden ? maskFigure('total') : total} />
           </span>
           <button
             type="button"
@@ -157,7 +192,11 @@ function DesktopIdentity({
             onClick={() => setHidden((value) => !value)}
             className={`flex size-hit shrink-0 items-center justify-center rounded-full text-pax-subtle hover:text-pax-light ${FOCUS}`}
           >
-            {hidden ? <EyeOff aria-hidden="true" className="size-glyph" /> : <Eye aria-hidden="true" className="size-glyph" />}
+            {hidden ? (
+              <EyeOff aria-hidden="true" className="size-glyph" />
+            ) : (
+              <Eye aria-hidden="true" className="size-glyph" />
+            )}
           </button>
         </div>
       </div>
@@ -165,39 +204,238 @@ function DesktopIdentity({
   );
 }
 
-export function AccountsPanel({ facts, labels, onOpenDetails, onCopied, addRow, desktop }: AccountsPanelProps) {
-  const { copied, copy } = useCopyAddress(facts.address, onCopied);
+function AccountListRow({
+  account,
+  selected,
+  custody,
+  onSelect,
+  onRename,
+}: {
+  account: Pick<WalletAccount, 'id' | 'name' | 'address'>;
+  selected: boolean;
+  custody?: string;
+  onSelect(): void;
+  onRename(): void;
+}) {
+  const total = useAccountTotal(account.address);
+  return (
+    <div className="flex min-h-row flex-wrap items-center gap-2 bg-pax-raised-card pe-2">
+      <span data-account-row="" className="contents">
+        <button
+          type="button"
+          aria-current={selected || undefined}
+          onClick={onSelect}
+          className={`flex min-h-row min-w-0 flex-1 basis-32 flex-wrap items-center gap-2 px-2 py-2 text-left ${FOCUS_INSET}`}
+        >
+          <span className="relative shrink-0">
+            <KitAvatar src={getAccountAvatar(account.address)} name={account.name} size={40} />
+            {selected ? (
+              <Check
+                aria-hidden="true"
+                className="absolute bottom-0 end-0 size-icon-sm rounded-full bg-pax-raised-card text-pax-action-text"
+              />
+            ) : null}
+          </span>
+          <span className="min-w-0 flex-1 basis-32">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <span
+                title={account.name}
+                className="min-w-0 flex-1 basis-16 truncate text-body font-medium text-pax-primary"
+              >
+                {account.name}
+              </span>
+              <span
+                data-account-row-total=""
+                className="w-24 min-w-0 max-w-full shrink-0 text-pax-primary"
+              >
+                <AccountFigure value={total ?? '—'} row />
+              </span>
+            </span>
+            <span className="block text-caption text-pax-secondary">
+              <AccountSub address={account.address} custody={custody} />
+            </span>
+          </span>
+        </button>
+      </span>
+      <IconButton className="ms-auto" label={`${W.rename}: ${account.name}`} onClick={onRename}>
+        <Pencil />
+      </IconButton>
+    </div>
+  );
+}
 
+export function AccountsPanel({
+  facts,
+  labels,
+  onOpenDetails,
+  onCopied,
+  addRow,
+  desktop,
+  accounts,
+  activeId,
+  onSelectAccount,
+  onRenameAccount,
+}: AccountsPanelProps) {
+  const { copied, copy } = useCopyAddress(facts.address, onCopied);
+  const interfaceName = useInterface();
+  const [discardRename, setDiscardRename] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [renaming, setRenaming] = useState<Pick<WalletAccount, 'id' | 'name'> | null>(null);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const list =
+    accounts ??
+    (facts.address ? [{ id: facts.address, name: facts.name, address: facts.address }] : []);
+  const select = async (id: string) => {
+    if (busy) return;
+    if (id === (activeId ?? facts.address)) {
+      onOpenDetails();
+      return;
+    }
+    if (!onSelectAccount) {
+      setNotice(W.switchUnavailable);
+      return;
+    }
+    setNotice('');
+    setBusy(true);
+    try {
+      await onSelectAccount(id);
+    } catch {
+      setNotice(W.switchFailed);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const rename = async () => {
+    if (!renaming || !name.trim() || !onRenameAccount || busy) return;
+    setNotice('');
+    setBusy(true);
+    try {
+      await onRenameAccount(renaming.id, name.trim());
+      setRenaming(null);
+    } catch {
+      setNotice(W.renameFailed);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const closeRename = () => {
+    if (busy) return;
+    if (renaming && name !== renaming.name) setDiscardRename(true);
+    else setRenaming(null);
+  };
+  const renameBody = (
+    <>
+      <TextField
+        label={W.name}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        readOnly={busy}
+      />
+      {notice ? <Notice tone="error">{notice}</Notice> : null}
+    </>
+  );
+  const renameFooter = (
+    <ButtonPair>
+      <Button variant="secondary" disabled={busy} onClick={closeRename}>
+        {W.cancel}
+      </Button>
+      <Button
+        disabled={!name.trim()}
+        loading={busy}
+        busyLabel={W.saving}
+        onClick={() => void rename()}
+      >
+        {W.save}
+      </Button>
+    </ButtonPair>
+  );
   const rows = (
-    <SettingsGroup>
-      <div data-account-row="" className="contents">
-        <ListRow
-          kind="nav"
-          leading={<KitAvatar src={facts.avatarSrc} name={facts.name} size={40} />}
-          // The popover column keeps the name and its line on one line each (truncated).
-          title={desktop ? <span className="block truncate">{facts.name}</span> : facts.name}
-          // The kind wraps rather than being cut; only the name is elided.
-          sub={<AccountSub address={facts.address} custody={facts.custody} />}
-          size={72}
-          onClick={onOpenDetails}
-        />
-      </div>
-      {desktop ? null : (
-        <ListRow
-          kind="action"
-          title={labels.copyAddress}
-          icon={copied ? <Check data-copied="" /> : <Copy />}
-          onClick={() => void copy()}
-          disabled={!facts.address}
-        />
+    <>
+      <SettingsGroup>
+        {list.map((account) => (
+          <AccountListRow
+            key={account.id}
+            account={account}
+            selected={account.id === (activeId ?? facts.address)}
+            custody={accounts ? undefined : facts.custody}
+            onSelect={() => void select(account.id)}
+            onRename={() => {
+              if (!onRenameAccount) {
+                setNotice(W.renameUnavailable);
+                return;
+              }
+              setNotice('');
+              setRenaming(account);
+              setName(account.name);
+            }}
+          />
+        ))}
+        {desktop ? null : (
+          <ListRow
+            kind="action"
+            title={labels.copyAddress}
+            icon={copied ? <Check data-copied="" /> : <Copy />}
+            onClick={() => void copy()}
+            disabled={!facts.address}
+          />
+        )}
+        {addRow ?? null}
+      </SettingsGroup>
+      {notice && !renaming ? <Notice tone="info">{notice}</Notice> : null}
+      {interfaceName === 'desktop' ? (
+        <DesktopDialog
+          open={renaming !== null}
+          onClose={closeRename}
+          title={W.rename}
+          footer={renameFooter}
+        >
+          {renameBody}
+        </DesktopDialog>
+      ) : (
+        <Dialog
+          open={renaming !== null}
+          onClose={closeRename}
+          title={W.rename}
+          closeDisabled={busy}
+          footer={renameFooter}
+        >
+          {renameBody}
+        </Dialog>
       )}
-      {addRow ?? null}
-    </SettingsGroup>
+      <Dialog
+        open={discardRename}
+        onClose={() => setDiscardRename(false)}
+        title={W.discardChanges}
+        description={W.leaveBody}
+        footer={
+          <ButtonPair destructive>
+            <Button variant="secondary" onClick={() => setDiscardRename(false)}>
+              {W.stay}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setDiscardRename(false);
+                setRenaming(null);
+              }}
+            >
+              {W.leave}
+            </Button>
+          </ButtonPair>
+        }
+      >
+        <span />
+      </Dialog>
+    </>
   );
 
   if (!desktop) {
     return (
-      <div className="flex flex-col gap-4 px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-2" data-accounts-sheet="">
+      <div
+        className="flex flex-col gap-4 px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-2"
+        data-accounts-sheet=""
+      >
         {facts.loading ? <Loading /> : rows}
       </div>
     );
@@ -211,9 +449,21 @@ export function AccountsPanel({ facts, labels, onOpenDetails, onCopied, addRow, 
         <>
           <DesktopIdentity facts={facts} labels={labels} onCopied={onCopied} />
           <div role="group" aria-label={labels.actions} className="flex gap-2">
-            <RoundAction label={labels.send} icon={<ArrowUpRight />} onPress={() => desktop.onAction('send')} />
-            <RoundAction label={labels.receive} icon={<ArrowDownLeft />} onPress={() => desktop.onAction('receive')} />
-            <RoundAction label={labels.swap} icon={<ArrowLeftRight />} onPress={() => desktop.onAction('swap')} />
+            <RoundAction
+              label={labels.send}
+              icon={<ArrowUpRight />}
+              onPress={() => desktop.onAction('send')}
+            />
+            <RoundAction
+              label={labels.receive}
+              icon={<ArrowDownLeft />}
+              onPress={() => desktop.onAction('receive')}
+            />
+            <RoundAction
+              label={labels.swap}
+              icon={<ArrowLeftRight />}
+              onPress={() => desktop.onAction('swap')}
+            />
           </div>
           {rows}
         </>
@@ -234,13 +484,17 @@ export function AccountsPanel({ facts, labels, onOpenDetails, onCopied, addRow, 
   );
 }
 
-
 /** The Settings glyph; a dot in the accent role marks a setting away from its default. */
 export function SettingsGlyphWithDot({ dot }: { dot: boolean }) {
   return (
     <span className="relative inline-flex" data-settings-dot={dot ? '' : undefined}>
       <Settings aria-hidden="true" className="size-glyph" />
-      {dot ? <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 size-dot rounded-full bg-pax-accent" /> : null}
+      {dot ? (
+        <span
+          aria-hidden="true"
+          className="absolute -right-0.5 -top-0.5 size-dot rounded-full bg-pax-accent"
+        />
+      ) : null}
     </span>
   );
 }

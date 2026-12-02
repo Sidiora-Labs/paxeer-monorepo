@@ -9,6 +9,8 @@ import { getAvatarPath } from '@/lib/avatar';
 import { resetStorageForLifecycle } from '@/platform/storage/registry';
 import { useWalletState } from '@/providers/WalletProvider';
 import { useWallet } from '@/wallet/WalletProvider';
+import { clearAccountsPalette, usePaletteAccount } from './paletteAccount';
+import { W } from './wording';
 
 /** Address in rows: first 6 + "…" + last 4. */
 export function addressInRows(address: string): string {
@@ -44,6 +46,7 @@ export function useAccountFacts(): AccountFacts {
   const { ready, activeAccount } = useWalletState();
   const wallet = useWallet();
   const address = activeAccount?.address ?? '';
+  usePaletteAccount(address);
   return {
     ready,
     loading: wallet.status === 'loading' || wallet.status === 'connecting',
@@ -60,9 +63,12 @@ export function useAccountFacts(): AccountFacts {
 export function useCopyAddress(address: string, onCopied?: () => void) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    []
+  );
   const copy = useCallback(async () => {
     if (!address) return;
     await navigator.clipboard.writeText(address);
@@ -74,17 +80,23 @@ export function useCopyAddress(address: string, onCopied?: () => void) {
   return { copied, copy };
 }
 
-/** Sign out as Settings did it: end the wallet session, then reset storage for logout. */
+/** Locks a device wallet; an email sign-out also clears session-specific activity. */
 export function useSignOut() {
   const wallet = useWallet();
   const [error, setError] = useState('');
   const signOut = useCallback(async () => {
     setError('');
+    if (wallet.mode === 'local') {
+      wallet.lockLocal();
+      return;
+    }
+    if (wallet.mode !== 'embedded') return;
+    clearAccountsPalette();
     try {
       await wallet.signOut();
       resetStorageForLifecycle('logout');
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Sign out failed.');
+    } catch {
+      setError(W.signOutFailed);
     }
   }, [wallet]);
   return { signOut, busy: wallet.busy, error };
