@@ -187627,7 +187627,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.287]
 title = "Wallet, several accounts: the accounts list with switch, edit, reorder and remove"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.252", "22.44.253"]
@@ -224989,7 +224989,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.294]
 title = "Wallet send path: an on-device send of the coin and of a token on the test chain"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.252"]
