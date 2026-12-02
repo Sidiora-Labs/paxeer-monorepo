@@ -33,7 +33,12 @@ import {
 const NetworkSwitcher = WalletNetworkSwitcher;
 
 type SettingsView =
-  'main' | 'preferences' | 'appearance' | 'network' | 'advanced' | 'notifications';
+  | 'main'
+  | 'preferences'
+  | 'appearance'
+  | 'network'
+  | 'advanced'
+  | 'notifications';
 
 interface SettingsWidgetProps {
   onNavigate?: (route: ShellRouteName) => void;
@@ -149,7 +154,7 @@ export function SettingsWidget({ onNavigate, onPaxscan }: SettingsWidgetProps) {
         <SettingsRow
           icon={<Palette className="w-5 h-5" />}
           label="Appearance"
-          subtitle="Theme, accent, font, size and density"
+          subtitle="System, light or dark"
           onClick={() => setView('appearance')}
         />
         <SettingsRow

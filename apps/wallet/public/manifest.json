@@ -7,8 +7,8 @@
   "scope": "/wallet/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#141413",
-  "theme_color": "#141413",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "lang": "en",
   "dir": "ltr",
   "categories": [

@@ -1,5 +1,4 @@
 import { DEFAULT_SELECTION } from './catalogue';
-import { KONSTA_BRIDGE } from './konsta';
 import { resolveTheme } from './resolve';
 import { DEFAULT_ENVIRONMENT } from './schema';
 
@@ -24,7 +23,6 @@ export function themeStyleSheet(): string {
       .map(([name, value]) => [name, `light-dark(${value},${dark[name]})`])
   );
   return `:root{${declarations(dark)}}
-html:root{${declarations(KONSTA_BRIDGE)}}
 @media(prefers-color-scheme:light){:root:not([data-theme]){${declarations(lightColors)}}}
 @supports(color:light-dark(white,black)){:root:not([data-theme]){${declarations(pairedColors)}}}`;
 }
