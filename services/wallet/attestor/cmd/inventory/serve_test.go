@@ -2,15 +2,19 @@ package main
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -21,11 +25,15 @@ import (
 )
 
 type loopbackGateway struct {
-	mu       sync.Mutex
-	requests []server.InventoryKey
-	posts    []server.WalletInventory
-	confirm  bool
-	server   *httptest.Server
+	mu                 sync.Mutex
+	requests           []server.InventoryKey
+	posts              []server.WalletInventory
+	confirm            bool
+	document           inventoryDocument
+	documentReads      int
+	requestStatus      int
+	beforeConfirmation func()
+	server             *httptest.Server
 }
 
 func newLoopbackGateway(t *testing.T, requests []server.InventoryKey) *loopbackGateway {
@@ -39,7 +47,16 @@ func newLoopbackGateway(t *testing.T, requests []server.InventoryKey) *loopbackG
 		gateway.mu.Lock()
 		defer gateway.mu.Unlock()
 		switch {
+		case r.Method == http.MethodGet && r.URL.Path == admitPath:
+			gateway.documentReads++
+			w.Header().Set("Cache-Control", "no-store")
+			_ = json.NewEncoder(w).Encode(gateway.document)
 		case r.Method == http.MethodGet && r.URL.Path == requestsPath:
+			if gateway.requestStatus != 0 {
+				w.WriteHeader(gateway.requestStatus)
+				_, _ = io.WriteString(w, "test-admin\n"+gateway.document.Token)
+				return
+			}
 			_ = json.NewEncoder(w).Encode(requestEnvelope{InventoryRequests: gateway.requests})
 		case r.Method == http.MethodPost && r.URL.Path == admitPath:
 			var body struct {
@@ -55,6 +72,9 @@ func newLoopbackGateway(t *testing.T, requests []server.InventoryKey) *loopbackG
 				t.Fatalf("gateway received invalid inventory: %v", err)
 			}
 			gateway.posts = append(gateway.posts, inventory)
+			if gateway.beforeConfirmation != nil {
+				gateway.beforeConfirmation()
+			}
 			members := make([]postMember, 0, len(inventory.Members))
 			for _, member := range inventory.Members {
 				sequence := inventory.Sequence
@@ -93,6 +113,7 @@ func newServeFixture(t *testing.T, requests []server.InventoryKey) (*inventorySe
 	testGatewayVerifier = verifier
 	t.Cleanup(func() { testGatewayVerifier = nil })
 	gateway := newLoopbackGateway(t, requests)
+	gateway.document = inventoryDocument{Sequence: "1", Token: strings.TrimSpace(string(readFile(t, f.inventory)))}
 	service := &inventoryService{
 		settings: serveSettings{
 			gatewayURL:         gateway.server.URL,
@@ -281,5 +302,167 @@ func TestServeHealthRequiresRecentRound(t *testing.T) {
 	service.healthHandler().ServeHTTP(response, request)
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("stale health status = %d", response.Code)
+	}
+}
+
+func TestServeTakesFirstInventoryFromGateway(t *testing.T) {
+	request := generationRequest("account:user-first:standard:ed25519:0", "ed25519", "user-first")
+	service, gateway, _ := newServeFixture(t, []server.InventoryKey{request})
+	service.settings.stateDir = t.TempDir()
+	path := filepath.Join(service.settings.stateDir, stateInventoryName)
+	if err := service.round(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if gateway.documentReads != 1 {
+		t.Fatalf("first inventory reads = %d", gateway.documentReads)
+	}
+	current, err := readInventory(path, service.verifier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.Sequence != "2" || len(current.Keys) != 1 || !reflect.DeepEqual(current.Keys[0], request) {
+		t.Fatalf("first round did not retain approval: %+v", current)
+	}
+	if len(gateway.posts) != 1 || !reflect.DeepEqual(gateway.posts[0].Keys, current.Keys) {
+		t.Fatalf("first round did not post approval: %+v", gateway.posts)
+	}
+	restarted := &inventoryService{settings: service.settings, private: service.private, verifier: service.verifier, client: service.client}
+	if err := restarted.round(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if gateway.documentReads != 1 || len(gateway.posts) != 1 {
+		t.Fatal("restart did not use the retained inventory")
+	}
+	if current, err := readInventory(path, service.verifier); err != nil || current.Sequence != "2" {
+		t.Fatalf("restart did not preserve the verified inventory: %v", err)
+	}
+	t.Run("retains the initial signed text without a renewal", func(t *testing.T) {
+		service, gateway, _ := newServeFixture(t, nil)
+		service.settings.stateDir = t.TempDir()
+		if err := service.round(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(service.settings.stateDir, stateInventoryName)
+		if got := strings.TrimSpace(string(readFile(t, path))); got != gateway.document.Token {
+			t.Fatal("initial signed text differs from the gateway document")
+		}
+		if _, err := readInventory(path, service.verifier); err != nil {
+			t.Fatal(err)
+		}
+		if gateway.documentReads != 1 || len(gateway.posts) != 0 {
+			t.Fatal("initial document was not retained in one read")
+		}
+	})
+}
+
+func TestServeDropsFirstInventoryThatDoesNotVerify(t *testing.T) {
+	request := generationRequest("account:user-first:standard:ed25519:0", "ed25519", "user-first")
+	service, gateway, f := newServeFixture(t, []server.InventoryKey{request})
+	otherKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gateway.document.Token, err = encodeInventory(otherKey, decodeState(t, f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.settings.stateDir = t.TempDir()
+	if err := service.round(context.Background()); err == nil {
+		t.Fatal("first inventory signed by another key was accepted")
+	}
+	if _, err := os.Stat(filepath.Join(service.settings.stateDir, stateInventoryName)); !os.IsNotExist(err) {
+		t.Fatalf("invalid first inventory was written: %v", err)
+	}
+	if gateway.documentReads != 1 || len(gateway.posts) != 0 || !service.lastRound.IsZero() {
+		t.Fatal("invalid first inventory completed a round or posted an approval")
+	}
+}
+
+func TestServeKeepsStateInventoryWithoutGatewayRead(t *testing.T) {
+	for _, invalid := range []bool{false, true} {
+		t.Run(strconv.FormatBool(invalid), func(t *testing.T) {
+			service, gateway, f := newServeFixture(t, nil)
+			if invalid {
+				writeFile(t, f.inventory, []byte("invalid inventory"))
+			}
+			before := readFile(t, f.inventory)
+			err := service.round(context.Background())
+			if (err != nil) != invalid {
+				t.Fatalf("state inventory round error = %v", err)
+			}
+			if gateway.documentReads != 0 || string(readFile(t, f.inventory)) != string(before) {
+				t.Fatal("state inventory was replaced or fetched from the gateway")
+			}
+		})
+	}
+}
+
+func TestServeWritesLineForFailedRound(t *testing.T) {
+	cases := []struct {
+		step    string
+		prepare func(*testing.T, *inventoryService, *loopbackGateway, *inventoryFixture)
+	}{
+		{"read of the state", func(t *testing.T, _ *inventoryService, _ *loopbackGateway, f *inventoryFixture) {
+			writeFile(t, f.inventory, []byte("invalid inventory"))
+		}},
+		{"first document", func(t *testing.T, s *inventoryService, g *loopbackGateway, _ *inventoryFixture) {
+			s.settings.stateDir = t.TempDir()
+			g.document.Token = "invalid inventory"
+		}},
+		{"read of the requests", func(_ *testing.T, _ *inventoryService, g *loopbackGateway, _ *inventoryFixture) {
+			g.requestStatus = http.StatusServiceUnavailable
+		}},
+		{"approval", func(t *testing.T, s *inventoryService, _ *loopbackGateway, _ *inventoryFixture) {
+			writeFile(t, filepath.Join(s.settings.stateDir, stateJournalName), []byte("invalid journal"))
+		}},
+		{"post", func(_ *testing.T, _ *inventoryService, g *loopbackGateway, _ *inventoryFixture) {
+			g.confirm = false
+		}},
+		{"write", func(t *testing.T, _ *inventoryService, g *loopbackGateway, f *inventoryFixture) {
+			g.beforeConfirmation = func() {
+				if err := os.Remove(f.inventory); err != nil {
+					t.Error(err)
+					return
+				}
+				if err := os.Mkdir(f.inventory, 0o700); err != nil {
+					t.Error(err)
+				}
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.step, func(t *testing.T) {
+			requests := []server.InventoryKey{generationRequest("account:user-log:standard:ed25519:0", "ed25519", "user-log")}
+			service, gateway, f := newServeFixture(t, requests)
+			tc.prepare(t, service, gateway, f)
+			output, err := os.CreateTemp(t.TempDir(), "stderr")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer output.Close()
+			stderr := os.Stderr
+			os.Stderr = output
+			err = service.round(context.Background())
+			os.Stderr = stderr
+			if err == nil {
+				t.Fatal("round unexpectedly succeeded")
+			}
+			line := string(readFile(t, output.Name()))
+			if strings.Count(line, "\n") != 1 || !strings.Contains(line, "step="+strconv.Quote(tc.step)) || !strings.Contains(line, "error=") {
+				t.Fatalf("failed round output lacks one step and error line: %q", line)
+			}
+			if _, err := time.Parse(time.RFC3339Nano, strings.Fields(line)[0]); err != nil {
+				t.Fatalf("failed round output lacks a timestamp: %v", err)
+			}
+			secrets := append(strings.Split(gateway.document.Token, "."), service.settings.adminToken, "test-", "admin", f.key.D.Text(16))
+			for _, secret := range secrets {
+				if secret != "" && strings.Contains(line, secret) {
+					t.Fatal("failed round output contains credential or signed document text")
+				}
+			}
+			if !service.lastRound.IsZero() {
+				t.Fatal("failed round advanced health state")
+			}
+		})
 	}
 }
