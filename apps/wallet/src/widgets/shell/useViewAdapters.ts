@@ -5,8 +5,18 @@ import type { ShellRouteName } from '@/domains/shell';
 import { defaultRoute } from './navigator';
 import { useShell } from './useShell';
 
+export interface ViewAdapters {
+  onNavigate(name: ShellRouteName): void;
+  onTokenDetail(token: string, symbol?: string): void;
+  onTxDetail(hash: string): void;
+  onSendToken(token: string): void;
+  onBack(): void;
+  onPaxscan(path?: string): void;
+  onTokenTrade(pool: string): void;
+}
+
 /** The widget callbacks of views hosted unchanged, mapped onto the shell. */
-export function useViewAdapters() {
+export function useViewAdapters(): ViewAdapters {
   const shell = useShell();
   const { navigate, push, openSheet, pop, openExplorer, openTrade, holds } = shell;
   const onNavigate = useCallback(

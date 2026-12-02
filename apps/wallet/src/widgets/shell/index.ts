@@ -13,7 +13,13 @@ export {
   type DesktopWidth,
   type ShellRouteDefinition,
 } from './registerShellRoute';
-export { InterfaceGate } from './InterfaceGate';
+export { InterfaceGate, GateLoading } from './InterfaceGate';
+export {
+  InterfaceWatch,
+  type InterfaceWatchInput,
+  type InterfaceWatchProps,
+} from './InterfaceWatch';
+export { useViewAdapters, type ViewAdapters } from './useViewAdapters';
 export { ShellServices } from './ShellServices';
 export { ShellSessionHosts } from './ShellSessionHosts';
 export { WindowLayer, type WindowLayerProps } from './WindowLayer';

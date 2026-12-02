@@ -8,6 +8,8 @@ import {
   CHROME_TYPE,
   FOCUS_RING,
   KitTabGlyph,
+  CHROME_GLASS,
+  CHROME_PRESS,
   TAB_CLEARANCE,
   cn,
 } from '@/widgets/shell/kit';
@@ -27,12 +29,6 @@ export interface BottomNavProps {
 
 /** The four destinations, in order (re-exported from the shared list). */
 export { TAB_ITEMS };
-
-function haptic() {
-  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-    navigator.vibrate(8);
-  }
-}
 
 /** Distance the bar travels when it leaves: its own height, its inset and the safe edge. */
 const LEAVE = `translateY(calc(${CHROME.tabBar} + ${CHROME.tabBarInset} + ${CHROME.safeBottom}))`;
@@ -62,9 +58,9 @@ export function BottomNav({
   useLayoutEffect(() => {
     const element = nav.current;
     if (!element) return;
-    if (covered) element.setAttribute('inert', '');
+    if (away) element.setAttribute('inert', '');
     else element.removeAttribute('inert');
-  }, [covered]);
+  }, [away]);
   const index = Math.max(
     0,
     TAB_ITEMS.findIndex((item) => item.route === active)
@@ -80,9 +76,6 @@ export function BottomNav({
     maxWidth: `calc(${CHROME.column} - 2 * ${CHROME.tabBarInset})`,
     height: CHROME.tabBar,
     zIndex: CHROME.zTabBar,
-    backgroundColor: 'var(--color-overlay-nav)',
-    backdropFilter: `blur(${CHROME.glassBlur})`,
-    WebkitBackdropFilter: `blur(${CHROME.glassBlur})`,
     transform: away ? LEAVE : 'translateY(0)',
     transition: 'transform var(--motion-normal) var(--motion-ease-standard)',
   };
@@ -90,10 +83,10 @@ export function BottomNav({
     <nav
       ref={nav}
       aria-label={PHONE_WORDING.primaryNavigation}
-      aria-hidden={covered ? 'true' : undefined}
+      aria-hidden={away ? 'true' : undefined}
       data-hidden={hidden ? 'true' : undefined}
       data-covered={covered ? 'true' : undefined}
-      className="pax-bottom-nav rounded-full shadow-float android:[backdrop-filter:none]"
+      className={cn('pax-bottom-nav rounded-full', CHROME_GLASS)}
       style={style}
     >
       <div
@@ -121,13 +114,13 @@ export function BottomNav({
               aria-current={isActive ? 'page' : undefined}
               data-tab={route}
               onClick={() => {
-                haptic();
                 if (isActive) onRetap?.(route);
                 else onNavigate(route);
               }}
               className={cn(
                 'relative flex min-w-0 flex-col items-center justify-center rounded-full',
                 FOCUS_RING,
+                CHROME_PRESS,
                 isActive ? 'text-pax-action-text' : 'text-pax-tertiary'
               )}
             >

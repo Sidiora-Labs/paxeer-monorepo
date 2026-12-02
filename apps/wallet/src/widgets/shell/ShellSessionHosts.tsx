@@ -6,7 +6,7 @@
  * leaves the shell standing.
  */
 import { useSyncExternalStore } from 'react';
-import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
+import { ErrorBoundary } from './kit';
 import { shellHosts, subscribeShellHosts } from './registerShellRoute';
 
 export function ShellSessionHosts(): JSX.Element {

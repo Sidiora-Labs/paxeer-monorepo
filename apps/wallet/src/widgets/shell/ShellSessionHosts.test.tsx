@@ -93,7 +93,9 @@ it('keeps typed input when another session host registers', async () => {
   const input = container.querySelector<HTMLInputElement>('input');
   if (!input) throw new Error('Account name is missing');
   input.value = 'Travel';
+  input.focus();
   await act(async () => registerShellHost('additional-setup', SetupHost));
   expect(container.querySelector('input')).toBe(input);
   expect(input.value).toBe('Travel');
+  expect(document.activeElement).toBe(input);
 });
