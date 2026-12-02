@@ -40,6 +40,7 @@ import {
   localIdleRepository,
   preferencesRepository,
 } from '@/platform/storage/repositories';
+import { clearPinFormat, markPinFormatSix, readPinFormat } from '@/platform/storage/pin-format';
 import { authRedirectUrl, resolveWalletConfig, type WalletConfig } from './config';
 import { IdentitySession, type IdentityProvider, type IdentityUser } from './identity';
 import {
@@ -132,6 +133,8 @@ export class WalletNetworkProvider extends PaxeerProvider {
   }
 }
 
+export type PinFormat = ReturnType<typeof readPinFormat>;
+
 export type WalletStatus = 'loading' | 'signed-out' | 'connecting' | 'ready' | 'locked';
 
 export interface WalletContextValue {
@@ -149,6 +152,7 @@ export interface WalletContextValue {
   readonly localState: VaultState;
   readonly localSession: Extract<CustodySession, { kind: 'local' }> | null;
   readonly localIdleMinutes: IdleMinutes;
+  readonly pinFormat: () => PinFormat;
   readonly generateLocalPhrase: (words?: 12 | 24) => Promise<string>;
   readonly createLocalWallet: (phrase: string, pin: string) => Promise<void>;
   readonly restoreLocalWallet: (
@@ -563,15 +567,31 @@ export function WalletProvider({
     () => ({
       generateLocalPhrase: async (words?: 12 | 24) => (await localEngine.vault()).create(words),
       createLocalWallet: (phrase: string, pin: string) =>
-        runLocal((vault) => vault.create(phrase, pin), 'after-success'),
+        runLocal(async (vault) => {
+          await vault.create(phrase, pin);
+          if (pin.length === 6) markPinFormatSix();
+          else clearPinFormat();
+        }, 'after-success'),
       restoreLocalWallet: (phrase: string, pin: string, replace = false, confirmedLoss = false) =>
-        runLocal((vault) => vault.restore(phrase, pin, replace, confirmedLoss), 'after-success'),
+        runLocal(async (vault) => {
+          await vault.restore(phrase, pin, replace, confirmedLoss);
+          if (pin.length === 6) markPinFormatSix();
+          else clearPinFormat();
+        }, 'after-success'),
       importLocalKey: (key: string, pin: string, replace = false, confirmedLoss = false) =>
-        runLocal((vault) => vault.importKey(key, pin, replace, confirmedLoss), 'after-success'),
+        runLocal(async (vault) => {
+          await vault.importKey(key, pin, replace, confirmedLoss);
+          if (pin.length === 6) markPinFormatSix();
+          else clearPinFormat();
+        }, 'after-success'),
       unlockLocalPin: (pin: string) => runLocal((vault) => vault.unlockPin(pin), true),
       unlockLocalPasskey: () => runLocal((vault) => vault.unlockPasskey(), true),
       changeLocalPin: (proof: VaultProof, nextPin: string) =>
-        runLocal((vault) => vault.changePin(proof, nextPin)),
+        runLocal(async (vault) => {
+          await vault.changePin(proof, nextPin);
+          if (nextPin.length === 6) markPinFormatSix();
+          else clearPinFormat();
+        }),
       addLocalPasskey: (proof: VaultProof) => runLocal((vault) => vault.addPasskey(proof)),
       removeLocalPasskey: (proof: VaultProof) => runLocal((vault) => vault.removePasskey(proof)),
       showLocalPhrase: async <T,>(proof: VaultProof, view: (phrase: string) => T | Promise<T>) =>
@@ -581,6 +601,7 @@ export function WalletProvider({
       removeLocalWallet: (proof: VaultProof) =>
         runLocal(async (vault) => {
           await vault.remove(proof);
+          clearPinFormat();
           localIdleRepository.remove();
           if (connectionRef.current.mode === 'local') {
             custodyChoiceRepository.remove();
@@ -1065,6 +1086,8 @@ export function WalletProvider({
       const storage = await identityStore();
       if (!storage) throw new WalletUnavailableError('device storage is unavailable');
       await storage.enableLock(pin, identityStorageKey(config), current.address);
+      if (pin.length === 6) markPinFormatSix();
+      else clearPinFormat();
       setEmbeddedLockState((await storage.state()) ?? null);
     },
     [config, identityStore, setEmbeddedLockState]
@@ -1105,10 +1128,11 @@ export function WalletProvider({
       const storage = await identityStore();
       if (!storage) throw new WalletUnavailableError('device storage is unavailable');
       await storage.disableLock(proof);
+      if (!(await (await localEngine.vault()).state()).hasWallet) clearPinFormat();
       setEmbeddedLockState(null);
       await connectEmbedded();
     },
-    [identityStore, setEmbeddedLockState, connectEmbedded]
+    [identityStore, localEngine, setEmbeddedLockState, connectEmbedded]
   );
 
   const forgetEmbeddedSession = useCallback(async (): Promise<void> => {
@@ -1270,6 +1294,7 @@ export function WalletProvider({
       localState,
       localSession,
       localIdleMinutes,
+      pinFormat: readPinFormat,
       ...localActions,
       connectLocal,
       lockLocal,
