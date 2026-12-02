@@ -6,8 +6,18 @@
  * fields of a ranked pool here (`viewRows`).
  */
 import { useSyncExternalStore } from 'react';
+import { DEFAULT_DISCOVER_CATEGORY } from '@/lib/discover/list';
 import type { EnrichedRankedToken } from '@/lib/queries/rankings';
 import type { DiscoverRow } from './discoverRows';
+
+export const DISCOVER_TOKEN_WORDING = {
+  fallback: 'Showing all tokens: rankings are not available right now',
+  empty: 'No tokens in this list yet',
+  refresh: 'Refresh',
+  refreshing: 'Refreshing',
+} as const;
+
+export const DEFAULT_CATEGORY = DEFAULT_DISCOVER_CATEGORY;
 
 export type DiscoverCategory = 'trending' | 'breakout' | 'new' | 'top_volume' | 'movers';
 
@@ -68,7 +78,7 @@ export function viewRows(
 
 /* ------------------------------------------------------------------ shared category store */
 
-let selected: DiscoverCategory = 'trending';
+let selected: DiscoverCategory = DEFAULT_CATEGORY;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
@@ -84,10 +94,10 @@ export function setDiscoverCategory(next: DiscoverCategory): void {
 
 /** The selected ranking category, shared by the Discover root and the rankings page (memory only). */
 export function useDiscoverCategory(): [DiscoverCategory, (next: DiscoverCategory) => void] {
-  const value = useSyncExternalStore(
+  const value = useSyncExternalStore<DiscoverCategory>(
     subscribe,
     () => selected,
-    () => 'trending' as DiscoverCategory
+    () => DEFAULT_CATEGORY
   );
   return [value, setDiscoverCategory];
 }
@@ -96,7 +106,9 @@ export function useDiscoverCategory(): [DiscoverCategory, (next: DiscoverCategor
 
 const MINUS = '−';
 
-export function changeText(change: number | null): { text: string; sign: 'up' | 'down' | 'zero' } | null {
+export function changeText(
+  change: number | null
+): { text: string; sign: 'up' | 'down' | 'zero' } | null {
   if (change === null || !Number.isFinite(change)) return null;
   const sign = change > 0 ? 'up' : change < 0 ? 'down' : 'zero';
   const value = `${Math.abs(change).toFixed(2)}%`;

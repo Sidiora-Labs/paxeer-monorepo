@@ -142,11 +142,11 @@ async function discover_list_takes_the_explorer_tokens_when_the_ranking_read_bre
     new Response(null, { status: 503 }),
   ]) {
     const { requests, rankingUrl, explorerUrl } = stubReads(
-      'breakout',
+      'trending',
       failure,
       explorerResponse([{ ...token, exchange_rate: '0' }])
     );
-    await expect(readDiscoverList('breakout')).resolves.toEqual({
+    await expect(readDiscoverList('trending')).resolves.toEqual({
       source: 'explorer',
       items: [
         {
@@ -168,24 +168,24 @@ async function discover_list_takes_the_explorer_tokens_when_the_ranking_read_bre
 
 async function discover_list_breaks_only_when_both_sources_break() {
   const { requests, rankingUrl, explorerUrl } = stubReads(
-    'new',
+    'trending',
     new Response(null, { status: 503 }),
     new Response('Token list unavailable', { status: 429, statusText: 'Too Many Requests' })
   );
-  const result = readDiscoverList('new');
+  const result = readDiscoverList('trending');
   await expect(result).rejects.toBeInstanceOf(BlockscoutApiError);
   await expect(result).rejects.toMatchObject({ status: 429, body: 'Token list unavailable' });
   expect(requests).toEqual([rankingUrl, explorerUrl]);
 
-  stubReads('new', rankingResponse('new'), new Response(null, { status: 502 }));
-  await expect(readDiscoverList('new')).resolves.toEqual({ source: 'ranking', items: [] });
+  stubReads('trending', rankingResponse('trending'), new Response(null, { status: 502 }));
+  await expect(readDiscoverList('trending')).resolves.toEqual({ source: 'ranking', items: [] });
 
-  stubReads('new', new Error('Ranking connection closed'), explorerResponse([]));
-  await expect(readDiscoverList('new')).resolves.toEqual({ source: 'explorer', items: [] });
+  stubReads('trending', new Error('Ranking connection closed'), explorerResponse([]));
+  await expect(readDiscoverList('trending')).resolves.toEqual({ source: 'explorer', items: [] });
 
   const explorerFailure = new TypeError('Token list connection closed');
-  stubReads('new', new Error('Ranking connection closed'), explorerFailure);
-  await expect(readDiscoverList('new')).rejects.toBe(explorerFailure);
+  stubReads('trending', new Error('Ranking connection closed'), explorerFailure);
+  await expect(readDiscoverList('trending')).rejects.toBe(explorerFailure);
 }
 
 test(
@@ -203,4 +203,26 @@ test(
 test(
   discover_list_breaks_only_when_both_sources_break.name,
   discover_list_breaks_only_when_both_sources_break
+);
+
+async function discover_nondefault_categories_keep_empty_rankings_and_report_read_errors() {
+  for (const category of ['breakout', 'new', 'top_volume', 'unusual', 'movers'] as const) {
+    const empty = stubReads(category, rankingResponse(category));
+    await expect(readDiscoverList(category)).resolves.toEqual({ source: 'ranking', items: [] });
+    expect(empty.requests).toEqual([empty.rankingUrl]);
+
+    const failure = new TypeError('Ranking connection closed');
+    const failed = stubReads(category, failure);
+    await expect(readDiscoverList(category)).rejects.toBe(failure);
+    expect(failed.requests).toEqual([failed.rankingUrl]);
+
+    const unavailable = stubReads(category, new Response(null, { status: 503 }));
+    await expect(readDiscoverList(category)).rejects.toThrow('503');
+    expect(unavailable.requests).toEqual([unavailable.rankingUrl]);
+  }
+}
+
+test(
+  discover_nondefault_categories_keep_empty_rankings_and_report_read_errors.name,
+  discover_nondefault_categories_keep_empty_rankings_and_report_read_errors
 );

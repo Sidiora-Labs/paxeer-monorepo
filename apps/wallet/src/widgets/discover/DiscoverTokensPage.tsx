@@ -10,13 +10,13 @@ import { FilterMenu } from './DiscoverParts';
 import {
   CATEGORY_OPTIONS,
   DISCOVER_DISCLAIMER,
-  EXPLORER_NOTE,
   useDiscoverTokensPage,
   useOpenDiscoverRow,
   useRefetchOnReconnect,
 } from './DiscoverWidget';
 import {
   categoryLabel,
+  DEFAULT_CATEGORY,
   DISCOVER_SORTS,
   EXPLORER_SORTS,
   sortRows,
@@ -64,7 +64,9 @@ export function DiscoverTokensPage() {
     [activeSort, direction]
   );
   const sortable = explorer ? EXPLORER_SORTS : DISCOVER_SORTS.map((entry) => entry.value);
-  const sortOptions = DISCOVER_SORTS.filter((entry) => !explorer || EXPLORER_SORTS.includes(entry.value));
+  const sortOptions = DISCOVER_SORTS.filter(
+    (entry) => !explorer || EXPLORER_SORTS.includes(entry.value)
+  );
   const Arrow = direction === 'desc' ? ArrowDown : ArrowUp;
   const flipLabel = `Sort by ${sortLabel(activeSort)}, ${direction === 'desc' ? 'default order' : 'reversed'}`;
 
@@ -107,8 +109,7 @@ export function DiscoverTokensPage() {
           count={50}
           online={online}
           onOpen={openRow}
-          categoryEmpty={rankingCategory !== 'trending'}
-          note={EXPLORER_NOTE}
+          categoryEmpty={rankingCategory !== DEFAULT_CATEGORY}
           order={order}
           table={(rows) => {
             const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
@@ -125,7 +126,11 @@ export function DiscoverTokensPage() {
                   sortable={sortable}
                 />
                 {pages > 1 && (
-                  <nav aria-label="Pages" data-discover-pager="" className="mt-4 flex items-center justify-between gap-3">
+                  <nav
+                    aria-label="Pages"
+                    data-discover-pager=""
+                    className="mt-4 flex items-center justify-between gap-3"
+                  >
                     <p className="text-footnote tabular-nums text-pax-secondary" aria-live="polite">
                       {first + 1}–{Math.min(first + PAGE_SIZE, rows.length)} of {rows.length}
                     </p>
@@ -169,11 +174,12 @@ export function DiscoverTokensPage() {
         count={50}
         online={online}
         onOpen={openRow}
-        categoryEmpty={rankingCategory !== 'trending'}
-        note={EXPLORER_NOTE}
+        categoryEmpty={rankingCategory !== DEFAULT_CATEGORY}
         order={order}
       />
-      <p className="mt-section px-gutter text-center text-footnote text-pax-tertiary">{DISCOVER_DISCLAIMER}</p>
+      <p className="mt-section px-gutter text-center text-footnote text-pax-tertiary">
+        {DISCOVER_DISCLAIMER}
+      </p>
     </div>
   );
 }
