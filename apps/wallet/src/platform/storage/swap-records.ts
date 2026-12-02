@@ -25,6 +25,7 @@ export const swapRecordsStorage = defineStorageNamespace({
   corruption: 'fail-closed',
   prohibitedData: ['mnemonic', 'private key', 'unlock secret', 'authentication credential'],
   maxRecords: 1_000,
+  belongsToAccount: (key, address) => key.toLowerCase().endsWith(`:${address}`),
   parse: parseSwapRecord,
 });
 
@@ -43,6 +44,7 @@ export const swapJournalStorage = defineStorageNamespace({
   corruption: 'fail-closed',
   prohibitedData: ['mnemonic', 'private key', 'unlock secret', 'authentication credential'],
   maxRecords: 1_000,
+  belongsToAccount: (key, address) => key.toLowerCase().endsWith(`:${address}`),
   parse(key, value) {
     if (!/^paxeer:swap-journal:v1:[1-9]\d*:0x[0-9a-f]{40}$/.test(key)) {
       throw new TypeError('Invalid swap journal key');

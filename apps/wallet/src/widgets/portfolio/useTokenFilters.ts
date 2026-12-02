@@ -8,7 +8,9 @@
  * the raw holdings array.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
+import { useWalletState } from '@/providers/WalletProvider';
+import { selectStorageAccount } from '@/platform/storage/registry';
 import { portfolioFiltersRepository } from '@/platform/storage/repositories';
 
 const DUST_THRESHOLD_USD = 1;
@@ -24,39 +26,43 @@ export interface TokenFiltersState {
 }
 
 export function useTokenFilters(): TokenFiltersState {
-  const [hideDust, setHideDust] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return portfolioFiltersRepository.read().hideDust;
-  });
+  const { activeAccount } = useWalletState();
+  const address = activeAccount?.address.toLowerCase() ?? null;
+  const read = () => ({ address, value: portfolioFiltersRepository.read(address) });
+  const [stored, setStored] = useState(read);
+  const current = stored.address === address ? stored : read();
+  const { hideDust } = current.value;
+  const hiddenTokens = new Set(current.value.hiddenTokens);
 
-  const [hiddenTokens, setHiddenTokens] = useState<Set<string>>(() => {
-    if (typeof window === 'undefined') return new Set();
-    return new Set(portfolioFiltersRepository.read().hiddenTokens);
-  });
+  useLayoutEffect(() => {
+    selectStorageAccount(address);
+    setStored({ address, value: portfolioFiltersRepository.read(address) });
+  }, [address]);
 
   const toggleHideDust = useCallback(() => {
-    setHideDust((prev) => {
-      const next = !prev;
-      portfolioFiltersRepository.update((current) => ({
+    const value = portfolioFiltersRepository.update(
+      (current) => ({
         ...current,
-        hideDust: next,
-      }));
-      return next;
-    });
-  }, []);
+        hideDust: !current.hideDust,
+      }),
+      address
+    );
+    setStored({ address, value });
+  }, [address]);
 
-  const toggleTokenVisibility = useCallback((address: string) => {
-    setHiddenTokens((prev) => {
-      const next = new Set(prev);
-      if (next.has(address)) next.delete(address);
-      else next.add(address);
-      portfolioFiltersRepository.update((current) => ({
-        ...current,
-        hiddenTokens: [...next],
-      }));
-      return next;
-    });
-  }, []);
+  const toggleTokenVisibility = useCallback(
+    (tokenAddress: string) => {
+      const token = tokenAddress.toLowerCase();
+      const value = portfolioFiltersRepository.update((current) => {
+        const next = new Set(current.hiddenTokens);
+        if (next.has(token)) next.delete(token);
+        else next.add(token);
+        return { ...current, hiddenTokens: [...next] };
+      }, address);
+      setStored({ address, value });
+    },
+    [address]
+  );
 
   const applyFilters = useCallback(
     <T extends { contract_address?: string; value_usd?: string | number | null }>(
