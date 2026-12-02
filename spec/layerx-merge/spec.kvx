@@ -188104,7 +188104,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.269]
 title = "Wallet interface, command palette of the desktop interface: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -224873,7 +224873,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.293]
 title = "Wallet send path: one key for each send, and a repeated payment executes again"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.245", "22.44.246"]
