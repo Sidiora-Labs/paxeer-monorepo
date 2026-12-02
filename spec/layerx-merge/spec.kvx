@@ -219451,7 +219451,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1377]
 title = "Let the inventory unit take its first document from the wallet gateway and write a line for a round that fails"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -219482,7 +219482,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1375]
 title = "Answer a provision call without a stage on a wallet gateway that has attestors and no gas station"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
