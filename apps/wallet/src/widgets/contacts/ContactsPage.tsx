@@ -7,9 +7,11 @@ import type { Contact } from '@/lib/contacts';
 import type { ShellRoute } from '@/domains/shell';
 import { useContacts } from '@/hooks/useContacts';
 import { useLocale } from '@/providers/LocaleProvider';
-import { GroupRow, RowGroup } from '@/widgets/discover/RowGroup';
+import { RowGroup, ROW_HAIRLINE } from '@/widgets/discover/RowGroup';
 import { useFrame, useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { ContactFormScreen } from './ContactFormScreen';
+import { FOCUS_INSET } from '@/components/ui/kit-styles';
+import { contactsWording, contactText } from './wording';
 
 function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -49,8 +51,15 @@ export function ContactsShellPage() {
   return <ContactsList onAdd={onAdd} onEdit={onEdit} />;
 }
 
-function ContactsList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (contact: Contact) => void }) {
-  const { t } = useLocale();
+function ContactsList({
+  onAdd,
+  onEdit,
+}: {
+  onAdd: () => void;
+  onEdit: (contact: Contact) => void;
+}) {
+  const { t, locale } = useLocale();
+  const words = contactsWording[locale];
   const shell = useShell();
   const frame = useFrame();
   const { contacts, search, refresh } = useContacts();
@@ -77,7 +86,9 @@ function ContactsList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (contact: 
 
   const filtered = searchQuery ? search(searchQuery) : contacts;
   const count =
-    contacts.length === 1 ? t.contacts.oneContact : t.contacts.contactCount.replace('{count}', String(contacts.length));
+    contacts.length === 1
+      ? t.contacts.oneContact
+      : t.contacts.contactCount.replace('{count}', String(contacts.length));
 
   const addPill = (
     <Button
@@ -95,7 +106,11 @@ function ContactsList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (contact: 
   if (contacts.length === 0) {
     return (
       <div data-view="contacts" className="pb-10 desktop:pb-section">
-        <EmptyState icon="contacts" title={t.contacts.noContacts} subtitle={t.contacts.noContactsHint} />
+        <EmptyState
+          icon="contacts"
+          title={t.contacts.noContacts}
+          subtitle={t.contacts.noContactsHint}
+        />
         <div className="flex justify-center">
           <Button
             variant="secondary"
@@ -127,27 +142,61 @@ function ContactsList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (contact: 
         <EmptyState icon="search" compact title={`${t.contacts.noResults} “${searchQuery}”`} />
       ) : (
         <>
-          <RowGroup className="mt-4 px-gutter desktop:px-0" label={t.contacts.title} surface={desktop ? 'card' : 'raised'}>
+          <RowGroup
+            className="mt-4 px-gutter desktop:px-0"
+            label={t.contacts.title}
+            surface={desktop ? 'card' : 'raised'}
+          >
             {filtered.map((contact) => (
-              <GroupRow
+              <li
                 key={contact.id}
                 data-contact-row=""
-                aria-label={`${t.contacts.editContact}: ${contact.name}`}
-                onClick={() => onEdit(contact)}
-                media={<Avatar size={desktop ? 32 : 40} initials={initials(contact.name)} />}
-                title={contact.name}
-                titleClassName="font-semibold"
-                sub={
-                  <>
-                    <span className="font-mono">{shortAddress(contact.address)}</span>
-                    {contact.note ? <span> · {contact.note}</span> : null}
-                  </>
-                }
-                chevron
-              />
+                className="group/row flex flex-wrap items-center gap-2 px-gutter"
+              >
+                <div className="shrink-0">
+                  <Avatar size={desktop ? 32 : 40} initials={initials(contact.name)} />
+                </div>
+                <div
+                  className={`flex min-w-button-min flex-1 flex-wrap items-center gap-2 ${ROW_HAIRLINE}`}
+                >
+                  <Button
+                    variant="quiet"
+                    aria-label={`${t.contacts.editContact}: ${contact.name}`}
+                    onClick={() => onEdit(contact)}
+                    className={`min-h-row min-w-button-min flex-1 shrink justify-start rounded-none px-0 text-left [&>span]:min-w-0 [&>span]:max-w-full ${FOCUS_INSET}`}
+                  >
+                    <span className="block min-w-0">
+                      <span className="block truncate text-body font-semibold" title={contact.name}>
+                        {contact.name}
+                      </span>
+                      <span className="block text-footnote font-normal text-pax-secondary">
+                        <span className="font-mono">{shortAddress(contact.address)}</span>
+                        {contact.note ? (
+                          <span className="block truncate" title={contact.note}>
+                            {contact.note}
+                          </span>
+                        ) : null}
+                      </span>
+                    </span>
+                  </Button>
+                  <Button
+                    variant="text"
+                    size="compact"
+                    data-contact-send=""
+                    aria-label={contactText(words.send, contact.name)}
+                    onClick={() => shell.navigate({ screen: 'send', to: contact.address })}
+                    className={`shrink-0 ${FOCUS_INSET}`}
+                  >
+                    {t.send.title}
+                  </Button>
+                </div>
+              </li>
             ))}
           </RowGroup>
-          <p className="mt-4 px-gutter text-center text-footnote text-pax-tertiary" aria-live="polite">
+          <p
+            className="mt-4 px-gutter text-center text-footnote text-pax-tertiary"
+            aria-live="polite"
+          >
             {count}
           </p>
         </>

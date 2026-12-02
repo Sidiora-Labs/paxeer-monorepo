@@ -8,6 +8,7 @@ import { TYPE } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
 import { useLocale } from '@/providers/LocaleProvider';
 import { Dialog } from '@/components/ui/overlay';
+import type { Html5Qrcode } from 'html5-qrcode';
 import type { Interface } from '@/theme/interface';
 
 /** Side of the scan window. */
@@ -46,7 +47,10 @@ interface QrScannerProps {
 function CloseDisc({ label, onClose }: { label: string; onClose: () => void }) {
   return (
     <IconButton label={label} onClick={onClose} className="text-pax-primary">
-      <span aria-hidden="true" className="flex size-close-disc items-center justify-center rounded-full bg-pax-raised-control">
+      <span
+        aria-hidden="true"
+        className="flex size-close-disc items-center justify-center rounded-full bg-pax-raised-control"
+      >
         <X className="size-4" />
       </span>
     </IconButton>
@@ -55,8 +59,9 @@ function CloseDisc({ label, onClose }: { label: string; onClose: () => void }) {
 
 export function QrScanner({ open, onClose, onScan, presentation = 'phone' }: QrScannerProps) {
   const { p, t } = useLocale();
-  const scannerRef = useRef<any>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const scannerRef = useRef<Html5Qrcode | null>(null);
+  const lifecycle = useRef<Promise<void>>(Promise.resolve());
+  const session = useRef(0);
   const [error, setError] = useState('');
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [restartToken, setRestartToken] = useState(0);
@@ -72,86 +77,80 @@ export function QrScanner({ open, onClose, onScan, presentation = 'phone' }: QrS
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  const stopScanner = useCallback(async () => {
-    if (scannerRef.current) {
-      try {
-        const state = scannerRef.current.getState();
-        if (state === 2) {
-          await scannerRef.current.stop();
-        }
-        scannerRef.current.clear();
-      } catch {
-        // Scanner may already be stopped
-      }
-      scannerRef.current = null;
+  const stopScanner = useCallback(async (scanner = scannerRef.current) => {
+    if (!scanner) return;
+    try {
+      const state = scanner.getState();
+      if (state === 2 || state === 3) await scanner.stop();
+      scanner.clear();
+    } catch {
+      // A pending camera start is stopped by its own completion handler.
+    } finally {
+      if (scannerRef.current === scanner) scannerRef.current = null;
     }
   }, []);
 
   useEffect(() => {
+    session.current += 1;
+    hasScannedRef.current = false;
+    setError('');
     if (!open) {
-      stopScanner();
-      hasScannedRef.current = false;
-      setError('');
+      void stopScanner();
       return;
     }
-
     let cancelled = false;
-
     const startScanner = async () => {
-      const { Html5Qrcode } = await import('html5-qrcode');
-
-      if (cancelled) return;
-
       await stopScanner();
-
-      const elementId = 'qr-scanner-region';
-      if (!document.getElementById(elementId)) return;
-
-      const scanner = new Html5Qrcode(elementId, { verbose: false });
-      scannerRef.current = scanner;
-
+      if (cancelled) return;
+      let scanner: Html5Qrcode | null = null;
       try {
-        await scanner.start(
+        const { Html5Qrcode } = await import('html5-qrcode');
+        if (cancelled || !document.getElementById('qr-scanner-region')) return;
+        scanner = new Html5Qrcode('qr-scanner-region', { verbose: false });
+        scannerRef.current = scanner;
+        const camera = scanner;
+        await camera.start(
           { facingMode },
           {
             fps: 15,
-            qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
-              const side = Math.min(QR_BOX, viewfinderWidth, viewfinderHeight);
-              return { width: Math.floor(side), height: Math.floor(side) };
+            qrbox: (width: number, height: number) => {
+              const side = Math.floor(Math.min(QR_BOX, width, height));
+              return { width: side, height: side };
             },
             disableFlip: false,
           },
           (decodedText: string) => {
-            if (hasScannedRef.current) return;
+            if (cancelled || hasScannedRef.current) return;
             hasScannedRef.current = true;
-            onScanRef.current(decodedText);
-            onCloseRef.current();
+            void stopScanner(camera).then(() => {
+              if (cancelled) return;
+              onScanRef.current(decodedText);
+              onCloseRef.current();
+            });
           },
-          () => {
-            // QR code not found in frame
-          }
+          () => {}
         );
-        setError('');
-      } catch (err: any) {
-        if (!cancelled) {
-          const msg = typeof err === 'string' ? err : err?.message || 'Camera access denied';
-          if (msg.includes('NotAllowedError') || msg.includes('Permission')) {
-            setError(p.cameraDenied);
-          } else if (msg.includes('NotFoundError') || msg.includes('no camera')) {
-            setError(p.cameraMissing);
-          } else {
-            setError(msg);
-          }
-        }
+        if (cancelled) await stopScanner(camera);
+      } catch (problem: unknown) {
+        if (scanner) await stopScanner(scanner);
+        if (cancelled) return;
+        const message =
+          problem instanceof Error ? `${problem.name} ${problem.message}` : String(problem);
+        setError(
+          /NotFoundError|no camera|not supported|not defined/i.test(message)
+            ? p.cameraMissing
+            : p.cameraDenied
+        );
       }
     };
-
-    const timer = setTimeout(startScanner, 150);
-
+    const timer = window.setTimeout(() => {
+      lifecycle.current = lifecycle.current.then(startScanner);
+    }, 150);
     return () => {
       cancelled = true;
-      clearTimeout(timer);
-      stopScanner();
+      session.current += 1;
+      window.clearTimeout(timer);
+      void stopScanner();
     };
   }, [open, facingMode, restartToken, stopScanner, p.cameraDenied, p.cameraMissing]);
 
@@ -165,25 +164,34 @@ export function QrScanner({ open, onClose, onScan, presentation = 'phone' }: QrS
     setRestartToken((value) => value + 1);
   };
 
-  const handleFileImport = useCallback(async () => {
+  const handleFileImport = useCallback(() => {
+    const currentSession = session.current;
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
     input.onchange = async () => {
       const file = input.files?.[0];
-      if (!file) return;
+      if (!file || currentSession !== session.current || hasScannedRef.current) return;
+      let scanner: Html5Qrcode | null = null;
       try {
+        await lifecycle.current;
+        await stopScanner();
         const { Html5Qrcode } = await import('html5-qrcode');
-        const scanner = new Html5Qrcode('qr-file-scan', { verbose: false });
-        const result = await scanner.scanFile(file, /* showImage= */ false);
+        if (currentSession !== session.current || hasScannedRef.current) return;
+        scanner = new Html5Qrcode('qr-file-scan', { verbose: false });
+        const result = await scanner.scanFile(file, false);
+        if (currentSession !== session.current || hasScannedRef.current) return;
+        hasScannedRef.current = true;
         onScanRef.current(result);
         onCloseRef.current();
       } catch {
-        setError(p.qrNotFound);
+        if (currentSession === session.current) setError(p.qrNotFound);
+      } finally {
+        scanner?.clear();
       }
     };
     input.click();
-  }, [p.qrNotFound]);
+  }, [p.qrNotFound, stopScanner]);
 
   if (!open) return null;
 
@@ -192,7 +200,9 @@ export function QrScanner({ open, onClose, onScan, presentation = 'phone' }: QrS
       tone={error === p.qrNotFound ? 'warning' : 'error'}
       title={error === p.cameraDenied || error === p.cameraMissing ? p.scanQr : undefined}
       className="w-full"
-      action={error === p.cameraMissing ? undefined : { label: t.common.retry, onClick: handleRetry }}
+      action={
+        error === p.cameraMissing ? undefined : { label: t.common.retry, onClick: handleRetry }
+      }
     >
       {error}
     </Notice>
@@ -251,7 +261,10 @@ export function QrScanner({ open, onClose, onScan, presentation = 'phone' }: QrS
         leading={<CloseDisc label={t.send.closeScanner} onClose={onClose} />}
         trailing={flip}
       />
-      <div data-scanner="phone" className="flex flex-1 flex-col items-center justify-center gap-4 px-4">
+      <div
+        data-scanner="phone"
+        className="flex flex-1 flex-col items-center justify-center gap-4 px-4"
+      >
         <div className="w-full max-w-sm">{camera}</div>
         <div className="w-full max-w-sm">{notice}</div>
       </div>
