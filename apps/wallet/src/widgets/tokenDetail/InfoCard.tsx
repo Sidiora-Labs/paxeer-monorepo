@@ -3,7 +3,8 @@
 /** Info — name, symbol, network, contract (tap to copy), decimals, supply, market cap, holders, created. */
 
 import { shortenAddress, formatUsd, formatCompactNumber, formatCompactUsd } from '@/lib/format';
-import { SvgIcon } from '@/components/ui/SvgIcon';
+import { CopyButton } from '@/components/ui/controls';
+import { tokenDetailWords as words } from './words';
 import { Facts } from './Facts';
 import { DetailSection } from './Section';
 
@@ -17,8 +18,6 @@ export interface InfoCardProps {
   marketCap: number;
   holderCount: number;
   createdAt: number | null;
-  /** Copies the contract address; the caller shows the toast. */
-  onCopyContract?: (address: string) => void;
 }
 
 export function InfoCard({
@@ -31,7 +30,6 @@ export function InfoCard({
   marketCap,
   holderCount,
   createdAt,
-  onCopyContract,
 }: InfoCardProps) {
   return (
     <DetailSection title="Info">
@@ -44,19 +42,17 @@ export function InfoCard({
             Boolean(tokenId) && {
               label: 'Contract',
               value: (
-                <button
-                  type="button"
-                  aria-label={`Copy contract address ${shortenAddress(tokenId)}`}
-                  onClick={() => onCopyContract?.(tokenId)}
-                  className="relative inline-flex items-center gap-1.5 rounded-control outline-none before:absolute before:-inset-2 before:content-[''] focus-visible:shadow-focus"
-                >
-                  <span>{shortenAddress(tokenId)}</span>
-                  <SvgIcon name="copy" className="size-icon-sm text-pax-secondary" />
-                </button>
+                <span className="inline-flex min-w-0 flex-wrap items-center justify-end gap-1">
+                  <span className="font-mono" aria-label={tokenId}>
+                    {shortenAddress(tokenId)}
+                  </span>
+                  <CopyButton value={tokenId} label={words.copyContract} glyph={16} />
+                </span>
               ),
             },
           !isPax && { label: 'Decimals', value: String(tokenDecimals ?? 'Unknown') },
-          totalSupply != null && totalSupply > 0 && { label: 'Total supply', value: formatCompactNumber(totalSupply) },
+          totalSupply != null &&
+            totalSupply > 0 && { label: 'Total supply', value: formatCompactNumber(totalSupply) },
           marketCap > 0 && {
             label: 'Market cap',
             value: marketCap >= 1000 ? formatCompactUsd(marketCap) : formatUsd(marketCap),

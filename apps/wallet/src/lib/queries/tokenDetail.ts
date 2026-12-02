@@ -157,8 +157,8 @@ export function useTokenPoolDataQuery(
     queryKey: ['tokenPoolData', (poolAddress ?? '').toLowerCase()],
     queryFn: async () => {
       const [stats, holders] = await Promise.all([
-        fetchSidioraPoolStats(poolAddress as string).catch(() => null),
-        fetchSidioraPoolHolders(poolAddress as string).catch(() => null),
+        fetchSidioraPoolStats(poolAddress as string),
+        fetchSidioraPoolHolders(poolAddress as string),
       ]);
       return { stats, holders };
     },
@@ -186,26 +186,22 @@ export function useTokenCandlesQuery(
     queryKey: ['tokenCandles', tokenId.toLowerCase(), period, poolAddress ?? null],
     queryFn: async () => {
       const cfg = TIME_PERIODS.find((t) => t.id === period)!;
-      try {
-        if (isPax || isWpax) {
-          const ohlc = await fetchPaxHistory(isWpax ? 'WPAX' : 'PAX', cfg.paxRes, cfg.paxCount);
-          return (ohlc as any).ohlc || [];
-        }
-        if (isSid) {
-          const ohlc = await fetchSidCandles(cfg.resolution, cfg.countback);
-          return (ohlc as any).ohlc || [];
-        }
-        const cvSymbol = getCrossverseSymbol(tokenId);
-        if (cvSymbol) {
-          const ohlc = await fetchCrossverseHistory(cvSymbol, cfg.paxRes, cfg.paxCount);
-          return ohlc.ohlc;
-        }
-        if (poolAddress) {
-          const ohlc = await fetchSidioraCandles(poolAddress, cfg.resolution, cfg.countback);
-          return (ohlc as any).ohlc || [];
-        }
-      } catch {
-        /* chart load failed — fall through to empty array */
+      if (isPax || isWpax) {
+        const history = await fetchPaxHistory(isWpax ? 'WPAX' : 'PAX', cfg.paxRes, cfg.paxCount);
+        return history.ohlc;
+      }
+      if (isSid) {
+        const history = await fetchSidCandles(cfg.resolution, cfg.countback);
+        return history.ohlc;
+      }
+      const cvSymbol = getCrossverseSymbol(tokenId);
+      if (cvSymbol) {
+        const history = await fetchCrossverseHistory(cvSymbol, cfg.paxRes, cfg.paxCount);
+        return history.ohlc;
+      }
+      if (poolAddress) {
+        const history = await fetchSidioraCandles(poolAddress, cfg.resolution, cfg.countback);
+        return history.ohlc;
       }
       return [];
     },

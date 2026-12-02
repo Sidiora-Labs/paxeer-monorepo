@@ -24,8 +24,11 @@ import {
   type TimePeriod,
 } from '@/lib/queries';
 import { getCrossverseSymbol } from '@/lib/api';
-import { PAX_ICON_URL, PAXEER_CONFIG } from '@/lib/constants';
-import { safeMediaPath } from '@/lib/security/media-policy';
+import { PAXEER_CONFIG } from '@/lib/constants';
+import { openExplorerPath } from '@/lib/security/navigation';
+import { FOCUS } from '@/components/ui/kit-styles';
+import { tokenExplorerPath, type TokenActionRoute } from './navigation';
+import { tokenDetailWords as words } from './words';
 import { SegmentedControl } from '@/components/ui/primitives';
 import { TokenLogo } from '@/components/ui/identity';
 import { useInterface } from '@/theme/interface';
@@ -34,8 +37,6 @@ import { SkeletonRows } from '@/widgets/portfolio/states';
 import { fill, usePortfolioWords } from '@/widgets/portfolio/words';
 import type { AppRoute } from '@/widgets/shell/useAppRoute';
 import { tokenAmount } from '@/widgets/portfolio/figures';
-import { DEFAULT_TOKEN_ICON } from '@/widgets/portfolio/holdingTypes';
-import { useWalletToast } from '@/widgets/portfolio/shellBridge';
 import { PriceHero, type PriceChangeInfo } from './PriceHero';
 import { PriceChart, type ChartPoint } from './PriceChart';
 import { TokenActions } from './TokenActions';
@@ -75,6 +76,7 @@ export interface TokenDetailWidgetProps {
   tokenId: string;
   onNavigate: (route: AppRoute) => void;
   onTxDetail?: (hash: string) => void;
+  onTokenNavigate?: (route: TokenActionRoute) => void;
   onSendToken?: (tokenAddress: string) => void;
   /** The resolved token name, for the header title. */
   onIdentity?: (name: string) => void;
@@ -85,6 +87,7 @@ export function TokenDetailWidget({
   onNavigate,
   onTxDetail,
   onSendToken,
+  onTokenNavigate,
   onIdentity,
 }: TokenDetailWidgetProps) {
   const { activeAccount } = useWalletState();
@@ -149,7 +152,11 @@ export function TokenDetailWidget({
       : publicMeta?.name || holding?.name || chainMeta?.name || 'Unknown Token';
   const tokenDecimals = isPax
     ? 18
-    : supportedTokenDecimals(publicMeta?.decimals ?? holding?.decimals ?? chainMeta?.decimals);
+    : supportedTokenDecimals(
+        publicMeta?.decimals ??
+          (holding?.decimals_known ? holding.decimals : null) ??
+          chainMeta?.decimals
+      );
 
   const balanceRaw = isPax
     ? portfolio?.native_balance?.balance_raw || '0'
@@ -173,7 +180,7 @@ export function TokenDetailWidget({
       ? Number(holding.value_usd) / Number(holding.balance)
       : 0;
   const priceUsd = apiPrice > 0 ? apiPrice : fallbackPrice;
-  const valueUsd = balanceNum === null ? null : balanceNum * priceUsd;
+  const valueUsd = balanceNum === null || priceUsd <= 0 ? null : balanceNum * priceUsd;
 
   const chartPoints = useMemo<ChartPoint[]>(() => {
     return ohlcData.map((c) => ({ time: c.timestamp, price: c.close }));
@@ -246,32 +253,28 @@ export function TokenDetailWidget({
     if (!loading) onIdentity?.(tokenName);
   }, [loading, tokenName, onIdentity]);
 
-  const toast = useWalletToast();
-  const copyContract = async (address: string) => {
-    try {
-      await navigator.clipboard.writeText(address);
-      toast({ title: w.copied, variant: 'success' });
-    } catch {
-      toast({ title: w.copyFailed, variant: 'destructive' });
-    }
-  };
-
   const rangeLabel = TIME_PERIODS.find((item) => item.id === period)?.label ?? period;
   const changeLabel = periodChange
     ? `${periodChange.dollar < 0 ? '−' : '+'}${formatPrice(Math.abs(periodChange.dollar))}`
     : w.noChange;
   const precisionKnown = tokenDecimals !== null;
-  // Remote logos load through the media proxy; the page policy blocks them directly.
-  const logo = safeMediaPath(
-    isPax || isWpax ? PAX_ICON_URL : publicMeta?.images?.logo || holding?.icon_url || DEFAULT_TOKEN_ICON
-  );
+  const tokenIcon = {
+    native: isPax,
+    address: isPax ? null : tokenId,
+    icon_url: holding?.icon_url ?? publicMeta?.images?.logo ?? chainMeta?.icon_url,
+  };
+  const explorerPath = tokenExplorerPath(tokenId, chainId);
 
   const chartCard = (
     <section
       aria-label={tokenName}
       className="mx-4 flex flex-col gap-2 rounded-card bg-pax-card p-4 desktop:mx-0"
     >
-      <PriceHero loading={loading} displayPrice={displayPrice} change={displayPrice > 0 ? heroChange : null} />
+      <PriceHero
+        loading={loading}
+        displayPrice={displayPrice}
+        change={displayPrice > 0 ? heroChange : null}
+      />
       <PriceChart
         points={displayPrice > 0 || isScrubbing ? chartPoints : []}
         loading={loading}
@@ -302,26 +305,35 @@ export function TokenDetailWidget({
       tokenId={tokenId}
       onNavigate={onNavigate}
       onSendToken={onSendToken}
+      onTokenNavigate={onTokenNavigate}
       precisionKnown={precisionKnown}
       stretch={desktop}
     />
   );
 
   const balance = loading ? (
-    <PositionCard loading name="" symbol="" amount="" valueUsd={0} changeUsd={null} actions={desktop ? actions : undefined} />
-  ) : balanceNum !== null && valueUsd !== null ? (
+    <PositionCard
+      loading
+      name=""
+      symbol=""
+      amount=""
+      valueUsd={0}
+      changeUsd={null}
+      actions={desktop ? actions : undefined}
+    />
+  ) : (
     <PositionCard
       name={tokenName}
       symbol={tokenSymbol}
-      logo={logo}
-      amount={tokenAmount(balanceRaw, tokenDecimals ?? 18)}
-      valueUsd={valueUsd}
-      changeUsd={periodChange ? balanceNum * periodChange.dollar : null}
+      token={tokenIcon}
+      amount={tokenDecimals === null ? '' : tokenAmount(balanceRaw, tokenDecimals)}
+      valueUsd={valueUsd ?? 0}
+      precisionKnown={precisionKnown}
+      priceKnown={priceUsd > 0}
+      changeUsd={balanceNum !== null && periodChange ? balanceNum * periodChange.dollar : null}
       actions={desktop ? actions : undefined}
     />
-  ) : desktop ? (
-    <div className="rounded-card bg-pax-card p-4">{actions}</div>
-  ) : null;
+  );
 
   const facts = loading ? (
     <DetailSection title="">
@@ -338,7 +350,13 @@ export function TokenDetailWidget({
           window={marketDayQuery.data?.window ?? null}
         />
       )}
-      {isSidioraToken && <PerformanceCard stats={poolStats} />}
+      {isSidioraToken && (
+        <PerformanceCard
+          stats={poolStats}
+          unavailable={poolDataQuery.isError}
+          onRetry={() => void poolDataQuery.refetch()}
+        />
+      )}
       <SecurityCard top10Pct={top10Pct} riskRating={riskRating} />
       <InfoCard
         isPax={isPax}
@@ -350,7 +368,6 @@ export function TokenDetailWidget({
         marketCap={marketCap}
         holderCount={holderCount}
         createdAt={createdAt}
-        onCopyContract={(address) => void copyContract(address)}
       />
       <SocialLinks
         website={publicMeta?.socials?.website ?? null}
@@ -373,12 +390,25 @@ export function TokenDetailWidget({
   if (desktop) {
     return (
       <div className="flex flex-col gap-6">
-        <div className="flex flex-col items-start gap-2">
+        <div className="flex flex-col items-stretch gap-2">
           {/* Back to the Wallet is the shell's page bar. */}
-          <div className="flex h-control-md min-w-0 items-center gap-3">
-            <TokenLogo symbol={tokenSymbol} src={logo} size={40} />
-            <h1 className="truncate text-title font-semibold text-pax-strong">{loading ? w.tokenFallback : tokenName}</h1>
-            {!loading && <span className="text-subhead text-pax-secondary">{tokenSymbol}</span>}
+          <div className="flex min-h-control-md w-full min-w-0 flex-wrap items-center gap-3">
+            <TokenLogo symbol={tokenSymbol} token={tokenIcon} size={40} />
+            <p className="min-w-0 flex-1 break-words text-title font-semibold text-pax-strong">
+              {loading ? w.tokenFallback : tokenName}
+            </p>
+            {!loading && (
+              <span className="break-words text-subhead text-pax-secondary">{tokenSymbol}</span>
+            )}
+            {explorerPath !== null && (
+              <button
+                type="button"
+                className={`ms-auto min-h-hit rounded-control px-3 text-subhead text-pax-action-text ${FOCUS}`}
+                onClick={() => openExplorerPath(explorerPath)}
+              >
+                {words.explorer} <span aria-hidden="true">↗</span>
+              </button>
+            )}
           </div>
         </div>
         <TwoColumn
