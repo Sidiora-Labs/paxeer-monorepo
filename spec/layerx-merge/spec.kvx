@@ -187845,7 +187845,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.277]
 title = "Wallet interface, header and tab bar of the phone interface: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -188398,7 +188398,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.260]
 title = "Wallet interface, discover view: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -188721,7 +188721,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.250]
 title = "Wallet interface, send review and result: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -224905,7 +224905,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.246]
 title = "Wallet send path: a held send keeps its nonce, a supplied nonce is checked before signing, and every refusal carries a closed code"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
