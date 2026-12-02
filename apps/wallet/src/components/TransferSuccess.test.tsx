@@ -22,7 +22,14 @@ import {
 import { mount } from '@/account/test/render';
 import { transferObservationsRepository } from '@/platform/storage/repositories';
 import type { NodeReceiptVector } from '@/surfaces/test/chain';
-import { createTransferObservationClient, TransferSuccessResult } from './TransferSuccess';
+import {
+  createTransferObservationClient,
+  TransferSuccess,
+  TransferSuccessResult,
+  transferReadFailed,
+  transferReadSucceeded,
+  type TransferReadState,
+} from './TransferSuccess';
 import { saveTransferObservation, transferStorageKey } from './transferOrigin';
 
 async function transfer_observation_with_an_authenticated_receipt_is_saved() {
@@ -389,7 +396,9 @@ async function transfer_result_takes_the_titles_and_the_funds_sentence_of_the_ca
   );
   try {
     expect(view.text('h2')).toBe('Transfer reverted');
-    expect(view.text('[data-transfer-summary]')).toBe('The transfer was reverted: 1.25 PAX stayed in your account.');
+    expect(view.text('[data-transfer-summary]')).toBe(
+      'The transfer was reverted: 1.25 PAX stayed in your account.'
+    );
     expect(view.text('[data-testid="transaction-hash"]')).toBe('0xabab…abab');
   } finally {
     await view.unmount();
@@ -399,4 +408,118 @@ async function transfer_result_takes_the_titles_and_the_funds_sentence_of_the_ca
 test(
   transfer_result_takes_the_titles_and_the_funds_sentence_of_the_caller.name,
   transfer_result_takes_the_titles_and_the_funds_sentence_of_the_caller
+);
+
+async function transfer_read_errors_keep_included_progress_and_recover() {
+  const identity = { hash: `0x${'ac'.repeat(32)}`, chainId: 125 };
+  const included: TransferObservation = {
+    ...submittedTransfer(identity),
+    truth: 'included',
+    blockNumber: 42,
+    blockHash: `0x${'cd'.repeat(32)}`,
+    steps: [statusLadder.fromExplorer('committed')],
+  };
+  const observed = transferReadSucceeded(
+    { observation: submittedTransfer(identity), failedReads: 0 },
+    included
+  );
+  const failed = transferReadFailed(observed);
+  expect(failed.observation).toBe(included);
+  expect(failed.observation.truth).toBe('included');
+  expect(failed.observation.steps).toEqual(included.steps);
+  expect(failed.failedReads).toBe(1);
+  const restored = transferReadSucceeded(failed, included);
+  expect(restored.observation).toBe(included);
+  expect(restored.failedReads).toBe(0);
+  const partial = transferReadSucceeded(observed, {
+    ...included,
+    steps: [statusLadder.fromExplorer('receipted')],
+    warning: 'Explorer evidence unavailable',
+  });
+  expect(partial.observation.steps).toEqual(included.steps);
+  expect(partial.failedReads).toBe(1);
+  const changedBlock = transferReadSucceeded(observed, {
+    ...included,
+    blockHash: `0x${'ef'.repeat(32)}`,
+    steps: [],
+    warning: 'Explorer evidence unavailable',
+  });
+  expect(changedBlock.observation.steps).toEqual([]);
+}
+test(
+  transfer_read_errors_keep_included_progress_and_recover.name,
+  transfer_read_errors_keep_included_progress_and_recover
+);
+
+async function three_transfer_read_errors_show_connection_status_below_the_retained_ladder() {
+  const identity = { hash: `0x${'ac'.repeat(32)}`, chainId: 125 };
+  const included: TransferObservation = {
+    ...submittedTransfer(identity),
+    truth: 'included',
+    blockNumber: 42,
+    blockHash: `0x${'cd'.repeat(32)}`,
+    steps: [statusLadder.fromExplorer('committed')],
+  };
+  let state: TransferReadState = { observation: included, failedReads: 0 };
+  for (let count = 1; count <= 3; count += 1) {
+    state = transferReadFailed(state);
+    const terminalStates: boolean[] = [];
+    const view = await mount(
+      <TransferSuccessResult
+        fromLabel="Sender"
+        fromAmount="1"
+        fromSymbol="PAX"
+        toLabel="Recipient"
+        transfer={identity}
+        observation={state.observation}
+        error=""
+        waitingForConnection={state.failedReads >= 3}
+        onDone={(value) => terminalStates.push(value)}
+        onTerminalChange={(value) => terminalStates.push(value)}
+      />
+    );
+    try {
+      expect(view.text('h2')).toBe('Transfer Completed');
+      expect(view.query('[data-transfer-connection]') !== null).toBe(count === 3);
+      if (count === 3)
+        expect(view.text('[data-transfer-connection]')).toBe('Waiting for connection');
+      expect(terminalStates).toEqual([true]);
+      await view.click('button');
+      expect(terminalStates).toEqual([true, true]);
+    } finally {
+      await view.unmount();
+    }
+  }
+  expect(transferReadSucceeded(state, included).failedReads).toBe(0);
+}
+test(
+  three_transfer_read_errors_show_connection_status_below_the_retained_ladder.name,
+  three_transfer_read_errors_show_connection_status_below_the_retained_ladder
+);
+
+async function transfer_without_a_network_explorer_hides_the_explorer_control() {
+  const identity = { hash: `0x${'ac'.repeat(32)}`, chainId: 987654321 };
+  const view = await mount(
+    <TransferSuccess
+      fromLabel="Sender"
+      fromAmount="1"
+      fromSymbol="PAX"
+      toLabel="Recipient"
+      transfer={identity}
+      onDone={() => {
+        throw new Error('The result stays open');
+      }}
+    />
+  );
+  try {
+    expect(view.query('a')).toBeNull();
+    expect(view.text('[data-transfer-connection]')).toBe('Waiting for connection');
+    expect(view.container.textContent).not.toContain('987654321');
+  } finally {
+    await view.unmount();
+  }
+}
+test(
+  transfer_without_a_network_explorer_hides_the_explorer_control.name,
+  transfer_without_a_network_explorer_hides_the_explorer_control
 );
