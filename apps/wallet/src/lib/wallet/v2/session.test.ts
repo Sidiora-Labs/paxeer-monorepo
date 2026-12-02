@@ -1,4 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from 'vitest';
+import { createLock, openLock } from './seal';
+import { createMemoryStore, getOrCreateDeviceKey } from './store';
+import { VaultHolding } from './vault';
 import {
   SessionError,
   WalletSession,
@@ -239,7 +243,15 @@ function lock_engine_sends_a_lock_to_the_other_pages_and_never_an_unlock() {
 }
 
 function lock_engine_clears_what_it_held_at_every_kind_of_lock() {
-  const kinds: LockReason[] = ['idle', 'hidden', 'age', 'manual', 'another-page', 'pagehide'];
+  const kinds: LockReason[] = [
+    'idle',
+    'hidden',
+    'age',
+    'manual',
+    'sign-out',
+    'another-page',
+    'pagehide',
+  ];
   for (const reason of kinds) {
     const hub = new ChannelHub();
     const { session, clock, reasons } = setup(30, hub.open());
@@ -378,4 +390,42 @@ test(
 test(
   lock_engine_takes_only_the_listed_idle_times.name,
   lock_engine_takes_only_the_listed_idle_times
+);
+
+async function signing_out_locks_the_other_page_over_the_browser_channel() {
+  const name = randomUUID();
+  const channels = [new BroadcastChannel(name), new BroadcastChannel(name)];
+  const sessions = channels.map(
+    (channel) =>
+      new WalletSession<VaultHolding, ReturnType<typeof setTimeout>>({
+        now: Date.now,
+        setTimeout,
+        clearTimeout,
+        channel,
+      })
+  );
+  try {
+    const device = await getOrCreateDeviceKey(createMemoryStore());
+    const lock = await createLock('593827', device);
+    const holdings = await Promise.all(
+      sessions.map(async (session) => {
+        const holding = new VaultHolding('device', await openLock(lock, '593827', device));
+        session.unlock(holding);
+        return holding;
+      })
+    );
+    const remote = new Promise<LockReason>((resolve) => sessions[1].onLock(resolve));
+    sessions[0].lock('sign-out');
+    expect(await remote).toBe('another-page');
+    for (const session of sessions) expect(session.state).toBe('locked');
+    for (const holding of holdings) expect(() => holding.use(() => {})).toThrow('SESSION_LOCKED');
+  } finally {
+    for (const session of sessions) session.dispose();
+    for (const channel of channels) channel.close();
+  }
+}
+
+test(
+  signing_out_locks_the_other_page_over_the_browser_channel.name,
+  signing_out_locks_the_other_page_over_the_browser_channel
 );

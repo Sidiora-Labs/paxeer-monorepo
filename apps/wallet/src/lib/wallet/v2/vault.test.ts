@@ -413,7 +413,16 @@ async function vault_passkey_slot_opens_the_wallet_and_its_removal_leaves_the_pi
   credentials.cancelled = false;
   credentials.wrongId = true;
   await expect(restarted.vault.unlockPasskey()).rejects.toThrow('REFUSED');
+  await expect(restarted.vault.checkProof(PASSKEY_PROOF)).rejects.toThrow('REFUSED');
+  expect((await restarted.vault.state()).locked).toBe(true);
   credentials.wrongId = false;
+  await expect(restarted.vault.checkProof({ kind: 'pin', pin: WRONG_PIN })).rejects.toThrow(
+    'PIN_REFUSED'
+  );
+  expect(await restarted.vault.pinAttemptsRemaining()).toBe(4);
+  await restarted.vault.checkProof(PASSKEY_PROOF);
+  expect((await restarted.vault.state()).locked).toBe(true);
+  expect(await restarted.vault.pinAttemptsRemaining()).toBe(5);
   await restarted.vault.unlockPasskey();
   await signature(restarted.vault, ADDRESS);
   const proofCalls = credentials.getCalls.length;
@@ -592,4 +601,62 @@ test(
 test(
   v2_names_no_page_storage_no_network_call_and_no_console_output.name,
   v2_names_no_page_storage_no_network_call_and_no_console_output
+);
+
+async function vault_pin_format_belongs_to_the_shared_lock_and_survives_restart() {
+  const { vault, store, session, clock } = setup();
+  await vault.restore(PHRASE, PIN);
+  await vault.deriveNext((await vault.state()).accounts[0].secretId);
+  await vault.addKey(SINGLE_KEY);
+  for (const account of (await vault.state()).accounts) {
+    await vault.setActive(account.id);
+    expect(await vault.storedPinLength()).toBe(6);
+  }
+  await vault.changePin(PIN_PROOF, '59382746');
+  expect(await vault.storedPinLength()).toBe(8);
+  const restarted = setup(store, clock);
+  expect(await restarted.vault.storedPinLength()).toBe(8);
+  await expect(restarted.vault.checkProof(PIN_PROOF)).rejects.toThrow('PIN_REFUSED');
+  await restarted.vault.checkProof({ kind: 'pin', pin: '59382746' });
+  expect((await restarted.vault.state()).locked).toBe(true);
+  const record = (await store.get<{ pinLength?: number; lock: LockRecord; id: string }>(
+    'vault-device-lock'
+  ))!;
+  const { pinLength: _length, ...legacy } = record;
+  await store.put('vault-device-lock', legacy);
+  expect(await restarted.vault.storedPinLength()).toBeNull();
+  await restarted.vault.changePin({ kind: 'pin', pin: '59382746' }, NEXT_PIN);
+  expect(await restarted.vault.storedPinLength()).toBe(6);
+  session.dispose();
+  restarted.session.dispose();
+}
+
+async function vault_proof_checks_leave_the_session_and_its_deadline_unchanged() {
+  const { vault, session, clock, store } = setup();
+  await vault.restore(PHRASE, PIN);
+  const holding = session.use((value) => value);
+  clock.advance(59_999);
+  await vault.checkProof(PIN_PROOF);
+  expect(session.use((value) => value)).toBe(holding);
+  await expect(vault.checkProof({ kind: 'pin', pin: WRONG_PIN })).rejects.toThrow('PIN_REFUSED');
+  expect(session.use((value) => value)).toBe(holding);
+  clock.advance(1);
+  expect(session.state).toBe('locked');
+  await vault.checkProof(PIN_PROOF);
+  expect(session.state).toBe('locked');
+  await expect(vault.withKey(() => {})).rejects.toThrow('SESSION_LOCKED');
+  expect(await vault.pinAttemptsRemaining()).toBe(5);
+  await store.delete('device-key');
+  await expect(vault.checkProof(PIN_PROOF)).rejects.toThrow('VAULT_REFUSED');
+  expect(await store.get('device-key')).toBeUndefined();
+  session.dispose();
+}
+
+test(
+  vault_pin_format_belongs_to_the_shared_lock_and_survives_restart.name,
+  vault_pin_format_belongs_to_the_shared_lock_and_survives_restart
+);
+test(
+  vault_proof_checks_leave_the_session_and_its_deadline_unchanged.name,
+  vault_proof_checks_leave_the_session_and_its_deadline_unchanged
 );

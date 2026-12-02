@@ -23,6 +23,37 @@ export function pinWaitSeconds(failures: number): number {
   return [30, 60, 300, 900][failures - 5] ?? 3600;
 }
 
+export async function readPinAttempts(store: WalletStore, clock: () => number) {
+  const state = (await store.get<PinAttempts>('pin-attempts')) ?? {
+    failures: 0,
+    lastFailure: 0,
+  };
+  const now = clock();
+  if (
+    !Number.isFinite(now) ||
+    now < 0 ||
+    !Number.isSafeInteger(state.failures) ||
+    state.failures < 0 ||
+    !Number.isFinite(state.lastFailure) ||
+    state.lastFailure < 0
+  )
+    throw new Error('ATTEMPTS_INVALID');
+  const waitSeconds = Math.max(
+    0,
+    Math.ceil(pinWaitSeconds(state.failures) - Math.max(0, now - state.lastFailure) / 1000)
+  );
+  return {
+    ...state,
+    now,
+    waitSeconds,
+    remaining: waitSeconds > 0 ? 0 : Math.max(1, 5 - state.failures),
+  };
+}
+
+export function resetPinAttempts(store: WalletStore): Promise<void> {
+  return store.put<PinAttempts>('pin-attempts', { failures: 0, lastFailure: 0 });
+}
+
 const attempts = new WeakMap<WalletStore, Promise<unknown>>();
 
 export function attemptPin<T>(
@@ -34,26 +65,9 @@ export function attemptPin<T>(
   const operation = previous
     .catch(() => {})
     .then(async (): Promise<PinAttemptResult<T>> => {
-      const state = (await store.get<PinAttempts>('pin-attempts')) ?? {
-        failures: 0,
-        lastFailure: 0,
-      };
-      const now = clock();
-      if (
-        !Number.isFinite(now) ||
-        now < 0 ||
-        !Number.isSafeInteger(state.failures) ||
-        state.failures < 0 ||
-        !Number.isFinite(state.lastFailure) ||
-        state.lastFailure < 0
-      )
-        throw new Error('ATTEMPTS_INVALID');
-      const elapsed = Math.max(0, now - state.lastFailure);
-      const remainingSeconds = Math.max(
-        0,
-        Math.ceil(pinWaitSeconds(state.failures) - elapsed / 1000)
-      );
-      if (remainingSeconds > 0) return { status: 'waiting', remainingSeconds };
+      const state = await readPinAttempts(store, clock);
+      const { now, waitSeconds } = state;
+      if (waitSeconds > 0) return { status: 'waiting', remainingSeconds: waitSeconds };
       if (state.failures === Number.MAX_SAFE_INTEGER) throw new Error('ATTEMPTS_INVALID');
       await store.put<PinAttempts>('pin-attempts', {
         failures: state.failures + 1,
@@ -65,7 +79,7 @@ export function attemptPin<T>(
       } catch {
         return { status: 'refused' };
       }
-      await store.put<PinAttempts>('pin-attempts', { failures: 0, lastFailure: 0 });
+      await resetPinAttempts(store);
       return { status: 'opened', value };
     });
   attempts.set(store, operation);

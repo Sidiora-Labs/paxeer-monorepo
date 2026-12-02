@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { attemptPin, isValidPin, type PinAttempts } from './pin';
+import { attemptPin, isValidPin, readPinAttempts, type PinAttempts } from './pin';
 import { createLock, openLock } from './seal';
 import { createMemoryStore, getOrCreateDeviceKey } from './store';
 
@@ -161,4 +161,45 @@ test(
 test(
   attempt_wait_holds_across_a_new_start_and_a_clock_set_back.name,
   attempt_wait_holds_across_a_new_start_and_a_clock_set_back
+);
+
+async function remaining_pin_attempts_follow_the_persisted_wait_schedule() {
+  const store = createMemoryStore();
+  const device = await getOrCreateDeviceKey(store);
+  const lock = await createLock(PIN, device);
+  let now = 1000;
+  expect(await readPinAttempts(store, () => now)).toMatchObject({ remaining: 5, waitSeconds: 0 });
+  expect(await store.get('pin-attempts')).toBeUndefined();
+  for (let failures = 1; failures <= 6; failures++) {
+    const before = await readPinAttempts(store, () => now);
+    now += before.waitSeconds * 1000;
+    expect(
+      await attemptPin(
+        store,
+        () => now,
+        () => openLock(lock, '684729', device)
+      )
+    ).toEqual({ status: 'refused' });
+    expect(await readPinAttempts(store, () => now)).toMatchObject({
+      failures,
+      remaining: Math.max(0, 5 - failures),
+      waitSeconds: failures < 5 ? 0 : failures === 5 ? 30 : 60,
+    });
+  }
+  now += 60_000;
+  expect(await readPinAttempts(store, () => now)).toMatchObject({ remaining: 1, waitSeconds: 0 });
+  expect(
+    await attemptPin(
+      store,
+      () => now,
+      () => openLock(lock, PIN, device)
+    )
+  ).toMatchObject({ status: 'opened' });
+  expect(await readPinAttempts(store, () => now)).toMatchObject({ remaining: 5, waitSeconds: 0 });
+  await expect(readPinAttempts(store, () => NaN)).rejects.toThrow('ATTEMPTS_INVALID');
+}
+
+test(
+  remaining_pin_attempts_follow_the_persisted_wait_schedule.name,
+  remaining_pin_attempts_follow_the_persisted_wait_schedule
 );

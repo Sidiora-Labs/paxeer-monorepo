@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import {
   enrolPasskey,
+  devicePasskeySupport,
   isPasskeySupported,
   unlockPasskey,
   type PasskeyBrowser,
@@ -92,6 +93,7 @@ function expectFailure<T>(result: PasskeyResult<T>, code: PasskeyErrorCode): voi
 }
 
 async function passkey_support_needs_a_platform_authenticator_with_user_verification() {
+  expect(await devicePasskeySupport({})).toBe(false);
   expect(await isPasskeySupported({})).toBe(false);
   expect(await isPasskeySupported({ credentials: new CredentialsDouble() })).toBe(false);
   expect(await isPasskeySupported({ PublicKeyCredential: browser().PublicKeyCredential })).toBe(
@@ -131,7 +133,11 @@ async function passkey_support_needs_a_platform_authenticator_with_user_verifica
       },
     })
   ).toBe(true);
-  expect(await isPasskeySupported(browser())).toBe(true);
+  const supported = browser();
+  expect(await isPasskeySupported(supported)).toBe(true);
+  expect(await devicePasskeySupport(supported)).toBe(true);
+  expect((supported.credentials as CredentialsDouble).createCalls).toEqual([]);
+  expect((supported.credentials as CredentialsDouble).getCalls).toEqual([]);
   expect(
     await isPasskeySupported({
       ...browser(),
