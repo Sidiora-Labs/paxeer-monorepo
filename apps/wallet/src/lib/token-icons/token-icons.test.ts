@@ -50,17 +50,17 @@ function icon_candidates_follow_the_fixed_order() {
   expect(ALLOWED_MEDIA_ORIGINS.has(new URL(icon_url).origin)).toBe(true);
   expect(tokenIconCandidates({ address, icon_url })).toEqual([
     '/wallet/tokens/USDC.png',
-    '/wallet/api/media?url=https%3A%2F%2Fraw.githubusercontent.com%2FPaxeer-Network%2Fbrand%2Fmain%2Ficon.png',
-    `/wallet/api/token-icon/${address.toLowerCase()}`,
+    '/wallet/api/media/?url=https%3A%2F%2Fraw.githubusercontent.com%2FPaxeer-Network%2Fbrand%2Fmain%2Ficon.png',
+    `/wallet/api/token-icon/${address.toLowerCase()}/`,
   ]);
   expect(tokenIconCandidates({ address: TOKENS.MTX.address, icon_url })).toEqual([
     safeMediaPath(icon_url),
-    `/wallet/api/token-icon/${TOKENS.MTX.address!.toLowerCase()}`,
+    `/wallet/api/token-icon/${TOKENS.MTX.address!.toLowerCase()}/`,
   ]);
   expect(tokenIconCandidates({ address, icon_url: '/tokens/SID.png' })).toEqual([
     '/wallet/tokens/USDC.png',
     '/wallet/tokens/SID.png',
-    `/wallet/api/token-icon/${address.toLowerCase()}`,
+    `/wallet/api/token-icon/${address.toLowerCase()}/`,
   ]);
   expect(tokenIconCandidates({})).toEqual([]);
 }
@@ -70,7 +70,7 @@ function icon_link_of_an_origin_outside_the_policy_is_left_out() {
   expect(ALLOWED_MEDIA_ORIGINS.has(new URL(icon_url).origin)).toBe(false);
   const address = TOKENS.MTX.address!;
   const candidates = tokenIconCandidates({ address, icon_url });
-  expect(candidates).toEqual([`/wallet/api/token-icon/${address.toLowerCase()}`]);
+  expect(candidates).toEqual([`/wallet/api/token-icon/${address.toLowerCase()}/`]);
   expect(candidates).not.toContain(icon_url);
   expect(candidates).not.toContain('/wallet/default_icon.webp');
   for (const source of [undefined, null, '', '/wallet/default_icon.webp', '/default_icon.webp']) {

@@ -1,5 +1,5 @@
 import { CROSSVERSE_TOKEN_MAP } from '../api';
-import { TOKENS } from '../constants';
+import { TOKENS, walletApiUrl } from '../constants';
 import { mediaSource } from '../security/media-policy';
 
 const SYMBOL_ICONS: Readonly<Record<string, string>> = {
@@ -35,37 +35,30 @@ export interface TokenIconInput {
   icon_url?: string | null;
 }
 
-const failedCandidates = new Map<string, Set<string>>();
-const candidateAddresses = new Map<string, Map<string, string>>();
+const failedCandidates = new Set<string>();
+const candidateAddresses = new Set<string>();
 let observingImageErrors = false;
 
-function observeIconCandidates(address: string, candidates: string[]): string[] {
+function observeIconCandidates(candidates: string[]): string[] {
   if (typeof window === 'undefined') return candidates;
   if (!observingImageErrors) {
     window.addEventListener(
       'error',
       (event) => {
         if (!(event.target instanceof HTMLImageElement)) return;
-        const addresses = candidateAddresses.get(event.target.src);
-        if (!addresses) return;
-        for (const [key, source] of addresses) {
-          const failed = failedCandidates.get(key) ?? new Set<string>();
-          failed.add(source);
-          failedCandidates.set(key, failed);
-        }
+        const address = event.target.src;
+        if (candidateAddresses.has(address)) failedCandidates.add(address);
       },
       true
     );
     observingImageErrors = true;
   }
-  const available = candidates.filter((source) => !failedCandidates.get(address)?.has(source));
-  for (const source of available) {
-    const url = new URL(source, window.location.origin).href;
-    const addresses = candidateAddresses.get(url) ?? new Map<string, string>();
-    addresses.set(address, source);
-    candidateAddresses.set(url, addresses);
-  }
-  return available;
+  return candidates.filter((source) => {
+    const address = new URL(source, window.location.origin).href;
+    if (failedCandidates.has(address)) return false;
+    candidateAddresses.add(address);
+    return true;
+  });
 }
 
 export function tokenIconCandidates(token: TokenIconInput): string[] {
@@ -77,8 +70,8 @@ export function tokenIconCandidates(token: TokenIconInput): string[] {
   const explorer = mediaSource(token.icon_url);
   if (explorer !== undefined) candidates.push(explorer);
 
-  if (address) candidates.push(`/wallet/api/token-icon/${address}`);
-  return observeIconCandidates(token.native ? 'native' : (address ?? ''), candidates);
+  if (address) candidates.push(walletApiUrl('/wallet/api/token-icon', address));
+  return observeIconCandidates([...new Set(candidates)]);
 }
 
 export function tokenMonogram(symbol: string | null | undefined): string {
