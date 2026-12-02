@@ -186571,7 +186571,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.320]
 title = "Wallet interface, shell frame, sheets and pinned band: finish repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.276"]
@@ -188200,7 +188200,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.268]
 title = "Wallet interface, desktop header, footer and network control: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
