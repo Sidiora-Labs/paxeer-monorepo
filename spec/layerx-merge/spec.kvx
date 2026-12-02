@@ -185065,7 +185065,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.210]
 title = "Report in the readiness of the wallet web an optional part that is not configured as off without the answer 503, read the health of the read interface under the base of the read route, and send the public key with the check of the sign-in provider"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.39.1382", "22.44.209"]
