@@ -48,7 +48,12 @@ export default function DesktopShellLayout(): JSX.Element {
       </a>
       <DesktopHeader variant="full" />
       <PageBarSlot />
-      <main id={MAIN_ID} tabIndex={-1} data-shell-main="" className="w-full min-w-0 flex-1 outline-none">
+      <main
+        id={MAIN_ID}
+        tabIndex={-1}
+        data-shell-main=""
+        className="w-full min-w-0 flex-1 outline-none"
+      >
         <DesktopPageRegion scene={scene} />
       </main>
       <DesktopFooter variant="full" />

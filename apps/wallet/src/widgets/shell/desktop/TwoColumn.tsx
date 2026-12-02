@@ -26,7 +26,11 @@ export function TwoColumn(p: {
     <div
       key="main"
       data-column="main"
-      className={cn('min-w-0 lg:col-start-1 lg:row-start-1', sideFirst ? 'order-2' : 'order-1', 'lg:order-none')}
+      className={cn(
+        'min-w-0 lg:col-start-1 lg:row-start-1',
+        sideFirst ? 'order-2' : 'order-1',
+        'lg:order-none'
+      )}
     >
       {p.main}
     </div>
@@ -35,7 +39,11 @@ export function TwoColumn(p: {
     <div
       key="side"
       data-column="side"
-      className={cn('min-w-0 lg:col-start-2 lg:row-start-1', sideFirst ? 'order-1' : 'order-2', 'lg:order-none')}
+      className={cn(
+        'min-w-0 lg:col-start-2 lg:row-start-1',
+        sideFirst ? 'order-1' : 'order-2',
+        'lg:order-none'
+      )}
     >
       {p.side}
     </div>
