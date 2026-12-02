@@ -188234,7 +188234,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.265]
 title = "Wallet interface, wording catalogue: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -188266,7 +188266,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.264]
 title = "Wallet interface, shared library files: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -188818,7 +188818,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.247]
 title = "Wallet send path: an embedded send waits for its approval"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -188850,7 +188850,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.245]
 title = "Wallet send path: the SDK and the gateway agree on the send body and on the nonce refusals"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
