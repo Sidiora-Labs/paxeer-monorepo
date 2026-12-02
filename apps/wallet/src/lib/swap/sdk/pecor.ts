@@ -4,7 +4,7 @@
  */
 
 import { ethers } from 'ethers';
-import { CONTRACTS, NATIVE_TOKEN, RPC_URL, MAX_UINT256 } from './addresses';
+import { CONTRACTS, NATIVE_TOKEN, RPC_URL } from './addresses';
 import {
   PECOR_ABI,
   PECOR_ORDERS_ABI,
@@ -27,18 +27,18 @@ function deadline(seconds = 300): bigint {
  * Approve the PECORVault to spend a token.
  * Safe to call repeatedly — no-ops if already approved.
  */
-export function vaultApproval(tokenAddress: string, amount: bigint = MAX_UINT256) {
+export function vaultApproval(tokenAddress: string, amount: bigint) {
   return {
     token: tokenAddress,
     spender: CONTRACTS.PECORVault,
-    amount: MAX_UINT256,
-    unlimited: true,
+    amount,
+    unlimited: false as const,
     requiredAllowance: amount,
     transaction: {
       to: tokenAddress as `0x${string}`,
       data: new ethers.Interface(ERC20_ABI).encodeFunctionData('approve', [
         CONTRACTS.PECORVault,
-        MAX_UINT256,
+        amount,
       ]) as `0x${string}`,
       value: 0n,
     },
@@ -48,7 +48,7 @@ export function vaultApproval(tokenAddress: string, amount: bigint = MAX_UINT256
 export async function approveVault(
   tokenAddress: string,
   signer: ethers.Signer,
-  amount: bigint = MAX_UINT256
+  amount: bigint
 ): Promise<boolean> {
   const approval = vaultApproval(tokenAddress, amount);
   const token = new ethers.Contract(tokenAddress, ERC20_ABI, signer);
@@ -58,7 +58,8 @@ export async function approveVault(
   const tx = await token.approve(
     ...token.interface.decodeFunctionData('approve', approval.transaction.data)
   );
-  await tx.wait();
+  const receipt = await tx.wait();
+  if (receipt?.status !== 1) throw new Error('Vault approval was not confirmed');
   return true;
 }
 

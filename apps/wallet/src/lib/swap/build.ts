@@ -5,7 +5,6 @@ import {
   CONTRACTS,
   TOKENS,
   NATIVE_TOKEN,
-  MAX_UINT256,
   PECOR_ABI,
   PECOR_ROUTER_ABI,
   SIDIORA_ROUTER_ABI,
@@ -45,7 +44,7 @@ export type SwapBuildEntry =
       readonly token: string;
       readonly spender: string;
       readonly amount: bigint;
-      readonly unlimited: boolean;
+      readonly unlimited: false;
       readonly transaction: SwapBuildTransaction;
     };
 
@@ -65,7 +64,7 @@ type Approval = {
   token: string;
   spender: string;
   amount: bigint;
-  unlimited: boolean;
+  unlimited: false;
   requiredAllowance: bigint;
   transaction: EncodedTransaction;
 };
@@ -160,10 +159,11 @@ export function swapApproval(quote: SwapQuote): Approval | undefined {
         : vaultApproval(toCentralSwapAddress(quote.tokenIn), BigInt(quote.amountIn));
     case 'sidiora':
       return routerApproval(
-        launchpadInQuote(quote, quote.tokenIn) ? quote.tokenIn.address : TOKENS.USDL.address
+        launchpadInQuote(quote, quote.tokenIn) ? quote.tokenIn.address : TOKENS.USDL.address,
+        BigInt(quote.amountIn)
       );
     case 'sidiora-multihop':
-      return routerApproval(quote.tokenIn.address);
+      return routerApproval(quote.tokenIn.address, BigInt(quote.amountIn));
     case 'pecor-v4-multihop':
       return v4Approval(toCentralSwapAddress(quote.tokenIn), BigInt(quote.amountIn));
   }
@@ -334,7 +334,7 @@ export async function validateSwapBuild(signer: ethers.Signer, build: SwapBuild)
   try {
     if (
       !signer.provider ||
-      signer.provider !== provider ||
+      (await signer.provider.getNetwork()).chainId !== BigInt(build.chainId) ||
       (await provider.getNetwork()).chainId !== BigInt(build.chainId)
     )
       throw new SwapBuildStaleError('network');

@@ -2,9 +2,14 @@ import { ethers } from 'ethers';
 import { CONTRACTS, TOKENS, SIDIORA_POOL_REGISTRY_ABI } from './sdk';
 import type { SwapToken } from './constants';
 
+export function swapReadUrl(base: string, path = '', query?: URLSearchParams): string {
+  const url = `${base.replace(/\/$/, '')}${path}/`;
+  return query ? `${url}?${query}` : url;
+}
+
 export const SWAP_READ_PATHS = {
-  indexerUrl: '/wallet/api/wallet',
-  metadataUrl: '/wallet/api/sidiora/metadata',
+  indexerUrl: swapReadUrl('/wallet/api', '/wallet'),
+  metadataUrl: swapReadUrl('/wallet/api', '/sidiora/metadata'),
 } as const;
 
 export interface SwapNetwork {
