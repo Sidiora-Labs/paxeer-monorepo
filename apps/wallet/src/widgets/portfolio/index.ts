@@ -1,27 +1,26 @@
 /**
  * Portfolio widget — barrel.
  *
- * Public surface is just `PortfolioWidget` for `WalletShell` to mount.
- * Internal sub-widgets are exported for unit-tests and Storybook only.
+ * Public surface is `PortfolioWidget` (the Wallet tab) and `ManageTokensSheet`.
+ * Internal sub-widgets are exported for unit-tests only.
  */
 
 export { PortfolioWidget } from './PortfolioWidget';
 export type { PortfolioWidgetProps } from './PortfolioWidget';
+export { ManageTokensSheet } from './ManageTokensSheet';
 
 // Sub-widgets — exported for test harnesses.
 export { HeroBalance } from './HeroBalance';
 export type { HeroBalanceProps } from './HeroBalance';
-export { ActionBento } from './ActionBento';
-export type { ActionBentoProps } from './ActionBento';
-export { HoldingsFilter } from './HoldingsFilter';
-export type { HoldingsFilterProps } from './HoldingsFilter';
-export { HoldingsGrid } from './HoldingsGrid';
-export type { HoldingsGridProps, HoldingsGridHolding } from './HoldingsGrid';
-export { BentoTokenTall, BentoTokenCompact, BentoTokenWide } from './BentoTokenCard';
-export type { BentoTokenCardProps } from './BentoTokenCard';
+export { ActionBand } from './ActionBand';
+export type { BandAction } from './ActionBand';
+export { TokenList } from './TokenList';
+export type { TokenListProps } from './TokenList';
+export type { PortfolioHolding } from './holdingTypes';
 
 // Hooks
 export { useTokenFilters } from './useTokenFilters';
 export type { TokenFiltersState } from './useTokenFilters';
 export { useApplyPendingSend } from './useApplyPendingSend';
 export type { UseApplyPendingSendOptions } from './useApplyPendingSend';
+export { useBalanceMasked, toggleBalanceMask } from './balanceMask';

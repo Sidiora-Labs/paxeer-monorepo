@@ -56,3 +56,13 @@ export function bestInk(background: string, candidates: readonly string[]): stri
         contrastRatio(candidate, background) > contrastRatio(best, background) ? candidate : best,
     );
 }
+
+/** Composites a translucent colour over an opaque one and returns the opaque result as hex. */
+export function compositeOver(foreground: string, background: string): string {
+    const top = parseColor(foreground);
+    const bottom = parseColor(background);
+    if (bottom.a !== 1) throw new Error(`composite needs an opaque background: ${background}`);
+    const mix = (a: number, b: number) => Math.round(a * top.a + b * (1 - top.a));
+    const hex = (value: number) => value.toString(16).padStart(2, '0');
+    return `#${hex(mix(top.r, bottom.r))}${hex(mix(top.g, bottom.g))}${hex(mix(top.b, bottom.b))}`;
+}

@@ -436,3 +436,20 @@ export function radio(container: HTMLElement, group: string, label: string): Ele
 export function text(container: HTMLElement, selector: string): string {
   return container.querySelector(selector)?.textContent ?? '';
 }
+
+/** The error line shown under the named field (its described-by text), or '' when the field shows none. */
+export function fieldError(container: HTMLElement, name: string): string {
+  const input = container.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+  if (!input?.getAttribute('aria-invalid') || input.getAttribute('aria-invalid') === 'false') return '';
+  return (input.getAttribute('aria-describedby') ?? '')
+    .split(/\s+/u)
+    .map((id) => (id ? (container.ownerDocument.getElementById(id)?.textContent ?? '') : ''))
+    .join('')
+    .trim();
+}
+
+/** The accessible name of the named field: its label, or the label the amount cell gives its input. */
+export function fieldName(container: HTMLElement, name: string): string {
+  const input = container.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+  return input?.labels?.[0]?.textContent ?? input?.getAttribute('aria-label') ?? '';
+}

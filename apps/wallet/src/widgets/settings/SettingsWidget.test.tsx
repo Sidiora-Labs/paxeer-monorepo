@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act, type ReactNode } from 'react';
 import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { mount, type Mounted } from '@/account/test/render';
 import { getActiveRpcUrl, PAXEER_CONFIG } from '@/lib/constants';
@@ -11,6 +12,8 @@ import { PWAProvider } from '@/providers/PWAProvider';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { WalletProvider } from '@/wallet/WalletProvider';
 import { SettingsWidget } from './SettingsWidget';
+import { NetworkPage } from './pages/NetworkPage';
+import { RpcPage } from './pages/RpcPage';
 
 vi.hoisted(() => {
   vi.stubEnv('NEXT_PUBLIC_PAXEER_RPC_URL', 'https://rpc.example');
@@ -76,24 +79,32 @@ const priorityMessages = getPriorityMessages('en');
 const switcher = 'section[aria-label="Wallet networks"]';
 const customRpcInput = 'input[type="url"]';
 
-async function mountSettings() {
-  const navigations: string[] = [];
-  const explorerPaths: (string | undefined)[] = [];
-  const view = await mount(
+function providers(node: ReactNode) {
+  return (
     <WalletProvider config={null} identity={null}>
       <LocaleProvider>
         <ThemeProvider>
-          <PWAProvider>
-            <SettingsWidget
-              onNavigate={(route) => navigations.push(route)}
-              onPaxscan={(path) => explorerPaths.push(path)}
-            />
-          </PWAProvider>
+          <PWAProvider>{node}</PWAProvider>
         </ThemeProvider>
       </LocaleProvider>
     </WalletProvider>
   );
-  return { view, navigations, explorerPaths };
+}
+
+async function mountSettings(hasPage: (slug: string) => boolean = (slug) => slug !== 'security') {
+  const pages: string[] = [];
+  const view = await mount(
+    providers(<SettingsWidget hasPage={hasPage} onOpenPage={(slug) => pages.push(slug)} />)
+  );
+  return { view, pages };
+}
+
+async function mountNetworkPage() {
+  const pages: string[] = [];
+  const view = await mount(providers(<NetworkPage onOpenPage={(slug) => pages.push(slug)} />));
+  expect(view.text('h2')).toBe(messages.settings.networkRpc);
+  expect(view.query(switcher)).not.toBeNull();
+  return { view, pages };
 }
 
 async function clickButton(view: Mounted, label: string) {
@@ -109,25 +120,36 @@ async function clickButton(view: Mounted, label: string) {
   }
 }
 
-async function openNetworkView(view: Mounted) {
-  expect(view.query(switcher)).toBeNull();
-  await clickButton(view, messages.settings.networkRpc);
-  expect(view.text('h2')).toBe(messages.settings.networkRpc);
-  expect(view.query(switcher)).not.toBeNull();
+/** The remove dialog portals into the document body, outside the mounted container. */
+async function confirmRemove(view: Mounted, name: string) {
+  await view.click(`[aria-label="Remove ${name}"]`);
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]');
+  expect(dialog, 'remove dialog').not.toBeNull();
+  expect(dialog!.textContent).toContain(`Remove ${name}?`);
+  const remove = Array.from(dialog!.querySelectorAll<HTMLButtonElement>('button')).find(
+    (entry) => entry.textContent?.trim() === 'Remove'
+  );
+  expect(remove, 'Remove button').toBeDefined();
+  await act(async () => {
+    remove!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  await view.until(
+    () => document.querySelector(`[aria-label="Remove ${name}"]`) === null,
+    `${name} removed`
+  );
 }
 
 function expectNetworkCard(view: Mounted, network: Network) {
   const card = view.query(switcher)?.previousElementSibling;
   expect(card).not.toBeNull();
-  expect(Array.from(card!.querySelectorAll('span'), (span) => span.textContent)).toEqual([
-    messages.settings.network,
-    network.name,
-    'Chain ID',
-    String(network.chainId),
-  ]);
-  expect(view.query(switcher)?.nextElementSibling?.querySelector('input')).toBe(
-    view.query(customRpcInput)
+  const text = card!.textContent ?? '';
+  const order = [messages.settings.network, network.name, 'Chain ID', String(network.chainId)].map((part) =>
+    text.indexOf(part)
   );
+  expect(order.every((index) => index >= 0), `card ${text}`).toBe(true);
+  expect([...order].sort((a, b) => a - b)).toEqual(order);
+  const rpcRow = view.query(switcher)?.nextElementSibling;
+  expect(rpcRow?.querySelector('button')?.textContent).toContain(messages.settings.customRpc);
 }
 
 function chainIdResponse(chainId: number, id: string | number = 1) {
@@ -153,15 +175,11 @@ async function settings_network_view_adds_switches_removes_and_persists_virtual_
     throw new Error(`Unexpected RPC URL: ${url}`);
   });
   vi.stubGlobal('fetch', fetchChainId);
-  let { view, navigations, explorerPaths } = await mountSettings();
+  let { view, pages } = await mountNetworkPage();
   try {
-    await clickButton(view, messages.nav.contacts);
-    expect(navigations).toEqual(['contacts']);
-    await clickButton(view, messages.settings.viewOnExplorer);
-    expect(explorerPaths).toEqual(['/address/undefined']);
-    await openNetworkView(view);
     expectNetworkCard(view, rootNetwork());
-    expect(view.query(customRpcInput)).not.toBeNull();
+    await clickButton(view, messages.settings.customRpc);
+    expect(pages).toEqual(['network/rpc']);
     expect(getActiveRpcUrl()).toBe(PAXEER_CONFIG.rpcUrl);
 
     await view.type('#virtual-chain-id', '1');
@@ -184,14 +202,13 @@ async function settings_network_view_adds_switches_removes_and_persists_virtual_
     expect(getActiveRpcUrl()).toBe(second.rpcUrl);
     expectNetworkCard(view, second);
 
-    await view.click('[aria-label="Remove Virtual chain 1"]');
+    await confirmRemove(view, 'Virtual chain 1');
     expect(preferencesRepository.read().networks).toEqual([second]);
     expect(view.query('[data-chain-id="125000001"]')).toBeNull();
     expect(getActiveRpcUrl()).toBe(second.rpcUrl);
     const savedPreferences = preferencesRepository.read();
     await view.unmount();
-    ({ view } = await mountSettings());
-    await openNetworkView(view);
+    ({ view, pages } = await mountNetworkPage());
     expect(preferencesRepository.read()).toEqual(savedPreferences);
     expect(view.query('[data-chain-id="125000001"]')).toBeNull();
     expect(view.query('[data-chain-id="125000002"] button')?.getAttribute('aria-pressed')).toBe(
@@ -201,7 +218,7 @@ async function settings_network_view_adds_switches_removes_and_persists_virtual_
     expect(getActiveRpcUrl()).toBe(second.rpcUrl);
     expect(fetchChainId).toHaveBeenCalledTimes(2);
 
-    await view.click('[aria-label="Remove Virtual chain 2"]');
+    await confirmRemove(view, 'Virtual chain 2');
     expect(preferencesRepository.read().networks).toEqual([]);
     expect(preferencesRepository.read().activeChainId).toBe(rootNetwork().chainId);
     expect(getActiveRpcUrl()).toBe(PAXEER_CONFIG.rpcUrl);
@@ -217,9 +234,8 @@ async function settings_network_view_refuses_a_mismatched_endpoint_chain_id() {
   const first = virtualNetwork(125000001, 'Virtual chain 1');
   const fetchChainId = vi.fn(async () => chainIdResponse(125000002));
   vi.stubGlobal('fetch', fetchChainId);
-  const { view } = await mountSettings();
+  const { view } = await mountNetworkPage();
   try {
-    await openNetworkView(view);
     const before = preferencesRepository.read();
     await view.type('#virtual-chain-id', '1');
     await view.click(`${switcher} button[type="submit"]`);
@@ -237,7 +253,7 @@ async function settings_network_view_refuses_a_mismatched_endpoint_chain_id() {
   }
 }
 
-async function settings_network_view_keeps_custom_rpc_save_and_reset_controls() {
+async function settings_custom_rpc_page_keeps_save_and_reset_controls() {
   const customRpc = 'https://custom-rpc.example/';
   const fetchChainId = vi.fn(async (url: URL, init: RequestInit) => {
     expect(url.toString()).toBe(customRpc);
@@ -251,9 +267,9 @@ async function settings_network_view_keeps_custom_rpc_save_and_reset_controls() 
     return chainIdResponse(PAXEER_CONFIG.chainId, 'paxport-rpc-check');
   });
   vi.stubGlobal('fetch', fetchChainId);
-  const { view } = await mountSettings();
+  const view = await mount(providers(<RpcPage />));
   try {
-    await openNetworkView(view);
+    expect(view.text('h2')).toBe(messages.settings.customRpc);
     await view.type(customRpcInput, customRpc);
     await clickButton(view, messages.settings.saveRpc);
     await view.until(() => preferencesRepository.read().customRpc === customRpc);
@@ -265,21 +281,43 @@ async function settings_network_view_keeps_custom_rpc_save_and_reset_controls() 
     expect(view.query<HTMLInputElement>(customRpcInput)?.value).toBe('');
     expect(getActiveRpcUrl()).toBe(PAXEER_CONFIG.rpcUrl);
     expect(view.text('[role="status"]')).toBe('Using the default Paxeer RPC');
-    expectNetworkCard(view, rootNetwork());
   } finally {
     await view.unmount();
   }
 }
 
-test(
-  settings_network_view_adds_switches_removes_and_persists_virtual_networks.name,
-  settings_network_view_adds_switches_removes_and_persists_virtual_networks
-);
-test(
-  settings_network_view_refuses_a_mismatched_endpoint_chain_id.name,
-  settings_network_view_refuses_a_mismatched_endpoint_chain_id
-);
-test(
-  settings_network_view_keeps_custom_rpc_save_and_reset_controls.name,
-  settings_network_view_keeps_custom_rpc_save_and_reset_controls
-);
+async function settings_root_rows_open_their_pages() {
+  const { view, pages } = await mountSettings();
+  try {
+    expect(view.query(switcher)).toBeNull();
+    for (const label of [
+      messages.settings.displayPreferences,
+      'Appearance',
+      messages.settings.notifications,
+      messages.settings.networkRpc,
+      messages.nav.contacts,
+      messages.settings.advanced,
+      messages.settings.about,
+    ]) {
+      await clickButton(view, label);
+    }
+    expect(pages).toEqual(['preferences', 'appearance', 'notifications', 'network', 'contacts', 'advanced', 'about']);
+    expect(view.query('[data-settings-row="security"]')).toBeNull();
+    expect(view.text('[data-settings-row="sign-out"]')).toContain(messages.settings.signOut);
+  } finally {
+    await view.unmount();
+  }
+  // Once a later part registers the Security page, its row appears and opens it.
+  const later = await mountSettings(() => true);
+  try {
+    await later.view.click('[data-settings-row="security"] button');
+    expect(later.pages).toEqual(['security']);
+  } finally {
+    await later.view.unmount();
+  }
+}
+
+test(settings_network_view_adds_switches_removes_and_persists_virtual_networks.name, settings_network_view_adds_switches_removes_and_persists_virtual_networks);
+test(settings_network_view_refuses_a_mismatched_endpoint_chain_id.name, settings_network_view_refuses_a_mismatched_endpoint_chain_id);
+test(settings_custom_rpc_page_keeps_save_and_reset_controls.name, settings_custom_rpc_page_keeps_save_and_reset_controls);
+test(settings_root_rows_open_their_pages.name, settings_root_rows_open_their_pages);

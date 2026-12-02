@@ -1,32 +1,77 @@
 'use client';
 
 /**
- * Position card — only renders when the wallet holds this token.
- * Two metrics: USD value + token balance (with symbol).
+ * "Your balance": the account's amount of the token, its value and the value change over the
+ * range. Desktop: balance 30, value 15, and the action band at the foot of the card.
  */
 
-import { formatUsd, formatCompactNumber } from '@/lib/format';
-import { SectionLabel, MetricCard } from './Atoms';
+import type { ReactNode } from 'react';
+import { formatUsd } from '@/lib/format';
+import { TokenLogo } from '@/components/ui/identity';
+import { maskFigure } from '@/components/ui/kit-styles';
+import { cn } from '@/lib/cn';
+import { signOf } from '@/widgets/portfolio/figures';
+import { useBalanceMasked } from '@/widgets/portfolio/balanceMask';
+import { SkeletonRows } from '@/widgets/portfolio/states';
+import { usePortfolioWords } from '@/widgets/portfolio/words';
+import { DetailSection } from './Section';
+import { Figure } from './Figure';
 
 export interface PositionCardProps {
-  balanceNum: number;
+  loading?: boolean;
+  /** Kept for callers; the page's identity row names the token. */
+  name: string;
+  symbol: string;
+  logo?: string;
+  /** Amount text without the symbol. */
+  amount: string;
   valueUsd: number;
-  tokenSymbol: string;
+  /** balance × the range's price change; null when the range has no change. */
+  changeUsd: number | null;
+  /** Desktop: the action band inside the card. */
+  actions?: ReactNode;
 }
 
-export function PositionCard({ balanceNum, valueUsd, tokenSymbol }: PositionCardProps) {
-  if (balanceNum <= 0 && valueUsd <= 0) return null;
+const TONE = { up: 'text-pax-success', down: 'text-pax-danger', zero: 'text-pax-secondary' } as const;
 
+export function PositionCard({
+  loading = false,
+  symbol,
+  logo,
+  amount,
+  valueUsd,
+  changeUsd,
+  actions,
+}: PositionCardProps) {
+  const w = usePortfolioWords();
+  const masked = useBalanceMasked();
+  const sign = changeUsd === null ? 'zero' : signOf(Number(changeUsd.toFixed(2)));
   return (
-    <>
-      <div className="col-span-2 px-1 pt-1">
-        <SectionLabel text="Position" />
-      </div>
-      <MetricCard label="Value" value={valueUsd > 0 ? formatUsd(valueUsd) : '--'} />
-      <MetricCard
-        label="Balance"
-        value={`${formatCompactNumber(balanceNum)} ${tokenSymbol}`}
-      />
-    </>
+    <DetailSection title={w.yourBalance}>
+      {loading ? (
+        <div className="-mx-4">
+          <SkeletonRows count={1} />
+        </div>
+      ) : (
+        <div className="flex items-center gap-3">
+          <TokenLogo symbol={symbol} src={logo} size={40} className="desktop:hidden" />
+          <div className="min-w-0 flex-1">
+            <Figure
+              text={masked ? maskFigure('row') : `${amount} ${symbol}`}
+              className="text-title font-semibold tabular-nums text-pax-strong desktop:text-price desktop:tracking-amount"
+            />
+            <p className="text-subhead tabular-nums text-pax-secondary">
+              {masked ? maskFigure('row') : formatUsd(valueUsd)}
+              {!masked && changeUsd !== null && (
+                <span className={cn('ms-2', TONE[sign])}>
+                  {`${sign === 'down' ? '−' : '+'}${formatUsd(Math.abs(changeUsd))}`}
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+      )}
+      {actions && <div className="mt-2">{actions}</div>}
+    </DetailSection>
   );
 }

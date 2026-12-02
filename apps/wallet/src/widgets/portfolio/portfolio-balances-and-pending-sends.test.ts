@@ -3,7 +3,7 @@ import { parseWalletReadRequest, walletReadResponseHeaders } from '@/lib/wallet-
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
 import { setImmediate } from 'node:timers/promises';
-import { act, createElement, useLayoutEffect, useRef } from 'react';
+import { act, createElement, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -28,8 +28,10 @@ import { TestInjectedProvider, announceInjected } from '@/wallet/test/injected';
 import type { WalletConfig } from '@/wallet/config';
 import { useSendForm, type SubmittedTransfer } from '@/widgets/send/useSendForm';
 import { useSendableTokens } from '@/widgets/send/useSendableTokens';
-import { HoldingsGrid, type HoldingsGridHolding } from './HoldingsGrid';
+import type { PortfolioHolding } from './holdingTypes';
+import { ManageTokensSheet } from './ManageTokensSheet';
 import { PortfolioWidget } from './PortfolioWidget';
+import { TokenList } from './TokenList';
 import { useApplyPendingSend } from './useApplyPendingSend';
 import { pendingSendKey, scopedPendingSendsRepository } from './pendingSends';
 
@@ -326,62 +328,86 @@ function cached(address = peer.wallet.address) {
   if (!value) throw new Error('Production portfolio cache is empty.');
   return value;
 }
-function click(text: string) {
-  const button = Array.from(container.querySelectorAll('button')).find(
-    (item) => item.textContent?.trim() === text
+/** Row balances shown as `text` (the sub line reads "<balance> <symbol>"; the kit's measuring copy is skipped). */
+function amountsShown(text: string) {
+  return Array.from(container.querySelectorAll('[aria-label="Tokens"] li [data-role="row-amount"]')).filter(
+    (item) => item.textContent?.startsWith(`${text} `)
   );
-  if (!button) throw new Error(`Missing real control: ${text}`);
-  button.click();
 }
 
 async function portfolio_zero_decimals_all_layouts_and_unknown_precision() {
   const portfolio = await fetchPortfolio(peer.wallet.address);
   const props = {
-    hidden: false,
-    loading: false,
     nativeBalance: '12',
     nativeValueUsd: 12,
-    allHoldingsCount: 5,
+    paxPrice: 1,
   };
-  await mount(createElement(HoldingsGrid, { ...props, holdings: portfolio.token_holdings }));
-  const balancesShown = Array.from(container.querySelectorAll('p')).filter(
-    (item) => item.textContent === '7'
-  );
-  expect(balancesShown).toHaveLength(5);
+  await mount(createElement(TokenList, { ...props, holdings: portfolio.token_holdings }));
+  expect(amountsShown('7')).toHaveLength(5);
   expect(container.textContent).not.toContain('0.0000');
   for (const decimals of [null, undefined, -1, 37, 1.5, NaN, Infinity]) {
-    const unknown: HoldingsGridHolding[] = portfolio.token_holdings.map((holding) => ({
+    const unknown: PortfolioHolding[] = portfolio.token_holdings.map((holding) => ({
       ...holding,
       decimals,
     }));
-    await mount(createElement(HoldingsGrid, { ...props, holdings: unknown }));
-    expect(
-      Array.from(container.querySelectorAll('p')).filter(
-        (item) => item.textContent === 'Precision unavailable'
-      )
-    ).toHaveLength(5);
+    await mount(createElement(TokenList, { ...props, holdings: unknown }));
+    expect(amountsShown('Precision unavailable')).toHaveLength(5);
   }
   expect(requests.some((path) => path.endsWith('/token-balances'))).toBe(true);
+}
+
+function WalletTabWithManageSheet() {
+  const [open, setOpen] = useState(false);
+  return createElement(
+    'div',
+    null,
+    createElement(PortfolioWidget, { onNavigate: () => {}, onManageTokens: () => setOpen(true) }),
+    open ? createElement('div', { 'data-sheet': 'manage-tokens' }, createElement(ManageTokensSheet)) : null
+  );
+}
+
+function tokenListText() {
+  return container.querySelector('[aria-label="Tokens"]')?.textContent ?? '';
+}
+
+function tokenRows() {
+  return container.querySelectorAll('[aria-label="Tokens"] li[data-token-id]');
+}
+
+function toggle(name: string) {
+  const control = container.querySelector<HTMLInputElement>(`[data-sheet] input[aria-label="${name}"]`);
+  if (!control) throw new Error(`Missing real switch: ${name}`);
+  control.click();
+}
+
+async function openManageTokens() {
+  await act(async () => {
+    const button = Array.from(container.querySelectorAll('button')).find((item) =>
+      item.textContent?.trim().startsWith('Manage tokens')
+    );
+    if (!button) throw new Error('Missing real control: Manage tokens');
+    button.click();
+  });
+  await until(() => !!container.querySelector('[data-sheet] input[aria-label="Show UNIT0"]'));
 }
 
 async function portfolio_filters_apply_to_cards_grid_and_small_portfolio_after_restart() {
   holdings[1] = tokenBalance(1, '0', '1', '0.1');
   client.setQueryData(queryKeys.paxPrice('PAX'), { latest: 0 });
-  await mount(createElement(PortfolioWidget, { onNavigate: () => {} }));
-  await until(() => !!container.querySelector('[aria-label="Token grid"]'));
+  await mount(createElement(WalletTabWithManageSheet));
+  await until(() => tokenListText().includes('Portfolio token 2'));
+  expect(container.querySelectorAll('[aria-label="Tokens"]')).toHaveLength(1);
+  await openManageTokens();
   await act(async () => {
-    click('Filter');
+    toggle('Show UNIT0');
   });
   await act(async () => {
-    click('UNIT0');
-    click('Hide dust (<$1)');
+    toggle('Hide dust (<$1)');
   });
-  for (const label of ['Token cards', 'Token grid']) {
-    const view = container.querySelector(`[aria-label="${label}"]`);
-    expect(view?.textContent).not.toContain('Portfolio token 0');
-    expect(view?.textContent).not.toContain('Portfolio token 1');
-    expect(view?.textContent).toContain('Portfolio token 2');
-  }
+  const view = tokenListText();
+  expect(view).not.toContain('Portfolio token 0');
+  expect(view).not.toContain('Portfolio token 1');
+  expect(view).toContain('Portfolio token 2');
   expect(portfolioFiltersRepository.read()).toMatchObject({
     hideDust: true,
     hiddenTokens: [TOKEN_ADDRESSES[0].toLowerCase()],
@@ -391,25 +417,20 @@ async function portfolio_filters_apply_to_cards_grid_and_small_portfolio_after_r
   client = queryClient();
   holdings = holdings.slice(0, 2);
   client.setQueryData(queryKeys.paxPrice('PAX'), { latest: 0 });
-  await mount(createElement(PortfolioWidget, { onNavigate: () => {} }));
-  await until(() => !!container.querySelector('[aria-label="Token cards"]'));
-  expect(container.querySelector('[aria-label="Token cards"]')?.textContent).not.toContain(
-    'Portfolio token'
-  );
+  await mount(createElement(WalletTabWithManageSheet));
+  await until(() => tokenRows().length > 0 && tokenListText().includes('Paxeer'));
+  await until(() => container.textContent?.includes('All 2 tokens hidden by filters') === true);
+  expect(tokenListText()).not.toContain('Portfolio token');
+  await openManageTokens();
   await act(async () => {
-    click('Filter');
+    toggle('Show UNIT0');
   });
   await act(async () => {
-    click('UNIT0');
-    click('Hide dust (<$1)');
+    toggle('Hide dust (<$1)');
   });
-  expect(container.querySelector('[aria-label="Token cards"]')?.textContent).toContain(
-    'Portfolio token 0'
-  );
-  expect(container.querySelector('[aria-label="Token cards"]')?.textContent).toContain(
-    'Portfolio token 1'
-  );
-  expect(container.querySelector('[aria-label="Token grid"]')).toBeNull();
+  expect(tokenListText()).toContain('Portfolio token 0');
+  expect(tokenListText()).toContain('Portfolio token 1');
+  expect(tokenRows()).toHaveLength(3);
 }
 
 async function pending_send_account_chain_hash_survive_restart_without_cross_account_delta() {

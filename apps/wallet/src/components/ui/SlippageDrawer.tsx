@@ -90,7 +90,7 @@ export function SlippageDrawer({ open, onClose, slippageBps, onChange }: Slippag
             {/* Header */}
             <div className="flex items-center justify-between mb-5 pt-2">
               <div className="flex items-center gap-2">
-                <Settings2 className="w-4 h-4 text-pax-muted" />
+                <Settings2 className="w-4 h-4 text-pax-secondary" />
                 <h3 className="text-base font-bold">Swap Settings</h3>
               </div>
               <button
@@ -109,10 +109,10 @@ export function SlippageDrawer({ open, onClose, slippageBps, onChange }: Slippag
                 <span
                   className={`text-sm font-semibold ${
                     riskLevel === 'high'
-                      ? 'text-pax-error'
+                      ? 'text-pax-danger'
                       : riskLevel === 'low'
                         ? 'text-pax-warning'
-                        : 'text-pax-accent'
+                        : 'text-pax-action-text'
                   }`}
                 >
                   {slippageBps / 100}%
@@ -125,10 +125,10 @@ export function SlippageDrawer({ open, onClose, slippageBps, onChange }: Slippag
                   <button
                     key={bps}
                     onClick={() => handlePreset(bps)}
-                    className={`py-2.5 rounded-xl text-xs font-semibold transition-all press-scale ${
+                    className={`py-2.5 rounded-xl text-xs font-semibold transition-all motion-reduce:transition-none press-scale ${
                       slippageBps === bps && !isCustom
-                        ? 'bg-pax-accent-muted text-pax-accent'
-                        : 'bg-pax-control text-pax-muted hover:bg-pax-control'
+                        ? 'bg-pax-action-muted text-pax-action-text'
+                        : 'bg-pax-control text-pax-secondary hover:bg-pax-control'
                     }`}
                   >
                     {bps / 100}%
@@ -147,34 +147,34 @@ export function SlippageDrawer({ open, onClose, slippageBps, onChange }: Slippag
                   aria-invalid={inputError !== null}
                   aria-describedby={inputError ? 'slippage-input-error' : undefined}
                   placeholder="Custom %"
-                  className={`w-full px-3 py-2.5 rounded-xl bg-pax-control  text-sm outline-hidden transition-colors placeholder:text-pax-mid ${
-                    isCustom ? ' text-pax-light' : ' text-pax-muted '
+                  className={`w-full px-3 py-2.5 rounded-xl bg-pax-control  text-sm outline-hidden transition-colors motion-reduce:transition-none placeholder:text-pax-tertiary ${
+                    isCustom ? ' text-pax-primary' : ' text-pax-secondary '
                   }`}
                 />
                 {customRaw && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-pax-muted">
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-pax-secondary">
                     %
                   </span>
                 )}
               </div>
               {inputError && (
-                <p id="slippage-input-error" role="alert" className="text-xs text-pax-error">
+                <p id="slippage-input-error" role="alert" className="text-xs text-pax-danger">
                   {inputError}
                 </p>
               )}
 
               {/* Warnings */}
               {riskLevel === 'high' && (
-                <div className="flex items-start gap-2 rounded-xl bg-pax-error-muted   px-3 py-2.5">
-                  <AlertTriangle className="w-3.5 h-3.5 text-pax-error mt-0.5 shrink-0" />
-                  <p className="text-size-11 text-pax-error leading-relaxed">
+                <div className="flex items-start gap-2 rounded-xl bg-pax-danger-container   px-3 py-2.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-pax-danger mt-0.5 shrink-0" />
+                  <p className="text-size-11 text-pax-danger leading-relaxed">
                     High slippage ({slippageBps / 100}%) may result in unfavorable swap rates or
                     front-running.
                   </p>
                 </div>
               )}
               {riskLevel === 'low' && (
-                <div className="flex items-start gap-2 rounded-xl bg-pax-warning-muted   px-3 py-2.5">
+                <div className="flex items-start gap-2 rounded-xl bg-pax-warning-container   px-3 py-2.5">
                   <AlertTriangle className="w-3.5 h-3.5 text-pax-warning mt-0.5 shrink-0" />
                   <p className="text-size-11 text-pax-warning leading-relaxed">
                     Very low slippage may cause your transaction to fail if the price moves
@@ -187,7 +187,7 @@ export function SlippageDrawer({ open, onClose, slippageBps, onChange }: Slippag
             <button
               onClick={onClose}
               disabled={inputError !== null}
-              className="w-full mt-5 py-3.5 rounded-2xl bg-pax-accent text-pax-on-accent font-semibold text-sm press-scale disabled:opacity-40"
+              className="w-full mt-5 py-3.5 rounded-2xl bg-pax-fill text-pax-on-fill font-semibold text-sm press-scale disabled:opacity-40"
             >
               Done
             </button>

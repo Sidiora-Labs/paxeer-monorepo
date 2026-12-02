@@ -1,13 +1,15 @@
 'use client';
 
 /**
- * Price hero — displays current price + 24h change pill, swaps to a scrubbed
- * value when the user drags across the chart below.
- *
- * Stateless: scrub state is owned by `TokenDetailWidget` and passed in.
+ * Token price and the change over the selected range (or to the scrub point).
+ * Phone: price 28, change 15. Desktop: price 36, change 20. Unknown price shows "—".
  */
 
 import { formatPrice } from '@/lib/format';
+import { cn } from '@/lib/cn';
+import { signOf } from '@/widgets/portfolio/figures';
+import { usePortfolioWords } from '@/widgets/portfolio/words';
+import { Figure } from './Figure';
 
 export interface PriceChangeInfo {
   pct: number;
@@ -18,83 +20,45 @@ export interface PriceChangeInfo {
 export interface PriceHeroProps {
   loading: boolean;
   displayPrice: number;
-  /** Set when the user is hovering / dragging a point on the chart. */
-  scrubTime: number | null;
-  /**
-   * Either the active scrub change (when user is dragging) or the period
-   * change (when at rest). Null when not enough data points.
-   */
   change: PriceChangeInfo | null;
-  isScrubbing: boolean;
 }
 
-const formatDollarChange = (dollar: number, positive: boolean): string => {
-  const sign = positive ? '+' : '-';
-  const abs = Math.abs(dollar);
-  if (abs === 0) return formatPrice(0);
-  return `${sign}${formatPrice(abs)}`;
-};
+const TONE = { up: 'text-pax-success', down: 'text-pax-danger', zero: 'text-pax-secondary' } as const;
+const PRICE = 'text-price font-semibold tracking-amount tabular-nums desktop:text-amount';
+const CHANGE = 'min-h-6 text-subhead font-medium tabular-nums desktop:text-size-20';
 
-export function PriceHero({
-  loading,
-  displayPrice,
-  scrubTime,
-  change,
-  isScrubbing,
-}: PriceHeroProps) {
+export function PriceHero({ loading, displayPrice, change }: PriceHeroProps) {
+  const w = usePortfolioWords();
   if (loading) {
     return (
-      <div className="px-5 pt-3 pb-1 wallet-space-y-2">
-        <div className="h-10 w-52 shimmer rounded-lg" />
-        <div className="h-5 w-36 shimmer rounded-lg" />
+      <div aria-hidden="true" className="flex flex-col gap-2 py-1">
+        <span className="h-7 w-40 animate-pulse rounded-full bg-pax-container-high" />
+        <span className="h-4 w-24 animate-pulse rounded-full bg-pax-container-high" />
       </div>
     );
   }
-
   if (displayPrice <= 0) {
     return (
-      <div className="px-5 pt-3 pb-1">
-        <p className="text-sm text-pax-muted">No price data</p>
+      <div className="flex flex-col">
+        <p data-role="token-price" aria-label={w.noPrice} className={cn(PRICE, 'text-pax-tertiary')}>
+          —
+        </p>
+        <p className={cn(CHANGE, 'text-pax-secondary')}>{w.noPrice}</p>
       </div>
     );
   }
-
-  const colorClass = change?.positive ? 'text-pax-success' : 'text-pax-error';
-  const bgColorClass = change?.positive
-    ? 'bg-pax-success-muted text-pax-success'
-    : 'bg-pax-error-muted text-pax-error';
-
+  const sign = change ? signOf(change.dollar) : 'zero';
+  const pctSign = change ? signOf(Number(change.pct.toFixed(2))) : 'zero';
+  const mark = (s: string) => (s === 'down' ? '−' : '+');
   return (
-    <div className="px-5 pt-3 pb-1">
-      {isScrubbing && scrubTime && (
-        <p className="text-size-11 text-pax-muted font-medium mb-0.5">
-          {new Date(scrubTime * 1000).toLocaleString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-          })}
+    <div className="flex min-w-0 flex-col">
+      <Figure role="token-price" text={formatPrice(displayPrice)} className={cn(PRICE, 'text-pax-strong')} />
+      {change ? (
+        <p data-role="token-change" className={cn(CHANGE, TONE[sign])}>
+          {`${mark(sign)}${formatPrice(Math.abs(change.dollar))} (${mark(pctSign)}${Math.abs(change.pct).toFixed(2)}%)`}
         </p>
-      )}
-      <p
-        className={`text-size-32 font-bold leading-tight tracking-tight transition-opacity duration-fast ${
-          isScrubbing ? 'text-pax-light' : ''
-        }`}
-      >
-        {formatPrice(displayPrice)}
-      </p>
-      {change && (
-        <div className="flex items-center gap-2 mt-0.5">
-          {change.dollar !== 0 && (
-            <span className={`text-sm font-medium ${colorClass}`}>
-              {formatDollarChange(change.dollar, change.positive)}
-            </span>
-          )}
-          <span className={`text-xs font-semibold px-1.5 py-0.5 rounded ${bgColorClass}`}>
-            {change.positive ? '+' : ''}
-            {change.pct.toFixed(2)}%
-          </span>
-        </div>
+      ) : (
+        <p className={cn(CHANGE, 'text-pax-tertiary')}>—</p>
       )}
     </div>
   );

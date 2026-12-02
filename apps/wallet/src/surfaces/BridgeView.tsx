@@ -5,7 +5,9 @@ import { bridge, type IntentLeg, type BridgeModule, type ModuleTransaction } fro
 import { TextField } from '@/components/ui/primitives';
 import { FeeChoice } from './FeeChoice';
 import {
+  AmountField,
   BuildError,
+  checkField,
   SendButton,
   SentResult,
   SurfaceFrame,
@@ -61,39 +63,79 @@ export function BridgeView({ sidRate, legs }: BridgeViewProps) {
     });
   }, [surfaceModule, chain, asset, decimals, amount, recipient]);
 
+  const chainError = checkField(chain, (text) => parseSurfaceId(text, 64));
+  const decimalsError = checkField(decimals, (text) => parseSurfaceAmount('0', Number(parseSurfaceId(text, 8))));
+  const amountError = decimalsError
+    ? null
+    : checkField(amount, (text) => parseSurfaceAmount(text, Number(decimals)));
+  const fieldShown = Boolean(chainError || decimalsError || amountError);
+
+  const missing = !chain
+    ? 'Enter the destination chain'
+    : !asset
+      ? 'Enter the asset address'
+      : !amount
+        ? 'Enter an amount'
+        : !recipient
+          ? 'Enter the recipient'
+          : undefined;
+
   return (
-    <SurfaceFrame title="Bridge" connected={surfaceModule !== null}>
-      <TextField
-        label="Destination chain id"
-        name="chain"
-        value={chain}
-        onChange={(e) => setChain(e.target.value)}
-      />
-      <TextField
-        label="Asset address"
-        name="asset"
-        value={asset}
-        onChange={(e) => setAsset(e.target.value)}
-      />
-      <TextField
-        label="Asset decimals"
-        name="decimals"
-        value={decimals}
-        onChange={(e) => setDecimals(e.target.value)}
-      />
-      <TextField
-        label="Amount"
-        name="amount"
-        value={amount}
-        onChange={(e) => setAmount(e.target.value)}
-      />
-      <TextField
-        label="Recipient"
-        name="recipient"
-        value={recipient}
-        onChange={(e) => setRecipient(e.target.value)}
-      />
-      <BuildError error={built.error} />
+    <SurfaceFrame
+      title="Bridge"
+      connected={surfaceModule !== null}
+      form={
+        <>
+          <TextField
+            label="Destination chain id"
+            name="chain"
+            inputMode="numeric"
+            value={chain}
+            error={chainError ?? undefined}
+            onChange={(e) => setChain(e.target.value)}
+          />
+          <TextField
+            label="Asset address"
+            name="asset"
+            autoComplete="off"
+            spellCheck={false}
+            value={asset}
+            onChange={(e) => setAsset(e.target.value)}
+          />
+          <TextField
+            label="Asset decimals"
+            name="decimals"
+            inputMode="numeric"
+            value={decimals}
+            error={decimalsError ?? undefined}
+            onChange={(e) => setDecimals(e.target.value)}
+          />
+          <AmountField
+            label="Amount"
+            name="amount"
+            value={amount}
+            error={amountError}
+            onChange={setAmount}
+          />
+          <TextField
+            label="Recipient"
+            name="recipient"
+            autoComplete="off"
+            spellCheck={false}
+            value={recipient}
+            onChange={(e) => setRecipient(e.target.value)}
+          />
+          <BuildError error={built.error} fieldShown={fieldShown} />
+          <SendButton
+            label="Bridge out"
+            missing={missing}
+            transaction={built.value}
+            blocked={fee.blocked}
+            state={state}
+          />
+        </>
+      }
+    >
       <TransactionPreview transaction={built.value} />
       <FeeChoice
         provider={provider}
@@ -102,12 +144,6 @@ export function BridgeView({ sidRate, legs }: BridgeViewProps) {
         selection={fee}
         sidRate={sidRate}
         legs={legs}
-      />
-      <SendButton
-        label="Bridge out"
-        transaction={built.value}
-        blocked={fee.blocked}
-        state={state}
       />
       <SentResult state={state} />
     </SurfaceFrame>

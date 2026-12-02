@@ -1,11 +1,22 @@
 'use client';
 
-import { useState } from 'react';
-import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
-import { BsGoogle, BsDiscord, BsGithub, BsApple, BsTwitterX } from 'react-icons/bs';
-import { useWallet } from '@/wallet/WalletProvider';
+import { useRef, useState, type ComponentType, type KeyboardEvent } from 'react';
+import { AlertCircle, LogIn } from 'lucide-react';
+import { BsApple, BsDiscord, BsGithub, BsGoogle, BsTwitterX } from 'react-icons/bs';
+import { OrDivider } from '@/components/ui/controls';
+import { IconDisc } from '@/components/ui/identity';
+import { Spinner } from '@/components/ui/feedback';
+import { FOCUS, TYPE } from '@/components/ui/kit-styles';
+import { Button, ButtonPair, TextField } from '@/components/ui/primitives';
+import { ListGroup, ListRow } from '@/components/ui/rows';
+import { cn } from '@/lib/cn';
+import { useInterface } from '@/theme/interface';
 import type { IdentityProvider } from '@/wallet/identity';
 import { isSignInMethodEnabled } from '@/wallet/sign-in-methods';
+import { useWallet } from '@/wallet/WalletProvider';
+import { useFirstRunHold } from './first-run-hold';
+import { FRAME_BODY, FRAME_TITLE, OnboardingFrame } from './OnboardingFrame';
+import { useOnboardingCopy } from './onboarding-copy';
 
 const SOCIAL_PROVIDERS = (
   [
@@ -17,237 +28,352 @@ const SOCIAL_PROVIDERS = (
   ] satisfies Array<{
     id: IdentityProvider;
     label: string;
-    Icon: React.ComponentType<{ className?: string }>;
+    Icon: ComponentType<{ className?: string }>;
   }>
 ).filter(({ id }) => isSignInMethodEnabled(id));
 
+const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
+const CODE_PATTERN = /^\d{6,10}$/;
+const ERROR_ID = 'signin-error';
+/** The line under a disabled main button that says what it waits for. */
+const NEED_ID = 'signin-needed';
+/** Danger stroke on the field box of the text field inside (the error line itself is drawn below as `#signin-error`). */
+const FIELD_IN_ERROR = '[&_[data-ui=text-field]>div]:shadow-[inset_0_0_0_1.5px_var(--color-status-danger)]';
+
 interface EmbeddedSignInProps {
   onBack: () => void;
+  /** Controlled code step (the onboarding host keeps it as a history entry); uncontrolled when absent. */
+  codeStep?: boolean;
+  /** Called after a code was sent: the host pushes the code step. */
+  onCodeSent?: () => void;
+  /** "Use a different email": the host replaces the code step by the email step. */
+  onDifferentEmail?: () => void;
 }
 
-function failure(err: unknown): string {
-  return err instanceof Error && err.message ? err.message : 'Sign-in failed';
+function failure(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
 }
 
-function showFocusRing(event: React.FocusEvent<HTMLButtonElement>) {
-  event.currentTarget.style.boxShadow = '0 0 0 2px var(--color-action-primary)';
-  event.currentTarget.style.transform = 'scale(1.08)';
+function submitsOnEnter(event: KeyboardEvent<HTMLInputElement>): boolean {
+  return event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229;
 }
 
-function hideFocusRing(event: React.FocusEvent<HTMLButtonElement>) {
-  event.currentTarget.style.boxShadow = '';
-  event.currentTarget.style.transform = '';
+function ErrorLine({ children }: { children: string }) {
+  return (
+    <p id={ERROR_ID} role="alert" className="mt-2 flex items-start gap-1.5 px-1 text-footnote text-pax-danger">
+      <AlertCircle aria-hidden="true" className="mt-px size-4 shrink-0" />
+      <span>{children}</span>
+    </p>
+  );
 }
 
-export function EmbeddedSignIn({ onBack }: EmbeddedSignInProps) {
+/** One sign-in choice of the row group: 56 high, provider glyph, label, chevron (a spinner while it runs). */
+/** A sign-in provider row: the kit row at 56 on the phone and 60 in the desktop card, named by its provider. */
+function ProviderRow({
+  label,
+  text,
+  Icon,
+  loading,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  text: string;
+  Icon: ComponentType<{ className?: string }>;
+  loading: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  const desktop = useInterface() === 'desktop';
+  return (
+    <ListRow
+      kind="nav"
+      size={desktop ? 60 : 56}
+      label={label}
+      title={text}
+      icon={<Icon />}
+      loading={loading}
+      disabled={disabled && !loading}
+      onClick={onClick}
+      // In the desktop card the group sits on the card colour, so its rows take the control fill.
+      className="desktop:bg-pax-control"
+    />
+  );
+}
+
+/** Managed-custody sign-in: provider buttons and the emailed code (email step, code step). */
+export function EmbeddedSignIn({ onBack, codeStep, onCodeSent, onDifferentEmail }: EmbeddedSignInProps) {
   const wallet = useWallet();
+  const copy = useOnboardingCopy();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [codeSent, setCodeSent] = useState(false);
+  const [ownCodeSent, setOwnCodeSent] = useState(false);
   const [localError, setLocalError] = useState('');
+  const [pending, setPending] = useState<'send' | 'verify' | IdentityProvider | null>(null);
+  const [resent, setResent] = useState(false);
+  const autoSubmitted = useRef('');
 
-  const busy = wallet.busy;
-  const anyError = localError || wallet.error;
-  const emailValid = /^\S+@\S+\.\S+$/.test(email.trim());
-  const codeValid = /^\d{6,10}$/.test(code.trim());
+  const codeSent = codeStep ?? ownCodeSent;
+  const busy = Boolean(wallet.busy) || pending !== null;
+  const anyError = localError || wallet.error || '';
+  const emailValid = EMAIL_PATTERN.test(email.trim());
+  const codeValid = CODE_PATTERN.test(code.trim());
+  const emailEnabled = isSignInMethodEnabled('email');
+  // Typed text and a request on its way hold the first-run frame (no reload under the person's hands).
+  useFirstRunHold('sign-in', Boolean(email.trim() || code.trim()) || pending !== null);
 
   const handleSendCode = async () => {
     setLocalError('');
     if (!emailValid) {
-      setLocalError('Enter a valid email address.');
+      setLocalError(copy.invalidEmail);
       return;
     }
+    setPending('send');
     try {
       await wallet.sendEmailCode(email.trim());
-      setCodeSent(true);
+      if (onCodeSent) onCodeSent();
+      else setOwnCodeSent(true);
     } catch (err) {
-      setLocalError(failure(err));
+      setLocalError(failure(err, copy.signInFailed));
+    } finally {
+      setPending(null);
     }
   };
 
-  const handleVerify = async () => {
+  const handleVerify = async (value = code) => {
     setLocalError('');
-    if (!codeValid) {
-      setLocalError('Enter the code from the email.');
+    if (!CODE_PATTERN.test(value.trim())) {
+      setLocalError(copy.invalidCode);
       return;
     }
+    setPending('verify');
     try {
-      await wallet.verifyEmailCode(email.trim(), code.trim());
-    } catch (err) {
-      setLocalError(failure(err));
+      await wallet.verifyEmailCode(email.trim(), value.trim());
+    } catch {
+      // A rejected or expired code reads the same to the holder; the provider's own text is not shown.
+      setLocalError(copy.codeRejected);
+    } finally {
+      setPending(null);
     }
   };
 
   const handleOAuth = async (id: IdentityProvider) => {
     setLocalError('');
+    setPending(id);
     try {
       await wallet.signInWithProvider(id);
     } catch (err) {
-      setLocalError(failure(err));
+      setLocalError(failure(err, copy.signInFailed));
+      setPending(null);
     }
+  };
+
+  // The code field submits once at its sixth digit (a longer code still submits with the button or Enter).
+  const changeCode = (next: string) => {
+    setCode(next);
+    setResent(false);
+    if (/^\d{6}$/.test(next) && next !== autoSubmitted.current && pending === null) {
+      autoSubmitted.current = next;
+      void handleVerify(next);
+    }
+  };
+
+  // A new code to the same address, through the same call that sent the first one.
+  const resend = async () => {
+    setLocalError('');
+    setResent(false);
+    setPending('send');
+    try {
+      await wallet.sendEmailCode(email.trim());
+      setCode('');
+      autoSubmitted.current = '';
+      setResent(true);
+    } catch (err) {
+      setLocalError(failure(err, copy.signInFailed));
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const differentEmail = () => {
+    setLocalError('');
+    setEmail('');
+    setCode('');
+    if (onDifferentEmail) onDifferentEmail();
+    else setOwnCodeSent(false);
+  };
+
+  const back = () => {
+    setLocalError('');
+    if (codeSent && codeStep === undefined) setOwnCodeSent(false);
+    else onBack();
   };
 
   if (codeSent) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-6 py-10">
-        <div className="pax-signin flex flex-col items-center gap-6 max-w-sm w-full text-center">
-          <div className="flex size-16 items-center justify-center rounded-2xl bg-pax-accent-muted">
-            <ArrowRight className="size-8 text-pax-accent" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">Check Your Inbox</h1>
-            <p className="text-sm text-pax-muted mt-2 text-pretty max-w-size-260">
-              Enter the code we emailed you, or open the sign-in link on this device.
-            </p>
-          </div>
-          {anyError && (
-            <p id="signin-error" role="alert" className="text-pax-error text-xs text-center">
-              {anyError}
-            </p>
-          )}
-          <label htmlFor="signin-code" className="w-full text-left text-sm font-semibold">
-            Email code
-          </label>
-          <div className="pax-signin-field bg-pax-surface flex min-h-12 w-full items-center gap-3 rounded-2xl pl-4 pr-1">
-            <input
-              id="signin-code"
-              aria-label="Email code"
-              aria-invalid={Boolean(anyError)}
-              aria-describedby={anyError ? 'signin-error' : undefined}
-              name="code"
-              autoCapitalize="none"
-              spellCheck={false}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              autoFocus
-              placeholder="000000"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229)
-                  void handleVerify();
-              }}
-              disabled={busy}
-              className="min-w-0 min-h-12 flex-1 bg-transparent text-base outline-hidden placeholder:text-pax-mid disabled:opacity-50"
-            />
+      <OnboardingFrame
+        view="embedded-code"
+        onBack={back}
+        pinnedPad={codeValid || busy ? 132 : 164}
+        // A disabled main button says what it waits for.
+        pinnedFootnote={codeValid || busy ? undefined : <span id={NEED_ID}>{copy.needCode}</span>}
+        pinned={
+          <ButtonPair vertical>
+            <Button
+              size="block"
+              aria-label={copy.verifyCode}
+              loading={pending === 'verify'}
+              disabled={!codeValid || busy}
+              aria-describedby={codeValid || busy ? undefined : NEED_ID}
+              onClick={() => void handleVerify()}
+            >
+              {copy.verifyCode}
+            </Button>
+            <Button variant="text" size="block" disabled={busy} onClick={differentEmail}>
+              {copy.differentEmail}
+            </Button>
+          </ButtonPair>
+        }
+      >
+        <h1 className={FRAME_TITLE}>{copy.codeTitle}</h1>
+        <p className={FRAME_BODY}>
+          {copy.codeBody}
+          <span className="block truncate text-body font-semibold text-pax-primary">{email.trim()}</span>
+        </p>
+        <div className={cn('mt-6', anyError && FIELD_IN_ERROR)}>
+          <TextField
+            id="signin-code"
+            label={copy.codeLabel}
+            hideLabel
+            variant="code"
+            aria-label={copy.codeLabel}
+            aria-invalid={Boolean(anyError)}
+            aria-describedby={anyError ? ERROR_ID : undefined}
+            name="code"
+            autoCapitalize="none"
+            spellCheck={false}
+            autoFocus
+            placeholder="000000"
+            value={code}
+            readOnly={pending === 'verify'}
+            onChange={(e) => changeCode(e.target.value)}
+            onKeyDown={(e) => {
+              if (submitsOnEnter(e) && pending === null) void handleVerify();
+            }}
+          />
+          {anyError && <ErrorLine>{anyError}</ErrorLine>}
+          <div className="mt-3 flex flex-wrap items-center gap-x-3">
             <button
               type="button"
-              aria-label="Verify code"
-              onClick={() => void handleVerify()}
-              disabled={!codeValid || busy}
-              className={`flex h-10 w-12 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 focus-visible:ring-2 focus-visible:ring-pax-accent ${codeValid ? 'bg-pax-accent text-pax-on-accent' : 'bg-pax-mid text-pax-bg cursor-not-allowed'}`}
-            >
-              {busy ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <ArrowRight className="h-5 w-5" />
+              disabled={busy}
+              onClick={() => void resend()}
+              className={cn(
+                '-mx-1 inline-flex h-hit items-center rounded-control px-1 text-subhead font-semibold text-pax-action-text disabled:text-pax-disabled',
+                FOCUS
               )}
+            >
+              {pending === 'send' ? <Spinner size={16} className="mr-1.5" /> : null}
+              {copy.resendCode}
             </button>
+            {resent && (
+              <span role="status" className="text-footnote text-pax-secondary">
+                {copy.codeResent}
+              </span>
+            )}
           </div>
-          <button
-            onClick={() => {
-              setCodeSent(false);
-              setEmail('');
-              setCode('');
-            }}
-            onFocus={showFocusRing}
-            onBlur={hideFocusRing}
-            className="text-sm text-pax-muted hover:text-pax-light focus-visible:bg-pax-control focus-visible:text-pax-light focus-visible:opacity-70"
-          >
-            Use a different email
-          </button>
         </div>
-      </div>
+      </OnboardingFrame>
     );
   }
 
+  const nothingEnabled = SOCIAL_PROVIDERS.length === 0 && !emailEnabled;
+
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-5 py-10">
-      <div className="pax-signin flex flex-col gap-5 w-full max-w-sm">
-        <button
-          onClick={onBack}
-          onFocus={showFocusRing}
-          onBlur={hideFocusRing}
-          className="flex items-center gap-1.5 rounded-lg text-xs text-pax-muted self-start focus-visible:bg-pax-control focus-visible:text-pax-light focus-visible:opacity-70"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          Back
-        </button>
+    <OnboardingFrame
+      view="embedded-signin"
+      onBack={back}
+      pinnedFootnote={
+        emailEnabled && !emailValid && !busy && !nothingEnabled ? <span id={NEED_ID}>{copy.needEmail}</span> : undefined
+      }
+      pinnedPad={emailEnabled && !emailValid && !busy ? 112 : undefined}
+      pinned={
+        emailEnabled ? (
+          <Button
+            size="block"
+            aria-label={copy.sendCode}
+            loading={pending === 'send'}
+            disabled={!emailValid || busy}
+            aria-describedby={!emailValid && !busy ? NEED_ID : undefined}
+            onClick={() => void handleSendCode()}
+          >
+            {copy.sendCode}
+          </Button>
+        ) : undefined
+      }
+    >
+      <h1 className={FRAME_TITLE}>{copy.signInTitle}</h1>
+      <p className={FRAME_BODY}>{copy.signInBody}</p>
 
-        <div className="text-center">
-          <h1 className="text-xl font-bold tracking-tight">Sign in to Paxeer</h1>
-          <p className="text-xs text-pax-muted mt-1.5 leading-relaxed">
-            One wallet across every Paxeer app — no seed phrase.
+      {nothingEnabled ? (
+        <div className="flex flex-1 flex-col items-center justify-center pb-16 text-center desktop:pb-0 desktop:pt-6">
+          <IconDisc role="accent" size={80}>
+            <LogIn className="size-10" />
+          </IconDisc>
+          <h2 className={cn(TYPE.title3, 'mt-6 text-pax-strong')}>{copy.signInUnavailableTitle}</h2>
+          <p className="mt-2 max-w-copy-320 text-callout text-pax-secondary">
+            {wallet.configError ?? copy.signInUnavailableBody}
           </p>
         </div>
-
-        {anyError && (
-          <p id="signin-error" role="alert" className="text-pax-error text-xs text-center">
-            {anyError}
-          </p>
-        )}
-
-        <div className="flex w-full flex-wrap items-center justify-center gap-2">
-          {SOCIAL_PROVIDERS.map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              aria-label={label}
-              disabled={busy}
-              onClick={() => void handleOAuth(id)}
-              onFocus={showFocusRing}
-              onBlur={hideFocusRing}
-              className="pax-signin-field bg-pax-mid text-pax-bg flex min-h-12 flex-1 items-center justify-center rounded-xl hover:bg-pax-overlay focus-visible:bg-pax-overlay focus-visible:ring-2 focus-visible:ring-pax-accent focus-visible:opacity-70 active:scale-95 disabled:opacity-40"
-            >
-              {busy ? <Loader2 className="size-4 animate-spin" /> : <Icon className="size-4" />}
-            </button>
-          ))}
-        </div>
-
-        {isSignInMethodEnabled('email') && (
-          <>
-            <label htmlFor="signin-email" className="text-sm font-semibold">
-              Email
-            </label>
-            <div className="pax-signin-field bg-pax-control flex min-h-12 w-full items-center justify-start gap-3 rounded-2xl pl-4 pr-1">
-              <input
-                type="email"
-                id="signin-email"
-                aria-label="Email"
-                aria-invalid={Boolean(anyError)}
-                aria-describedby={anyError ? 'signin-error' : undefined}
-                name="email"
-                autoCapitalize="none"
-                spellCheck={false}
-                autoComplete="email"
-                inputMode="email"
-                autoFocus
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229)
-                    void handleSendCode();
-                }}
-                disabled={busy}
-                className="min-w-0 min-h-12 flex-1 bg-transparent text-base outline-hidden placeholder:text-pax-mid disabled:opacity-50"
-              />
-              <button
-                type="button"
-                aria-label="Send code"
-                onClick={() => void handleSendCode()}
-                disabled={!emailValid || busy}
-                className={`flex h-10 w-12 shrink-0 items-center justify-center rounded-xl transition-all active:scale-95 focus-visible:ring-2 focus-visible:ring-pax-accent ${emailValid ? 'bg-pax-accent text-pax-on-accent' : 'bg-pax-mid text-pax-bg cursor-not-allowed'}`}
-              >
-                {busy ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <ArrowRight className="h-5 w-5" />
-                )}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+      ) : (
+        <>
+          {SOCIAL_PROVIDERS.length > 0 && (
+            <ListGroup surface="raised" className="mt-6">
+              {SOCIAL_PROVIDERS.map(({ id, label, Icon }) => (
+                <ProviderRow
+                  key={id}
+                  label={label}
+                  text={copy.continueWith.replace('{provider}', label)}
+                  Icon={Icon}
+                  loading={pending === id}
+                  disabled={busy}
+                  onClick={() => void handleOAuth(id)}
+                />
+              ))}
+            </ListGroup>
+          )}
+          {emailEnabled && (
+            <>
+              {SOCIAL_PROVIDERS.length > 0 && <OrDivider className="mt-4" />}
+              <div className={cn('mt-4', anyError && FIELD_IN_ERROR)}>
+                <TextField
+                  type="email"
+                  id="signin-email"
+                  label={copy.emailLabel}
+                  aria-invalid={Boolean(anyError)}
+                  aria-describedby={anyError ? ERROR_ID : undefined}
+                  name="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  autoComplete="email"
+                  inputMode="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  readOnly={pending === 'send'}
+                  onChange={(e) => setEmail(e.target.value)}
+                  onBlur={() => {
+                    if (email.trim() && !emailValid) setLocalError(copy.invalidEmail);
+                  }}
+                  onKeyDown={(e) => {
+                    if (submitsOnEnter(e)) void handleSendCode();
+                  }}
+                />
+                {anyError && <ErrorLine>{anyError}</ErrorLine>}
+              </div>
+            </>
+          )}
+          {!emailEnabled && anyError && <ErrorLine>{anyError}</ErrorLine>}
+        </>
+      )}
+    </OnboardingFrame>
   );
 }

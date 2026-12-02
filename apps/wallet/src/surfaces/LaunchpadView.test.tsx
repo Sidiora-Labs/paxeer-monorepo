@@ -21,6 +21,8 @@ import {
   click,
   eventVectors,
   expectedField,
+  fieldError,
+  fieldName,
   mountSurface,
   radio,
   text,
@@ -67,9 +69,10 @@ describe('LaunchpadView', () => {
       await typeInto(container, 'minOut', fixture.minOut);
       for (const minutes of ['', '0', '-5', '1.5']) {
         await typeInto(container, 'deadlineMinutes', minutes);
-        expect(text(container, '[data-role="build-error"]')).toBe(
-          'the deadline must be a positive whole number of minutes'
+        expect(fieldError(container, 'deadlineMinutes')).toBe(
+          'Enter a whole number of minutes above zero.'
         );
+        expect(container.querySelector('[data-role="build-error"]')).toBeNull();
         expect(container.querySelector('[data-role="preview"]')).toBeNull();
         expect(send(container)?.disabled).toBe(true);
         await click(send(container), 'disabled send');
@@ -95,9 +98,10 @@ describe('LaunchpadView', () => {
       await click(radio(container, 'Launchpad action', 'Sell'), 'sell action');
       for (const minutes of ['', '0', '-5', '1.5']) {
         await typeInto(container, 'deadlineMinutes', minutes);
-        expect(text(container, '[data-role="build-error"]')).toBe(
-          'the deadline must be a positive whole number of minutes'
+        expect(fieldError(container, 'deadlineMinutes')).toBe(
+          'Enter a whole number of minutes above zero.'
         );
+        expect(container.querySelector('[data-role="build-error"]')).toBeNull();
         expect(container.querySelector('[data-role="preview"]')).toBeNull();
         expect(send(container)?.disabled).toBe(true);
         await click(send(container), 'disabled send');
@@ -223,7 +227,7 @@ describe('LaunchpadView', () => {
     mounted = await mountSurface(chain, <LaunchpadView sidRate={null} now={now} />);
     const { container } = mounted;
 
-    expect(container.querySelector('input[name="amountIn"]')?.closest('label')?.textContent).toBe(
+    expect(fieldName(container, 'amountIn')).toBe(
       'Pay (USDL)'
     );
     await typeInto(container, 'pool', fixture.pool);
@@ -282,7 +286,7 @@ describe('LaunchpadView', () => {
     const { container } = mounted;
 
     await click(radio(container, 'Launchpad action', 'Sell'), 'sell action');
-    expect(container.querySelector('input[name="minOut"]')?.closest('label')?.textContent).toBe(
+    expect(fieldName(container, 'minOut')).toBe(
       'Receive at least (USDL)'
     );
     await typeInto(container, 'pool', fixture.pool);

@@ -1,4 +1,25 @@
 {
-  "items": [],
+  "items": [
+    {
+      "id": "surface-holder.pax",
+      "name": "surface-holder.pax",
+      "resolved_address": {
+        "hash": "0x0000000000000000000000000000000000000001"
+      },
+      "owner": {
+        "hash": "0x0000000000000000000000000000000000000001"
+      },
+      "registration_date": "2026-06-01T00:00:00Z",
+      "expiry_date": "2031-06-01T00:00:00Z",
+      "protocol": {
+        "id": "pns",
+        "short_name": "PNS",
+        "title": "Paxeer Name Service",
+        "tld_list": [
+          "pax"
+        ]
+      }
+    }
+  ],
   "next_page_params": null
 }

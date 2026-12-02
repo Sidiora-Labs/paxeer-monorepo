@@ -4,21 +4,16 @@
 
 export { SwapWidget } from './SwapWidget';
 export type { SwapWidgetProps } from './SwapWidget';
-
-export { SwapMainView } from './SwapMainView';
-export type { SwapMainViewProps } from './SwapMainView';
-export { SwapSettingsView } from './SwapSettingsView';
-export type { SwapSettingsViewProps } from './SwapSettingsView';
-export { TokenSelectorView } from './TokenSelectorView';
-export type { TokenSelectorViewProps } from './TokenSelectorView';
+export { SwapForm } from './SwapForm';
+export type { SwapFormProps } from './SwapForm';
+export { SwapReviewSheet } from './SwapReviewSheet';
+export { SwapResult } from './SwapResult';
 export { SwapConfirmDialog } from './SwapConfirmDialog';
 export type { SwapConfirmDialogProps } from './SwapConfirmDialog';
 export { SwapErrorCard } from './SwapErrorCard';
 export type { SwapErrorCardProps } from './SwapErrorCard';
 export { TokenBadge } from './TokenBadge';
 export type { TokenBadgeProps } from './TokenBadge';
-export { RouteInfoCard } from './RouteInfoCard';
-export type { RouteInfoCardProps } from './RouteInfoCard';
 
 export { useHeldTokens } from './useHeldTokens';
 export { useOutputTokens } from './useOutputTokens';

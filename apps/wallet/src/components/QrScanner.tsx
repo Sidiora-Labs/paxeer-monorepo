@@ -1,18 +1,59 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { ImagePlus, RotateCcw, SwitchCamera } from 'lucide-react';
+import { SwitchCamera, X } from 'lucide-react';
+import { Button, IconButton, Notice, PinnedActions, SheetHeader } from '@/components/ui';
 import { ModalPanel } from '@/components/ui/primitives';
-import { SvgIcon } from '@/components/ui/SvgIcon';
+import { TYPE } from '@/components/ui/kit-styles';
+import { cn } from '@/lib/cn';
 import { useLocale } from '@/providers/LocaleProvider';
+import { Dialog } from '@/components/ui/overlay';
+import type { Interface } from '@/theme/interface';
+
+/** Side of the scan window. */
+const QR_BOX = 242;
+
+/** Corner brackets of the scan window, drawn as strokes. */
+function Brackets() {
+  const arm = 'M4 36V16a12 12 0 0 1 12-12h20';
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 242 242"
+      className="pointer-events-none absolute inset-section text-pax-primary"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={4}
+      strokeLinecap="round"
+    >
+      <path d={arm} />
+      <path d={arm} transform="rotate(90 121 121)" />
+      <path d={arm} transform="rotate(180 121 121)" />
+      <path d={arm} transform="rotate(270 121 121)" />
+    </svg>
+  );
+}
 
 interface QrScannerProps {
   open: boolean;
   onClose: () => void;
   onScan: (data: string) => void;
+  /** The desktop shows the scanner as a 420 dialog with a 372 camera; a phone as a page sheet. */
+  presentation?: Interface;
 }
 
-export function QrScanner({ open, onClose, onScan }: QrScannerProps) {
+/** Close control of the scanner: a 32 disc inside a 44 target. */
+function CloseDisc({ label, onClose }: { label: string; onClose: () => void }) {
+  return (
+    <IconButton label={label} onClick={onClose} className="text-pax-primary">
+      <span aria-hidden="true" className="flex size-close-disc items-center justify-center rounded-full bg-pax-raised-control">
+        <X className="size-4" />
+      </span>
+    </IconButton>
+  );
+}
+
+export function QrScanner({ open, onClose, onScan, presentation = 'phone' }: QrScannerProps) {
   const { p, t } = useLocale();
   const scannerRef = useRef<any>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -75,7 +116,7 @@ export function QrScanner({ open, onClose, onScan }: QrScannerProps) {
           {
             fps: 15,
             qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
-              const side = Math.min(viewfinderWidth, viewfinderHeight) * 0.7;
+              const side = Math.min(QR_BOX, viewfinderWidth, viewfinderHeight);
               return { width: Math.floor(side), height: Math.floor(side) };
             },
             disableFlip: false,
@@ -146,67 +187,80 @@ export function QrScanner({ open, onClose, onScan }: QrScannerProps) {
 
   if (!open) return null;
 
+  const notice = error ? (
+    <Notice
+      tone={error === p.qrNotFound ? 'warning' : 'error'}
+      title={error === p.cameraDenied || error === p.cameraMissing ? p.scanQr : undefined}
+      className="w-full"
+      action={error === p.cameraMissing ? undefined : { label: t.common.retry, onClick: handleRetry }}
+    >
+      {error}
+    </Notice>
+  ) : (
+    <p className={cn('text-center text-pax-secondary', TYPE.callout)}>{p.scanInstruction}</p>
+  );
+  const camera = (
+    <div className="relative w-full overflow-hidden rounded-16 bg-pax-raised-card">
+      <div id="qr-scanner-region" className="aspect-square w-full" />
+      <Brackets />
+    </div>
+  );
+  const flip = (
+    <IconButton label={p.switchCamera} onClick={handleFlipCamera}>
+      <SwitchCamera aria-hidden="true" />
+    </IconButton>
+  );
+
+  if (presentation === 'desktop') {
+    return (
+      <Dialog
+        open
+        onClose={onClose}
+        title={p.scanQr}
+        width={420}
+        labels={{ close: t.common.close, back: t.common.back }}
+        footer={
+          <Button variant="secondary" size="block" onClick={handleFileImport}>
+            {t.send.chooseImage}
+          </Button>
+        }
+      >
+        <div data-scanner="desktop" className="flex flex-col items-center gap-4">
+          <div id="qr-file-scan" className="hidden" />
+          {camera}
+          <div className="flex w-full items-start gap-2">
+            <div className="min-w-0 flex-1">{notice}</div>
+            {flip}
+          </div>
+        </div>
+      </Dialog>
+    );
+  }
+
   return (
     <ModalPanel
       onDismiss={onClose}
       aria-label={p.scanQr}
       tabIndex={-1}
-      className="pax-scanner fixed inset-0 z-[60] bg-pax-bg flex flex-col outline-hidden"
+      className="pax-scanner fixed inset-0 z-page-sheet mx-auto flex max-w-column flex-col overflow-hidden bg-pax-raised-sheet pt-[var(--safe-area-top)] outline-hidden"
     >
       {/* Hidden container for file-based QR scanning */}
       <div id="qr-file-scan" className="hidden" />
-
-      {/* Header */}
-      <div className="relative z-10 flex flex-wrap gap-2 items-center justify-between px-4 pt-4 safe-area-pt">
-        <button
-          onClick={onClose}
-          aria-label={t.common.close}
-          className="p-2.5 rounded-full bg-pax-control backdrop-blur-xs press-scale"
-        >
-          <SvgIcon name="x" className="w-5 h-5" />
-        </button>
-        <h2 className="text-sm font-semibold text-pax-light">{p.scanQr}</h2>
-        <div className="flex gap-2">
-          <button
-            onClick={handleFileImport}
-            aria-label={p.importQr}
-            className="p-2.5 rounded-full bg-pax-control backdrop-blur-xs press-scale"
-          >
-            <ImagePlus className="w-5 h-5 text-pax-light" />
-          </button>
-          <button
-            onClick={handleFlipCamera}
-            aria-label={p.switchCamera}
-            className="p-2.5 rounded-full bg-pax-control backdrop-blur-xs press-scale"
-          >
-            <SwitchCamera className="w-5 h-5 text-pax-light" />
-          </button>
-        </div>
+      <SheetHeader
+        title={p.scanQr}
+        leading={<CloseDisc label={t.send.closeScanner} onClose={onClose} />}
+        trailing={flip}
+      />
+      <div data-scanner="phone" className="flex flex-1 flex-col items-center justify-center gap-4 px-4">
+        <div className="w-full max-w-sm">{camera}</div>
+        <div className="w-full max-w-sm">{notice}</div>
       </div>
-
-      {/* Scanner viewport */}
-      <div className="flex-1 flex items-center justify-center" ref={containerRef}>
-        <div className="relative w-full max-w-sm mx-4">
-          <div id="qr-scanner-region" className="rounded-2xl" />
-        </div>
-      </div>
-
-      {/* Instructions / Error */}
-      <div className="px-6 pb-8 safe-area-pb text-center">
-        {error ? (
-          <div className="bg-pax-error-muted rounded-xl px-4 py-3 wallet-space-y-2">
-            <p className="text-xs text-pax-error">{error}</p>
-            <button
-              onClick={handleRetry}
-              className="inline-flex items-center gap-1.5 text-xs text-pax-light hover:text-pax-light"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              {t.common.retry}
-            </button>
-          </div>
-        ) : (
-          <p className="text-xs text-pax-muted">{p.scanInstruction}</p>
-        )}
+      <div className="pb-[var(--safe-area-bottom)]">
+        <PinnedActions variant="inline">
+          <Button variant="secondary" size="block" onClick={handleFileImport}>
+            {t.send.chooseImage}
+          </Button>
+        </PinnedActions>
       </div>
     </ModalPanel>
   );

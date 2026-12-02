@@ -1,103 +1,173 @@
-import { motionDurations, motionEase } from './motion';
-import { surfaceTokens } from './tokens';
+import { MOTION_TOKENS_MS, motionDurations, motionEase, motionEaseOut, motionEasePush } from './motion';
+import { DESKTOP_RAMP, PHONE_RAMP, surfaceTokens } from './tokens';
 import type { ThemeData, ThemeId, ThemePalette, ThemeSelection } from './schema';
+import { LEGACY_COLOR_ALIASES } from './schema';
 
 export const qrColors = { background: '#ffffff', foreground: '#000000' } as const;
 
+/*
+ * Neutrals: light hue 268 (chroma 2.8), dark hue 277 (chroma at most 6.6); accent hue 291. The lightness steps
+ * between surface levels are fixed: dark card − page 10.3 L*, control 18.1, pressed 24.5, highest 30.7; the
+ * raised set 10.3 / 18.1 / 24.5 / 35.8 above the page. Light: page 95.7, container 97.2, card 100, control 92.6,
+ * pressed 90.5, highest 84.1.
+ */
 const light: ThemePalette = {
   id: 'light',
   label: 'Light',
   scheme: 'light',
-  canvas: '#efeff4',
+  canvas: '#F0F3F8',
   colors: {
     surface: {
-      base: 'var(--color-ios-light-surface)',
-      raised: 'var(--color-ios-light-surface-1)',
-      card: 'var(--color-ios-light-surface-2)',
-      control: 'var(--color-ios-light-surface-variant)',
-      overlay: 'var(--color-ios-light-surface-3)',
+      page: '#F0F3F8',
+      base: '#F0F3F8',
+      container: '#F4F7FD',
+      card: '#FFFFFF',
+      control: '#E7EAEF',
+      pressed: '#E1E4E9',
+      'container-highest': '#CFD2D6',
+      popover: '#F0F3F8',
+    },
+    raised: {
+      sheet: '#F0F3F8',
+      card: '#FFFFFF',
+      control: '#E7EAEF',
+      pressed: '#E1E4E9',
     },
     action: {
-      primary: 'var(--color-ios-primary)',
-      'primary-muted': 'var(--color-ios-primary-tint)',
-      'on-primary': '#ffffff',
+      fill: '#2B4FDA',
+      'on-fill': '#FFFFFF',
+      'fill-pressed': '#2646C0',
+      text: '#294DDA',
+      'primary-muted': 'rgba(43, 79, 218, 0.10)',
     },
     text: {
-      strong: '#000000',
-      primary: '#000000',
-      secondary: 'rgba(60, 60, 67, 0.6)',
-      tertiary: 'rgba(60, 60, 67, 0.3)',
-      disabled: 'rgba(60, 60, 67, 0.18)',
+      strong: '#0E1016',
+      primary: '#0E1016',
+      secondary: '#4B5262',
+      tertiary: '#5D6679',
+      disabled: '#98A2B3',
     },
-    status: { success: '#248a3d', danger: '#ff3b30', warning: '#c93400', info: '#007aff' },
+    status: {
+      success: '#087645',
+      danger: '#C22C33',
+      warning: '#945700',
+      info: '#2C5282',
+      'success-container': '#E7F4EE',
+      'danger-container': '#FAEBEB',
+      'warning-container': '#F8F0E6',
+      'info-container': '#EAEEF3',
+    },
     border: {
-      subtle: 'var(--k-hairline-color)',
-      strong: '#c6c6c8',
-      separator: 'rgba(60, 60, 67, 0.29)',
+      subtle: 'rgba(16, 18, 24, 0.06)',
+      separator: 'rgba(16, 18, 24, 0.24)',
+      input: 'rgba(16, 18, 24, 0.55)',
+      strong: 'rgba(16, 18, 24, 0.55)',
+    },
+    state: {
+      hover: 'rgba(0, 0, 0, 0.05)',
+      pressed: 'rgba(0, 0, 0, 0.08)',
+      focus: 'rgba(0, 0, 0, 0.12)',
     },
     overlay: {
-      scrim: 'rgba(0, 0, 0, 0.4)',
-      glass: 'var(--color-ios-light-glass)',
-      nav: 'var(--color-ios-light-glass)',
-      shimmer: 'rgba(120, 120, 128, 0.08)',
-      'shimmer-strong': 'rgba(120, 120, 128, 0.16)',
+      scrim: 'rgba(0, 0, 0, 0.40)',
+      'scrim-desktop': 'rgba(18, 19, 23, 0.32)',
+      glass: 'rgba(255, 255, 255, 0.75)',
+      nav: 'rgba(255, 255, 255, 0.75)',
+      shimmer: 'rgba(33, 34, 38, 0.04)',
+      'shimmer-strong': 'rgba(33, 34, 38, 0.06)',
     },
   },
-  shadow: { sheet: 'var(--shadow-ios-light-glass)', menu: 'var(--shadow-ios-light-glass)' },
+  shadow: { float: '0 8px 24px -8px rgba(0, 0, 0, 0.18)' },
 };
 
 const dark: ThemePalette = {
   id: 'dark',
   label: 'Dark',
   scheme: 'dark',
-  canvas: '#000000',
+  canvas: '#0A0C12',
   colors: {
     surface: {
-      base: 'var(--color-ios-dark-surface)',
-      raised: 'var(--color-ios-dark-surface-1)',
-      card: 'var(--color-ios-dark-surface-2)',
-      control: 'var(--color-ios-dark-surface-variant)',
-      overlay: 'var(--color-ios-dark-surface-3)',
+      page: '#0A0C12',
+      base: '#0A0C12',
+      container: '#181C24',
+      card: '#1F232C',
+      control: '#2F333D',
+      pressed: '#3E424C',
+      'container-highest': '#4C505A',
+      popover: '#1F232C',
+    },
+    raised: {
+      sheet: '#1F232C',
+      card: '#2F333D',
+      control: '#3E424C',
+      pressed: '#585C67',
     },
     action: {
-      primary: 'var(--color-ios-primary)',
-      'primary-muted': 'var(--color-ios-primary-tint)',
-      'on-primary': '#ffffff',
+      fill: '#2A68E6',
+      'on-fill': '#FFFFFF',
+      'fill-pressed': '#255CCA',
+      text: '#8FA9FF',
+      'primary-muted': 'rgba(79, 125, 255, 0.14)',
     },
     text: {
-      strong: '#ffffff',
-      primary: '#ffffff',
-      secondary: 'rgba(235, 235, 245, 0.6)',
-      tertiary: 'rgba(235, 235, 245, 0.3)',
-      disabled: 'rgba(235, 235, 245, 0.18)',
+      strong: '#FFFFFF',
+      primary: '#F2F4F8',
+      secondary: '#A8B0BF',
+      tertiary: '#9AA3B4',
+      disabled: '#5C6475',
     },
-    status: { success: '#30d158', danger: '#ff453a', warning: '#ff9f0a', info: '#0a84ff' },
+    status: {
+      success: '#2FD27D',
+      danger: '#FF6A66',
+      warning: '#F5B544',
+      info: '#63B3ED',
+      'success-container': '#213C37',
+      'danger-container': '#3E2B33',
+      'warning-container': '#3D372F',
+      'info-container': '#293747',
+    },
     border: {
-      subtle: 'var(--k-hairline-color)',
-      strong: '#38383a',
-      separator: 'rgba(84, 84, 88, 0.6)',
+      subtle: 'rgba(255, 255, 255, 0.06)',
+      separator: 'rgba(255, 255, 255, 0.16)',
+      input: 'rgba(235, 238, 245, 0.45)',
+      strong: 'rgba(255, 255, 255, 0.40)',
+    },
+    state: {
+      hover: 'rgba(255, 255, 255, 0.06)',
+      pressed: 'rgba(255, 255, 255, 0.10)',
+      focus: 'rgba(255, 255, 255, 0.14)',
     },
     overlay: {
-      scrim: 'rgba(0, 0, 0, 0.4)',
-      glass: 'var(--color-ios-dark-glass)',
-      nav: 'var(--color-ios-dark-glass)',
-      shimmer: 'rgba(118, 118, 128, 0.18)',
-      'shimmer-strong': 'rgba(118, 118, 128, 0.32)',
+      scrim: 'rgba(0, 0, 0, 0.50)',
+      'scrim-desktop': 'rgba(0, 0, 0, 0.56)',
+      glass: 'rgba(47, 51, 61, 0.60)',
+      nav: 'rgba(47, 51, 61, 0.60)',
+      shimmer: 'rgba(255, 255, 255, 0.04)',
+      'shimmer-strong': 'rgba(255, 255, 255, 0.06)',
     },
   },
-  shadow: { sheet: 'var(--shadow-ios-dark-glass)', menu: 'var(--shadow-ios-dark-glass)' },
+  shadow: { float: '0 8px 24px -8px rgba(0, 0, 0, 0.60)' },
 };
 
 export const DEFAULT_SELECTION: ThemeSelection = { theme: 'system' };
+
+const easing = (curve: readonly number[]) => `cubic-bezier(${curve.join(', ')})`;
 
 export const themeCatalogue: ThemeData = {
   themes: { light, dark },
   properties: surfaceTokens,
   typography: {
-    sizes: { xs: 0.75, sm: 0.875, md: 1, lg: 1.25, xl: 1.75 },
+    sizes: { xs: 0.75, sm: 0.9375, md: 1, lg: 1.0625, xl: 1.75 },
     lineHeights: { tight: 1.2, body: 1.5 },
-    weights: { light: 300, regular: 400, medium: 500, semibold: 600, bold: 700 },
-    sans: '-apple-system, SF Pro Text, SF UI Text, system-ui, Helvetica Neue, Helvetica, Arial, sans-serif',
+    weights: { light: 400, regular: 400, medium: 500, semibold: 600, bold: 700 },
+    phoneRamp: PHONE_RAMP,
+    desktopRamp: DESKTOP_RAMP,
+    tracking: { amount: '-0.03em', display: '-0.015em', title: '-0.01em', label: '0.06em' },
+    // The Apple names first (iOS and macOS unchanged), then `system-ui`, so any other desktop and Android reach
+    // their interface typeface (Segoe UI on Windows, Roboto on Android, the desktop's own on Linux); the named
+    // families after it are only for engines without `system-ui`. One stack for the page, the library root and
+    // every portal (globals.css points the library's stacks at it).
+    sans: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Helvetica, Arial, sans-serif',
     mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
   },
   layout: {
@@ -146,13 +216,17 @@ export const themeCatalogue: ThemeData = {
     fast: motionDurations.fast * 1000,
     normal: motionDurations.normal * 1000,
     slow: motionDurations.slow * 1000,
-    ease: `cubic-bezier(${motionEase.join(', ')})`,
+    ease: easing(motionEase),
+    easeOut: easing(motionEaseOut),
+    easePush: easing(motionEasePush),
+    tokens: MOTION_TOKENS_MS,
   },
   aliases: [
-    ['--pax-bg', '--color-surface-base'],
-    ['--pax-surface', '--color-surface-raised'],
+    ...LEGACY_COLOR_ALIASES,
+    ['--pax-bg', '--color-surface-page'],
+    ['--pax-surface', '--color-surface-card'],
     ['--pax-card', '--color-surface-card'],
-    ['--pax-accent', '--color-action-primary'],
+    ['--pax-accent', '--color-action-fill'],
     ['--pax-accent-dim', '--color-action-primary-muted'],
     ['--pax-mid-dark', '--color-text-disabled'],
     ['--pax-mid', '--color-text-tertiary'],

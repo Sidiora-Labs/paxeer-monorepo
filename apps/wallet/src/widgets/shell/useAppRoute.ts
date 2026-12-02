@@ -1,73 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  parseRouteUrl,
-  serializeRoute,
-  SHELL_ROUTE_NAMES,
-  type ShellRoute,
-  type ShellRouteName,
-} from '@/domains/shell';
+/**
+ * The former route hook, kept for its importers until their views move to the
+ * shell interface. Implemented over `useShell`.
+ */
+import { useCallback, useMemo } from 'react';
+import { SHELL_ROUTE_NAMES, type ShellRoute, type ShellRouteName } from '@/domains/shell';
+import { defaultRoute, topRoute } from './navigator';
+import { useShell } from './useShell';
 
 export const APP_ROUTES = SHELL_ROUTE_NAMES;
 export type AppRoute = ShellRouteName;
-
-interface PaxportHistoryState {
-  paxportRoute: ShellRouteName;
-  paxportSession: string;
-  paxportDepth: number;
-}
-
-function historyState(
-  value: unknown,
-  session: string,
-): PaxportHistoryState | null {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    (value as Partial<PaxportHistoryState>).paxportSession !== session ||
-    !Number.isSafeInteger((value as Partial<PaxportHistoryState>).paxportDepth) ||
-    ((value as Partial<PaxportHistoryState>).paxportDepth ?? -1) < 0
-  ) {
-    return null;
-  }
-  return value as PaxportHistoryState;
-}
-
-function defaultRoute(name: AppRoute): ShellRoute {
-  switch (name) {
-    case 'send':
-      return { name };
-    case 'token-detail':
-    case 'tx-detail':
-      return { name: 'portfolio' };
-    default:
-      return { name };
-  }
-}
-
-function routeFromExternal(input: unknown): ShellRoute | null {
-  if (typeof input !== 'string' || input.length > 2_048) return null;
-  if ((SHELL_ROUTE_NAMES as readonly string[]).includes(input)) {
-    return defaultRoute(input as AppRoute);
-  }
-  try {
-    const incoming = new URL(input, window.location.origin);
-    if (incoming.protocol === 'web+paxeer:') {
-      const normalized = new URL('/wallet/', window.location.origin);
-      incoming.searchParams.forEach((value, key) => {
-        normalized.searchParams.append(key, value);
-      });
-      const parsed = parseRouteUrl(normalized);
-      return parsed.ok ? parsed.value : null;
-    }
-    if (incoming.origin !== window.location.origin) return null;
-    const parsed = parseRouteUrl(incoming);
-    return parsed.ok ? parsed.value : null;
-  } catch {
-    return null;
-  }
-}
 
 export interface AppRouteState {
   routeState: ShellRoute;
@@ -85,108 +28,36 @@ export interface AppRouteState {
 }
 
 export function useAppRoute(): AppRouteState {
-  const [routeState, setRouteState] = useState<ShellRoute>({
-    name: 'portfolio',
-  });
-  const historySession = useRef('');
+  const shell = useShell();
+  const { location, navigate, replace, pop, push, openSheet } = shell;
+  const routeState = topRoute(location);
 
-  const getHistorySession = useCallback(() => {
-    if (!historySession.current) {
-      historySession.current =
-        globalThis.crypto?.randomUUID?.() ??
-        `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-    }
-    return historySession.current;
-  }, []);
-
-  const commit = useCallback(
-    (next: ShellRoute, mode: 'push' | 'replace' = 'push') => {
-      const serialized = serializeRoute(next);
-      const parsed = parseRouteUrl(new URL(serialized, window.location.origin));
-      const safe = parsed.ok ? parsed.value : ({ name: 'portfolio' } as const);
-      const session = getHistorySession();
-      const current = historyState(window.history.state, session);
-      const depth =
-        mode === 'push' ? (current?.paxportDepth ?? 0) + 1 : current?.paxportDepth ?? 0;
-      const state: PaxportHistoryState = {
-        paxportRoute: safe.name,
-        paxportSession: session,
-        paxportDepth: depth,
-      };
-      if (mode === 'replace') {
-        window.history.replaceState(state, '', serializeRoute(safe));
-      } else {
-        window.history.pushState(state, '', serializeRoute(safe));
-      }
-      setRouteState(safe);
-    },
-    [getHistorySession],
-  );
-
-  useEffect(() => {
-    const initial = parseRouteUrl(window.location.href);
-    commit(initial.ok ? initial.value : { name: 'portfolio' }, 'replace');
-
-    const onPopState = () => {
-      const parsed = parseRouteUrl(window.location.href);
-      setRouteState(parsed.ok ? parsed.value : { name: 'portfolio' });
-    };
-    const onNavigate = (event: Event) => {
-      const detail = (event as CustomEvent<{ route?: unknown; url?: unknown }>).detail;
-      const next = routeFromExternal(detail?.route ?? detail?.url);
-      if (next) commit(next);
-    };
-    const onWorkerMessage = (event: MessageEvent) => {
-      if (event.data?.type !== 'PAXPORT_NAVIGATE') return;
-      const next = routeFromExternal(event.data.route);
-      if (next) commit(next);
-    };
-    window.addEventListener('popstate', onPopState);
-    window.addEventListener('paxeer:deeplink', onNavigate);
-    window.addEventListener('paxeer:push-navigate', onNavigate);
-    navigator.serviceWorker?.addEventListener('message', onWorkerMessage);
-    return () => {
-      window.removeEventListener('popstate', onPopState);
-      window.removeEventListener('paxeer:deeplink', onNavigate);
-      window.removeEventListener('paxeer:push-navigate', onNavigate);
-      navigator.serviceWorker?.removeEventListener('message', onWorkerMessage);
-    };
-  }, [commit]);
-
-  const setRoute = useCallback(
-    (name: AppRoute) => commit(defaultRoute(name)),
-    [commit],
-  );
-  const replaceRoute = useCallback(
-    (next: ShellRoute) => commit(next, 'replace'),
-    [commit],
-  );
+  const setRoute = useCallback((name: AppRoute) => navigate(defaultRoute(name)), [navigate]);
+  const replaceRoute = useCallback((next: ShellRoute) => replace(next), [replace]);
   const goBack = useCallback(
-    (fallback: ShellRoute = { name: 'portfolio' }) => {
-      commit(fallback, 'replace');
+    (fallback?: ShellRoute) => {
+      const atRoot = location.sheets.length === 0 && location.overlay === null && location.stack.length <= 1;
+      if (atRoot && fallback) replace(fallback);
+      else pop();
     },
-    [commit],
+    [location, pop, replace]
   );
   const navigateToSend = useCallback(
-    (token?: string) => commit({ name: 'send', ...(token ? { token } : {}) }),
-    [commit],
+    (token?: string) => openSheet({ name: 'send', ...(token ? { token } : {}) }),
+    [openSheet]
   );
   const navigateToToken = useCallback(
     (token: string, symbol?: string) =>
-      commit({
-        name: 'token-detail',
-        token,
-        ...(symbol ? { symbol } : {}),
-      }),
-    [commit],
+      push({ name: 'token-detail', token, ...(symbol ? { symbol } : {}) }),
+    [push]
   );
   const navigateToTx = useCallback(
-    (hash: string) => commit({ name: 'tx-detail', hash }),
-    [commit],
+    (hash: string) => openSheet({ name: 'tx-detail', hash }),
+    [openSheet]
   );
+
   return useMemo(() => {
-    const tokenDetail =
-      routeState.name === 'token-detail' ? routeState : null;
+    const tokenDetail = routeState.name === 'token-detail' ? routeState : null;
     const transaction = routeState.name === 'tx-detail' ? routeState : null;
     return {
       routeState,
@@ -202,13 +73,5 @@ export function useAppRoute(): AppRouteState {
       navigateToToken,
       navigateToTx,
     };
-  }, [
-    routeState,
-    setRoute,
-    replaceRoute,
-    goBack,
-    navigateToSend,
-    navigateToToken,
-    navigateToTx,
-  ]);
+  }, [routeState, setRoute, replaceRoute, goBack, navigateToSend, navigateToToken, navigateToTx]);
 }

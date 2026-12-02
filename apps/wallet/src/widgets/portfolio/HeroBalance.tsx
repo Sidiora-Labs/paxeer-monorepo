@@ -1,15 +1,19 @@
 'use client';
 
 /**
- * Hero balance card — total portfolio USD, daily PnL pill, PAX spot.
- *
- * Stateless except for the local hide toggle. All numeric work is done by the
- * orchestrator before this widget is rendered.
+ * The total of the Wallet tab: the display figure (44/52, fitted in the kit's ramp steps, never cut),
+ * the day change in tone and the PAX price. Centred on the phone; on the desktop it is the
+ * start of the overview row and aligns to the start. Masked through the session's flag.
  */
 
-import { useState } from 'react';
-import { formatUsd } from '@/lib/format';
-import { SvgIcon } from '@/components/ui/SvgIcon';
+import { useId, type ReactNode } from 'react';
+import { formatPrice, formatUsd } from '@/lib/format';
+import { maskFigure } from '@/components/ui/kit-styles';
+import { cn } from '@/lib/cn';
+import { useBalanceMasked } from './balanceMask';
+import { Figure } from '@/widgets/tokenDetail/Figure';
+import { signOf } from './figures';
+import { usePortfolioWords } from './words';
 
 export interface HeroBalanceProps {
   totalUsd: number;
@@ -17,7 +21,13 @@ export interface HeroBalanceProps {
   paxPrice: number;
   dailyPnlUsd: string | null;
   dailyPnlPercent: string | null;
+  /** No figures could be read: the total shows "—" and the lines below hide. */
+  unavailable?: boolean;
+  /** Desktop: controls at the end of the change line (the eye button). */
+  trailing?: ReactNode;
 }
+
+const TONE = { up: 'text-pax-success', down: 'text-pax-danger', zero: 'text-pax-secondary' } as const;
 
 export function HeroBalance({
   totalUsd,
@@ -25,58 +35,72 @@ export function HeroBalance({
   paxPrice,
   dailyPnlUsd,
   dailyPnlPercent,
+  unavailable = false,
+  trailing,
 }: HeroBalanceProps) {
-  const [hidden, setHidden] = useState(false);
+  const labelId = useId();
+  const masked = useBalanceMasked();
+  const w = usePortfolioWords();
 
-  const pnlVal = dailyPnlUsd && dailyPnlUsd !== '0' ? parseFloat(dailyPnlUsd) : null;
-  const pnlPct = dailyPnlPercent ? parseFloat(dailyPnlPercent) : 0;
-  const pos = pnlVal !== null && pnlVal >= 0;
+  const pnl = dailyPnlUsd != null ? Number(dailyPnlUsd) : null;
+  const pnlValid = pnl !== null && Number.isFinite(pnl);
+  const pct = dailyPnlPercent != null && Number.isFinite(Number(dailyPnlPercent)) ? Number(dailyPnlPercent) : null;
+  const sign = pnlValid ? signOf(pnl) : 'zero';
+  const mark = sign === 'down' ? '−' : '+';
+  const changeText = pnlValid
+    ? `${mark}${formatUsd(Math.abs(pnl))}${pct !== null ? ` (${mark}${Math.abs(pct).toFixed(2)}%)` : ''}`
+    : null;
+  const totalText = unavailable ? '—' : masked ? maskFigure('total') : formatUsd(totalUsd);
 
   return (
-    <div className="col-span-2 bg-pax-surface rounded-3xl px-5 pt-6 pb-5 relative">
-      <p className="text-size-11 font-semibold text-pax-muted tracking-[0.08em] uppercase mb-2 pr-12">
-        Total Balance
+    <section
+      aria-labelledby={labelId}
+      data-region="total"
+      className="flex flex-col items-center px-4 pt-2 text-center desktop:items-start desktop:px-0 desktop:pt-0 desktop:text-start"
+    >
+      {/* Accessible name of the block; also the text the render check waits for. */}
+      <p id={labelId} className="sr-only">
+        {w.totalBalance}
       </p>
-      <button
-        type="button"
-        aria-label={hidden ? 'Show total balance' : 'Hide total balance'}
-        onClick={() => setHidden(!hidden)}
-        className="absolute top-5 right-4 w-8 h-8 flex items-center justify-center rounded-10 bg-pax-control press-scale focus-visible:ring-2 focus-visible:ring-pax-accent"
-      >
-        <SvgIcon name="lock" className="w-4 h-4" />
-      </button>
       {loading ? (
-        <div className="h-12 w-48 shimmer rounded-lg mb-2" />
+        <div aria-hidden="true" className="flex w-full flex-col items-center gap-2 py-2 desktop:items-start">
+          <span className="h-10 w-48 animate-pulse rounded-full bg-pax-container-high" />
+          <span className="h-4 w-28 animate-pulse rounded-full bg-pax-container-high" />
+        </div>
       ) : (
-        <h1 className="text-display font-extrabold tracking-[-0.04em] leading-none mb-3">
-          {hidden ? '••••••' : formatUsd(totalUsd)}
-        </h1>
+        <div className="flex w-full min-w-0 items-center gap-3">
+          {/* The kit's stepped fit (ramp steps down to the floor, then the compact step): one line, never "…". */}
+          <Figure
+            as="h1"
+            role="total"
+            text={totalText}
+            className={cn(
+              'text-display font-semibold tracking-display tabular-nums',
+              'flex-1 desktop:w-auto desktop:flex-initial',
+              unavailable ? 'text-pax-tertiary' : 'text-pax-strong'
+            )}
+          />
+          {trailing}
+        </div>
       )}
-      {!loading && (
-        <div className="flex items-center gap-2 flex-wrap">
-          {!hidden && pnlVal !== null && (
-            <>
-              <span
-                className={`text-size-13 font-semibold ${pos ? 'text-pax-success' : 'text-pax-error'}`}
-              >
-                {pos ? '+' : ''}
-                {formatUsd(pnlVal)}
-              </span>
-              <span
-                className={`text-size-11 font-bold px-2 py-0.5 rounded-md ${pos ? 'bg-pax-success/[0.12] text-pax-success' : 'bg-pax-error/[0.12] text-pax-error'}`}
-              >
-                {pos ? '+' : ''}
-                {pnlPct.toFixed(2)}%
-              </span>
-            </>
-          )}
-          {paxPrice > 0 && (
-            <span className="text-size-11 text-pax-muted ml-auto">
-              PAX {hidden ? '•••' : formatUsd(paxPrice)}
-            </span>
+      {!loading && !unavailable && changeText && (
+        <div className="mt-1 flex min-h-6 flex-wrap items-center justify-center gap-x-3 gap-y-1 desktop:justify-start">
+          {changeText && (
+            <p
+              aria-label={masked ? `${w.today} ${maskFigure('row')}` : `${w.today} ${changeText}`}
+              className={cn('text-subhead font-medium tabular-nums', masked ? 'text-pax-secondary' : TONE[sign])}
+            >
+              {masked ? maskFigure('row') : changeText}
+              <span className="ms-1 text-pax-secondary">{w.today}</span>
+            </p>
           )}
         </div>
       )}
-    </div>
+      {!loading && !unavailable && paxPrice > 0 && (
+        <p className="mt-1 text-footnote tabular-nums text-pax-secondary desktop:hidden">
+          PAX {masked ? maskFigure('row') : formatPrice(paxPrice)}
+        </p>
+      )}
+    </section>
   );
 }

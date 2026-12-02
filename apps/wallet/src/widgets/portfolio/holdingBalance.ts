@@ -1,8 +1,8 @@
 import { formatBalance } from '@/lib/format';
 import { readTokenPrecision } from '@/widgets/send/useSendableTokens';
-import type { HoldingsGridHolding } from './HoldingsGrid';
+import type { PortfolioHolding } from './holdingTypes';
 
-export function holdingBalance(holding: HoldingsGridHolding): string {
+export function holdingBalance(holding: PortfolioHolding): string {
   const decimals = readTokenPrecision(holding.decimals ?? null);
   if (decimals === null) return 'Precision unavailable';
   const raw = holding.balance_raw ?? '0';

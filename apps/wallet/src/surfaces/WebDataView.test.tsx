@@ -255,6 +255,11 @@ describe('WebDataView', () => {
       container.querySelector(
         '[data-caps-state="unavailable"] [role="status"]:not([data-role="budgets-unavailable"])'
       )?.textContent
+    ).toBe('The network has not agreed on these caps yet.');
+    expect(
+      container
+        .querySelector('[data-caps-state="unavailable"] [role="status"]:not([data-role="budgets-unavailable"])')
+        ?.getAttribute('data-reason')
     ).toBe('consensus_unavailable');
     expect(container.querySelector('[data-grant]')).toBeNull();
     expect(refreshed).toBeGreaterThan(0);
@@ -414,6 +419,11 @@ describe('WebDataView', () => {
       container.querySelector(
         '[data-caps-state="unavailable"] [role="status"]:not([data-role="budgets-unavailable"])'
       )?.textContent
+    ).toBe('The network has not agreed on these caps yet.');
+    expect(
+      container
+        .querySelector('[data-caps-state="unavailable"] [role="status"]:not([data-role="budgets-unavailable"])')
+        ?.getAttribute('data-reason')
     ).toBe('consensus_unavailable');
     expect(container.querySelector('[data-role="caps-observation"]')).toBeNull();
     expect(grants.methods).not.toContain('eth_getLogs');

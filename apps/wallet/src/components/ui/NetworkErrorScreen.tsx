@@ -6,6 +6,10 @@ import { motionDurations } from '@/theme/motion';
 
 import { motion } from 'framer-motion';
 import { WifiOff, RefreshCw, AlertTriangle, Clock } from 'lucide-react';
+import { cn } from '@/lib/cn';
+import { Notice } from './feedback';
+import { TYPE } from './kit-styles';
+import { Button } from './primitives';
 
 type NetworkErrorVariant = 'offline' | 'api' | 'ratelimit' | 'timeout';
 
@@ -33,27 +37,27 @@ const VARIANT_CONFIG: Record<
     title: 'No connection',
     subtitle: 'Check your internet connection and try again.',
     iconClass: 'text-pax-warning',
-    bgClass: 'bg-pax-warning-muted',
+    bgClass: 'bg-pax-warning-container',
   },
   api: {
     icon: AlertTriangle,
     title: 'Something went wrong',
     subtitle: 'Could not load data. Cached info may be shown.',
-    iconClass: 'text-pax-error',
-    bgClass: 'bg-pax-error-muted',
+    iconClass: 'text-pax-danger',
+    bgClass: 'bg-pax-danger-container',
   },
   ratelimit: {
     icon: Clock,
     title: 'Too many requests',
     subtitle: 'Please wait a moment before trying again.',
     iconClass: 'text-pax-warning',
-    bgClass: 'bg-pax-warning-muted',
+    bgClass: 'bg-pax-warning-container',
   },
   timeout: {
     icon: Clock,
     title: 'Request timed out',
     subtitle: 'The server took too long to respond.',
-    iconClass: 'text-pax-muted',
+    iconClass: 'text-pax-secondary',
     bgClass: 'bg-pax-control',
   },
 };
@@ -74,63 +78,48 @@ export function NetworkErrorScreen({
       initial={{ opacity: 0, y: 'var(--space-2)' }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: motionDurations.slow, ease: motionEase }}
-      className="flex flex-col items-center justify-center text-center px-6 py-12 gap-4"
+      role="alert"
+      className="flex flex-col items-center justify-center px-4 py-10 text-center"
     >
-      <div className={`w-16 h-16 rounded-2xl flex items-center justify-center ${cfg.bgClass}`}>
-        <Icon className={`w-7 h-7 ${cfg.iconClass}`} />
-      </div>
-
-      <div className="wallet-space-y-1">
-        <p className="text-base font-semibold text-pax-light">{cfg.title}</p>
-        <p className="text-sm text-pax-muted max-w-size-260 leading-relaxed">
-          {message || cfg.subtitle}
-        </p>
-        {countdownSeconds !== undefined && countdownSeconds > 0 && (
-          <p className="text-xs font-mono text-pax-warning mt-1">Retry in {countdownSeconds}s</p>
-        )}
-      </div>
-
+      <span className={cn('flex size-20 items-center justify-center rounded-full', cfg.bgClass)}>
+        <Icon className={cn('size-10', cfg.iconClass)} />
+      </span>
+      <p className={cn('mt-6 text-pax-strong', TYPE.title2)}>{cfg.title}</p>
+      <p className={cn('mt-3 max-w-[311px] text-pax-secondary', TYPE.callout)}>{message || cfg.subtitle}</p>
+      {countdownSeconds !== undefined && countdownSeconds > 0 && (
+        <p className={cn('mt-2 tabular-nums text-pax-warning', TYPE.footnote)}>Retry in {countdownSeconds}s</p>
+      )}
       {onRetry && (!countdownSeconds || countdownSeconds === 0) && (
-        <button
-          onClick={onRetry}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-pax-control text-sm font-medium press-scale hover:bg-pax-control transition-colors"
-        >
-          <RefreshCw className="w-4 h-4" />
+        <Button size="block" leading={<RefreshCw />} onClick={onRetry} className="mt-8">
           {retryLabel}
-        </button>
+        </Button>
       )}
     </motion.div>
   );
 
   if (fullScreen) {
     return (
-      <div className="fixed inset-0 z-40 flex items-center justify-center bg-pax-bg">{content}</div>
+      <div className="fixed inset-0 z-page-sheet flex items-center justify-center bg-pax-page px-4">
+        <div className="w-full max-w-column">{content}</div>
+      </div>
     );
   }
 
   return content;
 }
 
-// ── Inline mini error banner (for list refresh failures) ────────────────────
+/** Inline error box for list refresh failures: the error variant of the notice (6.41). */
 export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <motion.div
       initial={{ opacity: 0, height: 0 }}
       animate={{ opacity: 1, height: 'auto' }}
       exit={{ opacity: 0, height: 0 }}
-      role="alert"
-      className="mx-4 my-2 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 rounded-xl bg-pax-error-muted px-4 py-2.5"
+      className="mx-4 my-2"
     >
-      <AlertTriangle className="w-4 h-4 text-pax-error shrink-0" />
-      <p className="min-w-0 text-xs text-pax-error">{message}</p>
-      {onRetry && (
-        <button
-          onClick={onRetry}
-          className="col-start-2 justify-self-start text-xs text-pax-error font-medium press-scale"
-        >
-          Retry
-        </button>
-      )}
+      <Notice tone="error" action={onRetry ? { label: 'Retry', onClick: onRetry } : undefined}>
+        {message}
+      </Notice>
     </motion.div>
   );
 }

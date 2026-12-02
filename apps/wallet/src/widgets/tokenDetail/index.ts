@@ -2,7 +2,7 @@
  * Token detail widget — barrel.
  */
 
-export { TokenDetailWidget } from './TokenDetailWidget';
+export { TokenDetailWidget, resolveTokenDetailIdentity } from './TokenDetailWidget';
 export type { TokenDetailWidgetProps } from './TokenDetailWidget';
 
 export { PriceHero } from './PriceHero';
@@ -25,4 +25,4 @@ export { InfoCard } from './InfoCard';
 export type { InfoCardProps } from './InfoCard';
 export { ActivityFeed } from './ActivityFeed';
 export type { ActivityFeedProps } from './ActivityFeed';
-export { SectionLabel, MetricCard, InfoRow, SocialPill } from './Atoms';
+export { DetailSection } from './Section';

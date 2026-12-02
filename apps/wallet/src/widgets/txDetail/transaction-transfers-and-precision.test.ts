@@ -12,6 +12,7 @@ import { queryKeys } from '@/lib/queries/keys';
 import { shortenAddress } from '@/lib/format';
 import { WalletProvider, useWallet, type WalletContextValue } from '@/wallet/WalletProvider';
 import { announceInjected, INJECTED_UUID, TestInjectedProvider } from '@/wallet/test/injected';
+import { LocaleProvider } from '@/providers/LocaleProvider';
 import { TxDetailWidget } from './TxDetailWidget';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -144,12 +145,16 @@ async function mount() {
       createElement(
         QueryClientProvider,
         { client },
-        createElement(WalletProvider, {
-          config: null,
-          identity: null,
-          eventTarget: target,
-          children: createElement(Probe),
-        })
+        createElement(
+          LocaleProvider,
+          null,
+          createElement(WalletProvider, {
+            config: null,
+            identity: null,
+            eventTarget: target,
+            children: createElement(Probe),
+          })
+        )
       )
     );
   });
@@ -174,14 +179,14 @@ async function mount() {
 }
 
 function headline() {
-  const amount = container.querySelector('p.text-3xl');
+  const amount = container.querySelector('[data-ui="tx-amount"]');
   if (!amount) throw new Error('Transaction amount was not rendered');
   return amount.textContent;
 }
 
 function detail(label: string) {
-  const element = Array.from(container.querySelectorAll('span')).find(
-    (span) => span.textContent === label
+  const element = Array.from(container.querySelectorAll('dt')).find(
+    (term) => term.textContent === label
   );
   if (!element) throw new Error(`Detail was not rendered: ${label}`);
   return element.parentElement?.textContent;
@@ -197,8 +202,8 @@ async function tx_detail_first_transfer_selects_wallet_endpoints() {
   expect(container.textContent).toContain('Received');
   expect(detail('From')).toBe(`From${shortenAddress(pool)}`);
   expect(container.textContent).not.toContain('UNRELATED');
-  expect(detail('Status')).toBe('StatusSucceeded');
-  expect(detail('Network Fee')).toBe('Network Fee-0.000021 PAX');
+  expect(detail('Status')).toBe('StatusConfirmed');
+  expect(detail('Network fee')).toBe('Network fee-0.000021 PAX');
 }
 
 async function tx_detail_multiple_wallet_transfers_keep_each_direction_and_counterparty() {
@@ -214,8 +219,8 @@ async function tx_detail_multiple_wallet_transfers_keep_each_direction_and_count
   expect(rows?.textContent).toContain(`Sent WHOLETo ${shortenAddress(pool)}-7 WHOLE`);
   expect(rows?.textContent).toContain(`Received OUTPUTFrom ${shortenAddress(router)}+1.25 OUTPUT`);
   expect(rows?.textContent).not.toContain('UNRELATED');
-  expect(detail('Status')).toBe('StatusSucceeded');
-  expect(detail('Network Fee')).toBe('Network Fee-0.000021 PAX');
+  expect(detail('Status')).toBe('StatusConfirmed');
+  expect(detail('Network fee')).toBe('Network fee-0.000021 PAX');
 }
 
 async function tx_detail_zero_decimals_preserves_numeric_and_string_zero() {

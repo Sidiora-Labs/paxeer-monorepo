@@ -17,6 +17,7 @@ import {
 } from './InferenceView';
 import { decodeInferenceCredit } from './useSurface';
 import { SURFACE_ROUTES, type SurfaceId } from './routes';
+import { fieldError } from './test/chain';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -173,16 +174,14 @@ async function inference_form_refuses_unrepresentable_and_zero_caps() {
   await enterField(container, 'settlementAddress', settlementAddress);
   await enterField(container, 'priceCap', '0.000000000000000001');
   await enterField(container, 'totalCap', '1');
-  expect(container.querySelector('[data-role="build-error"]')?.textContent).toBe(
-    'Enter a positive price per thousand with at most 15 decimal places.'
-  );
+  expect(fieldError(container, 'priceCap')).toBe('Enter a price above zero with at most 15 decimals.');
+  expect(container.querySelector('[data-role="build-error"]')).toBeNull();
   expect(container.querySelector('[data-role="encoded"]')?.textContent).toBe('');
   expect(container.querySelector('[data-role="preview"]')).toBeNull();
   await enterField(container, 'priceCap', '0.003');
   await enterField(container, 'totalCap', '0');
-  expect(container.querySelector('[data-role="build-error"]')?.textContent).toBe(
-    'Invalid inference market quantity'
-  );
+  expect(fieldError(container, 'totalCap')).toBe('Enter an amount above zero.');
+  expect(container.querySelector('[data-role="build-error"]')).toBeNull();
   expect(container.querySelector('[data-role="encoded"]')?.textContent).toBe('');
   expect(() =>
     buildInferenceFunding({ ...room, state: 1 }, id('07'), settlementAddress, '0.003', '1')

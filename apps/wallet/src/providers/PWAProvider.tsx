@@ -45,7 +45,6 @@ interface PWAActions {
 interface PWAUIState {
   showInstallPrompt: boolean;
   showNotificationPrompt: boolean;
-  showFloatingIcon: boolean;
 }
 
 type PWAContextValue = PWAState & PWAActions & PWAUIState;
@@ -87,7 +86,6 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
 
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
   const [showNotificationPrompt, setShowNotificationPrompt] = useState(false);
-  const [showFloatingIcon, setShowFloatingIcon] = useState(false);
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const workerRef = useRef<ServiceWorkerHandle | null>(null);
 
@@ -148,7 +146,6 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
       setIsInstalled(true);
       setIsInstallable(false);
       setShowInstallPrompt(false);
-      setShowFloatingIcon(false);
       deferredPromptRef.current = null;
     });
 
@@ -168,15 +165,6 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
 
     return () => clearTimeout(timer);
   }, [pushSupported, notificationPermission]);
-
-  // ── Show floating icon when installable and not showing banner ─────────
-  useEffect(() => {
-    if (isInstallable && !isStandalone && !showInstallPrompt) {
-      setShowFloatingIcon(true);
-    } else {
-      setShowFloatingIcon(false);
-    }
-  }, [isInstallable, isStandalone, showInstallPrompt]);
 
   // ── Actions ────────────────────────────────────────────────────────────
 
@@ -292,7 +280,6 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
     updateAvailable,
     showInstallPrompt,
     showNotificationPrompt,
-    showFloatingIcon,
     promptInstall,
     requestPushPermission,
     subscribePush,

@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import {
+  checkSlippageInput,
+  formatSlippage,
+  impactLevel,
+  presetLabel,
+  SLIPPAGE_PRESETS_BPS,
+  swapButtonState,
+  type SwapButtonInputs,
+} from './swapButtonState';
+
+const base: SwapButtonInputs = {
+  networkReady: true,
+  online: true,
+  hasAccount: true,
+  intentOpen: false,
+  amount: '1',
+  unsupported: false,
+  quoting: false,
+  hasQuote: true,
+  quoteError: '',
+  overBalance: false,
+  balanceLoading: false,
+  feesShort: false,
+  priceImpact: 0.2,
+  paySymbol: 'PAX',
+};
+
+const at = (patch: Partial<SwapButtonInputs>) => swapButtonState({ ...base, ...patch });
+
+describe('swap button state', () => {
+  it.each([
+    [{ networkReady: false }, 'loading', 'Getting best price', true, true],
+    [{ online: false }, 'offline', "You're offline", true, false],
+    [{ hasAccount: false }, 'connect', 'Connect wallet', true, false],
+    [{ intentOpen: true }, 'recovery', 'Swap in progress', true, false],
+    [{ amount: '' }, 'enter', 'Enter an amount', true, false],
+    [{ amount: '0' }, 'enter', 'Enter an amount', true, false],
+    [{ unsupported: true }, 'unsupported', 'No route', true, false],
+    [{ overBalance: true }, 'insufficient', 'Insufficient PAX', true, false],
+    [{ quoting: true }, 'quoting', 'Getting best price', true, true],
+    [{ hasQuote: false }, 'quoting', 'Getting best price', true, true],
+    [{ balanceLoading: true }, 'quoting', 'Getting best price', true, true],
+    [{ hasQuote: false, quoteError: 'No routes found for this pair' }, 'no-route', 'No route', true, false],
+    [{ feesShort: true }, 'fees', 'Not enough for fees', true, false],
+    [{ priceImpact: 3.5 }, 'swap-anyway', 'Swap anyway', false, false],
+    [{}, 'review', 'Review', false, false],
+  ] as const)('%o gives %s', (patch, kind, label, disabled, loading) => {
+    const state = at(patch);
+    expect(state.kind).toBe(kind);
+    expect(state.label).toBe(label);
+    expect(state.disabled).toBe(disabled);
+    expect(state.loading).toBe(loading);
+    expect(state.destructive).toBe(kind === 'swap-anyway');
+  });
+
+  it('puts the offline state before an over-balance amount', () => {
+    expect(at({ online: false, overBalance: true }).kind).toBe('offline');
+  });
+
+  it('grades price impact: warning above 1 %, danger above 3 %', () => {
+    expect(impactLevel(null)).toBe('none');
+    expect(impactLevel(1)).toBe('none');
+    expect(impactLevel(1.01)).toBe('warning');
+    expect(impactLevel(3)).toBe('warning');
+    expect(impactLevel(3.01)).toBe('danger');
+  });
+});
+
+describe('slippage', () => {
+  it('offers 0.25 / 0.5 / 1 / 2 and shows the 150 default as 1.50', () => {
+    expect(SLIPPAGE_PRESETS_BPS.map(presetLabel)).toEqual(['0.25%', '0.5%', '1%', '2%']);
+    expect(formatSlippage(150)).toBe('1.50');
+  });
+
+  it('accepts 0.01 % to 5 % with low and high notices', () => {
+    expect(checkSlippageInput('')).toEqual({ status: 'empty' });
+    expect(checkSlippageInput('0.01')).toEqual({ status: 'ok', bps: 1, notice: 'low' });
+    expect(checkSlippageInput('0.5')).toEqual({ status: 'ok', bps: 50, notice: null });
+    expect(checkSlippageInput('3')).toEqual({ status: 'ok', bps: 300, notice: null });
+    expect(checkSlippageInput('3.5')).toEqual({ status: 'ok', bps: 350, notice: 'high' });
+    expect(checkSlippageInput('5')).toEqual({ status: 'ok', bps: 500, notice: 'high' });
+  });
+
+  it.each(['0', '7', '5.01', '1.234', 'abc', '.'])('refuses %s with the range line', (text) => {
+    expect(checkSlippageInput(text)).toEqual({ status: 'invalid', message: 'Enter 0.01% to 5%' });
+  });
+});

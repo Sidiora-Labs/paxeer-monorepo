@@ -1,0 +1,84 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test } from 'vitest';
+import type { DiscoverRow } from './discoverRows';
+import { matchTokens, nameLabel } from './DiscoverSearch';
+import { categoryLabel, changeText, sortRows, viewRows, type DiscoverViewRow } from './discoverTokens';
+
+function row(index: number, patch: Partial<DiscoverViewRow> = {}): DiscoverViewRow {
+  const hex = String(index).padStart(2, '0');
+  return {
+    key: `k${index}`,
+    source: 'ranking',
+    tokenAddress: `0x${hex.repeat(20)}`,
+    poolAddress: `0x${'f'.repeat(38)}${hex}`,
+    name: `Token ${index}`,
+    symbol: `T${index}`,
+    logoUrl: null,
+    price: index,
+    priceChange24h: index - 2,
+    rank: index,
+    position: index,
+    marketCap: index * 10,
+    volume24h: 100 - index,
+    ...patch,
+  } as DiscoverViewRow;
+}
+
+test('rank sort keeps list order and flips', () => {
+  const rows = [row(2), row(1), row(3)];
+  expect(sortRows(rows, 'rank', 'desc').map((r) => r.position)).toEqual([1, 2, 3]);
+  expect(sortRows(rows, 'rank', 'asc').map((r) => r.position)).toEqual([3, 2, 1]);
+});
+
+test('figure sorts run high to low by default and keep rows without the figure last', () => {
+  const rows = [row(1), row(2, { price: null }), row(3)];
+  expect(sortRows(rows, 'price', 'desc').map((r) => r.key)).toEqual(['k3', 'k1', 'k2']);
+  expect(sortRows(rows, 'price', 'asc').map((r) => r.key)).toEqual(['k1', 'k3', 'k2']);
+  expect(sortRows(rows, 'volume', 'desc').map((r) => r.key)).toEqual(['k1', 'k2', 'k3']);
+});
+
+test('change text carries a sign and a true minus', () => {
+  expect(changeText(1.234)).toEqual({ text: '+1.23%', sign: 'up' });
+  expect(changeText(-0.5)).toEqual({ text: '−0.50%', sign: 'down' });
+  expect(changeText(0)).toEqual({ text: '+0.00%', sign: 'zero' });
+  expect(changeText(null)).toBeNull();
+});
+
+test('view rows take their position from the rank or the list order and their figures from the pool', () => {
+  const base = row(1);
+  const { position: _p, marketCap: _m, volume24h: _v, ...plain } = base;
+  const rows = viewRows([{ ...(plain as DiscoverRow), rank: null }], [
+    { poolAddress: base.poolAddress, marketCap: 42, volume24h: 7 } as never,
+  ]);
+  expect(rows[0]).toMatchObject({ position: 1, marketCap: 42, volume24h: 7 });
+  expect(categoryLabel('top_volume')).toBe('Volume');
+});
+
+test('search matches names, symbols and address prefixes once each', () => {
+  const rows = [row(1), row(11), row(1)];
+  expect(matchTokens(rows, 'token 1').map((r) => r.key)).toEqual(['k1', 'k11']);
+  expect(matchTokens(rows, 't11').map((r) => r.key)).toEqual(['k11']);
+  expect(matchTokens(rows, '0x0101').map((r) => r.key)).toEqual(['k1']);
+  expect(matchTokens(rows, '0x01')).toEqual([]);
+  expect(matchTokens(rows, '  ')).toEqual([]);
+});
+
+test('a query names a .pax label only when it is valid', () => {
+  expect(nameLabel('Alice.pax')).toBe('alice');
+  expect(nameLabel('ab')).toBeNull();
+  expect(nameLabel('no spaces')).toBeNull();
+});
+
+test('the discover views register the tab root and the rankings page', () => {
+  const route = readFileSync(join(__dirname, 'shell-route.tsx'), 'utf8');
+  expect(route).toContain("screen: 'discover', kind: 'tab'");
+  expect(route).toContain("screen: 'discover-tokens'");
+  const page = readFileSync(join(__dirname, 'DiscoverTokensPage.tsx'), 'utf8');
+  expect(page).toContain('overlayId="discover-tokens-category"');
+  expect(page).toContain('overlayId="discover-tokens-sort"');
+  const root = readFileSync(join(__dirname, 'DiscoverWidget.tsx'), 'utf8');
+  expect(root).toContain("const SEARCH_OVERLAY = 'discover-search'");
+  expect(root).toContain('overlayId="discover-category"');
+  expect(root).not.toContain('ConfirmDrawer');
+});
