@@ -103,5 +103,5 @@ async function walletSendRefusesCustodyProof(): Promise<void> {
   }
 }
 
-test(custodyRoutesAreNotServed);
-test(walletSendRefusesCustodyProof);
+test(custodyRoutesAreNotServed.name, custodyRoutesAreNotServed);
+test(walletSendRefusesCustodyProof.name, walletSendRefusesCustodyProof);

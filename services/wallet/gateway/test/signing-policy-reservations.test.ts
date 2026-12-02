@@ -870,4 +870,7 @@ test(
 );
 test(rawPrecompilePolicyUsesServedAbiOnBothSides.name, rawPrecompilePolicyUsesServedAbiOnBothSides);
 
-test(humanSignatureReservationPreservesOperationGuards);
+test(
+  humanSignatureReservationPreservesOperationGuards.name,
+  humanSignatureReservationPreservesOperationGuards
+);
