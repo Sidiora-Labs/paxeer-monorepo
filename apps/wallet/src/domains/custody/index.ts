@@ -56,6 +56,12 @@ export type CustodySession =
       readonly capabilities: LocalCapabilities;
     }
   | {
+      readonly kind: 'locked';
+      readonly requestedKind: 'managed';
+      readonly snapshot: PublicWalletSnapshot;
+      readonly capabilities: ReceiveCapability;
+    }
+  | {
       readonly kind: 'unavailable';
       readonly requestedKind: 'managed' | 'injected' | 'local';
       readonly failure: AppFailure;
@@ -63,6 +69,6 @@ export type CustodySession =
 
 export function isActionableCustody(
   session: CustodySession
-): session is Exclude<CustodySession, { kind: 'unavailable' }> {
-  return session.kind !== 'unavailable' && !session.snapshot.locked;
+): session is Exclude<CustodySession, { kind: 'unavailable' | 'locked' }> {
+  return session.kind !== 'unavailable' && session.kind !== 'locked' && !session.snapshot.locked;
 }

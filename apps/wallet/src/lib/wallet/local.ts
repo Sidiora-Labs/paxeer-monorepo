@@ -12,6 +12,10 @@ export interface LocalWalletEnvironment {
   readonly browser?: PasskeyBrowser;
   readonly enrollment?: PasskeyEnrollmentOptions;
   readonly now?: () => number;
+  readonly timers?: {
+    readonly setTimeout: (callback: () => void, delay: number) => unknown;
+    readonly clearTimeout: (timer: unknown) => void;
+  };
   readonly window?: SessionBrowserWindow;
   readonly document?: SessionBrowserDocument;
 }
@@ -23,21 +27,33 @@ export function createLocalWalletEngine(
   }
 ) {
   const now = environment.now ?? Date.now;
-  const session = new WalletSession<VaultHolding, ReturnType<typeof setTimeout>>({
+  const session = new WalletSession<VaultHolding, unknown>({
     now,
-    setTimeout: (callback, delay) => setTimeout(callback, delay),
-    clearTimeout: (timer) => clearTimeout(timer),
+    setTimeout:
+      environment.timers?.setTimeout ?? ((callback, delay) => setTimeout(callback, delay)),
+    clearTimeout:
+      environment.timers?.clearTimeout ??
+      ((timer) => clearTimeout(timer as ReturnType<typeof setTimeout>)),
   });
   const available = environment.store !== undefined || typeof indexedDB !== 'undefined';
   let pending: Promise<ReturnType<typeof createVault>> | undefined;
+  let pendingStore: Promise<WalletStore> | undefined;
+  function store(): Promise<WalletStore> {
+    if (!available) return Promise.reject(new Error('LOCAL_WALLET_UNAVAILABLE'));
+    pendingStore ??= environment.store
+      ? Promise.resolve(environment.store)
+      : createBrowserStore(indexedDB);
+    return pendingStore;
+  }
   return {
     available,
     session,
     now,
+    store,
     vault(): Promise<ReturnType<typeof createVault>> {
       if (!available) return Promise.reject(new Error('LOCAL_WALLET_UNAVAILABLE'));
       pending ??= (async () => {
-        const store = environment.store ?? (await createBrowserStore(indexedDB));
+        const deviceStore = await store();
         const browser = environment.browser ?? {
           credentials: typeof navigator === 'undefined' ? undefined : navigator.credentials,
           PublicKeyCredential:
@@ -45,7 +61,7 @@ export function createLocalWalletEngine(
         };
         return createVault({
           ...options,
-          store,
+          store: deviceStore,
           session,
           passkey,
           browser,
