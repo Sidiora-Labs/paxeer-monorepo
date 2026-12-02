@@ -8,18 +8,29 @@ This directory holds CI helpers and tests for the Paxeer X Network monorepo. The
 - [consensus_commit_gate.py](consensus_commit_gate.py): checks that consensus-changing commits in a Git revision range appear in the ledger stored at the head revision.
 - [consensus_ledger_rows.py](consensus_ledger_rows.py): prints missing consensus-ledger rows in oldest-first topological order.
 - [run_wallet_vitest.py](run_wallet_vitest.py): runs the wallet SDK's Vitest suite using its recorded test selection.
+- [case_run_check.py](case_run_check.py): reads Vitest JSON reports and scans case files for registrations with the function alone.
+- [case_run_allow.json](case_run_allow.json): names case exceptions for the three wallet projects; each project starts with an empty list.
+- [test_case_run_check.py](tests/test_case_run_check.py): exercises report checks, source scans, allow-list validation and read-only operation.
 - [Consensus-gate test record](../../spec/layerx-merge/programme/records/tools/ci/repair-22-33-731.kvx): links consensus-gate behavior to its test cases.
 - [tests/](tests/): Python and shell tests for CI helpers, Makefile targets, workflows, image publication and wallet checks; includes shared workflow readers and consensus-history fixtures.
 
 ## Build and test
 
-The Python and Bash helpers run directly and have no separate build target. Run the following commands from the repository root; their targets are declared in the root [Makefile](../../Makefile).
+The Python and Bash helpers run directly and have no separate build target. Run the following commands from the repository root; the make targets are declared in the root [Makefile](../../Makefile).
 
 | Command | Purpose |
 | --- | --- |
 | `make test-tests-python` | Builds the kernel library prerequisite, runs the repository Python tests including `tools/ci/tests`, then runs the image-publication and workflow-runner shell checks. |
 | `make beta-contract-check` | Validates the report ledger with `tools/ci/beta-report.sh --check`. |
 | `make beta-report` | Renders the report with `tools/ci/beta-report.sh`. |
+| `python3 tools/ci/case_run_check.py report apps/wallet report.json` | Checks one or more Vitest JSON report files for the named wallet project. |
+| `python3 tools/ci/case_run_check.py scan apps/wallet sdk/wallet services/wallet` | Prints the file and line of registrations with the function alone in case files under these paths. |
+
+The case check reads the Vitest 4.1.12 JSON reporter fields `testResults[].name` and `assertionResults[].fullName` and `.status`. Report mode accepts `apps/wallet`, `sdk/wallet` and `services/wallet`; append more report paths to check multiple reports. Only `passed` counts as executed. An empty report is refused. A named allow entry permits only `todo`, `skipped` or `pending`, matching the repository-relative file at the end of the reported path and the complete case name. Failed cases are always refused. Successful reports print total, passed and allowed counts.
+
+Use `--allow-list path/to/list.json` after `report` to read a different allow list. Each entry has exactly four nonempty string fields: `file` (repository-relative case path), `case` (full case name), `cause` (one sentence) and `ending_task` (the task ending the exception). Duplicate cases and invalid entries are refused.
+
+Scan mode reads files ending in `.test.ts`, `.test.tsx`, `.test.mts`, `.test.js`, `.test.jsx` or `.test.mjs`. Both modes read and print without changing files, starting processes or opening connections. Exit statuses are `0` for an accepted report or a scan without findings, `1` for a refused report or scan findings, and `2` for invalid arguments, paths, reports or allow lists. Run the ten focused cases with `python3 -m pytest -q tools/ci/tests/test_case_run_check.py`.
 
 The Python tests use pytest and PyYAML. The [CI workflow](../../.github/workflows/ci.yml) declares their dependency installation and native prerequisites. The shell checks are also callable as `bash tools/ci/tests/publish-images.test.sh` and `bash tools/ci/tests/workflow-runner-check.sh`, as written in the Makefile.
 

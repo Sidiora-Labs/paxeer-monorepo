@@ -145,9 +145,9 @@ export const resolverAbi = [
   'function setText(bytes32 node, string key, string value)',
 ];
 
-const reverseRegistrarAbi = ['function setName(string name) returns (bytes32)'];
+export const reverseRegistrarAbi = ['function setName(string name) returns (bytes32)'];
 
-const erc721Abi = [
+export const erc721Abi = [
   'function ownerOf(uint256 tokenId) view returns (address)',
   'function safeTransferFrom(address from, address to, uint256 tokenId)',
   'function transferFrom(address from, address to, uint256 tokenId)',
