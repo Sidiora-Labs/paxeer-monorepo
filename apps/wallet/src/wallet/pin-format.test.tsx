@@ -338,7 +338,13 @@ async function pin_format_stays_as_it_was_after_a_call_that_fails() {
       [() => wallet().changeLocalPin({ kind: 'pin', pin: '957382' }, LONG_PIN), 'PIN_REFUSED'],
       [() => wallet().createLocalWallet(PHRASE, LONG_PIN), 'WALLET_EXISTS'],
       [
-        () => wallet().importLocalKey(SINGLE_KEY, LONG_PIN, true),
+        () =>
+          wallet().replaceSecret(
+            wallet().localState.accounts[0].secretId,
+            { privateKey: SINGLE_KEY },
+            LONG_PIN,
+            false
+          ),
         'REPLACEMENT_CONFIRMATION_REQUIRED',
       ],
       [() => wallet().importLocalKey('invalid key', LONG_PIN, true, true), 'VAULT_REFUSED'],

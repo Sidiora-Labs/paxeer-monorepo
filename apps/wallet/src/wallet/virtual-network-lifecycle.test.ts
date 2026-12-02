@@ -182,21 +182,20 @@ async function virtual_network_disconnect_switch_retains_identity_and_validates_
       'send response chain differs from the requested chain'
     );
   });
-  expect(
-    gateway.requests
-      .filter((request) => request.path === '/v1/wallet/send')
-      .map((request) => request.body)
-  ).toEqual([
+  const sendBodies = gateway.requests
+    .filter((request) => request.path === '/v1/wallet/send')
+    .map((request) => request.body as { tx: unknown });
+  for (const body of sendBodies) expect(body.tx).not.toHaveProperty('from');
+  expect(sendBodies).toEqual([
     // Transfers normalize recipients to checksum casing; raw transactions preserve the input.
     {
       tx: {
-        from: original.address,
         chainId: selected.chainId,
         to: ethers.getAddress(recipient),
         value: '1000000000000000',
       },
     },
-    { tx: { from: original.address, chainId: selected.chainId, to: recipient, value: '2' } },
+    { tx: { chainId: selected.chainId, to: recipient, value: '2' } },
   ]);
   await act(async () => context().refresh());
   expect(context().status).toBe('ready');
@@ -219,11 +218,11 @@ async function virtual_network_disconnect_switch_retains_identity_and_validates_
     );
   });
   expect(gateway.requests.filter((request) => request.path === '/v1/wallet/send')).toHaveLength(3);
-  expect(
-    gateway.requests.filter((request) => request.path === '/v1/wallet/send').at(-1)?.body
-  ).toEqual({
+  const finalBody = gateway.requests.filter((request) => request.path === '/v1/wallet/send').at(-1)
+    ?.body as { tx: unknown };
+  expect(finalBody.tx).not.toHaveProperty('from');
+  expect(finalBody).toEqual({
     tx: {
-      from: original.address,
       chainId: PAXEER_CONFIG.chainId,
       to: ethers.getAddress(recipient),
       value: '1000000000000000',

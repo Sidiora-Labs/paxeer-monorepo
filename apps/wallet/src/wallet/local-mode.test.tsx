@@ -455,7 +455,7 @@ async function provider_lock_keeps_the_wallet_and_the_stored_choice() {
     await act(async () => {
       await wallet().restoreLocalWallet(PHRASE, PIN);
     });
-    const sealed = await store.get('vault-wallet');
+    const sealed = await store.get('vault-index');
     await act(async () => {
       await wallet().signOut();
     });
@@ -463,7 +463,7 @@ async function provider_lock_keeps_the_wallet_and_the_stored_choice() {
     expect(wallet().address).toBe(ADDRESS);
     expect(wallet().hasLocalWallet).toBe(true);
     expect(custodyChoiceRepository.read()).toBe('local');
-    expect(await store.get('vault-wallet')).toEqual(sealed);
+    expect(await store.get('vault-index')).toEqual(sealed);
     expect(await store.get('device-key')).toBeDefined();
     await act(async () => {
       for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -526,7 +526,7 @@ async function provider_lock_keeps_the_wallet_and_the_stored_choice() {
     expect(custodyChoiceRepository.read()).toBe('injected');
     expect(wallet().hasLocalWallet).toBe(true);
     expect(wallet().localState.locked).toBe(true);
-    expect(await store.get('vault-wallet')).toBeDefined();
+    expect(await store.get('vault-index')).toBeDefined();
     await act(async () => {
       await wallet().connectLocal();
     });
@@ -539,7 +539,7 @@ async function provider_lock_keeps_the_wallet_and_the_stored_choice() {
     expect(wallet().status).toBe('signed-out');
     expect(wallet().hasLocalWallet).toBe(false);
     expect(custodyChoiceRepository.read()).toBeNull();
-    expect(await store.get('vault-wallet')).toBeUndefined();
+    expect(await store.get('vault-index')).toBeUndefined();
     expect(await store.get('pin-attempts')).toBeUndefined();
     expect(await store.get('device-key')).toBeUndefined();
     expect(BrowserChannel.opened).toHaveLength(1);

@@ -73,9 +73,10 @@ describe('embedded session', () => {
     );
     expect(hash).toBe(fixtureBody('default', 'POST', '/v1/wallet/send').tx_hash);
     const sent = gateway.requests.find((r) => r.path === '/v1/wallet/send');
-    expect(sent?.body).toEqual({
+    const body = sent?.body as { tx: unknown };
+    expect(body.tx).not.toHaveProperty('from');
+    expect(body).toEqual({
       tx: {
-        from: constructions.address,
         to: ethers.getAddress(constructions.transaction.to),
         value: '1000000000000000',
         chainId: PAXEER_CHAIN_ID,
