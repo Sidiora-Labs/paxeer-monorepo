@@ -9,6 +9,10 @@ export type ApprovalFacts =
       readonly value: bigint;
       readonly data: string;
       readonly chainId: number;
+      readonly gasLimit?: bigint;
+      readonly maxFeePerGas?: bigint;
+      readonly maxPriorityFeePerGas?: bigint;
+      readonly nonce?: bigint;
     }
   | { readonly kind: 'message'; readonly account: string; readonly bytes: string }
   | { readonly kind: 'typed-data'; readonly account: string; readonly payload: unknown };
@@ -40,7 +44,22 @@ export function approvalFacts(request: ConfirmRequest): ApprovalFacts | null {
     if (params.length !== 1) return null;
     const tx: unknown = params[0];
     if (!tx || typeof tx !== 'object' || Array.isArray(tx)) return null;
-    const { from, to, value = '0x0', data = '0x', chainId } = tx as Record<string, unknown>;
+    const {
+      from,
+      to,
+      value = '0x0',
+      data = '0x',
+      chainId,
+      gas,
+      gasLimit,
+      maxFeePerGas,
+      maxPriorityFeePerGas,
+      nonce,
+    } = tx as Record<string, unknown>;
+    if (gas !== undefined && gasLimit !== undefined) return null;
+    for (const field of [gas, gasLimit, maxFeePerGas, maxPriorityFeePerGas, nonce]) {
+      if (field !== undefined && !quantity(field)) return null;
+    }
     if (!address(from) || (to !== undefined && !address(to))) return null;
     if (!quantity(value) || !quantity(chainId) || !bytes(data)) return null;
     const chain = Number(BigInt(chainId));
@@ -52,6 +71,14 @@ export function approvalFacts(request: ConfirmRequest): ApprovalFacts | null {
       value: BigInt(value),
       data,
       chainId: chain,
+      gasLimit:
+        gas === undefined && gasLimit === undefined
+          ? undefined
+          : BigInt((gas ?? gasLimit) as string),
+      maxFeePerGas: maxFeePerGas === undefined ? undefined : BigInt(maxFeePerGas as string),
+      maxPriorityFeePerGas:
+        maxPriorityFeePerGas === undefined ? undefined : BigInt(maxPriorityFeePerGas as string),
+      nonce: nonce === undefined ? undefined : BigInt(nonce as string),
     };
   }
   if (method === 'personal_sign') {
@@ -81,7 +108,10 @@ export function reviewedFacts(review: ReviewedRequest): ApprovalFacts | null {
     tx.chainId === undefined ||
     !Number.isSafeInteger(tx.chainId) ||
     tx.chainId <= 0 ||
-    (tx.value !== undefined && tx.value < 0n)
+    [tx.value, tx.gas, tx.maxFeePerGas, tx.maxPriorityFeePerGas].some(
+      (field) => field !== undefined && field < 0n
+    ) ||
+    (tx.nonce !== undefined && (!Number.isSafeInteger(tx.nonce) || tx.nonce < 0))
   )
     return null;
   return approvalFacts({
@@ -93,6 +123,14 @@ export function reviewedFacts(review: ReviewedRequest): ApprovalFacts | null {
         value: ethers.toQuantity(tx.value ?? 0n),
         data: tx.data,
         chainId: ethers.toQuantity(tx.chainId),
+        gas: tx.gas === undefined ? undefined : ethers.toQuantity(tx.gas),
+        maxFeePerGas:
+          tx.maxFeePerGas === undefined ? undefined : ethers.toQuantity(tx.maxFeePerGas),
+        maxPriorityFeePerGas:
+          tx.maxPriorityFeePerGas === undefined
+            ? undefined
+            : ethers.toQuantity(tx.maxPriorityFeePerGas),
+        nonce: tx.nonce === undefined ? undefined : ethers.toQuantity(tx.nonce),
       },
     ],
   });
@@ -105,7 +143,11 @@ export function sameApproval(left: ApprovalFacts, right: ApprovalFacts): boolean
       left.to?.toLowerCase() === right.to?.toLowerCase() &&
       left.value === right.value &&
       left.data.toLowerCase() === right.data.toLowerCase() &&
-      left.chainId === right.chainId
+      left.chainId === right.chainId &&
+      left.gasLimit === right.gasLimit &&
+      left.maxFeePerGas === right.maxFeePerGas &&
+      left.maxPriorityFeePerGas === right.maxPriorityFeePerGas &&
+      left.nonce === right.nonce
     );
   }
   return (

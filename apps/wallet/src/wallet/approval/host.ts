@@ -8,19 +8,29 @@ import {
 } from './request';
 
 export const APPROVAL_REGISTRATION_MS = 60000;
+export const APPROVAL_INERT_MS = 600;
 
 export interface WaitingApproval {
+  readonly id: number;
   readonly request: ConfirmRequest;
   readonly facts: ApprovalFacts;
 }
 
 export function createApprovalHost(now: () => number = Date.now) {
   let closed = false;
+  let nextId = 0;
   const registrations: Array<{ facts: ApprovalFacts; time: number }> = [];
   const queue: Array<{ current: WaitingApproval; resolve: (answer: boolean) => void }> = [];
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
+  const cancelAll = () => {
+    registrations.length = 0;
+    const waiting = queue.splice(0);
+    waiting.forEach((entry) => entry.resolve(false));
+    if (waiting.length) notify();
+  };
   return {
+    cancelAll,
     register(review: ReviewedRequest): () => void {
       if (closed) return () => {};
       const facts = reviewedFacts(review);
@@ -47,14 +57,15 @@ export function createApprovalHost(now: () => number = Date.now) {
         return Promise.resolve(true);
       }
       return new Promise((resolve) => {
-        queue.push({ current: { request, facts }, resolve });
+        queue.push({ current: { id: ++nextId, request, facts }, resolve });
         if (queue.length === 1) notify();
       });
     },
     current(): WaitingApproval | null {
       return queue[0]?.current ?? null;
     },
-    answer(answer: boolean): void {
+    answer(id: number, answer: boolean): void {
+      if (queue[0]?.current.id !== id) return;
       const entry = queue.shift();
       if (!entry) return;
       entry.resolve(answer === true);
@@ -69,10 +80,7 @@ export function createApprovalHost(now: () => number = Date.now) {
     close(): void {
       if (closed) return;
       closed = true;
-      registrations.length = 0;
-      const waiting = queue.splice(0);
-      waiting.forEach((entry) => entry.resolve(false));
-      if (waiting.length) notify();
+      cancelAll();
     },
   };
 }
