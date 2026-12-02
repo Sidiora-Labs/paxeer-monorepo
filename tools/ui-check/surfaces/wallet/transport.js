@@ -1,4 +1,39 @@
 (() => {
+  const capture = new URL(location.href).searchParams;
+  if (capture.get("capture-toast") === "bridge" || capture.get("capture-copy") === "address") {
+    const schedule = window.setTimeout.bind(window);
+    let bridgeToast = false;
+    document.addEventListener(
+      "click",
+      (event) => {
+        if (
+          capture.get("capture-toast") === "bridge" &&
+          event.target instanceof Element &&
+          event.target.closest('[data-role="home-action-bridge"]')
+        ) {
+          bridgeToast = true;
+          schedule(() => {
+            bridgeToast = false;
+          }, 0);
+        }
+      },
+      true,
+    );
+    window.setTimeout = (callback, milliseconds, ...args) => {
+      if (
+        capture.get("capture-copy") === "address" &&
+        milliseconds === 1200 &&
+        document.querySelector('[data-receive-page="address"]')
+      ) {
+        return schedule(callback, 600000, ...args);
+      }
+      if (bridgeToast && milliseconds === 2000) {
+        bridgeToast = false;
+        return schedule(callback, 600000, ...args);
+      }
+      return schedule(callback, milliseconds, ...args);
+    };
+  }
   const original = window.fetch.bind(window);
   const origin = "http://127.0.0.1:4174";
   window.fetch = async (input, init) => {
