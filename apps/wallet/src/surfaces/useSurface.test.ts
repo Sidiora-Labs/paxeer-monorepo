@@ -8,7 +8,7 @@ function use_surface_exports_no_receipt_polling() {
   expect(surface).not.toHaveProperty('RECEIPT_INTERVAL_MS');
 }
 
-test(use_surface_exports_no_receipt_polling);
+test(use_surface_exports_no_receipt_polling.name, use_surface_exports_no_receipt_polling);
 
 function caps_expiry_ignores_revoked_and_expired_grants() {
   const now = 100n;
@@ -25,7 +25,10 @@ function caps_expiry_ignores_revoked_and_expired_grants() {
   expect(surface.earliestLiveExpiry([], now)).toBeNull();
 }
 
-test(caps_expiry_ignores_revoked_and_expired_grants);
+test(
+  caps_expiry_ignores_revoked_and_expired_grants.name,
+  caps_expiry_ignores_revoked_and_expired_grants
+);
 
 function caps_refresh_never_schedules_a_past_expiry() {
   const now = 100_000;
@@ -40,4 +43,4 @@ function caps_refresh_never_schedules_a_past_expiry() {
   expect(surface.capsRefreshDelay(((1n << 64n) - 1n).toString(), now)).toBe(60_000);
 }
 
-test(caps_refresh_never_schedules_a_past_expiry);
+test(caps_refresh_never_schedules_a_past_expiry.name, caps_refresh_never_schedules_a_past_expiry);

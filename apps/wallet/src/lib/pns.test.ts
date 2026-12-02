@@ -174,6 +174,12 @@ function pns_controller_abi_keeps_the_registration_tuple_order() {
   }
 }
 
-test(pns_refuses_writes_until_the_contracts_are_configured);
-test(pns_website_helpers_encode_the_paxeer_tag);
-test(pns_controller_abi_keeps_the_registration_tuple_order);
+test(
+  pns_refuses_writes_until_the_contracts_are_configured.name,
+  pns_refuses_writes_until_the_contracts_are_configured
+);
+test(pns_website_helpers_encode_the_paxeer_tag.name, pns_website_helpers_encode_the_paxeer_tag);
+test(
+  pns_controller_abi_keeps_the_registration_tuple_order.name,
+  pns_controller_abi_keeps_the_registration_tuple_order
+);

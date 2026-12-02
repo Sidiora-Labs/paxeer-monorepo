@@ -66,7 +66,7 @@ async function pns_helpers_parse_the_committed_indexer_vector() {
     'renew',
     'set_contenthash',
     'set_addr',
-    'register',
+    'transfer',
     'register',
     'register',
   ]);
@@ -123,6 +123,15 @@ async function pns_helpers_return_empty_when_the_proxy_is_not_configured() {
   ]);
 }
 
-test(pns_helpers_parse_the_committed_indexer_vector);
-test(pns_helpers_use_the_proxy_when_the_base_is_empty);
-test(pns_helpers_return_empty_when_the_proxy_is_not_configured);
+test(
+  pns_helpers_parse_the_committed_indexer_vector.name,
+  pns_helpers_parse_the_committed_indexer_vector
+);
+test(
+  pns_helpers_use_the_proxy_when_the_base_is_empty.name,
+  pns_helpers_use_the_proxy_when_the_base_is_empty
+);
+test(
+  pns_helpers_return_empty_when_the_proxy_is_not_configured.name,
+  pns_helpers_return_empty_when_the_proxy_is_not_configured
+);

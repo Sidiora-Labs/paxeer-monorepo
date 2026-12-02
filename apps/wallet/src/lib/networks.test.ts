@@ -52,4 +52,4 @@ function networks_derive_urls_and_validate_ids() {
   expect(networkForChainId(VIRTUAL_CHAIN_ID_BASE, [first])).toEqual(rootNetwork());
 }
 
-test(networks_derive_urls_and_validate_ids);
+test(networks_derive_urls_and_validate_ids.name, networks_derive_urls_and_validate_ids);

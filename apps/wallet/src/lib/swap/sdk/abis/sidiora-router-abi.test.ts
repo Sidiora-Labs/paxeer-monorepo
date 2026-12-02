@@ -134,6 +134,15 @@ function finding_1_wallet_decodes_both_generation_2_return_amounts() {
   }
 }
 
-test(finding_1_router_roles_match_the_served_generation_2_abi);
-test(finding_1_executor_encodes_the_generation_2_multihop_call);
-test(finding_1_wallet_decodes_both_generation_2_return_amounts);
+test(
+  finding_1_router_roles_match_the_served_generation_2_abi.name,
+  finding_1_router_roles_match_the_served_generation_2_abi
+);
+test(
+  finding_1_executor_encodes_the_generation_2_multihop_call.name,
+  finding_1_executor_encodes_the_generation_2_multihop_call
+);
+test(
+  finding_1_wallet_decodes_both_generation_2_return_amounts.name,
+  finding_1_wallet_decodes_both_generation_2_return_amounts
+);

@@ -358,7 +358,10 @@ async function preferences_keep_virtual_networks_and_refuse_bad_ones() {
   });
 }
 
-test(preferences_keep_virtual_networks_and_refuse_bad_ones);
+test(
+  preferences_keep_virtual_networks_and_refuse_bad_ones.name,
+  preferences_keep_virtual_networks_and_refuse_bad_ones
+);
 
 async function virtual_network_refuses_transactions_and_typed_data_for_another_chain() {
   const gateway = await startGateway();
@@ -417,4 +420,7 @@ async function virtual_network_refuses_transactions_and_typed_data_for_another_c
   }
 }
 
-test(virtual_network_refuses_transactions_and_typed_data_for_another_chain);
+test(
+  virtual_network_refuses_transactions_and_typed_data_for_another_chain.name,
+  virtual_network_refuses_transactions_and_typed_data_for_another_chain
+);
