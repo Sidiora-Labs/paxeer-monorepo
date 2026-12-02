@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ModalPanel } from './primitives';
-import { motionDurations } from '@/theme/motion';
-import { AlertTriangle, Settings2 } from 'lucide-react';
-import { SvgIcon } from '@/components/ui/SvgIcon';
+import { useState, useEffect, useId } from 'react';
+import { Button, ModalPanel, SheetHeader } from './primitives';
+import { Chip } from './controls';
+import { Notice } from './feedback';
+import { STROKE_ERROR, STROKE_INPUT, TYPE } from './kit-styles';
+import { cn } from '@/lib/cn';
 import {
   MIN_SWAP_SLIPPAGE_BPS,
   MAX_SWAP_SLIPPAGE_BPS,
@@ -28,6 +28,8 @@ interface SlippageDrawerProps {
 
 export function SlippageDrawer({ open, onClose, slippageBps, onChange }: SlippageDrawerProps) {
   const [customRaw, setCustomRaw] = useState<string | null>(null);
+  const inputId = useId();
+  const errorId = `${inputId}-description`;
 
   // Sync custom field when drawer opens with a non-preset value
   useEffect(() => {
@@ -66,134 +68,88 @@ export function SlippageDrawer({ open, onClose, slippageBps, onChange }: Slippag
 
   const riskLevel = slippageBps < 50 ? 'low' : slippageBps > 300 ? 'high' : 'normal';
 
+  if (!open) return null;
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center">
-          {/* Backdrop */}
-          <motion.div
-            key="slippage-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: motionDurations.normal }}
-            className="absolute inset-0 bg-pax-scrim backdrop-blur-xs"
-            onClick={onClose}
-          />
-
-          {/* Sheet */}
-          <ModalPanel
-            onDismiss={onClose}
-            aria-label="Swap Settings"
-            className="relative w-full max-w-md bg-pax-card rounded-t-3xl p-5 safe-area-pb"
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between mb-5 pt-2">
-              <div className="flex items-center gap-2">
-                <Settings2 className="w-4 h-4 text-pax-secondary" />
-                <h3 className="text-base font-bold">Swap Settings</h3>
-              </div>
-              <button
-                aria-label="Close swap settings"
-                onClick={onClose}
-                className="p-1.5 rounded-full bg-pax-control press-scale"
+    <ModalPanel
+      onDismiss={onClose}
+      dismissOnBackdrop
+      data-kit-panel="sheet"
+      aria-label="Swap Settings"
+      className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto flex max-h-sheet w-full max-w-column flex-col overflow-hidden rounded-t-sheet bg-pax-raised-sheet p-0 text-pax-primary outline-none"
+    >
+      <div className="relative shrink-0 pt-4">
+        <span
+          aria-hidden="true"
+          className="absolute left-1/2 top-grabber-offset h-grabber-h w-grabber-w -translate-x-1/2 rounded-full bg-pax-container-highest"
+        />
+        <SheetHeader title="Swap Settings" close={{ label: 'Close swap settings', onClose }} />
+      </div>
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-2">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className={cn(TYPE.subhead, 'text-pax-secondary')}>Slippage tolerance</p>
+            <span className={cn(TYPE.bodyStrong, 'tabular-nums text-pax-primary')}>
+              {slippageBps / 100}%
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {PRESET_BPS.map((bps) => (
+              <Chip
+                key={bps}
+                selected={slippageBps === bps && !isCustom}
+                onClick={() => handlePreset(bps)}
               >
-                <SvgIcon name="x" className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Slippage section */}
-            <div className="wallet-space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-medium">Slippage Tolerance</p>
-                <span
-                  className={`text-sm font-semibold ${
-                    riskLevel === 'high'
-                      ? 'text-pax-danger'
-                      : riskLevel === 'low'
-                        ? 'text-pax-warning'
-                        : 'text-pax-action-text'
-                  }`}
-                >
-                  {slippageBps / 100}%
-                </span>
-              </div>
-
-              {/* Preset buttons */}
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,var(--space-16)),1fr))] gap-2">
-                {PRESET_BPS.map((bps) => (
-                  <button
-                    key={bps}
-                    onClick={() => handlePreset(bps)}
-                    className={`py-2.5 rounded-xl text-xs font-semibold transition-all motion-reduce:transition-none press-scale ${
-                      slippageBps === bps && !isCustom
-                        ? 'bg-pax-action-muted text-pax-action-text'
-                        : 'bg-pax-control text-pax-secondary hover:bg-pax-control'
-                    }`}
-                  >
-                    {bps / 100}%
-                  </button>
-                ))}
-              </div>
-
-              {/* Custom input */}
-              <div className="relative">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={customRaw ?? ''}
-                  onChange={(e) => handleCustomChange(e.target.value)}
-                  aria-label="Custom slippage percentage"
-                  aria-invalid={inputError !== null}
-                  aria-describedby={inputError ? 'slippage-input-error' : undefined}
-                  placeholder="Custom %"
-                  className={`w-full px-3 py-2.5 rounded-xl bg-pax-control  text-sm outline-hidden transition-colors motion-reduce:transition-none placeholder:text-pax-tertiary ${
-                    isCustom ? ' text-pax-primary' : ' text-pax-secondary '
-                  }`}
-                />
-                {customRaw && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-pax-secondary">
-                    %
-                  </span>
-                )}
-              </div>
-              {inputError && (
-                <p id="slippage-input-error" role="alert" className="text-xs text-pax-danger">
-                  {inputError}
-                </p>
+                {bps / 100}%
+              </Chip>
+            ))}
+          </div>
+          <div>
+            <label htmlFor={inputId} className={cn('mb-2 block text-pax-secondary', TYPE.subhead)}>
+              Custom slippage percentage
+            </label>
+            <input
+              id={inputId}
+              type="text"
+              inputMode="decimal"
+              value={customRaw ?? ''}
+              onChange={(event) => handleCustomChange(event.target.value)}
+              aria-invalid={inputError !== null}
+              aria-describedby={inputError ? errorId : undefined}
+              placeholder="Custom %"
+              className={cn(
+                'h-field w-full min-w-0 rounded-control bg-pax-raised-control px-4 text-pax-primary outline-none placeholder:text-pax-tertiary',
+                TYPE.body,
+                inputError ? STROKE_ERROR : STROKE_INPUT,
+                'focus:shadow-[inset_0_0_0_1.5px_var(--color-text-primary)]'
               )}
-
-              {/* Warnings */}
-              {riskLevel === 'high' && (
-                <div className="flex items-start gap-2 rounded-xl bg-pax-danger-container   px-3 py-2.5">
-                  <AlertTriangle className="w-3.5 h-3.5 text-pax-danger mt-0.5 shrink-0" />
-                  <p className="text-size-11 text-pax-danger leading-relaxed">
-                    High slippage ({slippageBps / 100}%) may result in unfavorable swap rates or
-                    front-running.
-                  </p>
-                </div>
-              )}
-              {riskLevel === 'low' && (
-                <div className="flex items-start gap-2 rounded-xl bg-pax-warning-container   px-3 py-2.5">
-                  <AlertTriangle className="w-3.5 h-3.5 text-pax-warning mt-0.5 shrink-0" />
-                  <p className="text-size-11 text-pax-warning leading-relaxed">
-                    Very low slippage may cause your transaction to fail if the price moves
-                    slightly.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <button
-              onClick={onClose}
-              disabled={inputError !== null}
-              className="w-full mt-5 py-3.5 rounded-2xl bg-pax-fill text-pax-on-fill font-semibold text-sm press-scale disabled:opacity-40"
-            >
-              Done
-            </button>
-          </ModalPanel>
+            />
+            {inputError && (
+              <p id={errorId} role="alert" className={cn('mt-2 text-pax-danger', TYPE.footnote)}>
+                {inputError}
+              </p>
+            )}
+          </div>
+          {riskLevel === 'high' && (
+            <Notice tone="warning">
+              High slippage ({slippageBps / 100}%) may result in unfavorable swap rates or
+              front-running.
+            </Notice>
+          )}
+          {riskLevel === 'low' && (
+            <Notice tone="warning">
+              Very low slippage may cause your transaction to fail if the price moves slightly.
+            </Notice>
+          )}
         </div>
-      )}
-    </AnimatePresence>
+      </div>
+      <div
+        data-sheet-footer=""
+        className="shrink-0 px-4 pb-[max(var(--space-4),var(--safe-area-bottom))] pt-2"
+      >
+        <Button size="block" onClick={onClose} disabled={inputError !== null}>
+          Done
+        </Button>
+      </div>
+    </ModalPanel>
   );
 }

@@ -5,9 +5,11 @@ import { Check, ChevronRight, ExternalLink, Pencil } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { CopyButton } from './controls';
 import { Spinner } from './feedback';
-import { DIVIDED, FOCUS, FOCUS_INSET, PRESS_SCALE, TYPE } from './kit-styles';
+import { DIVIDED, FOCUS, FOCUS_INSET, TYPE } from './kit-styles';
 import { Radio } from './controls';
-import { Switch } from './primitives';
+import { Button, Switch } from './primitives';
+import { Card } from './card';
+import { TokenLogo } from './identity';
 
 /* ------------------------------------------------------------------ grouped list card (6.14) */
 
@@ -48,7 +50,10 @@ export function ListGroup({
         <h3
           id={eyebrowId}
           data-ui="row-group-title"
-          className={cn('mb-2 px-4 text-pax-secondary', title ? cn(TYPE.footnote, 'font-semibold') : TYPE.eyebrow)}
+          className={cn(
+            'mb-2 px-4 text-pax-secondary',
+            title ? cn(TYPE.footnote, 'font-semibold') : TYPE.eyebrow
+          )}
         >
           {title ?? eyebrow}
         </h3>
@@ -77,7 +82,8 @@ export function ListGroup({
 
 /* ------------------------------------------------------------------ list rows (6.15–6.20 and additions) */
 
-type RowKind = 'nav' | 'value' | 'edit' | 'toggle' | 'radio' | 'tick' | 'destructive' | 'stacked' | 'action';
+type RowKind =
+  'nav' | 'value' | 'edit' | 'toggle' | 'radio' | 'tick' | 'destructive' | 'stacked' | 'action';
 
 const ROW_HEIGHT = {
   44: 'min-h-row-compact',
@@ -89,8 +95,10 @@ const ROW_HEIGHT = {
 } as const;
 
 /** Where the hairline above a row starts: after its leading media (K-5). */
-const DIVIDER_AFTER_ICON = '[--row-divider-inset:calc(var(--space-4)+var(--size-glyph)+var(--space-3))]';
-const DIVIDER_AFTER_AVATAR = '[--row-divider-inset:calc(var(--space-4)+var(--size-icon-48)+var(--space-3))]';
+const DIVIDER_AFTER_ICON =
+  '[--row-divider-inset:calc(var(--space-4)+var(--size-glyph)+var(--space-3))]';
+const DIVIDER_AFTER_AVATAR =
+  '[--row-divider-inset:calc(var(--space-4)+var(--size-icon-48)+var(--space-3))]';
 
 export function ListRow({
   kind = 'nav',
@@ -169,11 +177,19 @@ export function ListRow({
       >
         {title}
       </span>
-      {sub && <span className={cn('block break-words text-pax-secondary', TYPE.footnote)}>{sub}</span>}
+      {sub && (
+        <span className={cn('block break-words text-pax-secondary', TYPE.footnote)}>{sub}</span>
+      )}
     </span>
   );
   const leadingIcon = icon && (
-    <span aria-hidden="true" className={cn('shrink-0 [&_svg]:size-glyph', disabled ? 'text-pax-disabled' : 'text-pax-action-text')}>
+    <span
+      aria-hidden="true"
+      className={cn(
+        'shrink-0 [&_svg]:size-glyph',
+        disabled ? 'text-pax-disabled' : 'text-pax-action-text'
+      )}
+    >
       {icon}
     </span>
   );
@@ -181,9 +197,16 @@ export function ListRow({
   if (kind === 'value') {
     return (
       <div data-ui="list-row" className={base}>
-        <span className={cn('min-w-0 flex-1 break-words text-pax-secondary', TYPE.body)}>{title}</span>
+        <span className={cn('min-w-0 flex-1 break-words text-pax-secondary', TYPE.body)}>
+          {title}
+        </span>
         {/* A long value shrinks and wraps; it is never cut. */}
-        <span className={cn('min-w-0 max-w-2/3 break-words text-right tabular-nums text-pax-primary', TYPE.bodyStrong)}>
+        <span
+          className={cn(
+            'min-w-0 max-w-2/3 break-words text-right tabular-nums text-pax-primary',
+            TYPE.bodyStrong
+          )}
+        >
           {value}
         </span>
         {change && <span className={cn('shrink-0', TYPE.rowSub)}>{change}</span>}
@@ -196,9 +219,13 @@ export function ListRow({
       <div data-ui="list-row" className={cn(base, 'pr-1')}>
         <span className="min-w-0 flex-1">
           <span className={cn('block text-pax-secondary', TYPE.rowSub)}>{title}</span>
-          <span className={cn('block break-all tabular-nums text-pax-primary', TYPE.rowSubStrong)}>{value}</span>
+          <span className={cn('block break-all tabular-nums text-pax-primary', TYPE.rowSubStrong)}>
+            {value}
+          </span>
         </span>
-        {typeof value === 'string' && <CopyButton value={value} label={copyLabel} glyph={16} onCopied={onCopied} />}
+        {typeof value === 'string' && (
+          <CopyButton value={value} label={copyLabel} glyph={16} onCopied={onCopied} />
+        )}
       </div>
     );
   }
@@ -219,7 +246,13 @@ export function ListRow({
 
   if (kind === 'radio') {
     return (
-      <label data-ui="list-row" className={cn(base, 'cursor-pointer has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-[var(--color-focus-ring)]')}>
+      <label
+        data-ui="list-row"
+        className={cn(
+          base,
+          'cursor-pointer has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-[var(--color-focus-ring)]'
+        )}
+      >
         {leadingIcon}
         {titleBlock()}
         <Radio
@@ -244,12 +277,21 @@ export function ListRow({
     ) : kind === 'edit' ? (
       <>
         {value && <span className={cn('shrink-0 text-pax-primary', TYPE.bodyStrong)}>{value}</span>}
-        <span aria-hidden="true" className="-mr-3.5 inline-flex size-11 shrink-0 items-center justify-center text-pax-tertiary">
+        <span
+          aria-hidden="true"
+          className="-mr-3.5 inline-flex size-11 shrink-0 items-center justify-center text-pax-tertiary"
+        >
           <Pencil className="size-4" />
         </span>
       </>
     ) : kind === 'tick' ? (
-      checked ? <Check aria-hidden="true" className="size-5 shrink-0 text-pax-action-text" strokeWidth={2} /> : null
+      checked ? (
+        <Check
+          aria-hidden="true"
+          className="size-5 shrink-0 text-pax-action-text"
+          strokeWidth={2}
+        />
+      ) : null
     ) : loading ? (
       <Spinner size={20} className="text-pax-secondary" />
     ) : null;
@@ -257,8 +299,18 @@ export function ListRow({
   const content =
     kind === 'destructive' ? (
       <>
-        {icon && <span aria-hidden="true" className="shrink-0 text-pax-danger [&_svg]:size-5">{icon}</span>}
-        <span className={cn('min-w-0 flex-1 break-words text-pax-danger', TYPE.bodyStrong, !icon && 'text-center')}>
+        {icon && (
+          <span aria-hidden="true" className="shrink-0 text-pax-danger [&_svg]:size-5">
+            {icon}
+          </span>
+        )}
+        <span
+          className={cn(
+            'min-w-0 flex-1 break-words text-pax-danger',
+            TYPE.bodyStrong,
+            !icon && 'text-center'
+          )}
+        >
           {title}
         </span>
       </>
@@ -266,10 +318,18 @@ export function ListRow({
       <>
         {leadingIcon}
         <span className="min-w-0 flex-1">
-          <span className={cn('block break-words', TYPE.bodyStrong, disabled ? 'text-pax-disabled' : 'text-pax-action-text')}>
+          <span
+            className={cn(
+              'block break-words',
+              TYPE.bodyStrong,
+              disabled ? 'text-pax-disabled' : 'text-pax-action-text'
+            )}
+          >
             {title}
           </span>
-          {sub && <span className={cn('block break-words text-pax-secondary', TYPE.rowSub)}>{sub}</span>}
+          {sub && (
+            <span className={cn('block break-words text-pax-secondary', TYPE.rowSub)}>{sub}</span>
+          )}
         </span>
         {trailing}
       </>
@@ -278,11 +338,17 @@ export function ListRow({
         {leading}
         {leadingIcon}
         {kind === 'edit' ? (
-          <span className={cn('min-w-0 flex-1 break-words text-pax-secondary', TYPE.body)}>{title}</span>
+          <span className={cn('min-w-0 flex-1 break-words text-pax-secondary', TYPE.body)}>
+            {title}
+          </span>
         ) : (
           titleBlock(Boolean(leading))
         )}
-        {kind === 'nav' && loading ? <Spinner size={20} className="text-pax-secondary" /> : trailing}
+        {kind === 'nav' && loading ? (
+          <Spinner size={20} className="text-pax-secondary" />
+        ) : (
+          trailing
+        )}
       </>
     );
 
@@ -325,8 +391,15 @@ export function SectionHeader({
   className?: string;
 }) {
   return (
-    <div className={cn('flex min-h-7 flex-wrap items-center justify-between gap-x-3 px-4', className)}>
-      <h2 className={cn('min-w-0 break-words', muted ? cn(TYPE.eyebrow, 'text-pax-secondary') : cn(TYPE.title3, 'text-pax-primary'))}>
+    <div
+      className={cn('flex min-h-7 flex-wrap items-center justify-between gap-x-3 px-4', className)}
+    >
+      <h2
+        className={cn(
+          'min-w-0 break-words',
+          muted ? cn(TYPE.eyebrow, 'text-pax-secondary') : cn(TYPE.title3, 'text-pax-primary')
+        )}
+      >
         {title}
       </h2>
       {action && (
@@ -334,7 +407,11 @@ export function SectionHeader({
           type="button"
           data-ui="section-action"
           onClick={action.onClick}
-          className={cn('-my-2 inline-flex h-hit items-center rounded-control text-pax-action-text active:opacity-60', TYPE.bodyStrong, FOCUS)}
+          className={cn(
+            '-my-2 inline-flex h-hit items-center rounded-control text-pax-action-text active:opacity-60',
+            TYPE.bodyStrong,
+            FOCUS
+          )}
         >
           {action.label}
         </button>
@@ -359,26 +436,17 @@ export function ActionTile({
   className?: string;
 }) {
   return (
-    <button
-      type="button"
+    <Button
       data-ui="action-tile"
+      variant="secondary"
+      size="block"
+      leading={icon}
       onClick={onClick}
       disabled={disabled}
-      aria-disabled={disabled || undefined}
-      className={cn(
-        'flex h-20 min-w-0 flex-1 flex-col items-center justify-center gap-2 rounded-14 bg-pax-card active:bg-pax-control disabled:active:scale-100 disabled:active:bg-pax-card',
-        FOCUS,
-        PRESS_SCALE,
-        className
-      )}
+      className={className}
     >
-      <span aria-hidden="true" className={cn('[&_svg]:size-6', disabled ? 'text-pax-disabled' : 'text-pax-action-text')}>
-        {icon}
-      </span>
-      <span className={cn('max-w-full break-words px-1 text-center', TYPE.caption, disabled ? 'text-pax-disabled' : 'text-pax-secondary')}>
-        {label}
-      </span>
-    </button>
+      {label}
+    </Button>
   );
 }
 
@@ -417,15 +485,27 @@ function RowCard({
       {leading}
       <span className="min-w-0 flex-1">
         <span className={cn('block break-words text-pax-primary', TYPE.bodyStrong)}>{title}</span>
-        {sub && <span className={cn('block break-words text-pax-secondary', TYPE.footnote)}>{sub}</span>}
+        {sub && (
+          <span className={cn('block break-words text-pax-secondary', TYPE.footnote)}>{sub}</span>
+        )}
       </span>
       {(value || valueSub) && (
         <span className="min-w-0 max-w-1/2 shrink-0 text-right">
-          {value && <span className={cn('block break-words tabular-nums text-pax-primary', TYPE.bodyStrong)}>{value}</span>}
-          {valueSub && <span className={cn('block break-words tabular-nums', TYPE.footnote)}>{valueSub}</span>}
+          {value && (
+            <span
+              className={cn('block break-words tabular-nums text-pax-primary', TYPE.bodyStrong)}
+            >
+              {value}
+            </span>
+          )}
+          {valueSub && (
+            <span className={cn('block break-words tabular-nums', TYPE.footnote)}>{valueSub}</span>
+          )}
         </span>
       )}
-      {selected && <Check aria-hidden="true" className="size-glyph shrink-0 text-pax-action-text" />}
+      {selected && (
+        <Check aria-hidden="true" className="size-glyph shrink-0 text-pax-action-text" />
+      )}
     </>
   );
   const shell = cn(
@@ -440,7 +520,9 @@ function RowCard({
       <div data-ui="row-card" className={shell}>
         {inner}
         {trailing}
-        {chevron && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-pax-tertiary" />}
+        {chevron && (
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-pax-tertiary" />
+        )}
       </div>
     );
   }
@@ -460,7 +542,9 @@ function RowCard({
           {inner}
         </button>
         {trailing}
-        {chevron && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-pax-tertiary" />}
+        {chevron && (
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-pax-tertiary" />
+        )}
       </div>
     );
   }
@@ -490,7 +574,12 @@ export function RowCardSkeleton({ logo = 40, className }: { logo?: 40 | 48; clas
         className
       )}
     >
-      <span className={cn('shrink-0 rounded-full bg-[var(--color-overlay-shimmer-strong)]', logo === 48 ? 'size-icon-48' : 'size-icon-40')} />
+      <span
+        className={cn(
+          'shrink-0 rounded-full bg-[var(--color-overlay-shimmer-strong)]',
+          logo === 48 ? 'size-icon-48' : 'size-icon-40'
+        )}
+      />
       <span className="flex flex-1 flex-col gap-2">
         <span className="h-3 w-24 rounded-full bg-[var(--color-overlay-shimmer-strong)]" />
         <span className="h-3 w-16 rounded-full bg-[var(--color-overlay-shimmer-strong)]" />
@@ -568,8 +657,13 @@ export function ActivityRow({
   className?: string;
 }) {
   const amountInk =
-    status === 'failed' ? 'text-pax-tertiary' : direction === 'in' ? 'text-pax-success' : 'text-pax-primary';
-  const subInk = status === 'pending' ? 'text-pax-warning' : status === 'failed' ? 'text-pax-danger' : undefined;
+    status === 'failed'
+      ? 'text-pax-tertiary'
+      : direction === 'in'
+        ? 'text-pax-success'
+        : 'text-pax-primary';
+  const subInk =
+    status === 'pending' ? 'text-pax-warning' : status === 'failed' ? 'text-pax-danger' : undefined;
   return (
     <RowCard
       leading={icon}
@@ -649,7 +743,13 @@ export function ContactRow({
 export function RankMedal({ rank, className }: { rank: number; className?: string }) {
   if (rank > 3) {
     return (
-      <span className={cn('inline-flex w-6 shrink-0 justify-center tabular-nums text-pax-secondary', TYPE.rowSubStrong, className)}>
+      <span
+        className={cn(
+          'inline-flex w-6 shrink-0 justify-center tabular-nums text-pax-secondary',
+          TYPE.rowSubStrong,
+          className
+        )}
+      >
         {rank}
       </span>
     );
@@ -662,7 +762,12 @@ export function RankMedal({ rank, className }: { rank: number; className?: strin
   return (
     <span
       data-rank={rank}
-      className={cn('inline-flex size-[22px] shrink-0 items-center justify-center rounded-full tabular-nums', TYPE.badge, fill, className)}
+      className={cn(
+        'inline-flex size-[22px] shrink-0 items-center justify-center rounded-full tabular-nums',
+        TYPE.badge,
+        fill,
+        className
+      )}
     >
       {rank}
     </span>
@@ -700,22 +805,39 @@ export function RankingRow({
       data-ui="ranking-row"
       aria-label={label}
       onClick={onClick}
-      className={cn('flex h-16 w-full items-center gap-3 px-4 text-left active:bg-pax-card', FOCUS_INSET, className)}
+      className={cn(
+        'flex h-16 w-full items-center gap-3 px-4 text-left active:bg-pax-card',
+        FOCUS_INSET,
+        className
+      )}
     >
       {medal ? (
         <span className="inline-flex w-6 justify-center">
           <RankMedal rank={rank} />
         </span>
       ) : (
-        <span className={cn('w-6 shrink-0 text-center tabular-nums text-pax-secondary', TYPE.rowSubStrong)}>{rank}</span>
+        <span
+          className={cn(
+            'w-6 shrink-0 text-center tabular-nums text-pax-secondary',
+            TYPE.rowSubStrong
+          )}
+        >
+          {rank}
+        </span>
       )}
       {logo}
       <span className="min-w-0 flex-1">
         <span className={cn('block break-words text-pax-primary', TYPE.bodyStrong)}>{name}</span>
-        {sub && <span className={cn('block break-words text-pax-secondary', TYPE.rowSub)}>{sub}</span>}
+        {sub && (
+          <span className={cn('block break-words text-pax-secondary', TYPE.rowSub)}>{sub}</span>
+        )}
       </span>
       <span className="shrink-0 text-right">
-        <span className={cn('block whitespace-nowrap tabular-nums text-pax-primary', TYPE.bodyStrong)}>{price}</span>
+        <span
+          className={cn('block whitespace-nowrap tabular-nums text-pax-primary', TYPE.bodyStrong)}
+        >
+          {price}
+        </span>
         {change && <span className={cn('block', TYPE.rowSub)}>{change}</span>}
       </span>
     </button>
@@ -758,12 +880,21 @@ export function HashRow({
       )}
     >
       {icon && (
-        <span aria-hidden="true" className="mr-2 inline-flex shrink-0 text-pax-secondary [&_svg]:size-glyph">
+        <span
+          aria-hidden="true"
+          className="mr-2 inline-flex shrink-0 text-pax-secondary [&_svg]:size-glyph"
+        >
           {icon}
         </span>
       )}
-      <span className={cn('min-w-0 flex-1 break-words text-pax-secondary', TYPE.body)}>{label}</span>
-      <span title={hash} aria-label={hash} className={cn('shrink-0 tabular-nums text-pax-primary', TYPE.bodyStrong)}>
+      <span className={cn('min-w-0 flex-1 break-words text-pax-secondary', TYPE.body)}>
+        {label}
+      </span>
+      <span
+        title={hash}
+        aria-label={hash}
+        className={cn('shrink-0 tabular-nums text-pax-primary', TYPE.bodyStrong)}
+      >
         {display}
       </span>
       <CopyButton value={hash} label={copyLabel} onCopied={onCopied} />
@@ -773,7 +904,10 @@ export function HashRow({
           target="_blank"
           rel="noreferrer"
           aria-label={explorerLabel}
-          className={cn('-ml-2 inline-flex size-hit shrink-0 items-center justify-center rounded-full text-pax-secondary active:bg-pax-state-pressed', FOCUS)}
+          className={cn(
+            '-ml-2 inline-flex size-hit shrink-0 items-center justify-center rounded-full text-pax-secondary active:bg-pax-state-pressed',
+            FOCUS
+          )}
         >
           <ExternalLink aria-hidden="true" className="size-glyph" />
         </a>
@@ -805,27 +939,21 @@ export function DisclosureRow({
   const [open, setOpen] = useState(defaultOpen);
   const panelId = useId();
   return (
-    <div data-ui="disclosure-row" className={cn('w-full rounded-16 bg-pax-card', className)}>
-      <div className="flex min-h-[72px] items-start gap-3 px-4 pt-3">
-        <span className="min-w-0 flex-1">
-          <span className={cn('block break-words text-pax-primary', TYPE.bodyStrong)}>{title}</span>
-          {sub && <span className={cn('block break-words text-pax-secondary', TYPE.rowSub)}>{sub}</span>}
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={panelId}
-            onClick={() => setOpen(!open)}
-            className={cn('inline-flex h-11 items-center rounded-6 text-pax-action-text active:opacity-60', TYPE.rowSubStrong, FOCUS)}
-          >
-            {statusLabel}
-          </button>
-        </span>
-        {amount && <span className={cn('shrink-0 whitespace-nowrap tabular-nums text-pax-primary', TYPE.bodyStrong)}>{amount}</span>}
-      </div>
-      <div id={panelId} hidden={!open} className="px-3 pb-3">
+    <Card data-ui="disclosure-row" inset={false} className={className}>
+      <ListRow kind="value" title={title} value={amount} className="px-0" />
+      {sub && <p className={cn('text-pax-secondary', TYPE.subhead)}>{sub}</p>}
+      <Button
+        variant="text"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen(!open)}
+      >
+        {statusLabel}
+      </Button>
+      <div id={panelId} hidden={!open}>
         {children}
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -845,11 +973,15 @@ export function AddressWell({
   className?: string;
 }) {
   return (
-    <div data-ui="address-well" className={cn('relative w-full rounded-16 bg-pax-card p-4 pr-12', className)}>
-      <p className={cn('text-pax-secondary', TYPE.rowSub)}>{label}</p>
-      <p className={cn('mt-1 break-all tabular-nums text-pax-primary', TYPE.body)}>{address}</p>
-      <CopyButton value={address} label={copyLabel} onCopied={onCopied} className="absolute right-1 top-1" />
-    </div>
+    <ListGroup className={className}>
+      <ListRow
+        kind="stacked"
+        title={label}
+        value={address}
+        copyLabel={copyLabel}
+        onCopied={onCopied}
+      />
+    </ListGroup>
   );
 }
 
@@ -869,23 +1001,13 @@ export function CollectibleTile({
   className?: string;
 }) {
   return (
-    <button
-      type="button"
-      data-ui="collectible-tile"
-      onClick={onClick}
-      className={cn('group flex w-full min-w-0 flex-col text-left', className)}
-    >
-      <span
-        className={cn(
-          'block aspect-square w-full overflow-hidden rounded-14 bg-pax-card group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-[var(--color-focus-ring)]',
-          PRESS_SCALE,
-          'group-active:scale-[var(--scale-press)]'
-        )}
-      >
-        {image && <img src={image} alt="" className="size-full object-cover" />}
-      </span>
-      <span className={cn('mt-2 block break-words text-pax-primary', TYPE.rowSubStrong)}>{name}</span>
-      {collection && <span className={cn('block break-words text-pax-secondary', TYPE.rowSub)}>{collection}</span>}
-    </button>
+    <div data-ui="collectible-tile" className={className}>
+      <ListRow
+        title={name}
+        sub={collection}
+        leading={<TokenLogo symbol={name} src={image} />}
+        onClick={onClick}
+      />
+    </div>
   );
 }

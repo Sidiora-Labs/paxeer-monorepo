@@ -8,13 +8,19 @@ import { TYPE, signed } from './kit-styles';
 
 /* ------------------------------------------------------------------ avatar (6.33) */
 
-const AVATAR_SIZE = { 20: 'size-5', 28: 'size-icon-28', 32: 'size-8', 40: 'size-10', 64: 'size-16' } as const;
+const AVATAR_SIZE = {
+  20: 'size-5',
+  28: 'size-icon-28',
+  32: 'size-8',
+  40: 'size-10',
+  64: 'size-16',
+} as const;
 const AVATAR_TYPE = {
-  20: 'text-size-9 font-semibold',
-  28: 'text-caption2 font-semibold',
-  32: 'text-size-13 font-semibold',
-  40: 'text-size-17 font-semibold',
-  64: 'text-size-24 font-bold',
+  20: 'text-caption2 font-semibold',
+  28: 'text-caption font-semibold',
+  32: 'text-footnote font-semibold',
+  40: 'text-body font-semibold',
+  64: 'text-title font-bold',
 } as const;
 
 export function Avatar({
@@ -112,7 +118,10 @@ export function TokenLogo({
   className?: string;
 }) {
   const candidates = useMemo(
-    () => [...(src ? [src] : []), ...(token ? tokenIconCandidates(token) : [])].filter((value, index, all) => all.indexOf(value) === index),
+    () =>
+      [...(src ? [src] : []), ...(token ? tokenIconCandidates(token) : [])].filter(
+        (value, index, all) => all.indexOf(value) === index
+      ),
     [src, token]
   );
   const key = candidates.join('|');
@@ -127,7 +136,11 @@ export function TokenLogo({
         : 'shadow-[0_0_0_2px_var(--color-surface-page)]';
   const letters = tokenMonogram(symbol).slice(0, size < 24 ? 1 : 2);
   return (
-    <span aria-hidden="true" data-ui="token-logo" className={cn('relative inline-flex shrink-0', LOGO_SIZE[size], className)}>
+    <span
+      aria-hidden="true"
+      data-ui="token-logo"
+      className={cn('relative inline-flex shrink-0', LOGO_SIZE[size], className)}
+    >
       <span
         className={cn(
           'inline-flex size-full items-center justify-center overflow-hidden rounded-full',
@@ -144,7 +157,10 @@ export function TokenLogo({
             onError={() => setFailed({ key, count: attempt + 1 })}
           />
         ) : (
-          <span data-ui="token-monogram" className={cn('leading-none text-pax-token-letter', LOGO_LETTERS[size])}>
+          <span
+            data-ui="token-monogram"
+            className={cn('leading-none text-pax-token-letter', LOGO_LETTERS[size])}
+          >
             {letters}
           </span>
         )}
@@ -176,14 +192,25 @@ export function TokenLogoPair({
   size?: 28 | 40 | 64;
   className?: string;
 }) {
-  const offset = size === 64 ? 'left-10 h-16 w-26' : size === 40 ? 'left-6 h-10 w-16' : 'left-4 h-7 w-11';
+  const offset =
+    size === 64 ? 'left-10 h-16 w-26' : size === 40 ? 'left-6 h-10 w-16' : 'left-4 h-7 w-11';
   return (
-    <span aria-hidden="true" className={cn('relative inline-flex shrink-0', offset.split(' ').slice(1).join(' '), className)}>
+    <span
+      aria-hidden="true"
+      className={cn(
+        'relative inline-flex shrink-0',
+        offset.split(' ').slice(1).join(' '),
+        className
+      )}
+    >
       <TokenLogo {...from} size={size} className="absolute left-0 top-0" />
       <TokenLogo
         {...to}
         size={size}
-        className={cn('absolute top-0 rounded-full shadow-[0_0_0_2px_var(--color-surface-page)]', offset.split(' ')[0])}
+        className={cn(
+          'absolute top-0 rounded-full shadow-[0_0_0_2px_var(--color-surface-page)]',
+          offset.split(' ')[0]
+        )}
       />
     </span>
   );
@@ -207,15 +234,11 @@ export function ChangeChip({
   variant?: 'tinted' | 'filled';
   className?: string;
 }) {
-  const tone: ChangeSign = children === null || children === undefined || children === '' ? 'zero' : sign;
+  const tone: ChangeSign =
+    children === null || children === undefined || children === '' ? 'zero' : sign;
   const tinted = {
     up: 'bg-pax-success-container text-pax-success',
     down: 'bg-pax-danger-container text-pax-danger',
-    zero: 'bg-pax-control text-pax-secondary',
-  }[tone];
-  const filled = {
-    up: 'bg-pax-success text-pax-on-fill',
-    down: 'bg-pax-danger text-pax-on-fill',
     zero: 'bg-pax-control text-pax-secondary',
   }[tone];
   return (
@@ -223,7 +246,7 @@ export function ChangeChip({
       data-sign={tone}
       className={cn(
         'inline-flex items-center px-1 tabular-nums',
-        variant === 'tinted' ? cn('h-6 rounded-6', TYPE.headline, tinted) : cn('h-[22px] rounded-4', TYPE.chipLabel, filled),
+        cn('h-control-xs rounded-6', variant === 'tinted' ? TYPE.headline : TYPE.chipLabel, tinted),
         className
       )}
     >
@@ -242,13 +265,18 @@ export function ChangeText({
   children: string | null | undefined;
   className?: string;
 }) {
-  const tone: ChangeSign = children === null || children === undefined || children === '' ? 'zero' : sign;
+  const tone: ChangeSign =
+    children === null || children === undefined || children === '' ? 'zero' : sign;
   return (
     <span
       data-sign={tone}
       className={cn(
         'tabular-nums',
-        tone === 'up' ? 'text-pax-success' : tone === 'down' ? 'text-pax-danger' : 'text-pax-secondary',
+        tone === 'up'
+          ? 'text-pax-success'
+          : tone === 'down'
+            ? 'text-pax-danger'
+            : 'text-pax-secondary',
         className
       )}
     >
