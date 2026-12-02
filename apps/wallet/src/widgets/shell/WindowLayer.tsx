@@ -16,7 +16,14 @@
  * On the phone interface it renders its children in place (no layer), so a caller can use it
  * unconditionally.
  */
-import { useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { DesktopHeader } from '@/components/nav/DesktopHeader';
@@ -65,7 +72,9 @@ const TABBABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
 function tabbables(root: HTMLElement): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(TABBABLE)).filter((el) => el.closest('[hidden]') === null);
+  return Array.from(root.querySelectorAll<HTMLElement>(TABBABLE)).filter(
+    (el) => el.closest('[hidden]') === null
+  );
 }
 
 export interface WindowLayerProps {
@@ -117,14 +126,22 @@ function DesktopWindowLayer(p: WindowLayerProps): JSX.Element | null {
     if (!active) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const scrollY = window.scrollY;
-    const parts = Array.from(document.querySelectorAll<HTMLElement>(WINDOW_FRAME_SELECTOR)).map((el) => ({
-      el,
-      hidden: el.hidden,
-      inert: el.hasAttribute('inert'),
-    }));
+    const parts = Array.from(document.querySelectorAll<HTMLElement>(WINDOW_FRAME_SELECTOR)).map(
+      (el) => ({
+        el,
+        hidden: el.hidden,
+        inert: el.hasAttribute('inert'),
+      })
+    );
     for (const { el } of parts) {
       el.hidden = true;
       el.setAttribute('inert', '');
+    }
+    const brand = layerRef.current?.querySelector<HTMLAnchorElement>('[data-brand]');
+    if (brand) {
+      brand.removeAttribute('href');
+      brand.setAttribute('role', 'button');
+      brand.tabIndex = 0;
     }
     layerRef.current?.focus({ preventScroll: true });
     return () => {
@@ -156,6 +173,15 @@ function DesktopWindowLayer(p: WindowLayerProps): JSX.Element | null {
       const target = event.target instanceof Node ? event.target : null;
       const inside = target === null || target === document.body || layer.contains(target);
       if (!inside) return;
+      if (
+        (event.key === 'Enter' || event.key === ' ') &&
+        target instanceof Element &&
+        target.closest('[data-brand]')
+      ) {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         onCloseRef.current();
@@ -193,12 +219,22 @@ function DesktopWindowLayer(p: WindowLayerProps): JSX.Element | null {
       aria-label={p.label}
       tabIndex={-1}
       data-window-layer=""
+      onClickCapture={(event) => {
+        if (event.target instanceof Element && event.target.closest('[data-brand]')) {
+          event.preventDefault();
+          event.stopPropagation();
+          onCloseRef.current();
+        }
+      }}
       data-ui=""
       className="fixed inset-0 overflow-y-auto overscroll-contain bg-pax-page text-pax-primary outline-none"
       style={{ zIndex: Z_WINDOW }}
     >
       <DesktopHeader variant="brand-only" />
-      <div className="mx-auto w-full min-w-0 px-gutter-desktop pb-12 pt-8 lg:pt-form-top" style={{ maxWidth: `calc(${DESKTOP_VAR.form[width]} + 2 * ${DESKTOP_VAR.gutter})` }}>
+      <div
+        className="mx-auto w-full min-w-0 px-gutter-desktop pb-12 pt-8 lg:pt-form-top"
+        style={{ maxWidth: `calc(${DESKTOP_VAR.form[width]} + 2 * ${DESKTOP_VAR.gutter})` }}
+      >
         <button
           type="button"
           data-window-close=""

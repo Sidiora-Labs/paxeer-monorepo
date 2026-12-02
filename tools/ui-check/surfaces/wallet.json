@@ -224,7 +224,7 @@
     },
     {
       "name": "shell-home",
-      "path": "/wallet/?screen=portfolio",
+      "path": "/wallet/?screen=portfolio&capture-toast=bridge",
       "states": [
         {
           "name": "portfolio populated",
@@ -1664,7 +1664,12 @@
             },
             {
               "action": "click",
-              "selector": "button:has-text(\"Bridge\")"
+              "selector": "[data-role=\"home-action-bridge\"]"
+            },
+            {
+              "action": "press",
+              "selector": "[data-ui=\"toast\"][role=\"status\"], [data-toast][role=\"status\"]",
+              "key": "Shift"
             }
           ],
           "answers": [
@@ -10244,7 +10249,7 @@
     },
     {
       "name": "shell-receive",
-      "path": "/wallet/?screen=portfolio",
+      "path": "/wallet/?screen=portfolio&capture-copy=address",
       "widths": [
         360,
         390,
@@ -10287,7 +10292,7 @@
             },
             {
               "action": "click",
-              "selector": "[data-shell-tabs] button:has-text(\"Receive\")"
+              "selector": "[data-role=\"home-action-receive\"]"
             },
             {
               "action": "wait",
@@ -10983,7 +10988,7 @@
             },
             {
               "action": "click",
-              "selector": "[data-shell-tabs] button:has-text(\"Receive\")"
+              "selector": "[data-role=\"home-action-receive\"]"
             },
             {
               "action": "wait",
@@ -40095,8 +40100,13 @@
             },
             {
               "action": "press",
-              "selector": "[data-frame-kind=\"tab-root\"]:not([aria-hidden=\"true\"]) [data-shell-frame]",
+              "selector": "[data-frame-kind=\"tab-root\"]:not([aria-hidden=\"true\"]) [data-ui=\"row-group\"] > button:nth-child(30)",
               "key": "End"
+            },
+            {
+              "action": "press",
+              "selector": "[data-frame-kind=\"tab-root\"]:not([aria-hidden=\"true\"]) header[data-collapsed]",
+              "key": "Shift"
             }
           ],
           "answers": [
@@ -40155,7 +40165,7 @@
             {
               "method": "GET",
               "pattern": "http://127.0.0.1:4174/reads/wallet/api/v2/addresses/0x0000000000000000000000000000000000000001/transactions*",
-              "file": "wallet/transactions.json",
+              "file": "wallet/activity-transactions.json",
               "status": 200,
               "headers": {
                 "content-type": "application/json",
@@ -40558,7 +40568,7 @@
             {
               "method": "POST",
               "pattern": "http://127.0.0.1:4174/node/px_getUnifiedHistory",
-              "file": "wallet/rpc-history.json",
+              "file": "wallet/activity-history.json",
               "status": 200,
               "headers": {
                 "content-type": "application/json",
@@ -53536,7 +53546,7 @@
     },
     {
       "name": "shell-d-receive",
-      "path": "/wallet/?screen=portfolio",
+      "path": "/wallet/?screen=portfolio&capture-copy=address",
       "widths": [
         768,
         834,
@@ -53583,7 +53593,7 @@
             },
             {
               "action": "click",
-              "selector": "[data-shell-tabs] button:has-text(\"Receive\")"
+              "selector": "[data-role=\"home-action-receive\"]"
             },
             {
               "action": "wait",
@@ -54279,7 +54289,7 @@
             },
             {
               "action": "click",
-              "selector": "[data-shell-tabs] button:has-text(\"Receive\")"
+              "selector": "[data-role=\"home-action-receive\"]"
             },
             {
               "action": "wait",
@@ -66344,7 +66354,7 @@
             },
             {
               "action": "press",
-              "selector": "[data-names-step] >> nth=0",
+              "selector": "ol[aria-label=\"Registration steps\"]:has(> [data-names-step=\"done\"]:nth-child(1)) > [data-names-step=\"active\"]:nth-child(2)",
               "key": "Shift"
             }
           ],
@@ -66990,6 +67000,58 @@
               "method": "POST",
               "pattern": "http://127.0.0.1:4174/node/eth_maxPriorityFeePerGas",
               "file": "wallet/rpc-gas-price.json",
+              "status": 200,
+              "headers": {
+                "content-type": "application/json",
+                "access-control-allow-origin": "*",
+                "access-control-expose-headers": "x-wallet-chain-id, x-wallet-cache-mode",
+                "x-wallet-chain-id": "125",
+                "x-wallet-cache-mode": "bypass"
+              }
+            },
+            {
+              "method": "POST",
+              "pattern": "http://127.0.0.1:4174/node/eth_call/0x0000000000000000000000000000000000000021/0xcf7d6e01",
+              "file": "wallet/rpc-pns-commitment.json",
+              "status": 200,
+              "headers": {
+                "content-type": "application/json",
+                "access-control-allow-origin": "*",
+                "access-control-expose-headers": "x-wallet-chain-id, x-wallet-cache-mode",
+                "x-wallet-chain-id": "125",
+                "x-wallet-cache-mode": "bypass"
+              }
+            },
+            {
+              "method": "POST",
+              "pattern": "http://127.0.0.1:4174/node/eth_call/0x0000000000000000000000000000000000000021/0x839df945",
+              "file": "wallet/rpc-pns-committed-at.json",
+              "status": 200,
+              "headers": {
+                "content-type": "application/json",
+                "access-control-allow-origin": "*",
+                "access-control-expose-headers": "x-wallet-chain-id, x-wallet-cache-mode",
+                "x-wallet-chain-id": "125",
+                "x-wallet-cache-mode": "bypass"
+              }
+            },
+            {
+              "method": "POST",
+              "pattern": "http://127.0.0.1:4174/node/eth_call/0x0000000000000000000000000000000000000021/0x8d839ffe",
+              "file": "wallet/rpc-pns-min-age.json",
+              "status": 200,
+              "headers": {
+                "content-type": "application/json",
+                "access-control-allow-origin": "*",
+                "access-control-expose-headers": "x-wallet-chain-id, x-wallet-cache-mode",
+                "x-wallet-chain-id": "125",
+                "x-wallet-cache-mode": "bypass"
+              }
+            },
+            {
+              "method": "POST",
+              "pattern": "http://127.0.0.1:4174/node/eth_call/0x0000000000000000000000000000000000000021/0xce1e09c0",
+              "file": "wallet/rpc-pns-max-age.json",
               "status": 200,
               "headers": {
                 "content-type": "application/json",
@@ -82689,7 +82751,7 @@
     },
     {
       "name": "shell-d-frame",
-      "path": "/wallet/?screen=portfolio",
+      "path": "/wallet/?screen=portfolio&capture-toast=bridge",
       "widths": [
         768,
         834,
@@ -86204,19 +86266,12 @@
             },
             {
               "action": "click",
-              "selector": "[data-role=\"home-action-receive\"]"
+              "selector": "[data-role=\"home-action-bridge\"]"
             },
             {
-              "action": "wait",
-              "text": "Your address"
-            },
-            {
-              "action": "click",
-              "selector": "[role=\"dialog\"] button[aria-label=\"Copy address\"]"
-            },
-            {
-              "action": "wait",
-              "text": "Copied"
+              "action": "press",
+              "selector": "[data-ui=\"toast\"][role=\"status\"], [data-toast][role=\"status\"]",
+              "key": "Shift"
             }
           ],
           "answers": [

@@ -8,10 +8,6 @@ import { ShellProvider } from './ShellProvider';
 import { useShellCore } from './useShell';
 import { WINDOW_LAYER_HOLD, WindowLayer } from './WindowLayer';
 
-vi.mock('@/components/nav/DesktopHeader', () => ({
-  DesktopHeader: (p: { variant?: string }) => <header data-desktop-header={p.variant ?? 'full'} />,
-}));
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
@@ -59,11 +55,16 @@ function Frame() {
 
 const frame = () => document.querySelector<HTMLElement>('[data-shell-main]')!;
 const parts = () => Array.from(document.querySelectorAll<HTMLElement>('[data-shell-desktop] > *'));
-const hiddenParts = () => parts().filter((el) => el.hidden && el.hasAttribute('inert')).map((el) => el.tagName.toLowerCase());
+const hiddenParts = () =>
+  parts()
+    .filter((el) => el.hidden && el.hasAttribute('inert'))
+    .map((el) => el.tagName.toLowerCase());
 const layer = () => document.querySelector<HTMLElement>('[data-window-layer]');
 const key = (k: string, shiftKey = false) =>
   act(async () => {
-    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true, cancelable: true }));
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true, cancelable: true })
+    );
   });
 
 beforeEach(async () => {
@@ -90,37 +91,43 @@ afterEach(async () => {
 });
 
 describe('the window layer', () => {
-  it('hides the frame under it while open (hidden, inert) and restores frame, scroll and focus on close', { timeout: 5000 }, async () => {
-    expect(layer()).toBeNull();
-    const opener = document.querySelector<HTMLButtonElement>('[data-opener]')!;
-    opener.focus();
-    await act(async () => opener.click());
-    const el = layer()!;
-    expect(el).not.toBeNull();
-    expect(el.parentElement).toBe(document.body);
-    expect(el.getAttribute('role')).toBe('dialog');
-    expect(el.getAttribute('aria-label')).toBe('Create wallet');
-    expect(el.querySelector('[data-desktop-header="brand-only"]')).not.toBeNull();
-    expect(hiddenParts()).toEqual(['header', 'main', 'footer']);
-    expect(document.querySelector<HTMLElement>('[data-overlay-host]')!.hidden).toBe(false);
-    expect(el.contains(document.activeElement)).toBe(true);
-    expect(shell?.holds).toContain(WINDOW_LAYER_HOLD);
-    expect(document.body.style.overflow).toBe('');
+  it(
+    'hides the frame under it while open (hidden, inert) and restores frame, scroll and focus on close',
+    { timeout: 5000 },
+    async () => {
+      expect(layer()).toBeNull();
+      const opener = document.querySelector<HTMLButtonElement>('[data-opener]')!;
+      opener.focus();
+      await act(async () => opener.click());
+      const el = layer()!;
+      expect(el).not.toBeNull();
+      expect(el.parentElement).toBe(document.body);
+      expect(el.getAttribute('role')).toBe('dialog');
+      expect(el.getAttribute('aria-label')).toBe('Create wallet');
+      expect(el.querySelector('[data-desktop-header="brand-only"]')).not.toBeNull();
+      expect(hiddenParts()).toEqual(['header', 'main', 'footer']);
+      expect(document.querySelector<HTMLElement>('[data-overlay-host]')!.hidden).toBe(false);
+      expect(el.contains(document.activeElement)).toBe(true);
+      expect(shell?.holds).toContain(WINDOW_LAYER_HOLD);
+      expect(document.body.style.overflow).toBe('');
 
-    await act(async () => setOpen(false));
-    expect(layer()).toBeNull();
-    expect(hiddenParts()).toEqual([]);
-    expect(parts().some((p) => p.hidden || p.hasAttribute('inert'))).toBe(false);
-    expect(window.scrollTo).toHaveBeenCalled();
-    expect(document.activeElement).toBe(opener);
-    expect(shell?.holds).not.toContain(WINDOW_LAYER_HOLD);
-  });
+      await act(async () => setOpen(false));
+      expect(layer()).toBeNull();
+      expect(hiddenParts()).toEqual([]);
+      expect(parts().some((p) => p.hidden || p.hasAttribute('inert'))).toBe(false);
+      expect(window.scrollTo).toHaveBeenCalled();
+      expect(document.activeElement).toBe(opener);
+      expect(shell?.holds).not.toContain(WINDOW_LAYER_HOLD);
+    }
+  );
 
   it('calls onClose on Escape and on its Close control', { timeout: 5000 }, async () => {
     await act(async () => setOpen(true));
     await key('Escape');
     expect(onClose).toHaveBeenCalledTimes(1);
-    await act(async () => layer()!.querySelector<HTMLButtonElement>('[data-window-close]')!.click());
+    await act(async () =>
+      layer()!.querySelector<HTMLButtonElement>('[data-window-close]')!.click()
+    );
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
@@ -129,9 +136,56 @@ describe('the window layer', () => {
     const last = layer()!.querySelector<HTMLElement>('[data-last]')!;
     last.focus();
     await key('Tab');
-    expect(document.activeElement).toBe(layer()!.querySelector('[data-window-close]'));
+    expect(document.activeElement).toBe(layer()!.querySelector('[data-brand]'));
     await key('Tab', true);
     expect(document.activeElement).toBe(last);
+  });
+
+  it('routes the brand through the dirty flow close question without a document link', async function windowBrandAsksBeforeDiscarding() {
+    function DirtyFlow() {
+      const [asking, setAsking] = useState(false);
+      return (
+        <>
+          <WindowLayer open onClose={() => setAsking(true)} label="Create wallet">
+            <input defaultValue="Wallet name" />
+            {asking ? (
+              <div role="alertdialog" aria-label="Discard changes?">
+                <button type="button" onClick={() => setAsking(false)}>
+                  Keep editing
+                </button>
+              </div>
+            ) : null}
+          </WindowLayer>
+        </>
+      );
+    }
+    await act(async () =>
+      root!.render(
+        <ShellProvider config={registryConfig} interface="desktop">
+          <DirtyFlow />
+        </ShellProvider>
+      )
+    );
+    const brand = layer()!.querySelector<HTMLAnchorElement>('[data-brand]')!;
+    expect(brand.hasAttribute('href')).toBe(false);
+    expect(brand.getAttribute('role')).toBe('button');
+    await act(async () => brand.click());
+    expect(layer()!.querySelector('[role="alertdialog"]')?.getAttribute('aria-label')).toBe(
+      'Discard changes?'
+    );
+    expect(layer()).not.toBeNull();
+    await act(async () =>
+      layer()!.querySelector<HTMLButtonElement>('[role="alertdialog"] button')!.click()
+    );
+    brand.focus();
+    await key('Enter');
+    expect(layer()!.querySelector('[role="alertdialog"]')).not.toBeNull();
+    await act(async () =>
+      layer()!.querySelector<HTMLButtonElement>('[role="alertdialog"] button')!.click()
+    );
+    brand.focus();
+    await key(' ');
+    expect(layer()!.querySelector('[role="alertdialog"]')).not.toBeNull();
   });
 
   it('refuses a second layer while one is open', { timeout: 5000 }, async () => {

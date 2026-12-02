@@ -1,6 +1,14 @@
 'use client';
 
-import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+import { keyboardMotion } from '@/theme/motion';
 import { useInterface } from '@/theme/interface';
 import { ShellChromeContext, ShellCoreContext } from './context';
 import { CHROME, PinnedActions } from './kit';
@@ -42,6 +50,7 @@ function bandStyle(bottom: string, zIndex: string | number, hidden: boolean): CS
     bottom,
     zIndex,
     visibility: hidden ? 'hidden' : 'visible',
+    transition: `bottom var(--motion-keyboard) cubic-bezier(${keyboardMotion.ease.join(', ')})`,
   };
 }
 
@@ -68,7 +77,10 @@ function InShell({ children, footnote, accessory }: PinnedProps) {
       data-shell-pinned=""
       data-pinned-mode="shell"
       aria-hidden={placement.hidden ? 'true' : undefined}
-      style={bandStyle(placement.bottom, CHROME.zPinned, placement.hidden)}
+      style={{
+        ...bandStyle(placement.bottom, CHROME.zPinned, placement.hidden),
+        position: placement.position,
+      }}
     >
       <PinnedActions variant="inline" footnote={footnote} accessory={accessory}>
         {children}
@@ -85,15 +97,28 @@ function Standalone({ children, footnote, accessory }: PinnedProps) {
   const box = useRef<HTMLDivElement>(null);
   const height = useHeight(box);
   const keyboard = useKeyboardInset();
-  const bottom = keyboard > 0 ? `calc(${keyboard}px + ${CHROME.gap})` : `calc(${CHROME.safeBottom} + ${CHROME.gutter})`;
+  const bottom =
+    keyboard > 0
+      ? `calc(${keyboard}px + ${CHROME.gap})`
+      : `calc(${CHROME.safeBottom} + ${CHROME.gutter})`;
   return (
     <>
       <div
         aria-hidden="true"
         data-shell-pinned-spacer=""
-        style={{ height: `calc(${height}px + ${CHROME.gutter} + ${CHROME.gutter} + ${CHROME.safeBottom})` }}
+        style={{
+          height:
+            keyboard > 0
+              ? `calc(var(--shell-keyboard-inset, 0px) + ${height}px + ${CHROME.gap})`
+              : `calc(${height}px + ${CHROME.gutter} + ${CHROME.gutter} + ${CHROME.safeBottom})`,
+        }}
       />
-      <div ref={box} data-shell-pinned="" data-pinned-mode="page" style={bandStyle(bottom, CHROME.zPinned, false)}>
+      <div
+        ref={box}
+        data-shell-pinned=""
+        data-pinned-mode="page"
+        style={bandStyle(bottom, CHROME.zPinned, false)}
+      >
         <PinnedActions variant="inline" footnote={footnote} accessory={accessory}>
           {children}
         </PinnedActions>

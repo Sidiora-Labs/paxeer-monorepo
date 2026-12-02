@@ -7,7 +7,13 @@
  * behind is never scaled or rounded. A drag down from the band, a tap on the scrim, the close
  * control or Escape (ShellLayout) dismiss the sheet, unless a flow holds the shell.
  */
-import { AnimatePresence, motion, useDragControls, useReducedMotion, type PanInfo } from 'framer-motion';
+import {
+  AnimatePresence,
+  motion,
+  useDragControls,
+  useReducedMotionConfig,
+  type PanInfo,
+} from 'framer-motion';
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { ShellHeader } from '@/components/nav/ShellHeader';
 import type { ShellRouteName } from '@/domains/shell';
@@ -16,12 +22,16 @@ import { defaultHeader, Frame } from './ShellFrame';
 import { CHROME, KitGrabber, shellMotion } from './kit';
 import type { SheetFrame } from './navigator';
 import { useShellChrome, useShellCore } from './useShell';
+import { useKeyboardInset } from './useKeyboardInset';
 
 export const SHEET_DISMISS_OFFSET = 120;
 export const SHEET_DISMISS_VELOCITY = 800;
 
 /** Sheets that take the full height below the safe area (page sheets with pushed pages). */
-export const FULL_HEIGHT_SHEETS: ReadonlySet<ShellRouteName> = new Set<ShellRouteName>(['settings', 'send']);
+export const FULL_HEIGHT_SHEETS: ReadonlySet<ShellRouteName> = new Set<ShellRouteName>([
+  'settings',
+  'send',
+]);
 
 export function sheetDragDismisses(offsetY: number, velocityY: number): boolean {
   return offsetY > SHEET_DISMISS_OFFSET || velocityY > SHEET_DISMISS_VELOCITY;
@@ -66,7 +76,9 @@ export function useTopFrameHeight(
   useLayoutEffect(() => {
     if (!enabled) return;
     const sheet = sheetRef.current;
-    const scroll = sheet?.querySelector<HTMLElement>(`[data-frame-id="${topId}"] [data-shell-frame]`);
+    const scroll = sheet?.querySelector<HTMLElement>(
+      `[data-frame-id="${topId}"] [data-shell-frame]`
+    );
     if (!scroll) return;
     const measure = () => setHeight(contentHeight(scroll));
     measure();
@@ -77,11 +89,18 @@ export function useTopFrameHeight(
       for (const child of Array.from(scroll.children)) observer.observe(child);
     };
     observeChildren();
-    const mutations = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => {
-      observeChildren();
-      measure();
+    const mutations =
+      typeof MutationObserver === 'undefined'
+        ? null
+        : new MutationObserver(() => {
+            observeChildren();
+            measure();
+          });
+    mutations?.observe(scroll, {
+      childList: true,
+      attributes: true,
+      attributeFilter: ['style', 'class'],
     });
-    mutations?.observe(scroll, { childList: true, attributes: true, attributeFilter: ['style', 'class'] });
     return () => {
       observer?.disconnect();
       mutations?.disconnect();
@@ -98,6 +117,7 @@ function SheetFrameLayer({
   sheetId,
   header,
   onBandPointerDown,
+  keyboardLifted,
 }: {
   frame: SheetFrame;
   index: number;
@@ -105,27 +125,31 @@ function SheetFrameLayer({
   topSurface: boolean;
   sheetId: string;
   header: HeaderConfig;
+  keyboardLifted: boolean;
   onBandPointerDown(event: ReactPointerEvent<HTMLDivElement>): void;
 }) {
   const core = useShellCore();
-  const reduce = useReducedMotion() ?? false;
+  const reduce = useReducedMotionConfig() ?? false;
   const isRoot = index === 0;
   const isTop = index === length - 1;
   const kind = isRoot ? 'sheet-root' : 'sheet-page';
   const back = () => {
+    if (!sheetDismissible(core.holds) || header.backDisabled) return;
     if (header.onBack?.() === true) return;
     core.pop();
   };
   // A page that draws its own header keeps its top controls clickable: the drag starts from a
   // pointer down in the grabber band of the page that is not on a control.
   const onHiddenBandPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const grabber = event.currentTarget.closest('[data-shell-sheet]')?.querySelector<HTMLElement>('[data-shell-grabber]');
+    const grabber = event.currentTarget
+      .closest('[data-shell-sheet]')
+      ?.querySelector<HTMLElement>('[data-shell-grabber]');
     // The band reaches as far below the grabber as the grabber stands from the top.
     const limit = grabber ? grabber.offsetTop * 2 + grabber.offsetHeight : 0;
     if (event.clientY - event.currentTarget.getBoundingClientRect().top > limit) return;
     onBandPointerDown(event);
   };
-  const backDisabled = 'backDisabled' in header ? Boolean((header as { backDisabled?: boolean }).backDisabled) : false;
+  const backDisabled = !sheetDismissible(core.holds) || Boolean(header.backDisabled);
   const band = header.hidden ? null : (
     <div
       data-shell-sheet-band=""
@@ -141,7 +165,9 @@ function SheetFrameLayer({
         largeTitle={header.largeTitle}
         backDisabled={backDisabled}
         onBack={back}
-        onClose={() => core.closeSheet()}
+        onClose={() => {
+          if (sheetDismissible(core.holds)) core.closeSheet();
+        }}
         titleId={`shell-title-${frame.id}`}
       />
     </div>
@@ -161,7 +187,11 @@ function SheetFrameLayer({
       initial={isRoot ? false : { x: '100%' }}
       animate={{
         x: offset,
-        transition: reduce ? shellMotion.none : offset === '0%' && !isTop ? shellMotion.pop : shellMotion.push,
+        transition: reduce
+          ? shellMotion.none
+          : offset === '0%' && !isTop
+            ? shellMotion.pop
+            : shellMotion.push,
       }}
       exit={{ x: '100%', transition: reduce ? shellMotion.none : shellMotion.pop }}
     >
@@ -173,15 +203,24 @@ function SheetFrameLayer({
         sheetId={sheetId}
         header={header}
         before={band}
+        keyboardLifted={keyboardLifted}
       />
     </motion.div>
   );
 }
 
-function SheetLayer({ sheet, index, count }: { sheet: readonly SheetFrame[]; index: number; count: number }) {
+function SheetLayer({
+  sheet,
+  index,
+  count,
+}: {
+  sheet: readonly SheetFrame[];
+  index: number;
+  count: number;
+}) {
   const core = useShellCore();
   const chrome = useShellChrome();
-  const reduce = useReducedMotion() ?? false;
+  const reduce = useReducedMotionConfig() ?? false;
   const controls = useDragControls();
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const sheetId = sheet[0].id;
@@ -189,13 +228,17 @@ function SheetLayer({ sheet, index, count }: { sheet: readonly SheetFrame[]; ind
   const covered = !isTopSheet;
   const dismissible = sheetDismissible(core.holds);
   const full = isFullHeightSheet(sheet);
+  const keyboard = useKeyboardInset();
+  const keyboardLifted = !full && (chrome.keyboardOpen || keyboard > 0);
+  const availableHeight = `calc(100dvh - var(--shell-keyboard-inset, 0px) - ${CHROME.barTop})`;
   const top = sheet[sheet.length - 1];
   const natural = useTopFrameHeight(sheetRef, top.id, !full, chrome.pinned[top.id] ?? 0);
   const onDragEnd = (_event: unknown, info: PanInfo) => {
-    if (sheetDismissible(core.holds) && sheetDragDismisses(info.offset.y, info.velocity.y)) core.closeSheet();
+    if (sheetDismissible(core.holds) && sheetDragDismisses(info.offset.y, info.velocity.y))
+      core.closeSheet();
   };
   const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!isTopSheet || reduce || !sheetDismissible(core.holds)) return;
+    if (!isTopSheet || !sheetDismissible(core.holds)) return;
     const target = event.target as HTMLElement;
     if (target.closest('button, a, input, textarea, select, [role="button"]')) return;
     controls.start(event);
@@ -234,20 +277,22 @@ function SheetLayer({ sheet, index, count }: { sheet: readonly SheetFrame[]; ind
         className="overflow-hidden"
         style={{
           position: 'fixed',
-          bottom: 0,
+          bottom: keyboardLifted ? 'var(--shell-keyboard-inset, 0px)' : 0,
           left: 0,
           right: 0,
           marginInline: 'auto',
           width: '100%',
           maxWidth: CHROME.column,
-          height,
-          maxHeight: full ? undefined : CHROME.sheetMax,
+          height: keyboardLifted
+            ? `min(${natural === null ? CHROME.sheetMax : `${natural}px`}, ${CHROME.sheetMax}, ${availableHeight})`
+            : height,
+          maxHeight: full ? undefined : `min(${CHROME.sheetMax}, ${availableHeight})`,
           zIndex,
           borderTopLeftRadius: CHROME.sheetRadius,
           borderTopRightRadius: CHROME.sheetRadius,
           backgroundColor: 'var(--color-raised-sheet)',
         }}
-        drag={isTopSheet && !reduce && dismissible ? 'y' : false}
+        drag={isTopSheet && dismissible ? 'y' : false}
         dragControls={controls}
         dragListener={false}
         dragConstraints={{ top: 0, bottom: 0 }}
@@ -273,11 +318,15 @@ function SheetLayer({ sheet, index, count }: { sheet: readonly SheetFrame[]; ind
                 sheetId={sheetId}
                 header={header}
                 onBandPointerDown={startDrag}
+                keyboardLifted={keyboardLifted}
               />
             );
           })}
         </AnimatePresence>
-        <div className="pointer-events-none absolute inset-x-0 top-0" style={{ zIndex: CHROME.zHeader }}>
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0"
+          style={{ zIndex: CHROME.zHeader }}
+        >
           <KitGrabber />
         </div>
       </motion.div>
