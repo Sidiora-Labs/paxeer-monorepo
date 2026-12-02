@@ -280,7 +280,10 @@ export function ApprovalHost({
   const closed = useRef(false);
   const confirm = useCallback((request: ConfirmRequest) => active.current.confirm(request), []);
   const cancelAll = useCallback(() => active.current.cancelAll(), []);
-  const register = useCallback<Host['register']>((review) => active.current.register(review), []);
+  const register = useCallback<Host['register']>(
+    (review, options) => active.current.register(review, options),
+    []
+  );
   const current = useSyncExternalStore(host.subscribe, host.current, host.current);
 
   useEffect(() => {
@@ -315,7 +318,29 @@ export function ApprovalHost({
 
 export function useReviewedRequest(): Host['register'] {
   const register = useContext(ReviewedContext);
-  if (register !== null) return register;
+  const releases = useRef(new Set<() => void>());
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    const pending = releases.current;
+    return () => {
+      mounted.current = false;
+      pending.forEach((release) => release());
+    };
+  }, [register]);
+  const registerReview = useCallback<Host['register']>(
+    (review, options) => {
+      if (!mounted.current || register === null) return () => {};
+      const release = register(review, options);
+      const releaseReview = () => {
+        if (releases.current.delete(releaseReview)) release();
+      };
+      releases.current.add(releaseReview);
+      return releaseReview;
+    },
+    [register]
+  );
+  if (register !== null) return registerReview;
   if (process.env.NODE_ENV !== 'production') throw new ApprovalHostMissingError();
   if (!missingHostReported) {
     missingHostReported = true;
