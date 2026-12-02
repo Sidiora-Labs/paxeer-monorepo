@@ -23,7 +23,7 @@ export function rootNetwork(): Network {
     chainId: PAXEER_CONFIG.chainId,
     name: 'Paxeer',
     rpcUrl: PAXEER_CONFIG.rpcUrl,
-    explorerUrl: PAXEER_CONFIG.explorerBase,
+    explorerUrl: PAXEER_CONFIG.explorerBase.replace(/\/+$/, ''),
     kind: 'root',
   };
 }
@@ -34,7 +34,7 @@ export function virtualNetwork(id: number, name: string): Network {
     throw new TypeError('Network name is invalid');
   }
   const virtualId = id - VIRTUAL_CHAIN_ID_BASE;
-  const explorerBase = rootNetwork().explorerUrl.replace(/\/+$/, '');
+  const explorerBase = rootNetwork().explorerUrl;
   return {
     chainId: id,
     name: name.trim(),

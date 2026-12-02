@@ -22,9 +22,8 @@ export function openExternalUrl(input: string): boolean {
   if (typeof window === 'undefined') return false;
   const url = validatedExternalUrl(input);
   if (!url) return false;
-  const opened = window.open(url.toString(), '_blank', 'noopener,noreferrer');
-  if (opened) opened.opener = null;
-  return opened !== null;
+  window.open(url.toString(), '_blank', 'noopener,noreferrer');
+  return true;
 }
 
 export function explorerUrl(path = '', network: Network = rootNetwork()): string | null {

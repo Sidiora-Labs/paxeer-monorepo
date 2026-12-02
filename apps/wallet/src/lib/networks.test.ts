@@ -72,3 +72,20 @@ test(
   networks_explorer_links_use_the_links_network.name,
   networks_explorer_links_use_the_links_network
 );
+
+function networks_saved_explorer_metadata_is_preserved() {
+  const network = virtualNetwork(VIRTUAL_CHAIN_ID_BASE + 7, 'Seventh chain');
+  for (const explorer of ['', 'https://paxscan.io/custom/seventh/']) {
+    const saved = { ...network, explorerUrl: explorer };
+    const selected = networkForChainId(saved.chainId, [saved]);
+    expect(selected).toBe(saved);
+    expect(explorerUrl('/tx/0x1234', selected)).toBe(
+      explorer ? 'https://paxscan.io/custom/seventh/tx/0x1234' : null
+    );
+  }
+}
+
+test(
+  networks_saved_explorer_metadata_is_preserved.name,
+  networks_saved_explorer_metadata_is_preserved
+);
