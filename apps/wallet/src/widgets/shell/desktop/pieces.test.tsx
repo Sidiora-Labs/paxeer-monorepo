@@ -8,6 +8,7 @@ import { PageGrid } from './PageGrid';
 import { SettingsSplit } from './SettingsSplit';
 import { ToastStack, TOAST_VISIBLE } from './ToastStack';
 import { TwoColumn } from './TwoColumn';
+import { TOAST_EXIT } from './styles';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -32,6 +33,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.useRealTimers();
+  document.documentElement.removeAttribute('data-motion');
 });
 
 describe('PageGrid', () => {
@@ -119,7 +121,7 @@ describe('PageBar', () => {
 });
 
 describe('ToastStack', () => {
-  it('takes the shell toasts on the desktop, shows at most three and lets them go after their time', async () => {
+  it('takes the shell toasts on the desktop, shows only the newest and lets it go after its time', async () => {
     vi.useFakeTimers();
     await render(<ToastStack />);
     await act(async () => {
@@ -127,6 +129,7 @@ describe('ToastStack', () => {
         kitToast({ title: `t${i}`, variant: i === 0 ? 'destructive' : 'success' });
     });
     const toasts = bqa('[data-toast]');
+    expect(TOAST_VISIBLE).toBe(1);
     expect(toasts).toHaveLength(TOAST_VISIBLE);
     expect(toasts[0].textContent).toContain('t3');
     expect(bq('[data-toast-stack]')?.getAttribute('aria-label')).toBe('Notifications');
@@ -147,6 +150,7 @@ describe('ToastStack', () => {
     const toast = bq('[data-toast]') as HTMLElement;
     expect(toast.getAttribute('role')).toBe('status');
     expect(toast.getAttribute('aria-live')).toBe('polite');
+    expect(bq('[data-toast-error][aria-live="assertive"]')?.textContent).toBe('Saved');
     expect(bq('[data-toast-stack]')?.querySelectorAll('button, a, input, [tabindex]')).toHaveLength(
       0
     );
@@ -183,3 +187,89 @@ describe('ToastStack', () => {
     expect(bqa('[data-toast]')).toHaveLength(0);
   });
 });
+
+async function desktopToastLeavesWithMotionBelowTheHeader() {
+  vi.useFakeTimers();
+  await render(<ToastStack />);
+  await act(async () => {
+    kitToast({ title: 'Copied' });
+  });
+  const stack = bq('[data-toast-stack]') as HTMLElement;
+  expect(stack.style.top).toBe('calc(var(--size-desktop-header) + var(--space-4))');
+  const toast = bq('[data-toast]') as HTMLElement;
+  expect(toast.classList.contains('rounded-card')).toBe(true);
+  expect(toast.classList.contains('animate-toast-enter')).toBe(true);
+  await act(async () => {
+    vi.advanceTimersByTime(2000);
+  });
+  expect(toast.dataset.state).toBe('closed');
+  expect(toast.classList.contains(TOAST_EXIT)).toBe(true);
+  await act(async () => {
+    vi.advanceTimersByTime(199);
+  });
+  expect(bq('[data-toast]')).toBe(toast);
+  await act(async () => {
+    vi.advanceTimersByTime(1);
+  });
+  expect(bq('[data-toast]')).toBeNull();
+}
+it(desktopToastLeavesWithMotionBelowTheHeader.name, desktopToastLeavesWithMotionBelowTheHeader);
+
+async function desktopToastReducedMotionRemovesItWithoutAnExitWait() {
+  document.documentElement.setAttribute('data-motion', 'reduced');
+  vi.useFakeTimers();
+  await render(<ToastStack />);
+  await act(async () => {
+    kitToast({ title: 'Copied' });
+  });
+  expect(bq('[data-toast]')?.classList.contains('animate-toast-enter')).toBe(false);
+  await act(async () => {
+    vi.advanceTimersByTime(2000);
+  });
+  expect(bq('[data-toast]')).toBeNull();
+}
+it(
+  desktopToastReducedMotionRemovesItWithoutAnExitWait.name,
+  desktopToastReducedMotionRemovesItWithoutAnExitWait
+);
+
+async function desktopSettingsRovesThroughSectionsAndReturnsTabToTheSelection() {
+  await render(
+    <SettingsSplit
+      sections={[
+        { page: 'a', label: 'A' },
+        { page: 'b', label: 'B' },
+        { page: 'c', label: 'C' },
+      ]}
+      current="b"
+      onSelect={() => {}}
+      search={<input aria-label="Find settings" />}
+    >
+      <button data-pane-control="">Pane action</button>
+    </SettingsSplit>
+  );
+  const sections = qa('[data-settings-section]') as HTMLButtonElement[];
+  expect(sections.map((section) => section.tabIndex)).toEqual([-1, 0, -1]);
+  await act(async () => sections[1].focus());
+  for (const [key, index] of [
+    ['End', 2],
+    ['Home', 0],
+    ['ArrowDown', 1],
+    ['ArrowUp', 0],
+  ] as const) {
+    await act(async () =>
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    );
+    expect(document.activeElement).toBe(sections[index]);
+    expect(sections.filter((section) => section.tabIndex === 0)).toEqual([sections[index]]);
+  }
+  await act(async () => (q('[data-pane-control]') as HTMLButtonElement).focus());
+  expect(sections.map((section) => section.tabIndex)).toEqual([-1, 0, -1]);
+  expect(q('[data-settings-split]')?.className).toContain(
+    'lg:grid-cols-[var(--settings-list)_minmax(0,1fr)]'
+  );
+}
+it(
+  desktopSettingsRovesThroughSectionsAndReturnsTabToTheSelection.name,
+  desktopSettingsRovesThroughSectionsAndReturnsTabToTheSelection
+);

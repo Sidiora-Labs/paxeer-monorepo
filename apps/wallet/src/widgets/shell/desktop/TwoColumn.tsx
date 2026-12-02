@@ -54,7 +54,7 @@ export function TwoColumn(p: {
       data-side-width={sideWidth}
       className={cn(
         'grid min-w-0 grid-cols-1 gap-6',
-        p.gap === 48 ? 'lg:gap-column-gap' : 'lg:gap-gutter-desktop',
+        p.gap === 48 ? 'lg:gap-column-gap' : 'lg:gap-gutter-desktop xl:gap-column-gap',
         'lg:grid-cols-[minmax(0,1fr)_var(--two-column-side)] lg:items-start'
       )}
       style={style}

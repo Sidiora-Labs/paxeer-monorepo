@@ -6,18 +6,26 @@
  * the open pane side by side. Every page gets a heading row: a back link where there is a page
  * to go back to, the h1 (the pane's h2), the view's header actions and search.
  */
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import type { HeaderConfig } from '../context';
 import { KitIconButton, KitSearchField } from '../kit';
 import type { ShellFrame } from '../navigator';
 import { useShellChrome, useShellCore } from '../useShell';
 import { fill, routeTitle, useDesktopCopy } from './copy';
-import { DesktopFrame } from './DesktopFrame';
+import { canRestoreDesktopFocus, DesktopFrame } from './DesktopFrame';
 import { PageGrid } from './PageGrid';
-import { headingId, pageKey, type DesktopScene, type PageFrameEntry } from './presentation';
+import {
+  headingId,
+  isDesktopPageReturn,
+  isDesktopTabChange,
+  pageKey,
+  type DesktopScene,
+  type PageFrameEntry,
+} from './presentation';
 import { SettingsListColumnContext, SettingsSplitLayout } from './SettingsSplit';
-import { PAGE_HEADING, TEXT_BUTTON } from './styles';
+import { PAGE_ENTER, PAGE_HEADING, PAGE_MOTION_CSS, PANE_HEADING, TEXT_BUTTON } from './styles';
+import { useDesktopReducedMotion } from './useDesktopScene';
 
 interface BackLink {
   label: string;
@@ -71,8 +79,11 @@ function HeadingRow(p: {
           tabIndex={-1}
           // A focus target, not a control: the global keyboard ring stays off it.
           data-ui=""
-          // A settings pane's h2 takes the page title role, the same as the list column's "Settings".
-          className={p.hidden ? 'sr-only' : `flex-1 ${PAGE_HEADING}`}
+          className={
+            p.hidden
+              ? 'sr-only outline-none'
+              : `flex-1 ${p.level === 2 ? PANE_HEADING : PAGE_HEADING}`
+          }
         >
           {p.title}
         </Heading>
@@ -117,23 +128,76 @@ export function DesktopPageRegion({ scene }: { scene: DesktopScene }): JSX.Eleme
   const titleOf = (frame: ShellFrame) =>
     chrome.headers[frame.id]?.title || routeTitle(frame.route, copy);
 
-  // Another page: back to the top of the window and the focus on its heading (not on first paint).
   const key = pageKey(scene);
-  const first = useRef(true);
+  const region = useRef<HTMLDivElement>(null);
+  const previous = useRef(scene);
+  const visits = useRef(new Map<string, { top: number; focus: HTMLElement | null }>());
+  const activeKey = useRef(key);
+  const reduce = useDesktopReducedMotion();
+
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
+    const saveScroll = () => {
+      if (!previous.current.pageInteractive) return;
+      const visit = visits.current.get(activeKey.current);
+      if (visit) visit.top = window.scrollY;
+    };
+    const saveFocus = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || !region.current?.contains(target)) return;
+      const control = target.closest<HTMLElement>(
+        'button, a[href], input, textarea, select, [tabindex="0"]'
+      );
+      const visit = visits.current.get(activeKey.current);
+      if (visit && control) {
+        visit.focus = control;
+        visit.top = window.scrollY;
+      }
+    };
+    window.addEventListener('scroll', saveScroll, { passive: true });
+    document.addEventListener('focusin', saveFocus, true);
+    document.addEventListener('click', saveFocus, true);
+    return () => {
+      window.removeEventListener('scroll', saveScroll);
+      document.removeEventListener('focusin', saveFocus, true);
+      document.removeEventListener('click', saveFocus, true);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const old = previous.current;
+    previous.current = scene;
+    activeKey.current = key;
+    if (!visits.current.has(key)) visits.current.set(key, { top: window.scrollY, focus: null });
+    if (reduce) region.current?.classList.remove(PAGE_ENTER);
+    if (pageKey(old) === key) return;
+
+    const returning = isDesktopPageReturn(old, scene);
+    const visit = visits.current.get(key)!;
+    const top = returning ? visit.top : 0;
+    window.scrollTo({ top, behavior: 'instant' });
+    visit.top = top;
+    if (!reduce && !isDesktopTabChange(old, scene) && region.current) {
+      region.current.classList.remove(PAGE_ENTER);
+      void region.current.offsetWidth;
+      region.current.classList.add(PAGE_ENTER);
+    } else {
+      region.current?.classList.remove(PAGE_ENTER);
     }
-    if (scene.modal || scene.discard) return;
-    window.scrollTo({ top: 0 });
+    if (!scene.pageInteractive) return;
     const target = page.settings?.pane ?? page.frame;
-    const handle = requestAnimationFrame(() =>
-      document.getElementById(headingId(target))?.focus({ preventScroll: true })
-    );
-    return () => cancelAnimationFrame(handle);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per shown page
-  }, [key]);
+    const saved = returning ? visit.focus : null;
+    const focus = () => {
+      const element = canRestoreDesktopFocus(saved)
+        ? saved
+        : document.getElementById(headingId(target));
+      element?.focus({ preventScroll: true });
+    };
+    if (reduce) focus();
+    else {
+      const handle = requestAnimationFrame(focus);
+      return () => cancelAnimationFrame(handle);
+    }
+  }, [key, scene, page, reduce]);
 
   const pageBack = (entry: PageFrameEntry): BackLink | null => {
     if (entry.frame.id !== page.frame.id || !page.back) return null;
@@ -260,17 +324,20 @@ export function DesktopPageRegion({ scene }: { scene: DesktopScene }): JSX.Eleme
 
   return (
     <PageGrid layout={page.layout} width={page.width}>
-      <div data-shell-tabs="" hidden={page.origin === 'sheet'}>
-        {tabEntries.map((entry) => pageFrame(entry))}
-      </div>
-      {sheetPart}
-      {lowerSheets.length ? (
-        <div data-shell-covered="" hidden>
-          {lowerSheets.map((entry) =>
-            pageFrame(entry, { 'data-shell-sheet': entry.frame.route.name })
-          )}
+      <style>{PAGE_MOTION_CSS}</style>
+      <div ref={region} data-desktop-page-region="" className="min-w-0">
+        <div data-shell-tabs="" hidden={page.origin === 'sheet'}>
+          {tabEntries.map((entry) => pageFrame(entry))}
         </div>
-      ) : null}
+        {sheetPart}
+        {lowerSheets.length ? (
+          <div data-shell-covered="" hidden>
+            {lowerSheets.map((entry) =>
+              pageFrame(entry, { 'data-shell-sheet': entry.frame.route.name })
+            )}
+          </div>
+        ) : null}
+      </div>
     </PageGrid>
   );
 }

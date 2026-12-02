@@ -13,6 +13,7 @@ import { DesktopOverlayLayers } from './DesktopOverlayHost';
 import { DesktopPageRegion } from './DesktopPageRegion';
 import { SettingsSplit } from './SettingsSplit';
 import { useDesktopScene } from './useDesktopScene';
+import { PAGE_ENTER, PAGE_HEADING, PANE_HEADING } from './styles';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -22,8 +23,21 @@ let shell: ShellCore | null = null;
 
 function View({ route }: { route: ShellRoute }) {
   const frame = useFrame();
+  const core = useShellCore();
   const page = 'page' in route ? route.page : undefined;
-  return <p data-view={route.name} data-page={page ?? ''} data-kind={frame.kind} />;
+  return (
+    <div data-view={route.name} data-page={page ?? ''} data-kind={frame.kind}>
+      {route.name === 'portfolio' ? (
+        <button
+          type="button"
+          data-open-token=""
+          onClick={() => core.push({ name: 'token-detail', token: 'pax' })}
+        >
+          PAX
+        </button>
+      ) : null}
+    </div>
+  );
 }
 function TitledView({ route }: { route: ShellRoute }) {
   useShellHeader({ variant: 'pushed', title: 'Own title' }, []);
@@ -53,14 +67,16 @@ function tabbable(): HTMLElement[] {
 }
 function SettingsRoot() {
   const core = useShellCore();
+  const top = core.location.sheets.at(-1)?.at(-1)?.route;
   return (
     <SettingsSplit
       sections={[
         { page: 'appearance', label: 'Appearance' },
         { page: 'network', label: 'Network' },
       ]}
-      current={null}
+      current={top?.name === 'settings' ? (top.page ?? null) : null}
       onSelect={(page) => core.pushSheetPage(page)}
+      search={<input aria-label="Find settings" />}
     >
       <p data-never-drawn="" />
     </SettingsSplit>
@@ -216,6 +232,8 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   container.remove();
   shell = null;
+  document.documentElement.removeAttribute('data-motion');
+  Object.defineProperty(window, 'scrollY', { configurable: true, value: 0, writable: true });
 });
 
 describe('the desktop host', () => {
@@ -365,13 +383,14 @@ describe('the desktop host', () => {
     expect(q('[data-settings-split]')?.hasAttribute('data-pane-open')).toBe(true);
   });
 
-  it('draws the pane title in the page title role on the list title line, and marks no page link current', async () => {
+  it('draws the pane title in the pane title role on the list title line, and marks no page link current', async () => {
     expect(q('[data-page-link][aria-current="page"]')).not.toBeNull();
     await run(() => api().openSheet({ name: 'settings' }));
     await run(() => (q('[data-settings-section="network"]') as HTMLButtonElement).click());
     const listTitle = q('[data-settings-root] h1') as HTMLElement;
     const paneTitle = q('[data-shell-pane] h2') as HTMLElement;
-    expect(paneTitle.className).toBe(listTitle.className);
+    expect(listTitle.className).toBe(`flex-1 ${PAGE_HEADING}`);
+    expect(paneTitle.className).toBe(`flex-1 ${PANE_HEADING}`);
     // The list column has a back link; the pane's narrow-only back link keeps its place at the split width.
     expect(q('[data-settings-root] [data-page-back]')).not.toBeNull();
     const paneBack = q('[data-shell-pane] [data-page-back]') as HTMLElement;
@@ -407,3 +426,71 @@ describe('the desktop host', () => {
     expect(order).not.toContain(q('[data-pane-control="contacts"]'));
   });
 });
+
+async function desktopBackRestoresWalletScrollAndOpener() {
+  await run(() => document.documentElement.setAttribute('data-motion', 'reduced'));
+  const opener = q('[data-open-token]') as HTMLButtonElement;
+  Object.defineProperty(window, 'scrollY', { configurable: true, value: 640, writable: true });
+  await run(() => {
+    window.dispatchEvent(new Event('scroll'));
+    opener.focus();
+    opener.click();
+  });
+  expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' });
+  expect(document.activeElement).toBe(q('[data-shell-page="token-detail"] h1'));
+  Object.defineProperty(window, 'scrollY', { configurable: true, value: 0, writable: true });
+  await run(() => window.dispatchEvent(new Event('scroll')));
+  await step(() => (q('[data-page-back]') as HTMLButtonElement).click());
+  expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 640, behavior: 'instant' });
+  expect(document.activeElement).toBe(opener);
+  expect(opener.closest('[hidden], [inert]')).toBeNull();
+}
+it(desktopBackRestoresWalletScrollAndOpener.name, desktopBackRestoresWalletScrollAndOpener);
+
+async function desktopPageChangesEnterAndTabChangesStayInstant() {
+  await run(() => (q('[data-open-token]') as HTMLButtonElement).click());
+  const region = q('[data-desktop-page-region]') as HTMLElement;
+  expect(region.classList.contains(PAGE_ENTER)).toBe(true);
+  expect(container.querySelector('style')?.textContent).toContain('translateY(var(--space-1))');
+  await step(() => api().pop());
+  expect(region.classList.contains(PAGE_ENTER)).toBe(true);
+  await run(() => api().switchTab('swap'));
+  expect(region.classList.contains(PAGE_ENTER)).toBe(false);
+}
+it(
+  desktopPageChangesEnterAndTabChangesStayInstant.name,
+  desktopPageChangesEnterAndTabChangesStayInstant
+);
+
+async function desktopReducedMotionRemovesPageAnimationAndFocusesImmediately() {
+  await run(() => (q('[data-open-token]') as HTMLButtonElement).click());
+  expect(q('[data-desktop-page-region]')?.classList.contains(PAGE_ENTER)).toBe(true);
+  await run(() => document.documentElement.setAttribute('data-motion', 'reduced'));
+  expect(q('[data-desktop-page-region]')?.classList.contains(PAGE_ENTER)).toBe(false);
+  await step(() => api().pop());
+  expect(q('[data-desktop-page-region]')?.classList.contains(PAGE_ENTER)).toBe(false);
+  expect(document.activeElement).toBe(q('[data-open-token]'));
+}
+it(
+  desktopReducedMotionRemovesPageAnimationAndFocusesImmediately.name,
+  desktopReducedMotionRemovesPageAnimationAndFocusesImmediately
+);
+
+async function desktopSettingsHasOneTabStopBetweenSearchAndPane() {
+  await run(() => api().openSheet({ name: 'settings' }));
+  await run(() => api().pushSheetPage('network'));
+  const search = q('[aria-label="Find settings"]') as HTMLInputElement;
+  const sections = Array.from(
+    container.querySelectorAll<HTMLButtonElement>('[data-settings-section]')
+  );
+  expect(sections.map((section) => section.tabIndex)).toEqual([-1, 0]);
+  const order = tabbable();
+  expect(order[order.indexOf(search) + 1]).toBe(sections[1]);
+  expect(order.filter((control) => control.matches('[data-settings-section]'))).toEqual([
+    sections[1],
+  ]);
+}
+it(
+  desktopSettingsHasOneTabStopBetweenSearchAndPane.name,
+  desktopSettingsHasOneTabStopBetweenSearchAndPane
+);

@@ -33,7 +33,13 @@ export function PageGrid(p: {
       style={track}
     >
       <div data-page-column={p.layout} className="mx-auto w-full min-w-0" style={column}>
-        {p.children}
+        {p.layout === 'prose' ? (
+          <div className="mx-auto min-w-0" style={{ maxWidth: DESKTOP_VAR.measure }}>
+            {p.children}
+          </div>
+        ) : (
+          p.children
+        )}
       </div>
     </div>
   );

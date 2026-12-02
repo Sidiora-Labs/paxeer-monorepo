@@ -55,7 +55,13 @@ function RouteAlertDialog(p: { modal: DesktopModal; title: string; onDismiss(): 
       initialFocus={alertFocus}
       data-overlay="alertdialog"
     >
-      <h2 id={titleId} ref={titleRef} tabIndex={-1} className={`px-6 pb-4 ${OVERLAY.alertTitle}`}>
+      <h2
+        id={titleId}
+        ref={titleRef}
+        tabIndex={-1}
+        data-ui="dialog-title"
+        className={`px-6 pb-4 ${OVERLAY.alertTitle}`}
+      >
         {p.title}
       </h2>
       <div className={OVERLAY.dialogBody}>
@@ -91,7 +97,7 @@ function RouteDialog(p: {
       <div className={OVERLAY.dialogHeader} data-overlay-header="">
         {p.modal.canGoBack ? (
           <IconButton
-            label={copy.common.back}
+            label={copy.dialog.back}
             onClick={p.onBack}
             disabled={p.held}
             className={OVERLAY.dialogHeaderControl}
@@ -99,11 +105,17 @@ function RouteDialog(p: {
             <ChevronLeft aria-hidden="true" />
           </IconButton>
         ) : null}
-        <h2 id={titleId} ref={titleRef} tabIndex={-1} className={OVERLAY.dialogTitle}>
+        <h2
+          id={titleId}
+          ref={titleRef}
+          tabIndex={-1}
+          data-ui="dialog-title"
+          className={OVERLAY.dialogTitle}
+        >
           {p.title}
         </h2>
         <IconButton
-          label={copy.common.close}
+          label={copy.dialog.close}
           onClick={p.onDismiss}
           disabled={p.held}
           className={`${OVERLAY.dialogHeaderControl} ${OVERLAY.dialogClose}`}
@@ -227,9 +239,9 @@ export function DesktopOverlayLayers({ scene }: { scene: DesktopScene }): JSX.El
       ) : null}
       <AlertDialog
         open={scene.discard}
-        title={copy.desktop.discardTitle}
-        cancelLabel={copy.desktop.discardKeep}
-        actionLabel={copy.desktop.discardAction}
+        title={copy.dialog.discardTitle}
+        cancelLabel={copy.dialog.keepEditing}
+        actionLabel={copy.dialog.discard}
         tone="destructive"
         onAction={() => core.resolveDiscard(true)}
         onClose={() => core.resolveDiscard(false)}

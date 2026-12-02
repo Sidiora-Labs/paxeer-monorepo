@@ -52,6 +52,7 @@ export default function DesktopShellLayout(): JSX.Element {
         id={MAIN_ID}
         tabIndex={-1}
         data-shell-main=""
+        data-ui="page-landmark"
         className="w-full min-w-0 flex-1 outline-none"
       >
         <DesktopPageRegion scene={scene} />
