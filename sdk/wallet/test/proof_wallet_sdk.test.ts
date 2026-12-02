@@ -118,4 +118,7 @@ async function proof_wallet_sdk_producer_transport_consumer() {
   }
 }
 
-test(proof_wallet_sdk_producer_transport_consumer);
+test(
+  proof_wallet_sdk_producer_transport_consumer.name,
+  proof_wallet_sdk_producer_transport_consumer
+);

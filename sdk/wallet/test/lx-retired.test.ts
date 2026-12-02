@@ -23,7 +23,7 @@ function paxeer_wallet_has_no_lx_activity_methods(): void {
   }
 }
 
-test(paxeer_wallet_has_no_lx_activity_methods);
+test(paxeer_wallet_has_no_lx_activity_methods.name, paxeer_wallet_has_no_lx_activity_methods);
 
 function wallet_tests_invoke_no_retired_lx_method(): void {
   const directory = new URL('./', import.meta.url);
@@ -50,4 +50,4 @@ function wallet_tests_invoke_no_retired_lx_method(): void {
   }
 }
 
-test(wallet_tests_invoke_no_retired_lx_method);
+test(wallet_tests_invoke_no_retired_lx_method.name, wallet_tests_invoke_no_retired_lx_method);
