@@ -6,7 +6,11 @@ import { getActiveRpcUrl, PAXEER_CONFIG } from '@/lib/constants';
 import { rootNetwork, virtualNetwork, type Network } from '@/lib/networks';
 import { getMessages } from '@/lib/locale/messages';
 import { getPriorityMessages } from '@/lib/locale/priority-messages';
-import { preferencesRepository, currencyRatesRepository } from '@/platform/storage/repositories';
+import {
+  preferencesRepository,
+  currencyRatesRepository,
+  recentRecipientsRepository,
+} from '@/platform/storage/repositories';
 import { LocaleProvider } from '@/providers/LocaleProvider';
 import { PWAProvider } from '@/providers/PWAProvider';
 import { ThemeProvider } from '@/theme/ThemeProvider';
@@ -14,6 +18,18 @@ import { WalletProvider } from '@/wallet/WalletProvider';
 import { SettingsWidget } from './SettingsWidget';
 import { NetworkPage } from './pages/NetworkPage';
 import { RpcPage } from './pages/RpcPage';
+import { AdvancedPage } from './pages/AdvancedPage';
+import { AboutPage } from './pages/AboutPage';
+import {
+  NotificationsPage,
+  PushNotificationSwitch,
+  settlePushSubscription,
+  pushFailureFeedback,
+} from './pages/NotificationsPage';
+import { PushRegistrationError, subscribeToPush } from '@/lib/push';
+import { SETTINGS_INDEX } from './settingsIndex';
+import { SUPPORTED_LOCALES } from '@/lib/locale';
+import { settingsWording } from './wording';
 
 vi.hoisted(() => {
   vi.stubEnv('NEXT_PUBLIC_PAXEER_RPC_URL', 'https://rpc.example');
@@ -143,10 +159,13 @@ function expectNetworkCard(view: Mounted, network: Network) {
   const card = view.query(switcher)?.previousElementSibling;
   expect(card).not.toBeNull();
   const text = card!.textContent ?? '';
-  const order = [messages.settings.network, network.name, 'Chain ID', String(network.chainId)].map((part) =>
-    text.indexOf(part)
+  const order = [messages.settings.network, network.name, 'Chain ID', String(network.chainId)].map(
+    (part) => text.indexOf(part)
   );
-  expect(order.every((index) => index >= 0), `card ${text}`).toBe(true);
+  expect(
+    order.every((index) => index >= 0),
+    `card ${text}`
+  ).toBe(true);
   expect([...order].sort((a, b) => a - b)).toEqual(order);
   const rpcRow = view.query(switcher)?.nextElementSibling;
   expect(rpcRow?.querySelector('button')?.textContent).toContain(messages.settings.customRpc);
@@ -301,7 +320,15 @@ async function settings_root_rows_open_their_pages() {
     ]) {
       await clickButton(view, label);
     }
-    expect(pages).toEqual(['preferences', 'appearance', 'notifications', 'network', 'contacts', 'advanced', 'about']);
+    expect(pages).toEqual([
+      'preferences',
+      'appearance',
+      'notifications',
+      'network',
+      'contacts',
+      'advanced',
+      'about',
+    ]);
     expect(view.query('[data-settings-row="security"]')).toBeNull();
     expect(view.text('[data-settings-row="sign-out"]')).toContain(messages.settings.signOut);
   } finally {
@@ -317,7 +344,216 @@ async function settings_root_rows_open_their_pages() {
   }
 }
 
-test(settings_network_view_adds_switches_removes_and_persists_virtual_networks.name, settings_network_view_adds_switches_removes_and_persists_virtual_networks);
-test(settings_network_view_refuses_a_mismatched_endpoint_chain_id.name, settings_network_view_refuses_a_mismatched_endpoint_chain_id);
-test(settings_custom_rpc_page_keeps_save_and_reset_controls.name, settings_custom_rpc_page_keeps_save_and_reset_controls);
+test(
+  settings_network_view_adds_switches_removes_and_persists_virtual_networks.name,
+  settings_network_view_adds_switches_removes_and_persists_virtual_networks
+);
+test(
+  settings_network_view_refuses_a_mismatched_endpoint_chain_id.name,
+  settings_network_view_refuses_a_mismatched_endpoint_chain_id
+);
+test(
+  settings_custom_rpc_page_keeps_save_and_reset_controls.name,
+  settings_custom_rpc_page_keeps_save_and_reset_controls
+);
 test(settings_root_rows_open_their_pages.name, settings_root_rows_open_their_pages);
+
+async function settings_sign_out_asks_before_ending_the_wallet_session() {
+  const original = document.documentElement.getAttribute('data-interface');
+  try {
+    for (const kind of ['phone', 'desktop']) {
+      document.documentElement.setAttribute('data-interface', kind);
+      const recipient = {
+        address: '0x1111111111111111111111111111111111111111',
+        timestamp: Date.now(),
+      };
+      recentRecipientsRepository.write([recipient]);
+      const { view } = await mountSettings();
+      try {
+        const open = () => view.click('[data-settings-row="sign-out"] button');
+        await open();
+        let dialog = document.querySelector<HTMLElement>('[role="alertdialog"], [role="dialog"]');
+        expect(dialog?.textContent).toContain('Sign out of this wallet?');
+        expect(recentRecipientsRepository.read()).toEqual([recipient]);
+        const cancel = Array.from(dialog!.querySelectorAll<HTMLButtonElement>('button')).find(
+          (button) => button.textContent?.trim() === 'Cancel'
+        )!;
+        if (kind === 'desktop') expect(document.activeElement).toBe(cancel);
+        await act(async () => cancel.click());
+        expect(document.querySelector('[role="alertdialog"], [role="dialog"]')).toBeNull();
+        expect(recentRecipientsRepository.read()).toEqual([recipient]);
+        await open();
+        dialog = document.querySelector<HTMLElement>('[role="alertdialog"], [role="dialog"]');
+        const confirm = Array.from(dialog!.querySelectorAll<HTMLButtonElement>('button')).find(
+          (button) => button.textContent?.trim() === 'Sign out'
+        )!;
+        expect(confirm).toBeDefined();
+        expect(confirm.className).toContain('danger');
+        await act(async () => confirm.click());
+        expect(recentRecipientsRepository.read()).toEqual([]);
+        expect(document.querySelector('[role="alertdialog"], [role="dialog"]')).toBeNull();
+      } finally {
+        await view.unmount();
+      }
+    }
+  } finally {
+    if (original === null) document.documentElement.removeAttribute('data-interface');
+    else document.documentElement.setAttribute('data-interface', original);
+  }
+}
+
+async function settings_index_rows_exist_on_their_rendered_pages() {
+  preferencesRepository.update((current) => ({ ...current, developerMode: true }));
+  for (const entry of SETTINGS_INDEX.filter((entry) => entry.row)) {
+    const page =
+      entry.slug === 'advanced' ? (
+        <AdvancedPage />
+      ) : entry.slug === 'about' ? (
+        <AboutPage environment={null} />
+      ) : entry.slug === '' ? (
+        <SettingsWidget />
+      ) : null;
+    expect(page, entry.slug).not.toBeNull();
+    const view = await mount(providers(page));
+    try {
+      expect(view.all(`[data-settings-row="${entry.row}"]`), entry.id).toHaveLength(1);
+    } finally {
+      await view.unmount();
+    }
+  }
+}
+
+async function settings_advanced_omits_switches_without_consumers() {
+  for (const developerMode of [false, true]) {
+    preferencesRepository.update((current) => ({ ...current, developerMode, showHexData: true }));
+    const view = await mount(providers(<AdvancedPage />));
+    try {
+      expect(view.container.textContent).not.toContain(messages.settings.developerMode);
+      expect(view.container.textContent).not.toContain(messages.settings.showHexData);
+      expect(view.query('[data-settings-row="fee"]') !== null).toBe(developerMode);
+      expect(view.query('[data-settings-row="nonce"]') !== null).toBe(developerMode);
+      if (!developerMode)
+        expect(view.container.textContent).toContain(settingsWording('en').advancedEmpty);
+    } finally {
+      await view.unmount();
+    }
+  }
+}
+
+async function settings_notifications_omits_categories_without_delivery_controls() {
+  preferencesRepository.update((current) => ({
+    ...current,
+    notifications: {
+      tx_received: false,
+      tx_sent: false,
+      price_alert: false,
+      security: false,
+      news: false,
+    },
+  }));
+  const before = preferencesRepository.read().notifications;
+  const view = await mount(providers(<NotificationsPage />));
+  try {
+    expect(view.all('[role="switch"]')).toHaveLength(1);
+    expect(view.container.textContent).toContain(messages.settings.pushNotifications);
+    for (const title of [
+      messages.settings.notifyReceived,
+      messages.settings.notifySent,
+      messages.settings.notifyPrice,
+      messages.settings.notifySecurity,
+      messages.settings.notifyNetwork,
+    ]) {
+      expect(view.container.textContent).not.toContain(title);
+    }
+    expect(view.query('[data-settings-row]')).toBeNull();
+    expect(preferencesRepository.read().notifications).toEqual(before);
+  } finally {
+    await view.unmount();
+  }
+}
+
+async function settings_push_denied_shows_browser_settings_message() {
+  const feedback = pushFailureFeedback('denied', 'en');
+  expect(feedback).toEqual({
+    blocked: true,
+    sub: 'Notifications are blocked in your browser settings',
+    toast: null,
+  });
+  const view = await mount(
+    <LocaleProvider>
+      <PushNotificationSwitch
+        state={{ pushSupported: true, notificationPermission: 'denied', isSubscribed: false }}
+      />
+    </LocaleProvider>
+  );
+  try {
+    expect(view.container.textContent).toContain(feedback.sub);
+    expect(view.query('[role="switch"]')?.getAttribute('aria-checked')).toBe('false');
+    expect(view.query<HTMLButtonElement>('[role="switch"]')?.disabled).toBe(true);
+  } finally {
+    await view.unmount();
+  }
+}
+
+async function settings_push_null_subscription_reports_failure() {
+  expect(await settlePushSubscription(subscribeToPush())).toBe(false);
+  expect(pushFailureFeedback('granted', 'en')).toEqual({
+    blocked: false,
+    sub: null,
+    toast: 'Could not turn on notifications',
+  });
+}
+
+async function settings_push_registration_error_reports_failure() {
+  const error = new PushRegistrationError({
+    ok: false,
+    code: 'BROWSER_UNAVAILABLE',
+    retryable: true,
+  });
+  expect(await settlePushSubscription(Promise.reject(error))).toBe(false);
+  expect(pushFailureFeedback('default', 'en')).toEqual({
+    blocked: false,
+    sub: null,
+    toast: 'Could not turn on notifications',
+  });
+}
+
+function settings_messages_cover_every_supported_language() {
+  for (const locale of SUPPORTED_LOCALES) {
+    for (const message of Object.values(settingsWording(locale)))
+      expect(message.length).toBeGreaterThan(0);
+  }
+}
+
+test(
+  settings_sign_out_asks_before_ending_the_wallet_session.name,
+  settings_sign_out_asks_before_ending_the_wallet_session
+);
+test(
+  settings_index_rows_exist_on_their_rendered_pages.name,
+  settings_index_rows_exist_on_their_rendered_pages
+);
+test(
+  settings_advanced_omits_switches_without_consumers.name,
+  settings_advanced_omits_switches_without_consumers
+);
+test(
+  settings_notifications_omits_categories_without_delivery_controls.name,
+  settings_notifications_omits_categories_without_delivery_controls
+);
+test(
+  settings_push_denied_shows_browser_settings_message.name,
+  settings_push_denied_shows_browser_settings_message
+);
+test(
+  settings_push_null_subscription_reports_failure.name,
+  settings_push_null_subscription_reports_failure
+);
+test(
+  settings_push_registration_error_reports_failure.name,
+  settings_push_registration_error_reports_failure
+);
+test(
+  settings_messages_cover_every_supported_language.name,
+  settings_messages_cover_every_supported_language
+);

@@ -1,99 +1,116 @@
 'use client';
 
-import { useState } from 'react';
-import { ListRow, Spinner } from '@/components/ui';
-import { TYPE } from '@/components/ui/kit-styles';
-import { preferencesRepository } from '@/platform/storage/repositories';
+import { useRef, useState } from 'react';
+import { ListRow } from '@/components/ui';
+import { getNotificationPermission } from '@/lib/push';
 import { usePWA } from '@/providers/PWAProvider';
 import { useLocale } from '@/providers/LocaleProvider';
 import { SettingsGroup } from '../SettingsGroup';
+import { settingsWording } from '../wording';
 import { SettingsPageFrame, type SettingsPageProps } from './SettingsPageFrame';
 
-export const NOTIFICATION_CATEGORIES = [
-  { key: 'tx_received', label: 'notifyReceived', sub: 'notifyReceivedSub' },
-  { key: 'tx_sent', label: 'notifySent', sub: 'notifySentSub' },
-  { key: 'price_alert', label: 'notifyPrice', sub: 'notifyPriceSub' },
-  { key: 'security', label: 'notifySecurity', sub: 'notifySecuritySub' },
-  { key: 'news', label: 'notifyNetwork', sub: 'notifyNetworkSub' },
-] as const;
+export async function settlePushSubscription(
+  pending: Promise<PushSubscription | null>
+): Promise<boolean> {
+  try {
+    return (await pending) !== null;
+  } catch {
+    return false;
+  }
+}
 
-/** The push master row: the function of the hosted notification toggle in row form. */
-function PushRow() {
-  const { pushSupported, notificationPermission, isSubscribed, subscribePush, unsubscribePush } = usePWA();
+export function pushFailureFeedback(
+  permission: NotificationPermission | 'unsupported',
+  locale: Parameters<typeof settingsWording>[0]
+) {
+  const wording = settingsWording(locale);
+  return permission === 'denied'
+    ? { blocked: true, sub: wording.pushBlocked, toast: null }
+    : { blocked: false, sub: null, toast: wording.pushEnableFailed };
+}
+
+function PushRow({ notify }: Pick<SettingsPageProps, 'notify'>) {
+  const { pushSupported, notificationPermission, isSubscribed, subscribePush, unsubscribePush } =
+    usePWA();
   const [loading, setLoading] = useState(false);
-  const { t } = useLocale();
-  const denied = notificationPermission === 'denied';
-  const sub = !pushSupported
-    ? t.settings.pushUnsupported
-    : denied
-      ? t.settings.pushBlocked
-      : isSubscribed
-        ? t.settings.pushOn
-        : t.settings.pushOff;
+  const [blocked, setBlocked] = useState(false);
+  const running = useRef(false);
+  const { locale } = useLocale();
+  const wording = settingsWording(locale);
+  const denied = notificationPermission === 'denied' || blocked;
   const toggle = async () => {
+    if (running.current) return;
+    running.current = true;
     setLoading(true);
     try {
-      if (isSubscribed) await unsubscribePush();
-      else await subscribePush();
+      if (isSubscribed) {
+        if (!(await unsubscribePush())) notify?.(wording.pushDisableFailed);
+      } else if (!(await settlePushSubscription(subscribePush()))) {
+        const feedback = pushFailureFeedback(getNotificationPermission(), locale);
+        setBlocked(feedback.blocked);
+        if (feedback.toast) notify?.(feedback.toast);
+      }
+    } catch {
+      notify?.(isSubscribed ? wording.pushDisableFailed : wording.pushEnableFailed);
     } finally {
+      running.current = false;
       setLoading(false);
     }
   };
-  if (loading) {
-    return (
-      <div data-ui="list-row" className="flex min-h-18 w-full items-center gap-3 bg-pax-card px-4">
-        <span className="min-w-0 flex-1">
-          <span className={`block truncate text-pax-light ${TYPE.body}`}>{t.settings.pushNotifications}</span>
-          <span className={`block truncate text-pax-subtle ${TYPE.rowSub}`}>{sub}</span>
-        </span>
-        <Spinner size={20} />
-      </div>
-    );
-  }
+  return (
+    <PushNotificationSwitch
+      state={{ pushSupported, notificationPermission, isSubscribed }}
+      blocked={denied}
+      busy={loading}
+      onToggle={() => void toggle()}
+    />
+  );
+}
+
+export function PushNotificationSwitch({
+  state,
+  blocked = false,
+  busy = false,
+  onToggle,
+}: {
+  state: Pick<
+    ReturnType<typeof usePWA>,
+    'pushSupported' | 'notificationPermission' | 'isSubscribed'
+  >;
+  blocked?: boolean;
+  busy?: boolean;
+  onToggle?(): void;
+}) {
+  const { t, locale } = useLocale();
+  const wording = settingsWording(locale);
+  const { pushSupported, notificationPermission, isSubscribed } = state;
+  const denied = notificationPermission === 'denied' || blocked;
+  const sub = !pushSupported
+    ? t.settings.pushUnsupported
+    : denied
+      ? wording.pushBlocked
+      : isSubscribed
+        ? t.settings.pushOn
+        : t.settings.pushOff;
   return (
     <ListRow
       kind="toggle"
       title={t.settings.pushNotifications}
       sub={sub}
       checked={pushSupported && !denied && isSubscribed}
-      disabled={!pushSupported || denied}
-      onCheckedChange={() => void toggle()}
+      loading={busy}
+      disabled={busy || !pushSupported || denied}
+      onCheckedChange={onToggle}
     />
   );
 }
 
-export function NotificationsPage({ showHeading }: SettingsPageProps) {
+export function NotificationsPage({ showHeading, notify }: SettingsPageProps) {
   const { t } = useLocale();
-  const [enabled, setEnabled] = useState<Record<string, boolean>>(
-    () => preferencesRepository.read().notifications
-  );
-
-  const toggle = (key: string) => {
-    const next = { ...enabled, [key]: !enabled[key] };
-    setEnabled(next);
-    preferencesRepository.update((current) => ({
-      ...current,
-      notifications: next,
-    }));
-  };
-
   return (
     <SettingsPageFrame title={t.settings.notifications} showHeading={showHeading}>
       <SettingsGroup>
-        <PushRow />
-      </SettingsGroup>
-      <SettingsGroup footnote={t.settings.pushAppliesNote}>
-        {NOTIFICATION_CATEGORIES.map((p) => (
-          <div key={p.key} data-settings-row={p.key}>
-            <ListRow
-              kind="toggle"
-              title={t.settings[p.label]}
-              sub={t.settings[p.sub]}
-              checked={Boolean(enabled[p.key])}
-              onCheckedChange={() => toggle(p.key)}
-            />
-          </div>
-        ))}
+        <PushRow notify={notify} />
       </SettingsGroup>
     </SettingsPageFrame>
   );
