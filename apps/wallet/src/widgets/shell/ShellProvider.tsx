@@ -16,6 +16,7 @@ import {
 } from 'react';
 import {
   isShellRouteName,
+  isTabRoute,
   parseRouteUrl,
   parseShellUrl,
   type PushedRoute,
@@ -25,7 +26,7 @@ import {
 } from '@/domains/shell';
 import { openLayerCount } from '@/components/ui/overlay/layers';
 import { openExplorerPath, openExternalUrl } from '@/lib/security/navigation';
-import { useInterface, type Interface } from '@/theme/interface';
+import { readPlatform, useInterface, type Interface } from '@/theme/interface';
 import * as nav from './navigator';
 import type { NavigatorConfig, RouteInput, ShellLocation } from './navigator';
 import {
@@ -112,7 +113,10 @@ export function addHold(counts: ReadonlyMap<string, number>, reason: string): Ma
 }
 
 /** Removes one hold of `reason`; the reason goes when its count reaches 0 (pure; cases). */
-export function releaseHold(counts: ReadonlyMap<string, number>, reason: string): Map<string, number> {
+export function releaseHold(
+  counts: ReadonlyMap<string, number>,
+  reason: string
+): Map<string, number> {
   const next = new Map(counts);
   const count = next.get(reason) ?? 0;
   if (count <= 1) next.delete(reason);
@@ -155,7 +159,25 @@ export function ShellProvider({
   dirtyRef.current = dirty;
   const pendingRef = useRef<PendingAction>(null);
   const frames = useRef(new Map<string, HTMLDivElement>());
-  const tabScroll = useRef(new Map<TabRoute, number>());
+  const [holdCounts, setHoldCounts] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const holdCountsRef = useRef<ReadonlyMap<string, number>>(new Map());
+  const holdCountRef = useRef(0);
+  const hold = useCallback((reason: string) => {
+    const update = (next: ReadonlyMap<string, number>) => {
+      holdCountsRef.current = next;
+      holdCountRef.current = next.size;
+      setHoldCounts(next);
+    };
+    update(addHold(holdCountsRef.current, reason));
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      update(releaseHold(holdCountsRef.current, reason));
+    };
+  }, []);
+  const holds = useMemo(() => [...holdCounts.keys()], [holdCounts]);
+  const backRequest = useRef(0);
 
   const show = useCallback((next: ShellLocation, nextDepth: number) => {
     locRef.current = next;
@@ -166,15 +188,17 @@ export function ShellProvider({
   }, []);
 
   const commit = useCallback(
-    (next: ShellLocation, mode: 'push' | 'replace') => {
-      if (next === locRef.current && mode === 'push') return;
+    (next: ShellLocation, mode: 'push' | 'replace', replay = false) => {
+      if (!replay && next === locRef.current && mode === 'push') return;
       const nextDepth = mode === 'push' ? depthRef.current + 1 : depthRef.current;
       if (mode === 'push') {
         for (const key of [...entries.current.keys()]) {
           if (key >= nextDepth) entries.current.delete(key);
         }
       }
-      const state = nav.toHistoryState(next, sessionRef.current, nextDepth);
+      backRequest.current += 1;
+      entries.current.set(nextDepth, nav.locationKey(next));
+      const state = nav.toHistoryState(next, sessionRef.current, nextDepth, entries.current);
       const url = nav.toUrl(next);
       if (mode === 'push') window.history.pushState(state, '', url);
       else window.history.replaceState(state, '', url);
@@ -190,7 +214,11 @@ export function ShellProvider({
       const key = nav.locationKey(target);
       for (let k = 1; k <= depthRef.current; k += 1) {
         if (entries.current.get(depthRef.current - k) === key) {
-          window.history.go(-k);
+          const request = ++backRequest.current;
+          queueMicrotask(() => {
+            if (request === backRequest.current && holdCountRef.current === 0)
+              window.history.go(-k);
+          });
           return;
         }
       }
@@ -202,7 +230,9 @@ export function ShellProvider({
   /** The id of a sheet that closes when moving from `from` to `to` while dirty. */
   const dirtySheetClosing = useCallback((from: ShellLocation, to: ShellLocation) => {
     const open = new Set(to.sheets.map((s) => s[0]?.id));
-    return from.sheets.map((s) => s[0]?.id).find((id) => id && !open.has(id) && dirtyRef.current.has(id));
+    return from.sheets
+      .map((s) => s[0]?.id)
+      .find((id) => id && !open.has(id) && dirtyRef.current.has(id));
   }, []);
 
   const askDiscard = useCallback(
@@ -216,6 +246,7 @@ export function ShellProvider({
   /** Runs a step that may close a dirty sheet: asks first. */
   const guarded = useCallback(
     (target: ShellLocation, run: () => void) => {
+      if (holdCountRef.current > 0) return;
       const closing = dirtySheetClosing(locRef.current, target);
       if (closing) askDiscard(run);
       else run();
@@ -235,11 +266,40 @@ export function ShellProvider({
   // ── mount: cold link / reload ──────────────────────────────────────────────
   useLayoutEffect(() => {
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
-    const { location: cold } = coldLocation(window.location.href, configRef.current);
+    const saved = nav.fromHistoryState(window.history.state, undefined, configRef.current);
     entries.current.clear();
-    const state = nav.toHistoryState(cold, sessionRef.current, 0);
-    window.history.replaceState(state, '', nav.toUrl(cold));
-    show(cold, 0);
+    if (
+      saved &&
+      nav.toUrl(saved.location) === `${window.location.pathname}${window.location.search}`
+    ) {
+      sessionRef.current = window.history.state.paxportSession;
+      const trail: unknown = window.history.state.paxportEntries;
+      if (Array.isArray(trail)) {
+        for (const item of trail) {
+          if (
+            Array.isArray(item) &&
+            item.length === 2 &&
+            Number.isSafeInteger(item[0]) &&
+            item[0] >= 0 &&
+            item[0] <= saved.depth &&
+            typeof item[1] === 'string'
+          ) {
+            entries.current.set(item[0], item[1]);
+          }
+        }
+      }
+      show(saved.location, saved.depth);
+    } else {
+      const { location: cold } = coldLocation(window.location.href, configRef.current);
+      const path = nav.historyLocations(cold);
+      path.forEach((next, index) => {
+        entries.current.set(index, nav.locationKey(next));
+        const state = nav.toHistoryState(next, sessionRef.current, index, entries.current);
+        if (index === 0) window.history.replaceState(state, '', nav.toUrl(next));
+        else window.history.pushState(state, '', nav.toUrl(next));
+      });
+      show(cold, path.length - 1);
+    }
     setReady(true);
   }, [show]);
 
@@ -247,7 +307,14 @@ export function ShellProvider({
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
       const previous = locRef.current;
-      const restored = nav.fromHistoryState(event.state, sessionRef.current);
+      if (holdCountRef.current > 0) {
+        const restored = nav.fromHistoryState(event.state, sessionRef.current, configRef.current);
+        const previousDepth = depthRef.current;
+        depthRef.current = restored?.depth ?? Math.max(0, previousDepth - 1);
+        commit(previous, 'push', true);
+        return;
+      }
+      const restored = nav.fromHistoryState(event.state, sessionRef.current, configRef.current);
       let next: ShellLocation;
       let nextDepth: number;
       if (restored) {
@@ -284,56 +351,51 @@ export function ShellProvider({
   }, [askDiscard, clearDirty, commit, dirtySheetClosing, goBackTo, show]);
 
   // ── API ────────────────────────────────────────────────────────────────────
-  const saveTabScroll = useCallback(() => {
-    const loc = locRef.current;
-    const root = frames.current.get(nav.rootFrameId(loc.tab));
-    if (root) tabScroll.current.set(loc.tab, root.scrollTop);
+  const scrollRoot = useCallback((tab: TabRoute) => {
+    const root = frames.current.get(nav.rootFrameId(tab));
+    if (root) root.scrollTop = 0;
   }, []);
 
-  const restoreTabScroll = useCallback((tab: TabRoute) => {
-    const top = tabScroll.current.get(tab) ?? 0;
-    const apply = () => {
-      const root = frames.current.get(nav.rootFrameId(tab));
-      if (root) root.scrollTop = Math.min(top, Math.max(0, root.scrollHeight - root.clientHeight));
-    };
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => requestAnimationFrame(apply));
-    } else {
-      apply();
-    }
-  }, []);
+  const commitTab = useCallback(
+    (target: ShellLocation) => {
+      const loc = locRef.current;
+      const mode =
+        interfaceRef.current === 'desktop' ||
+        (readPlatform() === 'android' && loc.tab === 'portfolio' && target.tab !== 'portfolio')
+          ? 'push'
+          : 'replace';
+      commit(target, mode);
+      if (loc.tab === target.tab && target.stacks[target.tab].length === 1) scrollRoot(target.tab);
+    },
+    [commit, scrollRoot]
+  );
 
   const switchTab = useCallback(
     (tab: TabRoute) => {
+      if (holdCountRef.current > 0) return;
       const target = nav.switchTab(locRef.current, tab, interfaceRef.current, configRef.current);
       if (target === locRef.current) return;
-      if (locRef.current.sheets.length) {
-        // Desktop: a page link over Settings or Send leaves that page (a new history entry).
-        guarded(target, () => {
-          const loc = locRef.current;
-          clearDirty(loc.sheets.map((s) => s[0]?.id));
-          const next = nav.switchTab(loc, tab, interfaceRef.current, configRef.current);
-          if (next !== loc) commit(next, 'push');
-          restoreTabScroll(tab);
-        });
-        return;
-      }
-      saveTabScroll();
-      commit(target, 'replace');
-      restoreTabScroll(tab);
+      guarded(target, () => {
+        clearDirty(locRef.current.sheets.map((sheet) => sheet[0]?.id));
+        commitTab(nav.switchTab(locRef.current, tab, interfaceRef.current, configRef.current));
+      });
     },
-    [clearDirty, commit, guarded, restoreTabScroll, saveTabScroll]
+    [clearDirty, commitTab, guarded]
   );
 
   const push = useCallback(
     (route: RouteInput<PushedRoute>) => {
       const target = nav.push(locRef.current, route, configRef.current);
-      guarded(target, () => commit(nav.push(locRef.current, route, configRef.current), 'push'));
+      guarded(target, () => {
+        const loc = locRef.current;
+        commit(nav.push(loc, route, configRef.current), loc.sheets.length ? 'replace' : 'push');
+      });
     },
     [commit, guarded]
   );
 
   const pop = useCallback(() => {
+    if (holdCountRef.current > 0) return;
     const loc = locRef.current;
     if (loc.overlay === DISCARD_OVERLAY) {
       goBackTo(nav.closeOverlay(loc));
@@ -352,6 +414,7 @@ export function ShellProvider({
   );
 
   const popToRoot = useCallback(() => {
+    if (holdCountRef.current > 0) return;
     goBackTo(nav.popToRoot(locRef.current));
   }, [goBackTo]);
 
@@ -374,6 +437,7 @@ export function ShellProvider({
 
   const closeSheet = useCallback(
     (opts?: { all?: boolean }) => {
+      if (holdCountRef.current > 0) return;
       const target = nav.closeSheet(locRef.current, opts);
       if (target === locRef.current) return;
       const closing = locRef.current.sheets
@@ -389,8 +453,8 @@ export function ShellProvider({
     },
     [askDiscard, clearDirty, goBackTo]
   );
-  const closeSheetRef = useRef(closeSheet);
-  closeSheetRef.current = closeSheet;
+  const popRef = useRef(pop);
+  popRef.current = pop;
 
   const resolveDiscard = useCallback(
     (discard: boolean) => {
@@ -417,21 +481,31 @@ export function ShellProvider({
 
   const navigate = useCallback(
     (route: RouteInput) => {
-      const target = nav.navigate(locRef.current, route, configRef.current);
-      if (target === locRef.current) return;
-      const tabOnly =
-        target.sheets.length === 0 &&
-        locRef.current.sheets.length === 0 &&
-        target.stacks === locRef.current.stacks;
-      if (tabOnly) {
-        switchTab(target.tab);
-        return;
-      }
-      guarded(target, () =>
-        commit(nav.navigate(locRef.current, route, configRef.current), 'push')
+      const input = nav.toRoute(route);
+      const current = nav.topRoute(locRef.current);
+      const requested =
+        input.name === 'swap' && !input.token && current.name === 'token-detail'
+          ? { ...input, token: current.token }
+          : input;
+      const target = nav.navigate(
+        locRef.current,
+        requested,
+        configRef.current,
+        interfaceRef.current
       );
+      if (target === locRef.current) return;
+      guarded(target, () => {
+        const loc = locRef.current;
+        const next = nav.navigate(loc, requested, configRef.current, interfaceRef.current);
+        if (isTabRoute(requested.name)) {
+          clearDirty(loc.sheets.map((sheet) => sheet[0]?.id));
+          commitTab(next);
+        } else {
+          commit(next, loc.sheets.length > 0 && next.sheets.length === 0 ? 'replace' : 'push');
+        }
+      });
     },
-    [commit, guarded, switchTab]
+    [clearDirty, commit, commitTab, guarded]
   );
 
   const applyExternal = useCallback(
@@ -476,20 +550,6 @@ export function ShellProvider({
     if (recovery) commit(nav.replace(locRef.current, recovery, configRef.current), 'replace');
   }, [commit, guard, ready, top]);
 
-  // ── holds (flows in progress) ──────────────────────────────────────────────
-  const [holdCounts, setHoldCounts] = useState<ReadonlyMap<string, number>>(() => new Map());
-  const hold = useCallback((reason: string) => {
-    setHoldCounts((prev) => addHold(prev, reason));
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      setHoldCounts((prev) => releaseHold(prev, reason));
-    };
-  }, []);
-  const holds = useMemo(() => [...holdCounts.keys()], [holdCounts]);
-  const holdCountRef = useRef(0);
-  holdCountRef.current = holdCounts.size;
   const routerPushRef = useRef(routerPush);
   routerPushRef.current = routerPush;
 
@@ -514,7 +574,7 @@ export function ShellProvider({
   // ── desktop Escape (sheets) ────────────────────────────────────────────────
   // The phone answers Escape in its layout. On the desktop the overlays, dialogs, popovers, the
   // palette and the window layer answer their own (they take the event first); what is left goes
-  // to the top sheet, through the discard prompt when it is dirty (the Close control's path).
+  // back one frame, through the discard prompt when the sheet closes.
   // Nothing while a flow holds the shell, and never a tab page.
   useEffect(() => {
     if (shellInterface !== 'desktop') return;
@@ -525,13 +585,53 @@ export function ShellProvider({
       if (openLayerCount() > 0) return;
       if (document.querySelector('[aria-modal="true"], [data-window-layer]')) return;
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]')) return;
+      if (target?.closest('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]'))
+        return;
       event.preventDefault();
-      closeSheetRef.current();
+      popRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [shellInterface]);
+
+  useLayoutEffect(() => {
+    if (!ready || holds.length === 0) return;
+    const selector =
+      '[data-shell-back], [data-shell-close], [data-page-back], [data-ui="close"], [data-tab], [data-page-link]';
+    const previous = new Map<HTMLElement, { aria: string | null; opacity: string }>();
+    const controls = () => {
+      document.querySelectorAll<HTMLElement>(selector).forEach((element) => {
+        if (!element.closest('[data-shell-root], [data-shell-sheet]') || previous.has(element))
+          return;
+        previous.set(element, {
+          aria: element.getAttribute('aria-disabled'),
+          opacity: element.style.opacity,
+        });
+        element.setAttribute('aria-disabled', 'true');
+        element.style.opacity = '0.4';
+      });
+    };
+    const prevent = (event: Event) => {
+      const control = event.target instanceof Element ? event.target.closest(selector) : null;
+      if (control && previous.has(control as HTMLElement)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+    controls();
+    const observer = new MutationObserver(controls);
+    observer.observe(document.body, { childList: true, subtree: true });
+    document.addEventListener('click', prevent, true);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('click', prevent, true);
+      previous.forEach(({ aria, opacity }, element) => {
+        if (aria === null) element.removeAttribute('aria-disabled');
+        else element.setAttribute('aria-disabled', aria);
+        element.style.opacity = opacity;
+      });
+    };
+  }, [holds, location, ready]);
 
   // ── keyboard (built-in tab bar reason) ─────────────────────────────────────
   const setTabBarHidden = useCallback((reason: string, hidden: boolean) => {
@@ -567,7 +667,9 @@ export function ShellProvider({
   }, []);
 
   const setScrolledFor = useCallback((frameId: string, value: boolean) => {
-    setScrolled((prev) => (Boolean(prev[frameId]) === value ? prev : { ...prev, [frameId]: value }));
+    setScrolled((prev) =>
+      Boolean(prev[frameId]) === value ? prev : { ...prev, [frameId]: value }
+    );
   }, []);
 
   const setPinnedFor = useCallback((frameId: string, heightPt: number) => {
@@ -597,34 +699,33 @@ export function ShellProvider({
     else frames.current.delete(frameId);
   }, []);
 
-  const retapArmed = useRef<string | null>(null);
+  const scrollAfterPop = useRef<TabRoute | null>(null);
   const retap = useCallback(
     (tab: TabRoute) => {
       const loc = locRef.current;
-      if (loc.tab !== tab || loc.sheets.length) return;
+      if (holdCountRef.current > 0 || loc.tab !== tab || loc.sheets.length) return;
       const stack = loc.stacks[tab];
       const topEl = frames.current.get(stack[stack.length - 1].id);
-      const scrollTop = topEl?.scrollTop ?? 0;
       const action = nav.retapAction({
         depth: stack.length,
-        armed: retapArmed.current === stack[stack.length - 1].id,
-        scrollTop,
+        armed: false,
+        scrollTop: topEl?.scrollTop ?? 0,
       });
-      if (action === 'scroll') {
-        topEl?.scrollTo?.({ top: 0, behavior: 'smooth' });
-        retapArmed.current = stack[stack.length - 1].id;
-      } else if (action === 'pop') {
-        retapArmed.current = null;
+      if (action === 'scroll') scrollRoot(tab);
+      else if (action === 'pop-to-root') {
+        scrollAfterPop.current = tab;
         goBackTo(nav.popToRoot(loc));
       }
     },
-    [goBackTo]
+    [goBackTo, scrollRoot]
   );
-  useEffect(() => {
-    // A visit ends when the top frame changes.
-    const stack = location.stacks[location.tab];
-    if (retapArmed.current !== stack[stack.length - 1].id) retapArmed.current = null;
-  }, [location]);
+  useLayoutEffect(() => {
+    const tab = scrollAfterPop.current;
+    if (tab && location.tab === tab && location.stacks[tab].length === 1) {
+      scrollRoot(tab);
+      scrollAfterPop.current = null;
+    }
+  }, [location, scrollRoot]);
 
   const toast = useCallback(
     (input: ToastInput) =>
@@ -739,19 +840,25 @@ export function ShellProvider({
 
   const chrome = useMemo<ShellChromeState>(
     () => ({
-      headers,
+      headers: holds.length
+        ? Object.fromEntries(
+            Object.entries(headers).map(([id, header]) => [id, { ...header, backDisabled: true }])
+          )
+        : headers,
       scrolled,
       pinned,
       tabBarHidden: hiddenReasons.size > 0,
       keyboardOpen: hiddenReasons.has(KEYBOARD_REASON),
       dirty,
     }),
-    [dirty, headers, hiddenReasons, pinned, scrolled]
+    [dirty, headers, hiddenReasons, holds, pinned, scrolled]
   );
 
   return (
     <ShellCoreContext.Provider value={core}>
-      <ShellChromeContext.Provider value={chrome}>{ready ? children : null}</ShellChromeContext.Provider>
+      <ShellChromeContext.Provider value={chrome}>
+        {ready ? children : null}
+      </ShellChromeContext.Provider>
     </ShellCoreContext.Provider>
   );
 }
