@@ -59,6 +59,7 @@ S3_ACCESS_KEY_ID = "env:WALLET_WALLET_PWA_S3_ACCESS_KEY_ID"
 S3_SECRET_ACCESS_KEY = "env:WALLET_WALLET_PWA_S3_SECRET_ACCESS_KEY"
 S3_BUCKET = "env:WALLET_WALLET_PWA_S3_BUCKET"
 PNS_API_ORIGIN = "env:WALLET_WALLET_PWA_PNS_API_ORIGIN"
+POINTS_API_ORIGIN = "env:WALLET_WALLET_PWA_POINTS_API_ORIGIN"
 PORTFOLIO_UPSTREAM_BASE = "env:WALLET_WALLET_PWA_PORTFOLIO_UPSTREAM_BASE"
 MARKET_DATA_UPSTREAM_BASE = "env:WALLET_WALLET_PWA_MARKET_DATA_UPSTREAM_BASE"
 MARKET_DATA_UPSTREAM_KEY = "env:WALLET_WALLET_PWA_MARKET_DATA_UPSTREAM_KEY"
@@ -164,6 +165,8 @@ WALLET_WALLET_PWA_S3_SECRET_ACCESS_KEY = "provider"
 WALLET_WALLET_PWA_S3_BUCKET = "operator"
 # Server name-indexer origin; HTTP(S) origin without a path or trailing slash.
 WALLET_WALLET_PWA_PNS_API_ORIGIN = "operator"
+# Server points-source origin; HTTP(S) origin without path, query, fragment or trailing slash, or empty for a 503 unconfigured response.
+WALLET_WALLET_PWA_POINTS_API_ORIGIN = "operator"
 # Portfolio service base; absolute HTTPS URL.
 WALLET_WALLET_PWA_PORTFOLIO_UPSTREAM_BASE = "operator"
 # Market data upstream base; absolute HTTPS URL without credentials, query or fragment, or empty for a 503 unconfigured response.

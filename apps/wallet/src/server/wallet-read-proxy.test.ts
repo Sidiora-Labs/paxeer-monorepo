@@ -26,9 +26,11 @@ import {
 const ORIGIN = 'https://api-mainnet-beta.paxeer.network';
 const ADDRESS = '0xe5ccf339d1c89c7e6c6768b28507f78b861fc1de';
 const PNS = 'https://names-indexer.example';
+const POINTS = 'https://points-indexer.example';
 
 beforeEach(() => {
   vi.stubEnv('PNS_API_ORIGIN', PNS);
+  vi.stubEnv('POINTS_API_ORIGIN', POINTS);
 });
 
 afterEach(() => {
@@ -78,7 +80,7 @@ const CASES: RouteCase[] = [
     route: 'points-balance',
     path: `/wallet/api/points/balance/${ADDRESS}`,
     parameters: { address: ADDRESS },
-    upstream: `https://sidiora-points-indexer-production.up.railway.app/points/balance/${ADDRESS}`,
+    upstream: `${POINTS}/points/balance/${ADDRESS}`,
   },
   {
     route: 'fx-usd',
@@ -151,7 +153,10 @@ async function proxy_refuses_name_routes_until_the_origin_is_configured() {
   }
 }
 
-test(proxy_refuses_name_routes_until_the_origin_is_configured);
+test(
+  proxy_refuses_name_routes_until_the_origin_is_configured.name,
+  proxy_refuses_name_routes_until_the_origin_is_configured
+);
 
 describe('portable PNS route bindings', () => {
   it.each([
