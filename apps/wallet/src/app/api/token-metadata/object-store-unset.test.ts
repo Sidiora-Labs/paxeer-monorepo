@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
@@ -36,11 +38,11 @@ function configureStore() {
 }
 
 function metadataRequest(query = '') {
-  return new NextRequest(`${appOrigin}/wallet/api/token-metadata${query}`);
+  return new NextRequest(`${appOrigin}/wallet/api/token-metadata/${query}`);
 }
 
 function iconRequest(tokenAddress = address) {
-  return new NextRequest(`${appOrigin}/wallet/api/token-icon/${tokenAddress}`);
+  return new NextRequest(`${appOrigin}/wallet/api/token-icon/${tokenAddress}/`);
 }
 
 function iconParams(tokenAddress = address) {
@@ -66,9 +68,15 @@ function expectNoStoreReads() {
   expect(store.listKeys).not.toHaveBeenCalled();
 }
 
+function metadata_is_not_exposed_as_a_wallet_http_route() {
+  for (const extension of ['ts', 'tsx', 'js', 'jsx']) {
+    expect(existsSync(path.join(__dirname, `route.${extension}`))).toBe(false);
+  }
+}
+
 async function token_metadata_answers_503_while_the_object_store_is_unset() {
   configureStore();
-  const { GET } = await import('./route');
+  const { GET } = await import('./metadata');
   const { missingObjectStoreSettings } = await import('@/server/object-store-settings');
   expect(missingObjectStoreSettings()).toEqual([]);
   store.listKeys.mockResolvedValue([`launchpad/metadata/${address}.json`]);
@@ -118,7 +126,7 @@ async function object_store_routes_answer_400_before_they_read_the_settings() {
   for (const name of settingNames) vi.stubEnv(name, undefined);
   const settings = await import('@/server/object-store-settings');
   const settingsRead = vi.spyOn(settings, 'missingObjectStoreSettings');
-  const { GET: metadataGET } = await import('./route');
+  const { GET: metadataGET } = await import('./metadata');
   const { GET: iconGET } = await import('../token-icon/[address]/route');
   settingsRead.mockClear();
   await expectError(
@@ -145,7 +153,7 @@ async function object_store_routes_answer_400_before_they_read_the_settings() {
 
 async function object_store_routes_keep_502_for_a_store_that_fails() {
   configureStore();
-  const { GET: metadataGET } = await import('./route');
+  const { GET: metadataGET } = await import('./metadata');
   const { GET: iconGET } = await import('../token-icon/[address]/route');
   const unavailable = new Error('Object store is unavailable');
   store.getObjectString.mockRejectedValue(unavailable);
@@ -205,4 +213,8 @@ test(
 test(
   object_store_routes_keep_502_for_a_store_that_fails.name,
   object_store_routes_keep_502_for_a_store_that_fails
+);
+test(
+  metadata_is_not_exposed_as_a_wallet_http_route.name,
+  metadata_is_not_exposed_as_a_wallet_http_route
 );

@@ -20,10 +20,10 @@ async function disallowed_icon_url_gives_no_source_and_media_route_refuses_it() 
     expect(mediaSource(source)).toBeUndefined();
     expect(safeMediaPath(source)).toBe('/wallet/default_icon.webp');
     expect(tokenIconCandidates({ address, icon_url: source })).toEqual([
-      `/wallet/api/token-icon/${address}`,
+      `/wallet/api/token-icon/${address}/`,
     ]);
     const request = new NextRequest(
-      `https://wallet.invalid/wallet/api/media?url=${encodeURIComponent(source ?? '')}`
+      `https://wallet.invalid/wallet/api/media/?url=${encodeURIComponent(source ?? '')}`
     );
     const response = await GET(request);
     expect(response.status).toBe(400);
@@ -37,17 +37,39 @@ async function disallowed_icon_url_gives_no_source_and_media_route_refuses_it() 
 function allowed_icon_url_gives_the_same_origin_media_route() {
   for (const origin of ALLOWED_MEDIA_ORIGINS) {
     const source = `${origin}/icon.png?size=32`;
-    expect(mediaSource(source)).toBe(`/wallet/api/media?url=${encodeURIComponent(source)}`);
-    expect(safeMediaPath(source)).toBe(`/wallet/api/media?url=${encodeURIComponent(source)}`);
+    expect(mediaSource(source)).toBe(`/wallet/api/media/?url=${encodeURIComponent(source)}`);
+    expect(safeMediaPath(source)).toBe(`/wallet/api/media/?url=${encodeURIComponent(source)}`);
   }
   const source = 'https://coin-images.coingecko.com/coins/images/279/small/ethereum.png?1696501628';
   expect(ALLOWED_MEDIA_ORIGINS.has(new URL(source).origin)).toBe(true);
-  expect(mediaSource(source)).toBe(`/wallet/api/media?url=${encodeURIComponent(source)}`);
-  expect(safeMediaPath(source)).toBe(`/wallet/api/media?url=${encodeURIComponent(source)}`);
+  expect(mediaSource(source)).toBe(`/wallet/api/media/?url=${encodeURIComponent(source)}`);
+  expect(safeMediaPath(source)).toBe(`/wallet/api/media/?url=${encodeURIComponent(source)}`);
   expect(mediaSource('/tokens/PAX.png')).toBe('/wallet/tokens/PAX.png');
   expect(mediaSource('/wallet/tokens/PAX.png')).toBe('/wallet/tokens/PAX.png');
   expect(safeMediaPath('/tokens/PAX.png')).toBe('/wallet/tokens/PAX.png');
   expect(safeMediaPath('/wallet/tokens/PAX.png')).toBe('/wallet/tokens/PAX.png');
+}
+
+function media_and_token_icon_addresses_end_their_paths_before_the_query() {
+  const source = 'https://raw.githubusercontent.com/Paxeer-Network/brand/main/icon.png?size=32';
+  const address = `0x${'2'.repeat(40)}`;
+  const paths = [
+    mediaSource(source),
+    safeMediaPath(source),
+    ...tokenIconCandidates({ address, icon_url: source }),
+    mediaSource('/api/media?url=' + encodeURIComponent(source)),
+    mediaSource('/wallet/api/media?url=' + encodeURIComponent(source)),
+    mediaSource('/wallet/api/token-icon/' + address),
+  ];
+  expect(paths).toHaveLength(7);
+  for (const path of paths) {
+    expect(path).toBeDefined();
+    const url = new URL(path!, 'https://wallet.invalid');
+    expect(url.pathname).toMatch(/^\/wallet\/api\/.+\/$/);
+    if (url.pathname === '/wallet/api/media/') {
+      expect(url.searchParams.get('url')).toBe(source);
+    }
+  }
 }
 
 test(
@@ -57,4 +79,8 @@ test(
 test(
   allowed_icon_url_gives_the_same_origin_media_route.name,
   allowed_icon_url_gives_the_same_origin_media_route
+);
+test(
+  media_and_token_icon_addresses_end_their_paths_before_the_query.name,
+  media_and_token_icon_addresses_end_their_paths_before_the_query
 );
