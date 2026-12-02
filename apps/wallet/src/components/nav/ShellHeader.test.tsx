@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   HEADER_HEIGHT,
   ShellHeader,
-  TITLE_MIN_SCALE,
   collapseProgress,
   fallbackBackTarget,
   headerHeight,
@@ -53,10 +52,14 @@ describe('collapse and title fit', () => {
     expect(collapseProgress(-10, 52)).toBe(0);
   });
 
-  it('shrinks a title to 0.4 and then wraps it, never cutting it', () => {
+  it('fits titles through at most two closed-ramp steps and then wraps', () => {
     expect(titleFit(100, 200)).toEqual({ scale: 1, wrap: false });
-    expect(titleFit(200, 100)).toEqual({ scale: 0.5, wrap: false });
-    expect(titleFit(1000, 100)).toEqual({ scale: TITLE_MIN_SCALE, wrap: true });
+    expect(titleFit(100, 95)).toEqual({ scale: 16 / 17, wrap: false });
+    expect(titleFit(100, 90)).toEqual({ scale: 15 / 17, wrap: false });
+    expect(titleFit(200, 100)).toEqual({ scale: 15 / 17, wrap: true });
+    expect(titleFit(1000, 100)).toEqual({ scale: 15 / 17, wrap: true });
+    expect(titleFit(100, 80, 34)).toEqual({ scale: 17 / 34, wrap: false });
+    expect(titleFit(1000, 100, 34)).toEqual({ scale: 17 / 34, wrap: true });
   });
 });
 
@@ -141,6 +144,8 @@ describe('standalone back targets', () => {
   it.each([
     ['/wallet/account/history/', '/wallet/account/'],
     ['/wallet/account/plan/', '/wallet/account/'],
+    ['/wallet/account/move/', '/wallet/account/'],
+    ['/wallet/account/history', '/wallet/account/'],
     ['/wallet/account/', '/wallet/?screen=settings&page=account'],
     ['/wallet/surfaces/bridge/', '/wallet/?screen=discover'],
     ['/wallet/privacy/', '/wallet/'],

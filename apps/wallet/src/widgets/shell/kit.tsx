@@ -5,9 +5,10 @@
  * motion value and measure the phone chrome (header, tab bar, stacks, sheets, pinned band,
  * toast) uses is taken here, so a kit or token change is absorbed in this one file.
  */
-import { useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
+  ArrowLeft,
   ChevronDown,
   ChevronLeft,
   Clock,
@@ -42,7 +43,8 @@ import {
   sheetMotion,
 } from '@/theme/motion';
 import { FOCUS, TYPE } from '@/components/ui/kit-styles';
-import { ICON_STROKE } from '@/theme/tokens';
+import { ICON_STROKE, PHONE_RAMP } from '@/theme/tokens';
+import { usePlatform } from '@/theme/interface';
 import type { ToastInput } from './context';
 import { PHONE_WORDING } from './phoneWording';
 
@@ -104,6 +106,87 @@ export const CHROME_TYPE = {
 /** The keyboard focus ring of chrome controls (keyboard input only). */
 export const FOCUS_RING = FOCUS;
 
+/** Glass on iOS, an opaque raised sheet on Android. */
+export const CHROME_GLASS =
+  'bg-pax-glass backdrop-blur-[var(--size-glass-blur)] android:bg-pax-raised-sheet android:backdrop-blur-none';
+
+/** Platform press state, clipped to each control's rounded shape. */
+export const CHROME_PRESS =
+  'android:active:shadow-[inset_0_0_0_100vmax_color-mix(in_srgb,currentColor_12%,transparent)] disabled:active:shadow-none';
+
+/** Lower bound for title fitting; the closed ramp may impose a larger size. */
+export const TITLE_MIN_SCALE = 0.4;
+
+/** Titles take at most two smaller steps on the phone ramp before wrapping. */
+export function titleFit(
+  natural: number,
+  available: number,
+  size: 17 | 34 = 17
+): { scale: number; wrap: boolean } {
+  const index = PHONE_RAMP.findIndex(([value]) => value === size);
+  const steps = PHONE_RAMP.slice(Math.max(0, index - 2), index + 1).reverse();
+  if (natural <= 0 || available <= 0) return { scale: 1, wrap: false };
+  for (const [value] of steps) {
+    const scale = value / size;
+    if (natural * scale <= available) return { scale, wrap: false };
+  }
+  return { scale: steps[steps.length - 1][0] / size, wrap: true };
+}
+
+/** A full title, fitted to token sizes and then wrapped without an ellipsis. */
+export function KitFitTitle({
+  text,
+  size = 17,
+  className,
+  decorative = true,
+}: {
+  text: string;
+  size?: 17 | 34;
+  className?: string;
+  decorative?: boolean;
+}) {
+  const box = useRef<HTMLSpanElement>(null);
+  const inner = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const outer = box.current;
+    const span = inner.current;
+    if (!outer || !span) return;
+    const fit = () => {
+      span.style.fontSize = `var(--font-size-${size})`;
+      span.style.whiteSpace = 'nowrap';
+      span.style.maxWidth = 'none';
+      const { scale, wrap } = titleFit(span.scrollWidth, outer.clientWidth, size);
+      const step = Math.round(size * scale);
+      span.style.fontSize = `var(--font-size-${step})`;
+      span.style.lineHeight = `var(--line-height-${step})`;
+      span.style.whiteSpace = wrap ? 'normal' : 'nowrap';
+      span.style.maxWidth = '100%';
+      span.dataset.fit = wrap ? 'wrap' : scale < 1 ? 'shrink' : 'full';
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(outer);
+    observer.observe(document.documentElement);
+    return () => observer.disconnect();
+  }, [text, size]);
+  return (
+    <span
+      ref={box}
+      aria-hidden={decorative ? 'true' : undefined}
+      className={cn('block min-w-0', className)}
+    >
+      <span
+        ref={inner}
+        data-fit="full"
+        className="inline-block max-w-full break-words [text-wrap:balance]"
+      >
+        {text}
+      </span>
+    </span>
+  );
+}
+
 /** Height of the sheet's top band: grabber offset, grabber, then the 44 header row. */
 export const SHEET_BAND = `calc(${CHROME.grabberTop} + ${CHROME.grabberHeight} + ${CHROME.row})`;
 
@@ -143,7 +226,7 @@ const TAB_GLYPHS: Readonly<Record<string, LucideIcon>> = {
 /** Tab glyph: 24, stroke heavier on the current tab. */
 export function KitTabGlyph({ name, current }: { name: string; current: boolean }) {
   const Glyph = TAB_GLYPHS[name];
-  if (!Glyph) return <SvgIcon name={name} className="size-6" />;
+  if (!Glyph) return <SvgIcon name={name} className="size-icon-tab" />;
   return (
     <Glyph
       aria-hidden="true"
@@ -154,18 +237,24 @@ export function KitTabGlyph({ name, current }: { name: string; current: boolean 
 }
 
 export function KitBackGlyph() {
-  return <ChevronLeft aria-hidden="true" className="size-6" strokeWidth={ICON_STROKE.chevron} />;
+  const platform = usePlatform();
+  const Glyph = platform === 'android' ? ArrowLeft : ChevronLeft;
+  return <Glyph aria-hidden="true" className="size-icon-tab" strokeWidth={ICON_STROKE.chevron} />;
 }
 
 export function KitChevronDownGlyph() {
   return (
-    <ChevronDown aria-hidden="true" className="size-4 shrink-0" strokeWidth={ICON_STROKE.chevron} />
+    <ChevronDown
+      aria-hidden="true"
+      className="size-icon-sm shrink-0"
+      strokeWidth={ICON_STROKE.chevron}
+    />
   );
 }
 
 function glyphOf(icon: string | ReactNode, glyph: 20 | 24): ReactNode {
   if (typeof icon !== 'string') return icon;
-  return <SvgIcon name={icon} className={glyph === 24 ? 'size-6' : 'size-5'} />;
+  return <SvgIcon name={icon} className={glyph === 24 ? 'size-icon-tab' : 'size-glyph'} />;
 }
 
 /* ------------------------------------------------------------------ controls */
@@ -178,17 +267,27 @@ export function KitIconButton(props: {
   disabled?: boolean;
   glyph?: 20 | 24;
   disc?: boolean;
+  sheet?: boolean;
   className?: string;
 }) {
-  const { icon, label, onPress, disabled, glyph = 20, disc = false, className } = props;
+  const {
+    icon,
+    label,
+    onPress,
+    disabled,
+    glyph = 20,
+    disc = false,
+    sheet = false,
+    className,
+  } = props;
   return (
     <IconButton
       label={label}
       onClick={onPress}
       disabled={disabled}
       glyph={glyph}
-      variant={disc ? 'disc' : 'plain'}
-      className={className}
+      variant={disc || sheet ? 'disc' : 'plain'}
+      className={cn(CHROME_PRESS, sheet && '[&>span]:bg-pax-container-high', className)}
     >
       {glyphOf(icon, glyph)}
     </IconButton>
@@ -294,14 +393,13 @@ export function KitSheetHeader(props: {
         disabled={props.backDisabled}
         className={cn(
           'flex size-hit items-center justify-center rounded-full disabled:text-pax-disabled',
-          FOCUS
+          FOCUS,
+          CHROME_PRESS
         )}
       >
-        <ChevronLeft
-          aria-hidden="true"
-          className="size-icon-lg"
-          strokeWidth={ICON_STROKE.chevron}
-        />
+        <span className="flex size-close-disc items-center justify-center rounded-full bg-pax-container-high text-pax-secondary [&_svg]:size-glyph">
+          <KitBackGlyph />
+        </span>
       </button>
     ) : null;
   const close =
@@ -311,7 +409,11 @@ export function KitSheetHeader(props: {
         aria-label={PHONE_WORDING.close}
         data-shell-close=""
         onClick={props.onClose}
-        className={cn('flex size-hit shrink-0 items-center justify-center rounded-full', FOCUS)}
+        className={cn(
+          'flex size-hit shrink-0 items-center justify-center rounded-full',
+          FOCUS,
+          CHROME_PRESS
+        )}
       >
         <span className="flex size-close-disc items-center justify-center rounded-full bg-pax-container-high text-pax-secondary">
           <X aria-hidden="true" className="size-icon-sm" strokeWidth={ICON_STROKE.close} />
@@ -321,28 +423,27 @@ export function KitSheetHeader(props: {
   return (
     <div
       data-shell-sheet-header={props.variant}
-      className={cn(
-        'grid items-center',
-        props.glass
-          ? 'bg-pax-glass [backdrop-filter:blur(var(--size-glass-blur))] android:[backdrop-filter:none]'
-          : undefined
-      )}
+      className={cn('grid items-center', props.glass ? CHROME_GLASS : undefined)}
       style={{
-        height: CHROME.row,
+        minHeight: CHROME.row,
         paddingInline: CHROME.gap,
-        gridTemplateColumns: `minmax(${CHROME.row}, 1fr) auto minmax(${CHROME.row}, 1fr)`,
+        gridTemplateColumns: `minmax(${CHROME.row}, 1fr) minmax(0, auto) minmax(${CHROME.row}, 1fr)`,
       }}
     >
-      <div className="flex min-w-0 items-center justify-start">{back}</div>
+      <div className="flex min-w-0 items-center justify-start">
+        {pushed ? back : props.trailing}
+      </div>
       <div
         id={props.titleId}
         aria-hidden={props.titleHidden ? 'true' : undefined}
         className={cn('min-w-0 text-center', CHROME_TYPE.title)}
       >
-        {props.title ?? ''}
+        {props.title ? (
+          <KitFitTitle text={props.title} decorative={Boolean(props.titleHidden)} />
+        ) : null}
       </div>
       <div className="flex min-w-0 items-center justify-end">
-        {props.trailing}
+        {pushed ? props.trailing : null}
         {close}
       </div>
     </div>

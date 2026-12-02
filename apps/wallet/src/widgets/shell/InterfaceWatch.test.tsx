@@ -130,6 +130,16 @@ describe('interface watch (pure)', () => {
 });
 
 describe('interface watch', () => {
+  it('cancels a pending interface change when the shell leaves the page', async () => {
+    await mount();
+    act(() => resizeTo(true));
+    await act(async () => root?.unmount());
+    root = null;
+    act(() => vi.advanceTimersByTime(SETTLE_MS));
+    expect(reload).not.toHaveBeenCalled();
+    expect(listeners).toHaveLength(0);
+  });
+
   for (const initial of ['phone', 'desktop'] as const) {
     it(`keeps the initial ${initial} interface on a coarse-pointer device after rotation`, async () => {
       coarsePointer = true;

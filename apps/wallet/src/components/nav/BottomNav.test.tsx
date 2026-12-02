@@ -44,7 +44,7 @@ async function render(props: {
 }
 
 function nav(): HTMLElement {
-  const element = container.querySelector<HTMLElement>('nav[aria-label="Primary"]');
+  const element = container.querySelector<HTMLElement>('nav');
   if (!element) throw new Error('no tab bar');
   return element;
 }
@@ -88,7 +88,7 @@ describe('tab bar', () => {
     await act(async () => items()[0].click());
     expect(onRetap).toHaveBeenCalledWith('portfolio');
     expect(onNavigate).toHaveBeenCalledTimes(1);
-    expect(vibrate).toHaveBeenCalledWith(8);
+    expect(vibrate).not.toHaveBeenCalled();
   });
 
   it('floats as a capsule inset from the edges and publishes the page clearance', async () => {
@@ -103,8 +103,11 @@ describe('tab bar', () => {
     await render({ active: 'portfolio', hidden: true });
     expect(nav().style.transform).toContain('translateY(calc(');
     expect(nav().dataset.hidden).toBe('true');
-    expect(nav().hasAttribute('inert')).toBe(false);
+    expect(nav().hasAttribute('inert')).toBe(true);
+    expect(nav().getAttribute('aria-hidden')).toBe('true');
     await render({ active: 'portfolio', hidden: false });
+    expect(nav().hasAttribute('inert')).toBe(false);
+    expect(nav().getAttribute('aria-hidden')).toBeNull();
     expect(nav().style.transform).toBe('translateY(0)');
   });
 

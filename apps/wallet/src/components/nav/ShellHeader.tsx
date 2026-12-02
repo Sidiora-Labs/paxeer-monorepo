@@ -3,7 +3,8 @@
 /**
  * The phone navigation bar in its six variants. A bar is a 44 row under max(16, safe-top);
  * with `largeTitle` a 52 row with the 34 bold title follows and collapses into the row as a
- * 17 semibold centred title on glass while the page scrolls. A search row may follow. Sheet
+ * 17 semibold title while the page scrolls. Android pushed titles align after the back arrow.
+ * A search row may follow. Sheet
  * variants sit under the sheet's grabber. Visible titles are hidden from assistive technology;
  * one visually hidden h1 per bar names the page and takes focus on a page change.
  * The `pushed` variant also works outside the shell (no provider): it then follows the window
@@ -13,7 +14,6 @@ import {
   isValidElement,
   useContext,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -22,7 +22,6 @@ import {
 } from 'react';
 import {
   FrameContext,
-  ShellCoreContext,
   type HeaderAction,
   type HeaderConfig,
   type HeaderVariant,
@@ -32,6 +31,9 @@ import {
   CHROME_TYPE,
   FOCUS_RING,
   SHEET_BAND,
+  CHROME_GLASS,
+  CHROME_PRESS,
+  KitFitTitle,
   KitAvatar,
   KitBackGlyph,
   KitChevronDownGlyph,
@@ -155,55 +157,23 @@ function useScrollCollapse(
     apply();
     const source: HTMLElement | Window = target ?? window;
     source.addEventListener('scroll', onScroll, { passive: true });
+    const previousPadding = target?.style.paddingTop;
+    const reserveHeader = () => {
+      if (target && el.offsetHeight > 0) target.style.paddingTop = `${el.offsetHeight}px`;
+    };
+    reserveHeader();
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(reserveHeader);
+    resize?.observe(el);
     return () => {
+      resize?.disconnect();
+      if (target && previousPadding !== undefined) target.style.paddingTop = previousPadding;
       source.removeEventListener('scroll', onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
   }, [bar, largeRow, scrollRef]);
 }
 
-/* ------------------------------------------------------------------ title fit */
-
-/** Lowest scale a title shrinks to before it wraps to two lines. */
-export const TITLE_MIN_SCALE = 0.4;
-
-/** The scale a title takes in `available` px when it needs `natural` px at full size. */
-export function titleFit(natural: number, available: number): { scale: number; wrap: boolean } {
-  if (natural <= 0 || available <= 0 || natural <= available) return { scale: 1, wrap: false };
-  const scale = available / natural;
-  return scale >= TITLE_MIN_SCALE ? { scale, wrap: false } : { scale: TITLE_MIN_SCALE, wrap: true };
-}
-
-/** A title that shrinks to fit its box (down to 0.4×), then wraps to two lines; never an ellipsis. */
-function FitTitle({ text, className }: { text: string; className?: string }) {
-  const box = useRef<HTMLSpanElement>(null);
-  const inner = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const outer = box.current;
-    const span = inner.current;
-    if (!outer || !span) return;
-    const fit = () => {
-      span.style.fontSize = '1em';
-      span.style.whiteSpace = 'nowrap';
-      const { scale, wrap } = titleFit(span.scrollWidth, outer.clientWidth);
-      span.style.fontSize = `${scale}em`;
-      span.style.whiteSpace = wrap ? 'normal' : 'nowrap';
-      span.dataset.fit = wrap ? 'wrap' : scale < 1 ? 'shrink' : 'full';
-    };
-    fit();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(fit);
-    observer.observe(outer);
-    return () => observer.disconnect();
-  }, [text]);
-  return (
-    <span ref={box} aria-hidden="true" className={cn('block min-w-0 overflow-hidden', className)}>
-      <span ref={inner} data-fit="full" className="inline-block max-w-full [text-wrap:balance]">
-        {text}
-      </span>
-    </span>
-  );
-}
+export { TITLE_MIN_SCALE, titleFit } from '@/widgets/shell/kit';
 
 /* ------------------------------------------------------------------ pieces */
 
@@ -211,14 +181,16 @@ function isActionList(value: HeaderConfig['trailing']): value is HeaderAction[] 
   return Array.isArray(value) && value.every((item) => !isValidElement(item));
 }
 
-const GLASS: CSSProperties = {
-  backgroundColor: 'var(--color-overlay-glass)',
-  backdropFilter: `blur(${CHROME.glassBlur})`,
-  WebkitBackdropFilter: `blur(${CHROME.glassBlur})`,
-};
-
 /** One glass capsule holding the bar's controls (root: up to 2, other bars: 1); a node shrinks. */
-function Trailing({ trailing, max }: { trailing: HeaderConfig['trailing']; max: number }) {
+function Trailing({
+  trailing,
+  max,
+  sheet = false,
+}: {
+  trailing: HeaderConfig['trailing'];
+  max: number;
+  sheet?: boolean;
+}) {
   if (trailing === undefined || trailing === null) return null;
   if (isActionList(trailing)) {
     const actions = trailing.slice(0, max);
@@ -227,8 +199,7 @@ function Trailing({ trailing, max }: { trailing: HeaderConfig['trailing']; max: 
       <div
         data-shell-header-trailing=""
         data-shell-capsule=""
-        className="flex shrink-0 items-center rounded-full android:[backdrop-filter:none]"
-        style={GLASS}
+        className={cn('flex shrink-0 items-center rounded-full', !sheet && CHROME_GLASS)}
       >
         {actions.map((action) => (
           <KitIconButton
@@ -237,6 +208,7 @@ function Trailing({ trailing, max }: { trailing: HeaderConfig['trailing']; max: 
             label={action.label}
             onPress={action.onPress}
             disabled={action.disabled}
+            sheet={sheet}
           />
         ))}
       </div>
@@ -260,8 +232,13 @@ function BackButton({ onPress, disabled }: { onPress(): void; disabled?: boolean
       data-shell-back=""
       onClick={onPress}
       disabled={disabled}
-      className={`flex shrink-0 items-center justify-center rounded-full ${FOCUS_RING} disabled:text-pax-disabled`}
-      style={{ ...GLASS, width: CHROME.row, height: CHROME.row }}
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-full disabled:text-pax-disabled',
+        FOCUS_RING,
+        CHROME_GLASS,
+        CHROME_PRESS
+      )}
+      style={{ width: CHROME.row, height: CHROME.row }}
     >
       <KitBackGlyph />
     </button>
@@ -285,15 +262,15 @@ function SearchRow({ search }: { search: NonNullable<HeaderConfig['search']> }) 
       ref={row}
       data-shell-search=""
       data-active={active ? 'true' : undefined}
-      className="pointer-events-auto flex items-center"
+      className="pointer-events-auto flex flex-wrap items-center"
       style={{
-        height: CHROME.row,
+        minHeight: CHROME.row,
         marginBottom: CHROME.gap,
         paddingInline: CHROME.gutter,
         gap: CHROME.gap,
       }}
     >
-      <div className="min-w-0 flex-1">
+      <div className="min-w-hit flex-1 basis-[min(100%,calc(var(--font-size-17)*16))]">
         <KitSearchField
           value={search.value}
           placeholder={search.placeholder}
@@ -309,7 +286,11 @@ function SearchRow({ search }: { search: NonNullable<HeaderConfig['search']> }) 
           type="button"
           onClick={cancel}
           onMouseDown={(event) => event.preventDefault()}
-          className={`shrink-0 font-medium text-pax-action-text ${FOCUS_RING}`}
+          className={cn(
+            'ml-auto shrink-0 rounded-full px-2 text-body font-medium text-pax-action-text',
+            FOCUS_RING,
+            CHROME_PRESS
+          )}
           style={{ minHeight: CHROME.row }}
         >
           {PHONE_WORDING.cancel}
@@ -325,8 +306,8 @@ function LargeTitle({ text, rowRef }: { text: string; rowRef: RefObject<HTMLDivE
     <div
       ref={rowRef}
       data-shell-large-title=""
-      className="pointer-events-none overflow-hidden"
-      style={{ height: CHROME.largeRow, paddingInline: CHROME.gutter }}
+      className="pointer-events-none"
+      style={{ minHeight: CHROME.largeRow, paddingInline: CHROME.gutter }}
     >
       <div
         className={`flex h-full items-end ${CHROME_TYPE.largeTitle}`}
@@ -335,7 +316,7 @@ function LargeTitle({ text, rowRef }: { text: string; rowRef: RefObject<HTMLDivE
           opacity: 'calc(1 - 2 * var(--shell-collapse, 0))',
         }}
       >
-        <FitTitle text={text} className="pb-1" />
+        <KitFitTitle text={text} size={34} className="pb-1" />
       </div>
     </div>
   );
@@ -399,7 +380,6 @@ export function ShellHeader(props: ShellHeaderProps) {
     account,
     titleId,
   } = props;
-  const inShell = useContext(ShellCoreContext) !== null;
   const bar = useRef<HTMLElement>(null);
   const largeRow = useRef<HTMLDivElement>(null) as RefObject<HTMLDivElement>;
   useScrollCollapse(bar, largeRow);
@@ -417,7 +397,8 @@ export function ShellHeader(props: ShellHeaderProps) {
       aria-hidden="true"
       data-shell-glass=""
       className={cn(
-        'pointer-events-none absolute inset-x-0 top-0 android:[backdrop-filter:none]',
+        'pointer-events-none absolute inset-x-0 top-0',
+        CHROME_GLASS,
         large
           ? undefined
           : props.glass === undefined
@@ -425,7 +406,6 @@ export function ShellHeader(props: ShellHeaderProps) {
             : undefined
       )}
       style={{
-        ...GLASS,
         transition: large ? undefined : 'opacity var(--motion-fast) var(--motion-ease-standard)',
         height: large
           ? `calc(100% - ${CHROME.largeRow}${hasSearchRow({ variant, search }) ? ` - ${SEARCH_ROW}` : ''})`
@@ -442,10 +422,14 @@ export function ShellHeader(props: ShellHeaderProps) {
   );
   const barTitle = title ? (
     <div
-      className={`min-w-0 text-center ${CHROME_TYPE.title}`}
+      className={cn(
+        'min-w-0 text-center',
+        variant === 'pushed' && 'android:text-start',
+        CHROME_TYPE.title
+      )}
       style={large ? { opacity: 'calc(-0.5 + 1.5 * var(--shell-collapse, 0))' } : undefined}
     >
-      <FitTitle text={title} />
+      <KitFitTitle text={title} />
     </div>
   ) : (
     <div />
@@ -453,7 +437,7 @@ export function ShellHeader(props: ShellHeaderProps) {
 
   if (isSheetVariant(variant)) {
     const sheetTrailing =
-      trailing === undefined ? undefined : <Trailing trailing={trailing} max={1} />;
+      trailing === undefined ? undefined : <Trailing trailing={trailing} max={1} sheet />;
     return (
       <header
         ref={bar}
@@ -515,10 +499,10 @@ export function ShellHeader(props: ShellHeaderProps) {
         <div
           className="pointer-events-auto relative grid items-center"
           style={{
-            height: CHROME.row,
+            minHeight: CHROME.row,
             paddingInline: CHROME.gutter,
             gap: CHROME.gap,
-            gridTemplateColumns: `minmax(${CHROME.row}, 1fr) auto minmax(${CHROME.row}, 1fr)`,
+            gridTemplateColumns: `${CHROME.row} minmax(0, 1fr) ${CHROME.row}`,
           }}
         >
           <div className="flex items-center justify-start">
@@ -552,10 +536,10 @@ export function ShellHeader(props: ShellHeaderProps) {
         <div
           className="pointer-events-auto relative grid items-center"
           style={{
-            height: CHROME.row,
+            minHeight: CHROME.row,
             paddingInline: CHROME.gutter,
             gap: CHROME.gap,
-            gridTemplateColumns: `minmax(${CHROME.row}, 1fr) auto minmax(${CHROME.row}, 1fr)`,
+            gridTemplateColumns: `minmax(${CHROME.row}, 1fr) minmax(0, auto) minmax(${CHROME.row}, 1fr)`,
           }}
         >
           <div className="flex items-center justify-start">
@@ -564,7 +548,11 @@ export function ShellHeader(props: ShellHeaderProps) {
               aria-label={PHONE_WORDING.accounts(name)}
               data-shell-account=""
               onClick={account?.onPress}
-              className={`flex shrink-0 items-center justify-center rounded-full ${FOCUS_RING}`}
+              className={cn(
+                'flex shrink-0 items-center justify-center rounded-full',
+                FOCUS_RING,
+                CHROME_PRESS
+              )}
               style={{ width: CHROME.row, height: CHROME.row }}
             >
               <KitAvatar src={account?.avatarSrc} name={name} size={32} />
@@ -600,7 +588,7 @@ export function ShellHeader(props: ShellHeaderProps) {
           aria-label={PHONE_WORDING.accounts(name)}
           data-shell-account=""
           onClick={account?.onPress}
-          className={`flex min-w-0 items-center rounded-full ${FOCUS_RING}`}
+          className={cn('flex min-w-0 items-center rounded-full', FOCUS_RING, CHROME_PRESS)}
           style={{ height: CHROME.row, gap: CHROME.gap }}
         >
           <KitAvatar src={account?.avatarSrc} name={name} size={32} />

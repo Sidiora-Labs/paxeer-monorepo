@@ -1,7 +1,4 @@
-/**
- * Words of the phone chrome (English). A later task moves them into the message catalogue with
- * every language; until then the chrome reads them only from here.
- */
+/** Wording shared by the phone chrome and interface loading screen. */
 const TAB_WORDS: Record<string, string> = {
   'nav.portfolio': 'Wallet',
   'nav.swap': 'Swap',
@@ -9,19 +6,26 @@ const TAB_WORDS: Record<string, string> = {
   'nav.discover': 'Discover',
 };
 
-export const PHONE_WORDING = {
-  primaryNavigation: 'Primary',
+export const SHELL_WORDING = {
+  nav: { label: 'Main' },
+  discard: { title: 'Discard changes?', confirm: 'Discard', cancel: 'Keep editing' },
   loading: 'Loading wallet',
-  discardTitle: 'Discard changes?',
-  discard: 'Discard',
-  keepEditing: 'Keep editing',
+  account: { fallback: 'Account 1' },
+} as const;
+
+export const PHONE_WORDING = {
+  primaryNavigation: SHELL_WORDING.nav.label,
+  loading: SHELL_WORDING.loading,
+  discardTitle: SHELL_WORDING.discard.title,
+  discard: SHELL_WORDING.discard.confirm,
+  keepEditing: SHELL_WORDING.discard.cancel,
   back: 'Back',
   close: 'Close',
   cancel: 'Cancel',
   /** Accessible name of the account control: "Accounts, <account name>". */
   accounts: (name: string) => `Accounts, ${name}`,
   /** Name shown when an account has none yet. */
-  accountFallback: 'Account 1',
+  accountFallback: SHELL_WORDING.account.fallback,
   /** Product name that ends the document title. */
   product: 'Wallet',
   /** Tab label for a `labelKey` of the tab items; an unknown key shows as itself. */

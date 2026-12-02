@@ -2,8 +2,8 @@
 
 /**
  * Mounts the layout of the interface written on the root element: the phone layout or the
- * desktop layout, each its own chunk, never rendered on the server. Until the attribute is
- * read the interface-neutral loading state shows (the same on both interfaces).
+ * desktop layout, each its own chunk, never rendered on the server. Both chunks use the
+ * shell's brand loading state while their code loads.
  */
 import dynamic from 'next/dynamic';
 import { useMemo, type ComponentType } from 'react';
@@ -11,18 +11,24 @@ import { useWalletState } from '@/providers/WalletProvider';
 import { getAvatarPath } from '@/lib/avatar';
 import type { ShellHeaderAccount } from '@/components/nav/ShellHeader';
 import { useInterface } from '@/theme/interface';
-import { KitSpinner } from './kit';
 import { PHONE_WORDING } from './phoneWording';
 import { useShellCore } from './useShell';
 
-function GateLoading() {
+export function GateLoading() {
   return (
     <div
       data-shell-gate=""
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: 'var(--color-surface-raised)' }}
+      role="status"
+      className="flex min-h-dvh items-center justify-center bg-pax-surface desktop:bg-pax-page"
     >
-      <KitSpinner size={32} label={PHONE_WORDING.loading} />
+      <img
+        src="/wallet/paxport_wallet.png"
+        alt=""
+        width={64}
+        height={64}
+        className="size-16 object-contain"
+      />
+      <span className="sr-only">{PHONE_WORDING.loading}</span>
     </div>
   );
 }
@@ -41,7 +47,7 @@ const DesktopShellLayout = dynamic<Record<string, never>>(
   { ssr: false, loading: GateLoading }
 );
 
-export function InterfaceGate(): JSX.Element {
+export function InterfaceGate(): JSX.Element | null {
   const iface = useInterface();
   const { openSheet } = useShellCore();
   const { activeAccount } = useWalletState();
@@ -53,7 +59,7 @@ export function InterfaceGate(): JSX.Element {
     }),
     [activeAccount?.address, activeAccount?.name, openSheet]
   );
-  if (iface === null) return <GateLoading />;
+  if (iface === null) return null;
   return (
     <>{iface === 'desktop' ? <DesktopShellLayout /> : <PhoneShellLayout account={account} />}</>
   );
