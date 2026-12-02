@@ -61,7 +61,11 @@ export function ledgerLogFloor(chainId: number): bigint | undefined {
   return LEDGER_PRECOMPILE_LOG_FLOOR[chainId];
 }
 
-export type TokenSupplier = () => string | null | undefined | Promise<string | null | undefined>;
+export type TokenSupplier = () =>
+  | string
+  | null
+  | undefined
+  | Promise<string | null | undefined>;
 
 export interface ConfirmRequest {
   method: string;
@@ -93,7 +97,9 @@ function createBindingMarkerStore(configured?: BindingMarkerStore): BindingMarke
       const storage = globalThis.sessionStorage;
       if (storage) {
         const read = (): Set<string> => {
-          const keys: unknown = JSON.parse(storage.getItem(BINDING_MARKERS_STORAGE_KEY) ?? '[]');
+          const keys: unknown = JSON.parse(
+            storage.getItem(BINDING_MARKERS_STORAGE_KEY) ?? '[]',
+          );
           if (!Array.isArray(keys) || !keys.every((key) => typeof key === 'string'))
             throw new Error('invalid wallet binding markers');
           return new Set(keys);
@@ -152,11 +158,11 @@ const SIGNING_METHODS = new Set([
 
 const QUOTE_TYPEHASH = keccak256(
   toHex(
-    'Quote(uint256 chainId,address account,address sponsor,address token,uint256 maxTokenAmount,uint256 tokenAmount,uint256 deadline,uint256 quoteNonce,uint256 gasCost)'
-  )
+    'Quote(uint256 chainId,address account,address sponsor,address token,uint256 maxTokenAmount,uint256 tokenAmount,uint256 deadline,uint256 quoteNonce,uint256 gasCost)',
+  ),
 );
 const BATCH_TYPEHASH = keccak256(
-  toHex('SponsoredBatch(uint256 nonce,bytes32 callsHash,bytes32 quoteDigest)')
+  toHex('SponsoredBatch(uint256 nonce,bytes32 callsHash,bytes32 quoteDigest)'),
 );
 
 const UINT256_MAX = (1n << 256n) - 1n;
@@ -168,7 +174,7 @@ const QUANTITY = /^0x[0-9a-fA-F]+$/;
 export class BindingRefusedError extends ProviderRpcError {
   constructor(
     message: string,
-    public readonly boundDid: string | null
+    public readonly boundDid: string | null,
   ) {
     super(PROVIDER_ERROR_CODES.internal, message, {
       reason: 'binding_refused',
@@ -292,7 +298,9 @@ export class PaxeerProvider implements Eip1193Provider {
       }
     }
     if (UNSUPPORTED_METHODS.has(method)) throw new UnsupportedMethodError(method);
-    const context = SIGNING_METHODS.has(method) ? await this.captureSigningContext() : undefined;
+    const context = SIGNING_METHODS.has(method)
+      ? await this.captureSigningContext()
+      : undefined;
     if (context && this.confirm) {
       const approved = await this.confirm({ method, params });
       if (!approved) throw new UserRejectedRequestError();
@@ -344,7 +352,7 @@ export class PaxeerProvider implements Eip1193Provider {
         'GET',
         '/v1/wallet/me',
         undefined,
-        sessionToken
+        sessionToken,
       );
     } catch (error) {
       if (!(error instanceof ProviderRpcError) || !isNoWallet(error)) throw error;
@@ -382,23 +390,31 @@ export class PaxeerProvider implements Eip1193Provider {
           'POST',
           '/v1/wallet/provision',
           undefined,
-          sessionToken
+          sessionToken,
         );
       } catch (error) {
         if (error instanceof GatewayRefusalError && error.status >= 500)
           throw new WalletProvisionUnavailableError(
             provisionGatewayCode(error),
             error.status,
-            error.message
+            error.message,
           );
         throw error;
       }
+      this.validateProvisionedWallet(provisioned.wallet);
       address = provisioned.wallet.address;
       if (!this.activeChainSelected) chainId = provisioned.wallet.chain_id;
-      binding = { state: walletBindingState(provisioned.wallet), code: null, retriable: false };
+      binding = {
+        state: walletBindingState(provisioned.wallet),
+        code: null,
+        retriable: false,
+      };
     }
     if (!ADDRESS.test(address))
-      throw new InvalidParamsError('wallet.address', 'the gateway returned an invalid address');
+      throw new InvalidParamsError(
+        'wallet.address',
+        'the gateway returned an invalid address',
+      );
     const currentToken = await this.token();
     if (sessionToken !== currentToken || generation !== this.capsGeneration)
       throw new UnauthorizedError('session_changed', 'the wallet session changed');
@@ -425,32 +441,56 @@ export class PaxeerProvider implements Eip1193Provider {
         'POST',
         '/v1/wallet/provision',
         undefined,
-        sessionToken
+        sessionToken,
       );
+      this.validateProvisionedWallet(provisioned.wallet);
       return provisioned.wallet;
     } catch (error) {
       if (error instanceof ProviderRpcError && isBindingRefused(error)) {
         const body = (error.data as { body: Record<string, unknown> }).body;
         throw new BindingRefusedError(
           typeof body.message === 'string' ? body.message : 'the account binding was refused',
-          typeof body.bound_did === 'string' ? body.bound_did : null
+          typeof body.bound_did === 'string' ? body.bound_did : null,
         );
       }
       throw error;
     }
   }
 
+  private validateProvisionedWallet(wallet: PublicWallet): void {
+    if (!wallet || typeof wallet.address !== 'string' || !ADDRESS.test(wallet.address))
+      throw new InvalidParamsError(
+        'wallet.address',
+        'the gateway returned an invalid address',
+      );
+    if (!Number.isSafeInteger(wallet.chain_id) || wallet.chain_id <= 0)
+      throw new InvalidParamsError(
+        'wallet.chain_id',
+        'the gateway returned an invalid chain',
+      );
+  }
+
   private switchChain(params: readonly unknown[]): null {
     const target = params[0];
-    if (!isRecord(target) || typeof target.chainId !== 'string' || !QUANTITY.test(target.chainId)) {
-      throw new InvalidParamsError('chainId', 'wallet_switchEthereumChain requires a hex chainId');
+    if (
+      !isRecord(target) ||
+      typeof target.chainId !== 'string' ||
+      !QUANTITY.test(target.chainId)
+    ) {
+      throw new InvalidParamsError(
+        'chainId',
+        'wallet_switchEthereumChain requires a hex chainId',
+      );
     }
     const requested = Number(BigInt(target.chainId));
     if (requested !== this.chainId) throw new ChainDisconnectedError(requested, this.chainId);
     return null;
   }
 
-  private async sendTransaction(params: readonly unknown[], context: SigningContext): Promise<Hex> {
+  private async sendTransaction(
+    params: readonly unknown[],
+    context: SigningContext,
+  ): Promise<Hex> {
     const { account } = context;
     const tx = params[0];
     if (!isRecord(tx))
@@ -488,7 +528,7 @@ export class PaxeerProvider implements Eip1193Provider {
         {
           tx: wire,
         },
-        key
+        key,
       );
       assertSendTxResponse(response, { chainId: context.chain, account });
     } catch (error) {
@@ -507,7 +547,7 @@ export class PaxeerProvider implements Eip1193Provider {
 
   private async paxeer_sendTransactionReceipted(
     params: readonly unknown[],
-    context: SigningContext
+    context: SigningContext,
   ): Promise<SequencerReceiptAnswer> {
     const hash = await this.sendTransaction(params, context);
     const receipt = await waitForSequencerReceipt(this.proxy.bind(this), hash, {
@@ -517,7 +557,10 @@ export class PaxeerProvider implements Eip1193Provider {
     return receipt;
   }
 
-  private async signTypedData(params: readonly unknown[], context: SigningContext): Promise<Hex> {
+  private async signTypedData(
+    params: readonly unknown[],
+    context: SigningContext,
+  ): Promise<Hex> {
     const { account } = context;
     this.requireSameAccount(params[0], account, 'address');
     const raw = params[1];
@@ -539,13 +582,13 @@ export class PaxeerProvider implements Eip1193Provider {
     ) {
       throw new InvalidParamsError(
         'typedData',
-        'typed data requires types, primaryType and message'
+        'typed data requires types, primaryType and message',
       );
     }
     if (isRecord(parsed.domain) && parsed.domain.chainId !== undefined) {
       const chainId = safeInteger(
         uintField(parsed.domain.chainId as UintInput, 'domain.chainId'),
-        'domain.chainId'
+        'domain.chainId',
       );
       if (chainId !== this.chainId) throw new ChainDisconnectedError(chainId, this.chainId);
     }
@@ -553,7 +596,7 @@ export class PaxeerProvider implements Eip1193Provider {
     const response = await this.signingGateway<SignTypedDataResponse>(
       context,
       '/v1/wallet/sign-typed-data',
-      { typedData }
+      { typedData },
     );
     const signature = signatureField(response.signature);
     this.requireSameAccount(response.address, account, 'response.address');
@@ -562,13 +605,16 @@ export class PaxeerProvider implements Eip1193Provider {
         typeof recoverTypedDataAddress
       >[0]),
       account,
-      'signature'
+      'signature',
     );
     await this.assertSigningContext(context);
     return signature;
   }
 
-  private async personalSign(params: readonly unknown[], context: SigningContext): Promise<Hex> {
+  private async personalSign(
+    params: readonly unknown[],
+    context: SigningContext,
+  ): Promise<Hex> {
     const { account } = context;
     const [first, second] = params;
     if (typeof first !== 'string')
@@ -580,24 +626,27 @@ export class PaxeerProvider implements Eip1193Provider {
       '/v1/wallet/sign-message',
       {
         message,
-      }
+      },
     );
     const signature = signatureField(response.signature);
     this.requireSameAccount(response.address, account, 'response.address');
     this.requireSameAccount(
       await recoverMessageAddress({ message, signature }),
       account,
-      'signature'
+      'signature',
     );
     await this.assertSigningContext(context);
     return signature;
   }
 
   private async paxeer_sponsoredStatus(
-    params: readonly unknown[]
+    params: readonly unknown[],
   ): Promise<Record<string, unknown> & { rung: SequencerReceiptAnswer['rung'] | null }> {
     const answer = await this.sponsoredGateway(params, true);
-    if (!isRecord(answer) || (answer.tx_hash !== null && typeof answer.tx_hash !== 'string')) {
+    if (
+      !isRecord(answer) ||
+      (answer.tx_hash !== null && typeof answer.tx_hash !== 'string')
+    ) {
       throw new InvalidParamsError('tx_hash', 'gateway returned an invalid sponsored status');
     }
     const receipt =
@@ -610,7 +659,7 @@ export class PaxeerProvider implements Eip1193Provider {
   private async sponsoredGateway(
     params: readonly unknown[],
     readOnly: boolean,
-    captured?: SigningContext
+    captured?: SigningContext,
   ): Promise<unknown> {
     const context = captured ?? (await this.captureSigningContext());
     const { account } = context;
@@ -643,7 +692,7 @@ export class PaxeerProvider implements Eip1193Provider {
           'authorization',
           'quote_decimals',
         ],
-        'sponsored'
+        'sponsored',
       );
       if (
         !isRecord(body.construction) ||
@@ -651,7 +700,10 @@ export class PaxeerProvider implements Eip1193Provider {
         !isRecord(body.authorization) ||
         body.quote_decimals !== 6
       )
-        throw new InvalidParamsError('sponsored', 'complete batch and authorization required');
+        throw new InvalidParamsError(
+          'sponsored',
+          'complete batch and authorization required',
+        );
       this.wireConstruction(body.construction, account);
       this.requireChain(String(body.chain_id));
       this.requireSameAccount(body.to, account, 'to');
@@ -667,7 +719,7 @@ export class PaxeerProvider implements Eip1193Provider {
     const answer = await this.signingGateway<unknown>(
       context,
       readOnly ? '/v1/wallet/sponsored/status' : '/v1/wallet/sponsored/submit',
-      body
+      body,
     );
     await this.assertSigningContext(context);
     return answer;
@@ -678,7 +730,7 @@ export class PaxeerProvider implements Eip1193Provider {
     if (params.length !== 3)
       throw new InvalidParamsError(
         'params',
-        'eth_sign requires account, digest and complete construction'
+        'eth_sign requires account, digest and complete construction',
       );
     const [address, digest, construction] = params;
     this.requireSameAccount(address, account, 'address');
@@ -688,7 +740,7 @@ export class PaxeerProvider implements Eip1193Provider {
     if (!isRecord(construction)) {
       throw new UnauthorizedError(
         'missing_construction',
-        'eth_sign is accepted only with a sponsored batch or EIP-7702 authorisation construction'
+        'eth_sign is accepted only with a sponsored batch or EIP-7702 authorisation construction',
       );
     }
     const wire = this.wireConstruction(construction, account);
@@ -701,7 +753,7 @@ export class PaxeerProvider implements Eip1193Provider {
     if (recomputed.toLowerCase() !== digest.toLowerCase()) {
       throw new UnauthorizedError(
         'digest_mismatch',
-        'the supplied digest does not match its construction'
+        'the supplied digest does not match its construction',
       );
     }
     await this.assertSigningContext(context);
@@ -710,7 +762,7 @@ export class PaxeerProvider implements Eip1193Provider {
       '/v1/wallet/sign-digest',
       {
         construction: wire,
-      }
+      },
     );
     await this.assertSigningContext(context);
     if (
@@ -723,7 +775,7 @@ export class PaxeerProvider implements Eip1193Provider {
     this.requireSameAccount(
       await recoverAddress({ hash: recomputed, signature }),
       account,
-      'signature'
+      'signature',
     );
     await this.assertSigningContext(context);
     return signature;
@@ -731,16 +783,20 @@ export class PaxeerProvider implements Eip1193Provider {
 
   private wireConstruction(
     construction: Record<string, unknown>,
-    account: Hex
+    account: Hex,
   ): WireDigestConstruction {
-    if (construction.kind !== 'sponsored_batch' && construction.kind !== 'eip7702_authorization') {
+    if (
+      construction.kind !== 'sponsored_batch' &&
+      construction.kind !== 'eip7702_authorization'
+    ) {
       throw new UnauthorizedError(
         'unknown_construction',
-        'eth_sign construction must be sponsored_batch or eip7702_authorization'
+        'eth_sign construction must be sponsored_batch or eip7702_authorization',
       );
     }
     const wire = toWireConstruction(construction as unknown as DigestConstruction);
-    if (wire.kind === 'sponsored_batch') this.requireSameAccount(wire.account, account, 'account');
+    if (wire.kind === 'sponsored_batch')
+      this.requireSameAccount(wire.account, account, 'account');
     this.requireChain(wire.chainId);
     return wire;
   }
@@ -773,7 +829,7 @@ export class PaxeerProvider implements Eip1193Provider {
     } catch {
       throw new RpcResponseError(
         -32603,
-        `the RPC base returned a non-JSON response: ${res.status}`
+        `the RPC base returned a non-JSON response: ${res.status}`,
       );
     }
     if (!isRecord(payload))
@@ -796,7 +852,7 @@ export class PaxeerProvider implements Eip1193Provider {
     body?: unknown,
     expectedToken?: string,
     context?: SigningContext,
-    idempotencyKey?: string
+    idempotencyKey?: string,
   ): Promise<T> {
     const token = await this.token();
     if (!token) {
@@ -821,7 +877,9 @@ export class PaxeerProvider implements Eip1193Provider {
       if (
         error instanceof Error &&
         'code' in error &&
-        (error.code === 'SESSION_CHANGED' || error.code === 'NO_SESSION' || error.code === 4100)
+        (error.code === 'SESSION_CHANGED' ||
+          error.code === 'NO_SESSION' ||
+          error.code === 4100)
       )
         throw new UnauthorizedError('session_changed', error.message);
       throw new DisconnectedError('the wallet gateway is unreachable', {
@@ -847,7 +905,10 @@ export class PaxeerProvider implements Eip1193Provider {
     const chain = this.chainId;
     const token = await this.token();
     if (!token || token !== this.accountToken)
-      throw new UnauthorizedError('session_changed', 'reconnect the authenticated wallet session');
+      throw new UnauthorizedError(
+        'session_changed',
+        'reconnect the authenticated wallet session',
+      );
     const context = Object.freeze({ account, generation, chain, token });
     this.assertSigningContextNow(context);
     return context;
@@ -874,7 +935,7 @@ export class PaxeerProvider implements Eip1193Provider {
     context: SigningContext,
     path: string,
     body: unknown,
-    idempotencyKey?: string
+    idempotencyKey?: string,
   ): Promise<T> {
     await this.assertSigningContext(context);
     const response = await this.gateway<T>(
@@ -883,7 +944,7 @@ export class PaxeerProvider implements Eip1193Provider {
       body,
       context.token,
       context,
-      idempotencyKey
+      idempotencyKey,
     );
     await this.assertSigningContext(context);
     return response;
@@ -899,14 +960,18 @@ export class PaxeerProvider implements Eip1193Provider {
 
   private requireAccount(): Hex {
     const account = this.accounts[0];
-    if (!account) throw new UnauthorizedError('not_connected', 'call eth_requestAccounts first');
+    if (!account)
+      throw new UnauthorizedError('not_connected', 'call eth_requestAccounts first');
     return account;
   }
 
   private requireSameAccount(value: unknown, account: Hex, field: string): void {
     const address = addressField(value, field);
     if (address.toLowerCase() !== account.toLowerCase()) {
-      throw new UnauthorizedError('account_mismatch', `${field} is not the connected account`);
+      throw new UnauthorizedError(
+        'account_mismatch',
+        `${field} is not the connected account`,
+      );
     }
   }
 
@@ -949,8 +1014,8 @@ export function sponsoredBatchDigest(batch: WireSponsoredBatch): Hex {
           BigInt(batch.quote.deadline),
           BigInt(batch.quote.quoteNonce),
           BigInt(batch.quote.gasCost),
-        ]
-      )
+        ],
+      ),
     ),
   });
   const callsHash = keccak256(
@@ -971,15 +1036,15 @@ export function sponsoredBatchDigest(batch: WireSponsoredBatch): Hex {
           value: BigInt(call.value),
           data: call.data,
         })),
-      ]
-    )
+      ],
+    ),
   );
   return hashMessage({
     raw: keccak256(
       encodeAbiParameters(
         [{ type: 'bytes32' }, { type: 'uint256' }, { type: 'bytes32' }, { type: 'bytes32' }],
-        [BATCH_TYPEHASH, BigInt(batch.nonce), callsHash, quoteDigest]
-      )
+        [BATCH_TYPEHASH, BigInt(batch.nonce), callsHash, quoteDigest],
+      ),
     ),
   });
 }
@@ -993,7 +1058,7 @@ export function eip7702AuthorizationDigest(authorization: WireEip7702Authorizati
         authorization.address.toLowerCase() as Hex,
         rlpInteger(BigInt(authorization.nonce)),
       ]),
-    ])
+    ]),
   );
 }
 
@@ -1003,21 +1068,32 @@ export function constructionDigest(construction: WireDigestConstruction): Hex {
     : eip7702AuthorizationDigest(construction);
 }
 
-export function wireSponsoredBatch(construction: SponsoredBatchConstruction): WireSponsoredBatch {
+export function wireSponsoredBatch(
+  construction: SponsoredBatchConstruction,
+): WireSponsoredBatch {
   exactKeys(
     construction as unknown as Record<string, unknown>,
     ['kind', 'chainId', 'account', 'nonce', 'calls', 'quote'],
-    'construction'
+    'construction',
   );
   if (!Array.isArray(construction.calls) || construction.calls.length === 0) {
     throw new InvalidParamsError('calls', 'a sponsored batch requires at least one call');
   }
   const quote = construction.quote;
-  if (!isRecord(quote)) throw new InvalidParamsError('quote', 'a sponsored batch requires a quote');
+  if (!isRecord(quote))
+    throw new InvalidParamsError('quote', 'a sponsored batch requires a quote');
   exactKeys(
     quote,
-    ['sponsor', 'token', 'maxTokenAmount', 'tokenAmount', 'deadline', 'quoteNonce', 'gasCost'],
-    'quote'
+    [
+      'sponsor',
+      'token',
+      'maxTokenAmount',
+      'tokenAmount',
+      'deadline',
+      'quoteNonce',
+      'gasCost',
+    ],
+    'quote',
   );
   return {
     kind: 'sponsored_batch',
@@ -1053,7 +1129,7 @@ export function toWireConstruction(construction: DigestConstruction): WireDigest
   exactKeys(
     construction as unknown as Record<string, unknown>,
     ['kind', 'chainId', 'address', 'nonce'],
-    'construction'
+    'construction',
   );
   const nonce = uintField(construction.nonce, 'nonce');
   if (nonce >= UINT64_MAX)
@@ -1110,7 +1186,9 @@ function isBindingRefused(error: ProviderRpcError): boolean {
 }
 
 function isNoWallet(error: ProviderRpcError): boolean {
-  return isRecord(error.data) && error.data.reason === 'no_wallet' && error.data.status === 404;
+  return (
+    isRecord(error.data) && error.data.reason === 'no_wallet' && error.data.status === 404
+  );
 }
 
 function addressField(value: unknown, field: string): Hex {
@@ -1131,7 +1209,10 @@ function uintField(value: UintInput | undefined, field: string): bigint {
   let parsed: bigint;
   if (typeof value === 'bigint') parsed = value;
   else if (typeof value === 'number' && Number.isSafeInteger(value)) parsed = BigInt(value);
-  else if (typeof value === 'string' && (QUANTITY.test(value) || /^(0|[1-9][0-9]*)$/.test(value)))
+  else if (
+    typeof value === 'string' &&
+    (QUANTITY.test(value) || /^(0|[1-9][0-9]*)$/.test(value))
+  )
     parsed = BigInt(value);
   else throw new InvalidParamsError(field, `${field} must be an unsigned integer`);
   if (parsed < 0n || parsed > UINT256_MAX)
@@ -1148,7 +1229,10 @@ function safeInteger(value: bigint, field: string): number {
 function decodeMessage(message: string): string {
   if (!message.startsWith('0x')) return message;
   if (!BYTES.test(message))
-    throw new InvalidParamsError('message', 'personal_sign requires complete even-length hex');
+    throw new InvalidParamsError(
+      'message',
+      'personal_sign requires complete even-length hex',
+    );
   const bytes = new Uint8Array((message.length - 2) / 2);
   for (let i = 0; i < bytes.length; i += 1)
     bytes[i] = Number.parseInt(message.slice(2 + i * 2, 4 + i * 2), 16);
@@ -1167,7 +1251,7 @@ function signatureField(value: unknown): Hex {
 function exactKeys(
   value: Record<string, unknown>,
   allowed: readonly string[],
-  field: string
+  field: string,
 ): void {
   if (Object.keys(value).some((key) => !allowed.includes(key)))
     throw new InvalidParamsError(field, 'unexpected fields are not accepted');

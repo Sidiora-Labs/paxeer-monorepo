@@ -9,7 +9,7 @@ import {
   parseAbi,
   recoverAddress,
   serializeSignature,
-  type Hex
+  type Hex,
 } from 'viem';
 import { z } from 'zod';
 import { SponsoredConstruction } from './sign.js';
@@ -20,7 +20,7 @@ import {
   archivedWalletGuard,
   findWalletByUserId,
   provisionWalletForUser,
-  type PublicWallet
+  type PublicWallet,
 } from '../db/wallets.js';
 import { getPool } from '../db/pool.js';
 import { env } from '../env.js';
@@ -36,14 +36,14 @@ import {
   attestorDaemonFromConfig,
   didFromPublicKey,
   mainAccountId,
-  readKernelAvailability
+  readKernelAvailability,
 } from '../provision/bind.js';
 import {
   ProvisionError,
   ProvisionRefusedError,
   provisionAccount,
   produceIdentityBinding,
-  type ProvisionDeps
+  type ProvisionDeps,
 } from '../provision/state.js';
 
 export interface WalletRoutesOptions {
@@ -64,7 +64,9 @@ export function provisionDepsFromEnv(): ProvisionDeps | null {
     rpc: sharedRpcPool(),
     attestors,
     nonces: sharedNonceStore(),
-    station: env.WALLET_GAS_STATION_URL ? new GasStationClient(env.WALLET_GAS_STATION_URL) : null,
+    station: env.WALLET_GAS_STATION_URL
+      ? new GasStationClient(env.WALLET_GAS_STATION_URL)
+      : null,
     sealedKeyBinding: env.WALLET_SEALED_KEY_BINDING,
     chainId: env.HYPERPAXEER_CHAIN_ID,
     gasCapWei: env.ACCOUNT_SETUP_GAS_CAP_WEI,
@@ -75,10 +77,10 @@ export function provisionDepsFromEnv(): ProvisionDeps | null {
           identityBinding: {
             issuer: `${env.SUPABASE_URL.replace(/\/$/, '')}/auth/v1`,
             tenant: env.WALLET_IDENTITY_BINDING_TENANT,
-            privateKeyFile: env.WALLET_IDENTITY_BINDING_PRIVATE_KEY_FILE
-          }
+            privateKeyFile: env.WALLET_IDENTITY_BINDING_PRIVATE_KEY_FILE,
+          },
         }
-      : {})
+      : {}),
   };
   return sharedDeps;
 }
@@ -96,7 +98,7 @@ interface UnifiedColumns {
 async function unifiedColumns(walletId: string): Promise<UnifiedColumns> {
   const { rows } = await getPool().query<UnifiedColumns>(
     `select did, main_account_id, binding_state from wallets where id = $1`,
-    [walletId]
+    [walletId],
   );
   return rows[0] ?? { did: null, main_account_id: null, binding_state: 'unbound' };
 }
@@ -105,7 +107,7 @@ async function walletIdentityBinding(
   provision: ProvisionDeps | null,
   userId: string,
   wallet: Pick<PublicWallet, 'id' | 'address'>,
-  unified: UnifiedColumns
+  unified: UnifiedColumns,
 ): Promise<string | null> {
   if (
     !provision?.identityBinding ||
@@ -121,13 +123,13 @@ async function walletIdentityBinding(
     address: wallet.address,
     did: unified.did,
     mainAccountId: unified.main_account_id,
-    bindMessage: null
+    bindMessage: null,
   });
 }
 
 export async function walletRoutes(
   app: FastifyInstance,
-  opts: WalletRoutesOptions = {}
+  opts: WalletRoutesOptions = {},
 ): Promise<void> {
   const deps = (): ProvisionDeps | null =>
     opts.provision !== undefined ? opts.provision : provisionDepsFromEnv();
@@ -138,7 +140,7 @@ export async function walletRoutes(
     const stage = z
       .object({
         stage: z.enum(['wallet', 'identity']).optional(),
-        funding: z.literal('self').optional()
+        funding: z.literal('self').optional(),
       })
       .strict()
       .safeParse(req.body ?? {});
@@ -151,7 +153,7 @@ export async function walletRoutes(
           throw new ProvisionError(
             'attestors_unconfigured',
             503,
-            'identity provisioning requires configured attestors'
+            'identity provisioning requires configured attestors',
           );
         }
         const { wallet } = await provisionWalletForUser(userId, 'standard');
@@ -159,12 +161,18 @@ export async function walletRoutes(
       }
       if (
         provision.station === null &&
+        provision.sealedKeyBinding !== true &&
         stage.data.stage === undefined &&
         stage.data.funding === undefined
       ) {
         const { wallet } = await provisionWalletForUser(userId, 'standard');
         const unified = await unifiedColumns(wallet.id);
-        const identityBinding = await walletIdentityBinding(provision, userId, wallet, unified);
+        const identityBinding = await walletIdentityBinding(
+          provision,
+          userId,
+          wallet,
+          unified,
+        );
         return reply.send({ wallet: { ...wallet, ...unified }, identityBinding });
       }
       const out = await provisionAccount(
@@ -173,9 +181,9 @@ export async function walletRoutes(
           kind: 'standard',
           userId,
           token: bearerToken(req),
-          funding: stage.data.funding
+          funding: stage.data.funding,
         },
-        stage.data.stage
+        stage.data.stage,
       );
       const wallet = await findWalletByUserId(userId);
       const identityBinding = await produceIdentityBinding(provision, userId, out);
@@ -190,9 +198,9 @@ export async function walletRoutes(
           last_used_at: wallet?.last_used_at ?? null,
           did: out.did,
           main_account_id: out.mainAccountId,
-          binding_state: out.state === 'active' ? 'bound' : 'pending'
+          binding_state: out.state === 'active' ? 'bound' : 'pending',
         },
-        provisioning: { state: out.state, awaiting: out.awaiting }
+        provisioning: { state: out.state, awaiting: out.awaiting },
       });
     } catch (err) {
       if (err instanceof CustodyAuthorityError)
@@ -211,7 +219,7 @@ export async function walletRoutes(
         return reply.code(err.status === 401 || err.status === 403 ? err.status : 502).send({
           error: 'attestor_refused',
           category: err.category,
-          code: err.code
+          code: err.code,
         });
       }
       if (err instanceof AttestorUnavailable) {
@@ -257,7 +265,7 @@ export async function walletRoutes(
           session_id: createHash('sha256')
             .update('LXP/wallet-caps/session/v1\0')
             .update(assertion)
-            .digest('hex')
+            .digest('hex'),
         };
       }
     }
@@ -272,14 +280,14 @@ export async function walletRoutes(
         last_used_at: wallet.last_used_at,
         did: unified.did,
         main_account_id: unified.main_account_id,
-        binding_state: unified.binding_state
+        binding_state: unified.binding_state,
       },
       chain: {
         id: env.HYPERPAXEER_CHAIN_ID,
         rpc_url: env.HYPERPAXEER_RPC_URL,
-        explorer_url: env.HYPERPAXEER_EXPLORER_URL ?? null
+        explorer_url: env.HYPERPAXEER_EXPLORER_URL ?? null,
       },
-      kernel
+      kernel,
     });
   });
 }
@@ -298,7 +306,7 @@ const SponsorAuthorization = z
     nonce: SponsorUint.refine((value) => BigInt(value) < (1n << 64n) - 1n),
     yParity: z.union([z.literal(0), z.literal(1)]),
     r: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
-    s: z.string().regex(/^0x[0-9a-fA-F]{64}$/)
+    s: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
   })
   .strict();
 export const SponsoredSubmitBody = z
@@ -315,7 +323,7 @@ export const SponsoredSubmitBody = z
     account_signature: SponsorSignature,
     relayer_signature: SponsorSignature,
     authorization: SponsorAuthorization,
-    quote_decimals: z.literal(6)
+    quote_decimals: z.literal(6),
   })
   .strict();
 export const SponsoredStatusBody = z
@@ -323,14 +331,14 @@ export const SponsoredStatusBody = z
     account: SponsorAddress,
     sponsor: SponsorAddress,
     quoteNonce: SponsorUint,
-    relayerSignature: SponsorSignature
+    relayerSignature: SponsorSignature,
   })
   .strict();
 export const SponsoredQuoteBody = SponsoredConstruction.pick({
   chainId: true,
   account: true,
   nonce: true,
-  calls: true
+  calls: true,
 })
   .extend({
     did: z
@@ -340,7 +348,7 @@ export const SponsoredQuoteBody = SponsoredConstruction.pick({
     maxTokenAmount: SponsorUint,
     gasCost: SponsorUint,
     token: SponsorAddress,
-    decimals: z.literal(6)
+    decimals: z.literal(6),
   })
   .strict();
 const SponsoredBudget = z
@@ -349,14 +357,14 @@ const SponsoredBudget = z
     gasLimit: SponsorUint,
     usedGas: SponsorUint,
     remainingGas: SponsorUint,
-    dayEnds: SponsorUint
+    dayEnds: SponsorUint,
   })
   .strict();
 const executeSponsoredAbi = parseAbi([
-  'function executeSponsored((address to,uint256 value,bytes data)[] calls,(address sponsor,address token,uint256 maxTokenAmount,uint256 tokenAmount,uint256 deadline,uint256 quoteNonce,uint256 gasCost) quote,bytes accountSignature,bytes relayerSignature)'
+  'function executeSponsored((address to,uint256 value,bytes data)[] calls,(address sponsor,address token,uint256 maxTokenAmount,uint256 tokenAmount,uint256 deadline,uint256 quoteNonce,uint256 gasCost) quote,bytes accountSignature,bytes relayerSignature)',
 ]);
 const sponsorIdentityAbi = parseAbi([
-  'function getLayerXDid(address addr) view returns (bytes32 didPublicKey, string did)'
+  'function getLayerXDid(address addr) view returns (bytes32 didPublicKey, string did)',
 ]);
 export interface WalletSponsorRoutesOptions {
   stationUrl?: string;
@@ -364,12 +372,15 @@ export interface WalletSponsorRoutesOptions {
 }
 export async function walletSponsorRoutes(
   app: FastifyInstance,
-  opts: WalletSponsorRoutesOptions = {}
+  opts: WalletSponsorRoutesOptions = {},
 ): Promise<void> {
   const station = new GasStationClient(opts.stationUrl);
   async function sequencerReceipt(hash: string | null) {
     try {
-      const receipt = hash === null ? null : await sharedRpcPool().sequencerReceiptAfterBroadcast(hash as Hex);
+      const receipt =
+        hash === null
+          ? null
+          : await sharedRpcPool().sequencerReceiptAfterBroadcast(hash as Hex);
       return { receipt, rung: receipt === null ? ('submitted' as const) : receipt.rung };
     } catch {
       throw new StationAdapterError(503, 'sequencer_receipt_unavailable');
@@ -383,26 +394,29 @@ export async function walletSponsorRoutes(
       const data = encodeFunctionData({
         abi: sponsorIdentityAbi,
         functionName: 'getLayerXDid',
-        args: [account]
+        args: [account],
       });
       let encoded: Hex;
       try {
-        encoded = await rpc.request<Hex>('eth_call', [{ to: ADDR_PRECOMPILE, data }, 'latest']);
+        encoded = await rpc.request<Hex>('eth_call', [
+          { to: ADDR_PRECOMPILE, data },
+          'latest',
+        ]);
       } catch (error) {
         if (!(error instanceof RpcResponseError)) throw error;
         const unifiedData = encodeFunctionData({
           abi: addrAbi,
           functionName: 'getUnifiedAccount',
-          args: [account]
+          args: [account],
         });
         const unifiedEncoded = await rpc.request<Hex>('eth_call', [
           { to: ADDR_PRECOMPILE, data: unifiedData },
-          'latest'
+          'latest',
         ]);
         const unified = decodeFunctionResult({
           abi: addrAbi,
           functionName: 'getUnifiedAccount',
-          data: unifiedEncoded
+          data: unifiedEncoded,
         });
         if (
           unified[0].toLowerCase() !== account.toLowerCase() ||
@@ -417,13 +431,13 @@ export async function walletSponsorRoutes(
       const decoded = decodeFunctionResult({
         abi: sponsorIdentityAbi,
         functionName: 'getLayerXDid',
-        data: encoded
+        data: encoded,
       });
       if (
         encodeFunctionResult({
           abi: sponsorIdentityAbi,
           functionName: 'getLayerXDid',
-          result: decoded
+          result: decoded,
         }).toLowerCase() !== encoded.toLowerCase() ||
         decoded[0] === zero ||
         decoded[1] !== didFromPublicKey(decoded[0])
@@ -475,7 +489,9 @@ export async function walletSponsorRoutes(
       if (
         typeof completion !== 'object' ||
         Array.isArray(completion) ||
-        !['consumed', 'included', 'reverted', 'cancelled'].includes(String(completion.outcome))
+        !['consumed', 'included', 'reverted', 'cancelled'].includes(
+          String(completion.outcome),
+        )
       )
         throw new StationAdapterError(502, 'gas_station_invalid_response');
       if (
@@ -495,7 +511,10 @@ export async function walletSponsorRoutes(
       )
         throw new StationAdapterError(502, 'gas_station_invalid_response');
     }
-    const submission = (report.replacement ?? report.submission) as Record<string, unknown> | null;
+    const submission = (report.replacement ?? report.submission) as Record<
+      string,
+      unknown
+    > | null;
     const hash =
       typeof completion?.transactionHash === 'string'
         ? completion.transactionHash
@@ -595,13 +614,13 @@ export async function walletSponsorRoutes(
         (
           await recoverAddress({
             hash: constructionDigest(c),
-            signature: body.account_signature as Hex
+            signature: body.account_signature as Hex,
           })
         ).toLowerCase() !== wallet.address.toLowerCase() ||
         (
           await recoverAddress({
             hash: sponsorQuoteDigest(c),
-            signature: body.relayer_signature as Hex
+            signature: body.relayer_signature as Hex,
           })
         ).toLowerCase() !== q.sponsor.toLowerCase()
       )
@@ -610,7 +629,7 @@ export async function walletSponsorRoutes(
       const authSignature = serializeSignature({
         r: authorization.r as Hex,
         s: authorization.s as Hex,
-        yParity: authorization.yParity
+        yParity: authorization.yParity,
       });
       if (
         (
@@ -619,9 +638,9 @@ export async function walletSponsorRoutes(
               kind: 'eip7702_authorization',
               chainId: authorization.chainId,
               address: authorization.address,
-              nonce: authorization.nonce
+              nonce: authorization.nonce,
             }),
-            signature: authSignature
+            signature: authSignature,
           })
         ).toLowerCase() !== wallet.address.toLowerCase()
       )
@@ -633,7 +652,7 @@ export async function walletSponsorRoutes(
           c.calls.map((call) => ({
             to: call.to as Hex,
             value: BigInt(call.value),
-            data: call.data as Hex
+            data: call.data as Hex,
           })),
           {
             sponsor: q.sponsor as Hex,
@@ -642,11 +661,11 @@ export async function walletSponsorRoutes(
             tokenAmount: BigInt(q.tokenAmount),
             deadline: BigInt(q.deadline),
             quoteNonce: BigInt(q.quoteNonce),
-            gasCost: BigInt(q.gasCost)
+            gasCost: BigInt(q.gasCost),
           },
           body.account_signature as Hex,
-          body.relayer_signature as Hex
-        ]
+          body.relayer_signature as Hex,
+        ],
       });
       if (expected.toLowerCase() !== body.data.toLowerCase())
         throw new StationAdapterError(403, 'sponsored_call_changed');
@@ -655,7 +674,7 @@ export async function walletSponsorRoutes(
         account: body.account,
         sponsor: q.sponsor,
         quoteNonce: q.quoteNonce,
-        relayerSignature: body.relayer_signature
+        relayerSignature: body.relayer_signature,
       };
       const stationBody = {
         call: { to: body.to, value: body.value, data: body.data },
@@ -665,10 +684,10 @@ export async function walletSponsorRoutes(
           account: c.account,
           nonce: c.nonce,
           calls: c.calls,
-          quote: { ...q, decimals: body.quote_decimals }
+          quote: { ...q, decimals: body.quote_decimals },
         },
         accountSignature: body.account_signature,
-        relayerSignature: body.relayer_signature
+        relayerSignature: body.relayer_signature,
       };
       let hash: Hex | null = null;
       let answer: ReturnType<typeof statusBody>;
@@ -700,7 +719,7 @@ export async function walletSponsorRoutes(
           status: 'pending',
           station: null,
           did,
-          ...(await sequencerReceipt(hash))
+          ...(await sequencerReceipt(hash)),
         });
       }
       return reply
@@ -709,7 +728,9 @@ export async function walletSponsorRoutes(
     } catch (error) {
       if (error instanceof StationAdapterError)
         return reply.code(error.status).send({ error: error.code, status: 'pending' });
-      return reply.code(403).send({ error: 'sponsored_construction_invalid', status: 'pending' });
+      return reply
+        .code(403)
+        .send({ error: 'sponsored_construction_invalid', status: 'pending' });
     }
   });
 }

@@ -26,7 +26,10 @@ export async function startRpcForwarder(upstream: string) {
         assert.equal(typeof call.method, 'string');
         methods.push(call.method);
         if (call.method === 'eth_call') reads++;
-        if (call.method === 'eth_sendRawTransaction' || call.method === 'px_sendRawTransaction') {
+        if (
+          call.method === 'eth_sendRawTransaction' ||
+          call.method === 'px_sendRawTransaction'
+        ) {
           broadcasts.push({ method: call.method, raw: call.params[0] });
         }
       }
@@ -36,10 +39,10 @@ export async function startRpcForwarder(upstream: string) {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body,
-        signal: AbortSignal.timeout(120_000)
+        signal: AbortSignal.timeout(120_000),
       });
       res.writeHead(response.status, {
-        'content-type': response.headers.get('content-type') ?? 'application/json'
+        'content-type': response.headers.get('content-type') ?? 'application/json',
       });
       const responseBody = Buffer.from(await response.arrayBuffer());
       const answers: unknown = JSON.parse(responseBody.toString('utf8'));
@@ -53,7 +56,7 @@ export async function startRpcForwarder(upstream: string) {
         )
           receiptRungs.push({
             hash: answer.result.txHash,
-            rung: answer.result.rung
+            rung: answer.result.rung,
           });
       }
       res.end(responseBody);
@@ -83,9 +86,9 @@ export async function startRpcForwarder(upstream: string) {
     async stop() {
       server.closeIdleConnections();
       await new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve()))
+        server.close((error) => (error ? reject(error) : resolve())),
       );
-    }
+    },
   };
 }
 
@@ -93,9 +96,12 @@ export async function startRpcForwarder(upstream: string) {
 export async function startLocalWalletGateway(
   rpcUrl: string,
   custodyPolicy: Required<
-    Pick<Parameters<typeof startAttestorNetwork>[0], 'tokenCaps' | 'selectors' | 'trustedSpenders'>
+    Pick<
+      Parameters<typeof startAttestorNetwork>[0],
+      'tokenCaps' | 'selectors' | 'trustedSpenders'
+    >
   >,
-  settings: Readonly<Record<string, string>> = {}
+  settings: Readonly<Record<string, string>> = {},
 ) {
   const rpc = await startRpcForwarder(rpcUrl);
   let identityHandle: Awaited<ReturnType<typeof startIdentity>> | undefined;
@@ -117,7 +123,7 @@ export async function startLocalWalletGateway(
       identity,
       rpcUrl: rpc.url,
       readyTimeoutMs: 120_000,
-      ...custodyPolicy
+      ...custodyPolicy,
     });
     const reservation = await reservePort('::');
     const url = `http://127.0.0.1:${reservation.port}`;
@@ -150,16 +156,16 @@ export async function startLocalWalletGateway(
       ATTESTOR_TIMEOUT_MS: '120000',
       ACTION_WORKER_INTERVAL_MS: '100',
       ACTION_CONFIRMATIONS: '1',
-      ...settings
+      ...settings,
     };
-    delete env.WALLET_GAS_STATION_URL;
+    if (!Object.hasOwn(settings, 'WALLET_GAS_STATION_URL')) delete env.WALLET_GAS_STATION_URL;
     delete env.LAYER_X_DB_URI;
     delete env.LAYERX_SYNC_INTERVAL_MS;
     const launch = async () => {
       child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
         cwd: fileURLToPath(new URL('../..', import.meta.url)),
         env,
-        stdio: ['ignore', 'pipe', 'pipe']
+        stdio: ['ignore', 'pipe', 'pipe'],
       });
       child.stdout!.on('data', (chunk: Buffer) => logs.push(chunk.toString('utf8')));
       child.stderr!.on('data', (chunk: Buffer) => logs.push(chunk.toString('utf8')));
@@ -168,7 +174,7 @@ export async function startLocalWalletGateway(
       for (;;) {
         assertProcessRunning(child, logs);
         const ready = await fetch(`${url}/readyz`, {
-          signal: AbortSignal.timeout(2_000)
+          signal: AbortSignal.timeout(2_000),
         }).catch(() => null);
         if (ready?.status === 200) {
           assert.equal(ready.headers.get('x-served-by'), 'paxeer-wallet-gateway');
@@ -190,10 +196,14 @@ export async function startLocalWalletGateway(
       rpc,
       logs,
       stop,
-      async restart() {
+      async restart(settings: Readonly<Record<string, string | undefined>> = {}) {
         await stopPortProcess(child);
+        for (const [name, value] of Object.entries(settings)) {
+          if (value === undefined) delete env[name];
+          else env[name] = value;
+        }
         await launch();
-      }
+      },
     };
   } catch (error) {
     await stop();

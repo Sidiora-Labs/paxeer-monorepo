@@ -1,0 +1,6 @@
+sdk_embedded_native_send_executes_on_the_test_chain = true
+sdk_embedded_token_send_executes_on_the_test_chain = true
+provision_without_station_is_a_typed_connect_error = true
+embedded_account_without_a_station_connects_and_pays_its_own_fee = true
+cases_todo_or_skipped = 0
+sequencer_enabled = true
