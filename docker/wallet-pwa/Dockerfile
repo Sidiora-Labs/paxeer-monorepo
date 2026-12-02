@@ -117,11 +117,16 @@ ENV NODE_ENV=production \
     PORT=3001 \
     BLOCKSCOUT_UPSTREAM_BASE=https://api.paxscan.io
 
-RUN apk add --no-cache nginx tini \
+RUN apk add --no-cache nginx tini setpriv \
     && addgroup --system --gid 1001 nodejs \
     && adduser --system --uid 1001 nextjs \
     && mkdir -p /data/paxport /tmp/nginx/client-body /tmp/nginx/proxy /tmp/nginx/fastcgi /tmp/nginx/uwsgi /tmp/nginx/scgi \
     && chown -R nextjs:nodejs /data/paxport /tmp/nginx
+
+RUN setpriv_help="$(setpriv --help)" \
+    && for option in --reuid --regid --clear-groups --no-new-privs ; do \
+        printf '%s\n' "$setpriv_help" | grep -Fq -- "$option" || exit 1; \
+    done
 
 COPY --from=builder --chown=nextjs:nodejs /src/apps/wallet/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /src/apps/wallet/public ./apps/wallet/public
@@ -132,7 +137,6 @@ COPY --chown=nextjs:nodejs --chmod=0755 apps/wallet/deployment/render-edge-trust
 
 COPY --chown=nextjs:nodejs docker/wallet-pwa/render-nginx.cjs /app/render-nginx.cjs
 
-USER nextjs
 EXPOSE 3001
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

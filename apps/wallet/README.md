@@ -55,7 +55,7 @@ The app has its own [pnpm workspace configuration](pnpm-workspace.yaml),
 including dependency build approvals. The wallet SDK is linked from
 `../../sdk/wallet`; retain that relative layout when installing.
 
-The production image is built from [`docker/wallet-pwa/Dockerfile`](../../docker/wallet-pwa/Dockerfile) at the repository root; it runs the standalone Next.js server behind nginx with `deployment/start-wallet.sh` and `deployment/nginx.conf`.
+The production image is built from [`docker/wallet-pwa/Dockerfile`](../../docker/wallet-pwa/Dockerfile) at the repository root; it runs the standalone Next.js server behind nginx with [`docker/wallet-pwa/start-wallet.sh`](../../docker/wallet-pwa/start-wallet.sh) and `deployment/nginx.conf`.
 
 ## Configuration
 
