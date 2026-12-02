@@ -10,8 +10,8 @@
  *   Client calls `/api/wallet/api/v2/addresses/0x.../tokens?type=ERC-20`
  *   This handler forwards to
  *     `${BLOCKSCOUT_UPSTREAM_BASE}/api/v2/addresses/0x.../tokens?type=ERC-20`
- *   The `[...path]` segments are joined with `/` and the original query
- *   string is preserved.
+ *   The `[...path]` segments are joined with `/`; wallet read identity and
+ *   freshness are consumed before forwarding the remaining query parameters.
  *
  * Methods:
  *   The Blockscout v2 API consumed by `@paxeer/wallet-data` is read-only,
@@ -40,7 +40,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { walletLimiter } from '@/lib/rateLimit';
 import { PAXEER_CONFIG } from '@/lib/constants';
-import { parseWalletReadChainId, WALLET_CHAIN_HEADER } from '@/lib/wallet-read-contract';
+import {
+  parseWalletReadChainId,
+  parseWalletReadRequest,
+  walletReadResponseHeaders,
+  WALLET_CACHE_HEADER,
+  WALLET_CHAIN_HEADER,
+  type WalletReadRequest,
+} from '@/lib/wallet-read-contract';
 import {
   boundaryErrorResponse,
   encodePathSegments,
@@ -138,10 +145,16 @@ function cacheTtlMs(segments: string[]): number {
 
 // ── Header helpers ────────────────────────────────────────────────────────────
 
-function buildUpstreamUrl(req: NextRequest, pathSegments: string[]): string {
+function buildUpstreamUrl(
+  req: NextRequest,
+  pathSegments: string[],
+  readRequest?: WalletReadRequest
+): string {
   const path = encodePathSegments(pathSegments);
   validateQuery(req, { maxPairs: 32, maxValueLength: 512 });
-  const search = req.nextUrl.search;
+  const search = readRequest
+    ? new URL(readRequest.upstreamPath, req.nextUrl.origin).search
+    : req.nextUrl.search;
   return `${UPSTREAM_BASE}/${path}${search}`;
 }
 
@@ -150,13 +163,14 @@ function buildUpstreamUrl(req: NextRequest, pathSegments: string[]): string {
 async function fetchWithCache(
   upstreamUrl: string,
   segments: string[],
-  req: NextRequest
+  req: NextRequest,
+  fresh = false
 ): Promise<CacheEntry> {
   const now = Date.now();
   const key = `${req.method} ${upstreamUrl}`;
 
   // 1. Cache hit
-  const cached = responseCache.get(key);
+  const cached = fresh ? undefined : responseCache.get(key);
   if (cached && now < cached.expiresAt) {
     responseCache.delete(key);
     responseCache.set(key, cached);
@@ -165,7 +179,8 @@ async function fetchWithCache(
   if (cached) deleteCachedEntry(key);
 
   // 2. Deduplicate before admission so hot URLs remain available at capacity.
-  const existing = inFlight.get(key);
+  const inFlightKey = fresh ? `${key} fresh` : key;
+  const existing = inFlight.get(inFlightKey);
   if (existing) return existing;
   if (inFlight.size >= MAX_IN_FLIGHT) {
     throw new HttpBoundaryError(503, 'UPSTREAM_BUSY', 'Wallet data is busy; retry shortly');
@@ -210,11 +225,11 @@ async function fetchWithCache(
       return entry;
     } finally {
       timed.dispose();
-      inFlight.delete(key);
+      inFlight.delete(inFlightKey);
     }
   })();
 
-  inFlight.set(key, fetchPromise);
+  inFlight.set(inFlightKey, fetchPromise);
   return fetchPromise;
 }
 
@@ -223,6 +238,17 @@ async function fetchWithCache(
 type RouteContext = { params: Promise<{ path: string[] }> };
 
 async function forward(req: NextRequest, ctx: RouteContext): Promise<Response> {
+  let readRequest: WalletReadRequest | undefined;
+  const respond = (response: Response): Response => {
+    if (readRequest) {
+      for (const [name, value] of Object.entries(walletReadResponseHeaders(readRequest))) {
+        response.headers.set(name, value);
+      }
+    } else {
+      response.headers.set(WALLET_CACHE_HEADER, 'scoped');
+    }
+    return response;
+  };
   try {
     const portfolioSegments = (await ctx.params).path;
     if (
@@ -233,43 +259,62 @@ async function forward(req: NextRequest, ctx: RouteContext): Promise<Response> {
       return forwardPortfolio(req, ctx);
     }
     const rl = await walletLimiter.check(trustedClientIdentity(req));
-    if (!rl.ok) {
-      return NextResponse.json(
-        { error: { code: 'RATE_LIMITED', message: 'Request limit exceeded' } },
-        {
-          status: 429,
-          headers: {
-            'Retry-After': String(rl.retryAfter ?? 60),
-            'Cache-Control': 'no-store',
-          },
+    const segments = Array.isArray(portfolioSegments) ? portfolioSegments : [];
+    if (req.nextUrl.searchParams.has('chain_id') || req.nextUrl.searchParams.has('fresh')) {
+      const path = encodePathSegments(segments);
+      validateQuery(req, { maxPairs: 32, maxValueLength: 512 });
+      try {
+        readRequest = parseWalletReadRequest(
+          new URL(`/wallet/api/wallet/${path}${req.nextUrl.search}`, req.nextUrl.origin),
+          req.method
+        );
+        if (readRequest.chainId !== PAXEER_CONFIG.chainId) {
+          readRequest = undefined;
+          throw new TypeError('Wallet chain is unavailable');
         }
+      } catch {
+        throw new HttpBoundaryError(400, 'QUERY_INVALID', 'Query is invalid');
+      }
+    }
+    if (!rl.ok) {
+      return respond(
+        NextResponse.json(
+          { error: { code: 'RATE_LIMITED', message: 'Request limit exceeded' } },
+          {
+            status: 429,
+            headers: {
+              'Retry-After': String(rl.retryAfter ?? 60),
+              'Cache-Control': 'no-store',
+            },
+          }
+        )
       );
     }
     if (!UPSTREAM_BASE) {
-      return publicError(
-        503,
-        'WALLET_UPSTREAM_UNAVAILABLE',
-        'Wallet data is temporarily unavailable'
+      return respond(
+        publicError(503, 'WALLET_UPSTREAM_UNAVAILABLE', 'Wallet data is temporarily unavailable')
       );
     }
-    const params = await ctx.params;
-    const segments = Array.isArray(params.path) ? params.path : [];
-    const upstreamUrl = buildUpstreamUrl(req, segments);
-    const entry = await fetchWithCache(upstreamUrl, segments, req);
+    const upstreamUrl = buildUpstreamUrl(req, segments, readRequest);
+    const entry = await fetchWithCache(upstreamUrl, segments, req, readRequest?.fresh);
     const headers = new Headers(entry.headers);
     const fromCache = entry.expiresAt > 0 && Date.now() < entry.expiresAt;
     headers.set('x-cache', fromCache ? 'HIT' : 'MISS');
-    return new Response(req.method === 'HEAD' ? null : entry.body, {
-      status: entry.status,
-      headers,
-    });
+    return respond(
+      new Response(req.method === 'HEAD' ? null : entry.body, {
+        status: entry.status,
+        headers,
+      })
+    );
   } catch (err) {
-    if (err instanceof HttpBoundaryError) return boundaryErrorResponse(err);
+    if (err instanceof HttpBoundaryError) return respond(boundaryErrorResponse(err));
     const aborted = err instanceof Error && err.name === 'AbortError';
-    return publicError(
-      aborted ? 504 : 502,
-      aborted ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNAVAILABLE',
-      aborted ? 'Upstream request timed out' : 'Upstream request failed'
+    return respond(
+      publicError(
+        aborted ? 504 : 502,
+        aborted ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNAVAILABLE',
+        aborted ? 'Upstream request timed out' : 'Upstream request failed'
+      )
     );
   }
 }
