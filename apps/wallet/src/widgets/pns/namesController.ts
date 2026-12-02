@@ -4,7 +4,7 @@
  * The state of the name service views. One controller runs per open name flow (it owns the one registration
  * session and the one search); the pages of the flow read it from the store below.
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useWallet, useWalletState } from '@/providers/WalletProvider';
 import {
   fetchAddressName,
@@ -24,7 +24,9 @@ import {
 import { useNameSigner } from './approval-adapter';
 import { configuredPnsController } from './pnsRegistration';
 import { usePnsSearch } from './usePnsSearch';
-import { usePnsRegistration } from './usePnsRegistration';
+import { usePnsRegistration, type PnsRegistrationContext } from './usePnsRegistration';
+import { nameActionError } from './outcomes';
+import { NAMES_WORDING as W } from './wording';
 
 export type NamesTab = 'register' | 'mynames';
 export type RegStep = 'committing' | 'waiting' | 'registering' | 'done' | 'error';
@@ -57,28 +59,31 @@ export function useNamesController() {
   const { chainId, writeEpoch, isWriteCurrent } = useWallet();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new controller per chain and write epoch
   const client = useMemo(() => configuredPnsController(), [chainId, writeEpoch]);
-  const registration = usePnsRegistration({
+  return useNamesControllerState({
     account: activeAccount?.address ?? null,
     chainId,
     client,
     getSigner,
     isCurrent: () =>
-      !!activeAccount && chainId !== null && isWriteCurrent(writeEpoch, activeAccount.address, chainId),
+      !!activeAccount &&
+      chainId !== null &&
+      isWriteCurrent(writeEpoch, activeAccount.address, chainId),
   });
+}
 
+export function useNamesControllerState(context: PnsRegistrationContext) {
+  const { account, chainId, client, getSigner } = context;
+  const registration = usePnsRegistration(context);
   const [tab, setTab] = useState<NamesTab>('register');
   const [query, setQueryState] = useState('');
   const [duration, setDurationState] = useState<DurationOption>(DURATIONS[0]);
   const search = usePnsSearch(client, query, duration.seconds);
-  const searchedLabel = registration.intent?.label ?? search.result?.label ?? '';
+  const searchedLabel =
+    registration.intent?.label ?? registration.attempt?.label ?? search.result?.label ?? '';
   const status = registration.intent?.status;
   const regError =
     registration.error ||
-    (status === 'expired'
-      ? 'The original commitment expired.'
-      : status === 'reverted'
-        ? 'The original transaction reverted.'
-        : '');
+    (status === 'expired' ? W.expired : status === 'reverted' ? W.reverted : '');
   const regStep: RegStep = regError
     ? 'error'
     : status === 'done'
@@ -91,18 +96,35 @@ export function useNamesController() {
   const countdown = registration.intent?.countdown ?? 0;
   const [successTxHash, setSuccessTxHash] = useState('');
 
-  const [ownedDomains, setOwnedDomains] = useState<PNSDomain[]>([]);
-  const [loadingOwned, setLoadingOwned] = useState(false);
-  const [ownedLoaded, setOwnedLoaded] = useState(false);
-  const [primaryDomain, setPrimaryDomainState] = useState<PNSDetailedDomain | null>(null);
+  const identity = account?.toLowerCase() ?? '';
+  const latestIdentity = useRef(identity);
+  latestIdentity.current = identity;
+  const ownedSequence = useRef(0);
+  const [owned, setOwned] = useState<{
+    identity: string;
+    domains: PNSDomain[];
+    primary: PNSDetailedDomain | null;
+    loading: boolean;
+    loaded: boolean;
+    error: string;
+  }>({ identity: '', domains: [], primary: null, loading: false, loaded: false, error: '' });
+  const currentOwned = owned.identity === identity;
+  const ownedDomains = currentOwned ? owned.domains : [];
+  const primaryDomain = currentOwned ? owned.primary : null;
+  const loadingOwned = !!identity && (!currentOwned || owned.loading);
+  const ownedLoaded = currentOwned && owned.loaded;
+  const ownedError = currentOwned ? owned.error : '';
 
   const [detailRequest, setDetailRequest] = useState('');
   const [detailDomain, setDetailDomain] = useState<PNSDetailedDomain | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const detailSequence = useRef(0);
   const [actionLoading, setActionLoading] = useState('');
   const [actionError, setActionError] = useState('');
   const [websiteRecord, setWebsiteRecord] = useState<{ digest: string } | null>(null);
   const [websiteError, setWebsiteError] = useState('');
+  const [websiteRevision, setWebsiteRevision] = useState(0);
   const detailName = detailDomain?.name;
 
   useEffect(() => {
@@ -110,39 +132,65 @@ export function useNamesController() {
     setWebsiteError('');
     if (!detailName) return;
     let current = true;
-    getWebsite(detailName.replace(/\.pax$/, ''))
+    getWebsite(labelOf(detailName))
       .then((record) => {
         if (current) setWebsiteRecord(record);
       })
-      .catch((error: unknown) => {
-        if (current) setWebsiteError((error as Error)?.message || 'Failed to load website record');
+      .catch(() => {
+        if (current) setWebsiteError(W.websiteReadFailed);
       });
     return () => {
       current = false;
     };
-  }, [detailName]);
+  }, [detailName, websiteRevision]);
+  const retryWebsite = () => setWebsiteRevision((value) => value + 1);
 
   const loadMyNames = useCallback(async () => {
-    if (!activeAccount?.address) return;
-    setLoadingOwned(true);
+    const sequence = ++ownedSequence.current;
+    setOwned((previous) => ({
+      identity,
+      domains: previous.identity === identity ? previous.domains : [],
+      primary: previous.identity === identity ? previous.primary : null,
+      loading: !!account,
+      loaded: false,
+      error: '',
+    }));
+    if (!account) return;
     try {
       const [domains, primary] = await Promise.all([
-        fetchOwnedDomains(activeAccount.address),
-        fetchAddressName(activeAccount.address),
+        fetchOwnedDomains(account, { requireConfigured: true }),
+        fetchAddressName(account, { requireConfigured: true }),
       ]);
-      setOwnedDomains(domains);
-      setPrimaryDomainState(primary);
+      if (latestIdentity.current !== identity || sequence !== ownedSequence.current) return;
+      setOwned({ identity, domains, primary, loading: false, loaded: true, error: '' });
     } catch {
-      /* best-effort */
-    } finally {
-      setLoadingOwned(false);
-      setOwnedLoaded(true);
+      if (latestIdentity.current !== identity || sequence !== ownedSequence.current) return;
+      setOwned((previous) => ({ ...previous, loading: false, loaded: true, error: W.ownedFailed }));
     }
-  }, [activeAccount?.address]);
+  }, [account, identity]);
 
   useEffect(() => {
     void loadMyNames();
+    return () => {
+      ownedSequence.current += 1;
+    };
   }, [loadMyNames]);
+
+  useEffect(() => {
+    if (!registration.reviewing) return;
+    const record = registration.intent ?? registration.attempt;
+    if (!record) return;
+    if (record.label !== query || record.duration !== duration.seconds) search.invalidate();
+    setQueryState(record.label);
+    setDurationState(
+      DURATIONS.find((option) => option.seconds === record.duration) ?? {
+        value: String(record.duration / REGISTRATION_DURATION_1Y),
+        label: `${record.duration / REGISTRATION_DURATION_1Y} years`,
+        seconds: record.duration,
+      }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registration.reviewing]);
 
   useEffect(() => {
     if (registration.intent?.status !== 'done') return;
@@ -174,28 +222,39 @@ export function useNamesController() {
 
   const canStart = () => {
     const validated = search.validated();
-    return !!validated?.available && !!activeAccount?.address && registration.enabled && !registration.intent;
+    return (
+      !!validated?.available &&
+      !!account &&
+      registration.enabled &&
+      (!registration.intent || registration.reviewing)
+    );
   };
 
   /** Returns false when the guards of the old flow refuse to start (nothing is sent then). */
   const startRegistration = async (): Promise<boolean> => {
     if (!canStart()) return false;
-    await registration.start(search.validated);
+    if (registration.intent) await registration.resume();
+    else await registration.start(search.validated);
     return true;
   };
 
   const openDetail = async (domainName: string) => {
+    const sequence = ++detailSequence.current;
     setDetailRequest(domainName);
+    setDetailError('');
     setDetailDomain(null);
     setLoadingDetail(true);
     setActionError('');
     try {
-      const detail = await fetchDomainDetail(domainName);
-      setDetailDomain(detail);
+      const detail = await fetchDomainDetail(domainName, { requireConfigured: true });
+      if (sequence === detailSequence.current) setDetailDomain(detail);
     } catch {
-      setDetailDomain(null);
+      if (sequence === detailSequence.current) {
+        setDetailDomain(null);
+        setDetailError(W.detailFailed);
+      }
     } finally {
-      setLoadingDetail(false);
+      if (sequence === detailSequence.current) setLoadingDetail(false);
     }
   };
 
@@ -208,7 +267,7 @@ export function useNamesController() {
       await loadMyNames();
       return true;
     } catch (err: unknown) {
-      setActionError((err as Error)?.message || 'Failed');
+      setActionError(nameActionError(err, 'primary'));
       return false;
     } finally {
       setActionLoading('');
@@ -225,7 +284,7 @@ export function useNamesController() {
       await loadMyNames();
       return true;
     } catch (err: unknown) {
-      setActionError((err as Error)?.message || 'Renewal failed');
+      setActionError(nameActionError(err, 'renew'));
       return false;
     } finally {
       setActionLoading('');
@@ -233,7 +292,12 @@ export function useNamesController() {
   };
 
   const handleTransfer = async (transferTo: string): Promise<boolean> => {
-    if (!detailDomain || !transferTo) return false;
+    if (
+      !detailDomain ||
+      !transferTo ||
+      transferTo.toLowerCase() === detailDomain.owner?.hash.toLowerCase()
+    )
+      return false;
     setActionLoading('transfer');
     setActionError('');
     try {
@@ -243,7 +307,7 @@ export function useNamesController() {
       setTab('mynames');
       return true;
     } catch (err: unknown) {
-      setActionError((err as Error)?.message || 'Transfer failed');
+      setActionError(nameActionError(err, 'transfer'));
       return false;
     } finally {
       setActionLoading('');
@@ -258,11 +322,10 @@ export function useNamesController() {
       const label = detailDomain.name.replace(/\.pax$/, '');
       const signer = await getSigner();
       await setWebsite(signer, label, websiteDigest);
-      setWebsiteRecord(await getWebsite(label));
-      setWebsiteError('');
+      retryWebsite();
       return true;
     } catch (error: unknown) {
-      setActionError((error as Error)?.message || 'Failed to set website');
+      setActionError(nameActionError(error, 'website'));
       return false;
     } finally {
       setActionLoading('');
@@ -276,7 +339,6 @@ export function useNamesController() {
     setQueryState('');
   };
 
-  const account = activeAccount?.address ?? null;
   const isOwner = (domain: PNSDetailedDomain | null) =>
     !!account &&
     (domain?.owner?.hash?.toLowerCase() === account.toLowerCase() ||
@@ -304,15 +366,18 @@ export function useNamesController() {
     ownedDomains,
     loadingOwned,
     ownedLoaded,
+    ownedError,
     primaryDomain,
     detailRequest,
     detailDomain,
     loadingDetail,
+    detailError,
     actionLoading,
     actionError,
     setActionError,
     websiteRecord,
     websiteError,
+    retryWebsite,
     loadMyNames,
     canStart,
     startRegistration,
@@ -326,7 +391,7 @@ export function useNamesController() {
   };
 }
 
-export type NamesController = ReturnType<typeof useNamesController>;
+export type NamesController = ReturnType<typeof useNamesControllerState>;
 
 /* ------------------------------------------------------------------ store of the running controller */
 

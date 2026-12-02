@@ -1,14 +1,31 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ethers } from 'ethers';
 import { AlertTriangle, AtSign, Clock, Globe } from 'lucide-react';
-import { Button, ButtonPair, FactsCard, IconDisc, PastePill, Sheet, Skeleton, TextField } from '@/components/ui';
+import {
+  Button,
+  ButtonPair,
+  FactsCard,
+  IconDisc,
+  PastePill,
+  Sheet,
+  Skeleton,
+  TextField,
+} from '@/components/ui';
 import { AlertDialog, Dialog } from '@/components/ui/overlay';
-import { formatPaxPrice, getRentPrice, PNS_TLD, REGISTRATION_DURATION_1Y, type PriceResult } from '@/lib/pns';
-import { useShell } from '@/widgets/shell/useShell';
+import {
+  formatPaxPrice,
+  getRentPrice,
+  PNS_TLD,
+  REGISTRATION_DURATION_1Y,
+  type PriceResult,
+} from '@/lib/pns';
+import { KitDiscardSheet } from '@/widgets/shell/kit';
+import { useFrameInfo, useShell } from '@/widgets/shell/useShell';
 import { WEBSITE_DIGEST, type NamesController } from './namesController';
-import { cut, type useNamesOverlay } from './NamesParts';
+import { NAMES_WORDING as W } from './wording';
+import { cut, ErrorBox, type useNamesOverlay } from './NamesParts';
 
 type Overlay = ReturnType<typeof useNamesOverlay>;
 
@@ -36,15 +53,21 @@ function NamesModal({
   footer: ReactNode;
 }) {
   const shell = useShell();
+  const frame = useFrameInfo();
+  const shown = open && (frame?.isTop ?? true);
+  const { hold } = shell;
+  useEffect(() => {
+    if (shown) return hold('names-form');
+  }, [shown, hold]);
   if (shell.interface === 'desktop') {
     return (
-      <Dialog open={open} onClose={onClose} title={title} width={420} footer={footer}>
+      <Dialog open={shown} onClose={onClose} title={title} width={420} footer={footer}>
         {children}
       </Dialog>
     );
   }
   return (
-    <Sheet open={open} onClose={onClose} title={title} icon={icon}>
+    <Sheet open={shown} onClose={onClose} title={title} icon={icon}>
       {children}
       <div className="mt-6">{footer}</div>
     </Sheet>
@@ -63,13 +86,15 @@ export function ConfirmSheet({ names, overlay }: { names: NamesController; overl
     !price ||
     !names.account ||
     !names.registration.enabled ||
-    !!names.registration.intent ||
+    (!!names.registration.intent && !names.registration.reviewing) ||
     names.registration.busy;
 
   const confirm = () => {
     if (!names.canStart()) return;
     overlay.hide();
-    window.setTimeout(() => shell.push({ name: 'pns', page: 'register' }), 0);
+    const route = shell.location.stack.at(-1);
+    if (route?.name !== 'pns' || !('page' in route) || route.page !== 'register')
+      window.setTimeout(() => shell.push({ name: 'pns', page: 'register' }), 0);
     void names.startRegistration();
   };
 
@@ -99,11 +124,17 @@ export function ConfirmSheet({ names, overlay }: { names: NamesController; overl
         rows={[
           { label: 'Name', value: `${label}.${PNS_TLD}` },
           { label: 'Duration', value: names.duration.label },
-          { label: 'Registration cost', value: price ? `${formatPaxPrice(price.total)} PAX` : '—', emphasis: true },
+          {
+            label: 'Registration cost',
+            value: price ? `${formatPaxPrice(price.total)} PAX` : '—',
+            emphasis: true,
+          },
           { label: 'Network fee', value: 'Paid in PAX at each step' },
         ]}
       />
-      <Callout>You sign two transactions: a commitment now and the registration about 60 seconds later.</Callout>
+      <Callout>
+        You sign two transactions: a commitment now and the registration about 60 seconds later.
+      </Callout>
     </NamesModal>
   );
 }
@@ -125,6 +156,7 @@ export function RenewSheet({
 }) {
   const shell = useShell();
   const [price, setPrice] = useState<PriceResult | null>(null);
+  const [priceRevision, setPriceRevision] = useState(0);
   const [priceState, setPriceState] = useState<'loading' | 'ready' | 'failed'>('loading');
 
   useEffect(() => {
@@ -144,7 +176,7 @@ export function RenewSheet({
     return () => {
       current = false;
     };
-  }, [overlay.open, label]);
+  }, [overlay.open, label, priceRevision]);
 
   const expiryTime = expiry ? new Date(expiry).getTime() : NaN;
   const newExpiry = Number.isFinite(expiryTime)
@@ -152,10 +184,17 @@ export function RenewSheet({
     : '—';
   const busy = names.actionLoading === 'renew';
 
+  useEffect(() => {
+    if (overlay.open) names.setActionError('');
+  }, [overlay.open, names.setActionError]);
+
   const renew = async () => {
+    if (priceState !== 'ready' || !price || names.actionLoading) return;
     const done = await names.handleRenew(label);
-    overlay.hide();
-    if (done) shell.toast({ title: 'Renewed for 1 year', variant: 'success' });
+    if (done) {
+      overlay.hide();
+      shell.toast({ title: 'Renewed for 1 year', variant: 'success' });
+    }
   };
 
   return (
@@ -171,14 +210,27 @@ export function RenewSheet({
         </IconDisc>
       }
       footer={
-        <ButtonPair>
-          <Button variant="secondary" disabled={busy} onClick={overlay.hide}>
-            Cancel
-          </Button>
-          <Button loading={busy} disabled={!!names.actionLoading && !busy} onClick={() => void renew()}>
-            Renew
-          </Button>
-        </ButtonPair>
+        <>
+          {names.actionError && <ErrorBox className="mb-4">{names.actionError}</ErrorBox>}
+          <ButtonPair>
+            <Button variant="secondary" disabled={busy} onClick={overlay.hide}>
+              Cancel
+            </Button>
+            <Button
+              loading={busy}
+              disabled={priceState !== 'ready' || !price || !!names.actionLoading}
+              onClick={() => void renew()}
+            >
+              {priceState === 'loading'
+                ? W.gettingPrice
+                : priceState === 'failed'
+                  ? W.priceUnavailable
+                  : names.actionError
+                    ? W.tryAgain
+                    : 'Renew'}
+            </Button>
+          </ButtonPair>
+        </>
       }
     >
       <FactsCard
@@ -194,7 +246,16 @@ export function RenewSheet({
               priceState === 'loading' ? (
                 <Skeleton className="inline-block h-4 w-20 rounded-full" tone="card" />
               ) : priceState === 'failed' || !price ? (
-                'Could not get the price'
+                <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                  {W.priceUnavailable}
+                  <Button
+                    variant="text"
+                    size="compact"
+                    onClick={() => setPriceRevision((value) => value + 1)}
+                  >
+                    {W.tryAgain}
+                  </Button>
+                </span>
               ) : (
                 `${formatPaxPrice(price.total)} PAX`
               ),
@@ -205,6 +266,64 @@ export function RenewSheet({
   );
 }
 
+function useFormDismiss(overlay: Overlay, dirty: boolean, busy: boolean, reset: () => void) {
+  const [discard, setDiscard] = useState(false);
+  const wasOpen = useRef(false);
+  const accepted = useRef(false);
+  const latest = useRef({ overlay, dirty, busy, reset });
+  latest.current = { overlay, dirty, busy, reset };
+  const { hold } = useShell();
+  useEffect(() => {
+    if (overlay.open || discard) return hold('names-input');
+  }, [overlay.open, discard, hold]);
+  useEffect(() => {
+    if (overlay.open) {
+      wasOpen.current = true;
+      return;
+    }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    const current = latest.current;
+    if (accepted.current || (!current.dirty && !current.busy)) {
+      accepted.current = false;
+      current.reset();
+    } else {
+      current.overlay.show();
+      if (!current.busy) setDiscard(true);
+    }
+  }, [overlay.open]);
+  const close = () => {
+    accepted.current = true;
+    setDiscard(false);
+    overlay.hide();
+  };
+  const requestClose = () => {
+    if (busy) return;
+    if (dirty) setDiscard(true);
+    else close();
+  };
+  return { discard, close, requestClose, keep: () => setDiscard(false) };
+}
+
+function DiscardPrompt({ dismiss }: { dismiss: ReturnType<typeof useFormDismiss> }) {
+  const shell = useShell();
+  if (shell.interface === 'desktop')
+    return (
+      <AlertDialog
+        open={dismiss.discard}
+        title="Discard changes?"
+        cancelLabel="Keep editing"
+        actionLabel="Discard"
+        tone="destructive"
+        onClose={dismiss.keep}
+        onAction={dismiss.close}
+      >
+        {null}
+      </AlertDialog>
+    );
+  return <KitDiscardSheet open={dismiss.discard} onKeep={dismiss.keep} onDiscard={dismiss.close} />;
+}
+
 /* ------------------------------------------------------------------ website record */
 
 export function WebsiteSheet({ names, overlay }: { names: NamesController; overlay: Overlay }) {
@@ -213,68 +332,83 @@ export function WebsiteSheet({ names, overlay }: { names: NamesController; overl
   const valid = WEBSITE_DIGEST.test(digest);
   const busy = names.actionLoading === 'website';
 
+  const dismiss = useFormDismiss(overlay, !!digest, busy, () => setDigest(''));
   useEffect(() => {
-    if (!overlay.open) setDigest('');
-  }, [overlay.open]);
+    if (overlay.open) names.setActionError('');
+  }, [overlay.open, names.setActionError]);
 
   const submit = async () => {
-    if (!valid) return;
+    if (!valid || names.actionLoading) return;
     const done = await names.handleSetWebsite(digest);
-    overlay.hide();
-    if (done) shell.toast({ title: 'Website set', variant: 'success' });
+    if (done) {
+      dismiss.close();
+      shell.toast({ title: 'Website set', variant: 'success' });
+    }
   };
 
   return (
-    <NamesModal
-      open={overlay.open}
-      onClose={() => {
-        if (!busy) overlay.hide();
-      }}
-      title="Set website"
-      icon={
-        <IconDisc size={56}>
-          <Globe aria-hidden="true" className="size-7" />
-        </IconDisc>
-      }
-      footer={
-        <ButtonPair>
-          <Button variant="secondary" disabled={busy} onClick={overlay.hide}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="pns-website-form"
-            loading={busy}
-            disabled={!valid || (!!names.actionLoading && !busy)}
-          >
-            Set website
-          </Button>
-        </ButtonPair>
-      }
-    >
-      <form
-        id="pns-website-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
+    <>
+      <NamesModal
+        open={overlay.open && !dismiss.discard}
+        onClose={dismiss.requestClose}
+        title="Set website"
+        icon={
+          <IconDisc size={56}>
+            <Globe aria-hidden="true" className="size-7" />
+          </IconDisc>
+        }
+        footer={
+          <>
+            {names.actionError && <ErrorBox className="mb-4">{names.actionError}</ErrorBox>}
+            <ButtonPair>
+              <Button variant="secondary" disabled={busy} onClick={dismiss.requestClose}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="pns-website-form"
+                loading={busy}
+                disabled={!valid || (!!names.actionLoading && !busy)}
+              >
+                {names.actionError ? W.tryAgain : 'Set website'}
+              </Button>
+            </ButtonPair>
+          </>
+        }
       >
-        <TextField
-          id="pns-website-digest"
-          label="Manifest digest"
-          placeholder="0x…"
-          value={digest}
-          onChange={(event) => setDigest(event.target.value.trim())}
-          autoCapitalize="off"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-          aria-invalid={!!digest && !valid}
-          error={digest && !valid ? 'Enter 0x followed by exactly 64 hexadecimal characters.' : undefined}
-          hint={digest && !valid ? undefined : 'Enter 0x followed by exactly 64 hexadecimal characters.'}
-        />
-      </form>
-    </NamesModal>
+        <form
+          id="pns-website-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <TextField
+            id="pns-website-digest"
+            label="Manifest digest"
+            placeholder="0x…"
+            value={digest}
+            onChange={(event) => setDigest(event.target.value.trim())}
+            autoCapitalize="off"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+            aria-invalid={!!digest && !valid}
+            error={
+              digest && !valid
+                ? 'Enter 0x followed by exactly 64 hexadecimal characters.'
+                : undefined
+            }
+            hint={
+              digest && !valid
+                ? undefined
+                : 'Enter 0x followed by exactly 64 hexadecimal characters.'
+            }
+          />
+        </form>
+      </NamesModal>
+      <DiscardPrompt dismiss={dismiss} />
+    </>
   );
 }
 
@@ -295,15 +429,19 @@ export function TransferSheet({
   const [step, setStep] = useState<'recipient' | 'confirm'>('recipient');
   const [to, setTo] = useState('');
   const [touched, setTouched] = useState(false);
-  const valid = ethers.isAddress(to);
+  const ownAddress =
+    !!to && to.toLowerCase() === (names.detailDomain?.owner?.hash ?? names.account)?.toLowerCase();
+  const valid = ethers.isAddress(to) && !ownAddress;
   const busy = names.actionLoading === 'transfer';
 
-  useEffect(() => {
-    if (overlay.open) return;
+  const dismiss = useFormDismiss(overlay, !!to, busy, () => {
     setStep('recipient');
     setTo('');
     setTouched(false);
-  }, [overlay.open]);
+  });
+  useEffect(() => {
+    if (overlay.open) names.setActionError('');
+  }, [overlay.open, names.setActionError]);
 
   const paste = async () => {
     try {
@@ -316,9 +454,10 @@ export function TransferSheet({
   };
 
   const transfer = async () => {
+    if (!valid || names.actionLoading) return;
     const done = await names.handleTransfer(to);
-    overlay.hide();
     if (done) {
+      dismiss.close();
       shell.toast({ title: 'Name transferred', variant: 'success' });
       window.setTimeout(onTransferred, 0);
     }
@@ -326,83 +465,100 @@ export function TransferSheet({
 
   if (step === 'confirm' && shell.interface === 'desktop') {
     return (
-      <AlertDialog
-        open={overlay.open}
-        onClose={overlay.hide}
-        title={`Transfer ${label}.${PNS_TLD}?`}
-        cancelLabel="Cancel"
-        actionLabel="Transfer"
-        tone="destructive"
-        busy={busy}
-        onAction={() => {
-          if (valid) void transfer();
-        }}
-      >
-        {cut(to, 8, 6)} becomes the owner. You cannot undo this.
-      </AlertDialog>
+      <>
+        <AlertDialog
+          open={overlay.open && !dismiss.discard}
+          onClose={dismiss.requestClose}
+          title={`Transfer ${label}.${PNS_TLD}?`}
+          cancelLabel="Cancel"
+          actionLabel={names.actionError ? W.tryAgain : 'Transfer'}
+          tone="destructive"
+          busy={busy}
+          actionDisabled={!valid}
+          onAction={() => {
+            if (valid) void transfer();
+          }}
+        >
+          <p>{cut(to, 8, 6)} becomes the owner. You cannot undo this.</p>
+          {names.actionError && <ErrorBox className="mt-4">{names.actionError}</ErrorBox>}
+        </AlertDialog>
+        <DiscardPrompt dismiss={dismiss} />
+      </>
     );
   }
 
   if (step === 'confirm') {
     return (
-      <Sheet
-        open={overlay.open}
-        onClose={() => {
-          if (!busy) overlay.hide();
-        }}
-        title={`Transfer ${label}.${PNS_TLD}?`}
-        icon={
-          <IconDisc size={56} role="danger">
-            <AlertTriangle aria-hidden="true" className="size-7" />
-          </IconDisc>
-        }
-      >
-        <p className="text-center text-callout text-pax-secondary">
-          {cut(to, 8, 6)} becomes the owner. You cannot undo this.
-        </p>
-        <ButtonPair destructive className="mt-6">
-          <Button variant="secondary" disabled={busy} onClick={overlay.hide}>
-            Cancel
-          </Button>
-          <Button variant="danger" loading={busy} disabled={!valid} onClick={() => void transfer()}>
-            Transfer
-          </Button>
-        </ButtonPair>
-      </Sheet>
+      <>
+        <Sheet
+          open={overlay.open && !dismiss.discard}
+          onClose={dismiss.requestClose}
+          title={`Transfer ${label}.${PNS_TLD}?`}
+          icon={
+            <IconDisc size={56} role="danger">
+              <AlertTriangle aria-hidden="true" className="size-7" />
+            </IconDisc>
+          }
+        >
+          <p className="text-center text-callout text-pax-secondary">
+            {cut(to, 8, 6)} becomes the owner. You cannot undo this.
+          </p>
+          {names.actionError && <ErrorBox className="mt-4">{names.actionError}</ErrorBox>}
+          <ButtonPair destructive className="mt-6">
+            <Button variant="secondary" disabled={busy} onClick={dismiss.requestClose}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              loading={busy}
+              disabled={!valid}
+              onClick={() => void transfer()}
+            >
+              {names.actionError ? W.tryAgain : 'Transfer'}
+            </Button>
+          </ButtonPair>
+        </Sheet>
+        <DiscardPrompt dismiss={dismiss} />
+      </>
     );
   }
 
   return (
-    <NamesModal
-      open={overlay.open}
-      onClose={overlay.hide}
-      title={`Transfer ${label}.${PNS_TLD}`}
-      footer={
-        <ButtonPair>
-          <Button variant="secondary" onClick={overlay.hide}>
-            Cancel
-          </Button>
-          <Button disabled={!valid || !!names.actionLoading} onClick={() => setStep('confirm')}>
-            Continue
-          </Button>
-        </ButtonPair>
-      }
-    >
-      <TextField
-        id="pns-transfer-recipient"
-        label="Recipient address"
-        placeholder="Recipient address (0x...)"
-        value={to}
-        onChange={(event) => setTo(event.target.value.trim())}
-        onBlur={() => setTouched(true)}
-        autoCapitalize="off"
-        autoCorrect="off"
-        autoComplete="off"
-        spellCheck={false}
-        aria-invalid={touched && !!to && !valid}
-        error={touched && to && !valid ? 'Invalid address' : undefined}
-        trailing={<PastePill onPaste={() => void paste()} />}
-      />
-    </NamesModal>
+    <>
+      <NamesModal
+        open={overlay.open && !dismiss.discard}
+        onClose={dismiss.requestClose}
+        title={`Transfer ${label}.${PNS_TLD}`}
+        footer={
+          <ButtonPair>
+            <Button variant="secondary" onClick={dismiss.requestClose}>
+              Cancel
+            </Button>
+            <Button disabled={!valid || !!names.actionLoading} onClick={() => setStep('confirm')}>
+              Continue
+            </Button>
+          </ButtonPair>
+        }
+      >
+        <TextField
+          id="pns-transfer-recipient"
+          label="Recipient address"
+          placeholder="Recipient address (0x...)"
+          value={to}
+          onChange={(event) => setTo(event.target.value.trim())}
+          onBlur={() => setTouched(true)}
+          autoCapitalize="off"
+          autoCorrect="off"
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={ownAddress || (touched && !!to && !valid)}
+          error={
+            ownAddress ? W.ownAddress : touched && to && !valid ? 'Invalid address' : undefined
+          }
+          trailing={<PastePill onPaste={() => void paste()} />}
+        />
+      </NamesModal>
+      <DiscardPrompt dismiss={dismiss} />
+    </>
   );
 }

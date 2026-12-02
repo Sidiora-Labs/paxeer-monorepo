@@ -2,6 +2,9 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { ethers } from 'ethers';
 import {
   checkAvailability,
+  fetchOwnedDomains,
+  fetchDomainDetail,
+  fetchAddressName,
   commitName,
   controllerAbi,
   getMinCommitmentAge,
@@ -182,4 +185,117 @@ test(pns_website_helpers_encode_the_paxeer_tag.name, pns_website_helpers_encode_
 test(
   pns_controller_abi_keeps_the_registration_tuple_order.name,
   pns_controller_abi_keeps_the_registration_tuple_order
+);
+
+async function pns_reads_report_transport_failure_instead_of_empty_results() {
+  const { createServer } = await import('node:http');
+  const server = createServer((_request, response) => {
+    response.writeHead(503);
+    response.end();
+  });
+  server.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('HTTP listener unavailable');
+  vi.stubEnv('NEXT_PUBLIC_PNS_API_BASE', `http://127.0.0.1:${address.port}`);
+  try {
+    await expect(fetchOwnedDomains(ethers.ZeroAddress)).rejects.toThrow('Names unavailable');
+    await expect(fetchAddressName(ethers.ZeroAddress)).rejects.toThrow('Primary name unavailable');
+    await expect(fetchDomainDetail('alice.pax')).rejects.toThrow('Name unavailable');
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await expect(fetchOwnedDomains(ethers.ZeroAddress)).rejects.toThrow();
+    await expect(fetchDomainDetail('alice.pax')).rejects.toThrow();
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+async function pns_missing_domain_is_distinct_from_unavailable() {
+  const { createServer } = await import('node:http');
+  const server = createServer((_request, response) => {
+    response.writeHead(404);
+    response.end();
+  });
+  server.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('HTTP listener unavailable');
+  vi.stubEnv('NEXT_PUBLIC_PNS_API_BASE', `http://127.0.0.1:${address.port}`);
+  try {
+    await expect(fetchDomainDetail('alice.pax')).resolves.toBeNull();
+    await expect(fetchAddressName(ethers.ZeroAddress)).resolves.toBeNull();
+    await expect(fetchOwnedDomains(ethers.ZeroAddress)).rejects.toThrow('Names unavailable');
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+function pns_website_urls_require_a_valid_configured_domain_and_label() {
+  vi.stubEnv('NEXT_PUBLIC_PNS_SHELL_DOMAIN', undefined);
+  expect(websiteUrl('alice')).toBeNull();
+  for (const domain of [
+    'https://sites.example',
+    'sites.example/path',
+    'sites.example?x',
+    'sites.example:443',
+    'name@sites.example',
+  ]) {
+    vi.stubEnv('NEXT_PUBLIC_PNS_SHELL_DOMAIN', domain);
+    expect(websiteUrl('alice')).toBeNull();
+  }
+  vi.stubEnv('NEXT_PUBLIC_PNS_SHELL_DOMAIN', 'sites.example');
+  expect(websiteUrl('../alice')).toBeNull();
+  expect(websiteUrl('alice')).toBe('https://alice.pax.sites.example/');
+}
+
+test(
+  pns_reads_report_transport_failure_instead_of_empty_results.name,
+  pns_reads_report_transport_failure_instead_of_empty_results
+);
+test(
+  pns_missing_domain_is_distinct_from_unavailable.name,
+  pns_missing_domain_is_distinct_from_unavailable
+);
+test(
+  pns_website_urls_require_a_valid_configured_domain_and_label.name,
+  pns_website_urls_require_a_valid_configured_domain_and_label
+);
+
+async function pns_views_can_require_a_configured_read_service() {
+  const { createServer } = await import('node:http');
+  const server = createServer((_request, response) => {
+    response.writeHead(503, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ error: { code: 'name_service_not_configured' } }));
+  });
+  server.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('HTTP listener unavailable');
+  vi.stubEnv('NEXT_PUBLIC_PNS_API_BASE', `http://127.0.0.1:${address.port}`);
+  try {
+    await expect(fetchOwnedDomains(ethers.ZeroAddress)).resolves.toEqual([]);
+    await expect(fetchDomainDetail('alice.pax')).resolves.toBeNull();
+    await expect(fetchAddressName(ethers.ZeroAddress)).resolves.toBeNull();
+    const options = { requireConfigured: true };
+    await expect(fetchOwnedDomains(ethers.ZeroAddress, options)).rejects.toBeInstanceOf(
+      PnsNotConfiguredError
+    );
+    await expect(fetchDomainDetail('alice.pax', options)).rejects.toBeInstanceOf(
+      PnsNotConfiguredError
+    );
+    await expect(fetchAddressName(ethers.ZeroAddress, options)).rejects.toBeInstanceOf(
+      PnsNotConfiguredError
+    );
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+test(
+  pns_views_can_require_a_configured_read_service.name,
+  pns_views_can_require_a_configured_read_service
 );

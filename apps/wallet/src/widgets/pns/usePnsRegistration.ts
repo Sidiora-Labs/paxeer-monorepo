@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ethers } from 'ethers';
 import { PNS_CHAIN_ID } from '@/lib/pns';
+import { isNameCancellation, registrationError } from './outcomes';
 import type { PnsSearchResult } from './usePnsSearch';
 import {
   PnsRegistrationJournal,
@@ -30,7 +31,9 @@ export function usePnsRegistration(context: PnsRegistrationContext) {
     intent: PnsRegistrationIntent | null;
     error: string;
     busy: boolean;
-  }>({ scope: '', intent: null, error: '', busy: false });
+    reviewing: boolean;
+    attempt: { label: string; duration: number } | null;
+  }>({ scope: '', intent: null, error: '', busy: false, reviewing: false, attempt: null });
   const owner = useRef<{
     session: PnsRegistrationSession;
     journal: PnsRegistrationJournal;
@@ -39,7 +42,7 @@ export function usePnsRegistration(context: PnsRegistrationContext) {
   } | null>(null);
 
   useEffect(() => {
-    setState({ scope, intent: null, error: '', busy: false });
+    setState({ scope, intent: null, error: '', busy: false, reviewing: false, attempt: null });
     if (!account || chainId !== PNS_CHAIN_ID) return;
     const journal = new PnsRegistrationJournal(account, chainId, client.deployment.controller);
     const session = new PnsRegistrationSession(
@@ -60,12 +63,13 @@ export function usePnsRegistration(context: PnsRegistrationContext) {
       if (owner.current === active)
         setState((previous) => ({
           ...previous,
-          error: reason instanceof Error ? reason.message : 'PNS recovery failed',
+          error: registrationError(reason),
+          reviewing: isNameCancellation(reason),
         }));
     };
     try {
       const intent = journal.current();
-      setState({ scope, intent, error: '', busy: !!intent });
+      setState({ scope, intent, error: '', busy: !!intent, reviewing: false, attempt: null });
       if (intent) {
         active.busy = true;
         void context
@@ -118,7 +122,14 @@ export function usePnsRegistration(context: PnsRegistrationContext) {
     if (!active || active.busy) return;
     active.busy = true;
     active.automatic = false;
-    setState((previous) => ({ ...previous, busy: true, error: '' }));
+    setState((previous) => ({
+      ...previous,
+      busy: true,
+      error: '',
+      reviewing: false,
+      attempt:
+        label !== undefined && duration !== undefined ? { label, duration } : previous.attempt,
+    }));
     try {
       const signer = await latest.current.getSigner();
       if (label !== undefined && duration !== undefined)
@@ -129,7 +140,8 @@ export function usePnsRegistration(context: PnsRegistrationContext) {
       if (owner.current === active)
         setState((previous) => ({
           ...previous,
-          error: reason instanceof Error ? reason.message : 'PNS registration failed',
+          error: registrationError(reason),
+          reviewing: isNameCancellation(reason),
         }));
     } finally {
       active.busy = false;
@@ -143,16 +155,28 @@ export function usePnsRegistration(context: PnsRegistrationContext) {
     try {
       active.journal.acknowledge();
       active.automatic = false;
-      setState((previous) => ({ ...previous, intent: null, error: '' }));
+      setState((previous) => ({
+        ...previous,
+        attempt: previous.intent
+          ? { label: previous.intent.label, duration: previous.intent.duration }
+          : previous.attempt,
+        intent: null,
+        error: '',
+        reviewing: false,
+      }));
     } catch (reason) {
       setState((previous) => ({
         ...previous,
-        error: reason instanceof Error ? reason.message : 'PNS recovery failed',
+        error: registrationError(reason),
+        reviewing: isNameCancellation(reason),
       }));
     }
   }, []);
   return {
     intent: state.scope === scope ? state.intent : null,
+    attempt: state.scope === scope ? state.attempt : null,
+    reviewing: state.scope === scope && state.reviewing,
+    review: () => setState((previous) => ({ ...previous, reviewing: true, error: '' })),
     error: state.scope === scope ? state.error : '',
     busy: state.scope === scope && state.busy,
     enabled: !!owner.current && state.scope === scope,
