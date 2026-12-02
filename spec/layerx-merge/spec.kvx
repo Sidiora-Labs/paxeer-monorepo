@@ -219903,7 +219903,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.39.1383]
 title = "Read the sequencer receipt again, within bounds, before the send routes of the wallet gateway answer that it is unavailable"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.39.1378", "22.39.1379"]
