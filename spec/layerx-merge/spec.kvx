@@ -184907,7 +184907,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.215]
 title = "Declare contrast as a reported kind in the surface file of the wallet of the render check, so that the stock look of the component library is reported and every other kind still fails"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
