@@ -3,6 +3,7 @@ import { parseHttpsUrl } from '@/domains/shared';
 export const ALLOWED_MEDIA_ORIGINS: ReadonlySet<string> = new Set([
   'https://img.logo.dev',
   'https://raw.githubusercontent.com',
+  'https://coin-images.coingecko.com',
 ]);
 
 const ALLOWED_MEDIA_TYPES: ReadonlySet<string> = new Set([
@@ -17,15 +18,21 @@ export function isAllowedMediaContentType(contentType: string | null): boolean {
   return normalized !== undefined && ALLOWED_MEDIA_TYPES.has(normalized);
 }
 
-export function safeMediaPath(source: string | null | undefined): string {
-  if (!source) return '/wallet/default_icon.webp';
+export function mediaSource(source: string | null | undefined): string | undefined {
+  if (!source) return undefined;
   if (source.startsWith('/') && !source.startsWith('//')) {
-    return source === '/wallet' || source.startsWith('/wallet/') ? source : `/wallet${source}`;
+    const path =
+      source === '/wallet' || source.startsWith('/wallet/') ? source : `/wallet${source}`;
+    return path === '/wallet/default_icon.webp' ? undefined : path;
   }
   const parsed = parseHttpsUrl(source, {
     allowedOrigins: ALLOWED_MEDIA_ORIGINS,
     maxLength: 2048,
   });
-  if (!parsed.ok) return '/wallet/default_icon.webp';
+  if (!parsed.ok) return undefined;
   return `/wallet/api/media?url=${encodeURIComponent(parsed.value.toString())}`;
+}
+
+export function safeMediaPath(source: string | null | undefined): string {
+  return mediaSource(source) ?? '/wallet/default_icon.webp';
 }
