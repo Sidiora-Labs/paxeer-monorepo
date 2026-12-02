@@ -2,32 +2,52 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { VaultProof } from '@/lib/wallet/v2/vault';
-import { Spinner } from '@/components/ui';
+import { Notice, Spinner } from '@/components/ui';
 import { SetPinFlow, writeSixDigitPinMarker } from '@/widgets/lock';
 import { useSecurityDeps } from './deps';
 import { reportFailure } from './errors';
 import { SecurityColumn } from './parts';
-import { W } from './wording';
+import { useSecurityWording } from './wording';
+import { withProof } from './proof-retry';
 
-/**
- * Change PIN: the proof of the current PIN first (nothing happens without it; a cancel leaves the page),
- * then the lock directory's set-PIN steps, then `changeLocalPin`, the marker, a toast and back. The vault
- * locks the session after the change. The proof lives in a ref for the time of the step only.
- */
 export function ChangePinPage() {
+  const { wallet, shell } = useSecurityDeps();
+  const W = useSecurityWording();
+  const eligible = wallet.mode === 'local' && wallet.hasLocalWallet;
+  const { closeSheet, toast } = shell;
+  useEffect(() => {
+    if (eligible || wallet.status === 'loading') return;
+    toast({ title: W.noPin });
+    closeSheet({ all: true });
+  }, [eligible, wallet.status, closeSheet, toast, W.noPin]);
+  if (!eligible) {
+    return (
+      <SecurityColumn name="security/change-pin">
+        <Notice tone="info" data-security-state="no-pin">
+          {W.noPin}
+        </Notice>
+      </SecurityColumn>
+    );
+  }
+  return <LocalChangePin />;
+}
+
+function LocalChangePin() {
   const { wallet, proof, shell } = useSecurityDeps();
+  const W = useSecurityWording();
+  const running = useRef(false);
   const given = useRef<VaultProof | null>(null);
-  const asked = useRef(false);
+  const request = useRef<Promise<VaultProof | null> | null>(null);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const { pop, hold, toast } = shell;
 
   useEffect(() => {
-    if (asked.current) return;
-    asked.current = true;
     let live = true;
-    void proof('change-pin').then((result) => {
+    request.current ??= proof('change-pin');
+    void request.current.then((result) => {
       if (!live) return;
+      request.current = null;
       if (!result) {
         pop();
         return;
@@ -49,20 +69,36 @@ export function ChangePinPage() {
 
   const finish = async (pin: string) => {
     const current = given.current;
-    if (!current || saving) return;
+    if (!current || running.current) return;
+    running.current = true;
     setSaving(true);
     const release = hold('security-change-pin');
     try {
-      await wallet.changeLocalPin(current, pin);
+      const result = await withProof(
+        proof,
+        'change-pin',
+        (next) => {
+          given.current = next;
+          return wallet.changeLocalPin(next, pin);
+        },
+        current
+      );
+      if (!result.done) {
+        given.current = null;
+        pop();
+        return;
+      }
       given.current = null;
       writeSixDigitPinMarker();
       toast({ title: W.toastPinChanged, description: W.toastPinChangedSub, variant: 'success' });
       pop();
     } catch (error) {
-      reportFailure(shell, error, pop);
+      reportFailure(shell, error, pop, W);
+      throw error;
     } finally {
       release();
       setSaving(false);
+      running.current = false;
     }
   };
 
@@ -73,7 +109,10 @@ export function ChangePinPage() {
           <SetPinFlow presentation="bare" onDone={finish} onCancel={pop} />
         </div>
       ) : (
-        <div className="flex min-h-row-tall items-center justify-center text-pax-subtle" data-security-state="proof">
+        <div
+          className="flex min-h-row-tall items-center justify-center text-pax-subtle"
+          data-security-state="proof"
+        >
           <Spinner size={20} label={W.busy} />
         </div>
       )}

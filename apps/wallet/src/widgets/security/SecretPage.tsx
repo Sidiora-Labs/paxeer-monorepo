@@ -10,7 +10,7 @@ import { reportFailure } from './errors';
 import { SecurityColumn } from './parts';
 import { withProof } from './proof-retry';
 import { REVEAL_MS, useSecretReveal } from './useSecretReveal';
-import { W } from './wording';
+import { useSecurityWording } from './wording';
 
 export type SecretKind = 'phrase' | 'key';
 
@@ -39,6 +39,7 @@ export function scheduleClipboardClear(ms: number = REVEAL_MS): void {
  * leave, on blur, when the page turns hidden and after 60 s. Copy happens only on the user's control.
  */
 export function SecretPage({ kind }: { kind: SecretKind }) {
+  const W = useSecurityWording();
   const { wallet, proof, shell } = useSecurityDeps();
   const secret = useSecretReveal<readonly string[]>();
   const [busy, setBusy] = useState(false);
@@ -55,16 +56,21 @@ export function SecretPage({ kind }: { kind: SecretKind }) {
     running.current = true;
     const release = shell.hold('security-reveal');
     try {
-      const result = await withProof(proof, kind === 'phrase' ? 'reveal-phrase' : 'reveal-key', (given) => {
-        setBusy(true);
-        return kind === 'phrase'
-          ? wallet.showLocalPhrase(given, (phrase) => phrase.trim().split(/\s+/))
-          : wallet.showLocalKey(given, (key) => [key]);
-      });
+      const result = await withProof(
+        proof,
+        kind === 'phrase' ? 'reveal-phrase' : 'reveal-key',
+        (given) => {
+          setBusy(true);
+          return kind === 'phrase'
+            ? wallet.showLocalPhrase(given, (phrase) => phrase.trim().split(/\s+/))
+            : wallet.showLocalKey(given, (key) => [key]);
+        }
+      );
       if (result.done) secret.reveal(result.value);
     } catch (error) {
-      const state = reportFailure(shell, error, shell.pop);
-      if (state === 'phrase-unavailable' || state === 'key-unavailable' || state === 'unavailable') setMissing(true);
+      const state = reportFailure(shell, error, shell.pop, W);
+      if (state === 'phrase-unavailable' || state === 'key-unavailable' || state === 'unavailable')
+        setMissing(true);
     } finally {
       setBusy(false);
       release();
@@ -76,7 +82,7 @@ export function SecretPage({ kind }: { kind: SecretKind }) {
     const value = secret.value;
     if (!value) return;
     try {
-      await navigator.clipboard.writeText(kind === 'phrase' ? value.join(' ') : value[0] ?? '');
+      await navigator.clipboard.writeText(kind === 'phrase' ? value.join(' ') : (value[0] ?? ''));
     } catch {
       shell.toast({ title: W.failed, variant: 'destructive' });
       return;
@@ -96,7 +102,11 @@ export function SecretPage({ kind }: { kind: SecretKind }) {
   }
 
   const done = (
-    <Button variant={desktop ? 'secondary' : 'primary'} size={desktop ? 'inline' : 'block'} onClick={() => shell.pop()}>
+    <Button
+      variant={desktop ? 'secondary' : 'primary'}
+      size={desktop ? 'inline' : 'block'}
+      onClick={() => shell.pop()}
+    >
       {W.done}
     </Button>
   );
@@ -106,7 +116,10 @@ export function SecretPage({ kind }: { kind: SecretKind }) {
       <Notice tone="warning" title={W.neverShareTitle} data-security-warning="">
         {W.neverShare}
       </Notice>
-      <div className={cn('flex flex-col gap-3', desktop && 'max-w-prose')} data-secret-state={secret.revealed ? 'revealed' : 'covered'}>
+      <div
+        className={cn('flex flex-col gap-3', desktop && 'max-w-prose')}
+        data-secret-state={secret.revealed ? 'revealed' : 'covered'}
+      >
         <RevealCover
           revealed={secret.revealed}
           onReveal={() => void reveal()}
@@ -114,7 +127,12 @@ export function SecretPage({ kind }: { kind: SecretKind }) {
           className={cn(busy && 'pointer-events-none')}
           placeholder={
             kind === 'phrase' ? (
-              <PhraseGrid words={COVER_WORDS} readOnly wordLabel={W.word} className="desktop:grid-cols-3" />
+              <PhraseGrid
+                words={COVER_WORDS}
+                readOnly
+                wordLabel={W.word}
+                className="desktop:grid-cols-3"
+              />
             ) : (
               <p className="break-all rounded-14 bg-pax-card p-gutter font-mono text-callout text-pax-primary">
                 {COVER_KEY}
@@ -123,7 +141,12 @@ export function SecretPage({ kind }: { kind: SecretKind }) {
           }
         >
           {kind === 'phrase' ? (
-            <PhraseGrid words={secret.value ?? []} readOnly wordLabel={W.word} className="desktop:grid-cols-3" />
+            <PhraseGrid
+              words={secret.value ?? []}
+              readOnly
+              wordLabel={W.word}
+              className="desktop:grid-cols-3"
+            />
           ) : (
             <p className="break-all rounded-14 bg-pax-card p-gutter font-mono text-callout text-pax-primary">
               {secret.value?.[0] ?? ''}
@@ -133,7 +156,12 @@ export function SecretPage({ kind }: { kind: SecretKind }) {
         <p className="text-footnote text-pax-secondary">{W.hideAgain}</p>
         {secret.revealed ? (
           <div className="flex gap-2">
-            <Button variant="secondary" size="inline" leading={<Copy />} onClick={() => void copy()}>
+            <Button
+              variant="secondary"
+              size="inline"
+              leading={<Copy />}
+              onClick={() => void copy()}
+            >
               {W.copy}
             </Button>
             <Button variant="text" size="inline" leading={<EyeOff />} onClick={secret.hide}>
@@ -142,7 +170,11 @@ export function SecretPage({ kind }: { kind: SecretKind }) {
           </div>
         ) : null}
       </div>
-      {desktop ? <div className="flex justify-end">{done}</div> : <ShellPinnedActions>{done}</ShellPinnedActions>}
+      {desktop ? (
+        <div className="flex justify-end">{done}</div>
+      ) : (
+        <ShellPinnedActions>{done}</ShellPinnedActions>
+      )}
     </SecurityColumn>
   );
 }

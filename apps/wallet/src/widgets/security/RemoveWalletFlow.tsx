@@ -2,13 +2,22 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { ActionSheet, Button, ButtonPair, Checkbox, Dialog, IconDisc, Notice } from '@/components/ui';
+import {
+  ActionSheet,
+  Button,
+  ButtonPair,
+  Checkbox,
+  Dialog,
+  IconDisc,
+  Notice,
+} from '@/components/ui';
 import { AlertDialog } from '@/components/ui/overlay';
 import { useSecurityDeps } from './deps';
 import { reportFailure } from './errors';
 import { clearSixDigitPinMarker } from '@/widgets/lock';
 import { withProof } from './proof-retry';
-import { W } from './wording';
+import { useSecurityWording } from './wording';
+import { resetStorageForLifecycle } from '@/platform/storage/registry';
 
 type Step = 'closed' | 'sheet' | 'confirm';
 
@@ -19,6 +28,7 @@ type Step = 'closed' | 'sheet' | 'confirm';
  * root, where the signed-out wallet shows the first-run frame.
  */
 export function RemoveWalletFlow({ open, onClose }: { open: boolean; onClose(): void }) {
+  const W = useSecurityWording();
   const { wallet, proof, shell } = useSecurityDeps();
   const desktop = shell.interface === 'desktop';
   const [step, setStep] = useState<Step>('closed');
@@ -57,6 +67,7 @@ export function RemoveWalletFlow({ open, onClose }: { open: boolean; onClose(): 
         return wallet.removeLocalWallet(given);
       });
       if (!result.done) return;
+      resetStorageForLifecycle('account-removal');
       clearSixDigitPinMarker();
       shell.toast({ title: W.toastRemoved, variant: 'success' });
       running.current = false;
@@ -65,7 +76,7 @@ export function RemoveWalletFlow({ open, onClose }: { open: boolean; onClose(): 
       shell.closeSheet({ all: true });
       shell.popToRoot();
     } catch (error) {
-      reportFailure(shell, error);
+      reportFailure(shell, error, undefined, W);
     } finally {
       setBusy(false);
       release();
@@ -82,7 +93,9 @@ export function RemoveWalletFlow({ open, onClose }: { open: boolean; onClose(): 
       <Checkbox checked={haveBackup} onCheckedChange={setHaveBackup} disabled={busy}>
         {backupLabel}
       </Checkbox>
-      {!haveBackup ? <p className="text-footnote text-pax-secondary">{W.haveBackupNeeded}</p> : null}
+      {!haveBackup ? (
+        <p className="text-footnote text-pax-secondary">{W.haveBackupNeeded}</p>
+      ) : null}
     </div>
   );
 
@@ -96,6 +109,7 @@ export function RemoveWalletFlow({ open, onClose }: { open: boolean; onClose(): 
         actionLabel={W.remove}
         tone="destructive"
         busy={busy}
+        actionDisabled={!haveBackup}
         onAction={() => void remove()}
       >
         {body}
@@ -138,7 +152,13 @@ export function RemoveWalletFlow({ open, onClose }: { open: boolean; onClose(): 
           <Button variant="secondary" disabled={busy} onClick={close}>
             {W.cancel}
           </Button>
-          <Button variant="danger" disabled={!haveBackup} loading={busy} busyLabel={W.busy} onClick={() => void remove()}>
+          <Button
+            variant="danger"
+            disabled={!haveBackup}
+            loading={busy}
+            busyLabel={W.busy}
+            onClick={() => void remove()}
+          >
             {W.remove}
           </Button>
         </ButtonPair>
