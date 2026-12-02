@@ -1,25 +1,38 @@
 'use client';
 
-/** Account details: one account's facts and its account-level actions. */
 import { ExternalLink, Globe, LogOut, Lock, ScrollText, KeyRound, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { useWallet } from '@/wallet/WalletProvider';
-import { RemoveWalletFlow } from '@/widgets/security/RemoveWalletFlow';
+import { useEffect, useRef, useState } from 'react';
+import { useWallet, type ListedAccount } from '@/wallet/WalletProvider';
 import { W } from './wording';
-import { ListRow, Notice } from '@/components/ui';
+import { Button, ListRow, Notice, PhraseGrid, RevealCover, TextField } from '@/components/ui';
 import { ReadRow, SettingsGroup } from '@/widgets/settings/SettingsGroup';
 import { KitAvatar } from '@/widgets/shell/kit';
-import { useShell, useShellHeader } from '@/widgets/shell/useShell';
+import { useFrameInfo, useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { useLocale } from '@/providers/LocaleProvider';
-import { useAccountFacts, useSignOut, type AccountFacts } from './accountFacts';
+import { useProof } from '@/widgets/lock';
+import { withProof } from '@/widgets/security/proof-retry';
+import { useSecretReveal } from '@/widgets/security/useSecretReveal';
+import { scheduleClipboardClear } from '@/widgets/security/SecretPage';
+import { resetStorageForLifecycle } from '@/platform/storage/registry';
+import { getAvatarPath } from '@/lib/avatar';
+import { RemoveAccountFlow } from './RemoveAccountFlow';
+import {
+  ACCOUNT_WORDS as A,
+  accountActionCancelled,
+  accountPageId,
+  useAccountAccess,
+  useAccountFacts,
+  useSignOut,
+  type AccountFacts,
+} from './accountFacts';
 
-/** The unified account page lives outside the shell: a hard load. */
 export const UNIFIED_ACCOUNT_PATH = '/wallet/account';
 
 export interface AccountDetailsViewProps {
   facts: Pick<AccountFacts, 'loading' | 'name' | 'address' | 'avatarSrc' | 'email' | 'mode'> & {
     hasPhrase?: boolean;
   };
+  account?: ListedAccount;
   labels: {
     copyAddress: string;
     explorer: string;
@@ -38,10 +51,59 @@ export interface AccountDetailsViewProps {
   onLock?(): void;
   onSecret?(kind: 'phrase' | 'key'): void;
   onRemove?(): void;
+  onRenameAccount?(name: string): Promise<void>;
+  onHiddenChange?(hidden: boolean): Promise<void>;
+  onDirtyChange?(dirty: boolean): void;
 }
 
 export function AccountDetailsView(props: AccountDetailsViewProps) {
-  const { facts, labels, busy, signOutError } = props;
+  const { facts, labels, account, busy, signOutError } = props;
+  const [name, setName] = useState(facts.name);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [nameError, setNameError] = useState('');
+  const running = useRef(false);
+  const dirty = account?.mode === 'local' && name !== facts.name;
+  useEffect(() => {
+    props.onDirtyChange?.(dirty);
+    return () => props.onDirtyChange?.(false);
+  }, [dirty, props.onDirtyChange]);
+  const save = async () => {
+    if (!props.onRenameAccount || running.current || busy) return;
+    const trimmed = name.trim();
+    if (!trimmed || trimmed.length > 24) {
+      setNameError(A.nameInvalid);
+      return;
+    }
+    running.current = true;
+    setSaving(true);
+    setError('');
+    setNameError('');
+    try {
+      await props.onRenameAccount(trimmed);
+      setName(trimmed);
+    } catch (cause) {
+      if (!accountActionCancelled(cause)) setNameError(W.renameFailed);
+    } finally {
+      running.current = false;
+      setSaving(false);
+    }
+  };
+  const setHidden = async (hidden: boolean) => {
+    if (!props.onHiddenChange || running.current || busy) return;
+    running.current = true;
+    setSaving(true);
+    setError('');
+    try {
+      await props.onHiddenChange(hidden);
+    } catch (cause) {
+      if (!accountActionCancelled(cause)) setError(A.hiddenFailed);
+    } finally {
+      running.current = false;
+      setSaving(false);
+    }
+  };
+  const disabled = busy || saving;
   if (facts.loading) {
     return (
       <div
@@ -66,10 +128,47 @@ export function AccountDetailsView(props: AccountDetailsViewProps) {
       data-account-details=""
     >
       <KitAvatar src={facts.avatarSrc} name={facts.name} size={64} />
-      <div className="mt-8 flex w-full flex-col gap-6" aria-disabled={busy || undefined}>
+      <div className="mt-8 flex w-full flex-col gap-6" aria-disabled={disabled || undefined}>
+        {account?.mode === 'local' ? (
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save();
+            }}
+          >
+            <TextField
+              label={labels.name ?? W.name}
+              value={name}
+              maxLength={24}
+              readOnly={disabled}
+              error={nameError || undefined}
+              onChange={(event) => {
+                setName(event.target.value);
+                setNameError('');
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  void save();
+                }
+              }}
+            />
+            <Button
+              type="submit"
+              loading={saving}
+              busyLabel={W.saving}
+              disabled={busy || !name.trim() || name.trim().length > 24}
+            >
+              {A.done}
+            </Button>
+          </form>
+        ) : (
+          <SettingsGroup>
+            <ReadRow title={labels.name ?? 'Name'} value={facts.name} />
+          </SettingsGroup>
+        )}
         <SettingsGroup>
-          <ReadRow title={labels.name ?? 'Name'} value={facts.name} />
-          {/* The full address; the row's copy control copies it (K-29 check, then the toast). */}
           <ListRow
             kind="stacked"
             title={labels.address ?? 'Address'}
@@ -77,62 +176,82 @@ export function AccountDetailsView(props: AccountDetailsViewProps) {
             copyLabel={labels.copyAddress}
             onCopied={props.onCopied}
           />
-          {facts.email ? <ReadRow title={labels.signedInAs} value={facts.email} /> : null}
-          <ListRow
-            kind="nav"
-            title={labels.unifiedAccount ?? 'Unified account'}
-            icon={<Globe />}
-            onClick={props.onUnifiedAccount}
-            disabled={busy}
-          />
+          {account?.kind === 'phrase' && account.path ? (
+            <ReadRow
+              title={A.path}
+              value={<span className="break-all font-mono">{account.path}</span>}
+            />
+          ) : null}
+          {!account && facts.email ? (
+            <ReadRow title={labels.signedInAs} value={facts.email} />
+          ) : null}
+          {!account ? (
+            <ListRow
+              kind="nav"
+              title={labels.unifiedAccount ?? 'Unified account'}
+              icon={<Globe />}
+              onClick={props.onUnifiedAccount}
+              disabled={disabled}
+            />
+          ) : null}
         </SettingsGroup>
-        <SettingsGroup>
-          <ListRow
-            kind="nav"
-            title={labels.explorer}
-            icon={<ExternalLink />}
-            trailing={
-              <ExternalLink aria-hidden="true" className="size-4 shrink-0 text-pax-tertiary" />
-            }
-            onClick={() => props.onExplorer(`/address/${facts.address}`)}
-            disabled={busy}
-          />
-        </SettingsGroup>
-        {signOutError ? (
-          <Notice tone="error" title={labels.signOut}>
-            {signOutError}
-          </Notice>
-        ) : null}
-        {facts.mode === 'local' ? (
+        {!account ? (
           <SettingsGroup>
             <ListRow
-              kind="action"
-              title={W.lockNow}
-              icon={<Lock />}
-              disabled={busy}
-              onClick={props.onLock}
+              kind="nav"
+              title={labels.explorer}
+              icon={<ExternalLink />}
+              trailing={
+                <ExternalLink aria-hidden="true" className="size-4 shrink-0 text-pax-tertiary" />
+              }
+              onClick={() => props.onExplorer(`/address/${facts.address}`)}
+              disabled={disabled}
             />
-            {facts.hasPhrase !== false ? (
+          </SettingsGroup>
+        ) : null}
+        {error || signOutError ? <Notice tone="error">{error || signOutError}</Notice> : null}
+        {facts.mode === 'local' ? (
+          <SettingsGroup>
+            {account ? (
+              <ListRow
+                kind="toggle"
+                title={A.hide}
+                checked={account.hidden}
+                disabled={disabled}
+                onCheckedChange={(hidden) => void setHidden(hidden)}
+              />
+            ) : (
+              <ListRow
+                kind="action"
+                title={W.lockNow}
+                icon={<Lock />}
+                disabled={disabled}
+                onClick={props.onLock}
+              />
+            )}
+            {(account ? account.kind === 'phrase' : facts.hasPhrase !== false) ? (
               <ListRow
                 kind="nav"
                 title={W.showPhrase}
                 icon={<ScrollText />}
-                disabled={busy}
+                disabled={disabled}
                 onClick={() => props.onSecret?.('phrase')}
               />
             ) : null}
-            <ListRow
-              kind="nav"
-              title={W.showKey}
-              icon={<KeyRound />}
-              disabled={busy}
-              onClick={() => props.onSecret?.('key')}
-            />
+            {!account || account.kind === 'single-key' ? (
+              <ListRow
+                kind="nav"
+                title={W.showKey}
+                icon={<KeyRound />}
+                disabled={disabled}
+                onClick={() => props.onSecret?.('key')}
+              />
+            ) : null}
             <ListRow
               kind="destructive"
-              title={W.removeWallet}
+              title={account ? A.remove : W.removeWallet}
               icon={<Trash2 />}
-              disabled={busy}
+              disabled={disabled}
               onClick={props.onRemove}
             />
           </SettingsGroup>
@@ -143,7 +262,7 @@ export function AccountDetailsView(props: AccountDetailsViewProps) {
               title={labels.signOut}
               icon={<LogOut />}
               loading={busy}
-              disabled={busy}
+              disabled={disabled}
               onClick={props.onSignOut}
             />
           </SettingsGroup>
@@ -155,18 +274,52 @@ export function AccountDetailsView(props: AccountDetailsViewProps) {
 
 export function AccountDetails() {
   const shell = useShell();
+  const frame = useFrameInfo();
   const { t } = useLocale();
-  const facts = useAccountFacts();
+  const activeFacts = useAccountFacts();
   const wallet = useWallet();
+  const access = useAccountAccess();
   const [removing, setRemoving] = useState(false);
+  const [actionError, setActionError] = useState('');
   const { signOut, busy, error } = useSignOut();
-  const { pop, toast, openExplorer } = shell;
-  useShellHeader({ variant: 'sheet-pushed', title: facts.name, onBack: pop }, [facts.name, pop]);
-  const onCopied = useMemo(() => () => void toast({ title: t.settings.addressCopied }), [toast, t]);
+  const { pop, toast, openExplorer, setDirty } = shell;
+  const page = frame?.route && 'page' in frame.route ? frame.route.page : undefined;
+  const id = page?.startsWith('edit/') ? page.slice(5) : null;
+  const account = id
+    ? wallet.accounts.find((entry) => accountPageId(entry) === id)
+    : wallet.activeAccount;
+  const facts = account
+    ? {
+        ...activeFacts,
+        name: account.name,
+        address: account.address,
+        avatarSrc: getAvatarPath(account.address),
+        mode: account.mode,
+        email: account.mode === 'embedded' ? (wallet.identity?.email ?? null) : null,
+      }
+    : activeFacts;
+  useShellHeader({ variant: 'sheet-pushed', title: account?.name ?? A.editAccount, onBack: pop }, [
+    account?.name,
+    pop,
+  ]);
+  const signOutSelected = async () => {
+    if (!account || account.mode !== 'embedded') return;
+    setActionError('');
+    try {
+      await wallet.switchAccount(account.id);
+      await wallet.signOut();
+      resetStorageForLifecycle('logout');
+    } catch {
+      setActionError(W.signOutFailed);
+    }
+  };
+  if (!account) return <Notice tone="info">{A.missing}</Notice>;
   return (
     <>
       <AccountDetailsView
-        facts={{ ...facts, hasPhrase: wallet.localState.kind !== 'single-key' }}
+        key={account.id}
+        account={account}
+        facts={facts}
         labels={{
           copyAddress: t.settings.copyAddress,
           explorer: t.settings.viewOnExplorer,
@@ -177,21 +330,123 @@ export function AccountDetails() {
           unifiedAccount: t.settings.unifiedAccount,
         }}
         busy={busy}
-        signOutError={error}
-        onCopied={onCopied}
+        signOutError={actionError || error}
+        onCopied={() => void toast({ title: t.settings.addressCopied })}
         onExplorer={openExplorer}
         onUnifiedAccount={() => window.location.assign(UNIFIED_ACCOUNT_PATH)}
-        onSignOut={() => void signOut()}
-        onLock={wallet.lockLocal}
-        onSecret={(kind) =>
-          shell.pushSheetPage({
-            name: 'settings',
-            page: kind === 'phrase' ? 'security/recovery-phrase' : 'security/private-key',
-          })
-        }
+        onSignOut={() => void (account.mode === 'embedded' ? signOutSelected() : signOut())}
+        onDirtyChange={setDirty}
+        onRenameAccount={async (name) => {
+          await access(() => wallet.renameAccount(account.id, name));
+          setDirty(false);
+          pop();
+        }}
+        onHiddenChange={(hidden) => access(() => wallet.setAccountHidden(account.id, hidden))}
+        onSecret={() => {
+          if (account.secretId) shell.pushSheetPage(`secret/${account.secretId}`);
+        }}
         onRemove={() => setRemoving(true)}
       />
-      {removing ? <RemoveWalletFlow open onClose={() => setRemoving(false)} /> : null}
+      {removing ? (
+        <RemoveAccountFlow
+          open
+          account={account}
+          lastOnDevice={wallet.accounts.filter((entry) => entry.mode === 'local').length === 1}
+          onClose={() => setRemoving(false)}
+          onRemoved={() => {
+            setRemoving(false);
+            setDirty(false);
+            shell.replace({ name: 'accounts' });
+          }}
+        />
+      ) : null}
     </>
+  );
+}
+
+export function AccountSecretPage() {
+  const shell = useShell();
+  const frame = useFrameInfo();
+  const wallet = useWallet();
+  const proof = useProof();
+  const secret = useSecretReveal<string>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const running = useRef(false);
+  const page = frame?.route && 'page' in frame.route ? frame.route.page : undefined;
+  const secretId = page?.startsWith('secret/') ? page.slice(7) : null;
+  const account = wallet.accounts.find((entry) => entry.secretId === secretId);
+  const phrase = account?.kind === 'phrase';
+  const title = phrase ? W.showPhrase : W.showKey;
+  const { pop } = shell;
+  useShellHeader({ variant: 'sheet-pushed', title, onBack: pop }, [title, pop]);
+  useEffect(() => {
+    if (frame && !frame.isTop) secret.hide();
+  }, [frame?.isTop, secret.hide]);
+  const reveal = async () => {
+    if (!secretId || !account || running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError('');
+    const release = shell.hold('account-secret');
+    try {
+      const result = await withProof(proof, phrase ? 'reveal-phrase' : 'reveal-key', (given) =>
+        wallet.showSecret(secretId, given)
+      );
+      if (result.done) secret.reveal(result.value.value);
+    } catch (cause) {
+      if (!accountActionCancelled(cause)) setError(A.secretFailed);
+    } finally {
+      running.current = false;
+      setBusy(false);
+      release();
+    }
+  };
+  const copy = async () => {
+    if (!secret.value) return;
+    try {
+      await navigator.clipboard.writeText(secret.value);
+      scheduleClipboardClear();
+      shell.toast({ title: A.copied });
+    } catch {
+      setError(A.secretFailed);
+    }
+  };
+  if (!account) return <Notice tone="info">{A.missing}</Notice>;
+  return (
+    <div className="flex flex-col gap-4 p-4" data-account-secret="">
+      <Notice tone="warning">{A.neverShare}</Notice>
+      <RevealCover
+        revealed={secret.revealed}
+        onReveal={() => {
+          if (!busy) void reveal();
+        }}
+        label={A.reveal}
+        placeholder={
+          phrase ? (
+            <PhraseGrid words={Array.from({ length: 12 }, () => '••••••')} readOnly />
+          ) : (
+            <p className="break-all font-mono text-callout">{'•'.repeat(66)}</p>
+          )
+        }
+      >
+        {phrase ? (
+          <PhraseGrid words={secret.value?.split(/\s+/) ?? []} readOnly />
+        ) : (
+          <p className="break-all font-mono text-callout text-pax-primary">{secret.value}</p>
+        )}
+      </RevealCover>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      {secret.revealed ? (
+        <>
+          <Button variant="secondary" onClick={() => void copy()}>
+            {A.copySecret}
+          </Button>
+          <Button variant="text" onClick={secret.hide}>
+            {A.hideSecret}
+          </Button>
+        </>
+      ) : null}
+    </div>
   );
 }

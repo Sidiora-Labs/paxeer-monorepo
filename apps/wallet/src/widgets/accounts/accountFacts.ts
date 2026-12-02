@@ -8,7 +8,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAvatarPath } from '@/lib/avatar';
 import { resetStorageForLifecycle } from '@/platform/storage/registry';
 import { useWalletState } from '@/providers/WalletProvider';
-import { useWallet } from '@/wallet/WalletProvider';
+import { useWallet, type ListedAccount } from '@/wallet/WalletProvider';
+import { useProof } from '@/widgets/lock';
+import { VaultError } from '@/lib/wallet/v2/vault';
+import { withProof } from '@/widgets/security/proof-retry';
 import { clearAccountsPalette, usePaletteAccount } from './paletteAccount';
 import { W } from './wording';
 
@@ -63,12 +66,12 @@ export function useAccountFacts(): AccountFacts {
 export function useCopyAddress(address: string, onCopied?: () => void) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    setCopied(false);
+    return () => {
       if (timer.current) clearTimeout(timer.current);
-    },
-    []
-  );
+    };
+  }, [address]);
   const copy = useCallback(async () => {
     if (!address) return;
     await navigator.clipboard.writeText(address);
@@ -100,4 +103,101 @@ export function useSignOut() {
     }
   }, [wallet]);
   return { signOut, busy: wallet.busy, error };
+}
+
+export const ACCOUNT_WORDS = {
+  edit: 'Edit',
+  editAccount: 'Edit account',
+  done: 'Done',
+  add: 'Add account',
+  showHidden: 'Show hidden',
+  hidden: 'Hidden',
+  hide: 'Hide from list',
+  email: 'Email',
+  phrase: 'Recovery phrase',
+  key: 'Imported key',
+  path: 'Derivation path',
+  move: 'Move account',
+  moveUp: 'Move up',
+  moveDown: 'Move down',
+  reorderFailed: 'The account order could not be saved. Try again.',
+  hiddenFailed: 'The account visibility could not be saved. Try again.',
+  nameInvalid: 'Enter a name of 1 to 24 characters.',
+  unavailable: 'Accounts are not available',
+  tryAgain: 'Try again',
+  missing: 'This account is no longer on this device.',
+  remove: 'Remove account',
+  removing: 'Removing',
+  removed: 'Account removed',
+  removeFailed: 'The account could not be removed. Try again.',
+  phraseLoss:
+    'This removes the recovery phrase from this device. Without your written phrase these funds are lost.',
+  keyLoss:
+    'This removes the private key from this device. Without a copy of the key these funds are lost.',
+  deviceAgain: 'You will set up this device again.',
+  backupPhrase: 'I have a written copy of my recovery phrase',
+  backupKey: 'I have a copy of my private key',
+  backupNeeded: 'Confirm that you have a backup to remove this account.',
+  reveal: 'Reveal',
+  hideSecret: 'Hide',
+  secretFailed: 'The secret could not be shown. Try again.',
+  neverShare: 'Never share your recovery phrase or private key.',
+  copySecret: 'Copy',
+  copied: 'Copied',
+} as const;
+
+export function accountKindLabel(
+  account: ListedAccount,
+  accounts: readonly ListedAccount[]
+): string {
+  if (account.kind === 'embedded') return ACCOUNT_WORDS.email;
+  if (account.kind === 'single-key') return ACCOUNT_WORDS.key;
+  if (account.kind !== 'phrase') return custodyWord(account.mode, account.name);
+  const secrets = [
+    ...new Set(accounts.filter((entry) => entry.kind === 'phrase').map((entry) => entry.secretId)),
+  ];
+  return `${ACCOUNT_WORDS.phrase} ${secrets.indexOf(account.secretId) + 1}`;
+}
+
+export function accountPageId(account: ListedAccount): string {
+  return account.id.startsWith('local:')
+    ? account.id.slice(6)
+    : account.mode === 'embedded'
+      ? 'embedded'
+      : account.address.toLowerCase();
+}
+
+export function accountEditPage(account: ListedAccount): string {
+  return `edit/${accountPageId(account)}`;
+}
+
+export function isAccountLocked(error: unknown): boolean {
+  return Boolean(
+    error && typeof error === 'object' && 'code' in error && error.code === 'SESSION_LOCKED'
+  );
+}
+
+export function useAccountAccess() {
+  const wallet = useWallet();
+  const proof = useProof();
+  return async (operation: () => Promise<void>): Promise<void> => {
+    try {
+      await operation();
+      return;
+    } catch (error) {
+      if (!isAccountLocked(error)) throw error;
+    }
+    const result = await withProof(proof, 'device-lock', async (given) => {
+      if (given.kind === 'pin') await wallet.unlockLocalPin(given.pin);
+      else await wallet.unlockLocalPasskey();
+      await operation();
+    });
+    if (!result.done) throw new VaultError('CANCELLED');
+  };
+}
+
+export function accountActionCancelled(error: unknown): boolean {
+  return Boolean(
+    error && typeof error === 'object' && 'code' in error && error.code === 'CANCELLED'
+  );
 }
