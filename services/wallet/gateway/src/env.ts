@@ -82,6 +82,7 @@ export const EnvSchema = z
           return z.NEVER;
         }
       }),
+    LAYERX_TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(8).default(0),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
     CORS_ORIGINS: z
       .string()
@@ -261,6 +262,13 @@ export const EnvSchema = z
     RATE_LIMIT_ACCOUNT_PER_MINUTE: z.coerce.number().int().positive().default(60),
   })
   .superRefine((v, ctx) => {
+    if (v.LAYERX_TRUSTED_PROXY_HOPS > 0 && v.LAYERX_TRUSTED_PROXIES.length > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['LAYERX_TRUSTED_PROXY_HOPS'],
+        message: 'LAYERX_TRUSTED_PROXY_HOPS and LAYERX_TRUSTED_PROXIES cannot both be configured',
+      });
+    }
     if (
       Boolean(v.WALLET_IDENTITY_BINDING_TENANT) !==
       Boolean(v.WALLET_IDENTITY_BINDING_PRIVATE_KEY_FILE)

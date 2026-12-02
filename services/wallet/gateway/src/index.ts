@@ -4,7 +4,7 @@ import sensible from '@fastify/sensible';
 import cluster from 'node:cluster';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { env } from './env.js';
+import { env, type Env } from './env.js';
 import { closePool, getPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
 import { walletRoutes, walletSponsorRoutes } from './routes/wallet.js';
@@ -27,6 +27,14 @@ import { startActionWorker, type WorkerHandle } from './agent/actions/worker.js'
 /** Response header that names this service on every response it sends. */
 export const SERVED_BY_HEADER = 'x-served-by';
 export const SERVED_BY = 'paxeer-wallet-gateway';
+
+export function trustedProxySetting(
+  config: Pick<Env, 'LAYERX_TRUSTED_PROXY_HOPS' | 'LAYERX_TRUSTED_PROXIES'>
+) {
+  const hops = config.LAYERX_TRUSTED_PROXY_HOPS;
+  if (hops > 0) return (_address: string, hop: number) => hop < hops;
+  return config.LAYERX_TRUSTED_PROXIES.length > 0 ? config.LAYERX_TRUSTED_PROXIES : false;
+}
 
 async function evmApprovalRoutes(app: FastifyInstance): Promise<void> {
   await registerEvmApprovalRoutes(
@@ -58,7 +66,7 @@ export async function buildApp(): Promise<FastifyInstance> {
             }
           : undefined,
     },
-    trustProxy: env.LAYERX_TRUSTED_PROXIES.length > 0 ? env.LAYERX_TRUSTED_PROXIES : false,
+    trustProxy: trustedProxySetting(env),
     bodyLimit: 1_048_576, // 1 MB
   });
 
