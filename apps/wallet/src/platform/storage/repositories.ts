@@ -82,13 +82,18 @@ function parseJsonValue(
 }
 
 export type JsonValue =
-  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue };
 
-export type CustodyChoice = 'embedded' | 'injected';
+export type CustodyChoice = 'embedded' | 'injected' | 'local';
 
 function parseCustodyChoice(input: unknown): CustodyChoice | null {
   if (input === null || input === 'self-custody' || input === 'funded') return null;
-  if (input === 'embedded' || input === 'injected') {
+  if (input === 'embedded' || input === 'injected' || input === 'local') {
     return input;
   }
   throw new TypeError('Custody choice is invalid');
@@ -112,6 +117,29 @@ export const custodyChoiceRepository = defineStorageRepository({
   parse: parseCustodyChoice,
   legacyKeys: ['paxeer:wallet-kind'],
   migrateLegacy: (storage) => collectLegacyValue(storage, 'paxeer:wallet-kind'),
+});
+
+export type LocalIdleMinutes = 1 | 5 | 15 | 30;
+
+export const localIdleRepository = defineStorageRepository<LocalIdleMinutes>({
+  id: 'local-wallet-idle',
+  key: 'paxport:v1:local-wallet-idle',
+  owner: 'local-wallet',
+  schema: '1 | 5 | 15 | 30',
+  version: 1,
+  area: 'local',
+  sensitivity: 'preferences',
+  retention: 'Until reset, account removal, or uninstall',
+  quotaBytes: 256,
+  migration: 'No legacy value; use five minutes by default',
+  resetOn: ['reset', 'account-removal', 'uninstall'],
+  corruption: 'fail-closed',
+  prohibitedData: PROHIBITED,
+  fallback: () => 5,
+  parse: (input) => {
+    if (input === 1 || input === 5 || input === 15 || input === 30) return input;
+    throw new TypeError('Local wallet idle time is invalid');
+  },
 });
 
 export interface ContactRecord {

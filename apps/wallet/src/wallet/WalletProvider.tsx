@@ -19,16 +19,27 @@ import {
   UnsupportedMethodError,
   type PaxeerProviderConfig,
   type RequestArguments,
-  type CustodyMode,
   type Eip6963ProviderDetail,
   type Hex,
   type TypedDataPayload,
   type WalletTransaction,
 } from '@paxeer/wallet';
+import type { CustodyMode } from '@/domains/shell';
+import type { CustodySession } from '@/domains/custody';
+import type { Address, ChainId, HexData } from '@/domains/shared';
+import { resolveFeeOverrides } from '@/lib/fees';
+import { createLocalWalletEngine, type LocalWalletEnvironment } from '@/lib/wallet/local';
+import { bindSessionBrowser } from '@/lib/wallet/v2/session-browser';
+import type { IdleMinutes } from '@/lib/wallet/v2/session';
+import type { createVault, VaultProof, VaultState } from '@/lib/wallet/v2/vault';
 import type { WalletAccount } from '@/lib/wallet/types';
 import { announceRpcChanged, getActiveRpcUrl, PAXEER_CONFIG } from '@/lib/constants';
 import { isVirtualChainId, virtualNetwork } from '@/lib/networks';
-import { custodyChoiceRepository, preferencesRepository } from '@/platform/storage/repositories';
+import {
+  custodyChoiceRepository,
+  localIdleRepository,
+  preferencesRepository,
+} from '@/platform/storage/repositories';
 import { authRedirectUrl, resolveWalletConfig, type WalletConfig } from './config';
 import { IdentitySession, type IdentityProvider, type IdentityUser } from './identity';
 import {
@@ -36,6 +47,7 @@ import {
   discoverInjectedWallets,
   EMBEDDED_WALLET_INFO,
   injectedWallet,
+  localWallet,
   transferTransaction,
   type TransferRequest,
 } from './session';
@@ -114,7 +126,7 @@ export class WalletNetworkProvider extends PaxeerProvider {
   }
 }
 
-export type WalletStatus = 'loading' | 'signed-out' | 'connecting' | 'ready';
+export type WalletStatus = 'loading' | 'signed-out' | 'connecting' | 'ready' | 'locked';
 
 export interface WalletContextValue {
   readonly status: WalletStatus;
@@ -126,6 +138,38 @@ export interface WalletContextValue {
   readonly identity: IdentityUser | null;
   readonly wallet: WalletInterface | null;
   readonly injected: readonly Eip6963ProviderDetail[];
+  readonly localAvailable: boolean;
+  readonly hasLocalWallet: boolean;
+  readonly localState: VaultState;
+  readonly localSession: Extract<CustodySession, { kind: 'local' }> | null;
+  readonly localIdleMinutes: IdleMinutes;
+  readonly generateLocalPhrase: (words?: 12 | 24) => Promise<string>;
+  readonly createLocalWallet: (phrase: string, pin: string) => Promise<void>;
+  readonly restoreLocalWallet: (
+    phrase: string,
+    pin: string,
+    replace?: boolean,
+    confirmedLoss?: boolean
+  ) => Promise<void>;
+  readonly importLocalKey: (key: string, pin: string) => Promise<void>;
+  readonly connectLocal: () => Promise<void>;
+  readonly unlockLocalPin: (pin: string) => Promise<void>;
+  readonly unlockLocalPasskey: () => Promise<void>;
+  readonly lockLocal: () => void;
+  readonly refreshLocalState: () => Promise<void>;
+  readonly setLocalIdleMinutes: (minutes: IdleMinutes) => void;
+  readonly changeLocalPin: (proof: VaultProof, nextPin: string) => Promise<void>;
+  readonly addLocalPasskey: (proof: VaultProof) => Promise<void>;
+  readonly removeLocalPasskey: (proof: VaultProof) => Promise<void>;
+  readonly showLocalPhrase: <T>(
+    proof: VaultProof,
+    view: (phrase: string) => T | Promise<T>
+  ) => Promise<T>;
+  readonly showLocalKey: <T>(
+    proof: VaultProof,
+    view: (key: string) => T | Promise<T>
+  ) => Promise<T>;
+  readonly removeLocalWallet: (proof: VaultProof) => Promise<void>;
   readonly embeddedAvailable: boolean;
   readonly configError: string | null;
   readonly error: string | null;
@@ -166,6 +210,9 @@ export interface WalletProviderProps {
   readonly identity?: IdentitySession | null;
   readonly eventTarget?: EventTarget;
   readonly fetch?: typeof fetch;
+  readonly confirm?: PaxeerProviderConfig['confirm'];
+  readonly local?: LocalWalletEnvironment;
+  readonly localReadProvider?: ethers.JsonRpcApiProvider;
 }
 
 interface Connection {
@@ -213,6 +260,9 @@ export function WalletProvider({
   identity: identityProp,
   eventTarget,
   fetch: fetchImpl,
+  confirm,
+  local,
+  localReadProvider,
 }: WalletProviderProps) {
   const resolved = useMemo(() => {
     if (configProp !== undefined) {
@@ -255,9 +305,234 @@ export function WalletProvider({
   }, []);
   const injectedRef = useRef<Eip6963ProviderDetail[]>([]);
 
+  const confirmRef = useRef(confirm);
+  confirmRef.current = confirm;
+  const readProviderRef = useRef(localReadProvider);
+  readProviderRef.current = localReadProvider;
+  const nodeRef = useRef<{ url: string; provider: ethers.JsonRpcProvider } | null>(null);
+  const readNode = useCallback(() => {
+    if (readProviderRef.current) return readProviderRef.current;
+    const url = getActiveRpcUrl();
+    if (nodeRef.current?.url !== url) {
+      nodeRef.current?.provider.destroy();
+      nodeRef.current = { url, provider: new ethers.JsonRpcProvider(url) };
+    }
+    return nodeRef.current.provider;
+  }, []);
+  const [localEngine] = useState(() =>
+    createLocalWalletEngine(local ?? {}, {
+      chainId: expectedChain,
+      read: (request) =>
+        readNode().send(
+          request.method,
+          request.params === undefined
+            ? []
+            : Array.isArray(request.params)
+              ? [...request.params]
+              : { ...request.params }
+        ),
+      fee: () => resolveFeeOverrides(readNode()),
+      confirm: (request) => {
+        if (!confirmRef.current)
+          throw new WalletUnavailableError('wallet confirmation is unavailable');
+        return confirmRef.current(request);
+      },
+    })
+  );
+  const [localState, setLocalState] = useState<VaultState>({
+    hasWallet: false,
+    address: undefined,
+    kind: undefined,
+    hasPasskey: false,
+    locked: true,
+    waitSeconds: 0,
+  });
+  const [localIdleMinutes, publishIdleMinutes] = useState<IdleMinutes>(5);
+
+  const refreshLocalState = useCallback(async (): Promise<void> => {
+    const vault = await localEngine.vault();
+    const state = await vault.state();
+    setLocalState(state);
+    publishIdleMinutes(localEngine.session.idleMinutes);
+    if (connectionRef.current.mode !== 'local') return;
+    if (!state.hasWallet || !state.address) {
+      setConnection(signedOut('local'));
+      return;
+    }
+    const address = ethers.getAddress(state.address) as Hex;
+    if (state.locked) {
+      setConnection({
+        chainId: expectedRef.current,
+        status: 'locked',
+        mode: 'local',
+        address,
+        identity: null,
+        wallet: null,
+      });
+      return;
+    }
+    if (connectionRef.current.status === 'ready' && connectionRef.current.address === address)
+      return;
+    const provider = await vault.provider();
+    if (localEngine.session.state !== 'unlocked' || connectionRef.current.mode !== 'local') return;
+    const epoch = epochRef.current + 1;
+    const wallet: WalletInterface = localWallet(provider, {
+      chainId: expectedRef.current,
+      account: address,
+      current: () =>
+        localEngine.session.state === 'unlocked' &&
+        connectionRef.current.mode === 'local' &&
+        connectionRef.current.wallet === wallet &&
+        epochRef.current === epoch,
+    });
+    setConnection({
+      chainId: expectedRef.current,
+      status: 'ready',
+      mode: 'local',
+      address,
+      identity: null,
+      wallet,
+    });
+  }, [localEngine, setConnection]);
+
+  const lockLocal = useCallback((): void => {
+    ++adoptionRef.current;
+    localEngine.session.lock();
+    setLocalState((previous) => ({ ...previous, locked: true }));
+    if (connectionRef.current.mode === 'local') {
+      setConnection((previous) => ({
+        ...previous,
+        status: previous.address ? 'locked' : 'signed-out',
+        wallet: null,
+      }));
+    }
+  }, [localEngine, setConnection]);
+
+  const leaveLocal = useCallback(() => {
+    if (connectionRef.current.mode === 'local') {
+      lockLocal();
+      custodyChoiceRepository.remove();
+    }
+  }, [lockLocal]);
+
+  const connectLocal = useCallback(async (): Promise<void> => {
+    ++adoptionRef.current;
+    lockLocal();
+    custodyChoiceRepository.write('local');
+    setConnection(signedOut('local'));
+    await refreshLocalState();
+  }, [lockLocal, refreshLocalState, setConnection]);
+
+  const runLocal = useCallback(
+    async (
+      operation: (vault: ReturnType<typeof createVault>) => Promise<void>,
+      select = false
+    ): Promise<void> => {
+      if (select) {
+        lockLocal();
+        custodyChoiceRepository.write('local');
+        setConnection(signedOut('local'));
+      }
+      const adoption = ++adoptionRef.current;
+      setBusy(true);
+      setError(null);
+      try {
+        await operation(await localEngine.vault());
+        if (adoption !== adoptionRef.current) {
+          lockLocal();
+          throw new WalletNotReadyError('local wallet');
+        }
+      } catch (cause) {
+        setError(message(cause));
+        throw cause;
+      } finally {
+        try {
+          await refreshLocalState();
+        } finally {
+          setBusy(false);
+        }
+      }
+    },
+    [localEngine, lockLocal, refreshLocalState, setConnection]
+  );
+
+  const setLocalIdleMinutes = useCallback(
+    (minutes: IdleMinutes): void => {
+      const saved = localIdleRepository.write(minutes).value;
+      localEngine.session.setIdleMinutes(saved);
+      publishIdleMinutes(saved);
+    },
+    [localEngine]
+  );
+
+  const localActions = useMemo(
+    () => ({
+      generateLocalPhrase: async (words?: 12 | 24) => (await localEngine.vault()).create(words),
+      createLocalWallet: (phrase: string, pin: string) =>
+        runLocal((vault) => vault.create(phrase, pin), true),
+      restoreLocalWallet: (phrase: string, pin: string, replace = false, confirmedLoss = false) =>
+        runLocal((vault) => vault.restore(phrase, pin, replace, confirmedLoss), true),
+      importLocalKey: (key: string, pin: string) =>
+        runLocal((vault) => vault.importKey(key, pin), true),
+      unlockLocalPin: (pin: string) => runLocal((vault) => vault.unlockPin(pin), true),
+      unlockLocalPasskey: () => runLocal((vault) => vault.unlockPasskey(), true),
+      changeLocalPin: (proof: VaultProof, nextPin: string) =>
+        runLocal((vault) => vault.changePin(proof, nextPin)),
+      addLocalPasskey: (proof: VaultProof) => runLocal((vault) => vault.addPasskey(proof)),
+      removeLocalPasskey: (proof: VaultProof) => runLocal((vault) => vault.removePasskey(proof)),
+      showLocalPhrase: async <T,>(proof: VaultProof, view: (phrase: string) => T | Promise<T>) =>
+        (await localEngine.vault()).showPhrase(proof, view),
+      showLocalKey: async <T,>(proof: VaultProof, view: (key: string) => T | Promise<T>) =>
+        (await localEngine.vault()).showKey(proof, view),
+      removeLocalWallet: (proof: VaultProof) =>
+        runLocal(async (vault) => {
+          await vault.remove(proof);
+          localIdleRepository.remove();
+          if (connectionRef.current.mode === 'local') {
+            custodyChoiceRepository.remove();
+            setConnection(signedOut(null));
+          }
+        }),
+    }),
+    [localEngine, runLocal, setConnection]
+  );
+
+  useEffect(() => {
+    const stop = localEngine.session.onLock(() => {
+      setLocalState((previous) => ({ ...previous, locked: true }));
+      if (connectionRef.current.mode === 'local') {
+        setConnection((previous) => ({
+          ...previous,
+          status: previous.address ? 'locked' : 'signed-out',
+          wallet: null,
+        }));
+      }
+    });
+    const browserWindow =
+      local?.window ??
+      (typeof window !== 'undefined' && typeof window.BroadcastChannel === 'function'
+        ? window
+        : undefined);
+    const browserDocument =
+      local?.document ?? (typeof document === 'undefined' ? undefined : document);
+    const unbind =
+      browserWindow && browserDocument
+        ? bindSessionBrowser(localEngine.session, browserWindow, browserDocument, localEngine.now)
+        : undefined;
+    return () => {
+      stop();
+      unbind?.();
+      localEngine.session.lock();
+      nodeRef.current?.provider.destroy();
+      nodeRef.current = null;
+    };
+  }, [localEngine, setConnection, local?.window, local?.document]);
+
   const connectEmbedded = useCallback(async (): Promise<Hex> => {
     if (!config || !identity)
       throw new WalletUnavailableError(resolved.error ?? 'the embedded wallet is not configured');
+    ++adoptionRef.current;
+    leaveLocal();
     setBusy(true);
     setError(null);
     setConnection((prev) => ({ ...prev, status: 'connecting', mode: 'embedded' }));
@@ -269,6 +544,7 @@ export function WalletProvider({
           token: identity.gatewayToken,
           chainId: config.chainId,
           fetch: fetchImpl,
+          confirm,
         }),
         EMBEDDED_WALLET_INFO
       );
@@ -297,7 +573,7 @@ export function WalletProvider({
     } finally {
       setBusy(false);
     }
-  }, [config, identity, fetchImpl, resolved.error, expectedChain]);
+  }, [config, identity, fetchImpl, confirm, resolved.error, expectedChain, leaveLocal]);
 
   const adoptInjected = useCallback(
     async (detail: Eip6963ProviderDetail, prompt: boolean): Promise<Hex | null> => {
@@ -363,6 +639,7 @@ export function WalletProvider({
     async (uuid: string): Promise<Hex> => {
       const detail = injectedRef.current.find((candidate) => candidate.info.uuid === uuid);
       if (!detail) throw new WalletUnavailableError('the injected wallet is no longer announced');
+      leaveLocal();
       setBusy(true);
       setError(null);
       setConnection((prev) => ({ ...prev, status: 'connecting', mode: 'injected' }));
@@ -378,7 +655,7 @@ export function WalletProvider({
         setBusy(false);
       }
     },
-    [adoptInjected]
+    [adoptInjected, leaveLocal]
   );
 
   useEffect(() => {
@@ -402,6 +679,19 @@ export function WalletProvider({
     const choice = custodyChoiceRepository.read();
     void (async () => {
       try {
+        if (localEngine.available) {
+          const idle = localIdleRepository.read();
+          localEngine.session.setIdleMinutes(idle);
+          publishIdleMinutes(idle);
+          const state = await (await localEngine.vault()).state();
+          if (!alive) return;
+          setLocalState(state);
+          if (choice === 'local' && state.hasWallet) {
+            setConnection(signedOut('local'));
+            await refreshLocalState();
+            return;
+          }
+        }
         if (choice === 'embedded' && identity && (await identity.session())) {
           await connectEmbedded();
           return;
@@ -426,7 +716,7 @@ export function WalletProvider({
       injectedRef.current = [];
       setInjected([]);
     };
-  }, [eventTarget, identity, connectEmbedded, adoptInjected]);
+  }, [eventTarget, identity, connectEmbedded, adoptInjected, localEngine, refreshLocalState]);
 
   useEffect(() => {
     if (!identity) return undefined;
@@ -542,6 +832,8 @@ export function WalletProvider({
       setBusy(true);
       setError(null);
       try {
+        ++adoptionRef.current;
+        leaveLocal();
         custodyChoiceRepository.write('embedded');
         await identity.signInWithProvider(provider, redirect());
       } catch (cause) {
@@ -551,7 +843,7 @@ export function WalletProvider({
         setBusy(false);
       }
     },
-    [identity, redirect, resolved.error]
+    [identity, redirect, resolved.error, leaveLocal]
   );
 
   const requireWallet = useCallback((action: string): WalletInterface => {
@@ -585,6 +877,11 @@ export function WalletProvider({
   const signOut = useCallback(async (): Promise<void> => {
     const current = connectionRef.current;
     adoptionRef.current += 1;
+    if (current.mode === 'local') {
+      lockLocal();
+      setError(null);
+      return;
+    }
     setConnection(signedOut(null));
     setBusy(true);
     try {
@@ -596,7 +893,7 @@ export function WalletProvider({
     } finally {
       setBusy(false);
     }
-  }, [identity]);
+  }, [identity, lockLocal]);
 
   const sendTransaction = useCallback(
     async (tx: WalletTransaction) => {
@@ -643,17 +940,67 @@ export function WalletProvider({
     );
   }, []);
 
+  const localSession = useMemo<Extract<CustodySession, { kind: 'local' }> | null>(() => {
+    if (!localState.hasWallet || !localState.address) return null;
+    const account = {
+      address: ethers.getAddress(localState.address) as Address,
+      chainId: expectedChain as ChainId,
+    };
+    return {
+      kind: 'local',
+      snapshot: { accounts: [account], activeAccount: account, locked: localState.locked },
+      capabilities: {
+        getReceiveAddress: async () => account.address,
+        submitTransfer: async (request) => {
+          if (connectionRef.current.mode !== 'local')
+            throw new WalletNotReadyError('local transfer');
+          const asset = request.amount.asset;
+          if (asset.chainId !== account.chainId)
+            throw new ChainDisconnectedError(asset.chainId, account.chainId);
+          if (asset.address !== 'native' && request.data !== undefined)
+            throw new WalletUnavailableError('token transfers do not accept custom data');
+          const tx = transferTransaction(
+            {
+              to: request.to,
+              value: ethers.formatUnits(request.amount.baseUnits, asset.decimals),
+              tokenAddress: asset.address === 'native' ? undefined : asset.address,
+              decimals: asset.decimals,
+            },
+            expectedChain
+          );
+          const hash = await sendTransaction({
+            ...tx,
+            data: request.data === undefined ? tx.data : (ethers.hexlify(request.data) as Hex),
+          });
+          return { chainId: account.chainId, transactionHash: hash as HexData };
+        },
+        lock: lockLocal,
+      },
+    };
+  }, [localState, expectedChain, sendTransaction, lockLocal]);
+
   const value = useMemo<WalletContextValue>(
     () => ({
       status: connection.status,
       mode: connection.mode,
       address: connection.address,
-      chainId: connection.status === 'ready' ? connection.chainId : null,
+      chainId:
+        connection.status === 'ready' || connection.status === 'locked' ? connection.chainId : null,
       writeEpoch,
       isWriteCurrent,
       identity: connection.identity,
       wallet: connection.wallet,
       injected,
+      localAvailable: localEngine.available,
+      hasLocalWallet: localState.hasWallet,
+      localState,
+      localSession,
+      localIdleMinutes,
+      ...localActions,
+      connectLocal,
+      lockLocal,
+      refreshLocalState,
+      setLocalIdleMinutes,
       embeddedAvailable: Boolean(config && identity),
       configError: resolved.error,
       error,
@@ -673,6 +1020,15 @@ export function WalletProvider({
     }),
     [
       connection,
+      localEngine,
+      localState,
+      localSession,
+      localIdleMinutes,
+      localActions,
+      connectLocal,
+      lockLocal,
+      refreshLocalState,
+      setLocalIdleMinutes,
       expectedChain,
       writeEpoch,
       isWriteCurrent,
@@ -728,7 +1084,7 @@ export function walletAccount(
 ): WalletAccount {
   return {
     id: `${mode}:${address.toLowerCase()}`,
-    kind: mode === 'embedded' ? 'managed' : 'injected',
+    kind: mode === 'embedded' ? 'managed' : mode,
     address,
     name: label ?? `${address.slice(0, 6)}…${address.slice(-4)}`,
     derivationPath: '',
@@ -739,7 +1095,7 @@ export function walletAccount(
 export function useWalletState(): WalletState {
   const { status, mode, address, identity, wallet } = useWallet();
   return useMemo(() => {
-    if (status !== 'ready' || !mode || !address) {
+    if ((status !== 'ready' && status !== 'locked') || !mode || !address) {
       return {
         ready: status !== 'loading' && status !== 'connecting',
         hasWallet: false,
