@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pointer capabilities</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/base.css">
+<body><p id="pointer"></p>
+<script>
+  document.querySelector("#pointer").textContent = `Pointer ${matchMedia("(pointer: coarse)").matches ? "coarse" : "fine"}; touch ${navigator.maxTouchPoints > 0}`;
+</script>
+</body>
+</html>

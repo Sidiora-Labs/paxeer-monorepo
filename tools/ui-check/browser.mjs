@@ -173,7 +173,7 @@ export function measureGeometry(elements) {
   };
 }
 
-export function measurePage({ limits, typeScale, doubled, reduced }) {
+export function measurePage({ limits, typeScale, doubled, reduced, touch = window.innerWidth <= limits.touchWidth }) {
   const { elements, visible, selector, findingShifts, motions, parentElement } = window.__uiCheck;
   const layers = new Map();
   const layerOf = (element) => {
@@ -230,7 +230,7 @@ export function measurePage({ limits, typeScale, doubled, reduced }) {
     const interactive = element.matches("button,a[href],input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=slider],[role=tab],[role=menuitem],[onclick],[tabindex]:not([tabindex='-1']),[contenteditable=true]");
     if (hasText(element) || (rect.width > 0 && rect.height > 0 && (interactive || element.matches("img,svg,canvas,video,iframe,object,embed")))) hasContent = true;
     const inlineLink = element.matches("a[href]") && style.display === "inline" && element.parentElement && [...element.parentElement.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
-    if (width <= limits.touchWidth && interactive && !element.matches(":disabled,[aria-disabled=true]") && !inlineLink && (rect.width < limits.touch || rect.height < limits.touch)) {
+    if (touch && interactive && !element.matches(":disabled,[aria-disabled=true]") && !inlineLink && (rect.width < limits.touch || rect.height < limits.touch)) {
       let areaWidth = rect.width;
       let areaHeight = rect.height;
       if (style.position !== "static" && style.display !== "inline" && Number.isFinite(element.offsetWidth) && Number.isFinite(element.offsetHeight)
