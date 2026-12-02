@@ -31,7 +31,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatUnits, JsonRpcProvider } from 'ethers';
 import { useWallet, useWalletState } from '@/providers/WalletProvider';
 import { getActiveRpcUrl } from '@/lib/constants';
-import { setSwapNetwork } from '@/lib/swap/network';
+import { setSwapNetwork, SWAP_READ_PATHS } from '@/lib/swap/network';
 import { SwapQuoteSkeleton } from '@/components/ui/Skeletons';
 import { parseAmountToWei } from './util';
 import { classifySwapError } from './prettifyError';
@@ -65,8 +65,8 @@ export function SwapWidget(props: SwapWidgetProps) {
     return {
       chainId,
       endpoint,
-      indexerUrl: '/wallet/api/wallet',
-      metadataUrl: '/wallet/api/sdk/metadata/tokens',
+      indexerUrl: SWAP_READ_PATHS.indexerUrl,
+      metadataUrl: SWAP_READ_PATHS.metadataUrl,
     };
   }, [wallet.status, chainId, endpoint]);
   const [configured, setConfigured] = useState<typeof network>(null);

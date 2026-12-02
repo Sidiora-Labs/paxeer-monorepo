@@ -2,6 +2,11 @@ import { ethers } from 'ethers';
 import { CONTRACTS, TOKENS, SIDIORA_POOL_REGISTRY_ABI } from './sdk';
 import type { SwapToken } from './constants';
 
+export const SWAP_READ_PATHS = {
+  indexerUrl: '/wallet/api/wallet',
+  metadataUrl: '/wallet/api/sidiora/metadata',
+} as const;
+
 export interface SwapNetwork {
   chainId: number;
   endpoint: string;
