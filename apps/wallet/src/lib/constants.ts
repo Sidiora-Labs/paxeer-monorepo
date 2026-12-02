@@ -5,7 +5,7 @@ import { networkForChainId } from './networks';
 export const PAXEER_CONFIG = {
   rpcUrl: process.env.NEXT_PUBLIC_PAXEER_RPC_URL ?? '',
   chainId: Number(process.env.NEXT_PUBLIC_CHAIN_ID) || 125,
-  explorerBase: process.env.NEXT_PUBLIC_EXPLORER_BASE || 'https://paxscan.io',
+  explorerBase: 'https://paxscan.io',
   // Same-origin proxy paths. The Next route handler at
   // `/wallet/api/wallet/[...path]` forwards to BLOCKSCOUT_UPSTREAM_BASE on the
   // server. Keeping these as relative paths means no upstream host ever

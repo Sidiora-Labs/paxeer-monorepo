@@ -1,8 +1,4 @@
-import {
-  convertFromUsd,
-  formatUsdAsFiat,
-  type FiatCurrency,
-} from '@/lib/currency';
+import { convertFromUsd, formatUsdAsFiat, type FiatCurrency } from '@/lib/currency';
 import { preferencesRepository } from '@/platform/storage/repositories';
 
 export function shortenAddress(addr: string, chars = 4): string {
@@ -35,11 +31,7 @@ export function formatBalance(wei: string | bigint, decimals = 18, display = 4):
 
 export function formatUsd(value: number): string {
   const preferences = preferencesRepository.read();
-  return formatUsdAsFiat(
-    value,
-    preferences.language,
-    preferences.currency as FiatCurrency,
-  );
+  return formatUsdAsFiat(value, preferences.language, preferences.currency as FiatCurrency);
 }
 
 export function formatPrice(price: number): string {

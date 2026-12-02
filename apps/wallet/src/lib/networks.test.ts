@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { PAXEER_CONFIG } from './constants';
+import { explorerUrl } from './security/navigation';
 import {
   VIRTUAL_CHAIN_ID_BASE,
   isVirtualChainId,
@@ -53,3 +54,21 @@ function networks_derive_urls_and_validate_ids() {
 }
 
 test(networks_derive_urls_and_validate_ids.name, networks_derive_urls_and_validate_ids);
+
+function networks_explorer_links_use_the_links_network() {
+  const network = virtualNetwork(VIRTUAL_CHAIN_ID_BASE + 7, 'Seventh chain');
+  for (const path of ['/tx/0x1234', '/address/0x1234', '/token/0x1234']) {
+    expect(explorerUrl(path, network)).toBe(`${network.explorerUrl}${path}`);
+    expect(explorerUrl(path, rootNetwork())).toBe(`${PAXEER_CONFIG.explorerBase}${path}`);
+    expect(explorerUrl(path, { ...network, explorerUrl: '' })).toBeNull();
+  }
+  expect(explorerUrl('', network)).toBe(`${network.explorerUrl}/`);
+  expect(explorerUrl('/tx/0x1234', { ...network, explorerUrl: `${network.explorerUrl}/` })).toBe(
+    `${network.explorerUrl}/tx/0x1234`
+  );
+}
+
+test(
+  networks_explorer_links_use_the_links_network.name,
+  networks_explorer_links_use_the_links_network
+);
