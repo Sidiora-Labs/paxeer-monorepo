@@ -24,6 +24,7 @@ export interface PaletteItem {
   group: PaletteGroup;
   title: string;
   hint?: string;
+  disabled?: boolean;
   keywords?: readonly string[];
   icon?: ReactNode;
   run(shell: ShellApi): void;

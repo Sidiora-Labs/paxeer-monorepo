@@ -99,6 +99,15 @@ export type TxRequest = z.infer<typeof TxRequest>;
 export const SignTxBody = z.object({ tx: TxRequest }).strict();
 export const SendTxBody = z.object({ tx: TxRequest }).strict();
 
+export const SendTxHeaders = z.object({
+  'idempotency-key': z
+    .string()
+    .min(1)
+    .max(128)
+    .regex(/^[A-Za-z0-9._:-]+$/)
+    .optional(),
+});
+
 export const SignMessageBody = z
   .object({
     message: z.string().min(1).max(10_000),

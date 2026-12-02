@@ -74,11 +74,11 @@ function tx(value: string, nonce?: number) {
   return { to: recipient, value, gas: '21000', ...fees, ...(nonce === undefined ? {} : { nonce }) };
 }
 
-async function send(wallet: SendWallet, value: string, nonce?: number) {
+async function send(wallet: SendWallet, value: string, nonce?: number, key?: string) {
   return harness.app.inject({
     method: 'POST',
     url: '/v1/wallet/send',
-    headers: wallet.headers,
+    headers: { ...wallet.headers, ...(key ? { 'idempotency-key': key } : {}) },
     payload: { tx: tx(value, nonce) },
   });
 }
@@ -213,7 +213,7 @@ async function hold(wallet: SendWallet) {
   const lower = reserve.json().signed_tx as Hex;
   retainedSecrets.add(lower.slice(2));
   expect(parseTransaction(lower).nonce).toBe(0);
-  const answer = await send(wallet, '17');
+  const answer = await send(wallet, '17', undefined, wallet.id);
   expect(answer.statusCode).toBe(202);
   expect(answer.json()).toMatchObject({ status: 'held', nonce: 1, retry: 'poll_receipt' });
   const hash = answer.json().tx_hash as Hex;
@@ -356,7 +356,7 @@ async function held_send_is_an_outcome_and_its_repeat_answers_with_the_first_has
   const wallet = await harness.wallet(accounts[5]!.privateKey);
   const { hash, lower } = await hold(wallet);
   const before = broadcasts.length;
-  const repeat = await send(wallet, '17');
+  const repeat = await send(wallet, '17', undefined, wallet.id);
   expect(repeat.statusCode).toBe(202);
   expect(repeat.json()).toMatchObject({
     status: 'held',
@@ -377,7 +377,7 @@ async function held_send_is_an_outcome_and_its_repeat_answers_with_the_first_has
   expect(count.rows[0]!.count).toBe('2');
   expect((await journal(hash)).phase).toBe('signed');
   await harness.restart();
-  const reopened = await send(wallet, '17');
+  const reopened = await send(wallet, '17', undefined, wallet.id);
   expect(reopened.statusCode).toBe(202);
   expect(reopened.json()).toMatchObject({ status: 'held', tx_hash: hash });
   await rpc.sendRawTransaction(lower);

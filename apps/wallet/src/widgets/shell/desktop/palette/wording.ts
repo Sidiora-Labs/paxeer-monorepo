@@ -27,6 +27,7 @@ export const PALETTE_WORDING = {
   'group.settings': 'Settings',
   'group.contacts': 'Contacts',
 
+  'page.heldHint': 'Finish the current step first',
   'page.wallet': 'Wallet',
   'page.swap': 'Swap',
   'page.activity': 'Activity',
