@@ -28,7 +28,7 @@ export function useFeeInfo() {
       const run = close.current;
       close.current = null;
       if (run) run();
-      else window.history.back();
+      else if (shell.location.overlay === FEE_INFO_OVERLAY) shell.pop();
     },
   };
 }
@@ -62,7 +62,13 @@ export function FeeInfoSheet({
   );
   if (shell.interface === 'desktop' && anchor) {
     return (
-      <Popover open={open} onClose={onClose} anchor={anchor} width={320} label={t.send.feeInfoTitle}>
+      <Popover
+        open={open}
+        onClose={onClose}
+        anchor={anchor}
+        width={320}
+        label={t.send.feeInfoTitle}
+      >
         <div data-send-fee-info="popover" className="flex flex-col gap-3 p-4">
           <p className={cn('text-pax-strong', TYPE.bodyStrong)}>{t.send.feeInfoTitle}</p>
           <p className={cn('text-pax-secondary', TYPE.footnote)}>{t.send.feeInfoBody}</p>
