@@ -671,8 +671,9 @@ async function renderView(worker, surface, view, state, configuration, out, inde
   }
   const completed = { ...render };
   completed.findings = findings.map((finding) => ({ view: view.name, state: state.name, size: render.size, scheme, mode, ...finding }));
-  const loadRetryCause = findings.length && findings.every((finding) => finding.kind === "load" && retryCauses.has(finding))
-    ? { cause: retryCauses.get(findings[0]), ...findings[0].values } : null;
+  const failingFindings = findings.filter((finding) => !surface.reportedKinds?.includes(finding.kind));
+  const loadRetryCause = failingFindings.length && failingFindings.every((finding) => finding.kind === "load" && retryCauses.has(finding))
+    ? { cause: retryCauses.get(failingFindings[0]), ...failingFindings[0].values } : null;
   return { render: completed, loadRetryCause };
 }
 
