@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, test, vi } from 'vitest';
+import { watchDecision } from '../widgets/shell/InterfaceWatch';
 import {
   decideInterface,
   INTERFACE_QUERY,
+  INTERFACE_POINTER_ATTRIBUTE,
   interfaceBootstrapScript,
   platformFromUserAgent,
   readInterface,
@@ -13,13 +15,71 @@ const root = document.documentElement;
 
 afterEach(() => {
   root.removeAttribute('data-interface');
+  root.removeAttribute(INTERFACE_POINTER_ATTRIBUTE);
   root.removeAttribute('data-platform');
   root.removeAttribute('data-input');
   vi.restoreAllMocks();
 });
 
+function touch_pages_keep_their_painted_interface_across_width_changes() {
+  root.setAttribute(INTERFACE_POINTER_ATTRIBUTE, 'coarse');
+  for (const painted of ['phone', 'desktop'] as const) {
+    root.setAttribute('data-interface', painted);
+    for (const matches of [true, false, true]) {
+      const wanted = decideInterface(matches);
+      expect(wanted).toBe(painted);
+      expect(watchDecision({ painted, wanted, held: false, guardLeft: 0 })).toBe('stay');
+    }
+  }
+}
+
+function fine_pointer_interface_changes_wait_for_a_flow_to_end() {
+  root.setAttribute(INTERFACE_POINTER_ATTRIBUTE, 'fine');
+  root.setAttribute('data-interface', 'desktop');
+  const wanted = decideInterface(true);
+  expect(wanted).toBe('phone');
+  expect(watchDecision({ painted: 'desktop', wanted, held: true, guardLeft: 0 })).toBe('wait-hold');
+  expect(watchDecision({ painted: 'desktop', wanted, held: false, guardLeft: 0 })).toBe('reload');
+}
+
+function platform_detection_includes_desktop_site_and_touch_signals() {
+  expect(platformFromUserAgent('Mozilla/5.0 (X11; Linux x86_64)', 5)).toBe('android');
+  expect(platformFromUserAgent('Mozilla/5.0 (X11; Linux x86_64)', 0, 'Android')).toBe('android');
+  expect(platformFromUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)', 5)).toBe('ios');
+  expect(platformFromUserAgent('Mozilla/5.0 (iPad; CPU OS 18_0)', 5)).toBe('ios');
+  expect(platformFromUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 5)).toBe('ios');
+  expect(platformFromUserAgent('Mozilla/5.0 (X11; Linux x86_64)', 0, 'Linux')).toBe('ios');
+}
+
+function platform_bootstrap_and_attribute_fallback_use_the_same_detection() {
+  new Function(interfaceBootstrapScript())();
+  const painted = readPlatform();
+  root.removeAttribute('data-platform');
+  expect(readPlatform()).toBe(painted);
+  expect(interfaceBootstrapScript()).toContain(platformFromUserAgent.toString());
+}
+
+test(
+  touch_pages_keep_their_painted_interface_across_width_changes,
+  touch_pages_keep_their_painted_interface_across_width_changes
+);
+test(
+  fine_pointer_interface_changes_wait_for_a_flow_to_end,
+  fine_pointer_interface_changes_wait_for_a_flow_to_end
+);
+test(
+  platform_detection_includes_desktop_site_and_touch_signals,
+  platform_detection_includes_desktop_site_and_touch_signals
+);
+test(
+  platform_bootstrap_and_attribute_fallback_use_the_same_detection,
+  platform_bootstrap_and_attribute_fallback_use_the_same_detection
+);
+
 function runScript(phone: boolean, agent: string) {
-  window.matchMedia = ((query: string) => ({ matches: query === INTERFACE_QUERY && phone })) as typeof window.matchMedia;
+  window.matchMedia = ((query: string) => ({
+    matches: query === INTERFACE_QUERY && phone,
+  })) as typeof window.matchMedia;
   vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(agent);
   new Function(interfaceBootstrapScript())();
 }

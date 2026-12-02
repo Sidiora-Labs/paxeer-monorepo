@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import { DEFAULT_SELECTION, THEME_IDS, themeCatalogue } from './catalogue';
 import {
   CONTROL_CONTRAST,
@@ -33,6 +33,46 @@ function lightness(value: string): number {
   const y = relativeLuminance(value);
   return y > 216 / 24389 ? 116 * Math.cbrt(y) - 16 : (24389 / 27) * y;
 }
+
+function dark_text_is_readable_on_every_surface_and_raised_row_state() {
+  const { surface, raised, text, state } = themeCatalogue.themes.dark.colors;
+  const fills = [...Object.values(surface), ...Object.values(raised)];
+  for (const fill of [surface.page, surface.card, surface.control, raised.card, raised.control]) {
+    for (const layer of Object.values(state)) fills.push(compositeOver(layer, fill));
+  }
+  for (const [role, ink] of Object.entries(text).filter(([role]) => role !== 'disabled')) {
+    for (const fill of fills) {
+      expect(contrastRatio(ink, fill), `${role} on ${fill}`).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+    }
+  }
+}
+
+function idle_indicator_tokens_reach_control_contrast_in_both_themes() {
+  for (const theme of THEME_IDS) {
+    const resolved = resolveTheme({ theme }, DEFAULT_ENVIRONMENT);
+    const { surface, raised } = themeCatalogue.themes[theme].colors;
+    for (const role of ['track', 'step-idle']) {
+      const alias = resolved.properties[`--color-control-${role}`];
+      const target = /^var\((--[\w-]+)\)$/.exec(alias);
+      expect(target).not.toBeNull();
+      const ink = resolved.properties[target![1]];
+      for (const fill of [...Object.values(surface), ...Object.values(raised)]) {
+        expect(contrastRatio(ink, fill), `${theme} ${role} on ${fill}`).toBeGreaterThanOrEqual(
+          CONTROL_CONTRAST
+        );
+      }
+    }
+  }
+}
+
+test(
+  dark_text_is_readable_on_every_surface_and_raised_row_state,
+  dark_text_is_readable_on_every_surface_and_raised_row_state
+);
+test(
+  idle_indicator_tokens_reach_control_contrast_in_both_themes,
+  idle_indicator_tokens_reach_control_contrast_in_both_themes
+);
 
 describe('contrast', () => {
   it('implements the WCAG relative luminance contrast ratio', () => {
@@ -120,7 +160,8 @@ describe('theme catalogue', () => {
     expect(step(raised.card)).toBeCloseTo(18.1, 0);
     expect(step(raised.control)).toBeCloseTo(24.5, 0);
     expect(step(raised.pressed)).toBeCloseTo(35.8, 0);
-    for (const token of SURFACE_TOKENS) expect(step(surface[token]), token).toBeGreaterThanOrEqual(0);
+    for (const token of SURFACE_TOKENS)
+      expect(step(surface[token]), token).toBeGreaterThanOrEqual(0);
     // Light: the card is white and the page one step below it, visible against each other.
     const lightSurface = themeCatalogue.themes.light.colors.surface;
     expect(lightSurface.card).toBe('#FFFFFF');
@@ -133,7 +174,9 @@ describe('theme catalogue', () => {
       const { surface, raised, text } = themeCatalogue.themes[id].colors;
       for (const fill of [...Object.values(surface), ...Object.values(raised)]) {
         for (const ink of [text.primary, text.strong]) {
-          expect(contrastRatio(ink, fill), `${id} ${ink} on ${fill}`).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+          expect(contrastRatio(ink, fill), `${id} ${ink} on ${fill}`).toBeGreaterThanOrEqual(
+            TEXT_CONTRAST
+          );
         }
       }
     }
@@ -160,26 +203,43 @@ describe('theme catalogue', () => {
       ];
       for (const [fillName, fill] of fills) {
         for (const [name, ink] of inks) {
-          expect(contrastRatio(ink, fill), `${id} ${name} on ${fillName}`).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+          expect(contrastRatio(ink, fill), `${id} ${name} on ${fillName}`).toBeGreaterThanOrEqual(
+            TEXT_CONTRAST
+          );
         }
       }
       // Secondary text on a pressed row and on the raised control (the disabled main button form).
-      expect(contrastRatio(text.secondary, surface.pressed), `${id} secondary on pressed`).toBeGreaterThanOrEqual(TEXT_CONTRAST);
-      expect(contrastRatio(text.secondary, raised.control), `${id} secondary on raised control`).toBeGreaterThanOrEqual(TEXT_CONTRAST);
-      expect(contrastRatio(text.secondary, surface.control), `${id} disabled main button`).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+      expect(
+        contrastRatio(text.secondary, surface.pressed),
+        `${id} secondary on pressed`
+      ).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+      expect(
+        contrastRatio(text.secondary, raised.control),
+        `${id} secondary on raised control`
+      ).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+      expect(
+        contrastRatio(text.secondary, surface.control),
+        `${id} disabled main button`
+      ).toBeGreaterThanOrEqual(TEXT_CONTRAST);
     }
   });
 
   it('keeps the label on the main button fill at text contrast, pressed included', () => {
     for (const id of THEME_IDS) {
       const { action, state, surface } = themeCatalogue.themes[id].colors;
-      expect(contrastRatio(action['on-fill'], action.fill), id).toBeGreaterThanOrEqual(TEXT_CONTRAST);
-      expect(contrastRatio(action['on-fill'], action['fill-pressed']), id).toBeGreaterThanOrEqual(TEXT_CONTRAST);
-      expect(action['fill-pressed']).toBe(compositeOver('rgba(0, 0, 0, 0.12)', action.fill).toUpperCase());
-      expect(parseColor(state.pressed).a).toBeGreaterThan(0);
-      expect(contrastRatio(action.text, compositeOver(action['primary-muted'], surface.control))).toBeGreaterThanOrEqual(
+      expect(contrastRatio(action['on-fill'], action.fill), id).toBeGreaterThanOrEqual(
         TEXT_CONTRAST
       );
+      expect(contrastRatio(action['on-fill'], action['fill-pressed']), id).toBeGreaterThanOrEqual(
+        TEXT_CONTRAST
+      );
+      expect(action['fill-pressed']).toBe(
+        compositeOver('rgba(0, 0, 0, 0.12)', action.fill).toUpperCase()
+      );
+      expect(parseColor(state.pressed).a).toBeGreaterThan(0);
+      expect(
+        contrastRatio(action.text, compositeOver(action['primary-muted'], surface.control))
+      ).toBeGreaterThanOrEqual(TEXT_CONTRAST);
     }
   });
 
@@ -187,7 +247,10 @@ describe('theme catalogue', () => {
     for (const id of THEME_IDS) {
       const { status } = themeCatalogue.themes[id].colors;
       for (const token of STATUS_TOKENS) {
-        expect(parseColor(status[`${token}-container`]).a, `${id} ${token} container is solid`).toBe(1);
+        expect(
+          parseColor(status[`${token}-container`]).a,
+          `${id} ${token} container is solid`
+        ).toBe(1);
         expect(
           contrastRatio(status[token], status[`${token}-container`]),
           `${id} ${token} on its container`
@@ -200,9 +263,10 @@ describe('theme catalogue', () => {
     for (const id of THEME_IDS) {
       const { surface, raised, border } = themeCatalogue.themes[id].colors;
       for (const fill of [surface.page, surface.card, raised.card]) {
-        expect(contrastRatio(compositeOver(border.input, fill), fill), `${id} input on ${fill}`).toBeGreaterThanOrEqual(
-          CONTROL_CONTRAST
-        );
+        expect(
+          contrastRatio(compositeOver(border.input, fill), fill),
+          `${id} input on ${fill}`
+        ).toBeGreaterThanOrEqual(CONTROL_CONTRAST);
       }
       const hairline = contrastRatio(compositeOver(border.separator, surface.card), surface.card);
       expect(hairline, `${id} hairline`).toBeGreaterThanOrEqual(1.6);

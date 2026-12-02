@@ -4,6 +4,7 @@ import path from 'node:path';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { Glass } from 'konsta/react';
 import { expect, test } from 'vitest';
 import * as catalogue from './catalogue';
 import { DEFAULT_SELECTION, THEME_IDS, themeCatalogue } from './catalogue';
@@ -203,8 +204,12 @@ function ios_theme_surface_and_action_tokens_follow_the_house_palette() {
     expect(properties['--elevation-sheet']).toBe('none');
     expect(properties['--elevation-float']).toBe(palette.shadow.float);
     for (const status of ['success', 'danger', 'warning', 'info'] as const) {
-      expect(properties[`--color-status-${status}-muted`]).toBe(`var(--color-status-${status}-container)`);
-      expect(properties[`--color-status-${status}-surface`]).toBe(`var(--color-status-${status}-container)`);
+      expect(properties[`--color-status-${status}-muted`]).toBe(
+        `var(--color-status-${status}-container)`
+      );
+      expect(properties[`--color-status-${status}-surface`]).toBe(
+        `var(--color-status-${status}-container)`
+      );
     }
     expect(properties['--color-action-primary-muted-surface']).toBe('var(--color-surface-control)');
     // No colour of the theme is read from a library slot any more.
@@ -316,7 +321,11 @@ async function konstaLookOf(platform: string | null, interfaceName: string | nul
   try {
     await act(async () => root.render(<KonstaRoot>Wallet</KonstaRoot>));
     const app = container.querySelector<HTMLElement>('.k-app')!;
-    return { look: app.dataset.konstaLook, ios: app.classList.contains('k-ios'), material: app.classList.contains('k-material') };
+    return {
+      look: app.dataset.konstaLook,
+      ios: app.classList.contains('k-ios'),
+      material: app.classList.contains('k-material'),
+    };
   } finally {
     await act(async () => root.unmount());
     container.remove();
@@ -326,7 +335,11 @@ async function konstaLookOf(platform: string | null, interfaceName: string | nul
 }
 
 test('library root is material on an Android phone', async () => {
-  expect(await konstaLookOf('android', 'phone')).toEqual({ look: 'material', ios: false, material: true });
+  expect(await konstaLookOf('android', 'phone')).toEqual({
+    look: 'material',
+    ios: false,
+    material: true,
+  });
 });
 
 test('library root is iOS on any other phone', async () => {
@@ -335,5 +348,47 @@ test('library root is iOS on any other phone', async () => {
 });
 
 test('library root is iOS without touch effects on the desktop interface, whatever the platform', async () => {
-  expect(await konstaLookOf('android', 'desktop')).toEqual({ look: 'desktop', ios: true, material: false });
+  expect(await konstaLookOf('android', 'desktop')).toEqual({
+    look: 'desktop',
+    ios: true,
+    material: false,
+  });
 });
+
+async function library_glass_has_no_hover_highlight_after_a_pointer_press() {
+  const html = document.documentElement;
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    for (const interfaceName of ['phone', 'desktop']) {
+      html.dataset.interface = interfaceName;
+      html.dataset.platform = 'ios';
+      await act(async () =>
+        root.render(
+          <KonstaRoot>
+            <Glass data-testid="glass">Wallet</Glass>
+          </KonstaRoot>
+        )
+      );
+      const glass = container.querySelector<HTMLElement>('[data-testid="glass"]')!;
+      await act(async () => {
+        glass.dispatchEvent(new Event('pointerenter'));
+        glass.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        glass.dispatchEvent(new Event('pointerup', { bubbles: true }));
+      });
+      expect(glass.children).toHaveLength(0);
+      expect(glass.style.scale).toBe('');
+    }
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    delete html.dataset.interface;
+    delete html.dataset.platform;
+  }
+}
+
+test(
+  library_glass_has_no_hover_highlight_after_a_pointer_press,
+  library_glass_has_no_hover_highlight_after_a_pointer_press
+);
