@@ -184860,7 +184860,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.196]
 title = "The wallet on the device as one module: create, restore, import, unlock, prove again, show the phrase and remove, over the lock, the phrase, the session and the passkey, with 8 cases"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.192", "22.44.193", "22.44.194", "22.44.195"]
