@@ -12,6 +12,8 @@ import {
   type ShellChromeState,
   type ShellCore,
 } from './context';
+import { CHROME } from './kit';
+import { useKeyboardInset } from './useKeyboardInset';
 
 export function useShellCore(): ShellCore {
   const core = useContext(ShellCoreContext);
@@ -105,17 +107,32 @@ export function usePinnedArea(heightPt: number): void {
  * 16 above the tab bar over a tab root or pushed page, 16 above inset B in a sheet,
  * 8 above the keyboard; not rendered while a sheet covers the frame.
  */
-export function usePinnedPlacement(): { bottom: string; hidden: boolean; zIndex: number } {
+export function usePinnedPlacement(): {
+  bottom: string;
+  hidden: boolean;
+  zIndex: number;
+  position: 'absolute' | 'fixed';
+} {
   const chrome = useShellChrome();
   const core = useShellCore();
   const frame = useContext(FrameContext);
   const inSheet = Boolean(frame?.sheetId);
+  const keyboard = useKeyboardInset();
   const covered = inSheet
     ? Boolean(frame && core.location.sheets.at(-1)?.[0]?.id !== frame.sheetId)
     : core.location.sheets.length > 0;
   let bottom: string;
-  if (chrome.keyboardOpen) bottom = 'calc(var(--shell-keyboard-inset, 0px) + 8px)';
-  else if (inSheet || chrome.tabBarHidden) bottom = 'calc(env(safe-area-inset-bottom) + 16px)';
-  else bottom = 'calc(var(--shell-tabbar-h) + 16px)';
-  return { bottom, hidden: covered || !frame?.isTop, zIndex: 30 };
+  if (chrome.keyboardOpen || keyboard > 0) {
+    bottom = frame?.keyboardLifted
+      ? CHROME.gap
+      : `calc(var(--shell-keyboard-inset, 0px) + ${CHROME.gap})`;
+  } else if (inSheet || chrome.tabBarHidden)
+    bottom = `calc(${CHROME.safeBottom} + ${CHROME.gutter})`;
+  else bottom = `calc(var(--shell-tabbar-h) + ${CHROME.gutter})`;
+  return {
+    bottom,
+    hidden: covered || !frame?.isTop,
+    zIndex: 30,
+    position: inSheet ? 'absolute' : 'fixed',
+  };
 }

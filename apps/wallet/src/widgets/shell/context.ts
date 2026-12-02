@@ -1,7 +1,13 @@
 'use client';
 
 import { createContext, type ReactNode, type RefObject } from 'react';
-import type { ShellRoute, ShellRouteName, SheetRoute, PushedRoute, TabRoute } from '@/domains/shell';
+import type {
+  ShellRoute,
+  ShellRouteName,
+  SheetRoute,
+  PushedRoute,
+  TabRoute,
+} from '@/domains/shell';
 import type { Interface } from '@/theme/interface';
 import type { RouteInput, ShellFrame, ShellLocation } from './navigator';
 
@@ -135,6 +141,8 @@ export interface FrameInfo {
   sheetId: string | null;
   route: ShellRoute;
   scrollRef: RefObject<HTMLDivElement | null>;
+  /** The containing sheet already stands above the keyboard. */
+  keyboardLifted?: boolean;
 }
 
 export const ShellCoreContext = createContext<ShellCore | null>(null);
