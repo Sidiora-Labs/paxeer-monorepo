@@ -15,6 +15,11 @@ import {
 } from './pnsRegistration';
 import { usePnsSearch } from './usePnsSearch';
 import { usePnsRegistration } from './usePnsRegistration';
+import { NAMES_WORDING as W } from './wording';
+import { registrationFacts, NamesProgressPage } from './NamesProgress';
+import { publishNames, useNamesControllerState, type NamesController } from './namesController';
+import { ShellProvider } from '@/widgets/shell/ShellProvider';
+import { OPEN_CONFIG } from '@/widgets/shell/navigator';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -42,6 +47,8 @@ const held = new Map<string, { promise: Promise<void>; release: () => void }>();
 const fixtureErrors: unknown[] = [];
 let now = 1700000000;
 let mine = true;
+let signerRefusal: 'cancel' | 'network' | null = null;
+let rejectBroadcast = false;
 let loseResponse = false;
 let nextStatus = 1;
 let server: Server;
@@ -116,6 +123,9 @@ async function rpc(method: string, params: unknown[]): Promise<unknown> {
     case 'eth_chainId':
       return '0x7d';
     case 'eth_accounts':
+      if (signerRefusal === 'cancel')
+        throw Object.assign(new Error('User rejected request'), { code: 4001 });
+      if (signerRefusal === 'network') throw new TypeError('Failed to fetch');
       return [account];
     case 'eth_blockNumber':
       return '0x1';
@@ -151,6 +161,7 @@ async function rpc(method: string, params: unknown[]): Promise<unknown> {
       throw new Error(`Unexpected contract call ${decoded.name}`);
     }
     case 'eth_sendTransaction': {
+      if (rejectBroadcast) throw Object.assign(new Error('User rejected request'), { code: 4001 });
       const request = params[0] as {
         from: string;
         to: string;
@@ -249,14 +260,21 @@ beforeAll(async () => {
       const result = await rpc(body.method, body.params);
       response.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result }));
     } catch (reason) {
-      if (!(reason instanceof Error && reason.message.startsWith('Fixture lost response')))
+      if (
+        !(
+          reason instanceof Error &&
+          (reason.message.startsWith('Fixture lost response') ||
+            signerRefusal !== null ||
+            rejectBroadcast)
+        )
+      )
         fixtureErrors.push(reason);
       response.end(
         JSON.stringify({
           jsonrpc: '2.0',
           id: body.id,
           error: {
-            code: -32000,
+            code: reason instanceof Error && 'code' in reason ? reason.code : -32000,
             message: reason instanceof Error ? reason.message : String(reason),
           },
         })
@@ -296,6 +314,8 @@ beforeEach(() => {
   localStorage.clear();
   now = 1700000000;
   mine = true;
+  signerRefusal = null;
+  rejectBroadcast = false;
   loseResponse = false;
   nextStatus = 1;
   currentAccount = account;
@@ -317,6 +337,7 @@ afterEach(async () => {
 async function stop() {
   await act(async () => root?.unmount());
   root = null;
+  publishNames(null);
 }
 
 async function until(check: () => boolean) {
@@ -372,7 +393,7 @@ function RegistrationConsumer() {
     account: currentAccount,
     chainId: 125,
     client,
-    getSigner: async () => signer,
+    getSigner: () => provider.getSigner(account),
     isCurrent: () => currentAccount === account,
   });
   useLayoutEffect(() => {
@@ -656,4 +677,114 @@ test(
 test(
   pns_registration_reconciles_reverted_commit_and_stopped_session.name,
   pns_registration_reconciles_reverted_commit_and_stopped_session
+);
+
+async function pns_registration_cancel_returns_to_confirmation_without_an_error() {
+  await mount();
+  await until(() => searchState?.result?.label === 'restart');
+  signerRefusal = 'cancel';
+  await act(async () => registration().start(searchState!.validated));
+  expect(registration().error).toBe('');
+  expect(registration().reviewing).toBe(true);
+  expect(registration().attempt).toEqual({ label: 'restart', duration: REGISTRATION_DURATION_1Y });
+  expect(registration().intent).toBeNull();
+  expect(sent).toEqual([]);
+}
+
+async function pns_registration_network_failure_uses_connection_wording() {
+  await mount();
+  await until(() => searchState?.result?.label === 'restart');
+  signerRefusal = 'network';
+  await act(async () => registration().start(searchState!.validated));
+  expect(registration().error).toBe(W.network);
+  expect(registration().reviewing).toBe(false);
+  expect(registration().intent).toBeNull();
+  expect(sent).toEqual([]);
+}
+
+let doneNames: NamesController | null = null;
+function RegistrationDoneView() {
+  const value = useNamesControllerState({
+    account,
+    chainId: 125,
+    client,
+    getSigner: () => provider.getSigner(account),
+    isCurrent: () => true,
+  });
+  useLayoutEffect(() => {
+    doneNames = value;
+    publishNames(value);
+  });
+  return createElement(NamesProgressPage);
+}
+
+async function pns_done_facts_use_the_registered_duration_and_account() {
+  const boundary = session();
+  await boundary.start(signer, 'duration', REGISTRATION_DURATION_1Y * 3);
+  now += 61;
+  await boundary.resume(signer, true);
+  await boundary.resume(signer, false);
+  const intent = journal().current()!;
+  expect(intent.status).toBe('done');
+  expect(registrationFacts(intent)).toEqual([
+    { label: 'Name', value: 'duration.pax' },
+    { label: 'Duration', value: '3 years' },
+    {
+      label: 'Owner',
+      value: `${account.toLowerCase().slice(0, 6)}...${account.toLowerCase().slice(-4)}`,
+    },
+  ]);
+  boundary.close();
+  await act(async () => {
+    root = createRoot(container);
+    root.render(
+      createElement(ShellProvider, {
+        config: OPEN_CONFIG,
+        interface: 'desktop',
+        children: createElement(RegistrationDoneView),
+      })
+    );
+  });
+  await until(() => container.textContent?.includes('Name registered') === true);
+  expect(doneNames?.duration.label).toBe('1 year');
+  expect(container.textContent).toContain('3 years');
+  expect(container.textContent).toContain(
+    `${account.toLowerCase().slice(0, 6)}...${account.toLowerCase().slice(-4)}`
+  );
+}
+
+test(
+  pns_registration_cancel_returns_to_confirmation_without_an_error.name,
+  pns_registration_cancel_returns_to_confirmation_without_an_error
+);
+test(
+  pns_registration_network_failure_uses_connection_wording.name,
+  pns_registration_network_failure_uses_connection_wording
+);
+test(
+  pns_done_facts_use_the_registered_duration_and_account.name,
+  pns_done_facts_use_the_registered_duration_and_account
+);
+
+async function pns_registration_cancelled_commit_can_be_confirmed_again() {
+  await mount();
+  await until(() => searchState?.result?.label === 'restart');
+  rejectBroadcast = true;
+  await act(async () => registration().start(searchState!.validated));
+  expect(registration().error).toBe('');
+  expect(registration().reviewing).toBe(true);
+  const intent = registration().intent!;
+  expect(intent.transactions).toEqual([]);
+  expect(sent).toEqual([]);
+  rejectBroadcast = false;
+  await act(async () => registration().resume());
+  await until(() => registration().intent?.status === 'waiting');
+  expect(registration().intent?.commitmentHash).toBe(intent.commitmentHash);
+  expect(registration().intent?.secret).toBe(intent.secret);
+  expect(sent).toEqual(['commit']);
+}
+
+test(
+  pns_registration_cancelled_commit_can_be_confirmed_again.name,
+  pns_registration_cancelled_commit_can_be_confirmed_again
 );

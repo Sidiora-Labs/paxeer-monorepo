@@ -2,7 +2,15 @@
 
 import { useEffect, useRef } from 'react';
 import { ArrowLeftRight, Clock, ExternalLink, Globe, Star } from 'lucide-react';
-import { Badge, CopyButton, EmptyState, FactsCard, Skeleton, type FactRow } from '@/components/ui';
+import {
+  Badge,
+  CopyButton,
+  EmptyState,
+  FactsCard,
+  RegionState,
+  Skeleton,
+  type FactRow,
+} from '@/components/ui';
 import { formatExpiry, PNS_TLD, websiteUrl, type PNSDetailedDomain } from '@/lib/pns';
 import { openExternalUrl } from '@/lib/security/navigation';
 import type { ShellRoute } from '@/domains/shell';
@@ -13,6 +21,7 @@ import { useNames, type NamesController } from './namesController';
 import { cut, ErrorBox, NameAvatar, useNamesOverlay } from './NamesParts';
 import { RowButton } from './NamesProgress';
 import { RenewSheet, TransferSheet, WebsiteSheet } from './NamesSheets';
+import { NAMES_WORDING as W } from './wording';
 
 const DAY = 86_400_000;
 
@@ -28,10 +37,14 @@ export function NameDetailPage({ route }: { route: ShellRoute }) {
   const fullName = `${label}.${PNS_TLD}`;
   // The last record of this name stays on screen while it is read again (after a renewal).
   const shown = useRef<PNSDetailedDomain | null>(null);
-  if (names?.detailDomain && names.detailDomain.name === fullName) shown.current = names.detailDomain;
+  if (names?.detailDomain && names.detailDomain.name === fullName)
+    shown.current = names.detailDomain;
   const reading = !names || names.loadingDetail || names.detailRequest !== fullName;
   const loading = reading && shown.current?.name !== fullName;
-  useShellHeader({ variant: 'pushed', title: loading ? 'Loading…' : fullName }, [loading, fullName]);
+  useShellHeader({ variant: 'pushed', title: loading ? 'Loading…' : fullName }, [
+    loading,
+    fullName,
+  ]);
 
   // A cold link or a reload: read the name this page names.
   const request = names?.detailRequest;
@@ -43,12 +56,19 @@ export function NameDetailPage({ route }: { route: ShellRoute }) {
   }, [label, fullName, !!openDetail]);
 
   if (!names || loading) return <DetailSkeleton />;
-  return <NameDetail names={names} label={label} domain={reading ? shown.current : names.detailDomain} />;
+  return (
+    <NameDetail names={names} label={label} domain={reading ? shown.current : names.detailDomain} />
+  );
 }
 
 function DetailSkeleton() {
   return (
-    <div data-view="pns-name" aria-busy="true" aria-label="Loading name" className="px-gutter pt-section desktop:px-0 desktop:pt-0">
+    <div
+      data-view="pns-name"
+      aria-busy="true"
+      aria-label="Loading name"
+      className="px-gutter pt-section desktop:px-0 desktop:pt-0"
+    >
       <div className="flex flex-col items-center">
         <Skeleton className="size-empty-disc rounded-full" />
         <Skeleton className="mt-4 h-6 w-40 rounded-full" />
@@ -82,14 +102,37 @@ function NameDetail({
   const transfer = useNamesOverlay('pns-transfer');
   const d = domain;
 
+  if (names.detailError) {
+    return (
+      <div data-view="pns-name" className="px-gutter pt-section desktop:px-0 desktop:pt-0">
+        <div className="rounded-card bg-pax-card">
+          <RegionState
+            kind="unavailable"
+            source={W.source}
+            onRetry={() => void names.openDetail(`${label}.${PNS_TLD}`)}
+          >
+            {W.detailFailed}
+          </RegionState>
+        </div>
+      </div>
+    );
+  }
+
   if (!d) {
     return (
       <div data-view="pns-name">
         <EmptyState
           icon="search"
-          title="Domain not found"
-          subtitle={`${label}.${PNS_TLD} has no record.`}
-          action={{ label: 'Back', onClick: () => shell.pop() }}
+          title={W.notFound}
+          subtitle={W.noOwner(`${label}.${PNS_TLD}`)}
+          action={{
+            label: W.registerIt,
+            onClick: () => {
+              names.setQuery(label);
+              names.setTab('register');
+              shell.pop();
+            },
+          }}
         />
       </div>
     );
@@ -109,7 +152,10 @@ function NameDetail({
     : undefined;
 
   const rows: FactRow[] = [
-    { label: 'Owner', value: d.owner?.hash ? <Copyable value={d.owner.hash} label="Copy owner address" /> : '—' },
+    {
+      label: 'Owner',
+      value: d.owner?.hash ? <Copyable value={d.owner.hash} label="Copy owner address" /> : '—',
+    },
     {
       label: 'Resolves to',
       value: d.resolved_address?.hash ? (
@@ -124,8 +170,9 @@ function NameDetail({
     },
     { label: 'Expires', value: formatExpiry(d.expiry_date), tone: expiryTone },
   ];
-  if (d.resolver_address?.hash) rows.push({ label: 'Resolver', value: cut(d.resolver_address.hash, 6, 4) });
-  if (names.websiteRecord) {
+  if (d.resolver_address?.hash)
+    rows.push({ label: 'Resolver', value: cut(d.resolver_address.hash, 6, 4) });
+  if (names.websiteRecord && !names.websiteError) {
     const digest = names.websiteRecord.digest;
     rows.push({
       label: 'Website',
@@ -144,6 +191,8 @@ function NameDetail({
         <span title={digest}>{cut(digest, 10, 8)}</span>
       ),
     });
+  } else {
+    rows.push({ label: 'Website', value: '—' });
   }
 
   const busy = names.actionLoading;
@@ -151,15 +200,25 @@ function NameDetail({
 
   const facts = (
     <>
-      <FactsCard className="mx-gutter desktop:mx-0" rows={rows} />
-      {names.websiteError && <ErrorBox className="mx-gutter mt-4 desktop:mx-0">{names.websiteError}</ErrorBox>}
+      <section className="px-gutter desktop:px-0" aria-label="Name facts">
+        <FactsCard rows={rows} />
+        {names.websiteError && (
+          <RegionState kind="unavailable" source={W.source} onRetry={names.retryWebsite}>
+            {W.websiteReadFailed}
+          </RegionState>
+        )}
+      </section>
     </>
   );
 
   const actions = (
     <>
       {isOwner && (
-        <RowGroup className="px-gutter desktop:px-0" title={desktop ? 'Actions' : undefined} label="Name actions">
+        <RowGroup
+          className="px-gutter desktop:px-0"
+          title={desktop ? 'Actions' : undefined}
+          label="Name actions"
+        >
           {!isPrimary && (
             <RowButton
               icon={<Star />}
@@ -167,12 +226,25 @@ function NameDetail({
               busy={busy === 'primary'}
               disabled={!!busy}
               onClick={async () => {
-                if (await names.handleSetPrimary(d.name)) shell.toast({ title: 'Primary name set', variant: 'success' });
+                if (await names.handleSetPrimary(d.name))
+                  shell.toast({ title: 'Primary name set', variant: 'success' });
               }}
             />
           )}
-          <RowButton icon={<Clock />} title="Renew for 1 year" busy={busy === 'renew'} disabled={!!busy} onClick={renew.show} />
-          <RowButton icon={<Globe />} title="Set website" busy={busy === 'website'} disabled={!!busy} onClick={website.show} />
+          <RowButton
+            icon={<Clock />}
+            title="Renew for 1 year"
+            busy={busy === 'renew'}
+            disabled={!!busy}
+            onClick={renew.show}
+          />
+          <RowButton
+            icon={<Globe />}
+            title="Set website"
+            busy={busy === 'website'}
+            disabled={!!busy}
+            onClick={website.show}
+          />
           <RowButton
             icon={<ArrowLeftRight />}
             title="Transfer"
@@ -183,7 +255,9 @@ function NameDetail({
           />
         </RowGroup>
       )}
-      {names.actionError && <ErrorBox className="mx-gutter mt-4 desktop:mx-0">{names.actionError}</ErrorBox>}
+      {names.actionError && (
+        <ErrorBox className="mx-gutter mt-4 desktop:mx-0">{names.actionError}</ErrorBox>
+      )}
     </>
   );
 
@@ -211,7 +285,12 @@ function NameDetail({
 
       <RenewSheet names={names} overlay={renew} label={label} expiry={d.expiry_date} />
       <WebsiteSheet names={names} overlay={website} />
-      <TransferSheet names={names} overlay={transfer} label={label} onTransferred={() => shell.pop()} />
+      <TransferSheet
+        names={names}
+        overlay={transfer}
+        label={label}
+        onTransferred={() => shell.pop()}
+      />
     </div>
   );
 }

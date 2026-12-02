@@ -55,7 +55,8 @@ export const PNS_CHAIN_ID = PAXEER_CONFIG.chainId;
 export const REGISTRATION_DURATION_1Y = 365 * 24 * 60 * 60;
 
 // BENS indexer base
-const BENS_API = (process.env.NEXT_PUBLIC_PNS_API_BASE || '/wallet/api/pns').replace(/\/+$/, '');
+const bensApi = () =>
+  (process.env.NEXT_PUBLIC_PNS_API_BASE || '/wallet/api/pns').replace(/\/+$/, '');
 
 // ── ABIs (minimal, only what we need) ───────────────────────────────────────
 
@@ -220,41 +221,64 @@ export interface PNSProtocol {
 
 // ── BENS API fetch functions ────────────────────────────────────────────────
 
-export async function fetchOwnedDomains(address: string): Promise<PNSDomain[]> {
-  if (!BENS_API) return [];
-  try {
-    const params = new URLSearchParams({
-      address,
-      owned_by: 'true',
-      only_active: 'true',
-      sort: 'registration_date',
-      order: 'DESC',
-    });
-    const res = await fetch(`${BENS_API}/api/v1/addresses:lookup?${params}`);
-    if (!res.ok) return [];
-    const data = await res.json();
-    return data.items || [];
-  } catch {
-    return [];
-  }
+export interface PnsReadOptions {
+  requireConfigured: boolean;
 }
 
-export async function fetchDomainDetail(name: string): Promise<PNSDetailedDomain | null> {
-  if (!BENS_API) return null;
-  try {
-    const res = await fetch(`${BENS_API}/api/v1/domains/${encodeURIComponent(name)}`);
-    if (!res.ok) return null;
-    return res.json();
-  } catch {
-    return null;
+async function unconfiguredRead(response: Response, options: PnsReadOptions): Promise<boolean> {
+  if (response.status !== 503) return false;
+  const body: unknown = await response.json().catch(() => null);
+  if (!body || typeof body !== 'object' || !('error' in body)) return false;
+  const error = body.error;
+  if (
+    !error ||
+    typeof error !== 'object' ||
+    !('code' in error) ||
+    error.code !== 'name_service_not_configured'
+  )
+    return false;
+  if (options.requireConfigured) throw new PnsNotConfiguredError();
+  return true;
+}
+
+export async function fetchOwnedDomains(
+  address: string,
+  options: PnsReadOptions = { requireConfigured: false }
+): Promise<PNSDomain[]> {
+  const params = new URLSearchParams({
+    address,
+    owned_by: 'true',
+    only_active: 'true',
+    sort: 'registration_date',
+    order: 'DESC',
+  });
+  const res = await fetch(`${bensApi()}/api/v1/addresses:lookup?${params}`);
+  if (!res.ok) {
+    if (await unconfiguredRead(res, options)) return [];
+    throw new Error('Names unavailable');
   }
+  const data = await res.json();
+  return data.items || [];
+}
+
+export async function fetchDomainDetail(
+  name: string,
+  options: PnsReadOptions = { requireConfigured: false }
+): Promise<PNSDetailedDomain | null> {
+  const res = await fetch(`${bensApi()}/api/v1/domains/${encodeURIComponent(name)}`);
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    if (await unconfiguredRead(res, options)) return null;
+    throw new Error('Name unavailable');
+  }
+  return res.json();
 }
 
 export async function fetchDomainEvents(name: string): Promise<PNSDomainEvent[]> {
-  if (!BENS_API) return [];
+  if (!bensApi()) return [];
   try {
     const res = await fetch(
-      `${BENS_API}/api/v1/domains/${encodeURIComponent(name)}/events?order=DESC`
+      `${bensApi()}/api/v1/domains/${encodeURIComponent(name)}/events?order=DESC`
     );
     if (!res.ok) return [];
     const data = await res.json();
@@ -264,26 +288,28 @@ export async function fetchDomainEvents(name: string): Promise<PNSDomainEvent[]>
   }
 }
 
-export async function fetchAddressName(address: string): Promise<PNSDetailedDomain | null> {
-  if (!BENS_API) return null;
-  try {
-    const res = await fetch(`${BENS_API}/api/v1/addresses/${address}`);
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data.domain || null;
-  } catch {
-    return null;
+export async function fetchAddressName(
+  address: string,
+  options: PnsReadOptions = { requireConfigured: false }
+): Promise<PNSDetailedDomain | null> {
+  const res = await fetch(`${bensApi()}/api/v1/addresses/${address}`);
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    if (await unconfiguredRead(res, options)) return null;
+    throw new Error('Primary name unavailable');
   }
+  const data = await res.json();
+  return data.domain || null;
 }
 
 export async function lookupDomain(name: string): Promise<PNSDomain[]> {
-  if (!BENS_API) return [];
+  if (!bensApi()) return [];
   try {
     const params = new URLSearchParams({
       name,
       only_active: 'true',
     });
-    const res = await fetch(`${BENS_API}/api/v1/domains:lookup?${params}`);
+    const res = await fetch(`${bensApi()}/api/v1/domains:lookup?${params}`);
     if (!res.ok) return [];
     const data = await res.json();
     return data.items || [];
@@ -347,8 +373,10 @@ export async function setWebsite(
 
 export function websiteUrl(label: string): string | null {
   const shellDomain = process.env.NEXT_PUBLIC_PNS_SHELL_DOMAIN;
-  if (!shellDomain) return null;
-  return `https://${label}.${PNS_TLD}.${shellDomain}/`;
+  if (!shellDomain || !isValidLabel(label)) return null;
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z](?:[a-z0-9-]*[a-z0-9])?$/i.test(shellDomain))
+    return null;
+  return `https://${label}.${PNS_TLD}.${shellDomain.toLowerCase()}/`;
 }
 
 // ── Registration (commit-reveal) ────────────────────────────────────────────
