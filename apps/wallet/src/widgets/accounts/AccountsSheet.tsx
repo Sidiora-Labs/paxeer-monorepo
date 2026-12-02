@@ -12,12 +12,26 @@ import type { HeaderConfig, ShellApi } from '@/widgets/shell/context';
 import { useFrameInfo, useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { useLocale } from '@/providers/LocaleProvider';
 import { useInterface } from '@/theme/interface';
-import { AccountsPanel, AccountSub, SettingsGlyphWithDot, type AccountsPanelLabels } from './AccountsPanel';
+import { useWallet, useWalletState } from '@/wallet/WalletProvider';
+import { accountOptions } from './AccountChoices';
+import {
+  AccountsPanel,
+  AccountSub,
+  SettingsGlyphWithDot,
+  type AccountsPanelLabels,
+} from './AccountsPanel';
 import { useAccountFacts, type AccountFacts } from './accountFacts';
 import { useSettingsAwayFromDefault } from './settingsChanged';
 import { useAccountsPalette } from './palette';
 
 export { AccountSub, SettingsGlyphWithDot };
+
+export function openAccountAction(
+  shell: Pick<ShellApi, 'replace'>,
+  action: 'send' | 'receive' | 'swap'
+): void {
+  shell.replace({ name: action });
+}
 
 const ENGLISH: AccountsPanelLabels = {
   copyAddress: 'Copy address',
@@ -39,7 +53,12 @@ export interface AccountsSheetViewProps {
 }
 
 /** The phone body (kept for the cases and callers that name it). */
-export function AccountsSheetView({ facts, copyLabel, onOpenDetails, onCopied }: AccountsSheetViewProps) {
+export function AccountsSheetView({
+  facts,
+  copyLabel,
+  onOpenDetails,
+  onCopied,
+}: AccountsSheetViewProps) {
   return (
     <AccountsPanel
       facts={facts}
@@ -74,8 +93,10 @@ export function AccountsSheet() {
   const frame = useFrameInfo();
   const { t } = useLocale();
   const facts = useAccountFacts();
+  const wallet = useWallet();
+  const state = useWalletState();
   const desktop = useInterface() === 'desktop';
-  const { pushSheetPage, toast, closeSheet, navigate } = shell;
+  const { pushSheetPage, toast } = shell;
   const dot = useSettingsAwayFromDefault(frame?.isTop);
   const title = t.settings.accounts;
   const settingsLabel = t.settings.title;
@@ -106,12 +127,23 @@ export function AccountsSheet() {
   return (
     <AccountsPanel
       facts={facts}
+      accounts={state.accounts}
+      activeId={state.activeAccount?.id}
       labels={labels}
       onOpenDetails={() => pushSheetPage('account')}
       onCopied={onCopied}
       addRow={
-        facts.loading ? null : (
-          <ListRow kind="nav" icon={<Plus />} title={t.settings.addOrConnect} onClick={() => pushSheetPage('add')} />
+        facts.loading ||
+        !accountOptions({
+          ...wallet,
+          hasLocalWallet: wallet.hasLocalWallet || wallet.localState.hasWallet,
+        }).device ? null : (
+          <ListRow
+            kind="nav"
+            icon={<Plus />}
+            title={t.settings.addOrConnect}
+            onClick={() => pushSheetPage('add')}
+          />
         )
       }
       desktop={
@@ -120,8 +152,7 @@ export function AccountsSheet() {
               settingsDot: dot,
               onOpenSettings: () => pushSheetPage({ name: 'settings' }),
               onAction: (action) => {
-                closeSheet();
-                navigate({ name: action });
+                openAccountAction(shell, action);
               },
             }
           : undefined

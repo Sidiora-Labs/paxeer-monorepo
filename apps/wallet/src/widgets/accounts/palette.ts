@@ -8,28 +8,27 @@
 
 import { useEffect } from 'react';
 import { registerPaletteItems, type PaletteItem } from '@/widgets/shell/desktop/palette/registry';
-import { addressInRows } from './accountFacts';
+import { shortForm } from '@/components/ui/kit-styles';
 
-interface Snapshot {
-  address: string;
-  name: string;
-  copyAddress: string;
-  copied: string;
-}
+import {
+  readAccountPalette,
+  updateAccountPalette,
+  type AccountPaletteSnapshot,
+} from './paletteAccount';
+export { clearAccountsPalette, syncPaletteAccount } from './paletteAccount';
 
-let snapshot: Snapshot | null = null;
-
-function items(): PaletteItem[] {
-  const current = snapshot;
+export function accountPaletteItems(): PaletteItem[] {
+  const current = readAccountPalette();
   if (!current || !current.address) return [];
   return [
     {
       id: 'copy-address',
       group: 'accounts',
       title: current.copyAddress,
-      hint: `${current.name} · ${addressInRows(current.address)}`,
+      hint: `${current.name} · ${shortForm(current.address)}`,
       keywords: [current.name, current.address, 'address', 'copy'],
       run: (shell) => {
+        if (readAccountPalette() !== current) return;
         void navigator.clipboard
           ?.writeText(current.address)
           .then(() => shell.toast({ title: current.copied }))
@@ -39,12 +38,12 @@ function items(): PaletteItem[] {
   ];
 }
 
-registerPaletteItems('accounts', items);
+registerPaletteItems('accounts', accountPaletteItems);
 
 /** Keeps the palette's accounts group on the current account and its words. */
-export function useAccountsPalette(next: Snapshot): void {
+export function useAccountsPalette(next: AccountPaletteSnapshot): void {
   const { address, name, copyAddress, copied } = next;
   useEffect(() => {
-    snapshot = { address, name, copyAddress, copied };
+    updateAccountPalette({ address, name, copyAddress, copied });
   }, [address, name, copyAddress, copied]);
 }

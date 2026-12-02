@@ -10,7 +10,10 @@ import { addressInRows, addressShort, COPIED_TICK_MS, custodyWord } from './acco
 
 vi.mock('@/lib/queries', () => ({
   usePortfolioQuery: () => ({
-    data: { native_balance: { balance_raw: '0' }, token_holdings: [{ value_usd: '12345679013.73' }] },
+    data: {
+      native_balance: { balance_raw: '0' },
+      token_holdings: [{ value_usd: '12345679013.73' }],
+    },
   }),
   usePaxPriceQuery: () => ({ data: { latest: 0 } }),
 }));
@@ -23,6 +26,7 @@ const facts = {
   custody: 'Self-custody',
   avatarSrc: '/avatar.png',
   email: 'owner@example.test',
+  mode: 'embedded',
 };
 
 const PANEL_LABELS: AccountsPanelLabels = {
@@ -50,7 +54,9 @@ function stubClipboard() {
 }
 
 function buttonWith(view: Mounted, text: string): HTMLButtonElement {
-  const button = view.all<HTMLButtonElement>('button').find((entry) => entry.textContent?.includes(text));
+  const button = view
+    .all<HTMLButtonElement>('button')
+    .find((entry) => entry.textContent?.includes(text));
   expect(button, `button containing ${text}`).toBeDefined();
   return button!;
 }
@@ -111,7 +117,9 @@ test('the "Add or connect wallet" row closes the account group and opens its pag
       facts={facts}
       labels={PANEL_LABELS}
       onOpenDetails={() => opened.push('details')}
-      addRow={<ListRow kind="nav" title="Add or connect wallet" onClick={() => opened.push('add')} />}
+      addRow={
+        <ListRow kind="nav" title="Add or connect wallet" onClick={() => opened.push('add')} />
+      }
     />
   );
   try {
@@ -127,7 +135,11 @@ test('the "Add or connect wallet" row closes the account group and opens its pag
 
 test('the accounts sheet shows a skeleton while the wallet loads', async () => {
   const view = await mount(
-    <AccountsSheetView facts={{ ...facts, loading: true }} copyLabel="Copy address" onOpenDetails={() => undefined} />
+    <AccountsSheetView
+      facts={{ ...facts, loading: true }}
+      copyLabel="Copy address"
+      onOpenDetails={() => undefined}
+    />
   );
   try {
     expect(view.query('[data-accounts-loading]')).not.toBeNull();
@@ -174,7 +186,12 @@ test('account details: explorer path, unified account, copy and sign out', async
   const view = await mount(
     <AccountDetailsView
       facts={facts}
-      labels={{ copyAddress: 'Copy address', explorer: 'View on explorer', signOut: 'Sign out', signedInAs: 'Signed in as' }}
+      labels={{
+        copyAddress: 'Copy address',
+        explorer: 'View on explorer',
+        signOut: 'Sign out',
+        signedInAs: 'Signed in as',
+      }}
       busy={false}
       signOutError=""
       onExplorer={(path) => explorer.push(path)}
@@ -207,7 +224,12 @@ test('account details shows the sign-out error', async () => {
   const view = await mount(
     <AccountDetailsView
       facts={{ ...facts, email: null }}
-      labels={{ copyAddress: 'Copy address', explorer: 'View on explorer', signOut: 'Sign out', signedInAs: 'Signed in as' }}
+      labels={{
+        copyAddress: 'Copy address',
+        explorer: 'View on explorer',
+        signOut: 'Sign out',
+        signedInAs: 'Signed in as',
+      }}
       busy={false}
       signOutError="Sign out failed."
       onExplorer={() => undefined}
@@ -238,7 +260,9 @@ test('the total is the kit fitting figure, never cut by an ellipsis', async () =
     expect(total!.querySelector('[data-ui="fit-text"]')).not.toBeNull();
     expect(total!.className).not.toMatch(/\btruncate\b|text-ellipsis/);
     expect(total!.querySelector('.truncate, .text-ellipsis')).toBeNull();
-    expect(total!.querySelector('[data-ui="fit-text"]')?.firstChild?.textContent).toBe('$12,345,679,013.73');
+    expect(total!.querySelector('[data-ui="fit-text"]')?.firstChild?.textContent).toBe(
+      '$12,345,679,013.73'
+    );
   } finally {
     await view.unmount();
   }

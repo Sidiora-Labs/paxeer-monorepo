@@ -4,8 +4,9 @@
  * The Settings root: the profile row, the grouped rows that push each page, Sign out and
  * the chain footnote; while a query is entered, the search results replace the groups.
  */
-import type { ReactNode } from 'react';
-import { ListRow, Notice } from '@/components/ui';
+import { useRef, useState, type ReactNode } from 'react';
+import { ActionSheet, ListRow, Notice } from '@/components/ui';
+import { AlertDialog } from '@/components/ui/overlay';
 import { useInterface } from '@/theme/interface';
 import { SettingsSplit, type SettingsSection } from '@/widgets/shell/desktop/SettingsSplit';
 import { useActiveNetwork } from '@/components/NetworkSwitcher';
@@ -25,6 +26,7 @@ import { APP_VERSION } from './pages/AboutPage';
 import { SettingsSearch } from './SettingsSearch';
 import type { SettingsIndexEntry, SettingsIcon } from './settingsIndex';
 import { SettingsGlyph } from './settingsIcons';
+import { settingsWording } from './wording';
 
 export interface SettingsWidgetProps {
   /** The debounced search query; empty shows the idle root. */
@@ -80,11 +82,24 @@ export function SettingsWidget({
   onSelectSection,
 }: SettingsWidgetProps) {
   const { ready, activeAccount } = useWalletState();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const wording = settingsWording(locale);
   const facts = useAccountFacts();
   const { selection } = useTheme();
   const network = useActiveNetwork();
   const { signOut, busy, error } = useSignOut();
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const signingOut = useRef(false);
+  const confirm = async () => {
+    if (signingOut.current) return;
+    signingOut.current = true;
+    setConfirmSignOut(false);
+    try {
+      await signOut();
+    } finally {
+      signingOut.current = false;
+    }
+  };
   const { embeddedLock } = useWallet();
   const desktop = useInterface() === 'desktop';
   useAccountsPalette({
@@ -100,9 +115,14 @@ export function SettingsWidget({
       <SettingsSearch
         query={query}
         mode={facts.mode as CustodyMode | null}
+        developerMode={preferencesRepository.read().developerMode}
         hasPage={hasPage}
         noResultsTitle={t.settings.searchNoMatch}
-        labels={{ results: t.settings.searchResults, one: t.settings.searchOne, many: t.settings.searchMany }}
+        labels={{
+          results: t.settings.searchResults,
+          one: t.settings.searchOne,
+          many: t.settings.searchMany,
+        }}
         onSelect={(entry) => onSelectResult?.(entry)}
       />
     );
@@ -147,7 +167,11 @@ export function SettingsWidget({
           />
         </div>
       ) : (
-        <div aria-hidden="true" data-settings-profile-loading="" className="flex min-h-20 items-center gap-3 bg-pax-card px-4">
+        <div
+          aria-hidden="true"
+          data-settings-profile-loading=""
+          className="flex min-h-20 items-center gap-3 bg-pax-card px-4"
+        >
           <span className="size-10 shrink-0 rounded-full bg-[var(--color-overlay-shimmer-strong)]" />
           <span className="flex flex-1 flex-col gap-2">
             <span className="h-3 w-36 rounded-full bg-[var(--color-overlay-shimmer-strong)]" />
@@ -159,35 +183,76 @@ export function SettingsWidget({
   );
 
   const signOutGroup = (
-    <SettingsGroup
-      footnote={
-        <span className="block text-center">
-          {t.settings.chainFootnote.replace('{id}', String(PAXEER_CONFIG.chainId))}
-        </span>
-      }
-    >
-      <div data-settings-row="sign-out">
-        <ListRow
-          kind="action"
-          title={t.settings.signOut}
-          sub={t.settings.signOutSubtitle}
-          icon={<SettingsGlyph name="logout" />}
-          loading={busy}
-          disabled={busy}
-          onClick={() => void signOut()}
+    <>
+      <SettingsGroup
+        footnote={
+          <span className="block text-center">
+            {t.settings.chainFootnote.replace('{id}', String(PAXEER_CONFIG.chainId))}
+          </span>
+        }
+      >
+        <div data-settings-row="sign-out">
+          <ListRow
+            kind="action"
+            title={t.settings.signOut}
+            sub={t.settings.signOutSubtitle}
+            icon={<SettingsGlyph name="logout" />}
+            loading={busy}
+            disabled={busy}
+            onClick={() => setConfirmSignOut(true)}
+          />
+        </div>
+      </SettingsGroup>
+      {desktop ? (
+        <AlertDialog
+          open={confirmSignOut}
+          onClose={() => setConfirmSignOut(false)}
+          title={wording.signOutConfirm}
+          cancelLabel={t.common.cancel}
+          actionLabel={t.settings.signOut}
+          tone="destructive"
+          busy={busy}
+          onAction={() => void confirm()}
+        >
+          {t.settings.signOutSubtitle}
+        </AlertDialog>
+      ) : (
+        <ActionSheet
+          open={confirmSignOut}
+          onClose={() => setConfirmSignOut(false)}
+          title={wording.signOutConfirm}
+          message={t.settings.signOutSubtitle}
+          cancelLabel={t.common.cancel}
+          actions={[
+            { label: t.settings.signOut, destructive: true, onSelect: () => void confirm() },
+          ]}
         />
-      </div>
-    </SettingsGroup>
+      )}
+    </>
   );
 
   if (desktop) {
     // The list column of the split: the profile, the sections (each opens its pane), Sign out.
     const sections: SettingsSection[] = [
-      { page: 'preferences', label: t.settings.displayPreferences, icon: <SettingsGlyph name="sliders" /> },
+      {
+        page: 'preferences',
+        label: t.settings.displayPreferences,
+        icon: <SettingsGlyph name="sliders" />,
+      },
       { page: 'appearance', label: t.settings.appearance, icon: <SettingsGlyph name="palette" /> },
-      { page: 'notifications', label: t.settings.notifications, icon: <SettingsGlyph name="bell" /> },
+      {
+        page: 'notifications',
+        label: t.settings.notifications,
+        icon: <SettingsGlyph name="bell" />,
+      },
       ...(showSecurity
-        ? [{ page: 'security', label: t.settings.securityPrivacy, icon: <SettingsGlyph name="shield" /> }]
+        ? [
+            {
+              page: 'security',
+              label: t.settings.securityPrivacy,
+              icon: <SettingsGlyph name="shield" />,
+            },
+          ]
         : []),
       { page: 'network', label: t.settings.networkRpc, icon: <SettingsGlyph name="network" /> },
       { page: 'contacts', label: t.nav.contacts, icon: <SettingsGlyph name="people" /> },
@@ -197,12 +262,16 @@ export function SettingsWidget({
     return (
       <div data-settings-root="" aria-busy={busy || undefined} className="flex flex-col gap-6">
         {profile}
-        <SettingsSplit sections={sections} current={currentPage} onSelect={(page) => onSelectSection?.(page)}>
+        <SettingsSplit
+          sections={sections}
+          current={currentPage}
+          onSelect={(page) => onSelectSection?.(page)}
+        >
           {null}
         </SettingsSplit>
         {error ? (
           <Notice tone="error" title={t.settings.signOut}>
-            {error}
+            {wording.signOutFailed}
           </Notice>
         ) : null}
         {signOutGroup}
@@ -258,7 +327,9 @@ export function SettingsWidget({
         <SettingsNavRow
           label={t.settings.networkRpc}
           icon="network"
-          value={<span className="inline-block max-w-36 truncate align-bottom">{network.name}</span>}
+          value={
+            <span className="inline-block max-w-36 truncate align-bottom">{network.name}</span>
+          }
           slug="network"
           disabled={busy}
           onOpenPage={onOpenPage}
@@ -297,7 +368,7 @@ export function SettingsWidget({
 
       {error ? (
         <Notice tone="error" title={t.settings.signOut}>
-          {error}
+          {wording.signOutFailed}
         </Notice>
       ) : null}
 

@@ -4,7 +4,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useInterface } from '@/theme/interface';
 import { useLocale } from '@/providers/LocaleProvider';
-import { registerShellRoute, shellPageComponent } from '@/widgets/shell/registerShellRoute';
+import {
+  registerShellRoute,
+  registryConfig,
+  shellPageComponent,
+} from '@/widgets/shell/registerShellRoute';
+import {
+  fromHistoryState,
+  pushSheetPage as pageLocation,
+  toHistoryState,
+  toUrl,
+  type ShellHistoryState,
+} from '@/widgets/shell/navigator';
 import { useFrameInfo, useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { contactsShellPages } from '@/widgets/contacts/shell-route';
 import { securityDesktopPages, securityShellPages } from '@/widgets/security';
@@ -26,6 +37,34 @@ const FIRST_SECTION = 'preferences';
 const SPLIT_QUERY = '(min-width: 1024px)';
 
 const hasSettingsPage = (slug: string) => Boolean(shellPageComponent('settings', slug));
+
+export function replaceInitialSettingsPage() {
+  const state = window.history.state as Partial<ShellHistoryState> | null;
+  const current = state?.paxportSession && fromHistoryState(state, state.paxportSession);
+  if (!current || !state?.paxportSession) throw new Error('Settings navigation is not ready');
+  const next = pageLocation(current.location, FIRST_SECTION, registryConfig);
+  const updated = toHistoryState(next, state.paxportSession, current.depth);
+  window.history.replaceState(updated, '', toUrl(next));
+  window.dispatchEvent(new PopStateEvent('popstate', { state: updated }));
+}
+
+export function useInitialSettingsSection(split: boolean) {
+  const { location } = useShell();
+  const top = location.sheets.at(-1)?.at(-1)?.route;
+  const topPage = top && top.name === 'settings' && 'page' in top ? top.page : undefined;
+  const rootId = location.sheets.at(-1)?.find((frame) => frame.route.name === 'settings')?.id;
+  const selectedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!rootId) {
+      selectedFor.current = null;
+      return;
+    }
+    if (!split || topPage || !rootId || selectedFor.current === rootId) return;
+    if (!hasSettingsPage(FIRST_SECTION)) return;
+    selectedFor.current = rootId;
+    replaceInitialSettingsPage();
+  }, [split, topPage, rootId]);
+}
 
 function SettingsRoute() {
   const { t } = useLocale();
@@ -75,19 +114,13 @@ function SettingsRoute() {
     },
     [topPage, replace, pushSheetPage]
   );
-  // Desktop at the split width (the list and the pane side by side): opening Settings selects
-  // the first section, so the pane is never empty. Once per opening, so going back to the list
-  // does not push it again; below the split width the list stands alone (blueprint 4.11).
   const desktop = useInterface() === 'desktop';
-  const rootId = location.sheets.at(-1)?.find((frame) => frame.route.name === 'settings')?.id;
-  const selectedFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (!desktop || topPage || !rootId || selectedFor.current === rootId) return;
-    if (!hasSettingsPage(FIRST_SECTION) || typeof window.matchMedia !== 'function') return;
-    if (!window.matchMedia(SPLIT_QUERY).matches) return;
-    selectedFor.current = rootId;
-    pushSheetPage(FIRST_SECTION);
-  }, [desktop, topPage, rootId, pushSheetPage]);
+  useInitialSettingsSection(
+    desktop &&
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia(SPLIT_QUERY).matches
+  );
 
   const selectResult = useCallback(
     (entry: SettingsIndexEntry) => {
@@ -119,7 +152,12 @@ registerShellRoute({
   kind: 'sheet',
   parent: 'accounts',
   component: SettingsRoute,
-  pages: { ...SETTINGS_PAGES, account: AccountDetails, ...contactsShellPages, ...securityShellPages },
+  pages: {
+    ...SETTINGS_PAGES,
+    account: AccountDetails,
+    ...contactsShellPages,
+    ...securityShellPages,
+  },
   // Desktop: pages are panes beside the list; Account details and the RPC form are 420 dialogs,
   // currency and language 320 listbox popovers at their rows.
   desktop: {

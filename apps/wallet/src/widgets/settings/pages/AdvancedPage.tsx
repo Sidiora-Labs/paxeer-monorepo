@@ -5,6 +5,7 @@ import { ListRow, Notice, SegmentedControl, TextField } from '@/components/ui';
 import { TYPE } from '@/components/ui/kit-styles';
 import { preferencesRepository } from '@/platform/storage/repositories';
 import { useLocale } from '@/providers/LocaleProvider';
+import { settingsWording } from '../wording';
 import { SettingsGroup } from '../SettingsGroup';
 import { SettingsPageFrame, type SettingsPageProps } from './SettingsPageFrame';
 
@@ -23,10 +24,10 @@ const FEE_MODES = [
 ] as const;
 
 export function AdvancedPage({ showHeading }: SettingsPageProps) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const wording = settingsWording(locale);
   const initial = preferencesRepository.read();
-  const [devMode, setDevMode] = useState(initial.developerMode);
-  const [hexData, setHexData] = useState(initial.showHexData);
+  const devMode = initial.developerMode;
   const storedNonce = initial.customNonce;
   const [nonceMode, setNonceMode] = useState<'auto' | 'manual'>(
     storedNonce !== null ? 'manual' : 'auto'
@@ -41,7 +42,10 @@ export function AdvancedPage({ showHeading }: SettingsPageProps) {
   const [feeMode, setFeeMode] = useState(initial.feeMode);
   const [maxFee, setMaxFee] = useState(initial.customMaxFeeGwei ?? '');
   const [priorityFee, setPriorityFee] = useState(initial.customPriorityFeeGwei ?? '');
-  const [feeTouched, setFeeTouched] = useState({ customMaxFeeGwei: false, customPriorityFeeGwei: false });
+  const [feeTouched, setFeeTouched] = useState({
+    customMaxFeeGwei: false,
+    customPriorityFeeGwei: false,
+  });
 
   const handleNonceModeChange = (mode: 'auto' | 'manual') => {
     setNonceMode(mode);
@@ -83,35 +87,7 @@ export function AdvancedPage({ showHeading }: SettingsPageProps) {
 
   return (
     <SettingsPageFrame title={t.settings.advanced} showHeading={showHeading}>
-      <SettingsGroup>
-        <div data-settings-row="developer-mode">
-          <ListRow
-            kind="toggle"
-            title={t.settings.developerMode}
-            sub={t.settings.debugInformation}
-            checked={devMode}
-            onCheckedChange={(next) => {
-              setDevMode(next);
-              preferencesRepository.update((current) => ({ ...current, developerMode: next }));
-            }}
-          />
-        </div>
-      </SettingsGroup>
-
-      {devMode && (
-        <SettingsGroup>
-          <ListRow
-            kind="toggle"
-            title={t.settings.showHexData}
-            sub={t.settings.displayInputData}
-            checked={hexData}
-            onCheckedChange={(next) => {
-              setHexData(next);
-              preferencesRepository.update((current) => ({ ...current, showHexData: next }));
-            }}
-          />
-        </SettingsGroup>
-      )}
+      {!devMode && <Notice tone="info">{wording.advancedEmpty}</Notice>}
 
       {devMode && (
         <div className="flex flex-col gap-4" data-settings-row="fee">
@@ -146,7 +122,9 @@ export function AdvancedPage({ showHeading }: SettingsPageProps) {
                 inputMode="decimal"
                 value={priorityFee}
                 error={feeError('customPriorityFeeGwei', priorityFee)}
-                onBlur={() => setFeeTouched((current) => ({ ...current, customPriorityFeeGwei: true }))}
+                onBlur={() =>
+                  setFeeTouched((current) => ({ ...current, customPriorityFeeGwei: true }))
+                }
                 onChange={(event) => handleCustomFee('customPriorityFeeGwei', event.target.value)}
               />
             </div>
@@ -155,7 +133,11 @@ export function AdvancedPage({ showHeading }: SettingsPageProps) {
       )}
 
       {devMode && (
-        <section className="flex flex-col gap-3" aria-label={t.settings.customNonce} data-settings-row="nonce">
+        <section
+          className="flex flex-col gap-3"
+          aria-label={t.settings.customNonce}
+          data-settings-row="nonce"
+        >
           <h3 className={`px-1 text-pax-subtle ${TYPE.eyebrow}`}>{t.settings.nonce}</h3>
           <SegmentedControl
             label={t.settings.customNonce}
@@ -182,7 +164,11 @@ export function AdvancedPage({ showHeading }: SettingsPageProps) {
                 placeholder={t.settings.customNoncePlaceholder}
               />
               {nonceInvalid && (
-                <p id="custom-nonce-error" role="alert" className={`px-1 text-pax-warning ${TYPE.footnote}`}>
+                <p
+                  id="custom-nonce-error"
+                  role="alert"
+                  className={`px-1 text-pax-warning ${TYPE.footnote}`}
+                >
                   {t.settings.nonceInvalid}
                 </p>
               )}
@@ -190,14 +176,10 @@ export function AdvancedPage({ showHeading }: SettingsPageProps) {
             </>
           )}
           {nonceMode === 'auto' && (
-            <p className={`px-1 text-pax-mid ${TYPE.footnote}`}>
-              {t.settings.nonceAutoNote}
-            </p>
+            <p className={`px-1 text-pax-mid ${TYPE.footnote}`}>{t.settings.nonceAutoNote}</p>
           )}
           {nonceMode === 'manual' && (
-            <p className={`px-1 text-pax-mid ${TYPE.footnote}`}>
-              {t.settings.nonceManualNote}
-            </p>
+            <p className={`px-1 text-pax-mid ${TYPE.footnote}`}>{t.settings.nonceManualNote}</p>
           )}
         </section>
       )}
