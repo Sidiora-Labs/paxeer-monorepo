@@ -34,9 +34,10 @@ import {
 } from '@/theme/motion';
 import { TAB_ITEMS } from '@/components/nav/items';
 import { useTheme } from '@/theme/ThemeProvider';
+import { useWallet } from '@/wallet/WalletProvider';
 import { useShell } from '@/widgets/shell/useShell';
 import type { ShellApi } from '../../context';
-import { BUILTIN_SEQUENCES, BUILTIN_SOURCE, builtinItems, type BuiltinTheme } from './builtins';
+import { BUILTIN_SEQUENCES, BUILTIN_SOURCE, builtinItems } from './builtins';
 import { GROUP_GLYPH, PALETTE_STROKE, PaletteGlyph } from './PaletteGlyph';
 import { rankItems } from './rank';
 import {
@@ -120,11 +121,9 @@ export function paletteSections(
     const shown = new Set(recent.map((i) => i.key));
     const sections: Section[] = [];
     if (recent.length) sections.push({ id: 'recent', rows: recent });
-    const ranked = rankItems(
-      emptyQueryOrder(items.filter((i) => !shown.has(i.key))),
-      '',
-      { groupOrder: ['pages'] }
-    );
+    const ranked = rankItems(emptyQueryOrder(items.filter((i) => !shown.has(i.key))), '', {
+      groupOrder: ['pages'],
+    });
     for (const s of ranked) sections.push({ id: s.group, rows: s.rows.map((r) => r.item) });
     return sections;
   }
@@ -223,7 +222,7 @@ function PalettePanel({ shell, closing }: { shell: ShellApi; closing: boolean })
   const run = useCallback(
     (index: number) => {
       const item = rows[index];
-      if (!item) return;
+      if (!item || item.disabled) return;
       recordRecent(item.key);
       closePalette();
       item.run(shell);
@@ -282,7 +281,10 @@ function PalettePanel({ shell, closing }: { shell: ShellApi; closing: boolean })
         aria-hidden="true"
         initial={reduce ? false : { opacity: 0 }}
         animate={{ opacity: closing ? 0 : 1 }}
-        transition={{ duration: (closing ? MOTION_TOKENS_MS['palette-out'] : MOTION_TOKENS_MS.backdrop) / 1000, ease: motionEase }}
+        transition={{
+          duration: (closing ? MOTION_TOKENS_MS['palette-out'] : MOTION_TOKENS_MS.backdrop) / 1000,
+          ease: motionEase,
+        }}
         onMouseDown={() => closePalette()}
       />
       <motion.div
@@ -361,8 +363,9 @@ function PalettePanel({ shell, closing }: { shell: ShellApi; closing: boolean })
                       id={optionId(i)}
                       role="option"
                       aria-selected={selected}
+                      aria-disabled={item.disabled || undefined}
                       data-active={selected ? '' : undefined}
-                      className={C.row}
+                      className={item.disabled ? `${C.row} ${C.rowDisabled}` : C.row}
                       onPointerMove={() => {
                         if (!selected) setActive(i);
                       }}
@@ -376,7 +379,11 @@ function PalettePanel({ shell, closing }: { shell: ShellApi; closing: boolean })
                           transition={reduce ? { duration: 0 } : paletteHighlightSpring}
                         />
                       ) : null}
-                      <span className={C.rowIcon} style={{ strokeWidth: PALETTE_STROKE }} data-palette-icon="">
+                      <span
+                        className={C.rowIcon}
+                        style={{ strokeWidth: PALETTE_STROKE }}
+                        data-palette-icon=""
+                      >
                         {item.icon ?? <PaletteGlyph name={GROUP_GLYPH[item.group]} />}
                       </span>
                       <span className={C.rowTitle}>{item.title}</span>
@@ -428,19 +435,22 @@ export default function CommandPalette(): JSX.Element {
   const state = useSyncExternalStore(subscribePalette, getPaletteState, getServerPaletteState);
   const { resolved, setSelection } = useTheme();
 
-  const themeRef = useRef<BuiltinTheme | null>(null);
-  themeRef.current = {
-    current: resolved.id,
-    set: (theme) => setSelection({ theme }),
-  };
+  const { mode, hasLocalWallet, localState } = useWallet();
+  const held = shell.holds.length > 0;
+  const builtins = useMemo(
+    () =>
+      builtinItems(
+        { current: resolved.id, set: (theme) => setSelection({ theme }) },
+        { mode, hasLocalWallet, localState },
+        held
+      ),
+    [resolved.id, setSelection, mode, hasLocalWallet, localState, held]
+  );
 
-  // Registered during the first render, so that an opening queued before the palette loaded
-  // already finds the built-in items; the effect keeps the registration tied to the mount.
-  useState(() => registerPaletteItems(BUILTIN_SOURCE, () => builtinItems(themeRef.current)));
   useEffect(() => {
     ensureShortcuts();
-    return registerPaletteItems(BUILTIN_SOURCE, () => builtinItems(themeRef.current));
-  }, []);
+    return registerPaletteItems(BUILTIN_SOURCE, builtins);
+  }, [builtins]);
 
   useEffect(() => {
     setPaletteShell(shell);
@@ -471,7 +481,10 @@ export default function CommandPalette(): JSX.Element {
 
   if (!desktop || typeof document === 'undefined') return <></>;
   if (state.open) {
-    return createPortal(<PalettePanel key={state.session} shell={shell} closing={false} />, document.body);
+    return createPortal(
+      <PalettePanel key={state.session} shell={shell} closing={false} />,
+      document.body
+    );
   }
   if (leaving === state.session || (wasOpen.current && !reduce)) {
     return createPortal(<PalettePanel key={state.session} shell={shell} closing />, document.body);
