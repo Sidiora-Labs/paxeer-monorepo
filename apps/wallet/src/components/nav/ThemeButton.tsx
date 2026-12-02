@@ -22,7 +22,11 @@ export function ThemeButton(): JSX.Element | null {
   const { selection, setSelection } = useTheme();
   const choice = selection.theme;
   const label =
-    choice === 'light' ? copy.desktop.themeLight : choice === 'dark' ? copy.desktop.themeDark : copy.desktop.themeSystem;
+    choice === 'light'
+      ? copy.desktop.themeLight
+      : choice === 'dark'
+        ? copy.desktop.themeDark
+        : copy.desktop.themeSystem;
   const Icon = choice === 'light' ? Sun : choice === 'dark' ? Moon : Monitor;
   return (
     <button

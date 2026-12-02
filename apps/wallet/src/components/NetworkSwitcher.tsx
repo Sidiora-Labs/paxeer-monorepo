@@ -108,7 +108,30 @@ const ENGLISH: NetworkSwitcherLabels = {
   added: '{name} added. Select it to switch networks.',
 };
 
-export function NetworkSwitcher({ labels = ENGLISH }: { labels?: NetworkSwitcherLabels }) {
+export function removeSavedNetwork(chainId: number): void {
+  preferencesRepository.update((current) => ({
+    ...current,
+    networks: current.networks.filter((network) => network.chainId !== chainId),
+    activeChainId:
+      current.activeChainId === chainId ? rootNetwork().chainId : current.activeChainId,
+  }));
+  if (preferencesRepository.read().networks.some((network) => network.chainId === chainId)) {
+    throw new Error('The network could not be removed on this device.');
+  }
+  announceRpcChanged();
+}
+
+export interface NetworkSwitcherProps {
+  labels?: NetworkSwitcherLabels;
+  onSwitched?(): void;
+  onRequestRemove?(network: Network): void;
+}
+
+export function NetworkSwitcher({
+  labels = ENGLISH,
+  onSwitched,
+  onRequestRemove,
+}: NetworkSwitcherProps) {
   const preferences = useNetworkPreferences();
   const active = networkForChainId(preferences.activeChainId, preferences.networks);
   const [input, setInput] = useState('');
@@ -129,6 +152,10 @@ export function NetworkSwitcher({ labels = ENGLISH }: { labels?: NetworkSwitcher
     }
   }, [overlay, removing]);
   const askRemove = (network: Network) => {
+    if (onRequestRemove) {
+      onRequestRemove(network);
+      return;
+    }
     if (shell) closeOverlay.current = shell.openOverlay('remove-network');
     setRemoving(network);
   };
@@ -148,7 +175,7 @@ export function NetworkSwitcher({ labels = ENGLISH }: { labels?: NetworkSwitcher
       announceRpcChanged();
       setError('');
       setStatus(labels.switched);
-      shell?.toast({ title: labels.switched });
+      onSwitched?.();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not switch networks.');
     }
@@ -156,16 +183,7 @@ export function NetworkSwitcher({ labels = ENGLISH }: { labels?: NetworkSwitcher
 
   const removeNetwork = (chainId: number) => {
     try {
-      preferencesRepository.update((current) => ({
-        ...current,
-        networks: current.networks.filter((network) => network.chainId !== chainId),
-        activeChainId:
-          current.activeChainId === chainId ? rootNetwork().chainId : current.activeChainId,
-      }));
-      if (preferencesRepository.read().networks.some((network) => network.chainId === chainId)) {
-        throw new Error('The network could not be removed on this device.');
-      }
-      announceRpcChanged();
+      removeSavedNetwork(chainId);
       setError('');
       setStatus(labels.removed);
       shell?.toast({ title: labels.removed });
@@ -214,8 +232,7 @@ export function NetworkSwitcher({ labels = ENGLISH }: { labels?: NetworkSwitcher
         if (current.networks.some((saved) => saved.chainId === network.chainId)) {
           throw new Error('This network is already saved.');
         }
-        if (current.networks.length >= 32)
-          throw new Error(labels.atLimit);
+        if (current.networks.length >= 32) throw new Error(labels.atLimit);
         return { ...current, networks: [...current.networks, network] };
       });
       if (
@@ -274,7 +291,13 @@ export function NetworkSwitcher({ labels = ENGLISH }: { labels?: NetworkSwitcher
                 </button>
               )}
               <span className="flex w-9 shrink-0 items-center justify-center" aria-hidden="true">
-                {selected ? <Check data-network-check="" className="size-glyph text-pax-accent" strokeWidth={2} /> : null}
+                {selected ? (
+                  <Check
+                    data-network-check=""
+                    className="size-glyph text-pax-accent"
+                    strokeWidth={2}
+                  />
+                ) : null}
               </span>
             </li>
           );
@@ -295,7 +318,13 @@ export function NetworkSwitcher({ labels = ENGLISH }: { labels?: NetworkSwitcher
           aria-invalid={Boolean(error)}
           hint={atLimit ? labels.atLimit : undefined}
         />
-        <Button type="submit" variant="secondary" size="block" loading={adding} disabled={adding || !input.trim()}>
+        <Button
+          type="submit"
+          variant="secondary"
+          size="block"
+          loading={adding}
+          disabled={adding || !input.trim()}
+        >
           {adding ? labels.checking : labels.addAction}
         </Button>
       </form>

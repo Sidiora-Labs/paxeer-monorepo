@@ -15,7 +15,12 @@ export interface UniversalHeaderProps {
  * standalone pushed `ShellHeader`. Without `onBack`, back goes through history
  * or to the page's fallback target.
  */
-export function UniversalHeader({ title, showBack = true, onBack, rightAction }: UniversalHeaderProps) {
+export function UniversalHeader({
+  title,
+  showBack = true,
+  onBack,
+  rightAction,
+}: UniversalHeaderProps) {
   const back = () => {
     if (onBack) onBack();
     else standaloneBack(fallbackBackTarget(window.location.pathname));

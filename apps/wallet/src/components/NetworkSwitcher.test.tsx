@@ -25,9 +25,11 @@ afterEach(() => {
 
 /** Removing a network asks first (a 420 alert dialog, portalled to the document); this presses its Remove. */
 async function confirmRemoval() {
-  const action = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button, [role="dialog"] button')).find(
-    (button) => button.textContent?.trim() === 'Remove'
-  );
+  const action = Array.from(
+    document.querySelectorAll<HTMLButtonElement>(
+      '[role="alertdialog"] button, [role="dialog"] button'
+    )
+  ).find((button) => button.textContent?.trim() === 'Remove');
   expect(action, 'the removal asks for confirmation').toBeDefined();
   await act(async () => {
     action!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -164,4 +166,35 @@ test(
 test(
   network_switcher_refuses_a_mismatched_chain_id.name,
   network_switcher_refuses_a_mismatched_chain_id
+);
+
+async function network_switcher_cancel_keeps_the_active_network() {
+  const network = virtualNetwork(125000001, 'Virtual chain 1');
+  preferencesRepository.update((current) => ({
+    ...current,
+    networks: [network],
+    activeChainId: network.chainId,
+  }));
+  const view = await mount(<NetworkSwitcher />);
+  try {
+    await view.click('[aria-label="Remove Virtual chain 1"]');
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain('Remove Virtual chain 1?');
+    const cancel = Array.from(dialog!.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Cancel'
+    );
+    expect(cancel).toBeDefined();
+    await act(async () => cancel!.click());
+    expect(preferencesRepository.read().networks).toEqual([network]);
+    expect(preferencesRepository.read().activeChainId).toBe(network.chainId);
+    expect(getActiveRpcUrl()).toBe(network.rpcUrl);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  } finally {
+    await view.unmount();
+  }
+}
+
+test(
+  network_switcher_cancel_keeps_the_active_network.name,
+  network_switcher_cancel_keeps_the_active_network
 );
