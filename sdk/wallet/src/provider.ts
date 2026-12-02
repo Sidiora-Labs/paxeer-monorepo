@@ -454,7 +454,7 @@ export class PaxeerProvider implements Eip1193Provider {
     if (!isRecord(tx))
       throw new InvalidParamsError('tx', 'eth_sendTransaction requires a transaction object');
     if (tx.from !== undefined) this.requireSameAccount(tx.from, account, 'from');
-    const wire: Record<string, unknown> = { chainId: context.chain, from: account };
+    const wire: Record<string, unknown> = { chainId: context.chain };
     if (tx.to !== undefined && tx.to !== null) wire.to = addressField(tx.to, 'to');
     if (tx.data !== undefined) wire.data = bytesField(tx.data, 'data');
     else if (tx.input !== undefined) wire.data = bytesField(tx.input, 'input');

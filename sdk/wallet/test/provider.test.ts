@@ -16,6 +16,7 @@ import {
   toHex,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { SendTxBody } from '../../../services/wallet/gateway/src/schemas/tx.js';
 import {
   SIDIORA_DECIMALS,
   sponsoredBatchDigest as agentBatchDigest,
@@ -59,6 +60,8 @@ type Fixture = {
   kind?: string;
   status: number;
   body: unknown;
+  request?: unknown;
+  outcomes?: { scenario: string; status: number; body: unknown }[];
 };
 
 type Seen = {
@@ -94,7 +97,11 @@ const TOKEN = 'synthetic-access-token';
 const fixtureDir = fileURLToPath(new URL('./fixtures/gateway/', import.meta.url));
 const fixtures: Fixture[] = readdirSync(fixtureDir)
   .filter((name) => name.endsWith('.json') && name !== 'constructions.json')
-  .map((name) => JSON.parse(readFileSync(`${fixtureDir}${name}`, 'utf8')) as Fixture);
+  .map((name) => JSON.parse(readFileSync(`${fixtureDir}${name}`, 'utf8')) as Fixture)
+  .flatMap((fixture) => [
+    fixture,
+    ...(fixture.outcomes ?? []).map((outcome) => ({ ...fixture, ...outcome })),
+  ]);
 const vectors = JSON.parse(
   readFileSync(`${fixtureDir}constructions.json`, 'utf8')
 ) as Constructions;
@@ -210,6 +217,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const refusal = fixtures.find((fixture) => fixture.scenario === 'expired')!;
     return send(res, refusal.status, refusal.body);
   }
+  if (path === '/v1/wallet/send' && !SendTxBody.safeParse(body).success)
+    return send(res, 400, { error: 'invalid_body' });
   const kind = (body as { construction?: { kind?: string } } | undefined)?.construction?.kind;
   const matches = (s: string) =>
     fixtures.find(
@@ -538,7 +547,7 @@ describe('PaxeerProvider', () => {
     expect(hash).toBe(bodyOf('wallet-send').tx_hash);
     const last = seen[seen.length - 1]!;
     expect(last.path).toBe('/v1/wallet/send');
-    expect(last.body).toEqual({ tx: { ...t, from: vectors.address } });
+    expect(last.body).toEqual({ tx: { ...t } });
   });
 
   it('provider_eth_sendTransaction_refuses_a_foreign_sender_and_a_foreign_chain', async () => {
@@ -1680,7 +1689,7 @@ async function provider_send_transaction_receipted_answers_the_receipted_sequenc
       path: '/v1/wallet/send',
       scenario: 'sequencer',
       authorization: `Bearer ${TOKEN}`,
-      body: { tx: { ...vectors.transaction, from: vectors.address } },
+      body: { tx: { ...vectors.transaction } },
     },
     ...[1, 2].map((id) => ({
       method: 'POST',
@@ -1727,7 +1736,7 @@ async function provider_eth_send_transaction_still_answers_only_the_hash() {
       path: '/v1/wallet/send',
       scenario: 'sequencer',
       authorization: `Bearer ${TOKEN}`,
-      body: { tx: { ...vectors.transaction, from: vectors.address } },
+      body: { tx: { ...vectors.transaction } },
     },
   ]);
 }
@@ -1819,4 +1828,116 @@ function provider_send_response_is_bound_to_chain_and_signer() {
 test(
   provider_send_response_is_bound_to_chain_and_signer.name,
   provider_send_response_is_bound_to_chain_and_signer
+);
+
+async function send_body_passes_the_gateway_schema_for_native_and_token() {
+  const p = await connected();
+  const recorded = fixtures.find(
+    (fixture) => fixture.scenario === 'default' && fixture.path === '/v1/wallet/send'
+  )!;
+  expect(SendTxBody.parse(recorded.request)).toEqual({ tx: vectors.transaction });
+  const before = seen.length;
+  const tokenCall = vectors.sponsoredBatch.calls[0]!;
+  const transactions = [
+    { ...vectors.transaction, from: vectors.address.toLowerCase() },
+    {
+      from: vectors.address,
+      to: tokenCall.to,
+      value: 0n,
+      input: tokenCall.data,
+      gasLimit: '0x186a0',
+      maxFeePerGas: 2000000000n,
+      maxPriorityFeePerGas: '0x3b9aca00',
+      nonce: '0xc',
+    },
+    { to: vectors.transaction.to },
+    { data: '0x6000', value: '0x0' },
+  ];
+  for (const tx of transactions)
+    expect(await p.request({ method: 'eth_sendTransaction', params: [tx] })).toBe(
+      bodyOf('wallet-send').tx_hash
+    );
+  const sends = seen.slice(before);
+  expect(sends).toHaveLength(transactions.length);
+  for (const request of sends) {
+    expect(request).toMatchObject({ method: 'POST', path: '/v1/wallet/send' });
+    expect(SendTxBody.parse(request.body)).toEqual(request.body);
+    expect((request.body as { tx: unknown }).tx).not.toHaveProperty('from');
+  }
+  expect(sends[0]!.body).toEqual(recorded.request);
+  expect(sends[1]!.body).toEqual({
+    tx: {
+      chainId: 125,
+      to: tokenCall.to,
+      value: '0',
+      data: tokenCall.data,
+      gas: '100000',
+      maxFeePerGas: '2000000000',
+      maxPriorityFeePerGas: '1000000000',
+      nonce: 12,
+    },
+  });
+  expect(sends[2]!.body).toEqual({ tx: { chainId: 125, to: vectors.transaction.to } });
+  expect(sends[3]!.body).toEqual({ tx: { chainId: 125, data: '0x6000', value: '0' } });
+  const beforeRefusal = seen.length;
+  await expect(
+    p.request({ method: 'eth_sendTransaction', params: [{ from: vectors.transaction.to }] })
+  ).rejects.toBeInstanceOf(UnauthorizedError);
+  expect(seen).toHaveLength(beforeRefusal);
+}
+
+test(
+  send_body_passes_the_gateway_schema_for_native_and_token.name,
+  send_body_passes_the_gateway_schema_for_native_and_token
+);
+
+async function send_outcome_unknown_returns_the_hash_to_poll() {
+  for (const scenario of ['outcome-unknown', 'held']) {
+    const fixture = fixtures.find(
+      (fixture) => fixture.scenario === scenario && fixture.path === '/v1/wallet/send'
+    )!;
+    const body = fixture.body as Record<string, unknown>;
+    expect(fixture.status).toBe(202);
+    const expected = { chainId: 125, account: vectors.address };
+    assertSendTxResponse(body, expected);
+    expect(body.nonce).toBe(11);
+    expect(body.retry).toBe('poll_receipt');
+    for (const invalid of [
+      { ...body, tx_hash: '0x01' },
+      { ...body, nonce: undefined },
+      { ...body, nonce: '11' },
+      { ...body, nonce: -1 },
+      { ...body, nonce: 1.5 },
+      { ...body, nonce: Number.MAX_SAFE_INTEGER + 1 },
+      { ...body, retry: 'resubmit' },
+      ...(scenario === 'outcome-unknown' ? [{ ...body, must_not_resubmit: false }] : []),
+    ])
+      expect(() => assertSendTxResponse(invalid, expected)).toThrow('malformed');
+    expect(() => assertSendTxResponse({ ...body, chain_id: 1 }, expected)).toThrow('chain');
+    expect(() =>
+      assertSendTxResponse({ ...body, address: vectors.transaction.to }, expected)
+    ).toThrow('signer');
+    for (const method of ['eth_sendTransaction', 'paxeer_sendTransactionReceipted']) {
+      const p = provider(scenario, { rpc: `${base}/sequencer/rpc` });
+      await p.request({ method: 'eth_requestAccounts' });
+      const before = seen.length;
+      const answer = await p.request({ method, params: [vectors.transaction] });
+      if (method === 'eth_sendTransaction') {
+        expect(answer).toBe(body.tx_hash);
+        expect(await p.request({ method: 'pax_sequencerReceipt', params: [answer] })).toMatchObject(
+          { txHash: answer }
+        );
+      } else {
+        expect(answer).toMatchObject({ txHash: body.tx_hash, rung: 'receipted' });
+      }
+      const requests = seen.slice(before);
+      expect(requests.filter((request) => request.path === '/v1/wallet/send')).toHaveLength(1);
+      expect(requests.filter((request) => request.path === '/rpc').length).toBeGreaterThan(0);
+    }
+  }
+}
+
+test(
+  send_outcome_unknown_returns_the_hash_to_poll.name,
+  send_outcome_unknown_returns_the_hash_to_poll
 );

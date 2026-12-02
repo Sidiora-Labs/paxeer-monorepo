@@ -14,7 +14,7 @@ export class ProviderRpcError extends Error {
   constructor(
     public readonly code: number,
     message: string,
-    public readonly data?: unknown,
+    public readonly data?: unknown
   ) {
     super(message);
     this.name = 'ProviderRpcError';
@@ -40,7 +40,7 @@ export type UnauthorizedReason =
 export class UnauthorizedError extends ProviderRpcError {
   constructor(
     public readonly reason: UnauthorizedReason,
-    message: string,
+    message: string
   ) {
     super(PROVIDER_ERROR_CODES.unauthorized, message, { reason });
     this.name = 'UnauthorizedError';
@@ -64,12 +64,12 @@ export class DisconnectedError extends ProviderRpcError {
 export class ChainDisconnectedError extends ProviderRpcError {
   constructor(
     public readonly requestedChainId: number,
-    public readonly connectedChainId: number,
+    public readonly connectedChainId: number
   ) {
     super(
       PROVIDER_ERROR_CODES.chainDisconnected,
       `the provider is connected to chain ${connectedChainId}, not ${requestedChainId}`,
-      { requestedChainId, connectedChainId },
+      { requestedChainId, connectedChainId }
     );
     this.name = 'ChainDisconnectedError';
   }
@@ -78,7 +78,7 @@ export class ChainDisconnectedError extends ProviderRpcError {
 export class InvalidParamsError extends ProviderRpcError {
   constructor(
     public readonly field: string,
-    message: string,
+    message: string
   ) {
     super(PROVIDER_ERROR_CODES.invalidParams, message, { field });
     this.name = 'InvalidParamsError';
@@ -92,6 +92,8 @@ export const GATEWAY_REFUSAL_REASONS = [
   'wallet_provision_failed',
   'sign_failed',
   'send_failed',
+  'nonce_gap',
+  'nonce_used',
   'RATE_LIMIT',
   'TX_VALUE_CAP',
   'DAILY_VALUE_CAP',
@@ -105,10 +107,33 @@ export class GatewayRefusalError extends ProviderRpcError {
     public readonly reason: GatewayRefusalReason,
     public readonly status: number,
     message: string,
-    public readonly body: unknown,
+    public readonly body: unknown
   ) {
     super(gatewayCode(status), message, { reason, status, body });
     this.name = 'GatewayRefusalError';
+  }
+}
+
+export class NonceGapError extends GatewayRefusalError {
+  constructor(
+    public readonly expected_nonce: number,
+    public readonly supplied_nonce: number,
+    message: string,
+    body: unknown
+  ) {
+    super('nonce_gap', 409, message, body);
+    this.name = 'NonceGapError';
+  }
+}
+
+export class NonceUsedError extends GatewayRefusalError {
+  constructor(
+    public readonly expected_nonce: number,
+    message: string,
+    body: unknown
+  ) {
+    super('nonce_used', 409, message, body);
+    this.name = 'NonceUsedError';
   }
 }
 
@@ -127,7 +152,7 @@ export class WalletProvisionUnavailableError extends ProviderRpcError {
   constructor(
     public readonly gatewayCode: string,
     public readonly status: number,
-    message = 'wallet provision is unavailable',
+    message = 'wallet provision is unavailable'
   ) {
     const retriable = isRetriableProvisionCode(gatewayCode);
     super(PROVIDER_ERROR_CODES.disconnected, message, { gatewayCode, status, retriable });
@@ -164,5 +189,20 @@ export function gatewayRefusal(status: number, body: unknown): GatewayRefusalErr
       : typeof record.detail === 'string'
         ? record.detail
         : raw || `gateway request failed: ${status}`;
+  if (
+    status === 409 &&
+    typeof record.expected_nonce === 'number' &&
+    Number.isSafeInteger(record.expected_nonce) &&
+    record.expected_nonce >= 0
+  ) {
+    if (
+      raw === 'nonce_gap' &&
+      typeof record.supplied_nonce === 'number' &&
+      Number.isSafeInteger(record.supplied_nonce) &&
+      record.supplied_nonce >= 0
+    )
+      return new NonceGapError(record.expected_nonce, record.supplied_nonce, message, body);
+    if (raw === 'nonce_used') return new NonceUsedError(record.expected_nonce, message, body);
+  }
   return new GatewayRefusalError(reason, status, message, body);
 }
