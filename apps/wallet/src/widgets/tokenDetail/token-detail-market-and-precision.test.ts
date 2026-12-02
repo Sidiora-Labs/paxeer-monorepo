@@ -29,7 +29,17 @@ import {
   startGateway,
   type TestGateway,
 } from '@/wallet/test/gateway';
-import { MarketStatsCard } from './MarketStatsCard';
+import { MarketStatsCard, marketDayRange } from './MarketStatsCard';
+import { PositionCard } from './PositionCard';
+import { LocaleProvider } from '@/providers/LocaleProvider';
+import {
+  formatCompactNumber,
+  formatDate,
+  formatNumber,
+  formatPercent,
+} from '@/lib/locale/formatters';
+import { shortForm } from '@/components/ui/kit-styles';
+import { shortenAddress } from '@/lib/format';
 import { TokenDetailWidget, resolveTokenDetailIdentity } from './TokenDetailWidget';
 import {
   supportedTokenDecimals,
@@ -75,6 +85,10 @@ let requests: URL[];
 let sent: string[];
 let navigated: AppRoute[];
 let selectedTransactions: string[];
+let circulatingSupply: string | number | null | undefined;
+let chartClose: number[] | null;
+let nativeStatus: 'ok' | 'error' | null;
+let nativeBlock: number | null;
 
 function address(hash: string): Address {
   return {
@@ -129,8 +143,8 @@ function nativeTransaction(): Transaction {
   return {
     hash: HASH_NATIVE,
     result: 'success',
-    status: 'ok',
-    block_number: 1,
+    status: nativeStatus,
+    block_number: nativeBlock,
     timestamp: '2026-01-01T00:00:00Z',
     from: address(loadConstructions().address),
     to: address(TOKEN_B),
@@ -190,12 +204,14 @@ async function startReadServer(): Promise<void> {
       res.end(JSON.stringify({ error: 'Pool data is not available' }));
       return;
     }
-    if (path.endsWith('/holders/distribution')) {
+    if (path === '/api/v2/stats/charts/market') {
+      body = { available_supply: circulatingSupply, chart_data: [] };
+    } else if (path.endsWith('/holders/distribution')) {
       body = {
-        totalHolders: 2,
+        totalHolders: 12345,
         brackets: [],
         top10: [],
-        top10Pct: '0',
+        top10Pct: '1250',
         top20Pct: '0',
         top50Pct: '0',
       };
@@ -205,6 +221,15 @@ async function startReadServer(): Promise<void> {
         tokenAddress: TOKEN_A,
         price: '2000000000000000000',
         volume24h: '4000000',
+        buyCount24h: 1234,
+        sellCount24h: 56,
+        uniqueTraders24h: 1234,
+        high24h: '7000000000000000000',
+        low24h: '2000000000000000000',
+        holderCount: 12345,
+        riskRating: 42,
+        top10Concentration: '1250',
+        createdAt: 1767225600,
       };
     } else if (path.includes('/sdk/candles/history')) {
       body = { s: 'no_data' };
@@ -220,14 +245,16 @@ async function startReadServer(): Promise<void> {
                 ...Array.from({ length: 96 }, (_, i) => end - DAY + i * INTERVAL),
                 end + INTERVAL,
               ]
-            : [end - INTERVAL];
+            : chartClose
+              ? chartClose.map((_, i) => end - (chartClose!.length - i) * INTERVAL)
+              : [end - INTERVAL];
       body = {
         s: 'ok',
         t: timestamps.map((t) => t / 1000),
         o: timestamps.map(() => 3),
         h: timestamps.map((t) => (t < end - DAY || t >= end || !fullDay ? 999 : 7)),
         l: timestamps.map((t) => (t < end - DAY || t >= end || !fullDay ? 0.01 : 2)),
-        c: timestamps.map(() => 3),
+        c: timestamps.map((_, i) => (!fullDay && chartClose ? chartClose[i] : 3)),
         v: timestamps.map(() => 1),
       };
     } else if (path.endsWith('/token-balances')) {
@@ -307,11 +334,13 @@ function renderHarness() {
   root!.render(
     createElement(QueryClientProvider, {
       client,
-      children: createElement(WalletProvider, {
-        config: gateway.config,
-        identity,
-        eventTarget: window,
-        children: createElement(Harness),
+      children: createElement(LocaleProvider, {
+        children: createElement(WalletProvider, {
+          config: gateway.config,
+          identity,
+          eventTarget: window,
+          children: createElement(Harness),
+        }),
       }),
     })
   );
@@ -382,6 +411,10 @@ beforeEach(async () => {
   sent = [];
   navigated = [];
   selectedTransactions = [];
+  circulatingSupply = undefined;
+  chartClose = null;
+  nativeStatus = 'ok';
+  nativeBlock = 1;
   metadataPrecision = 0;
   chainPrecision = '0';
   holdingPrecision = '0';
@@ -433,7 +466,7 @@ async function market_stats_window_is_independent_of_chart_period() {
   ]);
   expect(market?.window.to! - market?.window.from!).toBe(DAY);
   expect(market?.candles).toHaveLength(98);
-  for (const period of ['1H', '1W', 'ALL']) {
+  for (const period of ['1H', '1W', 'All']) {
     await act(async () => button(period).click());
     await until(() => client.isFetching() === 0);
     expect(metric('24h high')).toBe('$7.00');
@@ -458,16 +491,16 @@ async function market_stats_window_reports_missing_coverage() {
   root = createRoot(container);
   for (const incomplete of [
     [],
-    candles.slice(1),
-    candles.slice(0, -1),
-    candles.filter((_, i) => i !== 40),
+    candles.slice(17),
+    candles.slice(0, -17),
+    candles.filter((_, i) => i > 8 && i < 87),
   ]) {
     await act(async () =>
       root!.render(createElement(MarketStatsCard, { paxPrice: 3, ohlcData: incomplete, window }))
     );
-    expect(container.textContent).toContain('24h range unavailable: incomplete coverage');
-    expect(metric('24h high')).toBeNull();
-    expect(metric('24h low')).toBeNull();
+    expect(container.textContent).not.toContain('incomplete coverage');
+    expect(metric('24h high')).toBe('—');
+    expect(metric('24h low')).toBe('—');
   }
 }
 
@@ -527,6 +560,7 @@ async function wpax_address_detection_uses_active_chain_and_exact_alias() {
       metric('Symbol') !== '???'
   );
   expect(metric('Symbol')).toBe('SAME');
+  expect(metric('Network')).toBe('Fixture Network');
   expect(metric('24h high')).toBeNull();
   expect(container.textContent).toContain('Activity unavailable for this network');
   expect(
@@ -805,7 +839,9 @@ async function decimals_unknown_hides_base_units_value_and_disables_send() {
   expect(balanceCard()).toContain('—');
   expect(balanceCard()).not.toContain('42');
   expect(balanceCard()).not.toContain('$');
-  expect(container.textContent).toContain("This token's precision is unknown");
+  expect(container.textContent).toContain(
+    "This token's precision is unknown, so it cannot be sent or swapped yet."
+  );
   expect(tileEnabled('Send')).toBe(false);
   expect(tileEnabled('Swap')).toBe(false);
   expect(tileEnabled('Receive')).toBe(true);
@@ -944,4 +980,321 @@ test(
 test(
   contract_copy_control_exposes_full_address_and_polite_status.name,
   contract_copy_control_exposes_full_address_and_polite_status
+);
+
+async function token_page_renders_in_a_second_locale_without_English_literals() {
+  preferencesRepository.update((preferences) => ({ ...preferences, language: 'es' }));
+  poolAddress = TOKEN_B;
+  await mount(TOKEN_A);
+  expect(metric('Nombre')).toBe('Whole Units');
+  expect(metric('Símbolo')).toBe('SAME');
+  expect(metric('Red')).toBe('Paxeer');
+  expect(metric('Titulares')).toBe(formatNumber(12345, 'es'));
+  expect(metric('Operaciones')).toBe(formatNumber(1290, 'es'));
+  expect(metric('Operadores únicos')).toBe(formatNumber(1234, 'es'));
+  expect(metric('Los 10 mayores titulares')).toBe(formatPercent(12.5, 'es'));
+  expect(metric('Creado')).toBe(formatDate(1767225600000, 'es', { timeStyle: 'short' }));
+  for (const label of [
+    'Name',
+    'Symbol',
+    'Network',
+    'Contract',
+    'Decimals',
+    'Total supply',
+    'Holders',
+    'Created',
+    'Volume',
+    'Trades',
+    'Unique traders',
+    'Top 10 holders',
+    'Risk score',
+  ]) {
+    expect(metric(label)).toBeNull();
+  }
+  expect(
+    Array.from(container.querySelectorAll('h2')).map((heading) => heading.textContent)
+  ).toEqual(['Tu saldo', 'Rendimiento de 24 h', 'Seguridad', 'Información', 'Actividad']);
+  expect(container.querySelector('[aria-label="Copiar dirección del contrato"]')).not.toBeNull();
+  expect(container.textContent).toContain('Sin datos de precio');
+  expect(container.textContent).not.toContain('No price data');
+  expect(button('Recibir')).toBeDefined();
+  expect(button('1 sem')).toBeDefined();
+  expect(button('Todo')).toBeDefined();
+  await openToken('pax');
+  await until(() => metric('Máximo de 24 h') !== null && metric('Máximo de 24 h') !== '—');
+  expect(metric('Máximo de 24 h')).toBe(
+    new Intl.NumberFormat('es', { style: 'currency', currency: 'USD' }).format(7)
+  );
+  expect(metric('Mínimo de 24 h')).toBe(
+    new Intl.NumberFormat('es', { style: 'currency', currency: 'USD' }).format(2)
+  );
+  expect(container.textContent).toContain('Periodo');
+  expect(container.textContent).not.toContain('Window');
+
+  await act(async () => root!.unmount());
+  root = createRoot(container);
+  await act(async () =>
+    root!.render(
+      createElement(LocaleProvider, {
+        children: createElement(SocialLinks, {
+          website: 'https://project.example.test',
+          twitter: '@project',
+          telegram: 'project',
+        }),
+      })
+    )
+  );
+  expect(container.querySelector('a')?.textContent).toBe('Sitio web');
+
+  await act(async () =>
+    root!.render(
+      createElement(LocaleProvider, {
+        children: createElement(TokenActions, {
+          tokenId: TOKEN_A,
+          precisionKnown: false,
+          onNavigate: (route) => navigated.push(route),
+        }),
+      })
+    )
+  );
+  expect(container.textContent).toContain(
+    'La precisión de este token es desconocida, por lo que aún no se puede enviar ni intercambiar.'
+  );
+  expect(tileEnabled('Enviar')).toBe(false);
+  expect(tileEnabled('Recibir')).toBe(true);
+}
+
+async function network_from_chain_record() {
+  await mount(TOKEN_A);
+  expect(metric('Network')).toBe('Paxeer');
+  preferencesRepository.update((preferences) => ({
+    ...preferences,
+    networks: [
+      ...preferences.networks,
+      {
+        chainId: 125000002,
+        name: 'Garden',
+        kind: 'virtual',
+        rpcUrl: 'https://rpc.example.test/chain/2',
+        explorerUrl: 'https://explorer.example.test/chains/2',
+      },
+    ],
+  }));
+  const provider = walletContext().wallet?.provider;
+  if (!(provider instanceof WalletNetworkProvider))
+    throw new Error('Expected the network provider');
+  await act(async () => {
+    await provider.request({
+      method: 'wallet_switchEthereumChain',
+      params: [{ chainId: ethers.toQuantity(125000002) }],
+    });
+  });
+  await until(() => walletContext().chainId === 125000002 && client.isFetching() === 0);
+  expect(metric('Network')).toBe('Garden');
+  expect(
+    requests.filter((request) => request.pathname === '/api/v2/stats/charts/market')
+  ).toHaveLength(0);
+}
+
+async function market_cap_compact_hidden_without_supply() {
+  circulatingSupply = '743164390';
+  await mount('pax');
+  expect(metric('Market cap')).toBe('$2.23B');
+  expect(metric('Circulating')).toBe(`${formatCompactNumber(743164390, 'en')} PAX`);
+  const supplyReads = () =>
+    requests.filter((request) => request.pathname === '/api/v2/stats/charts/market');
+  expect(supplyReads()).toHaveLength(1);
+  expect(supplyReads()[0].searchParams.get('chain_id')).toBe(String(CHAIN_ID));
+  for (const absent of [undefined, null, 0]) {
+    circulatingSupply = absent;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: scopedQueryKey(['tokenMarketSupply', CHAIN_ID]) });
+    });
+    await until(() => metric('Market cap') === null);
+    expect(metric('Market cap')).toBeNull();
+    expect(metric('Circulating')).toBeNull();
+    expect(metric('24h high')).toBe('$7.00');
+  }
+}
+
+async function range_with_sparse_buckets() {
+  const window = { from: Date.UTC(2026, 0, 1), to: Date.UTC(2026, 0, 2), intervalMs: INTERVAL };
+  const candles = Array.from({ length: 96 }, (_, i) => ({
+    timestamp: window.from + i * INTERVAL,
+    open: 3,
+    high: i === 12 ? 8 : 7,
+    low: i === 80 ? 1 : 2,
+    close: 3,
+    volume: 1,
+  }));
+  root = createRoot(container);
+  for (const sparse of [
+    candles.filter((_, i) => i !== 40),
+    candles.slice(1),
+    candles.slice(0, -1),
+    candles.slice(8, 88),
+  ]) {
+    await act(async () =>
+      root!.render(createElement(MarketStatsCard, { paxPrice: 3, ohlcData: sparse, window }))
+    );
+    expect(metric('24h high')).toBe('$8.00');
+    expect(metric('24h low')).toBe('$1.00');
+    expect(container.textContent).not.toContain('unavailable');
+    expect(container.textContent).toContain('Window');
+  }
+  const extremes = [
+    { ...candles[0], timestamp: window.from - INTERVAL, high: 999, low: 0.01 },
+    { ...candles[0], timestamp: window.to, high: 999, low: 0.01 },
+  ];
+  expect(marketDayRange([...extremes, ...candles], window)).toEqual({ high: 8, low: 1 });
+  expect(marketDayRange(candles.slice(8, 87), window)).toBeNull();
+  expect(marketDayRange(candles, null)).toBeNull();
+  expect(marketDayRange(candles, { ...window, intervalMs: 0 })).toBeNull();
+}
+
+async function zero_change_has_no_sign() {
+  root = createRoot(container);
+  for (const changeUsd of [0, -0, 0.004, -0.004, 1, -1]) {
+    await act(async () =>
+      root!.render(
+        createElement(PositionCard, {
+          name: 'Paxeer',
+          symbol: 'PAX',
+          amount: '10',
+          valueUsd: 30,
+          changeUsd,
+        })
+      )
+    );
+    const change = container.querySelector('span.ms-2');
+    expect(change?.textContent).toBe(
+      changeUsd === 0
+        ? '$0.00'
+        : Math.abs(changeUsd) < 0.005
+          ? `${changeUsd < 0 ? '−' : '+'}$0.004`
+          : changeUsd < 0
+            ? '−$1.00'
+            : '+$1.00'
+    );
+    expect(
+      change?.classList.contains(
+        changeUsd === 0
+          ? 'text-pax-secondary'
+          : changeUsd < 0
+            ? 'text-pax-danger'
+            : 'text-pax-success'
+      )
+    ).toBe(true);
+  }
+}
+
+async function token_actions_match_home_order_and_receive_keeps_token() {
+  const routes: TokenActionRoute[] = [];
+  root = createRoot(container);
+  await act(async () =>
+    root!.render(
+      createElement(TokenActions, {
+        tokenId: 'pax',
+        onNavigate: (route) => navigated.push(route),
+        onTokenNavigate: (route) => routes.push(route),
+        precisionKnown: false,
+      })
+    )
+  );
+  const group = container.querySelector('[data-action-band]');
+  expect(Array.from(group!.querySelectorAll('button')).map((item) => item.textContent)).toEqual([
+    'Receive',
+    'Send',
+    'Swap',
+  ]);
+  expect(tileEnabled('Receive')).toBe(true);
+  expect(tileEnabled('Send')).toBe(false);
+  expect(tileEnabled('Swap')).toBe(false);
+  await act(async () => button('Receive').click());
+  expect(routes).toEqual([{ name: 'receive', token: 'pax' }]);
+  expect(navigated).toEqual([]);
+  expect(container.textContent).toContain(
+    "This token's precision is unknown, so it cannot be sent or swapped yet."
+  );
+}
+
+async function chart_change_names_selected_range_and_uses_desktop_heights() {
+  chartClose = [1, 4938272.56];
+  document.documentElement.dataset.interface = 'desktop';
+  await mount('pax');
+  const change = () => container.querySelector('[data-role="token-change"]');
+  expect(change()?.textContent).toContain('+$4.94M');
+  expect(change()?.textContent?.endsWith(' · 1D')).toBe(true);
+  expect(change()?.classList.contains('text-body')).toBe(true);
+  const chart = container.querySelector('[data-ui="price-chart"]');
+  for (const size of ['h-plot', 'desktop:h-plot-desktop-narrow', 'lg:h-plot-desktop'])
+    expect(chart?.classList.contains(size)).toBe(true);
+  await act(async () => button('1W').click());
+  await until(() => client.isFetching() === 0);
+  expect(change()?.textContent?.endsWith(' · 1W')).toBe(true);
+}
+
+async function token_activity_uses_grouped_kit_rows_and_short_mono_addresses() {
+  await mount(TOKEN_A);
+  const group = container.querySelector('[data-ui="row-group"]');
+  const row = group?.querySelector<HTMLButtonElement>('[data-ui="row-card"]');
+  expect(row?.tagName).toBe('BUTTON');
+  expect(row?.textContent).toContain('Sent');
+  expect(row?.textContent).toContain('−42 SAME');
+  const address = row?.querySelector('.font-mono');
+  expect(address?.textContent).toContain(shortForm(TOKEN_B));
+  expect(address?.getAttribute('aria-label')).toBe(TOKEN_B);
+  expect(shortenAddress('0x' + '1234567890'.repeat(4))).toBe('0x1234…7890');
+  const contract = container.querySelector(`[aria-label="${TOKEN_A.toLowerCase()}"]`);
+  expect(contract?.textContent).toBe(shortForm(TOKEN_A.toLowerCase()));
+  expect(contract?.classList.contains('font-mono')).toBe(true);
+  await act(async () => row!.click());
+  expect(selectedTransactions).toEqual([HASH_A]);
+}
+
+async function token_activity_preserves_pending_and_failed_status() {
+  nativeStatus = null;
+  nativeBlock = null;
+  await mount('pax');
+  const row = () => container.querySelector('[data-ui="row-group"] [data-ui="row-card"]');
+  expect(row()?.textContent).toContain('Pending');
+  expect(
+    Array.from(row()!.querySelectorAll('.text-pax-warning')).map((element) => element.textContent)
+  ).toContain('Pending');
+  nativeStatus = 'error';
+  nativeBlock = 1;
+  await act(async () => {
+    await client.invalidateQueries({
+      queryKey: ['tokenDetailHistory', CHAIN_ID, loadConstructions().address.toLowerCase()],
+    });
+  });
+  await until(() => row()?.textContent?.includes('Failed') === true);
+  expect(row()?.textContent).toContain('Failed');
+  expect(row()?.querySelector('.text-pax-danger')?.textContent).toBe('Failed');
+  expect(row()?.querySelector('.text-pax-tertiary')?.textContent).toContain('−1 PAX');
+}
+
+test(
+  token_page_renders_in_a_second_locale_without_English_literals.name,
+  token_page_renders_in_a_second_locale_without_English_literals
+);
+test(network_from_chain_record.name, network_from_chain_record);
+test(market_cap_compact_hidden_without_supply.name, market_cap_compact_hidden_without_supply);
+test(range_with_sparse_buckets.name, range_with_sparse_buckets);
+test(zero_change_has_no_sign.name, zero_change_has_no_sign);
+test(
+  token_actions_match_home_order_and_receive_keeps_token.name,
+  token_actions_match_home_order_and_receive_keeps_token
+);
+test(
+  chart_change_names_selected_range_and_uses_desktop_heights.name,
+  chart_change_names_selected_range_and_uses_desktop_heights
+);
+test(
+  token_activity_uses_grouped_kit_rows_and_short_mono_addresses.name,
+  token_activity_uses_grouped_kit_rows_and_short_mono_addresses
+);
+test(
+  token_activity_preserves_pending_and_failed_status.name,
+  token_activity_preserves_pending_and_failed_status
 );

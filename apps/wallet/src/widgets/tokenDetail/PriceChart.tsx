@@ -12,7 +12,9 @@
  */
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { tokenDetailWords as words } from './words';
+import { useTokenDetailWords, useTokenDetailLocale } from './words';
+import type { Locale } from '@/lib/locale';
+import { formatDate } from '@/lib/locale/formatters';
 import { Spinner } from '@/components/ui/feedback';
 import { cn } from '@/lib/cn';
 import { RegionMessage } from '@/widgets/portfolio/states';
@@ -49,13 +51,8 @@ const LABEL_EDGE = 16;
 const TERTIARY = 'var(--color-text-tertiary)';
 const RAISED = 'var(--color-surface-card)';
 
-export function scrubTimeLabel(time: number): string {
-  return new Date(time).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+export function scrubTimeLabel(time: number, locale: Locale = 'en'): string {
+  return formatDate(time, locale, { timeStyle: 'short' });
 }
 
 function geometry(points: readonly ChartPoint[], width: number, height: number) {
@@ -93,6 +90,8 @@ export function PriceChart({
   onScrub,
   className = 'h-plot',
 }: PriceChartProps) {
+  const words = useTokenDetailWords();
+  const locale = useTokenDetailLocale();
   const w = usePortfolioWords();
   const box = useRef<HTMLDivElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
@@ -199,9 +198,9 @@ export function PriceChart({
   const PLOT_BOTTOM = plotBottom;
   const scrubbing = cursor !== null && interactive && cursor < points.length;
   const cursorX = scrubbing ? x(cursor) : 0;
-  const labelLeft = Math.min(
-    Math.max(cursorX - labelWidth / 2, LABEL_EDGE),
-    width - LABEL_EDGE - labelWidth
+  const labelLeft = Math.max(
+    0,
+    Math.min(Math.max(cursorX - labelWidth / 2, LABEL_EDGE), width - LABEL_EDGE - labelWidth)
   );
   const lastIndex = drawn.length - 1;
 
@@ -329,10 +328,10 @@ export function PriceChart({
             <span
               ref={timeRef}
               data-role="chart-time"
-              className="absolute top-0 whitespace-nowrap text-caption tabular-nums text-pax-secondary"
+              className="absolute top-0 max-w-full break-words text-caption tabular-nums text-pax-secondary"
               style={{ left: labelLeft }}
             >
-              {scrubTimeLabel(points[cursor].time)}
+              {scrubTimeLabel(points[cursor].time, locale)}
             </span>
           )}
           {refetching && (

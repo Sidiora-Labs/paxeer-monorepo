@@ -27,8 +27,11 @@ export function DetailSection({
         className
       )}
     >
-      <div className="flex min-h-control-sm items-center justify-between gap-2">
-        <h2 id={id} className="text-title font-semibold text-pax-strong">
+      <div className="flex min-h-control-sm min-w-0 flex-wrap items-center justify-between gap-2">
+        <h2
+          id={id}
+          className="min-w-0 break-words text-title font-semibold text-pax-strong [overflow-wrap:anywhere]"
+        >
           {title}
         </h2>
         {action}

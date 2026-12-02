@@ -4,6 +4,7 @@
 
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
+import { DIVIDED } from '@/components/ui/kit-styles';
 
 export interface Fact {
   label: ReactNode;
@@ -20,13 +21,12 @@ export function Facts({
   const shown = facts.filter((fact): fact is Fact => Boolean(fact));
   return (
     <>
-      <dl className="flex flex-col">
+      <dl className={cn('flex min-w-0 flex-col [--row-divider-inset:0]', DIVIDED)}>
         {shown.map((fact, index) => (
           <div
             key={index}
             className={cn(
-              'flex min-h-control-md flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2',
-              index > 0 && 'shadow-[inset_0_1px_0_var(--color-border-separator)]'
+              'flex min-h-control-md min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2'
             )}
           >
             <dt className="min-w-0 flex-1 basis-32 text-subhead text-pax-secondary [overflow-wrap:anywhere]">
@@ -38,7 +38,11 @@ export function Facts({
           </div>
         ))}
       </dl>
-      {footnote && <p className="text-footnote text-pax-secondary">{footnote}</p>}
+      {footnote && (
+        <p className="min-w-0 break-words text-footnote text-pax-secondary [overflow-wrap:anywhere]">
+          {footnote}
+        </p>
+      )}
     </>
   );
 }

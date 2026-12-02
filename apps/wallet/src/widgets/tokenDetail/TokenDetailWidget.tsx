@@ -25,10 +25,13 @@ import {
 } from '@/lib/queries';
 import { getCrossverseSymbol } from '@/lib/api';
 import { PAXEER_CONFIG } from '@/lib/constants';
+import { networkForChainId } from '@/lib/networks';
+import { preferencesRepository } from '@/platform/storage/repositories';
+import { useTokenMarketSupplyQuery } from '@/lib/queries/tokenDetail';
 import { openExplorerPath } from '@/lib/security/navigation';
 import { FOCUS } from '@/components/ui/kit-styles';
 import { tokenExplorerPath, type TokenActionRoute } from './navigation';
-import { tokenDetailWords as words } from './words';
+import { useTokenDetailWords } from './words';
 import { SegmentedControl } from '@/components/ui/primitives';
 import { TokenLogo } from '@/components/ui/identity';
 import { useInterface } from '@/theme/interface';
@@ -90,8 +93,11 @@ export function TokenDetailWidget({
   onTokenNavigate,
   onIdentity,
 }: TokenDetailWidgetProps) {
+  const words = useTokenDetailWords();
   const { activeAccount } = useWalletState();
   const { chainId } = useWallet();
+  const network = networkForChainId(chainId, preferencesRepository.read().networks);
+  const networkName = chainId !== null && network.chainId === chainId ? network.name : null;
   const { tokenId, isPax, isWpax } = resolveTokenDetailIdentity(routeTokenId, chainId);
   const w = usePortfolioWords();
   const desktop = useInterface() === 'desktop';
@@ -102,6 +108,7 @@ export function TokenDetailWidget({
   // ── Data queries ─────────────────────────────────────────────────────
   const portfolioQuery = usePortfolioQuery(activeAccount?.address);
   const paxPriceQuery = usePaxPriceQuery();
+  const marketSupplyQuery = useTokenMarketSupplyQuery(chainId, isPax || isWpax);
   const txHistoryQuery = useTokenDetailHistoryQuery(activeAccount?.address, chainId);
   const tokenMetaQuery = useTokenMetaQuery(tokenId, isPax, isWpax, {
     queryKey: ['tokenMeta', chainId, tokenId, isWpax],
@@ -148,8 +155,8 @@ export function TokenDetailWidget({
   const tokenName = isPax
     ? 'Paxeer'
     : isWpax
-      ? 'Wrapped PAX'
-      : publicMeta?.name || holding?.name || chainMeta?.name || 'Unknown Token';
+      ? words.wrappedPax
+      : publicMeta?.name || holding?.name || chainMeta?.name || words.tokenFallback;
   const tokenDecimals = isPax
     ? 18
     : supportedTokenDecimals(
@@ -253,7 +260,14 @@ export function TokenDetailWidget({
     if (!loading) onIdentity?.(tokenName);
   }, [loading, tokenName, onIdentity]);
 
-  const rangeLabel = TIME_PERIODS.find((item) => item.id === period)?.label ?? period;
+  const rangeLabels: Record<TimePeriod, string> = {
+    '1H': words.rangeHour,
+    '1D': words.rangeDay,
+    '1W': words.rangeWeek,
+    '1M': words.rangeMonth,
+    ALL: words.rangeAll,
+  };
+  const rangeLabel = rangeLabels[period];
   const changeLabel = periodChange
     ? `${periodChange.dollar < 0 ? '−' : '+'}${formatPrice(Math.abs(periodChange.dollar))}`
     : w.noChange;
@@ -268,12 +282,13 @@ export function TokenDetailWidget({
   const chartCard = (
     <section
       aria-label={tokenName}
-      className="mx-4 flex flex-col gap-2 rounded-card bg-pax-card p-4 desktop:mx-0"
+      className="mx-4 flex min-w-0 flex-col gap-2 rounded-card bg-pax-card p-4 desktop:mx-0"
     >
       <PriceHero
         loading={loading}
         displayPrice={displayPrice}
         change={displayPrice > 0 ? heroChange : null}
+        periodLabel={rangeLabel}
       />
       <PriceChart
         points={displayPrice > 0 || isScrubbing ? chartPoints : []}
@@ -285,13 +300,12 @@ export function TokenDetailWidget({
         positive={periodChange?.positive ?? true}
         label={fill(w.priceChart, { range: rangeLabel, change: changeLabel })}
         onScrub={handleScrub}
-        // Desktop plot 320 (220 below 1024) has no size token yet; the plot token stands in.
-        className="h-plot"
+        className="h-plot desktop:h-plot-desktop-narrow lg:h-plot-desktop"
       />
       <SegmentedControl
         label={w.priceRange}
         value={period}
-        options={TIME_PERIODS.map((item) => ({ value: item.id, label: item.label }))}
+        options={TIME_PERIODS.map((item) => ({ value: item.id, label: rangeLabels[item.id] }))}
         onChange={(next) => {
           setScrubPoint(null);
           setPeriod(next);
@@ -346,6 +360,7 @@ export function TokenDetailWidget({
       {(isPax || isWpax) && (
         <MarketStatsCard
           paxPrice={paxPrice}
+          circulatingSupply={marketSupplyQuery.data ?? null}
           ohlcData={marketDayQuery.data?.candles ?? []}
           window={marketDayQuery.data?.window ?? null}
         />
@@ -363,6 +378,7 @@ export function TokenDetailWidget({
         tokenId={tokenId}
         tokenName={tokenName}
         tokenSymbol={tokenSymbol}
+        networkName={networkName}
         tokenDecimals={tokenDecimals}
         totalSupply={totalSupply}
         marketCap={marketCap}
@@ -389,7 +405,7 @@ export function TokenDetailWidget({
 
   if (desktop) {
     return (
-      <div className="flex flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-6">
         <div className="flex flex-col items-stretch gap-2">
           {/* Back to the Wallet is the shell's page bar. */}
           <div className="flex min-h-control-md w-full min-w-0 flex-wrap items-center gap-3">
@@ -415,7 +431,7 @@ export function TokenDetailWidget({
           sideWidth={396}
           main={chartCard}
           side={
-            <div className="flex flex-col gap-4">
+            <div className="flex min-w-0 flex-col gap-6">
               {balance}
               {facts}
             </div>
@@ -427,7 +443,7 @@ export function TokenDetailWidget({
   }
 
   return (
-    <div className="flex flex-col gap-4 pb-4">
+    <div className="flex min-w-0 flex-col gap-6 pb-4">
       <div className="mt-2">{chartCard}</div>
       <div className="py-2">{actions}</div>
       {balance}
