@@ -186864,7 +186864,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.309]
 title = "Wallet interface, wording catalogue: finish repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.265"]
@@ -187159,7 +187159,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.300]
 title = "Wallet interface, discover token lists: finish repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.259"]
@@ -187549,7 +187549,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.286]
 title = "Wallet render check: the render states that fail at load or miss their target"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
@@ -187877,7 +187877,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.276]
 title = "Wallet interface, shell frame, sheets and pinned band: functional repairs"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = []
