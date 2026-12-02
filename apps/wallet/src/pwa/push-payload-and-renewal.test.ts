@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createECDH, randomBytes, randomUUID } from 'node:crypto';
 import { readFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -12,8 +12,9 @@ import * as caching from './caching';
 import * as manifest from './manifest';
 import * as renewal from './push-renewal';
 
-// Browser platform fixtures retain response bytes across worker instances.
+// Browser platform fixtures retain response bytes and subscriptions across worker instances.
 class BrowserCacheStorage {
+  readonly subscription = new BrowserSubscription('https://fcm.googleapis.com/fcm/send/renewed');
   private readonly stores = new Map<string, Map<string, Response>>();
   async open(name: string) {
     let records = this.stores.get(name);
@@ -44,9 +45,16 @@ class BrowserCacheStorage {
 
 class BrowserSubscription {
   readonly options = { userVisibleOnly: true, applicationServerKey: new Uint8Array([1, 2, 3]) };
-  constructor(readonly endpoint: string) {}
+  readonly keys: { readonly p256dh: string; readonly auth: string };
+  constructor(readonly endpoint: string) {
+    const ecdh = createECDH('prime256v1');
+    this.keys = {
+      p256dh: ecdh.generateKeys().toString('base64url'),
+      auth: randomBytes(16).toString('base64url'),
+    };
+  }
   toJSON() {
-    return { endpoint: this.endpoint, keys: { p256dh: 'a'.repeat(87), auth: 'b'.repeat(22) } };
+    return { endpoint: this.endpoint, keys: this.keys };
   }
 }
 
@@ -60,9 +68,7 @@ class BrowserWorker extends EventTarget implements renewal.RenewalWorker {
     readonly origin: string,
     storage: BrowserCacheStorage,
     source: string,
-    readonly nextSubscription = new BrowserSubscription(
-      'https://push.example/subscriptions/renewed'
-    ),
+    readonly nextSubscription = storage.subscription,
     readonly windows = false
   ) {
     super();
@@ -319,7 +325,7 @@ async function readPending(worker: BrowserWorker): Promise<renewal.PendingPushRe
 async function pushRenewalDelivery(): Promise<void> {
   const storage = new BrowserCacheStorage();
   let worker = new BrowserWorker(origin, storage, source);
-  const previous = new BrowserSubscription('https://push.example/subscriptions/expired');
+  const previous = new BrowserSubscription('https://fcm.googleapis.com/fcm/send/expired');
   await worker.dispatch('pushsubscriptionchange', { oldSubscription: previous });
   expect(worker.subscriptions).toEqual([previous.options]);
   expect(worker.broadcasts).toEqual([]);
@@ -330,7 +336,7 @@ async function pushRenewalDelivery(): Promise<void> {
   await worker.dispatch('activate');
   expect(await readPending(worker)).toEqual(pending);
 
-  // A real store outage makes the real registration route return 500.
+  // A real store outage makes the real registration route return 503.
   await writeFile(storeDirectory, 'temporarily unavailable');
   const wallet = Wallet.createRandom();
   const errors: unknown[] = [];
@@ -345,14 +351,14 @@ async function pushRenewalDelivery(): Promise<void> {
     }
   );
   try {
-    await expect(session.ready).rejects.toThrow('Push renewal refused (500)');
+    await expect(session.ready).rejects.toThrow('Push renewal refused (503)');
   } finally {
     session.dispose();
+    await rm(storeDirectory);
   }
   expect(registrations).toBe(1);
   expect(await readPending(worker)).toEqual(pending);
   worker.stop();
-  await rm(storeDirectory);
   worker = new BrowserWorker(origin, storage, source);
   expect(await readPending(worker)).toEqual(pending);
   session = renewal.openPushRenewalSession(new BrowserContainer(worker), sessionWallet(wallet), {
@@ -381,11 +387,11 @@ async function pushRenewalDelivery(): Promise<void> {
 
 async function renewalAcknowledgementRace(): Promise<void> {
   const storage = new BrowserCacheStorage();
-  const newer = new BrowserSubscription('https://push.example/subscriptions/newer');
+  const newer = new BrowserSubscription('https://fcm.googleapis.com/fcm/send/newer');
   const worker = new BrowserWorker(origin, storage, source, newer, true);
   await worker.dispatch('pushsubscriptionchange', {
     oldSubscription: null,
-    newSubscription: new BrowserSubscription('https://push.example/subscriptions/first'),
+    newSubscription: new BrowserSubscription('https://fcm.googleapis.com/fcm/send/first'),
   });
   const wallet = Wallet.createRandom();
   const current = sessionWallet(wallet);
@@ -409,7 +415,7 @@ async function renewalAcknowledgementRace(): Promise<void> {
 async function renewalSessionEligibility(): Promise<void> {
   const worker = new BrowserWorker(origin, new BrowserCacheStorage(), source);
   await worker.dispatch('pushsubscriptionchange', {
-    oldSubscription: new BrowserSubscription('https://push.example/old'),
+    oldSubscription: new BrowserSubscription('https://fcm.googleapis.com/fcm/send/old'),
   });
   const pending = await readPending(worker);
   const wallet = Wallet.createRandom();
@@ -430,7 +436,7 @@ async function renewalSessionEligibility(): Promise<void> {
   expect(await readPending(worker)).toEqual(pending);
 }
 
-test(pushPayloadShape);
-test(pushRenewalDelivery);
-test(renewalAcknowledgementRace);
-test(renewalSessionEligibility);
+test(pushPayloadShape.name, pushPayloadShape);
+test(pushRenewalDelivery.name, pushRenewalDelivery);
+test(renewalAcknowledgementRace.name, renewalAcknowledgementRace);
+test(renewalSessionEligibility.name, renewalSessionEligibility);

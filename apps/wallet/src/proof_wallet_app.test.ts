@@ -211,7 +211,10 @@ async function wallet_app_sdk_builders_reach_transaction_consumers_without_round
   expect(() => parseSurfaceAmount('1', Number.NaN)).toThrow('decimals');
   expect(() => parseSurfaceId('1e3')).toThrow('decimal');
 }
-test(wallet_app_sdk_builders_reach_transaction_consumers_without_rounding);
+test(
+  wallet_app_sdk_builders_reach_transaction_consumers_without_rounding.name,
+  wallet_app_sdk_builders_reach_transaction_consumers_without_rounding
+);
 
 function PlanFees({ plan }: { plan: IntentPlan }) {
   const selection = useFeeSelection(null, null);
@@ -271,7 +274,10 @@ async function wallet_app_plan_bindings_and_fees_observe_the_same_producer_twice
     legBindings({ ...plan, signing_requirements: [] }, document, 7, window, maximum)
   ).toThrow('no signer');
 }
-test(wallet_app_plan_bindings_and_fees_observe_the_same_producer_twice);
+test(
+  wallet_app_plan_bindings_and_fees_observe_the_same_producer_twice.name,
+  wallet_app_plan_bindings_and_fees_observe_the_same_producer_twice
+);
 
 async function wallet_app_hosted_intent_plan_survives_producer_store_reopen() {
   const recoveredPlan = await proveHostedIntentReopen();
@@ -312,10 +318,13 @@ function wallet_app_ladder_and_notice_refuse_malformed_producer_results() {
   expect(() => quantity('0x00', 'eth_estimateGas')).toThrow('malformed quantity');
   expect(quantity('0x5208', 'eth_estimateGas')).toBe(21000n);
 }
-test(wallet_app_ladder_and_notice_refuse_malformed_producer_results);
+test(
+  wallet_app_ladder_and_notice_refuse_malformed_producer_results.name,
+  wallet_app_ladder_and_notice_refuse_malformed_producer_results
+);
 
 function SendConsumer({ real }: { real: PaxeerProvider }) {
-  const selection = useFeeSelection(null, null);
+  const selection = useFeeSelection(null, ADDRESS);
   const module = exchange(real);
   const sending = useModuleSend(module, real, ADDRESS);
   return h(
@@ -351,7 +360,10 @@ async function wallet_app_fee_and_send_hooks_reach_real_consumers_and_refuse_uns
   }
   expect(requests).toBe(before);
 }
-test(wallet_app_fee_and_send_hooks_reach_real_consumers_and_refuse_unsigned_writes);
+test(
+  wallet_app_fee_and_send_hooks_reach_real_consumers_and_refuse_unsigned_writes.name,
+  wallet_app_fee_and_send_hooks_reach_real_consumers_and_refuse_unsigned_writes
+);
 
 async function wallet_app_production_http_refusal_reaches_caps_and_history_on_every_read() {
   const real = provider();
@@ -392,7 +404,10 @@ async function wallet_app_production_http_refusal_reaches_caps_and_history_on_ev
   expect(response.status).toBe(405);
   expect(await response.json()).toEqual({ error: 'method not allowed' });
 }
-test(wallet_app_production_http_refusal_reaches_caps_and_history_on_every_read);
+test(
+  wallet_app_production_http_refusal_reaches_caps_and_history_on_every_read.name,
+  wallet_app_production_http_refusal_reaches_caps_and_history_on_every_read
+);
 
 async function wallet_app_real_surface_consumers_require_a_connected_wallet() {
   const view = await show(
@@ -426,7 +441,10 @@ async function wallet_app_real_surface_consumers_require_a_connected_wallet() {
   expect(refused).toContain('data-caps-state="refused"');
   expect(refused).not.toContain('data-grant=');
 }
-test(wallet_app_real_surface_consumers_require_a_connected_wallet);
+test(
+  wallet_app_real_surface_consumers_require_a_connected_wallet.name,
+  wallet_app_real_surface_consumers_require_a_connected_wallet
+);
 
 function HistorySwitch() {
   const [pageSize, setPageSize] = useState(20);
@@ -468,4 +486,7 @@ async function wallet_app_history_does_not_publish_an_old_account_request_after_
     responseBarrier = null;
   }
 }
-test(wallet_app_history_does_not_publish_an_old_account_request_after_switching);
+test(
+  wallet_app_history_does_not_publish_an_old_account_request_after_switching.name,
+  wallet_app_history_does_not_publish_an_old_account_request_after_switching
+);

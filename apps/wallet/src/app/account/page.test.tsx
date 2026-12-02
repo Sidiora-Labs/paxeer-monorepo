@@ -69,4 +69,4 @@ async function account_page_offers_no_deposit_link() {
   }
 }
 
-test(account_page_offers_no_deposit_link);
+test(account_page_offers_no_deposit_link.name, account_page_offers_no_deposit_link);
