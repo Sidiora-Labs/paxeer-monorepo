@@ -76,7 +76,7 @@ async function pool_route_reads_each_kind_from_its_own_base() {
     {
       segments: ['ranking', 'rankings', 'trending'],
       query: '?limit=20&offset=5',
-      rest: 'rankings/trending',
+      rest: 'v2/rankings/trending',
     },
     { segments: ['stats', 'stats', 'batch'], query: `?pools=${token}`, rest: 'stats/batch' },
     { segments: ['candles', 'config'], query: '', rest: 'config' },
@@ -87,10 +87,56 @@ async function pool_route_reads_each_kind_from_its_own_base() {
     },
   ];
   for (const [index, read] of reads.entries()) {
+    if (index === 0) {
+      const watermark = {
+        chainId: '125',
+        height: '10',
+        blockHash: `0x${'b'.repeat(64)}`,
+        projectionRevision: '1',
+        observedAt: '2026-01-01T00:00:00.000Z',
+        integrity: 'healthy',
+      };
+      fetcher.mockResolvedValueOnce(
+        Response.json({
+          data: {
+            snapshot: {
+              category: 'trending',
+              computedAt: '2026-01-01T00:00:00.000Z',
+              modelVersion: 'model-1',
+              snapshotId: '00000000-0000-4000-8000-000000000001',
+              totalEligible: '0',
+              truncated: false,
+              replace: true,
+              watermark,
+              items: [],
+            },
+          },
+          generatedAt: '2026-01-01T00:00:00.000Z',
+          nextCursor: null,
+          quality: 'partial',
+          requestId: '00000000-0000-4000-8000-000000000002',
+          revision: '1',
+          watermark,
+        })
+      );
+    }
     const response = await sdkRead(read.segments, read.query);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ items: [] });
-    expect(fetcher.mock.calls.at(-1)?.[0]).toBe(`${bases[index]}${read.rest}${read.query}`);
+    expect(await response.json()).toEqual(
+      index === 0
+        ? {
+            category: 'trending',
+            items: [],
+            total: 0,
+            limit: 20,
+            offset: 5,
+            quality: 'partial',
+          }
+        : { items: [] }
+    );
+    expect(fetcher.mock.calls.at(-1)?.[0]).toBe(
+      `${bases[index]}${read.rest}${index === 0 ? '?limit=25' : read.query}`
+    );
     expect(fetcher.mock.calls.at(-1)?.[1]).toMatchObject({
       method: 'GET',
       headers: { Accept: 'application/json' },
@@ -207,9 +253,11 @@ async function pool_route_holds_no_address_literal() {
   for (const filename of files) {
     expect(await readFile(filename, 'utf8')).not.toMatch(/\b[a-z][a-z\d+.-]*:\/\//i);
   }
-  expect(await readFile(path.join(__dirname, 'pool-source.ts'), 'utf8')).not.toMatch(
-    /\b[a-z][a-z\d+.-]*:\/\//i
-  );
+  for (const filename of ['pool-source.ts', 'pool-contract.ts']) {
+    expect(await readFile(path.join(__dirname, filename), 'utf8')).not.toMatch(
+      /\b[a-z][a-z\d+.-]*:\/\//i
+    );
+  }
 }
 
 test(pool_route_reads_each_kind_from_its_own_base, pool_route_reads_each_kind_from_its_own_base);
