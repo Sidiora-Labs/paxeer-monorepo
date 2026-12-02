@@ -31,7 +31,10 @@ import {
   type SigningWallet,
 } from '../db/wallets.js';
 import { getPool, withTransaction } from '../db/pool.js';
-import { bindHumanSignatureReservation } from '../db/signatureAccounting.js';
+import {
+  bindHumanSignatureReservation,
+  releaseSendSignatureReservations,
+} from '../db/signatureAccounting.js';
 import { evaluate, reserveHumanDailyValue } from '../policy/index.js';
 import { env } from '../env.js';
 import {
@@ -85,6 +88,7 @@ import {
 import {
   SignTxBody,
   SendTxBody as SendTxSchema,
+  SendTxHeaders,
   SignMessageBody,
   type TxRequest,
 } from '../schemas/tx.js';
@@ -129,6 +133,10 @@ export const SignTypedDataBody = z.union([
 
 function hashRequest(payload: unknown): string {
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+}
+
+export function sendRequestHash(key: string = randomUUID()): string {
+  return hashRequest({ send: key });
 }
 
 function bearerToken(req: FastifyRequest): string {
@@ -562,8 +570,9 @@ export async function signRoutes(
       };
       completed = ctx.sendTx
         ? await nonces.withSigningLock(client, sw.row.address, async (lease) => {
+            await releaseSendSignatureReservations(ctx.subject, ctx.requestHash, client);
             const prior = await humanSends.findRequest(ctx.subject, ctx.requestHash, client);
-            if (prior) {
+            if (prior && prior.phase !== 'rejected' && prior.phase !== 'absent') {
               const hash = prior.evidence.tx_hash!;
               const receipt = await rpc.sequencerReceipt(hash).catch(() => null);
               const terminal = await humanSends.outcome(hash, ctx.subject);
@@ -571,24 +580,28 @@ export async function signRoutes(
                 prior.phase === 'signed' && (receipt === null || receipt.rung === 'submitted');
               return {
                 status: pending ? 202 : 200,
-                body: pending
-                  ? {
-                      ...(receipt?.rung === 'submitted'
-                        ? { status: 'held' }
-                        : { error: 'outcome_unknown' }),
-                      tx_hash: hash,
-                      nonce: prior.evidence.nonce,
-                      ...(receipt && receipt.rung !== 'submitted'
-                        ? { receipt, rung: receipt.rung }
-                        : {}),
-                      retry: 'poll_receipt',
-                      poll: 'eth_getTransactionReceipt',
-                      outcome_url: `/v1/wallet/send/${hash}`,
-                      must_not_resubmit: true,
-                    }
-                  : receipt && receipt.rung !== 'submitted'
-                    ? { tx_hash: hash, nonce: prior.evidence.nonce, receipt, rung: receipt.rung }
-                    : terminal!,
+                body: {
+                  address: sw!.row.address,
+                  chain_id: sw!.row.chain_id,
+                  ...(pending
+                    ? {
+                        ...(receipt?.rung === 'submitted'
+                          ? { status: 'held' }
+                          : { error: 'outcome_unknown' }),
+                        tx_hash: hash,
+                        nonce: prior.evidence.nonce,
+                        ...(receipt && receipt.rung !== 'submitted'
+                          ? { receipt, rung: receipt.rung }
+                          : {}),
+                        retry: 'poll_receipt',
+                        poll: 'eth_getTransactionReceipt',
+                        outcome_url: `/v1/wallet/send/${hash}`,
+                        must_not_resubmit: true,
+                      }
+                    : receipt && receipt.rung !== 'submitted'
+                      ? { tx_hash: hash, nonce: prior.evidence.nonce, receipt, rung: receipt.rung }
+                      : terminal!),
+                },
                 decision: 'broadcast',
                 path,
                 account: sw!.row.address,
@@ -606,7 +619,15 @@ export async function signRoutes(
               if (nonce > expected) throw new NonceGapError(nonce, expected);
               if (nonce < expected) throw new NonceOutstandingError(nonce);
             }
-            return execute(lease);
+            try {
+              return await execute(lease);
+            } finally {
+              if (transactionOpen) {
+                await client.query('ROLLBACK');
+                transactionOpen = false;
+              }
+              await releaseSendSignatureReservations(ctx.subject, ctx.requestHash, client, true);
+            }
           })
         : await execute();
     } catch (err) {
@@ -914,11 +935,14 @@ export async function signRoutes(
       if (!parsed.success) {
         return reply.code(400).send({ error: 'invalid_body', issues: parsed.error.issues });
       }
+      const headers = SendTxHeaders.safeParse(req.headers);
+      if (!headers.success)
+        return reply.code(400).send({ error: 'invalid_body', issues: headers.error.issues });
       const userId = req.user!.id;
       const { tx } = parsed.data;
       const valueWei = tx.value ? BigInt(tx.value) : 0n;
       const chainId = tx.chainId ?? env.HYPERPAXEER_CHAIN_ID;
-      const requestHash = hashRequest({ tx });
+      const requestHash = sendRequestHash(headers.data['idempotency-key']);
       return run(
         req,
         reply,
@@ -945,8 +969,9 @@ export async function signRoutes(
               } catch (error) {
                 if (error instanceof TransactionRejectedError) {
                   const journal = await client.query<{ approval_id: string }>(
-                    "select approval_id from wallet_approval_recovery where domain='human' and binding=$1",
-                    [keccak256(raw)]
+                    `select signature_id::text as approval_id from wallet_signature_reservations
+                     where wallet_id=$1 and kind='transaction' and tx_hash=$2`,
+                    [sw.row.id, keccak256(raw)]
                   );
                   if (journal.rows[0])
                     await humanSends.rejected(journal.rows[0].approval_id, client);
