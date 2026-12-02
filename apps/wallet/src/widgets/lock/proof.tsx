@@ -12,7 +12,7 @@ import { useWallet } from '@/wallet/WalletProvider';
 import { usePasskeySupport } from './hooks';
 import { PinEntry } from './PinEntry';
 import { MIN_PIN_LENGTH, MAX_PIN_LENGTH, canSubmit, pinShape } from './pin-input';
-import { existingPinLength } from './provider-gaps';
+import { accountHasPasskey, existingPinLength } from './provider-gaps';
 import { LOCK_WORDS } from './wording';
 
 export type ProofReason =
@@ -60,7 +60,10 @@ const serverSnapshot = () => null;
  * Asks for a proof. Resolves with the proof the person gave, or null when they cancel, when no prompt host
  * is mounted, or when another prompt is already open (one prompt at a time).
  */
-export function requestProof(reason: ProofReason, options?: ProofOptions): Promise<VaultProof | null> {
+export function requestProof(
+  reason: ProofReason,
+  options?: ProofOptions
+): Promise<VaultProof | null> {
   if (hosts === 0 || current) return Promise.resolve(null);
   return new Promise((resolve) => {
     const opener =
@@ -99,8 +102,14 @@ export function resetProofForTests() {
  * that call: a wrong PIN comes back from it as `VaultError` `PIN_REFUSED` (or `PIN_WAITING`); ask again with
  * `{ previousError }` and the prompt shows that state in place.
  */
-export function useProof(): (reason: ProofReason, options?: ProofOptions) => Promise<VaultProof | null> {
-  return useCallback((reason: ProofReason, options?: ProofOptions) => requestProof(reason, options), []);
+export function useProof(): (
+  reason: ProofReason,
+  options?: ProofOptions
+) => Promise<VaultProof | null> {
+  return useCallback(
+    (reason: ProofReason, options?: ProofOptions) => requestProof(reason, options),
+    []
+  );
 }
 
 /* ------------------------------------------------------------------ the host */
@@ -120,7 +129,8 @@ export function ProofHost(): JSX.Element {
 
 function errorCode(error: unknown): string | null {
   if (error instanceof VaultError) return error.code;
-  if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') return error.code;
+  if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string')
+    return error.code;
   return null;
 }
 
@@ -128,17 +138,23 @@ function ProofPrompt({ request }: { request: ProofRequest }) {
   const W = LOCK_WORDS.proof;
   const ui = useInterface();
   const desktop = ui === 'desktop';
-  const { localState, refreshLocalState } = useWallet();
+  const wallet = useWallet();
+  const { localState, refreshLocalState } = wallet;
   const supported = usePasskeySupport();
-  const passkeyAvailable = localState.hasPasskey && supported === true;
+  const hasPasskey = accountHasPasskey(wallet, wallet.mode === 'embedded' ? 'embedded' : 'local');
+  const passkeyAvailable = hasPasskey && supported === true;
   const previous = errorCode(request.previousError);
   const pinError = previous === 'PIN_REFUSED' || previous === 'PIN_WAITING';
   const [method, setMethod] = useState<'passkey' | 'pin' | null>(pinError ? 'pin' : null);
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(
-    previous === 'PIN_REFUSED' ? LOCK_WORDS.pin.wrong : previous && previous !== 'CANCELLED' && !pinError ? LOCK_WORDS.pin.failed : null
+    previous === 'PIN_REFUSED'
+      ? LOCK_WORDS.pin.wrong
+      : previous && previous !== 'CANCELLED' && !pinError
+        ? LOCK_WORDS.pin.failed
+        : null
   );
-  const known = existingPinLength();
+  const known = existingPinLength(wallet);
   const length = known ?? MAX_PIN_LENGTH;
   const minLength = known ?? MIN_PIN_LENGTH;
   const shape = pinShape(length, minLength);
@@ -149,7 +165,7 @@ function ProofPrompt({ request }: { request: ProofRequest }) {
   }, [refreshLocalState]);
 
   // Passkey first where the device has one, else the PIN from the start.
-  const chosen = method ?? (supported === null && localState.hasPasskey ? null : passkeyAvailable ? 'passkey' : 'pin');
+  const chosen = method ?? (passkeyAvailable ? 'passkey' : 'pin');
 
   const close = () => settle(request.id, null);
   const givePin = (value: string) => {
@@ -197,8 +213,13 @@ function ProofPrompt({ request }: { request: ProofRequest }) {
           minLength={minLength}
           label={W.enterDigits}
           error={error}
+          submitControl={!desktop}
           waitSeconds={localState.waitSeconds}
-          passkey={passkeyAvailable ? { label: W.usePasskey, onPress: () => setMethod('passkey') } : undefined}
+          passkey={
+            passkeyAvailable
+              ? { label: W.usePasskey, onPress: () => setMethod('passkey') }
+              : undefined
+          }
           autoFocus
         />
       </div>
@@ -222,7 +243,14 @@ function ProofPrompt({ request }: { request: ProofRequest }) {
 
   if (desktop) {
     return (
-      <Dialog open onClose={close} title={W.title} width={420} footer={footer} labels={{ close: W.close }}>
+      <Dialog
+        open
+        onClose={close}
+        title={W.title}
+        width={420}
+        footer={footer}
+        labels={{ close: W.close }}
+      >
         <div data-view="proof" className="flex flex-col">
           {body}
         </div>

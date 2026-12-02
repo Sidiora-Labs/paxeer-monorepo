@@ -1,6 +1,14 @@
 'use client';
 
-import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Lock } from 'lucide-react';
 import { registerPaletteItems } from '@/widgets/shell/desktop/palette/registry';
 import { useWallet } from '@/wallet/WalletProvider';
@@ -23,9 +31,11 @@ export function LockGate({ children }: { children: ReactNode }): JSX.Element {
   const { status, mode, embeddedLock, lockLocal, lockEmbedded } = useWallet();
   const held = useLockHeld();
   const [attempting, setAttempting] = useState(false);
+  const [navigating, setNavigating] = useState(false);
   const custody: 'local' | 'embedded' = mode === 'embedded' ? 'embedded' : 'local';
   const lockable = mode === 'local' || (mode === 'embedded' && embeddedLock !== null);
-  const locked = attempting || (status === 'locked' && lockable && !held);
+  const locked =
+    attempting || (navigating && status !== 'ready') || (status === 'locked' && lockable && !held);
   // While one of this module's steps holds the lock back, the view it ran in stays as it was.
   const holding = held && status !== 'ready';
 
@@ -50,17 +60,15 @@ export function LockGate({ children }: { children: ReactNode }): JSX.Element {
   }, [lockEmbedded, lockLocal, lockable, mode, status]);
 
   const onAttempt = useCallback((running: boolean) => setAttempting(running), []);
+  const onNavigate = useCallback((running: boolean) => setNavigating(running), []);
+  useEffect(() => {
+    if (status === 'ready') setNavigating(false);
+  }, [status]);
 
   return (
     <>
-      {locked ? (
-        shown ? (
-          <Behind>{shown}</Behind>
-        ) : null
-      ) : (
-        shown
-      )}
-      {locked && <LockLayer custody={custody} onAttempt={onAttempt} />}
+      {locked ? shown ? <Behind>{shown}</Behind> : null : shown}
+      {locked && <LockLayer custody={custody} onAttempt={onAttempt} onNavigate={onNavigate} />}
     </>
   );
 }
@@ -79,7 +87,15 @@ function Behind({ children }: { children: ReactNode }) {
 }
 
 /** The lock as a modal layer above every sheet and dialog: focus stays inside, Escape does nothing. */
-function LockLayer({ custody, onAttempt }: { custody: 'local' | 'embedded'; onAttempt(running: boolean): void }) {
+function LockLayer({
+  custody,
+  onAttempt,
+  onNavigate,
+}: {
+  custody: 'local' | 'embedded';
+  onAttempt(running: boolean): void;
+  onNavigate(running: boolean): void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element | null>(null);
 
@@ -125,7 +141,7 @@ function LockLayer({ custody, onAttempt }: { custody: 'local' | 'embedded'; onAt
       onKeyDown={onKeyDown}
       className="fixed inset-0 z-lock m-0 h-full max-h-none w-full max-w-none overflow-y-auto bg-pax-page p-0 text-pax-primary backdrop:bg-pax-page"
     >
-      <LockScreen custody={custody} onAttempt={onAttempt} />
+      <LockScreen custody={custody} onAttempt={onAttempt} onNavigate={onNavigate} />
     </dialog>
   );
 }

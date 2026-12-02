@@ -5,6 +5,7 @@
  * stores, derives or checks a secret.
  */
 import type { VaultProof } from '@/lib/wallet/v2/vault';
+import type { WalletContextValue } from '@/wallet/WalletProvider';
 import { hasSixDigitPinMarker } from './pin-marker';
 
 export type ProviderGap = 'stored-pin-length' | 'pin-attempts-remaining' | 'check-proof';
@@ -35,24 +36,23 @@ export async function checkProof(_proof: VaultProof): Promise<void> {
   throw new ProviderGapError('check-proof');
 }
 
-/**
- * The PIN length to ask for: the stored one; else 6 when this device's marker says the PIN was set through the
- * six-digit views; else null for "6 to 12 digits, submitted with Done" (a PIN set before the marker existed).
- */
-export function existingPinLength(): number | null {
-  try {
-    return storedPinLength();
-  } catch (error) {
-    if (!isProviderGap(error)) throw error;
-    return hasSixDigitPinMarker() ? 6 : null;
-  }
+/** The provider's stored format selects six-digit completion or an explicit submit of 6 to 12 digits. */
+export function existingPinLength(wallet?: Pick<WalletContextValue, 'pinFormat'>): number | null {
+  return (wallet ? wallet.pinFormat() === 'six' : hasSixDigitPinMarker()) ? 6 : null;
 }
 
-/**
- * Missing: the PIN format kept across reloads, read from the provider (a PIN-format marker in the storage
- * boundary that holds no digit):  pinFormat(): 'six' | 'free'
- * Until it exists `pin-marker.ts` keeps the flag in memory for the page session.
- */
+export function accountHasPasskey(
+  wallet: Pick<WalletContextValue, 'localState'> & {
+    readonly embeddedLock:
+      | (NonNullable<WalletContextValue['embeddedLock']> & { readonly hasPasskey?: boolean })
+      | null;
+  },
+  custody: 'local' | 'embedded'
+): boolean {
+  if (custody === 'local') return wallet.localState.hasPasskey;
+  const lock = wallet.embeddedLock;
+  return lock !== null && 'hasPasskey' in lock && lock.hasPasskey === true;
+}
 
 /** Tries left, or null while the provider gives no count. */
 export function attemptsLeft(): number | null {
