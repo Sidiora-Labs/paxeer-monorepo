@@ -20,7 +20,7 @@ export type TransactionLookupReader = (
 const RECONCILE_WINDOW = 64;
 
 /**
- * A nonce is outstanding from its reservation until the chain floor (the highest latest count seen)
+ * A nonce is outstanding from its reservation until the chain floor (the count at latest)
  * passes it, and every reservation records the hash of the signed transaction the gateway produced,
  * including one handed to the caller to broadcast. Every allocation drops outstanding nonces below
  * the floor and asks every pool member by hash for each one in the reconcile window that is older
@@ -143,7 +143,6 @@ export interface NonceStoreOptions {
   chainId: number;
   pendingCount: PendingCountReader;
   lookupTransaction: TransactionLookupReader;
-  sequencerCount?: PendingCountReader;
   lookupSequencerTransaction?: TransactionLookupReader;
 }
 
@@ -193,7 +192,6 @@ export class NonceStore {
         key,
         this.opts.pendingCount,
         this.opts.lookupTransaction,
-        this.opts.sequencerCount,
         this.opts.lookupSequencerTransaction
       );
       const result = await fn(lease);
@@ -249,7 +247,6 @@ export class NonceStore {
         key,
         this.opts.pendingCount,
         this.opts.lookupTransaction,
-        this.opts.sequencerCount,
         this.opts.lookupSequencerTransaction
       );
       try {
@@ -300,7 +297,6 @@ class Lease implements NonceLease {
     address: string,
     private readonly latestCount: PendingCountReader,
     private readonly lookup: TransactionLookupReader,
-    private readonly sequencerCount?: PendingCountReader,
     private readonly sequencerLookup?: TransactionLookupReader
   ) {
     this.address = address;
@@ -317,32 +313,30 @@ class Lease implements NonceLease {
   /** Drop what the chain passed, release broadcasts no member knows, return the floor and the lowest free nonce. */
   private async resolve(): Promise<{ floor: number; next: number }> {
     const latest = await this.latest();
-    const { rows: seen } = await this.client.query<{ latest_seen: string }>(
-      `update nonce_allocations set latest_seen = greatest(latest_seen, $2), updated_at = now()
+    await this.client.query(
+      `update nonce_allocations set latest_seen = $2, updated_at = now()
         where address = $1 returning latest_seen::text as latest_seen`,
       [this.address, latest]
     );
-    const sequencer = this.sequencerCount ? await this.sequencerCount(this.address as Hex) : null;
-    if (sequencer !== null && (!Number.isSafeInteger(sequencer) || sequencer < 0))
-      throw new Error('invalid sequencer nonce');
-    const floor =
-      sequencer === null
-        ? Number(seen[0]!.latest_seen)
-        : Math.min(Number(seen[0]!.latest_seen), sequencer);
-    await this.client.query('delete from nonce_outstanding where address = $1 and nonce < $2', [
-      this.address,
-      floor,
-    ]);
+    const floor = latest;
+    await this.client.query(
+      `delete from nonce_outstanding n where address = $1 and nonce < $2
+      and not exists (select 1 from wallet_approval_recovery r
+        where r.domain='human' and r.phase='signed' and r.binding=n.tx_hash)`,
+      [this.address, floor]
+    );
     const { rows: aged } = await this.client.query<{
       nonce: string;
       tx_hash: Hex | null;
       member: string | null;
     }>(
       `select nonce::text as nonce, tx_hash, member
-         from nonce_outstanding
+         from nonce_outstanding n
         where address = $1 and nonce <= $2
+          and not exists (select 1 from wallet_approval_recovery r
+            where r.domain='human' and r.phase='signed' and r.binding=n.tx_hash)
           and created_at <= now() - make_interval(secs => $3::double precision / 1000)
-        order by nonce_outstanding.nonce`,
+        order by n.nonce`,
       [this.address, floor + RECONCILE_WINDOW, BROADCAST_GRACE_MS]
     );
     const unresolved: Array<{ nonce: number; unreachable: number[]; members: number }> = [];
@@ -373,6 +367,7 @@ class Lease implements NonceLease {
     );
     let next = floor;
     for (const row of rows) {
+      if (Number(row.nonce) < next) continue;
       if (Number(row.nonce) !== next) break;
       next += 1;
     }
@@ -416,10 +411,7 @@ class Lease implements NonceLease {
 
   async checkClientNonce(nonce: number): Promise<void> {
     const latest = await this.latest();
-    const onChain = this.sequencerCount
-      ? Math.min(latest, await this.sequencerCount(this.address as Hex))
-      : latest;
-    if (nonce < onChain) throw new NonceBelowLatestError(nonce, onChain);
+    if (nonce < latest) throw new NonceBelowLatestError(nonce, latest);
   }
 
   async reserveClientNonce(nonce: number): Promise<void> {
@@ -460,7 +452,6 @@ export function sharedNonceStore(): NonceStore {
     lookupTransaction: (hash, member) => rpc.lookupTransaction(hash, member),
     ...(env.SEQUENCER_RPC_URL
       ? {
-          sequencerCount: (address: Hex) => rpc.sequencerTransactionCount(address),
           lookupSequencerTransaction: (hash: Hex) => rpc.lookupSequencerTransaction(hash),
         }
       : {}),

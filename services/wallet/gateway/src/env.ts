@@ -11,11 +11,11 @@ export const WALLET_AUTHORIZATION_DELEGATES = z
     s
       .split(',')
       .map((address) => address.trim().toLowerCase())
-      .filter(Boolean),
+      .filter(Boolean)
   )
   .refine(
     (addresses) => addresses.every((address) => /^0x[0-9a-f]{40}$/.test(address)),
-    'WALLET_AUTHORIZATION_DELEGATES must be a comma-separated list of 0x addresses',
+    'WALLET_AUTHORIZATION_DELEGATES must be a comma-separated list of 0x addresses'
   );
 
 /**
@@ -51,7 +51,7 @@ export const RPC_URLS = z
     s
       .split(',')
       .map((url) => url.trim())
-      .filter(Boolean),
+      .filter(Boolean)
   )
   .refine(
     (urls) =>
@@ -64,7 +64,7 @@ export const RPC_URLS = z
           return false;
         }
       }),
-    'RPC_URLS must be a non-empty comma-separated list of http(s) URLs',
+    'RPC_URLS must be a non-empty comma-separated list of http(s) URLs'
   );
 
 /**
@@ -96,7 +96,7 @@ export const EnvSchema = z
           .split(',')
           .map((o) => o.trim())
           .filter(Boolean)
-          .map(compileOrigin),
+          .map(compileOrigin)
       ),
 
     // Supabase is used ONLY for JWT issuance / user identity. The API verifies
@@ -160,7 +160,7 @@ export const EnvSchema = z
       .string()
       .min(
         32,
-        "AGENT_JWT_SECRET must be >=32 chars. Generate with: node -e \"console.log(require('crypto').randomBytes(48).toString('base64url'))\"",
+        "AGENT_JWT_SECRET must be >=32 chars. Generate with: node -e \"console.log(require('crypto').randomBytes(48).toString('base64url'))\""
       )
       .optional(),
     // agent_token lifetime (seconds). Short by design — the agent re-auths via
@@ -235,11 +235,11 @@ export const EnvSchema = z
         (s ?? '')
           .split(',')
           .map((u) => u.trim())
-          .filter(Boolean),
+          .filter(Boolean)
       )
       .refine(
         (urls) => urls.every((u) => /^https:\/\/[^\s/]+/.test(u)),
-        'ATTESTOR_ENDPOINTS must be a comma-separated list of https URLs',
+        'ATTESTOR_ENDPOINTS must be a comma-separated list of https URLs'
       ),
     ATTESTOR_CLIENT_CERT_FILE: z.string().min(1).optional(),
     ATTESTOR_CLIENT_KEY_FILE: z.string().min(1).optional(),
@@ -260,6 +260,8 @@ export const EnvSchema = z
       .optional(),
     RPC_LAG_THRESHOLD_BLOCKS: z.coerce.number().int().nonnegative().default(20),
     RPC_HEALTH_INTERVAL_MS: z.coerce.number().int().positive().default(5_000),
+    SEND_RESEND_WINDOW_SECONDS: z.coerce.number().int().positive().default(120),
+    SEND_RECONCILE_MAX_ROWS: z.coerce.number().int().positive().default(200),
     RPC_TIMEOUT_MS: z.coerce.number().int().positive().default(8_000),
 
     WALLET_GAS_STATION_URL: z.string().url().optional(),

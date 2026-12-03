@@ -12,18 +12,14 @@ import {
   TransactionRejectedError,
 } from '../src/rpc/pool.js';
 import { TestChain } from './support/chain.js';
+import { PendingRefusingNode } from './support/pending-refusing-node.js';
+import { env } from '../src/env.js';
 
 const CHAIN_ID = 125;
 const RECIPIENT = '0x000000000000000000000000000000000000c0de';
 const account = privateKeyToAccount(`0x${'12'.repeat(32)}`);
 type Failure =
-  | 'disconnect'
-  | 'http'
-  | 'invalid-json'
-  | 'truncated-body'
-  | 'timeout'
-  | 'body-timeout'
-  | 'none';
+  'disconnect' | 'http' | 'invalid-json' | 'truncated-body' | 'timeout' | 'body-timeout' | 'none';
 
 async function signedTransaction(nonce: number): Promise<Hex> {
   return account.signTransaction({
@@ -243,24 +239,49 @@ test(
 );
 
 let sendHarness: SendHarness | undefined;
+const refusalNode = new PendingRefusingNode();
 async function refusalHarness(): Promise<SendHarness> {
-  if (!sendHarness)
-    sendHarness = await openSendHarness(
-      new RpcPool({
-        urls: ['http://127.0.0.1:0'],
-        sequencerUrl: 'http://127.0.0.1:0',
-        chainId: CHAIN_ID,
-        lagThresholdBlocks: 20,
-        timeoutMs: 1000,
-        healthIntervalMs: 60_000,
-      })
-    );
+  if (!sendHarness) {
+    await refusalNode.start();
+    sendHarness = await openSendHarness(refusalNode.rpc, async (app) => {
+      app.addHook('onRequest', async (req, reply) => {
+        if (req.headers['x-plain-refusal'] === 'true')
+          return reply.code(503).type('text/plain').send('temporarily unavailable');
+      });
+    });
+  }
   return sendHarness;
 }
 
 afterAll(async () => {
   await sendHarness?.stop();
+  await refusalNode.stop();
 });
+
+const refusalTx = {
+  to: RECIPIENT,
+  value: '0',
+  gas: '21000',
+  maxFeePerGas: '2000000000',
+  maxPriorityFeePerGas: '1000000000',
+};
+
+async function nativeRefusal(nonce?: number, refusal?: string) {
+  const harness = await refusalHarness();
+  const user = await harness.wallet();
+  refusalNode.chain.balances.set(user.account.address.toLowerCase(), 10n ** 22n);
+  refusalNode.broadcastRefusal = refusal;
+  try {
+    return await harness.app.inject({
+      method: 'POST',
+      url: '/v1/wallet/send',
+      headers: user.headers,
+      payload: { tx: { ...refusalTx, ...(nonce === undefined ? {} : { nonce }) } },
+    });
+  } finally {
+    refusalNode.broadcastRefusal = undefined;
+  }
+}
 
 async function send_refusals_carry_a_closed_code_and_a_plain_message(): Promise<void> {
   const harness = await refusalHarness();
@@ -280,34 +301,36 @@ async function send_refusals_carry_a_closed_code_and_a_plain_message(): Promise<
     expect(sendRefusalBody(code)).toEqual({ error: code, message });
     expect(message.length).toBeGreaterThan(15);
   }
-  const user = await harness.wallet();
   const replies = [
-    await harness.app.inject({ method: 'POST', url: '/v1/wallet/send', payload: {} }),
-    await harness.app.inject({
-      method: 'POST',
-      url: '/v1/wallet/send',
-      headers: user.headers,
-      payload: {},
-    }),
+    await nativeRefusal(1),
+    await nativeRefusal(undefined, 'transaction refused by node'),
+    await nativeRefusal(undefined, 'insufficient funds for gas * price + value'),
+    await nativeRefusal(undefined, 'same nonce already receipted or held'),
   ];
-  await harness.pool.query('update wallets set is_disabled=true, disabled_reason=$2 where id=$1', [
-    user.id,
-    'wallet policy detail',
+  expect(replies.map((reply) => reply.statusCode)).toEqual([409, 422, 422, 409]);
+  expect(replies.map((reply) => reply.json().error)).toEqual([
+    'nonce_gap',
+    'send_failed',
+    'insufficient_funds',
+    'nonce_gap_pending',
   ]);
-  replies.push(
-    await harness.app.inject({
-      method: 'POST',
-      url: '/v1/wallet/send',
-      headers: user.headers,
-      payload: { tx: { to: RECIPIENT, value: '0' } },
-    })
-  );
-  expect(replies.map((reply) => reply.statusCode)).toEqual([401, 400, 403]);
   for (const reply of replies) {
-    expect(reply.json()).toMatchObject(sendRefusalBody('send_failed'));
+    const body = reply.json();
+    expect(body.message).toBe(
+      SEND_REFUSAL_MESSAGES[body.error as keyof typeof SEND_REFUSAL_MESSAGES]
+    );
     expect(
-      Object.keys(reply.json()).filter((key) => !['error', 'message', 'request_id'].includes(key))
-    ).toEqual([]);
+      Object.keys(body).every((key) =>
+        [
+          'error',
+          'message',
+          'expected_nonce',
+          'supplied_nonce',
+          'request_id',
+          'legacy_code',
+        ].includes(key)
+      )
+    ).toBe(true);
   }
 }
 
@@ -372,4 +395,160 @@ test(
 test(
   no_refusal_body_contains_node_or_database_text.name,
   no_refusal_body_contains_node_or_database_text
+);
+
+async function answers_of_earlier_layers_pass_the_send_route_unchanged() {
+  const harness = await refusalHarness();
+  const user = await harness.wallet();
+  const call = (url: string, payload: unknown = { tx: refusalTx }, headers = user.headers) =>
+    harness.app.inject({ method: 'POST', url, headers, payload });
+  const withoutRequestId = (body: Record<string, unknown>) => {
+    const { request_id, ...rest } = body;
+    return rest;
+  };
+  const sameReply = async (payload: unknown, status: number) => {
+    const sign = await call('/v1/wallet/sign', payload);
+    const send = await call('/v1/wallet/send', payload);
+    expect(sign.statusCode).toBe(status);
+    expect(send.statusCode).toBe(status);
+    expect(withoutRequestId(send.json())).toEqual(withoutRequestId(sign.json()));
+    return send;
+  };
+  const invalid = await sameReply({}, 400);
+  expect(invalid.json()).toMatchObject({ error: 'invalid_body', issues: expect.any(Array) });
+  expect(invalid.json().issues.length).toBeGreaterThan(0);
+  const signIn = await call('/v1/wallet/sign', {}, {});
+  const sendIn = await call('/v1/wallet/send', {}, {});
+  expect(sendIn.statusCode).toBe(401);
+  expect(sendIn.body).toBe(signIn.body);
+  expect(sendIn.json()).toEqual({ error: 'missing or malformed Authorization header' });
+  const originalCap = env.POLICY_MAX_TX_VALUE_WEI;
+  try {
+    env.POLICY_MAX_TX_VALUE_WEI = 0n;
+    const denied = await sameReply({ tx: { ...refusalTx, value: '1' } }, 403);
+    expect(denied.json()).toMatchObject({ error: 'TX_VALUE_CAP' });
+  } finally {
+    env.POLICY_MAX_TX_VALUE_WEI = originalCap;
+  }
+  await harness.pool.query(
+    'alter table wallet_signatures rename column value_wei to retained_value'
+  );
+  try {
+    const unavailable = await sameReply({ tx: { ...refusalTx, value: '1' } }, 503);
+    expect(unavailable.json()).toMatchObject({
+      error: 'POLICY_UNAVAILABLE',
+      message: 'daily signing authority could not be established',
+    });
+  } finally {
+    await harness.pool.query(
+      'alter table wallet_signatures rename column retained_value to value_wei'
+    );
+  }
+  await harness.pool.query(
+    "insert into rate_limit_windows(scope,subject,window_start,hits) values('client',$1,date_trunc('minute',now()),1000) on conflict(scope,subject,window_start) do update set hits=1000",
+    [user.subject]
+  );
+  const limited = await sameReply({ tx: refusalTx }, 429);
+  expect(limited.json()).toMatchObject({
+    error: 'rate_limited',
+    scope: 'client',
+    limit_per_minute: 1000,
+    retry_after_seconds: expect.any(Number),
+  });
+  expect(Number(limited.headers['retry-after'])).toBe(limited.json().retry_after_seconds);
+  await harness.pool.query('delete from rate_limit_windows where subject=$1', [user.subject]);
+  await harness.pool.query(
+    'update wallets set migrated_at=now(),encrypted_private_key=null,attestor_key_id=$2 where id=$1',
+    [user.id, `wallet:${user.subject}:standard:secp256k1:0`]
+  );
+  const backend = await sameReply({ tx: refusalTx }, 503);
+  expect(backend.json()).toMatchObject({
+    error: 'attestor_quorum_refused',
+    category: 'quorum',
+    code: 'attestor_unconfigured',
+    message: 'quorum: attestor_unconfigured: wallet attestor custody is unavailable',
+  });
+  const plain = await call('/v1/wallet/send', {}, { ...user.headers, 'x-plain-refusal': 'true' });
+  expect(plain.statusCode).toBe(503);
+  expect(plain.headers['content-type']).toContain('text/plain');
+  expect(plain.body).toBe('temporarily unavailable');
+}
+
+async function renamed_refusals_carry_the_earlier_name_as_legacy_code() {
+  const harness = await refusalHarness();
+  const used = await harness.wallet();
+  refusalNode.latest.set(used.account.address.toLowerCase(), 1);
+  const answer = await harness.app.inject({
+    method: 'POST',
+    url: '/v1/wallet/send',
+    headers: used.headers,
+    payload: { tx: { ...refusalTx, nonce: 0 } },
+  });
+  expect(answer.statusCode).toBe(409);
+  expect(answer.json()).toMatchObject({ error: 'nonce_used', legacy_code: 'nonce_below_latest' });
+  const outstanding = await harness.wallet();
+  const raw = await outstanding.account.signTransaction({
+    type: 'eip1559',
+    chainId: 125,
+    nonce: 0,
+    to: RECIPIENT,
+    value: 0n,
+    gas: 21000n,
+    maxFeePerGas: 2000000000n,
+    maxPriorityFeePerGas: 1000000000n,
+  });
+  await harness.nonces.withSigningSession(outstanding.account.address, (lease) =>
+    lease.track(0, keccak256(raw), null)
+  );
+  const busy = await harness.app.inject({
+    method: 'POST',
+    url: '/v1/wallet/send',
+    headers: outstanding.headers,
+    payload: { tx: { ...refusalTx, nonce: 0 } },
+  });
+  expect(busy.statusCode).toBe(409);
+  expect(busy.json()).toMatchObject({
+    error: 'send_in_progress',
+    legacy_code: 'nonce_outstanding',
+  });
+  await harness.pool.query(
+    "update nonce_outstanding set created_at=now()-interval '10 minutes' where address=$1",
+    [outstanding.account.address.toLowerCase()]
+  );
+  refusalNode.chain.fail('eth_getTransactionByHash');
+  const unresolved = await harness.app.inject({
+    method: 'POST',
+    url: '/v1/wallet/send',
+    headers: outstanding.headers,
+    payload: { tx: { ...refusalTx, nonce: 1 } },
+  });
+  expect(unresolved.statusCode).toBe(409);
+  expect(unresolved.json()).toMatchObject({
+    error: 'nonce_gap_pending',
+    legacy_code: 'nonce_unresolved',
+  });
+  const conflict = await nativeRefusal(undefined, 'same nonce already receipted or held');
+  expect(conflict.statusCode).toBe(409);
+  expect(conflict.json()).toMatchObject({
+    error: 'nonce_gap_pending',
+    legacy_code: 'nonce_conflict',
+  });
+  for (const [nodeMessage, code] of [
+    ['transaction refused', 'send_failed'],
+    ['insufficient funds for gas * price + value', 'insufficient_funds'],
+  ]) {
+    const rejected = await nativeRefusal(undefined, nodeMessage);
+    expect(rejected.statusCode).toBe(422);
+    expect(rejected.json()).toMatchObject({ error: code, legacy_code: 'send_rejected' });
+    expect(rejected.body).not.toContain(nodeMessage);
+  }
+}
+
+test(
+  answers_of_earlier_layers_pass_the_send_route_unchanged.name,
+  answers_of_earlier_layers_pass_the_send_route_unchanged
+);
+test(
+  renamed_refusals_carry_the_earlier_name_as_legacy_code.name,
+  renamed_refusals_carry_the_earlier_name_as_legacy_code
 );

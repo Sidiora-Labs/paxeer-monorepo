@@ -20,17 +20,6 @@ import {
 } from '../attestor/client.js';
 import { env } from '../env.js';
 
-// Kept with the routes so an upgrade cannot admit signing before its recovery store exists.
-export const APPROVAL_RECOVERY_SQL = `create table if not exists wallet_approval_recovery (
-  domain text not null check (domain in ('evm','lx','human')),
-  approval_id text not null,
-  binding text not null,
-  phase text not null check (phase in ('attempting','signed','refused','settled','rejected','absent','replaced')),
-  evidence jsonb not null,
-  updated_at timestamptz not null default now(),
-  primary key (domain, approval_id)
-)`;
-
 export class ApprovalRefused extends Error {
   constructor(
     readonly status: number,
@@ -45,6 +34,7 @@ export interface RecoveryEntry {
   approval_id: string;
   binding: string;
   phase: 'attempting' | 'signed' | 'refused' | 'settled' | 'rejected' | 'absent' | 'replaced';
+  signed_at?: Date | null;
   evidence: {
     result?: SignResult;
     raw?: Hex;
@@ -55,17 +45,20 @@ export interface RecoveryEntry {
     nonce?: number;
     address?: Hex;
     replacement_hash?: Hex;
+    missing?: string[];
   };
 }
 
 export class ApprovalRecovery {
   constructor(readonly pool: Pool) {}
   async initialize(): Promise<void> {
-    await this.pool.query(`${APPROVAL_RECOVERY_SQL};
-      alter table wallet_approval_recovery
-        drop constraint if exists wallet_approval_recovery_phase_check,
-        add constraint wallet_approval_recovery_phase_check
-          check (phase in ('attempting','signed','refused','settled','rejected','absent','replaced'))`);
+    const found = await this.pool.query<{ store: string | null }>(
+      "select to_regclass('wallet_approval_recovery')::text as store"
+    );
+    if (!found.rows[0]?.store)
+      throw new Error(
+        'wallet approval recovery store is missing; apply migration 023_wallet_approval_recovery_phases.sql'
+      );
   }
   async read(
     domain: RecoveryEntry['domain'],
@@ -80,9 +73,10 @@ export class ApprovalRecovery {
   }
   async save(entry: RecoveryEntry, connection?: PoolClient): Promise<void> {
     const saved = await (connection ?? this.pool).query(
-      `insert into wallet_approval_recovery(domain,approval_id,binding,phase,evidence)
-       values($1,$2,$3,$4,$5::jsonb) on conflict(domain,approval_id) do update
-       set phase=excluded.phase,evidence=excluded.evidence,updated_at=now()
+      `insert into wallet_approval_recovery(domain,approval_id,binding,phase,evidence,signed_at)
+       values($1,$2,$3,$4,$5::jsonb,case when $4='signed' then now() end) on conflict(domain,approval_id) do update
+       set phase=excluded.phase,evidence=excluded.evidence,updated_at=now(),
+           signed_at=coalesce(wallet_approval_recovery.signed_at,excluded.signed_at)
        where wallet_approval_recovery.binding=excluded.binding returning approval_id`,
       [entry.domain, entry.approval_id, entry.binding, entry.phase, JSON.stringify(entry.evidence)]
     );

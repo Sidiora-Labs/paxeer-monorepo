@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { fromRlp, keccak256, parseTransaction, sliceHex, type Hex } from 'viem';
-import { RpcPool, TransactionHeldError } from '../../src/rpc/pool.js';
+import { PendingReadRefusedError, RpcPool, TransactionHeldError } from '../../src/rpc/pool.js';
 import { BROADCAST_GRACE_MS } from '../../src/chain.js';
 import { openSendHarness, type SendHarness, type SendWallet } from '../support/send-harness.js';
 
@@ -32,6 +32,10 @@ const retainedSecrets = new Set<string>();
 const relayErrors: unknown[] = [];
 const broadcasts: Hex[] = [];
 let dropBroadcast = false;
+let latestBlock: { address: string; block: Hex } | undefined;
+let relayUrl: string;
+let pendingRefusals = 0;
+let broadcastDelayMs = 0;
 let server: Server;
 let rpc: RpcPool;
 let harness: SendHarness;
@@ -101,18 +105,20 @@ async function signed(wallet: SendWallet, nonce: number, value = 0n): Promise<He
 async function journal(hash: Hex) {
   const found = await harness.pool.query<{
     phase: string;
+    signed_evidence: Hex | null;
     evidence: {
-      raw?: Hex;
       tx_hash: Hex;
       nonce: number;
-      replacement_hash?: Hex;
     };
-  }>("select phase,evidence from wallet_approval_recovery where domain='human' and binding=$1", [
-    hash,
-  ]);
+  }>(
+    `select j.phase,j.evidence,r.signed_evidence from wallet_approval_recovery j
+     left join wallet_signature_reservations r on r.signature_id::text=j.approval_id
+     where j.domain='human' and j.binding=$1`,
+    [hash]
+  );
   const entry = found.rows[0];
   assert.ok(entry, 'the send has durable recovery evidence');
-  if (entry.evidence.raw) retainedSecrets.add(entry.evidence.raw.slice(2));
+  if (entry.signed_evidence) retainedSecrets.add(entry.signed_evidence.slice(2));
   return entry;
 }
 
@@ -144,11 +150,36 @@ beforeAll(async () => {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(Buffer.from(chunk));
       const body = Buffer.concat(chunks);
-      const call = JSON.parse(body.toString('utf8')) as { method: string; params: Hex[] };
+      const call = JSON.parse(body.toString('utf8')) as {
+        id: number;
+        method: string;
+        params: unknown[];
+      };
+      if (call.params.includes('pending')) {
+        pendingRefusals++;
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: call.id,
+            error: { code: -32000, message: 'pending served by sequencer' },
+          })
+        );
+        return;
+      }
+      if (
+        call.method === 'eth_getTransactionCount' &&
+        latestBlock &&
+        String(call.params[0]).toLowerCase() === latestBlock.address &&
+        call.params[1] === 'latest'
+      )
+        call.params[1] = latestBlock.block;
+
       if (call.method === 'eth_sendRawTransaction') {
-        const raw = call.params[0]!;
+        const raw = call.params[0] as Hex;
         broadcasts.push(raw);
         retainedSecrets.add(raw.slice(2));
+        if (broadcastDelayMs) await new Promise((resolve) => setTimeout(resolve, broadcastDelayMs));
         if (dropBroadcast) {
           req.socket.destroy();
           return;
@@ -157,7 +188,7 @@ beforeAll(async () => {
       const upstream = await fetch(node, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body,
+        body: JSON.stringify(call),
         signal: AbortSignal.timeout(8_000),
       });
       res.writeHead(upstream.status, { 'content-type': 'application/json' });
@@ -171,9 +202,10 @@ beforeAll(async () => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
   });
+  relayUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   rpc = new RpcPool({
-    urls: [node],
-    sequencerUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    urls: [relayUrl],
+    sequencerUrl: relayUrl,
     chainId: 125,
     lagThresholdBlocks: 20,
     timeoutMs: 2_000,
@@ -184,6 +216,8 @@ beforeAll(async () => {
     maxFeePerGas: String(price * 2n > 10n ** 12n ? price * 2n : 10n ** 12n),
     maxPriorityFeePerGas: '0',
   };
+  const { env } = await import('../../src/env.js');
+  env.SEND_RESEND_WINDOW_SECONDS = 360;
   harness = await openSendHarness(rpc);
 }, 120_000);
 
@@ -247,7 +281,14 @@ async function held_send_keeps_its_nonce_and_executes_after_the_gap_fills(): Pro
   const gap = await send(wallet, '19');
   expect(gap.statusCode).toBe(200);
   expect((await mined(hash)).status).toBe('0x1');
-  expect(await rpc.sequencerTransactionCount(wallet.account.address)).toBe(2);
+  const gapReceipt = await request<{ blockNumber: Hex }>(node, 'eth_getTransactionReceipt', [
+    gap.json().tx_hash,
+  ]);
+  const heldReceipt = await request<{ blockNumber: Hex }>(node, 'eth_getTransactionReceipt', [
+    hash,
+  ]);
+  expect(heldReceipt.blockNumber).toBe(gapReceipt.blockNumber);
+  expect(await rpc.getTransactionCount(wallet.account.address)).toBe(2);
   await harness.reconcile();
   expect((await journal(hash)).phase).toBe('settled');
 }
@@ -259,7 +300,7 @@ async function gateway_nonce_ahead_of_sequencer_reissues_the_missing_nonce(): Pr
     values($1,125,7,7,true)`,
     [wallet.account.address.toLowerCase()]
   );
-  expect(await rpc.sequencerTransactionCount(wallet.account.address)).toBe(0);
+  expect(await rpc.getTransactionCount(wallet.account.address)).toBe(0);
   const answer = await send(wallet, '23');
   expect(answer.statusCode).toBe(200);
   const entry = await journal(answer.json().tx_hash as Hex);
@@ -315,7 +356,7 @@ async function supplied_nonce_above_the_lowest_free_nonce_is_refused_before_sign
   });
   expect(broadcasts.length).toBe(before);
   await noSignatureOrReservation(wallet);
-  expect(await rpc.sequencerTransactionCount(wallet.account.address)).toBe(0);
+  expect(await rpc.getTransactionCount(wallet.account.address)).toBe(0);
   const outstanding = keccak256(await signed(wallet, 0));
   await harness.nonces.withSigningSession(wallet.account.address, (lease) =>
     lease.track(0, outstanding, null)
@@ -366,8 +407,8 @@ async function held_send_is_an_outcome_and_its_repeat_answers_with_the_first_has
   });
   expect(broadcasts.length).toBe(before);
   const entry = await journal(hash);
-  assert.ok(entry.evidence.raw);
-  await expect(rpc.sendRawTransactionVia(entry.evidence.raw)).rejects.toBeInstanceOf(
+  assert.ok(entry.signed_evidence);
+  await expect(rpc.sendRawTransactionVia(entry.signed_evidence)).rejects.toBeInstanceOf(
     TransactionHeldError
   );
   const count = await harness.pool.query<{ count: string }>(
@@ -403,10 +444,10 @@ async function unknown_outcome_keeps_the_signed_bytes_and_ends_absent_with_the_n
   expect(answer.json().outcome_url).toBe(`/v1/wallet/send/${hash}`);
   const entry = await journal(hash);
   expect(entry.phase).toBe('signed');
-  assert.ok(entry.evidence.raw);
-  assert.equal(keccak256(entry.evidence.raw), hash);
-  expect(parseTransaction(entry.evidence.raw).type).toBe('eip1559');
-  const fields = fromRlp(sliceHex(entry.evidence.raw, 1), 'hex');
+  assert.ok(entry.signed_evidence);
+  assert.equal(keccak256(entry.signed_evidence), hash);
+  expect(parseTransaction(entry.signed_evidence).type).toBe('eip1559');
+  const fields = fromRlp(sliceHex(entry.signed_evidence, 1), 'hex');
   assert.ok(Array.isArray(fields));
   expect(fields[6]).toBe('0x');
   const pending = await harness.app.inject({
@@ -417,15 +458,15 @@ async function unknown_outcome_keeps_the_signed_bytes_and_ends_absent_with_the_n
   expect(pending.statusCode).toBe(200);
   expect(pending.json()).toMatchObject({ status: 'pending', tx_hash: hash, nonce_free: false });
   await harness.reconcile();
-  expect(broadcasts.filter((raw) => raw === entry.evidence.raw).length).toBeGreaterThanOrEqual(2);
+  expect(broadcasts.filter((raw) => raw === entry.signed_evidence).length).toBeGreaterThanOrEqual(
+    2
+  );
   expect((await journal(hash)).phase).toBe('signed');
   await harness.pause();
   dropBroadcast = false;
-  // The existing phase constraint is upgraded when the recovery consumer restarts.
-  await harness.pool
-    .query(`alter table wallet_approval_recovery drop constraint wallet_approval_recovery_phase_check,
-    add constraint wallet_approval_recovery_phase_check check (phase in ('attempting','signed','refused','settled','rejected'))`);
+  await expire(hash);
   await harness.resume();
+  await harness.reconcile();
   expect((await journal(hash)).phase).toBe('absent');
   const final = await harness.app.inject({
     method: 'GET',
@@ -474,7 +515,7 @@ async function unknown_outcome_ends_replaced_when_another_hash_takes_the_nonce()
   expect(answer.json()).toMatchObject({ error: 'outcome_unknown', nonce: 0 });
   const hash = answer.json().tx_hash as Hex;
   const entry = await journal(hash);
-  assert.ok(entry.evidence.raw);
+  assert.ok(entry.signed_evidence);
   expect(entry.phase).toBe('signed');
   await harness.pause();
   const otherRaw = await signed(wallet, 0, 47n);
@@ -484,6 +525,7 @@ async function unknown_outcome_ends_replaced_when_another_hash_takes_the_nonce()
   expect((await mined(otherHash)).status).toBe('0x1');
   dropBroadcast = false;
   await harness.resume();
+  await harness.reconcile();
   expect((await journal(hash)).phase).toBe('replaced');
   const final = await harness.app.inject({
     method: 'GET',
@@ -494,12 +536,142 @@ async function unknown_outcome_ends_replaced_when_another_hash_takes_the_nonce()
     status: 'replaced',
     tx_hash: hash,
     nonce_free: false,
-    replacement_tx_hash: otherHash,
   });
+  expect(final.json()).not.toHaveProperty('replacement_tx_hash');
   expect(await request(node, 'eth_getTransactionReceipt', [hash])).toBeNull();
   expect(
     await harness.nonces.withSigningSession(wallet.account.address, (lease) => lease.peek())
   ).toBe(1);
+}
+
+async function expire(hash: Hex) {
+  const { env } = await import('../../src/env.js');
+  await harness.pool.query(
+    "update wallet_approval_recovery set signed_at=now()-make_interval(secs=>$2::double precision) where domain='human' and binding=$1",
+    [hash, env.SEND_RESEND_WINDOW_SECONDS + 1]
+  );
+}
+
+async function proof_relay_refuses_the_pending_tag_as_a_node_does() {
+  const before = pendingRefusals;
+  await expect(
+    rpc.request('eth_getTransactionCount', [accounts[0]!.address, 'pending'])
+  ).rejects.toMatchObject({
+    name: 'PendingReadRefusedError',
+    code: -32000,
+    message: 'pending served by sequencer',
+  });
+  await expect(
+    rpc.request('eth_getCode', [accounts[0]!.address, 'pending'])
+  ).rejects.toBeInstanceOf(PendingReadRefusedError);
+  expect(pendingRefusals).toBe(before + 2);
+  expect(await rpc.getTransactionCount(accounts[0]!.address)).toBeGreaterThanOrEqual(0);
+}
+
+async function two_hundred_supplied_sequential_nonces_are_accepted_and_mined() {
+  const wallet = await harness.wallet(accounts[7]!.privateKey);
+  const hashes: Hex[] = [];
+  const pendingBefore = pendingRefusals;
+  for (let nonce = 0; nonce < 200; nonce++) {
+    const answer = await send(wallet, '0', nonce);
+    expect(answer.statusCode).toBe(200);
+    hashes.push(answer.json().tx_hash as Hex);
+    expect((await journal(hashes[hashes.length - 1]!)).evidence.nonce).toBe(nonce);
+    if (nonce < 199) await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  for (const hash of hashes) expect((await mined(hash)).status).toBe('0x1');
+  expect(new Set(hashes).size).toBe(200);
+  expect(await rpc.getTransactionCount(wallet.account.address)).toBe(200);
+  expect(pendingRefusals).toBe(pendingBefore);
+  await harness.reconcile();
+  const settled = await harness.pool.query<{ count: number }>(
+    `select count(*)::int as count from wallet_approval_recovery r
+     join wallet_signatures s on s.id::text=r.approval_id
+     where r.domain='human' and r.phase='settled' and s.wallet_id=$1`,
+    [wallet.id]
+  );
+  expect(settled.rows[0]!.count).toBe(200);
+}
+
+async function next_nonce_after_a_success_answer_is_accepted_before_latest_shows_it() {
+  const wallet = await harness.wallet(accounts[8]!.privateKey);
+  const block = await request<Hex>(node, 'eth_blockNumber', []);
+  latestBlock = { address: wallet.account.address.toLowerCase(), block };
+  try {
+    const first = await send(wallet, '0', 0);
+    expect(first.statusCode).toBe(200);
+    expect(await rpc.getTransactionCount(wallet.account.address)).toBe(0);
+    const second = await send(wallet, '0', 1);
+    expect(second.statusCode).toBe(200);
+    expect((await mined(first.json().tx_hash)).status).toBe('0x1');
+    expect((await mined(second.json().tx_hash)).status).toBe('0x1');
+    expect((await journal(first.json().tx_hash)).evidence.nonce).toBe(0);
+    expect((await journal(second.json().tx_hash)).evidence.nonce).toBe(1);
+  } finally {
+    latestBlock = undefined;
+  }
+}
+
+async function two_sends_fifty_milliseconds_apart_are_both_accepted_and_mined() {
+  const wallet = await harness.wallet(accounts[10]!.privateKey);
+  broadcastDelayMs = 200;
+  try {
+    let firstDone = false;
+    const first = send(wallet, '0', 0).then((answer) => {
+      firstDone = true;
+      return answer;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(firstDone).toBe(false);
+    const second = send(wallet, '0', 1);
+    const answers = await Promise.all([first, second]);
+    for (const answer of answers) {
+      expect(answer.statusCode).toBe(200);
+      expect((await mined(answer.json().tx_hash)).status).toBe('0x1');
+    }
+    expect((await journal(answers[0]!.json().tx_hash)).evidence.nonce).toBe(0);
+    expect((await journal(answers[1]!.json().tx_hash)).evidence.nonce).toBe(1);
+  } finally {
+    broadcastDelayMs = 0;
+  }
+}
+
+async function held_send_whose_gap_never_fills_ends_absent_and_is_never_sent_again() {
+  const { env } = await import('../../src/env.js');
+  const prior = env.SEND_RESEND_WINDOW_SECONDS;
+  env.SEND_RESEND_WINDOW_SECONDS = 1;
+  try {
+    const wallet = await harness.wallet(accounts[11]!.privateKey);
+    const { hash } = await hold(wallet);
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await harness.reconcile();
+    expect((await journal(hash)).phase).toBe('absent');
+    const final = await harness.app.inject({
+      method: 'GET',
+      url: `/v1/wallet/send/${hash}`,
+      headers: wallet.headers,
+    });
+    expect(final.json()).toMatchObject({ status: 'not_found_final', nonce_free: true });
+    const sent = () => broadcasts.filter((raw) => keccak256(raw) === hash).length;
+    const before = sent();
+    await harness.reconcile();
+    await harness.restart();
+    await harness.reconcile();
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await harness.reconcile();
+    expect(sent()).toBe(before);
+    expect((await journal(hash)).phase).toBe('absent');
+    expect(
+      (
+        await harness.pool.query(
+          'select nonce from nonce_outstanding where address=$1 and nonce=1',
+          [wallet.account.address.toLowerCase()]
+        )
+      ).rows
+    ).toEqual([]);
+  } finally {
+    env.SEND_RESEND_WINDOW_SECONDS = prior;
+  }
 }
 
 test(
@@ -533,4 +705,26 @@ test(
 test(
   unknown_outcome_ends_replaced_when_another_hash_takes_the_nonce.name,
   unknown_outcome_ends_replaced_when_another_hash_takes_the_nonce
+);
+
+test(
+  proof_relay_refuses_the_pending_tag_as_a_node_does.name,
+  proof_relay_refuses_the_pending_tag_as_a_node_does
+);
+test(
+  two_hundred_supplied_sequential_nonces_are_accepted_and_mined.name,
+  two_hundred_supplied_sequential_nonces_are_accepted_and_mined,
+  300_000
+);
+test(
+  next_nonce_after_a_success_answer_is_accepted_before_latest_shows_it.name,
+  next_nonce_after_a_success_answer_is_accepted_before_latest_shows_it
+);
+test(
+  two_sends_fifty_milliseconds_apart_are_both_accepted_and_mined.name,
+  two_sends_fifty_milliseconds_apart_are_both_accepted_and_mined
+);
+test(
+  held_send_whose_gap_never_fills_ends_absent_and_is_never_sent_again.name,
+  held_send_whose_gap_never_fills_ends_absent_and_is_never_sent_again
 );

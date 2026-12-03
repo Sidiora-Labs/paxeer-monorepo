@@ -221,12 +221,7 @@ function sendRefusalCode(reason: string): SendRefusalCode {
   if (Object.hasOwn(SEND_REFUSAL_MESSAGES, reason)) return reason as SendRefusalCode;
   if (reason === 'nonce_below_latest') return 'nonce_used';
   if (reason === 'nonce_unresolved' || reason === 'nonce_conflict') return 'nonce_gap_pending';
-  if (
-    reason === 'nonce_outstanding' ||
-    reason.startsWith('rate_limited') ||
-    reason === 'policy_rate_limit'
-  )
-    return 'send_in_progress';
+  if (reason === 'nonce_outstanding') return 'send_in_progress';
   return 'send_failed';
 }
 
@@ -235,7 +230,20 @@ export function sendRefusalBody(
   body: Record<string, unknown> = {}
 ): Record<string, unknown> {
   const code = sendRefusalCode(reason);
+  const legacy = [
+    'nonce_conflict',
+    'nonce_unresolved',
+    'nonce_below_latest',
+    'nonce_outstanding',
+    'send_rejected',
+  ].includes(reason)
+    ? reason
+    : (code === 'send_failed' || code === 'insufficient_funds') &&
+        body.legacy_code === 'send_rejected'
+      ? 'send_rejected'
+      : undefined;
   return {
+    ...(legacy ? { legacy_code: legacy } : {}),
     error: code,
     message: SEND_REFUSAL_MESSAGES[code],
     ...(typeof body.expected_nonce === 'number' ? { expected_nonce: body.expected_nonce } : {}),
@@ -408,7 +416,17 @@ export async function signRoutes(
       });
       for (const [k, v] of Object.entries(headers)) void reply.header(k, v);
       return reply.code(status).send({
-        ...(ctx.sendTx ? sendRefusalBody(reasonCode, body) : body),
+        ...(ctx.sendTx &&
+        (Object.hasOwn(SEND_REFUSAL_MESSAGES, reasonCode) ||
+          [
+            'nonce_below_latest',
+            'nonce_outstanding',
+            'nonce_unresolved',
+            'nonce_conflict',
+            'internal',
+          ].includes(reasonCode))
+          ? sendRefusalBody(reasonCode, body)
+          : body),
         request_id: ctx.requestId,
       });
     };
@@ -641,10 +659,10 @@ export async function signRoutes(
             supplied_nonce: err.nonce,
           });
         if (err instanceof NonceBelowLatestError)
-          return refuse(409, 'nonce_used', { expected_nonce: err.latest });
-        if (err instanceof NonceOutstandingError || err instanceof NonceSigningBusyError)
-          return refuse(409, 'send_in_progress', {});
-        if (err instanceof NonceUnresolvedError) return refuse(409, 'nonce_gap_pending', {});
+          return refuse(409, 'nonce_below_latest', { expected_nonce: err.latest });
+        if (err instanceof NonceOutstandingError) return refuse(409, 'nonce_outstanding', {});
+        if (err instanceof NonceSigningBusyError) return refuse(409, 'send_in_progress', {});
+        if (err instanceof NonceUnresolvedError) return refuse(409, 'nonce_unresolved', {});
       }
       if (err instanceof RouteRefusal) return refuse(err.status, err.code, err.body, err.headers);
       if (err instanceof CustodyAuthorityError)
@@ -922,12 +940,6 @@ export async function signRoutes(
     '/v1/wallet/send',
     {
       preHandler: requireAuth,
-      onSend: async (req, reply, payload) => {
-        if (reply.statusCode < 400 || typeof payload !== 'string') return payload;
-        const body = JSON.parse(payload) as Record<string, unknown>;
-        req.log.warn({ code: body.error }, 'send refused');
-        return JSON.stringify(sendRefusalBody(String(body.error), body));
-      },
     },
     async (req, reply) => {
       reply.header('Cache-Control', 'no-store');
@@ -1009,7 +1021,7 @@ export async function signRoutes(
             req.log.warn({ err: outcome.error, userId }, 'send nonce conflict');
             return {
               status: 409,
-              body: sendRefusalBody('nonce_gap_pending'),
+              body: sendRefusalBody('nonce_conflict'),
               decision: 'broadcast_failed',
               path: signer.path,
               account: sw.row.address,
@@ -1043,7 +1055,8 @@ export async function signRoutes(
                   ? sendRefusalBody(
                       /insufficient funds/i.test(outcome.error.message)
                         ? 'insufficient_funds'
-                        : 'send_failed'
+                        : 'send_failed',
+                      { legacy_code: 'send_rejected' }
                     )
                   : {
                       error: 'outcome_unknown',

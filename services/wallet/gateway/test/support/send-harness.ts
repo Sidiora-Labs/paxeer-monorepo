@@ -8,7 +8,10 @@ import type { RpcPool } from '../../src/rpc/pool.js';
 import { startIdentityProvider } from './identity.js';
 import { startPostgresEngine } from './postgres.js';
 
-export async function openSendHarness(rpc: RpcPool) {
+export async function openSendHarness(
+  rpc: RpcPool,
+  beforeRoutes?: (app: FastifyInstance) => Promise<void>
+) {
   if (!process.env.PG_BIN_DIR) {
     const versions = readdirSync('/usr/lib/postgresql').filter((v) => /^\d+$/.test(v));
     versions.sort((a, b) => Number(b) - Number(a));
@@ -39,7 +42,6 @@ export async function openSendHarness(rpc: RpcPool) {
     chainId: 125,
     pendingCount: (address) => rpc.getTransactionCount(address),
     lookupTransaction: (hash, member) => rpc.lookupTransaction(hash, member),
-    sequencerCount: (address) => rpc.sequencerTransactionCount(address),
     lookupSequencerTransaction: (hash) => rpc.lookupSequencerTransaction(hash),
   });
   const logs: string[] = [];
@@ -55,6 +57,7 @@ export async function openSendHarness(rpc: RpcPool) {
         }),
       },
     });
+    await beforeRoutes?.(app);
     await signRoutes(app, { pool, rpc, nonces, attestors: null });
     await app.ready();
   };
