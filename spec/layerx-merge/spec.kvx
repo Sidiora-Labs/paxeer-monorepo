@@ -225154,7 +225154,7 @@ evidence_policy = "Retain credentials, operational inventories and raw qualifica
 
 [task.22.44.338]
 title = "Wallet send path: the gateway reads no count at the pending tag, bounds its re-send window and leaves the answers of earlier layers unchanged"
-status = "pending"
+status = "done"
 mode = "BUILD"
 wave = 1
 requires = ["22.44.246", "22.44.293"]
