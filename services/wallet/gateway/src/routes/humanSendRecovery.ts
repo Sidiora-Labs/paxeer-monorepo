@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import type { PoolClient } from 'pg';
 import { keccak256, parseTransaction, recoverTransactionAddress, type Hex } from 'viem';
-import { TransactionHeldError, TransactionRejectedError, type RpcPool } from '../rpc/pool.js';
+import { env } from '../env.js';
+import { RpcTimeoutError, RpcResponseError, type RpcPool } from '../rpc/pool.js';
 import { ApprovalRecovery, type RecoveryEntry } from './approvalRecovery.js';
 
 export class HumanSendRecovery {
@@ -24,13 +25,15 @@ export class HumanSendRecovery {
       })
     ).toLowerCase() as Hex;
     if (nonce === undefined) throw new Error('human send nonce is missing');
+    const prior = await this.store.read('human', signatureId, connection);
+    if (prior && prior.phase !== 'signed') throw new Error('human send already ended');
     await this.store.save(
       {
         domain: 'human',
         approval_id: signatureId,
         binding: hash,
         phase: 'signed',
-        evidence: { raw, tx_hash: hash, signature_id: signatureId, nonce, address },
+        evidence: { tx_hash: hash, signature_id: signatureId, nonce, address },
       },
       connection
     );
@@ -42,7 +45,7 @@ export class HumanSendRecovery {
   }
   async rejected(signatureId: string, connection?: PoolClient): Promise<void> {
     const entry = await this.store.read('human', signatureId, connection);
-    if (entry) await this.finish(entry, 'rejected', connection);
+    if (entry?.phase === 'signed') await this.finish(entry, 'rejected', connection);
   }
   async findRequest(
     subject: string,
@@ -78,153 +81,202 @@ export class HumanSendRecovery {
       tx_hash: entry.evidence.tx_hash,
       nonce: entry.evidence.nonce,
       nonce_free: state === 'not_found_final',
-      ...(entry.evidence.replacement_hash
-        ? { replacement_tx_hash: entry.evidence.replacement_hash }
-        : {}),
     };
   }
   private async finish(
     entry: RecoveryEntry,
     phase: 'settled' | 'absent' | 'replaced' | 'rejected',
-    connection?: PoolClient,
-    replacement?: Hex
+    connection?: PoolClient
   ): Promise<void> {
-    const { raw, ...evidence } = entry.evidence;
-    const nonce = evidence.nonce ?? (raw ? parseTransaction(raw).nonce : undefined);
-    const address =
-      evidence.address ??
-      (raw
-        ? ((
-            await recoverTransactionAddress({
-              serializedTransaction: raw as Parameters<
-                typeof recoverTransactionAddress
-              >[0]['serializedTransaction'],
-            })
-          ).toLowerCase() as Hex)
-        : undefined);
-    await this.store.save(
-      {
-        ...entry,
-        phase,
-        evidence: {
-          ...evidence,
-          nonce,
-          address,
-          ...(replacement ? { replacement_hash: replacement } : {}),
-        },
-      },
-      connection
+    await this.store.save({ ...entry, phase }, connection);
+    await (connection ?? this.store.pool).query(
+      `delete from nonce_outstanding where tx_hash=$3
+       and ($1::text is null or address=$1) and ($2::bigint is null or nonce=$2)`,
+      [entry.evidence.address, entry.evidence.nonce, entry.evidence.tx_hash]
     );
-    if (phase !== 'settled') {
-      await (connection ?? this.store.pool).query(
-        'delete from nonce_outstanding where address=$1 and nonce=$2 and tx_hash=$3',
-        [address, nonce, evidence.tx_hash]
-      );
+  }
+  private async warn(
+    entry: RecoveryEntry,
+    message: string,
+    connection?: PoolClient
+  ): Promise<void> {
+    const marked = await (connection ?? this.store.pool).query(
+      `update wallet_approval_recovery set last_warning_at=now()
+       where domain='human' and approval_id=$1
+         and (last_warning_at is null or last_warning_at <= now()-interval '10 minutes')
+       returning approval_id`,
+      [entry.approval_id]
+    );
+    if (marked.rowCount) this.app.log.warn({ signature: entry.approval_id }, message);
+  }
+  private async end(
+    entry: RecoveryEntry,
+    phase: 'settled' | 'absent' | 'replaced',
+    client: PoolClient
+  ): Promise<void> {
+    const lock = `wallet-nonce:${entry.evidence.address}`;
+    await client.query('select pg_advisory_lock(hashtextextended($1,0))', [lock]);
+    try {
+      await client.query('BEGIN');
+      const current = await this.store.read('human', entry.approval_id, client);
+      if (current?.phase === 'signed') await this.finish(entry, phase, client);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.query('select pg_advisory_unlock(hashtextextended($1,0))', [lock]);
     }
+  }
+  private expired(entry: RecoveryEntry): boolean {
+    if (!entry.signed_at) throw new Error('human send signing time is missing');
+    return (
+      Date.now() - new Date(entry.signed_at).getTime() >= env.SEND_RESEND_WINDOW_SECONDS * 1000
+    );
   }
   async reconcile(): Promise<void> {
     const pending = await this.store.pool.query<RecoveryEntry>(
-      "select * from wallet_approval_recovery where domain='human' and phase='signed'"
+      `select * from wallet_approval_recovery where domain='human' and phase='signed'
+       order by signed_at, approval_id limit $1`,
+      [env.SEND_RECONCILE_MAX_ROWS]
     );
-    pending.rows.sort(
-      (a, b) =>
-        (a.evidence.nonce ?? parseTransaction(a.evidence.raw!).nonce!) -
-        (b.evidence.nonce ?? parseTransaction(b.evidence.raw!).nonce!)
-    );
+    if (pending.rows.length === env.SEND_RECONCILE_MAX_ROWS)
+      this.app.log.warn(
+        { rows: pending.rows.length },
+        'human send reconciliation row limit reached'
+      );
+    const accounts = new Map<string, RecoveryEntry[]>();
     for (const entry of pending.rows) {
-      await this.store
-        .locked('human', entry.approval_id, async (client) => {
-          const current = await this.store.read('human', entry.approval_id, client);
-          if (!current || current.phase !== 'signed') return;
-          const { raw, tx_hash: hash } = current.evidence;
-          if (!raw || !hash || keccak256(raw) !== hash)
-            throw new Error('human send recovery evidence mismatch');
-          const address = (
-            await recoverTransactionAddress({
-              serializedTransaction: raw as Parameters<
-                typeof recoverTransactionAddress
-              >[0]['serializedTransaction'],
-            })
-          ).toLowerCase() as Hex;
-          const nonce = parseTransaction(raw).nonce!;
-          const lock = `wallet-nonce:${address}`;
-          await client.query('select pg_advisory_lock(hashtextextended($1,0))', [lock]);
-          try {
-            const receipt = await this.rpc.sequencerReceipt(hash);
-            if (receipt?.rung === 'committed') {
-              await this.finish(current, 'settled', client);
-              return;
+      const key = entry.evidence.address ?? entry.approval_id;
+      const group = accounts.get(key) ?? [];
+      group.push(entry);
+      accounts.set(key, group);
+    }
+    for (const group of accounts.values()) {
+      group.sort((a, b) => (a.evidence.nonce ?? -1) - (b.evidence.nonce ?? -1));
+      for (const entry of group) {
+        await this.store
+          .locked('human', entry.approval_id, async (client) => {
+            const current = await this.store.read('human', entry.approval_id, client);
+            if (!current || current.phase !== 'signed') return;
+            const reservation = await client.query<{ signed_evidence: Hex | null }>(
+              'select signed_evidence from wallet_signature_reservations where signature_id::text=$1',
+              [current.evidence.signature_id ?? current.approval_id]
+            );
+            const raw = reservation.rows[0]?.signed_evidence;
+            let { tx_hash: hash, address, nonce } = current.evidence;
+            if (raw) {
+              const parsed = parseTransaction(raw);
+              const sender = (
+                await recoverTransactionAddress({
+                  serializedTransaction: raw as Parameters<
+                    typeof recoverTransactionAddress
+                  >[0]['serializedTransaction'],
+                })
+              ).toLowerCase() as Hex;
+              if (
+                keccak256(raw) !== hash ||
+                (nonce !== undefined && nonce !== parsed.nonce) ||
+                (address !== undefined && address.toLowerCase() !== sender)
+              )
+                throw new Error('human send recovery evidence mismatch');
+              nonce = parsed.nonce;
+              address = sender;
             }
-            const mined = await this.rpc.minedTransactionAtNonce(address, nonce);
-            if (mined !== null) {
-              await this.finish(
+            current.evidence = { ...current.evidence, address, nonce };
+            const missing = [
+              ...(nonce == null ? ['nonce'] : []),
+              ...(!raw ? ['signed_evidence'] : []),
+              ...(!address ? ['address'] : []),
+              ...(!hash ? ['tx_hash'] : []),
+            ];
+            if (nonce == null || !address || !hash) {
+              current.evidence.missing = missing;
+              await this.end(current, 'absent', client);
+              await this.warn(
                 current,
-                mined.toLowerCase() === hash.toLowerCase() ? 'settled' : 'replaced',
-                client,
-                mined
+                'human send ended absent: recovery evidence missing',
+                client
               );
               return;
             }
-            try {
-              const sent = await this.rpc.sendRawTransactionVia(raw);
-              if (sent.hash !== hash) throw new Error('human send recovery hash mismatch');
-            } catch (error) {
-              if (error instanceof TransactionHeldError) return;
-              if (!(error instanceof TransactionRejectedError)) throw error;
-              const [members, sequencer] = await Promise.all([
-                this.rpc.lookupTransaction(hash, null),
-                this.rpc.lookupSequencerTransaction(hash),
-              ]);
-              if (
-                members.known ||
-                sequencer.known ||
-                members.unreachable.length ||
-                sequencer.unreachable.length
-              )
-                return;
-              const replacement = await this.rpc.minedTransactionAtNonce(address, nonce);
-              if (replacement !== null)
-                await this.finish(
-                  current,
-                  replacement.toLowerCase() === hash.toLowerCase() ? 'settled' : 'replaced',
-                  client,
-                  replacement
-                );
-              else await this.finish(current, 'absent', client);
+            const receipt = () =>
+              this.rpc.requestForReconciliation<Record<string, unknown> | null>(
+                'eth_getTransactionReceipt',
+                [hash],
+                env.RPC_TIMEOUT_MS
+              );
+            if ((await receipt()) !== null) {
+              await this.end(current, 'settled', client);
+              return;
             }
-          } finally {
-            await client.query('select pg_advisory_unlock(hashtextextended($1,0))', [lock]);
-          }
-        })
-        .catch((error) =>
-          this.app.log.warn(
-            { err: error, signature: entry.approval_id },
-            'human send reconciliation deferred'
-          )
-        );
+            const count = Number(
+              BigInt(
+                await this.rpc.requestForReconciliation<Hex>(
+                  'eth_getTransactionCount',
+                  [address, 'latest'],
+                  env.RPC_TIMEOUT_MS
+                )
+              )
+            );
+            if (!Number.isSafeInteger(count) || count < 0) throw new Error('invalid latest nonce');
+            if (count > nonce) {
+              await this.end(current, (await receipt()) !== null ? 'settled' : 'replaced', client);
+              return;
+            }
+            if (this.expired(current)) {
+              await this.end(current, 'absent', client);
+              await this.warn(current, 'human send ended absent: resend window elapsed', client);
+              return;
+            }
+            if (!raw) throw new Error('human send signed evidence is missing');
+            try {
+              const sent = await this.rpc.requestForReconciliation<Hex>(
+                'eth_sendRawTransaction',
+                [raw],
+                env.RPC_TIMEOUT_MS
+              );
+              if (sent.toLowerCase() !== hash.toLowerCase())
+                throw new Error('human send recovery hash mismatch');
+            } catch (error) {
+              // A refused resend leaves the receipt and count to decide the outcome on a later pass.
+              if (!(error instanceof RpcResponseError)) throw error;
+            }
+          })
+          .catch(async (error: unknown) => {
+            await this.warn(
+              entry,
+              error instanceof RpcTimeoutError
+                ? 'human send reconciliation node call timed out'
+                : 'human send reconciliation deferred'
+            );
+          });
+      }
     }
   }
   async start(): Promise<void> {
     await this.store.initialize();
     let running: Promise<void> | null = null;
-    const resume = (): Promise<void> => {
-      if (running) return running;
+    let timer: NodeJS.Timeout | undefined;
+    let scheduled: NodeJS.Immediate | undefined;
+    let closed = false;
+    const resume = (): void => {
+      if (closed || running) return;
       running = this.reconcile()
-        .catch((error) => this.app.log.warn({ err: error }, 'human send recovery unavailable'))
+        .catch(() => this.app.log.warn('human send recovery unavailable'))
         .finally(() => {
           running = null;
         });
-      return running;
     };
-    this.app.addHook('onReady', async () => {
-      await resume();
+    this.app.addHook('onListen', async () => {
+      scheduled = setImmediate(resume);
+      timer = setInterval(resume, 5_000);
+      timer.unref();
     });
-    const timer = setInterval(() => {
-      void resume();
-    }, 5_000);
-    timer.unref();
     this.app.addHook('onClose', async () => {
-      clearInterval(timer);
+      closed = true;
+      if (scheduled) clearImmediate(scheduled);
+      if (timer) clearInterval(timer);
       await running;
     });
   }

@@ -166,6 +166,13 @@ class RpcTransportError extends Error {
   }
 }
 
+export class RpcTimeoutError extends RpcTransportError {
+  constructor(timeoutMs: number) {
+    super(`RPC deadline exceeded after ${timeoutMs}ms`);
+    this.name = 'RpcTimeoutError';
+  }
+}
+
 function responseByteLimit(method: string): number {
   switch (method) {
     case 'eth_chainId':
@@ -440,6 +447,22 @@ export class RpcPool {
   ): Promise<number> {
     const hex = await this.request<string>('eth_getTransactionCount', [address, blockTag]);
     return Number(BigInt(hex));
+  }
+
+  async requestForReconciliation<T>(
+    method: 'eth_getTransactionReceipt' | 'eth_getTransactionCount' | 'eth_sendRawTransaction',
+    params: unknown[],
+    timeoutMs: number
+  ): Promise<T> {
+    const endpoint =
+      method === 'eth_getTransactionCount' ? this.candidates()[0]?.url : this.sequencerEndpoint();
+    if (!endpoint) throw new RpcUnavailableError('no healthy RPC endpoint for send reconciliation');
+    return (await this.post(
+      endpoint,
+      method,
+      params,
+      Math.min(timeoutMs, this.opts.timeoutMs)
+    )) as T;
   }
 
   async sequencerTransactionCount(address: Hex): Promise<number> {
@@ -845,7 +868,7 @@ export class RpcPool {
     const deadline = performance.now() + timeoutMs;
     const checkDeadline = (): void => {
       if (controller.signal.aborted || performance.now() >= deadline) {
-        throw new RpcTransportError(`RPC deadline exceeded after ${timeoutMs}ms`);
+        throw new RpcTimeoutError(timeoutMs);
       }
     };
     const timer = setTimeout(() => controller.abort(), timeoutMs);
