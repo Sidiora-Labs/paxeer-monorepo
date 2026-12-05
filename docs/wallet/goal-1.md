@@ -1,6 +1,6 @@
 # Paxport Goal 1
 
-Goal 1 pack 0.2.7 uses the frozen wallet interface contract 1.2.1. This
+Goal 1 pack 0.2.8 uses the frozen wallet interface contract 1.2.1. This
 record describes the delivered code and packages. Delivery does not authorize
 deployment or production configuration changes.
 
