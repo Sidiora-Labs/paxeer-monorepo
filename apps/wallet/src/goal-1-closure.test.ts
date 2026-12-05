@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactNode } from 'react';
+import { act, createElement, useContext, type ReactNode } from 'react';
 import { NextRequest } from 'next/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -17,6 +17,7 @@ import { pnsConfigured } from '@/lib/pns';
 import { buildManifest } from '@/pwa/manifest';
 import { notificationAllowed, parseNotificationPreferences } from '@/pwa/notification-preferences';
 import { SelfCustodyOptions } from '@/components/onboarding/SelfCustodyOptions';
+import { Onboarding } from '@/components/onboarding/Onboarding';
 import { ONBOARDING_STEPS } from '@/components/onboarding/use-onboarding-step';
 import { DISCOVER_APPS, matchApps } from '@/widgets/discover/discoverApps';
 import { LockScreen } from '@/widgets/lock/LockScreen';
@@ -36,6 +37,9 @@ import {
 import { currentStep, startMachine } from '@/widgets/walletSetup/machine';
 import { GET as runPushJobs } from '@/app/api/push/cron/route';
 import { DappApprovalDialog } from '@/wallet/connect/ConnectProposal';
+import { ApprovedWalletProvider } from '@/wallet/approval/ApprovalHost';
+import { ConnectApprovalContext, ConnectRuntimeContext } from '@/wallet/connect/useConnect';
+import type { ConnectApprovalPort } from '@/wallet/connect/runtime';
 import { BridgeView } from '@/surfaces/BridgeView';
 import '@/widgets/shell/routeRegistry';
 
@@ -65,6 +69,8 @@ const fixtures = vi.hoisted(() => {
       identity: null,
       embeddedLock: null,
       hasLocalWallet: true,
+      localAvailable: true,
+      injected: [],
       writeEpoch: 0,
       wallet: {
         provider: {
@@ -178,6 +184,8 @@ beforeEach(() => {
   locale = 'en';
   localStorage.clear();
   sessionStorage.clear();
+  window.history.replaceState(null, '', '/wallet/');
+  fixtures.wallet.status = 'ready';
   vi.clearAllMocks();
   unexpectedReads = [];
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -282,6 +290,20 @@ describe('Goal 1 feature entry points', () => {
     await render(reachable('settings', 'security/auto-lock'));
     expect(view!.query('[role="radiogroup"]')).not.toBeNull();
     expect(IDLE_CHOICES).toEqual([5, 15, 30, 60]);
+  });
+
+  test('own-key onboarding opens the legacy import form', async () => {
+    window.history.replaceState(null, '', '/wallet/?onboarding=self-custody');
+    await render(createElement(Onboarding));
+    const offer = view!
+      .all<HTMLButtonElement>('button')
+      .find((button) => button.textContent?.includes(LEGACY_IMPORT_MESSAGES.en.offer));
+    expect(offer).toBeDefined();
+    await act(async () => offer!.click());
+    expect(window.history.state.onboarding).toBe('legacy-import');
+    expect(view!.container.textContent).toContain(LEGACY_IMPORT_MESSAGES.en.oldPin);
+    expect(view!.query('input[type="password"]')).not.toBeNull();
+    expect(view!.container.textContent).toContain(LEGACY_IMPORT_MESSAGES.en.open);
   });
 
   test.each(['Sidiora DEX', 'PAX Colosseum', 'KindleLaunch'])(
@@ -440,6 +462,56 @@ describe('Goal 1 feature entry points', () => {
         hasPage: (slug) => registryConfig.hasPage('settings', slug),
       })
     ).toEqual(expect.arrayContaining([expect.objectContaining({ slug: 'connected-apps' })]));
+  });
+
+  test('the wallet provider connects the Settings page to the approval host', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PAXEER_CONNECT_API', 'https://link.example');
+    fixtures.wallet.status = 'locked';
+    let approval: ConnectApprovalPort | null = null;
+    function ConnectionPage() {
+      approval = useContext(ConnectApprovalContext);
+      const runtime = useContext(ConnectRuntimeContext);
+      expect(runtime).not.toBeNull();
+      return reachable('settings', 'connected-apps');
+    }
+    await render(
+      createElement(ApprovedWalletProvider, {
+        config: null,
+        identity: null,
+        children: createElement(ConnectionPage),
+      })
+    );
+    expect(view!.query('[data-settings-page="Connected apps"]')).not.toBeNull();
+    expect(approval).not.toBeNull();
+    let answer: ReturnType<ConnectApprovalPort['ask']> | undefined;
+    await act(async () => {
+      answer = approval!.ask(
+        {
+          kind: 'request',
+          account: fixtures.account,
+          request: {
+            id: 'closure-host-request',
+            method: 'personal_sign',
+            params: ['Review this message', fixtures.account.address],
+            chain_id: 125,
+            expires_at: new Date(Date.now() + 300_000).toISOString(),
+            origin: 'https://dapp.example',
+            origin_status: 'unverified',
+            risk: [],
+          },
+        },
+        new AbortController().signal
+      );
+    });
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain('https://dapp.example');
+    const reject = dialog?.querySelector<HTMLButtonElement>('[data-dapp-reject]');
+    expect(reject).not.toBeNull();
+    await act(async () => reject!.click());
+    await expect(answer).resolves.toBe(false);
+    expect(document.querySelector('[data-dapp-reject]')).toBeNull();
+    expect(fixtures.wallet.signMessage).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   test('Browser is registered on both interfaces', () => {

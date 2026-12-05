@@ -49,12 +49,14 @@ Android builds and the browser services' Chromium suites belong to their own
 task gates. No existing case is removed, disabled or weakened by the closing
 change.
 
-`apps/wallet/src/goal-1-closure.test.ts` contains 18 cases. They check the route
+`apps/wallet/src/goal-1-closure.test.ts` contains 20 cases. They check the route
 parser, registrations and navigation on both interfaces, feature controls and
 rendered results. Wallet state, selected query results, push jobs and HTTP
-responses use controlled fixtures. The approval dialog and onboarding option
-are mounted directly; their cases cover those controls, not the complete
-connection or onboarding flow. Locale rendering uses the real locale provider.
+responses use controlled fixtures. Alongside the direct control cases, onboarding
+navigation opens the legacy import form, and the wallet provider supplies the
+connection runtime and approval dialog over the Connected apps page. The latter
+submits a prompt through the approval context; it does not exercise broker delivery
+or signing. Locale rendering uses the real locale provider.
 
 A passing closure suite alone does not establish that the full gate passed.
 The package checks, reproducible archive comparison, application checks,
