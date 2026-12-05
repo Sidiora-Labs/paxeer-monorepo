@@ -1,0 +1,1011 @@
+[pack]
+format = "hyperfide.spec-pack/1"
+name = "goal-1-paxport"
+version = "0.2.1"
+title = "Goal 1: wallet packages, gateway contract and old Paxport features in the new Paxport"
+directory = "spec/goal-1-paxport"
+
+[member.requirements]
+path = "spec/goal-1-paxport/requirements.kvx"
+role = "requirement"
+sha256 = "e89f625a61bf4803fbad79c5c62b489daa71c3c612288de391120c20cf291316"
+
+[member.wallet-interface]
+path = "spec/goal-1-paxport/contract/wallet-interface.md"
+role = "contract"
+sha256 = "eec3a0fc8138ffddf2e3feb1ff0f9e8cb459b92055ce6fbdfb1cb3d6024cba4a"
+
+[member.design]
+path = "spec/goal-1-paxport/design.md"
+role = "design"
+sha256 = "5ae7883510a8178a3d661cac459302c7536e6ab2775f751364f9110e2bc75dcd"
+
+[member.old-vault-storage]
+path = "spec/goal-1-paxport/reference/old-vault/indexeddb-storage-adapter.ts.txt"
+role = "reference"
+sha256 = "890315188bd423cfcefcd8d6efe32c16a8648ae9bee6428982e83fadb6eae0d2"
+
+[member.old-vault-crypto]
+path = "spec/goal-1-paxport/reference/old-vault/web-crypto-adapter.ts.txt"
+role = "reference"
+sha256 = "91a493e5a89755eaa9e349933bc96e1ae07840406d7687e428198158cdf31236"
+
+[member.old-vault-cryptojs]
+path = "spec/goal-1-paxport/reference/old-vault/legacy-cryptojs-reader.ts.txt"
+role = "reference"
+sha256 = "aa440ee6786f863247e3c91e5ae0cb483d2d0d65deb2006e5c49db59334d055e"
+
+[member.old-vault-migration]
+path = "spec/goal-1-paxport/reference/old-vault/legacy-migration-manager.ts.txt"
+role = "reference"
+sha256 = "67ce2eddb3e56923e28f156b291e950937a4d0f56f8ac4b6c02594d3ec3015df"
+
+[member.old-vault-manager]
+path = "spec/goal-1-paxport/reference/old-vault/vault-manager.ts.txt"
+role = "reference"
+sha256 = "a58d956dfe9b79511cb5fa33ea6c5de97829288595297672633c32833331d40d"
+
+[member.old-vault-validators]
+path = "spec/goal-1-paxport/reference/old-vault/vault-validators.ts.txt"
+role = "reference"
+sha256 = "d7a6e5dae620b911182bae34dc49c4287fbc51ac77fc9a2d2be8dbab3fe59c17"
+
+[member.old-vault-types-crypto]
+path = "spec/goal-1-paxport/reference/old-vault/types-crypto.ts.txt"
+role = "reference"
+sha256 = "2eaf179d3e3b218e0f44af674fbd9a05c21001fd2716e6320eb4c0041dd8d5c3"
+
+[member.old-vault-types-storage]
+path = "spec/goal-1-paxport/reference/old-vault/types-storage.ts.txt"
+role = "reference"
+sha256 = "f439e5c9b3a5766a44d2f7972325b5318ee7fa1cb2bb2e71a7952b0301aa4790"
+
+[member.old-vault-types-vault]
+path = "spec/goal-1-paxport/reference/old-vault/types-vault.ts.txt"
+role = "reference"
+sha256 = "7c10591ca63acfd252f579b646c2c677dc49796947ef344929f01943f810f204"
+
+[feature.p0]
+title = "Wave 0: blockers, gateway contract, package and service scaffolds, harness"
+wave = 0
+summary = "Make the wallet app verifiable, freeze the gateway interface, and lay down the package and service skeletons and checks that let later waves run in parallel."
+context = ["requirements", "wallet-interface", "design"]
+
+[feature.p1]
+title = "Wave 1: carried repairs, first extractions, service cores, Android shell"
+wave = 1
+summary = "Land the carried repairs the packages depend on, move payment, contacts and the pool router into the core package, write the old-vault reader and the agent plans, and build the connection broker core, the browser session agent and the Android shell."
+context = ["requirements", "wallet-interface", "design"]
+
+[feature.p2]
+title = "Wave 2: vault and approval extraction, restored features, connection and browser services"
+wave = 2
+summary = "Move the device wallet and the approval model into packages, restore the old features lost without a decision, finish the broker and the browser controller, and add the native Android plugins."
+context = ["requirements", "wallet-interface", "design"]
+
+[feature.p3]
+title = "Wave 3: finished features, dApp approvals, connected apps, browser, agent wallets, package release"
+wave = 3
+summary = "Finish the old features that were incomplete in the old app, add the ruled-yes features to the wallet app, write the deploy definitions and release the three packages for the EvoSwap interface."
+context = ["requirements", "wallet-interface", "design"]
+
+[feature.p4]
+title = "Wave 4: closing gate"
+wave = 4
+summary = "Run the whole goal-1 verification once on the merged line and record what landed."
+context = ["requirements", "wallet-interface", "design"]
+
+[task.p0.typecheck]
+feature = "p0"
+title = "Wallet type check green: the PIN step mounts pass onUnlock and the desktop navigation cases match their widened types"
+text = "Carries layerx-merge task 22.44.340 (spec/layerx-merge/spec.kvx, task section 22.44.340) and adds the three remaining type errors at the baseline. The app type check (tsc -p tsconfig.json) fails with five errors in two case files: lock-functional.test.tsx lines 355 and 384 (TS2741, onUnlock missing on two PinStep mounts) and nav-desk-functional.test.tsx lines 326, 332 and 337 (types widened by task 22.44.270). Every later wallet-app verification starts with this type check."
+do_1 = "Pass a vi.fn spy as onUnlock to both PinStep mounts in lock-functional.test.tsx; keep onUnlock required."
+do_2 = "Bring the three expressions in nav-desk-functional.test.tsx to the widened types without removing or weakening an assertion."
+do_3 = "Keep the named cases setup_PIN_confirm_back_shows_the_enter_step and desktop_setup_confirm_back_clears_confirmation_before_leaving_PIN passing."
+reqs = ["3.1"]
+writes = ["apps/wallet/src/widgets/lock/lock-functional.test.tsx", "apps/wallet/src/components/nav-desk-functional.test.tsx"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = []
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "npm --prefix services/agent/sdk/typescript ci --workspaces=false --no-audit --no-fund && npm --prefix services/agent/sdk/typescript run build --workspaces=false && (cd sdk/wallet && pnpm install --ignore-workspace --frozen-lockfile) && (cd services/wallet && pnpm install --frozen-lockfile) && pnpm --dir apps/wallet install --frozen-lockfile && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/widgets/lock/lock-functional.test.tsx src/components/nav-desk-functional.test.tsx"
+
+[task.p0.home]
+feature = "p0"
+title = "Wallet home view: stable portfolio words and a served value-history read"
+text = "Carries layerx-merge task 22.44.339. usePortfolioWords returns a new object on every render, so the home and token routes update their header without end on both interfaces, and the desktop value card reads an api/v1/portfolio path that no service serves. Main is not deployable to the wallet web service until this lands."
+do_1 = "Make usePortfolioWords return a stable object whose identity changes only with the locale."
+do_2 = "Read the value history only from served explorer reads; a failing read rejects and an empty history is empty."
+do_3 = "Add the cases home_route_settles_with_empty_account_and_failing_value_history, home_route_settles_on_phone_with_empty_account, token_route_and_manage_tokens_settle, portfolio_words_identity_is_stable_across_renders, portfolio_words_change_with_locale, value_history_request_path_is_exact and value_history_failing_read_rejects_and_empty_history_is_empty."
+reqs = ["3.2"]
+writes = ["apps/wallet/src/widgets/portfolio/words.ts", "apps/wallet/src/lib/api.ts", "apps/wallet/src/lib/queries/portfolioValue.ts", "apps/wallet/src/lib/queries/portfolioValue.test.ts", "apps/wallet/src/widgets/portfolio/words.test.ts", "apps/wallet/src/widgets/portfolio/home-route-settles.test.tsx"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = []
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "npm --prefix services/agent/sdk/typescript ci --workspaces=false --no-audit --no-fund && npm --prefix services/agent/sdk/typescript run build --workspaces=false && (cd sdk/wallet && pnpm install --ignore-workspace --frozen-lockfile) && (cd services/wallet && pnpm install --frozen-lockfile) && pnpm --dir apps/wallet install --frozen-lockfile && pnpm --dir apps/wallet exec tsc -p tsconfig.build.json --noEmit && pnpm --dir apps/wallet exec vitest run src/widgets/portfolio/words.test.ts src/widgets/portfolio/home-route-settles.test.tsx src/lib/queries/portfolioValue.test.ts"
+
+[task.p0.gateway-contract]
+feature = "p0"
+title = "Gateway: Idempotency-Key passes the CORS preflight and a contract test pins the human lane"
+text = "The SDK sends Idempotency-Key on every send, but the gateway allowed-headers list omits it, so a browser send from another origin is refused at preflight. Add the header and pin contract sections C1 to C3 in a test that runs without PostgreSQL."
+do_1 = "Add Idempotency-Key to the allowed request headers where the CORS options are built (src/index.ts and src/cors.ts); keep origins, credentials and the X-Agent headers as they are."
+do_2 = "Write test/cors-idempotency.test.ts: an OPTIONS preflight from https://evoswap.app and https://paxportwallet.com requesting Idempotency-Key answers 204 with the origin echoed; an unlisted origin is refused."
+do_3 = "Write test/contract-goal1.test.ts: the human-lane routes of C1 are registered with their schemas, and every C2 code the routes can send maps to the status the contract table names; no database, attestor or network is started."
+do_4 = "Change no production setting and no deploy definition."
+reqs = ["2.1", "2.2"]
+writes = ["services/wallet/gateway/src/index.ts", "services/wallet/gateway/src/cors.ts", "services/wallet/gateway/test/cors-idempotency.test.ts", "services/wallet/gateway/test/contract-goal1.test.ts"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = []
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "(cd services/wallet && pnpm install --frozen-lockfile) && pnpm --dir services/wallet/gateway run typecheck && pnpm --dir services/wallet/gateway exec vitest run test/cors-idempotency.test.ts test/contract-goal1.test.ts"
+
+[task.p0.sdk-standalone]
+feature = "p0"
+title = "Wallet SDK 0.2.0 builds outside the monorepo and exposes a gateway provider with a token getter"
+text = "@paxeer/wallet is private, links the agent SDK by a relative path and ships three entry points as TypeScript source. Make it a self-contained package that another repository can install from a tarball, per contract C6."
+do_1 = "Bundle the parts of @sidiora/layerx-sdk the SDK uses into its own build output (scripts/bundle-agent-sdk.mjs), so the published package names no path outside sdk/wallet."
+do_2 = "Build every entry point (., ./provider, ./receipt, ./types, ./owner, ./react, ./agent-client) to dist with declarations; remove private; version 0.2.0; CHANGELOG.md."
+do_3 = "Add src/gateway-provider.ts: createGatewayProvider({gatewayUrl, chainId, getAccessToken, confirm, fetch}) over the existing PaxeerProvider logic with no identity-provider import; Idempotency-Key on every send; C2 codes as typed errors {code, status, retryable}; 202 outcomes returned as pending, never resubmitted."
+do_4 = "Tests: test/gateway-provider.test.ts against an in-test gateway; test/standalone-package.test.ts packs the package and installs it into an empty directory outside the repository, imports each entry point and finds no path into the monorepo."
+do_5 = "Keep the wallet app building against the SDK source alias."
+reqs = ["1.1"]
+writes = ["sdk/wallet/package.json", "sdk/wallet/pnpm-lock.yaml", "sdk/wallet/tsconfig.json", "sdk/wallet/tsconfig.build.json", "sdk/wallet/scripts/bundle-agent-sdk.mjs", "sdk/wallet/src/gateway-provider.ts", "sdk/wallet/src/index.ts", "sdk/wallet/src/provider.ts", "sdk/wallet/test/gateway-provider.test.ts", "sdk/wallet/test/standalone-package.test.ts", "sdk/wallet/CHANGELOG.md"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = []
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "npm --prefix services/agent/sdk/typescript ci --workspaces=false --no-audit --no-fund && npm --prefix services/agent/sdk/typescript run build --workspaces=false && (cd sdk/wallet && pnpm install --ignore-workspace --frozen-lockfile && pnpm run build && pnpm exec vitest run test/gateway-provider.test.ts test/standalone-package.test.ts test/provider.test.ts) && pnpm --dir apps/wallet install --frozen-lockfile && pnpm --dir apps/wallet exec tsc -p tsconfig.build.json --noEmit"
+
+[task.p0.package-scaffold]
+feature = "p0"
+title = "Package skeletons for the vault and core packages, the install, check and pack scripts, and the app aliases"
+text = "Create @paxeer/wallet-vault 0.1.0 and @paxeer/wallet-core 0.1.0 as empty, buildable packages with every subpath entry of contract C6 present as a stub module, so the extraction tasks of later waves each write only their own subpath and never the same file."
+do_1 = "Write both package.json files with exact dependency versions taken from the wallet app lockfile for everything the moved code needs (viem, ethers, @noble/hashes, @noble/secp256k1, @scure/bip39, @scure/bip32), their lockfiles, tsconfig and vitest configs; every subpath entry exports nothing yet."
+do_2 = "scripts/wallet-packages/install.sh: the frozen installs of the agent SDK, sdk/wallet, sdk/wallet-vault, sdk/wallet-core, services/wallet and apps/wallet."
+do_3 = "scripts/wallet-packages/check.mjs [package]: builds each package alone and refuses an import of react, next, an apps/ path, an @/ alias or a browser global read at module load; check.test.mjs proves each refusal with a fixture."
+do_4 = "scripts/wallet-packages/pack.mjs: packs the three packages into dist/wallet-packages and writes sdk/wallet-packages.release.json; --check rebuilds in a temporary directory and compares integrity."
+do_5 = "Alias @paxeer/wallet-vault and @paxeer/wallet-core to their src in the app tsconfig files, next.config.mjs and vitest.config.ts, and admit them in the eslint boundary rules."
+reqs = ["1.2", "1.3", "1.4"]
+writes = ["sdk/wallet-vault/package.json", "sdk/wallet-vault/pnpm-lock.yaml", "sdk/wallet-vault/tsconfig.json", "sdk/wallet-vault/vitest.config.ts", "sdk/wallet-vault/README.md", "sdk/wallet-vault/src/index.ts", "sdk/wallet-vault/src/legacy/index.ts", "sdk/wallet-core/package.json", "sdk/wallet-core/pnpm-lock.yaml", "sdk/wallet-core/tsconfig.json", "sdk/wallet-core/vitest.config.ts", "sdk/wallet-core/README.md", "sdk/wallet-core/src/index.ts", "sdk/wallet-core/src/approval/index.ts", "sdk/wallet-core/src/payment/index.ts", "sdk/wallet-core/src/contacts/index.ts", "sdk/wallet-core/src/swap/index.ts", "sdk/wallet-core/src/names/index.ts", "sdk/wallet-core/src/connect/index.ts", "sdk/wallet-core/src/browser/index.ts", "sdk/wallet-core/src/agents/index.ts", "scripts/wallet-packages/install.sh", "scripts/wallet-packages/check.mjs", "scripts/wallet-packages/check.test.mjs", "scripts/wallet-packages/pack.mjs", "apps/wallet/tsconfig.json", "apps/wallet/tsconfig.build.json", "apps/wallet/next.config.mjs", "apps/wallet/vitest.config.ts", "apps/wallet/eslint.config.mjs"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = []
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "npm --prefix services/agent/sdk/typescript ci --workspaces=false --no-audit --no-fund && npm --prefix services/agent/sdk/typescript run build --workspaces=false && (cd sdk/wallet && pnpm install --ignore-workspace --frozen-lockfile) && (cd services/wallet && pnpm install --frozen-lockfile) && pnpm --dir apps/wallet install --frozen-lockfile && sh scripts/wallet-packages/install.sh && node scripts/wallet-packages/check.mjs && node --test scripts/wallet-packages/check.test.mjs && pnpm --dir apps/wallet exec tsc -p tsconfig.build.json --noEmit"
+
+[task.p0.service-scaffolds]
+feature = "p0"
+title = "Skeletons of the dApp connection broker, the browser controller and the browser session agent"
+text = "Contract sections C11 and C12 add three services under services/wallet. Create them as buildable, standalone packages (own lockfile, not members of the services/wallet workspace) with every dependency the later tasks need declared now, so no later task edits a lockfile."
+do_1 = "services/wallet/connect (@paxeer/wallet-connect): Fastify, the WalletConnect v2 sign client and utils, pg, jose, viem, zod at exact versions; src/index.ts wires modules; src/walletconnect/index.ts and src/risk/index.ts export a do-nothing adapter and assessor with the interfaces the core task uses."
+do_2 = "scripts/with-postgres.sh <command>: starts a task-local PostgreSQL 16 on a free loopback port in a temporary directory, exports CONNECT_DATABASE_URL, runs the command and removes the cluster."
+do_3 = "services/wallet/browser/controller (Fastify, the WebSocket plugin, jose, undici) with src/providers/index.ts declaring the session-machine provider interface; services/wallet/browser/agent (playwright-core 1.62.0, ws, jsqr, jpeg-js)."
+do_4 = "scripts/wallet-services/install.sh installs the three; check.mjs refuses an import of any apps/ path, key material in a fixture and a dependency range that is not exact; check.test.mjs proves each refusal."
+reqs = ["7.1", "8.1"]
+writes = ["services/wallet/connect/package.json", "services/wallet/connect/pnpm-lock.yaml", "services/wallet/connect/tsconfig.json", "services/wallet/connect/vitest.config.ts", "services/wallet/connect/README.md", "services/wallet/connect/scripts/with-postgres.sh", "services/wallet/connect/src/index.ts", "services/wallet/connect/src/walletconnect/index.ts", "services/wallet/connect/src/risk/index.ts", "services/wallet/browser/controller/package.json", "services/wallet/browser/controller/pnpm-lock.yaml", "services/wallet/browser/controller/tsconfig.json", "services/wallet/browser/controller/vitest.config.ts", "services/wallet/browser/controller/README.md", "services/wallet/browser/controller/src/index.ts", "services/wallet/browser/controller/src/providers/index.ts", "services/wallet/browser/agent/package.json", "services/wallet/browser/agent/pnpm-lock.yaml", "services/wallet/browser/agent/tsconfig.json", "services/wallet/browser/agent/vitest.config.ts", "services/wallet/browser/agent/README.md", "services/wallet/browser/agent/src/index.ts", "scripts/wallet-services/install.sh", "scripts/wallet-services/check.mjs", "scripts/wallet-services/check.test.mjs"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = []
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-services/install.sh && node --test scripts/wallet-services/check.test.mjs && node scripts/wallet-services/check.mjs && pnpm --dir services/wallet/connect exec tsc -p tsconfig.json --noEmit && pnpm --dir services/wallet/browser/controller exec tsc -p tsconfig.json --noEmit && pnpm --dir services/wallet/browser/agent exec tsc -p tsconfig.json --noEmit && sh services/wallet/connect/scripts/with-postgres.sh true"
+
+[task.p1.lock-keep]
+feature = "p1"
+title = "Wallet lock: an unlocked wallet stays unlocked across reloads, tabs and views until a manual lock, the idle time or eight hours"
+text = "Carries layerx-merge task 22.44.341 (decision 4205). The unlocked session lives only in page memory and locks on pagehide, on another tab lock or unlock, on leaving the root page and on a PIN change. Implement contract section C7 session rule. In spec/layerx-merge this task also requires 22.44.248 and 22.44.289, for file order only; neither is part of this pack, and this task runs after p0.typecheck."
+do_1 = "Add session-keep.ts: a non-extractable AES-GCM key and an authenticated time record in the wallet IndexedDB store; restore inside the idle time; erase on lock, sign-out, removal, tampering, the idle time or eight hours."
+do_2 = "pagehide and provider unmount release instead of locking; a manual lock locks every tab; a new tab takes the kept session; hidden time counts as idle."
+do_3 = "Idle choices 5, 15, 30 and 60 minutes, default 15, a stored 1 reads as 5; PIN and passkey changes no longer lock (remove the two lock calls in vault.ts)."
+do_4 = "An account the service keeps shows no lock screen unless its device lock is on; seven sensitive actions keep asking for proof."
+do_5 = "Add the 16 named cases of 22.44.341, among them keep_restores_after_reload_inside_the_idle_time, keep_refuses_after_eight_hours_and_erases, keep_tampered_record_erases_and_locks, keep_holds_no_secret_outside_the_store and session_pagehide_and_unmount_do_not_lock."
+reqs = ["3.3"]
+writes = ["apps/wallet/src/lib/wallet/local.ts", "apps/wallet/src/lib/wallet/v2/session.ts", "apps/wallet/src/lib/wallet/v2/session.test.ts", "apps/wallet/src/lib/wallet/v2/session-browser.ts", "apps/wallet/src/lib/wallet/v2/session-browser.test.ts", "apps/wallet/src/lib/wallet/v2/seal.ts", "apps/wallet/src/lib/wallet/v2/vault.ts", "apps/wallet/src/lib/wallet/v2/vault.test.ts", "apps/wallet/src/wallet/WalletProvider.tsx", "apps/wallet/src/wallet/local-mode.test.tsx", "apps/wallet/src/wallet/pin-format.test.tsx", "apps/wallet/src/wallet/embedded-lock.test.tsx", "apps/wallet/src/wallet/several-accounts.test.tsx", "apps/wallet/src/wallet/approval/approval-rules-send.test.tsx", "apps/wallet/src/platform/storage/repositories.ts", "apps/wallet/src/widgets/security/AutoLockPage.tsx", "apps/wallet/src/widgets/security/ChangePinPage.tsx", "apps/wallet/src/widgets/security/security.test.tsx", "apps/wallet/src/widgets/lock/lock-functional.test.tsx", "apps/wallet/src/lib/wallet/v2/session-keep.ts", "apps/wallet/src/lib/wallet/v2/session-keep.test.ts", "apps/wallet/src/wallet/session-survives.test.tsx"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p0.typecheck", "p0.package-scaffold"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/lib/wallet/ src/wallet/ src/platform/storage/ src/widgets/security/ src/widgets/lock/"
+
+[task.p1.setup-adds]
+feature = "p1"
+title = "Wallet, several accounts: setup adds an account and replaces none"
+text = "Carries layerx-merge task 22.44.288. restore and importKey ignore their replace flags and add a secret; the setup flow still offers replace prompts and asks for a PIN in add mode."
+do_1 = "Setup in add mode skips the PIN step; an import adds and activates the account; an address already in the index offers a switch; a new account from a held phrase needs no setup."
+do_2 = "Cases add_mode_skips_the_pin_step, import_adds_and_activates, existing_address_offers_switch and new_account_from_phrase_needs_no_setup."
+reqs = ["3.4"]
+writes = ["apps/wallet/src/widgets/walletSetup/AddOrConnect.tsx", "apps/wallet/src/widgets/walletSetup/FinishSteps.tsx", "apps/wallet/src/widgets/walletSetup/ImportKey.tsx", "apps/wallet/src/widgets/walletSetup/PhraseSteps.tsx", "apps/wallet/src/widgets/walletSetup/Prompts.tsx", "apps/wallet/src/widgets/walletSetup/RestoreEntry.tsx", "apps/wallet/src/widgets/walletSetup/SetupFrame.tsx", "apps/wallet/src/widgets/walletSetup/WalletSetup.functional.test.tsx", "apps/wallet/src/widgets/walletSetup/WalletSetup.test.tsx", "apps/wallet/src/widgets/walletSetup/WalletSetup.tsx", "apps/wallet/src/widgets/walletSetup/errors.ts", "apps/wallet/src/widgets/walletSetup/hold.ts", "apps/wallet/src/widgets/walletSetup/index.ts", "apps/wallet/src/widgets/walletSetup/machine.test.ts", "apps/wallet/src/widgets/walletSetup/machine.ts", "apps/wallet/src/widgets/walletSetup/phraseCheck.test.ts", "apps/wallet/src/widgets/walletSetup/phraseCheck.ts", "apps/wallet/src/widgets/walletSetup/provider-gaps.ts", "apps/wallet/src/widgets/walletSetup/provider.ts", "apps/wallet/src/widgets/walletSetup/types.ts", "apps/wallet/src/widgets/walletSetup/useRevealTimer.test.ts", "apps/wallet/src/widgets/walletSetup/useRevealTimer.ts", "apps/wallet/src/widgets/walletSetup/wording.ts", "apps/wallet/src/widgets/accounts/AddAccount.tsx", "apps/wallet/src/widgets/accounts/AddAccount.test.tsx", "apps/wallet/src/widgets/accounts/setupWindow.tsx"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p0.typecheck"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/widgets/accounts/AddAccount src/widgets/accounts/setupWindow src/widgets/walletSetup/"
+
+[task.p1.approval-account]
+feature = "p1"
+title = "Wallet, several accounts: the approval names the account"
+text = "Carries layerx-merge task 22.44.290. The approval model is extracted into the core package in wave 2 and reused by the EvoSwap interface, so its account rules land first."
+do_1 = "The approval row names the signing account (name and short address)."
+do_2 = "A request for an account that is not active is refused with its name; an account switch rejects every pending request with 4001."
+do_3 = "Cases approval_row_shows_name_and_short_address, request_for_another_account_is_refused_with_its_name and switch_rejects_pending_with_4001."
+reqs = ["3.5"]
+writes = ["apps/wallet/src/wallet/approval/ApprovalHost.tsx", "apps/wallet/src/wallet/approval/approval-call-facts.test.tsx", "apps/wallet/src/wallet/approval/approval-fields.test.ts", "apps/wallet/src/wallet/approval/approval-host.test.ts", "apps/wallet/src/wallet/approval/approval-lifetime.test.tsx", "apps/wallet/src/wallet/approval/approval-outside-host.test.tsx", "apps/wallet/src/wallet/approval/approval-prompt.test.tsx", "apps/wallet/src/wallet/approval/approval-rules-prompt.test.tsx", "apps/wallet/src/wallet/approval/approval-rules.test.ts", "apps/wallet/src/wallet/approval/call-facts.ts", "apps/wallet/src/wallet/approval/host.ts", "apps/wallet/src/wallet/approval/request.ts", "apps/wallet/src/wallet/approval/test-support.ts", "apps/wallet/src/wallet/approval/approval-account.test.tsx"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p0.typecheck"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/wallet/approval/"
+
+[task.p1.swap-review-build]
+feature = "p1"
+title = "Swap and names build at the review and sign exactly the registered transactions"
+text = "Carries layerx-merge task 22.44.233. A wallet that holds its own key meets a second prompt after a reviewed swap or name registration because those views do not register their built transactions. The registration rule is what the EvoSwap interface adopts for its own reviews."
+do_1 = "Swap and names views build at the review, register exactly the built transactions with the approval host and sign exactly them; a changed quote releases the old registrations; a stale build signs nothing and opens a fresh review; the managed wallet takes the build without the host."
+do_2 = "The 14 cases of 22.44.233, among them reviewed_swap_of_a_wallet_that_holds_its_key_meets_no_prompt and stale_swap_build_signs_nothing_and_opens_a_fresh_review."
+reqs = ["3.6"]
+writes = ["apps/wallet/src/widgets/swap/FactsGroup.tsx", "apps/wallet/src/widgets/swap/QuoteRows.tsx", "apps/wallet/src/widgets/swap/SwapChartPanel.tsx", "apps/wallet/src/widgets/swap/SwapConfirmDialog.tsx", "apps/wallet/src/widgets/swap/SwapErrorCard.tsx", "apps/wallet/src/widgets/swap/SwapForm.tsx", "apps/wallet/src/widgets/swap/SwapInfoSheet.tsx", "apps/wallet/src/widgets/swap/SwapLegList.tsx", "apps/wallet/src/widgets/swap/SwapRecoveryActions.tsx", "apps/wallet/src/widgets/swap/SwapResult.tsx", "apps/wallet/src/widgets/swap/SwapReviewSheet.tsx", "apps/wallet/src/widgets/swap/SwapSlippageSheet.tsx", "apps/wallet/src/widgets/swap/SwapWidget.tsx", "apps/wallet/src/widgets/swap/TokenBadge.tsx", "apps/wallet/src/widgets/swap/TokenChooserSheet.tsx", "apps/wallet/src/widgets/swap/amountFit.ts", "apps/wallet/src/widgets/swap/index.ts", "apps/wallet/src/widgets/swap/palette.ts", "apps/wallet/src/widgets/swap/prettifyError.ts", "apps/wallet/src/widgets/swap/shell-route.tsx", "apps/wallet/src/widgets/swap/swap-broadcast-recovery.test.ts", "apps/wallet/src/widgets/swap/swap-button-state.test.ts", "apps/wallet/src/widgets/swap/swap-form-functional.test.tsx", "apps/wallet/src/widgets/swap/swap-palette.test.ts", "apps/wallet/src/widgets/swap/swap-quotes-and-balances.test.ts", "apps/wallet/src/widgets/swap/swap-refused-tag.test.ts", "apps/wallet/src/widgets/swap/swap-result.test.ts", "apps/wallet/src/widgets/swap/swap-signing-adapter.ts", "apps/wallet/src/widgets/swap/swapButtonState.ts", "apps/wallet/src/widgets/swap/swapFormat.ts", "apps/wallet/src/widgets/swap/swapJournal.ts", "apps/wallet/src/widgets/swap/swapResultPicture.ts", "apps/wallet/src/widgets/swap/swapSession.ts", "apps/wallet/src/widgets/swap/useHeldTokens.ts", "apps/wallet/src/widgets/swap/useOutputTokens.ts", "apps/wallet/src/widgets/swap/useSwapBalances.ts", "apps/wallet/src/widgets/swap/useSwapExecution.ts", "apps/wallet/src/widgets/swap/useSwapQuoteSelection.ts", "apps/wallet/src/widgets/swap/useSwapQuotes.ts", "apps/wallet/src/widgets/swap/util.ts", "apps/wallet/src/widgets/swap/wording.ts", "apps/wallet/src/widgets/pns/NameDetail.tsx", "apps/wallet/src/widgets/pns/NamesMain.tsx", "apps/wallet/src/widgets/pns/NamesParts.tsx", "apps/wallet/src/widgets/pns/NamesProgress.tsx", "apps/wallet/src/widgets/pns/NamesSheets.tsx", "apps/wallet/src/widgets/pns/PNSWidget.tsx", "apps/wallet/src/widgets/pns/approval-adapter.ts", "apps/wallet/src/widgets/pns/handoff.ts", "apps/wallet/src/widgets/pns/index.ts", "apps/wallet/src/widgets/pns/names-register-page.test.tsx", "apps/wallet/src/widgets/pns/names-view.test.tsx", "apps/wallet/src/widgets/pns/namesController.ts", "apps/wallet/src/widgets/pns/outcomes.ts", "apps/wallet/src/widgets/pns/palette.ts", "apps/wallet/src/widgets/pns/pns-registration-lifecycle.test.ts", "apps/wallet/src/widgets/pns/pns-registration-refused-tag.test.ts", "apps/wallet/src/widgets/pns/pnsRegistration.ts", "apps/wallet/src/widgets/pns/shell-route.tsx", "apps/wallet/src/widgets/pns/usePnsRegistration.ts", "apps/wallet/src/widgets/pns/usePnsSearch.ts", "apps/wallet/src/widgets/pns/wording.ts", "apps/wallet/src/widgets/swap/swap-review-build.test.tsx", "apps/wallet/src/widgets/pns/name-review-build.test.tsx"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p0.typecheck"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/widgets/swap src/widgets/pns"
+
+[task.p1.token-data]
+feature = "p1"
+title = "Token and discover views: price for tokens not held, chart states with retry, a non-empty list while the explorer knows tokens"
+text = "Carries layerx-merge task 22.44.183 (old feature PXO-049). An upstream no_data shows as an error and tokens not held show no price."
+do_1 = "Token view takes the price of a token that is not held; the chart tells ok, empty, failed with retry and unsupported apart; the short address stands in for a missing symbol."
+do_2 = "Discover reads its list from the discover module with the explorer-fallback note."
+do_3 = "Cases token_price_is_resolved_for_a_token_that_is_not_held, token_chart_state_tells_failed_from_empty_and_from_unsupported, token_identity_shows_the_short_address_when_the_symbol_is_absent and discover_rows_name_the_source_of_the_list."
+reqs = ["3.7"]
+writes = ["apps/wallet/src/widgets/tokenDetail/ActivityFeed.tsx", "apps/wallet/src/widgets/tokenDetail/Facts.tsx", "apps/wallet/src/widgets/tokenDetail/Figure.tsx", "apps/wallet/src/widgets/tokenDetail/InfoCard.tsx", "apps/wallet/src/widgets/tokenDetail/MarketStatsCard.tsx", "apps/wallet/src/widgets/tokenDetail/PerformanceCard.tsx", "apps/wallet/src/widgets/tokenDetail/PositionCard.tsx", "apps/wallet/src/widgets/tokenDetail/PriceChart.test.tsx", "apps/wallet/src/widgets/tokenDetail/PriceChart.tsx", "apps/wallet/src/widgets/tokenDetail/PriceHero.tsx", "apps/wallet/src/widgets/tokenDetail/Section.tsx", "apps/wallet/src/widgets/tokenDetail/SecurityCard.tsx", "apps/wallet/src/widgets/tokenDetail/SocialLinks.tsx", "apps/wallet/src/widgets/tokenDetail/TokenActions.tsx", "apps/wallet/src/widgets/tokenDetail/TokenDetailWidget.tsx", "apps/wallet/src/widgets/tokenDetail/detailQueries.ts", "apps/wallet/src/widgets/tokenDetail/index.ts", "apps/wallet/src/widgets/tokenDetail/navigation.ts", "apps/wallet/src/widgets/tokenDetail/shell-route.tsx", "apps/wallet/src/widgets/tokenDetail/token-detail-market-and-precision.test.ts", "apps/wallet/src/widgets/tokenDetail/words.ts", "apps/wallet/src/widgets/discover/DiscoverCarousel.tsx", "apps/wallet/src/widgets/discover/DiscoverParts.tsx", "apps/wallet/src/widgets/discover/DiscoverSearch.tsx", "apps/wallet/src/widgets/discover/DiscoverTokensPage.tsx", "apps/wallet/src/widgets/discover/DiscoverWidget.tsx", "apps/wallet/src/widgets/discover/RankedTokenList.tsx", "apps/wallet/src/widgets/discover/RowGroup.tsx", "apps/wallet/src/widgets/discover/disc-root-finish.test.tsx", "apps/wallet/src/widgets/discover/disc-root-functional.test.tsx", "apps/wallet/src/widgets/discover/discover-rows.test.ts", "apps/wallet/src/widgets/discover/discover-view.test.tsx", "apps/wallet/src/widgets/discover/discoverApps.ts", "apps/wallet/src/widgets/discover/discoverRows.ts", "apps/wallet/src/widgets/discover/discoverTokens.ts", "apps/wallet/src/widgets/discover/index.ts", "apps/wallet/src/widgets/discover/palette.ts", "apps/wallet/src/widgets/discover/shell-route.tsx", "apps/wallet/src/widgets/tokenDetail/token-and-discover-data-states.test.ts"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p0.home"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet exec vitest run src/widgets/tokenDetail src/widgets/discover src/lib/market src/lib/discover src/lib/token-icons"
+
+[task.p1.core-router]
+feature = "p1"
+title = "Core package: the pool router (PECOR vault, Sidiora direct and multihop) moves out of the app"
+text = "Move apps/wallet/src/lib/swap into @paxeer/wallet-core ./swap so the EvoSwap interface can route tokens its engine does not quote. The app keeps one-line re-exports at every old module path."
+do_1 = "Move every module and case of lib/swap and lib/swap/sdk except the React hooks module (sdk/hooks.ts stays in the app) to sdk/wallet-core/src/swap with the same relative paths."
+do_2 = "Cut the three app couplings by ports in src/swap/ports.ts: chain constants, the swap journal storage and the approval request type are passed in, not imported."
+do_3 = "Export quoteRoutes, buildSwap and executeSwap from src/swap/index.ts per contract C6; leave a re-export at each old app path; delete the moved cases from the app."
+do_4 = "The moved cases pass in the package; the app swap views pass unchanged."
+reqs = ["1.3"]
+writes = ["apps/wallet/src/lib/swap/atomic-bridge-confirmation.test.ts", "apps/wallet/src/lib/swap/build.ts", "apps/wallet/src/lib/swap/constants.ts", "apps/wallet/src/lib/swap/evm-22-33-121.fixture.ts", "apps/wallet/src/lib/swap/executor.test.ts", "apps/wallet/src/lib/swap/executor.ts", "apps/wallet/src/lib/swap/fixture-dependencies.test.ts", "apps/wallet/src/lib/swap/hlpmm-v2.ts", "apps/wallet/src/lib/swap/index.ts", "apps/wallet/src/lib/swap/network-swap-recovery.test.ts", "apps/wallet/src/lib/swap/network.ts", "apps/wallet/src/lib/swap/quoter.ts", "apps/wallet/src/lib/swap/recovery.ts", "apps/wallet/src/lib/swap/sdk/abis/Application.ts", "apps/wallet/src/lib/swap/sdk/abis/OracleHub.ts", "apps/wallet/src/lib/swap/sdk/abis/PECOR.ts", "apps/wallet/src/lib/swap/sdk/abis/PECOROrders.ts", "apps/wallet/src/lib/swap/sdk/abis/PECORQuoter.ts", "apps/wallet/src/lib/swap/sdk/abis/PECORRouter.ts", "apps/wallet/src/lib/swap/sdk/abis/PECORStopOrders.ts", "apps/wallet/src/lib/swap/sdk/abis/PECORVault.ts", "apps/wallet/src/lib/swap/sdk/abis/PECORVaultShare.ts", "apps/wallet/src/lib/swap/sdk/abis/PriceOracle.ts", "apps/wallet/src/lib/swap/sdk/abis/PriceOracleAdapter.ts", "apps/wallet/src/lib/swap/sdk/abis/SidioraAdapter.ts", "apps/wallet/src/lib/swap/sdk/abis/SidioraFeedAdapter.ts", "apps/wallet/src/lib/swap/sdk/abis/TransactionTracker.ts", "apps/wallet/src/lib/swap/sdk/abis/VaultAdapter.ts", "apps/wallet/src/lib/swap/sdk/abis/index.ts", "apps/wallet/src/lib/swap/sdk/abis/sidiora-router-abi.test.ts", "apps/wallet/src/lib/swap/sdk/addresses.test.ts", "apps/wallet/src/lib/swap/sdk/addresses.ts", "apps/wallet/src/lib/swap/sdk/contracts.ts", "apps/wallet/src/lib/swap/sdk/financial-read-identity-and-formatting.test.ts", "apps/wallet/src/lib/swap/sdk/hooks.ts", "apps/wallet/src/lib/swap/sdk/index.ts", "apps/wallet/src/lib/swap/sdk/order-records.ts", "apps/wallet/src/lib/swap/sdk/pecor.ts", "apps/wallet/src/lib/swap/sdk/sidiora.ts", "apps/wallet/src/lib/swap/sdk/swap-confirmation-and-order-records.test.ts", "apps/wallet/src/lib/swap/sdk/types.ts", "apps/wallet/src/lib/swap/sdk/utils.ts", "apps/wallet/src/lib/swap/storage.ts", "apps/wallet/src/lib/swap/swap-build.test.ts", "apps/wallet/src/lib/swap/swap-read-paths.test.ts", "apps/wallet/src/lib/swap/types.ts", "sdk/wallet-core/src/swap/atomic-bridge-confirmation.test.ts", "sdk/wallet-core/src/swap/build.ts", "sdk/wallet-core/src/swap/constants.ts", "sdk/wallet-core/src/swap/evm-22-33-121.fixture.ts", "sdk/wallet-core/src/swap/executor.test.ts", "sdk/wallet-core/src/swap/executor.ts", "sdk/wallet-core/src/swap/fixture-dependencies.test.ts", "sdk/wallet-core/src/swap/hlpmm-v2.ts", "sdk/wallet-core/src/swap/network-swap-recovery.test.ts", "sdk/wallet-core/src/swap/network.ts", "sdk/wallet-core/src/swap/quoter.ts", "sdk/wallet-core/src/swap/recovery.ts", "sdk/wallet-core/src/swap/sdk/abis/Application.ts", "sdk/wallet-core/src/swap/sdk/abis/OracleHub.ts", "sdk/wallet-core/src/swap/sdk/abis/PECOR.ts", "sdk/wallet-core/src/swap/sdk/abis/PECOROrders.ts", "sdk/wallet-core/src/swap/sdk/abis/PECORQuoter.ts", "sdk/wallet-core/src/swap/sdk/abis/PECORRouter.ts", "sdk/wallet-core/src/swap/sdk/abis/PECORStopOrders.ts", "sdk/wallet-core/src/swap/sdk/abis/PECORVault.ts", "sdk/wallet-core/src/swap/sdk/abis/PECORVaultShare.ts", "sdk/wallet-core/src/swap/sdk/abis/PriceOracle.ts", "sdk/wallet-core/src/swap/sdk/abis/PriceOracleAdapter.ts", "sdk/wallet-core/src/swap/sdk/abis/SidioraAdapter.ts", "sdk/wallet-core/src/swap/sdk/abis/SidioraFeedAdapter.ts", "sdk/wallet-core/src/swap/sdk/abis/TransactionTracker.ts", "sdk/wallet-core/src/swap/sdk/abis/VaultAdapter.ts", "sdk/wallet-core/src/swap/sdk/abis/index.ts", "sdk/wallet-core/src/swap/sdk/abis/sidiora-router-abi.test.ts", "sdk/wallet-core/src/swap/sdk/addresses.test.ts", "sdk/wallet-core/src/swap/sdk/addresses.ts", "sdk/wallet-core/src/swap/sdk/contracts.ts", "sdk/wallet-core/src/swap/sdk/financial-read-identity-and-formatting.test.ts", "sdk/wallet-core/src/swap/sdk/hooks.ts", "sdk/wallet-core/src/swap/sdk/index.ts", "sdk/wallet-core/src/swap/sdk/order-records.ts", "sdk/wallet-core/src/swap/sdk/pecor.ts", "sdk/wallet-core/src/swap/sdk/sidiora.ts", "sdk/wallet-core/src/swap/sdk/swap-confirmation-and-order-records.test.ts", "sdk/wallet-core/src/swap/sdk/types.ts", "sdk/wallet-core/src/swap/sdk/utils.ts", "sdk/wallet-core/src/swap/storage.ts", "sdk/wallet-core/src/swap/swap-build.test.ts", "sdk/wallet-core/src/swap/swap-read-paths.test.ts", "sdk/wallet-core/src/swap/types.ts", "sdk/wallet-core/src/swap/ports.ts", "sdk/wallet-core/src/swap/index.ts"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p0.package-scaffold"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && node scripts/wallet-packages/check.mjs wallet-core && pnpm --dir sdk/wallet-core exec vitest run src/swap && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/widgets/swap/swap-form-functional.test.tsx src/widgets/swap/swap-quotes-and-balances.test.ts"
+
+[task.p1.core-basics]
+feature = "p1"
+title = "Core package: payment links, send validation, fee policy, contacts and recent recipients"
+text = "Move the framework-free payment and contacts logic into @paxeer/wallet-core ./payment and ./contacts (contract C6). Contacts and recents take a {get, set} store, so each host keeps its own storage prefix (contract C7)."
+do_1 = "Move eip681, txValidation and fees to src/payment as parsePaymentUri, buildPaymentUri (new: EIP-681 with token and amount for the receive request), validateSend and feePolicy; move contacts and recentRecipients to src/contacts as createContacts(store)."
+do_2 = "Leave re-exports at the old app paths bound to the app storage; the app contacts, send and settings cases pass unchanged."
+do_3 = "Package cases cover each moved function, buildPaymentUri round trips through parsePaymentUri, and contacts refuse a duplicate address."
+reqs = ["1.3"]
+writes = ["apps/wallet/src/lib/eip681.ts", "apps/wallet/src/lib/eip681.test.ts", "apps/wallet/src/lib/txValidation.ts", "apps/wallet/src/lib/txValidation.test.ts", "apps/wallet/src/lib/fees.ts", "apps/wallet/src/lib/contacts.ts", "apps/wallet/src/lib/recentRecipients.ts", "sdk/wallet-core/src/payment/index.ts", "sdk/wallet-core/src/payment/eip681.ts", "sdk/wallet-core/src/payment/eip681.test.ts", "sdk/wallet-core/src/payment/validation.ts", "sdk/wallet-core/src/payment/validation.test.ts", "sdk/wallet-core/src/payment/fees.ts", "sdk/wallet-core/src/payment/fees.test.ts", "sdk/wallet-core/src/contacts/index.ts", "sdk/wallet-core/src/contacts/contacts.ts", "sdk/wallet-core/src/contacts/recents.ts", "sdk/wallet-core/src/contacts/contacts.test.ts"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p0.package-scaffold"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && node scripts/wallet-packages/check.mjs wallet-core && pnpm --dir sdk/wallet-core exec vitest run src/payment src/contacts && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/widgets/contacts src/widgets/send/send-flow-routing.test.ts"
+
+[task.p1.legacy-reader]
+feature = "p1"
+title = "Vault package: a reader of the old Paxport vault and older wallet records"
+text = "Old feature PXO-009. The old app kept its vault in IndexedDB paxport-wallet-v2 on the same origin the new app is served from, and older wallets in local storage (CryptoJS records and passphrase wallets). The reference members hold the old storage, crypto and migration code. Write a read-only reader that opens such a record with the old PIN and returns the secret, per contract C6 and C7."
+do_1 = "format.ts: the old record shapes and versions as the reference code writes them (vault manifest, AES-256-GCM payload, PBKDF2-SHA256 parameters with their per-device iteration count, CryptoJS records)."
+do_2 = "find.ts: findLegacyWallet({indexedDB, localStorage}) opens paxport-wallet-v2 read-only and the known local-storage keys and reports what exists; it never writes or deletes."
+do_3 = "open.ts and cryptojs.ts: openLegacyWallet(record, oldPin) returns {kind phrase, entropy} or {kind key, bytes}; a wrong PIN is a typed refusal; key bytes are zeroed after use."
+do_4 = "fixtures.ts builds old records with the reference algorithms; legacy.test.ts covers a phrase vault, an imported-key vault, a CryptoJS record, a passphrase wallet, a wrong PIN, a corrupt record and that the reader writes nothing."
+reqs = ["4.1"]
+writes = ["sdk/wallet-vault/src/legacy/index.ts", "sdk/wallet-vault/src/legacy/format.ts", "sdk/wallet-vault/src/legacy/find.ts", "sdk/wallet-vault/src/legacy/open.ts", "sdk/wallet-vault/src/legacy/cryptojs.ts", "sdk/wallet-vault/src/legacy/fixtures.ts", "sdk/wallet-vault/src/legacy/legacy.test.ts"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design", "old-vault-storage", "old-vault-crypto", "old-vault-cryptojs", "old-vault-migration", "old-vault-manager", "old-vault-validators", "old-vault-types-crypto", "old-vault-types-storage", "old-vault-types-vault"]
+requires = ["p0.package-scaffold"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && node scripts/wallet-packages/check.mjs wallet-vault && pnpm --dir sdk/wallet-vault exec vitest run src/legacy"
+
+[task.p1.core-agents]
+feature = "p1"
+title = "Core package: agent wallet plans (policy, revoke, create and claim, activity)"
+text = "The agent wallet management screen (ruling on PXO-074, contract C14) runs on both interfaces, so its logic lives once in @paxeer/wallet-core ./agents over the SDK owner and agent clients."
+do_1 = "policy.ts: modes, per-transaction and daily caps, budgets and allow or deny rules as typed edits with validation and the presets EvoSwap uses today."
+do_2 = "revoke.ts: the revoke plan over existing owner routes: sweep every balance to the owner, freeze, caps to zero, mode read-only, delete every rule; resumable after a failed step."
+do_3 = "create.ts: make an ed25519 agent key, sign in on the agent lane (challenge, verify), provision, sign the claim over PXW:AGENT-CLAIM:v1, claim as the owner, return the key file once and zero the key bytes."
+do_4 = "activity.ts formats agent activity; agents.test.ts drives every plan against an in-test gateway double."
+reqs = ["10.2", "10.3"]
+writes = ["sdk/wallet-core/src/agents/index.ts", "sdk/wallet-core/src/agents/policy.ts", "sdk/wallet-core/src/agents/revoke.ts", "sdk/wallet-core/src/agents/create.ts", "sdk/wallet-core/src/agents/activity.ts", "sdk/wallet-core/src/agents/agents.test.ts"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p0.package-scaffold", "p0.sdk-standalone"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && node scripts/wallet-packages/check.mjs wallet-core && pnpm --dir sdk/wallet-core exec vitest run src/agents"
+
+[task.p1.connect-core]
+feature = "p1"
+title = "dApp connection broker: identity, store, routes and the event stream"
+text = "Rulings on PXO-054 and PXO-055, contract C11. The broker is the wallet side of WalletConnect for every account kind; it never signs, holds no key and stores no gateway bearer. This task builds everything except the relay adapter and the risk checks, which plug in through the interfaces of the scaffold."
+do_1 = "SIWE (EIP-4361) sign-in per account: challenge with nonce and 10-minute expiry for domain link.paxportwallet.com and chain 125, verification with viem, ES256 tokens of 12 hours, the key set at /.well-known/jwks.json."
+do_2 = "PostgreSQL schema and store: pairings, proposals, sessions (topic, peer, origin, origin_status, accounts, methods, times), requests with 5-minute expiry, revocations."
+do_3 = "Routes of C11 with strict bodies; the internal pairing route accepts only the browser controller service token; Server-Sent Events per address with replay of pending items after a reconnect."
+do_4 = "Request pipeline: method allow-list and refusals of C11 (4200), user refusal 4001, expiry, one answer per request; answers go back through the relay adapter."
+do_5 = "Cases against a task-local PostgreSQL: sign-in, a wrong signature, token expiry, proposal approve and reject, request respond, expiry, revoke one and all, replay after reconnect, the internal route refusing another caller."
+reqs = ["7.1", "7.2"]
+writes = ["services/wallet/connect/src/index.ts", "services/wallet/connect/src/server.ts", "services/wallet/connect/src/config.ts", "services/wallet/connect/src/db/migrations/001_connect.sql", "services/wallet/connect/src/db/store.ts", "services/wallet/connect/src/auth/siwe.ts", "services/wallet/connect/src/auth/tokens.ts", "services/wallet/connect/src/auth/jwks.ts", "services/wallet/connect/src/routes/auth.ts", "services/wallet/connect/src/routes/pairings.ts", "services/wallet/connect/src/routes/proposals.ts", "services/wallet/connect/src/routes/requests.ts", "services/wallet/connect/src/routes/sessions.ts", "services/wallet/connect/src/routes/internal.ts", "services/wallet/connect/src/events/stream.ts", "services/wallet/connect/src/pipeline/requests.ts", "services/wallet/connect/src/pipeline/methods.ts", "services/wallet/connect/test/auth.test.ts", "services/wallet/connect/test/sessions.test.ts", "services/wallet/connect/test/requests.test.ts", "services/wallet/connect/test/events.test.ts", "services/wallet/connect/test/internal.test.ts"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p0.service-scaffolds"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-services/install.sh && pnpm --dir services/wallet/connect exec tsc -p tsconfig.json --noEmit && sh services/wallet/connect/scripts/with-postgres.sh pnpm --dir services/wallet/connect exec vitest run test/auth.test.ts test/sessions.test.ts test/requests.test.ts test/events.test.ts test/internal.test.ts"
+
+[task.p1.browser-agent]
+feature = "p1"
+title = "Remote browser session agent: Chromium over the DevTools protocol, screencast, input and pairing detection"
+text = "Ruling on PXO-057 (and the browser concept of PXO-052), contract C12. One agent runs per session machine. It takes the session pattern of the old browser plane (browser-plane/session.mjs and security.mjs of the old app) and drops its injected provider and its WebRTC stack."
+do_1 = "session.ts: Chromium through playwright-core with an empty profile in a temporary directory, up to three tabs, idle and hard time limits, close on any fatal error."
+do_2 = "screencast.ts and input.ts: DevTools screencast frames (WebP, JPEG fallback) sent only after an acknowledgement window of two, pointer, touch, wheel, key and text input, viewport changes."
+do_3 = "policy.ts and resolver.ts: HTTPS only; names resolved before navigation and private, loopback, link-local and metadata addresses refused; downloads, file choosers, notifications, clipboard reads, extensions and non-web schemes off."
+do_4 = "pairing.ts and qr.ts: detect WalletConnect URIs from navigation to wc:, a clipboard write and a QR code in a frame; report each once with the top-level origin."
+do_5 = "local-api.ts: the machine-local API the controller uses (start, stream, state, pairings, stop). Cases run headless Chromium on local fixture pages, including a page that shows a wc: QR."
+reqs = ["8.2", "8.3", "8.4"]
+writes = ["services/wallet/browser/agent/src/index.ts", "services/wallet/browser/agent/src/session.ts", "services/wallet/browser/agent/src/screencast.ts", "services/wallet/browser/agent/src/input.ts", "services/wallet/browser/agent/src/policy.ts", "services/wallet/browser/agent/src/resolver.ts", "services/wallet/browser/agent/src/pairing.ts", "services/wallet/browser/agent/src/qr.ts", "services/wallet/browser/agent/src/local-api.ts", "services/wallet/browser/agent/test/policy.test.ts", "services/wallet/browser/agent/test/pairing.test.ts", "services/wallet/browser/agent/test/session.test.ts", "services/wallet/browser/agent/test/fixtures/wc-page.html"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p0.service-scaffolds"]
+environment_profile = "paxeer-browser"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-services/install.sh && pnpm --dir services/wallet/browser/agent exec tsc -p tsconfig.json --noEmit && pnpm --dir services/wallet/browser/agent exec vitest run test/policy.test.ts test/pairing.test.ts test/session.test.ts"
+
+[task.p1.android-shell]
+feature = "p1"
+title = "Android app: the Capacitor 8 shell com.paxeer.wallet around the wallet host"
+text = "Ruling on PXO-070, contract C13. The old app used Capacitor 8 with package com.paxeer.wallet and a remote origin but never committed its Android project. Build the shell in apps/wallet-android: the WebView loads https://paxportwallet.com/wallet/, so the app follows the host and needs no CORS or identity-provider change."
+do_1 = "capacitor.config.ts: appId com.paxeer.wallet, appName Paxeer Wallet, server.url https://paxportwallet.com/wallet/, navigation allowed only to that host, androidScheme https; www/index.html is the bundled offline page with Try again."
+do_2 = "Generate the Android project with the Capacitor 8 CLI and keep exactly the files in writes: launcher icons as one adaptive vector icon, no generated assets committed (android/.gitignore covers them)."
+do_3 = "MainActivity sets FLAG_SECURE; external links open in a Custom Tab; the hardware back button walks the WebView history."
+do_4 = "scripts/check-shell.mjs checks the config values above; ShellConfigTest is a JVM unit case of the allowed-navigation rule. Debug build only; no signing key is used or created."
+reqs = ["9.1", "9.5"]
+writes = ["apps/wallet-android/package.json", "apps/wallet-android/pnpm-lock.yaml", "apps/wallet-android/capacitor.config.ts", "apps/wallet-android/README.md", "apps/wallet-android/www/index.html", "apps/wallet-android/scripts/check-shell.mjs", "apps/wallet-android/android/.gitignore", "apps/wallet-android/android/build.gradle", "apps/wallet-android/android/settings.gradle", "apps/wallet-android/android/gradle.properties", "apps/wallet-android/android/variables.gradle", "apps/wallet-android/android/capacitor.settings.gradle", "apps/wallet-android/android/gradlew", "apps/wallet-android/android/gradlew.bat", "apps/wallet-android/android/gradle/wrapper/gradle-wrapper.properties", "apps/wallet-android/android/gradle/wrapper/gradle-wrapper.jar", "apps/wallet-android/android/app/.gitignore", "apps/wallet-android/android/app/build.gradle", "apps/wallet-android/android/app/capacitor.build.gradle", "apps/wallet-android/android/app/proguard-rules.pro", "apps/wallet-android/android/app/src/main/AndroidManifest.xml", "apps/wallet-android/android/app/src/main/java/com/paxeer/wallet/MainActivity.java", "apps/wallet-android/android/app/src/main/res/values/strings.xml", "apps/wallet-android/android/app/src/main/res/values/styles.xml", "apps/wallet-android/android/app/src/main/res/values/ic_launcher_background.xml", "apps/wallet-android/android/app/src/main/res/xml/config.xml", "apps/wallet-android/android/app/src/main/res/xml/file_paths.xml", "apps/wallet-android/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml", "apps/wallet-android/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml", "apps/wallet-android/android/app/src/main/res/drawable/ic_launcher_foreground.xml", "apps/wallet-android/android/app/src/test/java/com/paxeer/wallet/ShellConfigTest.java"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = []
+environment_profile = "paxeer-android"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "pnpm --dir apps/wallet-android install --frozen-lockfile && node apps/wallet-android/scripts/check-shell.mjs && pnpm --dir apps/wallet-android exec cap sync android && (cd apps/wallet-android/android && ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest)"
+
+[task.p2.vault-move]
+feature = "p2"
+title = "Vault package: the device wallet moves out of the app"
+text = "Move apps/wallet/src/lib/wallet/v2 (with the kept session of p1.lock-keep) into @paxeer/wallet-vault per contract C6 and C7. The app keeps one-line re-exports at every old module path."
+do_1 = "Move every module and case to sdk/wallet-vault/src with the same names; browser facilities (IndexedDB factory, Web Crypto, credentials, clock, hostname, BroadcastChannel) enter through src/ports.ts."
+do_2 = "Export openVault and the vault methods of C6 from src/index.ts; the database name stays paxeer-wallet-v2 and the passkey rp id the page hostname."
+do_3 = "Leave re-exports at the old app paths; the app wallet, lock, security and setup cases pass unchanged."
+do_4 = "Add slot-external.ts: a vault slot sealed under a 32-byte secret held by the platform (the Android biometric key of contract C13), added and removed after proof like the passkey slot."
+reqs = ["1.2", "9.3"]
+writes = ["apps/wallet/src/lib/wallet/v2/account.test.ts", "apps/wallet/src/lib/wallet/v2/account.ts", "apps/wallet/src/lib/wallet/v2/accounts.ts", "apps/wallet/src/lib/wallet/v2/local-send.proof.ts", "apps/wallet/src/lib/wallet/v2/passkey.test.ts", "apps/wallet/src/lib/wallet/v2/passkey.ts", "apps/wallet/src/lib/wallet/v2/phrase.test.ts", "apps/wallet/src/lib/wallet/v2/phrase.ts", "apps/wallet/src/lib/wallet/v2/pin.test.ts", "apps/wallet/src/lib/wallet/v2/pin.ts", "apps/wallet/src/lib/wallet/v2/provider.test.ts", "apps/wallet/src/lib/wallet/v2/provider.ts", "apps/wallet/src/lib/wallet/v2/seal.test.ts", "apps/wallet/src/lib/wallet/v2/seal.ts", "apps/wallet/src/lib/wallet/v2/session-browser.test.ts", "apps/wallet/src/lib/wallet/v2/session-browser.ts", "apps/wallet/src/lib/wallet/v2/session.test.ts", "apps/wallet/src/lib/wallet/v2/session.ts", "apps/wallet/src/lib/wallet/v2/several-accounts.test.ts", "apps/wallet/src/lib/wallet/v2/store.test.ts", "apps/wallet/src/lib/wallet/v2/store.ts", "apps/wallet/src/lib/wallet/v2/vault-import-replace.test.ts", "apps/wallet/src/lib/wallet/v2/vault.test.ts", "apps/wallet/src/lib/wallet/v2/vault.ts", "apps/wallet/src/lib/wallet/v2/session-keep.ts", "apps/wallet/src/lib/wallet/v2/session-keep.test.ts", "sdk/wallet-vault/src/account.test.ts", "sdk/wallet-vault/src/account.ts", "sdk/wallet-vault/src/accounts.ts", "sdk/wallet-vault/src/local-send.proof.ts", "sdk/wallet-vault/src/passkey.test.ts", "sdk/wallet-vault/src/passkey.ts", "sdk/wallet-vault/src/phrase.test.ts", "sdk/wallet-vault/src/phrase.ts", "sdk/wallet-vault/src/pin.test.ts", "sdk/wallet-vault/src/pin.ts", "sdk/wallet-vault/src/provider.test.ts", "sdk/wallet-vault/src/provider.ts", "sdk/wallet-vault/src/seal.test.ts", "sdk/wallet-vault/src/seal.ts", "sdk/wallet-vault/src/session-browser.test.ts", "sdk/wallet-vault/src/session-browser.ts", "sdk/wallet-vault/src/session.test.ts", "sdk/wallet-vault/src/session.ts", "sdk/wallet-vault/src/several-accounts.test.ts", "sdk/wallet-vault/src/store.test.ts", "sdk/wallet-vault/src/store.ts", "sdk/wallet-vault/src/vault-import-replace.test.ts", "sdk/wallet-vault/src/vault.test.ts", "sdk/wallet-vault/src/vault.ts", "sdk/wallet-vault/src/session-keep.ts", "sdk/wallet-vault/src/session-keep.test.ts", "sdk/wallet-vault/src/index.ts", "sdk/wallet-vault/src/ports.ts", "sdk/wallet-vault/src/slot-external.ts", "sdk/wallet-vault/src/slot-external.test.ts"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p1.lock-keep", "p1.setup-adds", "p1.legacy-reader"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && node scripts/wallet-packages/check.mjs wallet-vault && pnpm --dir sdk/wallet-vault exec vitest run && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/wallet/ src/widgets/lock/ src/widgets/security/ src/widgets/walletSetup/"
+
+[task.p2.core-approval]
+feature = "p2"
+title = "Core package: the approval request model, call facts and reviewed-transaction registry"
+text = "Move the framework-free parts of the approval layer into @paxeer/wallet-core ./approval so both interfaces apply the same rules: every device signature asks, a reviewed transaction signs without a second prompt, a request for another account is refused, a switch rejects pending requests with 4001."
+do_1 = "Move request.ts and call-facts.ts and the registration part of host.ts to src/approval; registry.ts exports registerReviewed(build) and takeReviewed(tx) with expiry."
+do_2 = "The React host (ApprovalHost.tsx) stays in the app and imports from the package through the old paths."
+do_3 = "Package cases: decoded facts for a transfer, an approval with the unlimited flag and a swap; a registered build is taken once; an expired or changed build is not taken; the account rules of p1.approval-account."
+reqs = ["1.3"]
+writes = ["apps/wallet/src/wallet/approval/request.ts", "apps/wallet/src/wallet/approval/call-facts.ts", "apps/wallet/src/wallet/approval/host.ts", "sdk/wallet-core/src/approval/index.ts", "sdk/wallet-core/src/approval/request.ts", "sdk/wallet-core/src/approval/call-facts.ts", "sdk/wallet-core/src/approval/registry.ts", "sdk/wallet-core/src/approval/approval.test.ts"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p1.approval-account", "p1.swap-review-build"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && node scripts/wallet-packages/check.mjs wallet-core && pnpm --dir sdk/wallet-core exec vitest run src/approval && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/wallet/approval/"
+
+[task.p2.names]
+feature = "p2"
+title = "Names: one validated configuration, a caught lookup failure in Send, and the client in the core package"
+text = "Old features PXO-058 and PXO-059. The name client works only when three public settings are set, which no release sets, and a failed .pax lookup in the Send recipient step is not caught. Contract deployment is an owner decision outside this pack."
+do_1 = "Move lib/pns.ts and lib/pns-build.ts to src/names; namesConfig(env) validates controller, resolver and reverse registrar together and names the missing ones; with any missing, names are off and the views say so."
+do_2 = "RecipientStep catches a failed lookup and shows a plain sentence; a miss and a failure are different states."
+do_3 = "Cases: config with all, none and part of the settings; lookup failure and lookup miss in the recipient step; the moved client cases pass in the package."
+reqs = ["4.3"]
+writes = ["apps/wallet/src/lib/pns.ts", "apps/wallet/src/lib/pns-build.ts", "apps/wallet/src/lib/pns.test.ts", "apps/wallet/src/lib/pns.indexer.test.ts", "apps/wallet/src/lib/pns-build.test.ts", "apps/wallet/src/widgets/send/steps/RecipientStep.tsx", "apps/wallet/src/widgets/send/recipient-name-lookup.test.tsx", "sdk/wallet-core/src/names/index.ts", "sdk/wallet-core/src/names/client.ts", "sdk/wallet-core/src/names/build.ts", "sdk/wallet-core/src/names/config.ts", "sdk/wallet-core/src/names/names.test.ts", "sdk/wallet-core/src/names/indexer.test.ts", "sdk/wallet-core/src/names/config.test.ts"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p1.swap-review-build"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && node scripts/wallet-packages/check.mjs wallet-core && pnpm --dir sdk/wallet-core exec vitest run src/names && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/widgets/send/recipient-name-lookup.test.tsx src/widgets/pns"
+
+[task.p2.discover-tiles]
+feature = "p2"
+title = "Discover: the Sidiora DEX, PAX Colosseum and KindleLaunch tiles return as system-browser links"
+text = "Old feature PXO-056. Requirement 10.2 of the wallet spec kept the reviewed apps as system-browser links; finish repair 22.44.301 later dropped all but the explorer tile without a product decision."
+do_1 = "Add external tiles for Sidiora DEX (https://app.hyperpax.xyz), PAX Colosseum (https://colosseum.hyperpaxeer.com) and KindleLaunch (https://www.kindlelaunch.com) to discoverApps.ts, opened in the system browser with noopener."
+do_2 = "Proper names are not translated; each tile has the icon of the icon set."
+do_3 = "Case discover-external-apps.test.ts: the three tiles exist, open externally and never in a frame."
+reqs = ["4.2"]
+writes = ["apps/wallet/src/widgets/discover/discoverApps.ts", "apps/wallet/src/widgets/discover/discover-external-apps.test.ts"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p1.token-data"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/widgets/discover"
+
+[task.p2.protocol-handler]
+feature = "p2"
+title = "Deep links: the web+paxeer protocol handler returns"
+text = "Old feature PXO-069. The old app registered web+paxeer: and mapped it onto its route model; the self-hosted manifest that replaced the old one dropped it."
+do_1 = "Add protocol_handlers to the generated manifest: web+paxeer with the url /wallet/?uri=%s."
+do_2 = "Parse the uri parameter in a new domains/shell/protocol.ts into the existing route model with the same strict validation as other deep links; navigator.ts rewrites it on cold start; anything invalid lands on the portfolio."
+do_3 = "Cases: manifest carries the handler; send, receive, token and transaction links map; a malformed or foreign link is dropped."
+reqs = ["4.4"]
+writes = ["apps/wallet/src/pwa/manifest.ts", "apps/wallet/src/pwa/manifest.test.ts", "apps/wallet/src/domains/shell/protocol.ts", "apps/wallet/src/domains/shell/protocol.test.ts", "apps/wallet/src/widgets/shell/navigator.ts"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = []
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/pwa/manifest.test.ts src/domains/shell/protocol.test.ts src/widgets/shell/navigator.test.ts"
+
+[task.p2.lock-wording]
+feature = "p2"
+title = "Lock, PIN, setup and first-run views in all ten languages"
+text = "Old feature PXO-079 (defect ENTRY-30). These views are English only; the old app carried them in its ten catalogues. This task takes the ENTRY-30 parts of finish repairs 22.44.297, 302, 331 and 333; their other parts stay in the layerx-merge backlog."
+do_1 = "Move every literal of the lock, PIN, proof, passkey, setup, restore, import and first-run views into the wording catalogue with entries in en, es, fr, de, pt, ar, it, hi, ja and ko; Arabic right to left."
+do_2 = "Raw provider and internal errors become catalogue sentences."
+do_3 = "Case lock-setup-catalogue.test.ts: no user-visible literal remains in these files and every key exists in all ten languages."
+reqs = ["4.5"]
+writes = ["apps/wallet/src/widgets/lock/LockGate.tsx", "apps/wallet/src/widgets/lock/LockScreen.tsx", "apps/wallet/src/widgets/lock/PasskeyOptIn.tsx", "apps/wallet/src/widgets/lock/PinEntry.tsx", "apps/wallet/src/widgets/lock/SetPinFlow.tsx", "apps/wallet/src/widgets/lock/proof.tsx", "apps/wallet/src/widgets/lock/wording.ts", "apps/wallet/src/widgets/walletSetup/AddOrConnect.tsx", "apps/wallet/src/widgets/walletSetup/FinishSteps.tsx", "apps/wallet/src/widgets/walletSetup/ImportKey.tsx", "apps/wallet/src/widgets/walletSetup/PhraseSteps.tsx", "apps/wallet/src/widgets/walletSetup/Prompts.tsx", "apps/wallet/src/widgets/walletSetup/RestoreEntry.tsx", "apps/wallet/src/widgets/walletSetup/SetupFrame.tsx", "apps/wallet/src/widgets/walletSetup/WalletSetup.tsx", "apps/wallet/src/widgets/walletSetup/errors.ts", "apps/wallet/src/widgets/walletSetup/wording.ts", "apps/wallet/src/components/onboarding/EmbeddedSignIn.tsx", "apps/wallet/src/components/onboarding/Onboarding.tsx", "apps/wallet/src/components/onboarding/SelfCustodyOptions.tsx", "apps/wallet/src/components/onboarding/StatusPage.tsx", "apps/wallet/src/components/onboarding/Welcome.tsx", "apps/wallet/src/components/onboarding/onboarding-copy.ts", "apps/wallet/src/lib/locale/messages.ts", "apps/wallet/src/lib/locale/additional-messages.ts", "apps/wallet/src/lib/locale/priority-messages.ts", "apps/wallet/src/lib/locale/security-messages.ts", "apps/wallet/src/lib/locale/lock-setup-catalogue.test.ts"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p1.setup-adds", "p1.lock-keep"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/lib/locale src/widgets/lock src/widgets/walletSetup src/components/onboarding"
+
+[task.p2.bridge-state]
+feature = "p2"
+title = "Bridge action: an honest unavailable state while no relayer is configured"
+text = "Old feature PXO-028 (Bridge was a toast in the old app). The action opens the bridge surface, a developer form whose relayer is served nowhere."
+do_1 = "When the bridge relayer setting is absent, the Bridge action opens the surface in an unavailable state with one plain sentence and no form."
+do_2 = "With the setting present the surface is unchanged."
+do_3 = "Cases for both states on phone and desktop."
+reqs = ["5.1"]
+writes = ["apps/wallet/src/surfaces/BridgeView.tsx", "apps/wallet/src/surfaces/BridgeView.test.tsx", "apps/wallet/src/surfaces/wording.ts", "apps/wallet/src/widgets/portfolio/ActionBand.tsx", "apps/wallet/src/widgets/portfolio/action-band-bridge.test.tsx"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p0.home"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/surfaces/BridgeView.test.tsx src/widgets/portfolio/action-band-bridge.test.tsx"
+
+[task.p2.collectibles]
+feature = "p2"
+title = "Home: a read-only collectibles list from the explorer"
+text = "Old feature PXO-081 (a client-only hook in the old app). Show the account NFTs from the explorer NFT reads on the home view."
+do_1 = "collectibles.ts in the data facades reads the address NFT list through the wallet read proxy (allow the path in server/wallet-read-proxy.ts, chain 125 only) with paging."
+do_2 = "Collectibles.tsx: a section on the home view with name, collection and image through the media route; empty, loading and failed states; NFT media are untrusted and never scripted."
+do_3 = "Cases for the facade, the proxy path and the section states."
+reqs = ["5.5"]
+writes = ["apps/wallet/src/lib/data/facades/collectibles.ts", "apps/wallet/src/lib/data/facades/collectibles.test.ts", "apps/wallet/src/lib/data/facades/index.ts", "apps/wallet/src/server/wallet-read-proxy.ts", "apps/wallet/src/widgets/portfolio/Collectibles.tsx", "apps/wallet/src/widgets/portfolio/PortfolioWidget.tsx", "apps/wallet/src/widgets/portfolio/collectibles.test.tsx"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p0.home"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/lib/data/facades src/server/wallet-read-proxy.test.ts src/widgets/portfolio/collectibles.test.tsx"
+
+[task.p2.shell-routes]
+feature = "p2"
+title = "Wallet app: routes, settings rows and catalogues for the browser, agent wallets and connected apps"
+text = "Register the new screens once with stub widgets and empty catalogue modules, so the wave-3 feature tasks each write only their own files."
+do_1 = "Add the shell routes browser and agent-wallets to the route names and the registry, each with a stub widget; add the Settings rows Connected apps (stub page) and Agent wallets (opens the route) with their search entries."
+do_2 = "Add five catalogue modules (dApp approvals, connected apps, browser, agent wallets, native) registered in lib/locale/index.ts, each empty in all ten languages."
+do_3 = "Case new-routes.test.tsx: the routes resolve on phone and desktop, the rows exist, and every catalogue has the ten languages."
+reqs = ["7.5", "8.5", "10.1"]
+writes = ["apps/wallet/src/domains/shell/index.ts", "apps/wallet/src/widgets/shell/routeRegistry.tsx", "apps/wallet/src/widgets/settings/settingsPages.ts", "apps/wallet/src/widgets/settings/settingsIndex.ts", "apps/wallet/src/widgets/browser/BrowserWidget.tsx", "apps/wallet/src/widgets/browser/shell-route.tsx", "apps/wallet/src/widgets/agentWallets/AgentWalletsWidget.tsx", "apps/wallet/src/widgets/agentWallets/shell-route.tsx", "apps/wallet/src/widgets/settings/pages/ConnectedAppsPage.tsx", "apps/wallet/src/lib/locale/index.ts", "apps/wallet/src/lib/locale/dapp-approval-messages.ts", "apps/wallet/src/lib/locale/connected-apps-messages.ts", "apps/wallet/src/lib/locale/browser-messages.ts", "apps/wallet/src/lib/locale/agent-wallets-messages.ts", "apps/wallet/src/lib/locale/native-messages.ts", "apps/wallet/src/widgets/shell/new-routes.test.tsx"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p0.typecheck"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/widgets/shell/new-routes.test.tsx src/widgets/settings src/lib/locale"
+
+[task.p2.core-connect]
+feature = "p2"
+title = "Core package: the dApp-connection client"
+text = "Contract C11 from the wallet side, shared by both interfaces: createConnectClient signs in per account with SIWE through the account own signer, follows the event stream, approves or rejects proposals, answers requests and lists or revokes sessions; toApprovalRequest turns a dApp request into the approval model with origin, origin status, risk and simulation."
+do_1 = "client.ts, events.ts (reconnect with replay), siwe.ts (message and signature through an injected signer), to-approval.ts."
+do_2 = "connect.test.ts against an in-test broker double: sign-in, reconnect, approve, reject, respond, revoke, and a request for an account that is not active."
+reqs = ["7.4"]
+writes = ["sdk/wallet-core/src/connect/index.ts", "sdk/wallet-core/src/connect/client.ts", "sdk/wallet-core/src/connect/events.ts", "sdk/wallet-core/src/connect/siwe.ts", "sdk/wallet-core/src/connect/to-approval.ts", "sdk/wallet-core/src/connect/connect.test.ts"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p1.connect-core", "p0.package-scaffold"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && node scripts/wallet-packages/check.mjs wallet-core && pnpm --dir sdk/wallet-core exec vitest run src/connect"
+
+[task.p2.core-browser]
+feature = "p2"
+title = "Core package: the remote-browser stream client"
+text = "Contract C12 from the wallet side, shared by both interfaces: create, list and close sessions, open the stream with the ticket, decode frames to image bitmaps with the acknowledgement window, encode pointer, touch, wheel, key, text, navigation and tab input, and expose the agent-reported state."
+do_1 = "client.ts, frames.ts, input.ts; no DOM access at module load (canvas and createImageBitmap injected)."
+do_2 = "browser.test.ts against an in-test controller double: ticket use, frame order and acknowledgements, reconnect refusal after close, input encoding."
+reqs = ["8.5"]
+writes = ["sdk/wallet-core/src/browser/index.ts", "sdk/wallet-core/src/browser/client.ts", "sdk/wallet-core/src/browser/frames.ts", "sdk/wallet-core/src/browser/input.ts", "sdk/wallet-core/src/browser/browser.test.ts"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p0.package-scaffold"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && node scripts/wallet-packages/check.mjs wallet-core && pnpm --dir sdk/wallet-core exec vitest run src/browser"
+
+[task.p2.connect-walletconnect]
+feature = "p2"
+title = "dApp connection broker: the WalletConnect v2 relay adapter"
+text = "Contract C11. Implement the wallet side of WalletConnect v2 (Sign API) behind the adapter interface of the scaffold: pair from a URI, receive proposals, approve with eip155:125 accounts and the C11 methods, receive session requests, answer them, extend sessions on use, delete on revoke, and read the relay verification result into origin_status attested where the relay provides it."
+do_1 = "adapter.ts with the sign client; session-sync.ts keeps the store and the relay in step after a restart; verify.ts maps the verification context."
+do_2 = "The project id comes from the setting WALLETCONNECT_PROJECT_ID; without it the adapter reports unavailable and the broker refuses pairings with a typed code."
+do_3 = "walletconnect.test.ts drives the adapter against an in-test relay double (no network): pairing, approval, request, answer, revoke, restart sync, missing project id."
+reqs = ["7.2"]
+writes = ["services/wallet/connect/src/walletconnect/index.ts", "services/wallet/connect/src/walletconnect/adapter.ts", "services/wallet/connect/src/walletconnect/verify.ts", "services/wallet/connect/src/walletconnect/session-sync.ts", "services/wallet/connect/test/walletconnect.test.ts", "services/wallet/connect/test/relay-double.ts"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p1.connect-core"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-services/install.sh && pnpm --dir services/wallet/connect exec tsc -p tsconfig.json --noEmit && sh services/wallet/connect/scripts/with-postgres.sh pnpm --dir services/wallet/connect exec vitest run test/walletconnect.test.ts"
+
+[task.p2.connect-risk]
+feature = "p2"
+title = "dApp connection broker: phishing, lookalike and request risk, and simulation"
+text = "Contract C11 risk fields. A blocklisted origin is refused before the user sees it; every other proposal and request carries its risk flags and, for a transaction, a simulation."
+do_1 = "domains.ts with a vendored public phishing domain list (phishing-list.json) and refresh-list.mjs to update it; lookalike.ts against a list of known dApp origins (edit distance, homoglyphs, punycode)."
+do_2 = "requests.ts flags unlimited approvals, permits, setApprovalForAll and transfers to contracts; simulate.ts runs eth_call and eth_estimateGas on the chain RPC with a time limit."
+do_3 = "risk.test.ts covers each flag, a blocklisted and a lookalike origin, a reverting simulation and an RPC timeout."
+reqs = ["7.3"]
+writes = ["services/wallet/connect/src/risk/index.ts", "services/wallet/connect/src/risk/domains.ts", "services/wallet/connect/src/risk/lookalike.ts", "services/wallet/connect/src/risk/requests.ts", "services/wallet/connect/src/risk/simulate.ts", "services/wallet/connect/src/risk/phishing-list.json", "services/wallet/connect/src/risk/refresh-list.mjs", "services/wallet/connect/test/risk.test.ts"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p1.connect-core"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-services/install.sh && pnpm --dir services/wallet/connect exec tsc -p tsconfig.json --noEmit && pnpm --dir services/wallet/connect exec vitest run test/risk.test.ts"
+
+[task.p2.browser-controller]
+feature = "p2"
+title = "Remote browser controller: sessions, tickets, stream proxy, caps and the machine provider"
+text = "Contract C12. The controller is the only public part of the remote browser: it checks the C11 token, starts one session machine per session through a provider interface, hands out single-use tickets, proxies the stream, enforces the caps and forwards pairings to the broker internal route with the verified origin."
+do_1 = "providers/fly.ts: create, start, stop and destroy machines through the Fly Machines API (token from FLY_API_TOKEN, app and regions from settings), nearest region first, a warm pool of BROWSER_WARM_POOL stopped machines (default 0); providers/local.ts runs the agent as a local process for tests."
+do_2 = "caps.ts: BROWSER_MAX_SESSIONS (default 20), one session per address, idle 10 minutes, 60 minutes at most; a machine is destroyed whenever its session ends."
+do_3 = "stream-proxy.ts relays the WSS stream to the agent over the private network and never logs frames or input; pairing-forward.ts signs its internal calls with the service token."
+do_4 = "Cases: fly-provider.test.ts against an in-test API double; end-to-end.test.ts with the local provider and headless Chromium opens a fixture page, streams frames, clicks, and forwards a detected pairing to a broker double."
+reqs = ["8.1", "8.2", "8.4"]
+writes = ["services/wallet/browser/controller/src/index.ts", "services/wallet/browser/controller/src/server.ts", "services/wallet/browser/controller/src/config.ts", "services/wallet/browser/controller/src/auth.ts", "services/wallet/browser/controller/src/tickets.ts", "services/wallet/browser/controller/src/sessions.ts", "services/wallet/browser/controller/src/stream-proxy.ts", "services/wallet/browser/controller/src/caps.ts", "services/wallet/browser/controller/src/pairing-forward.ts", "services/wallet/browser/controller/src/providers/index.ts", "services/wallet/browser/controller/src/providers/fly.ts", "services/wallet/browser/controller/src/providers/local.ts", "services/wallet/browser/controller/test/sessions.test.ts", "services/wallet/browser/controller/test/stream-proxy.test.ts", "services/wallet/browser/controller/test/fly-provider.test.ts", "services/wallet/browser/controller/test/caps.test.ts", "services/wallet/browser/controller/test/end-to-end.test.ts"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p1.browser-agent", "p0.service-scaffolds"]
+environment_profile = "paxeer-browser"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-services/install.sh && pnpm --dir services/wallet/browser/controller exec tsc -p tsconfig.json --noEmit && pnpm --dir services/wallet/browser/controller exec vitest run test/sessions.test.ts test/stream-proxy.test.ts test/fly-provider.test.ts test/caps.test.ts test/end-to-end.test.ts"
+
+[task.p2.android-native]
+feature = "p2"
+title = "Android app: the PaxeerNative plugin with the biometric vault key, the resume lock and deep links"
+text = "Rulings on PXO-011 and PXO-070, contract C13. The old app declared a biometric plugin but never wired the lock on resume; this task builds it natively."
+do_1 = "VaultKeyStore.java: an Android Keystore AES key that requires a strong biometric (BiometricPrompt with a CryptoObject) and is invalidated by a new enrolment; it seals a random 32-byte secret; create, unlock with a reason, remove."
+do_2 = "ResumeLock.java: record the time the app goes to the background; on resume after the configured time (default 30 s) emit appResumed with backgroundMs before the WebView is shown, behind an opaque cover."
+do_3 = "DeepLinks.java and the manifest: an intent filter for the wc: scheme and App Links for https://paxportwallet.com/wallet/ emitting deepLink; assetlinks.json served by the wallet web app with a placeholder certificate fingerprint."
+do_4 = "PaxeerNativePlugin.java exposes the C13 bridge; src/definitions.ts types it for the web side; JVM unit cases for the resume timing and deep-link parsing."
+reqs = ["9.2", "9.3", "9.4"]
+writes = ["apps/wallet-android/android/app/src/main/java/com/paxeer/wallet/PaxeerNativePlugin.java", "apps/wallet-android/android/app/src/main/java/com/paxeer/wallet/VaultKeyStore.java", "apps/wallet-android/android/app/src/main/java/com/paxeer/wallet/ResumeLock.java", "apps/wallet-android/android/app/src/main/java/com/paxeer/wallet/DeepLinks.java", "apps/wallet-android/android/app/src/test/java/com/paxeer/wallet/ResumeLockTest.java", "apps/wallet-android/android/app/src/test/java/com/paxeer/wallet/DeepLinksTest.java", "apps/wallet-android/android/app/src/main/AndroidManifest.xml", "apps/wallet-android/android/app/build.gradle", "apps/wallet-android/src/definitions.ts", "apps/wallet/public/.well-known/assetlinks.json"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p1.android-shell"]
+environment_profile = "paxeer-android"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "pnpm --dir apps/wallet-android install --frozen-lockfile && node apps/wallet-android/scripts/check-shell.mjs && pnpm --dir apps/wallet-android exec cap sync android && (cd apps/wallet-android/android && ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest)"
+
+[task.p3.legacy-import-flow]
+feature = "p3"
+title = "Bring an earlier wallet over: the old Paxport vault becomes a device wallet of the new app"
+text = "Old feature PXO-009, with the reader of p1.legacy-reader. On paxportwallet.com a returning user may still hold an old vault or older records in this browser."
+do_1 = "When findLegacyWallet reports a record, first run and the own-keys options offer Bring over your earlier wallet."
+do_2 = "The flow asks for the old PIN, opens the record, adds it to the vault as a phrase or key account under the vault PIN (new PIN when no vault exists), and then asks whether to remove the old records; nothing is removed without that answer."
+do_3 = "Strings in all ten languages; cases for a phrase vault, a key vault, a wrong PIN, cancel, keep and remove of the old records."
+reqs = ["4.1"]
+writes = ["apps/wallet/src/widgets/walletSetup/LegacyImport.tsx", "apps/wallet/src/widgets/walletSetup/legacy-import.test.tsx", "apps/wallet/src/widgets/walletSetup/machine.ts", "apps/wallet/src/components/onboarding/SelfCustodyOptions.tsx", "apps/wallet/src/wallet/legacy-wallet.ts", "apps/wallet/src/lib/locale/security-messages.ts"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p2.vault-move", "p2.lock-wording"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/widgets/walletSetup src/components/onboarding"
+
+[task.p3.transfer-watch]
+feature = "p3"
+title = "Push: Transaction received fires on its own"
+text = "Old feature PXO-066. The notify-tx route exists in both apps but nothing calls it, so the received-transfer push never fires."
+do_1 = "server/transfer-watch.ts: for each subscribed wallet, read new incoming transfers from the explorer since the last seen block and send the received notice through the existing push service; remember the cursor in the push store; bounded batch and time per run."
+do_2 = "The cron route runs the watcher after its existing work; a failing explorer read leaves the cursor unchanged."
+do_3 = "Cases: one notice per transfer, none twice, cursor kept on failure, preferences honoured."
+reqs = ["5.3"]
+writes = ["apps/wallet/src/server/transfer-watch.ts", "apps/wallet/src/server/transfer-watch.test.ts", "apps/wallet/src/app/api/push/cron/route.ts", "apps/wallet/src/app/api/push/cron/route.test.ts"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = []
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/server/transfer-watch.test.ts src/app/api/push/cron/route.test.ts"
+
+[task.p3.price-alerts]
+feature = "p3"
+title = "Price alerts: per-token thresholds delivered as push"
+text = "Old feature PXO-064. The price-alerts category exists in neither app."
+do_1 = "Notifications settings gain price alerts: choose a held token, above or below a price, on or off; stored with the push subscription."
+do_2 = "server/price-alerts.ts and the route app/api/push/alerts evaluate the alerts against the market proxy and send one notice per crossing, with a cool-down."
+do_3 = "Strings in all ten languages; cases for crossing up, crossing down, cool-down, a token without a price and a deleted alert."
+reqs = ["5.2"]
+writes = ["apps/wallet/src/server/price-alerts.ts", "apps/wallet/src/server/price-alerts.test.ts", "apps/wallet/src/app/api/push/alerts/route.ts", "apps/wallet/src/widgets/settings/pages/NotificationsPage.tsx", "apps/wallet/src/pwa/notification-preferences.ts", "apps/wallet/src/widgets/settings/notifications-price-alerts.test.tsx", "apps/wallet/src/lib/locale/additional-messages.ts"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = []
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/server/price-alerts.test.ts src/widgets/settings/notifications-price-alerts.test.tsx"
+
+[task.p3.points-row]
+feature = "p3"
+title = "Points: a balance row on the account page when the points service answers"
+text = "Old feature PXO-080 (points was a client-only call in the old app). The points route exists without a screen."
+do_1 = "lib/points.ts reads the balance through the existing points route; AccountDetails shows a Points row when it answers and hides it otherwise."
+do_2 = "Strings in all ten languages; cases for answered, unset and failing service."
+reqs = ["5.4"]
+writes = ["apps/wallet/src/lib/points.ts", "apps/wallet/src/lib/points.test.ts", "apps/wallet/src/widgets/accounts/AccountDetails.tsx", "apps/wallet/src/widgets/accounts/points-row.test.tsx", "apps/wallet/src/lib/locale/priority-messages.ts"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = []
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/lib/points.test.ts src/widgets/accounts/points-row.test.tsx"
+
+[task.p3.dapp-approvals]
+feature = "p3"
+title = "Wallet app: dApp connection and request approvals"
+text = "Ruling on PXO-054. Connect the wallet app to the broker through @paxeer/wallet-core ./connect and show every proposal and request as an approval over any page, with the origin and its status, the risk flags and the simulation; the active account signs (device on the device, embedded through the gateway human lane, browser wallet in its extension) and the answer goes back to the broker."
+do_1 = "wallet/connect/runtime.ts signs in each held account with SIWE, follows the event stream while the app is open and listens for the paxeer:pairing-uri event that the native bridge and the pairing entry dispatch."
+do_2 = "ConnectProposal.tsx: the dApp, its origin and status, the accounts to share (chain 125), the methods; DappRequestFacts.tsx adds origin, status, risk and simulation rows to the approval host for dApp requests."
+do_3 = "A reviewed send of the app still signs without a second prompt; a dApp request always asks; locking rejects pending dApp requests with 4001."
+do_4 = "Strings in all ten languages; cases for a proposal, each request method, a refused method, a blocklisted origin, an unverified origin, lock while pending."
+reqs = ["7.4", "7.6"]
+writes = ["apps/wallet/src/wallet/connect/runtime.ts", "apps/wallet/src/wallet/connect/useConnect.ts", "apps/wallet/src/wallet/connect/ConnectProposal.tsx", "apps/wallet/src/wallet/connect/DappRequestFacts.tsx", "apps/wallet/src/wallet/connect/connect-runtime.test.tsx", "apps/wallet/src/wallet/connect/dapp-approval.test.tsx", "apps/wallet/src/wallet/approval/ApprovalHost.tsx", "apps/wallet/src/lib/locale/dapp-approval-messages.ts"]
+implements = []
+consumes = ["wallet-interface"]
+inputs = ["requirements", "design"]
+requires = ["p2.core-connect", "p2.shell-routes", "p2.core-approval"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/wallet/connect src/wallet/approval"
+
+[task.p3.connected-apps]
+feature = "p3"
+title = "Wallet app: Settings > Connected apps"
+text = "Ruling on PXO-055. List the dApp sessions of every held account from the broker (dApp, origin and status, account, methods, connected and last used) with revoke one and revoke all, and a pairing entry that takes a pasted or scanned wc: URI."
+do_1 = "ConnectedAppsPage.tsx and PairDapp.tsx (paste or QR scan); the page shows refused blocklisted origins with their reason."
+do_2 = "pwa/config.ts adds the broker and browser origins of contracts C11 and C12 to connect-src from their public settings."
+do_3 = "Strings in all ten languages; cases for the list, revoke one, revoke all, a pasted URI and the CSP origins."
+reqs = ["7.5"]
+writes = ["apps/wallet/src/widgets/settings/pages/ConnectedAppsPage.tsx", "apps/wallet/src/widgets/settings/PairDapp.tsx", "apps/wallet/src/widgets/settings/connected-apps.test.tsx", "apps/wallet/src/pwa/config.ts", "apps/wallet/src/pwa/connect-origins.test.ts", "apps/wallet/src/lib/locale/connected-apps-messages.ts"]
+implements = []
+consumes = ["wallet-interface"]
+inputs = ["requirements", "design"]
+requires = ["p2.core-connect", "p2.shell-routes"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/widgets/settings/connected-apps.test.tsx src/pwa/connect-origins.test.ts"
+
+[task.p3.browser-view]
+feature = "p3"
+title = "Wallet app: the remote browser screen"
+text = "Rulings on PXO-052 and PXO-057. A Browser screen on phone and desktop over @paxeer/wallet-core ./browser: the address field, back, forward, reload, tabs, the stream drawn on a canvas, touch and keyboard input, and the top-level origin as the agent reports it (registrable domain emphasised, punycode shown). Discover search opens an address in it."
+do_1 = "BrowserChrome.tsx, StreamCanvas.tsx, useBrowserSession.ts; the session closes when the screen leaves and after the idle time; input relay pauses while an approval is open."
+do_2 = "A detected pairing shows the connect approval from the broker with origin status verified."
+do_3 = "Strings in all ten languages; cases for start, frames, navigation, a refused address, close, and the paused input."
+reqs = ["8.5"]
+writes = ["apps/wallet/src/widgets/browser/BrowserWidget.tsx", "apps/wallet/src/widgets/browser/BrowserChrome.tsx", "apps/wallet/src/widgets/browser/StreamCanvas.tsx", "apps/wallet/src/widgets/browser/useBrowserSession.ts", "apps/wallet/src/widgets/browser/browser-view.test.tsx", "apps/wallet/src/widgets/discover/DiscoverSearch.tsx", "apps/wallet/src/lib/locale/browser-messages.ts"]
+implements = []
+consumes = ["wallet-interface"]
+inputs = ["requirements", "design"]
+requires = ["p2.core-browser", "p2.shell-routes", "p1.token-data"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/widgets/browser src/widgets/discover"
+
+[task.p3.agents-screen]
+feature = "p3"
+title = "Wallet app: the agent wallet management screen"
+text = "Ruling on PXO-074 (replaced), contract C14. List, create, claim, fund, limits and policies, activity, pause and resume, withdraw and revoke over @paxeer/wallet-core ./agents and the SDK owner client."
+do_1 = "AgentList.tsx and AgentDetail.tsx (balances, mode, caps, budgets, rules, activity); CreateAgent.tsx hands the key file over once; ClaimAgent.tsx takes a pasted or scanned claim code; PolicyEditor.tsx edits mode, caps, budgets and rules; revoke shows each step and can resume."
+do_2 = "Every value move (fund, withdraw, revoke sweep) is confirmed with the exact amount and full address through the approval host."
+do_3 = "Strings in all ten languages; cases for every capability and for a failed revoke step."
+reqs = ["10.1", "10.3"]
+writes = ["apps/wallet/src/widgets/agentWallets/AgentWalletsWidget.tsx", "apps/wallet/src/widgets/agentWallets/AgentList.tsx", "apps/wallet/src/widgets/agentWallets/AgentDetail.tsx", "apps/wallet/src/widgets/agentWallets/CreateAgent.tsx", "apps/wallet/src/widgets/agentWallets/ClaimAgent.tsx", "apps/wallet/src/widgets/agentWallets/PolicyEditor.tsx", "apps/wallet/src/widgets/agentWallets/agent-wallets.test.tsx", "apps/wallet/src/lib/locale/agent-wallets-messages.ts"]
+implements = []
+consumes = ["wallet-interface"]
+inputs = ["requirements", "design"]
+requires = ["p1.core-agents", "p2.shell-routes"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/widgets/agentWallets"
+
+[task.p3.native-bridge]
+feature = "p3"
+title = "Wallet app: the native bridge (biometric unlock, resume lock, deep links)"
+text = "Rulings on PXO-011 and PXO-070, contract C13, on the web side: when the page runs in the Android shell, wire the PaxeerNative plugin into the vault and the lock."
+do_1 = "lib/native: detect the shell; resume-lock.ts covers the content on appResumed and asks vaultKey.unlock, locking the wallet after a cancel or three failures; biometric-slot.ts adds or removes the external-secret slot after proof."
+do_2 = "Security page: a Fingerprint and face unlock row in the app only, in place of the passkey row; deep-links.ts turns deepLink events for wc: into the paxeer:pairing-uri event and App Links into routes."
+do_3 = "Strings in all ten languages; cases with a fake plugin for each path, and that nothing loads outside the shell."
+reqs = ["9.2", "9.3", "9.4"]
+writes = ["apps/wallet/src/lib/native/index.ts", "apps/wallet/src/lib/native/bridge.ts", "apps/wallet/src/lib/native/resume-lock.ts", "apps/wallet/src/lib/native/biometric-slot.ts", "apps/wallet/src/lib/native/deep-links.ts", "apps/wallet/src/lib/native/native.test.ts", "apps/wallet/src/widgets/security/SecurityPage.tsx", "apps/wallet/src/widgets/security/biometric-row.test.tsx", "apps/wallet/src/lib/locale/native-messages.ts"]
+implements = []
+consumes = ["wallet-interface"]
+inputs = ["requirements", "design"]
+requires = ["p2.android-native", "p2.vault-move", "p2.shell-routes"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/lib/native src/widgets/security"
+
+[task.p3.deploy-defs]
+feature = "p3"
+title = "Deploy definitions and images for the broker, the browser controller and the session machines"
+text = "Write, do not apply: deployment records for the broker (beside the gateway, with its database) and the browser controller and session machines (the Fly edge, private network for the machines). Creating any of them, DNS, the WalletConnect project id, the machine-provider token and any warm pool are owner decisions."
+do_1 = "deploy/projects/wallet/wallet-connect.kvx and wallet-browser.kvx in the form of the existing wallet records, naming every setting by variable name only."
+do_2 = "docker/wallet-connect, docker/wallet-browser-controller and docker/wallet-browser-session image definitions (non-root, pinned base images by digest, Chromium fonts in the session image); fly.toml for the controller and the session app."
+do_3 = "scripts/wallet-services/check-deploy.mjs: every setting the services read is declared, no value is inlined, images build from paths that exist; check-deploy.test.mjs proves each refusal."
+reqs = ["8.6", "6.2"]
+writes = ["deploy/projects/wallet/wallet-connect.kvx", "deploy/projects/wallet/wallet-browser.kvx", "docker/wallet-connect/Dockerfile", "docker/wallet-browser-controller/Dockerfile", "docker/wallet-browser-session/Dockerfile", "services/wallet/browser/controller/fly.toml", "services/wallet/browser/agent/fly.toml", "scripts/wallet-services/check-deploy.mjs", "scripts/wallet-services/check-deploy.test.mjs"]
+implements = []
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p2.connect-walletconnect", "p2.connect-risk", "p2.browser-controller"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "node --test scripts/wallet-services/check-deploy.test.mjs && node scripts/wallet-services/check-deploy.mjs"
+
+[task.p3.release]
+feature = "p3"
+title = "Release the three wallet packages: tarballs and the release file"
+text = "Build @paxeer/wallet 0.2.0, @paxeer/wallet-vault 0.1.0 (with the external-secret slot) and @paxeer/wallet-core 0.1.0 (with ./connect, ./browser and ./agents) into tarballs and record their integrity in sdk/wallet-packages.release.json, the file the EvoSwap interface vendors against (contract C6)."
+do_1 = "Run scripts/wallet-packages/pack.mjs; commit sdk/wallet-packages.release.json with name, version, file name, sha512 integrity and the source revision of each package."
+do_2 = "CHANGELOG.md of each package lists its exported surface against contract C6."
+do_3 = "pack.test.mjs: --check reproduces the integrity from a clean build; each tarball installs into an empty directory and its entry points import."
+reqs = ["1.4"]
+writes = ["sdk/wallet-packages.release.json", "sdk/wallet/CHANGELOG.md", "sdk/wallet-vault/CHANGELOG.md", "sdk/wallet-core/CHANGELOG.md", "scripts/wallet-packages/pack.test.mjs"]
+implements = ["wallet-interface"]
+consumes = []
+inputs = ["requirements", "design"]
+requires = ["p2.vault-move", "p2.core-approval", "p2.names", "p2.core-connect", "p2.core-browser", "p1.core-agents", "p1.core-router", "p1.core-basics", "p0.sdk-standalone"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && node scripts/wallet-packages/check.mjs && node scripts/wallet-packages/pack.mjs --check && node --test scripts/wallet-packages/pack.test.mjs"
+
+[task.p4.closing]
+feature = "p4"
+title = "Goal 1 closing gate for the new Paxport"
+text = "Run every goal-1 verification once on the merged line and record what landed. No deploy, production setting, mainnet transaction, attestor policy or identity-provider change is part of this gate."
+do_1 = "goal-1-closure.test.ts: each in-scope feature of the goal (legacy import, kept session, discover tiles, names configuration, protocol handler, lock wording, bridge state, price alerts, transfer watcher, points row, collectibles, dApp approvals, connected apps, browser, agent wallets, native bridge) is reachable from its route or setting."
+do_2 = "docs/wallet/goal-1.md: what landed, the package versions and integrity, and the open items that wait on owner decisions."
+do_3 = "Run the package checks, the reproducible pack, the app type check, the goal-1 cases and the gateway contract cases."
+reqs = ["6.1", "6.2"]
+writes = ["apps/wallet/src/goal-1-closure.test.ts", "docs/wallet/goal-1.md"]
+implements = []
+consumes = ["wallet-interface"]
+inputs = ["requirements", "design"]
+requires = ["p3.legacy-import-flow", "p3.transfer-watch", "p3.price-alerts", "p3.points-row", "p3.release", "p3.dapp-approvals", "p3.connected-apps", "p3.browser-view", "p3.agents-screen", "p3.native-bridge", "p3.deploy-defs", "p2.discover-tiles", "p2.protocol-handler", "p2.bridge-state", "p2.collectibles"]
+environment_profile = "paxeer-wallet"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh scripts/wallet-packages/install.sh && node scripts/wallet-packages/check.mjs && node scripts/wallet-packages/pack.mjs --check && pnpm --dir apps/wallet run typecheck && pnpm --dir apps/wallet exec vitest run src/goal-1-closure.test.ts src/widgets/walletSetup src/widgets/lock src/wallet src/widgets/discover src/widgets/portfolio src/server && pnpm --dir services/wallet/gateway exec vitest run test/cors-idempotency.test.ts test/contract-goal1.test.ts && sh scripts/wallet-services/install.sh && sh services/wallet/connect/scripts/with-postgres.sh pnpm --dir services/wallet/connect exec vitest run && node scripts/wallet-services/check-deploy.mjs"

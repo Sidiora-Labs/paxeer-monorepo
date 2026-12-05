@@ -1,0 +1,45 @@
+[meta]
+format = "hyperfide.sandbox-environment"
+schema_version = 1
+
+[environment]
+name = "paxeer-browser"
+platform = "linux-amd64"
+workspace = "/workspace/project"
+isolation = "shared-kernel"
+network = "egress"
+rootfs = "railway-checkpoint-bigrun-web-b07ada6a84"
+runtime = "railway-sandbox-8cpu-16gb-node24.22.0"
+
+[source]
+organisation = "8cc61bfe-a8d3-43c3-a907-50184e23efe3"
+repository = "d5991ec3-5876-4c4a-a641-ebf8983093a4"
+security_domain = "01cb7a39-b633-49a0-95b1-75894b3c2075"
+revision = "sha256:a729f24a4f383e9c84ab64b491072fd8036b747cb9d5399fecd18ac52e916868"
+files = ["services/wallet/package.json", "services/wallet/pnpm-lock.yaml"]
+
+[toolchain.task_worker]
+kind = "script"
+version = "1.0.0"
+reference = "toolchain-ref:task-worker@1.0.0"
+sha256 = "sha256:c308880a8ae34eebc22a25c4e706f18f5219078751c718cedc6a30fc40cc8c3a"
+target = "/opt/workbox-platform/task-worker.mjs"
+mode = "0755"
+
+[toolchain.agent_worker]
+kind = "script"
+version = "1.0.0"
+reference = "toolchain-ref:agent-worker@1.0.0"
+sha256 = "sha256:88162f71845ff5950704c09bc36dee8a465d70176b772c7477408a5d4fc0be55"
+target = "/opt/workbox-platform/agent-worker.mjs"
+mode = "0755"
+
+[interfaces]
+reference = "interface-ref:workbox-platform@1"
+sha256 = "sha256:62596cb00ed5bd22e2e11e90dea97380e0296126a222ab7baebfb4fa9842e8fe"
+target = "/etc/workbox-platform/interfaces.kvx"
+
+[readiness]
+argv = ["/bin/sh", "-ec", "node --version | grep -q ^v24. && pnpm --version | grep -qx 10.34.9 && ls $PLAYWRIGHT_BROWSERS_PATH | grep -q ^chromium"]
+expected_exit = 0
+timeout_seconds = 60

@@ -1,0 +1,79 @@
+[meta]
+name = "Goal 1: new Paxport"
+version = "0.2.0"
+intro = "Wallet packages shared with the EvoSwap interface, the frozen gateway interface, the carried wallet repairs, and the old Paxport features the new Paxport lacks."
+
+[req.1]
+title = "Shared wallet packages"
+ac_1 = "THE wallet SDK SHALL build and install outside the monorepo as @paxeer/wallet 0.2.0 with every entry point from dist, SHALL offer createGatewayProvider with a token getter and no identity-provider dependency, SHALL send Idempotency-Key on every send and SHALL map every contract C2 code to a typed error."
+ac_2 = "THE device wallet SHALL live in @paxeer/wallet-vault 0.1.0 with the API of contract C6 and the storage and session rules of contract C7, SHALL import no React, Next, application path or browser global at module load, and the wallet app SHALL keep working through re-exports at the old paths."
+ac_3 = "THE approval model, payment links, send validation, fee policy, contacts, pool router and names client SHALL live in @paxeer/wallet-core 0.1.0 with the API of contract C6 and injected ports."
+ac_4 = "scripts/wallet-packages/check.mjs SHALL refuse a forbidden import, and scripts/wallet-packages/pack.mjs SHALL write the three tarballs and sdk/wallet-packages.release.json, reproducible with --check."
+
+[req.2]
+title = "Gateway interface"
+ac_1 = "THE gateway SHALL admit Idempotency-Key in its CORS allowed headers for the origins of contract C3, and a contract test that needs no database SHALL pin the human-lane routes and refusal codes of contracts C1 and C2."
+ac_2 = "No task SHALL change a production setting, a deploy definition or a deployed service."
+
+[req.3]
+title = "Carried wallet repairs"
+ac_1 = "THE wallet app type check (tsc -p tsconfig.json) SHALL pass (layerx-merge 22.44.340 and the three nav-desk case errors)."
+ac_2 = "THE home and token routes SHALL settle and the value history SHALL come from served reads (22.44.339)."
+ac_3 = "AN unlocked device wallet SHALL stay unlocked across reloads, tabs and views until a manual lock, the idle time or eight hours (22.44.341, decision 4205)."
+ac_4 = "Setup in add mode SHALL add an account and replace none (22.44.288)."
+ac_5 = "THE approval SHALL name the signing account and an account switch SHALL reject pending requests with 4001 (22.44.290)."
+ac_6 = "Reviewed swap and name builds SHALL sign without a second prompt (22.44.233)."
+ac_7 = "THE token view SHALL show a price for a token that is not held and tell a failed chart read from no data (22.44.183)."
+
+[req.4]
+title = "Old Paxport features lost without a decision"
+ac_1 = "A user whose browser holds an old Paxport vault or older wallet records on paxportwallet.com SHALL be able to bring it into the device wallet with the old PIN, and the old records SHALL stay until the user confirms their removal."
+ac_2 = "Discover SHALL offer Sidiora DEX, PAX Colosseum and KindleLaunch as system-browser links."
+ac_3 = "Names SHALL be configured by one validated setting group, and a failed name lookup in Send SHALL be caught and worded."
+ac_4 = "THE manifest SHALL register the web+paxeer protocol and its links SHALL map onto the route model with strict validation."
+ac_5 = "THE lock, PIN, proof, passkey, setup and first-run views SHALL be worded in all ten interface languages."
+
+[req.5]
+title = "Old Paxport features unfinished in the old app"
+ac_1 = "THE Bridge action SHALL show an unavailable state while no relayer is configured."
+ac_2 = "Notifications SHALL offer price alerts delivered as push."
+ac_3 = "A received transfer SHALL produce the Transaction received push without the app open."
+ac_4 = "THE account page SHALL show a points balance when the points service answers."
+ac_5 = "THE home view SHALL list the account collectibles read-only."
+
+[req.6]
+title = "Closing and limits"
+ac_1 = "THE closing gate SHALL run every goal-1 verification once on the merged line; no existing case SHALL be weakened, skipped or deleted except cases moved with their module into a package."
+ac_2 = "No task SHALL perform an owner decision: a deploy, a production setting, a mainnet transaction, an attestor policy or custody change, an identity-provider change, a registry publish, new infrastructure spend, a DNS record or a store submission."
+
+[req.7]
+title = "dApp connections (rulings on PXO-053, PXO-054, PXO-055)"
+ac_1 = "THE connection broker SHALL serve contract C11: SIWE sign-in per account, pairings, proposals, requests, sessions and revoke, and SHALL never sign, hold a key or store a gateway bearer."
+ac_2 = "THE broker SHALL be the wallet side of WalletConnect v2 for chain 125 with the methods of C11, SHALL refuse the others with 4200, and SHALL answer a request only with what the wallet returns."
+ac_3 = "A blocklisted origin SHALL be refused before it reaches the user; every proposal and request SHALL carry its origin status and risk flags, and every transaction request a simulation."
+ac_4 = "THE wallet app SHALL show every dApp proposal and request as an approval with origin, origin status, risk and simulation, and the active account SHALL sign only after the user approves."
+ac_5 = "Settings SHALL list the connected dApps of every held account with revoke one and revoke all, and SHALL take a pasted or scanned pairing URI."
+ac_6 = "No provider SHALL be injected into any page; dApps connect only over WalletConnect (the old bridge stays removed)."
+
+[req.8]
+title = "Remote browser (rulings on PXO-052 and PXO-057)"
+ac_1 = "THE browser controller SHALL serve contract C12: sessions, single-use tickets, the stream and the caps, behind a C11 token."
+ac_2 = "EACH session SHALL run in its own machine with an empty profile destroyed at the end, and SHALL hold no wallet key, token or bearer."
+ac_3 = "Sessions SHALL load HTTPS pages only, SHALL refuse private, loopback, link-local and metadata addresses at resolution, and SHALL keep downloads, file choosers, notifications, clipboard reads and extensions off."
+ac_4 = "A WalletConnect pairing shown or opened in a session SHALL reach the broker with the verified top-level origin."
+ac_5 = "THE wallet app SHALL offer a Browser screen with the agent-reported origin, navigation, tabs and input on phone and desktop."
+ac_6 = "Deployment records SHALL exist for the broker, the controller and the session machines, and no task SHALL create a service, DNS record or spend."
+
+[req.9]
+title = "Android app (rulings on PXO-070 and PXO-011)"
+ac_1 = "A Capacitor 8 app com.paxeer.wallet SHALL load https://paxportwallet.com/wallet/ with navigation limited to that host, a bundled offline page and FLAG_SECURE, and SHALL build as a debug build with its unit cases passing."
+ac_2 = "After 30 s in the background with an unlocked device wallet, the app SHALL cover its content and ask for the biometric, and a cancel or three failures SHALL lock the wallet."
+ac_3 = "A Keystore key that requires a strong biometric SHALL release the secret of the vault external-secret slot."
+ac_4 = "wc: links SHALL become pairings and App Links SHALL open the wallet routes."
+ac_5 = "No task SHALL create or use a release signing key, a store listing or a push-messaging project, or submit the app."
+
+[req.10]
+title = "Agent wallet management (replaces PXO-074)"
+ac_1 = "THE wallet app SHALL let the owner list, create, claim, fund, limit, pause, resume, withdraw from and revoke agent wallets and read their activity, over the owner and agent lanes of contract C14, with no new gateway route."
+ac_2 = "THE agent plans SHALL live in @paxeer/wallet-core ./agents and be shared by both interfaces."
+ac_3 = "A created agent key SHALL be handed to the user once and SHALL not be kept by the page."
