@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAvatarPath } from '@/lib/avatar';
+import { copyText } from '@/lib/copy-text';
 import { resetStorageForLifecycle } from '@/platform/storage/registry';
 import { useWalletState } from '@/providers/WalletProvider';
 import { useWallet, type ListedAccount } from '@/wallet/WalletProvider';
@@ -74,7 +75,7 @@ export function useCopyAddress(address: string, onCopied?: () => void) {
   }, [address]);
   const copy = useCallback(async () => {
     if (!address) return;
-    await navigator.clipboard.writeText(address);
+    if (!(await copyText(address))) return;
     setCopied(true);
     onCopied?.();
     if (timer.current) clearTimeout(timer.current);

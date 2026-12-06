@@ -11,6 +11,8 @@ export const PWA_NETWORK_ENV = {
   fxRates: 'NEXT_PUBLIC_FX_RATES_API',
   perpsGateway: 'NEXT_PUBLIC_PERPS_GATEWAY_URL',
   inferenceViews: 'NEXT_PUBLIC_PAXAI_VIEWS_URL',
+  connect: 'NEXT_PUBLIC_PAXEER_CONNECT_API',
+  browser: 'NEXT_PUBLIC_PAXEER_BROWSER_API',
 } as const;
 
 export type PwaNetworkEnvName = (typeof PWA_NETWORK_ENV)[keyof typeof PWA_NETWORK_ENV];
@@ -47,6 +49,12 @@ function base(env: PwaNetworkEnv, name: PwaNetworkEnvName): string | null {
   }
   if (parsed.username || parsed.password) {
     throw new PwaConfigError(name, `${name} must not carry credentials`);
+  }
+  if (
+    (name === PWA_NETWORK_ENV.connect || name === PWA_NETWORK_ENV.browser) &&
+    (parsed.pathname !== '/' || !/^https?:\/\/[^/?#\\\s]+\/?$/i.test(raw))
+  ) {
+    throw new PwaConfigError(name, `${name} must be an origin without a path, query or fragment`);
   }
   return normalizeBase(raw);
 }
@@ -90,6 +98,8 @@ export function processPwaNetworkEnv(): PwaNetworkEnv {
     NEXT_PUBLIC_FX_RATES_API: process.env.NEXT_PUBLIC_FX_RATES_API,
     NEXT_PUBLIC_PERPS_GATEWAY_URL: process.env.NEXT_PUBLIC_PERPS_GATEWAY_URL,
     NEXT_PUBLIC_PAXAI_VIEWS_URL: process.env.NEXT_PUBLIC_PAXAI_VIEWS_URL,
+    NEXT_PUBLIC_PAXEER_CONNECT_API: process.env.NEXT_PUBLIC_PAXEER_CONNECT_API,
+    NEXT_PUBLIC_PAXEER_BROWSER_API: process.env.NEXT_PUBLIC_PAXEER_BROWSER_API,
   };
 }
 

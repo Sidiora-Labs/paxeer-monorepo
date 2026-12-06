@@ -73,14 +73,14 @@ export function useOutputTokenCatalogue(enabled = true) {
     enabled,
     staleTime: LIST_TTL,
     gcTime: Infinity,
-    refetchOnMount: true,
+    refetchOnMount: 'always',
     refetchOnWindowFocus: false,
     refetchOnReconnect: true,
     initialData: () => ({
       tokens: mergeOutputTokens([], getCachedLaunchpadTokens()?.tokens ?? []),
       warning: null,
     }),
-    initialDataUpdatedAt: 0,
+    initialDataUpdatedAt: () => getCachedLaunchpadTokens()?.updatedAt ?? 0,
   });
   const error = query.error ?? query.data?.warning ?? null;
   return {

@@ -98,10 +98,16 @@ test(
 async function shellLookFunctionalBackUsesTheColdShellParent() {
   window.history.replaceState(null, '', '/wallet/?screen=token-detail&token=pax');
   await mount(true);
-  expect(window.history.state.paxportDepth).toBe(0);
+  expect(window.history.state.paxportDepth).toBe(1);
   const back = container.querySelector<HTMLButtonElement>('[data-shell-back]');
   if (!back) throw new Error('Back is missing');
-  await act(async () => back.click());
+  await act(async () => {
+    const popped = new Promise<void>((resolve) =>
+      window.addEventListener('popstate', () => resolve(), { once: true })
+    );
+    back.click();
+    await popped;
+  });
   expect(window.location.pathname + window.location.search).toBe('/wallet/');
   expect(window.history.state.paxportDepth).toBe(0);
   expect(fallbackBackTarget('/wallet/account/history/')).toBe('/wallet/account/');

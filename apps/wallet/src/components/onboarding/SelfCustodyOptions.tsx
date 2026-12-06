@@ -8,6 +8,7 @@ import type { Eip6963ProviderDetail } from '@paxeer/wallet';
 import type { SetupFlow } from '@/widgets/walletSetup';
 import { FRAME_BODY, FRAME_TITLE, OnboardingFrame } from './OnboardingFrame';
 import { useOnboardingCopy } from './onboarding-copy';
+import { useLegacyImportCopy, useLegacyWalletRecords } from '@/wallet/legacy-wallet';
 
 export interface SelfCustodyOptionsProps {
   injected: readonly Eip6963ProviderDetail[];
@@ -42,17 +43,31 @@ export function SelfCustodyOptions({
   onSetup,
 }: SelfCustodyOptionsProps) {
   const copy = useOnboardingCopy();
+  const legacyCopy = useLegacyImportCopy();
+  const legacyRecords = useLegacyWalletRecords();
   return (
     <OnboardingFrame view="self-custody" onBack={onBack}>
       <h1 className={FRAME_TITLE}>{copy.selfCustodyTitle}</h1>
       <p className={FRAME_BODY}>{copy.selfCustodyBody}</p>
       {error && (
         <Notice tone="error" className="mt-4">
-          {error}
+          {copy.walletNotConnected}
         </Notice>
       )}
       {unlockRow && <div className="mt-6">{unlockRow}</div>}
       {deviceOptions && <div className="mt-6 flex flex-col gap-6">{deviceOptions}</div>}
+      {!!legacyRecords?.length && onSetup && (
+        <ListGroup surface="raised" className="mt-6">
+          <ListRow
+            kind="nav"
+            icon={<RotateCcw />}
+            title={legacyCopy.offer}
+            disabled={!localAvailable || busy}
+            onClick={() => onSetup('legacy')}
+            className="desktop:bg-pax-control"
+          />
+        </ListGroup>
+      )}
       {!deviceOptions && onSetup && (
         <ListGroup
           eyebrow={copy.deviceGroup}

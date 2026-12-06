@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useWalletState } from '@/providers/WalletProvider';
 import { useWallet } from '@/wallet/WalletProvider';
 import { showWalletShell } from '@/components/onboarding/shell-entry';
 import { Onboarding } from '@/components/onboarding/Onboarding';
+import { custodyChoiceRepository } from '@/platform/storage/repositories';
 import { routeGuard, type ShellRoute } from '@/domains/shell';
 import { LockGate, ProofHost } from '@/widgets/lock';
 import { useSetupHold } from '@/widgets/walletSetup/hold';
@@ -28,7 +29,23 @@ function SignedInShell() {
 
 export function ShellWidget() {
   const { activeAccount } = useWalletState();
-  const { status, mode, embeddedLock } = useWallet();
+  const { status, mode, busy, embeddedLock, hasLocalWallet, localState } = useWallet();
+  const lastMode = useRef(mode);
+  const hasDeviceWallet = hasLocalWallet || localState.hasWallet;
+  const custodyChoice = custodyChoiceRepository.read();
+  const returningToEmail =
+    status === 'signed-out' &&
+    !hasDeviceWallet &&
+    (custodyChoice === 'embedded' || (custodyChoice === null && lastMode.current === 'embedded'));
+  useEffect(() => {
+    if (mode !== null) lastMode.current = mode;
+    if (status !== 'signed-out' || busy) return;
+    // Keep the sign-in choice after the provider finishes clearing its session records.
+    if (returningToEmail && custodyChoiceRepository.read() === null) {
+      custodyChoiceRepository.write('embedded');
+    }
+    lastMode.current = null;
+  }, [status, mode, busy, returningToEmail]);
   const [protectionAnswered, setProtectionAnswered] = useState(false);
   useEffect(() => {
     if (status === 'signed-out') setProtectionAnswered(false);
@@ -85,7 +102,10 @@ export function ShellWidget() {
       <SignedInShell />
     </ShellProvider>
   ) : (
-    <Onboarding onDone={finishOnboarding} />
+    <Onboarding
+      initialStep={returningToEmail ? 'embedded-signin' : 'welcome'}
+      onDone={finishOnboarding}
+    />
   );
   return <LockGate>{content}</LockGate>;
 }

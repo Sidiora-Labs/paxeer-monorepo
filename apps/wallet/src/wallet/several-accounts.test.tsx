@@ -171,6 +171,7 @@ async function switch_cancels_pending_approvals_and_bumps_the_epoch() {
   let second!: Awaited<ReturnType<WalletContextValue['addDerivedAccount']>>;
   await act(async () => {
     second = await wallet().addDerivedAccount(first.secretId!);
+    await wallet().switchAccount(second.id);
   });
   const before = wallet();
   const text = 'Select an account';
@@ -210,6 +211,7 @@ async function switch_emits_accountsChanged() {
   let second!: Awaited<ReturnType<WalletContextValue['addDerivedAccount']>>;
   await act(async () => {
     second = await wallet().addDerivedAccount(first.secretId!);
+    await wallet().switchAccount(second.id);
   });
   expect(events).toEqual([[second.address]]);
   expect(await previous.provider.request({ method: 'eth_accounts' })).toEqual([second.address]);
@@ -227,13 +229,14 @@ async function cold_start_reopens_the_active_account() {
   let second!: Awaited<ReturnType<WalletContextValue['addDerivedAccount']>>;
   await act(async () => {
     second = await wallet().addDerivedAccount(first.secretId!, 'Savings');
+    await wallet().switchAccount(second.id);
     await wallet().renameAccount(first.id, 'Daily');
     await wallet().reorderAccounts([second.id, first.id]);
     await wallet().setAccountHidden(first.id, true);
   });
   await unmount();
   await mount();
-  expect(wallet().status).toBe('locked');
+  expect(wallet().status).toBe('ready');
   expect(wallet().activeAccount?.id).toBe(second.id);
   expect(wallet().address).toBe(second.address);
   expect(wallet().accounts.map((account) => account.id)).toEqual([second.id, first.id]);

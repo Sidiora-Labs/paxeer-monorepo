@@ -1,0 +1,247 @@
+[pack]
+format = "hyperfide.spec-pack/1"
+name = "goal-2-network"
+version = "0.2.11"
+title = "Goal 2: network work for EvoSwap pools: feed additions, pricefeed v2, first-in-block oracle, curve maths, reads"
+directory = "spec/goal-2-network"
+predecessor = "0.2.10"
+
+[member.requirements]
+path = "spec/goal-2-network/requirements.kvx"
+role = "requirement"
+sha256 = "d1863c6690a543c1429532fb2c5adac21ca7f9fea4c3655317dab79096f38c68"
+
+[member.pools-interface]
+path = "spec/goal-2-network/contract/evoswap-pools-interface.md"
+role = "contract"
+sha256 = "418272e792b63e19273e429523219a8ab370978b4899961d1feac04adad3e1f2"
+
+[member.design]
+path = "spec/goal-2-network/design.md"
+role = "design"
+sha256 = "9df2e67adbb6d179a51ad763ea091919d528bdab267b64baa0368f2fd4711438"
+
+[member.seams]
+path = "spec/goal-2-network/seams.md"
+role = "design"
+sha256 = "4d075ecbfd8ce43b3fbae6bd585e969bb3f6c50aaebda9a5686da4e50f6d08e5"
+
+[member.seam-modules-pricefeed-keeper-goal2-store-go]
+path = "spec/goal-2-network/seams/modules/pricefeed/keeper/goal2_store.go"
+role = "reference"
+sha256 = "6d32b84de1b7c0371dc602dfe90fe8c3cc005f3e5582d66264c480988d23b0cd"
+
+[member.seam-modules-pricefeed-types-goal2-go]
+path = "spec/goal-2-network/seams/modules/pricefeed/types/goal2.go"
+role = "reference"
+sha256 = "4bf0f759d68c93bce47121889afe6e9c59a1e29b2f395f200184932a1a367843"
+
+[feature.n0]
+title = "Parallel set"
+wave = 0
+summary = "Harness, sidecar, pricefeed v2, aggregate log, first-in-block refresh, node reads and explorer, all at once."
+context = ["requirements", "pools-interface", "design", "seams"]
+
+[feature.n1]
+title = "Curve-maths precompile"
+wave = 1
+summary = "The curve-maths precompile on the vectors handed off by the evoswap reference."
+context = ["requirements", "pools-interface", "design", "seams"]
+
+[feature.n2]
+title = "Upgrade plan wiring"
+wave = 2
+summary = "One plan, activation, fail-fast, receipts and log wiring; nothing scheduled."
+context = ["requirements", "pools-interface", "design", "seams"]
+
+[feature.n3]
+title = "Qualification"
+wave = 3
+summary = "applycheck scenarios on a localnet across the plan height and the release checklist."
+context = ["requirements", "pools-interface", "design", "seams"]
+
+[task.n0.harness]
+feature = "n0"
+title = "Contract check and the pools rehearsal harness"
+text = "Parallel dispatch: the tasks this one builds on may not have landed. Build against the contract member, the design member and seams.md; create the seam files your writes list byte for byte from spec/<pack>/seams/ when absent and never change them; write inventory fragments exactly as seams.md 6 states; stub only inside your own writes; report every stub. tools/pools-contract/check.py (the contract member version against precompiles/pmmmath/version.go when present and the 0x1020 v2 declarations of PriceFeed.sol when present) and tools/pools-rehearsal/run.py: build paxd, start a loopback localnet with one sequencing node and one follower, apply a transaction list and run paxd applycheck (sequencer, fast follower, ordinary follower) on a stopped copy of the home, writing a comparison report."
+do_1 = "run.py accepts --home, --transactions and --plan-height, refuses any endpoint that is not loopback and prints one line per transaction and form; cases with a fake paxd; README; docs/goal-2/README.md points at the design member."
+reqs = ["9.1"]
+writes = ["tools/pools-contract/check.py", "tools/pools-contract/test_check.py", "tools/pools-rehearsal/run.py", "tools/pools-rehearsal/test_run.py", "tools/pools-rehearsal/README.md", "docs/goal-2/README.md"]
+implements = []
+consumes = ["pools-interface"]
+inputs = ["requirements", "design", "seams"]
+requires = []
+environment_profile = "paxeer-chain"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "python3 -m unittest tools/pools-contract/test_check.py tools/pools-rehearsal/test_run.py && python3 tools/pools-contract/check.py --member spec/goal-2-network/contract/evoswap-pools-interface.md"
+
+[task.n0.feed-sidecar]
+feature = "n0"
+title = "Sidecar feed additions: stable index symbols and a streaming source"
+text = "Parallel dispatch: the tasks this one builds on may not have landed. Build against the contract member, the design member and seams.md; create the seam files your writes list byte for byte from spec/<pack>/seams/ when absent and never change them; write inventory fragments exactly as seams.md 6 states; stub only inside your own writes; report every stub. The price sidecar gains index symbols for USDC, USDT and USDL beside PERP_<SYM>_USDC and a streaming source (the gateway WebSocket index stream through the tungstenite crate already in services/platform/Cargo.lock) with the 1000 ms REST poll as fallback, keeping every observation check; the governance market append is a proposal file, not submitted."
+do_1 = "src/chainflow.rs symbol kinds; src/stream.rs subscribe, reconnect with backoff, freshness; the round builder prefers the newest fresh source; Cargo.toml adds tungstenite at the locked version and Cargo.lock records the edge."
+do_2 = "tools/price-sidecar/config.template.json gains the three markets (ids 18, 19, 20 at the count of 18) and stream settings; docs/release/goal-2/pricefeed-stable-markets.proposal.json and .md (the owner decides submission)."
+do_3 = "Cases: stub stream, reconnect, stale stream falls back to poll, index symbols, a stable observation vector."
+reqs = ["1.1", "1.2"]
+writes = ["services/platform/hosted/feeder/src/chainflow.rs", "services/platform/hosted/feeder/src/stream.rs", "services/platform/hosted/feeder/src/lib.rs", "services/platform/hosted/feeder/src/bin/price-sidecar/main.rs", "services/platform/hosted/feeder/src/bin/price-sidecar/round.rs", "services/platform/hosted/feeder/Cargo.toml", "services/platform/Cargo.lock", "services/platform/hosted/feeder/tests/chainflow.rs", "services/platform/hosted/feeder/tests/stream.rs", "services/platform/hosted/feeder/tests/sidecar_stream_fallback.rs", "services/platform/hosted/feeder/tests/fixtures/chainflow_ticker_usdt_index.json", "tools/price-sidecar/config.template.json", "docs/release/goal-2/pricefeed-stable-markets.proposal.json", "docs/release/goal-2/pricefeed-stable-markets.md"]
+implements = []
+consumes = ["pools-interface"]
+inputs = ["requirements", "design", "seams"]
+requires = []
+environment_profile = "paxeer-chain"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "cargo test --locked --manifest-path services/platform/hosted/feeder/Cargo.toml && cargo clippy --locked --manifest-path services/platform/hosted/feeder/Cargo.toml --lib --bins -- -D warnings"
+
+[task.n0.pricefeed-v2]
+feature = "n0"
+title = "Pricefeed v2: extended aggregate record and getRound views"
+text = "Parallel dispatch: the tasks this one builds on may not have landed. Build against the contract member, the design member and seams.md; create the seam files your writes list byte for byte from spec/<pack>/seams/ when absent and never change them; write inventory fragments exactly as seams.md 6 states; stub only inside your own writes; report every stub. While IsV2Live (seam goal2_store.go), aggregateMarket also writes AggregateExt (newest source time, reporting power bps rounded down, dispersion bps rounded up, round sequence incremented when index or timestamp changes); 0x1020 gains getRound and getRounds (contract P5) as a precompile version served only from the plan (registered by n2.upgrade-plan). With the flag off nothing is written and replay is identical."
+do_1 = "precompiles/pricefeed/abi_test.go pins PriceFeed.sol to the v1 functions and events: keep every v1 assertion for abi/abi.json and check the v2 declarations (getRound, getRounds, Round, PriceAggregated) separately against abi/abi_v2.json (ruling R1)."
+do_2 = "keeper cases with the flag off and on; precompile v2 ABI JSON and PriceFeed.sol additions, views_v2.go, golden files, gas 3000 + 16 per input byte, at most 64 ids; tests/ci/data/intentional_copies.txt only if a pinned copy changes."
+reqs = ["2.1", "2.2"]
+writes = ["modules/pricefeed/types/goal2.go", "modules/pricefeed/keeper/goal2_store.go", "modules/pricefeed/keeper/aggregate.go", "modules/pricefeed/keeper/aggregate_test.go", "modules/pricefeed/keeper/aggregate_ext_test.go", "precompiles/pricefeed/PriceFeed.sol", "precompiles/pricefeed/abi/abi.json", "precompiles/pricefeed/abi/abi_v2.json", "precompiles/pricefeed/abi/abi.go", "precompiles/pricefeed/views_v2.go", "precompiles/pricefeed/views_v2_test.go", "precompiles/pricefeed/pricefeed.go", "precompiles/pricefeed/testdata/views_v2_golden.json", "precompiles/pricefeed/abi_test.go", "precompiles/pricefeed/views_golden_test.go", "tests/ci/data/intentional_copies.txt"]
+implements = []
+consumes = ["pools-interface"]
+inputs = ["requirements", "design", "seams"]
+requires = []
+environment_profile = "paxeer-chain"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh /opt/paxeer-native/prepare.sh && go test ./modules/pricefeed/... ./precompiles/pricefeed/..."
+
+[task.n0.pricefeed-log]
+feature = "n0"
+title = "Aggregate log: synthetic receipt kind 4 and PriceAggregated"
+text = "Parallel dispatch: the tasks this one builds on may not have landed. Build against the contract member, the design member and seams.md; create the seam files your writes list byte for byte from spec/<pack>/seams/ when absent and never change them; write inventory fragments exactly as seams.md 6 states; stub only inside your own writes; report every stub. Synthetic receipt kind 4 (tag pricefeed-aggregate, provisional index MaxUint32 - 4, kinds 1 to 3 unchanged); the keeper functions SetAggregateLogSink, SnapshotAggregates and EmitAggregateLogs of seams.md 7; the EVM keeper EmitAggregateLogs writing one PriceAggregated log per changed market from 0x1020 in market id order. Wiring into MidBlock is n2.upgrade-plan."
+do_1 = "Cases: kinds 1 to 3 keep hashes and indices; change detection; fake sink; ordering; an eth_getLogs case over a block with a kind-4 receipt (rpc/pricefeed_logs_test.go, functions named TestPricefeedLogs...)."
+reqs = ["3.1", "3.2"]
+writes = ["modules/pricefeed/types/goal2.go", "modules/pricefeed/keeper/goal2_store.go", "modules/evm/keeper/synthetic_receipts.go", "modules/evm/keeper/synthetic_receipts_test.go", "modules/evm/keeper/pricefeed_logs.go", "modules/evm/keeper/pricefeed_logs_test.go", "modules/pricefeed/keeper/aggregate_log.go", "modules/pricefeed/keeper/aggregate_log_test.go", "modules/pricefeed/keeper/keeper.go", "modules/pricefeed/keeper/keeper_test.go", "rpc/pricefeed_logs_test.go", "rpc/synthetic_receipts_test.go"]
+implements = []
+consumes = ["pools-interface"]
+inputs = ["requirements", "design", "seams"]
+requires = []
+environment_profile = "paxeer-chain"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh /opt/paxeer-native/prepare.sh && grep -q 'func TestPricefeedLogs' rpc/pricefeed_logs_test.go && go test ./modules/evm/keeper/ ./modules/pricefeed/keeper/ && go test ./rpc/ -run PricefeedLogs"
+
+[task.n0.first-in-block]
+feature = "n0"
+title = "First-in-block oracle refresh: price lane and Open aggregation"
+text = "Parallel dispatch: the tasks this one builds on may not have landed. Build against the contract member, the design member and seams.md; create the seam files your writes list byte for byte from spec/<pack>/seams/ when absent and never change them; write inventory fragments exactly as seams.md 6 states; stub only inside your own writes; report every stub. While IsOpenAggregationLive, at block Open after BeginBlock and before any EVM transaction the sequencing node admits the pending MsgSubmitPrices of bonded feeders as a price lane and runs OpenAggregate; followers replay the lane in batch order and call the same hook at the same point; applycheck forms include it; MidBlock aggregation stays. With the flag off nothing changes."
+do_1 = "node/sequencer/price_lane.go, executor.go, follower.go, consensus_source.go (lane transactions are not admitted again), apply_check.go; node/open_block.go App.OpenBlockOracle; keeper open_aggregate.go and mark.go (a second aggregation with no new observation leaves aggregate and mark unchanged)."
+do_2 = "node/open_block_test.go functions are named TestOpenBlock... Cases: leader and follower identical across the flag; perps EndBlock reads unchanged; an EVM transaction in block N reads the Open aggregate of block N."
+reqs = ["4.1", "4.2", "4.3"]
+writes = ["modules/pricefeed/types/goal2.go", "modules/pricefeed/keeper/goal2_store.go", "node/sequencer/price_lane.go", "node/sequencer/price_lane_test.go", "node/sequencer/executor.go", "node/sequencer/executor_test.go", "node/sequencer/follower.go", "node/sequencer/follower_test.go", "node/sequencer/consensus_source.go", "node/sequencer/consensus_source_test.go", "node/sequencer/apply_check.go", "node/sequencer/apply_check_test.go", "node/open_block.go", "node/open_block_test.go", "modules/pricefeed/keeper/open_aggregate.go", "modules/pricefeed/keeper/open_aggregate_test.go", "modules/pricefeed/keeper/mark.go", "modules/pricefeed/keeper/mark_test.go"]
+implements = []
+consumes = ["pools-interface"]
+inputs = ["requirements", "design", "seams"]
+requires = []
+environment_profile = "paxeer-chain"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh /opt/paxeer-native/prepare.sh && grep -q 'func TestOpenBlock' node/open_block_test.go && go test ./node/sequencer/... ./modules/pricefeed/keeper/ && go test ./node/ -run OpenBlock"
+
+[task.n0.explorer-pools]
+feature = "n0"
+title = "Explorer indexing and API for EvoSwap pools and aggregate rounds"
+text = "Parallel dispatch: the tasks this one builds on may not have landed. Build against the contract member, the design member and seams.md; create the seam files your writes list byte for byte from spec/<pack>/seams/ when absent and never change them; write inventory fragments exactly as seams.md 6 states; stub only inside your own writes; report every stub. Index EvoPoolManager events (Initialize, OraclePoolInitialized, Swap, OracleSwap, ModifyLiquidity, OracleLiquidity, OracleModeChanged) and PriceAggregated logs into new tables and serve the routes of contract P9 under /api/v2/paxeer-x/ with keyset paging; the manager address comes from configuration."
+do_1 = "Schemas, migration, fetcher, transform, controllers, views, OpenAPI entries; cases for decoding, import, paging and each route; existing paxeer_x feed cases keep passing; scripts/with-test-postgres.sh for the suites."
+reqs = ["8.1", "8.2"]
+writes = ["services/explorer/backend/apps/explorer/lib/explorer/chain/paxeer_x/pool.ex", "services/explorer/backend/apps/explorer/lib/explorer/chain/paxeer_x/pool_event.ex", "services/explorer/backend/apps/explorer/lib/explorer/chain/paxeer_x/pools.ex", "services/explorer/backend/apps/explorer/lib/explorer/chain/paxeer_x/price_round.ex", "services/explorer/backend/apps/explorer/priv/repo/migrations/20261206000000_create_paxeer_x_pools_tables.exs", "services/explorer/backend/apps/indexer/lib/indexer/fetcher/paxeer_x/pool_events.ex", "services/explorer/backend/apps/indexer/lib/indexer/transform/paxeer_x_pool_logs.ex", "services/explorer/backend/apps/indexer/config/dev/paxeer_x.exs", "services/explorer/backend/apps/indexer/config/prod/paxeer_x.exs", "services/explorer/backend/apps/indexer/config/test/paxeer_x.exs", "services/explorer/backend/apps/block_scout_web/lib/block_scout_web/controllers/api/v2/paxeer_x/pools_controller.ex", "services/explorer/backend/apps/block_scout_web/lib/block_scout_web/views/api/v2/paxeer_x/pools_view.ex", "services/explorer/backend/apps/block_scout_web/lib/block_scout_web/controllers/api/v2/paxeer_x/feed_controller.ex", "services/explorer/backend/apps/block_scout_web/lib/block_scout_web/views/api/v2/paxeer_x/feed_view.ex", "services/explorer/backend/apps/block_scout_web/lib/block_scout_web/schemas/api/v2/paxeer_x/pool.ex", "services/explorer/backend/apps/block_scout_web/lib/block_scout_web/schemas/api/v2/paxeer_x/price_round.ex", "services/explorer/backend/apps/block_scout_web/lib/block_scout_web/routers/api_router.ex", "services/explorer/backend/apps/explorer/test/explorer/chain/paxeer_x/pools_test.exs", "services/explorer/backend/apps/indexer/test/indexer/transform/paxeer_x_pool_logs_test.exs", "services/explorer/backend/apps/indexer/test/indexer/fetcher/paxeer_x/pool_events_test.exs", "services/explorer/backend/apps/block_scout_web/test/block_scout_web/controllers/api/v2/paxeer_x/pools_controller_test.exs", "services/explorer/backend/apps/block_scout_web/test/block_scout_web/controllers/api/v2/paxeer_x/feed_rounds_test.exs", "services/explorer/backend/scripts/with-test-postgres.sh"]
+implements = []
+consumes = ["pools-interface"]
+inputs = ["requirements", "design", "seams"]
+requires = []
+environment_profile = "paxeer-explorer"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "cd services/explorer/backend && bash scripts/with-test-postgres.sh mix test apps/explorer/test/explorer/chain/paxeer_x/pools_test.exs apps/indexer/test/indexer/transform/paxeer_x_pool_logs_test.exs apps/indexer/test/indexer/fetcher/paxeer_x/pool_events_test.exs apps/block_scout_web/test/block_scout_web/controllers/api/v2/paxeer_x/pools_controller_test.exs apps/block_scout_web/test/block_scout_web/controllers/api/v2/paxeer_x/feed_rounds_test.exs apps/block_scout_web/test/block_scout_web/controllers/api/v2/paxeer_x/feed_controller_test.exs"
+
+[task.n1.pmmmath]
+feature = "n1"
+title = "Curve-maths precompile 0x101F (pmmmath), bit-identical to the vectors"
+text = "Terminal task: it starts when its requires have landed. A pure precompile with fixed gas (2000 + 16 per input byte) implementing integrate, solveTrade, solveTarget and quoteSwap (contract P5) in Go integer arithmetic exactly as seams.md 1.6, equal to the evoswap vectors of hand-off H1 (the dispatcher places them under /workspace/handoff/evoswap/vectors/; copy the pmm and oracle-swap files unchanged into testdata); constructor and constants of seams.md 7; SPDX BUSL-1.1 headers as the curve."
+do_1 = "Cases: every vector, gas table, malformed input, delegatecall refused, no state access; registration in setup is n2.upgrade-plan."
+reqs = ["5.1", "5.2"]
+writes = ["precompiles/pmmmath/pmmmath.go", "precompiles/pmmmath/maths.go", "precompiles/pmmmath/abi/abi.json", "precompiles/pmmmath/abi/abi.go", "precompiles/pmmmath/PmmMath.sol", "precompiles/pmmmath/version.go", "precompiles/pmmmath/README.md", "precompiles/pmmmath/pmmmath_test.go", "precompiles/pmmmath/vectors_test.go", "precompiles/pmmmath/testdata/pmm-integrate.json", "precompiles/pmmmath/testdata/pmm-solve-trade.json", "precompiles/pmmmath/testdata/pmm-solve-target.json", "precompiles/pmmmath/testdata/oracle-swap.json"]
+implements = []
+consumes = ["pools-interface"]
+inputs = ["requirements", "design", "seams"]
+requires = ["n0.harness"]
+environment_profile = "paxeer-chain"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh /opt/paxeer-native/prepare.sh && go test ./precompiles/pmmmath/... && python3 tools/pools-contract/check.py --member spec/goal-2-network/contract/evoswap-pools-interface.md"
+
+[task.n0.px-rpc]
+feature = "n0"
+title = "Node reads: px_getOracleRound(s), px_getPools, px_getPool, px_quotePool"
+text = "Parallel dispatch: the tasks this one builds on may not have landed. Build against the contract member, the design member and seams.md; create the seam files your writes list byte for byte from spec/<pack>/seams/ when absent and never change them; write inventory fragments exactly as seams.md 6 states; stub only inside your own writes; report every stub. The px methods of contract P9: rounds from the pricefeed keeper (AggregateExt when present) with ageMs against the head block time, read through GetAggregateExt of the seam goal2_store.go (cases write it with SetAggregateExt, so nothing waits for n0.pricefeed-v2); pools from the configured manager through internal read-only calls at the head; px_quotePool through a read-only call of the configured quoter. RPC only, no consensus change."
+do_1 = "rpc/px_pools.go, rpc/px_oracle.go; registration in rpc/server.go; [pools] manager and quoter in the RPC configuration with template and denylist cases; cases below and above the v2 flag, absent configuration, paging; case functions in rpc/px_pools_test.go are named TestPxPools... and in rpc/px_oracle_test.go TestPxOracle... (the verify runs only those; the existing TestPxNodeRoot* cases build Rust programs and are not part of this gate)."
+do_2 = "Node-served px methods are listed in the public route catalogue: add the five methods as node_rpc routes in rpc/generate_px_catalogue.py, regenerate rpc/px_route_catalogue.json with it, and assert each appears once."
+reqs = ["7.1"]
+writes = ["modules/pricefeed/types/goal2.go", "modules/pricefeed/keeper/goal2_store.go", "rpc/px_pools.go", "rpc/px_oracle.go", "rpc/px_pools_test.go", "rpc/px_oracle_test.go", "rpc/server.go", "rpc/generate_px_catalogue.py", "rpc/px_route_catalogue.json", "rpc/config/config.go", "rpc/config/config_test.go", "rpc/config/template_test.go"]
+implements = []
+consumes = ["pools-interface"]
+inputs = ["requirements", "design", "seams"]
+requires = []
+environment_profile = "paxeer-chain"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh /opt/paxeer-native/prepare.sh && grep -q 'func TestPxPools' rpc/px_pools_test.go && grep -q 'func TestPxOracle' rpc/px_oracle_test.go && go test ./rpc/ -run 'TestPxPools|TestPxOracle' && go test ./rpc/config/..."
+
+[task.n2.upgrade-plan]
+feature = "n2"
+title = "Upgrade plan, activation, fail-fast and receipts wiring for the stage-2 items"
+text = "Terminal task: it starts when its requires have landed. One plan named by the constant GOAL2_PLAN_NAME = v7.1.0 (the release may rename it by that constant and the tags entry; never v7.0): the handler sets Goal2Flags.V2Live and, only when the plan info carries first_in_block true, OpenAggregationLive; activation serves pricefeed v2 and pmmmath 0x101F from the plan; 0x101F joins the fast-path fail-fast set; app.go sets the aggregate log sink and MidBlock runs the sequence of seams.md 7; the consensus-commit ledger entry and draft release notes; nothing scheduled or released."
+do_1 = "node/upgrades_goal2.go, upgrades.go, tags; node/precompiles_goal2.go; node/giga_goal2.go; node/app.go; precompiles/setup.go; modules/pricefeed/abci.go; docs."
+do_2 = "The existing node cases that pin the known plan list, the tag list and the fail-fast set (historical_upgrade_plans_test.go, upgrades_test.go, upgrades_activation_test.go, tags_test.go, giga_precompiles_test.go) are in the writes: extend them for the goal-2 plan and 0x101F, never weaken them. Test function names in the three new node case files start with TestGoal2. Cases: replay below the plan identical; activation and fail-fast parity on both paths; the handler refuses bad plan info; the plan name is not v7.0; MidBlock emits logs only when V2Live."
+reqs = ["6.1", "6.2", "6.3"]
+writes = ["modules/pricefeed/types/goal2.go", "modules/pricefeed/keeper/goal2_store.go", "node/upgrades_goal2.go", "node/upgrades_goal2_test.go", "node/upgrades.go", "node/tags", "node/precompiles_goal2.go", "node/precompiles_goal2_test.go", "node/giga_goal2.go", "node/giga_goal2_test.go", "node/app.go", "precompiles/setup.go", "precompiles/setup_test.go", "modules/pricefeed/abci.go", "modules/pricefeed/module_test.go", "node/historical_upgrade_plans_test.go", "node/upgrades_test.go", "node/upgrades_activation_test.go", "node/tags_test.go", "node/giga_precompiles_test.go", "docs/release/consensus-commits.md", "docs/release/goal-2-release-notes.md", "docs/system/precompiles.md"]
+implements = []
+consumes = ["pools-interface"]
+inputs = ["requirements", "design", "seams"]
+requires = ["n0.pricefeed-v2", "n0.pricefeed-log", "n0.first-in-block", "n1.pmmmath"]
+environment_profile = "paxeer-chain"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh /opt/paxeer-native/prepare.sh && grep -q 'func TestGoal2' node/upgrades_goal2_test.go && grep -q 'func TestGoal2' node/precompiles_goal2_test.go && grep -q 'func TestGoal2' node/giga_goal2_test.go && go test ./node/ -run 'Goal2|Giga' && go test ./precompiles/ && go test ./modules/pricefeed/"
+
+[task.n3.qualification]
+feature = "n3"
+title = "Qualification: applycheck scenarios and the closing gate"
+text = "Terminal task: it starts when its requires have landed. Run the harness over the evoswap first-of-kind set of hand-off H2 (copy /workspace/handoff/evoswap/rehearsal/ unchanged into tools/pools-rehearsal/fixtures/) and over every stage-2 behaviour across the plan height on a loopback localnet; write the release checklist each owner decision needs."
+do_1 = "tools/pools-rehearsal/scenarios.py (stage1_first_of_kind, pricefeed_v2, aggregate_log, first_in_block, pmmmath; three applycheck forms each); docs/release/goal-2-qualification.md. The touched packages, giga parity and the sidecar ran in their own tasks' gates and the wave gates; this gate runs the localnet scenarios only (disk)."
+reqs = ["9.2", "9.3"]
+writes = ["tools/pools-rehearsal/scenarios.py", "tools/pools-rehearsal/test_scenarios.py", "tools/pools-rehearsal/fixtures/bytecode.json", "tools/pools-rehearsal/fixtures/transactions.json", "tools/pools-rehearsal/fixtures/expected.json", "docs/release/goal-2-qualification.md"]
+implements = []
+consumes = ["pools-interface"]
+inputs = ["requirements", "design", "seams"]
+requires = ["n2.upgrade-plan", "n0.feed-sidecar", "n0.explorer-pools", "n0.px-rpc"]
+environment_profile = "paxeer-chain"
+cpu_millis = 8000
+memory_mb = 16384
+disk_mb = 24576
+timeout_seconds = 5400
+verify_cmd = "sh /opt/paxeer-native/prepare.sh && python3 -m unittest tools/pools-rehearsal/test_scenarios.py && python3 tools/pools-rehearsal/scenarios.py --localnet --all"

@@ -1,0 +1,43 @@
+[service.wallet-connect]
+kind = "repo"
+dockerfile = "docker/wallet-connect/Dockerfile"
+root = "."
+watch = ["docker/wallet-connect/**", "services/wallet/connect/**"]
+health = "/healthz"
+restart = "ALWAYS"
+replicas = 1
+public = 1
+order = 10
+needs = ["wallet-postgres"]
+
+[vars.wallet-connect]
+CONNECT_DATABASE_URL = "${{wallet-postgres.DATABASE_URL}}"
+PORT = "env:WALLET_WALLET_CONNECT_PORT"
+CONNECT_INTERNAL_TOKEN = "env:WALLET_WALLET_CONNECT_CONNECT_INTERNAL_TOKEN"
+CONNECT_TOKEN_PRIVATE_KEY = "env:WALLET_WALLET_CONNECT_CONNECT_TOKEN_PRIVATE_KEY"
+CONNECT_TOKEN_KEY_ID = "env:WALLET_WALLET_CONNECT_CONNECT_TOKEN_KEY_ID"
+WALLETCONNECT_PROJECT_ID = "env:WALLET_WALLET_CONNECT_WALLETCONNECT_PROJECT_ID"
+CONNECT_WALLETCONNECT_RELAY_URL = "env:WALLET_WALLET_CONNECT_CONNECT_WALLETCONNECT_RELAY_URL"
+CONNECT_RISK_BLOCKLIST_URL = "env:WALLET_WALLET_CONNECT_CONNECT_RISK_BLOCKLIST_URL"
+CONNECT_RISK_RPC_URL = "env:WALLET_WALLET_CONNECT_CONNECT_RISK_RPC_URL"
+CONNECT_ALLOWED_ORIGINS = "env:WALLET_WALLET_CONNECT_CONNECT_ALLOWED_ORIGINS"
+
+[inputs.wallet-connect]
+# Listener port, as a positive TCP port number.
+WALLET_WALLET_CONNECT_PORT = "operator"
+# Controller pairing credential, as a random secret shared with the controller.
+WALLET_WALLET_CONNECT_CONNECT_INTERNAL_TOKEN = "generated"
+# SIWE token signing key, as an ES256 PKCS#8 PEM string.
+WALLET_WALLET_CONNECT_CONNECT_TOKEN_PRIVATE_KEY = "generated"
+# Published signing key identifier, as a nonempty string.
+WALLET_WALLET_CONNECT_CONNECT_TOKEN_KEY_ID = "operator"
+# WalletConnect project identifier, as a provider-issued identifier.
+WALLET_WALLET_CONNECT_WALLETCONNECT_PROJECT_ID = "provider"
+# WalletConnect relay endpoint, as an absolute WSS URL.
+WALLET_WALLET_CONNECT_CONNECT_WALLETCONNECT_RELAY_URL = "operator"
+# Risk list endpoint, as an absolute HTTPS URL.
+WALLET_WALLET_CONNECT_CONNECT_RISK_BLOCKLIST_URL = "operator"
+# Simulation endpoint, as an absolute HTTPS RPC URL.
+WALLET_WALLET_CONNECT_CONNECT_RISK_RPC_URL = "operator"
+# Wallet browser origins, as a comma-separated list of HTTPS origins.
+WALLET_WALLET_CONNECT_CONNECT_ALLOWED_ORIGINS = "operator"

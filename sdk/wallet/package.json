@@ -1,7 +1,7 @@
 {
   "name": "@paxeer/wallet",
-  "version": "0.1.0",
-  "description": "Paxeer Universal Embedded Wallet SDK — drop-in for any Paxeer app. Email/social sign-in via Supabase, transparent server-side signing, no popups.",
+  "version": "0.2.0",
+  "description": "Paxeer Universal Embedded Wallet SDK \u2014 drop-in for any Paxeer app. Email/social sign-in via Supabase, transparent server-side signing, no popups.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -10,43 +10,49 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    },
-    "./react": {
-      "types": "./dist/react.d.ts",
-      "import": "./dist/react.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./provider": {
-      "types": "./src/provider.ts",
-      "default": "./src/provider.ts"
+      "types": "./dist/gateway-provider.d.ts",
+      "import": "./dist/gateway-provider.js",
+      "default": "./dist/gateway-provider.js"
     },
     "./receipt": {
-      "types": "./src/receipt.ts",
-      "default": "./src/receipt.ts"
+      "types": "./dist/receipt.d.ts",
+      "import": "./dist/receipt.js",
+      "default": "./dist/receipt.js"
     },
     "./types": {
-      "types": "./src/types.ts",
-      "default": "./src/types.ts"
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js",
+      "default": "./dist/types.js"
     },
     "./owner": {
       "types": "./dist/owner.d.ts",
-      "import": "./dist/owner.js"
+      "import": "./dist/owner.js",
+      "default": "./dist/owner.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js",
+      "default": "./dist/react.js"
     },
     "./agent-client": {
       "types": "./dist/agent-client.d.ts",
-      "import": "./dist/agent-client.js"
+      "import": "./dist/agent-client.js",
+      "default": "./dist/agent-client.js"
     }
   },
   "files": [
     "dist",
-    "src"
+    "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "pnpm --ignore-workspace run build:agent-sdk && tsc -p tsconfig.json",
-    "build:agent-sdk": "npm --prefix ../../services/agent/sdk/typescript ci --workspaces=false --no-audit --no-fund && npm --prefix ../../services/agent/sdk/typescript run build --workspaces=false",
+    "build": "node scripts/bundle-agent-sdk.mjs && tsc -p tsconfig.build.json && node scripts/bundle-agent-sdk.mjs --rewrite",
     "dev": "tsc -p tsconfig.json --watch",
-    "test": "pnpm --ignore-workspace run build:agent-sdk && vitest run",
-    "typecheck": "pnpm --ignore-workspace run build:agent-sdk && tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "echo 'lint: TODO (eslint config)'"
   },
   "peerDependencies": {
@@ -60,7 +66,6 @@
   "dependencies": {
     "@noble/curves": "^1.9.1",
     "@noble/hashes": "^1.8.0",
-    "@sidiora/layerx-sdk": "link:../../services/agent/sdk/typescript",
     "@supabase/supabase-js": "^2.45.4",
     "viem": "^2.56.9"
   },
@@ -70,8 +75,11 @@
     "react": "^19.0.0",
     "react-dom": "^19.3.1",
     "typescript": "^5.6.3",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.11",
+    "esbuild": "^0.28.0",
+    "rollup": "^4.0.0",
+    "rollup-plugin-dts": "^6.0.0",
+    "zod": "^4.6.6"
   },
-  "private": true,
   "packageManager": "pnpm@10.34.9+sha512.f49b5a8ea0fdedb44bb3c0c1d6575092a53c2950d95b7ad15df11f17974877a2de3a01c07e934e9b28ce716e51c09a94962c7306d09be2e1e4b18a8c8762fd32"
 }

@@ -361,7 +361,7 @@ describe('home row data', () => {
     const unknown = '0x0000000000000000000000000000000000000999';
     await render(<PortfolioTokenLogo key="unknown" token={{ address: unknown }} symbol="ROWT" />);
     expect(container.querySelector('img')?.getAttribute('src')).toBe(
-      `/wallet/api/token-icon/${unknown}`
+      `/wallet/api/token-icon/${unknown}/`
     );
     await act(async () => container.querySelector('img')!.dispatchEvent(new Event('error')));
     expect(container.querySelector('img')).toBeNull();

@@ -43,6 +43,7 @@ import {
   cn,
 } from '@/widgets/shell/kit';
 import { PHONE_WORDING } from '@/widgets/shell/phoneWording';
+import { addressInRows } from '@/widgets/accounts/accountFacts';
 
 /* ------------------------------------------------------------------ heights */
 
@@ -101,6 +102,28 @@ function sameOriginReferrer(): boolean {
 
 /** Back from a page outside the shell. */
 export function standaloneBack(backTarget: string): void {
+  try {
+    const stored = window.sessionStorage.getItem('paxport:v1:page-return');
+    const record = stored ? JSON.parse(stored) : null;
+    // Router paths omit the app base path; document paths include it.
+    const pagePath = (path: string) =>
+      path.replace(/^\/wallet(?=\/|$)/, '').replace(/\/+$/, '') || '/';
+    if (
+      record &&
+      typeof record.path === 'string' &&
+      typeof record.shellUrl === 'string' &&
+      pagePath(record.path) === pagePath(window.location.pathname) &&
+      record.shellUrl.startsWith('/') &&
+      new URL(record.shellUrl, window.location.origin).origin === window.location.origin
+    ) {
+      window.sessionStorage.removeItem('paxport:v1:page-return');
+      if (window.history.length > 1) window.history.back();
+      else window.location.replace(record.shellUrl);
+      return;
+    }
+  } catch {
+    // Storage can be unavailable; ordinary standalone navigation still works.
+  }
   const inSession =
     typeof window.history.state === 'object' &&
     window.history.state !== null &&
@@ -326,6 +349,7 @@ function LargeTitle({ text, rowRef }: { text: string; rowRef: RefObject<HTMLDivE
 
 export interface ShellHeaderAccount {
   name: string;
+  address?: string;
   avatarSrc?: string;
   onPress(): void;
 }
@@ -570,6 +594,7 @@ export function ShellHeader(props: ShellHeaderProps) {
   }
 
   // root-account: the account switcher heads the page; no title.
+  const address = addressInRows(account?.address ?? '');
   return (
     <header
       ref={bar}
@@ -585,14 +610,21 @@ export function ShellHeader(props: ShellHeaderProps) {
       >
         <button
           type="button"
-          aria-label={PHONE_WORDING.accounts(name)}
+          aria-label={PHONE_WORDING.accounts(address ? `${name}, ${address}` : name)}
           data-shell-account=""
           onClick={account?.onPress}
           className={cn('flex min-w-0 items-center rounded-full', FOCUS_RING, CHROME_PRESS)}
           style={{ height: CHROME.row, gap: CHROME.gap }}
         >
           <KitAvatar src={account?.avatarSrc} name={name} size={32} />
-          <span className={`min-w-0 truncate ${CHROME_TYPE.title}`}>{name}</span>
+          <span className="min-w-0 text-start">
+            <span className={`block truncate ${CHROME_TYPE.title}`}>{name}</span>
+            {address ? (
+              <span className="block truncate font-mono text-footnote text-pax-secondary">
+                {address}
+              </span>
+            ) : null}
+          </span>
           <KitChevronDownGlyph />
         </button>
         <Trailing trailing={trailing} max={2} />

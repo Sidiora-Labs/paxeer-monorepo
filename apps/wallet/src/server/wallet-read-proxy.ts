@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { READ_UPSTREAM_BASE } from '@/lib/read-upstream';
+import { parseWalletReadRequest, walletReadResponseHeaders } from '@/lib/wallet-read-contract';
 import {
   boundaryErrorResponse,
   encodePathSegments,
@@ -10,6 +12,7 @@ import {
 } from './http';
 
 export type WalletReadRoute =
+  | 'address-nfts'
   | 'pns-owned'
   | 'pns-domain'
   | 'pns-events'
@@ -24,6 +27,13 @@ interface ReadRoute {
   parameter?: 'name' | 'address';
   query: readonly string[];
 }
+
+const nftCursorPatterns: Readonly<Record<string, RegExp>> = {
+  items_count: /^\d{1,10}$/,
+  token_contract_address_hash: /^0x[0-9a-fA-F]{40}$/,
+  token_id: /^\d{1,78}$/,
+  token_type: /^ERC-(721|1155|404)$/,
+};
 
 function parseApiOrigin(configured: string | undefined): string | undefined {
   if (configured) {
@@ -56,6 +66,21 @@ export function readPointsApiOrigin(): string {
 }
 
 const ROUTES: Record<WalletReadRoute, ReadRoute> = {
+  'address-nfts': {
+    get origin() {
+      return READ_UPSTREAM_BASE;
+    },
+    path: '/api/v2/addresses/{address}/nft',
+    parameter: 'address',
+    query: [
+      'chain_id',
+      'fresh',
+      'items_count',
+      'token_contract_address_hash',
+      'token_id',
+      'token_type',
+    ],
+  },
   'pns-owned': {
     get origin() {
       return readPnsApiOrigin();
@@ -122,6 +147,16 @@ export function walletReadRequest(
     throw new HttpBoundaryError(400, 'ROUTE_INVALID', 'Read route is invalid');
   }
   const definition = ROUTES[route];
+  if (route === 'address-nfts') {
+    try {
+      const read = parseWalletReadRequest(request.nextUrl);
+      if (read.chainId !== 125 || !/^0x[0-9a-fA-F]{40}$/.test(parameters.address ?? '')) {
+        throw new Error();
+      }
+    } catch {
+      throw new HttpBoundaryError(400, 'QUERY_INVALID', 'Collectibles request is invalid');
+    }
+  }
   const keys = Object.keys(parameters);
   let path = definition.path;
   if (definition.parameter) {
@@ -148,6 +183,12 @@ export function walletReadRequest(
       throw new HttpBoundaryError(400, 'QUERY_INVALID', 'Query is invalid');
     }
     seen.add(key);
+    if (route === 'address-nfts') {
+      if (key === 'chain_id' || key === 'fresh') continue;
+      if (!Object.hasOwn(nftCursorPatterns, key) || !nftCursorPatterns[key].test(value)) {
+        throw new HttpBoundaryError(400, 'QUERY_INVALID', 'Collectibles pagination is invalid');
+      }
+    }
     upstream.searchParams.append(key, value);
   }
   return new Request(upstream, {
@@ -182,7 +223,15 @@ export async function proxyWalletRead(
   const timed = timeoutSignal(request.signal, 10_000);
   try {
     const upstream = walletReadRequest(request, route, parameters, timed.signal);
-    return await walletReadResponse(await fetch(upstream));
+    const response = await walletReadResponse(await fetch(upstream));
+    if (route === 'address-nfts') {
+      for (const [key, value] of Object.entries(
+        walletReadResponseHeaders(parseWalletReadRequest(request.nextUrl))
+      )) {
+        response.headers.set(key, value);
+      }
+    }
+    return response;
   } catch (error: unknown) {
     if (error instanceof HttpBoundaryError) return boundaryErrorResponse(error);
     if (timed.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {

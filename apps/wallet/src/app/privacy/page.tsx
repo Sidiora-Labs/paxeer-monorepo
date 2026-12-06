@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { FOCUS, TYPE } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
+import { WALLET_VERSION_LABEL } from '@/lib/version';
 import { DesktopFooter } from '@/components/nav/DesktopFooter';
 import { DesktopHeader } from '@/components/nav/DesktopHeader';
 import { PrivacyBackLink, PrivacyHeader } from './PrivacyHeader';
@@ -376,7 +377,7 @@ export default function PrivacyPage() {
         </div>
 
         <div className="mt-8 text-center">
-          <p className="text-footnote text-pax-tertiary">Paxport v1.0.0 — Paxeer Network</p>
+          <p className="text-footnote text-pax-tertiary">Paxeer Wallet {WALLET_VERSION_LABEL} — Paxeer Network</p>
         </div>
       </div>
       <div className="hidden desktop:block">

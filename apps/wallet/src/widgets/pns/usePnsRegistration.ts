@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ethers } from 'ethers';
+import { NameBuildStaleError, type NameBuild } from '@/lib/pns-build';
+import type { NameRegister } from './approval-adapter';
 import { PNS_CHAIN_ID } from '@/lib/pns';
 import { isNameCancellation, registrationError } from './outcomes';
 import type { PnsSearchResult } from './usePnsSearch';
@@ -13,6 +15,7 @@ import {
 } from './pnsRegistration';
 
 export interface PnsRegistrationContext {
+  register?: NameRegister;
   account: string | null;
   chainId: number | null;
   client: PnsController;
@@ -21,6 +24,9 @@ export interface PnsRegistrationContext {
 }
 
 export function usePnsRegistration(context: PnsRegistrationContext) {
+  const [build, setBuild] = useState<NameBuild | null>(null);
+  const [building, setBuilding] = useState(false);
+  const buildSequence = useRef(0);
   const latest = useRef(context);
   latest.current = context;
   const { account, chainId, client } = context;
@@ -55,7 +61,8 @@ export function usePnsRegistration(context: PnsRegistrationContext) {
         latest.current.account?.toLowerCase() === account.toLowerCase() &&
         latest.current.chainId === chainId &&
         latest.current.client === client &&
-        latest.current.isCurrent()
+        latest.current.isCurrent(),
+      context.register
     );
     const active = { session, journal, busy: false, automatic: false };
     owner.current = active;
@@ -63,13 +70,23 @@ export function usePnsRegistration(context: PnsRegistrationContext) {
       if (owner.current === active)
         setState((previous) => ({
           ...previous,
-          error: registrationError(reason),
-          reviewing: isNameCancellation(reason),
+          error:
+            reason instanceof NameBuildStaleError
+              ? 'The name transaction changed. Review it again before confirming.'
+              : registrationError(reason),
+          reviewing: isNameCancellation(reason) || reason instanceof NameBuildStaleError,
         }));
     };
     try {
       const intent = journal.current();
-      setState({ scope, intent, error: '', busy: !!intent, reviewing: false, attempt: null });
+      setState({
+        scope,
+        intent,
+        error: '',
+        busy: !!intent,
+        reviewing: !!intent && !['done', 'expired', 'reverted'].includes(intent.status),
+        attempt: null,
+      });
       if (intent) {
         active.busy = true;
         void context
@@ -85,7 +102,7 @@ export function usePnsRegistration(context: PnsRegistrationContext) {
       report(reason);
     }
     const timer = setInterval(() => {
-      if (!active.automatic || active.busy) return;
+      if (active.busy) return;
       let intent: PnsRegistrationIntent | null;
       try {
         intent = journal.current();
@@ -101,7 +118,7 @@ export function usePnsRegistration(context: PnsRegistrationContext) {
       active.busy = true;
       void latest.current
         .getSigner()
-        .then((signer) => session.resume(signer, true))
+        .then((signer) => session.resume(signer, active.automatic))
         .catch((reason) => {
           active.automatic = false;
           report(reason);
@@ -111,43 +128,88 @@ export function usePnsRegistration(context: PnsRegistrationContext) {
         });
     }, 1000);
     return () => {
+      buildSequence.current++;
+      setBuild(null);
       clearInterval(timer);
       session.close();
       if (owner.current === active) owner.current = null;
     };
   }, [account, chainId, client, scope]);
 
-  const run = useCallback(async (label?: string, duration?: number) => {
+  const prepareReview = useCallback(async (label?: string, duration?: number, fresh = false) => {
     const active = owner.current;
-    if (!active || active.busy) return;
-    active.busy = true;
+    if (!active) return;
     active.automatic = false;
-    setState((previous) => ({
-      ...previous,
-      busy: true,
-      error: '',
-      reviewing: false,
-      attempt:
-        label !== undefined && duration !== undefined ? { label, duration } : previous.attempt,
-    }));
+    const sequence = ++buildSequence.current;
+    setBuild(null);
+    setBuilding(true);
     try {
-      const signer = await latest.current.getSigner();
-      if (label !== undefined && duration !== undefined)
-        await active.session.start(signer, label, duration);
-      await active.session.resume(signer, true);
-      active.automatic = true;
+      let next: NameBuild | null;
+      if (active.journal.current()) {
+        try {
+          next = await active.session.prepareReveal(fresh);
+        } catch (reason) {
+          if (!(reason instanceof NameBuildStaleError) || reason.cause !== 'price' || fresh)
+            throw reason;
+          next = await active.session.prepareReveal(true);
+        }
+      } else {
+        next = label && duration ? await active.session.prepare(label, duration) : null;
+      }
+      if (owner.current === active && buildSequence.current === sequence) setBuild(next);
     } catch (reason) {
-      if (owner.current === active)
-        setState((previous) => ({
-          ...previous,
-          error: registrationError(reason),
-          reviewing: isNameCancellation(reason),
-        }));
+      if (owner.current === active && buildSequence.current === sequence)
+        setState((previous) => ({ ...previous, error: registrationError(reason) }));
     } finally {
-      active.busy = false;
-      if (owner.current === active) setState((previous) => ({ ...previous, busy: false }));
+      if (buildSequence.current === sequence) setBuilding(false);
     }
   }, []);
+
+  const run = useCallback(
+    async (label?: string, duration?: number) => {
+      const active = owner.current;
+      if (!active || active.busy) return;
+      if (!build) {
+        setState((previous) => ({ ...previous, reviewing: true }));
+        await prepareReview(label, duration);
+        return;
+      }
+      active.busy = true;
+      active.automatic = false;
+      setState((previous) => ({
+        ...previous,
+        busy: true,
+        error: '',
+        reviewing: false,
+        attempt:
+          label !== undefined && duration !== undefined ? { label, duration } : previous.attempt,
+      }));
+      try {
+        const signer = await latest.current.getSigner();
+        if (label !== undefined && duration !== undefined) {
+          if (build.operation !== 'commit') throw new NameBuildStaleError('commitment');
+          await active.session.start(signer, label, duration, build);
+        }
+        await active.session.resume(signer, true, label === undefined ? build : undefined);
+        active.automatic = true;
+      } catch (reason) {
+        if (owner.current === active)
+          setState((previous) => ({
+            ...previous,
+            error:
+              reason instanceof NameBuildStaleError
+                ? 'The name transaction changed. Review it again before confirming.'
+                : registrationError(reason),
+            reviewing: isNameCancellation(reason) || reason instanceof NameBuildStaleError,
+          }));
+        if (reason instanceof NameBuildStaleError) await prepareReview(label, duration, true);
+      } finally {
+        active.busy = false;
+        if (owner.current === active) setState((previous) => ({ ...previous, busy: false }));
+      }
+    },
+    [build, prepareReview]
+  );
 
   const acknowledge = useCallback(() => {
     const active = owner.current;
@@ -167,12 +229,18 @@ export function usePnsRegistration(context: PnsRegistrationContext) {
     } catch (reason) {
       setState((previous) => ({
         ...previous,
-        error: registrationError(reason),
-        reviewing: isNameCancellation(reason),
+        error:
+          reason instanceof NameBuildStaleError
+            ? 'The name transaction changed. Review it again before confirming.'
+            : registrationError(reason),
+        reviewing: isNameCancellation(reason) || reason instanceof NameBuildStaleError,
       }));
     }
   }, []);
   return {
+    build,
+    building,
+    prepareReview,
     intent: state.scope === scope ? state.intent : null,
     attempt: state.scope === scope ? state.attempt : null,
     reviewing: state.scope === scope && state.reviewing,

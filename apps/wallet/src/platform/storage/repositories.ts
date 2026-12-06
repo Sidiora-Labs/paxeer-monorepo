@@ -114,25 +114,26 @@ export const custodyChoiceRepository = defineStorageRepository({
   migrateLegacy: (storage) => collectLegacyValue(storage, 'paxeer:wallet-kind'),
 });
 
-export type LocalIdleMinutes = 1 | 5 | 15 | 30;
+export type LocalIdleMinutes = 5 | 15 | 30 | 60;
 
 export const localIdleRepository = defineStorageRepository<LocalIdleMinutes>({
   id: 'local-wallet-idle',
   key: 'paxport:v1:local-wallet-idle',
   owner: 'local-wallet',
-  schema: '1 | 5 | 15 | 30',
+  schema: '5 | 15 | 30 | 60',
   version: 1,
   area: 'local',
   sensitivity: 'preferences',
   retention: 'Until reset, account removal, or uninstall',
   quotaBytes: 256,
-  migration: 'No legacy value; use five minutes by default',
+  migration: 'One minute reads as five; use fifteen minutes by default',
   resetOn: ['reset', 'account-removal', 'uninstall'],
   corruption: 'fail-closed',
   prohibitedData: PROHIBITED,
-  fallback: () => 5,
+  fallback: () => 15,
   parse: (input) => {
-    if (input === 1 || input === 5 || input === 15 || input === 30) return input;
+    if (input === 1) return 5;
+    if (input === 5 || input === 15 || input === 30 || input === 60) return input;
     throw new TypeError('Local wallet idle time is invalid');
   },
 });

@@ -9,12 +9,14 @@
 
 import { ConfirmDrawer } from '@/components/ConfirmDrawer';
 import { SvgIcon } from '@/components/ui/SvgIcon';
+import type { SwapBuild } from '@/lib/swap/build';
 import type { SwapQuote, SwapToken } from '@/lib/swap';
 import { TokenBadge } from './TokenBadge';
 import { SwapErrorCard } from './SwapErrorCard';
 import { minReceived } from './util';
 
 export interface SwapConfirmDialogProps {
+  build?: SwapBuild | null;
   open: boolean;
   loading: boolean;
   execError: string;
@@ -34,6 +36,7 @@ const impactClass = (pct: number): string => {
 };
 
 export function SwapConfirmDialog({
+  build,
   open,
   loading,
   execError,
@@ -45,17 +48,35 @@ export function SwapConfirmDialog({
   onClose,
   onConfirm,
 }: SwapConfirmDialogProps) {
+  bestQuote = build?.quote ?? bestQuote;
+  fromToken = bestQuote.tokenIn;
+  toToken = bestQuote.tokenOut;
+  slippageBps = build?.params.slippageBps ?? slippageBps;
   return (
     <ConfirmDrawer
       open={open}
       onClose={onClose}
-      onConfirm={onConfirm}
+      onConfirm={() => {
+        if (build) onConfirm();
+      }}
       title="Confirm Swap"
       confirmLabel="Confirm Swap"
       cancelLabel="Back"
-      loading={loading}
+      loading={loading || !build}
       error={undefined}
     >
+      {build && (
+        <ol aria-label="Transactions">
+          {build.transactions.map((entry, index) => (
+            <li key={index}>
+              {index + 1}.{' '}
+              {entry.kind === 'approval'
+                ? `Approval: ${entry.token}, spender ${entry.spender}, amount ${entry.unlimited ? 'Unlimited' : entry.amount.toString()}`
+                : 'Swap'}
+            </li>
+          ))}
+        </ol>
+      )}
       {execError && <SwapErrorCard error={execError} />}
       <div className="glass-card p-4 wallet-space-y-4">
         <div className="flex items-center justify-between">

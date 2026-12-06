@@ -1,6 +1,7 @@
 import type { Locale } from './index';
 
 const english = {
+  "points": "Points",
   "pin": "PIN",
   "enterPin": "Enter your 6-digit PIN.",
   "createPin": "Create a 6-digit PIN",
@@ -56,6 +57,7 @@ export type PriorityMessages = Readonly<Record<keyof typeof english, string>>;
 
 const catalogs = {
   "en": {
+    "points": "Points",
     "pin": "PIN",
     "enterPin": "Enter your 6-digit PIN.",
     "createPin": "Create a 6-digit PIN",
@@ -107,6 +109,7 @@ const catalogs = {
     "rawData": "Raw data"
   },
   "es": {
+    "points": "Puntos",
     "pin": "PIN",
     "enterPin": "Ingrese su PIN de 6 dígitos.",
     "createPin": "Crea un PIN de 6 dígitos",
@@ -158,6 +161,7 @@ const catalogs = {
     "rawData": "Datos sin procesar"
   },
   "fr": {
+    "points": "Points",
     "pin": "NIP",
     "enterPin": "Entrez votre code PIN à 6 chiffres.",
     "createPin": "Créer un code PIN à 6 chiffres",
@@ -209,6 +213,7 @@ const catalogs = {
     "rawData": "Données brutes"
   },
   "de": {
+    "points": "Punkte",
     "pin": "PIN",
     "enterPin": "Geben Sie Ihre 6-stellige PIN ein.",
     "createPin": "Erstellen Sie eine 6-stellige PIN",
@@ -260,6 +265,7 @@ const catalogs = {
     "rawData": "Rohdaten"
   },
   "pt": {
+    "points": "Pontos",
     "pin": "PIN",
     "enterPin": "Digite seu PIN de 6 dígitos.",
     "createPin": "Crie um PIN de 6 dígitos",
@@ -311,6 +317,7 @@ const catalogs = {
     "rawData": "Dados brutos"
   },
   "ar": {
+    "points": "النقاط",
     "pin": "رقم التعريف الشخصي",
     "enterPin": "أدخل رقم التعريف الشخصي (PIN) المكون من 6 أرقام.",
     "createPin": "قم بإنشاء رقم التعريف الشخصي (PIN) المكون من 6 أرقام",
@@ -362,6 +369,7 @@ const catalogs = {
     "rawData": "البيانات الخام"
   },
   "it": {
+    "points": "Punti",
     "pin": "PIN",
     "enterPin": "Inserisci il tuo PIN di 6 cifre.",
     "createPin": "Crea un PIN di 6 cifre",
@@ -413,6 +421,7 @@ const catalogs = {
     "rawData": "Dati grezzi"
   },
   "hi": {
+    "points": "अंक",
     "pin": "पिन",
     "enterPin": "अपना 6 अंकों का पिन दर्ज करें।",
     "createPin": "6 अंकों का पिन बनाएं",
@@ -464,6 +473,7 @@ const catalogs = {
     "rawData": "कच्चा डेटा"
   },
   "ja": {
+    "points": "ポイント",
     "pin": "暗証番号",
     "enterPin": "6 桁の PIN を入力します。",
     "createPin": "6桁のPINを作成する",
@@ -515,6 +525,7 @@ const catalogs = {
     "rawData": "生データ"
   },
   "ko": {
+    "points": "포인트",
     "pin": "핀",
     "enterPin": "6자리 PIN을 입력하세요.",
     "createPin": "6자리 PIN을 생성하세요",

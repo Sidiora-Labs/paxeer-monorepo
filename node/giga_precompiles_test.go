@@ -7,6 +7,7 @@ import (
 
 	evmkeeper "github.com/Sidiora-Labs/Paxeer-X-Network/modules/evm/keeper"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/sdk/crypto/keys/secp256k1"
+	upgradetypes "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/x/upgrade/types"
 	"github.com/ethereum/go-ethereum/core/vm"
 
 	gigaprecompiles "github.com/Sidiora-Labs/Paxeer-X-Network/engine/executor/precompiles"
@@ -114,4 +115,24 @@ func TestGigaFailFastCoversMergeAddresses(t *testing.T) {
 			require.Same(t, gigaprecompiles.FailFastSingleton, gigaV6120FailFast[address])
 		})
 	}
+}
+
+func TestGoal2GigaFailFastExtendsHistoricalSet(t *testing.T) {
+	set := goal2FailFastSet()
+	require.Len(t, set, len(gigaV6120FailFast)+1)
+	for address, contract := range gigaV6120FailFast {
+		require.Same(t, contract, set[address])
+	}
+	address := common.HexToAddress("0x101f")
+	require.Same(t, gigaprecompiles.FailFastSingleton, set[address])
+	require.NotContains(t, gigaV6120FailFast, address)
+	w := NewTestWrapper(t, time.Unix(1_800_000_000, 0).UTC(), secp256k1.GenPrivKey().PubKey(), true)
+	t.Cleanup(func() { require.NoError(t, w.App.Close()) })
+	ctx := w.Ctx.WithBlockHeight(gigaLatePrecompileHeight + 10)
+	require.NotContains(t, w.App.gigaCustomPrecompiles(ctx), address)
+	w.App.UpgradeKeeper.ApplyUpgrade(ctx, upgradetypes.Plan{Name: GOAL2_PLAN_NAME, Height: ctx.BlockHeight()})
+	require.Same(t, gigaprecompiles.FailFastSingleton, w.App.gigaCustomPrecompiles(ctx)[address])
+	before := ctx.WithBlockHeight(ctx.BlockHeight() - 1)
+	w.App.RefreshPrecompiles(before)
+	require.NotContains(t, w.App.gigaCustomPrecompiles(before), address)
 }

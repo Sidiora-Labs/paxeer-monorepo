@@ -1,7 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { themeCatalogue } from '@/theme/catalogue';
+import { buildPwa } from './build';
 import {
   APPLE_TOUCH_ICON,
   FAVICON_ICON,
@@ -14,6 +15,7 @@ import {
 const APP = path.resolve(__dirname, '..', '..');
 const PUBLIC = path.join(APP, 'public');
 const BASE = '/wallet/';
+const PROTOCOL_HANDLERS = [{ protocol: 'web+paxeer', url: '/wallet/?uri=%s' }];
 
 function publicFile(url: string): string {
   expect(url.startsWith(BASE), url).toBe(true);
@@ -31,11 +33,35 @@ function pngSize(file: string): { width: number; height: number } {
 
 describe('web app manifest', () => {
   const committed = readFileSync(publicFile(MANIFEST_URL), 'utf8');
-  const manifest = JSON.parse(committed) as ReturnType<typeof buildManifest>;
+  let outDir: string;
+  let generated: string;
+  let manifest: ReturnType<typeof buildManifest>;
 
-  it('is the committed output of buildManifest', () => {
-    expect(committed).toBe(serializeManifest());
+  beforeAll(async () => {
+    const cache = path.join(APP, 'node_modules', '.cache');
+    mkdirSync(cache, { recursive: true });
+    outDir = mkdtempSync(path.join(cache, 'pwa-manifest-'));
+    const result = await buildPwa({ appDir: APP, outDir, env: {} });
+    expect(result.manifestPath).toBe(path.join(outDir, 'manifest.json'));
+    generated = readFileSync(result.manifestPath, 'utf8');
+    manifest = JSON.parse(generated) as ReturnType<typeof buildManifest>;
+  }, 120_000);
+
+  afterAll(() => {
+    if (outDir) rmSync(outDir, { recursive: true, force: true });
+  });
+
+  it('builds the exact serialized manifest', () => {
+    expect(generated).toBe(serializeManifest());
     expect(manifest).toEqual(buildManifest());
+  });
+
+  it('adds protocol handling without changing the existing manifest fields', () => {
+    expect(manifest).toEqual({
+      ...JSON.parse(committed),
+      protocol_handlers: PROTOCOL_HANDLERS,
+    });
+    expect(readFileSync(publicFile(MANIFEST_URL), 'utf8')).toBe(committed);
   });
 
   it('carries every field an installable application needs', () => {
@@ -50,6 +76,12 @@ describe('web app manifest', () => {
     expect(buildManifest()).not.toHaveProperty('orientation');
     expect(manifest.prefer_related_applications).toBe(false);
     expect(manifest.description.length).toBeGreaterThan(0);
+  });
+
+  it('registers web+paxeer links with the wallet route', () => {
+    expect(manifest.protocol_handlers).toEqual(PROTOCOL_HANDLERS);
+    expect(buildManifest().protocol_handlers).toEqual(PROTOCOL_HANDLERS);
+    expect(JSON.parse(serializeManifest()).protocol_handlers).toEqual(PROTOCOL_HANDLERS);
   });
 
   it('takes its theme and background colours from the theme tokens', () => {
@@ -74,6 +106,7 @@ describe('web app manifest', () => {
   });
 
   it('references no origin other than its own', () => {
+    expect(generated).not.toMatch(/https?:\/\//);
     expect(committed).not.toMatch(/https?:\/\//);
   });
 });

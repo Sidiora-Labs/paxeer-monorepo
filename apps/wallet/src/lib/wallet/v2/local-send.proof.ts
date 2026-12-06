@@ -16,8 +16,8 @@ import {
 } from 'ethers';
 import { expect, test } from 'vitest';
 import type { RequestArguments } from '@paxeer/wallet';
-import { deriveAccount, withDerivedKey } from './account';
-import { createLocalProvider, LocalProviderError, type RpcRead } from './provider';
+import { deriveAccount, withDerivedKey } from '@paxeer/wallet-vault';
+import { createLocalProvider, LocalProviderError, type RpcRead } from '@paxeer/wallet-vault';
 
 interface DeviceAccount {
   readonly address: string;
@@ -38,7 +38,11 @@ interface Receipt {
   readonly from: string;
   readonly to: string | null;
   readonly contractAddress: string | null;
-  readonly logs: { readonly address: string; readonly topics: string[]; readonly data: string }[];
+  readonly logs: {
+    readonly address: string;
+    readonly topics: string[];
+    readonly data: string;
+  }[];
 }
 
 function required(name: string): string {
@@ -304,7 +308,9 @@ async function local_native_and_token_send_execute_on_the_test_chain() {
         );
       const refusal = nodeErrors.at(-1);
       assert.ok(refusal);
-      expect(refusal.method).toBe(gas === undefined ? 'eth_estimateGas' : 'eth_sendRawTransaction');
+      expect(refusal.method).toBe(
+        gas === undefined ? 'eth_estimateGas' : 'eth_sendRawTransaction'
+      );
       expect(failure).toBeInstanceOf(LocalProviderError);
       const reason = failure as LocalProviderError;
       expect(reason.code).toBe(refusal.error.code);
@@ -321,7 +327,9 @@ async function local_native_and_token_send_execute_on_the_test_chain() {
     expect(await chain<string>('eth_getTransactionCount', [recipient.address, 'pending'])).toBe(
       '0x0'
     );
-    expect(await chain<Receipt | null>('eth_getTransactionReceipt', [signed[4].hash])).toBeNull();
+    expect(
+      await chain<Receipt | null>('eth_getTransactionReceipt', [signed[4].hash])
+    ).toBeNull();
     expect(keys).toHaveLength(5);
     expect(approvals).toHaveLength(6);
     expect(quotes).toBe(5);

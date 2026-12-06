@@ -79,6 +79,12 @@ export async function runProviderSwitchRestartCoverage(): Promise<void> {
       const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : null;
       const route = request.url ?? '/';
       response.setHeader('content-type', 'application/json');
+      if (request.method === 'GET' && route === '/healthz') {
+        response.end(
+          JSON.stringify({ ok: true, capabilities: ['idempotency-key', 'send-outcome'] })
+        );
+        return;
+      }
       if (route === '/v1/wallet/me') {
         expect(request.headers.authorization).toBe(`Bearer ${ACCESS_TOKEN}`);
         response.end(JSON.stringify(fixtureBody('default', 'GET', route)));

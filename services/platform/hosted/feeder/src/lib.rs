@@ -29,6 +29,7 @@ pub fn health_status(request: &[u8], ready: bool) -> &'static str {
 
 pub mod chainflow;
 pub mod cosmos_tx;
+pub mod stream;
 
 /// addr precompile.
 pub const ADDR_PRECOMPILE: [u8; 20] = precompile(0x10, 0x04);
@@ -154,6 +155,7 @@ pub fn http_agent() -> Result<ureq::Agent, String> {
 /// Builds a feed client with the connection pool sized for one round of
 /// market requests. A TLS configuration is optional so local feed tests can
 /// use the same pool settings without loading platform root certificates.
+#[must_use]
 pub fn feed_agent(tls: Option<ureq::tls::TlsConfig>) -> ureq::Agent {
     let mut builder = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(5)))

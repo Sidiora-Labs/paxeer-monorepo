@@ -4,10 +4,9 @@ import { useState } from 'react';
 import { useLocale } from '@/providers/LocaleProvider';
 import { useInterface } from '@/theme/interface';
 import { useWallet } from '@/wallet/WalletProvider';
-import { WalletSetup, type SetupFlow } from '@/widgets/walletSetup';
+import { AddOrConnect, WalletSetup, type SetupFlow } from '@/widgets/walletSetup';
 import { useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { accountSetupHosted, startAccountSetup } from './setupWindow';
-import { AccountChoices, accountOptions } from './AccountChoices';
 import { AccountSignIn, completeAccountSignIn } from './AccountSignIn';
 import { SetupInputGuard } from './SetupInputGuard';
 import { W } from './wording';
@@ -24,13 +23,7 @@ export function AddAccount() {
   const [leavingEmail, setLeavingEmail] = useState(false);
   const title = signIn ? W.signIn : t.settings.addOrConnect;
   const chooseDevice = (choice: SetupFlow) => {
-    if (
-      !accountOptions({
-        ...wallet,
-        hasLocalWallet: wallet.hasLocalWallet || wallet.localState.hasWallet,
-      }).device
-    )
-      return;
+    if (!wallet.localAvailable) return;
     if (desktop && accountSetupHosted()) {
       if (startAccountSetup(choice)) closeSheet();
       return;
@@ -82,9 +75,14 @@ export function AddAccount() {
           }}
         />
       ) : (
-        <AccountChoices
-          onChoose={(choice) => (choice === 'embedded' ? setSignIn(true) : chooseDevice(choice))}
+        <AddOrConnect
+          hideTitle
+          surface="raised"
+          onChoose={(choice) =>
+            choice === 'embedded' ? setSignIn(true) : chooseDevice(choice)
+          }
           onConnected={() => closeSheet({ all: true })}
+          onDerived={() => pop()}
         />
       )}
       <Dialog

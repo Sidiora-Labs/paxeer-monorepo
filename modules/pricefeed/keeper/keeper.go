@@ -12,10 +12,11 @@ import (
 )
 
 type Keeper struct {
-	storeKey      sdk.StoreKey
-	stakingKeeper types.StakingKeeper
-	accountKeeper types.AccountKeeper
-	evmKeeper     types.EVMKeeper
+	storeKey         sdk.StoreKey
+	stakingKeeper    types.StakingKeeper
+	accountKeeper    types.AccountKeeper
+	evmKeeper        types.EVMKeeper
+	aggregateLogSink types.AggregateLogSink
 }
 
 // NewKeeper builds the pricefeed keeper.

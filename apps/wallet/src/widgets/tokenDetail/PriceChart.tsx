@@ -19,6 +19,7 @@ import { Spinner } from '@/components/ui/feedback';
 import { cn } from '@/lib/cn';
 import { RegionMessage } from '@/widgets/portfolio/states';
 import { usePortfolioWords } from '@/widgets/portfolio/words';
+import type { TokenChartView } from './tokenViewStates';
 
 export interface ChartPoint {
   time: number;
@@ -34,6 +35,7 @@ export interface PriceChartProps {
   /** The line shown while refetching (the last range's points). */
   previous?: readonly ChartPoint[];
   error?: boolean;
+  state?: TokenChartView['state'];
   onRetry?: () => void;
   /** The range change is ≥ 0 (success colour) or < 0 (danger). */
   positive: boolean;
@@ -84,6 +86,7 @@ export function PriceChart({
   refetching = false,
   previous,
   error = false,
+  state,
   onRetry,
   positive,
   label,
@@ -120,8 +123,9 @@ export function PriceChart({
 
   const drawn =
     refetching && points.length < 2 && previous && previous.length > 1 ? previous : points;
-  const hasLine = drawn.length > 1;
-  const interactive = points.length > 1 && !refetching && !error && !loading;
+  const hasLine = drawn.length > 0;
+  const failed = error || state === 'failed';
+  const interactive = points.length > 1 && !refetching && !failed && !loading;
   const stroke = positive ? 'var(--color-status-success)' : 'var(--color-status-danger)';
 
   const scrubTo = (index: number | null) => {
@@ -168,10 +172,11 @@ export function PriceChart({
     );
   }
 
-  if (error) {
+  if (failed && !refetching) {
     return (
       <div
         data-ui="price-chart"
+        data-state="failed"
         className={cn('flex w-full flex-col items-center justify-center', className)}
       >
         <RegionMessage
@@ -180,6 +185,18 @@ export function PriceChart({
           action={onRetry ? { label: w.tryAgain, onPress: onRetry } : undefined}
         />
         <p className="text-footnote text-pax-secondary">{words.chartSource}</p>
+      </div>
+    );
+  }
+
+  if (state === 'unsupported' && !refetching) {
+    return (
+      <div
+        data-ui="price-chart"
+        data-state="unsupported"
+        className={cn('flex w-full items-center justify-center', className)}
+      >
+        <RegionMessage tone="empty" text={words.chartUnsupported} />
       </div>
     );
   }
@@ -211,6 +228,7 @@ export function PriceChart({
       tabIndex={0}
       aria-label={label}
       data-ui="price-chart"
+      data-state={refetching ? 'loading' : (state ?? (points.length ? 'ok' : 'empty'))}
       className={cn(
         'relative w-full touch-none select-none rounded-inset outline-none focus-visible:shadow-focus-inset',
         className

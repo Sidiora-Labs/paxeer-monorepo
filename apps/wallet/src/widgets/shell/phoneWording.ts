@@ -4,6 +4,7 @@ const TAB_WORDS: Record<string, string> = {
   'nav.swap': 'Swap',
   'nav.activity': 'Activity',
   'nav.discover': 'Discover',
+  'nav.settings': 'Settings',
 };
 
 export const SHELL_WORDING = {

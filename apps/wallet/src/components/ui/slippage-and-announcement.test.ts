@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import path from 'node:path';
-import { createElement, useState } from 'react';
+import { act, createElement, useMemo, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { ethers } from 'ethers';
 import tailwindcss from '@tailwindcss/postcss';
@@ -12,10 +12,18 @@ import {
   MAX_SWAP_SLIPPAGE_BPS,
   validateSlippageBps,
 } from '@/lib/txValidation';
-import { prepareV4Multihop } from '@/lib/swap/executor';
-import { CONTRACTS, PECOR_ROUTER_ABI, TOKENS } from '@/lib/swap/sdk';
+import { useSwapApprovalRequirement } from '@/widgets/swap/useSwapQuoteSelection';
+import { quoteNetwork, setSwapNetwork, resolveTokenCapability } from '@/lib/swap/network';
+import {
+  CONTRACTS,
+  ERC20_ABI,
+  SIDIORA_POOL_REGISTRY_ABI,
+  PECOR_ROUTER_ABI,
+  TOKENS,
+} from '@/lib/swap/sdk';
 import type { SwapQuote } from '@/lib/swap/types';
 import { announcementRepository } from '@/platform/storage/repositories';
+import { WALLET_VERSION } from '@/lib/version';
 import { SwapConfirmDialog } from '@/widgets/swap/SwapConfirmDialog';
 import { SlippageDrawer } from './SlippageDrawer';
 import { WhatsNewModal } from './WhatsNewModal';
@@ -41,6 +49,31 @@ const quote: SwapQuote = {
   sufficient: true,
 };
 
+const allowanceAbi = new ethers.Interface(ERC20_ABI);
+const registryAbi = new ethers.Interface(SIDIORA_POOL_REGISTRY_ABI);
+class ReviewProvider extends ethers.AbstractProvider {
+  pendingBuild: Promise<void> | null = null;
+  override async getNetwork() {
+    return ethers.Network.from(125);
+  }
+  override async getTransactionCount() {
+    await this.pendingBuild;
+    return 3;
+  }
+  override async call(request: ethers.TransactionRequest) {
+    const data = String(request.data);
+    if (data.startsWith(allowanceAbi.getFunction('allowance')!.selector))
+      return allowanceAbi.encodeFunctionResult('allowance', [ethers.MaxUint256]);
+    const [token] = registryAbi.decodeFunctionData('getPoolByToken', data);
+    return registryAbi.encodeFunctionResult('getPoolByToken', [
+      token.toLowerCase() === quote.tokenOut.address.toLowerCase()
+        ? CONTRACTS.PoolRegistry
+        : ethers.ZeroAddress,
+    ]);
+  }
+}
+let provider: ReviewProvider;
+
 interface FlowRecord {
   changes: number[];
   transactions: ethers.TransactionRequest[];
@@ -49,6 +82,21 @@ interface FlowRecord {
 function SlippageFlow({ initialBps, record }: { initialBps: number; record: FlowRecord }) {
   const [bps, setBps] = useState(initialBps);
   const [settings, setSettings] = useState(true);
+  const approval = useMemo(
+    () =>
+      settings
+        ? null
+        : {
+            identity: String(bps),
+            quote,
+            recipient: owner,
+            fromAmount: '2',
+            slippageBps: bps,
+            expiresAt: quote.network!.expiresAt,
+          },
+    [settings, bps]
+  );
+  const { build } = useSwapApprovalRequirement(approval);
   return createElement(
     MotionConfig,
     { isStatic: true },
@@ -63,6 +111,7 @@ function SlippageFlow({ initialBps, record }: { initialBps: number; record: Flow
     }),
     createElement(SwapConfirmDialog, {
       open: !settings,
+      build,
       loading: false,
       execError: '',
       bestQuote: quote,
@@ -73,14 +122,8 @@ function SlippageFlow({ initialBps, record }: { initialBps: number; record: Flow
       onClose: () => setSettings(true),
       async onConfirm() {
         validateSlippageBps(bps);
-        const prepared = prepareV4Multihop(new ethers.VoidSigner(owner), quote, {
-          tokenIn: quote.tokenIn,
-          tokenOut: quote.tokenOut,
-          amountIn: quote.amountIn,
-          slippageBps: bps,
-          recipient: owner,
-        });
-        record.transactions.push(await prepared.method.populateTransaction(...prepared.args));
+        if (!build) throw new Error('Review has no transaction');
+        record.transactions.push(...build.transactions.map((entry) => entry.transaction));
       },
     })
   );
@@ -89,7 +132,18 @@ function SlippageFlow({ initialBps, record }: { initialBps: number; record: Flow
 let views: Mounted[];
 let styles: HTMLStyleElement[];
 
-beforeEach(() => {
+beforeEach(async () => {
+  provider = new ReviewProvider();
+  setSwapNetwork({
+    chainId: 125,
+    endpoint: 'memory://slippage',
+    provider,
+    indexerUrl: '/indexer',
+    metadataUrl: '/metadata',
+  });
+  await resolveTokenCapability(quote.tokenIn);
+  await resolveTokenCapability(quote.tokenOut);
+  quote.network = quoteNetwork();
   views = [];
   styles = [];
   localStorage.clear();
@@ -97,6 +151,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   for (const view of views) await view.unmount();
+  provider.destroy();
   for (const style of styles) style.remove();
   localStorage.clear();
 });
@@ -200,7 +255,18 @@ async function slippage_drawer_confirmation_and_executor_preserve_basis_points()
   expect(record.changes).toEqual([137]);
   expect(view.query<HTMLInputElement>('input')!.value).toBe('1.37');
   expect(doneButton(view).disabled).toBe(false);
+  let releaseBuild!: () => void;
+  provider.pendingBuild = new Promise((resolve) => {
+    releaseBuild = resolve;
+  });
   await view.click('[data-slippage-done]');
+  const pendingConfirm = view
+    .all<HTMLButtonElement>('button')
+    .find((entry) => entry.querySelector('.animate-spin'))!;
+  expect(pendingConfirm).toBeDefined();
+  expect(pendingConfirm.disabled).toBe(true);
+  expect(record.transactions).toEqual([]);
+  await act(async () => releaseBuild());
   const slippageRow = view
     .all('span')
     .find((entry) => entry.textContent === 'Slippage')!.parentElement!;
@@ -209,6 +275,13 @@ async function slippage_drawer_confirmation_and_executor_preserve_basis_points()
     .all('span')
     .find((entry) => entry.textContent === 'Min. received')!.parentElement!;
   expect(minimumRow.textContent).toBe('Min. received0.9863 LAUNCH');
+  await view.until(
+    () =>
+      view
+        .all<HTMLButtonElement>('button')
+        .some((entry) => entry.textContent === 'Confirm Swap' && !entry.disabled),
+    'review build'
+  );
   const confirm = view
     .all<HTMLButtonElement>('button')
     .find((entry) => entry.textContent === 'Confirm Swap')!;
@@ -239,7 +312,7 @@ async function announcement_first_launch_sheet_stacks_above_backdrop_and_close_r
   const sheet = view.query<HTMLElement>('[role="dialog"]')!;
   expect(sheet).not.toBeNull();
   expect(sheet.textContent).toContain("What's New");
-  expect(sheet.textContent).toContain('Version 1.2.0');
+  expect(sheet.textContent).toContain(`Version ${WALLET_VERSION}`);
   for (const title of [
     'Instant Swap',
     'Discover Tokens',

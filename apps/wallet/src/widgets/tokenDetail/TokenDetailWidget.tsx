@@ -18,12 +18,12 @@ import {
   usePaxPriceQuery,
   useTokenMetaQuery,
   useTokenPoolDataQuery,
-  useTokenCandlesQuery,
   useCrossversePriceQuery,
   TIME_PERIODS,
   type TimePeriod,
 } from '@/lib/queries';
 import { getCrossverseSymbol } from '@/lib/api';
+import { useTokenPriceQuery, useTokenSeriesQuery } from '@/lib/market';
 import { PAXEER_CONFIG } from '@/lib/constants';
 import { networkForChainId } from '@/lib/networks';
 import { preferencesRepository } from '@/platform/storage/repositories';
@@ -42,6 +42,7 @@ import type { AppRoute } from '@/widgets/shell/useAppRoute';
 import { tokenAmount } from '@/widgets/portfolio/figures';
 import { PriceHero, type PriceChangeInfo } from './PriceHero';
 import { PriceChart, type ChartPoint } from './PriceChart';
+import { tokenChartView, tokenViewIdentity, tokenViewPrice } from './tokenViewStates';
 import { TokenActions } from './TokenActions';
 import { PositionCard } from './PositionCard';
 import { PerformanceCard } from './PerformanceCard';
@@ -114,14 +115,16 @@ export function TokenDetailWidget({
     queryKey: ['tokenMeta', chainId, tokenId, isWpax],
   });
   const cvPriceQuery = useCrossversePriceQuery(cvSymbol);
+  const tokenPriceQuery = useTokenPriceQuery(tokenId, { chainId: chainId ?? undefined });
 
   const publicMeta = tokenMetaQuery.data?.public ?? null;
   const chainMeta = tokenMetaQuery.data?.chain ?? null;
   const poolAddress = publicMeta?.pool_address ?? null;
 
   const poolDataQuery = useTokenPoolDataQuery(poolAddress);
-  const candlesQuery = useTokenCandlesQuery(tokenId, period, poolAddress, isPax, isWpax, {
-    queryKey: ['tokenCandles', chainId, tokenId, period, poolAddress, isPax, isWpax],
+  const candlesQuery = useTokenSeriesQuery(tokenId, period, {
+    chainId: chainId ?? undefined,
+    poolAddress,
   });
   const marketDayQuery = useMarketDayQuery(
     tokenId,
@@ -132,8 +135,10 @@ export function TokenDetailWidget({
   // ── Derived data ─────────────────────────────────────────────────────
   const portfolio = portfolioQuery.data ?? null;
   const paxPrice = paxPriceQuery.data?.latest ?? 0;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const ohlcData = candlesQuery.data ?? [];
+  const chart = useMemo(
+    () => tokenChartView(candlesQuery.data, candlesQuery.isError),
+    [candlesQuery.data, candlesQuery.isError]
+  );
   const poolStats = poolDataQuery.data?.stats ?? null;
   const holderDist = poolDataQuery.data?.holders ?? null;
 
@@ -147,16 +152,21 @@ export function TokenDetailWidget({
     );
   }, [portfolio, tokenId, isPax]);
 
-  const tokenSymbol = isPax
-    ? 'PAX'
-    : isWpax
-      ? 'WPAX'
-      : publicMeta?.symbol || holding?.symbol || chainMeta?.symbol || '???';
-  const tokenName = isPax
-    ? 'Paxeer'
-    : isWpax
-      ? words.wrappedPax
-      : publicMeta?.name || holding?.name || chainMeta?.name || words.tokenFallback;
+  const { symbol: tokenSymbol, name: tokenName } = tokenViewIdentity(
+    tokenId,
+    [
+      isPax ? 'PAX' : isWpax ? 'WPAX' : null,
+      publicMeta?.symbol,
+      holding?.symbol,
+      chainMeta?.symbol,
+    ],
+    [
+      isPax ? 'Paxeer' : isWpax ? words.wrappedPax : null,
+      publicMeta?.name,
+      holding?.name,
+      chainMeta?.name,
+    ]
+  );
   const tokenDecimals = isPax
     ? 18
     : supportedTokenDecimals(
@@ -171,27 +181,17 @@ export function TokenDetailWidget({
   const balanceNum =
     tokenDecimals === null ? null : Number(formatBalance(balanceRaw, tokenDecimals, 8));
 
-  // Price routing: PAX price > crossverse price > pool stats (WAD) > holding price > fallback.
-  const poolPriceUsd = poolStats ? parseFloat(poolStats.price) / 1e18 : 0;
-  const cvPrice = cvPriceQuery.data?.latest ?? 0;
-  const apiPrice =
-    isPax || isWpax
-      ? paxPrice
-      : cvPrice > 0
-        ? cvPrice
-        : poolPriceUsd > 0
-          ? poolPriceUsd
-          : Number(holding?.price_usd || '0');
-  const fallbackPrice =
-    !isPax && holding?.value_usd && holding?.balance && Number(holding.balance) > 0
-      ? Number(holding.value_usd) / Number(holding.balance)
-      : 0;
-  const priceUsd = apiPrice > 0 ? apiPrice : fallbackPrice;
+  const priceUsd =
+    tokenViewPrice(tokenPriceQuery.data, {
+      native: isPax || isWpax,
+      nativePrice: paxPrice,
+      crossversePrice: cvPriceQuery.data?.latest,
+      poolPrice: poolStats?.price,
+      holding,
+    }) ?? 0;
   const valueUsd = balanceNum === null || priceUsd <= 0 ? null : balanceNum * priceUsd;
 
-  const chartPoints = useMemo<ChartPoint[]>(() => {
-    return ohlcData.map((c) => ({ time: c.timestamp, price: c.close }));
-  }, [ohlcData]);
+  const chartPoints = chart.points;
 
   const periodChange = useMemo<PriceChangeInfo | null>(() => {
     if (chartPoints.length < 2) return null;
@@ -291,12 +291,13 @@ export function TokenDetailWidget({
         periodLabel={rangeLabel}
       />
       <PriceChart
-        points={displayPrice > 0 || isScrubbing ? chartPoints : []}
-        loading={loading}
+        points={chartPoints}
+        state={chart.state}
+        loading={loading || (chart.state === 'loading' && !chartLoading)}
         refetching={!loading && chartLoading}
         previous={previousPoints.current}
-        error={!loading && !chartLoading && candlesQuery.isError}
-        onRetry={() => void candlesQuery.refetch()}
+        error={!loading && !chartLoading && chart.state === 'failed'}
+        onRetry={chart.retry ? () => void candlesQuery.refetch() : undefined}
         positive={periodChange?.positive ?? true}
         label={fill(w.priceChart, { range: rangeLabel, change: changeLabel })}
         onScrub={handleScrub}

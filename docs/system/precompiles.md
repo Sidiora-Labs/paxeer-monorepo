@@ -2780,3 +2780,24 @@ Source: [IXWeb.sol](../../contracts/src/precompiles/IXWeb.sol).
 - `getKernelNetworkId() external view returns (uint32 kernelNetworkId)`
 - `onXWebResponse(uint64 requestId, bytes32 contentDigest, uint32 fullLength, bytes calldata response) external`
 - constant `XWEB_PRECOMPILE_ADDRESS` = `0x0000000000000000000000000000000000001019`
+
+## Goal 2 stage-2 activation
+
+The unscheduled `GOAL2_PLAN_NAME` plan (currently `v7.1.0`) adds PMM math at
+`0x000000000000000000000000000000000000101f` and selects pricefeed v2 at
+`0x0000000000000000000000000000000000001020`. Below its applied height,
+PMM is absent and the original pricefeed ABI remains in use.
+
+PMM implements contract 1.1.0: `integrate`, `solveTrade`, `solveTarget` and
+`quoteSwap`. It is stateless, refuses delegatecall and charges 2,000 plus
+16 gas per input byte. The fast path marks it fail-fast and re-executes calls
+on the ordinary path. The reserved spot addresses `0x1026` and `0x1027`
+remain empty.
+
+Pricefeed v2 adds `getRound` and `getRounds` with the existing view gas table
+(3,000 plus 16 per input byte) and a maximum batch of 64 ids. Its aggregate
+logs use the kind-4 synthetic receipt, tag `pricefeed-aggregate`, hash
+`keccak256(tag || uint64_be(height))` and provisional index `MaxUint32 - 4`.
+Only changed markets emit logs, ordered by market id, while V2Live is set.
+The plan enables first-in-block refresh only for explicit
+`{"first_in_block":true}` info; see the [draft notes](../release/goal-2-release-notes.md).

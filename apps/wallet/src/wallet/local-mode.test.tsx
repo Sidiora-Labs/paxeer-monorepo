@@ -342,6 +342,7 @@ async function provider_starts_locked_where_the_device_holds_a_wallet() {
   });
   expect(wallet().address).toBe(ADDRESS);
   expect(wallet().status).toBe('ready');
+  await act(async () => wallet().lockLocal());
   await unmount();
   expect(custodyChoiceRepository.read()).toBe('local');
   await mount(true);
@@ -422,11 +423,11 @@ async function provider_rejects_every_signature_while_locked() {
   expect(wallet().status).toBe('ready');
   await expect(retainedWallet.signMessage('Previous session')).rejects.toThrow();
   await act(async () => {
-    wallet().setLocalIdleMinutes(1);
+    wallet().setLocalIdleMinutes(5);
   });
-  expect(wallet().localIdleMinutes).toBe(1);
-  expect(localIdleRepository.read()).toBe(1);
-  time += 60_000;
+  expect(wallet().localIdleMinutes).toBe(5);
+  expect(localIdleRepository.read()).toBe(5);
+  time += 5 * 60_000;
   await act(async () => {
     await expect(wallet().signMessage('Expired session')).rejects.toThrow();
   });
@@ -439,7 +440,8 @@ async function provider_rejects_every_signature_while_locked() {
   await act(async () => {
     browserWindow.dispatchEvent(new Event('pagehide'));
   });
-  expect(wallet().status).toBe('locked');
+  expect(wallet().status).toBe('ready');
+  expect(await store.get('vault-kept-session')).toBeDefined();
   expect(custodyChoiceRepository.read()).toBe('local');
 }
 
@@ -448,7 +450,7 @@ test(
   provider_rejects_every_signature_while_locked
 );
 
-async function provider_lock_keeps_the_wallet_and_the_stored_choice() {
+async function provider_sign_out_keeps_the_wallet_and_clears_the_stored_choice() {
   const { stop } = announceInjected(browserWindow);
   try {
     await mount();
@@ -459,12 +461,20 @@ async function provider_lock_keeps_the_wallet_and_the_stored_choice() {
     await act(async () => {
       await wallet().signOut();
     });
-    expect(wallet().status).toBe('locked');
-    expect(wallet().address).toBe(ADDRESS);
+    expect(wallet().status).toBe('signed-out');
+    expect(wallet().address).toBeNull();
+    expect(wallet().wallet).toBeNull();
     expect(wallet().hasLocalWallet).toBe(true);
-    expect(custodyChoiceRepository.read()).toBe('local');
+    expect(wallet().localState.locked).toBe(true);
+    expect(custodyChoiceRepository.read()).toBeNull();
     expect(await store.get('vault-index')).toEqual(sealed);
     expect(await store.get('device-key')).toBeDefined();
+    await act(async () => {
+      await wallet().connectLocal();
+    });
+    expect(wallet().status).toBe('locked');
+    expect(wallet().address).toBe(ADDRESS);
+    expect(custodyChoiceRepository.read()).toBe('local');
     await act(async () => {
       for (let attempt = 0; attempt < 5; attempt += 1) {
         await expect(wallet().unlockLocalPin('957382')).rejects.toMatchObject({
@@ -499,7 +509,7 @@ async function provider_lock_keeps_the_wallet_and_the_stored_choice() {
     await act(async () => {
       await wallet().addLocalPasskey({ kind: 'pin', pin: PIN });
     });
-    expect(wallet().status).toBe('locked');
+    expect(wallet().status).toBe('ready');
     expect(wallet().localState.hasPasskey).toBe(true);
     expect(credentials.creates).toBe(1);
     await act(async () => {
@@ -510,7 +520,7 @@ async function provider_lock_keeps_the_wallet_and_the_stored_choice() {
     await act(async () => {
       await wallet().changeLocalPin({ kind: 'passkey' }, NEXT_PIN);
     });
-    expect(wallet().status).toBe('locked');
+    expect(wallet().status).toBe('ready');
     expect(credentials.gets).toBe(2);
     await act(async () => {
       await wallet().removeLocalPasskey({ kind: 'pin', pin: NEXT_PIN });
@@ -525,12 +535,12 @@ async function provider_lock_keeps_the_wallet_and_the_stored_choice() {
     expect(wallet().mode).toBe('injected');
     expect(custodyChoiceRepository.read()).toBe('injected');
     expect(wallet().hasLocalWallet).toBe(true);
-    expect(wallet().localState.locked).toBe(true);
+    expect(wallet().localState.locked).toBe(false);
     expect(await store.get('vault-index')).toBeDefined();
     await act(async () => {
       await wallet().connectLocal();
     });
-    expect(wallet().status).toBe('locked');
+    expect(wallet().status).toBe('ready');
     expect(wallet().address).toBe(ADDRESS);
     expect(custodyChoiceRepository.read()).toBe('local');
     await act(async () => {
@@ -549,8 +559,8 @@ async function provider_lock_keeps_the_wallet_and_the_stored_choice() {
 }
 
 test(
-  provider_lock_keeps_the_wallet_and_the_stored_choice.name,
-  provider_lock_keeps_the_wallet_and_the_stored_choice
+  provider_sign_out_keeps_the_wallet_and_clears_the_stored_choice.name,
+  provider_sign_out_keeps_the_wallet_and_clears_the_stored_choice
 );
 
 function stored_choice_takes_the_value_local_and_refuses_an_unknown_value() {
@@ -565,8 +575,8 @@ function stored_choice_takes_the_value_local_and_refuses_an_unknown_value() {
   }
   localStorage.setItem(key, JSON.stringify({ version: 1, writtenAt: 1, value: 'unknown' }));
   expect(() => custodyChoiceRepository.read()).toThrow(StorageCorruptionError);
-  expect(localIdleRepository.read()).toBe(5);
-  for (const minutes of [1, 5, 15, 30] as const) {
+  expect(localIdleRepository.read()).toBe(15);
+  for (const minutes of [5, 15, 30, 60] as const) {
     expect(localIdleRepository.write(minutes).value).toBe(minutes);
     expect(localIdleRepository.read()).toBe(minutes);
   }
@@ -574,7 +584,7 @@ function stored_choice_takes_the_value_local_and_refuses_an_unknown_value() {
   expect(storageCatalog().filter((entry) => entry.id === idle.id)).toEqual([
     expect.objectContaining({
       owner: 'local-wallet',
-      schema: '1 | 5 | 15 | 30',
+      schema: '5 | 15 | 30 | 60',
       version: 1,
       area: 'local',
       corruption: 'fail-closed',
@@ -589,7 +599,7 @@ function stored_choice_takes_the_value_local_and_refuses_an_unknown_value() {
   expect(custodyChoiceRepository.read()).toBeNull();
   expect(localIdleRepository.read()).toBe(15);
   resetStorageForLifecycle('account-removal');
-  expect(localIdleRepository.read()).toBe(5);
+  expect(localIdleRepository.read()).toBe(15);
 }
 
 test(

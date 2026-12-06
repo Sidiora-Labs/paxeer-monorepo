@@ -74,11 +74,32 @@ impl Config {
     /// # Errors
     /// Refuses an unreadable or malformed file and the refusals of [`Config::validate`].
     pub fn load(path: &Path) -> Result<Self, String> {
+        Self::load_with_stream(path).map(|(config, _)| config)
+    }
+
+    /// Loads optional stream settings without changing the legacy configuration fields.
+    ///
+    /// # Errors
+    /// Refuses invalid configuration or stream settings.
+    pub fn load_with_stream(
+        path: &Path,
+    ) -> Result<(Self, Option<layerx_oracle_feeder::stream::StreamConfig>), String> {
         let text =
             fs::read_to_string(path).map_err(|e| format!("config {}: {e}", path.display()))?;
-        let config: Self = serde_json::from_str(&text).map_err(|e| format!("config: {e}"))?;
+        let mut value: serde_json::Value =
+            serde_json::from_str(&text).map_err(|e| format!("config: {e}"))?;
+        let stream = value
+            .as_object_mut()
+            .and_then(|object| object.remove("stream"))
+            .map(serde_json::from_value::<layerx_oracle_feeder::stream::StreamConfig>)
+            .transpose()
+            .map_err(|e| format!("stream config: {e}"))?;
+        if let Some(stream) = &stream {
+            stream.validate()?;
+        }
+        let config: Self = serde_json::from_value(value).map_err(|e| format!("config: {e}"))?;
         config.validate()?;
-        Ok(config)
+        Ok((config, stream))
     }
 
     /// # Errors
@@ -313,7 +334,7 @@ pub fn load_secret(path: &Path) -> Result<Zeroizing<[u8; 32]>, String> {
 /// # Errors
 /// Returns an error when configuration, credentials, RPC access, or a round fails.
 pub fn run(check_config: bool) -> Result<(), String> {
-    let config = Config::load(&PathBuf::from(env("PRICE_SIDECAR_CONFIG")?))?;
+    let (config, stream) = Config::load_with_stream(&PathBuf::from(env("PRICE_SIDECAR_CONFIG")?))?;
     if check_config {
         println!("price-sidecar: config ok");
         return Ok(());
@@ -330,6 +351,13 @@ pub fn run(check_config: bool) -> Result<(), String> {
         env("PRICE_SIDECAR_EVM_RPC_URL")?,
     )?;
     let mut sidecar = round::start(&config, &rpc, secret, &state_dir)?;
+    if let Some(stream) = stream {
+        sidecar.set_stream(layerx_oracle_feeder::stream::StreamSource::start(
+            stream,
+            config.chainflow.clone(),
+            config.markets.iter().map(|m| m.symbol.clone()).collect(),
+        )?);
+    }
     eprintln!("{}", start_report(&config));
     let metrics = Arc::new(Mutex::new(health::Metrics::default()));
     health::serve(&health, Arc::clone(&metrics), config.cadence_ms)?;

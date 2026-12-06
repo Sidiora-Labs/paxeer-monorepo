@@ -92,3 +92,33 @@ interface IPriceFeed {
 
     function getParams() external view returns (Params memory);
 }
+
+/// Round metadata available from the goal-2 upgrade plan.
+interface IPriceFeedV2 is IPriceFeed {
+    struct Round {
+        uint256 indexPrice;
+        uint256 markPrice;
+        uint64 timestampMs;
+        uint64 newestSourceMs;
+        int64 height;
+        uint32 sources;
+        uint32 reportingPowerBps;
+        uint32 dispersionBps;
+        uint64 roundSeq;
+        bool fresh;
+    }
+
+    event PriceAggregated(
+        uint256 indexed marketId,
+        uint256 indexPrice,
+        uint256 markPrice,
+        uint64 timestampMs,
+        uint32 sources,
+        uint32 dispersionBps,
+        uint64 roundSeq
+    );
+
+    function getRound(uint256 marketId) external view returns (Round memory);
+
+    function getRounds(uint256[] calldata marketIds) external view returns (Round[] memory);
+}

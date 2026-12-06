@@ -23,9 +23,10 @@ async function proof_wallet_sdk_producer_transport_consumer() {
   const send = recording<any>('../fixtures/gateway/wallet-send.json');
   const construction = recording<any>('../fixtures/gateway/constructions.json');
   const authorization = 'Bearer recorded-session';
-  const tx = { ...construction.transaction, from: construction.address };
+  const tx = { ...construction.transaction };
   const transport = await replay([
     { path: me.path, method: me.method, authorization, response: me.body },
+    { path: '/healthz', method: 'GET', authorization, response: { ok: true } },
     { path: send.path, method: send.method, authorization, request: { tx }, response: send.body },
     rpcExchange('pax_sequencerReceipt', [committedReceipt.txHash], committedReceipt),
     rpcExchange('px_getReceiptKeys', [], receiptWireKeys(committedReceipt)),

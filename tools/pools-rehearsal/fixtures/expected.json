@@ -1,0 +1,2713 @@
+{
+  "bytecodeDigest": "sha256:68b5664fb09b9c8e8f6a1bbc40e41d7db3db1192f77db43f6a67810eb0f7e010",
+  "chainId": 125,
+  "coverage": [
+    "cl-burn",
+    "cl-collect",
+    "cl-cross-ticks",
+    "cl-decrease",
+    "cl-mint",
+    "cl-pool-creation",
+    "claims-burn-take",
+    "claims-transfer",
+    "configuration",
+    "create2-hook",
+    "deadline-refused",
+    "deploy-CallbackProbe",
+    "deploy-EvoVault",
+    "deploy-LocalLaunchpad",
+    "deploy-LocalRegistry",
+    "deploy-MockERC20",
+    "deploy-MockERC20Permit",
+    "deploy-TestLocker",
+    "halted-withdrawal",
+    "hook-callback",
+    "launchpad-exact-out-refused",
+    "launchpad-leg",
+    "manager-deployment",
+    "minimum-refused",
+    "oracle-aging-swap",
+    "oracle-fallback-swap",
+    "oracle-first-deposit",
+    "oracle-halted-swap-refused",
+    "oracle-normal-swap",
+    "pax-pointer-input",
+    "protocol-fee-collection",
+    "quoter-execution-parity",
+    "setup",
+    "three-hop-exact-out",
+    "three-hop-netting",
+    "unlock-transient-mcopy-feed",
+    "unsettled-unlock-refused",
+    "vault-leg",
+    "vault-replay-refused"
+  ],
+  "nativeOnly": [
+    "pax-native-exact-out-refund",
+    "pax-native-settle",
+    "pax-pointer-take"
+  ],
+  "nativeRules": {
+    "pax-native-exact-out-refund": {
+      "status": 1
+    },
+    "pax-native-settle": {
+      "status": 1
+    },
+    "pax-pointer-take": {
+      "status": 1
+    }
+  },
+  "receipts": [
+    {
+      "contractAddress": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+      "gasUsed": 448767,
+      "kind": "deploy-MockERC20",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
+      "gasUsed": 669065,
+      "kind": "deploy-MockERC20Permit",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 68152,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x7d4b7b8ca7e1a24928bb96d59249c7a5bd1dfbe6",
+          "data": "0x0000000000000000000000000000000000000000000000000de0b6b3a7640000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 68196,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x0000000000000000000000000000000000000000000000000de0b6b3a7640000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 68152,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x0000000000000000000000000000000000000000000000000de0b6b3a7640000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 68196,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x0000000000000000000000000000000000000000000000000de0b6b3a7640000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 68152,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0xe76f24bcf307290e4e09ee45021cec998c3749ce",
+          "data": "0x0000000000000000000000000000000000000000000000000de0b6b3a7640000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 111251,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 94151,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+      "gasUsed": 4384781,
+      "kind": "deploy-EvoVault",
+      "logs": [
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x",
+          "topics": [
+            "0x8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x",
+          "topics": [
+            "0xe6c09ffe4572dc9ceaa5ddde4ae41befa655d6fdfe8052077af0970f700e942e",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x",
+          "topics": [
+            "0x8c3aa5f43a388513435861bf27dfad7829cd248696fed367c62d441f62954496",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000186a0",
+          "topics": [
+            "0xa5d1c4a2c9f8aed37aba9d31b150586fdd124c81d0617a346b8d7911b5e2ca56"
+          ]
+        },
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000258",
+          "topics": [
+            "0x8dbe659b0279b275998aeec1669fb803ff9cc422c92e4c779073d01c0ef00723"
+          ]
+        },
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000b",
+          "topics": [
+            "0xabba953a451a21c00ad39caddd83249fe51f071648a177d938a9694f19baaf2a",
+            "0x0000000000000000000000007d4b7b8ca7e1a24928bb96d59249c7a5bd1dfbe6"
+          ]
+        },
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0xc09370f4e7644b052eb614263150a1d15fa0b594994c57b07823f402cd203786",
+            "0x0000000000000000000000007d4b7b8ca7e1a24928bb96d59249c7a5bd1dfbe6"
+          ]
+        },
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000c",
+          "topics": [
+            "0xabba953a451a21c00ad39caddd83249fe51f071648a177d938a9694f19baaf2a",
+            "0x00000000000000000000000021f7b20a555199fa73a238b1a91fd0f549068fee"
+          ]
+        },
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0xc09370f4e7644b052eb614263150a1d15fa0b594994c57b07823f402cd203786",
+            "0x00000000000000000000000021f7b20a555199fa73a238b1a91fd0f549068fee"
+          ]
+        },
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x000000000000000000000000000000000000000000000000000000000000000600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0xabba953a451a21c00ad39caddd83249fe51f071648a177d938a9694f19baaf2a",
+            "0x00000000000000000000000085fcd13735f4309833a503ee804ea32395851479"
+          ]
+        },
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0xc09370f4e7644b052eb614263150a1d15fa0b594994c57b07823f402cd203786",
+            "0x00000000000000000000000085fcd13735f4309833a503ee804ea32395851479"
+          ]
+        },
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x000000000000000000000000000000000000000000000000000000000000000600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0xabba953a451a21c00ad39caddd83249fe51f071648a177d938a9694f19baaf2a",
+            "0x0000000000000000000000004b29871681c95dfb2c7824bc4b0326b80217bce8"
+          ]
+        },
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0xc09370f4e7644b052eb614263150a1d15fa0b594994c57b07823f402cd203786",
+            "0x0000000000000000000000004b29871681c95dfb2c7824bc4b0326b80217bce8"
+          ]
+        },
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x000000000000000000000000000000000000000000000000000000000000000600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0xabba953a451a21c00ad39caddd83249fe51f071648a177d938a9694f19baaf2a",
+            "0x000000000000000000000000e76f24bcf307290e4e09ee45021cec998c3749ce"
+          ]
+        },
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0xc09370f4e7644b052eb614263150a1d15fa0b594994c57b07823f402cd203786",
+            "0x000000000000000000000000e76f24bcf307290e4e09ee45021cec998c3749ce"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": "0x610178da211fef7d417bc0e6fed39f05609ad788",
+      "gasUsed": 644183,
+      "kind": "deploy-LocalLaunchpad",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": "0xb7f8bc63bbcad18155201308c8f3540b07f84f5e",
+      "gasUsed": 80090,
+      "kind": "deploy-LocalRegistry",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": "0xa51c1fc2f0d1a1b8494ed1fe312d7c3a78ed91c0",
+      "gasUsed": 1828066,
+      "kind": "manager-deployment:ClPool",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": "0x0dcd1bf9a1b36ce34237eeafef220932846bcd82",
+      "gasUsed": 4420840,
+      "kind": "manager-deployment:EvoPoolManagerExtension",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+      "gasUsed": 3976323,
+      "kind": "manager-deployment:call",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x",
+          "topics": [
+            "0x8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x",
+          "topics": [
+            "0xe6c09ffe4572dc9ceaa5ddde4ae41befa655d6fdfe8052077af0970f700e942e",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x",
+          "topics": [
+            "0x3c864541ef71378c6229510ed90f376565ee42d9c5e0904a984a9e863e6db44f",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x",
+          "topics": [
+            "0x0358a0370ec49b122ccb9bb84958de47ace89d489095fc1029d2b98404cfefa1",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": "0x0b306bf915c4d645ff596e518faf3f9669b97016",
+      "gasUsed": 644444,
+      "kind": "manager-deployment:EvoTokenRegistry",
+      "logs": [
+        {
+          "address": "0x0b306bf915c4d645ff596e518faf3f9669b97016",
+          "data": "0x",
+          "topics": [
+            "0x5564a408842a0f685b5117d647f9c405b241b3988e1777ac18dd9cccf7f8bcc6",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": "0x959922be3caee4b8cd9a407cc3ac1c251c2007b1",
+      "gasUsed": 530101,
+      "kind": "manager-deployment:OracleAdapterV1",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": "0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae",
+      "gasUsed": 5130433,
+      "kind": "manager-deployment:OracleCurveV1",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": "0x68b1d87f95878fe05b998f19b66f4baba5de1aed",
+      "gasUsed": 152655,
+      "kind": "manager-deployment:Create2Deployer",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": "0x3aa5ebb10dc797cac828524e59a333d0a371443c",
+      "gasUsed": 680360,
+      "kind": "manager-deployment:LaunchpadAdapter",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": "0xc6e7df5e7b4f2a278906862b61205850344d4e7d",
+      "gasUsed": 2200423,
+      "kind": "manager-deployment:PositionManager",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": "0x59b670e9fa9d0a427751af201d676719a970857b",
+      "gasUsed": 3857126,
+      "kind": "manager-deployment:EvoRouter",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": "0x4ed7c70f96b99c776995fb64377f0d4ab3b0e1c1",
+      "gasUsed": 1518083,
+      "kind": "manager-deployment:EvoQuoter",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34347,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34347,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 48249,
+      "kind": "configuration:call",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x",
+          "topics": [
+            "0x0216fd2d147b005795495489f9a8546ecb901b7c2837fc3d486b06ff66729bb7",
+            "0x000000000000000000000000959922be3caee4b8cd9a407cc3ac1c251c2007b1"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 148500,
+      "kind": "configuration:call",
+      "logs": [
+        {
+          "address": "0x0b306bf915c4d645ff596e518faf3f9669b97016",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000b0000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0xd476001a28f661ce7ed2d26873eede91e03c466bed905d733adb6b64e1c57989",
+            "0x0000000000000000000000007d4b7b8ca7e1a24928bb96d59249c7a5bd1dfbe6"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 131434,
+      "kind": "configuration:call",
+      "logs": [
+        {
+          "address": "0x0b306bf915c4d645ff596e518faf3f9669b97016",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000c0000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0xd476001a28f661ce7ed2d26873eede91e03c466bed905d733adb6b64e1c57989",
+            "0x00000000000000000000000021f7b20a555199fa73a238b1a91fd0f549068fee"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 125915,
+      "kind": "configuration:call",
+      "logs": [
+        {
+          "address": "0x0b306bf915c4d645ff596e518faf3f9669b97016",
+          "data": "0x000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0xd476001a28f661ce7ed2d26873eede91e03c466bed905d733adb6b64e1c57989",
+            "0x00000000000000000000000085fcd13735f4309833a503ee804ea32395851479"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 125949,
+      "kind": "configuration:call",
+      "logs": [
+        {
+          "address": "0x0b306bf915c4d645ff596e518faf3f9669b97016",
+          "data": "0x000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0xd476001a28f661ce7ed2d26873eede91e03c466bed905d733adb6b64e1c57989",
+            "0x0000000000000000000000004b29871681c95dfb2c7824bc4b0326b80217bce8"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 125915,
+      "kind": "configuration:call",
+      "logs": [
+        {
+          "address": "0x0b306bf915c4d645ff596e518faf3f9669b97016",
+          "data": "0x000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0xd476001a28f661ce7ed2d26873eede91e03c466bed905d733adb6b64e1c57989",
+            "0x000000000000000000000000e76f24bcf307290e4e09ee45021cec998c3749ce"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 379163,
+      "kind": "configuration:call",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x000000000000000000000000000000000000000000000000000000000000000b000000000000000000000000000000000000000000000000ffffffffffffffff0000000000000000000000009a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae0000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0x036e883ddb6369ec0ed83529f7fe8a2b9cc47ac90b33e85101de62d5397c2cfd",
+            "0xbe8c77318c114e5e957b784333815226df104078057115f841e5101f6fea870b",
+            "0x0000000000000000000000007d4b7b8ca7e1a24928bb96d59249c7a5bd1dfbe6",
+            "0x00000000000000000000000085fcd13735f4309833a503ee804ea32395851479"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 379151,
+      "kind": "configuration:call",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x000000000000000000000000000000000000000000000000000000000000000c000000000000000000000000000000000000000000000000ffffffffffffffff0000000000000000000000009a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae0000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0x036e883ddb6369ec0ed83529f7fe8a2b9cc47ac90b33e85101de62d5397c2cfd",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c",
+            "0x00000000000000000000000021f7b20a555199fa73a238b1a91fd0f549068fee",
+            "0x00000000000000000000000085fcd13735f4309833a503ee804ea32395851479"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 379283,
+      "kind": "configuration:call",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x000000000000000000000000000000000000000000000000ffffffffffffffff000000000000000000000000000000000000000000000000ffffffffffffffff0000000000000000000000009a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae0000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0x036e883ddb6369ec0ed83529f7fe8a2b9cc47ac90b33e85101de62d5397c2cfd",
+            "0xfcbd51066e6714ea639c3c37a8266ff8a547ca4ce6fc3cb719f3d636f3e8892b",
+            "0x0000000000000000000000004b29871681c95dfb2c7824bc4b0326b80217bce8",
+            "0x00000000000000000000000085fcd13735f4309833a503ee804ea32395851479"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 379295,
+      "kind": "configuration:call",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x000000000000000000000000000000000000000000000000ffffffffffffffff000000000000000000000000000000000000000000000000ffffffffffffffff0000000000000000000000009a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae0000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0x036e883ddb6369ec0ed83529f7fe8a2b9cc47ac90b33e85101de62d5397c2cfd",
+            "0xe6dd9ccb8da8b36baea6f99633016a5775b8129592fa046783099e1c0c25754a",
+            "0x000000000000000000000000e76f24bcf307290e4e09ee45021cec998c3749ce",
+            "0x00000000000000000000000085fcd13735f4309833a503ee804ea32395851479"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": "0x1613beb3b2c4f22ee086b2b38c1476a3ce7f78e8",
+      "gasUsed": 487057,
+      "kind": "deploy-TestLocker",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": "0x851356ae760d987e095750cceb3bc6014560891c",
+      "gasUsed": 211292,
+      "kind": "deploy-CallbackProbe",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 51276,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000001613beb3b2c4f22ee086b2b38c1476a3ce7f78e8"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 152089,
+      "kind": "unlock-transient-mcopy-feed",
+      "logs": [
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000001613beb3b2c4f22ee086b2b38c1476a3ce7f78e8",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x0000000000000000000000001613beb3b2c4f22ee086b2b38c1476a3ce7f78e800000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0x1b3d7edb2e9c0b0e7c525b20aaaef0f5940d2ed71663c7d39266ecafac728859",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000004b29871681c95dfb2c7824bc4b0326b80217bce8"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 47507,
+      "kind": "claims-transfer",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb9226600000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0x1b3d7edb2e9c0b0e7c525b20aaaef0f5940d2ed71663c7d39266ecafac728859",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000001613beb3b2c4f22ee086b2b38c1476a3ce7f78e8",
+            "0x0000000000000000000000004b29871681c95dfb2c7824bc4b0326b80217bce8"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 58785,
+      "kind": "claims-burn-take",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x0000000000000000000000001613beb3b2c4f22ee086b2b38c1476a3ce7f78e800000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0x1b3d7edb2e9c0b0e7c525b20aaaef0f5940d2ed71663c7d39266ecafac728859",
+            "0x0000000000000000000000001613beb3b2c4f22ee086b2b38c1476a3ce7f78e8",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x0000000000000000000000004b29871681c95dfb2c7824bc4b0326b80217bce8"
+          ]
+        },
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 59647,
+      "kind": "unsettled-unlock-refused",
+      "logs": [],
+      "status": 0
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 99615,
+      "kind": "create2-hook",
+      "logs": [
+        {
+          "address": "0x68b1d87f95878fe05b998f19b66f4baba5de1aed",
+          "data": "0xa327ac797fe655199cf79b6ed5c6f9b81417d48a6d1f3d71e2082cf14c69eaf5",
+          "topics": [
+            "0x9f9c566772ebd31147263ece7c6da0220df641c474d0fb11b7691471022ca1f9",
+            "0x000000000000000000000000f99b7de969ea489438be6e9bc804d2b5eff72000",
+            "0x000000000000000000000000000000000000000000000000000000000000843e"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 127201,
+      "kind": "hook-callback",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000bb8000000000000000000000000000000000000000000000000000000000000003c000000000000000000000000f99b7de969ea489438be6e9bc804d2b5eff7200000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0xdd466e674ea557f56295e2d0218a125ea4b4f0f6f3307b95f85e6110838d6438",
+            "0x879923aa0cacf4e4ad295a7cd42baf6993f6a39dc924d0dc91b286e71aaffd87",
+            "0x00000000000000000000000021f7b20a555199fa73a238b1a91fd0f549068fee",
+            "0x0000000000000000000000004b29871681c95dfb2c7824bc4b0326b80217bce8"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 46249,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x7d4b7b8ca7e1a24928bb96d59249c7a5bd1dfbe6",
+          "data": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 46249,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x7d4b7b8ca7e1a24928bb96d59249c7a5bd1dfbe6",
+          "data": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000c6e7df5e7b4f2a278906862b61205850344d4e7d"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 46249,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 46249,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000c6e7df5e7b4f2a278906862b61205850344d4e7d"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 46249,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 46249,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000c6e7df5e7b4f2a278906862b61205850344d4e7d"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 46249,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 46249,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000c6e7df5e7b4f2a278906862b61205850344d4e7d"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 46249,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0xe76f24bcf307290e4e09ee45021cec998c3749ce",
+          "data": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 46249,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0xe76f24bcf307290e4e09ee45021cec998c3749ce",
+          "data": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000c6e7df5e7b4f2a278906862b61205850344d4e7d"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 30372,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x",
+          "topics": [
+            "0x0358a0370ec49b122ccb9bb84958de47ace89d489095fc1029d2b98404cfefa1",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34347,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34347,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 496555,
+      "kind": "oracle-first-deposit",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b000000000000000000000000000000000000000000000000000001d1a94a1c18",
+          "topics": [
+            "0x1b3d7edb2e9c0b0e7c525b20aaaef0f5940d2ed71663c7d39266ecafac728859",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0xbe8c77318c114e5e957b784333815226df104078057115f841e5101f6fea870b"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b00000000000000000000000000000000000000000000000000000000000003e8",
+          "topics": [
+            "0x1b3d7edb2e9c0b0e7c525b20aaaef0f5940d2ed71663c7d39266ecafac728859",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000000000000000000000000000000000000000dead",
+            "0xbe8c77318c114e5e957b784333815226df104078057115f841e5101f6fea870b"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x000000000000000000000000000000000000000000000000000001d1a94a1c18ffffffffffffffffffffffffffffffffffffffffffffffffffffff172b5af000ffffffffffffffffffffffffffffffffffffffffffffffffffffff172b5af000",
+          "topics": [
+            "0x0af535792fefa1619658a04ac22db68b3fb0ee95aeecd6b34d9449ca003988e7",
+            "0xbe8c77318c114e5e957b784333815226df104078057115f841e5101f6fea870b",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x7d4b7b8ca7e1a24928bb96d59249c7a5bd1dfbe6",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34347,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34347,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 479436,
+      "kind": "oracle-first-deposit",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b000000000000000000000000000000000000000000000000000001d1a94a1c18",
+          "topics": [
+            "0x1b3d7edb2e9c0b0e7c525b20aaaef0f5940d2ed71663c7d39266ecafac728859",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b00000000000000000000000000000000000000000000000000000000000003e8",
+          "topics": [
+            "0x1b3d7edb2e9c0b0e7c525b20aaaef0f5940d2ed71663c7d39266ecafac728859",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000000000000000000000000000000000000000dead",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x000000000000000000000000000000000000000000000000000001d1a94a1c18ffffffffffffffffffffffffffffffffffffffffffffffffffffff172b5af000ffffffffffffffffffffffffffffffffffffffffffffffffffffff172b5af000",
+          "topics": [
+            "0x0af535792fefa1619658a04ac22db68b3fb0ee95aeecd6b34d9449ca003988e7",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34347,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34347,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 453710,
+      "kind": "oracle-first-deposit",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b000000000000000000000000000000000000000000000000000001d1a94a1c18",
+          "topics": [
+            "0x1b3d7edb2e9c0b0e7c525b20aaaef0f5940d2ed71663c7d39266ecafac728859",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0xfcbd51066e6714ea639c3c37a8266ff8a547ca4ce6fc3cb719f3d636f3e8892b"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b00000000000000000000000000000000000000000000000000000000000003e8",
+          "topics": [
+            "0x1b3d7edb2e9c0b0e7c525b20aaaef0f5940d2ed71663c7d39266ecafac728859",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000000000000000000000000000000000000000dead",
+            "0xfcbd51066e6714ea639c3c37a8266ff8a547ca4ce6fc3cb719f3d636f3e8892b"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x000000000000000000000000000000000000000000000000000001d1a94a1c18ffffffffffffffffffffffffffffffffffffffffffffffffffffff172b5af000ffffffffffffffffffffffffffffffffffffffffffffffffffffff172b5af000",
+          "topics": [
+            "0x0af535792fefa1619658a04ac22db68b3fb0ee95aeecd6b34d9449ca003988e7",
+            "0xfcbd51066e6714ea639c3c37a8266ff8a547ca4ce6fc3cb719f3d636f3e8892b",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34347,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34347,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 453664,
+      "kind": "oracle-first-deposit",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b000000000000000000000000000000000000000000000000000001d1a94a1c18",
+          "topics": [
+            "0x1b3d7edb2e9c0b0e7c525b20aaaef0f5940d2ed71663c7d39266ecafac728859",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0xe6dd9ccb8da8b36baea6f99633016a5775b8129592fa046783099e1c0c25754a"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b00000000000000000000000000000000000000000000000000000000000003e8",
+          "topics": [
+            "0x1b3d7edb2e9c0b0e7c525b20aaaef0f5940d2ed71663c7d39266ecafac728859",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000000000000000000000000000000000000000dead",
+            "0xe6dd9ccb8da8b36baea6f99633016a5775b8129592fa046783099e1c0c25754a"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x000000000000000000000000000000000000000000000000000001d1a94a1c18ffffffffffffffffffffffffffffffffffffffffffffffffffffff172b5af000ffffffffffffffffffffffffffffffffffffffffffffffffffffff172b5af000",
+          "topics": [
+            "0x0af535792fefa1619658a04ac22db68b3fb0ee95aeecd6b34d9449ca003988e7",
+            "0xe6dd9ccb8da8b36baea6f99633016a5775b8129592fa046783099e1c0c25754a",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0xe76f24bcf307290e4e09ee45021cec998c3749ce",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 30372,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x",
+          "topics": [
+            "0x0358a0370ec49b122ccb9bb84958de47ace89d489095fc1029d2b98404cfefa1",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 101323,
+      "kind": "cl-pool-creation",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000bb8000000000000000000000000000000000000000000000000000000000000003c000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0xdd466e674ea557f56295e2d0218a125ea4b4f0f6f3307b95f85e6110838d6438",
+            "0xdab0b3c70e6c185a38d6abc9179d0808f4240024f937c281b5f6af6233c54d33",
+            "0x0000000000000000000000007d4b7b8ca7e1a24928bb96d59249c7a5bd1dfbe6",
+            "0x000000000000000000000000e76f24bcf307290e4e09ee45021cec998c3749ce"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 404028,
+      "kind": "cl-mint",
+      "logs": [
+        {
+          "address": "0xc6e7df5e7b4f2a278906862b61205850344d4e7d",
+          "data": "0x",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000000000000000000000000000000000000000000001"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffda8000000000000000000000000000000000000000000000000000000000000025800000000000000000000000000000000000000000000000000001ec66827ffca0000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0xf208f4912782fd25c7f114ca3723a2d5dd6f3bcc3ac8db5af63baa85f711d5ec",
+            "0xdab0b3c70e6c185a38d6abc9179d0808f4240024f937c281b5f6af6233c54d33",
+            "0x000000000000000000000000c6e7df5e7b4f2a278906862b61205850344d4e7d"
+          ]
+        },
+        {
+          "address": "0x7d4b7b8ca7e1a24928bb96d59249c7a5bd1dfbe6",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0xe76f24bcf307290e4e09ee45021cec998c3749ce",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 101323,
+      "kind": "cl-pool-creation",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000bb8000000000000000000000000000000000000000000000000000000000000003c000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0xdd466e674ea557f56295e2d0218a125ea4b4f0f6f3307b95f85e6110838d6438",
+            "0xd6c50c6536c68683eef9a8b32eb2b3b2d972e7f9356f2f2ecd1d268de7380637",
+            "0x00000000000000000000000021f7b20a555199fa73a238b1a91fd0f549068fee",
+            "0x000000000000000000000000e76f24bcf307290e4e09ee45021cec998c3749ce"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 387016,
+      "kind": "cl-mint",
+      "logs": [
+        {
+          "address": "0xc6e7df5e7b4f2a278906862b61205850344d4e7d",
+          "data": "0x",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000000000000000000000000000000000000000000002"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffda8000000000000000000000000000000000000000000000000000000000000025800000000000000000000000000000000000000000000000000001ec66827ffca0000000000000000000000000000000000000000000000000000000000000002",
+          "topics": [
+            "0xf208f4912782fd25c7f114ca3723a2d5dd6f3bcc3ac8db5af63baa85f711d5ec",
+            "0xd6c50c6536c68683eef9a8b32eb2b3b2d972e7f9356f2f2ecd1d268de7380637",
+            "0x000000000000000000000000c6e7df5e7b4f2a278906862b61205850344d4e7d"
+          ]
+        },
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0xe76f24bcf307290e4e09ee45021cec998c3749ce",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 101323,
+      "kind": "cl-pool-creation",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000bb8000000000000000000000000000000000000000000000000000000000000003c000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0xdd466e674ea557f56295e2d0218a125ea4b4f0f6f3307b95f85e6110838d6438",
+            "0x9fcd5f13a1d2d70cf32ad11f3e11b5afd11d7b71fac24ec6076f3b2bed971c17",
+            "0x0000000000000000000000004b29871681c95dfb2c7824bc4b0326b80217bce8",
+            "0x000000000000000000000000e76f24bcf307290e4e09ee45021cec998c3749ce"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 387016,
+      "kind": "cl-mint",
+      "logs": [
+        {
+          "address": "0xc6e7df5e7b4f2a278906862b61205850344d4e7d",
+          "data": "0x",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000000000000000000000000000000000000000000003"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffda8000000000000000000000000000000000000000000000000000000000000025800000000000000000000000000000000000000000000000000001ec66827ffca0000000000000000000000000000000000000000000000000000000000000003",
+          "topics": [
+            "0xf208f4912782fd25c7f114ca3723a2d5dd6f3bcc3ac8db5af63baa85f711d5ec",
+            "0x9fcd5f13a1d2d70cf32ad11f3e11b5afd11d7b71fac24ec6076f3b2bed971c17",
+            "0x000000000000000000000000c6e7df5e7b4f2a278906862b61205850344d4e7d"
+          ]
+        },
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0xe76f24bcf307290e4e09ee45021cec998c3749ce",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34347,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34347,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34347,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34347,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 327379,
+      "kind": "oracle-normal-swap",
+      "logs": [
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0bdc000000000000000000000000000000000000000000000000000000000000f3c770000000000000000000000000000000000000000000000000de0b6b3a76400000000000000000000000000000000000000000000000000000de0b6b3a76400000000000000000000000000000000000000000000000000000de0b66de87790fd00000000000000000000000000000000000000000000000000000000000005c80000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001a3185c5000",
+          "topics": [
+            "0xce7132b9ad19a6093627adc22cdef50ca7dc3850591b3f09643ba23b83693d8f",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f3c77",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x59b670e9fa9d0a427751af201d676719a970857b",
+          "data": "0x00000000000000000000000021f7b20a555199fa73a238b1a91fd0f549068fee00000000000000000000000085fcd13735f4309833a503ee804ea3239585147900000000000000000000000000000000000000000000000000000000000f424000000000000000000000000000000000000000000000000000000000000f3c770000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0x4c0edb44a710003c9e71462733038d7aa658739c41b22ac85692e51e77e7e7e3",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 292279,
+      "kind": "oracle-aging-swap",
+      "logs": [
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0bdc000000000000000000000000000000000000000000000000000000000000f37bb0000000000000000000000000000000000000000000000000de0b6b3a76400000000000000000000000000000000000000000000000000000de0b6b02a1d86950000000000000000000000000000000000000000000000000de0b4de9ad0cdd60000000000000000000000000000000000000000000000000000000000000a830000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000001a3185c5000",
+          "topics": [
+            "0xce7132b9ad19a6093627adc22cdef50ca7dc3850591b3f09643ba23b83693d8f",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0x935f99a17a820bcc0068fcdceffdedae5f3b036f8329a262f36a5f5b137ab166",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f37bb",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x59b670e9fa9d0a427751af201d676719a970857b",
+          "data": "0x00000000000000000000000021f7b20a555199fa73a238b1a91fd0f549068fee00000000000000000000000085fcd13735f4309833a503ee804ea3239585147900000000000000000000000000000000000000000000000000000000000f424000000000000000000000000000000000000000000000000000000000000f37bb0000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0x4c0edb44a710003c9e71462733038d7aa658739c41b22ac85692e51e77e7e7e3",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 275144,
+      "kind": "oracle-fallback-swap",
+      "logs": [
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0bdc000000000000000000000000000000000000000000000000000000000000f1e4f0000000000000000000000000000000000000000000000000de0b6b3a76400000000000000000000000000000000000000000000000000000de0b6b02a1d86950000000000000000000000000000000000000000000000000de0b3113a6de4e500000000000000000000000000000000000000000000000000000000000023ec0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000001a3185c5000",
+          "topics": [
+            "0xce7132b9ad19a6093627adc22cdef50ca7dc3850591b3f09643ba23b83693d8f",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0x935f99a17a820bcc0068fcdceffdedae5f3b036f8329a262f36a5f5b137ab166",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f1e4f",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x59b670e9fa9d0a427751af201d676719a970857b",
+          "data": "0x00000000000000000000000021f7b20a555199fa73a238b1a91fd0f549068fee00000000000000000000000085fcd13735f4309833a503ee804ea3239585147900000000000000000000000000000000000000000000000000000000000f424000000000000000000000000000000000000000000000000000000000000f1e4f0000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0x4c0edb44a710003c9e71462733038d7aa658739c41b22ac85692e51e77e7e7e3",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 41328,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0x303a69b81d08b4aca07d12e34f0f121380e501c6f272249c6e3cdb6d5f862c37",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000000000000000000000000000000000000a",
+          "topics": [
+            "0x935f99a17a820bcc0068fcdceffdedae5f3b036f8329a262f36a5f5b137ab166",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 220169,
+      "kind": "oracle-halted-swap-refused",
+      "logs": [],
+      "status": 0
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 46433,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0xceb576d9f15e4e200fdb5096d64d5dfd667e16def20c1eefd14256d8e3faa267",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 238179,
+      "kind": "halted-withdrawal",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b00000000000000000000000000000000000000000000000000000004a817c7f6",
+          "topics": [
+            "0x1b3d7edb2e9c0b0e7c525b20aaaef0f5940d2ed71663c7d39266ecafac728859",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffb57e8380a00000000000000000000000000000000000000000000000000000002540c591000000000000000000000000000000000000000000000000000000002540b6f50",
+          "topics": [
+            "0x0af535792fefa1619658a04ac22db68b3fb0ee95aeecd6b34d9449ca003988e7",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x00000000000000000000000000000000000000000000000000000002540c5910",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x00000000000000000000000000000000000000000000000000000002540b6f50",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 41329,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0x303a69b81d08b4aca07d12e34f0f121380e501c6f272249c6e3cdb6d5f862c37",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000000030000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000b",
+          "topics": [
+            "0x935f99a17a820bcc0068fcdceffdedae5f3b036f8329a262f36a5f5b137ab166",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 570217,
+      "kind": "three-hop-netting",
+      "logs": [
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0bdc000000000000000000000000000000000000000000000000000000000000f2add0000000000000000000000000000000000000000000000000de0b6b3a76400000000000000000000000000000000000000000000000000000de0b6b02a1d86950000000000000000000000000000000000000000000000000de0b13dada36889000000000000000000000000000000000000000000000000000000000000175c0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000001a3185cb590",
+          "topics": [
+            "0xce7132b9ad19a6093627adc22cdef50ca7dc3850591b3f09643ba23b83693d8f",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f2a5bfffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0d5230000000000000000000000000000000000000000000000000de0b6b3a76400000000000000000000000000000000000000000000000000000de0b6b3a76400000000000000000000000000000000000000000000000000000de0b6b49459dd4f000000000000000000000000000000000000000000000000000000000000008100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0xce7132b9ad19a6093627adc22cdef50ca7dc3850591b3f09643ba23b83693d8f",
+            "0xfcbd51066e6714ea639c3c37a8266ff8a547ca4ce6fc3cb719f3d636f3e8892b",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0d5a500000000000000000000000000000000000000000000000000000000000f1eb40000000000000000000000000000000000000000ffffff8239c89d60d2c9c8cd00000000000000000000000000000000000000000000000000001ec66827ffcaffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000bb8",
+          "topics": [
+            "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f",
+            "0x9fcd5f13a1d2d70cf32ad11f3e11b5afd11d7b71fac24ec6076f3b2bed971c17",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0xe76f24bcf307290e4e09ee45021cec998c3749ce",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f1eb4",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x59b670e9fa9d0a427751af201d676719a970857b",
+          "data": "0x00000000000000000000000021f7b20a555199fa73a238b1a91fd0f549068fee000000000000000000000000e76f24bcf307290e4e09ee45021cec998c3749ce00000000000000000000000000000000000000000000000000000000000f424000000000000000000000000000000000000000000000000000000000000f1eb40000000000000000000000000000000000000000000000000000000000000003",
+          "topics": [
+            "0x4c0edb44a710003c9e71462733038d7aa658739c41b22ac85692e51e77e7e7e3",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 493563,
+      "kind": "three-hop-exact-out",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0b1fd00000000000000000000000000000000000000000000000000000000000f42400000000000000000000000000000000000000000ffffff034be790d9d1e60e1400000000000000000000000000000000000000000000000000001ec66827ffcaffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000bb8",
+          "topics": [
+            "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f",
+            "0x9fcd5f13a1d2d70cf32ad11f3e11b5afd11d7b71fac24ec6076f3b2bed971c17",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4e03fffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0b1790000000000000000000000000000000000000000000000000de0b6b3a76400000000000000000000000000000000000000000000000000000de0b6b3b63390220000000000000000000000000000000000000000000000000de0b6b4a6a54e2a000000000000000000000000000000000000000000000000000000000000008100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0xce7132b9ad19a6093627adc22cdef50ca7dc3850591b3f09643ba23b83693d8f",
+            "0xfcbd51066e6714ea639c3c37a8266ff8a547ca4ce6fc3cb719f3d636f3e8892b",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffff099dd00000000000000000000000000000000000000000000000000000000000f4e870000000000000000000000000000000000000000000000000de0b6b3a76400000000000000000000000000000000000000000000000000000de0b6b02a1d86950000000000000000000000000000000000000000000000000de0af65d60fa046000000000000000000000000000000000000000000000000000000000000175c0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000001a3185cb590",
+          "topics": [
+            "0xce7132b9ad19a6093627adc22cdef50ca7dc3850591b3f09643ba23b83693d8f",
+            "0xa7253d9ecfa5691645e08fc99ee9a943ad1a2a9776f68f440c160f594f987d9c",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f6623",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0xe76f24bcf307290e4e09ee45021cec998c3749ce",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x59b670e9fa9d0a427751af201d676719a970857b",
+          "data": "0x00000000000000000000000021f7b20a555199fa73a238b1a91fd0f549068fee000000000000000000000000e76f24bcf307290e4e09ee45021cec998c3749ce00000000000000000000000000000000000000000000000000000000000f662300000000000000000000000000000000000000000000000000000000000f42400000000000000000000000000000000000000000000000000000000000000003",
+          "topics": [
+            "0x4c0edb44a710003c9e71462733038d7aa658739c41b22ac85692e51e77e7e7e3",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 499845,
+      "kind": "minimum-refused",
+      "logs": [],
+      "status": 0
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 58153,
+      "kind": "deadline-refused",
+      "logs": [],
+      "status": 0
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 93202,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0x8acee82332d6ac6f145acdd6221bd8425e6d07fc1cfdc52a1d6aa46c42f26c6c",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 55267,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000064",
+          "topics": [
+            "0x3f24a05bf690043a161eea48d0c8542d78c93b6bd9b965f39fe058a3e687082e",
+            "0x0000000000000000000000004b29871681c95dfb2c7824bc4b0326b80217bce8",
+            "0x00000000000000000000000085fcd13735f4309833a503ee804ea32395851479"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 75909,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000000000000000000000000000000000000000000000000000000009184e72a0000000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0x88b382068783df3b2e7681153624d5cc5f10b0da62f0ab7d749cce7e61afcb02",
+            "0x00000000000000000000000085fcd13735f4309833a503ee804ea32395851479"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 51222,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000008a791620dd6260079bf849dc5567adc3f2fdc318"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 298762,
+      "kind": "vault-leg",
+      "logs": [
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b",
+            "0x0000000000000000000000008a791620dd6260079bf849dc5567adc3f2fdc318"
+          ]
+        },
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b",
+            "0x0000000000000000000000008a791620dd6260079bf849dc5567adc3f2fdc318"
+          ]
+        },
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b",
+            "0x0000000000000000000000008a791620dd6260079bf849dc5567adc3f2fdc318"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000008a791620dd6260079bf849dc5567adc3f2fdc318",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0x8a791620dd6260079bf849dc5567adc3f2fdc318",
+          "data": "0x0000000000000000000000004b29871681c95dfb2c7824bc4b0326b80217bce800000000000000000000000085fcd13735f4309833a503ee804ea3239585147900000000000000000000000000000000000000000000000000000000000f424000000000000000000000000000000000000000000000000000000000000f42403444e57e36178b677f345d3e993d4f77c79f6f29c0efc9013ac45fb00530676200000000000000000000000059b670e9fa9d0a427751af201d676719a970857b0000000000000000000000000000000000000000000000000de0b6b3a76400000000000000000000000000000000000000000000000000000de0b6b3a76400000000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0x0b4b911e44080d65ea7716cbc5573b511596bcfb233149a79dc01c082c9710c5",
+            "0x50651835a730603c8fd5ba39ceff5a8b3af990e8274b5a8e58f22db99e57426a",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b",
+            "0x0000000000000000000000008a791620dd6260079bf849dc5567adc3f2fdc318"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x59b670e9fa9d0a427751af201d676719a970857b",
+          "data": "0x0000000000000000000000004b29871681c95dfb2c7824bc4b0326b80217bce800000000000000000000000085fcd13735f4309833a503ee804ea3239585147900000000000000000000000000000000000000000000000000000000000f424000000000000000000000000000000000000000000000000000000000000f42400000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0x4c0edb44a710003c9e71462733038d7aa658739c41b22ac85692e51e77e7e7e3",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 210438,
+      "kind": "vault-replay-refused",
+      "logs": [],
+      "status": 0
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 355576,
+      "kind": "cl-mint",
+      "logs": [
+        {
+          "address": "0xc6e7df5e7b4f2a278906862b61205850344d4e7d",
+          "data": "0x",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000000000000000000000000000000000000000000004"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc4000000000000000000000000000000000000000000000000000000000000003c0000000000000000000000000000000000000000000000000000004dbaa27a380000000000000000000000000000000000000000000000000000000000000004",
+          "topics": [
+            "0xf208f4912782fd25c7f114ca3723a2d5dd6f3bcc3ac8db5af63baa85f711d5ec",
+            "0x9fcd5f13a1d2d70cf32ad11f3e11b5afd11d7b71fac24ec6076f3b2bed971c17",
+            "0x000000000000000000000000c6e7df5e7b4f2a278906862b61205850344d4e7d"
+          ]
+        },
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x000000000000000000000000000000000000000000000000000000003b9aca00",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0xe76f24bcf307290e4e09ee45021cec998c3749ce",
+          "data": "0x000000000000000000000000000000000000000000000000000000003b9a308c",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 167849,
+      "kind": "cl-cross-ticks",
+      "logs": [
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x0000000000000000000000000000000000000000000000000000002e90edd000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffd16f1230000000000000000000000000000000000000000000000000000000002e280e0fc30000000000000000000000000000000000000000fe81fbbfb2eada7a4cfb537500000000000000000000000000000000000000000000000000001ec66827ffcaffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8b0000000000000000000000000000000000000000000000000000000000000bb8",
+          "topics": [
+            "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f",
+            "0x9fcd5f13a1d2d70cf32ad11f3e11b5afd11d7b71fac24ec6076f3b2bed971c17",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0xe76f24bcf307290e4e09ee45021cec998c3749ce",
+          "data": "0x0000000000000000000000000000000000000000000000000000002e280e0fc3",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x59b670e9fa9d0a427751af201d676719a970857b",
+          "data": "0x0000000000000000000000004b29871681c95dfb2c7824bc4b0326b80217bce8000000000000000000000000e76f24bcf307290e4e09ee45021cec998c3749ce0000000000000000000000000000000000000000000000000000002e90edd0000000000000000000000000000000000000000000000000000000002e280e0fc30000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0x4c0edb44a710003c9e71462733038d7aa658739c41b22ac85692e51e77e7e7e3",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 183155,
+      "kind": "cl-decrease",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc4000000000000000000000000000000000000000000000000000000000000003cffffffffffffffffffffffffffffffffffffffffffffffffffffffb2455d85c80000000000000000000000000000000000000000000000000000000000000004",
+          "topics": [
+            "0xf208f4912782fd25c7f114ca3723a2d5dd6f3bcc3ac8db5af63baa85f711d5ec",
+            "0x9fcd5f13a1d2d70cf32ad11f3e11b5afd11d7b71fac24ec6076f3b2bed971c17",
+            "0x000000000000000000000000c6e7df5e7b4f2a278906862b61205850344d4e7d"
+          ]
+        },
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x000000000000000000000000000000000000000000000000000000007790deee",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000c6e7df5e7b4f2a278906862b61205850344d4e7d"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 60098,
+      "kind": "cl-collect",
+      "logs": [
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x000000000000000000000000000000000000000000000000000000007790deee",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000c6e7df5e7b4f2a278906862b61205850344d4e7d",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 64509,
+      "kind": "cl-burn",
+      "logs": [
+        {
+          "address": "0xc6e7df5e7b4f2a278906862b61205850344d4e7d",
+          "data": "0x",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x0000000000000000000000000000000000000000000000000000000000000004"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 45913,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000610178da211fef7d417bc0e6fed39f05609ad788"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 45913,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000610178da211fef7d417bc0e6fed39f05609ad788"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 221975,
+      "kind": "setup",
+      "logs": [
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000610178da211fef7d417bc0e6fed39f05609ad788"
+          ]
+        },
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x000000000000000000000000000000000000000000000000000000e8d4a51000",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000610178da211fef7d417bc0e6fed39f05609ad788"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 265969,
+      "kind": "launchpad-leg",
+      "logs": [
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x0000000000000000000000003aa5ebb10dc797cac828524e59a333d0a371443c"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x0000000000000000000000003aa5ebb10dc797cac828524e59a333d0a371443c",
+            "0x000000000000000000000000610178da211fef7d417bc0e6fed39f05609ad788"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x0000000000000000000000003aa5ebb10dc797cac828524e59a333d0a371443c",
+            "0x000000000000000000000000610178da211fef7d417bc0e6fed39f05609ad788"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000003aa5ebb10dc797cac828524e59a333d0a371443c",
+            "0x000000000000000000000000610178da211fef7d417bc0e6fed39f05609ad788"
+          ]
+        },
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f3687",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000610178da211fef7d417bc0e6fed39f05609ad788",
+            "0x0000000000000000000000003aa5ebb10dc797cac828524e59a333d0a371443c"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",
+            "0x0000000000000000000000003aa5ebb10dc797cac828524e59a333d0a371443c",
+            "0x000000000000000000000000610178da211fef7d417bc0e6fed39f05609ad788"
+          ]
+        },
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f3687",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000003aa5ebb10dc797cac828524e59a333d0a371443c",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f3687",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f3687",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x59b670e9fa9d0a427751af201d676719a970857b",
+          "data": "0x00000000000000000000000085fcd13735f4309833a503ee804ea3239585147900000000000000000000000021f7b20a555199fa73a238b1a91fd0f549068fee00000000000000000000000000000000000000000000000000000000000f424000000000000000000000000000000000000000000000000000000000000f36870000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0x4c0edb44a710003c9e71462733038d7aa658739c41b22ac85692e51e77e7e7e3",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 50683,
+      "kind": "launchpad-exact-out-refused",
+      "logs": [],
+      "status": 0
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 171716,
+      "kind": "pax-pointer-input",
+      "logs": [
+        {
+          "address": "0x7d4b7b8ca7e1a24928bb96d59249c7a5bd1dfbe6",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0bdc000000000000000000000000000000000000000000000000000000000000f36870000000000000000000000000000000000000000ffffff81739a7e9c62b5c89c00000000000000000000000000000000000000000000000000001ec66827ffcaffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000bb8",
+          "topics": [
+            "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f",
+            "0xdab0b3c70e6c185a38d6abc9179d0808f4240024f937c281b5f6af6233c54d33",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0xe76f24bcf307290e4e09ee45021cec998c3749ce",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f3687",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x59b670e9fa9d0a427751af201d676719a970857b",
+          "data": "0x0000000000000000000000007d4b7b8ca7e1a24928bb96d59249c7a5bd1dfbe6000000000000000000000000e76f24bcf307290e4e09ee45021cec998c3749ce00000000000000000000000000000000000000000000000000000000000f424000000000000000000000000000000000000000000000000000000000000f36870000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0x4c0edb44a710003c9e71462733038d7aa658739c41b22ac85692e51e77e7e7e3",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 274016,
+      "kind": "oracle-normal-swap",
+      "logs": [
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0bdc000000000000000000000000000000000000000000000000000000000000f41bf0000000000000000000000000000000000000000000000000de0b6b3a76400000000000000000000000000000000000000000000000000000de0b6b3c525f2d20000000000000000000000000000000000000000000000000de0b6b3c73450f4000000000000000000000000000000000000000000000000000000000000008100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "topics": [
+            "0xce7132b9ad19a6093627adc22cdef50ca7dc3850591b3f09643ba23b83693d8f",
+            "0xfcbd51066e6714ea639c3c37a8266ff8a547ca4ce6fc3cb719f3d636f3e8892b",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0x85fcd13735f4309833a503ee804ea32395851479",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f41bf",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x59b670e9fa9d0a427751af201d676719a970857b",
+          "data": "0x0000000000000000000000004b29871681c95dfb2c7824bc4b0326b80217bce800000000000000000000000085fcd13735f4309833a503ee804ea3239585147900000000000000000000000000000000000000000000000000000000000f424000000000000000000000000000000000000000000000000000000000000f41bf0000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0x4c0edb44a710003c9e71462733038d7aa658739c41b22ac85692e51e77e7e7e3",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 44942,
+      "kind": "protocol-fee-collection",
+      "logs": [
+        {
+          "address": "0x4b29871681c95dfb2c7824bc4b0326b80217bce8",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000019",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0x0000000000000000000000000000000000000000000000000000000000000019",
+          "topics": [
+            "0xdb249cf7a102711dda1beaba415bb011ee0e1402c7f67617236fed5739235d6c",
+            "0x0000000000000000000000004b29871681c95dfb2c7824bc4b0326b80217bce8",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 171681,
+      "kind": "quoter-execution-parity",
+      "logs": [
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0bdc000000000000000000000000000000000000000000000000000000000000f36870000000000000000000000000000000000000000ffffff81739a7e9c62b5c89c00000000000000000000000000000000000000000000000000001ec66827ffcaffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000bb8",
+          "topics": [
+            "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f",
+            "0xd6c50c6536c68683eef9a8b32eb2b3b2d972e7f9356f2f2ecd1d268de7380637",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0xe76f24bcf307290e4e09ee45021cec998c3749ce",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f3687",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x59b670e9fa9d0a427751af201d676719a970857b",
+          "data": "0x00000000000000000000000021f7b20a555199fa73a238b1a91fd0f549068fee000000000000000000000000e76f24bcf307290e4e09ee45021cec998c3749ce00000000000000000000000000000000000000000000000000000000000f424000000000000000000000000000000000000000000000000000000000000f36870000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0x4c0edb44a710003c9e71462733038d7aa658739c41b22ac85692e51e77e7e7e3",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 34359,
+      "kind": "setup",
+      "logs": [],
+      "status": 1
+    },
+    {
+      "contractAddress": null,
+      "gasUsed": 151618,
+      "kind": "quoter-execution-parity",
+      "logs": [
+        {
+          "address": "0x9a676e781a523b5d0c0e43731313a708cb607508",
+          "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0b1fd00000000000000000000000000000000000000000000000000000000000f42400000000000000000000000000000000000000000ffffff0285b9721561d20de300000000000000000000000000000000000000000000000000001ec66827ffcaffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000bb8",
+          "topics": [
+            "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f",
+            "0xd6c50c6536c68683eef9a8b32eb2b3b2d972e7f9356f2f2ecd1d268de7380637",
+            "0x00000000000000000000000059b670e9fa9d0a427751af201d676719a970857b"
+          ]
+        },
+        {
+          "address": "0x21f7b20a555199fa73a238b1a91fd0f549068fee",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4e03",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508"
+          ]
+        },
+        {
+          "address": "0xe76f24bcf307290e4e09ee45021cec998c3749ce",
+          "data": "0x00000000000000000000000000000000000000000000000000000000000f4240",
+          "topics": [
+            "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+            "0x0000000000000000000000009a676e781a523b5d0c0e43731313a708cb607508",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        },
+        {
+          "address": "0x59b670e9fa9d0a427751af201d676719a970857b",
+          "data": "0x00000000000000000000000021f7b20a555199fa73a238b1a91fd0f549068fee000000000000000000000000e76f24bcf307290e4e09ee45021cec998c3749ce00000000000000000000000000000000000000000000000000000000000f4e0300000000000000000000000000000000000000000000000000000000000f42400000000000000000000000000000000000000000000000000000000000000001",
+          "topics": [
+            "0x4c0edb44a710003c9e71462733038d7aa658739c41b22ac85692e51e77e7e7e3",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ]
+        }
+      ],
+      "status": 1
+    }
+  ],
+  "schema": "evoswap-first-of-kind/1",
+  "transactionsDigest": "sha256:7091779ea31a31c56b82fa28bba17f54419213cebd1a3878f4e394734b53b94d"
+}

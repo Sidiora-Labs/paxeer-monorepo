@@ -8,20 +8,22 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { parseWalletReadRequest, walletReadResponseHeaders } from '@/lib/wallet-read-contract';
 import { initBlockscout } from '@/lib/data';
 import { calculateWalletDailyChange, nativeValueHistory } from '@/lib/data/facades/wallet';
-import { fetchPaxDayPrice, fetchPortfolioValueHistory, type ChartResponse } from '@/lib/api';
+import { fetchPaxDayPrice, fetchPortfolioValueHistory } from '@/lib/api';
 import { ValueChartCard } from '@/widgets/portfolio/PortfolioSide';
 import { queryKeys } from './keys';
 import { usePortfolioValueQuery } from './portfolioValue';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const ADDRESS = '0x00000000000000000000000000000000000000dd';
+const BALANCE_HISTORY_PATH = `/wallet/api/wallet/api/v2/addresses/${ADDRESS}/coin-balance-history-by-day`;
+const PRICE_HISTORY_PATH = '/wallet/api/candle/pax/history';
 const networkFetch = globalThis.fetch;
 let server: Server;
 let origin: string;
 let client: QueryClient;
 let container: HTMLDivElement;
 let root: Root | null;
-let chartStatus: number;
+let balanceHistoryStatus: number;
 let empty: boolean;
 let historyStatus: number;
 let barrier: Promise<void> | undefined;
@@ -42,7 +44,7 @@ const dailyPrices = [
 ];
 
 beforeEach(async () => {
-  chartStatus = 200;
+  balanceHistoryStatus = 200;
   historyStatus = 200;
   empty = false;
   barrier = undefined;
@@ -53,31 +55,24 @@ beforeEach(async () => {
     const url = new URL(request.url ?? '/', 'http://localhost');
     requests.push(url);
     response.setHeader('content-type', 'application/json');
-    if (!url.pathname.endsWith('/pax/history')) {
+    if (url.pathname !== PRICE_HISTORY_PATH) {
       const read = parseWalletReadRequest(url);
       for (const [key, value] of Object.entries(walletReadResponseHeaders(read)))
         response.setHeader(key, value);
     }
-    if (url.pathname.endsWith('/charts/value')) {
+    if (url.pathname === BALANCE_HISTORY_PATH) {
       await barrier;
-      response.statusCode = chartStatus;
-      const chart: ChartResponse = {
-        address: ADDRESS,
-        chart_type: 'portfolio_value',
-        period: url.searchParams.get('period') ?? '',
-        data: empty
-          ? []
-          : nativeValueHistory(balances, dailyPrices).map((point) => ({
-              date: new Date(point.timestamp).toISOString(),
-              value: String(point.value),
-            })),
-      };
+      response.statusCode = balanceHistoryStatus;
       response.end(
-        JSON.stringify(chartStatus === 200 ? chart : { message: 'Value history unavailable' })
+        JSON.stringify(
+          balanceHistoryStatus === 200
+            ? empty
+              ? { days: 0, items: [] }
+              : balances
+            : { message: 'Value history unavailable' }
+        )
       );
-    } else if (url.pathname.endsWith('/coin-balance-history-by-day')) {
-      response.end(JSON.stringify(empty ? { days: 0, items: [] } : balances));
-    } else if (url.pathname.endsWith('/pax/history')) {
+    } else if (url.pathname === PRICE_HISTORY_PATH) {
       response.statusCode = historyStatus;
       const points =
         url.searchParams.get('resolution') === '60'
@@ -108,14 +103,15 @@ beforeEach(async () => {
   if (!bound || typeof bound === 'string') throw new Error('Value history server did not bind');
   origin = `http://127.0.0.1:${bound.port}`;
   globalThis.fetch = (input, options) => {
-    if (typeof input !== 'string') return networkFetch(input, options);
-    const url = new URL(input, window.location.origin);
-    return networkFetch(
-      url.origin === window.location.origin ? new URL(url.pathname + url.search, origin) : url,
-      options
+    const url = new URL(
+      typeof input === 'string' || input instanceof URL ? input : input.url,
+      window.location.origin
     );
+    if (url.origin !== window.location.origin && url.origin !== origin)
+      throw new Error('Value history reads must use the local service');
+    return networkFetch(new URL(url.pathname + url.search, origin), options);
   };
-  initBlockscout({ baseUrl: origin });
+  initBlockscout({ baseUrl: `${origin}/wallet/api/wallet` });
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -167,7 +163,7 @@ async function portfolio_value_query_ready_empty_and_error_states() {
   await mount();
   await until(() => observed?.isSuccess === true);
   expect(observed?.data).toEqual({
-    source: 'portfolio',
+    source: 'native',
     points: [
       { timestamp: Date.parse(yesterday), value: 4 },
       { timestamp: Date.parse(today), value: 9 },
@@ -181,19 +177,17 @@ async function portfolio_value_query_ready_empty_and_error_states() {
   expect(observed?.isSuccess).toBe(true);
   await until(() => observed?.data?.points.length === 0);
   expect(observed?.data?.points).toEqual([]);
-  chartStatus = 503;
+  balanceHistoryStatus = 503;
   await act(async () => {
     await observed!.refetch();
   });
   await until(() => observed?.isError === true);
   expect(observed?.isError).toBe(true);
-  expect(
-    requests.some((request) => request.pathname.endsWith('/coin-balance-history-by-day'))
-  ).toBe(false);
+  expect(requests.some((request) => request.pathname === BALANCE_HISTORY_PATH)).toBe(true);
+  expect(requests.some((request) => request.pathname.includes('api/v1/portfolio'))).toBe(false);
 }
 
-async function portfolio_value_uses_daily_native_history_only_for_an_absent_chart_source() {
-  chartStatus = 404;
+async function portfolio_value_uses_daily_native_history_from_served_reads() {
   const value = await fetchPortfolioValueHistory(ADDRESS, 'all');
   expect(value).toEqual({
     source: 'native',
@@ -202,14 +196,13 @@ async function portfolio_value_uses_daily_native_history_only_for_an_absent_char
       { timestamp: Date.parse(today), value: 9 },
     ],
   });
+  expect(requests.map((request) => request.pathname)).toEqual([
+    BALANCE_HISTORY_PATH,
+    PRICE_HISTORY_PATH,
+  ]);
   expect(
     requests
-      .find((request) => request.pathname.endsWith('/charts/value'))
-      ?.searchParams.get('period')
-  ).toBe('all');
-  expect(
-    requests
-      .find((request) => request.pathname.endsWith('/pax/history'))
+      .find((request) => request.pathname === PRICE_HISTORY_PATH)
       ?.searchParams.get('resolution')
   ).toBe('1440');
   empty = true;
@@ -258,16 +251,18 @@ async function value_card_loading_ready_empty_error_and_retry() {
   await act(async () => {
     container.querySelectorAll<HTMLButtonElement>('[role="radio"]')[4].click();
   });
-  await until(() => requests.some((request) => request.searchParams.get('period') === 'all'));
+  await until(
+    () => requests.filter((request) => request.pathname === PRICE_HISTORY_PATH).length === 2
+  );
   await until(() => !!container.querySelector('[data-region-state="ready"]'));
-  chartStatus = 503;
+  balanceHistoryStatus = 503;
   await act(async () => {
     await client.invalidateQueries({ queryKey: queryKeys.portfolioChart(ADDRESS, 'all') });
   });
   await until(() => !!container.querySelector('[data-region-state="error"]'));
   expect(container.textContent).toContain('Value history did not load.');
   empty = true;
-  chartStatus = 200;
+  balanceHistoryStatus = 200;
   await act(async () => {
     [...container.querySelectorAll('button')]
       .find((item) => item.textContent === 'Try again')!
@@ -282,11 +277,52 @@ test(
   portfolio_value_query_ready_empty_and_error_states
 );
 test(
-  portfolio_value_uses_daily_native_history_only_for_an_absent_chart_source.name,
-  portfolio_value_uses_daily_native_history_only_for_an_absent_chart_source
+  portfolio_value_uses_daily_native_history_from_served_reads.name,
+  portfolio_value_uses_daily_native_history_from_served_reads
 );
 test(daily_change_from_price_24_hours_ago.name, daily_change_from_price_24_hours_ago);
 test(
   value_card_loading_ready_empty_error_and_retry.name,
   value_card_loading_ready_empty_error_and_retry
+);
+
+async function value_history_request_path_is_exact() {
+  await fetchPortfolioValueHistory(ADDRESS, '30d');
+  expect(requests.map((request) => request.pathname)).toEqual([
+    BALANCE_HISTORY_PATH,
+    PRICE_HISTORY_PATH,
+  ]);
+  expect(requests.some((request) => request.pathname.includes('api/v1/portfolio'))).toBe(false);
+  expect(requests[0].searchParams.get('chain_id')).toBe('125');
+  expect(requests[1].searchParams.get('symbol')).toBe('PAX');
+  expect(requests[1].searchParams.get('resolution')).toBe('1440');
+  expect(requests[1].searchParams.get('countback')).toBe('31');
+}
+
+async function value_history_failing_read_rejects_and_empty_history_is_empty() {
+  balanceHistoryStatus = 400;
+  await expect(fetchPortfolioValueHistory(ADDRESS, '30d')).rejects.toThrow('Blockscout API 400');
+  await mount(true);
+  await until(() => !!container.querySelector('[data-region-state="unavailable"]'));
+  expect(container.textContent).toContain('Value history did not load.');
+  const retry = [...container.querySelectorAll('button')].find(
+    (button) => button.textContent === 'Try again'
+  );
+  expect(retry).toBeDefined();
+  balanceHistoryStatus = 200;
+  empty = true;
+  await act(async () => retry!.click());
+  await until(() => !!container.querySelector('[data-region-state="empty"]'));
+  expect(container.textContent).toContain('No value history yet');
+  await expect(fetchPortfolioValueHistory(ADDRESS, '30d')).resolves.toEqual({
+    source: 'native',
+    points: [],
+  });
+  expect(requests.map((request) => request.pathname)).toEqual(Array(4).fill(BALANCE_HISTORY_PATH));
+}
+
+test(value_history_request_path_is_exact.name, value_history_request_path_is_exact);
+test(
+  value_history_failing_read_rejects_and_empty_history_is_empty.name,
+  value_history_failing_read_rejects_and_empty_history_is_empty
 );

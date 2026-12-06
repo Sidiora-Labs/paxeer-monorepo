@@ -169,8 +169,8 @@ async function lock_rejects_every_waiting_request_and_ends_every_registration() 
   await restore();
   for (const path of ['manual', 'idle', 'failed-pin', 'sign-out', 'removal'] as const) {
     if (path === 'idle') {
-      await act(async () => wallet().setLocalIdleMinutes(1));
-      await act(async () => vi.advanceTimersByTime(59_999));
+      await act(async () => wallet().setLocalIdleMinutes(5));
+      await act(async () => vi.advanceTimersByTime(299_999));
     }
     const release = register({
       kind: 'transaction',
@@ -188,6 +188,7 @@ async function lock_rejects_every_waiting_request_and_ends_every_registration() 
       await act(async () => vi.advanceTimersByTime(1));
     }
     if (path === 'failed-pin') {
+      await act(async () => wallet().lockLocal());
       for (let attempt = 0; attempt < 3; attempt += 1) {
         await act(async () => {
           await expect(wallet().unlockLocalPin('827593')).rejects.toMatchObject({

@@ -1,5 +1,5 @@
 import type { EnrichedRankedToken, RankingCategory } from '@/lib/api';
-import { DEFAULT_DISCOVER_CATEGORY, type DiscoverList } from '@/lib/discover/list';
+import type { DiscoverList } from '@/lib/discover/list';
 import { tokenIconCandidates } from '@/lib/token-icons/icons';
 
 export type DiscoverRow = {
@@ -51,10 +51,7 @@ export function discoverRows(
     };
   }
 
-  if (
-    list.data?.source === 'explorer' &&
-    (list.category ?? DEFAULT_DISCOVER_CATEGORY) === DEFAULT_DISCOVER_CATEGORY
-  ) {
+  if (list.data?.source === 'explorer') {
     const rows: DiscoverRow[] = list.data.items
       .filter((token) => /^0x[0-9a-fA-F]{40}$/.test(token.address))
       .map((token) => {

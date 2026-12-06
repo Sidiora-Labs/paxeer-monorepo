@@ -4,6 +4,7 @@ import { join, relative, resolve } from 'node:path';
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { preProcessFile } from 'typescript';
 import { ethers } from 'ethers';
 import type { ConfirmRequest } from '@paxeer/wallet';
 import { preferencesRepository } from '@/platform/storage/repositories';
@@ -188,6 +189,25 @@ test(
   prompt_shows_the_facts_of_a_transaction_and_of_a_message
 );
 
+async function prompt_shows_the_network_fee_and_gas_price_of_a_legacy_transaction() {
+  await mount();
+  const { pending } = await ask(
+    transaction({
+      gasLimit: ethers.toQuantity(21000n),
+      gasPrice: ethers.toQuantity(ethers.parseUnits('100', 'gwei')),
+    })
+  );
+  expect(row('Gas limit')).toBe('21000');
+  expect(row('Gas price')).toBe('100.0 gwei');
+  expect(row('Network fee')).toBe('0.0021 PAX');
+  await press('Reject');
+  await expect(pending).resolves.toBe(false);
+}
+test(
+  prompt_shows_the_network_fee_and_gas_price_of_a_legacy_transaction.name,
+  prompt_shows_the_network_fee_and_gas_price_of_a_legacy_transaction
+);
+
 async function prompt_approves_rejects_and_refuses_on_dismissal() {
   await mount();
   for (const [button, expected] of [
@@ -283,8 +303,14 @@ function every_page_draws_the_provider_inside_the_approval_host() {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) {
         if (entry.name !== 'test' && entry.name !== '__tests__') visit(path);
-      } else if (entry.name.endsWith('.tsx') && !/\.(test|spec)\.tsx$/.test(entry.name)) {
-        if (/<WalletProvider(?:\s|>)/.test(readFileSync(path, 'utf8')))
+      } else if (/\.tsx?$/.test(entry.name) && !/\.(test|spec|case)\.tsx?$/.test(entry.name)) {
+        const source = readFileSync(path, 'utf8');
+        // Shared case components belong to tests, never to production import paths.
+        const caseImports = preProcessFile(source, true, true).importedFiles.filter(
+          (entry) => /\.case(?:\.tsx?)?$/.test(entry.fileName)
+        );
+        expect(caseImports, relative(src, path)).toEqual([]);
+        if (/<WalletProvider(?:\s|>)/.test(source))
           providers.push(relative(src, path));
       }
     }

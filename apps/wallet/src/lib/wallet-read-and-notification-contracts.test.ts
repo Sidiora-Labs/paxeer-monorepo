@@ -186,7 +186,7 @@ beforeAll(async () => {
     requests += 1;
     try {
       const url = new URL(request.url ?? '/', ORIGIN);
-      if (url.pathname === '/wallet/api/push/subscribe') {
+      if (url.pathname === '/wallet/api/push/subscribe/') {
         const chunks: Buffer[] = [];
         for await (const chunk of request) chunks.push(Buffer.from(chunk));
         const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
@@ -536,15 +536,15 @@ async function finding19_dated_verified_campaigns_expire_and_seen_identity_survi
   const inbox = new NotificationInbox();
   let delivery = new NotificationDelivery(inbox.receive);
   const expired = campaign('expired', now - 2000, now);
-  plan('/wallet/api/notifications/campaign', expired);
+  plan('/wallet/api/notifications/campaign/', expired);
   await delivery.checkCampaign(now);
   expect(inbox.records.size).toBe(0);
   const future = campaign('future', now + 1000, now + 2000);
-  plan('/wallet/api/notifications/campaign', future);
+  plan('/wallet/api/notifications/campaign/', future);
   await delivery.checkCampaign(now);
   expect(inbox.records.size).toBe(0);
   const current = campaign('published-campaign', now - 1000, now + 60000);
-  plan('/wallet/api/notifications/campaign', current);
+  plan('/wallet/api/notifications/campaign/', current);
   await delivery.checkCampaign(now);
   expect(inbox.records.size).toBe(1);
   expect(inbox.records.get('campaign:published-campaign')?.options.body).toContain(
@@ -555,10 +555,10 @@ async function finding19_dated_verified_campaigns_expire_and_seen_identity_survi
   );
   delivery.stop();
   delivery = new NotificationDelivery(inbox.receive);
-  plan('/wallet/api/notifications/campaign', current);
+  plan('/wallet/api/notifications/campaign/', current);
   await delivery.checkCampaign(now);
   expect(inbox.records.size).toBe(1);
-  plan('/wallet/api/notifications/campaign', {
+  plan('/wallet/api/notifications/campaign/', {
     ...current,
     id: 'unverified',
     eligibility: { ...current.eligibility, verifiedAt: now + 5000 },

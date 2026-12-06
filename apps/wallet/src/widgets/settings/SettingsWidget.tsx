@@ -5,6 +5,7 @@
  * the chain footnote; while a query is entered, the search results replace the groups.
  */
 import { useRef, useState, type ReactNode } from 'react';
+import { Lock } from 'lucide-react';
 import { ActionSheet, ListRow, Notice } from '@/components/ui';
 import { AlertDialog } from '@/components/ui/overlay';
 import { useInterface } from '@/theme/interface';
@@ -12,12 +13,19 @@ import { SettingsSplit, type SettingsSection } from '@/widgets/shell/desktop/Set
 import { useActiveNetwork } from '@/components/NetworkSwitcher';
 import type { CustodyMode } from '@/domains/shell';
 import { PAXEER_CONFIG } from '@/lib/constants';
-import { contactsRepository, preferencesRepository } from '@/platform/storage/repositories';
+import { AGENT_WALLETS_MESSAGES } from '@/lib/locale/agent-wallets-messages';
+import { CONNECTED_APPS_MESSAGES } from '@/lib/locale/connected-apps-messages';
+import {
+  contactsRepository,
+  preferencesRepository,
+  recentRecipientsRepository,
+} from '@/platform/storage/repositories';
 import { useLocale } from '@/providers/LocaleProvider';
 import { useWalletState } from '@/providers/WalletProvider';
 import { useWallet } from '@/wallet/WalletProvider';
 import { useTheme, useThemeAccount } from '@/theme/ThemeProvider';
 import { KitAvatar } from '@/widgets/shell/kit';
+import { useSecurityWording } from '@/widgets/security/wording';
 import { AccountSub } from '@/widgets/accounts/AccountsSheet';
 import { useAccountFacts, useSignOut } from '@/widgets/accounts/accountFacts';
 import { useAccountsPalette } from '@/widgets/accounts/palette';
@@ -35,6 +43,8 @@ export interface SettingsWidgetProps {
   hasPage?(slug: string): boolean;
   /** Pushes a Settings page (`page=<slug>`); `account` is Account details. */
   onOpenPage?(slug: string): void;
+  onOpenAgentWallets?(): void;
+  notify?(text: string): void;
   /** A search result was chosen. */
   onSelectResult?(entry: SettingsIndexEntry): void;
   /** Changes when the root becomes visible again, so stored values are read afresh. */
@@ -78,8 +88,10 @@ export function SettingsWidget({
   hasPage = () => true,
   onOpenPage,
   onSelectResult,
+  onOpenAgentWallets,
   currentPage = null,
   onSelectSection,
+  notify,
 }: SettingsWidgetProps) {
   const { ready, activeAccount } = useWalletState();
   const { t, locale } = useLocale();
@@ -96,11 +108,14 @@ export function SettingsWidget({
     setConfirmSignOut(false);
     try {
       await signOut();
+      // Embedded sign-out clears logout records in useSignOut only when it succeeds.
+      if (facts.mode !== 'embedded') recentRecipientsRepository.remove();
     } finally {
       signingOut.current = false;
     }
   };
-  const { embeddedLock } = useWallet();
+  const { embeddedLock, lockLocal, lockEmbedded } = useWallet();
+  const securityWording = useSecurityWording();
   const desktop = useInterface() === 'desktop';
   useAccountsPalette({
     address: facts.address,
@@ -182,6 +197,24 @@ export function SettingsWidget({
     </SettingsGroup>
   );
 
+  const lockGroup =
+    facts.mode === 'local' || (facts.mode === 'embedded' && embeddedLock) ? (
+      <SettingsGroup>
+        <div data-settings-row="lock-now">
+          <ListRow
+            kind="action"
+            title={securityWording.lockNow}
+            icon={<Lock aria-hidden="true" />}
+            onClick={() => {
+              if (facts.mode === 'local') lockLocal();
+              else lockEmbedded();
+              notify?.(securityWording.toastLocked);
+            }}
+          />
+        </div>
+      </SettingsGroup>
+    ) : null;
+
   const signOutGroup = (
     <>
       <SettingsGroup
@@ -231,6 +264,25 @@ export function SettingsWidget({
     </>
   );
 
+  const appRows = (
+    <SettingsGroup>
+      <SettingsNavRow
+        label={CONNECTED_APPS_MESSAGES[locale].title}
+        icon="network"
+        slug="connected-apps"
+        disabled={busy}
+        onOpenPage={desktop ? onSelectSection : onOpenPage}
+      />
+      <SettingsNavRow
+        label={AGENT_WALLETS_MESSAGES[locale].title}
+        icon="people"
+        slug="agent-wallets"
+        disabled={busy}
+        onOpenPage={() => onOpenAgentWallets?.()}
+      />
+    </SettingsGroup>
+  );
+
   if (desktop) {
     // The list column of the split: the profile, the sections (each opens its pane), Sign out.
     const sections: SettingsSection[] = [
@@ -269,11 +321,13 @@ export function SettingsWidget({
         >
           {null}
         </SettingsSplit>
+        {appRows}
         {error ? (
           <Notice tone="error" title={t.settings.signOut}>
             {wording.signOutFailed}
           </Notice>
         ) : null}
+        {lockGroup}
         {signOutGroup}
       </div>
     );
@@ -286,6 +340,8 @@ export function SettingsWidget({
       className="flex flex-col gap-6 px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-4"
     >
       {profile}
+
+      {appRows}
 
       <SettingsGroup>
         <SettingsNavRow
@@ -372,6 +428,7 @@ export function SettingsWidget({
         </Notice>
       ) : null}
 
+      {lockGroup}
       {signOutGroup}
     </div>
   );

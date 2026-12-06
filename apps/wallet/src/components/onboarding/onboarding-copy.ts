@@ -1,38 +1,57 @@
 'use client';
 
-import { en, type MessageCatalog } from '@/lib/locale/messages';
+import { useMemo } from 'react';
+import { en } from '@/lib/locale/messages';
+import { formatEntry, type EntryMessages } from '@/lib/locale/security-messages';
 import { useLocale } from '@/providers/LocaleProvider';
 
-/**
- * The onboarding wording group of the active language. Onboarding pages also render where no
- * locale provider is mounted (unit renders); there the English group is used.
- */
-const WORDING = {
-  resendCode: 'Resend code',
-  sendingCode: 'Sending code…',
-  resendWait: 'Resend code in 0:{seconds}',
-  tooManyRequests: 'Too many requests. Try again in a minute.',
-  codeRejected: 'That code is not right. Check it and try again.',
-  codeExpired: 'This code has expired.',
-  setupSlow: 'This is taking longer than usual.',
-  setupReason: 'We could not finish setting up your wallet. Try again or return to sign-in.',
-  backToSignIn: 'Back to sign-in',
-  protectDevice: 'Protect this device with a PIN',
-  protectBody: 'Use a PIN to lock your wallet on this device.',
-  notNow: 'Not now',
-  unlockDevice: 'Unlock the wallet on this device',
-  deviceWallet: 'Wallet on this device',
-  replacesDevice: 'Replaces the wallet on this device',
-  signedIn: 'Signed in',
-  signInEmail: 'Sign in with email',
-  callbackLoading: 'Finishing sign-in…',
-  connectingWallet: 'Connecting your wallet…',
-} as const;
+export function onboardingExtras(messages: EntryMessages) {
+  return {
+    resendCode: messages.onboarding_resendCode,
+    sendingCode: messages.onboarding_sendingCode,
+    resendWait: messages.onboarding_resendWait,
+    tooManyRequests: messages.onboarding_tooManyRequests,
+    codeRejected: messages.onboarding_codeRejected,
+    codeExpired: messages.onboarding_codeExpired,
+    setupSlow: messages.onboarding_setupSlow,
+    setupReason: messages.onboarding_setupReason,
+    backToSignIn: messages.onboarding_backToSignIn,
+    protectDevice: messages.onboarding_protectDevice,
+    protectBody: messages.onboarding_protectBody,
+    notNow: messages.lock_passkey_notNow,
+    unlockDevice: messages.onboarding_unlockDevice,
+    deviceWallet: messages.onboarding_deviceWallet,
+    replacesDevice: messages.onboarding_replacesDevice,
+    signedIn: messages.onboarding_signedIn,
+    signInEmail: messages.setup_addEmbedded,
+    callbackLoading: messages.onboarding_callbackLoading,
+    connectingWallet: messages.onboarding_connectingWallet,
+    embeddedUnconfigured: messages.onboarding_embeddedUnconfigured,
+    slide: messages.onboarding_slide,
+    page: (current: number, total: number) =>
+      formatEntry(messages.onboarding_page, { current, total }),
+    or: messages.onboarding_or,
+    emailPlaceholder: messages.onboarding_emailPlaceholder,
+    google: messages.onboarding_google,
+    discord: messages.onboarding_discord,
+    github: messages.onboarding_github,
+    apple: messages.onboarding_apple,
+    twitter: messages.onboarding_twitter,
+  };
+}
 
-export function useOnboardingCopy(): MessageCatalog['onboarding'] & typeof WORDING {
+export function useOnboardingCopy() {
+  let catalog = en;
   try {
-    return { ...(useLocale().t.onboarding ?? en.onboarding), ...WORDING };
+    catalog = useLocale().t ?? en;
   } catch {
-    return { ...en.onboarding, ...WORDING };
+    // Standalone views use the English catalogue.
   }
+  return useMemo(
+    () => ({
+      ...(catalog.onboarding ?? en.onboarding),
+      ...onboardingExtras(catalog.entry ?? en.entry),
+    }),
+    [catalog]
+  );
 }

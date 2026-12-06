@@ -1,22 +1,63 @@
-import { WORDING as W } from './wording';
+import { WORDING } from './wording';
 import { NotAvailableError } from './provider-gaps';
+
+type TextKey = {
+  [Key in keyof typeof WORDING]: (typeof WORDING)[Key] extends string ? Key : never;
+}[keyof typeof WORDING];
+
+export interface SetupNotice {
+  readonly title: string;
+  readonly body: string;
+  /** The device PIN was refused or is waiting: the PIN field is the one to fix. */
+  readonly pin?: boolean;
+  /** A text button that unlocks the wallet on the device. */
+  readonly unlock?: boolean;
+  readonly wording?: {
+    readonly title: TextKey;
+    readonly body: readonly TextKey[];
+  };
+}
 
 /** What a failed provider call means for the flow. */
 export type SetupFailure =
+  | { readonly kind: 'account-exists'; readonly accountId: string }
   /** A wallet is on the device: the replace path starts. */
   | { readonly kind: 'exists' }
   /** The new wallet is a different one: the loss confirmation is needed. */
   | { readonly kind: 'loss' }
   /** A message: what happened and what the user can do. */
-  | {
+  | (SetupNotice & {
       readonly kind: 'message';
-      readonly title: string;
-      readonly body: string;
-      /** The device PIN was refused or is waiting: the PIN field is the one to fix. */
-      readonly pin?: boolean;
-      /** A text button that unlocks the wallet on the device. */
-      readonly unlock?: boolean;
-    };
+    });
+
+function notice(
+  words: typeof WORDING,
+  title: TextKey,
+  body: readonly TextKey[],
+  flags: Pick<SetupNotice, 'pin' | 'unlock'> = {}
+): Extract<SetupFailure, { kind: 'message' }> {
+  return {
+    kind: 'message',
+    title: words[title],
+    body: body.map((key) => words[key]).join(' '),
+    wording: { title, body },
+    ...flags,
+  };
+}
+
+/** Resolve a retained notice in the current language without retaining the provider error. */
+export function localizeSetupNotice(
+  failure: SetupNotice | null | undefined,
+  words: typeof WORDING
+): SetupNotice | null {
+  if (!failure) return null;
+  if (!failure.wording) return failure;
+  return {
+    ...failure,
+    title: words[failure.wording.title],
+    body: failure.wording.body.map((key) => words[key]).join(' '),
+  };
+}
 
 function codeOf(cause: unknown): string | null {
   if (cause instanceof NotAvailableError) return 'NOT_AVAILABLE';
@@ -28,41 +69,49 @@ function codeOf(cause: unknown): string | null {
 }
 
 /** Turns a provider failure into the flow's next move; never echoes the error text (it may carry data). */
-export function describeFailure(cause: unknown, subject: 'phrase' | 'key'): SetupFailure {
+export function describeFailure(
+  cause: unknown,
+  subject: 'phrase' | 'key',
+  words = WORDING
+): SetupFailure {
+  const W = words;
   switch (codeOf(cause)) {
+    case 'ACCOUNT_EXISTS': {
+      const id = (cause as { accountId?: unknown }).accountId;
+      if (typeof id === 'string') return { kind: 'account-exists', accountId: `local:${id}` };
+      return notice(W, 'accountExists', ['errorUnknownBody']);
+    }
     case 'WALLET_EXISTS':
       return { kind: 'exists' };
     case 'REPLACEMENT_CONFIRMATION_REQUIRED':
       return { kind: 'loss' };
     case 'invalid_phrase':
-      return { kind: 'message', title: W.errorRefusedPhrase, body: W.errorRefusedBody };
+      return notice(W, 'errorRefusedPhrase', ['errorRefusedBody']);
     case 'VAULT_REFUSED':
-      return {
-        kind: 'message',
-        title: subject === 'key' ? W.errorRefusedKey : W.errorRefusedPhrase,
-        body: `${W.nothingChanged} ${W.errorRefusedBody}`,
-      };
+      return notice(W, subject === 'key' ? 'errorRefusedKey' : 'errorRefusedPhrase', [
+        'nothingChanged',
+        'errorRefusedBody',
+      ]);
     case 'PIN_REFUSED':
     case 'PROOF_REQUIRED':
-      return { kind: 'message', title: W.errorPinTitle, body: `${W.nothingChanged} ${W.errorPinBody}`, pin: true };
+      return notice(W, 'errorPinTitle', ['nothingChanged', 'errorPinBody'], { pin: true });
     case 'PIN_WAITING':
-      return { kind: 'message', title: W.errorWaitTitle, body: `${W.nothingChanged} ${W.errorWaitBody}`, pin: true };
+      return notice(W, 'errorWaitTitle', ['nothingChanged', 'errorWaitBody'], { pin: true });
     case 'SESSION_LOCKED':
-      return { kind: 'message', title: W.errorLockedTitle, body: `${W.nothingChanged} ${W.errorLockedBody}` };
+      return notice(W, 'errorLockedTitle', ['nothingChanged', 'errorLockedBody'], { unlock: true });
     case 'NOT_AVAILABLE':
-      return { kind: 'message', title: W.notAvailableTitle, body: W.notAvailableBody };
+      return notice(W, 'notAvailableTitle', ['notAvailableBody']);
     case 'STORE_UNAVAILABLE':
     case 'UNSUPPORTED':
-      return { kind: 'message', title: W.errorStoreTitle, body: W.errorStoreBody };
+      return notice(W, 'errorStoreTitle', ['errorStoreBody']);
     default:
-      return { kind: 'message', title: W.errorUnknownTitle, body: `${W.nothingChanged} ${W.errorUnknownBody}` };
+      return notice(W, 'errorUnknownTitle', ['nothingChanged', 'errorUnknownBody']);
   }
 }
 
 /** The notice shown when the user leaves the replace path without replacing. */
-export const EXISTS_NOTICE: Extract<SetupFailure, { kind: 'message' }> = {
-  kind: 'message',
-  title: W.errorExistsTitle,
-  body: `${W.nothingChanged} ${W.errorExistsBody}`,
-  unlock: true,
-};
+export function existsNotice(words = WORDING): Extract<SetupFailure, { kind: 'message' }> {
+  return notice(words, 'errorExistsTitle', ['nothingChanged', 'errorExistsBody'], { unlock: true });
+}
+
+export const EXISTS_NOTICE = existsNotice();

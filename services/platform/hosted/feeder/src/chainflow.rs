@@ -14,6 +14,31 @@ use zeroize::Zeroizing;
 pub const PRICE_DECIMALS: u32 = 18;
 /// Header carrying the Chainflow API key.
 pub const API_KEY_HEADER: &str = "X-API-Key";
+
+/// Gateway symbol families. Stable assets use USD index observations.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SymbolKind {
+    Perpetual,
+    Index,
+}
+
+impl SymbolKind {
+    #[must_use]
+    pub fn for_symbol(symbol: &str) -> Self {
+        match symbol {
+            "USDC" | "USDT" | "USDL" => Self::Index,
+            _ => Self::Perpetual,
+        }
+    }
+
+    #[must_use]
+    pub fn response_symbol(self, symbol: &str) -> String {
+        match self {
+            Self::Perpetual => format!("PERP_{symbol}_USDC"),
+            Self::Index => format!("INDEX_{symbol}_USD"),
+        }
+    }
+}
 const TICKER_PATH: &str = "/api/markets/ticker/";
 /// `2^256 - 1`, the largest representable price.
 const MAX_PRICE: &str =
@@ -217,7 +242,7 @@ impl ChainflowConfig {
 
     /// Checks a 200 ticker body, enveloped or bare, for the request `symbol`:
     /// a `success: false` envelope is refused with its message; the response symbol
-    /// must be `PERP_<SYMBOL>_USDC`, both prices JSON numbers, and `updated_at`
+    /// must match its perpetual or stable index family, both prices JSON numbers, and `updated_at`
     /// (the observation time) no older than `max_quote_age_ms`.
     ///
     /// # Errors
@@ -232,7 +257,13 @@ impl ChainflowConfig {
     ) -> Result<Ticker, FetchError> {
         let raw: RawTicker<'_> = serde_json::from_str(ticker_object(body)?)
             .map_err(|e| FetchError::Transport(e.to_string()))?;
-        if raw.symbol.as_deref() != Some(format!("PERP_{symbol}_USDC").as_str()) {
+        if raw.symbol.as_deref()
+            != Some(
+                SymbolKind::for_symbol(symbol)
+                    .response_symbol(symbol)
+                    .as_str(),
+            )
+        {
             return Err(FetchError::Symbol);
         }
         let price = |token: Option<&RawValue>| {

@@ -144,6 +144,7 @@ type openLayer struct {
 	txs              [][]byte
 	results          []*abci.ExecTxResult
 	evmMsgs          []*evmtypes.MsgEVMTransaction
+	priceLaneDone    bool
 }
 
 type sequential struct {
@@ -155,6 +156,8 @@ type sequential struct {
 	lastSeq     uint64
 	lastSeqHash [32]byte
 	open        *openLayer
+	micro       *microBatch
+	microCount  int
 }
 
 // layerStack is the open layer as a stack of cache branches, each over the one
@@ -215,13 +218,15 @@ func NewExecutor(host Host, opts Options) (Executor, error) {
 	}
 	switch opts.Mode {
 	case ModeSequential:
-		return &sequential{
+		s := &sequential{
 			host:        host,
 			chainID:     opts.ChainID,
 			proposer:    append([]byte(nil), opts.ProposerAddress...),
 			lastSeq:     opts.LastSeq,
 			lastSeqHash: opts.LastSeqHash,
-		}, nil
+		}
+		s.host = &priceLaneHost{Host: host, seq: s}
+		return s, nil
 	case ModeMicroBatch:
 		batchHost, ok := host.(BatchHost)
 		if !ok {
@@ -231,6 +236,17 @@ func NewExecutor(host Host, opts Options) (Executor, error) {
 	default:
 		return nil, fmt.Errorf("sequencer: unknown executor mode %d", opts.Mode)
 	}
+}
+
+func (m *microBatch) Open(height int64, timestampMs int64) error {
+	m.mu.Lock()
+	if m.sequential.micro == nil {
+		m.sequential.micro = m
+		m.sequential.microCount = m.maxCount
+		m.batchHost = &priceLaneBatchHost{BatchHost: m.batchHost, seq: m.sequential}
+	}
+	m.mu.Unlock()
+	return m.sequential.Open(height, timestampMs)
 }
 
 func (s *sequential) Mode() Mode { return ModeSequential }
@@ -285,6 +301,13 @@ func (s *sequential) Open(height int64, timestampMs int64) error {
 		return err
 	}
 	s.open = opening.open
+	if s.micro != nil {
+		s.micro.maxCount = s.microCount
+		if oracle, ok := s.host.(openOracleHost); ok && oracle.IsOpenAggregationLive(s.open.ctx) {
+			// The prefix must complete before a group can execute its suffix.
+			s.micro.maxCount = 1
+		}
+	}
 	return nil
 }
 
@@ -310,6 +333,9 @@ func (s *sequential) Seal(height int64) (*Batch, error) {
 	}
 	if height != s.open.height {
 		return nil, fmt.Errorf("%w: got %d, want %d", ErrSealHeight, height, s.open.height)
+	}
+	if err := s.finishPriceLaneLocked(); err != nil {
+		return nil, err
 	}
 	l := s.open
 	s.open = nil

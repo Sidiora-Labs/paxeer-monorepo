@@ -10,8 +10,16 @@ RUN corepack enable \
 COPY services/agent/sdk/typescript /src/services/agent/sdk/typescript
 COPY services/wallet /src/services/wallet
 COPY sdk/wallet /src/sdk/wallet
+COPY sdk/wallet-vault /src/sdk/wallet-vault
+COPY sdk/wallet-core /src/sdk/wallet-core
+RUN npm --prefix /src/services/agent/sdk/typescript ci --workspaces=false --no-audit --no-fund \
+    && npm --prefix /src/services/agent/sdk/typescript run build --workspaces=false
 RUN pnpm install --frozen-lockfile --filter ../../sdk/wallet... \
     && pnpm --filter ../../sdk/wallet... run build
+RUN pnpm --dir /src/sdk/wallet-vault install --frozen-lockfile --ignore-workspace \
+    && pnpm --dir /src/sdk/wallet-vault --ignore-workspace run build \
+    && pnpm --dir /src/sdk/wallet-core install --frozen-lockfile --ignore-workspace \
+    && pnpm --dir /src/sdk/wallet-core --ignore-workspace run build
 
 FROM node:22.22.0-alpine3.22@sha256:7aa86fa052f6e4b101557ccb56717cb4311be1334381f526fe013418fe157384 AS builder
 WORKDIR /src/apps/wallet
@@ -26,6 +34,8 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY apps/wallet ./
 
 ARG NEXT_PUBLIC_PAXEER_WALLET_API
+ARG NEXT_PUBLIC_PAXEER_CONNECT_API
+ARG NEXT_PUBLIC_PAXEER_BROWSER_API
 ARG NEXT_PUBLIC_PAXEER_RPC_URL
 ARG NEXT_PUBLIC_PAXEER_HOSTED_URL
 ARG NEXT_PUBLIC_SUPABASE_URL
@@ -66,6 +76,8 @@ ARG NEXT_PUBLIC_FLIP
 ARG NEXT_PUBLIC_MISFITZ
 ARG NEXT_PUBLIC_AGGIE
 ENV NEXT_PUBLIC_PAXEER_WALLET_API=$NEXT_PUBLIC_PAXEER_WALLET_API \
+    NEXT_PUBLIC_PAXEER_CONNECT_API=$NEXT_PUBLIC_PAXEER_CONNECT_API \
+    NEXT_PUBLIC_PAXEER_BROWSER_API=$NEXT_PUBLIC_PAXEER_BROWSER_API \
     NEXT_PUBLIC_PAXEER_RPC_URL=$NEXT_PUBLIC_PAXEER_RPC_URL \
     NEXT_PUBLIC_PAXEER_HOSTED_URL=$NEXT_PUBLIC_PAXEER_HOSTED_URL \
     NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL \

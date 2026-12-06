@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchTxDetail, fetchTxTokenTransfers } from '@/lib/api';
 import { BlockscoutApiError } from '@/lib/data/client';
+import { getActiveRpcUrl } from '@/lib/constants';
 import { networkForChainId } from '@/lib/networks';
-import { preferencesRepository } from '@/platform/storage/repositories';
+import { pendingSendRepository, preferencesRepository } from '@/platform/storage/repositories';
+import { swapJournalStorage } from '@/platform/storage/swap-records';
 import { queryKeys } from './keys';
 import { useScopedQuery, useWalletQueryScope } from './scope';
 
@@ -20,6 +22,65 @@ export interface TxDetailResult {
 
 const INDEXING_GRACE_MS = 5 * 60_000;
 const SLOW_PENDING_MS = 10 * 60_000;
+
+class TxLookupError extends BlockscoutApiError {
+  constructor(
+    error: BlockscoutApiError,
+    readonly knownTransaction: boolean
+  ) {
+    super(error.status, error.statusText, error.body, error.url);
+  }
+}
+
+async function isKnownTransaction(hash: string, chainId: number, signal: AbortSignal) {
+  const normalized = hash.toLowerCase();
+  if (pendingSendRepository.read()?.txHash.toLowerCase() === normalized) return true;
+
+  const prefix = `paxeer:swap-journal:v1:${chainId}:`;
+  for (let index = 0; index < swapJournalStorage.length; index++) {
+    const key = swapJournalStorage.key(index);
+    if (!key?.startsWith(prefix)) continue;
+    try {
+      const { SwapJournal, swapProgress } = await import('@/widgets/swap/swapJournal');
+      const intent = new SwapJournal(
+        swapJournalStorage,
+        key.slice(prefix.length),
+        chainId
+      ).current();
+      if (
+        intent &&
+        ['pending', 'partial'].includes(swapProgress(intent)) &&
+        intent.transactions.some((tx) => tx.hash?.toLowerCase() === normalized)
+      )
+        return true;
+    } catch {
+      // An unreadable journal cannot establish that this transaction exists.
+    }
+  }
+
+  try {
+    const response = await fetch(getActiveRpcUrl(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 'tx-detail',
+        method: 'eth_getTransactionByHash',
+        params: [hash],
+      }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
+    });
+    if (!response.ok) return false;
+    const body = await response.json();
+    return (
+      !body.error &&
+      typeof body.result?.hash === 'string' &&
+      body.result.hash.toLowerCase() === normalized
+    );
+  } catch {
+    return false;
+  }
+}
 
 export function useTxTokenTransfersQuery(txHash: string | undefined) {
   return useScopedQuery<TransactionTransfers>({
@@ -47,7 +108,18 @@ export function useTxDetailQuery(txHash: string | undefined) {
   const [now, setNow] = useState(Date.now);
   const transaction = useScopedQuery({
     queryKey: queryKeys.txDetail(txHash ?? ''),
-    queryFn: () => fetchTxDetail(txHash as string),
+    queryFn: async ({ signal }) => {
+      try {
+        return await fetchTxDetail(txHash as string);
+      } catch (error) {
+        if (!(error instanceof BlockscoutApiError) || error.status !== 404) throw error;
+        // Resolve existence before publishing the 404, avoiding a false Pending state.
+        throw new TxLookupError(
+          error,
+          await isKnownTransaction(txHash as string, network.chainId, signal)
+        );
+      }
+    },
     enabled: Boolean(txHash),
     staleTime: 30_000,
     retry: (count, error) =>
@@ -63,9 +135,14 @@ export function useTxDetailQuery(txHash: string | undefined) {
   const age = Math.max(now, Date.now()) - openedAt;
   const isIndexing =
     !transaction.data &&
+    transaction.error instanceof TxLookupError &&
+    transaction.error.knownTransaction &&
+    age < INDEXING_GRACE_MS;
+  const isNotFound =
+    !transaction.data &&
     transaction.error instanceof BlockscoutApiError &&
     transaction.error.status === 404 &&
-    age < INDEXING_GRACE_MS;
+    !isIndexing;
   const isPending =
     isIndexing ||
     Boolean(
@@ -112,6 +189,7 @@ export function useTxDetailQuery(txHash: string | undefined) {
     refetch,
     refetchTransfers,
     isIndexing,
+    isNotFound,
     isPendingTransaction: isPending,
     slowPending,
     isError: transaction.isError && !isIndexing,

@@ -14,13 +14,8 @@ import {
   TextField,
 } from '@/components/ui';
 import { AlertDialog, Dialog } from '@/components/ui/overlay';
-import {
-  formatPaxPrice,
-  getRentPrice,
-  PNS_TLD,
-  REGISTRATION_DURATION_1Y,
-  type PriceResult,
-} from '@/lib/pns';
+import { formatPaxPrice, PNS_TLD, REGISTRATION_DURATION_1Y } from '@/lib/pns';
+import type { NameBuild } from '@/lib/pns-build';
 import { KitDiscardSheet } from '@/widgets/shell/kit';
 import { useFrameInfo, useShell } from '@/widgets/shell/useShell';
 import { WEBSITE_DIGEST, type NamesController } from './namesController';
@@ -55,10 +50,7 @@ function NamesModal({
   const shell = useShell();
   const frame = useFrameInfo();
   const shown = open && (frame?.isTop ?? true);
-  const { hold } = shell;
-  useEffect(() => {
-    if (shown) return hold('names-form');
-  }, [shown, hold]);
+
   if (shell.interface === 'desktop') {
     return (
       <Dialog open={shown} onClose={onClose} title={title} width={420} footer={footer}>
@@ -76,26 +68,111 @@ function NamesModal({
 
 /* ------------------------------------------------------------------ register: cost review */
 
+export function NameBuildFacts({ build }: { build: NameBuild | null }) {
+  if (!build) return <p role="status">Preparing transaction...</p>;
+  const transactions = build.operation === 'commit' ? build.transactions : [build.transaction];
+  return (
+    <ol aria-label="Transactions">
+      {transactions.map((transaction, index) => (
+        <li key={index}>
+          <FactsCard
+            rows={[
+              {
+                label: 'Transaction',
+                value:
+                  build.operation === 'commit'
+                    ? index === 0
+                      ? 'Commitment'
+                      : 'Registration'
+                    : build.operation,
+              },
+              { label: 'Contract', value: transaction.to },
+              { label: 'Value', value: `${formatPaxPrice(transaction.value)} PAX` },
+              ...(transaction.gas === undefined
+                ? []
+                : [{ label: 'Gas limit', value: transaction.gas.toString() }]),
+            ]}
+          />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function PrimaryNameReview({ names }: { names: NamesController }) {
+  const build = names.actionBuild;
+  return (
+    <NamesModal
+      open={build?.operation === 'primary'}
+      onClose={names.clearActionBuild}
+      title="Set primary name"
+      footer={
+        <ButtonPair>
+          <Button
+            variant="secondary"
+            disabled={!!names.actionLoading}
+            onClick={names.clearActionBuild}
+          >
+            Cancel
+          </Button>
+          <Button
+            disabled={!build || !!names.actionLoading}
+            onClick={() => {
+              if (build?.operation === 'primary')
+                void names.handleSetPrimary(build.inputs.fullName).then((done) => {
+                  if (done) names.clearActionBuild();
+                });
+            }}
+          >
+            Confirm
+          </Button>
+        </ButtonPair>
+      }
+    >
+      {build?.operation === 'primary' && <p>{build.inputs.fullName}</p>}
+      <NameBuildFacts build={build} />
+      {names.actionError && <ErrorBox>{names.actionError}</ErrorBox>}
+    </NamesModal>
+  );
+}
+
 export function ConfirmSheet({ names, overlay }: { names: NamesController; overlay: Overlay }) {
   const shell = useShell();
   const result = names.search.result;
-  const label = result?.label ?? '';
-  const price = result?.available ? result.price : null;
+  const label = names.registration.intent?.label ?? result?.label ?? '';
+  const build = names.registration.build;
+  const price = build && 'price' in build.facts ? build.facts.price : null;
+  const duration = names.registration.intent?.duration ?? names.duration.seconds;
+  const prepare = names.registration.prepareReview;
+  const status = names.registration.intent?.status;
+  useEffect(() => {
+    if (overlay.open) void prepare(label, duration);
+  }, [overlay.open, label, duration, status, prepare]);
   const disabled =
-    names.search.searching ||
+    !build ||
+    names.registration.building ||
+    (!names.registration.intent && names.search.searching) ||
     !price ||
     !names.account ||
     !names.registration.enabled ||
     (!!names.registration.intent && !names.registration.reviewing) ||
     names.registration.busy;
 
-  const confirm = () => {
-    if (!names.canStart()) return;
-    overlay.hide();
+  const pending = useRef(false);
+  const latest = useRef(names);
+  latest.current = names;
+  useEffect(() => {
+    if (overlay.open || !pending.current) return;
+    pending.current = false;
     const route = shell.location.stack.at(-1);
     if (route?.name !== 'pns' || !('page' in route) || route.page !== 'register')
-      window.setTimeout(() => shell.push({ name: 'pns', page: 'register' }), 0);
-    void names.startRegistration();
+      shell.push({ name: 'pns', page: 'register' });
+    void latest.current.startRegistration();
+  }, [overlay.open, shell]);
+  const confirm = () => {
+    if (disabled || !names.canStart() || pending.current) return;
+    pending.current = true;
+    overlay.hide();
   };
 
   return (
@@ -132,8 +209,12 @@ export function ConfirmSheet({ names, overlay }: { names: NamesController; overl
           { label: 'Network fee', value: 'Paid in PAX at each step' },
         ]}
       />
+      <NameBuildFacts build={build} />
+      {names.registration.error && <ErrorBox>{names.registration.error}</ErrorBox>}
       <Callout>
-        You sign two transactions: a commitment now and the registration about 60 seconds later.
+        {build?.operation === 'register'
+          ? 'Your commitment is confirmed. Confirm the registration to secure your name.'
+          : 'You sign two transactions: a commitment now and the registration about 60 seconds later.'}
       </Callout>
     </NamesModal>
   );
@@ -155,28 +236,23 @@ export function RenewSheet({
   expiry: string | undefined;
 }) {
   const shell = useShell();
-  const [price, setPrice] = useState<PriceResult | null>(null);
   const [priceRevision, setPriceRevision] = useState(0);
-  const [priceState, setPriceState] = useState<'loading' | 'ready' | 'failed'>('loading');
-
+  const build =
+    names.actionBuild?.operation === 'renew' && names.actionBuild.inputs.label === label
+      ? names.actionBuild
+      : null;
+  const price = build?.facts.price ?? null;
+  const priceState = names.actionBuilding
+    ? 'loading'
+    : build
+      ? 'ready'
+      : names.actionError
+        ? 'failed'
+        : 'loading';
+  const prepare = names.prepareAction;
   useEffect(() => {
-    if (!overlay.open || !label) return;
-    let current = true;
-    setPrice(null);
-    setPriceState('loading');
-    getRentPrice(label, REGISTRATION_DURATION_1Y)
-      .then((next) => {
-        if (!current) return;
-        setPrice(next);
-        setPriceState('ready');
-      })
-      .catch(() => {
-        if (current) setPriceState('failed');
-      });
-    return () => {
-      current = false;
-    };
-  }, [overlay.open, label, priceRevision]);
+    if (overlay.open && label) void prepare('renew', label);
+  }, [overlay.open, label, priceRevision, names.actionRevision, prepare]);
 
   const expiryTime = expiry ? new Date(expiry).getTime() : NaN;
   const newExpiry = Number.isFinite(expiryTime)
@@ -262,6 +338,7 @@ export function RenewSheet({
           },
         ]}
       />
+      <NameBuildFacts build={build} />
     </NamesModal>
   );
 }
@@ -272,10 +349,7 @@ function useFormDismiss(overlay: Overlay, dirty: boolean, busy: boolean, reset: 
   const accepted = useRef(false);
   const latest = useRef({ overlay, dirty, busy, reset });
   latest.current = { overlay, dirty, busy, reset };
-  const { hold } = useShell();
-  useEffect(() => {
-    if (overlay.open || discard) return hold('names-input');
-  }, [overlay.open, discard, hold]);
+
   useEffect(() => {
     if (overlay.open) {
       wasOpen.current = true;
@@ -331,6 +405,14 @@ export function WebsiteSheet({ names, overlay }: { names: NamesController; overl
   const [digest, setDigest] = useState('');
   const valid = WEBSITE_DIGEST.test(digest);
   const busy = names.actionLoading === 'website';
+  const build =
+    names.actionBuild?.operation === 'website' && names.actionBuild.inputs.digest === digest
+      ? names.actionBuild
+      : null;
+  const prepare = names.prepareAction;
+  useEffect(() => {
+    if (overlay.open && valid) void prepare('website', digest, names.detailDomain);
+  }, [overlay.open, valid, digest, names.detailDomain, names.actionRevision, prepare]);
 
   const dismiss = useFormDismiss(overlay, !!digest, busy, () => setDigest(''));
   useEffect(() => {
@@ -338,7 +420,7 @@ export function WebsiteSheet({ names, overlay }: { names: NamesController; overl
   }, [overlay.open, names.setActionError]);
 
   const submit = async () => {
-    if (!valid || names.actionLoading) return;
+    if (!valid || !build || names.actionLoading) return;
     const done = await names.handleSetWebsite(digest);
     if (done) {
       dismiss.close();
@@ -368,7 +450,9 @@ export function WebsiteSheet({ names, overlay }: { names: NamesController; overl
                 type="submit"
                 form="pns-website-form"
                 loading={busy}
-                disabled={!valid || (!!names.actionLoading && !busy)}
+                disabled={
+                  !valid || !build || names.actionBuilding || (!!names.actionLoading && !busy)
+                }
               >
                 {names.actionError ? W.tryAgain : 'Set website'}
               </Button>
@@ -406,6 +490,7 @@ export function WebsiteSheet({ names, overlay }: { names: NamesController; overl
             }
           />
         </form>
+        {valid && <NameBuildFacts build={build} />}
       </NamesModal>
       <DiscardPrompt dismiss={dismiss} />
     </>
@@ -433,6 +518,15 @@ export function TransferSheet({
     !!to && to.toLowerCase() === (names.detailDomain?.owner?.hash ?? names.account)?.toLowerCase();
   const valid = ethers.isAddress(to) && !ownAddress;
   const busy = names.actionLoading === 'transfer';
+  const build =
+    names.actionBuild?.operation === 'transfer' && names.actionBuild.inputs.newOwner === to
+      ? names.actionBuild
+      : null;
+  const prepare = names.prepareAction;
+  useEffect(() => {
+    if (overlay.open && step === 'confirm' && valid)
+      void prepare('transfer', to, names.detailDomain);
+  }, [overlay.open, step, valid, to, names.detailDomain, names.actionRevision, prepare]);
 
   const dismiss = useFormDismiss(overlay, !!to, busy, () => {
     setStep('recipient');
@@ -454,7 +548,7 @@ export function TransferSheet({
   };
 
   const transfer = async () => {
-    if (!valid || names.actionLoading) return;
+    if (!valid || !build || names.actionLoading) return;
     const done = await names.handleTransfer(to);
     if (done) {
       dismiss.close();
@@ -474,12 +568,13 @@ export function TransferSheet({
           actionLabel={names.actionError ? W.tryAgain : 'Transfer'}
           tone="destructive"
           busy={busy}
-          actionDisabled={!valid}
+          actionDisabled={!valid || !build || names.actionBuilding}
           onAction={() => {
             if (valid) void transfer();
           }}
         >
           <p>{cut(to, 8, 6)} becomes the owner. You cannot undo this.</p>
+          <NameBuildFacts build={build} />
           {names.actionError && <ErrorBox className="mt-4">{names.actionError}</ErrorBox>}
         </AlertDialog>
         <DiscardPrompt dismiss={dismiss} />
@@ -503,6 +598,7 @@ export function TransferSheet({
           <p className="text-center text-callout text-pax-secondary">
             {cut(to, 8, 6)} becomes the owner. You cannot undo this.
           </p>
+          <NameBuildFacts build={build} />
           {names.actionError && <ErrorBox className="mt-4">{names.actionError}</ErrorBox>}
           <ButtonPair destructive className="mt-6">
             <Button variant="secondary" disabled={busy} onClick={dismiss.requestClose}>
@@ -511,7 +607,7 @@ export function TransferSheet({
             <Button
               variant="danger"
               loading={busy}
-              disabled={!valid}
+              disabled={!valid || !build || names.actionBuilding}
               onClick={() => void transfer()}
             >
               {names.actionError ? W.tryAgain : 'Transfer'}

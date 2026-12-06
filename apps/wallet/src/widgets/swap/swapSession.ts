@@ -5,6 +5,7 @@
  * publishes here. In memory only: nothing is stored, and a reload starts empty.
  */
 import { useSyncExternalStore } from 'react';
+import type { SwapBuild } from '@/lib/swap/build';
 import type { SwapToken } from '@/lib/swap';
 import type { UseSwapExecutionResult } from './useSwapExecution';
 import type { SwapApproval } from './useSwapQuoteSelection';
@@ -14,7 +15,7 @@ export type InfoTopic = 'impact' | 'fee' | 'slippage' | 'minimum';
 
 export interface SwapSessionActions {
   /** Signs the live approval; resolves when the execution settles. */
-  confirm(): Promise<void>;
+  confirm(build: SwapBuild): Promise<void>;
   /** Leaves the review: unfreezes the quote. */
   cancel(): void;
   /** Refreshes the quote and freezes the new one for the review. */

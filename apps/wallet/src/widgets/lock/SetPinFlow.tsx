@@ -7,16 +7,8 @@ import { IconButton } from '@/components/ui';
 import { TYPE } from '@/components/ui/kit-styles';
 import { PinEntry } from './PinEntry';
 import { NEW_PIN_LENGTH } from './pin-input';
-import { SET_PIN_START, setPinStep, type SetPinError } from './set-pin';
-import { LOCK_WORDS } from './wording';
-
-const W = LOCK_WORDS.setPin;
-
-const ERROR_TEXT: Record<Exclude<SetPinError, null>, string> = {
-  rule: W.rule,
-  mismatch: W.mismatch,
-  failed: W.failed,
-};
+import { SET_PIN_START, setPinStep } from './set-pin';
+import { useLockWords } from './wording';
 
 /**
  * Set PIN: enter six digits, confirm them, then `onDone(pin)` once. A PIN the PIN module refuses (a repeated
@@ -30,6 +22,7 @@ export function SetPinFlow(p: {
   onCancel?(): void;
   presentation?: 'page' | 'bare';
 }): JSX.Element {
+  const W = useLockWords().setPin;
   const { onDone, onCancel, presentation = 'page' } = p;
   const [state, dispatch] = useReducer(setPinStep, SET_PIN_START);
   const [value, setValue] = useState('');
@@ -75,7 +68,7 @@ export function SetPinFlow(p: {
 
   const confirming = state.step === 'confirm';
   const saving = state.step === 'saving';
-  const error = state.error ? ERROR_TEXT[state.error] : null;
+  const error = state.error ? W[state.error] : null;
   const back = confirming ? () => dispatch({ type: 'back' }) : onCancel;
   const page = presentation === 'page';
   const Heading = page ? 'h1' : 'h2';
@@ -97,7 +90,7 @@ export function SetPinFlow(p: {
     };
     frame.addEventListener('click', onBack, true);
     return () => frame.removeEventListener('click', onBack, true);
-  }, [confirming, page]);
+  }, [confirming, page, W.back]);
 
   return (
     <section
@@ -115,7 +108,7 @@ export function SetPinFlow(p: {
         <div className="flex h-header items-center">
           {back && (
             <IconButton label={W.back} onClick={back} disabled={saving}>
-              <ChevronLeft aria-hidden="true" />
+              <ChevronLeft aria-hidden="true" className="rtl:rotate-180" />
             </IconButton>
           )}
         </div>

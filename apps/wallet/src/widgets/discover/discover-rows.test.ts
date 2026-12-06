@@ -88,7 +88,7 @@ const explorerRows: DiscoverRow[] = [
     poolAddress: null,
     name: 'Birch',
     symbol: 'BIR',
-    logoUrl: '/wallet/api/token-icon/0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+    logoUrl: '/wallet/api/token-icon/0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/',
     price: null,
     priceChange24h: null,
     rank: null,
@@ -281,7 +281,7 @@ function discover_view_is_wired_to_both_reads() {
   expect(widget).toContain('discoverRows(rankings, list)');
   expect(widget).toContain('rankings.refetch()');
   expect(widget).toContain('list.refetch()');
-  expect(widget).toContain('Showing all tokens: rankings are not available right now');
+  expect(widget).toContain('Tokens known to the explorer. Rankings are not available right now.');
   expect(widget).toContain('openExplorerPath(`/token/${address}`)');
   expect(list).toContain('DiscoverRow');
   expect(list).not.toContain('EnrichedRankedToken');

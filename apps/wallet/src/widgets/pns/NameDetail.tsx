@@ -20,7 +20,7 @@ import { useShell, useShellHeader } from '@/widgets/shell/useShell';
 import { useNames, type NamesController } from './namesController';
 import { cut, ErrorBox, NameAvatar, useNamesOverlay } from './NamesParts';
 import { RowButton } from './NamesProgress';
-import { RenewSheet, TransferSheet, WebsiteSheet } from './NamesSheets';
+import { PrimaryNameReview, RenewSheet, TransferSheet, WebsiteSheet } from './NamesSheets';
 import { NAMES_WORDING as W } from './wording';
 
 const DAY = 86_400_000;
@@ -283,6 +283,7 @@ function NameDetail({
         </>
       )}
 
+      <PrimaryNameReview names={names} />
       <RenewSheet names={names} overlay={renew} label={label} expiry={d.expiry_date} />
       <WebsiteSheet names={names} overlay={website} />
       <TransferSheet

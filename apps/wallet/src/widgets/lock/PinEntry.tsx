@@ -24,9 +24,7 @@ import {
   pinShape,
   removeDigit,
 } from './pin-input';
-import { LOCK_WORDS } from './wording';
-
-const W = LOCK_WORDS.pin;
+import { useLockWords } from './wording';
 
 /**
  * PIN entry: one row of dots on phone and desktop (empty, filled, error; six for a PIN of six digits,
@@ -60,6 +58,7 @@ export function PinEntry(p: {
   submitControl?: boolean;
   className?: string;
 }): JSX.Element {
+  const W = useLockWords().pin;
   const {
     value,
     onChange,
@@ -238,35 +237,36 @@ export function PinEntry(p: {
         </button>
       )}
       {showKeypad && (
-        <Keypad
-          className="mt-auto w-full pt-6"
-          disabled={closed}
-          deleteLabel={W.delete}
-          onDigit={press}
-          onDelete={() =>
-            !closed &&
-            latest.current.value &&
-            latest.current.onChange(removeDigit(latest.current.value))
-          }
-          onClear={() => !closed && latest.current.onChange('')}
-          corner={
-            !fixed
-              ? {
-                  kind: 'done',
-                  label: W.done,
-                  enabled: canSubmit(value, shape) && !closed,
-                  onPress: submit,
-                }
-              : passkey
+        <div dir="ltr" role="group" aria-label={W.keypad} className="mt-auto w-full pt-6">
+          <Keypad
+            disabled={closed}
+            deleteLabel={W.delete}
+            onDigit={press}
+            onDelete={() =>
+              !closed &&
+              latest.current.value &&
+              latest.current.onChange(removeDigit(latest.current.value))
+            }
+            onClear={() => !closed && latest.current.onChange('')}
+            corner={
+              !fixed
                 ? {
-                    kind: 'biometric',
-                    label: passkey.label,
-                    icon: <Fingerprint />,
-                    onPress: passkey.onPress,
+                    kind: 'done',
+                    label: W.done,
+                    enabled: canSubmit(value, shape) && !closed,
+                    onPress: submit,
                   }
-                : undefined
-          }
-        />
+                : passkey
+                  ? {
+                      kind: 'biometric',
+                      label: passkey.label,
+                      icon: <Fingerprint />,
+                      onPress: passkey.onPress,
+                    }
+                  : undefined
+            }
+          />
+        </div>
       )}
     </div>
   );

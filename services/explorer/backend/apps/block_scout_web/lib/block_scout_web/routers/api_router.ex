@@ -272,6 +272,11 @@ defmodule BlockScoutWeb.Routers.ApiRouter do
     end
 
     scope "/paxeer-x" do
+      get("/pools", V2.PaxeerX.PoolsController, :index)
+      get("/pools/:id", V2.PaxeerX.PoolsController, :show)
+      get("/pools/:id/swaps", V2.PaxeerX.PoolsController, :swaps)
+      get("/pools/:id/liquidity", V2.PaxeerX.PoolsController, :liquidity)
+      get("/feed/markets/:market_id/rounds", V2.PaxeerX.FeedController, :rounds)
       get("/archive/anchors", V2.PaxeerX.ArchiveController, :anchors)
       get("/archive/receipts", V2.PaxeerX.ArchiveController, :receipts)
       get("/archive/receipts/:id", V2.PaxeerX.ArchiveController, :receipt)

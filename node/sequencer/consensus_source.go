@@ -27,15 +27,17 @@ var _ tmtypes.SequencerSource = (*ConsensusSource)(nil)
 // ConsensusSource is the consensus SequencerSource over an executor: it seals the open layer,
 // signs its MsgSequenceBatch with the pinned receipt key and seals it as tx 0 through SealBatch.
 type ConsensusSource struct {
-	app      *app.App
-	exec     Executor
-	key      *ReceiptKey
-	repl     *Replicator
-	accepter *Accepter
-	mu       sync.Mutex
-	pending  *Batch
-	prepared *SealedLayer
-	sealed   *SealedLayer
+	app               *app.App
+	exec              Executor
+	key               *ReceiptKey
+	repl              *Replicator
+	accepter          *Accepter
+	mu                sync.Mutex
+	pending           *Batch
+	prepared          *SealedLayer
+	sealed            *SealedLayer
+	priceLaneHeight   int64
+	priceLaneAttempts map[[32]byte]bool
 }
 
 type ConsensusSourceOption func(*ConsensusSource) error
@@ -111,6 +113,45 @@ func (s *ConsensusSource) AdmitWithAcknowledgements(ctx context.Context, height 
 		return 0, 0, fmt.Errorf("%w: consensus source has no accepter", ErrReplicationHalted)
 	}
 	log := paxlog.NewLogger("sequencer", "consensus-source")
+	if priceLanePending(s.exec) {
+		if s.priceLaneHeight != height {
+			s.priceLaneHeight = height
+			s.priceLaneAttempts = make(map[[32]byte]bool)
+		}
+		prices, _ := PriceLane(s.app.GetTxConfig().TxDecoder(), txs.ToSliceOfBytes())
+		for _, tx := range prices {
+			if err := ctx.Err(); err != nil {
+				return 0, 0, err
+			}
+			id := sha256.Sum256(tx)
+			if _, attempted := s.priceLaneAttempts[id]; attempted {
+				continue
+			}
+			s.accepter.src.mu.RLock()
+			prior, exists := s.accepter.src.entries[id]
+			s.accepter.src.mu.RUnlock()
+			if exists && prior.height == height {
+				s.priceLaneAttempts[id] = true
+				continue
+			}
+			if _, err := s.accepter.Accept(tx); err != nil {
+				s.accepter.mu.Lock()
+				halted := s.accepter.halted
+				s.accepter.mu.Unlock()
+				if halted || errors.Is(err, ErrLayerNotOpen) || errors.Is(err, ErrLeaseFenced) || errors.Is(err, ErrReplicationHalted) {
+					return 0, 0, err
+				}
+				codespace, code, _ := sdkerrors.ABCIInfo(err, false)
+				log.Info("refused price lane transaction", "height", height, "hash", fmt.Sprintf("%X", id), "codespace", codespace, "code", code, "error", err.Error())
+				s.priceLaneAttempts[id] = false
+				continue
+			}
+			s.priceLaneAttempts[id] = true
+		}
+		if err := FinishPriceLane(s.exec); err != nil {
+			return 0, 0, err
+		}
+	}
 	for _, tx := range txs {
 		if err := ctx.Err(); err != nil {
 			return admitted, processed, err
@@ -118,6 +159,15 @@ func (s *ConsensusSource) AdmitWithAcknowledgements(ctx context.Context, height 
 		// Replay rebuilds the receipt source before proposal admission resumes. An
 		// acceptance can reach the WAL before the proposal journal acknowledges it.
 		id := sha256.Sum256(tx)
+		if s.priceLaneHeight == height {
+			if accepted, attempted := s.priceLaneAttempts[id]; attempted {
+				if accepted {
+					admitted++
+				}
+				processed++
+				continue
+			}
+		}
 		if decoded, err := s.app.GetTxConfig().TxDecoder()(tx); err == nil {
 			if msg := s.app.GetEVMMsg(decoded); msg != nil {
 				if etx, _ := msg.AsTransaction(); etx != nil {

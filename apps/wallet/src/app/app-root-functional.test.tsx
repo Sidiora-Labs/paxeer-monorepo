@@ -6,6 +6,7 @@ import ts from 'typescript';
 import { build, type Rollup } from 'vite';
 import { expect, test } from 'vitest';
 import { en } from '@/lib/locale/messages';
+import { PRECACHE_URLS } from '@/pwa/caching';
 import { serializeManifest } from '@/pwa/manifest';
 import { interfaceBootstrapScript } from '@/theme/interface';
 
@@ -103,6 +104,20 @@ function outputOf(result: Awaited<ReturnType<typeof build>>): Rollup.RollupOutpu
 
 async function surface_page_offers_waiting_updates_and_tracks_connectivity() {
   const entry = 'wallet-root-case';
+  const alias = {
+    '@': path.join(appDir, 'src'),
+    '@paxeer/wallet': path.resolve(appDir, '../../sdk/wallet/src/index.ts'),
+    '@paxeer/wallet-vault': path.resolve(appDir, '../../sdk/wallet-vault/src'),
+    '@paxeer/wallet-core': path.resolve(appDir, '../../sdk/wallet-core/src'),
+    '@sidiora/layerx-sdk/browser': path.resolve(
+      appDir,
+      '../../services/agent/sdk/typescript/src/browser.ts'
+    ),
+    '@sidiora/layerx-sdk': path.resolve(
+      appDir,
+      '../../services/agent/sdk/typescript/src/browser.ts'
+    ),
+  };
   const result = outputOf(
     await build({
       configFile: false,
@@ -110,18 +125,7 @@ async function surface_page_offers_waiting_updates_and_tracks_connectivity() {
       publicDir: false,
       logLevel: 'error',
       resolve: {
-        alias: {
-          '@': path.join(appDir, 'src'),
-          '@paxeer/wallet': path.resolve(appDir, '../../sdk/wallet/src/index.ts'),
-          '@sidiora/layerx-sdk/browser': path.resolve(
-            appDir,
-            '../../services/agent/sdk/typescript/src/browser.ts'
-          ),
-          '@sidiora/layerx-sdk': path.resolve(
-            appDir,
-            '../../services/agent/sdk/typescript/src/browser.ts'
-          ),
-        },
+        alias,
         dedupe: ['react', 'react-dom'],
       },
       define: {
@@ -175,11 +179,11 @@ async function surface_page_offers_waiting_updates_and_tracks_connectivity() {
         root: appDir,
         publicDir: false,
         logLevel: 'error',
-        resolve: { alias: { '@': path.join(appDir, 'src') } },
+        resolve: { alias },
         define: {
           'process.env.NODE_ENV': JSON.stringify('production'),
           'process.env': JSON.stringify({ NODE_ENV: 'production' }),
-          __PAXEER_SW__: JSON.stringify({ version, networkOnly: [] }),
+          __PAXEER_SW__: JSON.stringify({ version, networkOnly: [], precache: PRECACHE_URLS }),
         },
         build: {
           write: false,
@@ -241,7 +245,9 @@ async function surface_page_offers_waiting_updates_and_tracks_connectivity() {
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
     await page.reload();
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-    await browserExpect(page.getByText(en.onboarding.updateReady, { exact: true })).toHaveCount(0);
+    const restart = page.getByRole('button', { name: 'Restart', exact: true });
+    const update = page.getByRole('status').filter({ has: restart });
+    await browserExpect(update).toHaveCount(0);
 
     workerSource = updatedWorker;
     await page.evaluate(async () => {
@@ -249,10 +255,10 @@ async function surface_page_offers_waiting_updates_and_tracks_connectivity() {
       await registration.update();
     });
     await page.waitForFunction(async () => (await navigator.serviceWorker.ready).waiting !== null);
-    await browserExpect(page.getByText(en.onboarding.updateReady, { exact: true })).toBeVisible();
-    await browserExpect(
-      page.getByRole('button', { name: en.onboarding.updateRefresh })
-    ).toBeVisible();
+    await browserExpect(update).toHaveCount(1);
+    await browserExpect(update).toHaveText('Update readyRestart');
+    await browserExpect(update).toBeVisible();
+    await browserExpect(restart).toBeVisible();
     await browserExpect(page.locator('[data-ui="toaster"]')).toHaveCount(1);
 
     await context.setOffline(true);
@@ -266,10 +272,10 @@ async function surface_page_offers_waiting_updates_and_tracks_connectivity() {
     await browserExpect(page.locator('[data-ui="offline-pill"]')).toHaveCount(0);
     await Promise.all([
       page.waitForEvent('load'),
-      page.getByRole('button', { name: en.onboarding.updateRefresh }).click(),
+      restart.click(),
     ]);
     await browserExpect(page.getByRole('heading', { name: 'Bridge', exact: true })).toBeVisible();
-    await browserExpect(page.getByText(en.onboarding.updateReady, { exact: true })).toHaveCount(0);
+    await browserExpect(update).toHaveCount(0);
     expect(
       await page.evaluate(async () => (await navigator.serviceWorker.ready).waiting === null)
     ).toBe(true);

@@ -1,15 +1,22 @@
 // @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, test, vi } from 'vitest';
 import { watchDecision } from '../widgets/shell/InterfaceWatch';
 import {
   decideInterface,
+  COARSE_POINTER_QUERY,
   INTERFACE_QUERY,
   INTERFACE_POINTER_ATTRIBUTE,
   interfaceBootstrapScript,
   platformFromUserAgent,
   readInterface,
   readPlatform,
+  useInterface,
+  writeInterfaceAttribute,
 } from './interface';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const root = document.documentElement;
 
@@ -19,16 +26,19 @@ afterEach(() => {
   root.removeAttribute('data-platform');
   root.removeAttribute('data-input');
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
-function touch_pages_keep_their_painted_interface_across_width_changes() {
+function touch_pages_follow_the_query_across_width_changes() {
   root.setAttribute(INTERFACE_POINTER_ATTRIBUTE, 'coarse');
   for (const painted of ['phone', 'desktop'] as const) {
     root.setAttribute('data-interface', painted);
     for (const matches of [true, false, true]) {
       const wanted = decideInterface(matches);
-      expect(wanted).toBe(painted);
-      expect(watchDecision({ painted, wanted, held: false, guardLeft: 0 })).toBe('stay');
+      expect(wanted).toBe(matches ? 'phone' : 'desktop');
+      expect(watchDecision({ painted, wanted, held: false })).toBe(
+        painted === wanted ? 'stay' : 'switch'
+      );
     }
   }
 }
@@ -38,8 +48,8 @@ function fine_pointer_interface_changes_wait_for_a_flow_to_end() {
   root.setAttribute('data-interface', 'desktop');
   const wanted = decideInterface(true);
   expect(wanted).toBe('phone');
-  expect(watchDecision({ painted: 'desktop', wanted, held: true, guardLeft: 0 })).toBe('wait-hold');
-  expect(watchDecision({ painted: 'desktop', wanted, held: false, guardLeft: 0 })).toBe('reload');
+  expect(watchDecision({ painted: 'desktop', wanted, held: true })).toBe('wait-hold');
+  expect(watchDecision({ painted: 'desktop', wanted, held: false })).toBe('switch');
 }
 
 function platform_detection_includes_desktop_site_and_touch_signals() {
@@ -60,8 +70,8 @@ function platform_bootstrap_and_attribute_fallback_use_the_same_detection() {
 }
 
 test(
-  touch_pages_keep_their_painted_interface_across_width_changes,
-  touch_pages_keep_their_painted_interface_across_width_changes
+  touch_pages_follow_the_query_across_width_changes,
+  touch_pages_follow_the_query_across_width_changes
 );
 test(
   fine_pointer_interface_changes_wait_for_a_flow_to_end,
@@ -77,14 +87,52 @@ test(
 );
 
 function runScript(phone: boolean, agent: string) {
-  window.matchMedia = ((query: string) => ({
+  vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query === INTERFACE_QUERY && phone,
-  })) as typeof window.matchMedia;
+  }));
   vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(agent);
   new Function(interfaceBootstrapScript())();
 }
 
 describe('interface decision', () => {
+  it('updates every interface subscriber and keeps the pointer attribute current', async () => {
+    let coarse = true;
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === COARSE_POINTER_QUERY && coarse,
+    }));
+    root.setAttribute('data-platform', 'android');
+    root.setAttribute('data-input', 'keyboard');
+    writeInterfaceAttribute('desktop');
+    expect(readInterface()).toBe('desktop');
+    expect(root.getAttribute(INTERFACE_POINTER_ATTRIBUTE)).toBe('coarse');
+
+    function Subscriber() {
+      return createElement('span', null, useInterface());
+    }
+    const container = document.createElement('div');
+    const rendered = createRoot(container);
+    try {
+      await act(async () =>
+        rendered.render(
+          createElement('div', null, createElement(Subscriber), createElement(Subscriber))
+        )
+      );
+      expect(container.textContent).toBe('desktopdesktop');
+      await act(async () => writeInterfaceAttribute('phone'));
+      expect(container.textContent).toBe('phonephone');
+      expect(readInterface()).toBe('phone');
+      expect(root.getAttribute(INTERFACE_POINTER_ATTRIBUTE)).toBe('coarse');
+      coarse = false;
+      await act(async () => writeInterfaceAttribute('desktop'));
+      expect(container.textContent).toBe('desktopdesktop');
+      expect(root.getAttribute(INTERFACE_POINTER_ATTRIBUTE)).toBe('fine');
+      expect(root.getAttribute('data-platform')).toBe('android');
+      expect(root.getAttribute('data-input')).toBe('keyboard');
+    } finally {
+      await act(async () => rendered.unmount());
+    }
+  });
+
   it('uses the phone interface when the query matches', () => {
     expect(decideInterface(true)).toBe('phone');
     expect(decideInterface(false)).toBe('desktop');

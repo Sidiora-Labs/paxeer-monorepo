@@ -54,6 +54,7 @@ export function InterfaceGate(): JSX.Element | null {
   const account = useMemo<ShellHeaderAccount>(
     () => ({
       name: activeAccount?.name || PHONE_WORDING.accountFallback,
+      address: activeAccount?.address ?? '',
       avatarSrc: getAvatarPath(activeAccount?.address || ''),
       onPress: () => openSheet({ name: 'accounts' }),
     }),

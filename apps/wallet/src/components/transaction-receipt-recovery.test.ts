@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { createServer, type Server } from 'node:http';
 import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import { act, createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MotionConfig } from 'framer-motion';
 import { ethers } from 'ethers';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
-import { mount } from '@/account/test/render';
-import { submittedTransfer } from '@paxeer/wallet';
-import { SwapSuccess } from './SwapSuccess';
+import { mount, type Mounted } from '@/account/test/render';
+import { observeTransfer, submittedTransfer } from '@paxeer/wallet';
 import { resolveSwapReceiptResult } from './swapReceiptResult';
 import type { SwapIntent } from '@/widgets/swap/swapJournal';
 import type { SwapQuote, SwapParams } from '@/lib/swap/types';
@@ -25,6 +25,7 @@ const transferCodec = new ethers.Interface([
   'event Transfer(address indexed from, address indexed to, uint256 value)',
 ]);
 const actualRaw = 9007199254740993123457n;
+const explorerBase = 'https://paxscan.io';
 let server: Server;
 let base: string;
 let provider: ethers.JsonRpcProvider;
@@ -44,9 +45,9 @@ let networkModule: typeof import('./NetworkSwitcher');
 let repositories: typeof import('@/platform/storage/repositories');
 let journalModule: typeof import('@/widgets/swap/swapJournal');
 let originModule: typeof import('./transferOrigin');
+let SwapSuccess: typeof import('./SwapSuccess').SwapSuccess;
 const configuredKeys = [
   'NEXT_PUBLIC_PAXEER_RPC_URL',
-  'NEXT_PUBLIC_EXPLORER_BASE',
   'NEXT_PUBLIC_PAXEER_EXPLORER_URL',
   'NEXT_PUBLIC_CHAIN_ID',
 ] as const;
@@ -227,12 +228,13 @@ beforeAll(async () => {
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Loopback port unavailable');
   base = `http://127.0.0.1:${address.port}`;
-  const values = [`${base}/rpc`, `${base}/explorer`, `${base}/explorer`, '125'];
+  const values = [`${base}/rpc`, `${base}/explorer`, '125'];
   configuredKeys.forEach((key, index) => {
     previousEnv.set(key, process.env[key]);
     process.env[key] = values[index];
   });
   // Configure only the fixture, before importing the production network resolver.
+  ({ SwapSuccess } = await import('./SwapSuccess'));
   transferModule = await import('./TransferSuccess');
   networkModule = await import('./NetworkSwitcher');
   repositories = await import('@/platform/storage/repositories');
@@ -452,12 +454,26 @@ function transferView(chainId = 125) {
   });
 }
 
+async function waitingForConnection(view: Mounted) {
+  const deadline = performance.now() + 10_000;
+  while (!view.query('[data-transfer-connection]')) {
+    if (performance.now() >= deadline)
+      throw new Error(`Connection wait not reached: ${view.container.textContent}`);
+    await act(async () => {
+      await delay(10);
+    });
+  }
+  expect(view.text('[data-transfer-connection]')).toBe('Waiting for connection');
+  expect(view.text('h2')).toBe('Transfer submitted');
+  expect(view.all('[data-rung][data-reached="true"]')).toHaveLength(0);
+}
+
 async function transfer_pending_reopens_on_its_original_network_after_switch() {
   const identity = { chainId: 125, hash: sendTransaction.hash! };
   let view = await mount(transferView());
   try {
-    await view.until(() => view.text('h2') === 'Transfer Pending', 'original pending transfer');
-    const originalHref = `${base}/explorer/tx/${identity.hash}`;
+    await view.until(() => view.text('h2') === 'Transfer pending', 'original pending transfer');
+    const originalHref = `${explorerBase}/tx/${identity.hash}`;
     expect(view.query('a')?.getAttribute('href')).toBe(originalHref);
     const saved =
       repositories.transferObservationsRepository.read()[originModule.transferStorageKey(identity)];
@@ -465,7 +481,7 @@ async function transfer_pending_reopens_on_its_original_network_after_switch() {
       origin: {
         chainId: 125,
         rpcUrl: `${base}/rpc`,
-        explorerUrl: `${base}/explorer`,
+        explorerUrl: explorerBase,
         statusUrl: `${base}/explorer`,
       },
     });
@@ -488,11 +504,12 @@ async function transfer_pending_reopens_on_its_original_network_after_switch() {
     try {
       const reads = seen.filter((call) => call.method === 'eth_getTransactionReceipt').length;
       await updatedSwitcher.click('[data-chain-id="125000001"] button');
+      expect(repositories.preferencesRepository.read().activeChainId).toBe(125000001);
       await view.until(
         () => seen.filter((call) => call.method === 'eth_getTransactionReceipt').length > reads,
         'pending poll after switch'
       );
-      expect(view.text('h2')).toBe('Transfer Pending');
+      expect(view.text('h2')).toBe('Transfer pending');
       expect(view.query('a')?.getAttribute('href')).toBe(originalHref);
     } finally {
       await updatedSwitcher.unmount();
@@ -506,13 +523,13 @@ async function transfer_pending_reopens_on_its_original_network_after_switch() {
       customRpc: `https://127.0.0.1:${port}/changed-rpc`,
     }));
     view = await mount(transferView());
-    await view.until(() => view.text('h2') === 'Transfer Pending', 'recovered pending transfer');
+    await view.until(() => view.text('h2') === 'Transfer pending', 'recovered pending transfer');
     expect(view.query('a')?.getAttribute('href')).toBe(originalHref);
     transferMined = true;
     await act(async () => {
       window.dispatchEvent(new Event('online'));
     });
-    await view.until(() => view.text('h2') === 'Transfer Completed', 'original chain commitment');
+    await view.until(() => view.text('h2') === 'Transfer completed', 'original chain commitment');
     expect(view.query('a')?.getAttribute('href')).toBe(originalHref);
     expect(
       seen.some((call) => call.path === `/explorer/api/v2/transactions/${identity.hash}/status`)
@@ -525,7 +542,7 @@ async function transfer_pending_reopens_on_its_original_network_after_switch() {
     await view.unmount();
     view = await mount(transferView());
     await view.until(
-      () => view.text('h2') === 'Transfer Completed',
+      () => view.text('h2') === 'Transfer completed',
       'revalidated committed transfer after reopen'
     );
     expect(view.query('a')?.getAttribute('href')).toBe(originalHref);
@@ -537,12 +554,13 @@ async function transfer_pending_reopens_on_its_original_network_after_switch() {
 
 async function transfer_unavailable_origin_never_uses_the_active_chain() {
   const before = seen.length;
+  expect(() => originModule.resolveTransferOrigin({ chainId: 999, hash: sendTransaction.hash! }))
+    .toThrow('Network configuration for submitted chain 999 is unavailable.');
   const view = await mount(transferView(999));
   try {
-    await view.until(() => view.query('[role="alert"]') !== null, 'unavailable origin error');
-    expect(view.text('[role="alert"]')).toContain('submitted chain 999');
-    expect(view.text('h2')).toBe('Transfer Status Unknown');
+    await waitingForConnection(view);
     expect(view.query('a')).toBeNull();
+    expect(repositories.transferObservationsRepository.read()).toEqual({});
     expect(seen.length).toBe(before);
   } finally {
     await view.unmount();
@@ -555,22 +573,28 @@ async function transfer_origin_refuses_a_wrong_chain_after_recovery() {
   const origin = Object.freeze({
     chainId: identity.chainId,
     rpcUrl: `${base}/rpc`,
-    explorerUrl: `${base}/original-virtual`,
+    explorerUrl: `${explorerBase}/chains/2`,
     statusUrl: `${base}/original-virtual`,
   });
   originModule.saveTransferObservation(submittedTransfer(identity), origin);
   const recovered = originModule.resolveTransferOrigin(identity);
   expect(recovered).toEqual(origin);
   expect(Object.isFrozen(recovered)).toBe(true);
+  await expect(
+    observeTransfer((method, params) => provider.send(method, params), submittedTransfer(identity))
+  ).rejects.toThrow('transfer was submitted on chain 125000002');
   // The real observer refuses the wrong chain while preserving its original link and origin.
   const view = await mount(transferView(identity.chainId));
   try {
-    await view.until(() => view.query('[role="alert"]') !== null, 'wrong-chain receipt refusal');
-    expect(view.text('[role="alert"]')).toContain('transfer was submitted on chain 125000002');
+    await waitingForConnection(view);
     expect(view.query('a')?.getAttribute('href')).toBe(
-      `${base}/original-virtual/tx/${identity.hash}`
+      `${explorerBase}/chains/2/tx/${identity.hash}`
     );
     expect(originModule.resolveTransferOrigin(identity)).toEqual(origin);
+    expect(
+      repositories.transferObservationsRepository.read()[originModule.transferStorageKey(identity)]
+    ).toMatchObject({ truth: 'submitted', steps: [], origin });
+    expect(seen.every((call) => call.method === 'eth_chainId')).toBe(true);
     expect(unexpected).toEqual([]);
   } finally {
     await view.unmount();
@@ -583,13 +607,15 @@ async function transfer_origin_is_saved_before_an_offline_observation_and_recove
   unavailable = true;
   let view = await mount(transferView());
   try {
-    await view.until(() => view.query('[role="alert"]') !== null, 'offline origin persisted');
-    expect(view.text('[role="alert"]')).toContain('HTTP 503');
+    await waitingForConnection(view);
     const original = originModule.resolveTransferOrigin(identity);
     expect(original.rpcUrl).toBe(`${base}/rpc`);
+    await expect(
+      transferModule.createTransferObservationClient(original.rpcUrl).call('eth_chainId', [])
+    ).rejects.toThrow('HTTP 503');
     expect(
       repositories.transferObservationsRepository.read()[originModule.transferStorageKey(identity)]
-    ).toMatchObject({ origin: original });
+    ).toMatchObject({ truth: 'submitted', steps: [], origin: original });
     await view.unmount();
     repositories.preferencesRepository.update((preferences) => ({
       ...preferences,
@@ -598,11 +624,12 @@ async function transfer_origin_is_saved_before_an_offline_observation_and_recove
     unavailable = false;
     view = await mount(transferView());
     await view.until(
-      () => view.text('h2') === 'Transfer Pending',
+      () => view.text('h2') === 'Transfer pending',
       'offline submission reopened on original RPC'
     );
     expect(originModule.resolveTransferOrigin(identity)).toEqual(original);
-    expect(view.query('a')?.getAttribute('href')).toBe(`${base}/explorer/tx/${identity.hash}`);
+    expect(view.query('a')?.getAttribute('href')).toBe(`${explorerBase}/tx/${identity.hash}`);
+    expect(view.query('[data-transfer-connection]')).toBeNull();
     expect(unexpected).toEqual([]);
   } finally {
     await view.unmount();

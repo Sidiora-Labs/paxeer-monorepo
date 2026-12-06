@@ -254,6 +254,8 @@ async function seedLock(localWallet = false, passkey = false) {
   const storage = createIdentityStorage(page, { store, vault });
   await storage.enableLock(PIN, identityStorageKey(gateway.config), loadConstructions().address);
   if (passkey) await vault.addPasskey({ kind: 'pin', pin: PIN });
+  device.session.lock();
+  await device.flush();
   device.session.dispose();
   custodyChoiceRepository.write('embedded');
 }
@@ -347,6 +349,7 @@ async function embedded_mode_starts_locked_and_builds_no_client_before_the_unloc
   expect(clients).toHaveLength(1);
   expect(clients[0].renewing).toBe(true);
   expect(isActionableCustody(wallet().embeddedSession!)).toBe(true);
+  await act(async () => wallet().lockEmbedded());
   await unmount();
   clients = [];
   await mount();
@@ -389,7 +392,11 @@ async function embedded_lock_gives_no_token_and_stops_the_renewal() {
   });
   expect((await clients[1].session())?.refresh_token).toBe('renewal-1');
   await act(async () => {
-    clock.advance(5 * 60_000);
+    clock.advance(15 * 60_000);
+  });
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(wallet().status).toBe('locked');
   });
   expect(wallet().status).toBe('locked');
   expect(clients[1].renewing).toBe(false);

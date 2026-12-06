@@ -16,6 +16,8 @@ import '@/widgets/pns/shell-route';
 import '@/widgets/contacts/shell-route';
 import '@/widgets/settings/shell-route';
 import '@/widgets/accounts/shell-route';
+import '@/widgets/browser/shell-route';
+import '@/widgets/agentWallets/shell-route';
 
 for (const name of SHELL_ROUTE_NAMES) {
   if (!isShellRouteRegistered(name)) {

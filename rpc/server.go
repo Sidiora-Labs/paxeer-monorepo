@@ -181,6 +181,9 @@ func NewEVMHTTPServer(
 	if tmClient == nil || k == nil || ctxProvider == nil || txConfigProvider == nil || app == nil {
 		return nil, errors.New("EVM HTTP server dependencies are not configured")
 	}
+	if err := config.Pools.Validate(); err != nil {
+		return nil, err
+	}
 	inference, err := pxInferenceForServer(opts)
 	if err != nil {
 		return nil, err
@@ -327,6 +330,8 @@ func NewEVMHTTPServer(
 	pxAPI := &pxAccountAPI{inference: inference, state: stateAPI, tx: txAPI, simulation: simulationAPI, indexer: pxIndexer, methods: httpServer.HTTPMethods}
 	apis := []rpc.API{
 		{Namespace: "px", Service: pxAPI},
+		{Namespace: "px", Service: &pxOracleAPI{account: pxAPI}},
+		{Namespace: "px", Service: &pxPoolsAPI{account: pxAPI, config: config.Pools, logs: filterAPI("eth").logFetcher}},
 		{Namespace: "px", Service: &pxInferenceAPI{account: pxAPI}},
 		{Namespace: "px", Service: &pxHistoryAPI{account: pxAPI}},
 		{Namespace: "px", Service: &pxKernelAPI{tmClient: tmClient, txConfigProvider: txConfigProvider, ctxProvider: ctxProvider, connectionType: stateAPI.connectionType}},
@@ -464,6 +469,9 @@ func NewEVMWebSocketServer(
 	if tmClient == nil || k == nil || ctxProvider == nil || txConfigProvider == nil || app == nil {
 		return nil, errors.New("EVM WebSocket server dependencies are not configured")
 	}
+	if err := config.Pools.Validate(); err != nil {
+		return nil, err
+	}
 	inference, err := pxInferenceForServer(opts)
 	if err != nil {
 		return nil, err
@@ -596,6 +604,8 @@ func NewEVMWebSocketServer(
 		{Namespace: "pax", Service: sequencerReceiptAPI},
 		{Namespace: "px", Service: &receiptKeysAPI{receipts: sequencerReceiptAPI}},
 		{Namespace: "px", Service: pxAPI},
+		{Namespace: "px", Service: &pxOracleAPI{account: pxAPI}},
+		{Namespace: "px", Service: &pxPoolsAPI{account: pxAPI, config: config.Pools, logs: filterAPI("eth").logFetcher}},
 		{Namespace: "px", Service: &pxInferenceAPI{account: pxAPI}},
 		{Namespace: "px", Service: &pxHistoryAPI{account: pxAPI}},
 		{Namespace: "px", Service: &pxKernelAPI{tmClient: tmClient, txConfigProvider: txConfigProvider, ctxProvider: ctxProvider, connectionType: stateAPI.connectionType}},

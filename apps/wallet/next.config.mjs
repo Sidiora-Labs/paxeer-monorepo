@@ -9,6 +9,8 @@ const walletSdk = path.resolve(appDir, '../../sdk/wallet/src/index.ts');
 const layerxSdk = path.resolve(appDir, '../../services/agent/sdk/typescript/src/index.ts');
 const layerxSdkBrowser = path.resolve(appDir, '../../services/agent/sdk/typescript/src/browser.ts');
 const walletSdkDir = path.resolve(appDir, '../../sdk/wallet');
+const walletVaultSrc = path.resolve(appDir, '../../sdk/wallet-vault/src');
+const walletCoreSrc = path.resolve(appDir, '../../sdk/wallet-core/src');
 const layerxSdkDir = path.resolve(appDir, '../../services/agent/sdk/typescript');
 
 /** @type {import('next').NextConfig} */
@@ -104,12 +106,14 @@ const nextConfig = {
     config.resolve.alias = {
       ...config.resolve.alias,
       '@paxeer/wallet$': walletSdk,
+      '@paxeer/wallet-vault': walletVaultSrc,
+      '@paxeer/wallet-core': walletCoreSrc,
       '@sidiora/layerx-sdk/browser$': layerxSdkBrowser,
       '@sidiora/layerx-sdk$': layerxSdk,
     };
     config.module.rules.push({
       test: /\.(m?js|tsx?)$/,
-      include: [walletSdkDir, layerxSdkDir],
+      include: [walletSdkDir, walletVaultSrc, walletCoreSrc, layerxSdkDir],
       exclude: /node_modules/,
       resolve: {
         modules: [

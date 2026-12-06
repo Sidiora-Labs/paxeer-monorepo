@@ -7,6 +7,7 @@ export const tokenDetailWords = {
   amountUnavailable: 'Amount unavailable',
   precisionUnknown: "This token's precision is unknown, so it cannot be sent or swapped yet.",
   noPriceData: 'No price data',
+  chartUnsupported: 'Price history is not supported for this token',
   explorer: 'Explorer',
   poolUnavailable: 'Pool data is not available',
   poolSource: 'Source: Token market data',
@@ -58,6 +59,7 @@ const localizedWords: Readonly<Record<Locale, TokenDetailWords>> = {
     precisionUnknown:
       'La precisión de este token es desconocida, por lo que aún no se puede enviar ni intercambiar.',
     noPriceData: 'Sin datos de precio',
+    chartUnsupported: 'El historial de precios no está disponible para este token',
     explorer: 'Explorador',
     poolUnavailable: 'Los datos del pool no están disponibles',
     poolSource: 'Fuente: Datos de mercado del token',
@@ -104,6 +106,7 @@ const localizedWords: Readonly<Record<Locale, TokenDetailWords>> = {
     precisionUnknown:
       'La précision de ce jeton est inconnue ; il ne peut pas encore être envoyé ou échangé.',
     noPriceData: 'Aucune donnée de prix',
+    chartUnsupported: 'L’historique des prix n’est pas pris en charge pour ce jeton',
     explorer: 'Explorateur',
     poolUnavailable: 'Les données du pool ne sont pas disponibles',
     poolSource: 'Source : Données de marché du jeton',
@@ -150,6 +153,7 @@ const localizedWords: Readonly<Record<Locale, TokenDetailWords>> = {
     precisionUnknown:
       'Die Genauigkeit dieses Tokens ist unbekannt. Es kann noch nicht gesendet oder getauscht werden.',
     noPriceData: 'Keine Preisdaten',
+    chartUnsupported: 'Für diesen Token wird kein Preisverlauf unterstützt',
     explorer: 'Explorer',
     poolUnavailable: 'Pooldaten sind nicht verfügbar',
     poolSource: 'Quelle: Token-Marktdaten',
@@ -196,6 +200,7 @@ const localizedWords: Readonly<Record<Locale, TokenDetailWords>> = {
     precisionUnknown:
       'A precisão deste token é desconhecida, por isso ainda não pode ser enviado ou trocado.',
     noPriceData: 'Sem dados de preço',
+    chartUnsupported: 'O histórico de preços não é suportado para este token',
     explorer: 'Explorador',
     poolUnavailable: 'Os dados do pool não estão disponíveis',
     poolSource: 'Fonte: Dados de mercado do token',
@@ -241,6 +246,7 @@ const localizedWords: Readonly<Record<Locale, TokenDetailWords>> = {
     amountUnavailable: 'المبلغ غير متاح',
     precisionUnknown: 'دقة هذا الرمز غير معروفة، لذا لا يمكن إرساله أو مبادلته بعد.',
     noPriceData: 'لا توجد بيانات أسعار',
+    chartUnsupported: 'سجل الأسعار غير مدعوم لهذا الرمز',
     explorer: 'المستكشف',
     poolUnavailable: 'بيانات المجمع غير متاحة',
     poolSource: 'المصدر: بيانات سوق الرمز',
@@ -287,6 +293,7 @@ const localizedWords: Readonly<Record<Locale, TokenDetailWords>> = {
     precisionUnknown:
       'La precisione di questo token è sconosciuta, quindi non può ancora essere inviato o scambiato.',
     noPriceData: 'Nessun dato sui prezzi',
+    chartUnsupported: 'Lo storico dei prezzi non è supportato per questo token',
     explorer: 'Esploratore',
     poolUnavailable: 'I dati del pool non sono disponibili',
     poolSource: 'Fonte: Dati di mercato del token',
@@ -333,6 +340,7 @@ const localizedWords: Readonly<Record<Locale, TokenDetailWords>> = {
     precisionUnknown:
       'इस टोकन की दशमलव परिशुद्धता अज्ञात है, इसलिए इसे अभी भेजा या स्वैप नहीं किया जा सकता।',
     noPriceData: 'मूल्य डेटा नहीं है',
+    chartUnsupported: 'इस टोकन के लिए मूल्य इतिहास समर्थित नहीं है',
     explorer: 'एक्सप्लोरर',
     poolUnavailable: 'पूल डेटा उपलब्ध नहीं है',
     poolSource: 'स्रोत: टोकन बाज़ार डेटा',
@@ -378,6 +386,7 @@ const localizedWords: Readonly<Record<Locale, TokenDetailWords>> = {
     amountUnavailable: '数量を取得できません',
     precisionUnknown: 'このトークンの小数点精度が不明なため、まだ送信やスワップができません。',
     noPriceData: '価格データがありません',
+    chartUnsupported: 'このトークンの価格履歴には対応していません',
     explorer: 'エクスプローラー',
     poolUnavailable: 'プールデータを利用できません',
     poolSource: '提供元：トークン市場データ',
@@ -423,6 +432,7 @@ const localizedWords: Readonly<Record<Locale, TokenDetailWords>> = {
     amountUnavailable: '수량을 확인할 수 없습니다',
     precisionUnknown: '이 토큰의 소수점 정밀도를 알 수 없어 아직 보내거나 교환할 수 없습니다.',
     noPriceData: '가격 데이터가 없습니다',
+    chartUnsupported: '이 토큰의 가격 기록은 지원되지 않습니다',
     explorer: '탐색기',
     poolUnavailable: '풀 데이터를 사용할 수 없습니다',
     poolSource: '출처: 토큰 시장 데이터',

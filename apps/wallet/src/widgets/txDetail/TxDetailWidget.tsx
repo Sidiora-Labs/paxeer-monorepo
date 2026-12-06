@@ -21,6 +21,7 @@ import { useScopedQuery } from '@/lib/queries/scope';
 import { fetchTokenInfo } from '@/lib/api';
 import type { Transaction } from '@/lib/data/types/transaction';
 import { txDetailWording } from './wording';
+import { TX_NOT_FOUND_MESSAGES } from '@/lib/locale/tx-not-found-messages';
 import {
   ActivityRow,
   Button,
@@ -506,7 +507,7 @@ export function TxDetailWidget({
     : [];
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col" data-ui="tx-detail">
       {header?.(title)}
       <div className="flex-1 px-4 pb-6 pt-6 desktop:px-0 desktop:pb-0 desktop:pt-0">
         {isLoading ? (
@@ -557,7 +558,25 @@ export function TxDetailWidget({
               <AlertTriangle aria-hidden="true" />
             </IconDisc>
             <h2 className={cn('mt-4 text-pax-primary', TYPE.title)}>{words.loadFailed}</h2>
-            <p className={cn('mt-2 text-pax-secondary', TYPE.callout)}>{t.checkConnection}</p>
+            <p className={cn('mt-2 text-pax-secondary', TYPE.callout)}>
+              {query.isNotFound ? TX_NOT_FOUND_MESSAGES[locale].notFoundBody : t.checkConnection}
+            </p>
+            {query.isNotFound && !pinned && (
+              <div className="mt-6 flex w-full flex-col gap-2">
+                <Button size="block" loading={isRefetching} onClick={() => void refetch()}>
+                  {t.tryAgain}
+                </Button>
+                {explorerUrl(`/tx/${fullHash}`, query.network) && (
+                  <Button
+                    size="block"
+                    variant="secondary"
+                    onClick={() => openExplorerPath(`/tx/${fullHash}`, query.network)}
+                  >
+                    {t.viewInExplorer}
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <>

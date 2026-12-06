@@ -4,12 +4,13 @@ import { useState } from 'react';
 import { ListRow } from '@/components/ui';
 import { TYPE } from '@/components/ui/kit-styles';
 import { PAXEER_CONFIG } from '@/lib/constants';
+import { WALLET_VERSION_LABEL } from '@/lib/version';
 import { browserInstallEnvironment, useInstallPrompt, type InstallEnvironment } from '@/pwa/InstallPrompt';
 import { useLocale } from '@/providers/LocaleProvider';
 import { SettingsGroup } from '../SettingsGroup';
 import { SettingsPageFrame, type SettingsPageProps } from './SettingsPageFrame';
 
-export const APP_VERSION = 'v0.1.0';
+export const APP_VERSION = WALLET_VERSION_LABEL;
 
 /** The install row: the function of the hosted install prompt in row form. */
 function InstallRow({ environment }: { environment?: InstallEnvironment | null }) {

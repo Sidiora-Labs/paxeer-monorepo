@@ -1,108 +1,122 @@
-/**
- * Words of the lock, the PIN pages, the passkey opt-in and the proof prompt (English). They move into the
- * message catalogue in a later step (R30a); until then this file is their only source.
- */
+'use client';
+
+import { useMemo } from 'react';
+import { en } from '@/lib/locale/messages';
+import { formatEntry, type EntryMessages } from '@/lib/locale/security-messages';
+import { useLocale } from '@/providers/LocaleProvider';
 import type { ProofReason } from './proof';
 
-export const LOCK_WORDS = {
-  lock: {
-    region: 'Wallet locked',
-    brand: 'Paxeer Wallet',
-    enterPin: 'Enter your PIN',
-    unlock: 'Unlock',
-    passkeyTitle: 'Unlock with passkey',
-    usePasskey: 'Use passkey',
-    unlockWithPasskey: 'Unlock with passkey',
-    usePin: 'Use PIN',
-    forgotPin: 'Forgot PIN?',
-    signInAgain: 'Sign in again',
-    unlocking: 'Unlocking…',
-    passkeyFailed: 'Passkey not accepted. Try again or use your PIN.',
-    passkeyError: 'Passkey could not unlock your wallet. Try again or use your PIN.',
-    passkeyUnavailable: 'Passkey unlock is not available on this device.',
-    passkeyFallback: 'Use your PIN.',
-    forgotTitle: 'Forgot PIN',
-    restorePhrase: 'Restore with recovery phrase',
-    importKey: 'Import your private key',
-    signInAgainTitle: 'Sign in again?',
-    signInAgainBody:
-      'This device forgets the lock and the session. Your embedded wallet stays with your sign-in.',
-    cancel: 'Cancel',
-    back: 'Back',
-    useAnotherAccount: 'Use another account',
-    signInWithEmail: 'Sign in with e-mail',
-    useAnotherWallet: 'Use another wallet',
-    returnToLock: 'Back to locked wallet',
-    removeWallet: 'Remove wallet from this device',
-    removeTitle: 'Remove wallet from this device?',
-    removeBody:
-      'Keep your recovery phrase or private key before removing this wallet. You need it to restore access to your funds.',
-    removeConfirm: 'Remove wallet',
-    removePin: 'Confirm with your PIN',
-    removing: 'Removing wallet…',
-    removeFailed: 'The wallet was not removed. Try again.',
-    accountFailed: 'Could not leave this account. Try again.',
-    lockWallet: 'Lock wallet',
-    lockWalletHint: 'Locks the wallet on this device',
-  },
-  pin: {
-    fieldLabel: (entered: number, length: number | null) =>
-      length === null
-        ? `PIN, ${entered} digits entered`
-        : `PIN, ${entered} of ${length} digits entered`,
-    keypad: 'PIN keypad',
-    delete: 'Delete',
-    done: 'Done',
-    continue: 'Continue',
-    wrong: 'Wrong PIN. Try again.',
-    waiting: (wait: string) => `Too many attempts. Try again in ${wait}.`,
-    checking: 'Checking your PIN…',
-    failed: 'The wallet could not be unlocked. Try again.',
-    notAvailable: 'Not available on this device yet.',
-  },
-  setPin: {
-    createTitle: 'Create a PIN',
-    confirmTitle: 'Confirm your PIN',
-    sub: '6 digits. You use it to unlock this wallet on this device.',
-    confirmSub: 'Enter the same 6 digits again.',
-    rule: 'Choose a PIN that is not a repeated digit or a sequence.',
-    mismatch: 'The PINs did not match. Create it again.',
-    saving: 'Encrypting your wallet…',
-    failed: 'The PIN was not set. Nothing was changed. Try again.',
-    back: 'Back',
-  },
-  passkey: {
-    title: 'Unlock with a passkey',
-    body: 'Use your face, fingerprint or device screen lock instead of typing your PIN.',
-    backup: 'Your PIN still works as a backup.',
-    device: 'The passkey stays on this device.',
-    use: 'Use passkey',
-    tryAgain: 'Try again',
-    notNow: 'Not now',
-    adding: 'Adding passkey…',
-    failed: 'The passkey was not added. You can add it later in Settings.',
-    unlockFailed: 'The passkey was added, but the wallet did not unlock. Continue to try again.',
-    continue: 'Continue',
-    unsupported: 'Passkeys are not available on this device.',
-  },
-  proof: {
-    title: 'Confirm it’s you',
-    confirmPasskey: 'Confirm with passkey',
-    usePin: 'Use PIN',
-    usePasskey: 'Use passkey',
-    enterPin: 'Enter your PIN to continue.',
-    cancel: 'Cancel',
-    close: 'Close',
-    confirm: 'Confirm',
-    enterDigits: 'Enter your PIN',
-    reasons: {
-      'reveal-phrase': 'Confirm to show your recovery phrase.',
-      'reveal-key': 'Confirm to show your private key.',
-      'change-pin': 'Confirm to change your PIN.',
-      'add-passkey': 'Confirm to add a passkey on this device.',
-      'remove-passkey': 'Confirm to remove the passkey from this device.',
-      'remove-wallet': 'Confirm to remove this wallet from this device.',
-      'device-lock': 'Confirm to change the lock of this device.',
-    } satisfies Record<ProofReason, string>,
-  },
-} as const;
+export function lockWords(messages: EntryMessages) {
+  return {
+    lock: {
+      region: messages.lock_lock_region,
+      brand: messages.lock_lock_brand,
+      enterPin: messages.lock_lock_enterPin,
+      unlock: messages.lock_lock_unlock,
+      passkeyTitle: messages.lock_lock_passkeyTitle,
+      usePasskey: messages.lock_lock_usePasskey,
+      unlockWithPasskey: messages.lock_lock_passkeyTitle,
+      usePin: messages.lock_lock_usePin,
+      forgotPin: messages.lock_lock_forgotPin,
+      signInAgain: messages.lock_lock_signInAgain,
+      unlocking: messages.lock_lock_unlocking,
+      passkeyFailed: messages.lock_lock_passkeyFailed,
+      passkeyError: messages.lock_lock_passkeyError,
+      passkeyUnavailable: messages.lock_lock_passkeyUnavailable,
+      passkeyFallback: messages.lock_lock_passkeyFallback,
+      forgotTitle: messages.lock_lock_forgotTitle,
+      restorePhrase: messages.lock_lock_restorePhrase,
+      importKey: messages.lock_lock_importKey,
+      signInAgainTitle: messages.lock_lock_signInAgainTitle,
+      signInAgainBody: messages.lock_lock_signInAgainBody,
+      cancel: messages.lock_lock_cancel,
+      back: messages.lock_lock_back,
+      useAnotherAccount: messages.lock_lock_useAnotherAccount,
+      signInWithEmail: messages.lock_lock_signInWithEmail,
+      useAnotherWallet: messages.lock_lock_useAnotherWallet,
+      returnToLock: messages.lock_lock_returnToLock,
+      removeWallet: messages.lock_lock_removeWallet,
+      removeTitle: messages.lock_lock_removeTitle,
+      removeBody: messages.lock_lock_removeBody,
+      removeConfirm: messages.lock_lock_removeConfirm,
+      removePin: messages.lock_lock_removePin,
+      removing: messages.lock_lock_removing,
+      removeFailed: messages.lock_lock_removeFailed,
+      accountFailed: messages.lock_lock_accountFailed,
+      lockWallet: messages.lock_lock_lockWallet,
+      lockWalletHint: messages.lock_lock_lockWalletHint,
+    },
+    pin: {
+      fieldLabel: (entered: number, length: number | null) =>
+        length === null
+          ? formatEntry(messages.lock_pin_fieldLabel, { entered })
+          : formatEntry(messages.lock_pin_fieldLabel2, { entered, length }),
+      keypad: messages.lock_pin_keypad,
+      delete: messages.lock_pin_delete,
+      done: messages.lock_pin_done,
+      continue: messages.lock_pin_continue,
+      wrong: messages.lock_pin_wrong,
+      waiting: (wait: string) => formatEntry(messages.lock_pin_waiting, { wait }),
+      checking: messages.lock_pin_checking,
+      failed: messages.lock_pin_failed,
+      notAvailable: messages.lock_pin_notAvailable,
+    },
+    setPin: {
+      createTitle: messages.lock_setPin_createTitle,
+      confirmTitle: messages.lock_setPin_confirmTitle,
+      sub: messages.lock_setPin_sub,
+      confirmSub: messages.lock_setPin_confirmSub,
+      rule: messages.lock_setPin_rule,
+      mismatch: messages.lock_setPin_mismatch,
+      saving: messages.lock_setPin_saving,
+      failed: messages.lock_setPin_failed,
+      back: messages.lock_lock_back,
+    },
+    passkey: {
+      title: messages.lock_passkey_title,
+      body: messages.lock_passkey_body,
+      backup: messages.lock_passkey_backup,
+      device: messages.lock_passkey_device,
+      use: messages.lock_lock_usePasskey,
+      tryAgain: messages.lock_passkey_tryAgain,
+      notNow: messages.lock_passkey_notNow,
+      adding: messages.lock_passkey_adding,
+      failed: messages.lock_passkey_failed,
+      unlockFailed: messages.lock_passkey_unlockFailed,
+      continue: messages.lock_pin_continue,
+      unsupported: messages.lock_passkey_unsupported,
+    },
+    proof: {
+      title: messages.lock_proof_title,
+      confirmPasskey: messages.lock_proof_confirmPasskey,
+      usePin: messages.lock_lock_usePin,
+      usePasskey: messages.lock_lock_usePasskey,
+      enterPin: messages.lock_proof_enterPin,
+      cancel: messages.lock_lock_cancel,
+      close: messages.lock_proof_close,
+      confirm: messages.lock_proof_confirm,
+      enterDigits: messages.lock_lock_enterPin,
+      reasons: {
+        'reveal-phrase': messages['lock_proof_reasons_reveal-phrase'],
+        'reveal-key': messages['lock_proof_reasons_reveal-key'],
+        'change-pin': messages['lock_proof_reasons_change-pin'],
+        'add-passkey': messages['lock_proof_reasons_add-passkey'],
+        'remove-passkey': messages['lock_proof_reasons_remove-passkey'],
+        'remove-wallet': messages['lock_proof_reasons_remove-wallet'],
+        'device-lock': messages['lock_proof_reasons_device-lock'],
+      } satisfies Record<ProofReason, string>,
+    },
+  };
+}
+
+export const LOCK_WORDS = lockWords(en.entry);
+
+export function useLockWords() {
+  let messages = en.entry;
+  try {
+    messages = useLocale().t.entry ?? en.entry;
+  } catch {
+    // Standalone views use the English catalogue.
+  }
+  return useMemo(() => lockWords(messages), [messages]);
+}

@@ -281,15 +281,19 @@ def test_sdk_wallet_job_runs_the_baseline_script():
     job = workflow["jobs"]["vitest"]
     suite, = [step for step in job["steps"] if step.get("name") == "Run Vitest suite"]
     rows = matrix_rows(job)
-    assert {row["directory"] for row in rows} == {"sdk/wallet", "apps/wallet"}
+    assert {row["directory"] for row in rows} == {
+        "sdk/wallet", "apps/wallet", "sdk/wallet-vault", "sdk/wallet-core",
+    }
     for row in rows:
         directory = run_directory(workflow, job, suite, row)
         command = shlex.split(expand_matrix(suite["run"], row))
         if row["directory"] == "sdk/wallet":
             assert command == ["python3", "../../tools/ci/run_wallet_vitest.py"]
             assert (directory / command[1]).resolve() == RUNNER
-        else:
+        elif row["directory"] == "apps/wallet":
             assert command == ["pnpm", "exec", "vitest", "run"]
+        else:
+            assert command == ["pnpm", "--ignore-workspace", "exec", "vitest", "run"]
 
     runner = wallet_runner()
     entries = runner.read_baseline()

@@ -27,6 +27,8 @@ const FULL: PwaNetworkEnv = {
   NEXT_PUBLIC_FX_RATES_API: 'https://rates.example.com/v6',
   NEXT_PUBLIC_PERPS_GATEWAY_URL: 'https://perps.example.com/v1',
   NEXT_PUBLIC_PAXAI_VIEWS_URL: 'https://inference.example.com/views',
+  NEXT_PUBLIC_PAXEER_CONNECT_API: 'https://connect.example.com',
+  NEXT_PUBLIC_PAXEER_BROWSER_API: 'https://browser.example.com',
 };
 
 function connectSrc(policy: string): string[] {
@@ -56,7 +58,10 @@ describe('connect-src from configuration', () => {
       'https://rates.example.com',
       'https://perps.example.com',
       'https://inference.example.com',
+      'https://connect.example.com',
+      'https://browser.example.com',
       'wss://identity.example.com',
+      'wss://browser.example.com',
     ]);
     expect(() => assertConnectSrcCoversConfigured(policy, FULL)).not.toThrow();
   });

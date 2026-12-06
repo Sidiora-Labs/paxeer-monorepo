@@ -116,6 +116,7 @@ async function twoAccounts() {
   let second!: ListedAccount;
   await act(async () => {
     second = await wallet().addDerivedAccount(first.secretId!, 'Savings');
+    await wallet().switchAccount(second.id);
   });
   cacheCount(first.address, 3);
   cacheCount(second.address, 91);
@@ -135,8 +136,8 @@ async function select(account: ListedAccount) {
 async function reopen() {
   await unmount();
   await render();
-  expect(wallet().status).toBe('locked');
-  await act(async () => wallet().unlockLocalPin(PIN));
+  expect(wallet().status).toBe('ready');
+  expect(wallet().localState.locked).toBe(false);
 }
 
 beforeEach(() => {
@@ -237,8 +238,11 @@ async function no_new_transaction_notice_after_switch() {
 
 async function recent_recipients_per_account() {
   const { first, second } = await twoAccounts();
+  expect(wallet().activeAccount?.id).toBe(second.id);
   saveRecentRecipient(first.address, 'Daily');
   const secondRecipients = loadRecentRecipients();
+  expect(recentRecipientsRepository.read(second.address)).toEqual(secondRecipients);
+  expect(recentRecipientsRepository.read(first.address)).toEqual([]);
   await select(first);
   expect(loadRecentRecipients()).toEqual([]);
   saveRecentRecipient(second.address, 'Savings');
@@ -301,6 +305,7 @@ async function account_removal_drops_its_records() {
   await act(async () => tokenFilters().toggleTokenVisibility(BETA));
   const secondJournals = storeJournals(second, 2);
   const secondFilters = portfolioFiltersRepository.read();
+  expect(secondFilters).toEqual(portfolioFiltersRepository.read(second.address));
   const secondRecipients = loadRecentRecipients();
   const secondNotifications = notificationStateRepository.read();
   await select(first);

@@ -62,7 +62,11 @@ export function resetAccountSetup(): void {
 
 export function AccountSetupHost(): JSX.Element | null {
   const wallet = useWallet();
-  available = wallet.localAvailable && !wallet.hasLocalWallet && !wallet.localState.hasWallet;
+  const { location, holds, openSheet } = useShell();
+  const [returnToAdd, setReturnToAdd] = useState(false);
+  available =
+    wallet.localAvailable &&
+    (!(wallet.hasLocalWallet || wallet.localState.hasWallet) || !wallet.localState.locked);
   useEffect(() => {
     hosts += 1;
     return () => {
@@ -74,30 +78,44 @@ export function AccountSetupHost(): JSX.Element | null {
     };
   }, []);
   const running = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
-  return running ? <AccountSetupWindow key={running.id} flow={running.flow} /> : null;
+  useEffect(() => {
+    if (!returnToAdd || running || holds.length > 0) return;
+    setReturnToAdd(false);
+    openSheet({ name: 'accounts' }, { page: 'add' });
+  }, [returnToAdd, running, holds, openSheet]);
+  const addOpen = location.sheets.some((sheet) =>
+    sheet.some((frame) => frame.route.name === 'accounts' && frame.route.page === 'add')
+  );
+  return running && !addOpen ? (
+    <AccountSetupWindow
+      key={running.id}
+      flow={running.flow}
+      onCancel={() => {
+        set(null);
+        setReturnToAdd(true);
+      }}
+    />
+  ) : null;
 }
 
-function AccountSetupWindow({ flow }: { flow: SetupFlow }) {
+function AccountSetupWindow({ flow, onCancel }: { flow: SetupFlow; onCancel(): void }) {
   const { t } = useLocale();
-  const { openSheet } = useShell();
   const wallet = useWallet();
   const [allowed] = useState(
-    () => wallet.localAvailable && !wallet.hasLocalWallet && !wallet.localState.hasWallet
+    () =>
+      wallet.localAvailable &&
+      (!(wallet.hasLocalWallet || wallet.localState.hasWallet) || !wallet.localState.locked)
   );
-  const cancel = () => {
-    set(null);
-    openSheet({ name: 'accounts' }, { page: 'add' });
-  };
   return (
-    <WindowLayer open onClose={cancel} label={t.settings.addOrConnect} width={480}>
+    <WindowLayer open onClose={onCancel} label={t.settings.addOrConnect} width={480}>
       {allowed ? (
-        <SetupInputGuard onLeave={cancel}>
+        <SetupInputGuard onLeave={onCancel}>
           <WalletSetup
             flow={flow}
             host="shell"
             replace={false}
             onDone={() => set(null)}
-            onCancel={cancel}
+            onCancel={onCancel}
           />
         </SetupInputGuard>
       ) : (

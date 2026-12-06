@@ -152,6 +152,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     authorization: req.headers.authorization,
     body,
   });
+  if (path === '/healthz')
+    return send(res, 200, { ok: true, capabilities: ['idempotency-key', 'send-outcome'] });
   if (scenario === 'sequencer' && path === '/rpc') {
     const rpc = body as { method: string; id: number; params: unknown[] };
     if (rpc.method === 'px_getReceiptKeys')
@@ -1691,6 +1693,13 @@ async function provider_send_transaction_receipted_answers_the_receipted_sequenc
   expect(confirmations).toEqual(['paxeer_sendTransactionReceipted']);
   expect(seen.slice(before)).toEqual([
     {
+      method: 'GET',
+      path: '/healthz',
+      scenario: 'sequencer',
+      authorization: `Bearer ${TOKEN}`,
+      body: undefined,
+    },
+    {
       method: 'POST',
       path: '/v1/wallet/send',
       scenario: 'sequencer',
@@ -1737,6 +1746,13 @@ async function provider_eth_send_transaction_still_answers_only_the_hash() {
   expect(answer).toBe(sequencerFixtures.submitted.txHash);
   expect(typeof answer).toBe('string');
   expect(seen.slice(before)).toEqual([
+    {
+      method: 'GET',
+      path: '/healthz',
+      scenario: 'sequencer',
+      authorization: `Bearer ${TOKEN}`,
+      body: undefined,
+    },
     {
       method: 'POST',
       path: '/v1/wallet/send',
@@ -1863,7 +1879,11 @@ async function send_body_passes_the_gateway_schema_for_native_and_token() {
     expect(await p.request({ method: 'eth_sendTransaction', params: [tx] })).toBe(
       bodyOf('wallet-send').tx_hash
     );
-  const sends = seen.slice(before);
+  const requests = seen.slice(before);
+  expect(requests.map(({ path }) => path)).toEqual([
+    '/healthz', ...transactions.map(() => '/v1/wallet/send'),
+  ]);
+  const sends = requests.slice(1);
   expect(sends).toHaveLength(transactions.length);
   for (const request of sends) {
     expect(request).toMatchObject({ method: 'POST', path: '/v1/wallet/send' });

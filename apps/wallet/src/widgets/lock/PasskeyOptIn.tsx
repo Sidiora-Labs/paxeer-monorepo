@@ -10,9 +10,7 @@ import { useWallet } from '@/wallet/WalletProvider';
 import { usePasskeySupport } from './hooks';
 import { requestProof } from './proof';
 import { holdLock } from './suspension';
-import { LOCK_WORDS } from './wording';
-
-const W = LOCK_WORDS.passkey;
+import { useLockWords } from './wording';
 
 type Phase = 'offer' | 'adding' | 'failed' | 'unlock-failed';
 
@@ -33,6 +31,7 @@ export function PasskeyOptIn(p: {
   /** The proof of the PIN just set; without it the opt-in asks through the proof prompt. */
   proof?: VaultProof;
 }): JSX.Element {
+  const W = useLockWords().passkey;
   const { onDone, onSkip, presentation = 'page', proof } = p;
   const { addLocalPasskey, unlockLocalPin } = useWallet();
   const supported = usePasskeySupport();
@@ -112,7 +111,7 @@ export function PasskeyOptIn(p: {
           {W.title}
         </Heading>
         <p className={cn('mt-2 max-w-copy-320 text-pax-secondary', TYPE.callout)}>{W.body}</p>
-        <ul className="mt-6 flex w-full max-w-copy-320 flex-col gap-3 text-left">
+        <ul className="mt-6 flex w-full max-w-copy-320 flex-col gap-3 text-start">
           {[W.backup, W.device].map((item) => (
             <li key={item} className={cn('flex items-start gap-3 text-pax-primary', TYPE.body)}>
               <Check className="mt-0.5 size-5 shrink-0 text-pax-action-text" aria-hidden="true" />

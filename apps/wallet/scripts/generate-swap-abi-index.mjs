@@ -3,22 +3,20 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const directory = path.join(root, 'src/lib/swap/sdk/abis');
+const directory = path.resolve(root, '../../sdk/wallet-core/src/swap/sdk/abis');
 const outputPath = path.join(directory, 'index.ts');
 const sourceFiles = (await readdir(directory))
-  .filter((name) => name.endsWith('.ts') && name !== 'index.ts')
+  .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts') && name !== 'index.ts')
   .sort((left, right) => left.localeCompare(right));
 
 const exports = [];
 for (const file of sourceFiles) {
   const source = await readFile(path.join(directory, file), 'utf8');
-  const names = [...source.matchAll(/export const ([A-Z0-9_]+_ABI)\b/g)].map(
-    (match) => match[1],
-  );
+  const names = [...source.matchAll(/export const ([A-Z0-9_]+_ABI)\b/g)].map((match) => match[1]);
   if (names.length === 0) {
     throw new Error(`No ABI export found in ${file}`);
   }
-  const moduleName = `./${file.slice(0, -3)}`;
+  const moduleName = `./${file.slice(0, -3)}.js`;
   exports.push(`export { ${names.join(', ')} } from '${moduleName}';`);
 }
 

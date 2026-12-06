@@ -8,13 +8,14 @@ export const PROVIDER_ERROR_CODES = {
   internal: -32603,
 } as const;
 
-export type ProviderErrorCode = (typeof PROVIDER_ERROR_CODES)[keyof typeof PROVIDER_ERROR_CODES];
+export type ProviderErrorCode =
+  (typeof PROVIDER_ERROR_CODES)[keyof typeof PROVIDER_ERROR_CODES];
 
 export class ProviderRpcError extends Error {
   constructor(
     public readonly code: number,
     message: string,
-    public readonly data?: unknown
+    public readonly data?: unknown,
   ) {
     super(message);
     this.name = 'ProviderRpcError';
@@ -40,7 +41,7 @@ export type UnauthorizedReason =
 export class UnauthorizedError extends ProviderRpcError {
   constructor(
     public readonly reason: UnauthorizedReason,
-    message: string
+    message: string,
   ) {
     super(PROVIDER_ERROR_CODES.unauthorized, message, { reason });
     this.name = 'UnauthorizedError';
@@ -49,7 +50,9 @@ export class UnauthorizedError extends ProviderRpcError {
 
 export class UnsupportedMethodError extends ProviderRpcError {
   constructor(public readonly method: string) {
-    super(PROVIDER_ERROR_CODES.unsupportedMethod, `method ${method} is not supported`, { method });
+    super(PROVIDER_ERROR_CODES.unsupportedMethod, `method ${method} is not supported`, {
+      method,
+    });
     this.name = 'UnsupportedMethodError';
   }
 }
@@ -64,12 +67,12 @@ export class DisconnectedError extends ProviderRpcError {
 export class ChainDisconnectedError extends ProviderRpcError {
   constructor(
     public readonly requestedChainId: number,
-    public readonly connectedChainId: number
+    public readonly connectedChainId: number,
   ) {
     super(
       PROVIDER_ERROR_CODES.chainDisconnected,
       `the provider is connected to chain ${connectedChainId}, not ${requestedChainId}`,
-      { requestedChainId, connectedChainId }
+      { requestedChainId, connectedChainId },
     );
     this.name = 'ChainDisconnectedError';
   }
@@ -78,7 +81,7 @@ export class ChainDisconnectedError extends ProviderRpcError {
 export class InvalidParamsError extends ProviderRpcError {
   constructor(
     public readonly field: string,
-    message: string
+    message: string,
   ) {
     super(PROVIDER_ERROR_CODES.invalidParams, message, { field });
     this.name = 'InvalidParamsError';
@@ -94,23 +97,141 @@ export const GATEWAY_REFUSAL_REASONS = [
   'send_failed',
   'nonce_gap',
   'nonce_used',
+  'nonce_conflict',
+  'nonce_below_latest',
+  'nonce_outstanding',
+  'nonce_unresolved',
+  'send_rejected',
+  'policy_unavailable',
+  'nonce_gap_pending',
+  'send_in_progress',
+  'insufficient_funds',
+  'simulation_failed',
+  'rate_limited',
+  'rate_limited_client',
+  'rate_limited_account',
+  'POLICY_UNAVAILABLE',
+  'broadcast_failed',
+  'rpc_unavailable',
+  'sequencer_receipt_unavailable',
+  'outcome_unknown',
+  'broadcast_outcome_unknown',
+  'signing_unknown',
+  'held',
   'RATE_LIMIT',
   'TX_VALUE_CAP',
   'DAILY_VALUE_CAP',
   'WALLET_DISABLED',
 ] as const;
 
-export type GatewayRefusalReason = (typeof GATEWAY_REFUSAL_REASONS)[number] | 'gateway_error';
+export type GatewayRefusalReason =
+  | (typeof GATEWAY_REFUSAL_REASONS)[number]
+  | 'gateway_error';
+
+const LEGACY_CODES: Readonly<Record<string, GatewayRefusalReason>> = {
+  nonce_below_latest: 'nonce_used',
+  nonce_outstanding: 'send_in_progress',
+  nonce_conflict: 'nonce_gap_pending',
+  nonce_unresolved: 'nonce_gap_pending',
+  send_rejected: 'send_failed',
+  policy_unavailable: 'POLICY_UNAVAILABLE',
+};
+
+export function gatewayReason(status: number, body: unknown): GatewayRefusalReason {
+  if (status === 401) return 'unauthorized';
+  const data = refusalRecord(body);
+  for (const candidate of [
+    data.error,
+    data.legacy_code,
+    data.code,
+    refusalRecord(data.error).code,
+    data.status,
+  ]) {
+    if (typeof candidate !== 'string') continue;
+    if (Object.hasOwn(LEGACY_CODES, candidate)) return LEGACY_CODES[candidate]!;
+    if ((GATEWAY_REFUSAL_REASONS as readonly string[]).includes(candidate))
+      return candidate as GatewayRefusalReason;
+  }
+  return 'gateway_error';
+}
+
+function refusalRecord(body: unknown): Record<string, unknown> {
+  return typeof body === 'object' && body !== null && !Array.isArray(body)
+    ? (body as Record<string, unknown>)
+    : {};
+}
+
+export function gatewayRetryable(
+  reason: GatewayRefusalReason,
+  status: number,
+  body: unknown,
+): boolean {
+  if (status === 202 || refusalRecord(body).must_not_resubmit === true) return false;
+  return (
+    reason === 'unauthorized' ||
+    reason === 'rate_limited' ||
+    reason === 'rate_limited_client' ||
+    reason === 'rate_limited_account' ||
+    reason === 'POLICY_UNAVAILABLE' ||
+    reason === 'rpc_unavailable' ||
+    (['send_failed', 'broadcast_failed', 'sign_failed'].includes(reason) && status >= 500)
+  );
+}
+
+export function gatewayRefusalMessage(
+  reason: GatewayRefusalReason,
+  body: unknown,
+): string {
+  switch (reason) {
+    case 'unauthorized':
+      return 'Sign in again to continue.';
+    case 'TX_VALUE_CAP':
+      return 'This transaction exceeds the wallet limit.';
+    case 'DAILY_VALUE_CAP':
+      return 'This transaction exceeds the daily wallet limit.';
+    case 'RATE_LIMIT':
+      return 'The wallet has reached its transaction limit.';
+    case 'WALLET_DISABLED':
+      return 'This wallet is disabled.';
+    case 'rate_limited':
+    case 'rate_limited_client':
+    case 'rate_limited_account':
+      return 'Wait a moment before trying again.';
+    case 'insufficient_funds':
+      return 'This account has insufficient funds.';
+    case 'simulation_failed':
+    case 'send_failed': {
+      const data = refusalRecord(body);
+      const reason =
+        data.revert_reason ?? refusalRecord(data.simulation).revert_reason ?? data.detail;
+      return typeof reason === 'string' ? reason : 'The transaction was rejected.';
+    }
+    case 'send_in_progress':
+    case 'nonce_gap':
+    case 'nonce_used':
+    case 'nonce_gap_pending':
+      return 'Another transaction from this account is still settling.';
+    case 'POLICY_UNAVAILABLE':
+    case 'broadcast_failed':
+    case 'sign_failed':
+    case 'rpc_unavailable':
+      return 'The wallet service could not complete this request.';
+    default:
+      return 'The wallet service refused this request.';
+  }
+}
 
 export class GatewayRefusalError extends ProviderRpcError {
+  public readonly retryable: boolean;
   constructor(
     public readonly reason: GatewayRefusalReason,
     public readonly status: number,
     message: string,
-    public readonly body: unknown
+    public readonly body: unknown,
   ) {
     super(gatewayCode(status), message, { reason, status, body });
     this.name = 'GatewayRefusalError';
+    this.retryable = gatewayRetryable(reason, status, body);
   }
 }
 
@@ -119,7 +240,7 @@ export class NonceGapError extends GatewayRefusalError {
     public readonly expected_nonce: number,
     public readonly supplied_nonce: number,
     message: string,
-    body: unknown
+    body: unknown,
   ) {
     super('nonce_gap', 409, message, body);
     this.name = 'NonceGapError';
@@ -130,7 +251,7 @@ export class NonceUsedError extends GatewayRefusalError {
   constructor(
     public readonly expected_nonce: number,
     message: string,
-    body: unknown
+    body: unknown,
   ) {
     super('nonce_used', 409, message, body);
     this.name = 'NonceUsedError';
@@ -152,7 +273,7 @@ export class WalletProvisionUnavailableError extends ProviderRpcError {
   constructor(
     public readonly gatewayCode: string,
     public readonly status: number,
-    message = 'wallet provision is unavailable'
+    message = 'wallet provision is unavailable',
   ) {
     const retriable = isRetriableProvisionCode(gatewayCode);
     super(PROVIDER_ERROR_CODES.disconnected, message, { gatewayCode, status, retriable });
@@ -169,26 +290,21 @@ export class RpcResponseError extends ProviderRpcError {
 }
 
 function gatewayCode(status: number): number {
-  if (status === 401 || status === 403 || status === 404) return PROVIDER_ERROR_CODES.unauthorized;
+  if (status === 401 || status === 403 || status === 404)
+    return PROVIDER_ERROR_CODES.unauthorized;
   if (status === 400) return PROVIDER_ERROR_CODES.invalidParams;
   return PROVIDER_ERROR_CODES.internal;
 }
 
 export function gatewayRefusal(status: number, body: unknown): GatewayRefusalError {
-  const record = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
-  const raw = typeof record.error === 'string' ? record.error : '';
-  const known = (GATEWAY_REFUSAL_REASONS as readonly string[]).includes(raw);
-  const reason: GatewayRefusalReason = known
-    ? (raw as GatewayRefusalReason)
-    : status === 401
-      ? 'unauthorized'
-      : 'gateway_error';
+  const record = refusalRecord(body);
+  const reason = gatewayReason(status, body);
   const message =
-    typeof record.message === 'string'
+    reason !== 'gateway_error' && typeof record.message === 'string'
       ? record.message
-      : typeof record.detail === 'string'
+      : reason !== 'gateway_error' && typeof record.detail === 'string'
         ? record.detail
-        : raw || `gateway request failed: ${status}`;
+        : gatewayRefusalMessage(reason, body);
   if (
     status === 409 &&
     typeof record.expected_nonce === 'number' &&
@@ -196,13 +312,19 @@ export function gatewayRefusal(status: number, body: unknown): GatewayRefusalErr
     record.expected_nonce >= 0
   ) {
     if (
-      raw === 'nonce_gap' &&
+      reason === 'nonce_gap' &&
       typeof record.supplied_nonce === 'number' &&
       Number.isSafeInteger(record.supplied_nonce) &&
       record.supplied_nonce >= 0
     )
-      return new NonceGapError(record.expected_nonce, record.supplied_nonce, message, body);
-    if (raw === 'nonce_used') return new NonceUsedError(record.expected_nonce, message, body);
+      return new NonceGapError(
+        record.expected_nonce,
+        record.supplied_nonce,
+        message,
+        body,
+      );
+    if (reason === 'nonce_used')
+      return new NonceUsedError(record.expected_nonce, message, body);
   }
   return new GatewayRefusalError(reason, status, message, body);
 }

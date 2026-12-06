@@ -70,7 +70,12 @@ export async function buildPwa(options: PwaBuildOptions): Promise<PwaBuildResult
     root: options.appDir,
     publicDir: false,
     logLevel: 'silent',
-    resolve: { alias: { '@': path.join(options.appDir, 'src') } },
+    resolve: {
+      alias: {
+        '@': path.join(options.appDir, 'src'),
+        '@paxeer/wallet-core': path.resolve(options.appDir, '../../sdk/wallet-core/src'),
+      },
+    },
     define: { __PAXEER_SW__: JSON.stringify({ version, networkOnly, precache }) },
     build: {
       outDir: options.outDir,

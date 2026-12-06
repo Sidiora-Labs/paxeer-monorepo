@@ -194,7 +194,7 @@
     },
     {
       "id": "node_rpc",
-      "purpose": "Committed inference market reads",
+      "purpose": "Committed inference, oracle and pool reads",
       "exposure": "product",
       "discovery_path": "/",
       "transport": "json-rpc",
@@ -38881,6 +38881,76 @@
       "id": "node_rpc:px_getInferenceReceipts",
       "service": "node_rpc",
       "method": "px_getInferenceReceipts",
+      "path": "/",
+      "transport": "json-rpc",
+      "authentication": "none",
+      "version": "1",
+      "consumers": [
+        "wallet",
+        "explorer",
+        "developer"
+      ]
+    },
+    {
+      "id": "node_rpc:px_getOracleRound",
+      "service": "node_rpc",
+      "method": "px_getOracleRound",
+      "path": "/",
+      "transport": "json-rpc",
+      "authentication": "none",
+      "version": "1",
+      "consumers": [
+        "wallet",
+        "explorer",
+        "developer"
+      ]
+    },
+    {
+      "id": "node_rpc:px_getOracleRounds",
+      "service": "node_rpc",
+      "method": "px_getOracleRounds",
+      "path": "/",
+      "transport": "json-rpc",
+      "authentication": "none",
+      "version": "1",
+      "consumers": [
+        "wallet",
+        "explorer",
+        "developer"
+      ]
+    },
+    {
+      "id": "node_rpc:px_getPools",
+      "service": "node_rpc",
+      "method": "px_getPools",
+      "path": "/",
+      "transport": "json-rpc",
+      "authentication": "none",
+      "version": "1",
+      "consumers": [
+        "wallet",
+        "explorer",
+        "developer"
+      ]
+    },
+    {
+      "id": "node_rpc:px_getPool",
+      "service": "node_rpc",
+      "method": "px_getPool",
+      "path": "/",
+      "transport": "json-rpc",
+      "authentication": "none",
+      "version": "1",
+      "consumers": [
+        "wallet",
+        "explorer",
+        "developer"
+      ]
+    },
+    {
+      "id": "node_rpc:px_quotePool",
+      "service": "node_rpc",
+      "method": "px_quotePool",
       "path": "/",
       "transport": "json-rpc",
       "authentication": "none",

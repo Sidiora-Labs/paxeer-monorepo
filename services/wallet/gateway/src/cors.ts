@@ -1,3 +1,24 @@
+import type { FastifyCorsOptions } from '@fastify/cors';
+
+export function corsOptions(origin: FastifyCorsOptions['origin']): FastifyCorsOptions {
+  return {
+    origin,
+    credentials: true,
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'Idempotency-Key',
+      'X-Agent-Key',
+      'X-Agent-Nonce',
+      'X-Agent-Expires',
+      'X-Agent-Signature',
+      'X-Agent-Attestor-Authorization-Id',
+      'X-Agent-Attestor-Authorization',
+    ],
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  };
+}
+
 /**
  * Compile a CORS origin entry into either an exact-match string or a RegExp
  * for wildcard subdomain matches.

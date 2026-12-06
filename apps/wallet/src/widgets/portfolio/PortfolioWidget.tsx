@@ -15,7 +15,7 @@
 
 import { useCallback, useContext, useMemo, useRef } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
-import { useWalletState } from '@/providers/WalletProvider';
+import { useWallet, useWalletState } from '@/providers/WalletProvider';
 import { formatBalance } from '@/lib/format';
 import { SvgIcon } from '@/components/ui/SvgIcon';
 import { useInterface } from '@/theme/interface';
@@ -27,6 +27,7 @@ import { HeroBalance } from './HeroBalance';
 import { ActionBand, BandIcon, type BandAction } from './ActionBand';
 import { TokenList } from './TokenList';
 import { TokenTable } from './TokenTable';
+import { Collectibles } from './Collectibles';
 import { RecentActivityCard, ValueChartCard } from './PortfolioSide';
 import { TokenFiltersScope } from './TokenFiltersScope';
 import { GhostPill, RegionMessage, RegionNote, SkeletonRows } from './states';
@@ -108,6 +109,7 @@ export function PortfolioWidget({
   onOpenPage,
 }: PortfolioWidgetProps) {
   const { activeAccount } = useWalletState();
+  const { chainId } = useWallet();
   const address = activeAccount?.address;
   const masked = useBalanceMasked();
   const w = usePortfolioWords();
@@ -304,6 +306,7 @@ export function PortfolioWidget({
                     {footnote && (
                       <p className="px-4 text-footnote text-pax-secondary">{footnote}</p>
                     )}
+                    <Collectibles address={address} chainId={chainId} />
                   </div>
                 }
                 side={
@@ -381,6 +384,9 @@ export function PortfolioWidget({
                 </div>
               </>
             )}
+            <div className="mx-4 mt-6">
+              <Collectibles address={address} chainId={chainId} />
+            </div>
           </div>
         );
       }}

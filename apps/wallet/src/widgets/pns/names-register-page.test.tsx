@@ -1,22 +1,35 @@
 // @vitest-environment jsdom
-import { act, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { act, useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShellCore } from '@/widgets/shell/context';
 import { DesktopOverlayLayers } from '@/widgets/shell/desktop/DesktopOverlayHost';
 import { DesktopPageRegion } from '@/widgets/shell/desktop/DesktopPageRegion';
 import { useDesktopScene } from '@/widgets/shell/desktop/useDesktopScene';
-import { registerShellRoute, registryConfig, resetShellRoutes } from '@/widgets/shell/registerShellRoute';
+import {
+  registerShellRoute,
+  registryConfig,
+  resetShellRoutes,
+} from '@/widgets/shell/registerShellRoute';
 import { ShellProvider } from '@/widgets/shell/ShellProvider';
 import { useShellCore } from '@/widgets/shell/useShell';
 import { DURATIONS, publishNames, type NamesController } from './namesController';
 import { useNamesOverlay } from './NamesParts';
 import { NamesProgressPage } from './NamesProgress';
+import { buildRegisterName, type NameBuild } from '@/lib/pns-build';
+import { ethers } from 'ethers';
+import { controllerAbi } from '@/lib/pns';
 import { ConfirmSheet } from './NamesSheets';
 import { useNamesHold } from './PNSWidget';
 
 vi.mock('@/components/ui/overlay', () => ({
-  Dialog: (p: { open: boolean; title: string; onClose(): void; children: ReactNode; footer?: ReactNode }) =>
+  Dialog: (p: {
+    open: boolean;
+    title: string;
+    onClose(): void;
+    children: ReactNode;
+    footer?: ReactNode;
+  }) =>
     p.open ? (
       <div role="dialog" aria-label={p.title}>
         {p.children}
@@ -38,7 +51,45 @@ let shell: ShellCore | null = null;
  * the register dialog is the real confirm sheet. The start waits on the signer (it never answers here), so the
  * registration is busy and has no intent yet.
  */
+const controller = '0x0000000000000000000000000000000000000123';
+const resolver = '0x0000000000000000000000000000000000000456';
+const registrationAbi = new ethers.Interface([
+  ...controllerAbi,
+  'function maxCommitmentAge() view returns (uint256)',
+]);
+class ReviewProvider extends ethers.AbstractProvider {
+  override async getNetwork() {
+    return ethers.Network.from(125);
+  }
+  override async getTransactionCount() {
+    return 0;
+  }
+  override async call(request: ethers.TransactionRequest) {
+    const call = registrationAbi.parseTransaction({ data: String(request.data) })!;
+    const answers: Record<string, unknown[]> = {
+      available: [true],
+      rentPrice: [1n, 0n],
+      minCommitmentAge: [60n],
+      maxCommitmentAge: [86400n],
+      makeCommitment: [ethers.id('review commitment')],
+    };
+    return registrationAbi.encodeFunctionResult(call.name, answers[call.name]);
+  }
+}
+const reviewProvider = new ReviewProvider();
+const prepareBuild = () =>
+  buildRegisterName(
+    reviewProvider,
+    '0x0000000000000000000000000000000000000001',
+    'surface-holder',
+    DURATIONS[0].seconds
+  );
+
 function NamesRootUnderTest() {
+  const [build, setBuild] = useState<NameBuild | null>(null);
+  const prepareReview = useCallback(async () => {
+    setBuild(await prepareBuild());
+  }, []);
   const [busy, setBusy] = useState(false);
   const confirm = useNamesOverlay('pns-confirm');
   const names = {
@@ -50,6 +101,9 @@ function NamesRootUnderTest() {
       result: { label: 'surface-holder', available: true, price: { total: 1n } },
     },
     registration: {
+      build,
+      building: false,
+      prepareReview,
       intent: null,
       error: '',
       busy,
@@ -126,7 +180,12 @@ async function step(fn: () => void) {
 
 beforeAll(() => {
   resetShellRoutes();
-  registerShellRoute({ screen: 'discover', kind: 'tab', parent: 'discover', component: () => <p data-view="discover" /> });
+  registerShellRoute({
+    screen: 'discover',
+    kind: 'tab',
+    parent: 'discover',
+    component: () => <p data-view="discover" />,
+  });
   registerShellRoute({
     screen: 'pns',
     kind: 'pushed',
@@ -137,6 +196,9 @@ beforeAll(() => {
 });
 
 beforeEach(async () => {
+  vi.stubEnv('NEXT_PUBLIC_PNS_CONTROLLER', controller);
+  vi.stubEnv('NEXT_PUBLIC_PNS_PUBLIC_RESOLVER', resolver);
+  vi.stubEnv('NEXT_PUBLIC_PNS_REVERSE_REGISTRAR', resolver);
   window.history.replaceState(null, '', '/wallet/');
   window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
   document.documentElement.setAttribute('data-interface', 'desktop');
@@ -154,6 +216,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await act(async () => root?.unmount());
   container.remove();
   shell = null;
@@ -166,6 +229,14 @@ describe('the names register page on the desktop', () => {
     await step(() => shell!.push({ name: 'pns' }));
     await step(() => (q('[data-open-confirm]') as HTMLButtonElement).click());
     expect(q('[role="dialog"]')).not.toBeNull();
+    await expect
+      .poll(async () => {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+        return (q('[data-names-confirm]') as HTMLButtonElement).disabled;
+      })
+      .toBe(false);
     await step(() => (q('[data-names-confirm]') as HTMLButtonElement).click());
     expect(q('[role="dialog"]')).toBeNull();
     expect(visible('[data-view="pns-register"]')).toBe(true);

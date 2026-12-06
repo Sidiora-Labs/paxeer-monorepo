@@ -50,7 +50,7 @@ type opts struct {
 }
 
 func (o *opts) Get(k string) interface{} {
-	if k == "evm.px_indexer_url" ||
+	if k == "pools.startBlock" || k == "pools.manager" || k == "pools.quoter" || k == "evm.px_inference_program" || k == "evm.px_inference_reader" || k == "evm.px_indexer_url" ||
 		k == "evm.batch_request_limit" ||
 		k == "evm.batch_response_max_size" ||
 		k == "evm.send_raw_tx_sync_timeout" ||
@@ -591,4 +591,39 @@ func assertTickerDurationErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPxPoolsConfig(t *testing.T) {
+	const manager = "0x1111111111111111111111111111111111111111"
+	const quoter = "0x2222222222222222222222222222222222222222"
+	options := viper.New()
+	cfg, err := config.ReadConfig(options)
+	require.NoError(t, err)
+	require.Equal(t, config.PoolsConfig{}, cfg.Pools)
+	options.Set("pools.manager", manager)
+	options.Set("pools.quoter", quoter)
+	options.Set("pools.startBlock", 12345)
+	options.Set("evm.deny_list", []string{"px_getPools", "px_quotePool", "px_getOracleRound"})
+	cfg, err = config.ReadConfig(options)
+	require.NoError(t, err)
+	require.Equal(t, config.PoolsConfig{Manager: manager, Quoter: quoter, StartBlock: 12345}, cfg.Pools)
+	require.Equal(t, []string{"px_getPools", "px_quotePool", "px_getOracleRound"}, cfg.DenyList)
+	for _, key := range []string{"pools.manager", "pools.quoter"} {
+		for _, value := range []interface{}{"0x0", "0x0000000000000000000000000000000000000000", "garbage", []string{"address"}} {
+			options := viper.New()
+			options.Set(key, value)
+			_, err := config.ReadConfig(options)
+			require.ErrorContains(t, err, key)
+		}
+	}
+}
+
+func TestPxPoolsStartBlockValidation(t *testing.T) {
+	for _, value := range []interface{}{-1, "1.5", 1.5, "9223372036854775808", "invalid", []string{"1"}, true} {
+		options := viper.New()
+		options.Set("pools.startBlock", value)
+		_, err := config.ReadConfig(options)
+		require.ErrorContains(t, err, "pools.startBlock")
+	}
+	require.ErrorContains(t, (config.PoolsConfig{StartBlock: -1}).Validate(), "pools.startBlock")
 }

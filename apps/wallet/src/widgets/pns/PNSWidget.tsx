@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useWallet } from '@/providers/WalletProvider';
+import { useReviewedRequest } from '@/wallet/approval/ApprovalHost';
+import type { NameRegister } from './approval-adapter';
 import { EmptyState } from '@/components/ui';
 import { pnsConfigured } from '@/lib/pns';
 import { useShell, useShellHeader } from '@/widgets/shell/useShell';
@@ -14,7 +17,11 @@ export function PNSWidget() {
   if (!pnsConfigured()) {
     return (
       <div data-view="pns">
-        <EmptyState icon="search" title="Names are not available" subtitle="The name service is not set up for this wallet." />
+        <EmptyState
+          icon="search"
+          title="Names are not available"
+          subtitle="The name service is not set up for this wallet."
+        />
       </div>
     );
   }
@@ -36,7 +43,17 @@ export function useNamesHold(signing: boolean): void {
 
 /** Runs the one controller of the flow and publishes it to the pages above. */
 function NamesHost() {
-  const names = useNamesController();
+  const { mode } = useWallet();
+  return mode === 'local' ? <LocalNamesFlow /> : <NamesFlow />;
+}
+
+function LocalNamesFlow() {
+  const register = useReviewedRequest();
+  return <NamesFlow register={register} />;
+}
+
+function NamesFlow({ register }: { register?: NameRegister }) {
+  const names = useNamesController(register);
   const [focusSearch, setFocusSearch] = useState(false);
   const signing = names.registration.busy || !!names.actionLoading;
 

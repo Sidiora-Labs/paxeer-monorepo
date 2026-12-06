@@ -23,6 +23,7 @@ import (
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxagent/scheduler"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxchains"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/layerxpay"
+	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/pmmmath"
 	precompiletest "github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/testutil"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/utils"
 	"github.com/Sidiora-Labs/Paxeer-X-Network/precompiles/xweb"
@@ -39,6 +40,31 @@ func isExchangeHandoffAddress(address common.Address, name, previous string) boo
 	names := []string{"layerxExchange", "layerxexchange", "perps"}
 	return address == common.HexToAddress("0x0000000000000000000000000000000000001015") &&
 		slices.Contains(names, name) && slices.Contains(names, previous)
+}
+
+func TestGoal2MathRegistrationIsPlanVersioned(t *testing.T) {
+	keepers := precompiletest.Keepers(testkeeper.EVMTestApp)
+	address := common.HexToAddress(pmmmath.PmmMathAddress)
+	before, err := precompiles.GetCustomPrecompilesE(precompiles.MergeUpgrade, keepers)
+	require.NoError(t, err)
+	require.NotContains(t, before, address)
+	after, err := precompiles.GetCustomPrecompilesE(precompiles.GOAL2_PLAN_NAME, keepers)
+	require.NoError(t, err)
+	require.Len(t, after[address], 1)
+	p := after[address][precompiles.GOAL2_PLAN_NAME].(precompiles.IPrecompile)
+	require.Equal(t, address, p.Address())
+	require.Equal(t, "pmmmath", p.GetName())
+	require.Len(t, p.GetABI().Methods, 4)
+	info, err := precompiles.GetPrecompileInfoE("pmmmath")
+	require.NoError(t, err)
+	require.Equal(t, address, info.Address)
+	for oldAddress, versions := range before {
+		require.Contains(t, after, oldAddress)
+		require.IsType(t, versions[precompiles.MergeUpgrade], after[oldAddress][precompiles.MergeUpgrade])
+	}
+	for _, contracts := range []vm.PrecompiledContracts{vm.PrecompiledContractsHomestead, vm.PrecompiledContractsByzantium, vm.PrecompiledContractsIstanbul, vm.PrecompiledContractsBerlin, vm.PrecompiledContractsCancun, vm.PrecompiledContractsBLS} {
+		require.NotContains(t, contracts, address)
+	}
 }
 
 func TestFeeTokenRegistration(t *testing.T) {

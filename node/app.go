@@ -562,8 +562,10 @@ type App struct {
 
 	// v6120Live reports whether the v6.12.0 precompile set is served, and
 	// v6120Next holds, per address, the contracts that set adds or switches.
-	v6120Live bool
-	v6120Next map[common.Address][2]vm.PrecompiledContract
+	v6120Live      bool
+	v6120Next      map[common.Address][2]vm.PrecompiledContract
+	goal2Live      bool
+	goal2Pricefeed vm.PrecompiledContract
 
 	BeginBlockKeepers legacyabci.BeginBlockKeepers
 	EndBlockKeepers   legacyabci.EndBlockKeepers
@@ -999,6 +1001,7 @@ func New(
 		tokenfactorykeeper.NewMsgServerImpl(app.TokenFactoryKeeper), &app.EvmKeeper)
 	app.LaunchpadKeeper.SetChainRegistry(app.LayerXChainsKeeper)
 	app.PricefeedKeeper = pricefeedkeeper.NewKeeper(keys[pricefeedtypes.StoreKey], &app.StakingKeeper, app.AccountKeeper, &app.EvmKeeper)
+	app.PricefeedKeeper.SetAggregateLogSink(&app.EvmKeeper)
 	app.PerpsKeeper = perpskeeper.NewKeeper(keys[perpstypes.StoreKey], &app.EvmKeeper, app.PricefeedKeeper)
 	// The module and served spot precompiles share this stateless keeper;
 	// every view reads the store attached to its call context.
@@ -1164,8 +1167,9 @@ func New(
 			panic(fmt.Sprintf("error building the v6.12.0 precompiles due to %s", err))
 		}
 		app.v6120Next = next
-		app.EvmKeeper.SetCustomPrecompileActivation([]evmkeeper.CustomPrecompileActivation{activationPrecompileGate(), v6120PrecompileGate(), mergePrecompileGate()})
+		app.EvmKeeper.SetCustomPrecompileActivation([]evmkeeper.CustomPrecompileActivation{activationPrecompileGate(), v6120PrecompileGate(), mergePrecompileGate(), goal2PrecompileGate()})
 		app.setV6120Live(false)
+		app.setXWebPrecompile(false)
 	}
 	app.bindV6120Hooks()
 
@@ -1420,7 +1424,7 @@ func New(
 
 		// Host construction precedes LoadLatestVersion, so select from the store
 		// only now; BeginBlock observes it again through applyNamedUpgrade.
-		ctx := app.NewUncachedContext(true, tmproto.Header{})
+		ctx := app.NewUncachedContext(true, tmproto.Header{Height: app.LastBlockHeight()})
 		if app.LastBlockHeight() > 0 {
 			app.publishLeaderSchedule()
 		}
@@ -1448,8 +1452,7 @@ func New(
 		if err := app.WasmKeeper.InitializePinnedCodes(ctx); err != nil {
 			tmos.Exit(fmt.Sprintf("failed initialize pinned codes %s", err))
 		}
-		app.v6120Live = app.v6120LiveInState(ctx)
-		app.refreshXWebPrecompile(ctx)
+		app.RefreshPrecompiles(ctx)
 		return nil
 	}
 
@@ -2765,6 +2768,7 @@ func (app *App) ProcessBlock(ctx sdk.Context, txs [][]byte, req *BlockProcessReq
 
 	beginBlockResp := app.BeginBlock(ctx, req.Height, lastCommit.Votes, req.ByzantineValidators, true)
 	events = append(events, beginBlockResp.Events...)
+	app.RefreshPrecompiles(ctx)
 
 	evmTxs := make([]*evmtypes.MsgEVMTransaction, len(txs)) // nil for non-EVM txs
 	var typedTxs []sdk.Tx
@@ -2792,10 +2796,12 @@ func (app *App) ProcessBlock(ctx sdk.Context, txs [][]byte, req *BlockProcessReq
 
 	// Execute all transactions behind the batch; txResults[0] of a sequenced block is the batch
 	// result, code 0 with zero gas.
-	txResults, ctx, err = app.ExecuteTxsConcurrently(ctx, txs, typedTxs, firstTx)
+	var openEvents []abci.Event
+	txResults, ctx, openEvents, err = app.ExecuteOpenBlockTransactions(ctx, txs, typedTxs, firstTx)
 	if err != nil {
 		return nil, nil, abci.ResponseEndBlock{}, err
 	}
+	events = append(events, openEvents...)
 	if firstTx == 1 {
 		txResults = append([]*abci.ExecTxResult{{}}, txResults...)
 	}
@@ -3104,8 +3110,9 @@ func (app *App) gigaCustomPrecompiles(ctx sdk.Context) map[common.Address]vm.Pre
 	for address, contract := range gigaCustomPrecompiles(ctx.BlockHeight()) {
 		result[address] = contract
 	}
+	failFast := goal2FailFastSet()
 	for address := range app.EvmKeeper.CustomPrecompiles(ctx) {
-		if contract, ok := gigaV6120FailFast[address]; ok {
+		if contract, ok := failFast[address]; ok {
 			result[address] = contract
 		}
 	}
@@ -4182,6 +4189,10 @@ func (app *App) v6120Contracts() (map[common.Address][2]vm.PrecompiledContract, 
 		return nil, err
 	}
 	priceFeed, err := pricefeedprecompile.NewPrecompile(keepers)
+	if err != nil {
+		return nil, err
+	}
+	app.goal2Pricefeed, err = pricefeedprecompile.NewPrecompileV2(keepers)
 	if err != nil {
 		return nil, err
 	}

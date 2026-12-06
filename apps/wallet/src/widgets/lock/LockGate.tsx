@@ -14,9 +14,7 @@ import { registerPaletteItems } from '@/widgets/shell/desktop/palette/registry';
 import { useWallet } from '@/wallet/WalletProvider';
 import { LockScreen } from './LockScreen';
 import { useLockHeld } from './suspension';
-import { LOCK_WORDS } from './wording';
-
-const W = LOCK_WORDS.lock;
+import { useLockWords } from './wording';
 
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
@@ -28,6 +26,7 @@ const FOCUSABLE =
  * only the lock. An embedded session without a device lock has no lock to show and keeps today's sign-in.
  */
 export function LockGate({ children }: { children: ReactNode }): JSX.Element {
+  const W = useLockWords().lock;
   const { status, mode, embeddedLock, lockLocal, lockEmbedded } = useWallet();
   const held = useLockHeld();
   const [attempting, setAttempting] = useState(false);
@@ -57,7 +56,7 @@ export function LockGate({ children }: { children: ReactNode }): JSX.Element {
         run: () => (mode === 'embedded' ? lockEmbedded() : lockLocal()),
       },
     ]);
-  }, [lockEmbedded, lockLocal, lockable, mode, status]);
+  }, [lockEmbedded, lockLocal, lockable, mode, status, W]);
 
   const onAttempt = useCallback((running: boolean) => setAttempting(running), []);
   const onNavigate = useCallback((running: boolean) => setNavigating(running), []);
@@ -96,6 +95,7 @@ function LockLayer({
   onAttempt(running: boolean): void;
   onNavigate(running: boolean): void;
 }) {
+  const W = useLockWords().lock;
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element | null>(null);
 

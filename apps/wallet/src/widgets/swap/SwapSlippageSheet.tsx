@@ -12,6 +12,8 @@ import { useInterface } from '@/theme/interface';
 import { FOCUS, STROKE_ERROR, STROKE_FOCUS, TYPE } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
 import { useLocale } from '@/providers/LocaleProvider';
+import { getSlippageMessages } from '@/lib/locale/slippage-messages';
+import { fill } from './wording';
 import {
   checkSlippageInput,
   formatSlippage,
@@ -62,8 +64,9 @@ export function SwapSlippageSheet({
       ? ({ status: 'ok', bps: choice.bps, notice: slippageNotice(choice.bps) } as const)
       : checkSlippageInput(choice.text);
   const confirmable = check.status === 'ok';
-  const { t: catalog } = useLocale();
+  const { t: catalog, locale } = useLocale();
   const t = catalog.swap;
+  const slippage = getSlippageMessages(locale);
   const desktop = useInterface() === 'desktop' && !!anchor;
 
   // Kit gap: SegmentedControl has no slot that turns into a field, so the five slots (44) are drawn here on its shape.
@@ -160,12 +163,16 @@ export function SwapSlippageSheet({
             className={cn('flex items-center gap-1.5 text-pax-error', TYPE.footnote)}
           >
             <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
-            {check.message}
+            {slippage.range}
           </p>
         ) : check.status === 'ok' && check.notice === 'low' ? (
           <Notice tone="warning">{t.slippageLow}</Notice>
         ) : check.status === 'ok' && check.notice === 'high' ? (
           <Notice tone="warning">{t.slippageHigh}</Notice>
+        ) : check.status === 'ok' && check.notice === 'very-high' ? (
+          <Notice tone="error">
+            {fill(slippage.veryHigh, { percent: formatSlippage(check.bps) })}
+          </Notice>
         ) : null}
       </div>
       <Button

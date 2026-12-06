@@ -1,8 +1,8 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { NextRequest } from 'next/server';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { RankingCategory } from '@/lib/api';
 
 const variables = [
@@ -25,26 +25,20 @@ const watermark = {
 let directory: string;
 let sdkGet: typeof import('./[...path]/route').GET;
 
-beforeAll(async () => {
+beforeEach(async () => {
   directory = await mkdtemp(path.join(tmpdir(), 'wallet-pool-contract-'));
   vi.stubEnv('RATE_LIMIT_STORE_PATH', path.join(directory, 'rates.json'));
   vi.resetModules();
   sdkGet = (await import('./[...path]/route')).GET;
-});
-
-beforeEach(() => {
   for (const variable of variables) vi.stubEnv(variable, undefined);
   vi.stubEnv('POOL_RANKING_UPSTREAM_BASE', 'https://data.example/prefix/');
   vi.stubEnv('POOL_STATS_UPSTREAM_BASE', 'https://stats.example/prefix/');
   vi.stubEnv('POOL_CHARTS_UPSTREAM_BASE', 'https://charts.example/prefix/');
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
-});
-
-afterAll(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
@@ -477,3 +471,38 @@ test(
   pool_history_answers_an_empty_series_where_the_source_has_no_history,
   pool_history_answers_an_empty_series_where_the_source_has_no_history
 );
+
+test('pool reads retain the request count after the route is reopened', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => Response.json(snapshot()));
+  vi.stubGlobal('fetch', fetcher);
+  const segments = ['ranking', 'rankings', 'trending'];
+  const filePath = path.join(directory, 'rates.json');
+  const startedAt = Date.now();
+  const response = await sdkRead(segments);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ category: 'trending', total: 3 });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  const saved = JSON.parse(await readFile(filePath, 'utf8'));
+  expect(saved).toEqual({
+    version: 1,
+    buckets: expect.any(Object),
+  });
+  const entries = Object.entries(saved.buckets);
+  expect(entries).toHaveLength(1);
+  const [key, entry] = entries[0] as [string, { count: number; resetAt: number }];
+  expect(key).toMatch(/^[a-f0-9]{64}$/);
+  expect(entry.count).toBe(1);
+  expect(entry.resetAt).toBeGreaterThanOrEqual(startedAt + 60_000);
+  expect(entry.resetAt).toBeLessThanOrEqual(Date.now() + 60_000);
+
+  vi.resetModules();
+  sdkGet = (await import('./[...path]/route')).GET;
+  const reopened = await sdkRead(segments);
+  expect(reopened.status).toBe(200);
+  expect(await reopened.json()).toMatchObject({ category: 'trending', total: 3 });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(await readFile(filePath, 'utf8'))).toEqual({
+    version: 1,
+    buckets: { [key]: { count: 2, resetAt: entry.resetAt } },
+  });
+});

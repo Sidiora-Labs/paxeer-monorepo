@@ -114,3 +114,42 @@ fn ticker_staleness_and_status() -> Result {
     assert_eq!(status_error(200), Ok(()));
     Ok(())
 }
+
+#[test]
+fn stable_index_symbols_and_exact_observation_vector() -> Result {
+    let body = fixture("chainflow_ticker_usdt_index.json")?;
+    for symbol in ["USDC", "USDT", "USDL"] {
+        let body = body.replace("USDT", symbol);
+        assert_eq!(
+            config().parse_ticker(&body, symbol, 1_700_000_000_500),
+            Ok(Ticker {
+                index_price: "999812345678901234".to_owned(),
+                mark_price: "999900000000000000".to_owned(),
+                observed_at_ms: 1_700_000_000_000,
+            })
+        );
+        assert_eq!(
+            config().parse_ticker(&body.replace("INDEX_", "PERP_"), symbol, 1_700_000_000_500),
+            Err(FetchError::Symbol)
+        );
+        for price in ["0", "-1", "null", "\"1\"", "1e100"] {
+            assert_eq!(
+                config().parse_ticker(
+                    &body.replace("0.999812345678901234", price),
+                    symbol,
+                    1_700_000_000_500
+                ),
+                Err(FetchError::NoPrice)
+            );
+        }
+        assert_eq!(
+            config().parse_ticker(&body, symbol, 1_699_999_999_999),
+            Err(FetchError::Stale)
+        );
+        assert_eq!(
+            config().parse_ticker(&body, symbol, 1_700_000_010_001),
+            Err(FetchError::Stale)
+        );
+    }
+    Ok(())
+}

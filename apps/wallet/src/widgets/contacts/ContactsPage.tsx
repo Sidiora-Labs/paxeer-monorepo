@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Avatar, Button, EmptyState, SearchField } from '@/components/ui';
+import { CopyButton } from '@/components/ui/controls';
 import type { Contact } from '@/lib/contacts';
 import type { ShellRoute } from '@/domains/shell';
 import { useContacts } from '@/hooks/useContacts';
@@ -47,7 +48,7 @@ export function ContactsShellPage() {
   return <ContactsList onAdd={onAdd} onEdit={onEdit} />;
 }
 
-function ContactsList({
+export function ContactsList({
   onAdd,
   onEdit,
 }: {
@@ -170,6 +171,15 @@ function ContactsList({
                       </span>
                     </span>
                   </Button>
+                  <CopyButton
+                    value={contact.address}
+                    label={`${t.settings.copyAddress}: ${contact.name}`}
+                    copiedLabel={t.common.copied}
+                    onCopied={() =>
+                      shell.toast({ title: t.settings.addressCopied, variant: 'success' })
+                    }
+                    className="shrink-0"
+                  />
                   <Button
                     variant="text"
                     size="compact"

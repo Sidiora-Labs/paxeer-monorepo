@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   Clock,
   Compass,
+  Settings,
   Wallet,
   X,
   type LucideIcon,
@@ -221,6 +222,7 @@ const TAB_GLYPHS: Readonly<Record<string, LucideIcon>> = {
   swap: ArrowLeftRight,
   clock: Clock,
   compass: Compass,
+  settings: Settings,
 };
 
 /** Tab glyph: 24, stroke heavier on the current tab. */

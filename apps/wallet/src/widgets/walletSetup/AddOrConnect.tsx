@@ -1,13 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { KeyRound, Mail, Plus, RotateCcw, Wallet } from 'lucide-react';
 import { Notice } from '@/components/ui/feedback';
 import { ListGroup, ListRow } from '@/components/ui/rows';
 import { cn } from '@/lib/cn';
 import { useSetupProvider } from './provider';
 import type { SetupFlow } from './types';
-import { WORDING as W } from './wording';
+import { useSetupWords } from './wording';
 
 /**
  * The "Add or connect" choice: new, restored or imported wallet on this device, the account wallet, or a browser
@@ -16,21 +16,61 @@ import { WORDING as W } from './wording';
 export function AddOrConnect({
   onChoose,
   onConnected,
+  onDerived,
   surface = 'card',
   hideTitle = false,
 }: {
   onChoose(flow: SetupFlow | 'embedded'): void;
   /** A browser wallet connected (the provider switched to it). */
   onConnected?(): void;
+  /** A recovery phrase account was added; the active account is unchanged. */
+  onDerived?(): void;
   /** card on a page; raised inside a sheet. */
   surface?: 'card' | 'raised';
   /** The container already shows the title. */
   hideTitle?: boolean;
 }): JSX.Element {
+  const W = useSetupWords();
   const provider = useSetupProvider();
   const [connecting, setConnecting] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [addFailed, setAddFailed] = useState(false);
+  const pending = useRef(false);
   const local = provider.localAvailable;
+  const phrases = provider.accounts.filter(
+    (account, index, accounts) =>
+      account.mode === 'local' &&
+      account.kind === 'phrase' &&
+      account.secretId !== null &&
+      accounts.findIndex((other) => other.secretId === account.secretId) === index
+  );
+
+  const chooseDevice = async (flow: SetupFlow) => {
+    if (provider.hasLocalWallet && provider.locked) {
+      await provider.unlockExisting();
+      return;
+    }
+    onChoose(flow);
+  };
+  const derive = async (secretId: string) => {
+    if (pending.current) return;
+    pending.current = true;
+    setAdding(secretId);
+    setAddFailed(false);
+    try {
+      if (provider.locked) await provider.unlockExisting();
+      else {
+        await provider.addDerivedAccount(secretId);
+        onDerived?.();
+      }
+    } catch {
+      setAddFailed(true);
+    } finally {
+      pending.current = false;
+      setAdding(null);
+    }
+  };
 
   const connect = async (uuid: string) => {
     setConnecting(uuid);
@@ -60,26 +100,37 @@ export function AddOrConnect({
         surface={surface}
         footnote={local ? W.addFootnote : W.addUnavailable}
       >
+        {local &&
+          phrases.map((account) => (
+            <ListRow
+              key={account.secretId!}
+              icon={<Plus aria-hidden="true" />}
+              title={W.addDerived(account.name)}
+              loading={adding === account.secretId}
+              disabled={adding !== null}
+              onClick={() => void derive(account.secretId!)}
+            />
+          ))}
         <ListRow
           icon={<Plus aria-hidden="true" />}
           title={W.addCreate}
           sub={W.addCreateSub}
           disabled={!local}
-          onClick={() => onChoose('create')}
+          onClick={() => void chooseDevice('create').catch(() => setAddFailed(true))}
         />
         <ListRow
           icon={<RotateCcw aria-hidden="true" />}
           title={W.addRestore}
           sub={W.addRestoreSub}
           disabled={!local}
-          onClick={() => onChoose('restore')}
+          onClick={() => void chooseDevice('restore').catch(() => setAddFailed(true))}
         />
         <ListRow
           icon={<KeyRound aria-hidden="true" />}
           title={W.addImport}
           sub={W.addImportSub}
           disabled={!local}
-          onClick={() => onChoose('import')}
+          onClick={() => void chooseDevice('import').catch(() => setAddFailed(true))}
         />
       </ListGroup>
       {provider.embeddedAvailable && (
@@ -116,6 +167,7 @@ export function AddOrConnect({
         )}
       </ListGroup>
       {failed && <Notice tone="error">{W.connectFailed}</Notice>}
+      {addFailed && <Notice tone="error">{W.addFailed}</Notice>}
     </div>
   );
 }

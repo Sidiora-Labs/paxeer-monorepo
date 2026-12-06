@@ -24,6 +24,7 @@ import { useInterface } from '@/theme/interface';
 import { FOCUS_INSET, TYPE } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/cn';
 import { useLocale } from '@/providers/LocaleProvider';
+import { TOKEN_SEARCH_EMPTY_MESSAGES } from '@/lib/locale/token-search-empty-messages';
 import { fill } from './wording';
 import { usePortfolioQuery } from '@/lib/queries';
 import { SWAP_TOKENS, type SwapToken } from '@/lib/swap';
@@ -133,7 +134,7 @@ export function TokenChooserSheet({
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
   const holdings = useHoldings(account);
-  const { t: catalog } = useLocale();
+  const { t: catalog, locale } = useLocale();
   const t = catalog.swap;
   const desktop = useInterface() === 'desktop';
 
@@ -164,7 +165,8 @@ export function TokenChooserSheet({
   );
 
   const showRows = !loading && list.length > 0;
-  const showEmpty = !loading && !error && list.length === 0;
+  const hasQuery = debounced.trim().length > 0;
+  const showEmpty = !loading && list.length === 0 && (hasQuery || !error);
 
   // Phone: the large bottom sheet, search and chips fixed, the list scrolls. Desktop: a 420 dialog, search focused.
   const body = (
@@ -234,7 +236,7 @@ export function TokenChooserSheet({
           <div className="pt-8">
             <EmptyState
               icon="search"
-              title={t.noTokens}
+              title={hasQuery ? TOKEN_SEARCH_EMPTY_MESSAGES[locale].noTokensFound : t.noTokens}
               subtitle={SWAP_FORM_WORDS.search}
               compact
             />

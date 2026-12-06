@@ -75,3 +75,11 @@ func TestMarkBasisPersists(t *testing.T) {
 		t.Fatalf("stored aggregate changed: basis %s timestamp %d", stored.Basis, stored.TimestampMs)
 	}
 }
+
+func TestMarkRepeatedAggregationPreservesPriceAndBasis(t *testing.T) {
+	params := markParams(types.DefaultMaxMarkBasisBps)
+	previous := &types.Aggregate{IndexPrice: e18(1000), MarkPrice: e18(1002), Basis: e18(2), TimestampMs: 1000}
+	mark, basis := markPrice(previous, e18(1001), e18(1004), 2000, params)
+	repeated := &types.Aggregate{IndexPrice: e18(1001), MarkPrice: mark, Basis: basis, TimestampMs: 2000}
+	checkMark(t, "same observations", repeated, e18(1001), e18(1004), 2000, params, mark, basis)
+}

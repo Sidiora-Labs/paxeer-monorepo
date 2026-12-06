@@ -53,7 +53,9 @@ function Probe() {
   });
   return (
     <output
-      data-ready-account={value.status === 'ready' && held === null ? account?.address : undefined}
+      data-ready-account={
+        value.status === 'ready' && held === null ? account?.address : undefined
+      }
     />
   );
 }
@@ -64,7 +66,12 @@ function ChoiceHost({ host = 'first-run' }: { host?: SetupHost }) {
     choose = setFlow;
   });
   return flow ? (
-    <WalletSetup flow={flow} host={host} onDone={() => undefined} onCancel={() => setFlow(null)} />
+    <WalletSetup
+      flow={flow}
+      host={host}
+      onDone={() => undefined}
+      onCancel={() => setFlow(null)}
+    />
   ) : (
     <AddOrConnect
       onChoose={(next) => {
@@ -180,7 +187,10 @@ async function start(flow: SetupFlow) {
 }
 async function input(target: HTMLInputElement, value: string) {
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(target, value);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      target,
+      value
+    );
     target.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
@@ -275,30 +285,113 @@ test(
   first_run_import_open_wallet_releases_the_flow_to_the_ready_account
 );
 
-async function existing_wallet_replace_is_first_and_keep_returns_to_the_choice() {
+async function existing_wallet_add_starts_at_entry_and_cancel_preserves_accounts() {
   await mount();
   await act(async () => wallet().restoreLocalWallet(PHRASE, PIN));
-  const before = await environment.store!.get('vault-wallet');
+  const before = await environment.store!.get('vault-index');
   for (const flow of ['create', 'restore', 'import'] as const) {
     await start(flow);
-    expect(document.body.textContent).toContain(W.replaceTitle);
-    expect(document.querySelector('[data-slot="setup-card"]')).toBeNull();
-    expect(
-      document.querySelector('[data-key-field], [data-word-field], [data-ui="reveal"]')
-    ).toBeNull();
-    await click(named(W.keepWallet));
-    expect(document.querySelector('[data-view="add-or-connect"]')).not.toBeNull();
+    expect(document.body.textContent).not.toContain(W.replaceTitle);
+    expect(document.querySelector('[data-slot="setup-card"]')).not.toBeNull();
     expect(document.querySelector('[data-view="set-pin"]')).toBeNull();
-    expect(document.body.textContent).not.toContain(LOCK_WORDS.setPin.failed);
-    expect(document.body.textContent).not.toContain(W.errorExistsTitle);
+    await click(named(W.back));
+    expect(document.querySelector('[data-view="add-or-connect"]')).not.toBeNull();
     expect(setupHeld()).toBeNull();
-    expect(await environment.store!.get('vault-wallet')).toEqual(before);
+    expect(await environment.store!.get('vault-index')).toEqual(before);
   }
 }
 test(
-  existing_wallet_replace_is_first_and_keep_returns_to_the_choice.name,
-  existing_wallet_replace_is_first_and_keep_returns_to_the_choice
+  existing_wallet_add_starts_at_entry_and_cancel_preserves_accounts.name,
+  existing_wallet_add_starts_at_entry_and_cancel_preserves_accounts
 );
+
+for (const flow of ['create', 'restore', 'import'] as const) {
+  test(`add_mode_skips_the_pin_step: ${flow}`, async () => {
+    await mount();
+    await act(async () => wallet().restoreLocalWallet(PHRASE, PIN));
+    const original = wallet().accounts[0];
+    await start(flow);
+    expect(document.body.textContent).not.toContain(W.replaceTitle);
+    if (flow === 'create') await createPhrase();
+    else if (flow === 'restore')
+      await restoreWords(
+        'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
+      );
+    else {
+      await input(element('[data-key-field]'), KEY);
+      await click(element('[data-setup-main]'));
+    }
+    await until(() => Boolean(document.querySelector('[data-view="setup-done"]')));
+    expect(
+      document.querySelector(
+        '[data-view="set-pin"], [data-view="setup-pin"], [data-view="setup-passkey"]'
+      )
+    ).toBeNull();
+    expect(wallet().accounts).toHaveLength(2);
+    expect(wallet().accounts).toContainEqual({ ...original, lastOfSecret: true });
+    expect(wallet().activeAccount?.id).not.toBe(original.id);
+    expect(document.body.textContent).toContain(W.accountAdded(wallet().activeAccount!.name));
+    await act(async () => wallet().switchAccount(original.id));
+    expect(wallet().address).toBe(original.address);
+  });
+}
+
+async function import_adds_and_activates() {
+  await mount();
+  await act(async () => wallet().restoreLocalWallet(PHRASE, PIN));
+  const original = wallet().accounts[0];
+  await start('import');
+  await input(element('[data-key-field]'), KEY);
+  await click(element('[data-setup-main]'));
+  await until(() => Boolean(document.querySelector('[data-view="setup-done"]')));
+  const imported = wallet().activeAccount!;
+  expect(imported.kind).toBe('single-key');
+  expect(imported.address.toLowerCase()).toBe('0x7e5f4552091a69125d5dfcb7b8c2659029395bdf');
+  expect(wallet().accounts.map((account) => account.id)).toEqual([original.id, imported.id]);
+  await act(async () => wallet().lockLocal());
+  await act(async () => root?.unmount());
+  root = null;
+  await mount();
+  await act(async () => wallet().unlockLocalPin(PIN));
+  expect(wallet().activeAccount?.id).toBe(imported.id);
+  expect(wallet().accounts.map((account) => account.id)).toEqual([original.id, imported.id]);
+  await act(async () => wallet().switchAccount(original.id));
+  expect(wallet().address).toBe(original.address);
+}
+test(import_adds_and_activates.name, import_adds_and_activates);
+
+for (const flow of ['restore', 'import'] as const) {
+  test(`existing_address_offers_switch: ${flow}`, async () => {
+    await mount();
+    await act(async () => wallet().restoreLocalWallet(PHRASE, PIN));
+    const phraseAccount = wallet().activeAccount!;
+    await act(async () => wallet().addKeyAccount(KEY));
+    const keyAccount = wallet().activeAccount!;
+    const target = flow === 'restore' ? phraseAccount : keyAccount;
+    await act(async () =>
+      wallet().switchAccount(flow === 'restore' ? keyAccount.id : phraseAccount.id)
+    );
+    const before = await environment.store!.get('vault-index');
+    const activeBefore = wallet().activeAccount!.id;
+    await start(flow);
+    if (flow === 'restore') await restoreWords();
+    else {
+      await input(element('[data-key-field]'), KEY);
+      await click(element('[data-setup-main]'));
+    }
+    await until(() => document.body.textContent?.includes(W.accountExists) === true);
+    expect(wallet().activeAccount?.id).toBe(activeBefore);
+    expect(await environment.store!.get('vault-index')).toEqual(before);
+    expect(document.body.textContent).not.toContain(W.replaceTitle);
+    await click(named(W.switchToAccount));
+    await until(() => wallet().activeAccount?.id === target.id);
+    // The active account is published before the switch finishes saving its state.
+    await until(() => document.querySelector('[data-wallet-setup]') === null);
+    expect(wallet().accounts).toHaveLength(2);
+    expect(document.querySelector('[data-wallet-setup]')).toBeNull();
+    expect(setupHeld()).toBeNull();
+  });
+}
 
 async function desktop_lock_restore_replace_and_loss_prompts_take_focus_and_complete() {
   document.documentElement.dataset.interface = 'desktop';
@@ -456,10 +549,20 @@ async function wallet_created_elsewhere_unlocks_from_setup_through_the_lock_to_t
     </>
   );
   await until(() => other?.status === 'signed-out');
-  await act(async () => other!.restoreLocalWallet(PHRASE, PIN));
   expect(wallet().hasLocalWallet).toBe(false);
   await start('create');
-  await until(() => document.body.textContent?.includes(W.errorExistsTitle) === true);
+  await createPhrase();
+  // The other view creates and locks its wallet while first-run setup is already open.
+  await act(async () => other!.restoreLocalWallet(PHRASE, PIN));
+  await until(() => wallet().hasLocalWallet);
+  const existing = other!.activeAccount!;
+  await act(async () => other!.lockLocal());
+  await until(() => other?.status === 'locked');
+  const before = await environment.store!.get('vault-index');
+  await setPin();
+  await until(() => document.body.textContent?.includes(W.errorLockedTitle) === true);
+  expect(await environment.store!.get('vault-index')).toEqual(before);
+  expect(document.body.textContent).not.toContain(W.replaceTitle);
   await click(named(W.unlockIt));
   await until(() => Boolean(document.querySelector('[data-part="lock-layer"]')));
   expect(setupHeld()).toBeNull();
@@ -472,7 +575,9 @@ async function wallet_created_elsewhere_unlocks_from_setup_through_the_lock_to_t
   );
   await until(() => wallet().status === 'ready');
   expect(document.querySelector('[data-part="lock-layer"]')).toBeNull();
-  expect(element('output').dataset.readyAccount).toBe(wallet().address);
+  expect(wallet().activeAccount?.id).toBe(existing.id);
+  expect(wallet().accounts).toEqual([existing]);
+  expect(element('output').dataset.readyAccount).toBe(existing.address);
 }
 test(
   wallet_created_elsewhere_unlocks_from_setup_through_the_lock_to_the_account.name,
@@ -487,8 +592,10 @@ async function restore_with_an_existing_wallet_unlocks_through_pin_to_the_ready_
   );
   await act(async () => wallet().restoreLocalWallet(PHRASE, PIN));
   const address = wallet().address;
+  await act(async () => wallet().lockLocal());
   await start('restore');
-  expect(document.querySelector('[data-word-field]')).toBeNull();
+  await restoreWords();
+  await until(() => document.body.textContent?.includes(W.errorLockedTitle) === true);
   await click(named(W.unlockIt));
   await until(() => Boolean(document.querySelector('[data-part="lock-layer"]')));
   expect(setupHeld()).toBeNull();

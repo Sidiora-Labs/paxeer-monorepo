@@ -3,9 +3,22 @@
  * with the custody modes it exists in. A result whose page is not registered is left out.
  */
 import type { CustodyMode } from '@/domains/shell';
+import { AGENT_WALLETS_MESSAGES } from '@/lib/locale/agent-wallets-messages';
+import { CONNECTED_APPS_MESSAGES } from '@/lib/locale/connected-apps-messages';
+import { getNativeMessages } from '@/lib/locale/native-messages';
+import { preferencesRepository } from '@/platform/storage/repositories';
+import { securityWording } from '@/widgets/security/wording';
 
 export type SettingsIcon =
-  'sliders' | 'palette' | 'bell' | 'shield' | 'network' | 'people' | 'code' | 'info' | 'logout';
+  | 'sliders'
+  | 'palette'
+  | 'bell'
+  | 'shield'
+  | 'network'
+  | 'people'
+  | 'code'
+  | 'info'
+  | 'logout';
 
 export interface SettingsIndexEntry {
   /** Stable id of the entry. */
@@ -26,7 +39,34 @@ export interface SettingsIndexEntry {
 
 const SETTINGS = 'Settings';
 
+function nativeSecurity(): boolean {
+  if (typeof window === 'undefined') return false;
+  const capacitor = window.Capacitor;
+  return Boolean(
+    capacitor?.Plugins?.PaxeerNative &&
+      capacitor.isNativePlatform?.() !== false &&
+      (!capacitor.getPlatform || capacitor.getPlatform() === 'android')
+  );
+}
+
 export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
+  {
+    id: 'connected-apps',
+    title: CONNECTED_APPS_MESSAGES.en.title,
+    slug: 'connected-apps',
+    parent: SETTINGS,
+    keywords: ['dapp', 'connections', 'walletconnect'],
+    icon: 'network',
+  },
+  {
+    id: 'agent-wallets',
+    title: AGENT_WALLETS_MESSAGES.en.title,
+    slug: '',
+    row: 'agent-wallets',
+    parent: SETTINGS,
+    keywords: ['agents', 'automation'],
+    icon: 'people',
+  },
   {
     id: 'preferences',
     title: 'Preferences',
@@ -76,6 +116,27 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     icon: 'shield',
   },
   {
+    id: 'passkey',
+    get title() {
+      const language = preferencesRepository.read().language;
+      return nativeSecurity()
+        ? getNativeMessages(language).title
+        : securityWording(language).passkey;
+    },
+    slug: 'security',
+    get row() {
+      return nativeSecurity() ? 'biometric' : 'passkey';
+    },
+    get parent() {
+      return securityWording(preferencesRepository.read().language).security;
+    },
+    get keywords() {
+      return ['biometric', 'face', 'fingerprint', 'unlock', this.title];
+    },
+    icon: 'shield',
+    modes: ['local'],
+  },
+  {
     id: 'pin',
     title: 'Change PIN',
     slug: 'security/change-pin',
@@ -117,6 +178,22 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     slug: 'security/private-key',
     parent: 'Security and privacy',
     keywords: ['export', 'backup'],
+    icon: 'shield',
+    modes: ['local'],
+  },
+  {
+    id: 'remove-wallet',
+    get title() {
+      return securityWording(preferencesRepository.read().language).removeWallet;
+    },
+    slug: 'security',
+    row: 'remove-wallet',
+    get parent() {
+      return securityWording(preferencesRepository.read().language).security;
+    },
+    get keywords() {
+      return ['remove wallet', 'delete', 'erase', this.title];
+    },
     icon: 'shield',
     modes: ['local'],
   },

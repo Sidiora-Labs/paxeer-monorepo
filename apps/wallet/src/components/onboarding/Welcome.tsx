@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FootnoteLink } from '@/components/ui/controls';
 import { DotPager, Notice } from '@/components/ui/feedback';
 import { Carousel } from '@/components/ui/media';
@@ -11,8 +11,10 @@ import { useInterface } from '@/theme/interface';
 import { OnboardingArt } from './OnboardingArt';
 import { FRAME_BODY, FRAME_TITLE, OnboardingFrame } from './OnboardingFrame';
 import { useOnboardingCopy } from './onboarding-copy';
+import { en } from '@/lib/locale/messages';
+import { useLegacyImportCopy, useLegacyWalletRecords } from '@/wallet/legacy-wallet';
 
-export const EMBEDDED_UNCONFIGURED = 'The embedded wallet is not configured on this build.';
+export const EMBEDDED_UNCONFIGURED = en.entry.onboarding_embeddedUnconfigured;
 
 export interface WelcomeProps {
   embeddedAvailable: boolean;
@@ -24,6 +26,7 @@ export interface WelcomeProps {
   deviceOptions?: ReactNode;
   onEmbedded: () => void;
   onSelfCustody: () => void;
+  onLegacy?: () => void;
 }
 
 const PAGE_COUNT = 3;
@@ -38,31 +41,14 @@ export function Welcome({
   onEmbedded,
   deviceOptions,
   onSelfCustody,
+  onLegacy,
 }: WelcomeProps) {
   const copy = useOnboardingCopy();
+  const legacyCopy = useLegacyImportCopy();
+  const legacyRecords = useLegacyWalletRecords();
+  const offerLegacy = Boolean(onLegacy && legacyRecords?.length);
   const desktop = useInterface() === 'desktop';
   const [page, setPage] = useState(0);
-  const host = useRef<HTMLDivElement>(null);
-
-  // Kit gap (carousel 6.54): the carousel region is not in the focus order and has no arrow-key paging.
-  // The page makes the region focusable and pages it with the arrow keys.
-  useEffect(() => {
-    const region = host.current?.querySelector<HTMLElement>('[data-ui="carousel"]');
-    if (region && region.tabIndex < 0) region.tabIndex = 0;
-  }, []);
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    const region = host.current?.querySelector<HTMLElement>('[data-ui="carousel"]');
-    if (!region) return;
-    event.preventDefault();
-    const rtl = getComputedStyle(region).direction === 'rtl';
-    const forward = (event.key === 'ArrowRight') !== rtl;
-    region.scrollBy({
-      left: (forward ? 1 : -1) * (rtl ? -1 : 1) * region.clientWidth,
-      behavior: 'smooth',
-    });
-  };
 
   const pages = [
     { title: copy.welcomeTitle, body: copy.welcomeBody, heading: 'h1' as const },
@@ -79,7 +65,7 @@ export function Welcome({
     </>
   ) : (
     <span className="text-pax-secondary">
-      {copy.unavailable} — {configError ?? EMBEDDED_UNCONFIGURED}
+      {copy.unavailable} — {copy.embeddedUnconfigured}
     </span>
   );
 
@@ -91,13 +77,18 @@ export function Welcome({
       pinnedAccessory={
         error ? (
           <Notice tone="error" className="mb-1">
-            {error}
+            {copy.walletNotConnected}
           </Notice>
         ) : undefined
       }
       pinned={
         <ButtonPair vertical>
           {deviceOptions}
+          {offerLegacy && (
+            <Button variant="secondary" size="block" disabled={busy} onClick={onLegacy}>
+              {legacyCopy.offer}
+            </Button>
+          )}
           <Button
             variant="primary"
             size="block"
@@ -127,7 +118,7 @@ export function Welcome({
           <p className={FRAME_BODY}>{copy.welcomeBody}</p>
         </div>
       ) : (
-        <div ref={host} onKeyDown={onKeyDown} className="-mx-4 flex min-h-0 flex-1 flex-col">
+        <div className="-mx-4 flex min-h-0 flex-1 flex-col">
           <Carousel
             label={copy.introduction}
             full
@@ -140,8 +131,8 @@ export function Welcome({
                 <div
                   key={index}
                   role="group"
-                  aria-roledescription="slide"
-                  aria-label={`${index + 1} of ${PAGE_COUNT}`}
+                  aria-roledescription={copy.slide}
+                  aria-label={copy.page(index + 1, PAGE_COUNT)}
                   className="flex h-full flex-col"
                 >
                   <div className="flex min-h-0 flex-1 items-center justify-center pb-6">
@@ -149,7 +140,7 @@ export function Welcome({
                       <OnboardingArt index={index as 0 | 1 | 2} />
                     </div>
                   </div>
-                  <div className="px-4 text-center">
+                  <div className="shrink-0 px-4 text-center">
                     <Heading className={cn(TYPE.title1, 'text-pax-strong')}>{item.title}</Heading>
                     <p
                       className={cn(
@@ -166,11 +157,7 @@ export function Welcome({
           </Carousel>
           <div
             className="shrink-0 pt-4"
-            style={{
-              height: deviceOptions
-                ? 'calc(194px + var(--size-row-tall) + var(--space-2) + var(--safe-area-bottom))'
-                : 'calc(194px + var(--safe-area-bottom))',
-            }}
+            style={{ paddingBottom: 'calc(var(--onboarding-pinned-height, 0px) + var(--space-6))' }}
           >
             <DotPager count={PAGE_COUNT} active={Math.min(page, PAGE_COUNT - 1)} />
           </div>

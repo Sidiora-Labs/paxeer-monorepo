@@ -18,6 +18,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@paxeer/wallet': walletSdk,
+      '@paxeer/wallet-vault': path.resolve(__dirname, '../../sdk/wallet-vault/src'),
+      '@paxeer/wallet-core': path.resolve(__dirname, '../../sdk/wallet-core/src'),
       '@sidiora/layerx-sdk/browser': layerxSdkBrowser,
       '@sidiora/layerx-sdk': layerxSdkBrowser,
       '@': path.resolve(__dirname, 'src'),

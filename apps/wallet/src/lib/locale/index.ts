@@ -68,3 +68,9 @@ export function migrateLocale(legacy: unknown): Locale {
   }
   return DEFAULT_LOCALE;
 }
+
+export { DAPP_APPROVAL_MESSAGES } from './dapp-approval-messages';
+export { CONNECTED_APPS_MESSAGES } from './connected-apps-messages';
+export { BROWSER_MESSAGES } from './browser-messages';
+export { AGENT_WALLETS_MESSAGES } from './agent-wallets-messages';
+export { NATIVE_MESSAGES } from './native-messages';

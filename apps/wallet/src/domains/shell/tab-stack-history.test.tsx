@@ -239,7 +239,8 @@ async function heldControlsAreDisabledAndEscapeKeepsTheFlow() {
   await historyStep(() => window.history.back());
   expect(api().location).toEqual(before);
   await act(async () => release());
-  expect(close.hasAttribute('aria-disabled')).toBe(false);
+  expect(close.getAttribute('aria-disabled')).toBe('false');
+  expect(close.style.opacity).toBe('');
   await historyStep(() => close.click());
   expect(topRoute(api().location)).toEqual({ name: 'portfolio' });
   await act(async () => api().push({ name: 'token-detail', token: 'pax' }));

@@ -1,176 +1,131 @@
-import { expect, test } from 'vitest';
-import { bindSessionBrowser, SESSION_CHANNEL_NAME } from './session-browser';
-import { SessionError, WalletSession, type LockReason, type SessionChannel } from './session';
+import { afterEach, expect, test, vi } from 'vitest';
+import { bindSessionBrowser as packageBinder } from '@paxeer/wallet-vault';
+import { bindSessionBrowser } from './session-browser';
+import { createLocalWalletEngine } from '../local';
+import { createMemoryStore } from './store';
+import { KEPT_SESSION_KEY } from './session-keep';
 
-class BrowserChannel extends EventTarget implements SessionChannel {
-  static opened: BrowserChannel[] = [];
-  readonly messages: unknown[] = [];
-  closed = false;
-  constructor(readonly name: string) {
-    super();
-    BrowserChannel.opened.push(this);
-  }
-  postMessage(message: unknown): void {
-    this.messages.push(structuredClone(message));
-  }
-  close(): void {
-    this.closed = true;
-  }
+const PIN = '593827';
+const PHRASE = `${'test '.repeat(11)}junk`;
+class Page extends EventTarget {
+  BroadcastChannel = BroadcastChannel;
 }
-
-class BrowserWindow extends EventTarget {
-  readonly BroadcastChannel = BrowserChannel;
-}
-
-class BrowserDocument extends EventTarget {
+class PageDocument extends EventTarget {
   hidden = false;
-  setHidden(hidden: boolean): void {
-    this.hidden = hidden;
-    this.dispatchEvent(new Event('visibilitychange'));
-  }
 }
+const cleanups: Array<() => void> = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+});
 
-function setup() {
-  let time = 0;
-  let scheduled = 0;
-  const timers = new Map<number, () => void>();
-  const now = () => time;
-  const session = new WalletSession({
-    now,
-    setTimeout(callback) {
-      timers.set(++scheduled, callback);
-      return scheduled;
-    },
-    clearTimeout(id) {
-      timers.delete(id);
-    },
-    idleMinutes: 1,
-  });
-  const window = new BrowserWindow();
-  const document = new BrowserDocument();
-  const reasons: LockReason[] = [];
-  session.onLock((reason) => reasons.push(reason));
-  const clearTimes: number[] = [];
-  const unlock = () =>
-    session.unlock({
-      clear() {
-        clearTimes.push(time);
+function device() {
+  const store = createMemoryStore();
+  let now = 1_000;
+  const open = () => {
+    const page = new Page();
+    const document = new PageDocument();
+    const engine = createLocalWalletEngine(
+      {
+        store,
+        now: () => now,
+        timers: { setTimeout: () => 0, clearTimeout: () => {} },
       },
-    });
-  const bind = () => bindSessionBrowser(session, window, document, now);
-  return {
-    session,
-    window,
-    document,
-    reasons,
-    clearTimes,
-    unlock,
-    bind,
-    timers,
-    setTime(value: number) {
-      time = value;
-    },
-    schedules: () => scheduled,
+      {
+        chainId: 125,
+        read: async () => {
+          throw new Error('No network');
+        },
+        fee: async () => ({ gasPrice: 1n }),
+        confirm: () => true,
+      }
+    );
+    const unbind = bindSessionBrowser(engine, page, document, engine.now);
+    cleanups.push(unbind);
+    return { engine, page, document, unbind };
   };
+  return { store, open, advance: (milliseconds: number) => (now += milliseconds) };
 }
 
-function browser_binding_locks_when_the_page_is_put_away() {
-  const browser = setup();
-  browser.unlock();
-  const unbind = browser.bind();
-  const channel = BrowserChannel.opened[BrowserChannel.opened.length - 1];
-  expect(channel.name).toBe(SESSION_CHANNEL_NAME);
-  expect(channel.name.startsWith('paxeer-wallet-v2')).toBe(true);
-  expect(channel.messages).toEqual([]);
-  browser.window.dispatchEvent(new Event('pagehide'));
-  expect(browser.reasons).toEqual(['pagehide']);
-  expect(browser.clearTimes).toHaveLength(1);
-  expect(browser.session.state).toBe('locked');
-  expect(browser.timers.size).toBe(0);
-  expect(() => browser.session.use(() => true)).toThrowError(new SessionError('SESSION_LOCKED'));
-  expect(channel.messages).toEqual([{ type: 'lock', reason: 'pagehide' }]);
+test('session_browser_reexports_the_vault_package_binder', () => {
+  expect(bindSessionBrowser).toBe(packageBinder);
+});
 
-  browser.unlock();
-  browser.document.setHidden(true);
-  browser.setTime(59_999);
-  browser.document.setHidden(false);
-  expect(browser.session.state).toBe('unlocked');
-  browser.window.dispatchEvent(new Event('pointerdown'));
-  browser.document.setHidden(true);
-  browser.setTime(120_000);
-  browser.document.setHidden(false);
-  expect(browser.session.state).toBe('locked');
-  expect(browser.reasons).toEqual(['pagehide', 'hidden']);
-  expect(browser.clearTimes).toHaveLength(2);
+test('session_pagehide_and_unmount_do_not_lock', async () => {
+  const d = device();
+  const first = d.open();
+  await (await first.engine.vault()).restore(PHRASE, PIN);
+  const second = d.open();
+  const vault = await second.engine.vault();
+  expect((await vault.state()).locked).toBe(false);
+  const locks = vi.fn();
+  first.engine.session.onLock(locks);
+  second.engine.session.onLock(locks);
+  const kept = await d.store.get(KEPT_SESSION_KEY);
 
-  unbind();
-  unbind();
-  expect(channel.closed).toBe(true);
-  browser.unlock();
-  const schedules = browser.schedules();
-  browser.window.dispatchEvent(new Event('pagehide'));
-  browser.window.dispatchEvent(new Event('keydown'));
-  browser.document.setHidden(true);
-  browser.setTime(120_500);
-  browser.document.setHidden(false);
-  expect(browser.session.state).toBe('unlocked');
-  expect(browser.schedules()).toBe(schedules);
-  expect(browser.clearTimes).toHaveLength(2);
-  expect(channel.messages).toHaveLength(2);
-  channel.dispatchEvent(new MessageEvent('message', { data: { type: 'lock', reason: 'manual' } }));
-  expect(browser.session.state).toBe('unlocked');
-  const secondUnbind = browser.bind();
-  secondUnbind();
-  browser.session.dispose();
+  first.page.dispatchEvent(new Event('pagehide'));
+  expect(first.engine.session.state).toBe('locked');
+  expect(second.engine.session.state).toBe('unlocked');
+  expect(await d.store.get(KEPT_SESSION_KEY)).toEqual(kept);
+  first.page.dispatchEvent(new Event('pageshow'));
+  await vi.waitFor(() => expect(first.engine.session.state).toBe('unlocked'));
+  first.unbind();
+  expect(first.engine.session.state).toBe('locked');
+  expect(second.engine.session.state).toBe('unlocked');
+  expect(locks).not.toHaveBeenCalled();
+  expect(await d.store.get(KEPT_SESSION_KEY)).toEqual(kept);
+  const reopened = d.open();
+  expect((await (await reopened.engine.vault()).state()).locked).toBe(false);
+});
 
-  const hidden = setup();
-  hidden.document.hidden = true;
-  hidden.unlock();
-  const undoHidden = hidden.bind();
-  hidden.setTime(60_001);
-  hidden.document.setHidden(false);
-  expect(hidden.reasons).toEqual(['hidden']);
-  undoHidden();
-}
+test('activity_in_one_tab_keeps_the_other_unlocked', async () => {
+  const d = device();
+  const first = d.open();
+  await (await first.engine.vault()).restore(PHRASE, PIN);
+  const second = d.open();
+  await second.engine.vault();
+  d.advance(14 * 60_000);
+  first.page.dispatchEvent(new Event('pointerdown'));
+  await vi.waitFor(() =>
+    expect(second.engine.session.snapshot()?.lastActivity).toBe(first.engine.now())
+  );
+  d.advance(2 * 60_000);
+  expect(first.engine.session.state).toBe('unlocked');
+  expect(second.engine.session.state).toBe('unlocked');
+  await second.engine.restore();
+  expect((await (await second.engine.vault()).state()).locked).toBe(false);
+  expect(await d.store.get(KEPT_SESSION_KEY)).toBeDefined();
+});
 
-function browser_binding_counts_input_as_activity_once_a_second() {
-  const browser = setup();
-  const unbind = browser.bind();
-  browser.unlock();
-  const schedules = browser.schedules();
-  browser.window.dispatchEvent(new Event('pointerdown'));
-  expect(browser.schedules()).toBe(schedules + 1);
-  browser.window.dispatchEvent(new Event('keydown'));
-  browser.window.dispatchEvent(new Event('touchstart'));
-  browser.setTime(999);
-  browser.window.dispatchEvent(new Event('keydown'));
-  expect(browser.schedules()).toBe(schedules + 1);
-  browser.setTime(1000);
-  browser.window.dispatchEvent(new Event('keydown'));
-  expect(browser.schedules()).toBe(schedules + 2);
-  browser.setTime(1999);
-  browser.window.dispatchEvent(new Event('touchstart'));
-  expect(browser.schedules()).toBe(schedules + 2);
-  browser.setTime(2000);
-  browser.window.dispatchEvent(new Event('touchstart'));
-  expect(browser.schedules()).toBe(schedules + 3);
-  browser.setTime(3000);
-  browser.window.dispatchEvent(new Event('mousemove'));
-  expect(browser.schedules()).toBe(schedules + 3);
-  browser.setTime(61_999);
-  expect(browser.session.state).toBe('unlocked');
-  browser.setTime(62_000);
-  expect(browser.session.state).toBe('locked');
-  expect(browser.reasons).toEqual(['idle']);
-  expect(browser.clearTimes).toEqual([62_000]);
-  unbind();
-}
+test('keep_manual_lock_in_another_tab_ends_both_and_erases', async () => {
+  const d = device();
+  const first = d.open();
+  await (await first.engine.vault()).restore(PHRASE, PIN);
+  const second = d.open();
+  await second.engine.vault();
+  expect(first.engine.session.state).toBe('unlocked');
+  expect(second.engine.session.state).toBe('unlocked');
+  second.engine.session.lock();
+  await second.engine.flush();
+  await vi.waitFor(() => expect(first.engine.session.state).toBe('locked'));
+  expect(second.engine.session.state).toBe('locked');
+  expect(await d.store.get(KEPT_SESSION_KEY)).toBeUndefined();
+  const reopened = d.open();
+  expect((await (await reopened.engine.vault()).state()).locked).toBe(true);
+});
 
-test(
-  browser_binding_locks_when_the_page_is_put_away.name,
-  browser_binding_locks_when_the_page_is_put_away
-);
-test(
-  browser_binding_counts_input_as_activity_once_a_second.name,
-  browser_binding_counts_input_as_activity_once_a_second
-);
+test('hidden_browser_activity_does_not_extend_the_kept_session', async () => {
+  const d = device();
+  const tab = d.open();
+  await (await tab.engine.vault()).restore(PHRASE, PIN);
+  d.advance(10 * 60_000);
+  tab.document.hidden = true;
+  tab.document.dispatchEvent(new Event('visibilitychange'));
+  d.advance(4 * 60_000);
+  tab.page.dispatchEvent(new Event('keydown'));
+  expect(tab.engine.session.snapshot()?.lastActivity).toBe(1_000);
+  d.advance(60_000);
+  tab.document.hidden = false;
+  tab.document.dispatchEvent(new Event('visibilitychange'));
+  await vi.waitFor(async () => expect(await d.store.get(KEPT_SESSION_KEY)).toBeUndefined());
+  expect(tab.engine.session.state).toBe('locked');
+});

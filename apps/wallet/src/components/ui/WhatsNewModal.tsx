@@ -16,8 +16,10 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { announcementRepository } from '@/platform/storage/repositories';
+import { WALLET_VERSION } from '@/lib/version';
 
-const CURRENT_VERSION = '1.2.0';
+// Keep dismissal history independent of the displayed package version.
+const WHATS_NEW_ANNOUNCEMENT = '1.2.0';
 
 interface WhatsNewItem {
   icon: LucideIcon;
@@ -54,11 +56,11 @@ export function WhatsNewModal() {
 
   useEffect(() => {
     const seen = announcementRepository.read();
-    if (seen !== CURRENT_VERSION) setOpen(true);
+    if (seen !== WHATS_NEW_ANNOUNCEMENT) setOpen(true);
   }, []);
 
   const handleDismiss = () => {
-    announcementRepository.write(CURRENT_VERSION);
+    announcementRepository.write(WHATS_NEW_ANNOUNCEMENT);
     setOpen(false);
   };
 
@@ -91,7 +93,7 @@ export function WhatsNewModal() {
                 </div>
                 <div>
                   <p className="text-base font-bold">What's New</p>
-                  <p className="text-xs text-pax-secondary">Version {CURRENT_VERSION}</p>
+                  <p className="text-xs text-pax-secondary">Version {WALLET_VERSION}</p>
                 </div>
               </div>
               <button

@@ -126,6 +126,7 @@ async function identity_session_in_clear_is_removed_only_after_the_sealed_one_st
       },
       delete: (key) => device.delete(key),
       write: (entries) => device.write(entries),
+      compareAndWrite: (key, expected, entries) => device.compareAndWrite!(key, expected, entries),
     };
     const { adapter, engine } = await storage(store, page);
     if (failure === 'none') {
@@ -148,7 +149,10 @@ async function identity_storage_of_two_pages_reads_what_the_other_wrote() {
   const first = await storage();
   first.page.values.set(KEY, SESSION);
   await first.adapter.enableLock(PIN, KEY, ADDRESS);
+  first.engine.session.lock();
+  await first.engine.flush();
   const second = await storage(first.store, first.page);
+  expect(await first.adapter.getItem(KEY)).toBeNull();
   expect(await second.adapter.getItem(KEY)).toBeNull();
   await second.adapter.unlock({ kind: 'pin', pin: PIN });
   expect(await second.adapter.getItem(KEY)).toBe(SESSION);

@@ -56,6 +56,16 @@ export function matchEntryToken(
   return tokens.find((candidate) => candidate.address?.toLowerCase() === wanted) ?? null;
 }
 
+/** Ordinary entries need only tokens; an explicit chain also needs the wallet's chain answer. */
+export function canPlanSendEntry(
+  input: SendEntryInput,
+  context: SendEntryContext,
+  tokensLoading: boolean
+): boolean {
+  if (input.chain !== undefined && context.walletChainId === null) return false;
+  return !tokensLoading || matchEntryToken(context.tokens, input.token) !== null;
+}
+
 function failure(error: unknown): string {
   return error instanceof Error ? error.message : 'Invalid transaction';
 }
@@ -75,8 +85,6 @@ export function amountProblem(amount: string, token: SendableToken | null): stri
 
 /** Validates the entry in the order chain → token → to → amount and names the step it opens on. */
 export function planSendEntry(input: SendEntryInput, context: SendEntryContext): SendEntryPlan {
-  const to = input.to ?? '';
-  const amount = input.amount ?? '';
   if (
     input.chain !== undefined &&
     (Number(input.chain) !== context.activeChainId || Number(input.chain) !== context.walletChainId)

@@ -9,7 +9,15 @@ import (
 )
 
 func TestHistoricalUpgradeV6120KnownPlanList(t *testing.T) {
-	t.Run("ExactPlansAndHistoricalHandler", TestV6120IsAKnownPlanWithAHandler)
+	t.Run("ExactPlansAndHistoricalHandler", func(t *testing.T) {
+		require.Equal(t, "v6.12.0", V6120Upgrade)
+		require.Equal(t, []string{ActivationUpgrade, V610Upgrade, V6120Upgrade, MergeUpgrade, AnchorStoreDeleteUpgrade, GOAL2_PLAN_NAME}, knownUpgradePlans())
+		w := NewTestWrapper(t, time.Unix(1800000000, 0).UTC(), secp256k1.GenPrivKey().PubKey(), false)
+		t.Cleanup(func() { require.NoError(t, w.App.Close()) })
+		require.True(t, w.App.UpgradeKeeper.HasHandler(V6120Upgrade))
+		require.True(t, w.App.UpgradeKeeper.HasHandler(GOAL2_PLAN_NAME))
+		require.False(t, w.App.UpgradeKeeper.HasHandler("v6.11"))
+	})
 	t.Run("FinalPlanKeeperState", func(t *testing.T) {
 		wrapper := NewTestWrapper(t, time.Unix(1800000000, 0).UTC(), secp256k1.GenPrivKey().PubKey(), false)
 		a, ctx := wrapper.App, wrapper.Ctx

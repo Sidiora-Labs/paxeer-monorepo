@@ -70,7 +70,9 @@ async function receiveLoadingUsesSizedPlaceholdersUntilTheAccountArrives() {
     expect(container.querySelector('[data-receive-page="loading"]')).toBeNull();
     expect(container.querySelector('[data-ui="qr-card"] svg')).not.toBeNull();
     expect(container.textContent).toContain(account.name);
-    expect(container.querySelector('[data-receive-address]')?.textContent).toContain('0x0000…0001');
+    expect(container.querySelector('[data-receive-address]')?.textContent).toContain(
+      account.address
+    );
   }
 }
 
@@ -206,7 +208,7 @@ async function receiveNetworkQrUsesItsNetworkNameAndArtwork() {
         expect(logo?.querySelector('img')).not.toBeNull();
       }
       const address = container.querySelector('[data-receive-address] .font-mono');
-      expect(address?.textContent).toBe('0x0000…0001');
+      expect(address?.textContent).toBe(account.address);
       expect(address?.getAttribute('title')).toBe(account.address);
       expect(
         container.querySelector('[data-receive-page="address"]')?.classList.contains('gap-section')

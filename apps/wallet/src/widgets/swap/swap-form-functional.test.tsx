@@ -8,7 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ethers } from 'ethers';
 import { MotionConfig } from 'framer-motion';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { createSwapEvm } from '@/lib/swap/evm-22-33-121.fixture';
 import { CONTRACTS, TOKENS, quoteBuy } from '@/lib/swap/sdk';
 import { SWAP_TOKENS, getSwapQuotes, setSwapNetwork, type SwapToken } from '@/lib/swap';
@@ -53,6 +53,12 @@ import {
   SWAP_FORM_WORDS,
   type SwapButtonInputs,
 } from './swapButtonState';
+
+vi.hoisted(() => {
+  const bytes = structuredClone(new Uint8Array());
+  vi.stubGlobal('Uint8Array', bytes.constructor);
+  vi.stubGlobal('ArrayBuffer', bytes.buffer.constructor);
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -355,6 +361,7 @@ afterAll(async () => {
   evm?.provider.destroy();
   server?.closeAllConnections();
   if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
+  vi.unstubAllGlobals();
 });
 
 function WalletProbe() {
@@ -485,6 +492,7 @@ async function locked_wallet_shows_the_existing_unlock_prompt() {
   const phrase = await wallet.generateLocalPhrase(12);
   await act(async () => wallet.createLocalWallet(phrase, '593827'));
   await until(() => expect(wallet.status).toBe('ready'));
+  expect(wallet.localState.locked).toBe(false);
   await act(async () => wallet.lockLocal());
   await mount(
     <ShellProvider>
@@ -492,6 +500,8 @@ async function locked_wallet_shows_the_existing_unlock_prompt() {
     </ShellProvider>
   );
   await until(() => expect(wallet.status).toBe('locked'));
+  expect(wallet.localState.locked).toBe(true);
+  expect(wallet.wallet).toBeNull();
   expect(document.querySelector('[data-view="lock"]')).not.toBeNull();
   expect(document.getElementById('pax-swap-amount')).toBeNull();
 }
@@ -877,12 +887,12 @@ async function slippage_validation_is_linked_to_its_field() {
   await mount(<Slippage />);
   const field = document.querySelector<HTMLInputElement>('#pax-swap-slippage-custom')!;
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '7');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '50');
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
   expect(field.getAttribute('aria-invalid')).toBe('true');
   expect(field.getAttribute('aria-describedby')).toBe('pax-swap-slippage-error');
-  expect(document.getElementById('pax-swap-slippage-error')?.textContent).toBe('Enter 0.01% to 5%');
+  expect(document.getElementById('pax-swap-slippage-error')?.textContent).toBe('Enter 0.01% to 49.99%');
   const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].find(
     (button) => button.textContent === en.common.confirm
   )!;

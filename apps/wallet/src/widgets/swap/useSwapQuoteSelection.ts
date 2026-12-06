@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { SwapQuote } from '@/lib/swap';
-import { readSwapTokenApproval, type SwapTokenApproval } from './useSwapBalances';
+import type { SwapTokenApproval } from './useSwapBalances';
+import { buildSwap, type SwapBuild } from '@/lib/swap/build';
 import { swapQuoteInputIdentity, useSwapQuotes, type UseSwapQuotesOptions } from './useSwapQuotes';
 
 export interface SwapApproval {
@@ -74,7 +75,7 @@ export function useSwapQuoteSelection(options: UseSwapQuotesOptions) {
 }
 
 export type SwapApprovalRequirement =
-  | SwapTokenApproval
+  | (SwapTokenApproval & { spender?: string; unlimited?: boolean })
   | { status: 'checking' }
   | { status: 'unavailable' };
 
@@ -83,30 +84,59 @@ export function useSwapApprovalRequirement(approval: SwapApproval | null) {
   const [checked, setChecked] = useState<{
     approval: SwapApproval;
     attempt: number;
-    requirement: SwapApprovalRequirement;
+    build: SwapBuild | null;
+    error: string;
   } | null>(null);
   useEffect(() => {
     if (!approval) return;
     let live = true;
-    void readSwapTokenApproval(approval.quote, approval.recipient).then(
-      (requirement) => {
-        if (live) setChecked({ approval, attempt, requirement });
+    void buildSwap(
+      approval.quote,
+      {
+        tokenIn: approval.quote.tokenIn,
+        tokenOut: approval.quote.tokenOut,
+        amountIn: approval.quote.amountIn,
+        slippageBps: approval.slippageBps,
+        recipient: approval.recipient,
       },
-      () => {
-        if (live) setChecked({ approval, attempt, requirement: { status: 'unavailable' } });
+      approval.recipient
+    ).then(
+      (build) => {
+        if (live) setChecked({ approval, attempt, build, error: '' });
+      },
+      (reason: unknown) => {
+        if (live)
+          setChecked({
+            approval,
+            attempt,
+            build: null,
+            error: reason instanceof Error ? reason.message : 'Swap could not be prepared',
+          });
       }
     );
     return () => {
       live = false;
     };
   }, [approval, attempt]);
-  const requirement: SwapApprovalRequirement = !approval
-    ? { status: 'not-required' }
-    : checked?.approval === approval && checked.attempt === attempt
-      ? checked.requirement
-      : { status: 'checking' };
+  const current = checked?.approval === approval && checked?.attempt === attempt ? checked : null;
+  const build = current?.build ?? null;
+  const entry = build?.transactions.find((transaction) => transaction.kind === 'approval');
+  const requirement: SwapApprovalRequirement = !current
+    ? { status: 'checking' }
+    : !build
+      ? { status: 'unavailable' }
+      : entry?.kind === 'approval'
+        ? {
+            status: 'required',
+            token: approval!.quote.tokenIn,
+            amount: entry.amount.toString(),
+            spender: entry.spender,
+            unlimited: entry.unlimited,
+            exact: true,
+          }
+        : { status: 'not-required' };
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
-  return { requirement, retry };
+  return { requirement, retry, build, error: current?.error ?? '' };
 }
 
 export function canConfirmSwapApproval(requirement: SwapApprovalRequirement): boolean {

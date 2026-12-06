@@ -1,0 +1,51 @@
+[meta]
+name = "Goal 2: network work for EvoSwap pools"
+version = "0.2.11"
+intro = "The Paxeer network serves EvoSwap pools natively: stable markets and a streaming sidecar, a pricefeed v2 read with an aggregate log, first-in-block oracle refresh, a curve-maths precompile, node and explorer reads; every consensus change is behind one plan and qualified on both execution paths."
+
+[req.1]
+title = "Feed additions"
+ac_1 = "THE sidecar SHALL publish index symbols for USDC, USDT and USDL and prefer a fresh stream with the poll as fallback, shown by its cases."
+ac_2 = "THE stable market append SHALL exist as a proposal file and SHALL NOT be submitted."
+
+[req.2]
+title = "Pricefeed v2"
+ac_1 = "With V2Live the aggregate SHALL record newest source time, reporting power, dispersion and round sequence, and with it off nothing SHALL change, shown by keeper cases."
+ac_2 = "getRound and getRounds SHALL answer per the contract member with the existing gas table, shown by golden files."
+
+[req.3]
+title = "Aggregate log"
+ac_1 = "A kind-4 synthetic receipt SHALL carry one PriceAggregated log per changed market in id order while kinds 1 to 3 keep hashes and indices."
+ac_2 = "eth_getLogs SHALL return those logs."
+
+[req.4]
+title = "First-in-block oracle refresh"
+ac_1 = "With OpenAggregationLive an EVM transaction SHALL read the aggregate made at its block Open after the price lane."
+ac_2 = "Leader and follower SHALL produce identical state and receipts, and applycheck forms SHALL agree."
+ac_3 = "A second aggregation without new observations SHALL change nothing, and perps EndBlock SHALL read as before."
+
+[req.5]
+title = "Curve-maths precompile"
+ac_1 = "pmmmath SHALL equal every handed-off vector with fixed gas."
+ac_2 = "pmmmath SHALL hold no state and refuse delegatecall."
+
+[req.6]
+title = "Upgrade plan"
+ac_1 = "ONE plan SHALL activate the stage-2 consensus items, named by one constant that is not v7.0, with first-in-block only by plan info."
+ac_2 = "Replay below the plan SHALL be identical, and 0x101F SHALL be in the fail-fast set."
+ac_3 = "THE ledger entry and draft notes SHALL exist, and nothing SHALL be scheduled or released."
+
+[req.7]
+title = "Node reads"
+ac_1 = "THE px methods SHALL answer per the contract member without a consensus change."
+
+[req.8]
+title = "Explorer"
+ac_1 = "THE explorer SHALL index pool events and aggregate logs."
+ac_2 = "THE explorer SHALL serve the pool and round routes with keyset paging."
+
+[req.9]
+title = "Qualification"
+ac_1 = "THE harness SHALL run applycheck forms on a loopback localnet only."
+ac_2 = "EVERY stage-2 behaviour and the evoswap first-of-kind set SHALL pass the three forms across the plan height."
+ac_3 = "A release checklist SHALL name the evidence each owner decision needs."

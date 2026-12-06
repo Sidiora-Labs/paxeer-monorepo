@@ -135,6 +135,27 @@ func (k Keeper) aggregateMarket(ctx sdk.Context, marketID uint64, candidates []c
 		Sources:     uint32(len(agreeing)),
 	}
 	k.set(ctx, types.AggregateKey(marketID), aggregate)
+	if k.IsV2Live(ctx) {
+		ext, _ := k.GetAggregateExt(ctx, marketID)
+		if prev == nil || !prev.IndexPrice.Equal(index) || prev.TimestampMs != timestamp {
+			ext.RoundSeq++
+		}
+		ext.NewestSourceMs = timestamp
+		reportingPower, deviation := sdk.ZeroInt(), sdk.ZeroInt()
+		for _, c := range agreeing {
+			reportingPower = reportingPower.Add(c.power)
+			if c.record.SourceTimestampMs > ext.NewestSourceMs {
+				ext.NewestSourceMs = c.record.SourceTimestampMs
+			}
+			if delta := c.record.IndexPrice.Sub(index).Abs(); delta.GT(deviation) {
+				deviation = delta
+			}
+		}
+		ext.ReportingPowerBps = uint32(reportingPower.Mul(bps).Quo(totalPower).Uint64())
+		// Round the largest survivor deviation up without floating-point arithmetic.
+		ext.DispersionBps = uint32(deviation.Mul(bps).Add(index).SubRaw(1).Quo(index).Uint64())
+		k.SetAggregateExt(ctx, marketID, ext)
+	}
 	ctx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeAggregate,
 		sdk.NewAttribute(types.AttributeMarketID, strconv.FormatUint(marketID, 10)),
 		sdk.NewAttribute(types.AttributeIndexPrice, aggregate.IndexPrice.String()),

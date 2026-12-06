@@ -55,6 +55,21 @@
       ],
       "@scure/bip39/*": [
         "./node_modules/@scure/bip39/*"
+      ],
+      "@paxeer/wallet-vault": [
+        "../../sdk/wallet-vault/src/index.ts"
+      ],
+      "@paxeer/wallet-vault/*": [
+        "../../sdk/wallet-vault/src/*/index.ts"
+      ],
+      "@paxeer/wallet-core": [
+        "../../sdk/wallet-core/src/index.ts"
+      ],
+      "@paxeer/wallet-core/*": [
+        "../../sdk/wallet-core/src/*/index.ts"
+      ],
+      "@paxeer/wallet-core/swap/*": [
+        "../../sdk/wallet-core/src/swap/*"
       ]
     }
   },

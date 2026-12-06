@@ -17,7 +17,7 @@ import { useOverlayRoot } from '@/components/ui/overlay/presence';
 import { OVERLAY } from '@/components/ui/overlay/styles';
 import { cn } from '@/lib/cn';
 import { useInterface } from '@/theme/interface';
-import { WORDING as W } from './wording';
+import { useSetupWords } from './wording';
 
 function DesktopPrompt({
   open,
@@ -42,6 +42,7 @@ function DesktopPrompt({
   actionDisabled?: boolean;
   alternative?: ReactNode;
 }) {
+  const W = useSetupWords();
   const root = useOverlayRoot(open);
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -149,6 +150,7 @@ export function DiscardPrompt({
   onDiscard(): void;
   onKeep(): void;
 }) {
+  const W = useSetupWords();
   const desktop = useInterface() === 'desktop';
   if (desktop) {
     return (
@@ -200,6 +202,7 @@ export function ReplacePrompt({
   onCancel(): void;
   onUnlock(): void;
 }) {
+  const W = useSetupWords();
   const desktop = useInterface() === 'desktop';
   const [held, setHeld] = useState(false);
   useEffect(() => {
@@ -236,6 +239,7 @@ export function ReplacePrompt({
     return (
       <KitDialog
         variant="sheet"
+        closeLabel={W.close}
         open={open}
         onClose={onCancel}
         closeDisabled={busy}
@@ -309,6 +313,7 @@ export function ReplacePrompt({
   }
   return (
     <KitDialog
+      closeLabel={W.close}
       variant="sheet"
       open={open}
       onClose={onCancel}

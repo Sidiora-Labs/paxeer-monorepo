@@ -8,5 +8,9 @@ import (
 // MidBlocker updates the aggregate of every enabled market; it does nothing
 // while the store holds no params.
 func MidBlocker(ctx sdk.Context, k keeper.Keeper) {
+	prev := k.SnapshotAggregates(ctx)
 	k.Aggregate(ctx)
+	if k.IsV2Live(ctx) {
+		k.EmitAggregateLogs(ctx, prev)
+	}
 }

@@ -20,6 +20,8 @@ import (
 	tmconfig "github.com/Sidiora-Labs/Paxeer-X-Network/consensus/config"
 	tmproto "github.com/Sidiora-Labs/Paxeer-X-Network/consensus/proto/tendermint/types"
 	gigalib "github.com/Sidiora-Labs/Paxeer-X-Network/engine/executor/lib"
+	pricefeedkeeper "github.com/Sidiora-Labs/Paxeer-X-Network/modules/pricefeed/keeper"
+	pricefeedtypes "github.com/Sidiora-Labs/Paxeer-X-Network/modules/pricefeed/types"
 	seqkeeper "github.com/Sidiora-Labs/Paxeer-X-Network/modules/sequencer/keeper"
 	seqtypes "github.com/Sidiora-Labs/Paxeer-X-Network/modules/sequencer/types"
 	app "github.com/Sidiora-Labs/Paxeer-X-Network/node"
@@ -44,7 +46,7 @@ type applyCheckHome struct {
 	commit sdk.CommitID
 }
 
-func newApplyCheckHome(t *testing.T, rotated bool) applyCheckHome {
+func newApplyCheckHome(t *testing.T, rotated bool, setup ...func(*app.TestWrapper)) applyCheckHome {
 	t.Helper()
 	previous := app.EnableOCC
 	app.EnableOCC = false
@@ -74,6 +76,9 @@ func newApplyCheckHome(t *testing.T, rotated bool) applyCheckHome {
 	require.NoError(t, a.SequencerKeeper.InitReceiptKeyState(w.Ctx, a.GetSubspace(seqtypes.ModuleName), keys))
 	require.NoError(t, a.SequencerKeeper.SetActivationHeight(w.Ctx, 3))
 	a.UpgradeKeeper.SetDone(w.Ctx, app.MergeUpgrade)
+	for _, configure := range setup {
+		configure(w)
+	}
 	for height := int64(1); height <= 2; height++ {
 		if height == 2 && rotated {
 			keys[0].LastHeight = 1
@@ -285,4 +290,54 @@ func TestApplyCheckEngineLibrary(t *testing.T) {
 			require.NoError(t, err, "%s", output)
 		})
 	}
+}
+
+func TestApplyCheckOpenPriceLaneForms(t *testing.T) {
+	feeder := utils.NewSigner()
+	f := newApplyCheckHome(t, false, func(w *app.TestWrapper) {
+		a, ctx := w.App, w.Ctx
+		_, err := a.StakingKeeper.ApplyAndReturnValidatorSetUpdates(ctx)
+		require.NoError(t, err)
+		validators := a.StakingKeeper.GetBondedValidatorsByPower(ctx)
+		require.Len(t, validators, 1)
+		w.FundAcc(feeder.AccountAddress, sdk.NewCoins(sdk.NewInt64Coin("uhpx", 1_000_000)))
+		require.NoError(t, pricefeedkeeper.InitV6120(ctx, a.PricefeedKeeper))
+		params := a.PricefeedKeeper.GetParams(ctx)
+		params.MinSources = 1
+		require.NoError(t, a.PricefeedKeeper.SetParams(ctx, params))
+		_, _, err = a.PricefeedKeeper.RegisterFeedKey(ctx, validators[0].GetOperator(), feeder.PrivateKey.PubKey().Bytes())
+		require.NoError(t, err)
+		a.PricefeedKeeper.SetGoal2Flags(ctx, pricefeedtypes.Goal2Flags{V2Live: true, OpenAggregationLive: true})
+	})
+	a := openApplyCheckHome(t, f)
+	sourceMs := uint64(time.Unix(1_800_000_002, 0).UnixMilli())
+	price := signCosmos(t, a.GetCheckCtx(), &harness{app: a}, feeder, 200_000, &pricefeedtypes.MsgSubmitPrices{
+		Feeder: feeder.AccountAddress.String(), Observations: []pricefeedtypes.Observation{{MarketId: 0, Sequence: 1,
+			IndexPrice: sdk.NewIntWithDecimal(1000, 18).String(), MarkPrice: sdk.NewIntWithDecimal(1001, 18).String(), SourceTimestampMs: sourceMs}},
+	}, sdk.NewCoins())
+	require.NoError(t, a.Close())
+	f.txs = append([][]byte{price}, f.txs...)
+	before := applyCheckFiles(t, f.home)
+	key, err := sequencer.NewApplyCheckReceiptKey()
+	require.NoError(t, err)
+	report, err := app.ApplyCheckHomeWithOptions(t.Context(), f.home, f.txs, time.Time{}, sequencer.ApplyCheck{ReceiptKey: key}, app.ApplyCheckOptions{StandInReceiptKey: true})
+	require.NoError(t, err)
+	require.True(t, report.Comparison.Equal, "%+v", report.Comparison)
+	require.Len(t, report.Forms, 3)
+	for _, form := range report.Forms {
+		require.Empty(t, form.Error)
+		require.Empty(t, form.Panic)
+		require.Len(t, form.Results, 3)
+		require.Zero(t, form.Results[0].Code)
+		require.NotEmpty(t, form.Results[0].Events)
+		require.Nil(t, form.Results[0].Receipt)
+		for i, signed := range f.signed {
+			result := form.Results[i+1]
+			require.Zero(t, result.Code)
+			require.Empty(t, result.ReceiptError)
+			require.NotNil(t, result.Receipt)
+			require.Equal(t, signed.Hash().Hex(), result.Receipt.TxHashHex)
+		}
+	}
+	require.Equal(t, before, applyCheckFiles(t, f.home))
 }

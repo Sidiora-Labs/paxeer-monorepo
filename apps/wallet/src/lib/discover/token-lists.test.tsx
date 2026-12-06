@@ -106,7 +106,7 @@ async function discover_nondefault_empty_rankings_show_an_empty_list_with_refres
   for (const category of categories) {
     const data: DiscoverList = { source: 'ranking', items: [] };
     expect(rowsFor(category, data)).toEqual({ state: 'empty', source: null, rows: [] });
-    expect(rowsFor(category, explorer)).toEqual({ state: 'empty', source: null, rows: [] });
+    expect(rowsFor(category, explorer)).toEqual(rowsFor('trending', explorer));
     await render(<TokenList key={category} category={category} data={data} />);
     expect(container.querySelector('[data-state="empty"]')).not.toBeNull();
     expect(container.textContent).toContain(DISCOVER_TOKEN_WORDING.empty);
@@ -118,10 +118,19 @@ async function discover_nondefault_empty_rankings_show_an_empty_list_with_refres
     expect(container.querySelectorAll('button')).toHaveLength(1);
     await act(async () => refresh?.click());
     expect(container.querySelector('output')?.textContent).toBe('1');
+    await render(<TokenList key={`${category}-explorer`} category={category} data={explorer} />);
+    expect(container.querySelector('[data-state="rows"]')).not.toBeNull();
+    expect(container.querySelectorAll('[data-source="explorer"]')).toHaveLength(1);
+    expect(container.textContent).toContain('Discover token');
+    expect(container.textContent).toContain(DISCOVER_TOKEN_WORDING.fallback);
+    expect(container.querySelector('[data-state="empty"]')).toBeNull();
   }
 }
 
 async function discover_default_fallback_shows_one_explanatory_footnote() {
+  expect(DISCOVER_TOKEN_WORDING.fallback).toBe(
+    'Tokens known to the explorer. Rankings are not available right now.'
+  );
   expect(rowsFor('trending', explorer).source).toBe('explorer');
   await render(<TokenList category="trending" data={explorer} />);
   expect(container.querySelector('[data-state="rows"]')).not.toBeNull();

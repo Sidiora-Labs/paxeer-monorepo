@@ -52,6 +52,10 @@ const config = [
                 '@/server/**',
                 '@/widgets/**',
                 '@/lib/wallet/v2/**',
+                '!@paxeer/wallet-vault',
+                '!@paxeer/wallet-vault/**',
+                '!@paxeer/wallet-core',
+                '!@paxeer/wallet-core/**',
               ],
               message: 'Domain contracts cannot depend on application or implementation layers.',
             },
@@ -68,7 +72,14 @@ const config = [
         {
           patterns: [
             {
-              group: ['@/lib/wallet/v2/**', '@/server/**'],
+              group: [
+                '@/lib/wallet/v2/**',
+                '@/server/**',
+                '!@paxeer/wallet-vault',
+                '!@paxeer/wallet-vault/**',
+                '!@paxeer/wallet-core',
+                '!@paxeer/wallet-core/**',
+              ],
               message: 'UI code must use public custody or server-edge contracts.',
             },
           ],

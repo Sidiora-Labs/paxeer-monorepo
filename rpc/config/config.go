@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"net"
 	"runtime"
+	"strconv"
 	"time"
 
 	servertypes "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/server/types"
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/rpc"
 	"github.com/spf13/cast"
 )
@@ -52,10 +54,31 @@ const (
 	MinFilterTimeout = 2 * time.Nanosecond
 )
 
-// EVMRPC Config defines configurations for EVM RPC server on this node
+// PoolsConfig selects the contracts used for read-only pool RPC calls.
+type PoolsConfig struct {
+	Manager    string `mapstructure:"manager"`
+	Quoter     string `mapstructure:"quoter"`
+	StartBlock int64  `mapstructure:"startBlock"`
+}
+
+// Validate checks optional pool contract addresses before they reach the call path.
+func (p PoolsConfig) Validate() error {
+	if p.StartBlock < 0 {
+		return fmt.Errorf("pools.startBlock must be non-negative")
+	}
+	for key, value := range map[string]string{"manager": p.Manager, "quoter": p.Quoter} {
+		if value != "" && (!common.IsHexAddress(value) || len(value) != 42 || value[:2] != "0x" || common.HexToAddress(value) == (common.Address{})) {
+			return fmt.Errorf("pools.%s must be a nonzero 0x-prefixed address", key)
+		}
+	}
+	return nil
+}
+
+// Config defines configurations for the EVM RPC server on this node.
 type Config struct {
-	PxInferenceProgram string `mapstructure:"px_inference_program"`
-	PxInferenceReader  string `mapstructure:"px_inference_reader"`
+	Pools              PoolsConfig `mapstructure:"pools"`
+	PxInferenceProgram string      `mapstructure:"px_inference_program"`
+	PxInferenceReader  string      `mapstructure:"px_inference_reader"`
 
 	// PxIndexerURL supplies px_listAssets and history reads from one indexer; empty means unavailable.
 	PxIndexerURL string `mapstructure:"px_indexer_url"`
@@ -321,6 +344,26 @@ func ReadConfig(opts servertypes.AppOptions) (Config, error) {
 	cfg.PxInferenceProgram, _ = cast.ToStringE(opts.Get("evm.px_inference_program"))
 	cfg.PxInferenceReader, _ = cast.ToStringE(opts.Get("evm.px_inference_reader"))
 	var err error
+	if v := opts.Get("pools.startBlock"); v != nil {
+		// Parse the decimal text to reject fractional and overflowing heights.
+		value, conversionErr := cast.ToStringE(v)
+		if conversionErr != nil {
+			return cfg, fmt.Errorf("pools.startBlock: %w", conversionErr)
+		}
+		if cfg.Pools.StartBlock, err = strconv.ParseInt(value, 10, 64); err != nil {
+			return cfg, fmt.Errorf("pools.startBlock: %w", err)
+		}
+	}
+	for key, target := range map[string]*string{"pools.manager": &cfg.Pools.Manager, "pools.quoter": &cfg.Pools.Quoter} {
+		if v := opts.Get(key); v != nil {
+			if *target, err = cast.ToStringE(v); err != nil {
+				return cfg, fmt.Errorf("%s: %w", key, err)
+			}
+		}
+	}
+	if err := cfg.Pools.Validate(); err != nil {
+		return cfg, err
+	}
 	if v := opts.Get("evm.px_indexer_url"); v != nil {
 		if cfg.PxIndexerURL, err = cast.ToStringE(v); err != nil {
 			return cfg, fmt.Errorf("evm.px_indexer_url: %w", err)
@@ -564,6 +607,13 @@ const ConfigTemplate = `
 ###############################################################################
 ###                            EVM Configuration                            ###
 ###############################################################################
+
+[pools]
+# Optional contracts for px pool reads. Empty addresses leave these reads unavailable.
+manager = {{ printf "%q" .EVM.Pools.Manager }}
+quoter = {{ printf "%q" .EVM.Pools.Quoter }}
+# First block to scan for pool initialization logs (0 starts at genesis).
+startBlock = {{ .EVM.Pools.StartBlock }}
 
 [evm]
 # Maximum number of requests in an RPC batch.

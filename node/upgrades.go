@@ -221,6 +221,7 @@ func (app *App) RegisterUpgradeHandlers() {
 	// carries.
 	app.UpgradeKeeper.SetUpgradeHandler(MergeUpgrade, app.mergeUpgradePlan)
 	app.UpgradeKeeper.SetUpgradeHandler(AnchorStoreDeleteUpgrade, app.runAnchorStoreDeleteUpgrade)
+	app.UpgradeKeeper.SetUpgradeHandler(GOAL2_PLAN_NAME, app.runGoal2Upgrade)
 }
 
 func (app *App) runAnchorStoreDeleteUpgrade(ctx sdk.Context, plan upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
@@ -290,6 +291,7 @@ func (app *App) xwebLive(ctx sdk.Context) bool {
 // refreshXWebPrecompile serves the xweb precompile exactly when the xweb
 // module is live in the state of ctx.
 func (app *App) refreshXWebPrecompile(ctx sdk.Context) {
+	app.goal2Live = app.goal2LiveInState(ctx)
 	app.setXWebPrecompile(app.xwebLive(ctx))
 }
 
@@ -306,7 +308,7 @@ func (app *App) setXWebPrecompile(live bool) {
 	if app.customPrecompiles == nil {
 		return
 	}
-	app.EvmKeeper.SetCustomPrecompiles(v6120PrecompileSet(app.customPrecompiles, app.v6120Next, live, app.v6120Live), LatestUpgrade)
+	app.EvmKeeper.SetCustomPrecompiles(app.goal2PrecompileSet(v6120PrecompileSet(app.customPrecompiles, app.v6120Next, live, app.v6120Live)), LatestUpgrade)
 }
 
 // xwebPrecompileSet copies the custom precompile set, leaving out the xweb
@@ -677,7 +679,7 @@ func (app *App) validateMergePrecompiles() error {
 // knownUpgradePlans names, in the order they apply, the plans the application
 // applies from the upgrade info file an operator leaves on disk.
 func knownUpgradePlans() []string {
-	return []string{ActivationUpgrade, V610Upgrade, V6120Upgrade, MergeUpgrade, AnchorStoreDeleteUpgrade}
+	return []string{ActivationUpgrade, V610Upgrade, V6120Upgrade, MergeUpgrade, AnchorStoreDeleteUpgrade, GOAL2_PLAN_NAME}
 }
 
 // upgradePlanPending reports whether the named plan is one of those the
@@ -769,7 +771,7 @@ func (app *App) resolveNamedUpgradePlan(ctx sdk.Context, name string, height int
 		return scheduled, nil
 	}
 	plan := upgradetypes.Plan{Name: name, Height: height}
-	if name != MergeUpgrade {
+	if name != MergeUpgrade && name != GOAL2_PLAN_NAME {
 		return plan, nil
 	}
 	path, err := app.UpgradeKeeper.GetUpgradeInfoPath()
@@ -786,7 +788,17 @@ func (app *App) resolveNamedUpgradePlan(ctx sdk.Context, name string, height int
 		Info   string `json:"info"`
 	}
 	if err := json.Unmarshal(bz, &disk); err != nil {
-		return plan, fmt.Errorf("merge upgrade info: %w", err)
+		return plan, fmt.Errorf("upgrade %s info: %w", name, err)
+	}
+	if name == GOAL2_PLAN_NAME {
+		if disk.Name != name || disk.Height != height {
+			return plan, fmt.Errorf("goal-2 operator plan requires matching name and height")
+		}
+		if _, err := goal2FirstInBlock(disk.Info); err != nil {
+			return plan, err
+		}
+		plan.Info = disk.Info
+		return plan, nil
 	}
 	if disk.Name != name || disk.Height != height || disk.Info == "" || !json.Valid([]byte(disk.Info)) {
 		return plan, fmt.Errorf("operator merge plan requires matching name, height and info containing sequencer genesis")

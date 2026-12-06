@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
+import { webcrypto } from 'node:crypto';
 import { act, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ShellRouteName } from '@/domains/shell';
 import { PAXEER_CONFIG } from '@/lib/constants';
 import { virtualNetwork, VIRTUAL_CHAIN_ID_BASE } from '@/lib/networks';
+import { createMemoryStore, type WalletStore } from '@/lib/wallet/v2/store';
 import { preferencesRepository } from '@/platform/storage/repositories';
 import { LocaleProvider } from '@/providers/LocaleProvider';
-import { WalletProvider } from '@/wallet/WalletProvider';
+import { WalletProvider, useWallet, type WalletContextValue } from '@/wallet/WalletProvider';
 import { ProofHost, resetProofForTests } from '@/widgets/lock/proof';
 import '@/widgets/receive/shell-route';
 import '@/widgets/settings/shell-route';
@@ -28,11 +30,17 @@ let container: HTMLDivElement;
 let shell: ShellCore;
 let preferences: ReturnType<typeof preferencesRepository.read>;
 let removers: (() => void)[];
+let wallet: WalletContextValue;
+let store: WalletStore;
+const PIN = '5938274';
+const PHRASE = `${'test '.repeat(11)}junk`;
 
 function Probe() {
   const core = useShellCore();
+  const currentWallet = useWallet();
   useLayoutEffect(() => {
     shell = core;
+    wallet = currentWallet;
   });
   return null;
 }
@@ -49,7 +57,7 @@ async function mount(url = '/wallet/') {
     root = createRoot(container);
     root.render(
       <LocaleProvider>
-        <WalletProvider config={null} identity={null}>
+        <WalletProvider config={null} identity={null} local={{ store }}>
           <ShellProvider interface="desktop">
             <Probe />
             <DesktopOverlayHost />
@@ -84,6 +92,13 @@ async function back() {
 }
 
 beforeEach(() => {
+  const bytes = structuredClone(new Uint8Array());
+  vi.stubGlobal('Uint8Array', bytes.constructor);
+  vi.stubGlobal('ArrayBuffer', bytes.buffer.constructor);
+  vi.stubGlobal('crypto', webcrypto);
+  localStorage.clear();
+  sessionStorage.clear();
+  store = createMemoryStore();
   document.documentElement.setAttribute('data-interface', 'desktop');
   document.documentElement.setAttribute('data-motion', 'reduced');
   document.documentElement.setAttribute('data-input', 'keyboard');
@@ -114,6 +129,7 @@ afterEach(async () => {
   preferencesRepository.write(preferences);
   document.documentElement.removeAttribute('data-motion');
   document.documentElement.removeAttribute('data-input');
+  vi.unstubAllGlobals();
 });
 
 function nullAnchorPresentsCurrencyAsADialog() {
@@ -205,9 +221,11 @@ test(heldRouteDialogsIgnoreEscapeCloseAndScrim.name, heldRouteDialogsIgnoreEscap
 
 async function changePinDialogStaysOpenOnEscapeDuringAHold() {
   await mount();
+  await act(async () => wallet.createLocalWallet(PHRASE, PIN));
+  expect(wallet.status).toBe('ready');
   await run(() => shell.openSheet({ name: 'settings', page: 'security/change-pin' }));
   const pin = control('[data-view="proof"] [data-part="pin-field"]');
-  for (const key of '123456') {
+  for (const key of PIN) {
     await run(() => pin.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
   }
   await run(() => control('[data-part="proof-approve"]').click());
@@ -230,6 +248,8 @@ test(changePinDialogStaysOpenOnEscapeDuringAHold.name, changePinDialogStaysOpenO
 
 async function receivePageChangesFocusTheDialogAndBackRestoresTheNetwork() {
   await mount();
+  await act(async () => wallet.createLocalWallet(PHRASE, PIN));
+  expect(wallet.status).toBe('ready');
   await run(() => shell.openSheet({ name: 'receive' }));
   const panel = dialog();
   const network = Array.from(panel.querySelectorAll<HTMLButtonElement>('button')).find((button) =>

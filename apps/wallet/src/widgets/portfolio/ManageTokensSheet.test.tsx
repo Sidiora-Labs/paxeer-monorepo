@@ -44,6 +44,7 @@ const holdings: PortfolioHolding[] = [
 const portfolio = { native_balance: { balance_raw: '0' }, token_holdings: holdings };
 vi.mock('@/providers/WalletProvider', () => ({
   useWalletState: () => ({ activeAccount: { address: ADDRESS } }),
+  useWallet: () => ({ chainId: null }),
 }));
 vi.mock('@/lib/queries', () => ({
   usePortfolioQuery: () => ({

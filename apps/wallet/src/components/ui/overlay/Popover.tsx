@@ -57,6 +57,8 @@ export function Popover({
   );
   const [placement, setPlacement] = useState<Placement | null>(null);
   const [anchorWidth, setAnchorWidth] = useState<number | null>(null);
+  const measuredPlacement = useRef<Placement | null>(null);
+  const measuredAnchorWidth = useRef<number | null>(null);
   const [selfNamed, setSelfNamed] = useState(false);
   const id = useId();
   const closeRef = useRef(onClose);
@@ -114,9 +116,21 @@ export function Popover({
       current.style.maxHeight = `${next.maxHeight}px`;
       if (width === 'anchor') {
         current.style.width = `${rect.width}px`;
-        setAnchorWidth(rect.width);
+        if (measuredAnchorWidth.current !== rect.width) {
+          measuredAnchorWidth.current = rect.width;
+          setAnchorWidth(rect.width);
+        }
       }
-      setPlacement(next);
+      const previous = measuredPlacement.current;
+      if (
+        previous?.top !== next.top ||
+        previous.left !== next.left ||
+        previous.side !== next.side ||
+        previous.maxHeight !== next.maxHeight
+      ) {
+        measuredPlacement.current = next;
+        setPlacement(next);
+      }
     };
     // The anchor may move without changing size (a header that reflows); it is followed frame by frame.
     let frame = 0;
@@ -145,7 +159,8 @@ export function Popover({
   /* a menu or listbox inside names itself */
   useIsoLayoutEffect(() => {
     const first = panel.current?.firstElementChild;
-    setSelfNamed(Boolean(first && /^(menu|listbox)$/.test(first.getAttribute('role') ?? '')));
+    const next = Boolean(first && /^(menu|listbox)$/.test(first.getAttribute('role') ?? ''));
+    if (next !== selfNamed) setSelfNamed(next);
   });
 
   /* the layer: Escape, outside press, Tab out; focus in on open and back to the anchor on close */

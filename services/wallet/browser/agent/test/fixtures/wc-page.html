@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Pairing test</title>
+<body style="margin:0;background:white">
+  <img id="qr" alt="WalletConnect pairing" width="500" height="500">
+  <a id="pair" href="#">Connect wallet</a>
+  <button id="copy" type="button">Copy pairing</button>
+  <script>
+    window.showPairing = (uri, qr) => {
+      document.querySelector('#qr').src = qr;
+      document.querySelector('#pair').href = uri;
+      document.querySelector('#copy').onclick = () => navigator.clipboard.writeText(uri);
+    };
+  </script>
+</body>
+</html>

@@ -15,7 +15,7 @@ import { useInterface } from '@/theme/interface';
 import { ShellCoreContext } from '@/widgets/shell/context';
 import { useKeyboardInset } from '@/widgets/shell/useKeyboardInset';
 import type { SetupHost } from './types';
-import { WORDING as W } from './wording';
+import { useSetupWords } from './wording';
 
 /** Page title of a step: large title on the phone, 24 in the desktop card. */
 export const STEP_TITLE =
@@ -41,6 +41,7 @@ export interface SetupFrameProps {
   /** Content centred (the done step). */
   centred?: boolean;
   children: ReactNode;
+  notice?: ReactNode;
 }
 
 /**
@@ -59,9 +60,11 @@ function Frame({
   wide,
   centred,
   children,
+  notice,
   windowed = false,
   embedded = false,
 }: SetupFrameProps & { windowed?: boolean }) {
+  const W = useSetupWords();
   const keyboard = useKeyboardInset();
   const backLabel = closes ? W.close : W.back;
   const pinnedStyle =
@@ -86,10 +89,14 @@ function Frame({
           <DesktopHeader variant="brand-only" />
         </div>
       )}
-      <header className="sticky top-0 z-header flex h-header shrink-0 items-center gap-2 bg-pax-surface pl-1.5 pr-4 desktop:hidden">
+      <header className="sticky top-0 z-header flex h-header shrink-0 items-center gap-2 bg-pax-surface ps-1.5 pe-4 desktop:hidden">
         {onBack ? (
           <IconButton label={backLabel} glyph={24} onClick={onBack}>
-            {closes ? <X aria-hidden="true" /> : <ChevronLeft aria-hidden="true" />}
+            {closes ? (
+              <X aria-hidden="true" />
+            ) : (
+              <ChevronLeft aria-hidden="true" className="rtl:rotate-180" />
+            )}
           </IconButton>
         ) : (
           <span aria-hidden="true" className="size-hit shrink-0" />
@@ -99,7 +106,7 @@ function Frame({
             current={steps.current}
             total={steps.total}
             label={stepLabel}
-            className="mr-hit flex-1"
+            className="me-hit flex-1"
           />
         )}
       </header>
@@ -127,7 +134,7 @@ function Frame({
             {closes ? (
               <X aria-hidden="true" className="size-icon-sm" />
             ) : (
-              <ArrowLeft aria-hidden="true" className="size-icon-sm" />
+              <ArrowLeft aria-hidden="true" className="size-icon-sm rtl:rotate-180" />
             )}
             {backLabel}
           </button>
@@ -156,6 +163,7 @@ function Frame({
               )}
             >
               {children}
+              {notice}
             </div>
             {pinned && (
               <div style={pinnedStyle} className={cn('desktop:mt-6', embedded && 'mt-6')}>

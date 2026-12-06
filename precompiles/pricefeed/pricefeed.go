@@ -30,6 +30,8 @@ const (
 	GetPriceMethod                         = "getPrice"
 	GetPriceBySymbolMethod                 = "getPriceBySymbol"
 	GetPricesMethod                        = "getPrices"
+	GetRoundMethod                         = "getRound"
+	GetRoundsMethod                        = "getRounds"
 	GetMarketMethod                        = "getMarket"
 	GetMarketCountMethod                   = "getMarketCount"
 	MarketIDOfMethod                       = "marketIdOf"
@@ -73,7 +75,24 @@ func NewPrecompile(keepers utils.Keepers) (*Precompile, error) {
 }
 
 func NewPrecompileWithKeeper(keeper *pricefeedkeeper.Keeper, evmKeeper utils.EVMKeeper) (*Precompile, error) {
-	parsed, err := abi.JSON(strings.NewReader(pfabi.JSON))
+	return newPrecompileWithABI(keeper, evmKeeper, pfabi.JSON)
+}
+
+// NewPrecompileV2 is registered only by the goal-2 upgrade plan.
+func NewPrecompileV2(keepers utils.Keepers) (*Precompile, error) {
+	var keeper *pricefeedkeeper.Keeper
+	if wired, ok := keepers.(PriceFeedKeepers); ok {
+		keeper = wired.PriceFeedK()
+	}
+	return NewPrecompileV2WithKeeper(keeper, keepers.EVMK())
+}
+
+func NewPrecompileV2WithKeeper(keeper *pricefeedkeeper.Keeper, evmKeeper utils.EVMKeeper) (*Precompile, error) {
+	return newPrecompileWithABI(keeper, evmKeeper, pfabi.JSONV2)
+}
+
+func newPrecompileWithABI(keeper *pricefeedkeeper.Keeper, evmKeeper utils.EVMKeeper, definition string) (*Precompile, error) {
+	parsed, err := abi.JSON(strings.NewReader(definition))
 	if err != nil {
 		return nil, err
 	}
@@ -132,6 +151,14 @@ func (p PrecompileExecutor) Execute(ctx sdk.Context, method *abi.Method, caller 
 		return p.getPriceBySymbol(ctx, method, args)
 	case GetPricesMethod:
 		return p.getPrices(ctx, method, args)
+	case GetRoundMethod, GetRoundsMethod:
+		if _, ok := p.abi.Methods[method.Name]; !ok || !p.keeper.IsV2Live(ctx) {
+			return nil, fmt.Errorf("LXP_PRECOMPILE_UNKNOWN_METHOD: pricefeed: unknown method %s", method.Name)
+		}
+		if method.Name == GetRoundMethod {
+			return p.getRound(ctx, method, args)
+		}
+		return p.getRounds(ctx, method, args)
 	case GetMarketMethod:
 		return p.getMarket(ctx, method, args)
 	case GetMarketCountMethod:

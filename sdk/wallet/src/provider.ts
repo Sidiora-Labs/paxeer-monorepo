@@ -11,6 +11,7 @@ import {
 } from 'viem';
 import { readSequencerReceipt, waitForSequencerReceipt } from './receipt.js';
 import { parseReceiptKeyResponse } from './rpc.js';
+import { GatewayCapabilities, type GatewayCapability } from './capabilities.js';
 import {
   ChainDisconnectedError,
   DisconnectedError,
@@ -79,7 +80,8 @@ export interface BindingMarkerStore {
 
 export interface PaxeerProviderConfig {
   gatewayUrl: string;
-  rpcUrl: string;
+  rpcUrl?: string;
+  discoverRpc?: boolean;
   token: TokenSupplier;
   chainId?: number;
   confirm?: (request: ConfirmRequest) => boolean | Promise<boolean>;
@@ -200,10 +202,11 @@ export interface BindingStatus {
 export class PaxeerProvider implements Eip1193Provider {
   readonly isPaxeer = true;
   private readonly gatewayUrl: string;
-  private rpcUrl: string;
+  protected rpcUrl: string;
   private readonly token: TokenSupplier;
   private readonly confirm?: PaxeerProviderConfig['confirm'];
   private readonly fetchImpl: typeof fetch;
+  protected readonly gatewayCapabilities: GatewayCapabilities;
   private readonly bindingMarkers: BindingMarkerStore;
   private readonly listeners = new Map<ProviderEvent, Set<ProviderListener>>();
   private accounts: Hex[] = [];
@@ -215,18 +218,21 @@ export class PaxeerProvider implements Eip1193Provider {
   private accountToken: string | null = null;
   private binding: BindingStatus = { state: null, code: null, retriable: false };
   private readonly failedSends = new Map<string, string>();
+  private readonly sends = new Map<string, Promise<Response>>();
 
   constructor(config: PaxeerProviderConfig) {
     if (!config.gatewayUrl) throw new Error('PaxeerProvider: gatewayUrl required');
-    if (!config.rpcUrl) throw new Error('PaxeerProvider: rpcUrl required');
+    if (!config.rpcUrl && !config.discoverRpc)
+      throw new Error('PaxeerProvider: rpcUrl required');
     if (typeof config.token !== 'function')
       throw new Error('PaxeerProvider: token supplier required');
     this.gatewayUrl = config.gatewayUrl.replace(/\/$/, '');
-    this.rpcUrl = config.rpcUrl;
+    this.rpcUrl = config.rpcUrl ?? '';
     this.token = config.token;
     this.confirm = config.confirm;
     this.chainId = config.chainId ?? PAXEER_CHAIN_ID;
     this.fetchImpl = config.fetch ?? globalThis.fetch.bind(globalThis);
+    this.gatewayCapabilities = new GatewayCapabilities(this.gatewayUrl, this.fetchImpl);
     this.bindingMarkers = createBindingMarkerStore(config.bindingMarkerStore);
   }
 
@@ -255,9 +261,49 @@ export class PaxeerProvider implements Eip1193Provider {
 
   invalidateCapsSession(): void {
     this.capsGeneration += 1;
-    this.failedSends.clear();
+    for (const [intent, key] of this.failedSends) {
+      if (!this.retainSendKey(key)) this.failedSends.delete(intent);
+    }
     this.emit('message', { type: 'wallet_caps_invalidated' });
   }
+
+  protected retainSendKey(key: string): boolean {
+    return this.sends.has(key);
+  }
+
+  protected readSendCapabilities(token: string): Promise<ReadonlySet<GatewayCapability>> {
+    return this.gatewayCapabilities.read(token);
+  }
+
+  protected async fetchSend(
+    url: string,
+    init: RequestInit,
+    key: string,
+    _capabilities: ReadonlySet<GatewayCapability>,
+  ): Promise<Response> {
+    let request = this.sends.get(key);
+    if (!request) {
+      request = this.fetchImpl(url, init);
+      this.sends.set(key, request);
+    }
+    let response: Response;
+    try {
+      response = await request;
+    } catch (error) {
+      this.sends.delete(key);
+      throw error;
+    }
+    const body: unknown = await response.clone().json().catch(() => null);
+    if (response.status !== 202 && !(isRecord(body) && body.must_not_resubmit === true))
+      this.sends.delete(key);
+    return response.clone();
+  }
+
+  protected acceptSendResponse(
+    _response: Response,
+    _body: unknown,
+    _capabilities: ReadonlySet<GatewayCapability>,
+  ): void {}
 
   protected switchActiveChain(chainId: number, rpcUrl: string): void {
     const chainChanged = chainId !== this.chainId;
@@ -266,6 +312,10 @@ export class PaxeerProvider implements Eip1193Provider {
     this.activeChainSelected = true;
     this.invalidateCapsSession();
     if (chainChanged) this.emit('chainChanged', toQuantity(BigInt(chainId)));
+  }
+
+  protected acceptGatewayChain(chain: ChainInfo): void {
+    if (!this.rpcUrl) this.rpcUrl = chain.rpc_url;
   }
 
   disconnect(): void {
@@ -362,6 +412,7 @@ export class PaxeerProvider implements Eip1193Provider {
     let chainId = this.chainId;
     let binding: BindingStatus;
     if (me) {
+      this.acceptGatewayChain(me.chain);
       address = me.wallet.address;
       if (!this.activeChainSelected) chainId = me.chain.id;
       binding = { state: walletBindingState(me.wallet), code: null, retriable: false };
@@ -402,6 +453,15 @@ export class PaxeerProvider implements Eip1193Provider {
         throw error;
       }
       this.validateProvisionedWallet(provisioned.wallet);
+      if (!this.rpcUrl) {
+        const discovered = await this.gateway<{ chain: ChainInfo }>(
+          'GET',
+          '/v1/wallet/me',
+          undefined,
+          sessionToken,
+        );
+        this.acceptGatewayChain(discovered.chain);
+      }
       address = provisioned.wallet.address;
       if (!this.activeChainSelected) chainId = provisioned.wallet.chain_id;
       binding = {
@@ -457,7 +517,7 @@ export class PaxeerProvider implements Eip1193Provider {
     }
   }
 
-  private validateProvisionedWallet(wallet: PublicWallet): void {
+  protected validateProvisionedWallet(wallet: PublicWallet): void {
     if (!wallet || typeof wallet.address !== 'string' || !ADDRESS.test(wallet.address))
       throw new InvalidParamsError(
         'wallet.address',
@@ -520,6 +580,7 @@ export class PaxeerProvider implements Eip1193Provider {
       nonce: wire.nonce ?? null,
     });
     const key = this.failedSends.get(intent) ?? globalThis.crypto.randomUUID();
+    this.failedSends.set(intent, key);
     let response: SendTxResponse;
     try {
       response = await this.signingGateway<SendTxResponse>(
@@ -541,7 +602,8 @@ export class PaxeerProvider implements Eip1193Provider {
       if (error instanceof ProviderRpcError) throw error;
       throw new InvalidParamsError('response', (error as Error).message);
     }
-    if (this.failedSends.get(intent) === key) this.failedSends.delete(intent);
+    if (this.failedSends.get(intent) === key && !this.retainSendKey(key))
+      this.failedSends.delete(intent);
     return response.tx_hash;
   }
 
@@ -802,6 +864,8 @@ export class PaxeerProvider implements Eip1193Provider {
   }
 
   private async proxy(method: string, params: RequestArguments['params']): Promise<unknown> {
+    if (!this.rpcUrl) await this.requestAccounts();
+    if (!this.rpcUrl) throw new DisconnectedError('the wallet chain RPC is unavailable');
     this.rpcId += 1;
     let res: Response;
     try {
@@ -863,16 +927,25 @@ export class PaxeerProvider implements Eip1193Provider {
       throw new UnauthorizedError('session_changed', 'the wallet session changed');
     if (context) this.assertSigningContextNow(context);
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-    if (idempotencyKey !== undefined) headers['Idempotency-Key'] = idempotencyKey;
+    let capabilities: ReadonlySet<GatewayCapability> = new Set();
+    if (idempotencyKey !== undefined) {
+      capabilities = await this.readSendCapabilities(token).catch(() => new Set<GatewayCapability>());
+      if (context) await this.assertSigningContext(context);
+      if (capabilities.has('idempotency-key')) headers['Idempotency-Key'] = idempotencyKey;
+    }
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     let res: Response;
     try {
-      res = await this.fetchImpl(`${this.gatewayUrl}${path}`, {
+      const init: RequestInit = {
         method,
         headers,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
+      };
+      res = idempotencyKey === undefined
+        ? await this.fetchImpl(`${this.gatewayUrl}${path}`, init)
+        : await this.fetchSend(`${this.gatewayUrl}${path}`, init, idempotencyKey, capabilities);
     } catch (error) {
+      if (idempotencyKey !== undefined) this.gatewayCapabilities.invalidate();
       if (error instanceof ProviderRpcError) throw error;
       if (
         error instanceof Error &&
@@ -891,11 +964,16 @@ export class PaxeerProvider implements Eip1193Provider {
       payload = await res.json();
     } catch {
       payload = null;
+      if (idempotencyKey !== undefined) this.gatewayCapabilities.invalidate();
     }
+    if (context) await this.assertSigningContext(context);
     if (!res.ok) {
+      if (idempotencyKey !== undefined) this.gatewayCapabilities.invalidate();
+      if (idempotencyKey !== undefined) this.acceptSendResponse(res, payload, capabilities);
       if (res.status === 401) this.dropAccounts();
       throw gatewayRefusal(res.status, payload);
     }
+    if (idempotencyKey !== undefined) this.acceptSendResponse(res, payload, capabilities);
     return payload as T;
   }
 

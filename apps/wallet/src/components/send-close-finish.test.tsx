@@ -237,7 +237,7 @@ async function review_funds_shortfall_has_one_error_with_needed_and_available_fi
     expect(view.all('[data-ui="notice"]')).toHaveLength(1);
     expect(view.query('[data-ui="notice"]')?.getAttribute('data-tone')).toBe('error');
     expect(view.text('[data-ui="notice"]')).toBe(
-      `Not enough PAXNeeded ${shortfall!.needed} PAX · Available ${shortfall!.available} PAX`
+      `Not enough PAXNeeded ${shortfall!.needed} PAX · available ${shortfall!.available} PAX`
     );
   } finally {
     await view.unmount();
@@ -353,11 +353,11 @@ function transfer_explorer_uses_the_submitted_network_and_hides_an_absent_explor
   const network = transferExplorerNetwork({
     chainId: 125000001,
     rpcUrl: 'https://rpc.example',
-    explorerUrl: 'https://explorer.example/chains/1',
-    statusUrl: 'https://explorer.example/chains/1',
+    explorerUrl: 'https://paxscan.io/chains/1',
+    statusUrl: 'https://paxscan.io/chains/1',
   });
   expect(network?.chainId).toBe(125000001);
-  expect(explorerUrl('/tx/0x1234', network!)).toBe('https://explorer.example/chains/1/tx/0x1234');
+  expect(explorerUrl('/tx/0x1234', network!)).toBe('https://paxscan.io/chains/1/tx/0x1234');
   expect(transferExplorerNetwork(null)).toBeNull();
   expect(
     transferExplorerNetwork({

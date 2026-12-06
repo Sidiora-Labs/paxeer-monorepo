@@ -45,7 +45,6 @@ import { kitToast } from './kit';
 /** Overlay id of the shell's own dirty-sheet prompt. */
 export const DISCARD_OVERLAY = 'discard';
 const KEYBOARD_REASON = 'keyboard';
-const TRADE_ORIGIN = 'https://www.kindlelaunch.com';
 
 function newSession(): string {
   return (
@@ -414,7 +413,7 @@ export function ShellProvider({
   }, [goBackTo]);
 
   const openSheet = useCallback(
-    (route: RouteInput<SheetRoute>, opts?: { page?: string }) => {
+    (route: RouteInput<SheetRoute>, opts?: { page?: string; standalone?: boolean }) => {
       const target = nav.openSheet(locRef.current, route, opts, configRef.current);
       guarded(target, () =>
         commit(nav.openSheet(locRef.current, route, opts, configRef.current), 'push')
@@ -545,6 +544,17 @@ export function ShellProvider({
       const loc = locRef.current;
       const go = () => {
         clearDirty(locRef.current.sheets.map((s) => s[0]?.id));
+        try {
+          window.sessionStorage.setItem(
+            'paxport:v1:page-return',
+            JSON.stringify({
+              path: new URL(path, window.location.origin).pathname,
+              shellUrl: window.location.pathname + window.location.search,
+            })
+          );
+        } catch {
+          // A storage restriction must not prevent opening a page.
+        }
         routerPushRef.current(path);
       };
       const dirtyOpen = loc.sheets.some((s) => {
@@ -743,10 +753,13 @@ export function ShellProvider({
     const url = shellExplorerUrl(path);
     if (url) openExternalUrl(url);
   }, []);
-  const openTrade = useCallback((pool: string) => {
-    if (!/^0x[0-9a-fA-F]{40}$/.test(pool)) return;
-    openExternalUrl(`${TRADE_ORIGIN}/token/${pool}`);
-  }, []);
+  const openTrade = useCallback(
+    (token: string) => {
+      if (!/^0x[0-9a-fA-F]{40}$/.test(token)) return;
+      navigate({ name: 'swap', token });
+    },
+    [navigate]
+  );
 
   // Frames removed from the location drop their header, pinned and scroll records.
   useEffect(() => {

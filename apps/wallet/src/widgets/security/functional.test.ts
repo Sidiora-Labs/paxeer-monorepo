@@ -9,6 +9,8 @@ import { createIdentityStorage } from '@/wallet/identity-store';
 import { createLocalWalletEngine } from '@/lib/wallet/local';
 import { createMemoryStore } from '@/lib/wallet/v2/store';
 import { custodyChoiceRepository } from '@/platform/storage/repositories';
+import { synchronizeAccountStorage } from '@/platform/storage/account-lifecycle';
+import { selectStorageAccount } from '@/platform/storage/registry';
 import { SETTINGS_INDEX } from '@/widgets/settings/settingsIndex';
 import { SUPPORTED_LOCALES } from '@/lib/locale';
 import type { CustodyMode } from '@/domains/shell';
@@ -38,6 +40,7 @@ beforeEach(() => {
   vi.stubGlobal('crypto', webcrypto);
   window.history.replaceState(null, '', '/wallet/');
   localStorage.clear();
+  selectStorageAccount(null);
   support.value = false;
 });
 
@@ -130,6 +133,15 @@ async function openCase(
         local: { store: createMemoryStore() },
         probe: (value) => {
           api = value;
+          // The case tree omits the shell lifecycle that maintains account-scoped storage.
+          if (value.wallet.status !== 'loading' && value.wallet.status !== 'connecting')
+            synchronizeAccountStorage(
+              value.wallet.accounts.map((account) => ({
+                address: account.address,
+                kind: account.mode,
+              })),
+              value.wallet.activeAccount?.address ?? null
+            );
         },
       })
     );
@@ -222,6 +234,11 @@ async function refused_current_pin_reopens_proof_and_keeps_the_new_pin() {
       document.body.textContent?.includes('PIN changed') === true,
     'PIN changed'
   );
+  expect(api.shell.location.sheets.at(-1)?.at(-1)?.route).toEqual({
+    name: 'settings',
+    page: 'security',
+  });
+  expect(api.shell.holds).toEqual([]);
   await act(async () => api.wallet.unlockLocalPin(NEXT_PIN));
   expect(api.wallet.status).toBe('ready');
 }
@@ -277,6 +294,11 @@ async function waiting_pin_reopens_a_disabled_proof_with_a_countdown_and_then_ch
       document.body.textContent?.includes('PIN changed') === true,
     'PIN changed'
   );
+  expect(api.shell.location.sheets.at(-1)?.at(-1)?.route).toEqual({
+    name: 'settings',
+    page: 'security',
+  });
+  expect(api.shell.holds).toEqual([]);
   await act(async () => api.wallet.unlockLocalPin(NEXT_PIN));
   expect(api.wallet.status).toBe('ready');
 }
@@ -288,6 +310,7 @@ test(
 
 async function desktop_removal_requires_backup_and_clears_wallet_records_before_navigation() {
   await openCase({ desktop: true });
+  const removedAddress = api.wallet.address!;
   api.recipients.write([
     { address: api.wallet.address!, label: 'Recipient', timestamp: Date.now() },
   ]);
@@ -297,21 +320,35 @@ async function desktop_removal_requires_backup_and_clears_wallet_records_before_
   expect(action.disabled).toBe(true);
   await click(action);
   expect(document.querySelector('[data-view="proof"]')).toBeNull();
+  expect(api.wallet.hasLocalWallet).toBe(true);
   await click(element('[data-remove-wallet] input'));
   expect(action.disabled).toBe(false);
   const navigation: unknown[] = [];
   const stop = new MutationObserver(() => {
-    if (!api.shell.location.sheets.length) navigation.push(api.recipients.read());
+    if (!api.shell.location.sheets.length) navigation.push(api.recipients.read(removedAddress));
   });
   stop.observe(container, { childList: true, subtree: true });
   try {
     await click(action);
+    expect(api.wallet.hasLocalWallet).toBe(true);
+    expect(api.recipients.read()).toHaveLength(1);
     await enterPin(PIN, true);
     await until(
       () => !api.wallet.hasLocalWallet && !api.shell.location.sheets.length,
       'wallet removed'
     );
+    expect(api.wallet.status).toBe('signed-out');
+    expect(api.wallet.address).toBeNull();
+    expect(api.wallet.localState.accounts).toEqual([]);
+    expect(document.querySelector('[data-view="proof"]')).toBeNull();
+    expect(document.querySelector('[data-remove-wallet]')).toBeNull();
+    expect(document.body.textContent).toContain('Wallet removed');
     expect(api.recipients.read()).toEqual([]);
+    expect(api.recipients.read(removedAddress)).toEqual([]);
+    expect(
+      localStorage.getItem(`${api.recipients.registration.key}:${removedAddress.toLowerCase()}`)
+    ).toBeNull();
+    expect(api.shell.holds).toEqual([]);
     expect(navigation).toContainEqual([]);
     expect(
       navigation.every((recipients) => Array.isArray(recipients) && recipients.length === 0)

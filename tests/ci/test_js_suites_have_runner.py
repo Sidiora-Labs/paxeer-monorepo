@@ -182,7 +182,10 @@ def command_packages(command, directory, manifests, seen=None):
             continue
         if words[0] not in {"npm", "pnpm", "yarn"}:
             continue
+        manager = words[0]
         words = words[1:]
+        if manager == "pnpm" and words[:1] == ["--ignore-workspace"]:
+            words = words[1:]
         package_dir = directory
         workspace = None
         selector = None
@@ -411,9 +414,24 @@ def test_js_launchpad_and_wallet_runners_recognised():
     assert len(rows) == 12
     assert {manifest_at(row["package"]) for row in rows} == expected_launchpad
     wallet_package = "sdk/wallet/package.json"
-    expected = expected_launchpad | {wallet_package}
+    expected = expected_launchpad | {
+        wallet_package, "sdk/wallet-vault/package.json", "sdk/wallet-core/package.json",
+    }
     assert expected <= packages_with_tests(manifests)
     assert expected <= covered
+    for directory in ("sdk/wallet-vault", "sdk/wallet-core"):
+        command = "pnpm --ignore-workspace exec vitest run"
+        assert command_packages(command, directory, manifests) == {manifest_at(directory)}
+        for rejected in (
+            command.replace("vitest run", "vitest build"),
+            command + " test/one.test.ts",
+            command + " || true",
+            "echo " + shlex.quote(command),
+            "pnpm install --ignore-workspace --frozen-lockfile",
+            command.replace("pnpm", "npm", 1),
+            command.replace("pnpm", "yarn", 1),
+        ):
+            assert not command_packages(rejected, directory, manifests), rejected
     for row in rows:
         test_steps = [
             step for step in launchpad["steps"]
@@ -478,7 +496,9 @@ def test_js_launchpad_and_wallet_runners_recognised():
         step for step in wallet["steps"] if step["name"] == "Run Vitest suite"
     )
     wallet_rows = matrix_rows(wallet)
-    assert {row["directory"] for row in wallet_rows} == {"apps/wallet", "sdk/wallet"}
+    assert {row["directory"] for row in wallet_rows} == {
+        "apps/wallet", "sdk/wallet", "sdk/wallet-vault", "sdk/wallet-core",
+    }
     for row in wallet_rows:
         command = expand_matrix(wallet_step["run"], row)
         directory = expand_matrix(wallet_step["working-directory"], row)

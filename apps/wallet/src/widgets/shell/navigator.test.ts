@@ -227,6 +227,44 @@ describe('shell navigator: page sheets', () => {
     expect(toUrl(loc)).toBe('/wallet/?screen=settings&page=contacts');
   });
 
+  it('opens standalone Settings over the current tab and pops back without Accounts', () => {
+    const base = switchTab(initialLocation(), 'swap');
+    let loc = openSheet(base, { name: 'settings' }, { standalone: true }, CONFIG);
+    expect(sheetNames(loc)).toEqual([['settings']]);
+    expect(loc.tab).toBe('swap');
+    expect(toUrl(loc)).toBe('/wallet/?screen=settings');
+    expect(closeSheet(loc)).toEqual({ ...base, seq: loc.seq });
+    loc = pushSheetPage(loc, 'contacts', CONFIG);
+    expect(sheetNames(loc)).toEqual([['settings', 'settings:contacts']]);
+    expect(toUrl(loc)).toBe('/wallet/?screen=settings&page=contacts');
+    loc = pop(loc);
+    expect(sheetNames(loc)).toEqual([['settings']]);
+    loc = pop(loc);
+    expect(loc.sheets).toEqual([]);
+    expect(topRoute(loc)).toEqual({ name: 'swap' });
+    expect(tabBarCovered(loc)).toBe(false);
+  });
+
+  it('round-trips standalone Settings and its page frames through history state', () => {
+    const base = push(initialLocation('discover'), { name: 'pns' }, CONFIG);
+    const root = openSheet(base, { name: 'settings' }, { standalone: true }, CONFIG);
+    const contacts = openSheet(
+      base,
+      { name: 'settings' },
+      { standalone: true, page: 'contacts' },
+      CONFIG
+    );
+    expect(sheetNames(contacts)).toEqual([['settings', 'settings:contacts']]);
+    for (const [depth, location] of [root, contacts].entries()) {
+      const state = JSON.parse(
+        JSON.stringify(toHistoryState(location, 'settings-session', depth + 2))
+      );
+      const restored = fromHistoryState(state, 'settings-session', CONFIG);
+      expect(restored).toEqual({ location, depth: depth + 2 });
+      expect(closeSheet(restored!.location)).toEqual({ ...base, seq: location.seq });
+    }
+  });
+
   it(`holds the root page and at most ${SHEET_PAGE_LIMIT} pushed page frames beyond it`, () => {
     expect(SHEET_PAGE_LIMIT).toBe(3);
     let loc = openSheet(initialLocation(), { name: 'send' }, {}, CONFIG);

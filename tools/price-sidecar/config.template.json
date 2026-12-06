@@ -1,5 +1,5 @@
 {
-  "note": "Fill chain_id, validator, feed_account and chainflow.base_url in access-controlled storage and delete this note; the loader refuses it. The unit passes PRICE_SIDECAR_CONFIG, PRICE_SIDECAR_FEED_KEY_FILE, PRICE_FEED_REST_API_KEY_FILE and PRICE_SIDECAR_STATE_DIR; the operator's endpoints.env sets PRICE_SIDECAR_CONSENSUS_RPC_URL, PRICE_SIDECAR_EVM_RPC_URL and, optionally, PRICE_SIDECAR_HEALTH_ADDR.",
+  "note": "Fill chain_id, validator, feed_account and chainflow.base_url in access-controlled storage and delete this note; the loader refuses it. The unit passes PRICE_SIDECAR_CONFIG, PRICE_SIDECAR_FEED_KEY_FILE, PRICE_FEED_REST_API_KEY_FILE and PRICE_SIDECAR_STATE_DIR; the operator's endpoints.env sets PRICE_SIDECAR_CONSENSUS_RPC_URL, PRICE_SIDECAR_EVM_RPC_URL and, optionally, PRICE_SIDECAR_HEALTH_ADDR. Fill stream.url with the gateway WSS /ws endpoint; omit stream to use REST only. Append stable markets only after governance approval.",
   "chain_id": "",
   "validator": "",
   "feed_account": "",
@@ -85,6 +85,25 @@
     {
       "market_id": 17,
       "symbol": "BNB"
+    },
+    {
+      "market_id": 18,
+      "symbol": "USDC"
+    },
+    {
+      "market_id": 19,
+      "symbol": "USDT"
+    },
+    {
+      "market_id": 20,
+      "symbol": "USDL"
     }
-  ]
+  ],
+  "stream": {
+    "url": "",
+    "max_quote_age_ms": 1500,
+    "reconnect_backoff_ms": 250,
+    "reconnect_max_backoff_ms": 8000,
+    "timeout_ms": 800
+  }
 }

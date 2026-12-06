@@ -1,9 +1,10 @@
 /**
- * Pure navigation model of the wallet shell: one stack per tab, up to two page
- * sheets (each a stack of frames), and one overlay id. Every function returns a
- * new location and never touches the browser; `ShellProvider` maps the results
- * onto the history API.
+ * Navigation model of the wallet shell: one stack per tab, up to two page
+ * sheets (each a stack of frames), and one overlay id. Navigation steps return
+ * new locations; `ShellProvider` maps the results onto the history API. At browser
+ * startup the protocol URL is rewritten before the provider reads its cold link.
  */
+import { useContext, useEffect, useSyncExternalStore } from 'react';
 import {
   DESKTOP_FORM,
   isShellRouteName,
@@ -22,6 +23,66 @@ import {
   type PushedRoute,
   type TabRoute,
 } from '@/domains/shell';
+import { parseProtocolUrl } from '@/domains/shell/protocol';
+import { useWallet } from '@/wallet/WalletProvider';
+import { useSetupHold } from '@/widgets/walletSetup/hold';
+import { ShellCoreContext } from './context';
+import { registerShellHost } from './registerShellRoute';
+
+let pendingProtocolRoute: ShellRoute | null = null;
+const protocolListeners = new Set<() => void>();
+
+function setPendingProtocolRoute(route: ShellRoute | null): void {
+  pendingProtocolRoute = route;
+  protocolListeners.forEach((listener) => listener());
+}
+
+function subscribeProtocolRoute(listener: () => void): () => void {
+  protocolListeners.add(listener);
+  return () => {
+    protocolListeners.delete(listener);
+  };
+}
+
+function ProtocolNavigationHost(): null {
+  const route = useSyncExternalStore(
+    subscribeProtocolRoute,
+    () => pendingProtocolRoute,
+    () => null
+  );
+  const { status, activeAccount } = useWallet();
+  const setupHold = useSetupHold();
+  const shell = useContext(ShellCoreContext);
+
+  useEffect(() => {
+    if (!route || status !== 'ready' || !activeAccount || setupHold || !shell || shell.holds.length)
+      return;
+    let cancelled = false;
+    // Setup can replace the URL during this commit; deliver the retained link after it settles.
+    queueMicrotask(() => {
+      if (cancelled || pendingProtocolRoute !== route) return;
+      setPendingProtocolRoute(null);
+      shell.replace(route);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [route, status, activeAccount, setupHold, shell]);
+
+  return null;
+}
+
+export function rewriteProtocolLocation(browser: Pick<Window, 'location' | 'history'>): boolean {
+  const parsed = parseProtocolUrl(browser.location.href);
+  if (parsed === null) return false;
+  const route: ShellRoute = parsed.ok ? parsed.value : { name: 'portfolio' };
+  browser.history.replaceState(null, '', serializeRoute(route));
+  setPendingProtocolRoute(parsed.ok ? route : null);
+  if (parsed.ok) registerShellHost('protocol-navigation', ProtocolNavigationHost);
+  return true;
+}
+
+if (typeof window !== 'undefined') rewriteProtocolLocation(window);
 
 export interface ShellFrame {
   /** Stable id: `root:<tab>` for tab roots, `f<n>` otherwise. Keys mounting, scroll and headers. */
@@ -337,11 +398,12 @@ export function popToRoot(loc: ShellLocation): ShellLocation {
 function sheetFramesFor(
   loc: ShellLocation,
   route: ShellRoute,
-  cfg: NavigatorConfig
+  cfg: NavigatorConfig,
+  standalone = false
 ): { frames: SheetFrame[]; seq: number } {
   let base = loc;
   const frames: SheetFrame[] = [];
-  if (route.name === 'settings' && cfg.hasRoute('accounts')) {
+  if (route.name === 'settings' && !standalone && cfg.hasRoute('accounts')) {
     const [id, seq] = nextId(base);
     frames.push({ id, route: { name: 'accounts' } });
     base = { ...base, seq };
@@ -354,7 +416,7 @@ function sheetFramesFor(
 export function openSheet(
   loc: ShellLocation,
   input: RouteInput<SheetRoute>,
-  opts: { page?: string } = {},
+  opts: { page?: string; standalone?: boolean } = {},
   cfg: NavigatorConfig = OPEN_CONFIG
 ): ShellLocation {
   let route: ShellRoute = toRoute(input);
@@ -376,7 +438,7 @@ export function openSheet(
       };
     }
   }
-  const { frames, seq } = sheetFramesFor(loc, route, cfg);
+  const { frames, seq } = sheetFramesFor(loc, route, cfg, opts.standalone);
   const kept = loc.sheets.length >= SHEET_LIMIT ? loc.sheets.slice(0, SHEET_LIMIT - 1) : loc.sheets;
   return { ...loc, seq, overlay: null, sheets: [...kept, frames] };
 }

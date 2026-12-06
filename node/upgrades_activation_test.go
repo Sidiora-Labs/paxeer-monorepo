@@ -116,8 +116,8 @@ func TestActivationUpgradeIsRegisteredBesideTheTagList(t *testing.T) {
 	require.NoError(t, err)
 	names := parseUpgradesList(string(tags))
 	require.NotContains(t, names, ActivationUpgrade)
-	require.Equal(t, MergeUpgrade, LatestUpgrade)
-	require.Equal(t, MergeUpgrade, names[len(names)-1])
+	require.Equal(t, GOAL2_PLAN_NAME, LatestUpgrade)
+	require.Equal(t, GOAL2_PLAN_NAME, names[len(names)-1])
 	require.Equal(t, 1, semver.Compare(LatestUpgrade, ActivationUpgrade))
 
 	a := NewTestWrapper(t, time.Now().UTC(), secp256k1.GenPrivKey().PubKey(), false).App
@@ -128,13 +128,13 @@ func TestActivationUpgradeIsRegisteredBesideTheTagList(t *testing.T) {
 
 func TestMergePlanIsRegisteredBesideTheTagList(t *testing.T) {
 	require.Equal(t, "v7.0", MergeUpgrade)
-	require.Equal(t, []string{"v6.9", "v6.10", "v6.12.0", "v7.0", "v7.0-anchor-store-delete"}, knownUpgradePlans())
+	require.Equal(t, []string{"v6.9", "v6.10", "v6.12.0", "v7.0", "v7.0-anchor-store-delete", GOAL2_PLAN_NAME}, knownUpgradePlans())
 
 	tags, err := f.ReadFile("tags")
 	require.NoError(t, err)
 	names := parseUpgradesList(string(tags))
 	require.Contains(t, names, MergeUpgrade)
-	require.Equal(t, MergeUpgrade, LatestUpgrade)
+	require.Equal(t, GOAL2_PLAN_NAME, LatestUpgrade)
 	require.Equal(t, LatestUpgrade, names[len(names)-1])
 	require.Equal(t, 1, semver.Compare(MergeUpgrade, V6120Upgrade))
 

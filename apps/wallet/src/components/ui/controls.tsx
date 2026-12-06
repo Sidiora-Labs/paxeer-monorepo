@@ -17,6 +17,7 @@ import Link from 'next/link';
 import { Checkbox as KonstaCheckbox, Radio as KonstaRadio } from 'konsta/react';
 import { ArrowUpDown, Check, ChevronDown, Copy, Search, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { copyText } from '@/lib/copy-text';
 import { COPY_FEEDBACK_MS } from '@/theme/motion';
 import { FlipDisc, useFitText } from './amount';
 import { FOCUS, FOCUS_WITHIN, PRESS_SCALE, PRESS_SCALE_ICON, TYPE } from './kit-styles';
@@ -535,12 +536,7 @@ function useCopyFeedback() {
     []
   );
   const copy = async (value: string) => {
-    if (!navigator.clipboard) return false;
-    try {
-      await navigator.clipboard.writeText(value);
-    } catch {
-      return false;
-    }
+    if (!(await copyText(value))) return false;
     if (timer.current !== null) window.clearTimeout(timer.current);
     setCopied(true);
     timer.current = window.setTimeout(() => {
@@ -558,6 +554,7 @@ export function CopyButton({
   label,
   copiedLabel = 'Copied',
   onCopied,
+  onCopyFailed,
   glyph = 20,
   className,
 }: {
@@ -565,6 +562,7 @@ export function CopyButton({
   label: string;
   copiedLabel?: string;
   onCopied?: () => void;
+  onCopyFailed?: () => void;
   glyph?: 16 | 20;
   className?: string;
 }) {
@@ -580,6 +578,7 @@ export function CopyButton({
         className={copied ? 'text-pax-success' : 'text-pax-secondary'}
         onClick={async () => {
           if (await copy(value)) onCopied?.();
+          else onCopyFailed?.();
         }}
       >
         {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}

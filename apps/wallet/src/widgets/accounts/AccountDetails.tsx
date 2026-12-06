@@ -1,6 +1,16 @@
 'use client';
 
-import { ExternalLink, Globe, LogOut, Lock, ScrollText, KeyRound, Trash2 } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Globe,
+  LogOut,
+  Lock,
+  ScrollText,
+  KeyRound,
+  Trash2,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useWallet, type ListedAccount } from '@/wallet/WalletProvider';
 import { W } from './wording';
@@ -12,10 +22,13 @@ import { useLocale } from '@/providers/LocaleProvider';
 import { useProof } from '@/widgets/lock';
 import { withProof } from '@/widgets/security/proof-retry';
 import { useSecretReveal } from '@/widgets/security/useSecretReveal';
-import { scheduleClipboardClear } from '@/widgets/security/SecretPage';
+import { scheduleClipboardClear, useSecretCopyFeedback } from '@/widgets/security/SecretPage';
+import { DERIVED_KEY_EXPORT_MESSAGES } from '@/lib/locale/derived-key-export-messages';
 import { resetStorageForLifecycle } from '@/platform/storage/registry';
 import { getAvatarPath } from '@/lib/avatar';
+import { fetchPointsBalance } from '@/lib/points';
 import { RemoveAccountFlow } from './RemoveAccountFlow';
+import { deriveAccountKey } from './derived-key';
 import {
   ACCOUNT_WORDS as A,
   accountActionCancelled,
@@ -33,6 +46,7 @@ export interface AccountDetailsViewProps {
     hasPhrase?: boolean;
   };
   account?: ListedAccount;
+  points?: { label: string; balance: string };
   labels: {
     copyAddress: string;
     explorer: string;
@@ -185,6 +199,9 @@ export function AccountDetailsView(props: AccountDetailsViewProps) {
           {!account && facts.email ? (
             <ReadRow title={labels.signedInAs} value={facts.email} />
           ) : null}
+          {props.points ? (
+            <ReadRow title={props.points.label} value={props.points.balance} />
+          ) : null}
           {!account ? (
             <ListRow
               kind="nav"
@@ -195,7 +212,7 @@ export function AccountDetailsView(props: AccountDetailsViewProps) {
             />
           ) : null}
         </SettingsGroup>
-        {!account ? (
+        {facts.address ? (
           <SettingsGroup>
             <ListRow
               kind="nav"
@@ -238,7 +255,7 @@ export function AccountDetailsView(props: AccountDetailsViewProps) {
                 onClick={() => props.onSecret?.('phrase')}
               />
             ) : null}
-            {!account || account.kind === 'single-key' ? (
+            {!account || account.kind === 'single-key' || account.kind === 'phrase' ? (
               <ListRow
                 kind="nav"
                 title={W.showKey}
@@ -275,7 +292,7 @@ export function AccountDetailsView(props: AccountDetailsViewProps) {
 export function AccountDetails() {
   const shell = useShell();
   const frame = useFrameInfo();
-  const { t } = useLocale();
+  const { t, p, formatNumber } = useLocale();
   const activeFacts = useAccountFacts();
   const wallet = useWallet();
   const access = useAccountAccess();
@@ -298,6 +315,19 @@ export function AccountDetails() {
         email: account.mode === 'embedded' ? (wallet.identity?.email ?? null) : null,
       }
     : activeFacts;
+  const pointsAddress = account && !facts.loading && frame?.isTop !== false ? account.address : '';
+  const [points, setPoints] = useState<{ address: string; balance: number } | null>(null);
+  useEffect(() => {
+    setPoints(null);
+    if (!pointsAddress) return;
+    const controller = new AbortController();
+    void fetchPointsBalance(pointsAddress, controller.signal).then((balance) => {
+      if (!controller.signal.aborted && balance !== null) {
+        setPoints({ address: pointsAddress, balance });
+      }
+    });
+    return () => controller.abort();
+  }, [pointsAddress]);
   useShellHeader({ variant: 'sheet-pushed', title: account?.name ?? A.editAccount, onBack: pop }, [
     account?.name,
     pop,
@@ -320,6 +350,14 @@ export function AccountDetails() {
         key={account.id}
         account={account}
         facts={facts}
+        points={
+          points?.address === pointsAddress
+            ? {
+                label: p.points,
+                balance: formatNumber(points.balance, { maximumFractionDigits: 20 }),
+              }
+            : undefined
+        }
         labels={{
           copyAddress: t.settings.copyAddress,
           explorer: t.settings.viewOnExplorer,
@@ -342,8 +380,12 @@ export function AccountDetails() {
           pop();
         }}
         onHiddenChange={(hidden) => access(() => wallet.setAccountHidden(account.id, hidden))}
-        onSecret={() => {
-          if (account.secretId) shell.pushSheetPage(`secret/${account.secretId}`);
+        onSecret={(kind) => {
+          if (kind === 'key' && account.kind === 'phrase') {
+            shell.pushSheetPage(`key/${accountPageId(account)}`);
+          } else if (account.secretId) {
+            shell.pushSheetPage(`secret/${account.secretId}`);
+          }
         }}
         onRemove={() => setRemoving(true)}
       />
@@ -364,19 +406,33 @@ export function AccountDetails() {
   );
 }
 
-export function AccountSecretPage() {
+export function AccountSecretPage({ kind }: { kind?: 'key' } = {}) {
   const shell = useShell();
   const frame = useFrameInfo();
   const wallet = useWallet();
   const proof = useProof();
   const secret = useSecretReveal<string>();
+  const { locale } = useLocale();
+  const messages = DERIVED_KEY_EXPORT_MESSAGES[locale];
+  const { copied, markCopied } = useSecretCopyFeedback(secret.revealed);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const running = useRef(false);
   const page = frame?.route && 'page' in frame.route ? frame.route.page : undefined;
-  const secretId = page?.startsWith('secret/') ? page.slice(7) : null;
-  const account = wallet.accounts.find((entry) => entry.secretId === secretId);
-  const phrase = account?.kind === 'phrase';
+  const keyMode = kind === 'key';
+  const id = keyMode
+    ? page?.startsWith('key/')
+      ? page.slice(4)
+      : null
+    : page?.startsWith('secret/')
+      ? page.slice(7)
+      : null;
+  const account = wallet.accounts.find(
+    (entry) =>
+      entry.mode === 'local' && (keyMode ? accountPageId(entry) === id : entry.secretId === id)
+  );
+  const secretId = account?.secretId;
+  const phrase = !keyMode && account?.kind === 'phrase';
   const title = phrase ? W.showPhrase : W.showKey;
   const { pop } = shell;
   useShellHeader({ variant: 'sheet-pushed', title, onBack: pop }, [title, pop]);
@@ -390,10 +446,19 @@ export function AccountSecretPage() {
     setError('');
     const release = shell.hold('account-secret');
     try {
-      const result = await withProof(proof, phrase ? 'reveal-phrase' : 'reveal-key', (given) =>
-        wallet.showSecret(secretId, given)
+      const result = await withProof(
+        proof,
+        phrase ? 'reveal-phrase' : 'reveal-key',
+        async (given) => {
+          const revealed = await wallet.showSecret(secretId, given);
+          if (keyMode && account.kind === 'phrase') {
+            if (revealed.kind !== 'phrase') throw new Error('The recovery phrase is unavailable.');
+            return deriveAccountKey(revealed.value, account);
+          }
+          return revealed.value;
+        }
       );
-      if (result.done) secret.reveal(result.value.value);
+      if (result.done) secret.reveal(result.value);
     } catch (cause) {
       if (!accountActionCancelled(cause)) setError(A.secretFailed);
     } finally {
@@ -406,6 +471,7 @@ export function AccountSecretPage() {
     if (!secret.value) return;
     try {
       await navigator.clipboard.writeText(secret.value);
+      markCopied();
       scheduleClipboardClear();
       shell.toast({ title: A.copied });
     } catch {
@@ -415,7 +481,9 @@ export function AccountSecretPage() {
   if (!account) return <Notice tone="info">{A.missing}</Notice>;
   return (
     <div className="flex flex-col gap-4 p-4" data-account-secret="">
-      <Notice tone="warning">{A.neverShare}</Notice>
+      <Notice tone={phrase ? 'warning' : 'error'}>
+        {phrase ? A.neverShare : messages.keyWarning}
+      </Notice>
       <RevealCover
         revealed={secret.revealed}
         onReveal={() => {
@@ -439,14 +507,21 @@ export function AccountSecretPage() {
       {error ? <Notice tone="error">{error}</Notice> : null}
       {secret.revealed ? (
         <>
-          <Button variant="secondary" onClick={() => void copy()}>
-            {A.copySecret}
+          <Button
+            variant="secondary"
+            leading={copied ? <Check /> : <Copy />}
+            onClick={() => void copy()}
+          >
+            {copied ? messages.copied : A.copySecret}
           </Button>
           <Button variant="text" onClick={secret.hide}>
             {A.hideSecret}
           </Button>
         </>
       ) : null}
+      <span role="status" aria-live="polite" className="sr-only">
+        {copied ? messages.copied : ''}
+      </span>
     </div>
   );
 }
