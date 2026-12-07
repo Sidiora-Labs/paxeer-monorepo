@@ -47,6 +47,7 @@ export function NewWalletSwitch() {
   const iface = useInterface();
   const [open, setOpen] = useState(false);
   const own = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLParagraphElement>(null);
   const sawFlow = useRef(false);
 
   const location = core?.location;
@@ -71,6 +72,13 @@ export function NewWalletSwitch() {
     }, 1500);
     return () => window.clearInterval(timer);
   }, [open, unlocked, idleHome]);
+
+  // The dialog opens with its title focused (read first by assistive technology, no ring on the first button).
+  useEffect(() => {
+    if (!open) return;
+    const frame = window.requestAnimationFrame(() => title.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
 
   // Anything else taking over the screen closes it without recording a choice.
   useEffect(() => {
@@ -115,7 +123,9 @@ export function NewWalletSwitch() {
             data-switch-prompt=""
             className="relative z-10 w-full max-w-md bg-pax-card rounded-t-3xl overflow-y-auto"
           >
-            <div className="w-10 h-1 rounded-full bg-pax-control absolute top-2.5 left-1/2 -translate-x-1/2" />
+            {iface !== 'desktop' && (
+              <div className="w-10 h-1 rounded-full bg-pax-control absolute top-2.5 left-1/2 -translate-x-1/2" />
+            )}
             <div className="px-5 pt-7 pb-4 flex flex-col items-center gap-3 text-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -125,7 +135,7 @@ export function NewWalletSwitch() {
                 height={154}
                 className="h-auto w-[180px] rounded-2xl border border-pax-separator"
               />
-              <p id="new-wallet-prompt-title" className="text-base font-bold">
+              <p ref={title} tabIndex={-1} id="new-wallet-prompt-title" className="text-base font-bold outline-none">
                 {TITLE}
               </p>
               <p className="text-sm leading-relaxed text-pax-secondary">{BODY}</p>

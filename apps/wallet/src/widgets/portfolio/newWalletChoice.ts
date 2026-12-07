@@ -111,8 +111,9 @@ export function postponeNewWallet(): void {
   writeChoice({ choice: 'later', at: Date.now() });
 }
 
-/** Whether the pop-up may be offered in this page now. */
+/** Whether the pop-up may be offered in this page now (only where the boot script ran, see newWalletBoot.ts). */
 export function promptDue(now = Date.now()): boolean {
+  if (typeof memory().initial !== 'string') return false;
   if (openedByLink() || sessionFlag('classic') || sessionFlag('handoff') || sessionFlag('prompted')) return false;
   const choice = readChoice();
   if (choice?.choice === 'new') return false;
