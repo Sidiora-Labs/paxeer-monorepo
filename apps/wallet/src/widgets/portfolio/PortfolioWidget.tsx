@@ -24,6 +24,7 @@ import type { AppRoute } from '@/widgets/shell/useAppRoute';
 import { TwoColumn } from '@/widgets/shell/desktop/TwoColumn';
 import { useFrameInfo } from '@/widgets/shell/useShell';
 import { HeroBalance } from './HeroBalance';
+import { NewWalletCard } from './NewWalletCard';
 import { ActionBand, BandIcon, type BandAction } from './ActionBand';
 import { TokenList } from './TokenList';
 import { TokenTable } from './TokenTable';
@@ -285,6 +286,7 @@ export function PortfolioWidget({
                 <div className="min-w-0 flex-1 basis-80">{hero}</div>
                 <ActionBand actions={actions} label={w.actions} mark={actionMark} />
               </div>
+              <NewWalletCard />
               {stale && <RegionNote text={w.balancesStale} action={retryAction} />}
               <TwoColumn
                 main={
@@ -329,6 +331,7 @@ export function PortfolioWidget({
           <div className="flex flex-col">
             {hero}
             <ActionBand actions={actions} label={w.actions} className="mt-6" mark={actionMark} />
+            <NewWalletCard className="mx-4 mt-6" />
             <div className="mt-8 flex flex-col gap-3">
               {stale && <RegionNote text={w.balancesStale} action={retryAction} className="px-5" />}
               {region ? (
