@@ -14,6 +14,7 @@ import { ShellProvider } from './ShellProvider';
 import { InterfaceGate } from './InterfaceGate';
 import { ShellServices } from './ShellServices';
 import { ShellSessionHosts } from './ShellSessionHosts';
+import { NewWalletSwitch } from '@/widgets/portfolio/NewWalletSwitch';
 import './routeRegistry';
 
 function SignedInShell() {
@@ -23,6 +24,7 @@ function SignedInShell() {
       <InterfaceGate />
       <ProofHost />
       <ShellSessionHosts />
+      <NewWalletSwitch />
     </>
   );
 }

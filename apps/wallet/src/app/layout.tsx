@@ -19,6 +19,7 @@ import { interfaceBootstrapScript } from '@/theme/interface';
 import { DEFAULT_THEME_COLOR } from '@/theme/catalogue';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { APPLE_TOUCH_ICON, FAVICON_ICON, MANIFEST_URL } from '@/pwa/manifest';
+import { NEW_WALLET_BOOT_SCRIPT } from '@/widgets/portfolio/newWalletBoot';
 
 export const metadata: Metadata = {
   title: 'Paxeer Wallet',
@@ -55,6 +56,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           id="interface-bootstrap"
           nonce={nonce}
           dangerouslySetInnerHTML={{ __html: interfaceBootstrapScript() }}
+        />
+        <script
+          id="new-wallet-boot"
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: NEW_WALLET_BOOT_SCRIPT }}
         />
         <link rel="apple-touch-icon" sizes={APPLE_TOUCH_ICON.sizes} href={APPLE_TOUCH_ICON.src} />
         <link rel="icon" type="image/png" sizes={FAVICON_ICON.sizes} href={FAVICON_ICON.src} />
