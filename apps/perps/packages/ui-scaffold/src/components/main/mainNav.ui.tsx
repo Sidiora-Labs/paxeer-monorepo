@@ -40,8 +40,8 @@ export const MainNav: FC<PropsWithChildren<MainNavScriptReturn>> = (props) => {
     return (
       <Flex
         grow
-        // the band in the left part takes the free width when it holds a page header
-        className="group-has-[.oui-main-nav-band:not(:empty)]:oui-grow-0"
+        // the rail keeps its place in the banner but takes no width in the bar while the band holds a page header
+        className="group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-absolute group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-grow-0"
       >
         {props.children}
       </Flex>
@@ -154,9 +154,9 @@ export const MainNav: FC<PropsWithChildren<MainNavScriptReturn>> = (props) => {
       px={3}
       gapX={3}
       className={cn(
-        "oui-main-nav oui-group oui-h-12 oui-font-semibold oui-border-0",
-        // the bar is 64 tall while the band holds a page header, 48 otherwise
-        "has-[.oui-main-nav-band:not(:empty)]:oui-h-16",
+        "oui-main-nav oui-group/main-nav oui-h-12 oui-font-semibold oui-border-0",
+        // the bar is 64 tall while the band holds a page header, 48 otherwise; the header's controls sit 8 from the account controls
+        "has-[.oui-main-nav-band:not(:empty)]:oui-h-16 has-[.oui-main-nav-band:not(:empty)]:oui-gap-x-2",
         className,
         classNames?.root,
       )}

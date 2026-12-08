@@ -133,9 +133,16 @@ const SymbolInfoBarDesktop: React.FC<SymbolInfoBarDesktopProps> = ({
   >
     <Flex
       gapX={8}
-      className="oui-h-full oui-min-w-0 oui-flex-1 oui-overflow-auto"
+      className={cn(
+        "oui-h-full oui-min-w-0 oui-flex-1 oui-overflow-auto",
+        // in the top bar's band: 24 between pair, price and stats under 1680, 32 from 1680
+        "group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-gap-x-6 group-has-[.oui-main-nav-band:not(:empty)]/main-nav:4xl:oui-gap-x-8",
+      )}
     >
-      <Flex gapX={1} className="oui-flex-none oui-shrink-0">
+      <Flex
+        gapX={1}
+        className="oui-flex-none oui-shrink-0 group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-gap-x-0"
+      >
         {leftSection}
       </Flex>
       <Divider className="oui-hidden" direction="vertical" intensity={8} />
@@ -153,7 +160,11 @@ const SymbolInfoBarDesktop: React.FC<SymbolInfoBarDesktopProps> = ({
     </Flex>
     {/* the trailing controls keep their width so they never cover a stat */}
     {trailing && (
-      <Flex itemAlign="center" gapX={2} className="oui-shrink-0 oui-ps-3">
+      <Flex
+        itemAlign="center"
+        gapX={2}
+        className="oui-shrink-0 [&>*]:oui-ms-0 [&>*]:oui-ml-0"
+      >
         {trailing}
       </Flex>
     )}
@@ -336,7 +347,12 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
   );
 
   const scrollableContent = (
-    <Flex gapX={8} height="100%">
+    <Flex
+      gapX={8}
+      height="100%"
+      // in the top bar's band the stats sit 24 apart under 1680 and 32 from 1680
+      className="group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-gap-x-6 group-has-[.oui-main-nav-band:not(:empty)]/main-nav:4xl:oui-gap-x-8"
+    >
       <div ref={leadingElementRef}>
         <React.Suspense fallback={null}>
           <DataItem label={t("markets.column.24hChange")} value={change} />
@@ -407,7 +423,7 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
 
   const barRow = (
     <SymbolInfoBarDesktop
-      className={cn(props.className, band && "oui-px-1")}
+      className={cn(props.className, band && "oui-px-1 oui-pe-0")}
       trailing={props.trailing}
       leftSection={leftSection}
       priceSection={priceSection}
@@ -474,6 +490,8 @@ const ScrollIndicator: React.FC<ScrollIndicatorProps> = (props) => {
         "oui-absolute oui-inset-y-0 oui-rounded-s",
         leading && "oui-start-0 oui-ps-1",
         tailing && "oui-end-0 oui-rotate-180 oui-pe-1",
+        // in the top bar's band the arrow is only its 16 icon, so it lies over no more than the strip's last 16
+        "group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-w-4 group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-p-0",
       )}
     >
       <ArrowLeftIcon className="oui-text-base-contrast-54 hover:oui-text-base-contrast-80" />
