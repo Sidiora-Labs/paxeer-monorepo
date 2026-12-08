@@ -33,37 +33,32 @@ export const Toaster: FC<ToastProps> = (props) => {
             primary: "rgb(var(--oui-color-success-light))",
             secondary: "rgb(var(--oui-color-base-10))",
           },
-          style: {
-            background: "rgb(var(--oui-color-base-5))",
-          },
+          style: {},
         },
         loading: {
           duration: 5000,
-          style: {
-            background: "rgb(var(--oui-color-base-5))",
-          },
+          style: {},
         },
         error: {
           iconTheme: {
             primary: "rgb(var(--oui-color-danger))",
             secondary: "rgb(var(--oui-color-base-10))",
           },
-          style: {
-            background: "rgb(var(--oui-color-base-5))",
-          },
+          style: {},
         },
         custom: {
           duration: 5000,
           removeDelay: 0,
           position: "top-right",
-          style: {
-            background: "rgb(var(--oui-color-base-5))",
-          },
+          style: {},
         },
       }}
       {...props}
       containerClassName={cn(
         "!oui-top-14 xl:!oui-top-16 oui-font-semibold",
+        // Toast bar fill: base-6 in the dark theme, inverse in the light theme.
+        "[&>div>div:has([role=status])]:oui-bg-base-6 [&>div>div:has([role=status])]:oui-text-base-contrast-80",
+        "[[data-oui-theme=light]_&>div>div:has([role=status])]:oui-bg-base-contrast [[data-oui-theme=light]_&>div>div:has([role=status])]:oui-text-base-10",
         props.className,
       )}
     >
@@ -73,7 +68,6 @@ export const Toaster: FC<ToastProps> = (props) => {
           toast={t}
           style={{
             ...t.style,
-            color: "rgb(var(--oui-color-base-foreground) / 0.8)",
             borderRadius: "var(--oui-rounded, 8px)",
             padding: "12px 16px",
             wordBreak: "break-all",
@@ -109,7 +103,7 @@ export const Toaster: FC<ToastProps> = (props) => {
                   >
                     <CloseIcon
                       size={16}
-                      className="oui-text-base-contrast-54"
+                      className="oui-text-base-contrast-54 [[data-oui-theme=light]_&]:oui-text-base-10"
                     />
                   </button>
                 )}
