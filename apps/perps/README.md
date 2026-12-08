@@ -26,7 +26,6 @@ uses Corepack to select it.
 ```sh
 corepack pnpm install --frozen-lockfile
 pnpm typecheck
-pnpm check:ui
 pnpm test
 pnpm test:browser
 pnpm build

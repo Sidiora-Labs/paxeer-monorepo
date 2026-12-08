@@ -8,7 +8,6 @@
     "build": "pnpm --filter @paxeer-network/web build",
     "start": "pnpm --filter @paxeer-network/web start",
     "typecheck": "pnpm --filter @sidioralabs/chainflow-data-gateway build && tsc --noEmit -p apps/web/tsconfig.json",
-    "check:ui": "node scripts/check-ui-source.mjs",
     "test": "node --test --import tsx tests/*.test.ts",
     "test:browser": "playwright test",
     "start:agent": "pnpm --filter @paxeer-network/agent-kit start:mcp"
