@@ -52,7 +52,7 @@ export const Header: FC<Props> = (props) => {
       justify={"between"}
       width={"100%"}
       itemAlign={"center"}
-      className="oui-relative oui-h-6 oui-flex-row-reverse oui-text-3xs oui-text-base-contrast-54"
+      className="oui-relative oui-h-6 oui-flex-row-reverse oui-text-3xs oui-font-normal oui-text-base-contrast-54"
     >
       <Flex
         direction={"row"}

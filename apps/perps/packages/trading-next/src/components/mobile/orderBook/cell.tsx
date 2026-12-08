@@ -70,7 +70,7 @@ export const OrderBookCell: FC<OrderBookCellProps> = (props) => {
   return (
     <Box
       className={cn(
-        "oui-relative oui-h-row-book oui-w-full oui-cursor-pointer oui-overflow-hidden oui-text-2xs oui-tabular-nums",
+        "oui-relative oui-h-row-book oui-w-full oui-cursor-pointer oui-overflow-hidden oui-text-2xs oui-font-normal oui-tabular-nums",
       )}
       onClick={() => {
         if (Number.isNaN(price) || Number.isNaN(quantity)) {
