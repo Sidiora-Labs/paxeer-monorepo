@@ -157,7 +157,7 @@ function useModalInertness() {
         ).filter(
           (element) =>
             !element.matches(
-              "[data-radix-focus-guard], .oui-dialog-overlay, .oui-sheet-overlay",
+              "[data-radix-focus-guard], [data-radix-popper-content-wrapper], .oui-dialog-overlay, .oui-sheet-overlay",
             ),
         ),
       );
@@ -173,7 +173,7 @@ function useModalInertness() {
             sibling instanceof HTMLElement &&
             sibling !== branch &&
             !sibling.matches(
-              "[data-radix-focus-guard], .oui-dialog-overlay, .oui-sheet-overlay",
+              "[data-radix-focus-guard], [data-radix-popper-content-wrapper], .oui-dialog-overlay, .oui-sheet-overlay",
             )
           ) {
             hidden.add(sibling);
