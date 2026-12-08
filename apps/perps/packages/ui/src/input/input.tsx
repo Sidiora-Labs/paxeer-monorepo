@@ -12,10 +12,11 @@ const inputVariants = tv(
         "oui-w-full oui-bg-transparent",
         "oui-bg-transparent",
         "oui-flex-1",
+        "oui-h-full",
         "focus-visible:oui-outline-none",
         "oui-flex",
-        "placeholder:oui-text-base-contrast-20",
-        "placeholder:oui-text-xs",
+        "placeholder:oui-text-base-contrast-36",
+        "oui-font-normal",
         "oui-tabular-nums",
         "oui-text-base-contrast",
         "autofill:oui-bg-transparent",
@@ -23,20 +24,27 @@ const inputVariants = tv(
         "disabled:oui-cursor-not-allowed",
         "oui-peer",
       ],
+      // Field: radius 8, 1px hairline border; on focus the border reads 2px
+      // in the primary colour (border plus a 1px outline, no glow).
       box: [
         "oui-rounded",
         "oui-bg-base-6",
+        "[[data-oui-theme=light]_&]:oui-bg-base-10",
         "oui-flex",
         "oui-items-center",
+        "oui-border",
+        "oui-border-line-12",
         "oui-outline",
         "oui-outline-offset-0",
         "oui-outline-1",
         "oui-outline-transparent",
-        "focus-within:oui-outline-primary-light",
+        "focus-within:oui-border-primary",
+        "focus-within:oui-outline-primary",
         "oui-input-root",
       ],
       additional: [
-        "oui-h-full oui-flex oui-flex-col oui-justify-center oui-px-2 oui-text-base-contrast",
+        "oui-h-full oui-flex oui-flex-col oui-justify-center oui-px-2",
+        "oui-text-xs oui-font-normal oui-text-base-contrast-54",
       ],
       closeButton: [
         "oui-cursor-pointer",
@@ -50,45 +58,51 @@ const inputVariants = tv(
       //     box:
       //   }
       // },
+      // Heights on the control keys. Values are 16px under 1024px wide
+      // (phones zoom into smaller text) and 14px from there up (sm, md).
       size: {
         xs: {
-          input: ["oui-h-6", "oui-text-2xs", "placeholder:oui-text-2xs"],
-          box: ["oui-h-6"],
-          additional: ["oui-text-2xs"],
+          input: ["oui-text-base xl:oui-text-xs"],
+          box: ["oui-h-control-xs"],
         },
         sm: {
-          input: ["oui-h-7", "oui-text-2xs", "placeholder:oui-text-2xs"],
-          box: ["oui-h-7"],
-          additional: ["oui-text-2xs"],
+          input: ["oui-text-base xl:oui-text-sm"],
+          box: ["oui-h-control-sm"],
         },
         md: {
-          input: ["oui-h-8", "oui-text-2xs", "placeholder:oui-text-2xs"],
-          box: ["oui-h-8"],
-          additional: ["oui-text-2xs"],
+          input: ["oui-text-base xl:oui-text-sm"],
+          box: ["oui-h-control-md"],
         },
         lg: {
-          input: ["oui-h-10", "oui-text-sm", "placeholder:oui-text-sm"],
-          box: ["oui-h-10 oui-rounded-md"],
-          additional: ["oui-text-sm"],
+          input: ["oui-text-base"],
+          box: ["oui-h-control-lg"],
         },
         xl: {
-          input: ["oui-h-12", "oui-text-base", "placeholder:oui-text-base"],
-          box: ["oui-h-12 oui-rounded-md"],
-          additional: ["oui-text-sm"],
+          input: ["oui-text-base"],
+          box: ["oui-h-control-xl"],
         },
       },
       color: {
         success: {
-          box: ["oui-outline-success", "focus-within:oui-outline-success"],
+          box: [
+            "oui-border-success",
+            "focus-within:oui-border-success",
+            "focus-within:oui-outline-success",
+          ],
           input: ["oui-text-success"],
         },
         danger: {
-          box: ["oui-outline-danger", "focus-within:oui-outline-danger"],
+          box: [
+            "oui-border-danger",
+            "focus-within:oui-border-danger",
+            "focus-within:oui-outline-danger",
+          ],
           input: ["oui-text-danger"],
         },
         warning: {
           box: [
-            "oui-outline-warning-darken",
+            "oui-border-warning-darken",
+            "focus-within:oui-border-warning-darken",
             "focus-within:oui-outline-warning-darken",
           ],
           input: ["oui-text-warning-darken"],
@@ -99,8 +113,8 @@ const inputVariants = tv(
       },
       disabled: {
         true: {
-          input: ["oui-cursor-not-allowed", "oui-text-base-contrast-20"],
-          box: ["oui-bg-base-5"],
+          input: ["oui-cursor-not-allowed"],
+          box: ["oui-opacity-disabled", "oui-cursor-not-allowed"],
         },
       },
       // RTL-EXCLUDE: Keep `pl` / `pr` variants mapped to physical padding.
@@ -139,7 +153,13 @@ const inputVariants = tv(
         },
       },
     },
-    //   compoundVariants: [{ size: "default", className: ["oui-bg-transparent"] }],
+    // Padding-x: 8 (xs), 12 (sm, md), 16 (lg, xl).
+    compoundVariants: [
+      { size: "xs", pl: true, className: { box: "oui-pl-2" } },
+      { size: "xs", pr: true, className: { box: "oui-pr-2" } },
+      { size: ["lg", "xl"], pl: true, className: { box: "oui-pl-4" } },
+      { size: ["lg", "xl"], pr: true, className: { box: "oui-pr-4" } },
+    ],
 
     defaultVariants: {
       size: "lg",

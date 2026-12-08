@@ -15,6 +15,13 @@ const DropdownMenuSub = DropdownMenuPrimitive.Sub;
 
 const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup;
 
+/**
+ * Menu panel: radius 8, raised fill, 1px hairline border, small shadow, 8px
+ * top and bottom padding. Rows are full width with 12px side padding:
+ * 32 tall at xs and sm, 40 at md and lg (default), 56 at xl; 14/400 labels
+ * (12 at xs, 16 at xl). Hover and keyboard highlight take one step up;
+ * separators are full-width hairlines.
+ */
 const dropdownMenuVariants = tv({
   slots: {
     content: [
@@ -22,19 +29,17 @@ const dropdownMenuVariants = tv({
       "oui-z-50",
       "oui-min-w-[8rem]",
       "oui-overflow-hidden",
-      "oui-rounded-xl",
-      "oui-p-1",
+      "oui-rounded",
+      "oui-py-2",
       "oui-bg-base-8",
       "oui-text-base-contrast",
-      "oui-shadow-md",
+      "oui-shadow",
       "oui-border",
-      "oui-border-line-6",
+      "oui-border-line",
       "data-[state=open]:oui-animate-in",
       "data-[state=closed]:oui-animate-out",
       "data-[state=closed]:oui-fade-out-0",
       "data-[state=open]:oui-fade-in-0",
-      "data-[state=closed]:oui-zoom-out-95",
-      "data-[state=open]:oui-zoom-in-95",
       "data-[side=bottom]:oui-slide-in-from-top-2",
       "data-[side=left]:oui-slide-in-from-right-2",
       "data-[side=right]:oui-slide-in-from-left-2",
@@ -44,70 +49,47 @@ const dropdownMenuVariants = tv({
       "oui-dropdown-menu-item",
       "oui-relative",
       "oui-flex",
-      "oui-cursor-default",
+      "oui-cursor-pointer",
       "oui-select-none",
       "oui-items-center",
-      // "oui-rounded-lg",
-      "oui-px-2",
-      "oui-py-1.5",
-      "oui-text-sm",
+      "oui-gap-x-3",
+      "oui-px-3",
+      "oui-font-normal",
+      "oui-text-base-contrast",
       "oui-outline-none",
       "oui-transition-colors",
       "hover:oui-bg-base-5",
-      "focus:oui-bg-accent",
-      "focus:oui-text-accent-foreground",
+      "data-[highlighted]:oui-bg-base-5",
       "data-[disabled]:oui-pointer-events-none",
-      "data-[disabled]:oui-opacity-50",
+      "data-[disabled]:oui-opacity-disabled",
     ],
-    label: "oui-px-2 oui-py-1.5 oui-text-sm oui-font-semibold",
-    separator: "-oui-mx-1 oui-my-1 oui-h-px oui-bg-muted",
-    shortcut: "oui-ms-auto oui-text-xs oui-tracking-widest oui-opacity-60",
+    label:
+      "oui-px-3 oui-py-2 oui-text-xs oui-font-semibold oui-text-base-contrast-54",
+    separator: "oui-my-2 oui-h-px oui-bg-line",
+    shortcut: "oui-ms-auto oui-text-xs oui-text-base-contrast-54",
   },
   variants: {
     size: {
       xs: {
-        content: "oui-rounded",
-        item: [
-          "oui-px-2",
-          "oui-py-1.5",
-          "oui-h-6",
-          "oui-rounded",
-          "oui-text-2xs",
-        ],
+        item: ["oui-h-control-sm", "oui-text-xs"],
       },
       sm: {
-        content: "oui-rounded",
-        item: [
-          "oui-px-2",
-          "oui-py-1.5",
-          "oui-h-6",
-          "oui-rounded",
-          "oui-text-2xs",
-        ],
+        item: ["oui-h-control-sm", "oui-text-sm"],
       },
       md: {
-        content: "oui-rounded-md",
-        item: ["oui-px-4", "oui-py-3", "oui-h-6", "oui-rounded"],
+        item: ["oui-h-control-md", "oui-text-sm"],
       },
       lg: {
-        content: "oui-rounded-lg",
-        item: ["oui-px-4", "oui-py-3", "oui-h-6", "oui-rounded-md"],
+        item: ["oui-h-control-md", "oui-text-sm"],
       },
       xl: {
-        content: "oui-rounded-xl",
-        item: [
-          "oui-px-4",
-          "oui-py-3",
-          "oui-h-10",
-          "oui-rounded-lg",
-          "oui-text-base",
-        ],
+        item: ["oui-h-control-xl", "oui-text-base"],
       },
     },
     inset: {
       true: {
-        item: ["oui-ps-8"],
-        label: ["oui-ps-8"],
+        item: ["oui-ps-10"],
+        label: ["oui-ps-10"],
       },
     },
   },

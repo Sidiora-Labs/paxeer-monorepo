@@ -15,7 +15,7 @@ const textFieldVariants = tv({
   variants: {
     direction: {
       column: {
-        root: "oui-flex-col oui-space-y-1",
+        root: "oui-flex-col oui-space-y-2",
       },
       row: {
         root: "oui-flex-row oui-gap-x-3 ",

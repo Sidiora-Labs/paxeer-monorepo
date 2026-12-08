@@ -158,7 +158,7 @@ const Tabs: FC<TabsProps> = (props) => {
           itemAlign="center"
           width="100%"
           className={cnBase(
-            tabsVariant !== "contained" && "oui-border-b oui-border-b-line-6",
+            tabsVariant !== "contained" && "oui-border-b oui-border-b-line",
             classNames?.tabsListContainer,
           )}
         >

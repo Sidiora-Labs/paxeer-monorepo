@@ -45,7 +45,7 @@ const SimpleDropdownMenu = (props: PropsWithChildren<DropdownMenuProps>) => {
         size={size}
         data-testid={item.testId}
       >
-        <Flex justify={"between"} width={"100%"}>
+        <Flex justify={"between"} itemAlign={"center"} width={"100%"}>
           {item.label}
           {currentValue == item.value && <Box width={4} height={4} gradient="primary" r="full"/>}
         </Flex>

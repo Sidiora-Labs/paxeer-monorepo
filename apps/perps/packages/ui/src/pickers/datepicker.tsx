@@ -65,7 +65,8 @@ const DatePicker: FC<DatePickerProps> = (props) => {
       open={open}
       onOpenChange={setOpen}
       contentProps={{
-        className: "oui-w-auto oui-p-0",
+        className:
+          "oui-w-auto oui-p-0 oui-rounded oui-border oui-border-line oui-bg-base-8 oui-shadow-sm",
       }}
       content={
         <Calendar
@@ -80,13 +81,16 @@ const DatePicker: FC<DatePickerProps> = (props) => {
       {children ?? (
         <button
           className={trigger({
-            className: cnBase("oui-datepicker-trigger oui-group", className),
+            className: cnBase(
+              "oui-datepicker-trigger oui-group oui-gap-x-2 oui-pe-3",
+              className,
+            ),
           })}
         >
-          <div className="oui-flex oui-items-center oui-gap-x-2">
-            <span className="oui-datepicker-trigger-icon">
+          <div className="oui-flex oui-min-w-0 oui-items-center oui-gap-x-2">
+            <span className="oui-datepicker-trigger-icon oui-flex oui-shrink-0 oui-items-center">
               <CalendarIcon
-                size={14}
+                size={16}
                 className="oui-text-inherit"
                 opacity={1}
               />
@@ -94,8 +98,8 @@ const DatePicker: FC<DatePickerProps> = (props) => {
             <span>{formattedValue}</span>
           </div>
           <CaretDownIcon
-            size={12}
-            className="oui-datepicker-trigger-arrow oui-text-inherit oui-transition-transform group-data-[state=closed]:oui-rotate-0 group-data-[state=open]:oui-rotate-180"
+            size={16}
+            className="oui-datepicker-trigger-arrow oui-shrink-0 oui-text-inherit oui-transition-transform group-data-[state=closed]:oui-rotate-0 group-data-[state=open]:oui-rotate-180"
             opacity={1}
           />
         </button>

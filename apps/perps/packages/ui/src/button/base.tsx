@@ -65,7 +65,7 @@ export const BaseButton = React.forwardRef<BaseButtonElement, BaseButtonProps>(
       if (!leading && !trailing && !iconElement) return children;
 
       return (
-        <Flex as="span" itemAlign={"center"} className="oui-gap-x-1">
+        <Flex as="span" itemAlign={"center"} className="oui-gap-x-2">
           {leading}
           {iconElement}
           <span>{children}</span>

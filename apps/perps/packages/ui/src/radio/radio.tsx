@@ -3,24 +3,34 @@ import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import { tv } from "tailwind-variants";
 import { CheckIcon } from "../icon/check";
 
+/**
+ * Radio item: circle 16px on desktop, 20px under 1024px, 1.5px secondary
+ * border; checked = primary ring around a 6px primary dot. The indicator
+ * glyph's path is hidden so its box alone draws the dot.
+ */
 const radioVariants = tv({
   slots: {
     group: "oui-grid oui-gap-2",
     item: [
       "oui-radio-item",
-      "aspect-square",
-      "h-4",
-      "w-4",
-      "rounded-full",
-      "border",
-      "border-primary-darken",
-      "text-primary-darken",
-      "shadow",
-      "focus:outline-none",
-      "focus-visible:ring-1",
-      "focus-visible:ring-ring",
-      "disabled:cursor-not-allowed",
-      "disabled:opacity-50",
+      "oui-aspect-square",
+      "oui-h-5",
+      "oui-w-5",
+      "xl:oui-h-4",
+      "xl:oui-w-4",
+      "oui-rounded-full",
+      "oui-border-[1.5px]",
+      "oui-border-base-contrast-36",
+      "data-[state=checked]:oui-border-primary",
+      "oui-text-primary",
+      "oui-transition-colors",
+      "focus:oui-outline-none",
+      "focus-visible:oui-ring-2",
+      "focus-visible:oui-ring-primary",
+      "focus-visible:oui-ring-offset-2",
+      "focus-visible:oui-ring-offset-base-10",
+      "disabled:oui-cursor-not-allowed",
+      "disabled:oui-opacity-disabled",
     ],
   },
 });
@@ -45,8 +55,8 @@ const RadioGroupItem = React.forwardRef<
   });
   return (
     <RadioGroupPrimitive.Item ref={ref} className={item()} {...props}>
-      <RadioGroupPrimitive.Indicator className="flex items-center justify-center">
-        <CheckIcon className="h-3.5 w-3.5 fill-primary-darken" />
+      <RadioGroupPrimitive.Indicator className="oui-flex oui-h-full oui-w-full oui-items-center oui-justify-center">
+        <CheckIcon className="oui-block oui-h-1.5 oui-w-1.5 oui-rounded-full oui-bg-primary [&>path]:oui-hidden" />
       </RadioGroupPrimitive.Indicator>
     </RadioGroupPrimitive.Item>
   );
