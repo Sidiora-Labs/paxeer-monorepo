@@ -1,6 +1,7 @@
 import React from "react";
-import { tv, type VariantProps } from "tailwind-variants";
+import { type VariantProps } from "tailwind-variants";
 import { parseAngleProps } from "../helpers/parse-props";
+import { tv } from "../utils/tv";
 import { BaseButton, BaseButtonProps } from "./base";
 
 const iconButtonVariants = tv({
@@ -9,9 +10,16 @@ const iconButtonVariants = tv({
     "oui-inline-flex",
     "oui-items-center",
     "oui-justify-center",
+    // Icon buttons are circles.
+    "oui-rounded-full",
     "oui-transition-colors",
+    "focus-visible:oui-outline-none",
+    "focus-visible:oui-ring-2",
+    "focus-visible:oui-ring-primary",
+    "focus-visible:oui-ring-offset-2",
+    "focus-visible:oui-ring-offset-base-10",
     "disabled:oui-cursor-not-allowed",
-    "disabled:oui-opacity-36",
+    "disabled:oui-opacity-disabled",
   ],
   variants: {
     color: {
@@ -56,9 +64,9 @@ const iconButtonVariants = tv({
         "active:oui-text-base/70",
       ],
       light: [
-        "oui-text-white",
-        "hover:oui-text-white/80",
-        "active:oui-text-white/70",
+        "oui-text-base-static",
+        "hover:oui-text-base-static-80",
+        "active:oui-text-base-static-54",
       ],
     },
   },
