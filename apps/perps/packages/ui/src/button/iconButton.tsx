@@ -44,9 +44,9 @@ const iconButtonVariants = tv(
           "active:oui-text-success/70",
         ],
         buy: [
-          "oui-text-success",
-          "hover:oui-text-success/80",
-          "active:oui-text-success/70",
+          "oui-text-trade-profit",
+          "hover:oui-text-trade-profit/80",
+          "active:oui-text-trade-profit/70",
         ],
         danger: [
           "oui-text-danger",
@@ -54,9 +54,9 @@ const iconButtonVariants = tv(
           "active:oui-text-danger/70",
         ],
         sell: [
-          "oui-text-danger",
-          "hover:oui-text-danger/80",
-          "active:oui-text-danger/70",
+          "oui-text-trade-loss",
+          "hover:oui-text-trade-loss/80",
+          "active:oui-text-trade-loss/70",
         ],
         warning: [
           "oui-text-warning-darken",

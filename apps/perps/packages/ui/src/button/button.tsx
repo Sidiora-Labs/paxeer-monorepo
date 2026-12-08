@@ -76,9 +76,9 @@ const buttonVariants = tv(
         ],
         secondary: "hover:oui-bg-base-4/80 active:oui-bg-base-4/70",
         success: "hover:oui-bg-success/80 active:oui-bg-success/70",
-        buy: "hover:oui-bg-success/80 active:oui-bg-success/70",
+        buy: "hover:oui-bg-trade-profit/80 active:oui-bg-trade-profit/70",
         danger: "hover:oui-bg-danger/80 active:oui-bg-danger/70",
-        sell: "hover:oui-bg-danger/80 active:oui-bg-danger/70",
+        sell: "hover:oui-bg-trade-loss/80 active:oui-bg-trade-loss/70",
         warning:
           "hover:oui-bg-warning-darken/80 active:oui-bg-warning-darken/70",
         gray: "hover:oui-bg-base-2/80 active:oui-bg-base-2/70",
