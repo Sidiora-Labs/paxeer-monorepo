@@ -14,7 +14,6 @@ import { OrderEntryWidget } from "@paxeer-network/ui-order-entry";
 import { formatSymbol } from "@paxeer-network/utils";
 import type { OrderBookAndEntryState } from "./orderBookAndEntry.script";
 
-import { OrderBookWidget } from "../../base/orderBook";
 import { BalanceWidget } from "../bottomNavBar/balance";
 
 /** Side the order form keeps in local storage (written by the form itself). */
@@ -135,10 +134,6 @@ export const OrderBookAndEntry: React.FC<
         props.className,
       )}
     >
-      <React.Suspense fallback={null}>
-        <OrderBookWidget symbol={props.symbol} />
-      </React.Suspense>
-
       <div ref={park} className="oui-hidden" />
       {formNode
         ? createPortal(<OrderEntryWidget symbol={props.symbol} />, formNode)
