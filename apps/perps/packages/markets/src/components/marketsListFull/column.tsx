@@ -77,7 +77,7 @@ export const useMarketsListFullColumns = (
                 {value}
               </SymbolDisplay>
               {typeof record.leverage === "number" && (
-                <Badge size="xs" color="primary">
+                <Badge size="2xs" color="leverage">
                   {record.leverage}x
                 </Badge>
               )}

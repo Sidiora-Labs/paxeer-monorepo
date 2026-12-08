@@ -78,14 +78,14 @@ export function getSymbolColumn(
                       <SymbolBadge symbol={value} />
                     )}
                     {hasLeverage && (
-                      <Badge size="xs" color="primary">
+                      <Badge size="2xs" color="leverage">
                         {record.leverage}x
                       </Badge>
                     )}
                   </Flex>
                 )
               : hasLeverage && (
-                  <Badge size="xs" color="primary">
+                  <Badge size="2xs" color="leverage">
                     {record.leverage}x
                   </Badge>
                 )}
