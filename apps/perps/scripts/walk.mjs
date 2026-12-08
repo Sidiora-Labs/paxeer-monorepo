@@ -611,7 +611,10 @@ async function walkNav(env, mode) {
   try {
     if (mode === "d") {
       await load(page, env.base + "/trade");
-      for (const n of ["Portfolio", "Markets", "Grid", "Trade"]) await tryNav(`topnav:${n}`, page.getByRole("banner").getByRole("button", { name: n, exact: true }));
+      // the desktop route buttons: in the top bar (banner) or in a left rail (navigation landmark); found by role and
+      // name in either, so moving them between the two does not read as removed
+      for (const n of ["Portfolio", "Markets", "Grid", "Trade"]) await tryNav(`topnav:${n}`, page.getByRole("banner").getByRole("button", { name: n, exact: true })
+        .or(page.getByRole("navigation").getByRole("button", { name: n, exact: true })).first());
       await load(page, env.base + "/trade");
       for (const l of await page.getByRole("navigation", { name: "Legal" }).getByRole("link").all()) {
         const n = (await l.innerText()).trim(); nav[`footer:${n}:href`] = await l.getAttribute("href");
