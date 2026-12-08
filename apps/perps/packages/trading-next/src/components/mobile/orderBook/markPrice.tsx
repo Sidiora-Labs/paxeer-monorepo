@@ -16,7 +16,7 @@ export const MarkPrice: FC<MarkPriceProps> = (props) => {
   return (
     <Flex
       id="oui-order-book-mark-price"
-      className="oui-orderBook-markPrice oui-py-[6px]"
+      className="oui-orderBook-markPrice oui-py-1.5"
       width={"100%"}
       justify={"between"}
     >

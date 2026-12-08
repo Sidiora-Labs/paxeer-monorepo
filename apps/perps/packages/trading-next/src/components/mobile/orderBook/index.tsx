@@ -89,7 +89,8 @@ export const OrderBook: FC<OrderBookProps> = (props) => {
     >
       <Flex
         direction={"column"}
-        p={2}
+        px={4}
+        py={2}
         id="oui-orderbook-mobile"
         className={cn(
           "oui-orderBook oui-relative oui-size-full",
@@ -105,10 +106,17 @@ export const OrderBook: FC<OrderBookProps> = (props) => {
             setShowBuySellRatio={setShowBuySellRatio}
           />
         </Flex>
-        <Header quote={quote} base={base} />
-        <Asks data={props.asks} />
         <MarkPrice lastPrice={lastPrice} markPrice={markPrice} />
-        <Bids data={props.bids} />
+        <Header quote={quote} base={base} />
+        {/* Bids on the left and asks on the right, best prices at the top,
+            meeting at the centre. Asks arrive highest first, so their list is
+            shown in reverse. */}
+        <div className="oui-grid oui-w-full oui-grid-cols-2">
+          <Bids data={props.bids} />
+          <div className="[&_.oui-orderBook-list]:oui-flex-col-reverse">
+            <Asks data={props.asks} />
+          </div>
+        </div>
         <DepthSelect
           depth={props.depths || EMPTY_LIST}
           value={props.activeDepth}
@@ -117,12 +125,11 @@ export const OrderBook: FC<OrderBookProps> = (props) => {
         {showBuySellRatio && (
           <BuySellRatioBar
             ratio={buySellRatio || null}
-            className="oui-px-0 oui-text-[8px] oui-h-6 oui-mt-2"
+            className="oui-px-0 oui-text-3xs oui-h-6 oui-mt-2"
           />
         )}
-        {/* TODO(theme): "oui-bg-base-800/70" is an invalid token (the base scale only defines 1-10) and generates no CSS, so this loading overlay has no background. Remove it or replace with "oui-bg-base-8/70" after visual comparison. */}
         {isLoading && (
-          <div className="oui-bg-base-800/70 oui-absolute oui-inset-0 oui-z-10 oui-flex oui-h-full oui-min-h-[420px] oui-items-center oui-justify-center">
+          <div className="oui-absolute oui-inset-0 oui-z-10 oui-flex oui-h-full oui-min-h-96 oui-items-center oui-justify-center oui-bg-base-10/70">
             <Spinner />
           </div>
         )}
