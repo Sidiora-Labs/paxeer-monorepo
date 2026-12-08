@@ -363,6 +363,19 @@ export function SplitTradingLayout(
 
   const marketsWidget = getPanel(TRADING_PANEL_IDS.MARKETS);
 
+  /**
+   * Under 1280 the markets list takes its compact form (70 wide), so beside the 72 rail the chart keeps about 550 at
+   * 1024 and the workspace does not scroll sideways.
+   */
+  const marketsWidthSM = Math.min(marketsWidth, 70);
+  const marketsWidgetSM =
+    marketsWidthSM < marketsWidth && React.isValidElement(marketsWidget)
+      ? React.cloneElement(
+          marketsWidget as React.ReactElement<{ panelSize?: string }>,
+          { panelSize: "middle" },
+        )
+      : marketsWidget;
+
   const marketsView = (
     <Box
       intensity={900}
@@ -721,7 +734,7 @@ export function SplitTradingLayout(
                         pt={3}
                         r="base"
                         border
-                        width={marketsWidth}
+                        width={marketsWidthSM}
                         style={{
                           minHeight:
                             TRADINGVIEW_MIN_HEIGHT + ORDERBOOK_MIN_HEIGHT + 12,
@@ -729,14 +742,14 @@ export function SplitTradingLayout(
                             tradingviewMaxHeight + ORDERBOOK_MAX_HEIGHT + 12,
                         }}
                       >
-                        {marketsWidget}
+                        {marketsWidgetSM}
                       </Box>
                     )}
                     {/* TradingView / orderbook vertical split */}
                     <TradingSplitLayout
                       ref={tradingviewAndOrderbookSplitRef}
                       mode="vertical"
-                      style={{ width: `calc(100% - ${marketsWidth}px)` }}
+                      style={{ width: `calc(100% - ${marketsWidthSM}px)` }}
                       className="oui-flex-1"
                       onSizeChange={setOrderbookSplitHeightSM}
                       onDragging={onTradingviewAndOrderbookDragging}
@@ -751,6 +764,8 @@ export function SplitTradingLayout(
                           maxHeight: tradingviewMaxHeight,
                           height: 1200,
                         }}
+                        // as in the wide layout, the chart's toolbar scrolls inside the chart panel instead of drawing over the next panels
+                        className="oui-overflow-auto"
                       >
                         {tradingviewWidget}
                       </Box>
