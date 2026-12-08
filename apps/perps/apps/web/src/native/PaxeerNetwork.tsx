@@ -307,7 +307,7 @@ function NativePages() {
           Paxeer Xtrades
           <nav
             aria-label="Legal"
-            className="oui-flex oui-items-center oui-gap-2 oui-text-2xs oui-text-base-contrast-54"
+            className="oui-flex oui-items-center oui-gap-4 oui-text-xs oui-font-normal oui-text-base-contrast-54"
           >
             <Link href="/privacy" className="hover:oui-text-base-contrast">
               Privacy Policy

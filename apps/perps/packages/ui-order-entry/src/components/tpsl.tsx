@@ -83,7 +83,7 @@ export const OrderTPSL = (props: {
       <Flex
         itemAlign={"center"}
         justify={"between"}
-        className="oui-orderEntry-tpsl-header"
+        className="oui-orderEntry-tpsl-header oui-min-h-control-sm"
       >
         <Flex itemAlign={"center"} gapX={1}>
           <Switch
@@ -98,7 +98,10 @@ export const OrderTPSL = (props: {
               props.onSwitchChanged(checked);
             }}
           />
-          <label htmlFor={"order_entry_tpsl"} className={"oui-text-xs"}>
+          <label
+            htmlFor={"order_entry_tpsl"}
+            className={"oui-text-sm oui-font-normal"}
+          >
             {t("common.tpsl")}
           </label>
           {/* <ExclamationFillIcon

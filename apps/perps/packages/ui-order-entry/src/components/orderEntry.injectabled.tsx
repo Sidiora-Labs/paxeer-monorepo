@@ -220,7 +220,7 @@ export const OrderEntryBuySellSwitchInjectabled =
             data-type={OrderSide.BUY}
             className={cn(
               "oui-orderEntry-side-buy-btn",
-              props.side === OrderSide.BUY && props.canTrade
+              props.side === OrderSide.BUY
                 ? "oui-bg-trade-profit oui-text-trade-profit-contrast"
                 : "oui-border oui-border-line-16 oui-bg-transparent oui-text-base-contrast-54 hover:oui-bg-base-4/20 active:oui-bg-base-4/70",
             )}
@@ -238,7 +238,7 @@ export const OrderEntryBuySellSwitchInjectabled =
             color={"sell"}
             className={cn(
               "oui-orderEntry-side-sell-btn",
-              props.side === OrderSide.SELL && props.canTrade
+              props.side === OrderSide.SELL
                 ? "oui-bg-trade-loss oui-text-trade-loss-contrast"
                 : "oui-border oui-border-line-16 oui-bg-transparent oui-text-base-contrast-54 hover:oui-bg-base-4/20 active:oui-bg-base-4/70",
             )}

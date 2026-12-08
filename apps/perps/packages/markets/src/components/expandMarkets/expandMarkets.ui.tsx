@@ -28,7 +28,8 @@ const expandListTableClassNames = {
   root: cn(
     "oui-expandMarkets-list",
     /** min-w-0: flex/grid descendants may shrink so table-fixed + w-full respect parent width. */
-    "oui-flex oui-min-h-0 oui-w-full oui-min-w-0 oui-max-w-full oui-flex-1 oui-flex-col",
+    /** Rows 40 with the leverage badge on the symbol's line. */
+    "oui-flex oui-min-h-0 oui-w-full oui-min-w-0 oui-max-w-full oui-flex-1 oui-flex-col [&_.oui-table-tbody-tr]:oui-h-row-dense [&_.oui-table-tbody-td:first-child_.oui-flex-col]:oui-flex-row [&_.oui-table-tbody-td:first-child_.oui-flex-col]:oui-items-center [&_.oui-table-tbody-td:first-child_.oui-flex-col]:oui-gap-x-1",
   ),
   scroll: cn("oui-min-h-0 oui-w-full oui-min-w-0 oui-max-w-full oui-flex-1"),
 } as const;
@@ -197,14 +198,14 @@ export const ExpandMarkets: React.FC<ExpandMarketsProps> = (props) => {
       height="100%"
     >
       <Box
-        className="oui-expandMarkets-header oui-flex oui-min-w-0 oui-items-center oui-gap-x-3 oui-pt-px"
+        className="oui-expandMarkets-header oui-flex oui-min-w-0 oui-flex-wrap oui-items-center oui-gap-x-3 oui-gap-y-2 oui-pt-px"
         px={3}
         pb={2}
       >
         <React.Suspense fallback={null}>
           <SearchInput
             classNames={{
-              root: "oui-expandMarkets-search-input oui-min-w-0 oui-flex-1",
+              root: "oui-expandMarkets-search-input oui-min-w-0 oui-flex-1 oui-basis-full",
             }}
           />
         </React.Suspense>

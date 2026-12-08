@@ -45,7 +45,7 @@ export const ActionItem: FC<ActionSheetItemProps> = (props) => {
   return (
     <div
       className={cn(
-        "oui-relative oui-mx-2 oui-flex oui-h-row-setting oui-cursor-pointer oui-items-center oui-justify-center oui-rounded oui-text-base oui-text-base-contrast-80",
+        "oui-relative oui-mx-2 oui-flex oui-h-row-setting oui-cursor-pointer oui-items-center oui-justify-start oui-rounded oui-px-4 oui-text-base oui-font-semibold oui-text-base-contrast-80",
 
         props.active && [
           "oui-bg-base-7 oui-text-base-contrast",

@@ -280,12 +280,16 @@ export function getLastAnd24hPercentageColumn(
             justify="end"
             itemAlign="end"
             gapY={1}
-            className={cn(isFavoriteList && "group-hover:oui-invisible")}
+            className={cn(
+              // Last price and 24h change: 12/16 from 1024, 14/20 below it.
+              "max-xl:*:oui-text-sm",
+              isFavoriteList && "group-hover:oui-invisible",
+            )}
           >
             <Text.numeral
               dp={record.quote_dp ?? 2}
               tick={record.quote_tick}
-              size="2xs"
+              size="xs"
             >
               {record["24h_close"]}
             </Text.numeral>
@@ -294,7 +298,7 @@ export function getLastAnd24hPercentageColumn(
               coloring
               rm={Decimal.ROUND_DOWN}
               showIdentifier
-              size="2xs"
+              size="xs"
             >
               {value}
             </Text.numeral>

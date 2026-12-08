@@ -32,8 +32,10 @@ export function getColumnPinningProps(
   const shadowCls = cnBase(
     "before:oui-block before:oui-absolute",
     "before:oui-w-8 before:oui-h-full",
-    "before:oui-top-0 before:oui-z-[-1]",
-    "before:oui-bg-[linear-gradient(90deg,rgba(var(--oui-color-base-10)_/_0.80)_0%,rgba(var(--oui-color-base-10)_/_0.36)_65%,rgba(var(--oui-color-base-10)_/_0.00)_100%)]",
+    // The fade lies over the scrolled cells at the pinned edge, so it takes
+    // the table fill and never intercepts pointer events.
+    "before:oui-top-0 before:oui-z-[2] before:oui-pointer-events-none",
+    "before:oui-bg-[linear-gradient(90deg,var(--oui-table-background-color)_0%,transparent_100%)]",
   );
 
   const leftShadow =

@@ -36,10 +36,10 @@ export const FundingHistoryMobile: FC<FundingHistoryProps> = (props) => {
   const renderHistoryItem = (item: any) => {
     return (
       <Flex
-        p={3}
+        p={4}
         direction="column"
         gapY={2}
-        className="oui-rounded-xl oui-bg-base-9 oui-font-semibold"
+        className="oui-rounded oui-bg-base-9 oui-font-semibold"
       >
         <Flex direction="row" justify="between" width="100%" height="20px">
           <Text.formatted

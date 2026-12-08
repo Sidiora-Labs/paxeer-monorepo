@@ -89,12 +89,19 @@ export const PositionsPage: React.FC<PositionsProps> = (props) => {
       <Flex>
         <Text size="lg">{t("common.positions")}</Text>
       </Flex>
-      <Divider className="oui-w-full" />
-      {/* 24 (title) + 1 (divider) + 32 (two gaps of 16) */}
+      <Divider
+        className={[
+          "oui-w-full",
+          // Below 1024 the 44 nav bar carries the page name: the title row
+          // before the divider and the divider itself are hidden.
+          "max-xl:oui-hidden max-xl:[:has(+&)]:oui-hidden",
+        ].join(" ")}
+      />
+      {/* 24 (title) + 1 (divider) + 32 (two gaps of 16); full height below 1024 */}
       <Box
         width="100%"
         className={[
-          "oui-h-[calc(100%_-_57px)] oui-overflow-hidden",
+          "oui-h-[calc(100%_-_57px)] max-xl:oui-h-full oui-overflow-hidden",
           // One card around the table: 8 radius, panel fill, 1px hairline,
           // 24 padding (16 below 1024).
           "oui-rounded oui-border oui-border-line oui-bg-base-9",

@@ -84,7 +84,7 @@ export const PortfolioChartsMobileUI: React.FC<
         className="oui-px-0"
       >
         {invisible || !data.length ? (
-          <EmptyDataState className="oui-h-row-dense oui-w-full oui-justify-center oui-gap-y-1 [&_svg]:oui-size-6" />
+          <EmptyDataState className="oui-h-row-dense oui-w-full oui-justify-center oui-gap-y-1 [&_svg]:oui-size-8" />
         ) : (
           <ResponsiveContainer width="100%" height={52}>
             <AreaChart data={data || EMPTY_LIST}>

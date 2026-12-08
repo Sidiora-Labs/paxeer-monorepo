@@ -107,10 +107,10 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
 
   return (
     <>
-      <Flex mt={2} mx={1} px={4} py={5} intensity={900} r="xl" itemAlign="center">
+      <Flex mt={2} mx={1} px={4} intensity={900} r="base" itemAlign="center">
         <LanguageSwitcherWidget open={open} onOpenChange={setOpen} />
         <Flex
-          className="oui-cursor-pointer"
+          className="oui-min-h-row-setting oui-cursor-pointer"
           itemAlign="center"
           width="100%"
           onClick={onLanguageChange}
@@ -154,10 +154,10 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
             itemAlign={"start"}
             className="oui-flex-1 oui-gap-2"
           >
-            <Text intensity={80} size="sm">
+            <Text intensity={80} size="base" weight="regular">
               {t("portfolio.setting.cancelOpenOrders")}
             </Text>
-            <Text intensity={36} size="xs" className="oui-font-normal">
+            <Text intensity={54} size="xs" className="oui-font-normal">
               {t("portfolio.setting.cancelOpenOrders.description")}
             </Text>
             <AuthGuardTooltip>

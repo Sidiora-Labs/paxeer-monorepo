@@ -36,7 +36,7 @@ const AssetMobileItem: React.FC<AssetMobileItemProps> = (props) => {
   const { item } = props;
   const { t } = useTranslation();
   return (
-    <div className="oui-flex oui-min-h-row-setting oui-flex-col oui-gap-3 oui-rounded-xl oui-bg-base-9 oui-p-4">
+    <div className="oui-flex oui-min-h-row-setting oui-flex-col oui-gap-3 oui-rounded oui-bg-base-9 oui-p-4">
       <Flex
         width={"100%"}
         justify={"between"}

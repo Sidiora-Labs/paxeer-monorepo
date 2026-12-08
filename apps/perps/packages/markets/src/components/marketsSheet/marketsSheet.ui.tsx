@@ -157,6 +157,9 @@ export const MarketsSheet: React.FC<MarketsSheetProps> = (props) => {
       className={cn(
         "oui-markets-marketsSheet",
         "oui-flex oui-flex-col oui-font-semibold",
+        /** List rows 60 as on the markets page: coin 24, symbol and figures 14; leverage badge beside the symbol. */
+        "[&_.oui-marketsSheet-list_.oui-table-tbody-tr]:oui-h-row-dense [&_.oui-marketsSheet-list_.oui-table-tbody-td:first-child_.oui-text-xs:not(.oui-rounded-sm)]:oui-text-sm [&_.oui-marketsSheet-list_.oui-table-tbody_.oui-text-2xs:not(.oui-rounded-sm)]:oui-text-sm [&_.oui-marketsSheet-list_.oui-table-tbody_.oui-rounded-full.oui-shrink-0]:oui-size-6",
+        "[&_.oui-marketsSheet-list_.oui-table-tbody-td:first-child_.oui-flex-col]:oui-flex-row [&_.oui-marketsSheet-list_.oui-table-tbody-td:first-child_.oui-flex-col]:oui-items-center [&_.oui-marketsSheet-list_.oui-table-tbody-td:first-child_.oui-flex-col]:oui-gap-x-1",
         className,
       )}
     >

@@ -64,7 +64,7 @@ export const Available = (props: AvailableProps) => {
           <Text
             size="xs"
             className={cn(
-              "oui-available-label oui-cursor-pointer oui-text-base-contrast-54",
+              "oui-available-label oui-cursor-pointer oui-font-normal oui-text-base-contrast-54",
               "oui-border-b oui-border-dashed oui-border-line-12",
             )}
           >

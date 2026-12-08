@@ -19,7 +19,10 @@ export const FundingOverview: FC<FundingOverviewProps> = (props) => {
       bordered
       onRow={() => {
         return {
-          className: cn("!oui-h-row-setting oui-cursor-pointer"),
+          className: cn(
+            "!oui-h-row-setting oui-cursor-pointer",
+            "[&>td:nth-child(1)_.oui-text-xs:not(.oui-rounded-sm)]:oui-text-sm",
+          ),
         };
       }}
       classNames={{

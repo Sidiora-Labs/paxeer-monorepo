@@ -165,11 +165,11 @@ export const AssetHistoryMobile: FC<AssetHistoryMobileProps> = (props) => {
 
     return (
       <Flex
-        p={3}
+        p={4}
         direction="column"
         gapY={1}
         intensity={900}
-        r="xl"
+        r="base"
         className="oui-font-semibold"
       >
         <Flex justify="between" width="100%" height="20px">

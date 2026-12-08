@@ -322,7 +322,7 @@ const PreviewCell: FC<{
       justify={"start"}
       gap={1}
       className={cn(
-        "oui-relative oui-max-w-28",
+        "oui-relative oui-max-w-full oui-min-w-0",
         order.side === OrderSide.BUY && "oui-text-trade-profit",
         order.side === OrderSide.SELL && "oui-text-trade-loss",
         grayCell(order) && "oui-text-base-contrast-20",
@@ -344,7 +344,7 @@ const PreviewCell: FC<{
       <Flex
         r="base"
         className={cn(
-          "oui-h-control-sm oui-min-w-20",
+          "oui-h-control-sm oui-min-w-20 oui-min-w-0 oui-truncate",
           !props.disable &&
             "oui-border oui-border-line-12 oui-bg-base-6 oui-px-3 [[data-oui-theme=light]_&]:oui-bg-base-10",
         )}

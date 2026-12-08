@@ -91,10 +91,10 @@ export const TransferHistoryMobileUI: React.FC<
 
     return (
       <Flex
-        p={3}
+        p={4}
         direction="column"
         gapY={2}
-        className="oui-rounded-xl oui-bg-base-9 oui-font-semibold"
+        className="oui-rounded oui-bg-base-9 oui-font-semibold"
       >
         {/* Header: Date and Status */}
         <Flex direction="row" justify="between" width="100%">

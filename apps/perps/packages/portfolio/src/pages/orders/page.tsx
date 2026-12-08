@@ -40,7 +40,16 @@ export const OrdersPage: React.FC<{ sharePnLConfig?: SharePnLConfig }> = (
           </Button>
         </Tooltip>
       </Flex>
-      <Divider className="oui-w-full" />
+      <Divider
+        className={[
+          "oui-w-full",
+          // Below 1024 the 44 nav bar carries the page name: the header row
+          // before the divider hides its title and keeps Download at the
+          // right, 16 from the edge.
+          "max-xl:[:has(+&)]:oui-justify-end max-xl:[:has(+&)]:oui-px-4",
+          "max-xl:[:has(+&)>:first-child]:oui-hidden",
+        ].join(" ")}
+      />
       {/* 32 (header row) + 1 (divider) + 32 (two gaps of 16) */}
       <Box
         width="100%"

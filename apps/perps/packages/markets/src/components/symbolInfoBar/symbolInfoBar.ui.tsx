@@ -104,7 +104,7 @@ export const SymbolInfoBar: FC<SymbolInfoBarProps> = (props) => {
         coloring
         rm={Decimal.ROUND_DOWN}
         showIdentifier
-        className="oui-num"
+        className="oui-num before:oui-me-0.5 [&.oui-text-trade-loss]:before:oui-content-['\2198'] [&.oui-text-trade-profit]:before:oui-content-['\2197']"
       >
         {data?.["change"]!}
       </Text.numeral>

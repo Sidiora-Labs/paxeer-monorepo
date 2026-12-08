@@ -198,9 +198,9 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
           value={withdrawTo}
           onValueChange={props.setWithdrawTo as (tab: string) => void}
           variant="contained"
-          size="lg"
+          size="md"
           classNames={{
-            tabsList: "oui-px-0",
+            tabsList: "oui-px-0 oui-w-full [&>*]:oui-flex-1 [&>*]:oui-min-w-0",
             tabsContent: "oui-pt-4",
           }}
         >

@@ -33,7 +33,9 @@ export const ReduceOnlySwitch: React.FC<ReduceOnlySwitchProps> = ({
       />
       <label
         htmlFor={"reduceOnly"}
-        className={"oui-reduceOnly-label oui-text-sm oui-text-base-contrast-80"}
+        className={
+          "oui-reduceOnly-label oui-text-sm oui-font-normal oui-text-base-contrast-80"
+        }
       >
         {t("orderEntry.reduceOnly")}
       </label>

@@ -56,11 +56,11 @@ export const Footer: FC<FooterReturns & FooterProps> = (props) => {
           direction={"row"}
           itemAlign={"center"}
           gap={1}
-          className={signalClsName}
+          className={`${signalClsName ?? ""} oui-font-normal`}
         >
           <SignalIcon
             // className={cn(signalClsName, "oui-fill-success-light")}
-            size={16}
+            size={8}
             fillOpacity={1}
             fill="currentColor"
           />
@@ -68,7 +68,7 @@ export const Footer: FC<FooterReturns & FooterProps> = (props) => {
         </Flex>
         <Divider direction="vertical" className="oui-h-4 oui-border-line" />
         <Flex itemAlign={"center"} gap={2}>
-          <Text intensity={54} size="xs">
+          <Text intensity={54} size="xs" weight="regular">
             {t("scaffold.footer.joinCommunity")}
           </Text>
           <Flex direction={"row"} itemAlign={"center"} gap={4}>
