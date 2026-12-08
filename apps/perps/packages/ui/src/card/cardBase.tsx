@@ -8,14 +8,10 @@ const cardVariants = tv({
   base: [
     "oui-card-root",
     "oui-card",
-    "oui-rounded",
-    "oui-border",
-    "oui-border-line",
+    "oui-rounded-xl",
+    "oui-shadow",
     "oui-text-base-contrast",
-    // Padding 24, 16 below the 1024 breakpoint. Carried by a custom property so
-    // a padding class passed by the caller still replaces it at every width.
-    "oui-p-[var(--oui-card-padding,theme(spacing.gutter))]",
-    "max-xl:[--oui-card-padding:theme(spacing.gutter-dense)]",
+    "oui-p-6",
   ],
 
   variants: {
@@ -52,7 +48,7 @@ const CardHeader = React.forwardRef<
   <div
     ref={ref}
     className={cnBase(
-      "oui-card-header oui-flex oui-flex-col oui-gap-1",
+      "oui-card-header oui-flex oui-flex-col oui-space-y-1.5",
       className,
     )}
     {...props}
@@ -69,7 +65,7 @@ const CardTitle = React.forwardRef<
   <h3
     ref={ref}
     className={cnBase(
-      "oui-card-header-title oui-text-base oui-font-semibold oui-text-base-contrast",
+      "oui-card-header-title oui-text-lg oui-font-semibold oui-leading-none oui-tracking-tight",
       className,
     )}
     {...props}
@@ -86,7 +82,7 @@ const CardDescription = React.forwardRef<
 >(({ className, children, ...props }, ref) => (
   <p
     ref={ref}
-    className={cnBase("oui-text-sm oui-text-base-contrast-54", className)}
+    className={cnBase("oui-text-muted-foreground oui-text-sm", className)}
     {...props}
   >
     {children}

@@ -1,7 +1,6 @@
 import React from "react";
 import * as SwitchPrimitives from "@radix-ui/react-switch";
-import { type VariantProps } from "tailwind-variants";
-import { tv } from "../utils/tv";
+import { tv, type VariantProps } from "tailwind-variants";
 
 /**
  * Pill switch: 40 x 24 on desktop, 52 x 32 under 1024px; the thumb is the

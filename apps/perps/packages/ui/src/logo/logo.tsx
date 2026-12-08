@@ -10,15 +10,12 @@ type LogoProps = HTMLAttributes<Elment> & {
 
 const Logo = React.forwardRef<Elment, LogoProps>(({ src, alt, href }, ref) => {
   return (
-    <div
-      className="logo oui-flex oui-shrink-0 oui-items-center oui-px-3"
-      ref={ref}
-    >
+    <div className="logo oui-px-3" ref={ref}>
       <a href={href ?? "/"}>
         <img
           src={src}
           alt={alt}
-          className="oui-h-control-sm oui-w-auto oui-object-contain oui-py-2"
+          className="oui-object-contain oui-h-8 oui-py-2"
         />
       </a>
     </div>

@@ -8,15 +8,14 @@ import { tv } from "../utils/tv";
 const avatarVariants = tv({
   slots: {
     root: "oui-relative oui-flex oui-shrink-0 oui-overflow-hidden oui-rounded-full",
-    image: "oui-aspect-square oui-h-full oui-w-full oui-rounded-full",
+    image: "oui-aspect-square oui-h-full oui-w-full",
     fallback:
-      "oui-flex oui-h-full oui-w-full oui-items-center oui-justify-center oui-rounded-full oui-bg-base-5 oui-text-2xs oui-font-semibold oui-text-base-contrast-54",
+      "oui-flex oui-h-full oui-w-full oui-items-center oui-justify-center oui-rounded-full oui-bg-base-2",
   },
   variants: {
-    // Circles at 16 / 20 / 24 / 32 / 40.
     size: {
       "3xs": {
-        root: "oui-w-4 oui-h-4",
+        root: "oui-w-3.5 oui-h-3.5",
       },
       "2xs": {
         root: "oui-w-4 oui-h-4",
@@ -34,7 +33,7 @@ const avatarVariants = tv({
         root: "oui-w-10 oui-h-10",
       },
       xl: {
-        root: "oui-w-10 oui-h-10",
+        root: "oui-w-12 oui-h-12",
       },
     },
   },
