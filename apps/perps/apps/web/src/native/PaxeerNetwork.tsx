@@ -70,6 +70,11 @@ import { PerpsPrecompileABI } from "@paxeer-network/paxeer-backend/core/network/
 import Link from "next/link";
 import { CookieBanner } from "../legal/CookieBanner";
 import { WORKSPACE_THEME_CSS_VARS } from "../theme/workspaceTheme";
+import { CHART_DARK_COLOR_CONFIG } from "../theme/workspaceTheme";
+import {
+  CHART_LIGHT_COLOR_CONFIG,
+  WORKSPACE_LIGHT_THEME_CSS_VARS,
+} from "../theme/workspaceLightTheme";
 import {
   nativeLayoutBindings,
   registerNativeSplitLayout,
@@ -94,7 +99,19 @@ const theme = [
   {
     id: "dark",
     name: "Paxeer Xtrades",
+    displayName: "Dark",
+    mode: "dark",
+    isDefault: true,
     cssVars: WORKSPACE_THEME_CSS_VARS,
+    tradingViewColorConfig: CHART_DARK_COLOR_CONFIG,
+  },
+  {
+    id: "light",
+    name: "Paxeer Xtrades",
+    displayName: "Light",
+    mode: "light",
+    cssVars: WORKSPACE_LIGHT_THEME_CSS_VARS,
+    tradingViewColorConfig: CHART_LIGHT_COLOR_CONFIG,
   },
 ];
 const menus = [
@@ -106,7 +123,6 @@ const menus = [
 const chart = {
   scriptSRC: "/static/charting_library/charting_library.standalone.js",
   library_path: "/static/charting_library/",
-  theme: "dark" as const,
 };
 function PaxeerNetwork() {
   const [queryClient] = useState(
