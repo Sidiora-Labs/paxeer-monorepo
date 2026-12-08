@@ -201,6 +201,7 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
           size="md"
           classNames={{
             tabsList: "oui-px-0 oui-w-full [&>*]:oui-flex-1 [&>*]:oui-min-w-0",
+            trigger: "[&>span]:oui-min-w-0 [&>span]:oui-truncate",
             tabsContent: "oui-pt-4",
           }}
         >
