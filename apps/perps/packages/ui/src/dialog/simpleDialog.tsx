@@ -60,7 +60,7 @@ const SimpleDialog: FC<PropsWithChildren<SimpleDialogProps>> = (props) => {
             <DialogHeader>
               <DialogTitle>{title}</DialogTitle>
             </DialogHeader>
-            <Divider />
+            <Divider intensity={8} />
           </>
         ) : (
           <DialogPrimitive.Title className="oui-sr-only">

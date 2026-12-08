@@ -1,7 +1,6 @@
 import * as React from "react";
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
-import { VariantProps } from "tailwind-variants";
-import { tv } from "../utils/tv";
+import { tv, VariantProps } from "tailwind-variants";
 import { SizeType } from "../helpers/sizeType";
 
 const DropdownMenuRoot = DropdownMenuPrimitive.Root;
@@ -64,7 +63,8 @@ const dropdownMenuVariants = tv({
       "data-[disabled]:oui-pointer-events-none",
       "data-[disabled]:oui-opacity-disabled",
     ],
-    label: "oui-px-3 oui-py-2 oui-text-xs oui-font-semibold oui-text-base-contrast-54",
+    label:
+      "oui-px-3 oui-py-2 oui-text-xs oui-font-semibold oui-text-base-contrast-54",
     separator: "oui-my-2 oui-h-px oui-bg-line",
     shortcut: "oui-ms-auto oui-text-xs oui-text-base-contrast-54",
   },

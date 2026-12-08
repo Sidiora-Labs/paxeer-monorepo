@@ -122,14 +122,14 @@ export const FormattedText = React.forwardRef<TextElement, FormattedTextProps>(
       if (copyable) {
         return (
           <button
-            className="oui-cursor-pointer oui-text-sm"
+            className="oui-cursor-pointer oui-text-sm oui-text-base-contrast-80 hover:oui-text-base-contrast"
             data-testid={copyIconTestid}
             onClick={(e) => {
               navigator.clipboard.writeText(children as string);
               onCopy?.(e);
             }}
           >
-            <CopyIcon size={copyIconSize ?? 12} color="white" />
+            <CopyIcon size={copyIconSize ?? 12} color="inherit" />
           </button>
         );
       }

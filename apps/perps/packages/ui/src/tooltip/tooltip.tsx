@@ -21,12 +21,22 @@ const tooltipVariants = tv({
   base: [
     "oui-z-50",
     "oui-overflow-hidden",
-    "oui-rounded-md",
-    "oui-bg-base-8",
-    "oui-px-2",
-    "oui-py-1",
+    "oui-rounded",
+    // 260 on the 4px spacing scale.
+    "oui-max-w-[calc(theme(spacing.1)*65)]",
+    "oui-bg-base-6",
+    "oui-px-3",
+    "oui-py-2",
     "oui-text-xs",
+    "oui-font-normal",
     "oui-text-base-contrast",
+    "oui-shadow",
+    // Light theme: inverted (dark fill, white text). The foreground and line
+    // roles are flipped inside the tooltip so nested contrast text and
+    // dividers stay readable on the dark fill.
+    "[[data-oui-theme=light]_&]:oui-bg-base-static-contrast",
+    "[[data-oui-theme=light]_&]:[--oui-color-base-foreground:var(--oui-color-base-static)]",
+    "[[data-oui-theme=light]_&]:[--oui-color-line:var(--oui-color-base-static)]",
     "oui-animate-in",
     "oui-fade-in-0",
     "oui-zoom-in-95",
@@ -64,11 +74,11 @@ const TooltipArrow = (props: {
   const { className, ...arrowProps } = props;
   return (
     <TooltipPrimitive.Arrow
-      width={12}
-      height={6}
+      width={16}
+      height={8}
       {...arrowProps}
       className={cn(
-        "oui-fill-base-8",
+        "oui-fill-base-6 [[data-oui-theme=light]_&]:oui-fill-base-static-contrast",
         className,
       )({
         twMerge: true,

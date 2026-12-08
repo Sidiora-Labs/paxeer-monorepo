@@ -1,82 +1,110 @@
 import React from "react";
-import { type VariantProps } from "tailwind-variants";
+import { tv, type VariantProps } from "tailwind-variants";
 import { parseAngleProps } from "../helpers/parse-props";
-import { tv } from "../utils/tv";
 import { BaseButton, BaseButtonProps } from "./base";
 
-const iconButtonVariants = tv({
-  base: [
-    "oui-button",
-    "oui-inline-flex",
-    "oui-items-center",
-    "oui-justify-center",
-    // Icon buttons are circles.
-    "oui-rounded-full",
-    "oui-transition-colors",
-    "focus-visible:oui-outline-none",
-    "focus-visible:oui-ring-2",
-    "focus-visible:oui-ring-primary",
-    "focus-visible:oui-ring-offset-2",
-    "focus-visible:oui-ring-offset-base-10",
-    "disabled:oui-cursor-not-allowed",
-    "disabled:oui-opacity-disabled",
-  ],
-  variants: {
-    color: {
-      primary: [
-        "oui-text-primary-darken",
-        "hover:oui-text-primary-darken/80",
-        "active:oui-text-primary-darken/70",
-      ],
-      secondary: [
-        "oui-text-base-contrast-54",
-        "hover:oui-text-base-contrast-80",
-        "active:oui-text-base-contrast-70",
-      ],
-      success: [
-        "oui-text-success",
-        "hover:oui-text-success/80",
-        "active:oui-text-success/70",
-      ],
-      buy: [
-        "oui-text-success",
-        "hover:oui-text-success/80",
-        "active:oui-text-success/70",
-      ],
-      danger: [
-        "oui-text-danger",
-        "hover:oui-text-danger/80",
-        "active:oui-text-danger/70",
-      ],
-      sell: [
-        "oui-text-danger",
-        "hover:oui-text-danger/80",
-        "active:oui-text-danger/70",
-      ],
-      warning: [
-        "oui-text-warning-darken",
-        "hover:oui-text-warning-darken/80",
-        "active:oui-text-warning-darken/70",
-      ],
-      gray: [
-        "oui-text-base",
-        "hover:oui-text-base/80",
-        "active:oui-text-base/70",
-      ],
-      light: [
-        "oui-text-base-static",
-        "hover:oui-text-base-static-80",
-        "active:oui-text-base-static-54",
-      ],
+const iconButtonVariants = tv(
+  {
+    base: [
+      "oui-button",
+      "oui-inline-flex",
+      "oui-items-center",
+      "oui-justify-center",
+      // Icon buttons are circles.
+      "oui-rounded-full",
+      "oui-transition-colors",
+      "focus-visible:oui-outline-none",
+      "focus-visible:oui-ring-2",
+      "focus-visible:oui-ring-primary",
+      "focus-visible:oui-ring-offset-2",
+      "focus-visible:oui-ring-offset-base-10",
+      "disabled:oui-cursor-not-allowed",
+      "disabled:oui-opacity-disabled",
+    ],
+    variants: {
+      color: {
+        primary: [
+          "oui-text-primary-darken",
+          "hover:oui-text-primary-darken/80",
+          "active:oui-text-primary-darken/70",
+        ],
+        secondary: [
+          "oui-text-base-contrast-54",
+          "hover:oui-text-base-contrast-80",
+          "active:oui-text-base-contrast-70",
+        ],
+        success: [
+          "oui-text-success",
+          "hover:oui-text-success/80",
+          "active:oui-text-success/70",
+        ],
+        buy: [
+          "oui-text-success",
+          "hover:oui-text-success/80",
+          "active:oui-text-success/70",
+        ],
+        danger: [
+          "oui-text-danger",
+          "hover:oui-text-danger/80",
+          "active:oui-text-danger/70",
+        ],
+        sell: [
+          "oui-text-danger",
+          "hover:oui-text-danger/80",
+          "active:oui-text-danger/70",
+        ],
+        warning: [
+          "oui-text-warning-darken",
+          "hover:oui-text-warning-darken/80",
+          "active:oui-text-warning-darken/70",
+        ],
+        gray: [
+          "oui-text-base",
+          "hover:oui-text-base/80",
+          "active:oui-text-base/70",
+        ],
+        light: [
+          "oui-text-base-static",
+          "hover:oui-text-base-static-80",
+          "active:oui-text-base-static-54",
+        ],
+      },
+    },
+    defaultVariants: {
+      color: "secondary",
     },
   },
-  defaultVariants: {
-    color: "secondary",
+  {
+    twMergeConfig: {
+      prefix: "oui-",
+      // Named sizes from the shared preset, so a caller's class of the same
+      // group replaces the button's own (e.g. `oui-h-8` over `oui-h-control-md`).
+      theme: {
+        spacing: [
+          "control-xs",
+          "control-sm",
+          "control-md",
+          "control-lg",
+          "control-xl",
+          "row-book",
+          "row-dense",
+          "row-table",
+          "row-setting",
+          "gutter",
+          "gutter-dense",
+          "pane-gap",
+          "panel-header",
+          "toolbar",
+        ],
+        opacity: ["disabled"],
+      },
+    },
   },
-});
+);
 
 interface IconButtonProps
-  extends Omit<BaseButtonProps, "size" | "children">,
+  extends
+    Omit<BaseButtonProps, "size" | "children">,
     VariantProps<typeof iconButtonVariants> {
   children: React.ReactElement;
   angle?: number;

@@ -11,7 +11,7 @@ import { Numeral, NumeralProps } from "./numeral";
 const statisticVariants = tv({
   slots: {
     root: "oui-text-base oui-flex oui-flex-col",
-    label: "oui-text-xs oui-text-base-contrast-36",
+    label: "oui-text-xs oui-text-base-contrast-54",
     value: "",
   },
   variants: {

@@ -45,9 +45,12 @@ export const ActionItem: FC<ActionSheetItemProps> = (props) => {
   return (
     <div
       className={cn(
-        "oui-flex oui-justify-center oui-items-center oui-text-lg oui-h-[52px] oui-cursor-pointer",
+        "oui-relative oui-mx-2 oui-flex oui-h-row-setting oui-cursor-pointer oui-items-center oui-justify-center oui-rounded oui-text-base oui-text-base-contrast-80",
 
-        props.active && "oui-text-primary-darken",
+        props.active && [
+          "oui-bg-base-7 oui-text-base-contrast",
+          "after:oui-absolute after:oui-end-4 after:oui-top-1/2 after:oui-h-2.5 after:oui-w-1.5 after:-oui-translate-y-3/4 after:oui-rotate-45 after:oui-border-b-2 after:oui-border-e-2 after:oui-border-primary after:oui-content-['']",
+        ],
       )}
       onClick={onItemClick}
     >
@@ -57,9 +60,8 @@ export const ActionItem: FC<ActionSheetItemProps> = (props) => {
 };
 
 export const ActionDivision: FC = (props) => {
-  // TODO(theme): "oui-bg-base-300" is an invalid token (the base scale only defines 1-10) and generates no CSS, so this divider is invisible. Remove it or replace with "oui-bg-base-3" after visual comparison.
   return (
-    <div className="oui-relative oui-h-[1px] oui-bg-base-300 oui-mt-[-1px]"></div>
+    <div className="oui-relative oui-h-px oui-bg-line -oui-mt-px"></div>
   );
 };
 
@@ -102,7 +104,7 @@ export const ActionSheetContent: FC<ActionSheetContentProps> = (props) => {
               }
             />
             {index < props.actionSheets.length - 1 && (
-              <Divider className="oui-border-base-contrast/10" />
+              <Divider className="oui-mx-2 oui-border-line" />
             )}
           </Fragment>
         );
@@ -171,7 +173,7 @@ export const ActionSheet: FC<PropsWithChildren<ActionSheetProps>> = (props) => {
 
       <SheetContent
         closeable={false}
-        className="oui-action-sheet-content !oui-p-0 oui-pb-[env(safe-area-inset-bottom)]"
+        className="oui-action-sheet-content !oui-px-0"
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <ActionSheetContent
