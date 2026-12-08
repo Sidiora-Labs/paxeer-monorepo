@@ -23,6 +23,7 @@ export const ScaffoldProvider: React.FC<
     topNavbarHeight,
     footerHeight,
     announcementHeight,
+    navRail,
     children,
   } = props;
 
@@ -51,6 +52,7 @@ export const ScaffoldProvider: React.FC<
       footerHeight: footerHeight,
       announcementHeight: announcementHeight,
       announcementState: announcementState,
+      navRail: navRail,
     };
   }, [
     routerAdapter,
@@ -61,6 +63,7 @@ export const ScaffoldProvider: React.FC<
     footerHeight,
     announcementHeight,
     announcementState,
+    navRail,
   ]);
 
   return (

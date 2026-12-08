@@ -7,6 +7,7 @@ import { ChainMenuWidget } from "../chainMenu";
 import { LanguageSwitcherWidget } from "../languageSwitcher";
 import { MessageCenterWidget } from "../messageCenter/msgCenter.widget";
 import { SubAccountWidget } from "../subAccount";
+import { useScaffoldContext } from "../scaffold/scaffoldContext";
 import { CampaignButton } from "./campaignButton";
 import { LinkDeviceWidget } from "./linkDevice";
 import { MainLogo } from "./mainLogo";
@@ -30,6 +31,8 @@ export const MainNav: FC<PropsWithChildren<MainNavScriptReturn>> = (props) => {
     !props.disabledConnect && props.wrongNetwork && props.isConnected;
 
   const { isDesktop } = useScreen();
+  // the main menus and the logo live in the navigation rail; the bar keeps the account controls
+  const { navRail } = useScaffoldContext();
 
   const children = useMemo(() => {
     if (typeof props.children === "undefined") {
@@ -91,14 +94,23 @@ export const MainNav: FC<PropsWithChildren<MainNavScriptReturn>> = (props) => {
             "oui-overflow-auto",
           )}
         >
-          {title}
+          {!navRail && title}
           {props.leading}
-          <Flex
-            className="oui-gap-3 oui-overflow-x-auto"
-            style={{ scrollbarWidth: "none" }}
-          >
-            {mainNav}
-          </Flex>
+          {navRail ? (
+            !!showCampaignButton && (
+              <CampaignButton
+                {...campaigns}
+                className={classNames?.campaignButton}
+              />
+            )
+          ) : (
+            <Flex
+              className="oui-gap-3 oui-overflow-x-auto"
+              style={{ scrollbarWidth: "none" }}
+            >
+              {mainNav}
+            </Flex>
+          )}
           {props.trailing}
         </Flex>
 
@@ -127,12 +139,11 @@ export const MainNav: FC<PropsWithChildren<MainNavScriptReturn>> = (props) => {
       width="100%"
       as="header"
       itemAlign={"center"}
-      height={"48px"}
       justify={"between"}
       px={3}
       gapX={3}
       className={cn(
-        "oui-main-nav oui-font-semibold oui-border-0 lg:oui-border-b-white/[0.12] lg:oui-border-b",
+        "oui-main-nav oui-h-12 oui-font-semibold oui-border-0",
         className,
         classNames?.root,
       )}

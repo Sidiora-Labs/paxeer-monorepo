@@ -11,6 +11,8 @@ export type ScaffoldState = {
   footerHeight: number;
   announcementHeight: number;
   announcementState: ReturnType<typeof useAnnouncement>;
+  /** true when the main menus are shown in the desktop navigation rail instead of the top bar */
+  navRail?: boolean;
 };
 
 export const ScaffoldContext = createContext<ScaffoldState>(

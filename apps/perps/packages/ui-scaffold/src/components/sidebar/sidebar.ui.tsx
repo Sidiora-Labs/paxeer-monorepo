@@ -20,24 +20,7 @@ type SideMenuItem = {
 
 const menuItemVariants = tv({
   slots: {
-    button: [
-      "oui-min-h-10",
-      "oui-px-3",
-      "oui-py-2",
-      "oui-rounded-md",
-      "oui-w-full",
-      "oui-text-start",
-      "oui-text-base",
-      "oui-text-base-contrast-36",
-      // "oui-flex",
-      "oui-group",
-      // "oui-space-x-2",
-      // "oui-items-center",
-      "hover:oui-bg-base-8",
-      "oui-transition-colors",
-      "group-data-[state=closed]/bar:oui-w-[42px]",
-      "oui-overflow-hidden",
-    ],
+    button: ["oui-group", "oui-transition-colors", "oui-overflow-hidden"],
     icon: [],
   },
   variants: {
@@ -53,14 +36,53 @@ const menuItemVariants = tv({
     },
     active: {
       true: {
-        button: "oui-bg-base-5 hover:oui-bg-base-5",
-      },
-    },
-    open: {
-      true: {
         button: "",
       },
     },
+    open: {
+      // labelled rows of the expanded sidebar
+      true: {
+        button: [
+          "oui-min-h-10",
+          "oui-px-3",
+          "oui-py-2",
+          "oui-rounded-md",
+          "oui-w-full",
+          "oui-text-start",
+          "oui-text-base",
+          "oui-text-base-contrast-36",
+          "hover:oui-bg-base-8",
+        ],
+      },
+      // icon rail: 40 circles holding a 20 icon drawn in the text colour
+      false: {
+        button: [
+          "oui-flex oui-size-10 oui-items-center oui-justify-center",
+          "oui-rounded-full",
+          "oui-text-base-contrast-54",
+          "hover:oui-bg-base-6 hover:oui-text-base-contrast",
+          "[&_svg]:oui-size-5 [&_path]:oui-fill-current",
+        ],
+      },
+    },
+  },
+  compoundVariants: [
+    {
+      open: true,
+      active: true,
+      class: { button: "oui-bg-base-5 hover:oui-bg-base-5" },
+    },
+    {
+      open: false,
+      active: true,
+      class: {
+        button:
+          "oui-bg-primary/[0.12] oui-text-base-contrast hover:oui-bg-primary/[0.12]",
+      },
+    },
+  ],
+  defaultVariants: {
+    open: true,
   },
 });
 
@@ -75,20 +97,22 @@ const MenuItem = React.memo<
   const { item, mode, open, onClick, active, ...rest } = props;
   const { button } = menuItemVariants({
     mode,
-    active: props.active,
-    open: props.open,
+    active: !!props.active,
+    open: !!props.open,
   });
   const children = (
     <button
       data-actived={props.active}
       disabled={item.disabled}
       className={button()}
+      aria-label={props.open ? undefined : item.name}
+      aria-current={!props.open && props.active ? "page" : undefined}
       onClick={() => {
         props.onClick?.(item);
       }}
     >
       <Flex itemAlign={"center"} gap={2} as="span">
-        <div>{item.icon}</div>
+        <div className={props.open ? undefined : "oui-flex"}>{item.icon}</div>
         {props.open && (
           <Text.gradient
             color={props.active ? "brand" : "inherit"}
@@ -148,7 +172,13 @@ const SideMenus: React.FC<{
           </linearGradient>
         </defs>
       </svg>
-      <ul className="oui-space-y-4">
+      <ul
+        className={
+          props.open
+            ? "oui-space-y-4"
+            : "oui-flex oui-flex-col oui-items-center oui-gap-2"
+        }
+      >
         {props.menus?.map((item, index) => {
           if (item?.hide) {
             return null;
@@ -192,6 +222,15 @@ const SideBarHeader: React.FC<SideBarHeaderProps> = (props) => {
     onClick: props.onToggle,
   };
 
+  // a bar that cannot change its width (the icon rail) shows no toggle
+  if (!props.onToggle) {
+    return props.open ? (
+      <Flex itemAlign="center" className="oui-h-6">
+        {titleElemet}
+      </Flex>
+    ) : null;
+  }
+
   return (
     <Flex
       justify={props.open ? "between" : "center"}
@@ -234,9 +273,13 @@ const SideBar: React.FC<SideBarProps> = (props) => {
       <SideBarHeader
         open={open}
         title={props.title}
-        onToggle={() => {
-          props.onOpenChange?.(!open);
-        }}
+        onToggle={
+          props.onOpenChange
+            ? () => {
+                props.onOpenChange?.(!open);
+              }
+            : undefined
+        }
       />
       <SideMenus
         menus={items}

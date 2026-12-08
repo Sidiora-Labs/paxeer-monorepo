@@ -1,11 +1,13 @@
 import React from "react";
 import { isValidElement } from "react";
+import { useAppConfig } from "@paxeer-network/react-app";
 import { Box, cn, Grid, Text } from "@paxeer-network/ui";
 import { FooterWidget } from "../footer";
+import { PaxeerNetworkLogo } from "../icons";
 import { MainNavWidget } from "../main/mainNav.widget";
 import { NotificationWidget } from "../notification/notification.widget";
 import { RestrictedInfoWidget } from "../restrictedInfo";
-import { SideNavbarWidget } from "../sidebar";
+import { SideBar, SideNavbarWidget } from "../sidebar";
 import type { ScaffoldScriptReturn } from "./scaffold.script";
 import type { ScaffoldProps } from "./scaffold.widget";
 
@@ -50,8 +52,11 @@ export const DesktopScaffold: React.FC<DesktopScaffoldProps> = (props) => {
     sideBarCollaspedWidth,
     sideBarExpandWidth,
     footerProps,
+    rail,
     children,
   } = props;
+
+  const showRail = rail.items.length > 0;
 
   const trailing =
     typeof footerProps?.trailing !== "undefined" ? (
@@ -64,6 +69,7 @@ export const DesktopScaffold: React.FC<DesktopScaffoldProps> = (props) => {
     <div
       style={{
         height: `calc(100vh - ${footerHeight}px)`,
+        paddingLeft: showRail ? rail.width : undefined,
       }}
       className={cn(
         "oui-scaffold-root oui-font-semibold",
@@ -74,11 +80,36 @@ export const DesktopScaffold: React.FC<DesktopScaffoldProps> = (props) => {
         classNames?.root,
       )}
     >
+      {showRail && (
+        <nav
+          aria-label="Main"
+          className={cn(
+            "oui-scaffold-rail",
+            "oui-fixed oui-left-0 oui-top-0 oui-z-30",
+            "oui-flex oui-flex-col oui-items-center",
+            "oui-bg-base-10 oui-border-r oui-border-line",
+          )}
+          style={{
+            width: rail.width,
+            height: `calc(100vh - ${footerHeight}px)`,
+          }}
+        >
+          <div className="oui-flex oui-py-5">
+            <RailLogo />
+          </div>
+          <SideBar
+            open={false}
+            items={rail.items}
+            current={rail.current}
+            onItemSelect={rail.onItemSelect}
+          />
+        </nav>
+      )}
       {/* topNavbar */}
       <Box
         ref={topNavbarRef}
         className={cn(
-          "oui-scaffold-topNavbar oui-bg-base-9",
+          "oui-scaffold-topNavbar oui-bg-base-10",
           classNames?.topNavbar,
         )}
       >
@@ -89,9 +120,10 @@ export const DesktopScaffold: React.FC<DesktopScaffoldProps> = (props) => {
           "oui-scaffold-container",
           "oui-relative oui-h-full",
           // 1024px - 6px (scrollbar widt) = 1018px
-          "oui-min-w-[1018px]",
+          !showRail && "oui-min-w-[1018px]",
           classNames?.container,
         )}
+        style={showRail ? { minWidth: 1018 - rail.width } : undefined}
       >
         <Box px={2} ref={announcementRef}>
           <RestrictedInfoWidget
@@ -166,4 +198,26 @@ export const DesktopScaffold: React.FC<DesktopScaffoldProps> = (props) => {
       <NotificationWidget />
     </div>
   );
+};
+
+/** The brand mark at the top of the navigation rail, 32 square. */
+const RailLogo: React.FC = () => {
+  const { appIcons } = useAppConfig();
+  const { secondary, main } = appIcons || {};
+
+  if (secondary?.img || main?.img) {
+    return (
+      <img
+        src={secondary?.img || main?.img}
+        alt=""
+        className="oui-size-8 oui-object-contain"
+      />
+    );
+  }
+
+  if (secondary?.component) {
+    return <>{secondary.component}</>;
+  }
+
+  return <PaxeerNetworkLogo />;
 };
