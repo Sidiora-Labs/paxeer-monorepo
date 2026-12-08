@@ -47,7 +47,8 @@
 // Every control is pressed ONCE: never a second press of the same control on a failure (a control that needs two presses
 // where the baseline needs one must read as a difference). Before the press the page has settled and the control's box
 // is stable (the same box on two reads 200 ms apart) and hit-testable at its centre; the press's result is then waited
-// for by condition, with caps of 10-20 s, so a slow host costs time, not a verdict.
+// for by condition, with caps of 10-20 s, so a slow host costs time, not a verdict. An opened overlay is pinned when it is
+// chosen (marked, then read through the mark), so its role, controls and text come from the same element.
 //  - requests: per route, method + origin role (web, api, feed, other:<host>) + normalised path, as a set.
 //  - writes: every attempted write (any DELETE/PUT/PATCH; a POST that is not a GraphQL query, a JSON-RPC read or the
 //    app's own presence heartbeat; a send/sign/estimate RPC; a stub-provider sign/send). They are aborted, never sent.
@@ -464,11 +465,21 @@ async function load(page, url) {
   await settled(page);
 }
 const OVERLAY_SEL = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]';
+// The topmost visible overlay, pinned: the element is chosen and marked in one step and every later read goes through
+// that mark, so overlays opening or closing meanwhile (an index-based locator re-resolves on every use) cannot move a
+// read to another element or to none.
+let overlaySeq = 0;
 async function topOverlay(page) {
-  const all = page.locator(OVERLAY_SEL);
-  const n = await all.count();
-  for (let i = n - 1; i >= 0; i--) { const o = all.nth(i); if (await o.isVisible().catch(() => false)) return o; }
-  return null;
+  const id = String(++overlaySeq);
+  const ok = await page.evaluate(([sel, id]) => {
+    const all = [...document.querySelectorAll(sel)];
+    for (let i = all.length - 1; i >= 0; i--) {
+      const e = all[i], r = e.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden") { e.setAttribute("data-walk-overlay", id); return true; }
+    }
+    return false;
+  }, [OVERLAY_SEL, id]).catch(() => false);
+  return ok ? page.locator(`[data-walk-overlay="${id}"]`) : null;
 }
 // An opened overlay is read only once it holds content and its controls have settled (sheets animate in; a loaded host is slow).
 async function settledOverlay(page, { wait = 12000 } = {}) {
