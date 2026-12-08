@@ -105,7 +105,8 @@ export const OrderBookAndEntry: React.FC<
   };
 
   // The pinned bar sits on the bottom navigation; its in-flow spacer keeps the
-  // end of the page clear of it. Both heights are read at run time.
+  // end of the page clear of it. Both heights are read at run time. The bar
+  // takes the viewport's width, like the navigation under it.
   const barRef = useRef<HTMLDivElement>(null);
   const [navHeight, setNavHeight] = useState(0);
   const [barHeight, setBarHeight] = useState(0);
@@ -157,7 +158,7 @@ export const OrderBookAndEntry: React.FC<
       <div aria-hidden style={{ height: barHeight }} />
       <div
         ref={barRef}
-        className="oui-trading-mobile-actions oui-fixed oui-inset-x-0 oui-z-10 oui-bg-base-10 oui-px-4 oui-pb-2 oui-pt-2"
+        className="oui-trading-mobile-actions oui-fixed oui-start-0 oui-z-10 oui-w-screen oui-bg-base-10 oui-px-4 oui-pb-2 oui-pt-2"
         style={{ bottom: navHeight }}
       >
         <div className="oui-grid oui-grid-cols-2 oui-gap-2">
