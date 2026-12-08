@@ -98,7 +98,12 @@ export const useColumn = (config: ColumnConfig) => {
           return a.position_qty - b.position_qty;
         },
         width: 120,
-        className: "oui-ps-6",
+        // Below xl the pinned end cell (a later sibling, head and body alike)
+        // holds the phone close button: 113 + 2 x 16 padding = 145, plus the
+        // reverse icon and its gap (16 + 8) when reverse is on.
+        className: positionReverse
+          ? "oui-ps-6 max-xl:[&~*:last-child]:!oui-w-[169px] max-xl:[&~*:last-child]:!oui-min-w-[169px]"
+          : "oui-ps-6 max-xl:[&~*:last-child]:!oui-w-[145px] max-xl:[&~*:last-child]:!oui-min-w-[145px]",
         // rule: "price",
         // numeralProps: {
         //   coloring: true,
