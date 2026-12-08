@@ -75,3 +75,18 @@ export const WORKSPACE_LIGHT_THEME_CSS_VARS = {
   "--oui-gradient-brand-end": "10 13 20",
 };
 
+/** Chart colours for the light theme (hex: the charting library needs it). */
+export const CHART_LIGHT_COLOR_CONFIG = {
+  chartBG: "#FFFFFF",
+  upColor: "#009669",
+  downColor: "#DC2D42",
+  pnlUpColor: "#007A56",
+  pnlDownColor: "#CC283C",
+  pnlZeroColor: "#797A7D",
+  textColor: "#0B0E14",
+  qtyTextColor: "#0B0E14",
+  volumeUpColor: "#B2E0D2",
+  volumeDownColor: "#F4C0C6",
+  closeIconColor: "rgba(0,0,0,0.8)",
+  font: "regular 11px Inter",
+};

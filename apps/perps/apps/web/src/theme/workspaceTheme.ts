@@ -71,3 +71,19 @@ export const WORKSPACE_THEME_CSS_VARS = {
   "--oui-gradient-brand-start": "255 255 255",
   "--oui-gradient-brand-end": "255 255 255",
 };
+
+/** Chart colours for the dark theme (hex: the charting library needs it). */
+export const CHART_DARK_COLOR_CONFIG = {
+  chartBG: "#080B11",
+  upColor: "#00C087",
+  downColor: "#FF465B",
+  pnlUpColor: "#00C087",
+  pnlDownColor: "#FF465B",
+  pnlZeroColor: "#8C8E91",
+  textColor: "#FFFFFF",
+  qtyTextColor: "#F4F7F9",
+  volumeUpColor: "#064134",
+  volumeDownColor: "#521D27",
+  closeIconColor: "rgba(255,255,255,0.8)",
+  font: "regular 11px Inter",
+};
