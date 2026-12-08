@@ -70,8 +70,8 @@ export const MobileDisplayControl: React.FC<IProps> = (props) => {
       <DropdownMenuTrigger asChild>
         <div
           className={cn(
-            "oui-flex oui-h-control-xs oui-shrink-0 oui-items-center oui-justify-center oui-gap-1 oui-rounded-full oui-px-2 oui-text-base-contrast-54",
-            open && "oui-bg-base-contrast-6 oui-text-base-contrast",
+            "oui-flex oui-h-toolbar oui-shrink-0 oui-items-center oui-justify-center oui-gap-1 oui-rounded-full oui-bg-base-6 oui-px-3 oui-text-sm oui-font-semibold oui-text-base-contrast-80",
+            open && "oui-bg-base-5 oui-text-base-contrast",
           )}
         >
           <DisplaySettingIcon
@@ -93,18 +93,18 @@ export const MobileDisplayControl: React.FC<IProps> = (props) => {
           alignOffset={0}
           sideOffset={0}
           className={cn(
-            "oui-tradingview-display-control-dropdown-menu-content oui-flex oui-w-screen oui-flex-col oui-gap-2 oui-bg-base-8 oui-p-3",
+            "oui-tradingview-display-control-dropdown-menu-content oui-flex oui-w-screen oui-flex-col oui-gap-0 oui-rounded-b-xl oui-bg-base-8 oui-px-4 oui-py-2 oui-shadow-lg",
           )}
         >
           {mobileDisplayControlMap.map((row, id) => (
-            <div className="oui-flex oui-gap-2" key={id}>
+            <div className="oui-flex oui-gap-0" key={id}>
               {row.map((item, index) => {
                 return (
                   <div
                     className={cn(
-                      "oui-flex oui-h-control-xs oui-w-full oui-items-center oui-justify-between",
-                      "oui-rounded-full oui-px-2 oui-text-xs",
-                      item.id && "oui-bg-base-6",
+                      "oui-flex oui-h-row-setting oui-w-full oui-items-center oui-justify-between oui-gap-2",
+                      "oui-border-b oui-border-line-6 oui-px-2 oui-text-sm oui-font-semibold",
+                      item.id && "oui-cursor-pointer",
                       (props.displayControlState[item.id] ?? true)
                         ? "oui-text-base-contrast"
                         : "oui-text-base-contrast-54",
@@ -124,9 +124,9 @@ export const MobileDisplayControl: React.FC<IProps> = (props) => {
                       <>
                         <div>{item.label}</div>
                         {(props.displayControlState[item.id] ?? true) ? (
-                          <SelectedIcon className="oui-size-3" />
+                          <SelectedIcon className="oui-size-4 oui-text-base-contrast" />
                         ) : (
-                          <UnSelectIcon className="oui-size-3" />
+                          <UnSelectIcon className="oui-size-4" />
                         )}
                       </>
                     )}

@@ -121,9 +121,9 @@ export const LeverageBadge = (props: LeverageBadgeProps) => {
     <div className="oui-flex oui-items-center oui-gap-1">
       <div
         className={cn(
-          "oui-flex oui-h-[calc(theme(spacing.1)*4.5)] oui-items-center",
-          "oui-rounded-sm oui-bg-line-6 oui-px-2",
-          "oui-text-2xs oui-font-semibold oui-text-base-contrast-54",
+          "oui-flex oui-h-5 oui-items-center",
+          "oui-rounded-sm oui-bg-line-6 oui-px-1.5",
+          "oui-text-xs oui-font-semibold oui-text-base-contrast-54",
         )}
       >
         <Text>
@@ -136,9 +136,9 @@ export const LeverageBadge = (props: LeverageBadgeProps) => {
       </div>
       <div
         className={cn(
-          "oui-flex oui-h-[calc(theme(spacing.1)*4.5)] oui-items-center oui-gap-1",
-          "oui-rounded-sm oui-bg-line-6 oui-px-2",
-          "oui-text-2xs oui-font-semibold oui-text-base-contrast-54",
+          "oui-flex oui-h-5 oui-items-center oui-gap-1",
+          "oui-rounded-sm oui-bg-line-6 oui-px-1.5",
+          "oui-text-xs oui-font-semibold oui-text-base-contrast-54",
           "oui-cursor-pointer",
         )}
         onClick={showModal}
@@ -146,7 +146,7 @@ export const LeverageBadge = (props: LeverageBadgeProps) => {
         {leverage === undefined ? (
           <LeverageDisplay symbol={symbol} marginMode={marginMode} />
         ) : (
-          <Text.numeral dp={0} rm={Decimal.ROUND_DOWN} size="2xs" unit="X">
+          <Text.numeral dp={0} rm={Decimal.ROUND_DOWN} size="xs" unit="X">
             {leverage}
           </Text.numeral>
         )}
@@ -173,9 +173,9 @@ export const LeverageDisplay = ({
   return (
     <>
       {leverage === undefined ? (
-        <Text size="2xs">--</Text>
+        <Text size="xs">--</Text>
       ) : (
-        <Text.numeral dp={0} rm={Decimal.ROUND_DOWN} size="2xs" unit="X">
+        <Text.numeral dp={0} rm={Decimal.ROUND_DOWN} size="xs" unit="X">
           {leverage}
         </Text.numeral>
       )}

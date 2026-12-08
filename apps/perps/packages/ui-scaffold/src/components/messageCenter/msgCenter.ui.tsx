@@ -86,12 +86,12 @@ export const MessageCenter: FC<{
             contentProps={{
               align: "end",
               className:
-                "oui-w-96 oui-overflow-hidden oui-rounded oui-p-0 oui-shadow-lg",
+                "oui-w-96 oui-overflow-hidden oui-rounded oui-p-4 oui-shadow-lg",
             }}
           >
             {/* Stack TooltipTrigger and PopoverTrigger (via Popover's asChild) on the same element */}
             <TooltipTrigger asChild>
-              <div className="oui-relative oui-flex oui-size-8 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-transition-colors hover:oui-bg-base-5">
+              <div className="oui-relative oui-flex oui-size-9 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 oui-transition-colors hover:oui-bg-base-5">
                 <BellIcon
                   color="white"
                   opacity={0.8}

@@ -20,7 +20,7 @@ export const EmptyDataState: FC<EmptyDataStateProps> = (props) => {
       itemAlign="center"
       direction="column"
       gapY={3}
-      className={`oui-text-base-contrast-36 [&_svg]:oui-size-12 ${props.className ?? ""}`}
+      className={`oui-text-base-contrast-36 [&_svg]:oui-size-16 xl:[&_svg]:oui-size-12 [&>div:last-child]:oui-text-base xl:[&>div:last-child]:oui-text-sm ${props.className ?? ""}`}
     >
       <Box>
         <EmptyStateIcon />

@@ -39,11 +39,36 @@ const buttonVariants = tv(
         gradient: "oui-gradient-brand oui-text-base-10",
       },
       size: {
-        xs: ["oui-px-2", "oui-h-control-xs", "oui-text-xs"], // 24px, 12/600
-        sm: ["oui-px-3", "oui-h-control-sm", "oui-text-sm"], // 32px, 14/600
-        md: ["oui-px-4", "oui-h-control-md", "oui-text-sm"], // 40px, 14/600
-        lg: ["oui-px-5", "oui-h-control-lg", "oui-text-base"], // 48px, 16/600
-        xl: ["oui-px-6", "oui-h-control-xl", "oui-text-base"], // 56px, 16/600
+        xs: [
+          "oui-px-2",
+          "oui-h-control-xs",
+          "oui-text-xs",
+          "[&_.oui-button-icon]:oui-size-3",
+        ], // 24px, 12/600, icon 12
+        sm: [
+          "oui-px-3",
+          "oui-h-control-sm",
+          "oui-text-sm",
+          "[&_.oui-button-icon]:oui-size-4",
+        ], // 32px, 14/600, icon 16
+        md: [
+          "oui-px-4",
+          "oui-h-control-md",
+          "oui-text-sm",
+          "[&_.oui-button-icon]:oui-size-4",
+        ], // 40px, 14/600, icon 16
+        lg: [
+          "oui-px-5",
+          "oui-h-control-lg",
+          "oui-text-base",
+          "[&_.oui-button-icon]:oui-size-5",
+        ], // 48px, 16/600, icon 20
+        xl: [
+          "oui-px-6",
+          "oui-h-control-xl",
+          "oui-text-base",
+          "[&_.oui-button-icon]:oui-size-6",
+        ], // 56px, 16/600, icon 24
       },
       color: {
         primary: [

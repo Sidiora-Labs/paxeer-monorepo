@@ -66,7 +66,7 @@ const DatePicker: FC<DatePickerProps> = (props) => {
       onOpenChange={setOpen}
       contentProps={{
         className:
-          "oui-w-auto oui-p-0 oui-rounded oui-border oui-border-line oui-bg-base-8 oui-shadow-sm",
+          "oui-w-auto oui-px-0 oui-py-2 oui-rounded oui-border oui-border-line oui-bg-base-8 oui-shadow-sm",
       }}
       content={
         <Calendar

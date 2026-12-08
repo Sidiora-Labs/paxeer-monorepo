@@ -55,7 +55,8 @@ export const BaseButton = React.forwardRef<BaseButtonElement, BaseButtonProps>(
                       : size === "xl"
                         ? 18
                         : 12,
-            className: "oui-text-inherit",
+            // Marked so the button sizes its icon: 12 / 16 / 16 / 20 / 24.
+            className: "oui-text-inherit oui-button-icon",
             opacity: loading ? 0 : 1,
           })
         : null;

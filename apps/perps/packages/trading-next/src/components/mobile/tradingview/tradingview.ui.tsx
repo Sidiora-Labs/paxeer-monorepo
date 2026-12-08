@@ -25,14 +25,14 @@ export const TradingviewUI: React.FC<TradingviewState> = (props) => {
         <div
           ref={props.dragRef}
           className={cn(
-            "oui-h-[1px] oui-absolute oui-start-0 oui-end-0 oui-bottom-0 oui-top-0 oui-z-10 oui-mt-[7px] oui-bg-base-contrast-12",
-            props.dragging && "oui-bg-primary ",
+            "oui-absolute oui-start-0 oui-end-0 oui-top-0 oui-z-10 oui-mt-2 oui-h-px oui-bg-line-12",
+            props.dragging && "oui-bg-primary",
           )}
         >
           <KlineDragIcon
             className={cn(
-              "oui-w-3 oui-h-3 oui-absolute oui-start-1/2 -oui-top-[5px] -oui-translate-y-[0.5px] oui-text-base-contrast-12",
-              props.dragging && " oui-text-primary",
+              "oui-absolute oui-start-1/2 oui-top-0 oui-size-3 -oui-translate-x-1/2 -oui-translate-y-1/2 oui-text-base-contrast-20",
+              props.dragging && "oui-text-primary",
             )}
           />
         </div>

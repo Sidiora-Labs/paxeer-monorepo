@@ -153,7 +153,7 @@ const DateRangePicker: FC<DateRangePickerProps> = (props) => {
       onOpenChange={onOpenChange}
       contentProps={{
         className:
-          "oui-w-auto oui-p-0 oui-rounded oui-border oui-border-line oui-bg-base-8 oui-shadow-sm",
+          "oui-w-auto oui-px-0 oui-py-2 oui-rounded oui-border oui-border-line oui-bg-base-8 oui-shadow-sm",
         align: "start",
       }}
       content={

@@ -19,6 +19,6 @@ registerSimpleDialog(FundingRateDialogId, FundingRateModalWidget, {
 });
 
 registerSimpleSheet(FundingRateSheetId, FundingRateModalWidget, {
-  classNames: { content: "oui-text-sm" },
+  classNames: { content: "oui-text-sm", body: "oui-pt-0" },
   title: () => i18n.t("funding.fundingRate"),
 });

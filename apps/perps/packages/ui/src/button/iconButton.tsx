@@ -10,8 +10,13 @@ const iconButtonVariants = tv(
       "oui-inline-flex",
       "oui-items-center",
       "oui-justify-center",
-      // Icon buttons are circles.
+      // Icon buttons are circles: 40 with a 20 icon under 1024px, 32 with a
+      // 16 icon from 1024px.
       "oui-rounded-full",
+      "oui-size-10",
+      "xl:oui-size-8",
+      "[&>svg]:oui-size-5",
+      "xl:[&>svg]:oui-size-4",
       "oui-transition-colors",
       "focus-visible:oui-outline-none",
       "focus-visible:oui-ring-2",

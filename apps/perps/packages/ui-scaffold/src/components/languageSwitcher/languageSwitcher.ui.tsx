@@ -35,10 +35,9 @@ export const LanguageSwitcher: FC<LanguageSwitcherProps> = (props) => {
     >
       <LanguageIcon
         className={cn(
-          "oui-box-content oui-size-5 oui-rounded-full oui-p-1.5",
-          "oui-cursor-pointer oui-text-base-contrast-80",
+          "oui-box-content oui-size-5 oui-rounded-full oui-p-2",
+          "oui-cursor-pointer oui-bg-base-6 oui-text-base-contrast-80",
           "oui-transition-colors hover:oui-bg-base-5 hover:oui-fill-base-contrast",
-          isMobile && "oui-size-4 oui-p-2",
         )}
         id="language-switcher-icon"
         onClick={() => props.onOpenChange(true)}

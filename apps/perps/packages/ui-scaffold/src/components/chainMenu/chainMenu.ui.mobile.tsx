@@ -33,7 +33,7 @@ export const ChainMenuUiMobile = (props: UseChainMenuScriptReturn) => {
           );
       }}
     >
-      <Box className="oui-relative oui-flex oui-size-9 oui-items-center oui-justify-center oui-rounded oui-rounded-br-sm oui-bg-base-5 oui-transition-colors active:oui-bg-base-6">
+      <Box className="oui-relative oui-flex oui-size-9 oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 oui-transition-colors hover:oui-bg-base-5 active:oui-bg-base-5">
         <ChainIcon
           chainId={props.currentChainId!}
           size="xs"
