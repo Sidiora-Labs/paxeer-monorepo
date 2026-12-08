@@ -426,14 +426,29 @@ test("mobile Trades tab renders and reopens the live trade history", async ({
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/trade", { waitUntil: "domcontentloaded" });
+  // Trades is a tab of the panel row under the chart; on the earlier phone layout
+  // it was a tab of the top tabs over the chart, beside Data.
+  const panelRow = page.locator(".oui-trading-dataList-tabs");
   const topTabs = page.locator(".oui-trading-topTab");
-  await topTabs.getByText("Trades", { exact: true }).click();
-  const tape = topTabs.locator(".oui-lastTrades");
+  const tradesInPanelRow = panelRow.getByRole("tab", { name: "Trades", exact: true });
+  await expect(
+    tradesInPanelRow.or(topTabs.getByText("Trades", { exact: true })).first(),
+  ).toBeVisible();
+  const inPanelRow = (await tradesInPanelRow.count()) > 0;
+  const tabs = inPanelRow ? panelRow : topTabs;
+  const trades = inPanelRow
+    ? tradesInPanelRow
+    : topTabs.getByText("Trades", { exact: true });
+  const other = inPanelRow
+    ? panelRow.getByRole("tab", { name: "Order book", exact: true })
+    : topTabs.getByText("Data", { exact: true });
+  await trades.click();
+  const tape = tabs.locator(".oui-lastTrades");
   await expect(tape.getByText("Qty(ETH)", { exact: true })).toBeVisible();
   await expect(tape.locator(".oui-last-trades-list .oui-grid")).toHaveCount(50);
-  await topTabs.getByText("Data", { exact: true }).click();
+  await other.click();
   await expect(tape).not.toBeVisible();
-  await topTabs.getByText("Trades", { exact: true }).click();
+  await trades.click();
   await expect(tape.locator(".oui-last-trades-list .oui-grid")).toHaveCount(50);
   expect(errors).toEqual([]);
 });

@@ -30,6 +30,20 @@
 //    never confirmed). On a phone the form is reached through openMobileOrderForm(), which works for the inline form of
 //    today and for a form behind pinned Buy/Sell buttons (records whether typed values survive closing and reopening).
 //  - navigation: the pathname+search each nav control reaches.
+// Names (of triggers, tabs, links, fields, menu options) are taken from the source text (text nodes / textContent), not
+// from rendered text, so a letter case that only comes from styling never reads as a rename; names are also compared
+// without regard to letter case. A scroll arrow that renders only while its strip overflows (the market header's stats
+// strip, the tab lists' scroll indicators) is left out of the controls: whether a strip overflows is layout, not behaviour.
+// The compare lists the ordered structural changes (ORDERED below, each naming its ruling) in their own section, not
+// counted; nothing else goes there.
+// On a trade page whose panel row opens on another tab, the walk also opens the panel main shows on load
+// (DEFAULT_PANELS: Positions) and reads the controls and popup triggers of both views, so a panel a merged tab row no
+// longer shows on load is still compared where it is. An overlay is keyed by the control that opens it (its name, or
+// "icon") and what opens, not by the part of the page the control sits in, so a control moved between the top bar and
+// the page compares as itself; a tap that opens nothing is not a surface.
+// Every result is read once the page (or, for the order form, the form) has settled: no change to it for a short quiet
+// window and no finite animation running, waited for by that condition (capped), never on a fixed timer; an inline
+// overlay is what a tap added to the page as it stood, settled, just before the tap.
 //  - requests: per route, method + origin role (web, api, feed, other:<host>) + normalised path, as a set.
 //  - writes: every attempted write (any DELETE/PUT/PATCH; a POST that is not a GraphQL query, a JSON-RPC read or the
 //    app's own presence heartbeat; a send/sign/estimate RPC; a stub-provider sign/send). They are aborted, never sent.
@@ -54,7 +68,7 @@ import { chromium, webkit, devices } from "@playwright/test";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-const VERSION = "walk-5";
+const VERSION = "walk-6";
 const argv = process.argv.slice(2);
 const CMD = argv[0];
 const opt = {};
@@ -80,7 +94,7 @@ const healthNow = () => (walkScope.getStore() || { health: healthAll }).health;
 async function describe(loc) {
   return loc.evaluate((el) => {
     const t = (s) => (s || "").replace(/\s+/g, " ").trim();
-    return { label: t(el.getAttribute("aria-label")), text: t(el.innerText || el.textContent).slice(0, 80), id: el.id || "",
+    return { label: t(el.getAttribute("aria-label")), text: t(el.textContent || el.innerText).slice(0, 80), id: el.id || "",
       testid: el.getAttribute("data-testid") || "", type: el.getAttribute("type") || "", tag: el.tagName.toLowerCase(),
       inForm: !!el.closest(".oui-orderEntry"), submitInside: !!el.querySelector("#order-entry-submit-button,[type=submit]"),
       inConnect: (() => { const d = el.closest('[role="dialog"],[role="alertdialog"]'); return !!d && [...d.querySelectorAll("button")].some((b) => /^injected$/i.test((b.innerText || "").trim())); })() };
@@ -340,10 +354,19 @@ function multisetMinus(a, b) {   // raw entry arrays
   for (const e of a) { const k = n.get(e) || 0; if (k > 0) n.set(e, k - 1); else out.push(e); }
   return out;
 }
+// Scroll arrows that render only while their strip overflows: the market header's stats strip (an absolutely placed
+// button at the strip's edge) and the tab lists' scroll indicators. Whether a strip overflows is layout (its width, the
+// figures in it), so these are left out of the controls; everything else in the strip is still read.
+const OVERFLOW_ARROWS = ".oui-symbol-info-bar-desktop button.oui-absolute.oui-inset-y-0, button.oui-scroll-indicator-leading, button.oui-scroll-indicator-tailing";
 async function rawControls(loc) {
-  try { return parseAria(await loc.ariaSnapshot({ timeout: 8000 })).map(entryOf); } catch { return null; }
+  try {
+    const entries = parseAria(await loc.ariaSnapshot({ timeout: 8000 })).map(entryOf);
+    const arrows = await loc.evaluate((root, sel) => [...root.querySelectorAll(sel)].filter((e) => e.checkVisibility())
+      .map((e) => (e.getAttribute("aria-label") || e.textContent || "").replace(/\s+/g, " ").trim()), OVERFLOW_ARROWS).catch(() => []);
+    return multisetMinus(entries, arrows.map((name) => entryOf({ role: "button", name, states: [] })));
+  } catch { return null; }
 }
-async function stableControls(page, loc, { tries = 6, gap = 1200, minus = null } = {}) {
+async function stableControls(page, loc, { tries = 6, gap = 1200, minus = null, raw = false } = {}) {
   let prev = null, cur = null, stable = false;
   for (let i = 0; i < tries; i++) {
     cur = await rawControls(loc);
@@ -352,7 +375,7 @@ async function stableControls(page, loc, { tries = 6, gap = 1200, minus = null }
     prev = cur;
     await sleep(gap);
   }
-  return { controls: collapse(cur || []), stable };
+  return raw ? { controls: collapse(cur || []), stable, raw: cur || [] } : { controls: collapse(cur || []), stable };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -389,13 +412,31 @@ async function newCtx(env, mode, { stub = false } = {}) {
   ctx.__rec = rec;
   return ctx;
 }
+// The page (or one part of it) has settled: no DOM change under ROOT for QUIET ms and no finite animation running anywhere
+// in the document (a sheet sliding in, a menu fading out). Waited for by that condition; CAP bounds it on a page that keeps
+// changing. Returns whether it settled within the cap.
+async function settled(page, { root = "body", quiet = 400, cap = 6000 } = {}) {
+  const loc = page.locator(root).first();
+  if (!(await loc.count().catch(() => 0))) return false;
+  return loc.evaluate((el, { quiet, cap }) => new Promise((resolve) => {
+    let last = performance.now(); const t0 = last;
+    const mo = new MutationObserver(() => { last = performance.now(); });
+    mo.observe(el, { subtree: true, childList: true, attributes: true, characterData: true });
+    const tick = () => {
+      const now = performance.now();
+      const moving = document.getAnimations().some((a) => a.playState === "running" && a.effect && a.effect.getComputedTiming().iterations !== Infinity);
+      if ((now - last >= quiet && !moving) || now - t0 >= cap) { mo.disconnect(); resolve(now - t0 < cap); } else setTimeout(tick, 50);
+    };
+    setTimeout(tick, 50);
+  }), { quiet, cap }).catch(() => false);
+}
 async function load(page, url) {
   await page.goto(url, { waitUntil: "domcontentloaded", timeout: 90000 });
   // the app shell (header or main) and, on trade pages, the order form: waited for, not assumed (a loaded host is slow)
   await page.locator('header,[role="banner"],main,nav[aria-label="Legal"]').first().waitFor({ state: "visible", timeout: 60000 }).catch(() => {});
   if (/\/trade(\/|\?|$)/.test(new URL(url).pathname + "/")) await page.locator(".oui-orderEntry").first().waitFor({ state: "attached", timeout: 60000 }).catch(() => {});
   await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
-  await sleep(1500);
+  await settled(page);
 }
 const OVERLAY_SEL = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]';
 async function topOverlay(page) {
@@ -428,8 +469,9 @@ async function closeOverlay(page) {
   for (let i = 0; i < 2; i++) {
     if (!(await topOverlay(page))) return true;
     await page.keyboard.press("Escape").catch(() => {});
-    await sleep(400);
+    for (const t0 = Date.now(); Date.now() - t0 < 1500 && (await topOverlay(page)); ) await sleep(100);
   }
+  await settled(page);
   return !(await topOverlay(page));
 }
 
@@ -439,6 +481,24 @@ const ROUTE_WINDOW_MS = 15000;
 const ROUTES = ["/trade", "/trade/grid", "/markets", "/portfolio", "/portfolio/positions", "/portfolio/orders",
   "/portfolio/assets", "/portfolio/feeTier", "/portfolio/apiKey", "/portfolio/agents", "/portfolio/history",
   "/portfolio/setting", "/privacy", "/terms", "/cookies"];
+
+// The panel tabs whose content main shows on load (the data list opens on Positions). Where a build's tab row opens on
+// another tab (a phone row that merges the order book, the trades and the data list), the walk opens these as well and
+// reads both views. Trade pages only: elsewhere a tab of that name can be a page link.
+const DEFAULT_PANELS = [/^Positions$/i];
+async function openDefaultPanels(page) {
+  let opened = false;
+  for (const name of DEFAULT_PANELS) {
+    const tab = page.getByRole("tab", { name }).first();
+    if (!(await tab.count()) || !(await tab.isVisible().catch(() => false))) continue;
+    if ((await tab.getAttribute("aria-selected").catch(() => null)) === "true") continue;
+    if ((await safeClick(tab, "default panel")).ok) { opened = true; await settled(page); }
+  }
+  return opened;
+}
+// two views of one page: every control of the view with the default panel open, and the controls of the view on load
+// that it does not show (the panel it hid); tabs come from the opened view only (their selected state is that view's)
+const mergeViews = (onLoad, opened) => [...opened, ...multisetMinusCI(onLoad, opened).filter((e) => !/^tab /.test(e))];
 
 async function walkRoute(env, mode, route) {
   const ctx = await newCtx(env, mode);
@@ -450,11 +510,17 @@ async function walkRoute(env, mode, route) {
     await load(page, env.base + route);
     const form = page.locator(".oui-orderEntry").first();
     const hasForm = (await form.count()) > 0;
-    const { controls, stable } = await stableControls(page, page.locator("body"), { minus: hasForm ? form : null });
+    const v0 = await stableControls(page, page.locator("body"), { minus: hasForm ? form : null, raw: true });
+    let { controls, stable } = v0, opened = false;
+    if (/^\/trade(\/|$)/.test(route) && (opened = await openDefaultPanels(page))) {
+      const v1 = await stableControls(page, page.locator("body"), { minus: hasForm ? form : null, raw: true });
+      controls = collapse(mergeViews(v0.raw, v1.raw)); stable = v0.stable && v1.stable;
+    }
     const rest = ROUTE_WINDOW_MS - (Date.now() - tLoad);   // every route page is watched for the same minimum time
     if (rest > 0) await sleep(rest);
     const url = new URL(page.url());
-    return { key: `${mode}:${route}`, surface: { controls, stable, landed: url.pathname + url.search, orderFormExcluded: hasForm },
+    return { key: `${mode}:${route}`, surface: { controls, stable, landed: url.pathname + url.search, orderFormExcluded: hasForm,
+      ...(opened ? { defaultPanelOpened: true } : {}) },
       requests: [...ctx.__rec.requests].sort(), writes: ctx.__rec.writes, errors: [...new Set(errors)].sort() };
   } finally { await ctx.close().catch(() => {}); }
 }
@@ -465,6 +531,10 @@ async function markTriggers(page, mode) {
     const t = (s) => (s || "").replace(/\s+/g, " ").trim();
     const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && e.checkVisibility(); };
     const props = (el) => { for (const k in el) if (k.startsWith("__reactProps$")) return el[k]; return null; };
+    // the source text of the visible text nodes (not innerText: a letter case set by styling must not rename a trigger)
+    const st = (el) => { if (!el) return ""; let out = ""; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) if (n.parentElement && n.parentElement.checkVisibility()) out += n.nodeValue;
+      return t(out); };
     const seen = new Set(), list = [];
     const add = (el, src) => {
       if (!el || seen.has(el) || !vis(el)) return;
@@ -475,19 +545,19 @@ async function markTriggers(page, mode) {
       const g = el.querySelector("svg g[id]") || el.querySelector("svg[id]");
       const pth = el.querySelector("svg path[d]");
       let h = 0; const d = pth ? pth.getAttribute("d").slice(0, 120) : ""; for (let i = 0; i < d.length; i++) h = (h * 31 + d.charCodeAt(i)) >>> 0;
-      const desc = t(el.getAttribute("aria-label")) || t(el.innerText).slice(0, 40) || (img && "img:" + img.alt) ||
+      const desc = t(el.getAttribute("aria-label")) || st(el).slice(0, 40) || (img && "img:" + img.alt) ||
         (g && "icon:" + g.id) || (pth && "icon:" + h.toString(36)) || el.getAttribute("data-testid") || el.tagName.toLowerCase();
       list.push({ el, desc: src + ":" + desc.replace(/radix-:[a-z0-9]+:/gi, "radix").replace(/\d[\d,.]*/g, "#") });
     };
     const banner = document.querySelector("header,[role=banner]");
-    if (banner) for (const e of banner.querySelectorAll("*")) { const p = props(e); if (p && (p.onClick || p.onPointerDown) && !/^(Trade|Portfolio|Markets|Grid)$/.test(t(e.innerText)) && !e.closest("[role=tablist]")) add(e, "header"); }
+    if (banner) for (const e of banner.querySelectorAll("*")) { const p = props(e); if (p && (p.onClick || p.onPointerDown) && !/^(Trade|Portfolio|Markets|Grid)$/i.test(st(e)) && !e.closest("[role=tablist]")) add(e, "header"); }
     for (const e of document.querySelectorAll('[aria-haspopup],[role="combobox"],#language-switcher-icon')) add(e, "popup");
-    const dl = [...document.querySelectorAll('[role="checkbox"]')].find((e) => /hide other symbols/i.test(t(e.getAttribute("aria-label")) || t(e.parentElement && e.parentElement.innerText)));
-    if (dl) { let n = dl.parentElement; for (let i = 0; i < 4 && n; i++, n = n.parentElement) { const b = [...n.querySelectorAll("button")].find((b) => !t(b.innerText) && b !== dl); if (b) { add(b, "datalist"); break; } } }
+    const dl = [...document.querySelectorAll('[role="checkbox"]')].find((e) => /hide other symbols/i.test(t(e.getAttribute("aria-label")) || st(e.parentElement)));
+    if (dl) { let n = dl.parentElement; for (let i = 0; i < 4 && n; i++, n = n.parentElement) { const b = [...n.querySelectorAll("button")].find((b) => !t(b.textContent) && b !== dl); if (b) { add(b, "datalist"); break; } } }
     if (mode === "m") {
       const main = document.querySelector("main") || document.body;
-      const txt = (re) => [...main.querySelectorAll("div,span,button")].find((e) => re.test(t(e.innerText)) && props(e) && props(e).onClick && vis(e));
-      add(txt(/^ETH$/), "symbol"); add(txt(/^Total value/), "symbol"); add(txt(/^Est\. funding rate$/), "book");
+      const txt = (re) => [...main.querySelectorAll("div,span,button")].find((e) => re.test(st(e)) && props(e) && props(e).onClick && vis(e));
+      add(txt(/^ETH$/i), "symbol"); add(txt(/^Total value/i), "symbol"); add(txt(/^Est\. funding rate$/i), "book");
       for (const e of main.querySelectorAll('[role="button"][aria-label]')) add(e, "book");
     }
     // one trigger per description is walked; the others are counted (x2, x3, x4+)
@@ -504,8 +574,6 @@ async function walkOverlays(env, mode) {
   const out = {};
   try {
     await load(page, env.base + "/trade");
-    await sleep(1500);
-    const base = (await rawControls(page.locator("body"))) || [];
     // wallet connection
     const cw = page.getByTestId("oui-testid-nav-bar-connectWallet-btn").first();
     if (await safeClick(cw, "overlay wallet-connect").then((r) => r.ok)) {
@@ -525,16 +593,30 @@ async function walkOverlays(env, mode) {
       return [...new Set(lines.map((x) => clean(x)).filter((x) => x && x !== "#"))].sort().slice(0, 80);
     };
     const put = (desc, n, rec) => {
+      if (rec.overlay === "none") return;   // a tap that opens nothing is not a surface
       const sig = (rec.controls && rec.controls.length ? rec.controls : rec.text || []).slice(0, 2).join(" | ");
-      const label = /^(icon:|img:|radix|div$|span$|svg$|button$)/.test(desc.split(":").slice(1).join(":")) ? desc.split(":")[0] + ":icon" : desc;
+      // keyed by the control (its name, or "icon"), not by where it was found (header, popup trigger, data list, ...)
+      const name = desc.split(":").slice(1).join(":");
+      const label = /^(icon:|img:|radix|div$|span$|svg$|button$)/.test(name) ? "icon" : name;
       let key = `${mode}:/trade#${label} -> ${rec.overlay}${sig ? ": " + sig : ""}`;
       if (out[key]) { out[key].triggers = String(Math.min(4, (parseInt(out[key].triggers) || 1) + n)).replace("4", "4+"); return; }
       out[key] = { ...rec, triggers: n >= 4 ? "4+" : String(n) };
     };
+    // the triggers of the view on load (view 0) and, where a default panel had to be opened, of that view (view 1); each
+    // is pressed in the first view it was found in
     let trig = await markTriggers(page, mode);
-    const todo = trig.map((x) => x.desc);
+    const viewOf = new Map(trig.map((x) => [x.desc, 0]));
+    let inView = 0;
+    if (await openDefaultPanels(page)) {
+      inView = 1;
+      for (const x of await markTriggers(page, mode)) if (!viewOf.has(x.desc)) viewOf.set(x.desc, 1);
+    }
+    const reload = async () => { await load(page, env.base + "/trade"); inView = 0; };
+    const toView = async (v) => { if (v === inView) return; if (v === 0) await reload(); else { await openDefaultPanels(page); inView = 1; } };
+    const todo = [...viewOf].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1)).map(([d]) => d);
     for (const desc of todo) {
       if (/connectWallet|^header:Connect/i.test(desc)) continue;
+      await toView(viewOf.get(desc));
       trig = await markTriggers(page, mode);
       const i = trig.findIndex((x) => x.desc === desc);
       if (i < 0) { put(desc, 1, { overlay: "trigger gone", controls: [] }); continue; }
@@ -542,40 +624,44 @@ async function walkOverlays(env, mode) {
       const el = page.locator(`[data-walk-trigger="${i}"]`);
       const enabled = await el.evaluate((e) => !(e.disabled || e.getAttribute("aria-disabled") === "true" || e.hasAttribute("data-disabled"))).catch(() => false);
       if (!enabled) { put(desc, n, { overlay: "disabled", controls: [] }); continue; }
+      // the page as it stands, settled, just before the tap: an inline result is what the tap added to it
+      await settled(page);
+      let pre = (await rawControls(page.locator("body"))) || [];
       const urlBefore = page.url();
       let r = await safeClick(el, `overlay ${desc}`);
       if (!r.ok && r.err !== "refused") {   // once more on a fresh page: a click that times out on a loaded host is not a verdict
         healthNow().retries++;
-        await closeOverlay(page); await load(page, env.base + "/trade");
+        await closeOverlay(page); await reload(); await toView(viewOf.get(desc));
         trig = await markTriggers(page, mode);
+        await settled(page); pre = (await rawControls(page.locator("body"))) || [];
         const j = trig.findIndex((x) => x.desc === desc);
         if (j >= 0) r = await safeClick(page.locator(`[data-walk-trigger="${j}"]`), `overlay ${desc} (retry)`);
       }
       if (!r.ok) { put(desc, n, { overlay: r.err === "refused" ? "refused" : "unclickable", controls: [] }); continue; }
-      await sleep(700);
+      await settled(page);
       if (page.url() !== urlBefore) {
         const u = new URL(page.url());
         put(desc, n, { overlay: "navigates", landed: u.pathname + u.search, controls: [] });
-        await load(page, env.base + "/trade"); continue;
+        await reload(); continue;
       }
       const o0 = await settledOverlay(page, { wait: 5000 });
       let rec;
       if (o0) { const { o, controls, stable } = await readOverlay(page, o0); rec = { overlay: (await o.getAttribute("role").catch(() => null)) || "popper", controls, stable, text: await overlayText(o) }; }
       else {
         const now = (await rawControls(page.locator("body"))) || [];
-        const added = multisetMinus(now, base);
+        const added = multisetMinus(now, pre);
         rec = { overlay: added.length ? "inline" : "none", controls: collapse(added), stable: true };
       }
       put(desc, n, rec);
-      if (!(await closeOverlay(page)) || rec.overlay === "inline") await load(page, env.base + "/trade");
+      if (!(await closeOverlay(page)) || rec.overlay === "inline") await reload();
     }
     // mobile chart area tabs and the data list tabs: controls of each tab panel
     for (const tab of await page.getByRole("tab").all()) {
-      const name = ((await tab.getAttribute("aria-label")) || (await tab.innerText().catch(() => ""))).replace(/\s+/g, " ").trim();
+      const name = ((await tab.getAttribute("aria-label")) || (await tab.textContent().catch(() => "")) || "").replace(/\s+/g, " ").trim();
       if (!name || !(await tab.isVisible().catch(() => false))) continue;
-      if (!/^(Trades|Data|Last trades|Pending|TP\/SL|Filled|Position history|Order history|History|Liquidation|Assets|Funding)$/.test(name)) continue;
+      if (!/^(Trades|Data|Last trades|Pending|TP\/SL|Filled|Position history|Order history|History|Liquidation|Assets|Funding)$/i.test(name)) continue;
       if (!(await safeClick(tab, `tab ${name}`)).ok) continue;
-      await sleep(700);
+      await settled(page);
       const panel = page.getByRole("tabpanel", { name, exact: true }).first();
       if (await panel.count()) out[`${mode}:/trade#tab:${name}`] = { overlay: "tabpanel", ...(await stableControls(page, panel, { tries: 3, gap: 600 })) };
     }
@@ -589,7 +675,7 @@ async function walkNav(env, mode) {
   const nav = {};
   const where = () => { const u = new URL(page.url()); return u.pathname + u.search; };
   const symbolShown = () => page.evaluate(() => { const e = document.querySelector('[aria-haspopup="menu"] img[src*="symbol_logo"]');
-    return e ? (e.closest("[aria-haspopup]").innerText || "").replace(/\s+/g, " ").trim() : ""; }).catch(() => "");
+    return e ? (e.closest("[aria-haspopup]").textContent || "").replace(/\s+/g, " ").trim() : ""; }).catch(() => "");
   // one click; if nothing moved, a second (some rows take two); records where it lands, the symbol shown and the clicks
   const tryNav = async (key, loc) => {
     const c = await loc.count().catch(() => 0);
@@ -599,11 +685,11 @@ async function walkNav(env, mode) {
       const r = await safeClick(loc.first(), `nav ${key}`);
       if (!r.ok) { nav[key] = `(${r.err})`; return; }
       await page.waitForLoadState("domcontentloaded").catch(() => {});
-      await sleep(1800);
+      await settled(page, { quiet: 800 });
       const now = where() + " " + (await symbolShown());
       if (now !== before || n === 2) {
         nav[key] = now.trim() + (n === 2 ? " (2 clicks)" : "");
-        if (/symbol=/.test(now)) await page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {}), await sleep(2500);
+        if (/symbol=/.test(now)) await page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {}), await settled(page);
         return;
       }
     }
@@ -617,12 +703,12 @@ async function walkNav(env, mode) {
         .or(page.getByRole("navigation").getByRole("button", { name: n, exact: true })).first());
       await load(page, env.base + "/trade");
       for (const l of await page.getByRole("navigation", { name: "Legal" }).getByRole("link").all()) {
-        const n = (await l.innerText()).trim(); nav[`footer:${n}:href`] = await l.getAttribute("href");
+        const n = ((await l.textContent()) || "").replace(/\s+/g, " ").trim(); nav[`footer:${n}:href`] = await l.getAttribute("href");
       }
       await tryNav("footer:Privacy Policy", page.getByRole("link", { name: "Privacy Policy", exact: true }));
       await load(page, env.base + "/trade");
       const search = page.getByPlaceholder("Search market", { exact: true }).first();
-      if (await search.count()) { await search.fill("XAU"); await sleep(800); await tryNav("trade:side-markets:search XAU row", page.getByRole("row").filter({ hasText: /^XAU/ })); }
+      if (await search.count()) { await search.fill("XAU"); await settled(page); await tryNav("trade:side-markets:search XAU row", page.getByRole("row").filter({ hasText: /^XAU/ })); }
       else nav["trade:side-markets:search XAU"] = "(absent)";
       await load(page, env.base + "/portfolio");
       for (const n of ["Positions", "Orders", "Assets", "Fee tier", "API Keys", "Agents", "Settings", "Overview"]) await tryNav(`portfolio-sidenav:${n}`, page.getByText(n, { exact: true }));
@@ -632,11 +718,19 @@ async function walkNav(env, mode) {
       await load(page, env.base + "/trade");
       for (const n of ["Markets", "Portfolio", "Trade"]) await tryNav(`bottombar:${n}`, page.getByText(n, { exact: true }).last());
       await load(page, env.base + "/portfolio");
-      for (const n of ["History", "Settings", "Performance"]) {
-        // the clickable ancestor of the label (the label itself can be covered by its row)
+      // "Performance" is a section heading there, not a control, on every build: not walked
+      for (const n of ["History", "Settings"]) {
+        // the entry's own handler: the label's clickable ancestor, or else the one handler inside the label's tile (a
+        // History tile carries its handler on the icon beside the label); the label itself can be covered by its tile
         const lab = page.getByText(n, { exact: true }).first();
         if (await lab.count()) await lab.evaluate((el) => { const rp = (e) => { for (const k in e) if (k.startsWith("__reactProps$")) return e[k]; return null; };
-          for (let e = el; e && e !== document.body; e = e.parentElement) { const p = rp(e); if (p && p.onClick) { e.setAttribute("data-walk-nav", "1"); return; } } el.setAttribute("data-walk-nav", "1"); });
+          for (let e = el, i = 0; e && e !== document.body && i < 3; e = e.parentElement, i++) {
+            const p = rp(e); if (p && p.onClick) { e.setAttribute("data-walk-nav", "1"); return; }
+            const inner = [...e.querySelectorAll("*")].filter((d) => { const q = rp(d); return q && q.onClick; });
+            if (inner.length === 1) { inner[0].setAttribute("data-walk-nav", "1"); return; }
+            if (inner.length > 1) break;
+          }
+          el.setAttribute("data-walk-nav", "1"); });
         await tryNav(`portfolio:${n}`, page.locator('[data-walk-nav="1"]'));
         await load(page, env.base + "/portfolio");
       }
@@ -674,16 +768,16 @@ async function formState(page) {
     for (const i of root.querySelectorAll("input,textarea")) {
       if (!vis(i) || i.type === "hidden") continue;
       const lab = (i.id && root.querySelector(`label[for="${CSS.escape(i.id)}"]`)) || i.closest("label");
-      let key = i.name || stableId(i.id) || i.getAttribute("data-testid") || t(i.getAttribute("aria-label")) || t(lab && lab.innerText) || "input";
+      let key = i.name || stableId(i.id) || i.getAttribute("data-testid") || t(i.getAttribute("aria-label")) || t(lab && lab.textContent) || "input";
       while (fields[key]) key += "+";
-      fields[key] = { label: t(i.getAttribute("aria-label")) || t(lab && lab.innerText), placeholder: i.placeholder || "", value: i.value,
+      fields[key] = { label: t(i.getAttribute("aria-label")) || t(lab && lab.textContent), placeholder: i.placeholder || "", value: i.value,
         disabled: !!i.disabled, readOnly: !!i.readOnly, type: i.type };
     }
     const toggles = {};
     for (const e of root.querySelectorAll('[role="switch"],[role="checkbox"],[role="radio"]')) {
       if (!vis(e)) continue;
       const lab = (e.id && root.querySelector(`label[for="${CSS.escape(e.id)}"]`)) || (e.parentElement && e.parentElement.querySelector("label"));
-      let key = t(e.getAttribute("aria-label")) || t(lab && lab.innerText) || stableId(e.id) || e.getAttribute("data-testid") || e.getAttribute("role");
+      let key = t(e.getAttribute("aria-label")) || t(lab && lab.textContent) || stableId(e.id) || e.getAttribute("data-testid") || e.getAttribute("role");
       while (toggles[key]) key += "+";
       toggles[key] = { checked: e.getAttribute("aria-checked"), disabled: !!e.disabled || e.getAttribute("aria-disabled") === "true" };
     }
@@ -693,7 +787,7 @@ async function formState(page) {
     for (let n = w.nextNode(); n; n = w.nextNode()) { const s = t(n.nodeValue); if (s && n.parentElement && n.parentElement.checkVisibility()) text.push(s); }
     // words and figures of the visible text, as a sorted multiset: independent of how markup splits text nodes
     const tokens = text.join(" ").match(/[-+]?\d[\d,]*(?:\.\d+)?%?|--|[A-Za-z][A-Za-z.'/]*[A-Za-z]|[A-Za-z]/g) || [];
-    return { fields, toggles, submit: sub ? { label: t(sub.innerText), disabled: !!sub.disabled, side: sub.getAttribute("data-type") } : null, text: tokens.sort() };
+    return { fields, toggles, submit: sub ? { label: t(sub.textContent), disabled: !!sub.disabled, side: sub.getAttribute("data-type") } : null, text: tokens.sort() };
   });
   return st;
 }
@@ -702,34 +796,34 @@ const valuesOf = (st) => st ? Object.fromEntries(Object.entries(st.fields).map((
 async function selectType(page, label) {
   const form = page.locator(FORM).first();
   const btn = form.getByRole("button", { name: label, exact: true });
-  if (await btn.count() && await btn.first().isEnabled().catch(() => false)) { const r = await safeClick(btn.first(), `type ${label}`); await sleep(500); return r.ok ? "button" : r.err; }
+  if (await btn.count() && await btn.first().isEnabled().catch(() => false)) { const r = await safeClick(btn.first(), `type ${label}`); await settled(page); return r.ok ? "button" : r.err; }
   const combos = form.getByRole("combobox");
   for (let i = 0; i < await combos.count(); i++) {
     const cb = combos.nth(i);
-    if (/order size|initial margin/i.test(await cb.innerText().catch(() => ""))) continue;
+    if (/order size|initial margin/i.test((await cb.textContent().catch(() => "")) || "")) continue;
     if (!(await cb.isEnabled().catch(() => false))) continue;
     if (!(await safeClick(cb, `type menu for ${label}`)).ok) continue;
-    await sleep(500);
+    await page.getByRole("option").first().waitFor({ state: "visible", timeout: 3000 }).catch(() => {}); await settled(page);
     const op = page.getByRole("option", { name: label, exact: true });
-    if (await op.count()) { const r = await safeClick(op.first(), `type ${label}`); await sleep(500); return r.ok ? "menu" : r.err; }
-    await page.keyboard.press("Escape"); await sleep(300);
+    if (await op.count()) { const r = await safeClick(op.first(), `type ${label}`); await settled(page); return r.ok ? "menu" : r.err; }
+    await page.keyboard.press("Escape"); await settled(page);
   }
   return "unavailable";
 }
 async function typeList(page) {
   const form = page.locator(FORM).first();
   const list = [];
-  for (const b of await form.getByRole("button").all()) { const n = ((await b.getAttribute("aria-label")) || (await b.innerText().catch(() => ""))).trim(); if (/^(Limit|Market)$/.test(n)) list.push(`button:${n}${(await b.isEnabled()) ? "" : " [disabled]"}`); }
+  for (const b of await form.getByRole("button").all()) { const n = ((await b.getAttribute("aria-label")) || (await b.textContent().catch(() => "")) || "").replace(/\s+/g, " ").trim(); if (/^(Limit|Market)$/i.test(n)) list.push(`button:${n}${(await b.isEnabled()) ? "" : " [disabled]"}`); }
   const combos = form.getByRole("combobox");
   for (let i = 0; i < await combos.count(); i++) {
     const cb = combos.nth(i);
-    const label = (await cb.innerText().catch(() => "")).trim();
+    const label = ((await cb.textContent().catch(() => "")) || "").replace(/\s+/g, " ").trim();
     if (!(await cb.isEnabled().catch(() => false))) { list.push(`menu:${clean(label)} [disabled]`); continue; }
     if (!(await safeClick(cb, "list types")).ok) continue;
-    await sleep(500);
-    const opts = (await page.getByRole("option").allInnerTexts()).map((s) => s.trim());
+    await page.getByRole("option").first().waitFor({ state: "visible", timeout: 3000 }).catch(() => {}); await settled(page);
+    const opts = (await page.getByRole("option").allTextContents()).map((s) => s.replace(/\s+/g, " ").trim());
     list.push(`menu:${clean(label)}: ${opts.join(" | ")}`);
-    await page.keyboard.press("Escape"); await sleep(300);
+    await page.keyboard.press("Escape"); await settled(page);
   }
   return list;
 }
@@ -740,14 +834,14 @@ async function setSide(page, side) {
     if (!(await alt.count())) return "absent";
     return (await safeClick(alt, `side ${side}`)).ok ? "ok" : "fail";
   }
-  const r = await safeClick(b, `side ${side}`); await sleep(400); return r.ok ? "ok" : r.err;
+  const r = await safeClick(b, `side ${side}`); await settled(page, { root: FORM }); return r.ok ? "ok" : r.err;
 }
 async function fillField(page, key, value) {
   const form = page.locator(FORM).first();
   const loc = form.locator(`input[name="${key}"], input[id="${key}"], input[data-testid="${key}"]`).first();
   if (!(await loc.count()) || !(await loc.isVisible().catch(() => false)) || !(await loc.isEditable().catch(() => false))) return false;
   await loc.fill(String(value)).catch(() => {});
-  await sleep(250);
+  await settled(page, { root: FORM });
   return true;
 }
 async function clearForm(page) {
@@ -756,7 +850,7 @@ async function clearForm(page) {
     if (!(await i.isVisible().catch(() => false)) || !(await i.isEditable().catch(() => false))) continue;
     if (await i.inputValue().catch(() => "")) await i.fill("").catch(() => {});
   }
-  await sleep(300);
+  await settled(page, { root: FORM });
 }
 // Inputs per order type: [field, value] in order; only fields that exist are filled.
 const TYPE_INPUTS = {
@@ -808,11 +902,16 @@ async function formInStep(page) {
   return form.evaluate((el) => !!el.closest('[role="dialog"],[role="alertdialog"]')).catch(() => false);
 }
 async function closeMobileOrderForm(page) {
-  if (!(await page.locator(FORM).first().isVisible().catch(() => false))) return true;
-  await page.keyboard.press("Escape").catch(() => {}); await sleep(500);
-  if (!(await page.locator(FORM).first().isVisible().catch(() => false))) return true;
+  const hiddenWithin = async (ms) => {
+    const t0 = Date.now();
+    do { if (!(await page.locator(FORM).first().isVisible().catch(() => false))) return true; await sleep(100); } while (Date.now() - t0 < ms);
+    return false;
+  };
+  if (await hiddenWithin(0)) return true;
+  await page.keyboard.press("Escape").catch(() => {});
+  if (await hiddenWithin(1500)) return true;
   const close = page.getByRole("dialog").getByRole("button", { name: /^close$/i }).first();
-  if (await close.count()) { await safeClick(close, "close order sheet"); await sleep(500); }
+  if (await close.count()) { await safeClick(close, "close order sheet"); if (await hiddenWithin(1500)) return true; }
   return !(await page.locator(FORM).first().isVisible().catch(() => false));
 }
 async function openForm(page, mode, side) {
@@ -836,7 +935,7 @@ async function connectStub(page) {
       const r = await safeClick(inj, "connect injected stub", { allow: /^injected$/i });
       if (r.err === "refused") return "refused by guard";
     }
-    if (await gone(15000)) { await sleep(2500); return "connected"; }
+    if (await gone(15000)) { await settled(page, { quiet: 1000 }); return "connected"; }
     await closeOverlay(page);
   }
   return "did not connect";
@@ -866,7 +965,7 @@ async function walkForm(env, mode, { connected }) {
         await openForm(page, mode, side);
         for (let i = 0; i < TYPE_INPUTS.Limit.length; i++) {
           for (const [k, v] of TYPE_INPUTS.Limit[i]) await fillField(page, k, v);
-          await sleep(500);
+          await settled(page, { root: FORM });
           out.cases[`Limit/${side}/${i}`] = { inputs: TYPE_INPUTS.Limit[i].map((x) => x.join("=")).join(" "), state: await formState(page) };
         }
         await clearForm(page);
@@ -882,7 +981,7 @@ async function walkForm(env, mode, { connected }) {
             for (const step of TYPE_INPUTS[type]) {
               const filled = [];
               for (const [k, v] of step) if (await fillField(page, k, v)) filled.push(`${k}=${v}`);
-              await sleep(500);
+              await settled(page, { root: FORM });
               c.steps.push({ inputs: step.map((x) => x.join("=")).join(" "), filled, state: await formState(page) });
             }
           }
@@ -898,7 +997,7 @@ async function walkForm(env, mode, { connected }) {
         const s = {};
         await fillField(page, "order_price_input", "1000");
         for (const [k, key] of [["0%", "Home"], ["+10%", "PageUp"], ["100%", "End"]]) {
-          await thumb.focus().catch(() => {}); await page.keyboard.press(key).catch(() => {}); await sleep(400);
+          await thumb.focus().catch(() => {}); await page.keyboard.press(key).catch(() => {}); await settled(page, { root: FORM });
           s[k] = { values: valuesOf(await formState(page)), aria: await thumb.getAttribute("aria-valuenow").catch(() => null) };
         }
         out.slider = s;
@@ -911,7 +1010,7 @@ async function walkForm(env, mode, { connected }) {
           await fillField(page, "order_price_input", "1000");
           for (const f of [0.25, 0.5, 1]) {
             const bb = await track.boundingBox();
-            if (bb) { await page.mouse.click(bb.x + Math.min(bb.width - 1, bb.width * f), bb.y + bb.height / 2); await sleep(400); }
+            if (bb) { await page.mouse.click(bb.x + Math.min(bb.width - 1, bb.width * f), bb.y + bb.height / 2); await settled(page, { root: FORM }); }
             s[`${f * 100}%`] = { values: valuesOf(await formState(page)), disabled: await track.getAttribute("data-disabled") !== null };
           }
           await clearForm(page);
@@ -922,27 +1021,27 @@ async function walkForm(env, mode, { connected }) {
       await fillField(page, "order_price_input", "1000"); await fillField(page, "order_quantity_input", "0.5");
       const tpsl = form.getByRole("switch", { name: "TP/SL" }).first();
       if (await tpsl.count()) {
-        await safeClick(tpsl, "tpsl on"); await sleep(600);
+        await safeClick(tpsl, "tpsl on"); await settled(page, { root: FORM });
         const tp = form.getByTestId("oui-testid-orderEntry-tpsl-tpPrice-input").first();
         const sl = form.getByTestId("oui-testid-orderEntry-tpsl-slPrice-input").first();
         if (await tp.count()) await tp.fill("1200").catch(() => {});
         if (await sl.count()) await sl.fill("900").catch(() => {});
-        await sleep(600);
+        await settled(page, { root: FORM });
         out.tpsl = await formState(page);
-        await safeClick(tpsl, "tpsl off"); await sleep(400);
+        await safeClick(tpsl, "tpsl off"); await settled(page, { root: FORM });
       } else out.tpsl = "no TP/SL switch";
       const excl = {};
       for (const name of ["Post only", "IOC", "FOK", "Reduce only", "Hidden"]) {
         const cb = form.getByRole(name === "Reduce only" ? "switch" : "checkbox", { name, exact: true }).first();
         if (!(await cb.count())) { excl[name] = "absent"; continue; }
-        await safeClick(cb, `toggle ${name}`); await sleep(400);
+        await safeClick(cb, `toggle ${name}`); await settled(page, { root: FORM });
         excl[name] = (await formState(page)).toggles;
-        await safeClick(cb, `untoggle ${name}`); await sleep(400);
+        await safeClick(cb, `untoggle ${name}`); await settled(page, { root: FORM });
       }
       out.toggles = excl;
       // typed values across side and type changes
       await clearForm(page); await selectType(page, "Limit"); await openForm(page, mode, "buy");
-      await fillField(page, "order_price_input", "1000"); await fillField(page, "order_quantity_input", "0.5"); await sleep(400);
+      await fillField(page, "order_price_input", "1000"); await fillField(page, "order_quantity_input", "0.5"); await settled(page, { root: FORM });
       const keep = [["typed", valuesOf(await formState(page))]];
       await setSide(page, "sell"); keep.push(["side sell", valuesOf(await formState(page))]);
       await selectType(page, "Market"); keep.push(["type Market", valuesOf(await formState(page))]);
@@ -953,8 +1052,11 @@ async function walkForm(env, mode, { connected }) {
       // the form's state across closing and reopening (only where the form is behind a step)
       // Judged on where the form is at this moment, not on how it was first reached: an inline form is never "closed".
       if (mode === "m" && out.access === "sheet" && await formInStep(page)) {
+        await settled(page, { root: FORM });
         const before = valuesOf(await formState(page));
-        if (!(await closeMobileOrderForm(page))) out.stateSurvivesReopen = "n/a, the step did not close";
+        // nothing the walk typed is in the form (the typing did not take; keepValues shows that): no reopen to judge
+        if (!before || !["order_price_input", "order_quantity_input"].some((k) => before[k])) out.stateSurvivesReopen = "n/a, nothing typed";
+        else if (!(await closeMobileOrderForm(page))) out.stateSurvivesReopen = "n/a, the step did not close";
         else {
           const again = await openMobileOrderForm(page, "buy");
           // the reopened step animates in (inputs have no size until it settles): read until it matches or 5 s pass
@@ -985,7 +1087,7 @@ async function walkForm(env, mode, { connected }) {
         return t(pick.innerText);
       });
       if (tapped) await safeClick(page.locator('[data-walk-book-row="1"]').first(), "order book row");
-      await sleep(700);
+      await settled(page);
       if (mode === "m") await openMobileOrderForm(page, "buy");
       out.bookRowToPrice = { row: tapped, price: valuesOf(await formState(page))?.order_price_input ?? null };
       // leverage and margin mode dialogs: opened, recorded, closed (never confirmed)
@@ -1093,7 +1195,42 @@ function diffJson(a, b, p = "", out = []) {
   out.push({ path: p, before: a === undefined ? "(absent)" : a, after: b === undefined ? "(absent)" : b });
   return out;
 }
-const keyRN = (e) => e.replace(/ \[[^\]]*\]| = .*| x(\d|4\+)$/g, "");
+const keyRN = (e) => e.replace(/ \[[^\]]*\]| = .*| x(\d|4\+)$/g, "").toLowerCase();
+// a multiset difference that ignores letter case (names from the accessibility tree follow the rendered case)
+function multisetMinusCI(a, b) {
+  const n = new Map();
+  for (const e of b) n.set(e.toLowerCase(), (n.get(e.toLowerCase()) || 0) + 1);
+  const out = [];
+  for (const e of a) { const k = n.get(e.toLowerCase()) || 0; if (k > 0) n.set(e.toLowerCase(), k - 1); else out.push(e); }
+  return out;
+}
+// Ordered structural changes: each entry names its ruling and matches exact lines (mode, route, role and name). A matching
+// line is listed under "Ordered layout changes" and not counted. Only orders that change structure are here; a
+// behaviour regression never is. Navigation lines are never matched: where a moved control leads is still compared.
+const PORTFOLIO_PAGES = "Overview|Positions|Orders|Assets|Fee tier|API Keys|Agents|Settings";
+const PORTFOLIO_ROUTES = "/portfolio(?:/(?:positions|orders|assets|feeTier|apiKey|agents|history|setting))?";
+const PHONE_TRADE = "m:/trade(?:/grid)?";
+const ORDERED = [
+  { ruling: "portfolio sub-pages: the 8 sidebar buttons become an 8-tab strip with the same destinations, the page's own Assets / Positions tab then counted twice (c2.portfolio-shell, 179e44e932)",
+    lines: [new RegExp(`^d:${PORTFOLIO_ROUTES}: removed  button "(?:${PORTFOLIO_PAGES})"$`),
+      new RegExp(`^d:${PORTFOLIO_ROUTES}: added  tab "(?:${PORTFOLIO_PAGES})"(?: \\[selected\\])?$`),
+      /^d:\/portfolio\/(assets|positions): changed  tab "(Assets|Positions)" \[selected\]  ->  tab "\2" \[selected\] x2$/] },
+  { ruling: "phone trade page: the Chart and Data tabs gone (the chart sits outside the tabs, with that strip's collapse button; the Data figures sit in the stats strip) and Order book first in the panel row (c3.trade-mobile-compose, c096f9be98)",
+    lines: [new RegExp(`^${PHONE_TRADE}: removed  tab "Chart" \\[selected\\]$`),
+      new RegExp(`^${PHONE_TRADE}: removed  tab "Data"$`),
+      /^m:\/trade#tab:Data: surface missing \(was tabpanel, \d+ controls\)$/,
+      new RegExp(`^${PHONE_TRADE}: changed  button "" x3  ->  button "" x2$`),
+      new RegExp(`^${PHONE_TRADE}: added  tab "Order book"(?: \\[selected\\])?$`)] },
+  { ruling: "phone Buy and Sell added (c3.trade-mobile-compose, eea8904847)",
+    lines: [new RegExp(`^${PHONE_TRADE}: added  button "(?:Buy|Sell)"$`)] },
+  { ruling: "Dark and Light theme choice in Settings (746f62f08f)",
+    lines: [/^[dm]:\/portfolio\/setting: added  button "(?:Dark|Light)"$/] },
+  // when it lands, with the exact lines it produces: the phone wallet connection as a sheet (c3.wallet-sheet)
+];
+function orderedRuling(line) {
+  for (const o of ORDERED) if (o.lines.some((re) => re.test(line))) return o.ruling;
+  return null;
+}
 // The overlay walk of one width failed as a whole (every trigger unclickable): its missing surfaces are not verdicts.
 function overlaysDown(W, mode) {
   const v = Object.entries(W.surfaces).filter(([k]) => k.startsWith(mode + ":/trade#") && !/#(wallet-connect|tab:)/.test(k)).map(([, x]) => x.overlay);
@@ -1105,24 +1242,31 @@ function compareFiles(A, B) {
   // as unsettled: re-run. If it persists across re-runs, the control cannot be pressed, and that is a regression.
   const FAILED = /^(unclickable|trigger gone)$/;
   const labelOf = (k) => k.split(" -> ")[0];
-  const failedB = new Set(Object.entries(B.surfaces).filter(([, v]) => FAILED.test(v.overlay || "")).map(([k]) => labelOf(k)));
-  const failedA = new Set(Object.entries(A.surfaces).filter(([, v]) => FAILED.test(v.overlay || "")).map(([k]) => labelOf(k)));
-  for (const k of [...new Set([...Object.keys(A.surfaces), ...Object.keys(B.surfaces)])].sort()) {
-    const a = A.surfaces[k], b = B.surfaces[k];
+  const failedB = new Set(Object.entries(B.surfaces).filter(([, v]) => FAILED.test(v.overlay || "")).map(([k]) => labelOf(k).toLowerCase()));
+  // each trigger that could not be pressed in the current walk excuses one missing surface of its label, no more
+  const failedBn = new Map();
+  for (const [k, v] of Object.entries(B.surfaces)) if (FAILED.test(v.overlay || "")) failedBn.set(labelOf(k).toLowerCase(), (failedBn.get(labelOf(k).toLowerCase()) || 0) + (parseInt(v.triggers) || 1));
+  const failedA = new Set(Object.entries(A.surfaces).filter(([, v]) => FAILED.test(v.overlay || "")).map(([k]) => labelOf(k).toLowerCase()));
+  // surface keys are matched without regard to letter case (a trigger's name can be cased by styling)
+  const ciKeys = (S) => { const m = new Map(); for (const k of Object.keys(S).sort()) if (!m.has(k.toLowerCase())) m.set(k.toLowerCase(), k); return m; };
+  const kA = ciKeys(A.surfaces), kB = ciKeys(B.surfaces);
+  for (const lk of [...new Set([...kA.keys(), ...kB.keys()])].sort()) {
+    const k = kA.get(lk) || kB.get(lk);
+    const a = A.surfaces[kA.get(lk)], b = B.surfaces[kB.get(lk)];
     if (b && FAILED.test(b.overlay || "") && !a) { sec.unsettled.push(`${labelOf(k)}: could not be pressed in this walk (${b.overlay}); if this persists across re-runs the control cannot be pressed`); continue; }
-    if (a && !b && failedB.has(labelOf(k))) continue;   // reported once above
+    if (a && !b && (failedBn.get(labelOf(k).toLowerCase()) || 0) > 0) { failedBn.set(labelOf(k).toLowerCase(), failedBn.get(labelOf(k).toLowerCase()) - 1); continue; }   // reported once above
     if (a && !b && overlaysDown(B, k.split(":")[0])) { sec.unsettled.push(`${k}: not reached (the overlay walk could not press its triggers in this walk)`); continue; }
-    if (a && FAILED.test(a.overlay || "") && !b && !failedB.has(labelOf(k))) continue;   // the baseline's own failure
-    if (b && !a && failedA.has(labelOf(k))) { sec.added.push(`${k}: opened in this walk, could not be pressed in the baseline`); continue; }
+    if (a && FAILED.test(a.overlay || "") && !b && !failedB.has(labelOf(k).toLowerCase())) continue;   // the baseline's own failure
+    if (b && !a && failedA.has(labelOf(k).toLowerCase())) { sec.added.push(`${k}: opened in this walk, could not be pressed in the baseline`); continue; }
     if (!a) { sec.added.push(`${k}: new surface (${(b.controls || []).length} controls)`); continue; }
     if (!b) { sec.controls.push(`${k}: surface missing (was ${a.overlay || "route"}, ${(a.controls || []).length} controls)`); continue; }
-    if (b.stable === false && a.stable !== false && JSON.stringify(a.controls) !== JSON.stringify(b.controls)) {
+    if (b.stable === false && a.stable !== false && multisetMinusCI(a.controls || [], b.controls || []).length + multisetMinusCI(b.controls || [], a.controls || []).length > 0) {
       sec.unsettled.push(`${k}: the current capture did not settle (${(b.controls || []).length} controls vs ${(a.controls || []).length}); re-run the walk`);
       continue;
     }
     if ((a.overlay || "") !== (b.overlay || "")) sec.controls.push(`${k}: opens ${a.overlay} -> ${b.overlay}`);
     if (a.landed !== b.landed) sec.controls.push(`${k}: lands on ${a.landed} -> ${b.landed}`);
-    const rm = multisetMinus(a.controls || [], b.controls || []), ad = multisetMinus(b.controls || [], a.controls || []);
+    const rm = multisetMinusCI(a.controls || [], b.controls || []), ad = multisetMinusCI(b.controls || [], a.controls || []);
     const adKeys = new Map(ad.map((e) => [keyRN(e), e]));
     for (const e of rm) {
       const m = adKeys.get(keyRN(e));
@@ -1147,13 +1291,19 @@ function compareFiles(A, B) {
     }
     const sb = (B.orderForm[k] || {}).stateSurvivesReopen;
     if (sb === false) sec.form.push(`${k} stateSurvivesReopen: false (typed values lost when the order step is closed and reopened)`);
+    // a step reached as a sheet that cannot be closed, or cannot be opened again, is a behaviour fault, not "n/a"
+    if (typeof sb === "string" && (B.orderForm[k] || {}).access === "sheet" && /^n\/a, (the step did not close|reopened (inline|unreachable))/.test(sb))
+      sec.form.push(`${k} stateSurvivesReopen: ${sb} (the order step reached as a sheet could not be closed, or not opened again)`);
     const ab = (B.orderForm[k] || {}).access;
     if (ab === "unreachable") sec.form.push(`${k} access: the order form could not be reached`);
   }
   // navigation
+  const NOT_WALKED = /^portfolio:Performance$/;   // a section heading, not a control: not walked from walk-6 on
+  const navOf = (W, m) => Object.fromEntries(Object.entries(W.navigation[m] || {}).filter(([k]) => !NOT_WALKED.test(k)));
   for (const m of [...new Set([...Object.keys(A.navigation), ...Object.keys(B.navigation)])].sort()) {
-    for (const d of diffJson(A.navigation[m] || {}, B.navigation[m] || {})) {
+    for (const d of diffJson(navOf(A, m), navOf(B, m))) {
       const line = `${m} ${d.path}: ${JSON.stringify(d.before)} -> ${JSON.stringify(d.after)}`;
+      if (typeof d.before === "string" && typeof d.after === "string" && d.before.toLowerCase() === d.after.toLowerCase()) continue;   // letter case only
       if (/^\((unclickable|gone|sheet did not open|symbol control absent)\)$/.test(String(d.after))) sec.unsettled.push(line + " (could not be pressed in this walk; if this persists, a regression)");
       else sec.nav.push(line);
     }
@@ -1183,6 +1333,11 @@ function compareFiles(A, B) {
     for (const r of b) if (!a.has(r)) (ua.has(r) ? sec.timing : sec.requests).push(`${k}: new  ${r}`);
   }
   for (const w of B.writes || []) sec.writes.push(`${w.at}: ${w.why} ${w.method || ""} ${w.role || ""} ${w.path || ""} ${w.label || ""}`.trim());
+  // ordered structural changes leave the counted sections (controls and additions only)
+  sec.ordered = [];
+  for (const s of ["controls", "added"]) {
+    sec[s] = sec[s].filter((line) => { const r = orderedRuling(line); if (r) sec.ordered.push(`${line}  [ruling: ${r}]`); return !r; });
+  }
   return sec;
 }
 function report(A, B, sec, fa, fb) {
@@ -1197,7 +1352,9 @@ function report(A, B, sec, fa, fb) {
     "A restyle changes appearance only: it may not remove, rename or disable a control, change the order form's fields, defaults,",
     "type list, typed-input results or figures, change where navigation lands, change the requests a page makes, or attempt a write.",
     "Every line under the first five headings is therefore a candidate regression; additions are listed for review.",
-    "Ignored by design: numbers inside control names, row counts above three, order of controls and requests, which route a",
+    "Ignored by design: letter case of names, scroll arrows shown only while a strip overflows, where on the page a popup's",
+    "control sits (an overlay is keyed by its control's name and what opens), taps that open nothing, the ordered structural",
+    "changes listed in their own section, numbers inside control names, row counts above three, order of controls and requests, which route a",
     "fallback or polled read fires on (the whole walk's request set is compared strictly instead), the market symbol inside",
     "per-symbol stream and chart paths, analytics beacons, and how a phone",
     "reaches the order form (inline today, a pinned Buy/Sell step on a restructured phone layout), but not whether typed values",
@@ -1206,6 +1363,9 @@ function report(A, B, sec, fa, fb) {
   sect("Controls removed or changed", "controls"); sect("Order form", "form"); sect("Navigation", "nav");
   sect("Requests", "requests"); sect("Write attempts in the current walk", "writes"); sect("Added (review)", "added");
   sect("Captures that did not settle (re-run; not a verdict)", "unsettled");
+  L.push(`## Ordered layout changes (not counted) (${sec.ordered.length})`, "Structural changes that were ordered; each line names its ruling. Where a moved control leads is still compared under Navigation.");
+  for (const x of sec.ordered) L.push(`- ${x}`);
+  L.push("");
   L.push(`## Request timing, not counted (${sec.timing.length})`, "A request that moved between routes but is still made by the walk.");
   for (const x of sec.timing) L.push(`- ${x}`);
   L.push("");
