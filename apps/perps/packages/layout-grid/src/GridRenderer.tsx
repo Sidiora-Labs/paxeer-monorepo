@@ -202,29 +202,32 @@ export function GridRenderer(
           collapsed = layoutItem.w <= config.minW;
         }
 
-        /** Body height adjusts when a title header is present. */
+        /** Body fills the space left under the title header when one is present. */
         const bodyClassName =
           typeof title !== "undefined" && title !== null
-            ? "oui-h-[calc(100%_-_44px)]"
+            ? "oui-min-h-0 oui-flex-1"
             : "oui-h-full";
 
         return (
           <div
             key={panelId}
             className={cn(
-              "oui-layout-grid-item oui-relative oui-size-full oui-overflow-hidden oui-rounded oui-bg-base-9",
+              // Panel: base-9 fill, 1px line edge, no shadow. The 4px transparent
+              // border insets the panel inside its grid cell so the 4px grid
+              // margin plus both insets read as the 12px gutter; the outer
+              // radius 12 leaves the visible panel corner at radius 8.
+              "oui-layout-grid-item oui-relative oui-flex oui-size-full oui-flex-col oui-overflow-hidden oui-rounded-lg oui-border-4 oui-border-transparent oui-bg-base-9 oui-bg-clip-padding oui-p-px oui-ring-1 oui-ring-inset oui-ring-line",
               config.className,
             )}
             style={config.style}
           >
             {title && (
               <Flex
-                className="oui-text-base-contrast-36"
+                className="oui-h-panel-header oui-shrink-0 oui-text-base-contrast-36"
                 justify="between"
+                itemAlign="center"
                 width="100%"
                 px={3}
-                pt={3}
-                pb={2}
               >
                 <Text size="base" intensity={80}>
                   {title}
@@ -269,7 +272,11 @@ export function GridRenderer(
   return (
     <div
       ref={containerRef as React.RefObject<HTMLDivElement>}
-      className={cn("oui-grid-layout-container oui-p-1", className)}
+      className={cn(
+        // Canvas behind the panels; 8px padding plus the 4px panel inset is the 12px outer margin.
+        "oui-grid-layout-container oui-bg-canvas oui-p-2",
+        className,
+      )}
       style={style}
     >
       <GridLayout

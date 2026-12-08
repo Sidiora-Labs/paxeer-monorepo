@@ -94,7 +94,7 @@ const FilterDateRangePicker = (props: DateRangePickerProps) => {
   };
 
   return (
-    <div className={"oui-min-w-[180px]"}>
+    <div className={"oui-min-w-44"}>
       <DateRangePicker size="xs" {...rest} onChange={onValueChange} />
     </div>
   );

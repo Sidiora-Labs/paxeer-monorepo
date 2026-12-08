@@ -154,3 +154,11 @@ No breaking changes - existing table implementations continue to work unchanged.
   }
 }
 ```
+
+## Presentation
+
+- Head row 40, body rows `oui-h-row-table` (48), cells padded 16 on the inline axis, body type 14/20 400 with tabular figures. Rows have no zebra; the hovered row takes `base-7`, the selected row `base-6`. Sort icons are 12 and follow the head label.
+- The head is sticky and painted with the table's own fill (`--oui-table-background-color`, read from the root).
+- Head labels are 12/16 400 secondary by default. Inside a trading panel (`[data-panel-id]`, `.oui-layout-grid-item`, `.oui-trading-dataList-container`, `.oui-trading-markets-container`) or under any ancestor carrying the `oui-table-micro` class they switch to the `micro` style (11/16 600 uppercase, 0.04em).
+- With `bordered`, rows and the head get a 1px `line` hairline (cards); the same contexts that switch to micro heads drop the dividers.
+- The empty state centres a 48 glyph and a 14/600 line in the area under the head.

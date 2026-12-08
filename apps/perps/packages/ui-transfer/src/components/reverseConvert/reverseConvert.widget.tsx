@@ -19,7 +19,7 @@ const ReverseConvertModal = () => {
 registerSimpleDialog(ReverseConvertDialogId, ReverseConvertModal, {
   size: "md",
   title: () => i18n.t("transfer.reverseConvert.action"),
-  classNames: { content: "oui-border oui-border-line-6" },
+  classNames: { content: "oui-border oui-border-line" },
 });
 registerSimpleSheet(ReverseConvertSheetId, ReverseConvertModal, {
   title: () => i18n.t("transfer.reverseConvert.action"),

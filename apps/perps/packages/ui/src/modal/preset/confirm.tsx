@@ -35,14 +35,29 @@ export const ConfirmDialog = create<ConfirmProps>((props) => {
     <SimpleDialog
       open={visible}
       title={
-        <Text size="base" weight="semibold">
+        <Text size="xl" weight="semibold">
           {title}
         </Text>
       }
       size={size || defaultSize}
       classNames={{
-        content: props.contentClassName,
-        body: props.bodyClassName,
+        // Centred card: radius 12, base-8 fill, 1px line border, shadow-2.
+        // Default width 420 at desktop; 358 (viewport minus 16 each side) on phones.
+        content: [
+          "!oui-rounded-lg oui-bg-base-8 oui-border oui-border-line oui-shadow-lg",
+          // Title 20/600, centred.
+          "[&_.oui-dialog-title]:oui-justify-center [&_.oui-dialog-title]:oui-text-center",
+          props.size ? "" : "xl:!oui-max-w-md",
+          "max-xl:!oui-w-[calc(100%-2rem)] max-xl:!oui-max-w-none",
+          props.contentClassName ?? "",
+        ].join(" "),
+        body: [
+          "oui-text-sm oui-text-base-contrast-54",
+          props.bodyClassName ?? "",
+        ].join(" "),
+        // Phones: buttons stacked, primary on top, 8 apart.
+        footer:
+          "max-xl:oui-flex-col-reverse max-xl:oui-items-stretch oui-gap-2",
         ...props.classNames,
       }}
       // maxWidth={props.maxWidth}
@@ -59,7 +74,8 @@ export const ConfirmDialog = create<ConfirmProps>((props) => {
       actions={{
         primary: {
           label: props.okLabel ?? locale.confirm,
-          className: "oui-text-sm oui-font-semibold oui-w-[100%] oui-h-8",
+          className:
+            "oui-w-full oui-font-semibold oui-text-sm !oui-h-control-md max-xl:!oui-h-control-xl max-xl:oui-text-base",
           "data-testid": "oui-testid-confirm-dialog-confirm-btn",
           onClick: () => {
             return Promise.resolve()
@@ -83,7 +99,8 @@ export const ConfirmDialog = create<ConfirmProps>((props) => {
         },
         secondary: {
           label: props.cancelLabel ?? locale.cancel,
-          className: "oui-text-sm oui-font-semibold oui-w-[100%] oui-h-8",
+          className:
+            "oui-w-full oui-font-semibold oui-text-sm !oui-h-control-md max-xl:!oui-h-control-xl max-xl:oui-text-base",
           "data-testid": "oui-testid-confirm-dialog-cancel-btn",
           onClick: () => {
             return Promise.resolve()
@@ -107,7 +124,7 @@ export const ConfirmDialog = create<ConfirmProps>((props) => {
         },
       }}
     >
-      <div className="oui-text-2xs lg:oui-text-sm">{props.content}</div>
+      <div className="oui-text-sm">{props.content}</div>
     </SimpleDialog>
   );
 });

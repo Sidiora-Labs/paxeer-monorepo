@@ -48,10 +48,10 @@ export const TransferForm: FC<TransferFormProps> = (props) => {
   return (
     <Box id="oui-deposit-form" className={textVariants({ weight: "semibold" })}>
       <Box className="oui-mb-6 lg:oui-mb-8">
-        <Text size="sm" intensity={98}>
+        <Text size="sm" intensity={80}>
           {t("transfer.internalTransfer.from")}
         </Text>
-        <Box mt={1} mb={1}>
+        <Box mt={2} mb={1}>
           <AccountSelect
             subAccounts={fromAccounts}
             value={fromAccount}
@@ -59,7 +59,7 @@ export const TransferForm: FC<TransferFormProps> = (props) => {
           />
           <QuantityInput
             classNames={{
-              root: "oui-mt-[2px] oui-rounded-t-sm oui-rounded-b-xl",
+              root: "oui-mt-2",
             }}
             value={quantity}
             onValueChange={onQuantityChange}
@@ -101,16 +101,21 @@ export const TransferForm: FC<TransferFormProps> = (props) => {
               //     : " oui-cursor-not-allowed oui-text-base-contrast-20",
               // )}
               // onClick={isMainAccount ? onExchange : undefined}
-              className="oui-cursor-pointer oui-text-primary"
+              className={cn(
+                "oui-size-control-sm oui-shrink-0 oui-cursor-pointer oui-rounded-full oui-p-1.5",
+                "oui-border oui-border-line-12 oui-bg-base-6 oui-text-primary",
+                "[[data-oui-theme=light]_&]:oui-bg-base-10",
+                "hover:oui-bg-base-5",
+              )}
               onClick={onExchange}
             />
           }
         />
 
-        <Text size="sm" intensity={98}>
+        <Text size="sm" intensity={80}>
           {t("transfer.internalTransfer.to")}
         </Text>
-        <Box mt={1}>
+        <Box mt={2}>
           <AccountSelect
             subAccounts={toAccounts}
             value={toAccount}
@@ -118,18 +123,18 @@ export const TransferForm: FC<TransferFormProps> = (props) => {
           />
           <Flex
             className={cn(
-              "oui-mt-[2px] oui-h-[31px] oui-text-base-contrast-54 oui-bg-base-6",
-              "oui-rounded-b-xl oui-rounded-t-sm",
+              "oui-mt-2 oui-h-control-sm oui-text-base-contrast-54 oui-bg-base-6",
+              "oui-rounded [[data-oui-theme=light]_&]:oui-bg-base-10",
             )}
             justify="between"
             itemAlign="center"
             px={3}
           >
-            <Text size="2xs">
+            <Text size="xs">
               {t("transfer.internalTransfer.currentAssetValue")}
             </Text>
             <Text.numeral
-              size="2xs"
+              size="xs"
               intensity={54}
               unit={` ${tokenDisplayName(token.symbol)}`}
               dp={token?.precision}
@@ -142,7 +147,7 @@ export const TransferForm: FC<TransferFormProps> = (props) => {
       </Box>
 
       <Flex justify="center">
-        <Box className="oui-w-full lg:oui-w-auto lg:oui-min-w-[184px]">
+        <Box className="oui-w-full lg:oui-w-auto lg:oui-min-w-48">
           <AuthGuard
             networkId={networkId}
             buttonProps={{

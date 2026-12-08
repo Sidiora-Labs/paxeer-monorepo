@@ -27,7 +27,7 @@ export const TableHeader: FC<TableHeaderProps> = (props) => {
         "oui-table-thead",
         "oui-sticky oui-top-0 oui-z-[2]",
         "oui-bg-[var(--oui-table-background-color)]",
-        "oui-text-base-contrast-36",
+        "oui-text-base-contrast-54",
       )}
     >
       {props.headerGroups.map((headerGroup) => (
@@ -36,7 +36,7 @@ export const TableHeader: FC<TableHeaderProps> = (props) => {
           className={cnBase(
             "oui-table-thead-tr",
             "oui-h-10",
-            "[&>th:first-child]:oui-ps-3 [&>th:last-child]:oui-pe-3",
+            "[&>th:first-child]:oui-ps-4 [&>th:last-child]:oui-pe-4",
             props.className,
           )}
         >
@@ -61,9 +61,14 @@ export const TableHeader: FC<TableHeaderProps> = (props) => {
                 className={cnBase(
                   "oui-table-thead-th",
                   "oui-whitespace-nowrap",
-                  "oui-px-1",
+                  "oui-px-4",
+                  // Head labels: 12/16 400 secondary; micro labels inside trading
+                  // panels or under any ancestor carrying oui-table-micro.
+                  "oui-text-xs oui-font-normal",
+                  "[.oui-table-micro_&]:oui-micro [.oui-trading-dataList-container_&]:oui-micro [.oui-trading-markets-container_&]:oui-micro [[data-panel-id]_&]:oui-micro [.oui-layout-grid-item_&]:oui-micro",
+                  // 1px hairline under the head in cards; none in trading panels
                   props.bordered &&
-                    "after:oui-absolute after:oui-start-0 after:oui-top-0 after:oui-z-[-1] after:oui-block after:oui-size-full after:oui-border-b after:oui-border-line",
+                    "after:oui-absolute after:oui-start-0 after:oui-top-0 after:oui-z-[-1] after:oui-block after:oui-size-full after:oui-border-b after:oui-border-line [.oui-table-micro_&]:after:oui-border-b-0 [.oui-trading-dataList-container_&]:after:oui-border-b-0 [.oui-trading-markets-container_&]:after:oui-border-b-0 [[data-panel-id]_&]:after:oui-border-b-0 [.oui-layout-grid-item_&]:after:oui-border-b-0",
                   // use border-b will show bottom element content
                   // props.bordered && "oui-border-b oui-border-line"
                   alignVariants({ align }),

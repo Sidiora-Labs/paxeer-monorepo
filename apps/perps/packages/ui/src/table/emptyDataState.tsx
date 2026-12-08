@@ -19,13 +19,13 @@ export const EmptyDataState: FC<EmptyDataStateProps> = (props) => {
     <Flex
       itemAlign="center"
       direction="column"
-      gapY={4}
-      className={props.className}
+      gapY={3}
+      className={`oui-text-base-contrast-36 [&_svg]:oui-size-12 ${props.className ?? ""}`}
     >
       <Box>
         <EmptyStateIcon />
       </Box>
-      <Text as="div" intensity={36} size="2xs">
+      <Text as="div" intensity={80} size="sm" weight="semibold">
         {props.title ?? locale.description}
       </Text>
     </Flex>

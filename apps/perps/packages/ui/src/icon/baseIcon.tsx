@@ -15,14 +15,11 @@ const iconVariants = tv({
       //   secondary: "oui-text-secondary",
       //   tertiary: "oui-text-tertiary",
       white: "oui-text-base-contrast",
-      black: "oui-text-black",
+      black: "oui-text-base-static-contrast",
       inherit: "oui-text-inherit",
       //   gray: "oui-text-gray",
       //   darkGray: "oui-text-darkGray",
     },
-  },
-  defaultVariants: {
-    color: "black",
   },
 });
 
