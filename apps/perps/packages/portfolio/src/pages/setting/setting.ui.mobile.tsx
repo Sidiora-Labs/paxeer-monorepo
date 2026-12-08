@@ -152,7 +152,7 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
           <Flex
             direction={"column"}
             itemAlign={"start"}
-            className="oui-flex-1 oui-gap-2"
+            className="oui-flex-1 !oui-grid oui-grid-cols-[1fr_auto] oui-gap-x-4 oui-gap-y-2 [&>*:last-child]:oui-col-start-2 [&>*:last-child]:oui-row-start-1 [&>*:last-child]:oui-row-span-2 [&>*:last-child]:oui-flex [&>*:last-child]:oui-self-center"
           >
             <Text intensity={80} size="base" weight="regular">
               {t("portfolio.setting.cancelOpenOrders")}
@@ -162,7 +162,7 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
             </Text>
             <AuthGuardTooltip>
               <Switch
-                className="oui-mt-1"
+                className="oui-shrink-0"
                 checked={props.maintenance_cancel_orders}
                 onCheckedChange={(e) => {
                   props.setMaintainConfig(e);
@@ -198,14 +198,14 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
             <Flex
               direction={"column"}
               itemAlign={"start"}
-              className="oui-flex-1 oui-gap-2"
+              className="oui-flex-1 !oui-grid oui-grid-cols-[1fr_auto] oui-gap-x-4 oui-gap-y-2 [&>*:nth-child(2)]:oui-col-start-2 [&>*:nth-child(2)]:oui-row-start-1 [&>*:nth-child(2)]:oui-flex [&>*:nth-child(2)]:oui-self-center [&>*:nth-child(3)]:oui-col-span-2"
             >
               <Text intensity={36} size="xs" className="oui-font-normal">
                 {t("portfolio.setting.soundAlerts.description")}
               </Text>
               <AuthGuardTooltip>
                 <Switch
-                  className="oui-mt-1"
+                  className="oui-shrink-0"
                   checked={props.soundAlert}
                   onCheckedChange={(e) => {
                     props.setSoundAlert(e);

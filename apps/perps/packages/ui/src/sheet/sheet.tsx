@@ -123,7 +123,7 @@ const SheetContent = React.forwardRef<
           {closeable && (
             <SheetPrimitive.Close
               className={cnBase(
-                "oui-sheet-close-btn oui-ring-offset-base-8 focus-visible:oui-ring-primary oui-absolute oui-end-4 oui-top-4 oui-z-10 oui-rounded-sm oui-transition-opacity focus-visible:oui-outline-none focus-visible:oui-ring-2 focus-visible:oui-ring-offset-2 active:oui-outline-none disabled:oui-pointer-events-none data-[state=open]:oui-bg-secondary",
+                "oui-sheet-close-btn oui-ring-offset-base-8 focus-visible:oui-ring-primary oui-absolute oui-end-2 oui-top-2 oui-z-10 oui-flex oui-size-10 oui-items-center oui-justify-center oui-rounded-full oui-transition-opacity focus-visible:oui-outline-none focus-visible:oui-ring-2 focus-visible:oui-ring-offset-2 active:oui-outline-none disabled:oui-pointer-events-none data-[state=open]:oui-bg-secondary",
                 props?.closeClassName,
               )}
             >

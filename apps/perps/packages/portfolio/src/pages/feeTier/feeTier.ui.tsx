@@ -65,14 +65,14 @@ export const FeeTierTable: React.FC<FeeTierTableProps> = (props) => {
         return {
           "data-state": "active",
           className: cn(
-            "oui-pointer-events-none oui-h-control-xl xl:oui-h-row-table oui-text-base-contrast-80 oui-gradient-brand",
+            "oui-pointer-events-none !oui-h-control-xl xl:!oui-h-row-table oui-text-base-contrast-80 oui-gradient-brand",
           ),
           ...config.active,
         };
       } else {
         return {
           "data-state": "none",
-          className: cn("oui-h-control-xl xl:oui-h-row-table"),
+          className: cn("!oui-h-control-xl xl:!oui-h-row-table"),
           ...config.normal,
         };
       }
@@ -171,7 +171,7 @@ export const FeeTier: React.FC<FeeTierProps> = (props) => {
       id="oui-portfolio-fee-tier"
       className="oui-w-full"
       classNames={{
-        root: isMobile ? "oui-bg-transparent oui-p-2" : "oui-bg-base-9",
+        root: isMobile ? "oui-bg-transparent oui-border-0 oui-px-4 oui-py-2" : "oui-bg-base-9",
       }}
     >
       {!isMobile && <Divider />}
