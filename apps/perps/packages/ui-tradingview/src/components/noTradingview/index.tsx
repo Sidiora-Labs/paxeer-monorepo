@@ -6,7 +6,7 @@ const Link: React.FC<React.PropsWithChildren<{ url: string }>> = (props) => {
   return (
     <span
       onClick={() => window.open(url)}
-      className="oui-cursor-pointer oui-px-0.5 oui-text-primary-light oui-underline"
+      className="oui-cursor-pointer oui-px-1 oui-text-primary oui-underline"
     >
       {children}
     </span>

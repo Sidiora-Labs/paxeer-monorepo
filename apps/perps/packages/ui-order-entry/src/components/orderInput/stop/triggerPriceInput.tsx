@@ -30,7 +30,7 @@ export const TriggerPriceInput: FC<TriggerPriceInputProps> = memo((props) => {
         label={t("common.trigger")}
         suffix={tokenDisplayName(symbolInfo.quote)}
         value={props.trigger_price}
-        className="oui-orderEntry-triggerPriceInput"
+        className="oui-orderEntry-triggerPriceInput oui-h-control-xl group-first:oui-rounded group-last:oui-rounded"
         onChange={(e) => {
           setOrderValue("trigger_price", e);
         }}

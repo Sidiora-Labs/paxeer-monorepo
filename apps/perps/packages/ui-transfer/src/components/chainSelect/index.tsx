@@ -39,19 +39,19 @@ export const ChainSelect: React.FC<ChainSelectProps> = (props) => {
 
   const chainIcon = wrongNetwork ? (
     <Flex
-      width={18}
-      height={18}
+      width={24}
+      height={24}
       intensity={100}
       r="full"
       justify="center"
       itemAlign="center"
     >
-      <Text size="2xs" intensity={80}>
+      <Text size="xs" intensity={80}>
         U
       </Text>
     </Flex>
   ) : (
-    <ChainIcon className="oui-size-[18px]" chainId={value?.id} />
+    <ChainIcon className="oui-size-6" chainId={value?.id} />
   );
 
   const chainName = wrongNetwork ? "Unknown" : value?.info?.network_infos?.name;
@@ -75,14 +75,15 @@ export const ChainSelect: React.FC<ChainSelectProps> = (props) => {
   const trigger = (
     <Flex
       className={cn(
-        "oui-rounded-t-xl oui-rounded-b-sm oui-bg-base-6",
+        // Field: 48 tall, radius 8, hairline border, the input's fill.
+        "oui-h-control-lg oui-rounded oui-border oui-border-line-12",
+        "oui-bg-base-6 [[data-oui-theme=light]_&]:oui-bg-base-10",
         disabled
           ? "oui-cursor-not-allowed"
           : selectable
             ? "oui-cursor-pointer"
             : "oui-cursor-auto",
       )}
-      height={54}
       px={3}
       justify="between"
       itemAlign="center"
@@ -95,7 +96,7 @@ export const ChainSelect: React.FC<ChainSelectProps> = (props) => {
         </Flex>
         <Flex
           direction={isRTL ? "rowReverse" : "row"}
-          gapX={1}
+          gapX={2}
           itemAlign="center"
         >
           {chainIcon}
@@ -122,19 +123,20 @@ export const ChainSelect: React.FC<ChainSelectProps> = (props) => {
     return (
       <Flex
         key={chain.chain_id}
-        px={2}
+        px={3}
         r="base"
         direction={isRTL ? "rowReverse" : "row"}
         justify="between"
         itemAlign="center"
         className={cn(
           "oui-deposit-network-select-item",
-          "oui-h-[30px]",
+          // Option rows: 64 tall on phones, 40 from 1024px.
+          "oui-h-16 xl:oui-h-10",
           isSupported
             ? "hover:oui-bg-base-5 oui-cursor-pointer"
             : "oui-cursor-not-allowed",
           isActive && "oui-bg-base-5",
-          index !== 0 && "oui-mt-[2px]",
+          index !== 0 && "oui-mt-1",
         )}
         onClick={async () => {
           if (!isSupported) return;
@@ -144,14 +146,14 @@ export const ChainSelect: React.FC<ChainSelectProps> = (props) => {
       >
         <Flex
           direction={isRTL ? "rowReverse" : "row"}
-          gapX={1}
+          gapX={2}
           itemAlign="center"
         >
           <ChainIcon
-            className={cn("oui-size-[18px]", !isSupported && "oui-opacity-50")}
+            className={cn("oui-size-6", !isSupported && "oui-opacity-disabled")}
             chainId={chain.chain_id}
           />
-          <Text size="2xs" intensity={isSupported ? 54 : 36}>
+          <Text size="sm" intensity={isSupported ? 54 : 36}>
             {chain.name}
           </Text>
           {!isSupported && (
@@ -162,8 +164,8 @@ export const ChainSelect: React.FC<ChainSelectProps> = (props) => {
         </Flex>
         {isActive && (
           <Box
-            width={4}
-            height={4}
+            width={8}
+            height={8}
             r="full"
             className="oui-deposit-network-select-active-dot oui-gradient-brand"
           />
@@ -184,13 +186,13 @@ export const ChainSelect: React.FC<ChainSelectProps> = (props) => {
           sideOffset={2}
           className={cn(
             "oui-deposit-token-select-dropdown-menu-content",
-            "oui-bg-base-8 oui-p-1",
+            "oui-bg-base-8 oui-p-1 oui-border oui-border-line oui-shadow",
             "oui-w-[var(--radix-dropdown-menu-trigger-width)]",
-            "oui-rounded-md oui-select-none",
+            "oui-rounded oui-select-none",
           )}
         >
           <ScrollArea>
-            <div className="oui-max-h-[254px]">{content}</div>
+            <div className="oui-max-h-80">{content}</div>
           </ScrollArea>
         </DropdownMenuContent>
       </DropdownMenuPortal>

@@ -28,11 +28,15 @@ export const AccountSelect: React.FC<AccountSelectProps> = (props) => {
   const trigger = (
     <Flex
       className={cn(
-        "oui-rounded-b-sm oui-rounded-t-xl oui-bg-base-6",
-        selectable ? "oui-cursor-pointer" : "oui-cursor-auto",
+        "oui-h-control-lg oui-rounded oui-border oui-border-line-12 oui-bg-base-6",
+        "[&>svg]:oui-size-4 [&>svg]:oui-shrink-0",
+        "[[data-oui-theme=light]_&]:oui-bg-base-10",
+        selectable
+          ? "oui-cursor-pointer hover:oui-border-line-16"
+          : "oui-cursor-auto",
       )}
-      height={54}
       px={3}
+      gapX={2}
       justify="between"
       itemAlign="center"
     >
@@ -63,14 +67,15 @@ export const AccountSelect: React.FC<AccountSelectProps> = (props) => {
     return (
       <Flex
         key={subAccount.id}
-        px={2}
+        px={3}
         r="base"
         justify="between"
+        itemAlign="center"
         className={cn(
           "oui-transfer-form-account-select-item",
-          "oui-cursor-pointer oui-py-[6px] hover:oui-bg-base-5",
+          "oui-min-h-control-md oui-cursor-pointer oui-py-1 hover:oui-bg-base-5",
           isActive && "oui-bg-base-5",
-          index !== 0 && "oui-mt-[2px]",
+          index !== 0 && "oui-mt-1",
         )}
         onClick={async () => {
           setOpen(false);
@@ -91,7 +96,7 @@ export const AccountSelect: React.FC<AccountSelectProps> = (props) => {
             </Text>
           </Flex>
         </Flex>
-        <Flex gapX={3}>
+        <Flex gapX={3} itemAlign="center">
           <Text.numeral size="2xs" intensity={54} unit=" USDL">
             {asset || 0}
           </Text.numeral>
@@ -119,13 +124,13 @@ export const AccountSelect: React.FC<AccountSelectProps> = (props) => {
           className={cn(
             "oui-transfer-form-account-select-dropdown-menu-content",
             "oui-font-semibold",
-            "oui-bg-base-8 oui-p-1",
+            "oui-border oui-border-line oui-bg-base-8 oui-p-1 oui-shadow",
             "oui-w-[var(--radix-dropdown-menu-trigger-width)]",
-            "oui-select-none oui-rounded-md",
+            "oui-select-none oui-rounded",
           )}
         >
           <ScrollArea>
-            <div className="oui-max-h-[254px]">{content} </div>
+            <div className="oui-max-h-64">{content} </div>
           </ScrollArea>
         </DropdownMenuContent>
       </DropdownMenuPortal>

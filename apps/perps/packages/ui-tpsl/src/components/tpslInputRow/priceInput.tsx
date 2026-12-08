@@ -23,7 +23,7 @@ export const PriceInput: React.FC<{
     <Input.tooltip
       data-testid={`oui-testid-tpsl-popUp-${props.type.toLowerCase()}-input`}
       prefix={props.label ?? t("common.markPrice")}
-      size={{ initial: "lg", lg: "md" }}
+      size={"lg"}
       tooltip={props.error}
       placeholder={placeholder}
       disabled={props.disabled}
@@ -32,12 +32,9 @@ export const PriceInput: React.FC<{
       value={props.value}
       color={props.error ? "danger" : undefined}
       classNames={{
-        input: cn(
-          "oui-text-2xs placeholder:oui-text-2xs",
-          props.classNames?.input,
-        ),
+        input: cn("oui-font-normal oui-tabular-nums", props.classNames?.input),
         prefix: cn(
-          "oui-text-base-contrast-54 oui-text-2xs",
+          "oui-text-base-contrast-54 oui-text-xs",
           props.classNames?.prefix,
         ),
         root: cn("oui-w-full", props.classNames?.root),

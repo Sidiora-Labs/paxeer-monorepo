@@ -43,9 +43,9 @@ export type MarginModeSettingsProps = Pick<
 export const MarginModeSettings: FC<MarginModeSettingsProps> = (props) => {
   const { t } = useTranslation();
   const headerPadding = props.isMobile
-    ? "oui-px-4 oui-pt-3"
-    : "oui-px-5 oui-pt-3";
-  const contentPadding = props.isMobile ? "oui-px-4" : "oui-px-5";
+    ? "oui-px-4 oui-pt-2 [&>*:first-child]:oui-min-h-control-lg"
+    : "oui-px-6 oui-pt-2 [&>*:first-child]:oui-min-h-control-lg";
+  const contentPadding = props.isMobile ? "oui-px-4" : "oui-px-6";
 
   const selectedCount = props.selectedKeys.size;
   const totalCountTextClassName =
@@ -68,7 +68,7 @@ export const MarginModeSettings: FC<MarginModeSettingsProps> = (props) => {
       direction="column"
       className={cn(
         "oui-size-full",
-        "oui-rounded-xl oui-bg-base-8",
+        "oui-rounded-t-xl xl:oui-rounded-lg oui-bg-base-8 xl:oui-shadow-lg",
         "oui-overflow-hidden",
       )}
       data-testid="oui-testid-marginModeSettings"
@@ -78,7 +78,7 @@ export const MarginModeSettings: FC<MarginModeSettingsProps> = (props) => {
           {props.isMobile ? (
             <button
               type="button"
-              className="oui-size-[18px] oui-opacity-0"
+              className="oui-size-8 oui-opacity-0"
               aria-hidden="true"
               tabIndex={-1}
             />
@@ -86,10 +86,8 @@ export const MarginModeSettings: FC<MarginModeSettingsProps> = (props) => {
 
           <Text
             className={cn(
-              "oui-font-semibold oui-tracking-[0.48px]",
-              props.isMobile
-                ? "oui-text-center oui-text-lg oui-leading-[26px]"
-                : "oui-text-base oui-leading-6",
+              "oui-font-semibold",
+              props.isMobile ? "oui-text-center oui-text-lg" : "oui-text-lg",
             )}
             intensity={98}
           >
@@ -98,7 +96,7 @@ export const MarginModeSettings: FC<MarginModeSettingsProps> = (props) => {
 
           <IconButton
             color="light"
-            className="oui-size-[18px]"
+            className="oui-size-8 oui-rounded-full oui-bg-base-6 oui-text-base-contrast-54 hover:oui-bg-base-5"
             onClick={props.close}
             aria-label={t("common.close")}
             data-testid="oui-testid-marginModeSettings-close"
@@ -106,7 +104,7 @@ export const MarginModeSettings: FC<MarginModeSettingsProps> = (props) => {
             <CloseIcon size={18} color="white" opacity={0.98} />
           </IconButton>
         </Flex>
-        <Divider className="oui-mt-[9px] oui-w-full" />
+        <Divider className="oui-mt-2 oui-w-full" />
       </div>
 
       <div
@@ -120,7 +118,7 @@ export const MarginModeSettings: FC<MarginModeSettingsProps> = (props) => {
           value={props.searchKeyword}
           onValueChange={props.onSearchChange}
           placeholder={t("marginMode.searchPlaceholder")}
-          size="md"
+          size="lg"
           fullWidth
           classNames={{
             root: cn(
@@ -157,17 +155,18 @@ export const MarginModeSettings: FC<MarginModeSettingsProps> = (props) => {
       >
         <Flex
           direction="column"
-          gap={3}
+          gap={0}
           className={cn(
             "oui-w-full oui-overflow-y-auto oui-custom-scrollbar",
             props.isMobile
               ? "oui-flex-1 oui-min-h-0 oui-px-4 oui-pt-0 oui-pb-3"
-              : "oui-h-[308px] oui-px-5 oui-pt-0 oui-pb-3",
+              : "oui-h-80 oui-px-6 oui-pt-0 oui-pb-3",
           )}
           style={
             {
               scrollbarWidth: "thin",
-              scrollbarColor: "rgba(255, 255, 255, 0.2) transparent",
+              scrollbarColor:
+                "rgb(var(--oui-color-base-contrast) / 0.2) transparent",
             } as React.CSSProperties
           }
         >
@@ -190,7 +189,7 @@ export const MarginModeSettings: FC<MarginModeSettingsProps> = (props) => {
           justify="between"
           className={cn(
             "oui-w-full",
-            props.isMobile ? "oui-px-4 oui-py-3" : "oui-px-5 oui-py-3",
+            props.isMobile ? "oui-px-4 oui-py-3" : "oui-px-6 oui-py-3",
           )}
         >
           <Flex itemAlign="center" gap={2}>
@@ -228,18 +227,18 @@ export const MarginModeSettings: FC<MarginModeSettingsProps> = (props) => {
           className={cn(
             "oui-w-full",
             props.isMobile
-              ? "oui-px-4 oui-pt-3 oui-pb-[calc(20px+env(safe-area-inset-bottom))]"
-              : "oui-px-5 oui-pt-3 oui-pb-5",
+              ? "oui-px-4 oui-pt-3 oui-pb-[calc(1.25rem+env(safe-area-inset-bottom))] [&_.oui-button]:oui-h-11 [&_.oui-button]:oui-flex-1"
+              : "oui-px-6 oui-pt-3 oui-pb-6 [&_.oui-button]:oui-min-w-24",
           )}
         >
-          <Text className="oui-text-sm oui-leading-8 oui-text-base-contrast-80">
+          <Text className="oui-shrink-0 oui-text-sm oui-text-base-contrast-54">
             {t("marginMode.setAs")}
           </Text>
 
           <Button
             size="md"
             className={cn(
-              "oui-bg-base-3 hover:oui-bg-base-3/80 active:oui-bg-base-3/70",
+              "oui-bg-base-4 hover:oui-bg-base-4/80 active:oui-bg-base-4/70",
               selectedCount > 0 && !props.isLoading
                 ? "oui-text-base-contrast-80"
                 : "oui-text-base-contrast-98",
@@ -258,7 +257,7 @@ export const MarginModeSettings: FC<MarginModeSettingsProps> = (props) => {
           <Button
             size="md"
             className={cn(
-              "oui-bg-base-3 hover:oui-bg-base-3/80 active:oui-bg-base-3/70",
+              "oui-bg-base-4 hover:oui-bg-base-4/80 active:oui-bg-base-4/70",
               selectedCount > 0 && !props.isLoading
                 ? "oui-text-base-contrast-80"
                 : "oui-text-base-contrast-98",
@@ -297,7 +296,9 @@ const SymbolRow: FC<{
     <Flex itemAlign="center" className="oui-w-full">
       <label
         className={cn(
-          "oui-flex oui-items-center oui-gap-2 oui-flex-1 oui-cursor-pointer oui-select-none oui-w-full",
+          // Checked choice row: 56 on desktop, 64 on phones (row-setting).
+          "oui-flex oui-min-h-row-setting oui-items-center oui-gap-3 oui-flex-1 oui-cursor-pointer oui-select-none oui-w-full",
+          "oui-border-b oui-border-line-6",
           props.disabled ? "oui-cursor-not-allowed oui-opacity-50" : "",
         )}
         data-testid={`oui-testid-marginModeSettings-item-${props.item.key}`}
@@ -316,8 +317,8 @@ const SymbolRow: FC<{
         <span
           className={cn(
             "oui-inline-flex oui-items-center",
-            "oui-rounded oui-bg-base-6 oui-px-2 oui-py-0",
-            "oui-h-[18px] oui-text-xs oui-leading-[18px]",
+            "oui-ms-auto oui-rounded-sm oui-bg-base-6 oui-px-2 oui-py-0",
+            "oui-h-5 oui-text-2xs",
             "oui-text-base-contrast-36",
           )}
         >
@@ -333,7 +334,7 @@ const SymbolRow: FC<{
     return (
       <Tooltip
         content={t("marginMode.disabledSymbolTooltip")}
-        className="oui-max-w-[280px] oui-text-2xs oui-text-base-contrast-80"
+        className="oui-max-w-xs oui-text-xs oui-text-base-contrast-80"
       >
         {row}
       </Tooltip>

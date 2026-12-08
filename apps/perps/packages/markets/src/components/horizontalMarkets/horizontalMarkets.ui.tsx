@@ -69,7 +69,7 @@ export const HorizontalMarkets = React.memo<HorizontalMarketsProps>((props) => {
     <Box
       className={cn(
         "oui-horizontal-markets",
-        "oui-bg-base-9 oui-rounded-[12px]",
+        "oui-bg-base-9 oui-rounded-lg",
         "oui-w-full oui-px-3 oui-py-2",
         className,
       )}

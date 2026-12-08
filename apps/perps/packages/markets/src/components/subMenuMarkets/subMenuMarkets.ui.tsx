@@ -104,9 +104,9 @@ export const SubMenuMarkets: React.FC<SubMenuMarketsProps> = (props) => {
         className: "oui-p-2",
         render: (_: unknown, record: any) => {
           return (
-            <div className="oui-mx-[-8px]">
+            <div className="-oui-mx-2">
               <Flex gapX={1} itemAlign="center">
-                <TokenIcon symbol={record.symbol} className="oui-size-[18px]" />
+                <TokenIcon symbol={record.symbol} className="oui-size-5" />
                 <SymbolDisplay formatString="base" size="2xs">
                   {record.symbol}
                 </SymbolDisplay>

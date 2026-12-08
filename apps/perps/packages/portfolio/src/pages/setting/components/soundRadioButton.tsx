@@ -18,15 +18,20 @@ export const SoundRadioButton: FC<SoundRadioButtonProps> = ({
         onCheckChange();
         e.stopPropagation();
       }}
-      gap={1}
-      className="oui-cursor-pointer"
+      gap={2}
+      itemAlign="center"
+      className={
+        sel
+          ? "oui-h-control-sm oui-cursor-pointer oui-rounded-full oui-border oui-border-primary oui-bg-primary/10 oui-px-3 oui-transition-colors"
+          : "oui-h-control-sm oui-cursor-pointer oui-rounded-full oui-border oui-border-line-12 oui-px-3 oui-transition-colors hover:oui-bg-base-6"
+      }
     >
       {sel ? (
-        <SoundSelIcon className="oui-fill-base-contrast" />
+        <SoundSelIcon className="oui-shrink-0 oui-fill-primary" />
       ) : (
-        <SoundUnselIcon className="oui-fill-base-contrast-54" />
+        <SoundUnselIcon className="oui-shrink-0 oui-fill-base-contrast-54" />
       )}
-      <Text size="2xs" intensity={sel ? 98 : 54}>
+      <Text size="sm" weight="semibold" intensity={sel ? 98 : 54}>
         {label}
       </Text>
     </Flex>

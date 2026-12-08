@@ -24,7 +24,7 @@ export const TablePlaceholder: FC<TablePlaceholderProps> = (props) => {
       right={0}
       bottom={0}
       className={cnBase(
-        "oui-flex oui-items-center oui-justify-center",
+        "oui-flex oui-items-center oui-justify-center oui-pt-10",
         className,
       )}
     >

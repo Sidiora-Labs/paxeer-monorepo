@@ -22,7 +22,7 @@ export const CollapseMarkets: React.FC<CollapseMarketsProps> = (props) => {
             <Flex intensity={800} p={2} className="oui-gap-x-7" r="base">
               <Flex direction="column" itemAlign="start" gapY={1}>
                 <Flex gapX={1}>
-                  <TokenIcon symbol={item.symbol} className="oui-size-[18px]" />
+                  <TokenIcon symbol={item.symbol} className="oui-size-5" />
                   <SymbolDisplay formatString="base" size="2xs">
                     {item.symbol}
                   </SymbolDisplay>
@@ -74,8 +74,8 @@ export const CollapseMarkets: React.FC<CollapseMarketsProps> = (props) => {
                 justify="center"
                 itemAlign="center"
                 gapY={1}
-                width={54}
-                height={54}
+                width={56}
+                height={56}
                 r="lg"
                 className={cn(
                   "oui-cursor-pointer",
@@ -86,7 +86,7 @@ export const CollapseMarkets: React.FC<CollapseMarketsProps> = (props) => {
                   onSymbolChange?.(item);
                 }}
               >
-                <TokenIcon symbol={item.symbol} className="oui-size-[18px]" />
+                <TokenIcon symbol={item.symbol} className="oui-size-5" />
                 <Text.numeral
                   rule="percentages"
                   coloring

@@ -1,11 +1,43 @@
+/* Grid trading layout: panels sit on the canvas, separated by 12px gutters
+   (4px grid margin plus a 4px inset on each panel, see GridRenderer). */
+
+/* Resize handles stay hidden until the panel is hovered, resized or focused,
+   then show as a 2px primary corner line. */
 .react-resizable-handle {
   z-index: 100;
 }
+.react-grid-item > .react-resizable-handle {
+  background-image: none;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+.react-grid-item:hover > .react-resizable-handle,
+.react-grid-item.resizing > .react-resizable-handle,
+.react-grid-item > .react-resizable-handle:focus-visible {
+  opacity: 1;
+}
 .react-grid-item > .react-resizable-handle::after {
-  border-inline-end: 2px solid
-    rgb(var(--oui-color-base-6) / var(--tw-border-opacity, 1));
-  border-bottom: 2px solid
-    rgb(var(--oui-color-base-6) / var(--tw-border-opacity, 1));
+  border-inline-end: 2px solid rgb(var(--oui-color-primary));
+  border-bottom: 2px solid rgb(var(--oui-color-primary));
+  border-end-end-radius: var(--oui-rounded-sm, 0.25rem);
+  right: 4px;
+  bottom: 4px;
   width: 8px;
   height: 8px;
+}
+
+/* Drop target while dragging or resizing: same inset and corner as a panel. */
+.react-grid-item.react-grid-placeholder {
+  background: rgb(var(--oui-color-primary) / 0.08);
+  background-clip: padding-box;
+  border: 4px solid transparent;
+  border-radius: var(--oui-rounded-lg, 0.75rem);
+  box-shadow: inset 0 0 0 1px rgb(var(--oui-color-primary) / 0.36);
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .react-grid-item > .react-resizable-handle {
+    transition: none;
+  }
 }

@@ -93,7 +93,7 @@ export const CollapsiblePanel: React.FC<CollapsiblePanelProps> = ({
         pt={3}
       >
         {!collapsed && title && (
-          <Text size="base" intensity={80}>
+          <Text size="sm" weight="semibold" intensity={80}>
             {title}
           </Text>
         )}
@@ -114,7 +114,7 @@ export const CollapsiblePanel: React.FC<CollapsiblePanelProps> = ({
   return (
     <div
       className={cn(
-        "oui-flex oui-size-full oui-flex-col oui-gap-y-5 oui-overflow-hidden oui-rounded-2xl oui-bg-base-9",
+        "oui-flex oui-size-full oui-flex-col oui-gap-y-3 oui-overflow-hidden oui-rounded oui-border oui-border-line oui-bg-base-9",
         className,
       )}
       style={computedStyle}

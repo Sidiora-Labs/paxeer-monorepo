@@ -63,7 +63,7 @@ export const Toaster: FC<ToastProps> = (props) => {
       }}
       {...props}
       containerClassName={cn(
-        "!top-[62px] md:!top-[80px] oui-font-semibold",
+        "!oui-top-14 xl:!oui-top-16 oui-font-semibold",
         props.className,
       )}
     >
@@ -74,33 +74,34 @@ export const Toaster: FC<ToastProps> = (props) => {
           style={{
             ...t.style,
             color: "rgb(var(--oui-color-base-foreground) / 0.8)",
-            borderRadius: "6px",
+            borderRadius: "var(--oui-rounded, 8px)",
+            padding: "12px 16px",
             wordBreak: "break-all",
-            maxWidth: 800,
-            boxShadow: "0px 4px 8px 0px rgb(var(--oui-color-base-10) / 0.36)",
+            maxWidth: 400,
+            boxShadow: "var(--oui-shadow-2, 0 8px 24px rgb(0 0 0 / 0.12))",
           }}
         >
           {({ icon, message }) => {
             let customIcon = icon;
             if (t.type === "error") {
               customIcon = (
-                <ToastErrorIcon className="w-[16px] h-[16px] md:w-[24px] md:h-[24px]" />
+                <ToastErrorIcon className="oui-size-4 oui-shrink-0" />
               );
             } else if (t.type === "success") {
-              customIcon = <ToastSuccessIcon size={20} />;
+              customIcon = <ToastSuccessIcon size={16} />;
             } else if (t.type === "loading") {
               customIcon = (
                 <div className="oui-animate-rotate-360 oui-rounded-full">
-                  <ToastLoadingIcon className="w-[16px] h-[16px] md:w-[24px] md:h-[24px]" />
+                  <ToastLoadingIcon className="oui-size-4" />
                 </div>
               );
             } else if (t.type === "custom") {
               customIcon = <></>;
             }
             return (
-              <div className="oui-flex oui-items-center oui-padding-[12px] md:oui-padding-[16px]">
+              <div className="oui-flex oui-min-h-8 oui-items-center oui-gap-2 xl:oui-min-h-6">
                 {customIcon}
-                <div className="oui-text-base oui-px-[2px]">{message}</div>
+                <div className="oui-text-sm oui-font-semibold">{message}</div>
                 {true && (
                   <button
                     onClick={() => toast.dismiss(t.id)}
@@ -108,7 +109,7 @@ export const Toaster: FC<ToastProps> = (props) => {
                   >
                     <CloseIcon
                       size={16}
-                      className=" oui-text-base-contrast-54"
+                      className="oui-text-base-contrast-54"
                     />
                   </button>
                 )}

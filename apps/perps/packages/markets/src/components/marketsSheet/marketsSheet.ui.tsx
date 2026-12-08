@@ -173,11 +173,11 @@ export const MarketsSheet: React.FC<MarketsSheetProps> = (props) => {
         value={props.activeTab}
         onValueChange={props.onTabChange as (tab: string) => void}
         classNames={{
-          tabsList: cn("oui-my-[6px]"),
+          tabsList: cn("oui-py-2"),
           tabsContent: "oui-h-full",
           scrollIndicator: "oui-mx-3",
         }}
-        className={cn("oui-marketsSheet-tabs", "oui-h-[calc(100%_-_92px)]")}
+        className={cn("oui-marketsSheet-tabs", "oui-h-[calc(100%_-_100px)]")}
         showScrollIndicator
       >
         {tabs?.map((tab, index) => {

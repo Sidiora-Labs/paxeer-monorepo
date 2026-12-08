@@ -91,7 +91,7 @@ export const TransferHistoryMobileUI: React.FC<
 
     return (
       <Flex
-        p={2}
+        p={3}
         direction="column"
         gapY={2}
         className="oui-rounded-xl oui-bg-base-9 oui-font-semibold"
@@ -110,7 +110,7 @@ export const TransferHistoryMobileUI: React.FC<
         </Flex>
 
         {/* Divider */}
-        <div className="oui-w-full oui-h-[1px] oui-bg-base-6" />
+        <div className="oui-h-px oui-w-full oui-bg-line" />
 
         {/* Token and Amount */}
         <Flex direction="row" justify="between" width="100%">
@@ -191,7 +191,7 @@ export const TransferHistoryMobileUI: React.FC<
 
   return (
     <>
-      <div className="oui-px-3">
+      <div className="oui-px-4 oui-py-2">
         <DataFilter
           onFilter={onFilter}
           items={produce(
@@ -230,10 +230,10 @@ export const TransferHistoryMobileUI: React.FC<
       <ListView
         dataSource={dataSource}
         renderItem={renderHistoryItem}
-        contentClassName="!oui-space-y-1"
+        contentClassName="!oui-space-y-2"
         loadMore={loadMore}
         isLoading={isLoading}
-        className="oui-px-1"
+        className="oui-px-4"
       />
     </>
   );

@@ -12,7 +12,7 @@ export const MobileFunding: FC<FundingScriptReturn> = (props) => {
   const search = (
     <SearchInput
       classNames={{
-        root: cn("oui-mb-2 oui-mt-5"),
+        root: cn("oui-mb-2 oui-mt-4 oui-h-control-md oui-rounded-full"),
       }}
     />
   );
@@ -20,9 +20,9 @@ export const MobileFunding: FC<FundingScriptReturn> = (props) => {
   return (
     <Box
       intensity={900}
-      p={3}
+      p={4}
       mt={2}
-      mb={5}
+      mb={4}
       r="xl"
       height="100%"
       className="oui-markets-funding-list"

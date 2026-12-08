@@ -130,7 +130,7 @@ export const SwapDetail: FC<SwapDetailProps> = (props) => {
             {info.swapFee}
           </Text.numeral>
           {` ${tokenDisplayName(src?.token)} `}
-          <Text className="oui-text-[#63666D]">
+          <Text className="oui-text-base-contrast-36">
             ($
             <Text.numeral padding={false} rm={Decimal.ROUND_UP} dp={2}>
               {new Decimal(info.swapFee).mul(markPrice || 0).toString()}
@@ -153,7 +153,7 @@ export const SwapDetail: FC<SwapDetailProps> = (props) => {
             {info.bridgeFee}
           </Text.numeral>
           {` ${tokenDisplayName(src?.token)} `}
-          <Text className="oui-text-[#63666D]">
+          <Text className="oui-text-base-contrast-36">
             ($
             <Text.numeral padding={false} rm={Decimal.ROUND_UP} dp={2}>
               {new Decimal(info.bridgeFee).mul(markPrice || 0).toString()}
@@ -208,7 +208,7 @@ export const SwapDetail: FC<SwapDetailProps> = (props) => {
 
   const swapButton = (
     <Flex justify="center" mt={8}>
-      <Button className="oui-w-full lg:oui-w-[184px]" onClick={props.onConfirm}>
+      <Button className="oui-w-full lg:oui-w-48" onClick={props.onConfirm}>
         {t("transfer.swapDeposit.confirmSwap")}
       </Button>
     </Flex>
@@ -293,7 +293,7 @@ const SwapTime: FC<{ time: number }> = (props) => {
         justify="center"
         py={1}
         mt={2}
-        width={210}
+        width={208}
       >
         <Text size="sm" intensity={54}>
           {/* @ts-ignore */}

@@ -96,8 +96,8 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
         accountDropdownOpen={props.toAccountInfoDropdownOpen}
         setAccountDropdownOpen={props.setToAccountInfoDropdownOpen}
       />
-      <Box mb={1} px={2}>
-        <Text size="xs" intensity={54}>
+      <Box mt={2} mb={1} px={1}>
+        <Text size="xs" weight="regular" intensity={54}>
           {t("transfer.withdraw.accountIdOrAddress.hint")}
         </Text>
       </Box>
@@ -111,7 +111,7 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
     >
       <Box className="oui-mb-6 lg:oui-mb-8">
         <BrokerWallet />
-        <Box mt={3} mb={1}>
+        <Box mt={4} mb={2}>
           <QuantityInput
             value={quantity}
             onValueChange={onQuantityChange}
@@ -125,12 +125,12 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
                 <button
                   type="button"
                   onClick={onSwitchToSupportedNetwork}
-                  className="oui-inline-flex oui-items-center oui-gap-1 oui-text-2xs oui-font-semibold oui-text-primary"
+                  className="oui-inline-flex oui-items-center oui-gap-1 oui-text-xs oui-font-semibold oui-text-primary"
                 >
                   {t("common.switch")}
                   <ArrowLeftRightIcon
                     size={16}
-                    className="oui-text-primary oui-mt-0.5"
+                    className="oui-text-primary"
                     opacity={1}
                   />
                 </button>
@@ -159,7 +159,7 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
             justify="end"
             gap={1}
             mt={2}
-            className="oui-flex-wrap oui-text-2xs oui-text-base-contrast-36"
+            className="oui-flex-wrap oui-text-xs oui-font-normal oui-text-base-contrast-54"
           >
             <Trans
               i18nKey="transfer.reverseConvert.available"
@@ -184,7 +184,7 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
             </button>
           </Flex>
         )}
-        <Box mx={2} mt={1}>
+        <Box mx={1} mt={2}>
           <UnsettlePnlInfo
             unsettledPnl={props.unsettledPnL}
             hasPositions={props.hasPositions}
@@ -201,7 +201,7 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
           size="lg"
           classNames={{
             tabsList: "oui-px-0",
-            tabsContent: "oui-pt-3",
+            tabsContent: "oui-pt-4",
           }}
         >
           <TabPanel
@@ -230,7 +230,7 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
                 onAddExternalWallet={() => setAddWalletOpen(true)}
               />
             )}
-            <Box mb={1}>
+            <Box mb={2}>
               <ChainSelect
                 chains={tokenChains}
                 value={currentChain!}
@@ -242,7 +242,7 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
             </Box>
             <QuantityInput
               classNames={{
-                root: "oui-mt-[2px] oui-rounded-t-sm oui-rounded-b-xl",
+                root: "oui-mt-1 oui-h-control-xl oui-rounded",
               }}
               token={sourceToken}
               value={props.showQty}
@@ -252,18 +252,18 @@ export const WithdrawForm: React.FC<WithdrawFormProps> = (props) => {
           </TabPanel>
           {internalWithdrawPanel}
         </Tabs>
-        <Box mt={2} px={2}>
+        <Box mt={3} px={1}>
           <LtvWidget
             showDiff={typeof quantity !== "undefined" && Number(quantity) > 0}
             currentLtv={props.currentLTV}
             nextLTV={props.nextLTV}
           />
         </Box>
-        <Flex direction="column" mt={1} gapY={1} px={2} itemAlign="start">
-          <Text size="xs" intensity={36}>
+        <Flex direction="column" gapY={1} px={1} py={2} itemAlign="start">
+          <Text size="xs" weight="regular" intensity={54}>
             {t("common.fee")}
             {withdrawTo === WithdrawTo.Wallet ? " ≈ " : " = "}
-            <Text size="xs" intensity={80}>
+            <Text size="xs" weight="semibold" intensity={98}>
               {fee}
             </Text>
           </Text>

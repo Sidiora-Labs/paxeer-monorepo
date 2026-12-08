@@ -190,22 +190,30 @@ const WalletMenu = (props: {
       </DropdownMenuTrigger>
       <DropdownMenuPortal>
         <DropdownMenuContent
-          size={"xl"}
+          size={"md"}
           align={"end"}
           onCloseAutoFocus={(e) => e.preventDefault()}
-          style={{ width: "280px" }}
-          className={"oui-py-5 oui-font-semibold"}
-          sideOffset={12}
+          style={{ width: "var(--oui-spacing-xs, 20rem)" }}
+          className={"oui-rounded oui-py-2"}
+          sideOffset={8}
         >
           <DropdownMenuGroup>
-            <Flex px={4}>
-              <Flex gap={2} className={"oui-flex-1"}>
-                <EVMAvatar address={address} size={"md"} />
-                <Text.formatted rule={"address"} size={"base"}>
+            <Flex px={3} py={2} gap={2} itemAlign={"center"}>
+              <Flex
+                gap={2}
+                itemAlign={"center"}
+                className={"oui-min-w-0 oui-flex-1"}
+              >
+                <EVMAvatar address={address} size={"sm"} />
+                <Text.formatted
+                  rule={"address"}
+                  size={"sm"}
+                  weight={"semibold"}
+                >
                   {address}
                 </Text.formatted>
               </Flex>
-              <Flex gap={2}>
+              <Flex gap={1} itemAlign={"center"}>
                 <button
                   data-testid="oui-testid-nav-bar-dropDownMenuItem-copyAddress"
                   onClick={async () => {
@@ -215,11 +223,11 @@ const WalletMenu = (props: {
                 >
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
-                    width="18"
-                    height="18"
+                    width="16"
+                    height="16"
                     viewBox="0 0 18 18"
                     // fill="none"
-                    className="oui-fill-base-contrast-36 hover:oui-fill-primary-darken"
+                    className="oui-m-1 oui-cursor-pointer oui-fill-base-contrast-54 hover:oui-fill-base-contrast"
                   >
                     <path
                       d="M5.249 2.243a3 3 0 0 0-3 3v4.5a3 3 0 0 0 3 3 3 3 0 0 0 3 3h4.5a3 3 0 0 0 3-3v-4.5a3 3 0 0 0-3-3 3 3 0 0 0-3-3zm7.5 4.5a1.5 1.5 0 0 1 1.5 1.5v4.5a1.5 1.5 0 0 1-1.5 1.5h-4.5a1.5 1.5 0 0 1-1.5-1.5h3a3 3 0 0 0 3-3z"
@@ -233,10 +241,10 @@ const WalletMenu = (props: {
                 <button onClick={() => props.onOpenExplorer()}>
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
-                    width="18"
-                    height="18"
+                    width="16"
+                    height="16"
                     viewBox="0 0 18 18"
-                    className="oui-fill-base-contrast-36 hover:oui-fill-primary-darken"
+                    className="oui-m-1 oui-cursor-pointer oui-fill-base-contrast-54 hover:oui-fill-base-contrast"
                   >
                     <path d="M12.7432 15.7432C14.3999 15.7432 15.7432 14.3999 15.7432 12.7432V5.24316C15.7432 3.58641 14.3999 2.24316 12.7432 2.24316H5.24316C3.58641 2.24316 2.24316 3.58641 2.24316 5.24316V12.7432C2.24316 14.3999 3.58641 15.7432 5.24316 15.7432H12.7432ZM6.74316 11.9932C6.55116 11.9932 6.35092 11.9287 6.20392 11.7824C5.91142 11.4892 5.91142 10.9972 6.20392 10.7039L9.20392 7.70392L7.49316 5.99316H11.9932V10.4932L10.2824 8.78241L7.28241 11.7824C7.13616 11.9287 6.93516 11.9932 6.74316 11.9932Z" />
                   </svg>
@@ -244,7 +252,7 @@ const WalletMenu = (props: {
               </Flex>
             </Flex>
           </DropdownMenuGroup>
-          <Divider className={"oui-mx-4 oui-my-3"} intensity={8} />
+          <Divider className={"oui-my-2"} intensity={8} />
           {/* <DropdownMenuGroup>
             <DropdownMenuItem size={"xl"}>
               <Flex gap={2}>
@@ -287,18 +295,18 @@ const WalletMenu = (props: {
           <Divider className={"oui-mx-4 oui-my-3"} intensity={8} /> */}
           <DropdownMenuGroup>
             <DropdownMenuItem
-              size={"xl"}
+              size={"md"}
               onSelect={(event) => {
                 event.preventDefault();
                 onDisconnect();
               }}
               data-testid="oui-testid-nav-bar-dropDownMenuItem-disconnect"
             >
-              <Flex gap={2} className={"oui-text-danger-light"}>
+              <Flex gap={2} className={"oui-text-sm oui-text-danger"}>
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  width="18"
-                  height="18"
+                  width="16"
+                  height="16"
                   viewBox="0 0 18 18"
                   fill="none"
                 >

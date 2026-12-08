@@ -52,10 +52,7 @@ export const PNLInput = (props: PNLInputProps) => {
   return (
     <Input
       prefix={prefixLabel}
-      size={{
-        initial: "lg",
-        lg: "md",
-      }}
+      size={"md"}
       placeholder={tokenDisplayName(placeholder)}
       align={"right"}
       value={value}
@@ -71,11 +68,11 @@ export const PNLInput = (props: PNLInputProps) => {
       ]}
       // className={color}
       classNames={{
-        input: cn("oui-text-2xs", color),
-        prefix: "oui-text-base-contrast-54 oui-text-2xs",
+        input: cn("oui-font-normal oui-tabular-nums", color),
+        prefix: "oui-text-base-contrast-54 oui-text-xs",
         root: cn(
-          "oui-outline-line-12 focus-within:oui-outline-primary-light",
-          disabled && "oui-bg-base-6 oui-opacity-50 oui-cursor-not-allowed",
+          "oui-w-full oui-pe-1",
+          disabled && "oui-opacity-disabled oui-cursor-not-allowed",
         ),
       }}
       onFocus={() => {
@@ -93,9 +90,9 @@ export const PNLInput = (props: PNLInputProps) => {
             mode === PnLMode.PERCENTAGE_FROM_MARK) &&
             !!value && (
               <Text
-                size={"2xs"}
+                size={"sm"}
                 color="inherit"
-                className={cn("oui-ms-[2px]", color)}
+                className={cn("oui-ms-1", color)}
               >
                 %
               </Text>
@@ -122,7 +119,7 @@ const PNLMenus = (props: {
     return (
       <button
         type="button"
-        className="oui-p-2 oui-text-base-contrast-54 oui-cursor-not-allowed"
+        className="oui-flex oui-size-8 oui-items-center oui-justify-center oui-rounded oui-text-base-contrast-36 oui-cursor-not-allowed"
         disabled
       >
         <CaretDownIcon size={12} color="inherit" />
@@ -136,15 +133,18 @@ const PNLMenus = (props: {
       menu={props.modes}
       align={"end"}
       size={"xs"}
-      className={"oui-min-w-[120px]"}
+      className={"oui-min-w-32"}
       onSelect={(item) => {
         if (!props.disabled) {
           props.onModeChange(item as MenuItem);
         }
       }}
     >
-      <button type="button" className="oui-p-2">
-        <CaretDownIcon size={12} color="white" />
+      <button
+        type="button"
+        className="oui-flex oui-size-8 oui-items-center oui-justify-center oui-rounded oui-text-base-contrast-54 hover:oui-text-base-contrast"
+      >
+        <CaretDownIcon size={12} color="inherit" />
       </button>
     </SimpleDropdownMenu>
   );

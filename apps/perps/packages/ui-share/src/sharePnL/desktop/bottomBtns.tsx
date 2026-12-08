@@ -10,10 +10,11 @@ export const BottomButtons: FC<{
   const { t } = useTranslation();
 
   return (
-    <Flex px={8} gap={3} mt={3} itemAlign={"center"}>
+    <Flex px={6} gap={2} mt={4} itemAlign={"center"}>
       <Button
         color={"secondary"}
-        className="oui-flex-1 oui-flex oui-gap-1"
+        size="md"
+        className="oui-flex oui-h-control-md oui-flex-1 oui-gap-2 oui-text-sm"
         onClick={onClickDownload}
       >
         <span>
@@ -22,7 +23,11 @@ export const BottomButtons: FC<{
         {t("common.download")}
       </Button>
 
-      <Button className="oui-flex-1 oui-flex oui-gap-1" onClick={onClickCopy}>
+      <Button
+        size="md"
+        className="oui-flex oui-h-control-md oui-flex-1 oui-gap-2 oui-text-sm"
+        onClick={onClickCopy}
+      >
         <span>
           <CopyIcon />
         </span>

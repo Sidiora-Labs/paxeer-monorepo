@@ -136,7 +136,7 @@ export const TPSLAdvancedUI = (props: Props) => {
     formattedOrder.tp_trigger_price || formattedOrder.sl_trigger_price;
 
   return (
-    <div className="oui-flex oui-h-full oui-flex-col oui-justify-between oui-rounded-[16px] oui-py-3">
+    <div className="oui-flex oui-h-full oui-flex-col oui-justify-between oui-rounded-xl oui-py-3">
       <div className="oui-px-3">
         <Flex
           className="oui-mb-5 oui-cursor-pointer  oui-text-base oui-text-base-contrast-80"
@@ -160,7 +160,7 @@ export const TPSLAdvancedUI = (props: Props) => {
         </div>
         <Divider className="oui-my-3" />
         <div className="oui-px-3">
-          <Flex className="oui-gap-[6px]">
+          <Flex className="oui-gap-2">
             <Button
               onClick={() => {
                 setOrderValue("side", OrderSide.BUY);
@@ -262,9 +262,9 @@ export const TPSLAdvancedUI = (props: Props) => {
         <Button
           size="md"
           fullWidth
-          color="gray"
-          variant="outlined"
-          className="oui-text-base-contrast-36"
+          color="secondary"
+          variant="contained"
+          className="oui-text-base-contrast"
           onClick={props.onClose}
         >
           {t("common.cancel")}

@@ -29,8 +29,8 @@ export const TrailingCallbackSelect: FC<TrailingCallbackSelectProps> = memo(
           trigger: cn(
             "oui-orderEntry-trailingCallbackSelect-btn",
             "oui-absolute oui-end-0 oui-top-1",
-            "oui-w-[124px] oui-justify-end",
-            "oui-text-base-contrast-36",
+            "oui-w-32 oui-justify-end",
+            "oui-text-sm oui-text-base-contrast-36",
           ),
         }}
         value={props.value}

@@ -3,7 +3,18 @@ import { ErrorBoundary } from "react-error-boundary";
 
 /** Default fallback when plugin has no onFallback */
 const DEFAULT_FALLBACK = (pluginId: string) => (
-  <div style={{ color: "#ef4444", fontSize: "12px" }}>
+  <div style={{
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: "var(--oui-spacing-2, 8px)",
+      padding: "16px",
+      color: "rgb(var(--oui-color-base-foreground) / 0.36)",
+      fontSize: "var(--oui-font-size-xs, 0.75rem)",
+      lineHeight: "var(--oui-line-height-xs, 1rem)",
+      textAlign: "center",
+    }}>
     [Plugin {pluginId} error]
   </div>
 );

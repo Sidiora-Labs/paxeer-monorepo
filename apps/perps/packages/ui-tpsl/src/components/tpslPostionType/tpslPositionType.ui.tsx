@@ -28,7 +28,7 @@ export const TPSLPositionTypeUI = (props: TPSLPositionTypeUIProps) => {
   return (
     <Flex gap={1} itemAlign={"center"} justify={"start"}>
       <Tooltip
-        className="oui-w-[280px] oui-p-3"
+        className="oui-w-72 oui-p-3"
         content={
           props.value === PositionType.FULL
             ? t("tpsl.positionType.full.tips")

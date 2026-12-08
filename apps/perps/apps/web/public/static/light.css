@@ -1,11 +1,11 @@
 :root {
-  --tv-color-pane-background: #fff !important;
-  --tv-color-platform-background: #fff !important;
-  --tv-color-toolbar-toggle-button-background-active: #cccfd8 !important;
-  --tv-color-toolbar-toggle-button-background-active-hover: #aaa !important;
-  --tv-color-toolbar-button-text: #707175;
-  --tv-color-toolbar-button-text-hover: #535457;
-  --tv-color-toolbar-button-text-active: #5eb1ff;
-  --tv-color-toolbar-button-text-active-hover: #5eb1ff;
-  --tv-color-toolbar-button-background-hover: #00000010;
+  --tv-color-pane-background: #ffffff !important;
+  --tv-color-platform-background: #ffffff !important;
+  --tv-color-toolbar-toggle-button-background-active: rgba(10, 13, 20, 0.12) !important;
+  --tv-color-toolbar-toggle-button-background-active-hover: rgba(10, 13, 20, 0.16) !important;
+  --tv-color-toolbar-button-text: rgba(0, 0, 0, 0.54);
+  --tv-color-toolbar-button-text-hover: rgba(0, 0, 0, 0.98);
+  --tv-color-toolbar-button-text-active: #0a0d14;
+  --tv-color-toolbar-button-text-active-hover: #0a0d14;
+  --tv-color-toolbar-button-background-hover: rgba(0, 0, 0, 0.06);
 }

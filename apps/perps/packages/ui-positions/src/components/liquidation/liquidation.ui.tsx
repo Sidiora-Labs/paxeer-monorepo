@@ -23,7 +23,7 @@ export const Liquidation: FC<LiquidationState> = (props) => {
   return (
     <Flex direction="column" width="100%" height="100%" itemAlign="start">
       {/* <Divider className="oui-w-full" /> */}
-      <Flex gap={3}>
+      <Flex gap={2} itemAlign="center">
         {props.filterItems.length > 0 && (
           <DataFilter
             items={props.filterItems}
@@ -36,9 +36,9 @@ export const Liquidation: FC<LiquidationState> = (props) => {
           return (
             <button
               key={`item-${value}`}
-              className="oui-relative oui-px-2 oui-py-[2px] oui-text-sm"
+              className="oui-relative oui-flex oui-h-control-xs oui-items-center oui-rounded-full oui-px-3 oui-text-xs oui-font-semibold"
             >
-              <div className="oui-z-10">
+              <div className="oui-relative oui-z-10">
                 <Text.gradient
                   color={props.filterDays === value ? "brand" : undefined}
                   className={
@@ -51,7 +51,7 @@ export const Liquidation: FC<LiquidationState> = (props) => {
                 </Text.gradient>
               </div>
               <div
-                className="oui-absolute oui-inset-0 oui-rounded oui-opacity-[.12] oui-gradient-primary"
+                className="oui-absolute oui-inset-0 oui-rounded-full oui-bg-base-6 hover:oui-bg-base-5"
                 onClick={() => {
                   props.updateFilterDays(value as any);
                 }}
@@ -100,10 +100,10 @@ const TooltipHeaderCell: FC<{
   side?: "left";
 }> = (props) => {
   return (
-    <th className="oui-h-10 oui-border-b oui-border-line oui-text-start oui-text-base-contrast-36">
+    <th className="oui-h-10 oui-border-b oui-border-line oui-text-start oui-text-xs oui-font-normal oui-text-base-contrast-54">
       <Tooltip
         content={props.tooltip}
-        className="oui-w-[275px] oui-bg-base-6"
+        className="oui-w-72 oui-bg-base-6"
         side={props.side}
         arrow={{
           className: "oui-fill-base-6",
@@ -126,10 +126,10 @@ const LiquidationDetails: FC<{
   const { t } = useTranslation();
 
   return (
-    <div className="oui-w-full oui-bg-base-8 oui-px-6">
+    <div className="oui-w-full oui-bg-base-8 oui-px-4">
       {/* <pre>{JSON.stringify(props.record, null, 2)}</pre> */}
 
-      <table className="oui-w-full">
+      <table className="oui-w-full oui-text-sm oui-tabular-nums [&_td]:!oui-h-row-table">
         <thead>
           <tr>
             <TooltipHeaderCell

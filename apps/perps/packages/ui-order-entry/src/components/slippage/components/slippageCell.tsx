@@ -39,7 +39,11 @@ export const SlippageCell = (props: {
         title={t("common.settings")}
         contentProps={{ size: isMobile ? "xs" : "sm" }}
         classNames={{
-          footer: "oui-orderEntry-slippage-footer",
+          // 420 on desktop, full width up to 360 on phones.
+          content: "oui-max-w-sm xl:oui-max-w-md",
+          // Phones: an even 44 pair; desktop keeps the md right-aligned pair.
+          footer:
+            "oui-orderEntry-slippage-footer max-xl:[&>*]:oui-h-11 max-xl:[&>*]:oui-flex-1",
           body: "oui-orderEntry-slippage-body",
         }}
         actions={{

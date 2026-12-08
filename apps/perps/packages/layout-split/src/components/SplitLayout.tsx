@@ -169,7 +169,12 @@ export function SplitLayout({
             )}
             {index < count - 1 && !isFixed && !nextIsFixed && (
               <ResizableHandle
-                className={cn(SPLIT_HANDLE_BASE_CLASSNAME, classNames?.handle)}
+                className={cn(
+                  SPLIT_HANDLE_BASE_CLASSNAME,
+                  // Gutter handle: a plain 2px primary line on hover and while dragging, no glow.
+                  "hover:!oui-bg-primary hover:!oui-shadow-none active:!oui-bg-primary active:!oui-shadow-none",
+                  classNames?.handle,
+                )}
                 style={handleStyle}
               />
             )}

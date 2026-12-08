@@ -75,7 +75,7 @@ export const XAxisLabel: React.FC<any> = (props) => {
         textAnchor={index === 0 ? "start" : "end"}
         direction="ltr"
         unicodeBidi="plaintext"
-        fontSize={10}
+        fontSize={12}
         fill={"rgba(var(--oui-color-base-foreground)/0.54)"}
       >
         {index === 0 ? payload.value : t("chart.now")}
@@ -147,7 +147,10 @@ export const VolBarChart: React.FC<VolChartProps> = (props) => {
     <Box className={cn(props.className)}>
       {/* @ts-ignore */}
       <ResponsiveContainer
-        className={cn(props.invisible && "chart-invisible")}
+        className={cn(
+          "[&_.recharts-cartesian-grid_line]:oui-stroke-line [&_.recharts-cartesian-grid_line]:[stroke-opacity:1] [&_.recharts-cartesian-axis-line]:oui-stroke-line [&_.recharts-cartesian-axis-line]:[stroke-opacity:1] [&_.recharts-cartesian-axis-tick_text]:oui-fill-base-contrast-54 [&_.recharts-cartesian-axis-tick_text]:oui-text-xs [&_.recharts-reference-line-line]:oui-stroke-line [&_.recharts-reference-line-line]:[stroke-opacity:1]",
+          props.invisible && "chart-invisible",
+        )}
         onResize={(width) => {
           widthRef.current = width;
         }}

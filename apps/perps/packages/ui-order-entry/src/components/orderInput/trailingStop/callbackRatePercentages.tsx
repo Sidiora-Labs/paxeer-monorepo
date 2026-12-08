@@ -25,11 +25,11 @@ export const CallbackRatePercentages: FC<CallbackRatePercentagesProps> = memo(
               key={item}
               justify="center"
               itemAlign="center"
-              width={46}
-              height={18}
+              width={48}
+              height={20}
               className={cn(
                 "oui-cursor-pointer oui-select-none",
-                "oui-rounded oui-border",
+                "oui-rounded-full oui-border",
                 isActive ? "oui-border-base-contrast-36" : "oui-border-line-12",
               )}
               onClick={() => {
@@ -37,7 +37,7 @@ export const CallbackRatePercentages: FC<CallbackRatePercentagesProps> = memo(
                 props.onClick?.(value);
               }}
             >
-              <Text size="2xs" intensity={isActive ? 80 : 36} weight="semibold">
+              <Text size="xs" intensity={isActive ? 80 : 36} weight="semibold">
                 {item}%
               </Text>
             </Flex>

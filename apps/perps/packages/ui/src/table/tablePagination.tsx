@@ -9,7 +9,7 @@ export const TablePagination: FC<Omit<PaginationProps, "classNames">> = (
     return null;
   }
   return (
-    <Flex justify={"end"} py={2} mx={3} className="oui-h-10 oui-w-full">
+    <Flex justify={"end"} py={2} mx={4} className="oui-h-10 oui-w-full">
       <Paginations
         {...props}
         className="oui-table-pagination oui-justify-between oui-w-full"

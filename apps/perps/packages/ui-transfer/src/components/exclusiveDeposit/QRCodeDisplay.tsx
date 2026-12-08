@@ -9,11 +9,11 @@ type QRCodeDisplayProps = {
 export const QRCodeDisplay: FC<QRCodeDisplayProps> = ({ address }) => {
   return (
     <Flex direction="column" className="oui-mt-5 oui-w-full" itemAlign="center">
-      <Box className="oui-relative oui-flex oui-size-[140px] oui-items-center oui-justify-center oui-rounded-lg oui-bg-white oui-p-2">
+      <Box className="oui-relative oui-flex oui-size-36 oui-items-center oui-justify-center oui-rounded-lg oui-bg-base-static oui-p-2">
         {address ? (
-          <QRCodeCanvas width={124} height={124} content={address} />
+          <QRCodeCanvas width={128} height={128} content={address} />
         ) : (
-          <Box className="oui-size-full oui-border-8 oui-border-dashed oui-border-black oui-opacity-50" />
+          <Box className="oui-size-full oui-border-8 oui-border-dashed oui-border-base-static-contrast oui-opacity-disabled" />
         )}
       </Box>
     </Flex>

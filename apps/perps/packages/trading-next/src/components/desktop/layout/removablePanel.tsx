@@ -17,7 +17,8 @@ export const RemovablePanel: React.FC<
   return (
     <Box
       intensity={900}
-      r="2xl"
+      r="base"
+      border
       p={3}
       width="100%"
       className={cn("oui-relative", props.className)}
@@ -60,7 +61,7 @@ export const RemovablePanel: React.FC<
       >
         {showIndicator && (
           <div
-            className="oui-absolute oui-end-[1px] oui-top-[18px]"
+            className="oui-absolute oui-end-0 oui-top-4"
             onClick={() => setOpen((v) => !v)}
           >
             <IndicatorIcon

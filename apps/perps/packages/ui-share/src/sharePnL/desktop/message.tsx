@@ -15,29 +15,29 @@ export const Message: FC<{
   const { t } = useTranslation();
 
   return (
-    <div className="oui-mt-3 oui-mb-6 oui-flex oui-items-center">
+    <div className="oui-mt-4 oui-mb-2 oui-flex oui-w-full oui-items-center">
       <Checkbox
-        className="oui-mt-[2px]"
+        className="oui-shrink-0"
         checked={check}
         onCheckedChange={(e: boolean) => {
           setCheck(e);
         }}
       />
       <div
-        className="oui-text-xs oui-text-base-contrast-54 oui-ms-1 hover:oui-cursor-pointer"
+        className="oui-shrink-0 oui-text-xs oui-text-base-contrast-54 oui-ms-1 hover:oui-cursor-pointer"
         onClick={() => {
           setCheck(!props.check);
         }}
       >
         {t("share.pnl.optionalInfo.message")}
       </div>
-      {/* TODO(theme): "oui-bg-base-900" is an invalid token (the base scale only defines 1-10) and generates no CSS, so this wrapper has no background. Remove it or replace with "oui-bg-base-9" after visual comparison. */}
-      <div className="oui-bg-base-900 oui-mx-2 oui-rounded-sm">
+      {/* The input fills the rest of the row; its own pill shape and fill come from the Input primitive. */}
+      <div className="oui-ms-3 oui-min-w-0 oui-flex-1">
         <Input
           ref={inputRef}
           placeholder={t("share.pnl.optionalInfo.message.placeholder")}
           classNames={{
-            root: "oui-w-[320px]",
+            root: "oui-w-full",
           }}
           size="sm"
           value={message}

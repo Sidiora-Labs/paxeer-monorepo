@@ -10,7 +10,7 @@ const SharePnLBottomSheetId = "sharePnLBottomSheet";
 
 registerSimpleDialog(SharePnLDialogId, SharePnLDialogWidget, {
   classNames: {
-    content: "!oui-max-w-[624px] oui-p-0",
+    content: "!oui-max-w-lg !oui-p-0",
   },
 });
 

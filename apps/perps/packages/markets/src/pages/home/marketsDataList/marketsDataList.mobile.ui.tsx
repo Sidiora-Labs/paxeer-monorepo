@@ -29,7 +29,10 @@ import { UseMarketsDataListScript } from "./marketsDataList.script";
 
 export type MobileMarketsDataListProps = UseMarketsDataListScript;
 
-const TWO_LINE_MARKET_ROW_CLASS = "!oui-h-[54px]";
+// Rows 60 on the phone: coin 24, symbol and figures 14 (secondary lines
+// keep the 54 intensity from the shared columns).
+const TWO_LINE_MARKET_ROW_CLASS =
+  "!oui-h-row-dense [&_.oui-text-2xs]:oui-text-sm [&_.oui-rounded-full.oui-shrink-0]:oui-size-6";
 
 type BuiltInTabMeta = {
   title: React.ReactNode;
@@ -41,13 +44,13 @@ type BuiltInTabMeta = {
 const SearchWithLowVolumeFilter = ({ className }: { className?: string }) => (
   <Flex
     className={cn(
-      "oui-mx-3 oui-min-w-0 oui-items-center oui-gap-x-2",
+      "oui-mx-3 oui-min-w-0 oui-items-center oui-gap-x-3",
       className,
     )}
   >
     <SearchInput
       classNames={{
-        root: "oui-min-w-0 oui-flex-1",
+        root: "oui-h-control-md oui-min-w-0 oui-flex-1 oui-rounded-full",
       }}
     />
     <ShowLowVolumeFilter />
@@ -135,7 +138,7 @@ export const MobileMarketsDataList: React.FC<MobileMarketsDataListProps> = (
       <>
         <SearchWithLowVolumeFilter
           className={cn(
-            "oui-mt-5",
+            "oui-mt-4",
             activeTab === MarketsTabName.Favorites ? "oui-mb-4" : "oui-mb-2",
           )}
         />
@@ -182,13 +185,14 @@ export const MobileMarketsDataList: React.FC<MobileMarketsDataListProps> = (
   };
 
   return (
-    <Box id="oui-markets-list" intensity={900} py={3} mt={2} r="2xl">
+    <Box id="oui-markets-list" intensity={900} py={4} mt={2} r="xl">
       <Tabs
         variant="contained"
         size="lg"
         value={activeTab}
         onValueChange={onTabChange}
         classNames={{
+          tabsList: "oui-gap-x-2 oui-px-3",
           scrollIndicator: "oui-mx-3",
         }}
         showScrollIndicator
@@ -225,7 +229,7 @@ export const MobileMarketsDataList: React.FC<MobileMarketsDataListProps> = (
               >
                 {tab.type === "community" ? (
                   <>
-                    <SearchWithLowVolumeFilter className="oui-mb-2 oui-mt-5" />
+                    <SearchWithLowVolumeFilter className="oui-mb-2 oui-mt-4" />
                     <CommunityBrokerTabs
                       storageKey="paxeerNetwork_mobile_markets_datalist_community_sel_sub_tab"
                       size="md"
@@ -256,7 +260,7 @@ export const MobileMarketsDataList: React.FC<MobileMarketsDataListProps> = (
               })}
               value={key}
             >
-              <SearchWithLowVolumeFilter className="oui-mb-2 oui-mt-5" />
+              <SearchWithLowVolumeFilter className="oui-mb-2 oui-mt-4" />
               <MarketsListWidget
                 type={MarketsTabName.All}
                 dataFilter={(data) => tabDataFilters[key]?.(data) ?? data}

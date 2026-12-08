@@ -56,7 +56,7 @@ const CloseToLiqPriceIcon = ({
   return (
     <Tooltip
       content={getErrorMsg("sl_trigger_price")}
-      className="oui-max-w-[240px] oui-text-base-contrast-80"
+      className="oui-max-w-60 oui-text-base-contrast-80"
     >
       {icon}
     </Tooltip>

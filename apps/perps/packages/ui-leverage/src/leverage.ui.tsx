@@ -25,7 +25,7 @@ const IconButton: React.FC<{
     <Icon
       onClick={disabled ? undefined : onClick}
       className={cn(
-        "oui-m-2 oui-text-base-contrast oui-transition-all",
+        "oui-mx-3 oui-my-2 oui-shrink-0 oui-text-base-contrast-80 oui-transition-all",
         disabled
           ? "oui-cursor-not-allowed oui-opacity-20"
           : "oui-cursor-pointer oui-opacity-100",
@@ -53,6 +53,8 @@ export const LeverageInput: React.FC<LeverageInputProps> = (props) => {
       htmlFor={id}
       className={cn(
         "oui-w-full",
+        // Field: 48 tall on the base-6 surface, 8 radius.
+        "oui-h-control-lg",
         "oui-rounded",
         "oui-bg-base-6",
         "oui-flex",
@@ -64,6 +66,14 @@ export const LeverageInput: React.FC<LeverageInputProps> = (props) => {
         "oui-outline-transparent",
         "focus-within:oui-outline-primary-light",
         "oui-input-root",
+        // Footer pair (the only buttons after the field): 44 on phones,
+        // secondary + primary md (40) right-aligned on desktop.
+        "max-xl:[&~*_.oui-button]:oui-h-11",
+        "xl:[&~*_.oui-button]:oui-h-control-md",
+        "xl:[&~*_.oui-button]:oui-w-auto",
+        "xl:[&~*_.oui-button]:oui-min-w-24",
+        "xl:[&~*_.oui-button]:oui-px-4",
+        "xl:[&~*_.oui-button]:oui-text-sm",
       )}
     >
       <IconButton
@@ -77,7 +87,7 @@ export const LeverageInput: React.FC<LeverageInputProps> = (props) => {
           id={id}
           autoComplete="off"
           classNames={{
-            input: cn("oui-text-end oui-text-[24px]"),
+            input: cn("oui-text-end oui-text-xl oui-font-semibold"),
             root: cn(
               "oui-w-12",
               "oui-px-0",
@@ -94,7 +104,7 @@ export const LeverageInput: React.FC<LeverageInputProps> = (props) => {
         />
         <div
           className={cn(
-            "oui-ms-1 oui-mt-1 oui-select-none",
+            "oui-ms-1 oui-select-none",
             "oui-text-base oui-text-base-contrast-36",
           )}
         >
@@ -131,7 +141,16 @@ export const LeverageFooter: FC<LeverageProps & { isMobile?: boolean }> = (
 ) => {
   const { t } = useTranslation();
   return (
-    <Flex direction={"row"} gap={2} width={"100%"} mt={0} pt={5}>
+    // Desktop: secondary + primary at md, right-aligned. Phone: an even 44 pair.
+    // Button sizes come from the field's sibling rule in LeverageInput.
+    <Flex
+      direction={"row"}
+      justify={"end"}
+      gap={2}
+      width={"100%"}
+      mt={0}
+      pt={6}
+    >
       <Button
         variant="contained"
         color="gray"
@@ -162,8 +181,8 @@ export const LeverageHeader: FC<LeverageHeaderProps> = (props) => {
   const { t } = useTranslation();
   const { currentLeverage } = props;
   return (
-    <Flex justify={"center"} width={"100%"} mb={2}>
-      <Flex gap={1}>
+    <Flex justify={"center"} width={"100%"} mb={3}>
+      <Flex gap={1} itemAlign="center">
         {`${t("common.current")}:`}
         <Text.numeral unit="x" size={"sm"} intensity={80} dp={0}>
           {currentLeverage ?? "--"}
@@ -187,7 +206,8 @@ export const LeverageSelector: React.FC<LeverageSelectorProps> = (props) => {
       justify="between"
       width={"100%"}
       mt={4}
-      className="oui-text-base-contrast-80"
+      gap={2}
+      className="oui-text-xs oui-font-semibold oui-text-base-contrast-80"
     >
       {props.toggles.map((option) => (
         <Flex
@@ -195,17 +215,17 @@ export const LeverageSelector: React.FC<LeverageSelectorProps> = (props) => {
           itemAlign="center"
           justify="center"
           className={cn(
-            `oui-box-border oui-cursor-pointer oui-rounded-md oui-border oui-border-solid oui-bg-clip-padding oui-px-3 oui-py-2.5 oui-transition-all`,
+            `oui-box-border oui-h-control-sm oui-flex-1 oui-cursor-pointer oui-rounded-full oui-border oui-border-solid oui-bg-clip-padding oui-px-3 oui-transition-colors`,
             value === option
-              ? "oui-border-primary oui-bg-base-6"
-              : "oui-border-line-12",
+              ? "oui-border-primary oui-bg-base-6 oui-text-primary-light"
+              : "oui-border-line-12 hover:oui-bg-base-6",
           )}
           onClick={() => onLeverageChange?.(option)}
         >
           <Flex
             itemAlign="center"
             justify="center"
-            className={cn(`oui-h-3 oui-w-9 oui-select-none`)}
+            className={cn(`oui-select-none`)}
           >
             {option}x
           </Flex>
@@ -300,7 +320,7 @@ export const LeverageSlider: FC<LeverageSliderProps> = (props) => {
                 props.onValueCommit?.([item]);
               }}
               className={cn(
-                "oui-absolute oui-pb-3 oui-text-2xs oui-transform oui--translate-x-1/2",
+                "oui-absolute oui-pb-3 oui-text-2xs oui-font-semibold oui-transform oui--translate-x-1/2",
                 Number(props.value) >= Number(item)
                   ? "oui-text-primary-light"
                   : "oui-text-base-contrast-54",

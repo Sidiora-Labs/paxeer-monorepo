@@ -70,20 +70,17 @@ export const MobileDisplayControl: React.FC<IProps> = (props) => {
       <DropdownMenuTrigger asChild>
         <div
           className={cn(
-            "oui-flex oui-items-center oui-justify-center oui-gap-0.5 oui-text-base-contrast-36",
-            open && "oui-text-base-contrast-8",
+            "oui-flex oui-h-control-xs oui-shrink-0 oui-items-center oui-justify-center oui-gap-1 oui-rounded-full oui-px-2 oui-text-base-contrast-54",
+            open && "oui-bg-base-contrast-6 oui-text-base-contrast",
           )}
         >
           <DisplaySettingIcon
-            className={cn(
-              "oui-size-[18px] ",
-              open && "oui-text-base-contrast-80",
-            )}
+            className={cn("oui-size-4", open && "oui-text-base-contrast")}
           />
           <CaretIcon
             className={cn(
               "oui-size-3",
-              open && "oui-rotate-180 oui-text-base-contrast-80",
+              open && "oui-rotate-180 oui-text-base-contrast",
             )}
           />
         </div>
@@ -96,7 +93,7 @@ export const MobileDisplayControl: React.FC<IProps> = (props) => {
           alignOffset={0}
           sideOffset={0}
           className={cn(
-            "oui-tradingview-display-control-dropdown-menu-content oui-flex oui-w-screen oui-flex-col oui-gap-2 oui-bg-base-9 oui-p-3",
+            "oui-tradingview-display-control-dropdown-menu-content oui-flex oui-w-screen oui-flex-col oui-gap-2 oui-bg-base-8 oui-p-3",
           )}
         >
           {mobileDisplayControlMap.map((row, id) => (
@@ -105,12 +102,12 @@ export const MobileDisplayControl: React.FC<IProps> = (props) => {
                 return (
                   <div
                     className={cn(
-                      "oui-flex oui-h-6 oui-w-full oui-items-center oui-justify-between",
-                      "oui-rounded oui-px-2 oui-text-2xs",
-                      item.id && "oui-bg-base-5",
+                      "oui-flex oui-h-control-xs oui-w-full oui-items-center oui-justify-between",
+                      "oui-rounded-full oui-px-2 oui-text-xs",
+                      item.id && "oui-bg-base-6",
                       (props.displayControlState[item.id] ?? true)
                         ? "oui-text-base-contrast"
-                        : "oui-text-base-contrast-36",
+                        : "oui-text-base-contrast-54",
                     )}
                     key={item.id || index}
                     onClick={() => {

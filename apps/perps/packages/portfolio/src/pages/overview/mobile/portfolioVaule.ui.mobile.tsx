@@ -27,17 +27,18 @@ export const PortfolioValueMobile: FC<Props> = (props) => {
       direction={"column"}
       width={"100%"}
       height={"100%"}
-      className="oui-relative oui-items-start oui-overflow-hidden oui-rounded-2xl oui-bg-primary-darken"
-      p={4}
+      className="oui-relative oui-items-start oui-py-2"
     >
       <Flex direction="row" gapX={1} itemAlign={"center"}>
-        <Text className="oui-text-sm oui-text-primary-contrast/[0.54]">
+        <Text className="oui-text-sm oui-text-base-contrast-54">
           {t("portfolio.overview.handle.title")}
         </Text>
         <EyeIcon
           size={16}
           className={cn(
-            props.canTrade ? "oui-text-primary-contrast/[0.54]" : "oui-hidden",
+            props.canTrade
+              ? "oui-cursor-pointer oui-text-base-contrast-54"
+              : "oui-hidden",
           )}
           onClick={props.toggleVisible}
         />
@@ -50,11 +51,11 @@ export const PortfolioValueMobile: FC<Props> = (props) => {
       >
         <Text.numeral
           visible={props.visible}
-          className="oui-text-3xl oui-font-bold oui-text-primary-contrast"
+          className="oui-text-3xl oui-font-bold oui-text-base-contrast"
         >
           {props.portfolioValue ?? "--"}
         </Text.numeral>
-        <Text className="oui-text-base oui-font-bold oui-text-primary-contrast/80">
+        <Text className="oui-text-base oui-font-semibold oui-text-base-contrast-54">
           USDL
         </Text>
       </Flex>
@@ -62,7 +63,7 @@ export const PortfolioValueMobile: FC<Props> = (props) => {
         direction="row"
         gapX={1}
         itemAlign={"center"}
-        className="oui-text-sm oui-text-primary-contrast"
+        className="oui-mt-1 oui-text-sm oui-text-base-contrast-80"
       >
         <Text.pnl visible={props.visible}>{props.unrealPnL ?? "--"}</Text.pnl>
         <Text.roi
@@ -75,7 +76,7 @@ export const PortfolioValueMobile: FC<Props> = (props) => {
         </Text.roi>
       </Flex>
       <div
-        className="oui-absolute oui-end-0 oui-top-0 oui-flex oui-h-full oui-items-center oui-justify-center oui-px-4"
+        className="oui-absolute oui-end-0 oui-top-0 oui-flex oui-h-full oui-cursor-pointer oui-items-center oui-justify-center oui-ps-4"
         onClick={() =>
           props.routerAdapter?.onRouteChange({
             href: PortfolioLeftSidebarPath.Assets,
@@ -84,9 +85,9 @@ export const PortfolioValueMobile: FC<Props> = (props) => {
         }
       >
         <ArrowRightShortIcon
-          size={18}
-          opacity={0.99}
-          className="oui-text-primary-contrast"
+          size={20}
+          opacity={1}
+          className="oui-text-base-contrast-54"
         />
       </div>
     </Flex>

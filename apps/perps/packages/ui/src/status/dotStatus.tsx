@@ -20,16 +20,16 @@ const dotStatusVariants = tv({
         label: "oui-text-warning-darken",
       },
       profit: {
-        dot: "oui-bg-profit-darken",
-        label: "oui-text-profit-darken",
+        dot: "oui-bg-trade-profit",
+        label: "oui-text-trade-profit",
       },
       loss: {
-        dot: "oui-bg-loss-darken",
-        label: "oui-text-loss-darken",
+        dot: "oui-bg-trade-loss",
+        label: "oui-text-trade-loss",
       },
       secondary: {
-        dot: "oui-bg-secondary-darken",
-        label: "oui-text-secondary-darken",
+        dot: "oui-bg-secondary",
+        label: "oui-text-secondary",
       },
     },
     size: {

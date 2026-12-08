@@ -222,13 +222,14 @@ export const EditBracketOrderUI = (props: Props & { onClose?: () => void }) => {
       </ScrollArea>
       <Flex
         itemAlign={"center"}
-        gap={3}
-        mt={5}
+        gap={2}
+        mt={6}
         width={"100%"}
         justify={"center"}
       >
         <ThrottledButton
-          className="oui-w-[184px]"
+          size="lg"
+          className="oui-w-full oui-rounded-full"
           data-testid={"tpsl-confirm"}
           disabled={!props.isPriceChanged}
           loading={props.isMutating}

@@ -35,7 +35,7 @@ export const TransferWidget: FC<TransferFormWidgetProps> = (props) => {
 registerSimpleDialog(TransferDialogId, TransferWidget, {
   size: "md",
   classNames: {
-    content: "oui-border oui-border-line-6",
+    content: "oui-border oui-border-line",
   },
   title: () => i18n.t("common.transfer"),
 });

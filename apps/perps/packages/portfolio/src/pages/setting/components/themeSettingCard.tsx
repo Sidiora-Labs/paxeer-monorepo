@@ -34,12 +34,22 @@ export const ThemeSettingCard: FC<ThemeSettingCardProps> = (props) => {
         width={"100%"}
         itemAlign={"center"}
         className={cn(
-          "oui-border-t-2 oui-border-line-6 oui-font-semibold",
+          "oui-min-h-row-setting oui-border-t oui-border-line oui-py-2",
+          // Dark / Light pill switch: the idle pill drops its outline and
+          // sits on the track; both pills share one width.
+          "[&_.oui-button]:oui-min-w-20 [&_.oui-button.oui-border]:oui-border-transparent [&_.oui-button.oui-border]:oui-text-base-contrast-54 [&_.oui-button.oui-border:hover]:oui-bg-transparent [&_.oui-button.oui-border:hover]:oui-text-base-contrast",
           classNames?.content,
         )}
       >
         {themes.length === 2 ? (
-          <Flex direction="row" itemAlign="center" gap={2}>
+          <Flex
+            direction="row"
+            itemAlign="center"
+            gap={1}
+            r="full"
+            p={1}
+            intensity={600}
+          >
             {themes.map((theme) => (
               <Button
                 variant={theme.id === currentThemeId ? "contained" : "outlined"}
@@ -64,7 +74,7 @@ export const ThemeSettingCard: FC<ThemeSettingCardProps> = (props) => {
               }))}
               size="sm"
               testid="oui-testid-setting-theme-select"
-              classNames={{ trigger: "oui-min-w-[100px]" }}
+              classNames={{ trigger: "oui-min-w-24" }}
             />
           </Flex>
         )}
