@@ -35,6 +35,9 @@ const dialogVariants = tv({
       // Content inset: 16 on phones, 24 from the desktop breakpoint up.
       "oui-px-4 lg:oui-px-6",
       "oui-rounded-lg",
+      // 1px line border on every dialog, dark and light.
+      "oui-border",
+      "oui-border-line",
       "oui-shadow-lg",
       "oui-duration-200",
       "data-[state=open]:oui-animate-in",
@@ -115,7 +118,16 @@ const dialogVariants = tv({
   variants: {
     size: {
       xs: {
-        content: ["oui-max-w-xs"], //320
+        content: [
+          // Under 768 the screen width less 16 a side; 320 from 768 up.
+          "oui-max-w-[calc(100vw-32px)]",
+          "lg:oui-max-w-xs",
+          // Under 768 the title is 20/600 and centred; 18/600 on the start edge from 768 up.
+          "max-lg:[&_.oui-dialog-title]:oui-text-xl",
+          "max-lg:[&_.oui-dialog-title]:oui-text-center",
+          "max-lg:[&_.oui-dialog-title]:oui-justify-center",
+          "max-lg:[&_.oui-dialog-title]:oui-ps-10",
+        ],
       },
       sm: {
         content: ["oui-max-w-sm"], //360

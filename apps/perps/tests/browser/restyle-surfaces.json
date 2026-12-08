@@ -1,0 +1,2088 @@
+{
+ "note": "Restyle screenshot surfaces (scripts/shots.mjs): id, route, widths (d = 1440x900, m = 390x844), state, steps, aliases (state names tasks refer to). connect: the read-only stub provider is connected first.",
+ "surfaces": [
+  {
+   "id": "trade.default",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "default",
+   "aliases": [
+    "default"
+   ]
+  },
+  {
+   "id": "trade.btc",
+   "route": "/trade?symbol=PERP_BTC_USDC",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "default"
+  },
+  {
+   "id": "trade.rwa",
+   "route": "/trade?symbol=PERP_TSLA_USDC",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "default"
+  },
+  {
+   "id": "trade-grid.default",
+   "route": "/trade/grid",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "default"
+  },
+  {
+   "id": "markets.default",
+   "route": "/markets",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "default"
+  },
+  {
+   "id": "markets.full",
+   "route": "/markets",
+   "widths": [
+    "d"
+   ],
+   "state": "fullpage",
+   "full": true
+  },
+  {
+   "id": "portfolio.overview",
+   "route": "/portfolio",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "empty"
+  },
+  {
+   "id": "portfolio.overview-full",
+   "route": "/portfolio",
+   "widths": [
+    "d"
+   ],
+   "state": "fullpage",
+   "full": true
+  },
+  {
+   "id": "portfolio.positions",
+   "route": "/portfolio/positions",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "empty"
+  },
+  {
+   "id": "portfolio.orders",
+   "route": "/portfolio/orders",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "empty"
+  },
+  {
+   "id": "portfolio.assets",
+   "route": "/portfolio/assets",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "empty"
+  },
+  {
+   "id": "portfolio.feeTier",
+   "route": "/portfolio/feeTier",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "default"
+  },
+  {
+   "id": "portfolio.apiKey",
+   "route": "/portfolio/apiKey",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "empty"
+  },
+  {
+   "id": "portfolio.agents",
+   "route": "/portfolio/agents",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "empty"
+  },
+  {
+   "id": "portfolio.history",
+   "route": "/portfolio/history",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "empty"
+  },
+  {
+   "id": "portfolio.setting",
+   "route": "/portfolio/setting",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "default"
+  },
+  {
+   "id": "portfolio.feeTier-full",
+   "route": "/portfolio/feeTier",
+   "widths": [
+    "d"
+   ],
+   "state": "fullpage",
+   "full": true
+  },
+  {
+   "id": "legal.privacy",
+   "route": "/privacy",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "default",
+   "settle": 3500
+  },
+  {
+   "id": "legal.privacy-full",
+   "route": "/privacy",
+   "widths": [
+    "d"
+   ],
+   "state": "fullpage",
+   "settle": 3500,
+   "full": true
+  },
+  {
+   "id": "legal.terms",
+   "route": "/terms",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "default",
+   "settle": 3500
+  },
+  {
+   "id": "legal.terms-full",
+   "route": "/terms",
+   "widths": [
+    "d"
+   ],
+   "state": "fullpage",
+   "settle": 3500,
+   "full": true
+  },
+  {
+   "id": "legal.cookies",
+   "route": "/cookies",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "default",
+   "settle": 3500
+  },
+  {
+   "id": "legal.cookies-full",
+   "route": "/cookies",
+   "widths": [
+    "d"
+   ],
+   "state": "fullpage",
+   "settle": 3500,
+   "full": true
+  },
+  {
+   "id": "shell.cookie-banner",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "cookie-banner"
+  },
+  {
+   "id": "shell.cookie-banner-legal",
+   "route": "/cookies",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "cookie-banner",
+   "settle": 3500
+  },
+  {
+   "id": "trade.loading",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "loading",
+   "hold": 25000,
+   "settle": 2500,
+   "after": 200
+  },
+  {
+   "id": "markets.loading",
+   "route": "/markets",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "loading",
+   "hold": 25000,
+   "settle": 2500,
+   "after": 200
+  },
+  {
+   "id": "portfolio.loading",
+   "route": "/portfolio",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "loading",
+   "hold": 25000,
+   "settle": 2500,
+   "after": 200
+  },
+  {
+   "id": "shell.wallet-dialog",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "[data-testid=oui-testid-nav-bar-connectWallet-btn]"
+    },
+    {
+     "wait": 1200
+    }
+   ],
+   "aliases": [
+    "wallet-dialog"
+   ]
+  },
+  {
+   "id": "shell.wallet-dialog-portfolio",
+   "route": "/portfolio",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "[data-testid=oui-testid-nav-bar-connectWallet-btn]"
+    },
+    {
+     "wait": 1200
+    }
+   ]
+  },
+  {
+   "id": "shell.language",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "#language-switcher-icon"
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "shell.chain-menu",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "open",
+   "steps": {
+    "d": [
+     {
+      "click": "header [aria-haspopup=menu]:has(img[alt='125'])"
+     },
+     {
+      "wait": 800
+     }
+    ],
+    "m": [
+     {
+      "click": "button:has(img[alt='125'])"
+     },
+     {
+      "wait": 1000
+     }
+    ]
+   }
+  },
+  {
+   "id": "shell.more-menu",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "header [aria-haspopup=dialog]",
+     "nth": 0
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "shell.notifications",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "header [aria-haspopup=dialog]",
+     "nth": 1
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "shell.account-summary",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "header >> text=Total value"
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "shell.scan-qr",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "div.oui-cursor-pointer.oui-rounded-md:has(svg[viewBox='0 0 18 18'])",
+     "optional": false
+    },
+    {
+     "wait": 1000
+    }
+   ]
+  },
+  {
+   "id": "shell.footer-community",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "hover",
+   "steps": [
+    {
+     "hover": "text=Join our community"
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "hover.nav-portfolio",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "hover",
+   "steps": [
+    {
+     "hover": "header >> button:has-text('Portfolio')"
+    }
+   ]
+  },
+  {
+   "id": "hover.connect",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "hover",
+   "steps": [
+    {
+     "hover": "[data-testid=oui-testid-nav-bar-connectWallet-btn]"
+    }
+   ]
+  },
+  {
+   "id": "hover.buy",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "hover",
+   "steps": [
+    {
+     "hover": "[data-testid=oui-testid-orderEntry-side-buy-button]"
+    }
+   ]
+  },
+  {
+   "id": "hover.tab",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "hover",
+   "steps": [
+    {
+     "hover": "role=tab[name=\"Last trades\"]"
+    }
+   ]
+  },
+  {
+   "id": "hover.orderbook-row",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "hover",
+   "steps": [
+    {
+     "hover": "#oui-orderbook-desktop button:has-text('.')",
+     "nth": 2,
+     "optional": true
+    }
+   ]
+  },
+  {
+   "id": "hover.markets-row",
+   "route": "/markets",
+   "widths": [
+    "d"
+   ],
+   "state": "hover",
+   "steps": [
+    {
+     "hover": "[data-testid=oui-testid-markets-all-tr-PERP_BTC_USDC]"
+    }
+   ]
+  },
+  {
+   "id": "hover.funding-tooltip",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "hover",
+   "steps": [
+    {
+     "hover": ".oui-symbol-info-bar-desktop >> text=Est. funding rate"
+    },
+    {
+     "wait": 700
+    }
+   ]
+  },
+  {
+   "id": "hover.portfolio-sidebar",
+   "route": "/portfolio",
+   "widths": [
+    "d"
+   ],
+   "state": "hover",
+   "steps": [
+    {
+     "hover": "button:has-text('Orders')"
+    }
+   ]
+  },
+  {
+   "id": "focus.keyboard-nav",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "focus",
+   "steps": [
+    {
+     "tab": 3
+    }
+   ]
+  },
+  {
+   "id": "focus.qty-input",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "focus",
+   "steps": {
+    "d": [
+     {
+      "focus": "#order_quantity_input"
+     }
+    ],
+    "m": [
+     {
+      "scroll": "#order_quantity_input",
+      "block": "center"
+     },
+     {
+      "focus": "#order_quantity_input"
+     }
+    ]
+   }
+  },
+  {
+   "id": "focus.search",
+   "route": "/markets",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "focus",
+   "steps": {
+    "d": [
+     {
+      "focus": "input[placeholder='Search market']"
+     }
+    ],
+    "m": [
+     {
+      "scroll": "input[placeholder='Search market']",
+      "block": "center"
+     },
+     {
+      "focus": "input[placeholder='Search market']"
+     }
+    ]
+   }
+  },
+  {
+   "id": "trade.markets-dropdown",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": ".oui-symbol-info-bar-desktop >> text=ETH"
+    },
+    {
+     "wait": 1000
+    }
+   ],
+   "aliases": [
+    "markets-dropdown"
+   ]
+  },
+  {
+   "id": "trade.favorites-menu",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": ".oui-symbol-info-bar-desktop [aria-haspopup=menu]",
+     "nth": 0
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "trade.layout-menu",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": ".oui-symbol-info-bar-desktop >> text=Layout"
+    },
+    {
+     "wait": 800
+    }
+   ],
+   "aliases": [
+    "layout-menu"
+   ]
+  },
+  {
+   "id": "trade.trades-tab",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "role=tab[name=\"Last trades\"]"
+    },
+    {
+     "wait": 1200
+    }
+   ],
+   "aliases": [
+    "trades-tab"
+   ]
+  },
+  {
+   "id": "trade.orderbook-settings",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "open",
+   "steps": {
+    "d": [
+     {
+      "click": "#oui-orderbook-desktop [aria-label=Settings]"
+     },
+     {
+      "wait": 800
+     }
+    ],
+    "m": [
+     {
+      "scroll": "#oui-orderbook-mobile",
+      "block": "center"
+     },
+     {
+      "click": "#oui-orderbook-mobile [aria-label=Settings]"
+     },
+     {
+      "wait": 1000
+     }
+    ]
+   }
+  },
+  {
+   "id": "trade.orderbook-depth",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "#oui-orderbook-desktop [role=combobox]"
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "trade.side-markets-tab",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "role=tab[name=\"Crypto\"]"
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "trade.side-markets-search",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "fill": "input[placeholder='Search market']",
+     "value": "BT"
+    },
+    {
+     "wait": 900
+    }
+   ]
+  },
+  {
+   "id": "trade.list-positions",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "scroll": "role=tab[name=\"Positions\"]",
+     "block": "end"
+    },
+    {
+     "click": "role=tab[name=\"Positions\"]"
+    },
+    {
+     "wait": 900
+    }
+   ],
+   "aliases": [
+    "lists"
+   ]
+  },
+  {
+   "id": "trade.list-pending",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "scroll": "role=tab[name=\"Pending\"]",
+     "block": "end"
+    },
+    {
+     "click": "role=tab[name=\"Pending\"]"
+    },
+    {
+     "wait": 900
+    }
+   ],
+   "aliases": []
+  },
+  {
+   "id": "trade.list-tpsl",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "scroll": "role=tab[name=\"TP/SL\"]",
+     "block": "end"
+    },
+    {
+     "click": "role=tab[name=\"TP/SL\"]"
+    },
+    {
+     "wait": 900
+    }
+   ],
+   "aliases": []
+  },
+  {
+   "id": "trade.list-filled",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "scroll": "role=tab[name=\"Filled\"]",
+     "block": "end"
+    },
+    {
+     "click": "role=tab[name=\"Filled\"]"
+    },
+    {
+     "wait": 900
+    }
+   ],
+   "aliases": []
+  },
+  {
+   "id": "trade.list-position-history",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "scroll": "role=tab[name=\"Position history\"]",
+     "block": "end"
+    },
+    {
+     "click": "role=tab[name=\"Position history\"]"
+    },
+    {
+     "wait": 900
+    }
+   ],
+   "aliases": []
+  },
+  {
+   "id": "trade.list-order-history",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "scroll": "role=tab[name=\"Order history\"]",
+     "block": "end"
+    },
+    {
+     "click": "role=tab[name=\"Order history\"]"
+    },
+    {
+     "wait": 900
+    }
+   ],
+   "aliases": []
+  },
+  {
+   "id": "trade.list-liquidation",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "scroll": "role=tab[name=\"Liquidation\"]",
+     "block": "end"
+    },
+    {
+     "click": "role=tab[name=\"Liquidation\"]"
+    },
+    {
+     "wait": 900
+    }
+   ],
+   "aliases": []
+  },
+  {
+   "id": "trade.list-assets",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "scroll": "role=tab[name=\"Assets\"]",
+     "block": "end"
+    },
+    {
+     "click": "role=tab[name=\"Assets\"]"
+    },
+    {
+     "wait": 900
+    }
+   ],
+   "aliases": []
+  },
+  {
+   "id": "trade.list-settings",
+   "route": "/trade",
+   "widths": [
+    "d"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "scroll": "role=tab[name=\"Positions\"]",
+     "block": "end"
+    },
+    {
+     "click": "[data-testid=oui-testid-dataList-position-tab-body] >> xpath=ancestor::*[5]//button[not(normalize-space())]",
+     "optional": true
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "order.entry",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "default",
+   "steps": {
+    "d": [],
+    "m": [
+     {
+      "scroll": "[data-testid=oui-testid-orderEntry-side-buy-button]",
+      "block": "center"
+     }
+    ]
+   },
+   "aliases": [
+    "order-entry"
+   ]
+  },
+  {
+   "id": "order.sell",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "open",
+   "steps": {
+    "d": [
+     {
+      "click": "[data-testid=oui-testid-orderEntry-side-sell-button]"
+     }
+    ],
+    "m": [
+     {
+      "scroll": "[data-testid=oui-testid-orderEntry-side-buy-button]",
+      "block": "center"
+     },
+     {
+      "click": "[data-testid=oui-testid-orderEntry-side-sell-button]"
+     }
+    ]
+   }
+  },
+  {
+   "id": "order.market",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "populated",
+   "steps": {
+    "d": [
+     {
+      "click": "[data-testid=oui-testid-orderEntry-orderType-market]"
+     }
+    ],
+    "m": [
+     {
+      "scroll": "[data-testid=oui-testid-orderEntry-side-buy-button]",
+      "block": "center"
+     },
+     {
+      "click": "[data-testid=oui-testid-orderEntry-orderType-button]"
+     },
+     {
+      "wait": 700
+     },
+     {
+      "click": "text=\"Market\"",
+      "nth": -1
+     },
+     {
+      "wait": 600
+     }
+    ]
+   },
+   "connect": true
+  },
+  {
+   "id": "order.type-menu",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "populated",
+   "steps": {
+    "d": [
+     {
+      "click": "[data-testid=oui-testid-orderEntry-orderType-advanced-select]"
+     },
+     {
+      "wait": 700
+     }
+    ],
+    "m": [
+     {
+      "scroll": "[data-testid=oui-testid-orderEntry-side-buy-button]",
+      "block": "center"
+     },
+     {
+      "click": "[data-testid=oui-testid-orderEntry-orderType-button]"
+     },
+     {
+      "wait": 900
+     }
+    ]
+   },
+   "connect": true
+  },
+  {
+   "id": "order.stop-limit",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "populated",
+   "steps": {
+    "d": [
+     {
+      "click": "[data-testid=oui-testid-orderEntry-orderType-advanced-select]"
+     },
+     {
+      "wait": 600
+     },
+     {
+      "click": "text=\"Stop limit\"",
+      "nth": -1
+     },
+     {
+      "wait": 700
+     }
+    ],
+    "m": [
+     {
+      "scroll": "[data-testid=oui-testid-orderEntry-side-buy-button]",
+      "block": "center"
+     },
+     {
+      "click": "[data-testid=oui-testid-orderEntry-orderType-button]"
+     },
+     {
+      "wait": 800
+     },
+     {
+      "click": "text=\"Stop limit\"",
+      "nth": -1
+     },
+     {
+      "wait": 700
+     }
+    ]
+   },
+   "aliases": [
+    "stop-limit"
+   ],
+   "connect": true
+  },
+  {
+   "id": "order.stop-market",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "populated",
+   "steps": {
+    "d": [
+     {
+      "click": "[data-testid=oui-testid-orderEntry-orderType-advanced-select]"
+     },
+     {
+      "wait": 600
+     },
+     {
+      "click": "text=\"Stop market\"",
+      "nth": -1
+     },
+     {
+      "wait": 700
+     }
+    ],
+    "m": [
+     {
+      "scroll": "[data-testid=oui-testid-orderEntry-side-buy-button]",
+      "block": "center"
+     },
+     {
+      "click": "[data-testid=oui-testid-orderEntry-orderType-button]"
+     },
+     {
+      "wait": 800
+     },
+     {
+      "click": "text=\"Stop market\"",
+      "nth": -1
+     },
+     {
+      "wait": 700
+     }
+    ]
+   },
+   "aliases": [
+    "stop-market"
+   ],
+   "connect": true
+  },
+  {
+   "id": "order.scaled",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "populated",
+   "steps": {
+    "d": [
+     {
+      "click": "[data-testid=oui-testid-orderEntry-orderType-advanced-select]"
+     },
+     {
+      "wait": 600
+     },
+     {
+      "click": "text=\"Scaled\"",
+      "nth": -1
+     },
+     {
+      "wait": 700
+     }
+    ],
+    "m": [
+     {
+      "scroll": "[data-testid=oui-testid-orderEntry-side-buy-button]",
+      "block": "center"
+     },
+     {
+      "click": "[data-testid=oui-testid-orderEntry-orderType-button]"
+     },
+     {
+      "wait": 800
+     },
+     {
+      "click": "text=\"Scaled\"",
+      "nth": -1
+     },
+     {
+      "wait": 700
+     }
+    ]
+   },
+   "aliases": [
+    "scaled-order"
+   ],
+   "connect": true
+  },
+  {
+   "id": "order.trailing-stop",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "populated",
+   "steps": {
+    "d": [
+     {
+      "click": "[data-testid=oui-testid-orderEntry-orderType-advanced-select]"
+     },
+     {
+      "wait": 600
+     },
+     {
+      "click": "text=\"Trailing stop\"",
+      "nth": -1
+     },
+     {
+      "wait": 700
+     }
+    ],
+    "m": [
+     {
+      "scroll": "[data-testid=oui-testid-orderEntry-side-buy-button]",
+      "block": "center"
+     },
+     {
+      "click": "[data-testid=oui-testid-orderEntry-orderType-button]"
+     },
+     {
+      "wait": 800
+     },
+     {
+      "click": "text=\"Trailing stop\"",
+      "nth": -1
+     },
+     {
+      "wait": 700
+     }
+    ]
+   },
+   "aliases": [
+    "trailing-stop"
+   ],
+   "connect": true
+  },
+  {
+   "id": "order.limit-filled",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "open",
+   "steps": {
+    "d": [
+     {
+      "fill": "#order_price_input",
+      "value": "1000"
+     },
+     {
+      "fill": "#order_quantity_input",
+      "value": "0.5"
+     },
+     {
+      "wait": 800
+     }
+    ],
+    "m": [
+     {
+      "scroll": "[data-testid=oui-testid-orderEntry-side-buy-button]",
+      "block": "center"
+     },
+     {
+      "fill": "#order_price_input",
+      "value": "1000"
+     },
+     {
+      "fill": "#order_quantity_input",
+      "value": "0.5"
+     },
+     {
+      "wait": 800
+     }
+    ]
+   },
+   "aliases": [
+    "limit-order"
+   ]
+  },
+  {
+   "id": "order.tpsl-on",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "open",
+   "steps": {
+    "d": [
+     {
+      "click": "#order_entry_tpsl"
+     },
+     {
+      "wait": 700
+     }
+    ],
+    "m": [
+     {
+      "scroll": "[data-testid=oui-testid-orderEntry-side-buy-button]",
+      "block": "center"
+     },
+     {
+      "scroll": "#order_entry_tpsl",
+      "block": "center"
+     },
+     {
+      "click": "#order_entry_tpsl"
+     },
+     {
+      "wait": 700
+     }
+    ]
+   }
+  },
+  {
+   "id": "order.order-size-unit",
+   "route": "/trade",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "open",
+   "steps": {
+    "d": [
+     {
+      "click": "[role=combobox]:has-text('Order size')"
+     },
+     {
+      "wait": 700
+     }
+    ],
+    "m": [
+     {
+      "scroll": "[data-testid=oui-testid-orderEntry-side-buy-button]",
+      "block": "center"
+     },
+     {
+      "scroll": "[role=combobox]:has-text('Order size')",
+      "block": "center"
+     },
+     {
+      "click": "[role=combobox]:has-text('Order size')"
+     },
+     {
+      "wait": 700
+     }
+    ]
+   }
+  },
+  {
+   "id": "trade-m.trades",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "role=tab[name=\"Trades\"]"
+    },
+    {
+     "wait": 1200
+    }
+   ],
+   "aliases": [
+    "book-tab"
+   ]
+  },
+  {
+   "id": "trade-m.data",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "role=tab[name=\"Data\"]"
+    },
+    {
+     "wait": 1200
+    }
+   ]
+  },
+  {
+   "id": "trade-m.markets-sheet",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": ".oui-symbol-info-bar-mobile >> text=ETH"
+    },
+    {
+     "wait": 1200
+    }
+   ],
+   "aliases": [
+    "markets-sheet"
+   ]
+  },
+  {
+   "id": "trade-m.account-sheet",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": ".oui-symbol-info-bar-mobile >> text=Total value"
+    },
+    {
+     "wait": 1200
+    }
+   ],
+   "aliases": [
+    "account-sheet"
+   ]
+  },
+  {
+   "id": "trade-m.funding-sheet",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "scroll": "#oui-orderbook-mobile",
+     "block": "center"
+    },
+    {
+     "click": "text=Est. funding rate"
+    },
+    {
+     "wait": 1200
+    }
+   ],
+   "aliases": [
+    "funding-sheet"
+   ]
+  },
+  {
+   "id": "trade-m.qty-unit",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "scroll": "#oui-orderbook-mobile",
+     "block": "center"
+    },
+    {
+     "click": "#oui-orderbook-mobile >> text=Quantity"
+    },
+    {
+     "wait": 1000
+    }
+   ]
+  },
+  {
+   "id": "trade-m.mark-tips",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "scroll": "#oui-orderbook-mobile",
+     "block": "center"
+    },
+    {
+     "click": "#oui-orderbook-mobile [role=button][aria-label]"
+    },
+    {
+     "wait": 1000
+    }
+   ]
+  },
+  {
+   "id": "trade-m.chart-more",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "[aria-haspopup=menu]:has-text('More')"
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "trade-m.list-positions",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "scroll": "role=tab[name=\"Positions\"]",
+     "block": "start"
+    },
+    {
+     "click": "role=tab[name=\"Positions\"]"
+    },
+    {
+     "wait": 900
+    }
+   ],
+   "aliases": [
+    "lists"
+   ]
+  },
+  {
+   "id": "trade-m.list-pending",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "scroll": "role=tab[name=\"Pending\"]",
+     "block": "start"
+    },
+    {
+     "click": "role=tab[name=\"Pending\"]"
+    },
+    {
+     "wait": 900
+    }
+   ],
+   "aliases": []
+  },
+  {
+   "id": "trade-m.list-tpsl",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "scroll": "role=tab[name=\"TP/SL\"]",
+     "block": "start"
+    },
+    {
+     "click": "role=tab[name=\"TP/SL\"]"
+    },
+    {
+     "wait": 900
+    }
+   ],
+   "aliases": []
+  },
+  {
+   "id": "trade-m.list-history",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "scroll": "role=tab[name=\"History\"]",
+     "block": "start"
+    },
+    {
+     "click": "role=tab[name=\"History\"]"
+    },
+    {
+     "wait": 900
+    }
+   ],
+   "aliases": []
+  },
+  {
+   "id": "trade-m.list-liquidation",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "scroll": "role=tab[name=\"Liquidation\"]",
+     "block": "start"
+    },
+    {
+     "click": "role=tab[name=\"Liquidation\"]"
+    },
+    {
+     "wait": 900
+    }
+   ],
+   "aliases": []
+  },
+  {
+   "id": "trade-m.list-assets",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "scroll": "role=tab[name=\"Assets\"]",
+     "block": "start"
+    },
+    {
+     "click": "role=tab[name=\"Assets\"]"
+    },
+    {
+     "wait": 900
+    }
+   ],
+   "aliases": []
+  },
+  {
+   "id": "trade-m.full",
+   "route": "/trade",
+   "widths": [
+    "m"
+   ],
+   "state": "fullpage",
+   "full": true
+  },
+  {
+   "id": "markets.funding",
+   "route": "/markets",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "[data-testid=oui-testid-funding-tab]"
+    },
+    {
+     "wait": 1500
+    }
+   ],
+   "aliases": [
+    "funding"
+   ]
+  },
+  {
+   "id": "markets.crypto",
+   "route": "/markets",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "open",
+   "steps": {
+    "d": [
+     {
+      "click": "[data-testid=oui-testid-markets-crypto-tab]"
+     },
+     {
+      "wait": 900
+     }
+    ],
+    "m": [
+     {
+      "scroll": "role=tab[name=\"Crypto\"]",
+      "block": "center"
+     },
+     {
+      "click": "role=tab[name=\"Crypto\"]"
+     },
+     {
+      "wait": 900
+     }
+    ]
+   }
+  },
+  {
+   "id": "markets.tradfi",
+   "route": "/markets",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "open",
+   "steps": {
+    "d": [
+     {
+      "click": "[data-testid=oui-testid-markets-rwa-tab]"
+     },
+     {
+      "wait": 900
+     }
+    ],
+    "m": [
+     {
+      "scroll": "role=tab[name=\"TradFi\"]",
+      "block": "center"
+     },
+     {
+      "click": "role=tab[name=\"TradFi\"]"
+     },
+     {
+      "wait": 900
+     }
+    ]
+   }
+  },
+  {
+   "id": "markets.favorites-empty",
+   "route": "/markets",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "empty",
+   "steps": {
+    "d": [
+     {
+      "click": "[data-testid=oui-testid-markets-favorites-tab]"
+     },
+     {
+      "wait": 900
+     }
+    ],
+    "m": [
+     {
+      "scroll": "role=tab[name=\"All markets\"]",
+      "block": "center"
+     },
+     {
+      "click": "[role=tab][id$=trigger-favorites]"
+     },
+     {
+      "wait": 900
+     }
+    ]
+   }
+  },
+  {
+   "id": "markets.search",
+   "route": "/markets",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "open",
+   "steps": {
+    "d": [
+     {
+      "fill": "input[placeholder='Search market']",
+      "value": "ET"
+     },
+     {
+      "wait": 900
+     }
+    ],
+    "m": [
+     {
+      "scroll": "input[placeholder='Search market']",
+      "block": "center"
+     },
+     {
+      "fill": "input[placeholder='Search market']",
+      "value": "ET"
+     },
+     {
+      "wait": 900
+     }
+    ]
+   }
+  },
+  {
+   "id": "markets.search-none",
+   "route": "/markets",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "empty",
+   "steps": {
+    "d": [
+     {
+      "fill": "input[placeholder='Search market']",
+      "value": "ZZZQ"
+     },
+     {
+      "wait": 900
+     }
+    ],
+    "m": [
+     {
+      "scroll": "input[placeholder='Search market']",
+      "block": "center"
+     },
+     {
+      "fill": "input[placeholder='Search market']",
+      "value": "ZZZQ"
+     },
+     {
+      "wait": 900
+     }
+    ]
+   }
+  },
+  {
+   "id": "markets.row-favorite-menu",
+   "route": "/markets",
+   "widths": [
+    "d"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "[data-testid=oui-testid-markets-table-row-favorite-icon]"
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "markets-m.top-gainers",
+   "route": "/markets",
+   "widths": [
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "role=tab[name=\"Top gainers\"]"
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "portfolio.history-withdrawals",
+   "route": "/portfolio/history",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "click": "role=tab[name=\"Withdrawals\"]",
+     "optional": false
+    },
+    {
+     "wait": 900
+    }
+   ]
+  },
+  {
+   "id": "portfolio.history-funding",
+   "route": "/portfolio/history",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "click": "role=tab[name=\"Funding\"]",
+     "optional": false
+    },
+    {
+     "wait": 900
+    }
+   ]
+  },
+  {
+   "id": "portfolio.history-distribution",
+   "route": "/portfolio/history",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "click": "role=tab[name=\"Distribution\"]",
+     "optional": false
+    },
+    {
+     "wait": 900
+    }
+   ]
+  },
+  {
+   "id": "portfolio.history-transfer-history",
+   "route": "/portfolio/history",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "click": "role=tab[name=\"Transfer history\"]",
+     "optional": false
+    },
+    {
+     "wait": 900
+    }
+   ]
+  },
+  {
+   "id": "portfolio.history-convert-history",
+   "route": "/portfolio/history",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "click": "role=tab[name=\"Convert history\"]",
+     "optional": false
+    },
+    {
+     "wait": 900
+    }
+   ]
+  },
+  {
+   "id": "portfolio.history-vaults",
+   "route": "/portfolio/history",
+   "widths": [
+    "d",
+    "m"
+   ],
+   "state": "empty",
+   "steps": [
+    {
+     "click": "role=tab[name=\"Vaults\"]",
+     "optional": false
+    },
+    {
+     "wait": 900
+    }
+   ]
+  },
+  {
+   "id": "portfolio.history-daterange",
+   "route": "/portfolio/history",
+   "widths": [
+    "d"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "button:has-text(' - 20')"
+    },
+    {
+     "wait": 900
+    }
+   ]
+  },
+  {
+   "id": "portfolio.history-source",
+   "route": "/portfolio/history",
+   "widths": [
+    "d"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "[role=combobox]",
+     "nth": 0
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "portfolio.sidebar-collapsed",
+   "route": "/portfolio",
+   "widths": [
+    "d"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "text=Portfolio >> xpath=following::*[name()='svg'][1]",
+     "optional": true
+    },
+    {
+     "wait": 800
+    }
+   ]
+  },
+  {
+   "id": "portfolio-m.performance",
+   "route": "/portfolio",
+   "widths": [
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "text=Performance"
+    },
+    {
+     "wait": 1200
+    }
+   ]
+  },
+  {
+   "id": "portfolio-m.deposit",
+   "route": "/portfolio",
+   "widths": [
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "text=Deposit",
+     "nth": 0
+    },
+    {
+     "wait": 1200
+    }
+   ]
+  },
+  {
+   "id": "portfolio-m.settings",
+   "route": "/portfolio",
+   "widths": [
+    "m"
+   ],
+   "state": "open",
+   "steps": [
+    {
+     "click": "text=Settings"
+    },
+    {
+     "wait": 1500
+    }
+   ]
+  }
+ ]
+}
