@@ -1,7 +1,12 @@
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { type VariantProps } from "tailwind-variants";
-import { CaretDownIcon, CaretUpIcon } from "../icon";
+import {
+  CaretDownIcon,
+  CaretUpIcon,
+  CheckIcon,
+  ChevronDownIcon,
+} from "../icon";
 import { tv } from "../utils/tv";
 
 const selectVariants = tv(
@@ -78,17 +83,6 @@ const selectVariants = tv(
         "hover:oui-bg-base-5",
         "focus:oui-bg-base-5",
         "data-[state=checked]:oui-text-base-contrast",
-        // 16 check, 12 from the end, drawn on the selected row.
-        "data-[state=checked]:after:oui-absolute",
-        "data-[state=checked]:after:oui-end-4",
-        "data-[state=checked]:after:oui-top-1/2",
-        "data-[state=checked]:after:oui-h-3",
-        "data-[state=checked]:after:oui-w-2",
-        "data-[state=checked]:after:-oui-translate-y-2/3",
-        "data-[state=checked]:after:oui-rotate-45",
-        "data-[state=checked]:after:oui-border-b-2",
-        "data-[state=checked]:after:oui-border-r-2",
-        "data-[state=checked]:after:oui-border-base-contrast",
         "data-[disabled]:oui-pointer-events-none",
         "data-[disabled]:oui-opacity-disabled",
       ],
@@ -242,7 +236,7 @@ const SelectTrigger = React.forwardRef<
               asChild
               className="oui-transition-transform group-data-[state=open]:oui-rotate-180 group-data-[state=closed]:oui-rotate-0"
             >
-              <CaretDownIcon
+              <ChevronDownIcon
                 size={16}
                 className={selectVariants({ size, variant }).icon()}
                 opacity={1}
@@ -345,6 +339,10 @@ const SelectItem = React.forwardRef<
         </SelectPrimitive.ItemIndicator>
       </span> */}
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      {/* The selected row's 16 check, 12 from the end. */}
+      <SelectPrimitive.ItemIndicator className="oui-absolute oui-end-3 oui-flex oui-items-center">
+        <CheckIcon size={16} opacity={1} className="oui-text-base-contrast" />
+      </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
   );
 });
