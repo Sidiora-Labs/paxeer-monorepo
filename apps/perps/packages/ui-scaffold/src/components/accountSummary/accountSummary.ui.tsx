@@ -555,7 +555,7 @@ export const AccountSummary: React.FC<AccountSummaryUi> = (props) => {
           onOpenAutoFocus: (event) => event.preventDefault(),
           sideOffset: 12,
           className:
-            "oui-w-80 oui-rounded oui-border oui-border-line oui-px-0 oui-py-2",
+            "oui-w-80 oui-rounded oui-border oui-border-line oui-p-4",
         }}
         arrow
       >

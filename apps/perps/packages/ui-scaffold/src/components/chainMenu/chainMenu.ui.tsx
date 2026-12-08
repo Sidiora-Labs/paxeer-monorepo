@@ -111,7 +111,7 @@ export const ChainMenu = (props: UseChainMenuScriptReturn) => {
           sideOffset={4}
           collisionPadding={{ left: 16, right: 16 }}
           className={cn(
-            "oui-bg-base-8 oui-w-screen oui-max-w-md oui-p-4 oui-rounded",
+            "oui-bg-base-8 oui-w-screen oui-max-w-md oui-px-0 oui-py-2 oui-rounded",
             "oui-border oui-border-line",
             "oui-font-semibold",
           )}
