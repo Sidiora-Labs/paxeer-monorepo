@@ -950,8 +950,10 @@ async function connectStub(page) {
   const gone = async (ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (!(await cw.isVisible().catch(() => false))) return true; await sleep(500); } return false; };
   // ONE press of the connect button and ONE of the injected choice (each after a settled page and a stable box); no
   // second attempt and no reconnect after a reload
-  if (!(await topOverlay(page))) await safeClick(cw, "connect (stub)");
+  // pressed unless the connect choice is already shown (an unrelated popper, such as the phone's QR hint, is no reason
+  // to skip the one press)
   const inj = page.getByRole("dialog").getByRole("button", { name: "Injected", exact: true }).first();
+  if (!(await inj.isVisible().catch(() => false))) await safeClick(cw, "connect (stub)");
   await inj.waitFor({ state: "visible", timeout: 20000 }).catch(() => {});
   if (await inj.count()) {
     const r = await safeClick(inj, "connect injected stub", { allow: /^injected$/i });
