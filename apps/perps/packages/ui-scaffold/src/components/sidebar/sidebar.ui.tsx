@@ -61,7 +61,7 @@ const menuItemVariants = tv({
           "oui-rounded-full",
           "oui-text-base-contrast-54",
           "hover:oui-bg-base-6 hover:oui-text-base-contrast",
-          "[&_svg]:oui-size-5 [&_path]:oui-fill-current",
+          "[&_svg]:oui-size-5 [&_svg]:oui-text-inherit [&_path]:oui-fill-current",
         ],
       },
     },
@@ -105,7 +105,6 @@ const MenuItem = React.memo<
       data-actived={props.active}
       disabled={item.disabled}
       className={button()}
-      aria-label={props.open ? undefined : item.name}
       aria-current={!props.open && props.active ? "page" : undefined}
       onClick={() => {
         props.onClick?.(item);
@@ -113,6 +112,7 @@ const MenuItem = React.memo<
     >
       <Flex itemAlign={"center"} gap={2} as="span">
         <div className={props.open ? undefined : "oui-flex"}>{item.icon}</div>
+        {!props.open && <span className="oui-sr-only">{item.name}</span>}
         {props.open && (
           <Text.gradient
             color={props.active ? "brand" : "inherit"}
@@ -222,15 +222,6 @@ const SideBarHeader: React.FC<SideBarHeaderProps> = (props) => {
     onClick: props.onToggle,
   };
 
-  // a bar that cannot change its width (the icon rail) shows no toggle
-  if (!props.onToggle) {
-    return props.open ? (
-      <Flex itemAlign="center" className="oui-h-6">
-        {titleElemet}
-      </Flex>
-    ) : null;
-  }
-
   return (
     <Flex
       justify={props.open ? "between" : "center"}
@@ -270,17 +261,16 @@ const SideBar: React.FC<SideBarProps> = (props) => {
       className={cn("oui-group/bar", props.className)}
       style={props.style}
     >
-      <SideBarHeader
-        open={open}
-        title={props.title}
-        onToggle={
-          props.onOpenChange
-            ? () => {
-                props.onOpenChange?.(!open);
-              }
-            : undefined
-        }
-      />
+      {/* a collapsed bar that cannot be opened (the icon rail) has no header */}
+      {(open || props.onOpenChange) && (
+        <SideBarHeader
+          open={open}
+          title={props.title}
+          onToggle={() => {
+            props.onOpenChange?.(!open);
+          }}
+        />
+      )}
       <SideMenus
         menus={items}
         current={current}

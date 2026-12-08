@@ -90,7 +90,6 @@ export const Scaffold: React.FC<PropsWithChildren<ScaffoldProps>> = (props) => {
       topNavbarHeight={state.topNavbarHeight}
       footerHeight={state.footerHeight}
       announcementHeight={state.announcementHeight}
-      navRail={!state.isMobile && state.rail.items.length > 0}
     >
       {renderContent()}
     </ScaffoldProvider>

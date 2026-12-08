@@ -7,7 +7,6 @@ import { ChainMenuWidget } from "../chainMenu";
 import { LanguageSwitcherWidget } from "../languageSwitcher";
 import { MessageCenterWidget } from "../messageCenter/msgCenter.widget";
 import { SubAccountWidget } from "../subAccount";
-import { useScaffoldContext } from "../scaffold/scaffoldContext";
 import { CampaignButton } from "./campaignButton";
 import { LinkDeviceWidget } from "./linkDevice";
 import { MainLogo } from "./mainLogo";
@@ -31,8 +30,8 @@ export const MainNav: FC<PropsWithChildren<MainNavScriptReturn>> = (props) => {
     !props.disabledConnect && props.wrongNetwork && props.isConnected;
 
   const { isDesktop } = useScreen();
-  // the main menus and the logo live in the navigation rail; the bar keeps the account controls
-  const { navRail } = useScaffoldContext();
+  // on desktop the scaffold draws the main menus and the logo in its navigation rail; the bar keeps the account controls
+  const navRail = !!props.mainMenus?.items?.length;
 
   const children = useMemo(() => {
     if (typeof props.children === "undefined") {

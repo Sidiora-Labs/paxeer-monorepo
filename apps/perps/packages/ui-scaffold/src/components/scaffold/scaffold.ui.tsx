@@ -65,6 +65,30 @@ export const DesktopScaffold: React.FC<DesktopScaffoldProps> = (props) => {
       <DefaultTradingViewTncLink />
     );
 
+  // the main navigation stays in the page banner, drawn as a fixed rail on the left edge
+  const railNav = showRail ? (
+    <nav
+      aria-label="Main"
+      className={cn(
+        "oui-scaffold-rail",
+        "oui-fixed oui-inset-y-0 oui-left-0 oui-z-30",
+        "oui-flex oui-flex-col oui-items-center",
+        "oui-bg-base-10 oui-border-r oui-border-line",
+      )}
+      style={{ width: rail.width }}
+    >
+      <div className="oui-flex oui-py-5">
+        <RailLogo />
+      </div>
+      <SideBar
+        open={false}
+        items={rail.items}
+        current={rail.current}
+        onItemSelect={rail.onItemSelect}
+      />
+    </nav>
+  ) : null;
+
   return (
     <div
       style={{
@@ -80,31 +104,6 @@ export const DesktopScaffold: React.FC<DesktopScaffoldProps> = (props) => {
         classNames?.root,
       )}
     >
-      {showRail && (
-        <nav
-          aria-label="Main"
-          className={cn(
-            "oui-scaffold-rail",
-            "oui-fixed oui-left-0 oui-top-0 oui-z-30",
-            "oui-flex oui-flex-col oui-items-center",
-            "oui-bg-base-10 oui-border-r oui-border-line",
-          )}
-          style={{
-            width: rail.width,
-            height: `calc(100vh - ${footerHeight}px)`,
-          }}
-        >
-          <div className="oui-flex oui-py-5">
-            <RailLogo />
-          </div>
-          <SideBar
-            open={false}
-            items={rail.items}
-            current={rail.current}
-            onItemSelect={rail.onItemSelect}
-          />
-        </nav>
-      )}
       {/* topNavbar */}
       <Box
         ref={topNavbarRef}
@@ -113,7 +112,14 @@ export const DesktopScaffold: React.FC<DesktopScaffoldProps> = (props) => {
           classNames?.topNavbar,
         )}
       >
-        {topBar ?? <MainNavWidget {...mainNavProps} />}
+        {topBar ? (
+          <>
+            {railNav}
+            {topBar}
+          </>
+        ) : (
+          <MainNavWidget {...mainNavProps}>{railNav}</MainNavWidget>
+        )}
       </Box>
       <div
         className={cn(
@@ -187,11 +193,12 @@ export const DesktopScaffold: React.FC<DesktopScaffoldProps> = (props) => {
       <Box
         ref={footerRef}
         className={cn(
-          "oui-scaffold-footer oui-w-full oui-bg-base-10",
-          "oui-fixed oui-bottom-0 oui-z-50",
-          "oui-border-t oui-border-line-12",
+          "oui-scaffold-footer oui-bg-base-10",
+          "oui-fixed oui-bottom-0 oui-right-0 oui-z-50",
+          "oui-border-t oui-border-line",
           classNames?.footer,
         )}
+        style={{ left: showRail ? rail.width : 0 }}
       >
         {footer || <FooterWidget {...footerProps} trailing={trailing} />}
       </Box>
