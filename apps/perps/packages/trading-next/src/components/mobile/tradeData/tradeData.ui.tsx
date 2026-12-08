@@ -7,7 +7,7 @@ export const TradeData: FC<TradeDataState> = (props) => {
   const { t } = useTranslation();
 
   return (
-    <Flex direction={"column"} gap={2}>
+    <Flex direction={"row"} wrap={"wrap"} itemAlign={"start"} gapY={6}>
       <Row
         title={t("common.markPrice")}
         value={props.ticker?.mark_price}
@@ -55,13 +55,25 @@ const Row = (props: {
 }) => {
   const { title, value, showUSDC, dp, rule = "price" } = props;
   return (
-    <Flex justify={"between"} width={"100%"} className="oui-text-xs">
-      <Text intensity={36}>{title}</Text>
+    <Flex
+      direction={"column"}
+      itemAlign={"start"}
+      justify={"start"}
+      width={"33.3333%"}
+      className="oui-min-w-0 oui-pe-2 oui-text-2xs"
+    >
+      <Text size="2xs" weight="semibold" intensity={54}>{title}</Text>
       <Flex gap={1}>
-        <Text.numeral rule={rule} dp={dp} intensity={80}>
+        <Text.numeral
+          rule={rule}
+          dp={dp}
+          size="2xs"
+          weight="semibold"
+          intensity={98}
+        >
           {value}
         </Text.numeral>
-        {showUSDC && <Text intensity={36}>USDL</Text>}
+        {showUSDC && <Text size="2xs" weight="semibold" intensity={54}>USDL</Text>}
       </Flex>
     </Flex>
   );

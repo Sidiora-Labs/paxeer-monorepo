@@ -12,7 +12,8 @@ export const FundingRate: FC<FundingRateState> = (props) => {
     <Flex direction={"column"} itemAlign={"start"} pb={2}>
       <Text
         size="2xs"
-        intensity={36}
+        weight="semibold"
+        intensity={54}
         className="oui-cursor-pointer oui-underline oui-decoration-line-16 oui-decoration-dashed oui-underline-offset-4"
         onClick={onClick}
       >
@@ -21,9 +22,9 @@ export const FundingRate: FC<FundingRateState> = (props) => {
       {predFundingRate === null ? (
         "--"
       ) : (
-        <div className="paxeer-network-flex paxeer-network-gap-1 oui-text-2xs oui-text-base-contrast-36">
+        <div className="paxeer-network-flex paxeer-network-gap-1 oui-flex oui-gap-1 oui-text-2xs oui-font-semibold oui-text-base-contrast-54">
           {/* <span className="paxeer-network-text-warning-darken">{`${predFundingRate}%`}</span> */}
-          <Text.numeral suffix="%" dp={4} intensity={80}>
+          <Text.numeral suffix="%" dp={4} weight="semibold" intensity={98}>
             {predFundingRate ?? "--"}
           </Text.numeral>
           <span>{" in"}</span>
