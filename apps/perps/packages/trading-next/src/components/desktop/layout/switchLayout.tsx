@@ -177,7 +177,7 @@ export const SwitchLayoutDropDown: FC<PropsWithChildren<SwitchLayoutProps>> = (
         itemAlign="center"
         justify="between"
         mt={3}
-        className="oui-mb-3 oui-w-full"
+        className="oui-mb-3 oui-w-full oui-px-5"
       >
         <Text size="sm" weight="semibold" intensity={98}>
           {t("trading.layout")}
@@ -192,7 +192,7 @@ export const SwitchLayoutDropDown: FC<PropsWithChildren<SwitchLayoutProps>> = (
         />
       </Flex>
       <Divider />
-      <Flex direction="column" gapY={2} mt={4} itemAlign="start">
+      <Flex direction="column" gapY={2} mt={4} px={5} itemAlign="start">
         <Text size="xs" weight="semibold" intensity={54}>
           {String(t("trading.layout.advanced"))}
         </Text>
@@ -201,7 +201,7 @@ export const SwitchLayoutDropDown: FC<PropsWithChildren<SwitchLayoutProps>> = (
           {renderItem("right")}
         </Flex>
       </Flex>
-      <Flex direction="column" gapY={2} mt={4} itemAlign="start">
+      <Flex direction="column" gapY={2} mt={4} px={5} pb={3} itemAlign="start">
         <Text size="xs" weight="semibold" intensity={54}>
           {String(t("trading.layout.markets"))}
         </Text>
@@ -223,7 +223,7 @@ export const SwitchLayoutDropDown: FC<PropsWithChildren<SwitchLayoutProps>> = (
           onCloseAutoFocus={(e) => e.preventDefault()}
           onClick={(e) => e.stopPropagation()}
           align="end"
-          className={cn("oui-bg-base-8 oui-px-5 oui-pb-5 oui-pt-2")}
+          className={cn("oui-bg-base-8 oui-px-0 oui-py-2")}
         >
           {content}
         </DropdownMenuContent>
