@@ -21,7 +21,7 @@
   border-style: dashed;
   border-color: transparent;
   border-width: 1px;
-  background-color: rgb(var(--oui-color-base-7));
+  background-color: rgb(var(--oui-color-base-5));
   background-clip: padding-box;
 }
 
@@ -40,7 +40,7 @@
   *,
   :where(html) {
     scrollbar-width: thin;
-    scrollbar-color: rgb(var(--oui-color-base-7)) transparent;
+    scrollbar-color: rgb(var(--oui-color-base-5)) transparent;
   }
 
   .hide-scrollbar,

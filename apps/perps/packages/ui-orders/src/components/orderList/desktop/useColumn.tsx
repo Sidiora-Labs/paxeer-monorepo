@@ -302,10 +302,10 @@ function instrument(option?: {
       const showGray = grayCell(record);
 
       return (
-        <Flex gap={2} className="oui-py-1">
+        <Flex gap={2} className="oui-items-stretch">
           <div
             className={cn(
-              "oui-h-8 oui-w-1 oui-shrink-0 oui-rounded-sm",
+              "oui-min-h-8 oui-w-1 oui-shrink-0 oui-self-stretch oui-rounded-sm",
               record.side === OrderSide.BUY
                 ? "oui-bg-trade-profit"
                 : "oui-bg-trade-loss",

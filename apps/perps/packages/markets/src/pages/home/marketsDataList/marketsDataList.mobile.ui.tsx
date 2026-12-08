@@ -31,8 +31,10 @@ export type MobileMarketsDataListProps = UseMarketsDataListScript;
 
 // Rows 60 on the phone: coin 24, symbol and figures 14 (secondary lines
 // keep the 54 intensity from the shared columns).
+// The symbol span renders at xs in the first cell and is lifted to 14; the
+// leverage badge (oui-rounded-sm) keeps its own size.
 const TWO_LINE_MARKET_ROW_CLASS =
-  "!oui-h-row-dense [&_.oui-text-2xs]:oui-text-sm [&_.oui-rounded-full.oui-shrink-0]:oui-size-6";
+  "!oui-h-row-dense [&>td:first-child_.oui-text-xs:not(.oui-rounded-sm)]:oui-text-sm [&_.oui-text-2xs:not(.oui-rounded-sm)]:oui-text-sm [&_.oui-rounded-full.oui-shrink-0]:oui-size-6";
 
 type BuiltInTabMeta = {
   title: React.ReactNode;

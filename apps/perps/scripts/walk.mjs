@@ -845,6 +845,10 @@ const TYPES = Object.keys(TYPE_INPUTS);
 // press the side). A restructured build: pinned Buy/Sell buttons open the same form in a sheet.
 async function openMobileOrderForm(page, side) {
   const form = page.locator(FORM).first();
+  // an inline form that is mounted but not yet shown (a slow host, a lazy chunk) is waited for, never bypassed by a press
+  if (await form.count() && !(await form.isVisible().catch(() => false)) && !(await formInStep(page))) {
+    await form.waitFor({ state: "visible", timeout: 6000 }).catch(() => {});
+  }
   if (await form.count() && await form.isVisible().catch(() => false)) {
     await form.scrollIntoViewIfNeeded().catch(() => {});
     const r = await setSide(page, side);
@@ -861,9 +865,19 @@ async function openMobileOrderForm(page, side) {
     const r = await safeClick(b, `open order form ${side}`, { allow: /^(buy|sell)(\s*\/\s*(long|short))?$/i });
     if (!r.ok) continue;
     await form.waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
-    if (await form.isVisible().catch(() => false)) { await setSide(page, side); return { access: "sheet", side: "ok" }; }
+    if (await form.isVisible().catch(() => false)) {
+      // "sheet" only when the form now sits in an opened step; a press that merely let a late inline form render is inline
+      const r = await setSide(page, side);
+      return (await formInStep(page)) ? { access: "sheet", side: "ok" } : { access: "inline", side: r };
+    }
   }
   return { access: "unreachable" };
+}
+// Whether the order form is shown inside a step (a dialog or sheet) rather than inline in the page.
+async function formInStep(page) {
+  const form = page.locator(FORM).first();
+  if (!(await form.count())) return false;
+  return form.evaluate((el) => !!el.closest('[role="dialog"],[role="alertdialog"]')).catch(() => false);
 }
 async function closeMobileOrderForm(page) {
   const hiddenWithin = async (ms) => {
@@ -1014,11 +1028,19 @@ async function walkForm(env, mode, { connected }) {
       await selectType(page, "Limit"); await setSide(page, "buy"); keep.push(["back Limit buy", valuesOf(await formState(page))]);
       out.keepValues = keep;
       // the form's state across closing and reopening (only where the form is behind a step)
-      if (mode === "m" && out.access === "sheet") {
+      // Judged on where the form is at this moment, not on how it was first reached: an inline form is never "closed".
+      if (mode === "m" && out.access === "sheet" && await formInStep(page)) {
         const before = valuesOf(await formState(page));
-        await closeMobileOrderForm(page);
-        await openMobileOrderForm(page, "buy");
-        out.stateSurvivesReopen = JSON.stringify(valuesOf(await formState(page))) === JSON.stringify(before);
+        if (!(await closeMobileOrderForm(page))) out.stateSurvivesReopen = "n/a, the step did not close";
+        else {
+          const again = await openMobileOrderForm(page, "buy");
+          // the reopened step animates in (inputs have no size until it settles): read until it matches or 5 s pass
+          let same = false;
+          for (const t0 = Date.now(); again.access === "sheet" && !same && Date.now() - t0 < 5000; await sleep(400)) {
+            same = JSON.stringify(valuesOf(await formState(page))) === JSON.stringify(before);
+          }
+          out.stateSurvivesReopen = again.access === "sheet" ? same : `n/a, reopened ${again.access}`;
+        }
       } else out.stateSurvivesReopen = "n/a, inline";
       // an order-book row's price lands in the price field
       await clearForm(page); await selectType(page, "Limit");
