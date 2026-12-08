@@ -47,6 +47,70 @@ const DEFAULT_SETTINGS_KEY = "chartProp_default";
 const DEBOUNCE_SAVE_TIME = 300;
 type TradingViewDirection = "ltr" | "rtl";
 
+/*
+  The library stores its own default pane background (its dark gradient
+  #181C27 to #131722, or its light #ffffff) the first time a chart key is
+  used, and a stored background wins over `overrides` on every later load.
+  A stored library default is read as the theme's background; any other
+  stored background is the visitor's own choice and is kept as stored.
+*/
+const isLibraryDefaultPane = (pane: Record<string, unknown>) => {
+  const color = (key: string) => String(pane[key] ?? "").toLowerCase();
+  return (pane.backgroundType ?? "solid") === "gradient"
+    ? color("backgroundGradientStartColor") === "#181c27" &&
+        color("backgroundGradientEndColor") === "#131722"
+    : color("background") === "#ffffff";
+};
+
+const withThemePane = (pane: any, overrides?: Overrides) =>
+  pane && overrides?.["paneProperties.background"] && isLibraryDefaultPane(pane)
+    ? {
+        ...pane,
+        background: overrides["paneProperties.background"],
+        backgroundType: overrides["paneProperties.backgroundType"] ?? "solid",
+      }
+    : pane;
+
+const withThemeBackground = (
+  adapterSetting: any,
+  savedData: any,
+  overrides?: Overrides,
+) => {
+  let initialSettings = adapterSetting;
+  try {
+    const props = JSON.parse(adapterSetting?.chartproperties ?? "null");
+    const pane = withThemePane(props?.paneProperties, overrides);
+    if (pane !== props?.paneProperties) {
+      initialSettings = {
+        ...adapterSetting,
+        chartproperties: JSON.stringify({ ...props, paneProperties: pane }),
+      };
+    }
+  } catch (e) {
+    console.error(e);
+  }
+  const charts = savedData?.charts;
+  const initialData = Array.isArray(charts)
+    ? {
+        ...savedData,
+        charts: charts.map((chart: any) => {
+          const stored = chart?.chartProperties?.paneProperties;
+          const pane = withThemePane(stored, overrides);
+          return pane === stored
+            ? chart
+            : {
+                ...chart,
+                chartProperties: {
+                  ...chart.chartProperties,
+                  paneProperties: pane,
+                },
+              };
+        }),
+      }
+    : savedData;
+  return { initialSettings, initialData };
+};
+
 export interface WidgetOptions {
   fullscreen?: TradingTerminalWidgetOptions["fullscreen"];
   autosize?: TradingTerminalWidgetOptions["autosize"];
@@ -314,6 +378,11 @@ export class Widget {
     // @ts-ignore
     this._adapterSetting = adapterSetting;
     this._savedData = savedData;
+    const { initialSettings, initialData } = withThemeBackground(
+      adapterSetting,
+      savedData,
+      options.overrides,
+    );
     // Pass external enabled_features and disabled_features to getOptions for merging.
     // Explicitly pass custom_indicators_getter so it is never dropped when merging options.
     const mergedOptions = getOptions(
@@ -331,9 +400,9 @@ export class Widget {
       interval:
         adapterSetting["chart.lastUsedTimeBasedResolution"] ??
         widgetOptions.interval,
-      saved_data: savedData,
+      saved_data: initialData,
       settings_adapter: {
-        initialSettings: adapterSetting,
+        initialSettings,
         setValue: (key: string, value: any) => {
           this._adapterSetting = { ...this._adapterSetting, [key]: value };
           this.debounceSaveChartAdapterSetting();
