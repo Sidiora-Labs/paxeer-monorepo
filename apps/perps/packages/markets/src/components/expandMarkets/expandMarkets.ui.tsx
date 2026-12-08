@@ -212,13 +212,13 @@ export const ExpandMarkets: React.FC<ExpandMarketsProps> = (props) => {
       </Box>
       <Tabs
         variant="contained"
-        size="md"
+        size="sm"
         value={activeTab}
         onValueChange={onTabChange}
         classNames={{
           /** Keep tab row from shrinking when Tabs root is a column flex container. */
           tabsListContainer: "oui-shrink-0",
-          tabsList: cn("oui-my-[6px]"),
+          tabsList: cn("oui-py-2"),
           /** Occupy remaining height under triggers; inner ExpandMarketsListPanel supplies flex column. */
           tabsContent:
             "oui-min-h-0 oui-min-w-0 oui-w-full oui-flex-1 oui-overflow-hidden",

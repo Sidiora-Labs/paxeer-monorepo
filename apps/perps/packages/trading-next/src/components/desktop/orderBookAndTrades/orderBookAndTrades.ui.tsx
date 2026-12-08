@@ -22,16 +22,10 @@ const TwoColLayout: React.FC<OrderBookAndTradesState> = (props) => {
       <Flex
         direction={"column"}
         itemAlign={"start"}
-        // pl={3}
-        pt={3}
-        pb={3}
         r="2xl"
-        className="oui-bg-base-9"
+        className="oui-relative oui-bg-base-9"
       >
-        <Title
-          title={t("trading.orderBook")}
-          className="oui-ps-3 oui-text-sm"
-        />
+        <Title title={t("trading.orderBook")} className="oui-px-3" />
         <React.Suspense fallback={null}>
           <OrderBookWidget
             symbol={props.symbol}
@@ -46,14 +40,10 @@ const TwoColLayout: React.FC<OrderBookAndTradesState> = (props) => {
       <Flex
         direction={"column"}
         itemAlign={"start"}
-        py={3}
         r="2xl"
-        className="oui-bg-base-9 oui-h-full"
+        className="oui-relative oui-h-full oui-bg-base-9"
       >
-        <Title
-          title={t("trading.lastTrades")}
-          className="oui-text-sm oui-px-3"
-        />
+        <Title title={t("trading.lastTrades")} className="oui-px-3" />
         <React.Suspense fallback={null}>
           <LastTradesWidget
             symbol={props.symbol}
@@ -74,12 +64,8 @@ const TabLayout: React.FC<OrderBookAndTradesState> = (props) => {
 
   return (
     <Box
-      // pl={3}
-      pt={3}
-      pb={3}
-      pr={0}
       r="2xl"
-      className="oui-bg-base-9"
+      className="oui-relative oui-flex oui-h-full oui-flex-col oui-overflow-hidden oui-bg-base-9 [&>div]:oui-flex [&>div]:oui-min-h-0 [&>div]:oui-flex-1 [&>div]:oui-flex-col"
       style={{ maxHeight: props.containerSize?.height }}
     >
       <Tabs
@@ -89,8 +75,11 @@ const TabLayout: React.FC<OrderBookAndTradesState> = (props) => {
           props.setTab(tab as any);
         }}
         classNames={{
-          tabsList: "oui-ps-3",
-          // tabsContent: props.tab === "lastTrades" ? 'oui-ps-3' : ''
+          // Panel header 44: tabs at the start, the precision chip of the
+          // order book sits over the free end of the strip.
+          tabsListContainer: "oui-h-panel-header oui-shrink-0 oui-bg-base-7",
+          trigger: "xl:oui-flex-none xl:oui-px-2 3xl:oui-px-3",
+          tabsContent: "oui-min-h-0 oui-flex-1",
         }}
         size="lg"
       >
@@ -115,7 +104,7 @@ const TabLayout: React.FC<OrderBookAndTradesState> = (props) => {
                   props.containerSize && props.containerSize.height - 29 - 18,
               }}
               classNames={{
-                root: "oui-pt-[6px]",
+                root: "oui-pt-0",
                 listHeader: "oui-px-3",
                 list: "oui-px-3",
               }}
@@ -130,9 +119,13 @@ const TabLayout: React.FC<OrderBookAndTradesState> = (props) => {
 const Title: React.FC<{ title: string; className?: string }> = (props) => {
   return (
     <Text
-      size="base"
-      intensity={80}
-      className={cn("oui-pb-[5px]", props.className)}
+      size="sm"
+      weight="semibold"
+      intensity={98}
+      className={cn(
+        "oui-flex oui-h-panel-header oui-w-full oui-shrink-0 oui-items-center oui-border-b oui-border-line",
+        props.className,
+      )}
     >
       {props.title}
     </Text>

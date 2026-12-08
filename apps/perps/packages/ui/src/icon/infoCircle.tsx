@@ -13,7 +13,19 @@ export const InfoCircleIcon = React.forwardRef<SVGSVGElement, BaseIconProps>(
         fill="currentColor"
         xmlns="http://www.w3.org/2000/svg"
         opacity={opacity}
-        className={className}
+        className={[
+          (
+            {
+              12: "oui-size-3",
+              16: "oui-size-4",
+              20: "oui-size-5",
+              24: "oui-size-6",
+            } as Record<number, string>
+          )[props.size ?? 0],
+          className,
+        ]
+          .filter(Boolean)
+          .join(" ")}
         ref={ref}
         {...rest}
       >

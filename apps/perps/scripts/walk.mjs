@@ -380,7 +380,7 @@ const STUB_ADDRESS = "0x000000000000000000000000000000000000Ca7e";   // made up;
 const INIT_CONSENT = () => { try { localStorage.setItem("hyperpax_cookie_consent", "declined"); } catch {} };
 function INIT_STUB(address) {
   const writes = []; window.__walkWrites = writes;
-  const provider = { isMetaMask: true, isConnected: () => true, on: () => {}, removeListener: () => {},
+  const provider = { isConnected: () => true, on: () => {}, removeListener: () => {},
     request: async ({ method }) => {
       if (/sign|send|transaction|estimategas|watchasset|addethereumchain/i.test(String(method))) {
         writes.push(String(method));

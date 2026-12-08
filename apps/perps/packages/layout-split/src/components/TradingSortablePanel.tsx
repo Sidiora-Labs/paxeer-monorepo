@@ -102,7 +102,8 @@ export const TradingSortablePanel: FC<
     return (
       <Box
         intensity={900}
-        r="2xl"
+        r="base"
+        border
         p={3}
         className="oui-relative"
         style={{
@@ -123,7 +124,8 @@ export const TradingSortablePanel: FC<
   return (
     <Box
       intensity={900}
-      r="2xl"
+      r="base"
+      border
       p={3}
       width="100%"
       className={cn("oui-relative", props.className)}

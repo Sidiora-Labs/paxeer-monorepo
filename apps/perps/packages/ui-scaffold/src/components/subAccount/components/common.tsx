@@ -24,14 +24,14 @@ export const NickNameTextField = (props: {
         inputFormatter.createRegexInputFormatter(/[^a-zA-Z0-9@,\s_-]/g),
       ]}
       classNames={{
-        label: "oui-text-base-contrast-54 oui-text-xs",
+        label: "oui-text-base-contrast-54 oui-text-xs oui-font-semibold",
         input: "placeholder:oui-text-base-contrast-20 placeholder:oui-text-sm",
       }}
       maxLength={20}
       minLength={1}
       autoComplete="off"
       helpText={t("subAccount.modal.create.nickname.role")}
-      className="oui-mb-4"
+      className="oui-mb-4 oui-rounded"
       color={props.invalid ? "danger" : undefined}
     />
   );

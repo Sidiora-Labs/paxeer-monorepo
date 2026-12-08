@@ -23,7 +23,7 @@ export const LinkDevice: FC<LinkDeviceProps> = (props) => {
     <>
       <Tooltip content={t("linkDevice.tooltip")}>
         <LinkDeviceIcon
-          className="oui-text-base-contrast-80 oui-cursor-pointer hover:oui-fill-base-contrast oui-transition-colors"
+          className="oui-box-border oui-size-9 oui-cursor-pointer oui-rounded-full oui-bg-base-6 oui-p-2 oui-text-base-contrast-80 oui-transition-colors hover:oui-bg-base-5 hover:oui-text-base-contrast"
           onClick={props.showDialog}
         />
       </Tooltip>

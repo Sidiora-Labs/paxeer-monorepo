@@ -31,7 +31,7 @@ export function getColumnPinningProps(
 
   const shadowCls = cnBase(
     "before:oui-block before:oui-absolute",
-    "before:oui-w-[32px] before:oui-h-full",
+    "before:oui-w-8 before:oui-h-full",
     "before:oui-top-0 before:oui-z-[-1]",
     "before:oui-bg-[linear-gradient(90deg,rgba(var(--oui-color-base-10)_/_0.80)_0%,rgba(var(--oui-color-base-10)_/_0.36)_65%,rgba(var(--oui-color-base-10)_/_0.00)_100%)]",
   );
@@ -41,7 +41,7 @@ export function getColumnPinningProps(
     cnBase(
       shadowCls,
       // The shadow sits on the logical outer edge of the pinned group.
-      "before:oui-end-[-32px]",
+      "before:-oui-end-8",
       isRTL && "before:oui-rotate-180",
     );
 
@@ -50,7 +50,7 @@ export function getColumnPinningProps(
     cnBase(
       shadowCls,
       // Do not replace with physical left/right; this mirrors with RTL pinning.
-      "before:oui-start-[-32px]",
+      "before:-oui-start-8",
       !isRTL && "before:oui-rotate-180",
     );
 

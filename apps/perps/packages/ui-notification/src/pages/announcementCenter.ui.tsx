@@ -10,7 +10,7 @@ export const AnnouncementCenterUI: FC<{
 }> = (props) => {
   const { dataSource, current, setCurrent, onItemClick } = props;
   return (
-    <div className="oui-m-1 oui-rounded-xl oui-bg-base-9 oui-p-2">
+    <div className="oui-m-2 oui-rounded oui-bg-base-9 oui-px-1 oui-py-2">
       <AnnouncementContent
         dataSource={dataSource}
         current={current}

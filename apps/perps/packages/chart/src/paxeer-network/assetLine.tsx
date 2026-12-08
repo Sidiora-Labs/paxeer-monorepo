@@ -73,7 +73,6 @@ export const AssetLineChart: React.FC<PnlLineChartProps> = (props) => {
       <XAxis
         dataKey="date"
         interval={props.data.length - 2}
-        // tick={{ fontSize: 10, fill: "rgba(255,255,255,0.54)" }}
         tick={<XAxisLabel />}
         stroke="rgb(var(--oui-color-line))"
         strokeOpacity={0.04}
@@ -169,7 +168,11 @@ export const AssetLineChart: React.FC<PnlLineChartProps> = (props) => {
 
   return (
     <ResponsiveContainer
-      className={props.invisible ? "chart-invisible" : undefined}
+      className={
+        props.invisible
+          ? "chart-invisible [&_.recharts-cartesian-grid_line]:oui-stroke-line [&_.recharts-cartesian-grid_line]:[stroke-opacity:1] [&_.recharts-cartesian-axis-line]:oui-stroke-line [&_.recharts-cartesian-axis-line]:[stroke-opacity:1] [&_.recharts-cartesian-axis-tick_text]:oui-fill-base-contrast-54 [&_.recharts-cartesian-axis-tick_text]:oui-text-xs [&_.recharts-reference-line-line]:oui-stroke-line [&_.recharts-reference-line-line]:[stroke-opacity:1] [&_.recharts-line-curve]:oui-stroke-primary [&_.recharts-line-curve]:oui-stroke-2 [&_.recharts-area-curve]:oui-stroke-primary [&_.recharts-area-curve]:oui-stroke-2 [&_.recharts-area-area]:oui-fill-trade-profit/[0.12] [&_.recharts-area-area]:[fill-opacity:1]"
+          : "[&_.recharts-cartesian-grid_line]:oui-stroke-line [&_.recharts-cartesian-grid_line]:[stroke-opacity:1] [&_.recharts-cartesian-axis-line]:oui-stroke-line [&_.recharts-cartesian-axis-line]:[stroke-opacity:1] [&_.recharts-cartesian-axis-tick_text]:oui-fill-base-contrast-54 [&_.recharts-cartesian-axis-tick_text]:oui-text-xs [&_.recharts-reference-line-line]:oui-stroke-line [&_.recharts-reference-line-line]:[stroke-opacity:1] [&_.recharts-line-curve]:oui-stroke-primary [&_.recharts-line-curve]:oui-stroke-2 [&_.recharts-area-curve]:oui-stroke-primary [&_.recharts-area-curve]:oui-stroke-2 [&_.recharts-area-area]:oui-fill-trade-profit/[0.12] [&_.recharts-area-area]:[fill-opacity:1]"
+      }
       {...responsiveContainerProps}
     >
       {chartComponent}

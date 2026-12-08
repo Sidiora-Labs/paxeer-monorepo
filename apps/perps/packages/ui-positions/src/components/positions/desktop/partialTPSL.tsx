@@ -47,7 +47,7 @@ export const PartialTPSL: FC<{
       children.push(
         <Text.formatted
           className={cn(
-            "oui-text-trade-profit oui-gap-0 oui-decoration-white/20",
+            "oui-text-trade-profit oui-gap-0 oui-decoration-base-contrast-20",
           )}
           key={"tp"}
           rule="price"
@@ -68,7 +68,7 @@ export const PartialTPSL: FC<{
         <Text.formatted
           key={"sl"}
           className={cn(
-            "oui-text-trade-loss oui-gap-0 oui-decoration-white/20 ",
+            "oui-text-trade-loss oui-gap-0 oui-decoration-base-contrast-20 ",
           )}
           rule={"price"}
           dp={symbolInfo[order!.symbol]("quote_dp", 2)}
@@ -90,7 +90,7 @@ export const PartialTPSL: FC<{
   }, [tpTriggerPrice, slTriggerPrice, order?.symbol, t, slPriceError]);
   const hasTPSL = Array.isArray(child) ? !!child.length : !child;
   return (
-    <Flex className="oui-gap-[6px]">
+    <Flex className="oui-gap-2">
       <div
         className={cn(
           "oui-inline-flex oui-text-base-contrast-36",

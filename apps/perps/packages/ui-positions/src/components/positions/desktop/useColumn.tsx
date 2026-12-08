@@ -59,12 +59,12 @@ export const useColumn = (config: ColumnConfig) => {
           // return r2.symbol.localeCompare(r1.symbol);
         },
         render: (value: string, record) => (
-          <Flex gap={2} className="oui-py-1">
+          <Flex gap={2} className="oui-text-sm oui-font-semibold">
             <Box
               width={4}
               height={24}
               className={cn(
-                "oui-h-[42px] oui-rounded-[1px]",
+                "oui-h-10 oui-rounded-full",
                 record.position_qty > 0
                   ? "oui-bg-trade-profit"
                   : "oui-bg-trade-loss",
@@ -117,7 +117,7 @@ export const useColumn = (config: ColumnConfig) => {
       },
       {
         title: t("common.avgOpen"),
-        className: "oui-h-[48px]",
+        className: "oui-h-row-table",
         width: 120,
         onSort: true,
         dataIndex: "average_open_price",
@@ -133,7 +133,7 @@ export const useColumn = (config: ColumnConfig) => {
         dataIndex: "mark_price",
         width: 120,
         onSort: true,
-        className: "oui-h-[48px]",
+        className: "oui-h-row-table",
         render: (value: string) => {
           return (
             <NumeralWithCtx rm={Decimal.ROUND_DOWN}>{value}</NumeralWithCtx>
@@ -143,7 +143,7 @@ export const useColumn = (config: ColumnConfig) => {
       {
         title: (
           <Tooltip
-            className="oui-max-w-[280px] oui-bg-base-8 oui-p-3 oui-text-2xs oui-text-base-contrast-54"
+            className="oui-max-w-72 oui-bg-base-8 oui-p-3 oui-text-xs oui-text-base-contrast-54"
             content={
               <div>
                 <div className="oui-text-pretty">
@@ -198,7 +198,7 @@ export const useColumn = (config: ColumnConfig) => {
             content={<UnrealizedPnLPopoverCard />}
             side="top"
             align="center"
-            className="oui-max-w-[280px] oui-text-2xs"
+            className="oui-max-w-72 oui-text-xs"
           >
             <Text className="oui-underline oui-decoration-dotted">
               {t("common.unrealizedPnl")}
@@ -274,7 +274,7 @@ export const useColumn = (config: ColumnConfig) => {
       {
         title: t("common.notional"),
         dataIndex: "notional",
-        className: "oui-h-[48px]",
+        className: "oui-h-row-table",
         width: 100,
         onSort: true,
         render: (value: string) => (
@@ -286,7 +286,7 @@ export const useColumn = (config: ColumnConfig) => {
       {
         title: (
           <Tooltip
-            className="oui-max-w-[280px] oui-bg-base-8 oui-p-3 oui-text-2xs oui-text-base-contrast-54"
+            className="oui-max-w-72 oui-bg-base-8 oui-p-3 oui-text-xs oui-text-base-contrast-54"
             content={
               <Flex
                 direction={"column"}
@@ -325,7 +325,7 @@ export const useColumn = (config: ColumnConfig) => {
       {
         title: (
           <Tooltip
-            className="oui-max-w-[280px] oui-bg-base-8 oui-p-3 oui-text-2xs oui-text-base-contrast-54"
+            className="oui-max-w-72 oui-bg-base-8 oui-p-3 oui-text-xs oui-text-base-contrast-54"
             content={t("positions.unsettledFundingFee.tooltip")}
           >
             <Text className="oui-underline oui-decoration-dotted">

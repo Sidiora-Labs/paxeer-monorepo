@@ -6,13 +6,13 @@ import { AdjustMarginState } from "../adjustMargin.script";
 export const Footer: FC<AdjustMarginState> = (props) => {
   const { t } = useTranslation();
   return (
-    <Flex gap={3} className="oui-w-full oui-pt-5">
+    <Flex gap={2} className="oui-w-full oui-pt-6">
       <Button
         variant="contained"
         fullWidth
         size="lg"
         color="secondary"
-        className="oui-h-10"
+        className=""
         onClick={props.close}
       >
         {t("common.cancel")}
@@ -22,7 +22,7 @@ export const Footer: FC<AdjustMarginState> = (props) => {
         color="primary"
         fullWidth
         size="lg"
-        className="oui-h-10"
+        className=""
         loading={props.isLoading}
         disabled={!props.canConfirm}
         onClick={props.onConfirm}

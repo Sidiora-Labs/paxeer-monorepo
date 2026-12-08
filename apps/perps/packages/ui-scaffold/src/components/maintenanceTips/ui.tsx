@@ -23,13 +23,13 @@ export const MaintenanceTipsUI = (props: MaintenanceTipInterface) => {
         <DialogContent
           closable={false}
           onOpenAutoFocus={(event) => event.preventDefault()}
-          className="oui-w-[320px] md:oui-w-auto"
+          className="oui-w-80 md:oui-w-auto"
         >
           <DialogHeader>
             <DialogTitle>{t("maintenance.dialog.title")}</DialogTitle>
           </DialogHeader>
           <Divider />
-          <DialogBody className="oui-text-2xs md:oui-text-xs">
+          <DialogBody className="oui-text-xs md:oui-text-sm">
             {dialogContent}
           </DialogBody>
         </DialogContent>
@@ -42,25 +42,22 @@ export const MaintenanceTipsUI = (props: MaintenanceTipInterface) => {
   return (
     <Flex
       className={cn(
-        "oui-bg-warning-darken/10 oui-text-warning-darken oui-text-2xs md:oui-text-sm oui-relative oui-gap-1",
-        "oui-mx-1 md:oui-mx-0 md:oui-w-full oui-ps-2 md:oui-ps-4 oui-pe-9 md:oui-pe-[60px] oui-py-2 md:oui-py-3",
-        "oui-leading-4",
-        "oui-rounded-xl md:oui-rounded-none",
-        "oui-min-h-[48px]",
-        "oui-justify-start oui-items-start",
-        "xl:oui-justify-center xl:oui-items-center xl:oui-px-4",
+        "oui-relative oui-gap-2 oui-text-xs oui-text-warning-darken md:oui-text-sm",
+        "oui-border oui-border-warning-darken/20 oui-bg-warning-darken/10",
+        "oui-mx-2 oui-py-3 oui-pe-11 oui-ps-3 md:oui-mx-0 md:oui-w-full md:oui-ps-4 md:oui-pe-12",
+        "oui-rounded",
+        "oui-min-h-control-lg",
+        "oui-items-start oui-justify-start",
+        "xl:oui-items-center xl:oui-justify-center xl:oui-px-12",
       )}
     >
-      <div className="oui-flex oui-items-start oui-justify-start oui-gap-1 ">
-        <InfoIcon
-          size={20}
-          className="oui-flex-shrink-0 oui-w-4 md:oui-w-5 oui-h-4 md:oui-h-5 "
-        />
-        <Box className="oui-font-semibold oui-leading-4">{tipsContent}</Box>
+      <div className="oui-flex oui-items-start oui-justify-start oui-gap-2">
+        <InfoIcon size={20} className="oui-size-4 oui-shrink-0 md:oui-mt-0.5" />
+        <Box className="oui-font-semibold">{tipsContent}</Box>
       </div>
       <CloseIcon
         size={16}
-        className="oui-absolute oui-end-2 md:oui-end-4 oui-text-secondary/[0.36] hover:oui-text-secondary/80 oui-cursor-pointer -oui-translate-y-2/4 oui-top-2/4"
+        className="oui-absolute oui-end-2 oui-top-2/4 oui-box-content oui-size-4 -oui-translate-y-2/4 oui-cursor-pointer oui-rounded-full oui-p-1 oui-text-base-contrast-54 oui-transition-colors hover:oui-bg-line-12 hover:oui-text-base-contrast md:oui-end-3"
         onClick={closeTips}
       />
     </Flex>

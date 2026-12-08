@@ -65,7 +65,7 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
         <Flex
           direction="column"
           className={cn(
-            "oui-h-[160px] oui-w-[120px] oui-shrink-0 oui-overflow-hidden oui-rounded-[10px] oui-border-4 oui-border-base-5 oui-bg-base-10 oui-p-0.5",
+            "oui-h-40 oui-w-32 oui-shrink-0 oui-overflow-hidden oui-rounded-lg oui-border-2 oui-border-base-5 oui-bg-base-10 oui-p-1",
             "group-hover:oui-border-base-4",
             isSelected && "!oui-border-primary-light",
           )}
@@ -73,7 +73,7 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
           <Flex
             direction="row"
             itemAlign="stretch"
-            className="oui-h-[152px] oui-shrink-0 oui-gap-0.5"
+            className="oui-h-36 oui-shrink-0 oui-gap-1"
           >
             {position === "left" ? (
               <>
@@ -87,10 +87,10 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
               </>
             )}
           </Flex>
-          <div className="oui-min-h-[4px] oui-flex-1 oui-bg-base-10" />
+          <div className="oui-min-h-1 oui-flex-1 oui-bg-base-10" />
         </Flex>
         <Text
-          size="2xs"
+          size="xs"
           intensity={54}
           className={cn(
             "oui-text-center oui-text-base-contrast-54 group-hover:oui-text-base-contrast-80",
@@ -107,7 +107,7 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
 
   return (
     <>
-      <Flex mt={1} p={4} intensity={900} r="xl" itemAlign="center">
+      <Flex mt={2} mx={1} px={4} py={5} intensity={900} r="xl" itemAlign="center">
         <LanguageSwitcherWidget open={open} onOpenChange={setOpen} />
         <Flex
           className="oui-cursor-pointer"
@@ -124,7 +124,7 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
             {t("languageSwitcher.language")}
           </Text>
           <ChevronRightIcon
-            size={18}
+            size={16}
             className="oui-ms-auto oui-text-base-contrast-36"
           />
         </Flex>
@@ -138,8 +138,8 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
           </div>
         }
         id="portfolio-apikey-manager"
-        className="oui-mt-2 oui-bg-base-9 oui-font-semibold"
-        classNames={{ root: "oui-p-4", content: "!oui-pt-3" }}
+        className="oui-mx-1 oui-mt-2 oui-bg-base-9 oui-font-semibold"
+        classNames={{ root: "oui-px-4 oui-py-4", content: "!oui-pt-3" }}
       >
         <Flex
           direction={"row"}
@@ -147,17 +147,17 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
           width={"100%"}
           itemAlign={"center"}
           pt={3}
-          className="oui-border-t-2 oui-border-line-6 oui-font-semibold"
+          className="oui-min-h-row-setting oui-border-t oui-border-line-6 oui-font-semibold"
         >
           <Flex
             direction={"column"}
             itemAlign={"start"}
             className="oui-flex-1 oui-gap-2"
           >
-            <Text intensity={80} size="xs">
+            <Text intensity={80} size="sm">
               {t("portfolio.setting.cancelOpenOrders")}
             </Text>
-            <Text intensity={36} size="2xs" className="oui-font-normal">
+            <Text intensity={36} size="xs" className="oui-font-normal">
               {t("portfolio.setting.cancelOpenOrders.description")}
             </Text>
             <AuthGuardTooltip>
@@ -184,8 +184,8 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
             </div>
           }
           id="portfolio-sound-alert-setting"
-          className="oui-mt-2 oui-bg-base-9 oui-font-semibold"
-          classNames={{ root: "oui-p-4", content: "!oui-pt-3" }}
+          className="oui-mx-1 oui-mt-2 oui-bg-base-9 oui-font-semibold"
+          classNames={{ root: "oui-px-4 oui-py-4", content: "!oui-pt-3" }}
         >
           <Flex
             direction={"row"}
@@ -193,14 +193,14 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
             width={"100%"}
             itemAlign={"center"}
             pt={3}
-            className="oui-border-t-2 oui-border-line-6 oui-font-semibold"
+            className="oui-min-h-row-setting oui-border-t oui-border-line-6 oui-font-semibold"
           >
             <Flex
               direction={"column"}
               itemAlign={"start"}
               className="oui-flex-1 oui-gap-2"
             >
-              <Text intensity={36} size="2xs" className="oui-font-normal">
+              <Text intensity={36} size="xs" className="oui-font-normal">
                 {t("portfolio.setting.soundAlerts.description")}
               </Text>
               <AuthGuardTooltip>
@@ -246,7 +246,7 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
         currentThemeId={props.currentThemeId}
         setCurrentThemeId={props.setCurrentThemeId}
         classNames={{
-          card: "oui-mt-2 oui-bg-base-9 oui-font-semibold oui-p-3",
+          card: "oui-mx-1 oui-mt-2 oui-bg-base-9 oui-font-semibold oui-p-4",
           content: "oui-pt-3",
         }}
       />
@@ -255,8 +255,8 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
         // @ts-ignore
         title={<div className="oui-text-sm">{t("trading.layout")}</div>}
         id="portfolio-order-panel-setting"
-        className="oui-mt-2 oui-bg-base-9 oui-font-semibold"
-        classNames={{ root: "oui-p-4", content: "!oui-pt-3" }}
+        className="oui-mx-1 oui-mt-2 oui-bg-base-9 oui-font-semibold"
+        classNames={{ root: "oui-px-4 oui-py-4", content: "!oui-pt-3" }}
       >
         <Flex
           direction="row"
@@ -264,7 +264,7 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
           width="100%"
           itemAlign="center"
           pt={3}
-          className="oui-border-t-2 oui-border-line-6 oui-font-semibold"
+          className="oui-min-h-row-setting oui-border-t oui-border-line-6 oui-font-semibold"
         >
           {renderItem("left")}
           {renderItem("right")}

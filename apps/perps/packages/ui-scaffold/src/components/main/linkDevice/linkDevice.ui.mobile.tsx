@@ -53,9 +53,8 @@ export const LinkDeviceMobile: FC<LinkDeviceProps> = (props) => {
         </Text>
       </SimpleDialog>
       <Flex
-        className="oui-text-base-contrast oui-px-[6px]"
-        intensity={500}
-        height={28}
+        className="oui-h-9 oui-cursor-pointer oui-px-2 oui-text-base-contrast"
+        intensity={600}
         r="md"
         onClick={showDialog}
       >

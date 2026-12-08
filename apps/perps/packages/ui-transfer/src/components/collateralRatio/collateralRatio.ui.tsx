@@ -8,7 +8,7 @@ const TooltipContent: React.FC = () => {
   const { t } = useTranslation();
   return (
     <Box className="oui-w-72 oui-max-w-72">
-      <Text size="2xs" intensity={80}>
+      <Text size="xs" intensity={80}>
         {t("portfolio.overview.column.collateralRatio.explain")}
       </Text>{" "}
       <a
@@ -16,7 +16,7 @@ const TooltipContent: React.FC = () => {
         target="_blank"
         rel="noreferrer"
         className={
-          "oui-border-b oui-border-dashed oui-border-line-12 oui-text-2xs oui-text-primary"
+          "oui-text-xs oui-text-primary oui-underline oui-decoration-dashed oui-decoration-primary/40 oui-underline-offset-4"
         }
       >
         {t("tradingLeaderboard.learnMore")}
@@ -29,19 +29,25 @@ export const CollateralRatioUI: React.FC<{ value: number }> = (props) => {
   const { t } = useTranslation();
   const { value } = props;
   return (
-    <Flex width="100%" itemAlign="center" justify="between">
+    <Flex
+      width="100%"
+      height="var(--oui-control-sm, 2rem)"
+      itemAlign="center"
+      justify="between"
+    >
       <Flex justify="start" itemAlign="center">
-        <Text size="2xs" intensity={36}>
+        <Text size="xs" intensity={54}>
           {t("portfolio.overview.column.collateralRatio")}
         </Text>
         <Tooltip className="oui-p-2" content={<TooltipContent />}>
-          <TooltipIcon className="oui-ms-[2px] oui-cursor-pointer oui-text-base-contrast-36" />
+          <TooltipIcon className="oui-ms-1 oui-cursor-pointer oui-text-base-contrast-36" />
         </Tooltip>
       </Flex>
       <Text.numeral
         dp={2}
         rm={Decimal.ROUND_DOWN}
         coloring
+        size="xs"
         className="oui-font-semibold"
         rule="percentages"
       >

@@ -56,7 +56,7 @@ export const AssetHistory: FC<AssetHistoryProps> = (props) => {
         loading={isLoading}
         classNames={{
           root: "oui-h-[calc(100%_-_49px)]",
-          scroll: "oui-min-h-[400px]",
+          scroll: "oui-min-h-96",
         }}
         columns={columns}
         dataSource={dataSource}

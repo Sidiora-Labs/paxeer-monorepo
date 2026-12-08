@@ -32,7 +32,10 @@ export const UnsettlePnlInfo = (props: UnsettlePnlInfoProps) => {
   const renderUnsettledLabel = () => {
     return (
       <Flex itemAlign="center" justify="start" gap={1}>
-        <ExclamationFillIcon size={14} className="oui-text-warning-darken" />
+        <ExclamationFillIcon
+          size={16}
+          className="oui-shrink-0 oui-text-warning-darken"
+        />
         <Text className="oui-cursor-pointer oui-border-b oui-border-dashed oui-border-line-12">
           {`${t("settle.unsettled")}:`}
         </Text>
@@ -55,7 +58,10 @@ export const UnsettlePnlInfo = (props: UnsettlePnlInfoProps) => {
   };
 
   return (
-    <Flex justify="between" className="oui-text-2xs oui-text-base-contrast-36">
+    <Flex
+      justify="between"
+      className="oui-min-h-8 oui-text-xs oui-font-normal oui-text-base-contrast-54"
+    >
       <Flex itemAlign="center" justify="start" gap={1}>
         {tooltipContent ? (
           isMobile ? (
@@ -73,7 +79,7 @@ export const UnsettlePnlInfo = (props: UnsettlePnlInfoProps) => {
             </button>
           ) : (
             <Tooltip
-              className="oui-max-w-[274px] oui-font-semibold"
+              className="oui-max-w-xs oui-font-normal"
               content={tooltipContent as any}
             >
               {renderUnsettledLabel()}
@@ -94,12 +100,12 @@ export const UnsettlePnlInfo = (props: UnsettlePnlInfoProps) => {
         <Text>USDL</Text>
       </Flex>
       <Flex itemAlign="center" gap={1} className="oui-cursor-pointer">
-        <RefreshIcon className="oui-text-primary" />
+        <RefreshIcon className="oui-size-4 oui-text-primary" />
         <Text
           data-testid="oui-testid-withdraw-dialog-settle-text"
-          size="2xs"
+          size="xs"
           color="primary"
-          className=" oui-select-none"
+          className="oui-select-none oui-font-semibold"
           onClick={settlePnlDialog}
         >
           {t("common.settle")}

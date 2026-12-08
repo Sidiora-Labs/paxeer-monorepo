@@ -15,11 +15,12 @@ export const ToastTile = (props: {
     <Flex
       direction="column"
       itemAlign={"start"}
-      className={cn("oui-gap-[2px]", props.classNames?.className)}
+      className={cn("oui-gap-1", props.classNames?.className)}
     >
       <Text
-        size="base"
-        intensity={80}
+        size="sm"
+        weight="semibold"
+        intensity={98}
         className={props.classNames?.titleClassName}
       >
         {props.title}

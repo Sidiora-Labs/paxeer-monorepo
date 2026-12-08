@@ -38,7 +38,10 @@ export const TotalOrdersInput = memo((props: TotalOrdersInputProps) => {
       onFocus={onFocus(InputType.TOTAL_ORDERS)}
       onBlur={onBlur(InputType.TOTAL_ORDERS)}
       classNames={{
-        root: "oui-orderEntry-scaledOrder-totalOrdersInput",
+        // md field (40): label at the start, value at the end of one row.
+        root: "oui-orderEntry-scaledOrder-totalOrdersInput oui-h-control-md",
+        input: "oui-my-0 oui-h-6 oui-text-end oui-text-base xl:oui-text-sm",
+        prefix: "!oui-top-1/2 -oui-translate-y-1/2 !oui-text-xs",
       }}
     />
   );

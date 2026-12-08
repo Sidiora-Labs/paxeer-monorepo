@@ -31,11 +31,11 @@ export const SwitchLayout: FC<SwitchLayoutProps> = (props) => {
         px={3}
         className={cn(
           "oui-switchLayout",
-          "oui-rounded-md",
-          "oui-h-[28px]",
-          "oui-cursor-pointer oui-transition-all",
-          "oui-bg-base-6 hover:oui-bg-base-4",
-          "oui-text-base-contrast-54 hover:oui-text-base-contrast-80",
+          "oui-rounded-full",
+          "oui-h-control-sm",
+          "oui-cursor-pointer oui-transition-colors",
+          "oui-bg-base-6 hover:oui-bg-base-5",
+          "oui-text-base-contrast-80 hover:oui-text-base-contrast",
         )}
         gapX={1}
         ml={3}
@@ -43,7 +43,7 @@ export const SwitchLayout: FC<SwitchLayoutProps> = (props) => {
         itemAlign="center"
       >
         <LayoutIcon />
-        <Text size="2xs" weight="semibold">
+        <Text size="sm" weight="semibold">
           {t("trading.layout")}
         </Text>
       </Flex>
@@ -72,9 +72,9 @@ export const SwitchLayoutDropDown: FC<PropsWithChildren<SwitchLayoutProps>> = (
         <Flex
           justify={position === "right" ? "end" : "start"}
           className={cn(
-            "oui-w-[148px] oui-h-[100px]",
-            "oui-bg-base-10 oui-rounded-[10px]",
-            "oui-border-[4px] oui-border-base-5 group-hover:oui-border-primary-light",
+            "oui-w-36 oui-h-24",
+            "oui-bg-base-10 oui-rounded",
+            "oui-border-2 oui-border-base-5 group-hover:oui-border-primary-light",
             props.layout === position && "!oui-border-primary-light",
           )}
         >
@@ -83,7 +83,7 @@ export const SwitchLayoutDropDown: FC<PropsWithChildren<SwitchLayoutProps>> = (
           </Box>
         </Flex>
         <Text
-          size="2xs"
+          size="xs"
           intensity={54}
           className={cn(
             "oui-text-base-contrast-54 group-hover:oui-text-base-contrast-80",
@@ -154,11 +154,11 @@ export const SwitchLayoutDropDown: FC<PropsWithChildren<SwitchLayoutProps>> = (
         onMouseLeave={() => setHoveredMarket(null)}
         className="oui-group"
       >
-        <Flex justify="center" className="oui-w-[148px] oui-h-[100px]">
+        <Flex justify="center" className="oui-w-36 oui-h-24">
           {getIcon(hoveredMarket === position)}
         </Flex>
         <Text
-          size="2xs"
+          size="xs"
           intensity={54}
           className={cn(
             "oui-text-base-contrast-54 group-hover:oui-text-base-contrast-80",
@@ -177,9 +177,9 @@ export const SwitchLayoutDropDown: FC<PropsWithChildren<SwitchLayoutProps>> = (
         itemAlign="center"
         justify="between"
         mt={3}
-        className="oui-mb-[10px] oui-min-w-[500px]"
+        className="oui-mb-3 oui-w-full oui-px-5"
       >
-        <Text size="base" intensity={98}>
+        <Text size="sm" weight="semibold" intensity={98}>
           {t("trading.layout")}
         </Text>
         <CloseIcon
@@ -192,20 +192,20 @@ export const SwitchLayoutDropDown: FC<PropsWithChildren<SwitchLayoutProps>> = (
         />
       </Flex>
       <Divider />
-      <Flex direction="column" gapY={2} mt={5} itemAlign="start">
-        <Text size="xs" intensity={98}>
+      <Flex direction="column" gapY={2} mt={4} px={5} itemAlign="start">
+        <Text size="xs" weight="semibold" intensity={54}>
           {String(t("trading.layout.advanced"))}
         </Text>
-        <Flex gapX={6}>
+        <Flex gapX={4}>
           {renderItem("left")}
           {renderItem("right")}
         </Flex>
       </Flex>
-      <Flex direction="column" gapY={2} mt={5} itemAlign="start">
-        <Text size="xs" intensity={98}>
+      <Flex direction="column" gapY={2} mt={4} px={5} pb={3} itemAlign="start">
+        <Text size="xs" weight="semibold" intensity={54}>
           {String(t("trading.layout.markets"))}
         </Text>
-        <Flex gapX={6}>
+        <Flex gapX={4}>
           {renderMarketItem("left")}
           {renderMarketItem("top")}
           {renderMarketItem("bottom")}
@@ -223,7 +223,7 @@ export const SwitchLayoutDropDown: FC<PropsWithChildren<SwitchLayoutProps>> = (
           onCloseAutoFocus={(e) => e.preventDefault()}
           onClick={(e) => e.stopPropagation()}
           align="end"
-          className={cn("oui-bg-base-8 oui-p-5 oui-pt-0 oui-font-semibold")}
+          className={cn("oui-bg-base-8 oui-px-0 oui-py-2")}
         >
           {content}
         </DropdownMenuContent>
@@ -343,8 +343,8 @@ export const MarketLeftIcon: FC<
 
   return (
     <svg
-      width="148"
-      height="100"
+      width="144"
+      height="96"
       viewBox="0 0 148 100"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
@@ -358,7 +358,7 @@ export const MarketLeftIcon: FC<
         rx="10"
         fill="rgb(var(--oui-color-base-10))"
         stroke={getStrokeColor()}
-        strokeWidth="4"
+        strokeWidth="2"
       />
       <rect
         x="8"
@@ -423,8 +423,8 @@ export const MarketTopIcon: FC<
 
   return (
     <svg
-      width="148"
-      height="100"
+      width="144"
+      height="96"
       viewBox="0 0 148 100"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
@@ -438,7 +438,7 @@ export const MarketTopIcon: FC<
         rx="10"
         fill="rgb(var(--oui-color-base-10))"
         stroke={getStrokeColor()}
-        strokeWidth="4"
+        strokeWidth="2"
       />
       <rect
         x="8"
@@ -539,8 +539,8 @@ export const MarketBottomIcon: FC<
 
   return (
     <svg
-      width="148"
-      height="100"
+      width="144"
+      height="96"
       viewBox="0 0 148 100"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
@@ -554,7 +554,7 @@ export const MarketBottomIcon: FC<
         rx="10"
         fill="rgb(var(--oui-color-base-10))"
         stroke={getStrokeColor()}
-        strokeWidth="4"
+        strokeWidth="2"
       />
       <rect
         x="8"
@@ -655,8 +655,8 @@ export const MarketHideIcon: FC<
 
   return (
     <svg
-      width="148"
-      height="100"
+      width="144"
+      height="96"
       viewBox="0 0 148 100"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
@@ -670,7 +670,7 @@ export const MarketHideIcon: FC<
         rx="10"
         fill="rgb(var(--oui-color-base-10))"
         stroke={getStrokeColor()}
-        strokeWidth="4"
+        strokeWidth="2"
       />
       <g clipPath="url(#clip0_31319_74757)">
         <rect

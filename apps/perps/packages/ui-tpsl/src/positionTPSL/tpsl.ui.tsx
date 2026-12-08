@@ -117,7 +117,7 @@ export const TPSL: React.FC<TPSLBuilderState & TPSLProps> = (props) => {
             estLiqPrice={props.estLiqPrice}
             classNames={{
               root: "oui-mb-3",
-              container: "oui-gap-x-[30px]",
+              container: "oui-gap-x-8",
             }}
             order={{
               symbol: position.symbol,
@@ -248,7 +248,7 @@ export const TPSL: React.FC<TPSLBuilderState & TPSLProps> = (props) => {
           />
         </div>
       </ScrollArea>
-      <Grid px={2} cols={2} gap={3} mt={4}>
+      <Grid px={2} cols={2} gap={2} mt={6}>
         <Button
           size={"md"}
           color={"secondary"}

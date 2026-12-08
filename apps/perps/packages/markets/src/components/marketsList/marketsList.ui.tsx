@@ -57,8 +57,15 @@ export const MarketsList: FC<MarketsListProps> = (props) => {
       <DataTable
         classNames={{
           root: props.tableClassNames?.root,
-          body: cn(loading && "oui-invisible", props.tableClassNames?.body),
-          header: cn("oui-h-9", props.tableClassNames?.header),
+          body: cn(
+            "oui-tabular-nums",
+            loading && "oui-invisible",
+            props.tableClassNames?.body,
+          ),
+          header: cn(
+            "oui-h-8 xl:oui-h-10 oui-text-2xs",
+            props.tableClassNames?.header,
+          ),
           scroll: props.tableClassNames?.scroll,
           empty: isHiddenByLowVolumeFilter
             ? "oui-items-start oui-pt-16"
@@ -69,7 +76,7 @@ export const MarketsList: FC<MarketsListProps> = (props) => {
         dataSource={dataSource}
         onRow={(record) => {
           return {
-            className: cn("oui-h-[53px]", props.rowClassName),
+            className: cn("oui-h-row-dense", props.rowClassName),
             onClick: () => {
               onSymbolChange?.(record);
               favorite.addToHistory(record);

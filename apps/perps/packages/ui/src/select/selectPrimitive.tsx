@@ -14,40 +14,35 @@ const selectVariants = tv(
         "oui-items-center",
         "oui-justify-between",
         "oui-whitespace-nowrap",
-        "oui-rounded-md",
-        "oui-px-2",
-        // "oui-py-2",
-
-        "oui-gap-x-1",
-        // "oui-text-sm",
-        "oui-shadow-sm",
-        // "oui-ring-offset-background",
-        "oui-text-base-contrast-54",
-        "placeholder:oui-text-base-contrast-54",
-        "data-[state=open]:oui-text-base-contrast-80",
+        "oui-rounded",
+        "oui-px-3",
+        "oui-gap-x-2",
+        "oui-text-base-contrast",
+        "placeholder:oui-text-base-contrast-36",
         "focus:oui-outline-none",
-        "focus:oui-ring-1",
-        "focus:oui-ring-ring",
         "disabled:oui-cursor-not-allowed",
-        "disabled:oui-opacity-50",
+        "disabled:oui-opacity-disabled",
         "[&>span]:oui-line-clamp-1",
       ],
       scrollUpButton:
         "oui-flex oui-cursor-default oui-items-center oui-justify-center oui-py-1",
       scrollDownButton:
         "oui-flex oui-cursor-default oui-items-center oui-justify-center oui-py-1",
+      // Dropdown panel: radius 8, raised surface, hairline border, shadow 1.
       content: [
         "oui-relative",
         "oui-z-50",
         "oui-max-h-96",
         // "oui-min-w-[8rem]",
         "oui-overflow-hidden",
-        "oui-rounded-md",
+        "oui-rounded",
         "oui-bg-base-8",
+        "oui-border",
+        "oui-border-line",
         "oui-text-base-contrast",
         // "oui-bg-popover",
         // "oui-text-popover-foreground",
-        "oui-shadow-md",
+        "oui-shadow",
         "data-[state=open]:oui-animate-in",
         "data-[state=closed]:aoui-nimate-out",
         "data-[state=closed]:oui-fade-out-0",
@@ -59,8 +54,11 @@ const selectVariants = tv(
         "data-[side=right]:oui-slide-in-from-left-2",
         "data-[side=top]:oui-slide-in-from-bottom-2",
       ],
-      viewport: ["oui-p-1"],
-      label: "oui-px-2 oui-py-1.5 oui-text-sm oui-font-semibold",
+      viewport: ["oui-py-2"],
+      label:
+        "oui-px-3 oui-py-2 oui-text-xs oui-font-semibold oui-text-base-contrast-54",
+      // Option rows: 64 tall on phones, 40 from 1024px; 14/400; the selected
+      // row carries a 16 check 12 from the end.
       item: [
         "oui-option-item",
         "oui-relative",
@@ -69,35 +67,56 @@ const selectVariants = tv(
         "oui-cursor-default",
         "oui-select-none",
         "oui-items-center",
-        "oui-rounded-sm",
-        "oui-py-1",
-        "oui-ps-2",
-        "oui-pe-8",
+        "oui-h-16",
+        "xl:oui-h-10",
+        "oui-ps-3",
+        "oui-pe-10",
         "oui-text-sm",
-        "oui-text-base-contrast-54",
+        "oui-font-normal",
+        "oui-text-base-contrast-80",
         "oui-outline-none",
-        "hover:oui-bg-base-6",
-        "hover:oui-rounded",
-        "focus:oui-bg-accent",
-        "focus:oui-text-accent-foreground",
-        "data-[state=checked]:oui-bg-base-5",
-        "data-[state=checked]:oui-text-base-contrast-80",
+        "hover:oui-bg-base-5",
+        "focus:oui-bg-base-5",
+        "data-[state=checked]:oui-text-base-contrast",
+        // 16 check, 12 from the end, drawn on the selected row.
+        "data-[state=checked]:after:oui-absolute",
+        "data-[state=checked]:after:oui-end-4",
+        "data-[state=checked]:after:oui-top-1/2",
+        "data-[state=checked]:after:oui-h-3",
+        "data-[state=checked]:after:oui-w-2",
+        "data-[state=checked]:after:-oui-translate-y-2/3",
+        "data-[state=checked]:after:oui-rotate-45",
+        "data-[state=checked]:after:oui-border-b-2",
+        "data-[state=checked]:after:oui-border-r-2",
+        "data-[state=checked]:after:oui-border-base-contrast",
         "data-[disabled]:oui-pointer-events-none",
-        "data-[disabled]:oui-opacity-50",
+        "data-[disabled]:oui-opacity-disabled",
       ],
-      separator: "-oui-mx-1 oui-my-1 oui-h-px oui-bg-muted",
-      icon: "",
+      separator: "oui-my-2 oui-h-px oui-bg-line",
+      // Trigger chevron: 16 in the field, 12 in the chip; 54% contrast.
+      icon: ["oui-shrink-0", "oui-text-base-contrast-54"],
     },
     variants: {
       variant: {
+        // Field: the input's geometry (radius 8, 1px hairline border).
         outlined: {
-          trigger: ["oui-border oui-border-line-6 oui-bg-line-4"],
+          trigger: [
+            "oui-border oui-border-line-12 oui-bg-base-6",
+            "[[data-oui-theme=light]_&]:oui-bg-base-10",
+            "oui-font-normal",
+            "focus-visible:oui-border-primary",
+            "data-[state=open]:oui-border-primary",
+          ],
         },
+        // Dropdown chip: pill, control fill, 600 label, chevron 8 after it.
         contained: {
-          trigger: ["oui-bg-base-4"],
+          trigger: [
+            "oui-bg-base-6 oui-rounded-full oui-font-semibold",
+            "oui-justify-center",
+          ],
         },
         text: {
-          trigger: [],
+          trigger: ["oui-px-0 oui-font-semibold oui-text-base-contrast-54"],
         },
         // text
       },
@@ -117,43 +136,48 @@ const selectVariants = tv(
           viewport: "",
         },
       },
+      // Heights as the input: 24 / 32 / 40 / 48 / 56.
       size: {
         xs: {
-          trigger: ["oui-h-6", "oui-text-2xs"],
-          item: ["oui-h-6", "oui-text-2xs"],
+          trigger: ["oui-h-control-xs", "oui-text-xs", "oui-px-2"],
           icon: ["oui-w-3", "oui-h-3"],
         },
         sm: {
-          trigger: ["oui-h-7", "oui-text-2xs"],
-          item: ["oui-h-7", "oui-text-2xs"],
+          trigger: ["oui-h-control-sm", "oui-text-sm"],
           icon: ["oui-w-4", "oui-h-4"],
         },
         md: {
-          trigger: ["oui-h-8", "oui-text-xs"],
-          item: ["oui-h-7", "oui-text-xs"],
+          trigger: ["oui-h-control-md", "oui-text-sm"],
           icon: ["oui-w-4", "oui-h-4"],
         },
         lg: {
-          trigger: ["oui-h-10", "oui-text-sm", "oui-px-3"],
-          item: ["oui-h-8", "oui-text-2xs"],
-          icon: ["oui-w-5", "oui-h-5"],
+          trigger: ["oui-h-control-lg", "oui-text-base", "oui-px-4"],
+          icon: ["oui-w-4", "oui-h-4"],
         },
         xl: {
-          trigger: ["oui-h-12", "oui-text-2xs", "oui-px-3"],
-          item: ["oui-h-12", "oui-text-2xs"],
-          icon: ["oui-w-6", "oui-h-6"],
+          trigger: ["oui-h-control-xl", "oui-text-base", "oui-px-4"],
+          icon: ["oui-w-4", "oui-h-4"],
         },
       },
       error: {
         true: {
-          trigger: [
-            "oui-border-danger",
-            "focus:oui-ring-danger",
-            "focus:oui-ring-ring-danger",
-          ],
+          trigger: ["oui-border-danger", "data-[state=open]:oui-border-danger"],
         },
       },
     },
+    compoundVariants: [
+      // The chip is 36 tall on phones and 32 from 1024px.
+      {
+        variant: "contained",
+        size: "sm",
+        class: { trigger: "oui-h-9 xl:oui-h-control-sm" },
+      },
+      // The chip's chevron is 12.
+      {
+        variant: "contained",
+        class: { icon: ["oui-w-3", "oui-h-3"] },
+      },
+    ],
     defaultVariants: {
       size: "lg",
       variant: "outlined",
@@ -219,8 +243,8 @@ const SelectTrigger = React.forwardRef<
               className="oui-transition-transform group-data-[state=open]:oui-rotate-180 group-data-[state=closed]:oui-rotate-0"
             >
               <CaretDownIcon
-                size={12}
-                className="oui-text-inherit"
+                size={16}
+                className={selectVariants({ size, variant }).icon()}
                 opacity={1}
               />
             </SelectPrimitive.Icon>

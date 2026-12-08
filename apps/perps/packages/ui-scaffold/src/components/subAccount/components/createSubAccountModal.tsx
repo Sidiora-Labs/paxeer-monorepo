@@ -43,7 +43,7 @@ export const CreateSubAccount = (props: CreateSubAccountProps) => {
   const trigger = useMemo(() => {
     return subAccountCount >= maxSubAccountCount ? (
       <Tooltip
-        className="oui-max-w-[188px]"
+        className="oui-max-w-48"
         content={t("subAccount.modal.create.max.description")}
       >
         <AddIcon
@@ -64,14 +64,14 @@ export const CreateSubAccount = (props: CreateSubAccountProps) => {
 
   const header = (
     <Flex
-      py={3}
+      gap={1}
       direction="column"
       justify="between"
       itemAlign="start"
       width="100%"
     >
       <Text weight="semibold">{t("subAccount.modal.create.title")}</Text>
-      <Text className="oui-text-2xs oui-text-base-contrast-36">
+      <Text className="oui-text-xs oui-font-normal oui-text-base-contrast-54">
         {t("subAccount.modal.create.description", {
           subAccountCount,
           remainingCount: maxSubAccountCount - subAccountCount,
@@ -144,7 +144,7 @@ export const CreateSubAccount = (props: CreateSubAccountProps) => {
           },
         }}
         classNames={{
-          content: "oui-w-[360px]",
+          content: "oui-w-[var(--oui-spacing-sm)]",
         }}
       >
         <NickNameTextField

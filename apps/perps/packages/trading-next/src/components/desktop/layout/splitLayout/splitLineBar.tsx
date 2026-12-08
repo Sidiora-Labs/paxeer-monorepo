@@ -25,12 +25,9 @@ export const SplitLineBar: React.FC<SplitLineBarProps> = (props) => {
         filterCls,
         "!oui-transition-none",
         "!oui-shadow-none !oui-bg-transparent",
-        "hover:!oui-bg-primary-light hover:!oui-shadow-[0px_0px_4px_0px] hover:!oui-shadow-primary-light/80",
-        "active:!oui-bg-primary-light active:!oui-shadow-[0px_0px_4px_0px] active:!oui-shadow-primary-light/80",
-        "focus:!oui-bg-primary-light focus:!oui-shadow-[0px_0px_4px_0px] focus:!oui-shadow-primary-light/80",
         mode === "horizontal"
-          ? "!oui-w-[2px] !oui-min-w-[2px] !oui-mx-[3px]"
-          : "!oui-h-[2px] !oui-min-h-[2px] !oui-my-[3px]",
+          ? "!oui-mx-1 !oui-w-1 !oui-min-w-1"
+          : "!oui-my-1 !oui-h-1 !oui-min-h-1",
         disable && "oui-pointer-events-none",
       )}
     >
@@ -38,8 +35,11 @@ export const SplitLineBar: React.FC<SplitLineBarProps> = (props) => {
         onMouseDown={onMouseDown}
         className={cn(
           "!oui-transition-none",
-          mode === "horizontal" ? "after:!oui-w-[2px]" : "after:!oui-h-[2px]",
-          "after:!oui-bg-transparent after:!oui-shadow-transparent",
+          mode === "horizontal"
+            ? "!oui-m-0 !oui-w-full after:!oui-w-0.5"
+            : "!oui-m-0 !oui-h-full after:!oui-h-0.5",
+          "after:!oui-bg-transparent after:!oui-shadow-none",
+          "hover:after:!oui-bg-primary active:after:!oui-bg-primary focus:after:!oui-bg-primary",
         )}
       />
     </div>

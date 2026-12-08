@@ -18,8 +18,11 @@ export const MaxQtyConfirm: FC<MaxQtyConfirmProps> = memo((props) => {
       title={t("orderEntry.orderConfirm")}
       closable
       onOpenChange={props.onOpenChange}
-      size="sm"
+      size="md"
       classNames={{
+        // 420 dialog on desktop; a bottom sheet below the desktop breakpoint.
+        content:
+          "max-lg:oui-max-w-none max-lg:oui-top-auto max-lg:oui-bottom-0 max-lg:oui-translate-y-0 max-lg:oui-rounded-b-none max-lg:oui-rounded-t-xl",
         footer: "oui-maxQtyConfirm-footer",
         body: "oui-maxQtyConfirm-body",
       }}
@@ -27,7 +30,7 @@ export const MaxQtyConfirm: FC<MaxQtyConfirmProps> = memo((props) => {
         primary: {
           label: t("orderEntry.placeOrderNow"),
           className:
-            "oui-primary-btn oui-text-sm oui-font-semibold oui-w-[100%] oui-h-8",
+            "oui-primary-btn oui-text-base oui-font-semibold oui-w-full oui-h-control-lg",
           onClick: () => {
             props.onConfirm();
             return Promise.resolve();
@@ -36,7 +39,7 @@ export const MaxQtyConfirm: FC<MaxQtyConfirmProps> = memo((props) => {
         secondary: {
           label: t("common.cancel"),
           className:
-            "oui-secondary-btn oui-text-sm oui-font-semibold oui-w-[100%] oui-h-8",
+            "oui-secondary-btn oui-text-base oui-font-semibold oui-w-full oui-h-control-lg",
           onClick: () => {
             props.onOpenChange(false);
             return Promise.resolve();
@@ -44,7 +47,7 @@ export const MaxQtyConfirm: FC<MaxQtyConfirmProps> = memo((props) => {
         },
       }}
     >
-      <div className="oui-maxQtyConfirm-content oui-text-2xs lg:oui-text-sm">
+      <div className="oui-maxQtyConfirm-content oui-text-xs lg:oui-text-sm">
         {t("orderEntry.maxQty.reminder.content", {
           maxQty: `${props.maxQty} ${props.base}`,
         })}

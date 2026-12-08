@@ -31,7 +31,7 @@ export const DepositStatusBlock: FC<DepositStatusBlockProps> = ({
     <Flex
       itemAlign="center"
       gap={2}
-      className="oui-group oui-mt-6 oui-w-full oui-cursor-pointer"
+      className="oui-group oui-mt-6 oui-min-h-control-md oui-w-full oui-cursor-pointer oui-rounded oui-bg-base-6 oui-px-3"
       onClick={handleClick}
     >
       <div className="oui-size-2 oui-shrink-0 oui-rounded-full oui-bg-primary" />
@@ -43,8 +43,8 @@ export const DepositStatusBlock: FC<DepositStatusBlockProps> = ({
           justify="center"
           itemAlign="center"
           r="full"
-          width={18}
-          height={18}
+          width={20}
+          height={20}
           className="oui-bg-line-12"
         >
           <Text size="3xs" intensity={80}>

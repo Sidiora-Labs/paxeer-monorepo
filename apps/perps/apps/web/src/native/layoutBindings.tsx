@@ -40,7 +40,7 @@ export function nativeLayoutBindings(grid: boolean) {
                 <>
                   {props.trailing}
                   {grid ? (
-                    <GridLayoutSwitcher className="oui-rounded-lg oui-bg-base-7 oui-px-3 oui-py-2 oui-text-xs" />
+                    <GridLayoutSwitcher className="oui-h-control-sm oui-rounded-full oui-bg-base-6 oui-px-3 oui-text-sm oui-font-semibold oui-text-base-contrast-80 hover:oui-bg-base-5" />
                   ) : (
                     <NativeSplitPicker />
                   )}
@@ -145,7 +145,7 @@ export function registerNativeGridLayout(SDK: PaxeerNetworkSDK) {
           trailing={
             <>
               {props.trailing}
-              <GridLayoutSwitcher className="oui-rounded-lg oui-bg-base-7 oui-px-3 oui-py-2 oui-text-xs" />
+              <GridLayoutSwitcher className="oui-h-control-sm oui-rounded-full oui-bg-base-6 oui-px-3 oui-text-sm oui-font-semibold oui-text-base-contrast-80 hover:oui-bg-base-5" />
             </>
           }
         />

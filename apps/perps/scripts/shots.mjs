@@ -79,7 +79,7 @@ async function refuseIfSubmit(loc) {
 }
 // The read-only stub provider: answers the account and chain, refuses every signing and sending method.
 function INIT_STUB(address) {
-  const provider = { isMetaMask: true, isConnected: () => true, on: () => {}, removeListener: () => {},
+  const provider = { isConnected: () => true, on: () => {}, removeListener: () => {},
     request: async ({ method }) => {
       if (/sign|send|transaction|estimategas|watchasset|addethereumchain/i.test(String(method))) { const e = new Error("read-only stub: refused " + method); e.code = 4001; throw e; }
       if (method === "eth_accounts" || method === "eth_requestAccounts") return [address];

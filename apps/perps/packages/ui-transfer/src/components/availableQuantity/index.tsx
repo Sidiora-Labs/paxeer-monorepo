@@ -52,7 +52,7 @@ const AvailableTooltipMessage: FC<AvailableTooltipMessageProps> = ({
   }, [maxAmount]);
 
   return (
-    <Text size="2xs" intensity={80}>
+    <Text size="xs" intensity={80}>
       {t("transfer.withdraw.available.tooltip", { amount: amountText })}
     </Text>
   );
@@ -92,8 +92,8 @@ export const AvailableQuantity: FC<AvailableQuantityProps> = (props) => {
   }, [quantity, token?.symbol, props.notional]);
 
   return (
-    <Flex px={2}>
-      <Text size="2xs" intensity={36}>
+    <Flex px={1} height="var(--oui-control-sm, 2rem)" itemAlign="center">
+      <Text size="xs" intensity={54}>
         $
         <Text.numeral dp={2} padding={false} rm={Decimal.ROUND_DOWN}>
           {notional}
@@ -140,29 +140,26 @@ export const AvailableQuantity: FC<AvailableQuantityProps> = (props) => {
                 }}
               >
                 <Text
-                  size="2xs"
-                  intensity={36}
-                  className="oui-cursor-pointer oui-border-b oui-border-dashed oui-border-line-12"
+                  size="xs"
+                  intensity={54}
+                  className="oui-cursor-pointer oui-underline oui-decoration-dashed oui-decoration-line-16 oui-underline-offset-4"
                 >
                   {`${t("common.available")}: `}
                 </Text>
               </button>
             ) : (
-              <Tooltip
-                content={props.tooltipContent}
-                className="oui-max-w-[274px]"
-              >
+              <Tooltip content={props.tooltipContent} className="oui-max-w-72">
                 <Text
-                  size="2xs"
-                  intensity={36}
-                  className="oui-cursor-pointer oui-border-b oui-border-dashed oui-border-line-12"
+                  size="xs"
+                  intensity={54}
+                  className="oui-cursor-pointer oui-underline oui-decoration-dashed oui-decoration-line-16 oui-underline-offset-4"
                 >
                   {`${t("common.available")}: `}
                 </Text>
               </Tooltip>
             )
           ) : (
-            <Text size="2xs" intensity={36}>
+            <Text size="xs" intensity={54}>
               {`${t("common.available")}: `}
             </Text>
           )}
@@ -171,8 +168,8 @@ export const AvailableQuantity: FC<AvailableQuantityProps> = (props) => {
             <Spinner size="sm" />
           ) : (
             <Text.numeral
-              size="2xs"
-              intensity={36}
+              size="xs"
+              intensity={80}
               rm={Decimal.ROUND_DOWN}
               dp={dp}
               padding={false}
@@ -182,13 +179,14 @@ export const AvailableQuantity: FC<AvailableQuantityProps> = (props) => {
             </Text.numeral>
           )}
 
-          <Text size="2xs" intensity={36}>
+          <Text size="xs" intensity={54}>
             {` ${tokenDisplayName(name)}`}
           </Text>
         </Flex>
 
         <Text
-          size="2xs"
+          size="xs"
+          weight="semibold"
           color="primary"
           className={cn("oui-cursor-pointer oui-select-none")}
           onClick={props.onClick}

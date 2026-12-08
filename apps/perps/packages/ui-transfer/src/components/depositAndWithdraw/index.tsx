@@ -46,8 +46,9 @@ export const DepositAndWithdraw: FC<DepositAndWithdrawProps> = (props) => {
       variant="contained"
       size="lg"
       classNames={{
-        tabsList: "oui-px-0",
-        tabsContent: "oui-pt-5",
+        // Header: the tab strip is 56 tall and clear of the close button.
+        tabsList: "oui-h-control-xl oui-px-0 oui-pe-10",
+        tabsContent: "oui-pt-4",
       }}
     >
       <TabPanel
@@ -92,6 +93,7 @@ registerSimpleDialog(
     size: "md",
     classNames: {
       content: "oui-border oui-border-line-6",
+      body: "oui-pt-0 lg:oui-pt-0",
     },
   },
 );

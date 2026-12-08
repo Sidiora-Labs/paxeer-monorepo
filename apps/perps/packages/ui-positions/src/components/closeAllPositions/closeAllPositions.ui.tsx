@@ -43,7 +43,7 @@ export const CloseAllPositions: FC<CloseAllPositionsProps> = (props) => {
         justify={"start"}
         itemAlign="center"
         gap={2}
-        className="oui-w-full oui-cursor-pointer"
+        className="oui-h-control-md oui-w-full oui-cursor-pointer"
         onClick={() => setSelectedCloseType(value)}
       >
         <Checkbox
@@ -51,7 +51,11 @@ export const CloseAllPositions: FC<CloseAllPositionsProps> = (props) => {
           color="white"
           checked={selectedCloseType === value}
         />
-        <Text size={isMobile ? "xs" : "2xs"} weight="semibold" className="">
+        <Text
+          size={isMobile ? "xs" : "2xs"}
+          weight="semibold"
+          className="oui-text-sm oui-text-base-contrast-80"
+        >
           {label}
         </Text>
       </Flex>
@@ -68,16 +72,16 @@ export const CloseAllPositions: FC<CloseAllPositionsProps> = (props) => {
   };
 
   const bodyContent = (
-    <Flex direction="column" gap={2} className="oui-w-full">
+    <Flex direction="column" gap={4} className="oui-w-full">
       <Text size={isMobile ? "xs" : "2xs"} intensity={54}>
         {t("positions.closeAll.popover.desc")}
       </Text>
-      <Flex direction="column" gap={1} className="oui-w-full">
+      <Flex direction="column" gap={0} className="oui-w-full">
         {radioRow(t("positions.closeAll.optionAll"), CloseType.ALL)}
         {radioRow(t("positions.closeAll.optionProfit"), CloseType.PROFIT)}
         {radioRow(t("positions.closeAll.optionLoss"), CloseType.LOSS)}
       </Flex>
-      <Flex gap={2} className="oui-justify-end oui-mt-1 oui-w-full">
+      <Flex gap={2} className="oui-justify-end oui-w-full">
         <Button
           variant="outlined"
           color="secondary"
@@ -89,7 +93,7 @@ export const CloseAllPositions: FC<CloseAllPositionsProps> = (props) => {
         </Button>
         <Button
           variant="contained"
-          color="primary"
+          color="danger"
           size={isMobile ? "lg" : "md"}
           loading={isClosing}
           onClick={handleConfirm}
@@ -137,17 +141,17 @@ export const CloseAllPositions: FC<CloseAllPositionsProps> = (props) => {
       <PopoverContent
         align="end"
         sideOffset={8}
-        className="oui-w-[280px] oui-p-4"
+        className="oui-w-screen oui-max-w-md oui-rounded-lg oui-p-6 oui-shadow-lg"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        <Flex direction="column" gap={2} className="oui-w-full">
+        <Flex direction="column" gap={4} className="oui-w-full">
           <Flex itemAlign="center" justify="between" className="oui-w-full">
-            <Text size="sm" weight="semibold">
+            <Text size="lg" weight="semibold" intensity={98}>
               {t("positions.closeAll")}
             </Text>
             <button
               onClick={() => setOpen(false)}
-              className="oui-text-base-contrast-54 hover:oui-text-base-contrast transition-colors oui-cursor-pointer"
+              className="oui-flex oui-size-8 oui-shrink-0 oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 oui-text-base-contrast-54 hover:oui-bg-base-5 hover:oui-text-base-contrast transition-colors oui-cursor-pointer"
             >
               <CloseIcon size={16} color="inherit" opacity={1} />
             </button>

@@ -275,7 +275,7 @@ export const PositionTPSLConfirm = (props: PositionTPSLConfirmProps) => {
         <Flex gap={1}>
           <Checkbox
             id="disabledConfirm"
-            color="white"
+            color="primary"
             checked={!needConfirm}
             onCheckedChange={(check) => {
               setNeedConfirm(!check);

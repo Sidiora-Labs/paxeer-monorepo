@@ -60,7 +60,7 @@ export const FavoritesDropdownMenu: React.FC<FavoritesDropdownMenuProps> = (
               onValueChange={onValueChange}
               classNames={{
                 root: cn(
-                  "oui-ms-px oui-h-7 oui-w-full oui-rounded-sm oui-bg-base-6",
+                  "oui-ms-px oui-h-control-sm oui-w-full oui-rounded oui-bg-base-6",
                   overLen &&
                     "focus-within:oui-outline-danger focus-visible:oui-outline-danger",
                 ),
@@ -83,7 +83,7 @@ export const FavoritesDropdownMenu: React.FC<FavoritesDropdownMenuProps> = (
             />
 
             <Button
-              className="oui-rounded-sm"
+              className=""
               size="sm"
               onClick={addTab}
               disabled={!value || overLen}
@@ -126,7 +126,7 @@ export const FavoritesDropdownMenu: React.FC<FavoritesDropdownMenuProps> = (
             p={2}
             intensity={overTabs ? 500 : 600}
             onClick={overTabs ? undefined : showInput}
-            height={28}
+            height={32}
             r="base"
           >
             <PlusIcon
@@ -144,7 +144,7 @@ export const FavoritesDropdownMenu: React.FC<FavoritesDropdownMenuProps> = (
   };
 
   const header = (
-    <Flex justify="between" className="oui-mb-[10px] oui-mt-3">
+    <Flex justify="between" className="oui-mb-3 oui-mt-3">
       <Flex gapX={1}>
         {t("markets.favorites.dropdown.title")}
         <Text.formatted
@@ -170,14 +170,14 @@ export const FavoritesDropdownMenu: React.FC<FavoritesDropdownMenuProps> = (
     <Box>
       <Box
         my={2}
-        className="oui-custom-scrollbar oui-max-h-[288px] oui-overflow-y-auto"
+        className="oui-custom-scrollbar oui-max-h-72 oui-overflow-y-auto"
       >
         {favoriteTabs?.slice(0, 10)?.map((item) => {
           const checked = !!selectedTabs.find((tab) => tab.id === item.id);
           return (
             <Box key={item.id} className="oui-cursor-pointer">
               <Flex
-                className="oui-gap-x-[6px] hover:oui-bg-base-6"
+                className="oui-gap-x-2 hover:oui-bg-base-6"
                 p={2}
                 r="md"
                 onClick={() => {

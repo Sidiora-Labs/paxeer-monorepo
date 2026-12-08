@@ -205,7 +205,7 @@ export function SplitRenderer(
         {presetName && <span className="oui-text-sm">{presetName}</span>}
         <button
           onClick={() => ctx?.reset()}
-          className="oui-mt-1 oui-rounded oui-bg-gray-500 oui-px-2 oui-py-1 oui-text-sm oui-text-white"
+          className="oui-mt-1 oui-rounded oui-bg-base-6 oui-px-2 oui-py-1 oui-text-sm oui-text-base-contrast"
         >
           Reset
         </button>

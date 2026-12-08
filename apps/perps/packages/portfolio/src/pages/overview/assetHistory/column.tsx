@@ -84,7 +84,7 @@ export const useAssetHistoryColumns = (options: Options) => {
         width: 80,
         render: (value) => {
           return (
-            <Flex gapX={1}>
+            <Flex gapX={2}>
               <TokenIcon name={value} size="xs" />
               <span>{tokenDisplayName(value)}</span>
             </Flex>

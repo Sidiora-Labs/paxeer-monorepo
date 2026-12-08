@@ -539,7 +539,7 @@ const RememberMe = () => {
     modal.alert({
       title: t("connector.rememberMe"),
       message: (
-        <span className="oui-text-2xs oui-text-base-contrast/60">
+        <span className="oui-text-xs oui-text-base-contrast-54">
           {t("connector.rememberMe.description")}
         </span>
       ),
@@ -548,7 +548,7 @@ const RememberMe = () => {
   return (
     <Tooltip
       content={t("connector.rememberMe.description")}
-      className="oui-max-w-[300px]"
+      className="oui-max-w-xs"
     >
       <button onClick={showRememberHint}>
         <Text

@@ -3,7 +3,7 @@ import { BaseIcon, BaseIconProps } from "./baseIcon";
 
 export const TradingActiveIcon = (props: BaseIconProps) => {
   return (
-    <BaseIcon {...props}>
+    <BaseIcon color="inherit" {...props}>
       <g id="Trading">
         <path
           id="Vector 646 (Stroke)"
@@ -17,7 +17,7 @@ export const TradingActiveIcon = (props: BaseIconProps) => {
           fillRule="evenodd"
           clipRule="evenodd"
           d="M3.5 18C2.94772 18 2.5 17.5523 2.5 17C2.5 16.4477 2.94772 16 3.5 16H5.66905C7.0741 16 8.37613 15.2628 9.09902 14.058L10.3338 12L11.5 13.9436L10.814 15.087C9.72966 16.8942 7.77663 18 5.66905 18H3.5ZM12.6662 12L13.901 9.94202C14.6239 8.7372 15.9259 8 17.3309 8H19.5V10L22.5 7L19.5 4V6H17.3309C15.2234 6 13.2703 7.10579 12.186 8.91303L11.5 10.0563L12.6662 12Z"
-          className="oui-fill-base-contrast-36"
+          className="oui-fill-current oui-opacity-35"
         />
       </g>
       <defs>

@@ -3,48 +3,54 @@ import { TOKEN_CSS_VARS } from "./tokens";
 
 export const LIGHT_THEME_CSS_VARS = {
   ...TOKEN_CSS_VARS,
+  // Hairlines are stronger on light surfaces.
+  "--oui-line-k": "1.5",
 
   /* colors */
-  "--oui-color-primary": "240 185 11",
-  "--oui-color-primary-light": "240 185 11",
-  "--oui-color-primary-darken": "240 185 11",
-  "--oui-color-primary-contrast": "12 14 18",
+  "--oui-color-primary": "10 13 20",
+  "--oui-color-primary-light": "10 13 20",
+  "--oui-color-primary-darken": "10 13 20",
+  "--oui-color-primary-contrast": "255 255 255",
 
-  "--oui-color-link": "230 175 0",
-  "--oui-color-link-light": "252 213 53",
+  "--oui-color-link": "10 13 20",
+  "--oui-color-link-light": "40 46 58",
 
-  "--oui-color-secondary": "255 255 255",
-  "--oui-color-tertiary": "105 105 105",
-  "--oui-color-quaternary": "218 218 218",
+  "--oui-color-secondary": "6 9 15",
+  "--oui-color-tertiary": "84 92 106",
+  "--oui-color-quaternary": "84 92 106",
 
-  "--oui-color-danger": "246 70 93",
-  "--oui-color-danger-light": "255 120 140",
-  "--oui-color-danger-darken": "220 50 75",
-  "--oui-color-danger-contrast": "0 0 0",
+  "--oui-color-danger": "204 36 88",
+  "--oui-color-danger-light": "214 48 98",
+  "--oui-color-danger-darken": "176 24 72",
+  "--oui-color-danger-contrast": "255 255 255",
 
-  "--oui-color-success": "14 203 129",
-  "--oui-color-success-light": "50 220 160",
-  "--oui-color-success-darken": "46 189 133",
-  "--oui-color-success-contrast": "0 0 0",
+  "--oui-color-success": "0 122 107",
+  "--oui-color-success-light": "0 128 112",
+  "--oui-color-success-darken": "0 102 89",
+  "--oui-color-success-contrast": "255 255 255",
 
-  "--oui-color-warning": "255 182 93",
-  "--oui-color-warning-light": "255 207 139",
-  "--oui-color-warning-darken": "255 125 0",
-  "--oui-color-warning-contrast": "0 0 0",
+  "--oui-color-warning": "160 88 0",
+  "--oui-color-warning-light": "168 92 0",
+  "--oui-color-warning-darken": "140 76 0",
+  "--oui-color-warning-contrast": "255 255 255",
 
-  "--oui-color-fill": "245 245 245",
-  "--oui-color-fill-active": "238 238 238",
+  "--oui-color-fill": "239 241 245",
+  "--oui-color-fill-active": "230 233 239",
 
-  "--oui-color-base-1": "160 160 160",
-  "--oui-color-base-2": "210 210 210",
-  "--oui-color-base-3": "180 180 180",
-  "--oui-color-base-4": "200 202 205",
-  "--oui-color-base-5": "230 230 230",
-  "--oui-color-base-6": "245 245 245",
-  "--oui-color-base-7": "234 236 239",
+  "--oui-color-base-1": "160 167 181",
+  "--oui-color-base-2": "190 196 207",
+  "--oui-color-base-3": "206 211 220",
+  "--oui-color-base-4": "220 224 231",
+  "--oui-color-base-5": "230 233 239",
+  "--oui-color-base-6": "239 241 245",
+  "--oui-color-base-7": "244 246 249",
   "--oui-color-base-8": "255 255 255",
   "--oui-color-base-9": "255 255 255",
-  "--oui-color-base-10": "245 245 245",
+  "--oui-color-base-10": "255 255 255",
+  // Desktop trading workspace backdrop: panels sit on it.
+  "--oui-color-canvas": "244 246 249",
+  // Colour behind sheets and dialogs, used with an alpha.
+  "--oui-color-scrim": "0 0 0",
 
   "--oui-color-base-foreground": "0 0 0",
   "--oui-color-line": "0 0 0",
@@ -52,36 +58,36 @@ export const LIGHT_THEME_CSS_VARS = {
   "--oui-color-base-static": "255 255 255",
   "--oui-color-base-static-contrast": "0 0 0",
 
-  "--oui-color-trading-loss": "246 70 93",
-  "--oui-color-trading-loss-contrast": "12 14 18",
-  "--oui-color-trading-profit": "14 203 129",
-  "--oui-color-trading-profit-contrast": "12 14 18",
+  "--oui-color-trading-loss": "204 40 60",
+  "--oui-color-trading-loss-contrast": "255 255 255",
+  "--oui-color-trading-profit": "0 122 86",
+  "--oui-color-trading-profit-contrast": "255 255 255",
 
   /* gradients */
-  "--oui-gradient-primary-start": "240 185 11",
-  "--oui-gradient-primary-end": "240 185 11",
+  "--oui-gradient-primary-start": "10 13 20",
+  "--oui-gradient-primary-end": "10 13 20",
 
-  "--oui-gradient-secondary-start": "252 213 53",
-  "--oui-gradient-secondary-end": "210 160 0",
+  "--oui-gradient-secondary-start": "206 211 220",
+  "--oui-gradient-secondary-end": "239 241 245",
 
-  "--oui-gradient-success-start": "14 203 129",
-  "--oui-gradient-success-end": "14 203 129",
+  "--oui-gradient-success-start": "0 122 107",
+  "--oui-gradient-success-end": "0 122 107",
 
-  "--oui-gradient-danger-start": "246 70 93",
-  "--oui-gradient-danger-end": "246 70 93",
+  "--oui-gradient-danger-start": "204 36 88",
+  "--oui-gradient-danger-end": "204 36 88",
 
-  "--oui-gradient-warning-start": "255 182 93",
-  "--oui-gradient-warning-end": "255 182 93",
+  "--oui-gradient-warning-start": "160 88 0",
+  "--oui-gradient-warning-end": "160 88 0",
 
-  "--oui-gradient-neutral-start": "245 245 245",
-  "--oui-gradient-neutral-end": "245 245 245",
+  "--oui-gradient-neutral-start": "239 241 245",
+  "--oui-gradient-neutral-end": "239 241 245",
 
   "--oui-gradient-brand-stop-start": "6.62%",
   "--oui-gradient-brand-stop-end": "86.5%",
   "--oui-gradient-brand-angle": "17.44deg",
 
-  "--oui-gradient-brand-start": "240 185 11",
-  "--oui-gradient-brand-end": "240 185 11",
+  "--oui-gradient-brand-start": "10 13 20",
+  "--oui-gradient-brand-end": "10 13 20",
 };
 
 export const lightThemePlugin = () =>

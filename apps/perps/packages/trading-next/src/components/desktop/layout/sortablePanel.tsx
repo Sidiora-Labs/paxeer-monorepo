@@ -70,7 +70,8 @@ export const SortablePanel: FC<PropsWithChildren<SortablePanelProps>> = (
     return (
       <Box
         intensity={900}
-        r="2xl"
+        r="base"
+        border
         p={3}
         className={cn("oui-relative")}
         // ref={combinedRef}
@@ -93,7 +94,8 @@ export const SortablePanel: FC<PropsWithChildren<SortablePanelProps>> = (
   return (
     <Box
       intensity={900}
-      r="2xl"
+      r="base"
+      border
       p={3}
       width="100%"
       className={cn(

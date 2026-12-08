@@ -73,10 +73,7 @@ export const TPSLQuantity = memo<TPSLQuantityProps>((props) => {
             data-testid="oui-testid-tpsl-popUp-quantity-input"
             ref={inputRef}
             prefix={t("common.quantity")}
-            size={{
-              initial: "md",
-              lg: "sm",
-            }}
+            size={"lg"}
             align="right"
             value={props.quantity}
             disabled={props.disabled}
@@ -84,8 +81,8 @@ export const TPSLQuantity = memo<TPSLQuantityProps>((props) => {
             classNames={{
               prefix: "oui-text-base-contrast-54",
               root: cn(
-                "oui-bg-base-5 oui-outline-line-12",
-                errorMsg && "oui-outline-danger",
+                "oui-w-full oui-border-line-12",
+                errorMsg && "oui-border-danger",
               ),
             }}
             tooltipProps={{
@@ -117,14 +114,14 @@ export const TPSLQuantity = memo<TPSLQuantityProps>((props) => {
             }}
             onBlur={(e) => formatQuantity(e.target.value)}
             suffix={
-              <span className="oui-px-3 oui-text-2xs oui-text-base-contrast-54">
+              <span className="oui-ps-2 oui-text-xs oui-text-base-contrast-54">
                 {props.base}
               </span>
             }
           />
         </div>
       </Flex>
-      <Flex mt={2} itemAlign={"center"} height={"15px"}>
+      <Flex mt={3} itemAlign={"center"}>
         <Slider
           min={0}
           max={100}
@@ -138,8 +135,8 @@ export const TPSLQuantity = memo<TPSLQuantityProps>((props) => {
           }}
         />
       </Flex>
-      <Flex justify={"between"}>
-        <Text.numeral color={"primary"} size={"2xs"} suffix="%">
+      <Flex justify={"between"} mt={2}>
+        <Text.numeral color={"primary"} size={"xs"} suffix="%">
           {sliderValue}
         </Text.numeral>
         <Flex itemAlign={"center"} gap={1}>
@@ -153,14 +150,14 @@ export const TPSLQuantity = memo<TPSLQuantityProps>((props) => {
               }
             }}
           >
-            <Text color={"primary"} size={"2xs"}>
+            <Text color={"primary"} size={"xs"} weight="semibold">
               {t("common.max")}
             </Text>
           </button>
 
           <Text.numeral
             rule={"price"}
-            size={"2xs"}
+            size={"xs"}
             intensity={54}
             tick={props.baseTick}
           >

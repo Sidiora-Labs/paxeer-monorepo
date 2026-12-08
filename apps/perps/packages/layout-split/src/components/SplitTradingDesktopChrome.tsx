@@ -163,8 +163,8 @@ export function SplitTradingDesktopChrome(
                   "oui-relative oui-h-[calc(100vh-80px)] oui-w-screen oui-overflow-hidden !oui-p-0",
               )}
               width="100%"
-              p={2}
-              gap={2}
+              p={3}
+              gap={3}
               itemAlign="stretch"
               direction="column"
             >

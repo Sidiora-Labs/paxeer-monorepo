@@ -88,7 +88,7 @@ export const FavoritesIcon: FC<SVGProps<SVGSVGElement>> = (props) => (
     xmlns="http://www.w3.org/2000/svg"
     {...props}
     // The color of the favorite icon does not change with the theme.
-    className={cn("oui-text-[rgba(255,154,46,1)]", props.className)}
+    className={cn("oui-text-warning", props.className)}
   >
     <mask
       id="a"
@@ -117,7 +117,7 @@ export const UnFavoritesIcon: FC<SVGProps<SVGSVGElement>> = (props) => (
     {...props}
     // The color of the favorite icon does not change with the theme.
     className={cn(
-      "oui-text-base-contrast-36 hover:oui-text-[rgba(255,154,46,1)]",
+      "oui-text-base-contrast-36 hover:oui-text-warning",
       props.className,
     )}
   >
@@ -216,7 +216,7 @@ export const FavoritesIcon2: FC<SVGProps<SVGSVGElement>> = (props) => (
     xmlns="http://www.w3.org/2000/svg"
     {...props}
     // The color of the favorite icon does not change with the theme.
-    className={cn("oui-text-[rgba(255,154,46,1)]", props.className)}
+    className={cn("oui-text-warning", props.className)}
   >
     <path d="M6.012 1.72c-.286 0-.577.178-.75.532L4.2 4.438l-2.42.344c-.78.108-1.03.872-.47 1.42l1.75 1.703-.407 2.39c-.133.773.508 1.24 1.203.874.268-.142 1.648-.857 2.155-1.124l2.155 1.124c.695.367 1.339-.1 1.202-.874l-.421-2.39 1.749-1.702c.565-.547.326-1.31-.453-1.421l-2.436-.344L6.76 2.252c-.172-.354-.464-.531-.75-.531" />
   </svg>
@@ -232,7 +232,7 @@ export const UnFavoritesIcon2: FC<SVGProps<SVGSVGElement>> = (props) => (
     {...props}
     // The color of the favorite icon does not change with the theme.
     className={cn(
-      "oui-text-base-contrast-36 hover:oui-text-[rgba(255,154,46,1)]",
+      "oui-text-base-contrast-36 hover:oui-text-warning",
       props.className,
     )}
   >

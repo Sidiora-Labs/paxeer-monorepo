@@ -31,6 +31,7 @@ export const TotalTypeSelect: FC<TotalTypeSelectProps> = memo((props) => {
   return (
     <Select.options
       size={"xs"}
+      variant={"text"}
       value={props.value}
       valueFormatter={(value, option) => {
         const item = options.find((o) => o.value === value);
@@ -39,8 +40,9 @@ export const TotalTypeSelect: FC<TotalTypeSelectProps> = memo((props) => {
       classNames={{
         trigger: cn(
           "oui-orderEntry-totalTypeSelect-btn",
-          "oui-w-auto oui-border-none oui-bg-transparent oui-shadow-none",
-          "oui-absolute oui-start-0 oui-top-[5px] oui-text-2xs oui-text-base-contrast-36",
+          "oui-w-auto oui-px-0 oui-font-normal",
+          // Sits where the stacked field's label sits: 8 from the top, 12 from the start.
+          "oui-absolute oui-start-3 oui-top-0 oui-h-8 oui-text-xs oui-text-base-contrast-54",
         ),
       }}
       onValueChange={props.onChange}

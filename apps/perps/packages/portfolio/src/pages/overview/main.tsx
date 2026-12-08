@@ -24,7 +24,7 @@ export const OverviewPage: FC<OverviewPageProps> = (props) => {
           hideTraderCard={props.hideTraderCard}
         />
       ) : (
-        <Grid cols={2} gap={4}>
+        <Grid cols={2} gap={6}>
           <React.Suspense fallback={null}>
             <AssetWidget />
           </React.Suspense>

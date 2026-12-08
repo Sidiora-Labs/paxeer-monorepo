@@ -20,17 +20,16 @@ export const OrderPriceType = (props: Props) => {
       options={options}
       disabled={props.disabled}
       onValueChange={props.onChange}
-      size={"xs"}
+      size={"md"}
       classNames={{
-        trigger:
-          "oui-bg-transparent  oui-w-auto oui-outline-line-1 oui-input-root oui-bg-base-6 oui-h-10 lg:oui-h-8 oui-outline-line-12 ",
+        trigger: "oui-input-root oui-w-full oui-px-3 oui-font-normal",
       }}
       valueFormatter={(value, option) => {
         const displayLabel = {
           [OrderType.LIMIT]: t("orderEntry.orderType.limit"),
           [OrderType.MARKET]: t("common.marketPrice"),
         }[value];
-        return <Text size={"2xs"}>{displayLabel}</Text>;
+        return <Text size={"sm"}>{displayLabel}</Text>;
       }}
     />
   );

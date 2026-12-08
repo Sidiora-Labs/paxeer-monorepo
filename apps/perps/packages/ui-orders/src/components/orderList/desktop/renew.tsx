@@ -44,9 +44,9 @@ export const Renew: FC<{ record: any }> = (props) => {
 
   return (
     <Button
-      size={"sm"}
-      variant={"outlined"}
-      color={"secondary"}
+      size={"xs"}
+      variant={"text"}
+      color={"primary"}
       loading={isMutating}
       disabled={isMutating}
       onClick={(event) => {

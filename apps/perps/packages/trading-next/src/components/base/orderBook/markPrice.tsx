@@ -34,17 +34,21 @@ const DesktopLayout: FC<{
   return (
     <Tooltip
       content={t("trading.orderBook.markPrice.tooltip")}
-      className="oui-max-w-[270px]"
+      className="oui-max-w-xs"
     >
       <Flex
         gap={1}
-        className={cn("oui-cursor-pointer oui-text-2xs", className)}
+        itemAlign="center"
+        className={cn(
+          "oui-cursor-pointer oui-text-xs [&_svg]:oui-fill-base-contrast-36",
+          className,
+        )}
       >
         <FlagIcon size={iconSize} />
         <Text.numeral
           dp={quote_dp}
-          color="warning"
-          className="oui-underline oui-text-base oui-decoration-dashed oui-decoration-1 oui-underline-offset-4 oui-decoration-warning-darken"
+          intensity={54}
+          className="oui-text-xs oui-underline oui-decoration-dashed oui-decoration-1 oui-underline-offset-4 oui-decoration-base-contrast-36"
         >
           {props.markPrice}
         </Text.numeral>

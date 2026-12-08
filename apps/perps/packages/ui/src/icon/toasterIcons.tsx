@@ -10,7 +10,7 @@ export const ToastErrorIcon = React.forwardRef<SVGSVGElement, BaseIconProps>(
         ref={ref}
         viewBox={viewBox}
         fill="currentColor"
-        className={cn(className, "oui-fill-danger")}
+        className={cn(className, "oui-text-danger")}
         {...rest}
       >
         <path
@@ -29,7 +29,7 @@ export const ToastSuccessIcon = React.forwardRef<SVGSVGElement, BaseIconProps>(
         ref={ref}
         viewBox={viewBox}
         fill="currentColor"
-        className={cn(className, "oui-fill-success")}
+        className={cn(className, "oui-text-success")}
         {...rest}
       >
         <path
@@ -49,7 +49,7 @@ export const ToastLoadingIcon = React.forwardRef<SVGSVGElement, BaseIconProps>(
         ref={ref}
         viewBox={viewBox}
         fill="currentColor"
-        className={cn(className, "oui-fill-primary")}
+        className={cn(className, "oui-text-primary")}
         {...rest}
       >
         <path

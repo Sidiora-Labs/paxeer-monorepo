@@ -141,7 +141,7 @@ const useCurrentStatusText = (): StatusInfo => {
 export const TooltipContent: FC<TooltipContentProps> = (props) => {
   const { description, formula } = props;
   return (
-    <div className="oui-min-w-[204px] oui-max-w-[240px] oui-text-2xs oui-leading-normal oui-text-base-contrast-80">
+    <div className="oui-min-w-52 oui-max-w-60 oui-text-xs oui-text-base-contrast-80">
       {typeof description !== "undefined" && description !== null && (
         <span>{description}</span>
       )}
@@ -157,12 +157,7 @@ const TotalValue: FC<TotalValueProps> = (props) => {
   const { t } = useTranslation();
   const { totalValue, visible = true, onToggleVisibility } = props;
   return (
-    <Flex
-      direction="column"
-      gap={1}
-      className="oui-text-2xs"
-      itemAlign="center"
-    >
+    <Flex direction="column" gap={1} className="oui-text-xs" itemAlign="center">
       <Text.numeral
         visible={visible}
         weight="bold"
@@ -175,17 +170,17 @@ const TotalValue: FC<TotalValueProps> = (props) => {
         {totalValue ?? "--"}
       </Text.numeral>
       <Flex gap={1} itemAlign="center">
-        <Text size="2xs" color="neutral" weight="semibold">
+        <Text size="xs" color="neutral" weight="regular">
           {`${t("trading.asset.myAssets")} (USDL)`}
         </Text>
         <button
-          className="oui-assetView-toggle-visibility-btn"
+          className="oui-assetView-toggle-visibility-btn oui-inline-flex oui-items-center"
           onClick={onToggleVisibility}
         >
           {visible ? (
-            <EyeIcon size={18} className="oui-text-base-contrast-54" />
+            <EyeIcon size={16} className="oui-text-base-contrast-54" />
           ) : (
-            <EyeCloseIcon size={18} className="oui-text-base-contrast-54" />
+            <EyeCloseIcon size={16} className="oui-text-base-contrast-54" />
           )}
         </button>
       </Flex>
@@ -205,15 +200,15 @@ const AssetDetail: FC<AssetDetailProps> = (props) => {
     placeholder,
   } = props;
   return (
-    <Flex justify="between">
+    <Flex justify="between" itemAlign="center" height="var(--oui-control-sm)">
       <Tooltip
         className={""}
         content={<TooltipContent description={description} formula={formula} />}
       >
         <Text
-          size="2xs"
+          size="xs"
           color="neutral"
-          weight="semibold"
+          weight="regular"
           className="oui-cursor-pointer oui-border-b oui-border-dashed oui-border-line-12"
         >
           {label}
@@ -221,7 +216,8 @@ const AssetDetail: FC<AssetDetailProps> = (props) => {
       </Tooltip>
       <Text.numeral
         visible={visible}
-        size="2xs"
+        size="xs"
+        weight="semibold"
         unit={unit}
         unitClassName="oui-text-base-contrast-36 oui-ms-0.5"
         as="div"
@@ -241,22 +237,23 @@ const LTVDetail: FC<Pick<AssetDetailProps, "value" | "visible">> = (props) => {
   const { visible, value } = props;
   const { t } = useTranslation();
   return (
-    <Flex justify="between">
+    <Flex justify="between" itemAlign="center" height="var(--oui-control-sm)">
       <Tooltip
         className={cn("oui-bg-base-6 oui-p-2")}
         content={<LTVRiskTooltipWidget />}
       >
         <Text
-          size="2xs"
+          size="xs"
           color="neutral"
-          weight="semibold"
+          weight="regular"
           className="oui-cursor-pointer oui-border-b oui-border-dashed oui-border-line-12"
         >
           {t("transfer.LTV")}
         </Text>
       </Tooltip>
       <Text
-        size="2xs"
+        size="xs"
+        weight="semibold"
         className={cn(
           "select-none",
           visible && calculateTextColor(Number(value)),
@@ -313,21 +310,20 @@ const AssetValueList: FC<AssetValueListProps> = (props) => {
         <ChevronDownIcon
           size={12}
           color="white"
-          className={cn("oui-transition-transform", open && "oui-rotate-180")}
+          className={cn(
+            "oui-text-base-contrast-54 oui-transition-transform",
+            open && "oui-rotate-180",
+          )}
         />
         <Divider className="oui-flex-1" />
       </Flex>
       <Box
         style={{ transform: "translateZ(0)" }}
         className={cn(
-          "oui-select-none oui-space-y-1.5 oui-overflow-hidden",
+          "oui-select-none oui-overflow-hidden",
           "oui-transition-[max-height] oui-duration-150",
           "group-hover:oui-will-change-[max-height]",
-          open
-            ? showLTV
-              ? "oui-max-h-[144px]"
-              : "oui-max-h-[119px]"
-            : "oui-max-h-0",
+          open ? (showLTV ? "oui-max-h-48" : "oui-max-h-40") : "oui-max-h-0",
         )}
       >
         <AssetDetail
@@ -430,7 +426,11 @@ export const AssetView: FC<
       onClick={onDeposit}
     >
       {!hasSubAccount && (
-        <ArrowDownShortIcon opacity={1} className="oui-text-primary-contrast" />
+        <ArrowDownShortIcon
+          size={16}
+          opacity={1}
+          className="oui-text-primary-contrast"
+        />
       )}
       <Text>{t("common.deposit")}</Text>
     </Button>
@@ -447,9 +447,10 @@ export const AssetView: FC<
     >
       {!hasSubAccount && (
         <ArrowDownShortIcon
+          size={16}
           color="white"
           opacity={1}
-          className="oui-rotate-180"
+          className="oui-rotate-180 oui-text-base-contrast"
         />
       )}
       <Text>{t("common.withdraw")}</Text>
@@ -459,19 +460,19 @@ export const AssetView: FC<
   return (
     <Box className="oui-assetView oui-relative">
       {title && description && (
-        <Flex direction="column" gap={1} className="oui-mb-[32px]">
+        <Flex direction="column" gap={1} className="oui-mb-8">
           <Text
             size="lg"
-            weight="bold"
+            weight="semibold"
             color={titleColor || "inherit"}
             className={titleClsName}
           >
             {title}
           </Text>
           <Text
-            size="2xs"
+            size="xs"
             color="neutral"
-            weight="semibold"
+            weight="regular"
             className="oui-text-center"
           >
             {description}
@@ -485,11 +486,11 @@ export const AssetView: FC<
         {isFirstTimeDeposit && isMainAccount ? (
           <>
             <Box>
-              <Flex direction="column" gap={1} className="oui-mb-[32px]">
-                <Text.gradient size="lg" weight="bold" color="brand">
+              <Flex direction="column" gap={1} className="oui-mb-8">
+                <Text.gradient size="lg" weight="semibold" color="brand">
                   {t("trading.asset.startTrading")}
                 </Text.gradient>
-                <Text size="2xs" color="neutral" weight="semibold">
+                <Text size="xs" color="neutral" weight="regular">
                   {t("trading.asset.startTrading.description")}
                 </Text>
               </Flex>
@@ -502,6 +503,7 @@ export const AssetView: FC<
               onClick={onDeposit}
             >
               <ArrowDownShortIcon
+                size={16}
                 opacity={1}
                 className="oui-text-primary-contrast"
               />

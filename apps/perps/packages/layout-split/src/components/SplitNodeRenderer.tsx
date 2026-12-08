@@ -37,7 +37,7 @@ export function SplitNodeRenderer({
       return (
         <div
           className={cn(
-            "oui-text-base-contrast-40 oui-rounded-2xl oui-bg-base-9 oui-p-3 oui-text-xs",
+            "oui-text-base-contrast-36 oui-rounded oui-border oui-border-line oui-bg-base-9 oui-p-3 oui-text-xs",
             node.size !== "fixed" && "oui-size-full",
             classNames?.panel,
             node.className,
@@ -79,7 +79,7 @@ export function SplitNodeRenderer({
     return (
       <div
         className={cn(
-          "oui-overflow-hidden oui-rounded-2xl oui-bg-base-9",
+          "oui-overflow-hidden oui-rounded oui-border oui-border-line oui-bg-base-9",
           node.size !== "fixed" && "oui-size-full",
           classNames?.panel,
           node.className,

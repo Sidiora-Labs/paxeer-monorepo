@@ -59,9 +59,9 @@ const LayoutSwitchButton: React.FC<LayoutSwitchButtonProps> = ({
       <Flex
         justify={position === "right" ? "end" : "start"}
         className={cn(
-          "oui-h-[100px] oui-w-[148px]",
-          "oui-rounded-[10px] oui-bg-base-10",
-          "oui-border-4 oui-border-base-5 group-hover:oui-border-primary-light",
+          "oui-h-24 oui-w-36",
+          "oui-rounded oui-bg-base-10",
+          "oui-border-2 oui-border-base-5 group-hover:oui-border-primary-light",
           layout === position && "!oui-border-primary-light",
         )}
       >
@@ -70,7 +70,7 @@ const LayoutSwitchButton: React.FC<LayoutSwitchButtonProps> = ({
         </Box>
       </Flex>
       <Text
-        size="2xs"
+        size="xs"
         intensity={54}
         className={cn(
           "oui-text-base-contrast-54 group-hover:oui-text-base-contrast-80",
@@ -117,7 +117,7 @@ const LayoutSwitchButton: React.FC<LayoutSwitchButtonProps> = ({
         onMouseLeave={() => setHoveredMarket(null)}
         className="oui-group"
       >
-        <Flex justify="center" className="oui-h-[100px] oui-w-[148px]">
+        <Flex justify="center" className="oui-h-24 oui-w-36">
           {position === "left" && (
             <MarketLeftIcon isSelected={isSelected} isHovered={isHovered} />
           )}
@@ -132,7 +132,7 @@ const LayoutSwitchButton: React.FC<LayoutSwitchButtonProps> = ({
           )}
         </Flex>
         <Text
-          size="2xs"
+          size="xs"
           intensity={54}
           className={cn(
             "oui-text-base-contrast-54 group-hover:oui-text-base-contrast-80",
@@ -151,9 +151,9 @@ const LayoutSwitchButton: React.FC<LayoutSwitchButtonProps> = ({
         itemAlign="center"
         justify="between"
         mt={3}
-        className="oui-mb-[10px] oui-min-w-[500px]"
+        className="oui-mb-3 oui-w-full oui-px-5"
       >
-        <Text size="base" intensity={98}>
+        <Text size="sm" weight="semibold" intensity={98}>
           {t("trading.layout")}
         </Text>
         <CloseIcon
@@ -166,20 +166,20 @@ const LayoutSwitchButton: React.FC<LayoutSwitchButtonProps> = ({
         />
       </Flex>
       <Divider />
-      <Flex direction="column" gapY={2} mt={5} itemAlign="start">
-        <Text size="xs" intensity={98}>
+      <Flex direction="column" gapY={2} mt={4} px={5} itemAlign="start">
+        <Text size="xs" weight="semibold" intensity={54}>
           {String(t("trading.layout.advanced"))}
         </Text>
-        <Flex gapX={6}>
+        <Flex gapX={4}>
           {renderLayoutItem("left")}
           {renderLayoutItem("right")}
         </Flex>
       </Flex>
-      <Flex direction="column" gapY={2} mt={5} itemAlign="start">
-        <Text size="xs" intensity={98}>
+      <Flex direction="column" gapY={2} mt={4} px={5} pb={3} itemAlign="start">
+        <Text size="xs" weight="semibold" intensity={54}>
           {String(t("trading.layout.markets"))}
         </Text>
-        <Flex gapX={6}>
+        <Flex gapX={4}>
           {renderMarketItem("left")}
           {renderMarketItem("top")}
           {renderMarketItem("bottom")}
@@ -195,18 +195,18 @@ const LayoutSwitchButton: React.FC<LayoutSwitchButtonProps> = ({
         <Flex
           px={3}
           className={cn(
-            "oui-rounded-md",
-            "oui-h-[28px]",
-            "oui-cursor-pointer oui-transition-all",
-            "oui-bg-base-6 hover:oui-bg-base-4",
-            "oui-text-base-contrast-54 hover:oui-text-base-contrast-80",
+            "oui-rounded-full",
+            "oui-h-control-sm",
+            "oui-cursor-pointer oui-transition-colors",
+            "oui-bg-base-6 hover:oui-bg-base-5",
+            "oui-text-base-contrast-80 hover:oui-text-base-contrast",
           )}
           gapX={1}
           ml={3}
           justify="center"
           itemAlign="center"
         >
-          <Text size="2xs" weight="semibold">
+          <Text size="sm" weight="semibold">
             {t("trading.layout")}
           </Text>
         </Flex>
@@ -216,7 +216,7 @@ const LayoutSwitchButton: React.FC<LayoutSwitchButtonProps> = ({
           onCloseAutoFocus={(e) => e.preventDefault()}
           onClick={(e) => e.stopPropagation()}
           align="end"
-          className={cn("oui-bg-base-8 oui-p-5 oui-pt-0 oui-font-semibold")}
+          className={cn("oui-bg-base-8 oui-px-0 oui-py-2")}
         >
           {content}
         </DropdownMenuContent>

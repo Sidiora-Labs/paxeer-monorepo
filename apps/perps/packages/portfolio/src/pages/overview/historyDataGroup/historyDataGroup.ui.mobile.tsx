@@ -22,11 +22,11 @@ export const HistoryDataGroupMobile: React.FC<{
     <Tabs
       value={active}
       onValueChange={onTabChange}
-      variant="contained"
-      size="lg"
+      variant="text"
+      size="md"
       classNames={{
-        tabsList: "oui-px-3 oui-py-2",
-        scrollIndicator: "oui-pe-3",
+        tabsList: "oui-border-b oui-border-solid oui-border-line oui-px-4",
+        scrollIndicator: "oui-pe-4",
       }}
       showScrollIndicator
     >

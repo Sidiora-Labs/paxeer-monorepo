@@ -12,7 +12,7 @@ export const TriggerPrice = ({ order }: { order: API.AlgoOrder }) => {
   const { t } = useTranslation();
   return (
     <Flex
-      gap={1}
+      gap={2}
       direction={"column"}
       justify={"between"}
       itemAlign={"start"}

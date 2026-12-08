@@ -2,53 +2,65 @@ import React from "react";
 import * as SwitchPrimitives from "@radix-ui/react-switch";
 import { tv, type VariantProps } from "tailwind-variants";
 
+/**
+ * Pill switch: 40 x 24 on desktop, 52 x 32 under 1024px; the thumb is the
+ * track height minus 4 and sits 2px from the ends. On: primary track with a
+ * page-colour thumb. Off: base-1 track with a white thumb.
+ */
 const switchVariants = tv({
   slots: {
     root: [
       "oui-switch",
-      "peer",
+      "oui-peer",
       "oui-inline-flex",
-      "oui-h-[16px]",
-      "oui-w-[28px]",
+      "oui-h-8",
+      "oui-w-[52px]",
+      "xl:oui-h-6",
+      "xl:oui-w-10",
+      // A smaller size passed by a caller cannot squash the track.
+      "oui-min-h-8",
+      "oui-min-w-[52px]",
+      "xl:oui-min-h-6",
+      "xl:oui-min-w-10",
       "oui-shrink-0",
       "oui-cursor-pointer",
       "oui-items-center",
       "oui-rounded-full",
-      // "oui-border-3",
       "oui-border-transparent",
-      "oui-shadow-sm",
       "oui-transition-colors",
       "focus-visible:oui-outline-none",
       "focus-visible:oui-ring-2",
-      "focus-visible:oui-ring-ring",
+      "focus-visible:oui-ring-primary",
       "focus-visible:oui-ring-offset-2",
-      "focus-visible:oui-ring-offset-background",
+      "focus-visible:oui-ring-offset-base-10",
       "disabled:oui-cursor-not-allowed",
-      "disabled:oui-opacity-50",
-      "data-[state=checked]:oui-bg-primary-darken",
-      "data-[state=unchecked]:oui-bg-input",
+      "disabled:oui-opacity-disabled",
+      "data-[state=checked]:oui-bg-primary",
+      "data-[state=unchecked]:oui-bg-base-1",
     ],
     thumb: [
       "oui-pointer-events-none",
       "oui-block",
-      "oui-h-[10px]",
-      "oui-w-[10px]",
+      "oui-h-7",
+      "oui-w-7",
+      "xl:oui-h-5",
+      "xl:oui-w-5",
       "oui-rounded-full",
-      // hardcode white display better than primary-contrast, because primary-contrast is too dark in light mode
-      "oui-bg-white",
-      // "oui-bg-primary-contrast",
-      "oui-shadow-lg",
+      "oui-shadow-sm",
       "oui-ring-0",
       "oui-transition-transform",
-      "data-[state=checked]:oui-translate-x-[15px]",
-      "data-[state=unchecked]:oui-translate-x-[3px]",
+      "data-[state=unchecked]:oui-bg-base-static",
+      "data-[state=checked]:oui-bg-base-10",
+      "data-[state=checked]:oui-translate-x-[22px]",
+      "xl:data-[state=checked]:oui-translate-x-[18px]",
+      "data-[state=unchecked]:oui-translate-x-0.5",
     ],
   },
   variants: {
     color: {
       primary: {
         root: [
-          "data-[state=checked]:oui-bg-primary-darken",
+          "data-[state=checked]:oui-bg-primary",
           "data-[state=unchecked]:oui-bg-base-1",
         ],
       },

@@ -21,24 +21,25 @@ export const OfflineInfo: FC<OfflineInfoProps> = (props) => {
   return (
     <Flex
       className={cn(
-        "oui-offline-info oui-text-warning-darken oui-bg-warning-darken/15 oui-rounded",
+        "oui-offline-info oui-rounded oui-border oui-border-warning-darken/20 oui-bg-warning-darken/10 oui-text-sm oui-font-semibold oui-text-warning-darken",
+        "oui-min-h-control-lg",
         props.className,
       )}
       style={props.style}
       itemAlign="center"
       justify="center"
-      gap={1}
-      py={1}
-      px={2}
+      gap={2}
+      py={2}
+      px={4}
     >
-      <InfoIcon size={20} className="oui-size-4 oui-shrink-0 lg:oui-size-5" />
+      <InfoIcon size={20} className="oui-size-4 oui-shrink-0" />
       <Text>{t("common.offlineDescription")}</Text>
       <Button
         variant={"contained"}
         color="warning"
         size={"xs"}
         icon={<RefreshIcon />}
-        className="oui-bg-warning-darken"
+        className="oui-ms-1 oui-bg-warning-darken"
         onClick={() => {
           if (props.onRefresh) {
             props.onRefresh();

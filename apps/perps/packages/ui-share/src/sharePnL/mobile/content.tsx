@@ -167,7 +167,8 @@ export const MobileSharePnLContent: FC<{
               <CarouselItem key={index}>
                 <Poster
                   className="oui-origin-top-left oui-transform"
-                  style={{ scale: `${scale}` }}
+                  // The canvas is scaled down to the sheet width; divide the 16 radius so the card keeps it on screen.
+                  style={{ scale: `${scale}`, borderRadius: `${16 / scale}px` }}
                   width={552}
                   height={310}
                   data={{
@@ -183,10 +184,10 @@ export const MobileSharePnLContent: FC<{
             ))}
           </CarouselContent>
           <div className="oui-mb-1 oui-mt-2 oui-flex oui-justify-center">
-            {/* TODO(theme): "oui-bg-base-300" is an invalid token (the base scale only defines 1-10) and generates no CSS, so the carousel dots have no background. Remove it or replace with "oui-bg-base-3" after visual comparison. */}
+            {/* Pager dots: 16x4 at contrast 20, the active one 20 wide in the brand colour. */}
             <MyIdentifier
-              dotClassName="oui-w-[16px] oui-h-[4px] oui-bg-base-300"
-              dotActiveClassName="!oui-bg-primary-darken oui-w-[20px]"
+              dotClassName="oui-h-1 oui-w-4 oui-bg-base-contrast-20"
+              dotActiveClassName="!oui-bg-primary-darken oui-w-5"
               setSelectIndex={setSelectIndex}
             />
           </div>
@@ -194,12 +195,12 @@ export const MobileSharePnLContent: FC<{
       </div>
 
       {/* @ts-ignore */}
-      <ScrollArea className="oui-custom-scrollbar oui-max-h-[200px] oui-overflow-y-auto">
+      <ScrollArea className="oui-custom-scrollbar oui-max-h-52 oui-overflow-y-auto">
         <div className="oui-mt-4">
-          <div className="oui-text-3xs oui-text-base-contrast-54">
+          <div className="oui-text-xs oui-text-base-contrast-54">
             {t("share.pnl.displayFormat")}
           </div>
-          <div className="oui-row-span-1 oui-grid oui-grid-cols-3 oui-justify-between oui-gap-3 oui-px-1 oui-pt-3">
+          <div className="oui-row-span-1 oui-grid oui-grid-cols-3 oui-justify-between oui-gap-2 oui-px-0 oui-pt-3">
             {formats.map((item, index) => (
               <PnlFormatView
                 key={index}
@@ -211,11 +212,11 @@ export const MobileSharePnLContent: FC<{
           </div>
         </div>
 
-        <div className="oui-mt-3">
-          <div className="oui-h-[18px] oui-text-3xs oui-text-base-contrast-54">
+        <div className="oui-mt-4">
+          <div className="oui-text-xs oui-text-base-contrast-54">
             {t("share.pnl.optionalInfo")}
           </div>
-          <div className="oui-mt-3 oui-flex oui-flex-wrap oui-gap-3">
+          <div className="oui-mt-3 oui-flex oui-flex-wrap oui-gap-2">
             {options.map((item, index) => (
               <ShareOption
                 key={index}
@@ -227,16 +228,16 @@ export const MobileSharePnLContent: FC<{
           </div>
         </div>
 
-        <div className="oui-mb-8 oui-mt-3">
-          <div className="oui-h-[18px] oui-text-3xs oui-text-base-contrast-54">
+        <div className="oui-mb-6 oui-mt-4">
+          <div className="oui-text-xs oui-text-base-contrast-54">
             {t("share.pnl.optionalInfo.message")}
           </div>
-          {/* TODO(theme): "oui-bg-base-600" is an invalid token (the base scale only defines 1-10) and generates no CSS, so this wrapper has no background. Remove it or replace with "oui-bg-base-6" after visual comparison. */}
-          <div className="oui-bg-base-600 oui-mx-1 oui-mt-3 oui-h-[48px]">
+          {/* The message field sits on the 48 control height. */}
+          <div className="oui-mx-0 oui-mt-3 oui-h-control-lg">
             {/* TODO: "containerClassName" is never applied by BaseInput, so the intended transparent background and height have no effect. Remove it or switch to classNames={{ root: ... }} later. */}
             <Input
               placeholder={t("share.pnl.optionalInfo.message.placeholder")}
-              containerClassName="oui-bg-transparent oui-h-[48px]"
+              containerClassName="oui-bg-transparent oui-h-control-lg"
               value={message}
               autoFocus={false}
               onChange={(e) => {
@@ -275,7 +276,8 @@ export const MobileSharePnLContent: FC<{
       <div className="oui-pt-2">
         <Button
           fullWidth
-          className="oui-h-[40px] oui-text-[16px]"
+          size="md"
+          className=""
           onClick={() => {
             const ref = posterRefs?.[selectIndex];
             if (ref) {
@@ -314,8 +316,8 @@ const PnlFormatView: FC<{
   return (
     <div
       className={cn(
-        "oui-referral-shadow oui-flex oui-h-[46px] oui-flex-1 oui-items-center oui-rounded-lg oui-bg-base-4 oui-px-3 oui-shadow-lg hover:oui-cursor-pointer",
-        isSelected && "oui-dot-sel oui-bg-primary-darken",
+        "oui-flex oui-h-control-md oui-flex-1 oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 oui-px-3 hover:oui-cursor-pointer",
+        isSelected && "oui-bg-primary-darken",
       )}
       onClick={() => {
         setPnlFormat(type);
@@ -359,7 +361,7 @@ const ShareOption: FC<{
   return (
     <div
       className={cn(
-        "oui-referral-shadow oui-mt-0 oui-flex oui-h-[46px] oui-w-[calc(50%-6px)] oui-items-center oui-rounded-lg oui-bg-base-4 oui-p-3 oui-shadow-lg hover:oui-cursor-pointer",
+        "oui-mt-0 oui-flex oui-h-control-lg oui-w-[calc(50%-4px)] oui-items-center oui-rounded-lg oui-bg-base-6 oui-px-3 hover:oui-cursor-pointer",
       )}
       onClick={() => {
         // setPnlFormat(type);

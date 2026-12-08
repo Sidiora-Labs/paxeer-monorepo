@@ -38,7 +38,7 @@ const PositionsView: React.FC<DataListState> = (props) => {
         />
       </React.Suspense>
       <Divider className="oui-w-full" />
-      <Box className="oui-h-[calc(100%_-_60px)]" width="100%">
+      <Box className="oui-min-h-0 oui-flex-1" width="100%">
         <PositionsWidget
           symbol={!!props.showAllSymbol ? undefined : props.symbol}
           pnlNotionalDecimalPrecision={props.pnlNotionalDecimalPrecision}
@@ -55,10 +55,10 @@ const PositionsView: React.FC<DataListState> = (props) => {
 export const LiquidationTab: React.FC = () => {
   const { t } = useTranslation();
   return (
-    <div className="oui-flex oui-gap-x-1">
+    <div className="oui-flex oui-items-center oui-gap-x-1">
       <span>{t("positions.liquidation")}</span>
       <Tooltip
-        className="oui-max-w-[275px] oui-bg-base-6"
+        className="oui-max-w-72 oui-bg-base-6"
         content={
           <div>
             <div className="oui-text-pretty">
@@ -192,7 +192,7 @@ export const DataList: React.FC<DataListState> = (props) => {
         <Flex
           width="100%"
           height="100%"
-          className="oui-overflow-y-auto oui-hide-scrollbar oui-pt-3"
+          className="oui-overflow-y-auto oui-hide-scrollbar oui-px-3 oui-pt-3"
         >
           <AssetsModule.AssetsDataTableWidget
             classNames={{
@@ -215,7 +215,7 @@ export const DataList: React.FC<DataListState> = (props) => {
     <Tabs
       className="oui-trading-dataList-tabs oui-h-full"
       defaultValue={current || DataListTabType.positions}
-      variant="contained"
+      variant="text"
       trailing={
         <React.Suspense fallback={null}>
           <SettingWidget
@@ -228,10 +228,11 @@ export const DataList: React.FC<DataListState> = (props) => {
           />
         </React.Suspense>
       }
-      size="lg"
+      size="md"
       classNames={{
+        tabsListContainer: "oui-gap-x-4 oui-px-3",
         trigger: "oui-group",
-        tabsContent: "oui-h-[calc(100%_-_32px)]",
+        tabsContent: "oui-h-[calc(100%_-_44px)]",
       }}
     >
       {tabPanelItems.map((item) => {

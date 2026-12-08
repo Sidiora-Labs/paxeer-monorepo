@@ -20,6 +20,7 @@ export const QtyRender = ({ order }: { order: API.AlgoOrder }) => {
 
   return (
     <Flex
+      gap={2}
       direction="column"
       justify="start"
       itemAlign="start"

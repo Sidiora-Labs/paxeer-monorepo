@@ -40,6 +40,10 @@ export const WORKSPACE_THEME_CSS_VARS = {
   "--oui-color-base-8": "10 13 20",
   "--oui-color-base-9": "8 11 17",
   "--oui-color-base-10": "6 9 15",
+  // Desktop trading workspace backdrop: panels sit on it.
+  "--oui-color-canvas": "0 0 0",
+  // Colour behind sheets and dialogs, used with an alpha.
+  "--oui-color-scrim": "0 0 0",
 
   "--oui-color-base-foreground": "255 255 255",
   "--oui-color-line": "255 255 255",
@@ -70,4 +74,20 @@ export const WORKSPACE_THEME_CSS_VARS = {
 
   "--oui-gradient-brand-start": "255 255 255",
   "--oui-gradient-brand-end": "255 255 255",
+};
+
+/** Chart colours for the dark theme (hex: the charting library needs it). */
+export const CHART_DARK_COLOR_CONFIG = {
+  chartBG: "#080B11",
+  upColor: "#00C087",
+  downColor: "#FF465B",
+  pnlUpColor: "#00C087",
+  pnlDownColor: "#FF465B",
+  pnlZeroColor: "#8C8E91",
+  textColor: "#FFFFFF",
+  qtyTextColor: "#F4F7F9",
+  volumeUpColor: "#064134",
+  volumeDownColor: "#521D27",
+  closeIconColor: "rgba(255,255,255,0.8)",
+  font: "regular 11px Inter",
 };

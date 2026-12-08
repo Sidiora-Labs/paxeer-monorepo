@@ -12,11 +12,13 @@ export const decorationVariants = {
       // false: "oui-border-none",
     },
     // borderTop
+    // Radius keys of the shared preset: sm 4, DEFAULT 8, lg 12, xl 16, 2xl 24, full.
+    // `base` and `md` both resolve to the DEFAULT key (8).
     r: {
       none: "oui-rounded-none",
       sm: "oui-rounded-sm",
       base: "oui-rounded",
-      md: "oui-rounded-md",
+      md: "oui-rounded",
       lg: "oui-rounded-lg",
       xl: "oui-rounded-xl",
       "2xl": "oui-rounded-2xl",

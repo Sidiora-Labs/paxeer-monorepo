@@ -64,7 +64,8 @@ registerSimpleDialog(MarginModeSwitchDialogId, MarginModeSwitchWidget, {
   title: undefined,
   closable: false,
   classNames: {
-    content: "oui-w-[360px] oui-bg-transparent !oui-px-0",
+    // 420 dialog on desktop.
+    content: "oui-max-w-md oui-bg-transparent !oui-px-0",
     body: "oui-p-0",
   },
 });

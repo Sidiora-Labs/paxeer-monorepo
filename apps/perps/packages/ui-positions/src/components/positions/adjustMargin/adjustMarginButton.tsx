@@ -47,7 +47,7 @@ export const AdjustMarginButton = (props: AdjustMarginButtonProps) => {
           open={open}
           onOpenChange={setOpen}
           closable={false}
-          size="sm"
+          size="md"
         >
           {content}
         </SimpleDialog>

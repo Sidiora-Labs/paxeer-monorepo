@@ -172,7 +172,7 @@ export const FavoritesTab: React.FC<FavoritesTabProps> = (props) => {
             root: cn(
               "oui-my-px oui-rounded oui-p-0 oui-px-2",
               "focus-within:oui-outline-transparent focus-visible:oui-outline-none",
-              size === "sm" ? "oui-h-[18px]" : "oui-h-[24px]",
+              size === "sm" ? "oui-h-4" : "oui-h-control-xs",
               isActive && cn(overLen ? "oui-bg-danger/15" : gradientColor),
             ),
             input: cn(
@@ -203,7 +203,7 @@ export const FavoritesTab: React.FC<FavoritesTabProps> = (props) => {
     const textProps = {
       weight: "semibold",
       size: size === "sm" ? "2xs" : "sm",
-      className: size === "sm" ? "oui-leading-[18px]" : "oui-leading-[24px]",
+      className: size === "sm" ? "oui-leading-4" : "oui-leading-6",
       as: "div",
     } as any;
 
@@ -217,17 +217,17 @@ export const FavoritesTab: React.FC<FavoritesTabProps> = (props) => {
 
     return (
       <Box
-        r="base"
-        px={2}
+        r="none"
+        px={0}
         height={tabHeight}
         className={cn(
-          "oui-cursor-pointer oui-select-none",
+          "oui-cursor-pointer oui-select-none oui-border-b-2 oui-box-content",
           isActive
             ? "oui-markets-favorites-active-tab-item"
             : "oui-markets-favorites-tab-item",
           isActive
-            ? gradientColor
-            : "oui-bg-line-6 oui-text-base-contrast-36 hover:oui-text-base-contrast",
+            ? "oui-border-primary oui-text-base-contrast"
+            : "oui-border-transparent oui-text-base-contrast-54 hover:oui-text-base-contrast",
         )}
         onClick={() => {
           updateSelectedFavoriteTab(item);
@@ -249,6 +249,7 @@ export const FavoritesTab: React.FC<FavoritesTabProps> = (props) => {
         className={cn(
           "oui-hide-scrollbar oui-relative oui-cursor-pointer",
           "oui-overflow-hidden oui-overflow-x-auto",
+          size === "sm" ? "oui-gap-x-4" : "oui-gap-x-6",
         )}
         // my={3}
         gapX={size === "sm" ? 2 : 3}

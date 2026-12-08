@@ -10,9 +10,9 @@ export const WarningBanner: FC<WarningBannerProps> = ({ message }) => {
     <Flex
       itemAlign="start"
       gap={1}
-      className="oui-mt-4 oui-w-[calc(100%+2.5rem)] oui-rounded oui-bg-warning-darken/10 oui-px-5 oui-py-2 oui-text-warning-darken"
+      className="oui-mt-4 oui-w-full oui-rounded oui-bg-warning-darken/10 oui-px-3 oui-py-2 oui-text-warning-darken"
     >
-      <Box className="oui-mt-0.5">
+      <Box className="oui-shrink-0">
         <WarningIcon width={16} height={16} />
       </Box>
       <Text

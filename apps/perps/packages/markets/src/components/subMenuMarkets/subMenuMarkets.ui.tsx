@@ -48,7 +48,8 @@ export type SubMenuMarketsProps = {
   onTabSort: (type: MarketsTabName) => (sort?: SortType) => void;
 };
 
-const cls = "oui-h-[calc(100%_-_36px)]";
+const cls =
+  "oui-flex oui-min-h-0 oui-flex-1 oui-flex-col [&>.oui-table-root]:oui-min-h-0 [&>.oui-table-root]:oui-flex-1";
 
 type MarketTabPanelProps = {
   type: MarketsTabName;
@@ -104,9 +105,9 @@ export const SubMenuMarkets: React.FC<SubMenuMarketsProps> = (props) => {
         className: "oui-p-2",
         render: (_: unknown, record: any) => {
           return (
-            <div className="oui-mx-[-8px]">
+            <div className="-oui-mx-2">
               <Flex gapX={1} itemAlign="center">
-                <TokenIcon symbol={record.symbol} className="oui-size-[18px]" />
+                <TokenIcon symbol={record.symbol} className="oui-size-5" />
                 <SymbolDisplay formatString="base" size="2xs">
                   {record.symbol}
                 </SymbolDisplay>
@@ -128,7 +129,8 @@ export const SubMenuMarkets: React.FC<SubMenuMarketsProps> = (props) => {
           storageKey="paxeerNetwork_submenu_markets_rwa_sel_sub_tab"
           classNames={{
             tabsList: "oui-px-1 oui-pt-1 oui-pb-2",
-            tabsContent: "oui-h-full",
+            tabsContent:
+              "oui-min-h-0 oui-flex-1 oui-flex-col data-[state=active]:oui-flex",
             scrollIndicator: "oui-mx-1",
           }}
           className={cn("oui-subMenuMarkets-rwa-tabs", cls)}
@@ -184,7 +186,8 @@ export const SubMenuMarkets: React.FC<SubMenuMarketsProps> = (props) => {
         storageKey="paxeerNetwork_submenu_markets_community_sel_sub_tab"
         classNames={{
           tabsList: "oui-px-1 oui-pt-1 oui-pb-2",
-          tabsContent: "oui-h-full",
+          tabsContent:
+            "oui-min-h-0 oui-flex-1 oui-flex-col data-[state=active]:oui-flex",
           scrollIndicator: "oui-mx-1",
         }}
         className={cn("oui-subMenuMarkets-community-tabs", cls)}
@@ -221,12 +224,12 @@ export const SubMenuMarkets: React.FC<SubMenuMarketsProps> = (props) => {
   return (
     <Box
       className={cn(
-        "oui-subMenuMarkets oui-overflow-hidden oui-bg-base-9 oui-font-semibold",
+        "oui-subMenuMarkets oui-flex oui-flex-col oui-overflow-hidden oui-bg-base-9 oui-font-semibold",
         className,
       )}
       height="100%"
     >
-      <Box className="oui-flex oui-min-w-0 oui-items-center oui-gap-x-2 oui-p-1">
+      <Box className="oui-flex oui-min-w-0 oui-shrink-0 oui-items-center oui-gap-x-2 oui-p-1">
         <React.Suspense fallback={null}>
           <SearchInput
             classNames={{
@@ -243,7 +246,8 @@ export const SubMenuMarkets: React.FC<SubMenuMarketsProps> = (props) => {
         onValueChange={onTabChange}
         classNames={{
           tabsList: cn("oui-my-1"),
-          tabsContent: "oui-h-full",
+          tabsContent:
+            "oui-min-h-0 oui-flex-1 oui-flex-col data-[state=active]:oui-flex",
           scrollIndicator: "oui-mx-1",
         }}
         className={cn(cls, "oui-subMenuMarkets-tabs oui-my-1.5")}

@@ -80,7 +80,7 @@ export const AnnouncementItem: FC<{
           >
             {t("notification.joinNow")}
           </Text>
-          <ArrowRightShortIcon size={18} />
+          <ArrowRightShortIcon size={16} />
         </Flex>
       );
     }
@@ -90,14 +90,14 @@ export const AnnouncementItem: FC<{
   const updateTime = useMemo(() => {
     if (props.type === AnnouncementType.Maintenance) {
       return (
-        <Text size="2xs" intensity={36}>
+        <Text size="xs" intensity={36}>
           {t("notification.recentlyUpdated")}
         </Text>
       );
     }
     return (
       <Text.formatted
-        size="2xs"
+        size="xs"
         intensity={36}
         rule="date"
         formatString="yyyy-MM-dd HH:mm:ss"
@@ -112,8 +112,9 @@ export const AnnouncementItem: FC<{
       gap={2}
       itemAlign="start"
       className={cn(
-        "oui-px-2 oui-py-[6px] oui-text-base-contrast-80",
-        !props.showDivider && "oui-rounded-md hover:oui-bg-base-6",
+        "oui-cursor-pointer oui-px-3 oui-py-3 oui-text-base-contrast-80",
+        !props.showDivider &&
+          "oui-rounded oui-transition-colors hover:oui-bg-base-6",
         !props.showDivider && props.expanded && "oui-bg-base-6",
         props.className,
       )}
@@ -121,10 +122,10 @@ export const AnnouncementItem: FC<{
         props.onExpandToggle?.();
       }}
     >
-      <Icon color="white" className="oui-mt-3 oui-shrink-0" />
+      <Icon color="white" size={16} className="oui-mt-0.5 oui-shrink-0" />
 
       <Flex direction="column" itemAlign="start" grow>
-        <Text size="xs" intensity={80} weight="bold">
+        <Text size="sm" intensity={98} weight="semibold">
           {title}
         </Text>
         {updateTime}
@@ -136,18 +137,18 @@ export const AnnouncementItem: FC<{
           }}
         >
           <div className="oui-flex oui-flex-col oui-gap-2 oui-overflow-hidden">
-            <Text size="2xs" intensity={80} as="div" className="oui-pt-2">
+            <Text size="xs" intensity={80} as="div" className="oui-pt-2">
               {props.message}
             </Text>
             {action}
           </div>
         </div>
       </Flex>
-      <div className="oui-pt-3">
+      <div className="oui-pt-0.5">
         {/* Chevron icon with rotation animation */}
         <ChevronDownIcon
           color="white"
-          size={18}
+          size={16}
           className={`oui-transition-transform oui-duration-300 oui-ease-in-out ${
             props.expanded ? "oui-rotate-180" : "oui-rotate-0"
           }`}

@@ -58,9 +58,9 @@ export const PermissionlessMarketNoticeDialog: FC<
 
   const checkboxSection = (
     <Flex
-      gapX={1}
+      gapX={2}
       pt={4}
-      pb={5}
+      pb={6}
       itemAlign="start"
       className="oui-permissionlessNotice-checkbox oui-orderEntry-orderConfirmDialog-disableConfirm oui-cursor-pointer"
     >
@@ -91,8 +91,8 @@ export const PermissionlessMarketNoticeDialog: FC<
     >
       <Button
         fullWidth
-        size="md"
-        className="oui-permissionlessNotice-confirm oui-confirm-btn oui-max-w-[244px]"
+        size="lg"
+        className="oui-permissionlessNotice-confirm oui-confirm-btn oui-max-w-60"
         disabled={!checked}
         onClick={() => onConfirm()}
       >

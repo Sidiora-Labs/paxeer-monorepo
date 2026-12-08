@@ -42,7 +42,7 @@ export function AgentConnect({ did }: { did: string }) {
   return (
     <section
       aria-labelledby="agent-connect-heading"
-      className="oui-flex oui-flex-col oui-gap-4 oui-min-w-0"
+      className="oui-flex oui-flex-col oui-gap-4 oui-min-w-0 oui-rounded oui-border oui-border-line oui-p-4 oui-text-sm oui-font-normal [&>h3]:oui-text-sm [&>h3]:oui-font-semibold [&>h3]:oui-text-base-contrast"
     >
       <h3 id="agent-connect-heading">Connect this agent</h3>
       <Text as="p" size="xs" className="oui-break-all">
@@ -98,10 +98,10 @@ export function AgentConnect({ did }: { did: string }) {
       )}
       {connection.status === "ready" && (
         <>
-          <label className="oui-flex oui-flex-col oui-gap-4 oui-min-w-0">
+          <label className="oui-flex oui-flex-col oui-gap-2 oui-min-w-0 oui-text-xs oui-text-base-contrast-54">
             MCP client configuration
             <textarea
-              className="oui-w-full oui-rounded oui-bg-base-6 oui-p-3 oui-text-xs oui-text-base-contrast focus-visible:oui-outline-primary-light"
+              className="oui-w-full oui-rounded oui-border oui-border-line-12 oui-bg-base-6 [[data-oui-theme=light]_&]:oui-bg-base-10 oui-px-3 oui-py-2 oui-font-mono oui-text-xs oui-font-normal oui-text-base-contrast oui-outline-none focus-visible:oui-border-primary"
               readOnly
               rows={15}
               value={connection.text}

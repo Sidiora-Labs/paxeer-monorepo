@@ -64,10 +64,12 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
   );
 
   const header = (
-    <Flex width={"100%"} justify={"between"}>
+    <Flex width={"100%"} justify={"between"} itemAlign={"center"}>
       <Text.formatted
         rule={"symbol"}
         formatString="base"
+        size="sm"
+        weight="semibold"
         showIcon
         suffix={<SymbolBadge symbol={position.symbol} />}
       >
@@ -187,7 +189,7 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
         variant="outlined"
         color="secondary"
         size="sm"
-        className="oui-border-base-contrast-36"
+        className="oui-border-line-16"
         onClick={(e) => {
           e.stopPropagation();
           e.preventDefault();

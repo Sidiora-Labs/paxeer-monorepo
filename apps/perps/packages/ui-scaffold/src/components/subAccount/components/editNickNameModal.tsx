@@ -30,11 +30,12 @@ export const EditNickNameDialog = (props: {
   }, [props.nickName, props.open]);
   return (
     <SimpleDialog
-      title={<Text>{t("subAccount.modal.edit.title")}</Text>}
+      title={<Text weight="semibold">{t("subAccount.modal.edit.title")}</Text>}
       open={props.open}
       onOpenChange={props.onOpenChange}
+      size="sm"
       classNames={{
-        content: "oui-w-[360px]",
+        content: "oui-w-full",
       }}
       actions={{
         primary: {

@@ -61,7 +61,7 @@ export function getSymbolColumn(
             gapX={stackLeverageInSecondRow ? undefined : 1}
           >
             <Flex gapX={1} itemAlign="center">
-              <TokenIcon symbol={value} className="oui-size-[18px]" />
+              <TokenIcon symbol={value} className="oui-size-5" />
               <SymbolDisplay
                 formatString="base"
                 size="2xs"
@@ -187,7 +187,7 @@ export function get24hVolOIColumn() {
     title: i18n.t("markets.column.24hVol"),
     dataIndex: "24h_amount",
     align: "right",
-    className: "oui-h-[36px]",
+    className: "oui-h-9",
     width: 100,
     multiSort: {
       fields: [
@@ -229,7 +229,7 @@ export function getLastAnd24hPercentageColumn(
     dataIndex: "change",
     align: "right",
     onSort: true,
-    className: "oui-h-[36px]",
+    className: "oui-h-9",
     width: 100,
     render: (value, record) => {
       const onDelSymbol: React.MouseEventHandler = (e) => {
@@ -247,15 +247,12 @@ export function getLastAnd24hPercentageColumn(
       const actions = (
         <div
           className={cn(
-            "oui-absolute oui-end-0 oui-top-[6.5px]",
+            "oui-absolute oui-end-0 oui-top-1.5",
             "oui-hidden group-hover:oui-block",
           )}
         >
           <Flex
-            className={cn(
-              "oui-inline-flex",
-              "oui-bg-primary-darken oui-py-[6px]",
-            )}
+            className={cn("oui-inline-flex", "oui-bg-base-6 oui-py-1.5")}
             r="base"
             width={52}
             justify="center"
@@ -313,7 +310,7 @@ export function getMarkIndexColumn() {
     title: i18n.t("markets.column.mark&Index"),
     dataIndex: "mark_price",
     align: "right",
-    className: "oui-h-[36px]",
+    className: "oui-h-9",
     width: 100,
     multiSort: {
       fields: [

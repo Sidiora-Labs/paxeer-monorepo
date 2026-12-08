@@ -24,7 +24,7 @@ export const AccountSheet: FC<AccountSheetState> = (props) => {
           <Button
             variant="outlined"
             // color="primary"
-            size="md"
+            size="lg"
             onClick={props.onGetTestUSDC}
             fullWidth
             loading={props.gettingTestUSDC}
@@ -36,9 +36,9 @@ export const AccountSheet: FC<AccountSheetState> = (props) => {
         <Button
           variant="outlined"
           color="danger"
-          size="md"
+          size="lg"
           onClick={props.onDisconnect}
-          className={props.showGetTestUSDC ? "oui-w-full" : "oui-w-[50%]"}
+          className={props.showGetTestUSDC ? "oui-w-full" : "oui-w-1/2"}
         >
           {t("connector.disconnect")}
         </Button>
@@ -48,22 +48,22 @@ export const AccountSheet: FC<AccountSheetState> = (props) => {
 };
 export const AccountInfo: FC<AccountSheetState> = (props) => {
   return (
-    <Flex width={"100%"} justify={"between"}>
+    <Flex width={"100%"} justify={"between"} gap={3} py={3}>
       <Flex gap={3}>
         <HeadIcon />
         <Flex
           direction={"column"}
-          justify={"start"}
+          justify={"center"}
           itemAlign={"start"}
-          className="oui-gap-[2px]"
+          className="oui-min-w-0 oui-gap-0 oui-text-base oui-font-semibold oui-text-base-contrast"
         >
           <Text.formatted rule={"address"}>{props.address}</Text.formatted>
           <Text.formatted
-            size="2xs"
-            intensity={80}
+            size="xs"
+            intensity={54}
             // @ts-ignore
             prefix={
-              <div className="oui-h-1 oui-w-1 oui-rounded-full oui-bg-success oui-pe-1" />
+              <div className="oui-me-1 oui-size-2 oui-shrink-0 oui-rounded-full oui-bg-success" />
             }
           >
             {props.chainName}
@@ -71,7 +71,7 @@ export const AccountInfo: FC<AccountSheetState> = (props) => {
         </Flex>
       </Flex>
       <button
-        className="oui-cursor-pointer"
+        className="oui-flex oui-size-9 oui-shrink-0 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 oui-text-base-contrast-54 oui-transition-colors active:oui-bg-base-5"
         onClick={() => {
           props.onCopyAddress();
         }}
@@ -88,42 +88,44 @@ export const ReferralInfo: FC<AccountSheetState> = (props) => {
     <Flex
       direction={"column"}
       gap={3}
-      r="lg"
-      p={3}
-      className="oui-bg-base-6"
+      r="xl"
+      px={4}
+      className="oui-bg-base-7 [&>*:last-child:not(:first-child)]:oui-mb-4"
       width={"100%"}
     >
       <button
         onClick={props.onClickReferral}
-        className="oui-cursor-pointer oui-w-full"
+        className="oui-h-row-setting oui-w-full oui-cursor-pointer oui-font-semibold oui-text-base-contrast"
       >
         <Flex justify={"between"} width={"100%"}>
-          <Text size="2xs">{t("affiliate.referral")}</Text>
-          <ArrowRightShortIcon color="white" opacity={0.98} size={16} />
+          <Text size="sm">{t("affiliate.referral")}</Text>
+          <ArrowRightShortIcon color="white" opacity={0.54} size={20} />
         </Flex>
       </button>
       {props.isAffiliate && (
         <Flex
           gradient="primary"
           p={4}
-          r="lg"
+          r="md"
           width={"100%"}
           angle={180}
           justify={"between"}
         >
           <Flex direction={"column"} itemAlign={"start"}>
-            <Text size="xs">{t("common.affiliate")}</Text>
-            <Text size="2xs" intensity={54}>
+            <Text size="sm">{t("common.affiliate")}</Text>
+            <Text size="xs" intensity={54}>
               ({t("affiliate.commission.30d")})
             </Text>
           </Flex>
-          <Flex className="oui-gap-[6px]">
+          <Flex className="oui-gap-2">
             <USDCIcon />
             <Text.numeral
               dp={2}
               padding={false}
               rm={Decimal.ROUND_DOWN}
               rule="price"
+              size="base"
+              weight="semibold"
             >
               {props.affiliateCommission30D ?? "--"}
             </Text.numeral>
@@ -134,24 +136,26 @@ export const ReferralInfo: FC<AccountSheetState> = (props) => {
         <Flex
           gradient="success"
           p={4}
-          r="lg"
+          r="md"
           width={"100%"}
           angle={180}
           justify={"between"}
         >
           <Flex direction={"column"} itemAlign={"start"}>
-            <Text size="xs">{t("affiliate.trader")}</Text>
-            <Text size="2xs" intensity={54}>
+            <Text size="sm">{t("affiliate.trader")}</Text>
+            <Text size="xs" intensity={54}>
               ({t("affiliate.commission.30d")})
             </Text>
           </Flex>
-          <Flex className="oui-gap-[6px]">
+          <Flex className="oui-gap-2">
             <USDCIcon />
             <Text.numeral
               dp={2}
               padding={false}
               rm={Decimal.ROUND_DOWN}
               rule="price"
+              size="base"
+              weight="semibold"
             >
               {props.traderCommission30D ?? "--"}
             </Text.numeral>
@@ -169,17 +173,21 @@ export const TradingRewardsInfo: FC<AccountSheetState> = (props) => {
     <Flex
       direction={"column"}
       gap={3}
-      r="lg"
-      p={3}
-      className="oui-bg-base-6"
+      r="xl"
+      px={4}
+      pb={4}
+      className="oui-bg-base-7"
       width={"100%"}
     >
       <button
         onClick={props.onClickTradingRewards}
-        className="oui-cursor-pointer oui-w-full"
+        className="oui-h-row-setting oui-w-full oui-cursor-pointer"
       >
         <Flex justify={"between"} width={"100%"}>
-          <Flex gap={1} className="oui-text-base-contrast oui-text-2xs">
+          <Flex
+            gap={1}
+            className="oui-text-sm oui-font-semibold oui-text-base-contrast"
+          >
             <Text>{t("common.tradingRewards")}</Text>
             <Text intensity={54}>
               (
@@ -189,28 +197,30 @@ export const TradingRewardsInfo: FC<AccountSheetState> = (props) => {
               <Text intensity={98}>{props.curEpochId}</Text> )
             </Text>
           </Flex>
-          <ArrowRightShortIcon color="white" opacity={0.98} size={16} />
+          <ArrowRightShortIcon color="white" opacity={0.54} size={20} />
         </Flex>
       </button>
       <Flex
         p={4}
-        r="lg"
+        r="md"
         width={"100%"}
         angle={180}
         justify={"between"}
         className="oui-bg-gradient-to-t oui-from-[rgb(var(--oui-gradient-secondary-end))] oui-to-[rgb(var(--oui-gradient-secondary-start))]"
       >
-        <Text size="2xs" intensity={80}>
+        <Text size="xs" intensity={80}>
           {t("tradingRewards.myEstRewards")}
         </Text>
 
-        <Flex className="oui-gap-[6px]">
+        <Flex className="oui-gap-2">
           <PaxeerNetworkIcon />
           <Text.numeral
             dp={2}
             padding={false}
             rm={Decimal.ROUND_DOWN}
             rule="price"
+            size="base"
+            weight="semibold"
           >
             {props.estRewards}
           </Text.numeral>

@@ -52,13 +52,13 @@ export const APIManager: React.FC<ApiManagerScriptReturns> = (props) => {
     <Card
       title={t("portfolio.apiKeys")}
       id="portfolio-apikey-manager"
-      className="oui-bg-base-9 oui-font-semibold"
+      className="oui-bg-base-9"
     >
       <Flex
         direction={"column"}
         gap={4}
         width={"100%"}
-        className="oui-font-semibold"
+        className="oui-font-normal"
       >
         <AccountInfo {...props} />
         <Subtitle {...props} />
@@ -82,14 +82,14 @@ const AccountInfo: React.FC<ApiManagerScriptReturns> = (props) => {
     <Flex
       width={"100%"}
       gap={4}
-      className="oui-border-t-2 oui-border-line-6 oui-pt-4"
+      className="oui-border-t oui-border-line oui-pt-4"
     >
       <Flex
         py={2}
         px={4}
         direction={"column"}
         itemAlign={"start"}
-        r="xl"
+        r="lg"
         gradient="neutral"
         angle={27}
         className="oui-w-1/2"
@@ -114,7 +114,7 @@ const AccountInfo: React.FC<ApiManagerScriptReturns> = (props) => {
         px={4}
         direction={"column"}
         itemAlign={"start"}
-        r="xl"
+        r="lg"
         gradient="neutral"
         angle={27}
         className="oui-w-1/2"
@@ -136,13 +136,13 @@ const Subtitle: React.FC<ApiManagerScriptReturns> = (props) => {
     <Flex
       width={"100%"}
       direction={"row"}
-      className="oui-text-sm oui-border-b-2 oui-border-line-6 oui-pb-4"
+      className="oui-text-sm oui-border-b oui-border-line oui-pb-4"
     >
       <Flex direction={"column"} itemAlign={"start"} width={"100%"} gap={1}>
         <Text intensity={54}>{t("portfolio.apiKey.description")}</Text>
         <Flex
           itemAlign={"center"}
-          className="oui-text-primary-light oui-fill-primary-light hover:oui-text-primary-darken oui-cursor-pointer oui-text-2xs md:oui-text-xs xl:oui-text-sm"
+          className="oui-text-primary-light oui-fill-primary-light hover:oui-text-primary-darken oui-cursor-pointer oui-text-xs oui-font-semibold xl:oui-text-sm"
           onClick={props.onReadApiGuide}
         >
           <Text>{t("portfolio.apiKey.readApiGuide")}</Text>
@@ -199,10 +199,9 @@ const KeyList: React.FC<ApiManagerScriptReturns> = (props) => {
               <Text.formatted rule={""}>{displayKey}</Text.formatted>
             </div>
             {!!fullKey && (
-              <Box width={16} height={16} className="oui-cursor-pointer">
+              <Box className="oui-flex oui-size-8 oui-shrink-0 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-text-base-contrast-54 hover:oui-bg-base-6 hover:oui-text-base-contrast">
                 <CopyIcon
-                  color="white"
-                  opacity={0.54}
+                  color="inherit"
                   size={16}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -234,16 +233,15 @@ const KeyList: React.FC<ApiManagerScriptReturns> = (props) => {
           ip = "--";
         }
         return (
-          <Tooltip content={ip} className="oui-max-w-[200px] oui-break-all">
-            <Flex gap={1}>
+          <Tooltip content={ip} className="oui-max-w-52 oui-break-all">
+            <Flex gap={1} itemAlign={"center"}>
               <div className=" oui-overflow-ellipsis oui-overflow-hidden">
                 {ip}
               </div>
               {ip !== "--" && (
-                <Box width={16} height={16} className="oui-cursor-pointer">
+                <Box className="oui-flex oui-size-8 oui-shrink-0 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-text-base-contrast-54 hover:oui-bg-base-6 hover:oui-text-base-contrast">
                   <CopyIcon
-                    color="white"
-                    opacity={0.54}
+                    color="inherit"
                     size={16}
                     onClick={(e) => {
                       navigator.clipboard.writeText(ip);
@@ -311,7 +309,7 @@ const EditButton: React.FC<{
   return (
     <>
       <Button
-        size="xs"
+        size="sm"
         color="primary"
         variant="contained"
         onClick={(e) => {
@@ -347,7 +345,7 @@ const DeleteButton: React.FC<{
   return (
     <>
       <Button
-        size="xs"
+        size="sm"
         color="gray"
         variant="contained"
         onClick={(e) => {

@@ -98,8 +98,8 @@ export const ProcessStatus: FC<ProcessStatusProps> = (props) => {
           {showDashLine && (
             <div
               className={cn(
-                "oui-absolute oui-start-[10px] oui-top-[20px] oui-bottom-[38px]",
-                "oui-w-[1px] oui-h-[34px]",
+                "oui-absolute oui-start-2.5 oui-top-5 oui-bottom-10",
+                "oui-w-px oui-h-9",
                 "oui-border-e oui-border-dashed oui-border-e-line-16",
               )}
             />
@@ -122,7 +122,7 @@ export const ProcessStatus: FC<ProcessStatusProps> = (props) => {
             statusUrl && window.open(statusUrl);
           }}
         >
-          <Text size="2xs">{t("transfer.swapDeposit.viewStatus")}</Text>
+          <Text size="xs">{t("transfer.swapDeposit.viewStatus")}</Text>
           <TopRightArrowIcon />
         </Flex>
       </Box>
@@ -141,7 +141,7 @@ export const ProcessStatus: FC<ProcessStatusProps> = (props) => {
         )}
 
         <Button
-          className="oui-w-full lg:oui-w-[184px]"
+          className="oui-w-full lg:oui-w-48"
           disabled={disabled}
           onClick={onOk}
         >
@@ -170,7 +170,7 @@ const ProcessItem: FC<TProcessItem> = ({ title, description, state }) => {
           {title}
         </Text>
         <Text
-          size="2xs"
+          size="xs"
           className={cn(
             state === "pending"
               ? "oui-text-base-contrast-54"
@@ -209,7 +209,7 @@ const StatusIndicator: FC<{ state?: SwapState }> = ({ state }) => {
     );
   }
 
-  return <Box r="full" width={10} height={10} intensity={200}></Box>;
+  return <Box r="full" width={12} height={12} intensity={200}></Box>;
 };
 
 function getBridgeStatus(status: SwapProcessStatus) {

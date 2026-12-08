@@ -22,7 +22,7 @@ const EMPTY_SUB_ACCOUNTS: SubAccount[] = [];
 
 const AccountTag: React.FC<{ name: string }> = ({ name }) => {
   return (
-    <div className="oui-mt-2 oui-flex oui-h-[18px] oui-w-fit oui-items-center oui-rounded oui-bg-base-contrast-6 oui-px-2 oui-text-2xs oui-font-semibold oui-text-base-contrast-36">
+    <div className="oui-mt-4 oui-flex oui-h-5 oui-w-fit oui-items-center oui-rounded-sm oui-bg-base-contrast-6 oui-px-2 oui-text-2xs oui-font-semibold oui-text-base-contrast-36">
       {name}
     </div>
   );
@@ -36,12 +36,12 @@ const AssetMobileItem: React.FC<AssetMobileItemProps> = (props) => {
   const { item } = props;
   const { t } = useTranslation();
   return (
-    <div className="oui-flex oui-flex-col oui-gap-2 oui-rounded-xl oui-bg-base-9 oui-p-2">
+    <div className="oui-flex oui-min-h-row-setting oui-flex-col oui-gap-3 oui-rounded-xl oui-bg-base-9 oui-p-4">
       <Flex
         width={"100%"}
         justify={"between"}
         itemAlign={"center"}
-        className="oui-gap-x-0.5"
+        className="oui-gap-x-1"
       >
         <Flex
           className="oui-w-1/3 oui-truncate"
@@ -112,7 +112,7 @@ const AssetMobileItem: React.FC<AssetMobileItemProps> = (props) => {
         width={"100%"}
         justify={"between"}
         itemAlign={"center"}
-        className="oui-gap-x-0.5"
+        className="oui-gap-x-1"
       >
         <Flex
           className="oui-w-1/3 oui-truncate"
@@ -190,7 +190,7 @@ const AssetMobileItem: React.FC<AssetMobileItemProps> = (props) => {
               });
             }}
             className={cn(
-              "oui-flex-1 oui-border-base-contrast-36 oui-text-base-contrast-54",
+              "oui-flex-1 oui-border-line-16 oui-text-base-contrast-80",
             )}
           >
             {t("transfer.convert")}
@@ -208,7 +208,7 @@ const AssetMobileItem: React.FC<AssetMobileItemProps> = (props) => {
             });
           }}
           className={cn(
-            "oui-flex-1 oui-border-base-contrast-36 oui-text-base-contrast-54",
+            "oui-flex-1 oui-border-line-16 oui-text-base-contrast-80",
           )}
         >
           {t("common.transfer")}
@@ -282,11 +282,11 @@ export const AssetsTableMobile: React.FC<useAssetsScriptReturn> = (props) => {
   }
 
   return (
-    <div className={cn("oui-flex oui-flex-col oui-gap-1 oui-px-1 oui-pb-4")}>
+    <div className={cn("oui-flex oui-flex-col oui-gap-2 oui-px-4 oui-pb-4")}>
       {isMainAccount && (
         <DataFilter
           onFilter={onFilter}
-          className="oui-border-none oui-py-2"
+          className="oui-border-none oui-px-0 oui-py-2"
           items={[
             {
               size: "sm",
@@ -305,7 +305,7 @@ export const AssetsTableMobile: React.FC<useAssetsScriptReturn> = (props) => {
           ]}
         />
       )}
-      <div className="oui-flex oui-flex-col oui-gap-1">
+      <div className="oui-flex oui-flex-col oui-gap-2">
         {dataSource?.map((assets, index) => {
           return (
             <React.Fragment key={`item-${index}`}>

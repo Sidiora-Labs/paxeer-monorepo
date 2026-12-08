@@ -116,7 +116,7 @@ export const MarketTypeFilter: React.FC<MarketTypeFilterProps> = (props) => {
       >
         <FilterIcon
           className={cn(
-            "oui-size-[18px] oui-text-base-contrast-36 hover:oui-text-base-contrast-80 oui-transition-colors",
+            "oui-size-5 oui-text-base-contrast-36 hover:oui-text-base-contrast-80 oui-transition-colors",
           )}
         />
       </Flex>
@@ -127,8 +127,8 @@ export const MarketTypeFilter: React.FC<MarketTypeFilterProps> = (props) => {
           <Box
             className={cn(
               "oui-absolute oui-start-0 oui-z-50",
-              "oui-bg-base-9 oui-border oui-border-line-6 oui-rounded-[12px]",
-              "oui-shadow-lg oui-w-[320px] oui-p-5",
+              "oui-bg-base-9 oui-border oui-border-line-6 oui-rounded-lg",
+              "oui-shadow-lg oui-w-80 oui-p-5",
               // animation
               "oui-animate-in oui-fade-in-0 oui-zoom-in-95",
               position === "top"
@@ -191,7 +191,7 @@ export const MarketTypeFilter: React.FC<MarketTypeFilterProps> = (props) => {
                   />
 
                   {/* Favorites Title */}
-                  <Text className="oui-text-xs oui-text-base-contrast-54 oui-font-medium">
+                  <Text className="oui-text-xs oui-text-base-contrast-54 oui-font-semibold">
                     Favorites
                   </Text>
 

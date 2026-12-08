@@ -258,8 +258,8 @@ export function DataTable<RecordType extends any>(
         ref={scrollRef}
         className={cn(
           "oui-table-scroll oui-relative",
-          "oui-min-h-[162px] oui-w-full",
-          "oui-text-xs oui-font-semibold",
+          "oui-min-h-40 oui-w-full",
+          "oui-num oui-text-sm oui-font-normal",
           "oui-custom-scrollbar oui-overflow-auto",
           showPagination ? "oui-h-[calc(100%_-_40px)]" : "oui-h-full",
           classNames?.scroll,

@@ -165,14 +165,14 @@ export const AssetHistoryMobile: FC<AssetHistoryMobileProps> = (props) => {
 
     return (
       <Flex
-        p={2}
+        p={3}
         direction="column"
         gapY={1}
         intensity={900}
         r="xl"
         className="oui-font-semibold"
       >
-        <Flex justify="between" width="100%" height="18px">
+        <Flex justify="between" width="100%" height="20px">
           {isWeb3Wallet ? (
             <>
               {amountView}
@@ -186,7 +186,7 @@ export const AssetHistoryMobile: FC<AssetHistoryMobileProps> = (props) => {
           )}
         </Flex>
 
-        <Flex justify="between" width="100%" height="18px">
+        <Flex justify="between" width="100%" height="20px">
           {timeView}
           {isWeb3Wallet ? txIdView : statusView}
         </Flex>
@@ -217,16 +217,16 @@ export const AssetHistoryMobile: FC<AssetHistoryMobileProps> = (props) => {
         onFilter={(value) => {
           onFilter(value);
         }}
-        className="oui-sticky oui-top-[44px] oui-z-10 oui-border-none oui-bg-base-10 oui-px-3 oui-py-2"
+        className="oui-sticky oui-top-11 oui-z-10 oui-border-none oui-bg-base-10 oui-px-4 oui-py-2"
       />
 
       <ListView
         dataSource={dataSource}
         renderItem={renderHistoryItem}
-        contentClassName="!oui-space-y-1"
+        contentClassName="!oui-space-y-2"
         loadMore={loadMore}
         isLoading={isLoading}
-        className="oui-px-1"
+        className="oui-px-4"
         emptyView={
           <Flex
             direction={"column"}

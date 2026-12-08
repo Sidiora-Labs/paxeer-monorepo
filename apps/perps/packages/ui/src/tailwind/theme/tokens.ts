@@ -69,6 +69,9 @@ export const TOKEN_CSS_VARS = {
 
   // Disabled controls.
   "--oui-opacity-disabled": "0.5",
+
+  // Factor on the fixed alphas of the `line` colours (hairlines).
+  "--oui-line-k": "1",
 };
 
 /**
@@ -79,10 +82,13 @@ export const TOKEN_CSS_VARS = {
 export const DENSITY_CSS_VARS = {
   "--oui-space-gutter-dense": "1rem", // 16px: trading surfaces
   "--oui-space-gutter": "1.5rem", // 24px: account, portfolio, settings
-  "--oui-row-book": "1.5rem", // 24px order book and trades row
+  "--oui-space-pane-gap": "0.75rem", // 12px: between desktop trading panels
+  "--oui-row-book": "1.25rem", // 20px order book and trades row
   "--oui-row-dense": "2.5rem", // 40px markets row, option row
   "--oui-row-table": "3rem", // 48px positions and orders row
   "--oui-row-setting": "3.5rem", // 56px settings row
+  "--oui-panel-header": "2.75rem", // 44px desktop trading panel header
+  "--oui-toolbar": "2.25rem", // 36px chart toolbar and footer
 };
 
 export const DENSITY_CSS_VARS_PHONE = {

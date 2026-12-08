@@ -132,7 +132,7 @@ const DesktopTimeInterval: React.FC<IProps> = (props) => {
   return (
     <div
       className={cn(
-        "oui-text-2xs oui-text-base-contrast-36 oui-flex oui-gap-[2px] oui-items-center oui-me-3 oui-font-semibold",
+        "oui-flex oui-items-center oui-gap-1 oui-me-2 oui-text-xs oui-font-semibold oui-text-base-contrast-54",
         "oui-overflow-auto",
       )}
     >
@@ -140,11 +140,11 @@ const DesktopTimeInterval: React.FC<IProps> = (props) => {
         <div
           key={item.value}
           className={cn(
-            "oui-cursor-pointer oui-px-2",
-            "hover:oui-text-base-contrast-80",
+            "oui-flex oui-h-control-xs oui-cursor-pointer oui-items-center oui-rounded-full oui-px-2",
+            "hover:oui-text-base-contrast",
             "oui-break-normal oui-whitespace-nowrap",
             props.interval === item.value &&
-              "oui-text-base-contrast-80 oui-bg-base-contrast-6 oui-rounded",
+              "oui-bg-primary/[0.12] oui-text-primary hover:oui-text-primary",
           )}
           id={item.value}
           onClick={() => props.changeInterval(item.value)}
@@ -206,20 +206,20 @@ export const MobileTimeInterval: React.FC<IProps> = (props) => {
     <Flex
       justify="start"
       itemAlign="center"
-      gap={3}
+      gap={2}
       className={cn(
-        "oui-text-2xs oui-text-base-contrast-36",
+        "oui-text-sm oui-font-semibold oui-text-base-contrast-54",
         "oui-overflow-auto",
       )}
     >
-      <div className=" oui-flex oui-gap-1 oui-items-center oui-me-3 oui-font-semibold">
+      <div className="oui-flex oui-items-center oui-gap-2">
         {mobileTimeIntervalDefaultMap.map((item) => (
           <div
             className={cn(
-              "oui-px-2",
+              "oui-flex oui-h-9 oui-items-center oui-rounded-full oui-bg-base-6 oui-px-3",
               "oui-break-normal oui-whitespace-nowrap",
               props.interval === item.value &&
-                "oui-text-base-contrast-80 oui-bg-base-contrast-6 oui-rounded",
+                "!oui-bg-primary/[0.12] oui-text-primary",
             )}
             key={item.value}
             onClick={() => props.changeInterval(item.value)}
@@ -230,7 +230,7 @@ export const MobileTimeInterval: React.FC<IProps> = (props) => {
       </div>
       <DropDownTimeInterval {...props}>
         {currentIntervalIsInExpand ? (
-          <div className="oui-text-base-contrast-80">
+          <div className="oui-flex oui-h-9 oui-items-center oui-rounded-full oui-bg-primary/[0.12] oui-px-3 oui-text-primary">
             {currentIntervalIsInExpand}
           </div>
         ) : (
@@ -252,12 +252,12 @@ const DropDownTimeInterval: React.FC<React.PropsWithChildren<IProps>> = (
   return (
     <DropdownMenuRoot open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <div className="oui-flex oui-justify-start oui-items-center oui-gap-0.5">
+        <div className="oui-flex oui-h-9 oui-cursor-pointer oui-items-center oui-justify-start oui-gap-1 oui-rounded-full oui-bg-base-6 oui-px-3">
           {props.children}
           <CaretIcon
             className={cn(
-              "oui-w-3 oui-h-3",
-              open && "oui-text-base-contrast-80 oui-rotate-180",
+              "oui-size-4",
+              open && "oui-rotate-180 oui-text-base-contrast",
             )}
           />
         </div>
@@ -270,18 +270,18 @@ const DropDownTimeInterval: React.FC<React.PropsWithChildren<IProps>> = (
           alignOffset={0}
           sideOffset={0}
           className={cn(
-            "oui-markets-dropdown-menu-content oui-bg-base-9 oui-w-screen oui-flex oui-flex-col oui-gap-2 oui-p-3",
+            "oui-markets-dropdown-menu-content oui-flex oui-w-screen oui-flex-col oui-bg-base-8 oui-px-0 oui-py-2",
           )}
         >
           {mobileTimeIntervalMoreMap.map((row, id) => (
-            <div className="oui-flex oui-gap-2" key={id}>
+            <div className="oui-flex oui-flex-col" key={id}>
               {row.map((item) => (
                 <div
                   className={cn(
-                    "oui-w-full  oui-text-2xs oui-flex oui-items-center oui-justify-center oui-h-6  oui-rounded",
+                    "oui-flex oui-h-16 oui-w-full oui-items-center oui-justify-start oui-rounded-none oui-px-4 oui-text-base oui-font-normal",
                     item.value === props.interval
-                      ? "oui-text-base-contrast oui-bg-primary-darken"
-                      : "oui-text-base-contrast-36 oui-bg-base-5",
+                      ? "oui-bg-primary/[0.12] oui-text-primary"
+                      : "oui-bg-transparent oui-text-base-contrast-54",
                   )}
                   key={item.value}
                   onClick={() => {

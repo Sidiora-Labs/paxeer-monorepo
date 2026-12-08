@@ -86,7 +86,7 @@ export const DepositForm: FC<DepositFormScriptReturn> = (props) => {
 
   const renderContent = () => {
     return (
-      <Flex direction="column" itemAlign="start" mt={2} gap={1}>
+      <Flex direction="column" itemAlign="start" mt={3} gap={2}>
         {needSwap && (
           <ConvertRate
             sourceSymbol={sourceToken?.display_name || sourceToken?.symbol}
@@ -146,9 +146,9 @@ export const DepositForm: FC<DepositFormScriptReturn> = (props) => {
           title={t("transfer.deposit.tab.connectedWallet")}
           value="web3"
         >
-          <Box className="oui-mt-3">
+          <Box className="oui-mt-4">
             <Web3Wallet />
-            <Box mt={3} mb={1}>
+            <Box mt={3} mb={2}>
               <ChainSelect
                 chains={chains}
                 value={currentChain!}
@@ -160,7 +160,7 @@ export const DepositForm: FC<DepositFormScriptReturn> = (props) => {
               <QuantityInput
                 data-testId="oui-testid-deposit-dialog-quantity-input"
                 classNames={{
-                  root: "oui-mt-[2px] oui-rounded-t-sm oui-rounded-b-xl",
+                  root: "oui-mt-2 oui-h-control-xl oui-rounded",
                 }}
                 value={quantity}
                 onValueChange={onQuantityChange}
@@ -207,7 +207,7 @@ export const DepositForm: FC<DepositFormScriptReturn> = (props) => {
 
             <QuantityInput
               classNames={{
-                root: "oui-mt-3 oui-border-transparent focus-within:oui-outline-transparent",
+                root: "oui-mt-3 oui-h-control-xl oui-rounded oui-border-transparent focus-within:oui-outline-transparent",
               }}
               token={targetToken}
               tokens={targetTokens}
@@ -227,11 +227,16 @@ export const DepositForm: FC<DepositFormScriptReturn> = (props) => {
             {renderContent()}
           </Box>
 
-          <Box className="oui-mb-6 lg:oui-mb-8">
+          <Box className="oui-mb-6">
             <Notice message={warningMessage} wrongNetwork={wrongNetwork} />
           </Box>
 
-          <Flex justify="center">
+          <Flex
+            justify="center"
+            direction="column"
+            itemAlign="stretch"
+            width="100%"
+          >
             <ActionButton
               actionType={actionType}
               symbol={sourceToken?.symbol}

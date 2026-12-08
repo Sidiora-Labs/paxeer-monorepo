@@ -18,19 +18,22 @@ export const ReduceOnlySwitch: React.FC<ReduceOnlySwitchProps> = ({
   return (
     <Flex
       itemAlign={"center"}
-      gapX={1}
-      className={cn("oui-orderEntry-reduceOnly", className)}
+      gapX={2}
+      className={cn(
+        "oui-orderEntry-reduceOnly oui-min-h-control-md xl:oui-min-h-control-sm",
+        className,
+      )}
     >
       <Switch
         data-testid="oui-testid-orderEntry-reduceOnly-switch"
-        className={cn("oui-reduceOnly-switch", "oui-h-[14px]")}
+        className={cn("oui-reduceOnly-switch")}
         id={"reduceOnly"}
         checked={checked}
         onCheckedChange={onCheckedChange}
       />
       <label
         htmlFor={"reduceOnly"}
-        className={"oui-reduceOnly-label oui-text-xs"}
+        className={"oui-reduceOnly-label oui-text-sm oui-text-base-contrast-80"}
       >
         {t("orderEntry.reduceOnly")}
       </label>

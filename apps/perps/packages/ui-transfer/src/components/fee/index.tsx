@@ -16,7 +16,7 @@ export const Fee: FC<FeeProps> = (props) => {
     modal.alert({
       title: t("transfer.deposit.estGasFee"),
       message: (
-        <Text intensity={36} size="2xs">
+        <Text intensity={54} size="xs">
           {t("transfer.deposit.estGasFee.tooltip")}
         </Text>
       ),
@@ -27,14 +27,14 @@ export const Fee: FC<FeeProps> = (props) => {
 
   return (
     <Text
-      size="2xs"
-      intensity={36}
-      className="oui-cursor-pointer oui-border-b oui-border-dashed oui-border-line-12"
+      size="xs"
+      intensity={54}
+      className="oui-inline-block oui-cursor-pointer oui-py-2 oui-underline oui-decoration-dashed oui-decoration-line-16 oui-underline-offset-4"
       onClick={onShowFee}
     >
       {`${t("transfer.deposit.estGasFee")} ≈ `}
       {feeAmount !== undefined && (
-        <Text size="2xs" intensity={80}>
+        <Text size="xs" intensity={80} weight="semibold">
           $
           <Text.numeral dp={2} padding={false} rm={Decimal.ROUND_UP}>
             {feeAmount!}

@@ -223,7 +223,9 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
   const header = (
     <Flex
       justify={"between"}
-      className="oui-orderEntry-orderConfirmDialog-header"
+      itemAlign={"start"}
+      // 420 dialog on desktop; a bottom sheet below the desktop breakpoint.
+      className="oui-orderEntry-orderConfirmDialog-header lg:[.oui-dialog-content:has(&)]:oui-max-w-md max-lg:[.oui-dialog-content:has(&)]:oui-max-w-none max-lg:[.oui-dialog-content:has(&)]:oui-top-auto max-lg:[.oui-dialog-content:has(&)]:oui-bottom-0 max-lg:[.oui-dialog-content:has(&)]:oui-translate-y-0 max-lg:[.oui-dialog-content:has(&)]:oui-rounded-b-none max-lg:[.oui-dialog-content:has(&)]:oui-rounded-t-xl"
     >
       <Flex gap={2} direction="column" itemAlign="start">
         <Text.formatted
@@ -287,7 +289,8 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
         className={textVariants({
           size: "sm",
           intensity: 54,
-          className: "oui-space-y-1 oui-w-full oui-flex oui-flex-col oui-gap-3",
+          className:
+            "oui-w-full oui-flex oui-flex-col oui-gap-2 [&>*]:oui-min-h-8 max-lg:[&>*]:oui-min-h-10",
         })}
       >
         <Text className="oui-text-base-contrast">{renderPositionType()}</Text>
@@ -297,10 +300,12 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
           direction={"column"}
           justify={"between"}
           itemAlign={"start"}
-          gap={1}
           className="oui-w-full"
         >
-          <Flex justify={"between"} className="oui-w-full">
+          <Flex
+            justify={"between"}
+            className="oui-w-full oui-min-h-8 max-lg:oui-min-h-10"
+          >
             <Text>{t("tpsl.tpTriggerPrice")}</Text>
             {renderTPSLPrice({
               price: order.tp_trigger_price ?? "",
@@ -309,7 +314,10 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
               colorType: "TP",
             })}
           </Flex>
-          <Flex justify={"between"} className="oui-w-full">
+          <Flex
+            justify={"between"}
+            className="oui-w-full oui-min-h-8 max-lg:oui-min-h-10"
+          >
             <Text>{t("tpsl.tpOrderPrice")}</Text>
             {renderTPSLPrice({
               price: order.tp_order_price ?? "",
@@ -324,10 +332,12 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
           direction={"column"}
           justify={"between"}
           itemAlign={"start"}
-          gap={1}
           className="oui-w-full"
         >
-          <Flex justify={"between"} className="oui-w-full">
+          <Flex
+            justify={"between"}
+            className="oui-w-full oui-min-h-8 max-lg:oui-min-h-10"
+          >
             <Text>{t("tpsl.slTriggerPrice")}</Text>
             {renderTPSLPrice({
               price: order.sl_trigger_price ?? "",
@@ -336,7 +346,10 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
               colorType: "SL",
             })}
           </Flex>
-          <Flex justify={"between"} className="oui-w-full">
+          <Flex
+            justify={"between"}
+            className="oui-w-full oui-min-h-8 max-lg:oui-min-h-10"
+          >
             <Text>{t("tpsl.slOrderPrice")}</Text>
             {renderTPSLPrice({
               price: order.sl_order_price ?? "",
@@ -352,9 +365,9 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
 
   const orderConfirmCheckbox = (
     <Flex
-      gapX={1}
+      gapX={2}
       pt={4}
-      pb={5}
+      pb={6}
       className="oui-orderEntry-orderConfirmDialog-disableConfirm"
     >
       <Checkbox
@@ -380,20 +393,26 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
   const buttons = (
     <Grid
       cols={2}
-      gapX={3}
+      gapX={2}
       className="oui-orderEntry-orderConfirmDialog-actions"
     >
       <Button
         color={"secondary"}
-        size={"md"}
+        size={"lg"}
         className="oui-cancel-btn"
         onClick={() => onCancel()}
       >
         {t("common.cancel")}
       </Button>
       <Button
-        size={"md"}
-        className="oui-confirm-btn"
+        size={"lg"}
+        // Submit carries the side of the order: buy on profit, sell on loss.
+        className={cn(
+          "oui-confirm-btn",
+          side === OrderSide.BUY
+            ? "!oui-bg-trade-profit !oui-text-trade-profit-contrast hover:!oui-bg-trade-profit/80 active:!oui-bg-trade-profit/70"
+            : "!oui-bg-trade-loss !oui-text-trade-loss-contrast hover:!oui-bg-trade-loss/80 active:!oui-bg-trade-loss/70",
+        )}
         onClick={() => onConfirm()}
       >
         {t("common.confirm")}
@@ -404,13 +423,15 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
   return (
     <>
       {header}
-      <Divider className="oui-my-4" />
+      <Divider className="oui-my-4 lg:oui-my-5" />
 
       <div
         className={textVariants({
           size: "sm",
           intensity: 54,
-          className: "oui-orderEntry-orderConfirmDialog-content oui-space-y-1",
+          // Label/value rows: 32 on desktop, 40 below the desktop breakpoint.
+          className:
+            "oui-orderEntry-orderConfirmDialog-content oui-flex oui-flex-col [&>*]:oui-min-h-8 max-lg:[&>*]:oui-min-h-10",
         })}
       >
         {quantityItem}

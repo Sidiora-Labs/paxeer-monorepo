@@ -41,7 +41,7 @@ export const OrderCell: FC<
       width={"100%"}
       gap={2}
       itemAlign={"start"}
-      className={props.className}
+      className={`oui-min-h-row-dense ${props.className ?? ""}`}
     >
       <Header {...props} />
       <Divider intensity={6} className="oui-w-full" />
@@ -69,7 +69,7 @@ export const Header: FC<OrderCellState> = (props) => {
 
 export const Body: FC<OrderCellState> = (props) => {
   return (
-    <Grid cols={3} rows={2} width={"100%"} gap={1}>
+    <Grid cols={3} rows={2} width={"100%"} gapX={2} gapY={0}>
       {itemsWithType(props)}
     </Grid>
   );

@@ -36,7 +36,7 @@ export const OrdersTableMobile = (props: {
               variant="outlined"
               size="sm"
               color="gray"
-              className="oui-h-6 oui-text-2xs oui-text-base-contrast-54"
+              className="oui-text-base-contrast-54"
               onClick={() => props.editTPSLOrder(row.original)}
             >
               {t("common.edit")}
@@ -51,15 +51,13 @@ export const OrdersTableMobile = (props: {
       className="oui-bg-transparent oui-px-2 oui-text-2xs"
       classNames={{
         scroll: cn(
-          !orders || orders.length === 0
-            ? "!oui-min-h-[170px]"
-            : "!oui-min-h-[100px]",
+          !orders || orders.length === 0 ? "!oui-min-h-44" : "!oui-min-h-24",
         ),
       }}
       onRow={() => {
         return {
           className: cn(
-            "oui-h-[53px] oui-cursor-svg-edit !oui-border-none !oui-p-0",
+            "oui-h-row-dense oui-cursor-svg-edit !oui-border-none !oui-p-0",
           ),
         };
       }}
@@ -76,7 +74,7 @@ export const DeleteBtn = (props: {
   const { t } = useTranslation();
   return (
     <ThrottledButton
-      className="oui-h-6 oui-text-2xs oui-text-base-contrast-54"
+      className="oui-text-base-contrast-54"
       size="sm"
       loading={loading}
       variant="outlined"

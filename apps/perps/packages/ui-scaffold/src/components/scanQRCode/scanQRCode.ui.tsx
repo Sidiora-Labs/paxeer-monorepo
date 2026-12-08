@@ -19,10 +19,10 @@ export const ScanQRCode: FC<ScanQRCodeProps> = (props) => {
         arrow={{ className: "!oui-fill-base-6" }}
       >
         <Flex
-          className="oui-h-8 oui-w-8 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-md oui-bg-base-5 oui-px-[6px]"
+          className="oui-size-9 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 oui-transition-colors hover:oui-bg-base-5"
           onClick={props.showDialog}
         >
-          <ScanIcon className="oui-text-base-contrast-80" />
+          <ScanIcon className="oui-size-5 oui-text-base-contrast-80" />
         </Flex>
       </Tooltip>
       <SimpleDialog
@@ -41,25 +41,25 @@ const ScanQRCodeContent: FC<ScanQRCodeProps> = (props) => {
   const { t } = useTranslation();
 
   return (
-    <Flex justify="center" direction="column" gapY={5}>
+    <Flex justify="center" direction="column" gapY={4}>
       <Box width={QRCODE_WIDTH} height={QRCODE_HEIGHT} className="oui-relative">
         <QRCodeScanner onSuccess={props.onScanSuccess} />
         <>
           <LineGradient />
-          <RadiusGradient className="oui-absolute oui-start-[-1.5px] oui-top-[-1.5px]" />
-          <RadiusGradient className="oui-absolute oui-end-[-1.5px] oui-top-[-1.5px] oui-rotate-90" />
-          <RadiusGradient className="oui-absolute oui-bottom-[-1.5px] oui-start-[-1.5px] -oui-rotate-90" />
-          <RadiusGradient className="oui-absolute oui-bottom-[-1.5px] oui-end-[-1.5px] -oui-rotate-180" />
+          <RadiusGradient className="oui-absolute -oui-start-0.5 -oui-top-0.5" />
+          <RadiusGradient className="oui-absolute -oui-end-0.5 -oui-top-0.5 oui-rotate-90" />
+          <RadiusGradient className="oui-absolute -oui-bottom-0.5 -oui-start-0.5 -oui-rotate-90" />
+          <RadiusGradient className="oui-absolute -oui-bottom-0.5 -oui-end-0.5 -oui-rotate-180" />
         </>
       </Box>
 
       {/* </Box> */}
-      <Text size="sm" intensity={98} weight="semibold">
+      <Text size="base" intensity={98} weight="semibold">
         {t("linkDevice.scanQRCode")}
       </Text>
       <span className="oui-px-3 oui-text-center">
         <Text
-          size="2xs"
+          size="xs"
           intensity={54}
           weight="regular"
           className="oui-break-words"
@@ -122,10 +122,10 @@ const LineGradient: FC<SVGProps<SVGSVGElement>> = () => {
   return (
     <div
       className={cn(
-        "oui-absolute oui-start-[30px] oui-top-0",
-        "oui-h-[2px] oui-w-[calc(100%-60px)] oui-rounded-full",
-        "oui-bg-[linear-gradient(270deg,rgb(var(--oui-gradient-brand-end))_0%,rgb(var(--oui-gradient-brand-start))_100%)]",
-        "oui-shadow-[0_0_8px_4px_rgba(var(--oui-gradient-brand-start)/0.12)]",
+        "oui-absolute oui-inset-x-8 oui-top-0",
+        "oui-h-0.5 oui-rounded-full",
+        "oui-bg-primary",
+        "oui-shadow-lg",
         "oui-animate-scan-qr-code",
       )}
     />

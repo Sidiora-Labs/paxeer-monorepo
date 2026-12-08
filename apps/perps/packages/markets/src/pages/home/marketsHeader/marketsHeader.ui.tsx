@@ -89,7 +89,7 @@ const BlockList: React.FC<BlockListProps> = (props) => {
     return [
       {
         label: (
-          <Flex gapX={1}>
+          <Flex gapX={1} itemAlign="center">
             <PaxeerNetworkIcon /> {t("markets.column.24hVolume")}
           </Flex>
         ),
@@ -97,7 +97,7 @@ const BlockList: React.FC<BlockListProps> = (props) => {
       },
       {
         label: (
-          <Flex gapX={1}>
+          <Flex gapX={1} itemAlign="center">
             <PaxeerNetworkIcon /> {t("markets.openInterest")}
           </Flex>
         ),
@@ -105,7 +105,7 @@ const BlockList: React.FC<BlockListProps> = (props) => {
       },
       {
         label: (
-          <Flex gapX={1}>
+          <Flex gapX={1} itemAlign="center">
             <PaxeerNetworkIcon /> {`${t("common.assets")} (TVL)`}
           </Flex>
         ),
@@ -139,17 +139,18 @@ type BlockItemProps = {
 const BlockItem: React.FC<BlockItemProps> = (props) => {
   return (
     <Box
-      r="lg"
+      intensity={700}
+      r="xl"
+      p={6}
       className={cn(
-        "oui-flex oui-w-full oui-flex-col oui-justify-between",
-        "oui-min-h-[clamp(6.5rem,8vw,8.25rem)] oui-p-[clamp(1rem,1.75vw,1.75rem)]",
-        "oui-bg-primary-darken oui-text-primary-contrast",
+        "oui-flex oui-w-full oui-flex-col oui-gap-2",
+        "oui-border-0 oui-shadow-none oui-text-base-contrast",
       )}
     >
       <Text
         as="div"
         weight="semibold"
-        className="oui-text-[length:clamp(0.75rem,0.9vw,0.875rem)] oui-leading-5 oui-text-primary-contrast/80"
+        className="oui-text-sm oui-text-base-contrast-54 [&_svg]:oui-size-4"
       >
         {props.label}
       </Text>
@@ -160,8 +161,8 @@ const BlockItem: React.FC<BlockItemProps> = (props) => {
         rm={Decimal.ROUND_DOWN}
         rule={props.rule as any}
         className={cn(
-          "oui-text-[length:clamp(1.5rem,2.25vw,2.75rem)] oui-font-semibold",
-          "oui-tabular-nums oui-tracking-[-0.025em] oui-leading-none",
+          "oui-text-3xl oui-font-bold",
+          "oui-tabular-nums oui-text-base-contrast",
         )}
       >
         {props.value!}
@@ -179,8 +180,8 @@ type CardItemProps = {
 
 const CardItem: React.FC<CardItemProps> = (props) => {
   return (
-    <Box intensity={900} r="lg" py={4} pb={2} className={props.className}>
-      <Box px={4}>
+    <Box intensity={700} r="xl" py={4} className={props.className}>
+      <Box px={6}>
         <Text.gradient color="brand" size="sm" weight="semibold">
           {props.title}
         </Text.gradient>
@@ -219,18 +220,22 @@ const ListItem: React.FC<ListItemProps> = (props) => {
   return (
     <Box
       width="100%"
-      py={2}
-      px={4}
+      px={6}
       className={cn(
-        "oui-grid oui-grid-cols-[minmax(0,1fr)_96px_72px] oui-items-center oui-gap-x-3",
-        "oui-cursor-pointer hover:oui-bg-base-8",
+        "oui-grid oui-h-control-sm oui-grid-cols-[minmax(0,1fr)_6rem_4.5rem] oui-items-center oui-gap-x-3",
+        "oui-cursor-pointer hover:oui-bg-base-6 [&>*:first-child_.oui-text-xs:not(.oui-rounded-sm)]:oui-text-sm",
         props.className,
       )}
       onClick={() => {
         props.onSymbol(item);
       }}
     >
-      <SymbolDisplay formatString="base" showIcon className="oui-min-w-0">
+      <SymbolDisplay
+        formatString="base"
+        showIcon
+        size="xs"
+        className="oui-min-w-0"
+      >
         {item.symbol}
       </SymbolDisplay>
 
@@ -238,7 +243,7 @@ const ListItem: React.FC<ListItemProps> = (props) => {
         <Text.numeral
           currency="$"
           size="xs"
-          weight="semibold"
+          weight="regular"
           dp={item.quote_dp}
           tick={item.quote_tick}
           className="oui-tabular-nums oui-text-end"
@@ -252,7 +257,7 @@ const ListItem: React.FC<ListItemProps> = (props) => {
           rule="percentages"
           coloring
           size="xs"
-          weight="semibold"
+          weight="regular"
           showIdentifier
           className="oui-tabular-nums oui-text-end"
         >

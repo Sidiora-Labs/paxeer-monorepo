@@ -18,6 +18,6 @@ registerSimpleSheet(EditBracketOrderSheetId, EditBracketOrderWidget);
 
 registerSimpleDialog(EditBracketOrderDialogId, EditBracketOrderWidget, {
   classNames: {
-    content: "oui-w-[420px]",
+    content: "oui-w-full oui-max-w-md",
   },
 });

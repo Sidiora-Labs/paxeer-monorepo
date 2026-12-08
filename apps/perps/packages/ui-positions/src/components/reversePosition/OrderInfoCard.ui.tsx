@@ -46,7 +46,7 @@ export const OrderInfoCard: FC<OrderInfoCardProps> = ({
       direction="column"
       gap={3}
       itemAlign="start"
-      className={`oui-bg-base-6 oui-rounded-lg oui-p-3 oui-w-full oui-font-weight-semibold ${className || ""}`}
+      className={`oui-bg-base-6 oui-rounded oui-p-4 oui-w-full oui-font-semibold ${className || ""}`}
     >
       <Flex justify="between" itemAlign="center" gap={2}>
         <Text size="sm" weight="semibold" intensity={98}>

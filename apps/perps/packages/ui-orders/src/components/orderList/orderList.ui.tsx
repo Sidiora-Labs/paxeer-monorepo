@@ -72,7 +72,7 @@ export const DesktopOrderList: FC<
             body: props.testIds?.tableBody,
           }}
           classNames={{
-            header: "oui-h-[38px]",
+            header: "oui-h-10",
             root: props.cutAtWindowBound
               ? "oui-items-start oui-min-h-0 oui-flex-1 !oui-h-0"
               : "oui-items-start !oui-h-[calc(100%_-_49px)]",
@@ -81,7 +81,7 @@ export const DesktopOrderList: FC<
           onRow={(record, index) => {
             return {
               className: cn(
-                "oui-h-[48px]",
+                "oui-h-row-table",
                 grayCell(record)
                   ? "oui-text-base-contrast-20"
                   : "oui-text-base-contrast-80",
@@ -245,7 +245,7 @@ const CancelAll: FC<OrdersBuilderState> = (props) => {
       color="secondary"
       size="xs"
       disabled={(props.dataSource?.length ?? 0) == 0}
-      className="disabled:oui-bg-transport"
+      className="disabled:oui-bg-transparent"
       onClick={(e) => props.onCancelAll()}
       data-testid={`oui-testid-dataList-${props.type.toLowerCase()}-cancelAll-button`}
     >

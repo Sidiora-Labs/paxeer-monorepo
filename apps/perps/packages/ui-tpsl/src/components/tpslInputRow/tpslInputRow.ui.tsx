@@ -47,7 +47,7 @@ export const TPSLInputRowUI: FC<TPSLInputRowProps> = (props) => {
           {props.type === "tp" ? t("tpsl.takeProfit") : t("tpsl.stopLoss")}
         </label>
       </Flex> */}
-      <Text size="sm" intensity={98}>
+      <Text size="sm" weight="semibold" intensity={98}>
         {props.type === "tp" ? t("tpsl.takeProfit") : t("tpsl.stopLoss")}
       </Text>
       <Flex
@@ -59,12 +59,12 @@ export const TPSLInputRowUI: FC<TPSLInputRowProps> = (props) => {
         <Flex
           direction={"column"}
           itemAlign={"start"}
-          className="oui-w-full oui-gap-0.5"
+          className="oui-w-full oui-gap-1"
         >
-          <Text className="oui-text-2xs oui-text-base-contrast-54">
+          <Text className="oui-text-xs oui-text-base-contrast-54">
             {t("common.triggerPrice")}
           </Text>
-          <Grid cols={2} gap={2} className="oui-w-full oui-px-0.5">
+          <Grid cols={2} gap={2} className="oui-w-full oui-items-center">
             <PriceInput
               disabled={props.disableTriggerEditing}
               type={`${props.type} price`}
@@ -79,11 +79,11 @@ export const TPSLInputRowUI: FC<TPSLInputRowProps> = (props) => {
               classNames={{
                 root: cn(
                   !getErrorMsg(`${props.type}_trigger_price`) &&
-                    "oui-outline-line-12",
+                    "oui-border-line-12",
                   props.disableTriggerEditing &&
-                    "oui-bg-base-6 oui-opacity-50 oui-cursor-not-allowed",
+                    "oui-opacity-disabled oui-cursor-not-allowed",
                   props.inputWarnNode &&
-                    "oui-outline-warning-darken focus-within:oui-outline-warning-darken",
+                    "oui-border-warning-darken focus-within:oui-border-warning-darken focus-within:oui-outline-warning-darken",
                 ),
                 input: props.disableTriggerEditing
                   ? "oui-text-base-contrast-54"
@@ -108,13 +108,13 @@ export const TPSLInputRowUI: FC<TPSLInputRowProps> = (props) => {
         {props.inputWarnNode}
         <Flex
           direction={"column"}
-          className={cn("oui-w-full oui-gap-0.5")}
+          className={cn("oui-w-full oui-gap-1")}
           itemAlign={"start"}
         >
-          <Text className="oui-text-2xs oui-text-base-contrast-54">
+          <Text className="oui-text-xs oui-text-base-contrast-54">
             {t("common.orderPrice")}
           </Text>
-          <Grid cols={2} gap={2} className="oui-w-full oui-px-0.5">
+          <Grid cols={2} gap={2} className="oui-w-full oui-items-center">
             <PriceInput
               disabled={values.order_type === OrderType.MARKET}
               type={"order price"}
@@ -127,9 +127,9 @@ export const TPSLInputRowUI: FC<TPSLInputRowProps> = (props) => {
               error={getErrorMsg(`${props.type}_order_price`)}
               classNames={{
                 root: cn(
-                  "oui-bg-base-6",
+                  "oui-w-full",
                   !getErrorMsg(`${props.type}_order_price`) &&
-                    "oui-outline-line-12",
+                    "oui-border-line-12",
                 ),
               }}
               onValueChange={(value) => {
@@ -173,7 +173,7 @@ const RenderROI: React.FC<{
     return null;
   }
   return (
-    <Text className={cn("oui-text-2xs oui-text-base-contrast-36", className)}>
+    <Text className={cn("oui-text-xs oui-text-base-contrast-54", className)}>
       <Trans
         i18nKey="tpsl.advanced.ROI"
         components={[

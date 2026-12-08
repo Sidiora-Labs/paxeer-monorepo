@@ -13,7 +13,7 @@ const Pagination = ({ className, ...props }: React.ComponentProps<"nav">) => (
     role="navigation"
     aria-label="pagination"
     className={cnBase(
-      "oui-flex oui-justify-between oui-items-center oui-w-full oui-text-xs",
+      "oui-flex oui-min-h-control-sm oui-w-full oui-items-center oui-justify-between oui-text-xs",
       className,
     )}
     {...props}
@@ -28,7 +28,7 @@ const PaginationContent = React.forwardRef<
   <ul
     ref={ref}
     className={cnBase(
-      "oui-flex oui-flex-row oui-items-center oui-gap-x-2",
+      "oui-flex oui-flex-row oui-items-center oui-gap-x-1",
       className,
     )}
     {...props}
@@ -40,7 +40,11 @@ const PaginationItem = React.forwardRef<
   HTMLLIElement,
   React.ComponentProps<"li">
 >(({ className, ...props }, ref) => (
-  <li ref={ref} className={cnBase("oui-leading-[0px]", className)} {...props} />
+  <li
+    ref={ref}
+    className={cnBase("oui-flex oui-items-center", className)}
+    {...props}
+  />
 ));
 PaginationItem.displayName = "PaginationItem";
 
@@ -63,7 +67,7 @@ const PaginationLink = ({
       // color:'white',
       variant: isActive ? "contained" : "text",
       className:
-        "oui-min-w-6 oui-text-primary-contrast oui-font-semibold data-[active=false]:hover:oui-bg-base-6 disabled:oui-bg-transparent disabled:hover:oui-bg-transparent",
+        "!oui-h-control-sm oui-min-w-control-sm !oui-rounded-full !oui-px-2 !oui-text-xs oui-font-semibold oui-tabular-nums !oui-text-base-contrast-80 hover:oui-bg-base-6 data-[active=true]:oui-bg-base-contrast data-[active=true]:!oui-text-base-10 data-[active=true]:hover:oui-bg-base-contrast-80 disabled:oui-bg-transparent disabled:!oui-text-base-contrast-36 disabled:hover:oui-bg-transparent",
       // size,
     })}
     {...props}
@@ -78,7 +82,7 @@ const PaginationPrevious = ({
 }: React.ComponentProps<typeof PaginationLink>) => (
   <PaginationLink
     aria-label="Go to previous page"
-    className={cnBase("oui-gap-1 oui-ps-2.5", className)}
+    className={cnBase("!oui-px-0", className)}
     {...props}
   >
     <PaginationPreviousIcon />
@@ -92,7 +96,7 @@ const PaginationNext = ({
 }: React.ComponentProps<typeof PaginationLink>) => (
   <PaginationLink
     aria-label="Go to next page"
-    className={cnBase("oui-gap-1 oui-pe-2.5", className)}
+    className={cnBase("!oui-px-0", className)}
     {...props}
   >
     <PaginationNextIcon />
@@ -103,13 +107,13 @@ PaginationNext.displayName = "PaginationNext";
 const PaginationPreviousIcon = () => {
   const dir = useDocumentDirection();
   const Icon = dir === "rtl" ? ChevronRightIcon : ChevronLeftIcon;
-  return <Icon className="oui-h-4 oui-w-4" color="white" />;
+  return <Icon className="oui-h-4 oui-w-4" color="inherit" />;
 };
 
 const PaginationNextIcon = () => {
   const dir = useDocumentDirection();
   const Icon = dir === "rtl" ? ChevronLeftIcon : ChevronRightIcon;
-  return <Icon className="oui-h-4 oui-w-4" color="white" />;
+  return <Icon className="oui-h-4 oui-w-4" color="inherit" />;
 };
 
 const PaginationEllipsis = ({
@@ -121,7 +125,7 @@ const PaginationEllipsis = ({
     <span
       aria-hidden
       className={cnBase(
-        "oui-flex oui-h-9 oui-w-9 oui-items-center oui-justify-center",
+        "oui-flex oui-h-control-sm oui-w-control-sm oui-items-center oui-justify-center",
         className,
       )}
       {...props}
@@ -171,16 +175,20 @@ const Paginations = (props: PaginationProps) => {
   return (
     <Pagination className={cnBase(classNames?.pagination, className)}>
       {!hideRowsPerPage ? (
-        <Flex className="oui-me-4">
+        <Flex itemAlign="center" className="oui-me-4">
           <Text
             as="div"
-            size="2xs"
+            size="xs"
             intensity={54}
-            className="oui-text-nowrap oui-me-2"
+            className="oui-me-2 oui-text-nowrap"
           >
             {locale.rowsPerPage}
           </Text>
-          <div className={"oui-w-15"}>
+          <div
+            className={
+              "oui-w-20 [&_button]:oui-h-control-sm [&_button]:oui-rounded-full [&_button]:oui-border-0 [&_button]:oui-bg-base-6 [&_button]:oui-px-3 [&_button]:oui-text-sm [&_button]:oui-text-base-contrast-80 [&_button]:oui-shadow-none"
+            }
+          >
             <Select.options
               options={[
                 { value: "10", label: "10" },
@@ -189,7 +197,8 @@ const Paginations = (props: PaginationProps) => {
                 { value: "100", label: "100" },
               ]}
               value={`${props.pageSize ?? 5}`}
-              size="xs"
+              size="sm"
+              variant="contained"
               onValueChange={(value) =>
                 props.onPageSizeChange?.(parseInt(value))
               }

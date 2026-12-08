@@ -63,7 +63,7 @@ export const ActionButton: React.FC<ActionButtonProps> = (props) => {
   const buttonSize = { initial: "md", lg: "lg" } as const;
 
   return (
-    <Box className="oui-w-full lg:oui-w-auto lg:oui-min-w-[184px]">
+    <Box className="oui-w-full lg:oui-w-auto lg:oui-min-w-48 [&_.oui-button]:oui-h-control-xl [&_.oui-button]:oui-px-6 [&_.oui-button]:oui-text-base">
       <AuthGuard
         status={AccountStatusEnum.EnableTrading}
         networkId={networkId}

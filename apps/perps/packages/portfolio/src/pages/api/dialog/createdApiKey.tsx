@@ -15,7 +15,7 @@ export const CreatedAPIKeyDialog: FC<ApiManagerScriptReturns> = (props) => {
   const { t } = useTranslation();
   return (
     <SimpleDialog
-      size="sm"
+      size="md"
       open={props.showCreatedDialog}
       onOpenChange={(open) => {
         props.hideCreatedDialog?.();
@@ -25,8 +25,7 @@ export const CreatedAPIKeyDialog: FC<ApiManagerScriptReturns> = (props) => {
         primary: {
           label: t("common.ok"),
           "data-testid": "oui-testid-apiKey-createdApiKey-dialog-ok-btn",
-          className:
-            "oui-w-[120px] lg:oui-w-[154px] oui-bg-base-2 hover:oui-bg-base-3",
+          className: "oui-min-w-24 oui-bg-base-4 hover:oui-bg-base-5",
           size: "md",
           onClick: async () => {
             return props.doConfirm();
@@ -35,8 +34,7 @@ export const CreatedAPIKeyDialog: FC<ApiManagerScriptReturns> = (props) => {
         secondary: {
           label: t("portfolio.apiKey.created.button.copyApiInfo"),
           "data-testid": "oui-testid-apiKey-createdApiKey-dialog-copy-btn",
-          className:
-            "oui-w-[120px] lg:oui-w-[154px] oui-bg-primary-darken hover:oui-opacity-80",
+          className: "oui-min-w-24 oui-bg-primary-darken hover:oui-bg-primary",
           size: "md",
           onClick: async () => {
             return props.onCopyApiKeyInfo();
@@ -44,10 +42,10 @@ export const CreatedAPIKeyDialog: FC<ApiManagerScriptReturns> = (props) => {
         },
       }}
       classNames={{
-        footer: "oui-justify-center",
+        footer: "oui-justify-end",
         content:
-          "oui-bg-base-8 oui-w-[300px] lg:oui-w-[360px] oui-font-semibold",
-        body: "oui-py-0 oui-pt-5",
+          "oui-bg-base-8 max-lg:oui-top-auto max-lg:oui-bottom-0 max-lg:oui-max-w-none max-lg:oui-translate-y-0 max-lg:oui-rounded-b-none max-lg:oui-rounded-t-xl",
+        body: "oui-pt-4 lg:oui-pt-6",
       }}
     >
       <Flex direction={"column"} gap={4} itemAlign={"start"}>
@@ -91,23 +89,18 @@ export const CreatedAPIKeyDialog: FC<ApiManagerScriptReturns> = (props) => {
         </Statistic>
         <Statistic label={t("portfolio.apiKey.ip")}>
           <Flex
-            width={320}
+            width={"100%"}
             gap={1}
             itemAlign={"center"}
             className="oui-text-base-contrast-80 oui-text-sm"
           >
-            <Box className="oui-max-h-[100px] oui-flex-1 oui-overflow-hidden oui-text-ellipsis oui-line-clamp-5 oui-break-all">
+            <Box className="oui-max-h-24 oui-flex-1 oui-overflow-hidden oui-text-ellipsis oui-line-clamp-5 oui-break-all">
               {ip}
             </Box>
             {ip !== "--" && (
-              <Box
-                width={16}
-                height={16}
-                className="oui-cursor-pointer oui-flex-shrink-0"
-              >
+              <Box className="oui-flex oui-size-8 oui-flex-shrink-0 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-text-base-contrast-54 hover:oui-bg-base-6 hover:oui-text-base-contrast">
                 <CopyIcon
-                  color="white"
-                  opacity={0.54}
+                  color="inherit"
                   size={16}
                   onClick={(e) => {
                     if (props.generateKey?.ip)

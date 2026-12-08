@@ -22,7 +22,7 @@ export const Panel: FC<PropsWithChildren<Props>> = (props) => {
       return (
         <div
           className={cn(
-            "oui-border-divider flex items-center oui-group oui-cursor-pointer oui-border-b oui-py-2",
+            "oui-group oui-flex oui-cursor-pointer oui-items-center oui-gap-2 oui-border-b oui-border-line oui-py-2 oui-text-sm oui-text-base-contrast",
             headerClassName,
           )}
         >
@@ -31,7 +31,7 @@ export const Panel: FC<PropsWithChildren<Props>> = (props) => {
           </div>
           <ChevronDownIcon
             size={16}
-            className="oui-transition-transform group-data-[state=open]:oui-rotate-180"
+            className="oui-text-base-contrast-54 oui-transition-transform oui-duration-200 group-data-[state=open]:oui-rotate-180"
           />
         </div>
       );

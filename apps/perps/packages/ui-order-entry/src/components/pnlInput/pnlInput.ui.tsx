@@ -112,7 +112,10 @@ export const PNLInput = (props: PNLInputProps) => {
       suffix={
         <>
           {isPercentageMode && !!value && (
-            <Text size={"2xs"} color="inherit" className="oui-ms-[2px]">
+            <Text
+              color="inherit"
+              className="oui-ms-0.5 oui-text-base xl:oui-text-sm"
+            >
               %
             </Text>
           )}
@@ -139,16 +142,18 @@ const PNLMenus = (props: {
       currentValue={props.mode}
       menu={props.modes}
       align={"end"}
-      size={"xs"}
-      className={"oui-pnlInput-menu oui-min-w-[80px]"}
+      size={"md"}
+      className={"oui-pnlInput-menu oui-min-w-20"}
       onCloseAutoFocus={(event) => event.preventDefault()}
       onSelect={(item) => props.onModeChange(item as MenuItem)}
     >
       <button
-        className={"oui-pnlInput-menuTrigger-btn oui-p-2"}
+        className={
+          "oui-pnlInput-menuTrigger-btn oui-p-2 oui-text-base-contrast-54 hover:oui-text-base-contrast"
+        }
         data-testid={props.testId}
       >
-        <CaretDownIcon size={12} color={"white"} />
+        <CaretDownIcon size={12} color={"inherit"} />
       </button>
     </SimpleDropdownMenu>
   );

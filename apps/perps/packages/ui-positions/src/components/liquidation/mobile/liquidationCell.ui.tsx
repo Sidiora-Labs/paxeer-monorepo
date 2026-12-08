@@ -20,7 +20,7 @@ export const LiquidationCell: FC<
       gap={2}
       itemAlign={"start"}
       className={cn(
-        "oui-rounded-xl oui-bg-base-9 oui-p-2",
+        "oui-min-h-row-dense oui-rounded-xl oui-bg-base-9 oui-p-3",
         props.classNames?.root,
       )}
     >
@@ -41,8 +41,9 @@ export const Header: FC<LiquidationCellState> = (props) => {
             <Text.formatted
               rule={"symbol"}
               formatString="base"
-              size="xs"
-              intensity={80}
+              size="sm"
+              weight="semibold"
+              intensity={98}
               suffix={
                 <SymbolBadge
                   symbol={props.item.positions_by_perp?.[0]?.symbol || ""}
@@ -85,7 +86,7 @@ export const Body: FC<LiquidationCellState> = (props) => {
   if (!position) return null;
 
   return (
-    <Flex direction={"column"} width={"100%"} gap={1}>
+    <Flex direction={"column"} width={"100%"} gap={2}>
       {/* First row */}
       <Flex gap={2} width={"100%"}>
         <DataItem
@@ -155,7 +156,11 @@ const DataItem: FC<{
   align?: "start" | "end";
 }> = ({ label, value, className, align = "start" }) => {
   return (
-    <Flex direction={"column"} itemAlign={align} className={className}>
+    <Flex
+      direction={"column"}
+      itemAlign={align}
+      className={cn("[&>*]:oui-leading-6", className)}
+    >
       <Text size="2xs" intensity={36}>
         {label}
       </Text>

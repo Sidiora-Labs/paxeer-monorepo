@@ -36,6 +36,6 @@ registerSimpleSheet(TPSLSimpleSheetId, TPSLSimpleDialogWidget, {
 
 registerSimpleDialog(TPSLSimpleDialogId, TPSLSimpleDialogWidget, {
   classNames: {
-    content: "oui-w-[420px]",
+    content: "oui-w-full oui-max-w-md",
   },
 });

@@ -38,12 +38,12 @@ const DesktopDisplayControlMenuList: React.FC<
           key={item.id}
           justify={"between"}
           itemAlign={"center"}
-          className="oui-w-full"
+          className="oui-h-control-sm oui-w-full"
         >
           <Text
             className={cn(
-              "oui-text-sm oui-text-base-contrast-80",
-              !(item.checked ?? true) && "oui-text-base-contrast-36",
+              "oui-text-sm oui-text-base-contrast",
+              !(item.checked ?? true) && "oui-text-base-contrast-54",
             )}
           >
             {item.label}
@@ -171,18 +171,18 @@ export const DesktopDisplayControl: React.FC<IProps> = (props) => {
           <Flex
             justify="start"
             itemAlign="center"
-            className="oui-gap-[2px] oui-cursor-pointer oui-text-base-contrast-36  hover:oui-text-base-contrast-80"
+            className={cn(
+              "oui-h-control-xs oui-shrink-0 oui-cursor-pointer oui-gap-1 oui-rounded-full oui-px-2 oui-text-base-contrast-54 hover:oui-bg-base-contrast-6 hover:oui-text-base-contrast",
+              open && "oui-bg-base-contrast-6 oui-text-base-contrast",
+            )}
           >
             <DisplaySettingIcon
-              className={cn(
-                "oui-w-[18px] oui-h-[18px] ",
-                open && "oui-text-base-contrast-80",
-              )}
+              className={cn("oui-size-4", open && "oui-text-base-contrast")}
             />
             <CaretIcon
               className={cn(
-                "oui-w-3 oui-h-3",
-                open && "oui-text-base-contrast-80 oui-rotate-180",
+                "oui-size-3",
+                open && "oui-rotate-180 oui-text-base-contrast",
               )}
             />
           </Flex>
@@ -196,9 +196,9 @@ export const DesktopDisplayControl: React.FC<IProps> = (props) => {
           >
             <Flex
               direction="column"
-              gap={4}
-              px={5}
-              py={5}
+              gap={0}
+              px={3}
+              py={1}
               width={240}
               justify="start"
               itemAlign="start"

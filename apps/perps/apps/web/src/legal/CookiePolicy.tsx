@@ -10,8 +10,8 @@ function ConsentControls() {
   const { value, accept, decline } = useCookieConsent();
 
   return (
-    <div className="oui-rounded-xl oui-border oui-border-line-12 oui-bg-base-9 oui-p-4 oui-my-6">
-      <p className="oui-text-xs oui-text-base-contrast-54 oui-mb-3">
+    <div className="oui-rounded oui-border oui-border-line-12 oui-bg-base-9 oui-p-4 oui-my-6 xl:oui-p-5">
+      <p className="oui-text-sm oui-text-base-contrast-54 oui-mb-3">
         <strong className="oui-text-base-contrast">
           Your current preference:{" "}
         </strong>
@@ -87,7 +87,7 @@ export default function CookiePolicy() {
         <li>
           <strong>Cookie consent preference.</strong> Stores your response to
           this cookie banner in localStorage (key:{" "}
-          <code className="oui-text-xs oui-bg-base-8 oui-px-1.5 oui-py-0.5 oui-rounded">
+          <code className="oui-text-sm oui-bg-base-8 oui-px-1 oui-rounded-sm">
             hyperpax_cookie_consent
           </code>
           ).

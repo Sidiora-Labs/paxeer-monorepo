@@ -24,7 +24,7 @@ export const PeriodTitle: React.FC<{
       <CardTitle>{props.title}</CardTitle>
       <div className={"oui-min-w-14"}>
         <Select.options
-          size={"xs"}
+          size={"sm"}
           value={props.period}
           onValueChange={props.onPeriodChange}
           options={props.periodTypes.map((item) => ({

@@ -10,8 +10,9 @@ const dialogVariants = tv({
       "oui-fixed",
       "oui-inset-0",
       "oui-z-50",
-      "oui-bg-black/50",
-      "oui-backdrop-blur-sm",
+      // Scrim: black at 48% on the dark theme, 26% on the light theme.
+      "oui-bg-scrim/[0.48]",
+      "[[data-oui-theme=light]_&]:oui-bg-scrim/[0.26]",
       "data-[state=open]:oui-animate-in",
       "data-[state=closed]:oui-animate-out",
       "data-[state=closed]:oui-fade-out-0",
@@ -26,16 +27,17 @@ const dialogVariants = tv({
       "oui-left-[50%]",
       "oui-top-[50%]",
       "oui-z-50",
-      // "oui-grid",
       "oui-w-full",
       "oui-max-w-lg",
       "oui-translate-x-[-50%]",
       "oui-translate-y-[-50%]",
-      // "oui-gap-4",
-      // "oui-bg-base-8",
       "oui-text-base-contrast-54",
-      "oui-px-4 lg:oui-px-5",
-
+      // Content inset: 16 on phones, 24 from the desktop breakpoint up.
+      "oui-px-4 lg:oui-px-6",
+      "oui-rounded-lg",
+      // 1px line border on every dialog, dark and light.
+      "oui-border",
+      "oui-border-line",
       "oui-shadow-lg",
       "oui-duration-200",
       "data-[state=open]:oui-animate-in",
@@ -48,66 +50,84 @@ const dialogVariants = tv({
       "data-[state=closed]:oui-slide-out-to-top-[48%]",
       "data-[state=open]:oui-slide-in-from-left-1/2",
       "data-[state=open]:oui-slide-in-from-top-[48%]",
-      "sm:oui-rounded-xl",
     ],
-    body: ["oui-dialog-body", "oui-py-4 lg:oui-py-5", "oui-text-xs"],
+    // Body padding: 16 on phones, 24 from the desktop breakpoint up.
+    body: ["oui-dialog-body", "oui-py-4 lg:oui-py-6", "oui-text-xs"],
+    // 32 circle, centred vertically in the 56 header, 12 from the edge (16 on desktop).
     close: [
       "oui-dialog-close-btn",
       "oui-absolute",
-      "oui-end-4",
-      "oui-top-4",
-      // "oui-opacity-70",
-      "oui-ring-offset-background",
-      "oui-transition-opacity",
-      "hover:oui-opacity-100",
-
-      "disabled:oui-pointer-events-none",
-      // "data-[state=open]:oui-bg-accent",
-      // "data-[state=open]:oui-text-muted-foreground",
-    ],
-    header: [
-      "oui-dialog-header",
+      "oui-end-3 lg:oui-end-4",
+      "oui-top-3",
       "oui-flex",
-      "oui-flex-col",
-      // "oui-pb-4"
+      "oui-size-8",
+      "oui-items-center",
+      "oui-justify-center",
+      "oui-rounded-full",
+      "oui-bg-base-6",
+      "oui-text-base-contrast-54",
+      "oui-transition-colors",
+      "hover:oui-bg-base-5",
+      "hover:oui-text-base-contrast",
+      "disabled:oui-pointer-events-none",
     ],
+    header: ["oui-dialog-header", "oui-flex", "oui-flex-col"],
+    // Footer: one button is a full-width lg pill; a secondary + primary pair
+    // is right-aligned at md, 8 apart.
     footer: [
       "oui-dialog-footer",
       "oui-flex",
       "oui-flex-row",
+      "oui-items-center",
       "oui-justify-end",
       // Use gap instead of space-x so spacing works in both LTR and RTL.
       "oui-gap-2",
-      "oui-pb-5",
-      "oui-pt-2 lg:oui-pt-3",
-      // "has-[&>*:nth-child(1)]:oui-bg-red-400",
-      // "oui-has-[:checked]:oui-bg-indigo-50",
-      // "has-[button]:oui-bg-red-50",
+      "oui-pt-0",
+      "oui-pb-4 lg:oui-pb-6",
+      "[&>*]:oui-rounded-full",
+      "[&>*:only-child]:oui-w-full",
+      "[&>*:only-child]:oui-h-control-lg",
+      "[&>*:only-child]:oui-px-5",
+      "[&>*:only-child]:oui-text-base",
+      // Default full-width buttons shrink to their label in a pair; explicit widths stay.
+      "[&>.oui-w-full:not(:only-child)]:oui-w-auto",
+      "[&>*:not(:only-child)]:oui-min-w-24",
+      "[&>*:not(:only-child)]:oui-h-control-md",
+      "[&>*:not(:only-child)]:oui-px-4",
+      "[&>*:not(:only-child)]:oui-text-sm",
     ],
+    // Header: 56 tall, title 18/600 on the start edge, clear of the close button.
     title: [
       "oui-dialog-title",
-      "oui-text-base",
-      // "oui-pt-3",
-      // "oui-pb-2",
-      "oui-min-h-11 lg:oui-min-h-[46px]",
+      "oui-min-h-control-xl",
       "oui-flex",
       "oui-items-center",
+      "oui-pe-10",
+      "oui-text-lg",
+      "oui-font-semibold",
       "oui-text-base-contrast",
     ],
     desc: [
       "oui-dialog-desc",
       "oui-text-xs",
       "oui-text-warning-darken",
-      "oui-pt-2",
+      "oui-pb-4",
       "oui-text-center",
-      "oui-pb-3",
-      // "has-[&_+_div]:oui-pb-3",
     ],
   },
   variants: {
     size: {
       xs: {
-        content: ["oui-max-w-xs"], //320
+        content: [
+          // Under 768 the screen width less 16 a side; 320 from 768 up.
+          "oui-max-w-[calc(100vw-32px)]",
+          "lg:oui-max-w-xs",
+          // Under 768 the title is 20/600 and centred; 18/600 on the start edge from 768 up.
+          "max-lg:[&_.oui-dialog-title]:oui-text-xl",
+          "max-lg:[&_.oui-dialog-title]:oui-text-center",
+          "max-lg:[&_.oui-dialog-title]:oui-justify-center",
+          "max-lg:[&_.oui-dialog-title]:oui-ps-10",
+        ],
       },
       sm: {
         content: ["oui-max-w-sm"], //360
@@ -220,7 +240,7 @@ const DialogContent = React.forwardRef<
               className={close()}
               data-testid="oui-testid-dialog-content-close-btn"
             >
-              <CloseIcon size={16} color="white" opacity={0.98} />
+              <CloseIcon size={16} color="inherit" opacity={1} />
               <span className="oui-sr-only">Close</span>
             </DialogPrimitive.Close>
           )}

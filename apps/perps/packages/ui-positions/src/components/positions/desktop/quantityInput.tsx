@@ -61,7 +61,7 @@ export const QuantityInput = (props: { value: number }) => {
         />
       </PopoverTrigger>
       <PopoverContent
-        className="oui-w-[360px] oui-rounded-xl"
+        className="oui-w-90"
         align="start"
         side="bottom"
         onOpenAutoFocus={(event) => {
@@ -69,7 +69,7 @@ export const QuantityInput = (props: { value: number }) => {
         }}
       >
         <Flex p={1} gap={2} width={"100%"} itemAlign={"start"}>
-          <Text size="xs" intensity={98} className="oui-min-w-[40px]">
+          <Text size="xs" intensity={98} className="oui-min-w-10">
             {`${sliderValue}%`}
           </Text>
           <Flex direction={"column"} width={"100%"} gap={2}>

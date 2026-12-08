@@ -49,8 +49,13 @@ export const MobileMarketsHeader: FC<MobileMarketsHeaderProps> = (props) => {
         tvl={tvl}
       />
 
-      <Box intensity={900} r="xl" p={3} mt={3}>
-        <Tabs size="md" value={activeTab} onValueChange={setActiveTab}>
+      <Box intensity={700} r="xl" p={4} mt={2}>
+        <Tabs
+          variant="text"
+          size="lg"
+          value={activeTab}
+          onValueChange={setActiveTab}
+        >
           <TabPanel
             title={t("markets.newListings")}
             value="newListings"
@@ -119,10 +124,11 @@ const BlockList: React.FC<BlockListProps> = (props) => {
   }, [t, total24Amount, totalOpenInterest, tvl]);
 
   return (
+    // One row of 192-wide tiles that scrolls sideways, 16 from the edges.
     <div
       className={cn(
-        "oui-grid oui-grid-cols-3",
-        "oui-gap-[clamp(0.375rem,2vw,1rem)]",
+        "-oui-mx-3 oui-flex oui-flex-row oui-gap-2 oui-px-4",
+        "oui-hide-scrollbar oui-overflow-x-auto",
         props.className,
       )}
     >
@@ -143,19 +149,21 @@ type BlockItemProps = {
 
 const BlockItem: React.FC<BlockItemProps> = (props) => {
   return (
+    // Tile: base-7 fill, radius 16, padding 16; label and figure 8 apart.
     <Box
       r="xl"
+      p={4}
       className={cn(
-        "oui-flex oui-min-w-0 oui-flex-col oui-justify-between",
-        "oui-min-h-[clamp(6.5rem,15vw,8.25rem)] oui-p-[clamp(0.75rem,2.5vw,1.5rem)]",
-        "oui-bg-primary-darken oui-text-primary-contrast",
+        "oui-flex oui-w-48 oui-shrink-0 oui-flex-col oui-gap-2",
+        "oui-bg-base-7 oui-text-base-contrast",
         props.className,
       )}
     >
       <Text
         as="div"
+        size="xs"
         weight="semibold"
-        className="oui-text-[length:clamp(0.625rem,1.5vw,0.875rem)] oui-leading-[1.15] oui-text-primary-contrast/80"
+        className="oui-text-xs oui-text-base-contrast-54"
       >
         {props.label}
       </Text>
@@ -165,9 +173,11 @@ const BlockItem: React.FC<BlockItemProps> = (props) => {
         dp={props.dp || 2}
         rm={Decimal.ROUND_DOWN}
         rule={(props.rule as any) || "human"}
+        size="3xl"
+        weight="bold"
         className={cn(
-          "oui-text-[length:clamp(1.25rem,3.5vw,2.25rem)] oui-font-semibold",
-          "oui-tabular-nums oui-tracking-[-0.025em] oui-leading-none",
+          "oui-text-3xl oui-font-bold oui-text-base-contrast",
+          "oui-whitespace-nowrap oui-tabular-nums",
         )}
       >
         {props.value!}
@@ -184,7 +194,7 @@ type CardItemProps = {
 
 const CardItem: React.FC<CardItemProps> = (props) => {
   return (
-    <Flex direction="column" itemAlign="start" mt={3}>
+    <Flex direction="column" itemAlign="start" mt={2}>
       {props.data?.length ? (
         props.data.map((item) => (
           <ListItem
@@ -219,27 +229,32 @@ const ListItem: React.FC<ListItemProps> = (props) => {
   const { item } = props;
 
   return (
+    // Row 60: coin 24, symbol 14/600; price and change 14 on the right.
     <Box
       width="100%"
-      py={2}
       px={4}
       className={cn(
-        "oui-grid oui-grid-cols-[minmax(0,1fr)_96px_72px] oui-items-center oui-gap-x-3",
-        "oui-cursor-pointer hover:oui-bg-base-8",
+        "oui-grid oui-h-row-dense oui-grid-cols-[minmax(0,1fr)_theme(spacing.24)_theme(spacing.20)] oui-items-center oui-gap-x-3",
+        "oui-cursor-pointer hover:oui-bg-base-6",
         props.className,
       )}
       onClick={() => {
         props.onSymbol(item);
       }}
     >
-      <SymbolDisplay formatString="base" showIcon className="oui-min-w-0">
+      <SymbolDisplay
+        formatString="base"
+        showIcon
+        size="sm"
+        className="oui-min-w-0 oui-text-sm [&_.oui-rounded-full.oui-shrink-0]:oui-size-6 [&_.oui-text-xs]:oui-text-sm"
+      >
         {item.symbol}
       </SymbolDisplay>
 
       <Flex justify="end">
         <Text.numeral
           currency="$"
-          size="xs"
+          size="sm"
           weight="semibold"
           dp={item.quote_dp}
           tick={item.quote_tick}
@@ -253,7 +268,7 @@ const ListItem: React.FC<ListItemProps> = (props) => {
         <Text.numeral
           rule="percentages"
           coloring
-          size="xs"
+          size="sm"
           weight="semibold"
           showIdentifier
           className="oui-tabular-nums oui-text-end"

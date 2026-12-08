@@ -45,7 +45,7 @@ export const TPSLEditModal = (props: TPSLEditModalProps) => {
     <SimpleDialog
       open={open}
       onOpenChange={onOpenChange}
-      classNames={{ content: "oui-w-[420px]" }}
+      classNames={{ content: "oui-w-full oui-max-w-md" }}
       contentProps={{
         onInteractOutside: (event) => {
           if (document.querySelector("#privy-dialog")) {

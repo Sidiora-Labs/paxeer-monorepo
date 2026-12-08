@@ -53,7 +53,7 @@ export const ChainMenu = (props: UseChainMenuScriptReturn) => {
 
   const renderIcon = () => {
     if (props.loading) {
-      return <Spinner className="oui-w-[18px] oui-h-[18px]" />;
+      return <Spinner className="oui-size-4" />;
     }
 
     if (props.currentChainId) {
@@ -63,12 +63,13 @@ export const ChainMenu = (props: UseChainMenuScriptReturn) => {
 
   const trigger = (
     <Flex
-      intensity={500}
+      intensity={600}
       justify="center"
       className={cn(
         "oui-relative oui-cursor-pointer",
-        "oui-w-11 oui-h-8",
-        "oui-rounded-t-[6px] oui-rounded-bl-[6px] oui-rounded-br-[3px]",
+        "oui-size-9 oui-items-center",
+        "oui-rounded-full",
+        "oui-transition-colors hover:oui-bg-base-5",
       )}
     >
       {renderIcon()}
@@ -110,8 +111,8 @@ export const ChainMenu = (props: UseChainMenuScriptReturn) => {
           sideOffset={4}
           collisionPadding={{ left: 16, right: 16 }}
           className={cn(
-            "oui-bg-base-8 oui-w-[456px] oui-p-4 oui-rounded-xl",
-            "oui-border oui-border-line-6",
+            "oui-bg-base-8 oui-w-screen oui-max-w-md oui-px-0 oui-py-2 oui-rounded",
+            "oui-border oui-border-line",
             "oui-font-semibold",
           )}
         >
