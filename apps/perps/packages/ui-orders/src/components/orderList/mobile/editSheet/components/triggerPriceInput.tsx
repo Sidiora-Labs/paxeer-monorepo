@@ -51,7 +51,6 @@ export const TriggerPriceInput = memo((props: TriggerPriceInputProps) => {
       }}
       classNames={{
         input: "oui-text-base-contrast oui-w-full",
-        root: cn("oui-outline-line-12", error && "oui-outline-danger"),
       }}
     />
   );

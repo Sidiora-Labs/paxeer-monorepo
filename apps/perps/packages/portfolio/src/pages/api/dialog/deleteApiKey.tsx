@@ -14,7 +14,7 @@ export const DeleteAPIKeyDialog: FC<{
   const { t } = useTranslation();
   return (
     <SimpleDialog
-      size="sm"
+      size="md"
       open={open}
       onOpenChange={setOpen}
       title={t("portfolio.apiKey.delete.dialog.title")}
@@ -22,7 +22,7 @@ export const DeleteAPIKeyDialog: FC<{
         primary: {
           label: t("common.confirm"),
           "data-testid": "oui-testid-apiKey-deleteApiKey-dialog-confirm-btn",
-          className: "oui-w-[120px] lg:oui-w-[154px]",
+          className: "oui-min-w-24",
           size: "md",
           onClick: async () => {
             await props.onDelete?.(item);
@@ -31,7 +31,7 @@ export const DeleteAPIKeyDialog: FC<{
         },
         secondary: {
           label: t("common.cancel"),
-          className: "oui-w-[120px] lg:oui-w-[154px]",
+          className: "oui-min-w-24",
           size: "md",
           onClick: async () => {
             setOpen(false);
@@ -39,12 +39,12 @@ export const DeleteAPIKeyDialog: FC<{
         },
       }}
       classNames={{
-        footer: "oui-justify-center",
+        footer: "oui-justify-end",
         content:
-          "oui-bg-base-8 oui-w-[300px] lg:oui-w-[360px] oui-font-semibold",
+          "oui-bg-base-8 max-lg:oui-top-auto max-lg:oui-bottom-0 max-lg:oui-max-w-none max-lg:oui-translate-y-0 max-lg:oui-rounded-b-none max-lg:oui-rounded-t-xl",
       }}
     >
-      <Flex className="oui-text-xs">
+      <Flex className="oui-text-sm oui-text-base-contrast-80">
         {/* @ts-ignore */}
         <Trans
           i18nKey="portfolio.apiKey.delete.dialog.description"

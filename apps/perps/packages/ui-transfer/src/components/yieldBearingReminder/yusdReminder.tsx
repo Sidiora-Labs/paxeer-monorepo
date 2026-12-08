@@ -15,7 +15,7 @@ export interface YusdReminderProps {
 /**
  * YUSD Yield Reminder Component
  * Dark theme with white text and coin icons
- * Strictly follows Figma design
+ * Follows the yield reminder design reference
  */
 export const YusdReminder: FC<YusdReminderProps> = (props) => {
   return <BaseReminder {...props} testId="yusd-yield-reminder" />;

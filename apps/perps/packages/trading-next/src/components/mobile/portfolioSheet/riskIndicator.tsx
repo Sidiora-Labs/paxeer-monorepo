@@ -23,7 +23,7 @@ export const RiskIndicator: FC<RiskIndicatorProps> = (props) => {
     >
       <div
         className={cn(
-          "oui-relative oui-w-[2px] oui-h-[2px] oui-rounded-full oui-bg-base-contrast after:oui-block after:oui-content-[''] after:oui-absolute after:oui-end-0 after:oui-w-[10px] after:oui-h-[2px] after:oui-bg-base-contrast-50",
+          "oui-relative oui-size-0.5 oui-rounded-full oui-bg-base-contrast after:oui-absolute after:oui-end-0 after:oui-block after:oui-h-0.5 after:oui-w-2.5 after:oui-rounded-full after:oui-bg-base-contrast-54 after:oui-content-['']",
           className,
           // {
           //   "oui-rotate-0": value > 1,

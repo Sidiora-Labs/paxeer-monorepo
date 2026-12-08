@@ -26,23 +26,34 @@ export const OrdersPage: React.FC<{ sharePnLConfig?: SharePnLConfig }> = (
       width="100%"
       height="100%"
     >
-      <Flex width="100%" justify="between">
+      <Flex width="100%" justify="between" itemAlign="center">
         <Text size="lg">{t("common.orders")}</Text>
         <Tooltip content={t("orders.download.tooltip")}>
           <Button
             color="gray"
             size="sm"
-            className="oui-bg-base-4"
+            className="oui-rounded-full oui-bg-base-6 oui-text-base-contrast hover:oui-bg-base-5"
             onClick={onDownload}
           >
             {t("common.download")}
-            <TooltipIcon className="oui-text-base-contrast-36 oui-ms-[5px]" />
+            <TooltipIcon className="oui-ms-1 oui-text-base-contrast-36" />
           </Button>
         </Tooltip>
       </Flex>
       <Divider className="oui-w-full" />
-      {/* 26(title height) + 1(divider) + 32 (padding) */}
-      <Box width="100%" className="oui-h-[calc(100%_-_59px)]">
+      {/* 32 (header row) + 1 (divider) + 32 (two gaps of 16) */}
+      <Box
+        width="100%"
+        className={[
+          "oui-h-[calc(100%_-_65px)] oui-overflow-hidden",
+          // One card around the table: 8 radius, panel fill, 1px hairline,
+          // 24 padding (16 below 1024).
+          "oui-rounded oui-border oui-border-line oui-bg-base-9",
+          "oui-px-gutter oui-pb-gutter max-xl:oui-px-gutter-dense max-xl:oui-pb-gutter-dense",
+          // Rows 48 on desktop; below 1024 the same rows become 60 tall list rows.
+          "max-xl:[&_.oui-table-tbody-tr]:oui-h-row-dense",
+        ].join(" ")}
+      >
         <OrdersWidget ref={ordersRef} sharePnLConfig={sharePnLConfig} />
       </Box>
     </Flex>

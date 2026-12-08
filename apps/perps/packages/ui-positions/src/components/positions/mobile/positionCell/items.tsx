@@ -39,7 +39,8 @@ export const SymbolToken: FC<PositionCellState> = (props) => {
         <Text.formatted
           rule="symbol"
           formatString="base"
-          size="2xs"
+          size="sm"
+          weight="semibold"
           showIcon
           onClick={() => {
             props.onSymbolChange?.({ symbol: item.symbol } as API.Symbol);
@@ -81,7 +82,7 @@ export const UnrealPnL: FC<PositionCellState> = (props) => {
   );
 
   return (
-    <Flex gap={3}>
+    <Flex gap={2} itemAlign={"center"}>
       <Flex direction={"column"} className="oui-text-2xs" itemAlign={"end"}>
         <Tips
           trigger={unrealPnlLabel}
@@ -90,7 +91,8 @@ export const UnrealPnL: FC<PositionCellState> = (props) => {
         />
 
         <Text.pnl
-          size="xs"
+          size="sm"
+          weight="semibold"
           dp={props.pnlNotionalDecimalPrecision}
           coloring
           className="paxeer-network-font-semibold"
@@ -132,8 +134,8 @@ export const Qty: FC<PositionCellState> = (props) => {
     <Statistic
       label={t("common.qty")}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Text.numeral dp={props.base_dp} padding={false} coloring>
@@ -172,8 +174,8 @@ export const Margin: FC<PositionCellState> = (props) => {
         />
       }
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Flex gap={1}>
@@ -200,8 +202,8 @@ export const Notional: FC<PositionCellState> = (props) => {
         </span>
       }
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Text.numeral dp={2} intensity={80}>
@@ -219,8 +221,8 @@ export const AvgOpen: FC<PositionCellState> = (props) => {
     <Statistic
       label={t("common.avgOpen")}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Text.numeral dp={props.quote_dp} rm={Decimal.ROUND_DOWN} intensity={80}>
@@ -237,8 +239,8 @@ export const MarkPrice: FC<PositionCellState> = (props) => {
     <Statistic
       label={t("common.markPrice")}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Text.numeral dp={props.quote_dp} rm={Decimal.ROUND_DOWN} intensity={80}>
@@ -301,8 +303,8 @@ export const LiqPrice: FC<PositionCellState> = (props) => {
       }
       align="end"
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Text.numeral dp={props.quote_dp} rm={Decimal.ROUND_DOWN} color="warning">
@@ -336,7 +338,7 @@ export const TPSLPrice: FC<PositionCellState> = (props) => {
       return <AddIcon positionType={PositionType.FULL} />;
 
     return (
-      <Flex className="oui-gap-[2px]">
+      <Flex className="oui-gap-1">
         {item.full_tp_sl?.tp_trigger_price && (
           <Text.numeral color="buy">
             {item.full_tp_sl.tp_trigger_price}
@@ -366,7 +368,7 @@ export const TPSLPrice: FC<PositionCellState> = (props) => {
       return <AddIcon positionType={PositionType.PARTIAL} />;
 
     return (
-      <Flex className="oui-gap-[2px]" itemAlign={"center"}>
+      <Flex className="oui-gap-1" itemAlign={"center"}>
         {item.partial_tp_sl?.tp_trigger_price && (
           <Text.numeral color="buy">
             {item.partial_tp_sl.tp_trigger_price}
@@ -392,7 +394,7 @@ export const TPSLPrice: FC<PositionCellState> = (props) => {
   return (
     <Grid cols={2} rows={1} gap={2} width={"100%"}>
       <Flex
-        className="oui-text-2xs oui-text-base-contrast-36"
+        className="oui-text-2xs oui-leading-6 oui-text-base-contrast-36"
         direction={"column"}
         itemAlign={"start"}
       >
@@ -400,7 +402,7 @@ export const TPSLPrice: FC<PositionCellState> = (props) => {
         {fullTPSL}
       </Flex>
       <Flex
-        className="oui-text-2xs oui-grid-cols-end oui-text-base-contrast-36"
+        className="oui-text-2xs oui-leading-6 oui-text-base-contrast-36"
         direction={"column"}
         itemAlign={"end"}
       >
@@ -421,7 +423,12 @@ export const FundingFee: FC<PositionCellState> = (props) => {
   );
 
   return (
-    <Flex gap={1} justify={"end"} className="oui-w-full oui-text-2xs">
+    <Flex
+      gap={1}
+      justify={"end"}
+      itemAlign={"center"}
+      className="oui-min-h-6 oui-w-full oui-text-2xs"
+    >
       <Tips
         trigger={fundingFeeLabel}
         content={t("positions.unsettledFundingFee.tooltip")}

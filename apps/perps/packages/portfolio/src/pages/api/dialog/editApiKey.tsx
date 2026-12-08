@@ -32,7 +32,7 @@ export const EditAPIKeyDialog: FC<{
 
   return (
     <SimpleDialog
-      size="sm"
+      size="md"
       open={open}
       onOpenChange={setOpen}
       title={t("portfolio.apiKey.edit.dialog.title")}
@@ -40,7 +40,7 @@ export const EditAPIKeyDialog: FC<{
         primary: {
           label: t("common.confirm"),
           "data-testid": "oui-testid-apiKey-editApiKey-dialog-confirm-btn",
-          className: "oui-w-[120px] lg:oui-w-[154px]",
+          className: "oui-min-w-24",
           onClick: async () => {
             if (ipText.length > 0) {
               const hint = props.verifyIP(ipText);
@@ -58,29 +58,29 @@ export const EditAPIKeyDialog: FC<{
         },
       }}
       classNames={{
-        footer: "oui-justify-center",
+        footer: "oui-justify-end",
         content:
-          "oui-bg-base-8 oui-w-[300px] lg:oui-w-[360px] oui-font-semibold",
+          "oui-bg-base-8 max-lg:oui-top-auto max-lg:oui-bottom-0 max-lg:oui-max-w-none max-lg:oui-translate-y-0 max-lg:oui-rounded-b-none max-lg:oui-rounded-t-xl",
       }}
     >
       <Flex direction={"column"} gap={6}>
         {/* <TextField label={"IP restriction (optional)"} rows={5} className="oui-w-full oui-h-auto" classNames={{
-          input: "oui-h-[100px]",
-          root: "oui-h-[100px]"
+          input: "oui-h-25",
+          root: "oui-h-25"
         }}/> */}
         <Flex direction={"column"} gap={1} width={"100%"} itemAlign={"start"}>
-          <Text intensity={54} size="2xs">
+          <Text intensity={54} size="xs">
             {t("portfolio.apiKey.create.ipRestriction")}
           </Text>
           <textarea
             data-testid="oui-testid-apiKey-editApiKey-dialog-textarea"
             placeholder={t("portfolio.apiKey.create.ipRestriction.placeholder")}
             className={cn(
-              "oui-h-[100px] oui-w-full oui-rounded-xl oui-bg-base-6 oui-p-3 oui-text-sm oui-text-base-contrast-80",
-              "oui-border-0 oui-outline-none focus:oui-border-2 focus:oui-border-primary-darken",
-              "oui-placeholder-base-contrast-20",
+              "oui-h-25 oui-min-h-24 oui-w-full oui-rounded oui-bg-base-6 [[data-oui-theme=light]_&]:oui-bg-base-10 oui-px-3 oui-py-2 oui-text-sm oui-font-normal oui-text-base-contrast",
+              "oui-border oui-border-line-12 oui-outline oui-outline-1 oui-outline-offset-0 oui-outline-transparent focus:oui-border-primary focus:oui-outline-primary",
+              "placeholder:oui-text-base-contrast-36",
               hint.length > 0 &&
-                "oui-outline-1 oui-outline-danger focus:oui-outline-none",
+                "oui-border-danger oui-outline-danger focus:oui-border-danger focus:oui-outline-danger",
             )}
             value={ipText}
             onChange={(e) => {
@@ -94,7 +94,7 @@ export const EditAPIKeyDialog: FC<{
             <Flex gap={1} className="oui-relative">
               <div
                 className={cn(
-                  "oui-absolute oui-top-[10px]",
+                  "oui-absolute oui-top-1/2 -oui-translate-y-1/2",
                   "oui-size-1 oui-rounded-full oui-bg-danger",
                 )}
               />
@@ -120,14 +120,14 @@ export const EditAPIKeyDialog: FC<{
           >
             <Checkbox
               disabled
-              size={18}
+              size={20}
               checked={read}
               onCheckedChange={(e) => setRead(e as boolean)}
               label={t("portfolio.apiKey.permissions.read")}
             />
             <Checkbox
               disabled
-              size={18}
+              size={20}
               checked={trade}
               onCheckedChange={(e) => setTrade(e as boolean)}
               label={t("portfolio.apiKey.permissions.trading")}

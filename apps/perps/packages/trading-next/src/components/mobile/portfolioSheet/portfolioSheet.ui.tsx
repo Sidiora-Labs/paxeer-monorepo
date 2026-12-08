@@ -80,11 +80,11 @@ const Asset: FC<PortfolioSheetState> = (props) => {
       : "oui-text-danger-darken";
 
   return (
-    <Flex direction={"column"} gap={3} width={"100%"}>
-      <Flex direction={"column"} itemAlign={"start"} width={"100%"}>
+    <Flex direction={"column"} gap={0} width={"100%"}>
+      <Flex direction={"column"} itemAlign={"start"} width={"100%"} gap={1}>
         <Text.formatted
-          size="2xs"
-          intensity={36}
+          size="xs"
+          intensity={54}
           suffix={
             props.hideAssets ? (
               <EyeIcon
@@ -108,7 +108,8 @@ const Asset: FC<PortfolioSheetState> = (props) => {
           {`${t("common.totalValue")} (USDL)`}
         </Text.formatted>
         <Text.numeral
-          size="base"
+          size="3xl"
+          weight="bold"
           // coloring
           dp={2}
           padding={false}
@@ -121,12 +122,13 @@ const Asset: FC<PortfolioSheetState> = (props) => {
         <Statistic
           label={`${t("common.unrealizedPnl")} (USDL)`}
           classNames={{
-            label: "oui-text-2xs oui-text-base-contrast-36",
+            root: "oui-h-row-setting oui-justify-center oui-gap-1",
+            label: "oui-text-xs oui-text-base-contrast-54",
           }}
         >
           <Flex gap={1}>
             <Text.pnl
-              size="xs"
+              size="sm"
               coloring
               dp={2}
               padding={false}
@@ -136,7 +138,7 @@ const Asset: FC<PortfolioSheetState> = (props) => {
             </Text.pnl>
             {!props.hideAssets && (
               <Text.roi
-                size="xs"
+                size="sm"
                 dp={2}
                 padding={false}
                 rule="percentages"
@@ -152,12 +154,13 @@ const Asset: FC<PortfolioSheetState> = (props) => {
         <Statistic
           label={`${t("trading.asset.unsettledPnl")} (USDL)`}
           classNames={{
-            label: "oui-text-2xs oui-text-base-contrast-36",
+            root: "oui-h-row-setting oui-justify-center oui-gap-1",
+            label: "oui-text-xs oui-text-base-contrast-54",
           }}
         >
           <Flex justify={"between"} width={"100%"}>
             <Text.pnl
-              size="xs"
+              size="sm"
               coloring
               dp={2}
               padding={false}
@@ -166,15 +169,15 @@ const Asset: FC<PortfolioSheetState> = (props) => {
               {props.aggregated.total_unsettled_pnl}
             </Text.pnl>
             <button
-              className="oui-flex oui-gap-1 oui-items-center"
+              className="oui-flex oui-h-control-sm oui-items-center oui-gap-1 oui-rounded-full oui-px-2 oui-transition-colors active:oui-bg-base-6"
               onClick={onUnsettleClick}
             >
               <RefreshIcon
                 opacity={1}
-                size={12}
+                size={16}
                 className="oui-text-primary-light"
               />
-              <Text size="2xs" color="primary">
+              <Text size="xs" weight="semibold" color="primary">
                 {t("settle.settlePnl")}
               </Text>
             </button>
@@ -197,12 +200,13 @@ const MarginRatio: FC<PortfolioSheetState> = (props) => {
       <Statistic
         label={t("trading.asset.marginRatio")}
         classNames={{
-          label: "oui-text-2xs oui-text-base-contrast-36",
+          root: "oui-h-row-setting oui-justify-center oui-gap-1",
+          label: "oui-text-xs oui-text-base-contrast-54",
         }}
       >
         <Flex gap={2}>
           <Text.numeral
-            size="xs"
+            size="sm"
             rule="percentages"
             color="primary"
             dp={2}
@@ -229,21 +233,22 @@ const MarginRatio: FC<PortfolioSheetState> = (props) => {
       <Statistic
         label={`${t("trading.asset.free&TotalCollateral")} (USDL)`}
         classNames={{
-          label: "oui-text-2xs oui-text-base-contrast-36",
+          root: "oui-h-row-setting oui-justify-center oui-gap-1",
+          label: "oui-text-xs oui-text-base-contrast-54",
         }}
       >
         <Flex justify={"start"} width={"100%"} gap={1}>
           <Text.collateral
-            size="xs"
+            size="sm"
             dp={2}
             padding={false}
             visible={!props.hideAssets}
           >
             {props.freeCollateral}
           </Text.collateral>
-          <Text size="xs">/</Text>
+          <Text size="sm">/</Text>
           <Text.collateral
-            size="xs"
+            size="sm"
             dp={2}
             padding={false}
             visible={!props.hideAssets}
@@ -351,7 +356,7 @@ export const LeverageSelector: React.FC<PortfolioSheetState> = (props) => {
           itemAlign="center"
           justify="center"
           className={cn(
-            `oui-transition-all oui-cursor-pointer oui-box-border oui-bg-clip-padding oui-px-3 oui-py-2.5 oui-rounded-md oui-border oui-border-solid`,
+            `oui-box-border oui-h-control-md oui-cursor-pointer oui-rounded oui-border oui-border-solid oui-bg-clip-padding oui-px-3 oui-transition-all`,
             value === option
               ? "oui-border-primary oui-bg-base-6"
               : "oui-border-line-12",
@@ -383,14 +388,13 @@ const Buttons: FC<PortfolioSheetState> = (props) => {
         cols={props.hasSubAccount ? 3 : 2}
         rows={1}
         gap={3}
-        className="oui-grid-row-[1fr,1fr]"
+        className="oui-grid-rows-1"
         width={"100%"}
         pt={2}
-        pb={4}
       >
         <Button
           icon={<ArrowDownShortIcon color="white" opacity={0.8} />}
-          size="md"
+          size="lg"
           fullWidth
           onClick={props.onDeposit}
         >
@@ -400,7 +404,7 @@ const Buttons: FC<PortfolioSheetState> = (props) => {
           <Button
             icon={<ArrowLeftRightIcon color="white" opacity={0.8} />}
             color="gray"
-            size="md"
+            size="lg"
             onClick={props.onTransfer}
             data-testid="oui-testid-assetView-transfer-button"
           >
@@ -409,9 +413,9 @@ const Buttons: FC<PortfolioSheetState> = (props) => {
         )}
         <Button
           icon={<ArrowUpShortIcon color="white" opacity={0.8} />}
-          size="md"
+          size="lg"
           fullWidth
-          className="oui-bg-base-2 hover:oui-bg-base-2/50"
+          className="oui-bg-base-4 hover:oui-bg-base-4/80"
           onClick={props.onWithdraw}
         >
           {t("common.withdraw")}
@@ -424,7 +428,7 @@ const Buttons: FC<PortfolioSheetState> = (props) => {
     <Button
       fullWidth
       color="secondary"
-      size="md"
+      size="lg"
       onClick={props.onTransfer}
       data-testid="oui-testid-assetView-transfer-button"
     >

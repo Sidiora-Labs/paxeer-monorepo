@@ -50,11 +50,11 @@ const ConvertDetailsModal = modal.create<{
         bordered
         className="oui-w-full"
         classNames={{
-          header: "oui-h-10",
-          root: "oui-bg-base-8 oui-max-h-[60vh] oui-overflow-y-scroll oui-custom-scrollbar",
+          header: "oui-h-control-md",
+          root: "oui-max-h-[60vh] oui-overflow-y-auto oui-rounded oui-border oui-border-line oui-bg-base-9 oui-custom-scrollbar",
         }}
         onRow={() => ({
-          className: "oui-h-[40px]",
+          className: "oui-h-row-dense",
         })}
         generatedRowKey={(record) =>
           record.transaction_id || Math.random().toString()
@@ -107,7 +107,27 @@ export const ConvertDesktopUI: React.FC<ConvertDesktopUIProps> = ({
   const dataFilter = useMemo(() => {
     return (
       <DataFilter
-        className=""
+        className={[
+          // Filters as small dropdown chips above the table: pill 32 tall,
+          // control fill, no border, 14/600 label, 8 apart.
+          "oui-gap-x-2 oui-py-0",
+          "[&_[role=combobox]]:oui-h-control-sm",
+          "[&_[role=combobox]]:oui-rounded-full",
+          "[&_[role=combobox]]:oui-border-0",
+          "[&_[role=combobox]]:oui-bg-base-6",
+          "[&_[role=combobox]]:oui-px-3",
+          "[&_[role=combobox]]:oui-text-sm",
+          "[&_[role=combobox]]:oui-font-semibold",
+          "[&_[role=combobox]]:oui-text-base-contrast",
+          "[&_.oui-datepicker-trigger]:oui-h-control-sm",
+          "[&_.oui-datepicker-trigger]:oui-rounded-full",
+          "[&_.oui-datepicker-trigger]:oui-border-0",
+          "[&_.oui-datepicker-trigger]:oui-bg-base-6",
+          "[&_.oui-datepicker-trigger]:oui-px-3",
+          "[&_.oui-datepicker-trigger]:oui-text-sm",
+          "[&_.oui-datepicker-trigger]:oui-font-semibold",
+          "[&_.oui-datepicker-trigger]:oui-text-base-contrast",
+        ].join(" ")}
         onFilter={onFilter}
         items={[
           // {
@@ -161,10 +181,11 @@ export const ConvertDesktopUI: React.FC<ConvertDesktopUIProps> = ({
         manualPagination
         className="oui-mt-4 oui-w-full"
         classNames={{
-          root: "oui-h-[calc(100%_-_49px)]",
+          // Fills what the 32 filter row above leaves.
+          root: "oui-h-[calc(100%_-_48px)]",
         }}
         onRow={() => ({
-          className: "oui-h-[48px] oui-cursor-pointer",
+          className: "oui-h-row-table oui-cursor-pointer",
         })}
         generatedRowKey={(record) => {
           return record.convert_id.toString();

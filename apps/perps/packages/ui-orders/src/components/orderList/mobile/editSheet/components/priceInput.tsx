@@ -58,7 +58,6 @@ export const PriceInput = memo((props: PriceInputProps) => {
       }}
       classNames={{
         input: "oui-text-base-contrast",
-        root: cn("oui-outline-line-12", error && "oui-outline-danger"),
       }}
     />
   );

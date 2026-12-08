@@ -27,8 +27,16 @@ export const BottomNav: React.FC<BottomNavProps> = (props) => {
           key={menu.name}
           direction={"column"}
           itemAlign={"center"}
-          justify={"center"}
-          className="oui-flex-1"
+          justify={"start"}
+          gapY={1}
+          className={[
+            "oui-h-full oui-min-w-0 oui-flex-1 oui-cursor-pointer oui-select-none oui-pt-2",
+            "[&>span:first-child]:oui-flex [&>span:first-child]:oui-size-5 [&>span:first-child]:oui-items-center [&>span:first-child]:oui-justify-center",
+            "[&_svg]:oui-size-5",
+            isActive
+              ? "[&>span:last-child]:oui-text-base-contrast"
+              : "[&>span:last-child]:oui-text-base-contrast-54 [&_.oui-fill-base-contrast-36]:oui-fill-base-contrast-54",
+          ].join(" ")}
           onClick={() => {
             if (isExternalLink) {
               window.location.href = menu.href;
@@ -52,7 +60,7 @@ export const BottomNav: React.FC<BottomNavProps> = (props) => {
             <Text>{isActive ? menu.activeIcon : menu.inactiveIcon}</Text>
           )} */}
           <Text>{isActive ? menu.activeIcon : menu.inactiveIcon}</Text>
-          <Text size="2xs" intensity={isActive ? 98 : 36}>
+          <Text size="3xs" weight="semibold" intensity={isActive ? 98 : 36}>
             {menu.name}
           </Text>
         </Flex>
@@ -67,11 +75,10 @@ export const BottomNav: React.FC<BottomNavProps> = (props) => {
   return (
     <Flex
       width={"100%"}
-      height={64}
-      px={3}
-      itemAlign={"center"}
+      height={56}
+      itemAlign={"start"}
       justify={"between"}
-      className="oui-border-t oui-border-line-4 oui-bg-base-9"
+      className="oui-border-t oui-border-line oui-bg-base-9"
     >
       {menus}
     </Flex>

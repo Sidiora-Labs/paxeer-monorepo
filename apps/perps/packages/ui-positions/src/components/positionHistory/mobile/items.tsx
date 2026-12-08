@@ -22,10 +22,11 @@ export const SymbolToken: FC<PositionHistoryCellState> = (props) => {
 
   return (
     <Text.formatted
-      intensity={80}
+      intensity={98}
       rule="symbol"
       formatString="base"
       size="sm"
+      weight="semibold"
       // @ts-ignore
       prefix={
         <Badge color={isBuy ? "success" : "danger"} size="xs">
@@ -177,8 +178,8 @@ export const ClosedQty: FC<PositionHistoryCellState> = (props) => {
       // }
       label={<Text>{t("positions.history.column.closed")}</Text>}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Text.numeral dp={props.base_dp} padding={false} coloring intensity={80}>
@@ -203,8 +204,8 @@ export const MaxClosedQty: FC<PositionHistoryCellState> = (props) => {
       // }
       label={<Text>{t("positions.history.column.maxClosed")}</Text>}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Text.numeral dp={props.base_dp} padding={false} coloring intensity={80}>
@@ -228,8 +229,8 @@ export const AvgOpen: FC<PositionHistoryCellState> = (props) => {
         </Flex>
       }
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Text.numeral dp={props.quote_dp} padding={false} coloring intensity={80}>
@@ -253,8 +254,8 @@ export const AvgClosed: FC<PositionHistoryCellState> = (props) => {
         </Flex>
       }
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
     >
       <Text.numeral dp={props.quote_dp} padding={false} coloring intensity={80}>
@@ -272,8 +273,8 @@ export const OpenTime: FC<PositionHistoryCellState> = (props) => {
     <Statistic
       label={<Text>{t("positions.history.column.timeOpened")}</Text>}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
       align="end"
     >
@@ -308,8 +309,8 @@ export const ClosedTime: FC<PositionHistoryCellState> = (props) => {
     <Statistic
       label={<Text>{t("positions.history.column.timeClosed")}</Text>}
       classNames={{
-        root: "oui-text-xs",
-        label: "oui-text-2xs",
+        root: "oui-text-xs oui-leading-6",
+        label: "oui-text-2xs oui-leading-6",
       }}
       align="end"
     >
@@ -323,7 +324,8 @@ export const FundingFee: FC<PositionHistoryCellState> = (props) => {
   return (
     <Flex
       justify={"end"}
-      className="oui-text-2xs oui-w-full oui-py-2 oui-gap-1 oui-gap-1"
+      itemAlign={"center"}
+      className="oui-mt-1 oui-min-h-6 oui-w-full oui-gap-1 oui-text-2xs"
     >
       <Text intensity={36}>{t("funding.fundingFee")}: </Text>
       <FundingFeeButton

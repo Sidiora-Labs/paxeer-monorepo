@@ -179,7 +179,7 @@ export const QuantityInput: FC<QuantityInputProps> = (props) => {
           style: { width },
           align: dir === "rtl" ? "start" : "end",
           sideOffset: 5,
-          className: "oui-border oui-border-line-6",
+          className: "",
         }}
       />
     </div>

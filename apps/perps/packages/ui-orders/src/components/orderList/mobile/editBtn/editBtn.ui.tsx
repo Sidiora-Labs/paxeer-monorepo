@@ -11,7 +11,7 @@ export const EditBtn: FC<{ onShowEditSheet: () => void }> = (props) => {
       fullWidth
       color="secondary"
       size="sm"
-      className="oui-border-base-contrast-36"
+      className="oui-border-line-16 oui-text-base-contrast-80"
       onClick={() => {
         props.onShowEditSheet();
       }}

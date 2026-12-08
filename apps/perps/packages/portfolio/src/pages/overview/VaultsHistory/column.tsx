@@ -41,7 +41,7 @@ export const useColumns = () => {
         render(val: string) {
           return (
             <Flex justify="start" itemAlign="center" gap={2}>
-              <TokenIcon name={val} />
+              <TokenIcon name={val} size="xs" />
               {val}
             </Flex>
           );

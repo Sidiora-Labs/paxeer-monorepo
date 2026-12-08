@@ -46,7 +46,7 @@ export const useColumns = () => {
           const isMainAccount = val === state.mainAccountId;
           const subAccount = sub.find((item) => item.id === val);
           return (
-            <Flex itemAlign="start" py={2} gap={1} direction="column">
+            <Flex itemAlign="center" gap={2} direction="row">
               <Text.formatted onCopy={onCopy} copyable rule="address">
                 {val}
               </Text.formatted>
@@ -66,7 +66,7 @@ export const useColumns = () => {
           const isMainAccount = val === state.mainAccountId;
           const subAccount = sub.find((item) => item.id === val);
           return (
-            <Flex itemAlign="start" py={2} gap={1} direction="column">
+            <Flex itemAlign="center" gap={2} direction="row">
               <Text.formatted onCopy={onCopy} copyable rule="address">
                 {val}
               </Text.formatted>
