@@ -19,7 +19,7 @@ export const scrollBarPlugin = () =>
         borderStyle: "dashed",
         borderColor: "transparent",
         borderWidth: "1px",
-        backgroundColor: "rgb(var(--oui-color-base-7))",
+        backgroundColor: "rgb(var(--oui-color-base-5))",
         backgroundClip: "padding-box",
       },
 

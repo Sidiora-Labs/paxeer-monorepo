@@ -114,18 +114,18 @@ export const DesktopOrderBook: FC<DesktopOrderBookProps> = (props) => {
         className={cn(
           "oui-orderBook",
           "oui-relative oui-size-full",
-          // The precision chip row sits in the panel header above (out of
-          // flow), so the template starts with the column heads.
+          // Rows: precision chip row, column heads, asks, spread, bids and
+          // the optional buy/sell ratio bar.
           showBuySellRatio
-            ? "oui-grid-rows-[auto,1fr,auto,1fr,auto]"
-            : "oui-grid-rows-[auto,1fr,auto,1fr]",
+            ? "oui-grid-rows-[auto,auto,1fr,auto,1fr,auto]"
+            : "oui-grid-rows-[auto,auto,1fr,auto,1fr]",
         )}
       >
         <Flex
           justify="between"
           itemAlign="center"
           gap={1}
-          className="oui-absolute -oui-top-panel-header oui-end-0 oui-z-10 oui-h-panel-header oui-pe-3"
+          className="oui-h-control-sm oui-px-3"
         >
           <DesktopDepthSelect
             depths={props.depths}

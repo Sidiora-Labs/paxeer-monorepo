@@ -75,8 +75,8 @@ const TabLayout: React.FC<OrderBookAndTradesState> = (props) => {
           props.setTab(tab as any);
         }}
         classNames={{
-          // Panel header 44: tabs at the start, the precision chip of the
-          // order book sits over the free end of the strip.
+          // Panel header 44: the panel-kind tabs; the precision chip of the
+          // order book sits in its own row directly below the strip.
           tabsListContainer: "oui-h-panel-header oui-shrink-0 oui-bg-base-7",
           trigger: "xl:oui-flex-none xl:oui-px-2 3xl:oui-px-3",
           tabsContent: "oui-min-h-0 oui-flex-1",

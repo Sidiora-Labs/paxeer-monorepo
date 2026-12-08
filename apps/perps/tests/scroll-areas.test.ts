@@ -39,7 +39,7 @@ async function everyScrollAreaDrawsTheThinBar() {
       "border-style": "dashed",
       "border-color": "transparent",
       "border-width": "1px",
-      "background-color": "rgb(var(--oui-color-base-7))",
+      "background-color": "rgb(var(--oui-color-base-5))",
       "background-clip": "padding-box",
     },
     "::-webkit-scrollbar-thumb:hover": {
@@ -78,7 +78,7 @@ async function theStandardPropertiesStandBehindTheCondition() {
     assert.equal(rules[0].parent, condition);
     assert.deepEqual(declarations(rules[0]), {
       "scrollbar-width": "thin",
-      "scrollbar-color": "rgb(var(--oui-color-base-7)) transparent",
+      "scrollbar-color": "rgb(var(--oui-color-base-5)) transparent",
     });
   }
   root.walkDecls((declaration) => {

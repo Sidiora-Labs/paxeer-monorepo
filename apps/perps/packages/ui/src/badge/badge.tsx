@@ -24,8 +24,11 @@ const badgeVariants = tv({
       warning: "",
       sell: "",
       neutral: "",
+      leverage: "",
     },
     size: {
+      // 18 tall: 11/16 type plus 1px block padding.
+      "2xs": "oui-px-1.5 oui-py-px oui-text-2xs",
       // 20 tall, padding-x 6, 12/600.
       xs: "oui-h-5 oui-px-1.5 oui-text-xs",
       sm: "oui-h-5 oui-px-1.5 oui-text-xs",
@@ -78,6 +81,11 @@ const badgeVariants = tv({
       variant: "contained",
       color: "neutral",
       className: ["oui-bg-base-contrast-12", "oui-text-base-contrast-54"],
+    },
+    {
+      variant: "contained",
+      color: "leverage",
+      className: ["oui-bg-base-5", "oui-text-base-contrast-80"],
     },
     {
       variant: "text",
