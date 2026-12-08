@@ -426,7 +426,11 @@ export const AssetView: FC<
       onClick={onDeposit}
     >
       {!hasSubAccount && (
-        <ArrowDownShortIcon opacity={1} className="oui-text-primary-contrast" />
+        <ArrowDownShortIcon
+          size={16}
+          opacity={1}
+          className="oui-text-primary-contrast"
+        />
       )}
       <Text>{t("common.deposit")}</Text>
     </Button>
@@ -443,6 +447,7 @@ export const AssetView: FC<
     >
       {!hasSubAccount && (
         <ArrowDownShortIcon
+          size={16}
           color="white"
           opacity={1}
           className="oui-rotate-180 oui-text-base-contrast"
@@ -498,6 +503,7 @@ export const AssetView: FC<
               onClick={onDeposit}
             >
               <ArrowDownShortIcon
+                size={16}
                 opacity={1}
                 className="oui-text-primary-contrast"
               />

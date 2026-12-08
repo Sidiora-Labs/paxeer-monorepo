@@ -55,8 +55,9 @@ export const PositionCell: FC<
       direction={"column"}
       width={"100%"}
       gap={2}
-      p={3}
-      r="xl"
+      px={4}
+      py={3}
+      r="base"
       itemAlign={"start"}
       className={cn(className, "oui-min-h-row-dense oui-bg-base-9")}
     >

@@ -19,10 +19,10 @@ export const ScanQRCode: FC<ScanQRCodeProps> = (props) => {
         arrow={{ className: "!oui-fill-base-6" }}
       >
         <Flex
-          className="oui-size-control-sm oui-cursor-pointer oui-items-center oui-justify-center oui-rounded oui-bg-base-5 oui-px-1.5"
+          className="oui-size-9 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 oui-transition-colors hover:oui-bg-base-5"
           onClick={props.showDialog}
         >
-          <ScanIcon className="oui-text-base-contrast-80" />
+          <ScanIcon className="oui-size-5 oui-text-base-contrast-80" />
         </Flex>
       </Tooltip>
       <SimpleDialog

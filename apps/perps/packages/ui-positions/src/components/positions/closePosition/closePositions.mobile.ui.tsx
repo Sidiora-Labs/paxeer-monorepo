@@ -189,7 +189,7 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
         variant="outlined"
         color="secondary"
         size="sm"
-        className="oui-border-base-contrast-36"
+        className="oui-border-line-16"
         onClick={(e) => {
           e.stopPropagation();
           e.preventDefault();

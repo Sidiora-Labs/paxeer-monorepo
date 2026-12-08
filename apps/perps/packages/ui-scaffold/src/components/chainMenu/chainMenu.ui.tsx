@@ -63,12 +63,13 @@ export const ChainMenu = (props: UseChainMenuScriptReturn) => {
 
   const trigger = (
     <Flex
-      intensity={500}
+      intensity={600}
       justify="center"
       className={cn(
         "oui-relative oui-cursor-pointer",
-        "oui-w-11 oui-h-control-sm",
-        "oui-rounded oui-rounded-br-sm",
+        "oui-size-9 oui-items-center",
+        "oui-rounded-full",
+        "oui-transition-colors hover:oui-bg-base-5",
       )}
     >
       {renderIcon()}
