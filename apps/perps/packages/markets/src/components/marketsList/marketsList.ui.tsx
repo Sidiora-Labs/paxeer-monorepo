@@ -62,7 +62,10 @@ export const MarketsList: FC<MarketsListProps> = (props) => {
             loading && "oui-invisible",
             props.tableClassNames?.body,
           ),
-          header: cn("oui-h-8 oui-text-2xs", props.tableClassNames?.header),
+          header: cn(
+            "oui-h-8 xl:oui-h-10 oui-text-2xs",
+            props.tableClassNames?.header,
+          ),
           scroll: props.tableClassNames?.scroll,
           empty: isHiddenByLowVolumeFilter
             ? "oui-items-start oui-pt-16"

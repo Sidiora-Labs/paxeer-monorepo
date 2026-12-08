@@ -30,6 +30,8 @@ export const MainNav: FC<PropsWithChildren<MainNavScriptReturn>> = (props) => {
     !props.disabledConnect && props.wrongNetwork && props.isConnected;
 
   const { isDesktop } = useScreen();
+  // on desktop the scaffold draws the main menus and the logo in its navigation rail; the bar keeps the account controls
+  const navRail = !!props.mainMenus?.items?.length;
 
   const children = useMemo(() => {
     if (typeof props.children === "undefined") {
@@ -91,14 +93,23 @@ export const MainNav: FC<PropsWithChildren<MainNavScriptReturn>> = (props) => {
             "oui-overflow-auto",
           )}
         >
-          {title}
+          {!navRail && title}
           {props.leading}
-          <Flex
-            className="oui-gap-3 oui-overflow-x-auto"
-            style={{ scrollbarWidth: "none" }}
-          >
-            {mainNav}
-          </Flex>
+          {navRail ? (
+            !!showCampaignButton && (
+              <CampaignButton
+                {...campaigns}
+                className={classNames?.campaignButton}
+              />
+            )
+          ) : (
+            <Flex
+              className="oui-gap-3 oui-overflow-x-auto"
+              style={{ scrollbarWidth: "none" }}
+            >
+              {mainNav}
+            </Flex>
+          )}
           {props.trailing}
         </Flex>
 
@@ -127,12 +138,11 @@ export const MainNav: FC<PropsWithChildren<MainNavScriptReturn>> = (props) => {
       width="100%"
       as="header"
       itemAlign={"center"}
-      height={"48px"}
       justify={"between"}
       px={3}
       gapX={3}
       className={cn(
-        "oui-main-nav oui-font-semibold oui-border-0 lg:oui-border-b-white/[0.12] lg:oui-border-b",
+        "oui-main-nav oui-h-12 oui-font-semibold oui-border-0",
         className,
         classNames?.root,
       )}
