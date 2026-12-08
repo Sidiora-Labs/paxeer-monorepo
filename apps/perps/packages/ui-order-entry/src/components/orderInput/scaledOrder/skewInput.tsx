@@ -32,7 +32,10 @@ export const SkewInput = memo((props: SkewInputProps) => {
         inputFormatter.dpFormatter(2),
       ]}
       classNames={{
-        root: "oui-rounded-b-xl",
+        // md field (40): label at the start, value at the end of one row.
+        root: "oui-h-control-md oui-rounded",
+        input: "oui-my-0 oui-h-6 oui-text-end oui-text-base xl:oui-text-sm",
+        prefix: "!oui-top-1/2 -oui-translate-y-1/2 !oui-text-xs",
       }}
     />
   );

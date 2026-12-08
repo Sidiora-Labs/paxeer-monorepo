@@ -112,7 +112,7 @@ export const ConvertMobileUI: React.FC<ConvertMobileUIProps> = ({
   ]);
 
   return (
-    <div className="oui-flex oui-flex-col oui-gap-1 oui-px-3">
+    <div className="oui-flex oui-flex-col oui-gap-2 oui-px-4 oui-pb-4">
       <ScrollIndicator className="oui-pe-5">
         <Flex direction="row">{dataFilter}</Flex>
       </ScrollIndicator>
@@ -172,7 +172,7 @@ const ConvertMobileItem: React.FC<ConvertMobileItemProps> = (props) => {
   );
 
   return (
-    <div className="oui-flex oui-flex-col oui-gap-2 oui-rounded-xl oui-bg-base-9 oui-p-2">
+    <div className="oui-flex oui-min-h-row-setting oui-flex-col oui-gap-3 oui-rounded-xl oui-bg-base-9 oui-p-4">
       <div className="oui-flex oui-justify-between">
         <div className="oui-flex oui-items-center oui-text-xs oui-font-semibold oui-text-base-contrast-80">
           <ConvertedAssetColumn
@@ -180,7 +180,7 @@ const ConvertMobileItem: React.FC<ConvertMobileItemProps> = (props) => {
             details={item.details}
           />
           <div
-            className="oui-ms-2 oui-text-primary"
+            className="oui-ms-2 oui-cursor-pointer oui-text-primary"
             onClick={() => {
               modal.show(ConverHistoryItemDetailsDialog, {
                 item,
@@ -244,7 +244,7 @@ const ConverHistoryItemDetailsDialog =
         open={visible}
         onOpenChange={onOpenChange}
       >
-        <div className="oui-flex oui-h-[300px] oui-flex-col oui-gap-3 oui-overflow-y-auto oui-rounded-lg oui-bg-base-7 oui-p-2">
+        <div className="oui-flex oui-h-72 oui-flex-col oui-gap-3 oui-overflow-y-auto oui-rounded-lg oui-bg-base-7 oui-p-3">
           {item.details.map((detail, index) => (
             <Fragment key={detail.transaction_id ?? index}>
               <div className="oui-flex oui-flex-col oui-gap-2">

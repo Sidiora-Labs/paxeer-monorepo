@@ -64,7 +64,7 @@ export const ScaledQuantityInput = memo((props: ScaledQuantityInputProps) => {
         onFocus={onFocus(InputType.QUANTITY)}
         onBlur={onBlur(InputType.QUANTITY)}
         classNames={{
-          root: "oui-orderEntry-scaledOrder-quantityInput",
+          root: "oui-orderEntry-scaledOrder-quantityInput oui-h-control-xl",
         }}
       />
     );
@@ -89,7 +89,7 @@ export const ScaledQuantityInput = memo((props: ScaledQuantityInputProps) => {
       onFocus={onFocus(InputType.TOTAL)}
       onBlur={onBlur(InputType.TOTAL)}
       classNames={{
-        root: "oui-orderEntry-scaledOrder-totalInput",
+        root: "oui-orderEntry-scaledOrder-totalInput oui-h-control-xl",
       }}
     />
   );

@@ -358,9 +358,9 @@ const AccountInfoPopover = (props: {
 
   return (
     <Flex
-      className={"oui-text-2xs oui-font-semibold"}
+      className={"oui-text-xs oui-font-normal"}
       direction={"column"}
-      gapY={1}
+      gapY={0}
     >
       {elements}
     </Flex>
@@ -373,12 +373,12 @@ const DropdownMenu: FC<
   }>
 > = (props) => {
   return (
-    <div className="oui-group oui-relative oui-w-full oui-rounded oui-px-[6px] oui-py-1 hover:oui-bg-base-6">
+    <div className="oui-group oui-relative oui-flex oui-h-control-md oui-w-full oui-items-center oui-rounded oui-px-3 hover:oui-bg-base-5">
       <Flex justify={"between"} width={"100%"}>
         {props.children}
       </Flex>
       <button
-        className="oui-absolute oui-end-1 oui-top-1"
+        className="oui-absolute oui-end-3 oui-top-3"
         onClick={props.onSetTop}
       >
         <svg
@@ -552,7 +552,8 @@ export const AccountSummary: React.FC<AccountSummaryUi> = (props) => {
         contentProps={{
           onOpenAutoFocus: (event) => event.preventDefault(),
           sideOffset: 12,
-          className: "oui-p-1",
+          className:
+            "oui-w-80 oui-rounded oui-border oui-border-line oui-px-0 oui-py-2",
         }}
         arrow
       >

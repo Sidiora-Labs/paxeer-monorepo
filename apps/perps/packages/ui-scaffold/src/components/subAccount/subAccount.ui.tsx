@@ -48,7 +48,7 @@ export function SubAccountUI(
     if (isMobile) {
       return (
         <Flex
-          className="oui-size-8 oui-rounded-md oui-bg-base-6"
+          className="oui-size-control-sm oui-rounded oui-bg-base-6"
           itemAlign="center"
           justify="center"
         >
@@ -76,11 +76,11 @@ export function SubAccountUI(
       direction="column"
       itemAlign="start"
       justify="center"
-      px={5}
+      px={3}
       width="100%"
-      className="oui-h-[120px]"
+      className="oui-h-28"
     >
-      <Text className="oui-text-center oui-text-xs oui-font-semibold oui-text-base-contrast-36">
+      <Text className="oui-text-center oui-text-xs oui-font-normal oui-text-base-contrast-36">
         {t("subAccount.modal.noAccount.description")}
       </Text>
     </Flex>
@@ -91,7 +91,7 @@ export function SubAccountUI(
       return noSubAccount;
     }
     return (
-      <ScrollArea className="oui-custom-scrollbar oui-max-h-[205px] oui-w-full oui-overflow-y-auto">
+      <ScrollArea className="oui-custom-scrollbar oui-max-h-52 oui-w-full oui-overflow-y-auto">
         <Flex direction="column" gap={2} itemAlign="start" width="100%">
           {props.subAccounts.map((subAccount) => (
             <AccountItem
@@ -120,11 +120,11 @@ export function SubAccountUI(
 
   const content = (
     <>
-      <Flex direction="column" gap={5} itemAlign="start" width="100%">
+      <Flex direction="column" gap={4} itemAlign="start" width="100%">
         {!isMobile && header}
-        <Flex direction="column" gap={5} itemAlign="start" width="100%">
+        <Flex direction="column" gap={4} itemAlign="start" width="100%">
           <Flex direction="column" gap={2} itemAlign="start" width="100%">
-            <Text className="oui-text-xs oui-leading-3 oui-text-base-contrast-54">
+            <Text className="oui-text-xs oui-font-semibold oui-text-base-contrast-54">
               {t("subAccount.modal.mainAccount.title")}
             </Text>
             <AccountItem
@@ -141,7 +141,7 @@ export function SubAccountUI(
 
           <Flex direction="column" gap={2} itemAlign="start" width="100%">
             <Flex justify="between" itemAlign="center" width="100%" gap={2}>
-              <Text className="oui-text-xs oui-leading-3 oui-text-base-contrast-54">
+              <Text className="oui-text-xs oui-font-semibold oui-text-base-contrast-54">
                 {t("subAccount.modal.subAccounts.title")}
               </Text>
               <Flex justify="end" gap={2}>
@@ -183,7 +183,7 @@ export function SubAccountUI(
           onOpenChange={props.onOpenChange}
           size="xs"
           classNames={{
-            content: "oui-w-[300px]",
+            content: "oui-w-80",
           }}
         >
           {content}
@@ -219,7 +219,7 @@ export function SubAccountUI(
           timer.current ? clearTimeout(timer.current) : void 0;
         }}
         className={cn(
-          "oui-w-[300px] oui-space-y-[2px] oui-border oui-border-line-6 oui-p-5",
+          "oui-w-80 oui-space-y-0.5 oui-rounded oui-border oui-border-line oui-p-4",
         )}
       >
         {content}

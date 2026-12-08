@@ -115,14 +115,15 @@ export const TrailingCallbackInput: FC<TrailingCallbackInputProps> = memo(
               onBlur(InputType.CALLBACK_RATE)(e);
               // closeTooltip();
             }}
+            // Stacked field (56) plus a 20 row of rate chips 8 above the
+            // bottom edge: 80 tall, the value kept on the 56 field's line.
             classNames={{
-              root: "oui-h-[68px]",
-              input: "oui-mb-5",
-              prefix: "!oui-top-1",
+              root: "oui-h-20 oui-rounded",
+              input: "oui-mb-7",
             }}
           />
           <CallbackRatePercentages
-            className="oui-trailingCallback-percentages oui-absolute oui-bottom-1 oui-start-2"
+            className="oui-trailingCallback-percentages oui-absolute oui-bottom-2 oui-start-2"
             callback_rate={callback_rate}
             // onClick={openTooltip}
           />
@@ -147,8 +148,7 @@ export const TrailingCallbackInput: FC<TrailingCallbackInputProps> = memo(
         onFocus={onFocus(InputType.CALLBACK_VALUE)}
         onBlur={onBlur(InputType.CALLBACK_VALUE)}
         classNames={{
-          input: "!oui-mb-[6px]",
-          prefix: "!oui-top-1",
+          root: "oui-h-control-xl oui-rounded",
         }}
       />
     );

@@ -28,7 +28,7 @@ export const PortfolioLayoutMobile: FC<
         height={"100%"}
         className="oui-bg-base-10"
       >
-        <header className="oui-scaffold-topNavbar oui-sticky oui-top-0 oui-z-10 oui-w-full oui-bg-base-10">
+        <header className="oui-scaffold-topNavbar oui-sticky oui-top-0 oui-z-10 oui-flex oui-h-panel-header oui-w-full oui-items-center oui-border-b oui-border-line-4 oui-bg-base-10">
           <MainNavMobile
             {...props.mainNavProps}
             current={props?.current}
@@ -37,7 +37,7 @@ export const PortfolioLayoutMobile: FC<
           />
         </header>
         <Box
-          className="oui-scaffold-container oui-min-h-[calc(100vh-44px)] oui-w-full"
+          className="oui-scaffold-container oui-min-h-[calc(100vh-44px)] oui-w-full oui-pt-2"
           style={{
             // Use dvh when available, with the className vh value as a fallback for older WebViews.
             minHeight: "calc(100dvh - 44px)",
