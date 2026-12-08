@@ -32,7 +32,7 @@ export const SettingDesktop: FC<SettingScriptReturns> = (props) => {
       <Card
         title={t("portfolio.setting.systemUpgrade")}
         id="portfolio-apikey-manager"
-        className="oui-rounded-xl oui-bg-base-9 oui-font-normal"
+        className="oui-rounded oui-bg-base-9 oui-font-normal"
       >
         <Flex
           direction={"row"}
@@ -72,7 +72,7 @@ export const SettingDesktop: FC<SettingScriptReturns> = (props) => {
         <Card
           title={t("portfolio.setting.soundAlerts")}
           id="portfolio-sound-alert-setting"
-          className="oui-mt-3 oui-rounded-xl oui-bg-base-9 oui-font-normal"
+          className="oui-mt-3 oui-rounded oui-bg-base-9 oui-font-normal"
         >
           <Flex
             direction={"column"}
@@ -138,7 +138,7 @@ export const SettingDesktop: FC<SettingScriptReturns> = (props) => {
         currentThemeId={props.currentThemeId}
         setCurrentThemeId={props.setCurrentThemeId}
         classNames={{
-          card: "oui-mt-3 oui-rounded-xl oui-bg-base-9 oui-font-normal",
+          card: "oui-mt-3 oui-rounded oui-bg-base-9 oui-font-normal",
           content: "oui-justify-end",
         }}
       />

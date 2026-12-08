@@ -35,9 +35,11 @@ export const ThemeSettingCard: FC<ThemeSettingCardProps> = (props) => {
         itemAlign={"center"}
         className={cn(
           "oui-min-h-row-setting oui-border-t oui-border-line oui-py-2",
-          // Dark / Light pill switch: the idle pill drops its outline and
-          // sits on the track; both pills share one width.
-          "[&_.oui-button]:oui-min-w-20 [&_.oui-button.oui-border]:oui-border-transparent [&_.oui-button.oui-border]:oui-text-base-contrast-54 [&_.oui-button.oui-border:hover]:oui-bg-transparent [&_.oui-button.oui-border:hover]:oui-text-base-contrast",
+          // Dark / Light pill switch: a 2px track around 32px pills (36 on
+          // the phone), pills drop to 28px from 1024 so the track is 32.
+          // The idle pill drops its outline and sits on the track; both
+          // pills share one width.
+          "[&>.oui-rounded-full]:oui-p-0.5 xl:[&_.oui-button]:oui-h-7 [&_.oui-button]:oui-min-w-20 [&_.oui-button.oui-border]:oui-border-transparent [&_.oui-button.oui-border]:oui-text-base-contrast-54 [&_.oui-button.oui-border:hover]:oui-bg-transparent [&_.oui-button.oui-border:hover]:oui-text-base-contrast",
           classNames?.content,
         )}
       >
@@ -47,7 +49,6 @@ export const ThemeSettingCard: FC<ThemeSettingCardProps> = (props) => {
             itemAlign="center"
             gap={1}
             r="full"
-            p={1}
             intensity={600}
           >
             {themes.map((theme) => (
