@@ -69,6 +69,9 @@ export const TOKEN_CSS_VARS = {
 
   // Disabled controls.
   "--oui-opacity-disabled": "0.5",
+
+  // Factor on the fixed alphas of the `line` colours (hairlines).
+  "--oui-line-k": "1",
 };
 
 /**

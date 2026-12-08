@@ -43,6 +43,8 @@ export const WORKSPACE_LIGHT_THEME_CSS_VARS = {
 
   "--oui-color-base-foreground": "0 0 0",
   "--oui-color-line": "0 0 0",
+  // Hairlines are stronger on light surfaces.
+  "--oui-line-k": "1.5",
 
   "--oui-color-base-static": "255 255 255",
   "--oui-color-base-static-contrast": "0 0 0",

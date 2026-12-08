@@ -238,12 +238,12 @@ module.exports = withTV({
           },
         },
         line: {
-          4: "rgb(var(--oui-color-line, 255 255 255) / 0.04)",
-          6: "rgb(var(--oui-color-line, 255 255 255) / 0.06)",
-          DEFAULT: "rgb(var(--oui-color-line, 255 255 255) / 0.08)",
-          10: "rgb(var(--oui-color-line, 255 255 255) / 0.10)",
-          12: "rgb(var(--oui-color-line, 255 255 255) / 0.12)",
-          16: "rgb(var(--oui-color-line, 255 255 255) / 0.16)",
+          4: "rgb(var(--oui-color-line, 255 255 255) / calc(0.04 * var(--oui-line-k, 1)))",
+          6: "rgb(var(--oui-color-line, 255 255 255) / calc(0.06 * var(--oui-line-k, 1)))",
+          DEFAULT: "rgb(var(--oui-color-line, 255 255 255) / calc(0.08 * var(--oui-line-k, 1)))",
+          10: "rgb(var(--oui-color-line, 255 255 255) / calc(0.10 * var(--oui-line-k, 1)))",
+          12: "rgb(var(--oui-color-line, 255 255 255) / calc(0.12 * var(--oui-line-k, 1)))",
+          16: "rgb(var(--oui-color-line, 255 255 255) / calc(0.16 * var(--oui-line-k, 1)))",
         },
         trade: {
           loss: {

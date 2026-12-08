@@ -3,6 +3,8 @@ import { TOKEN_CSS_VARS } from "./tokens";
 
 export const LIGHT_THEME_CSS_VARS = {
   ...TOKEN_CSS_VARS,
+  // Hairlines are stronger on light surfaces.
+  "--oui-line-k": "1.5",
 
   /* colors */
   "--oui-color-primary": "10 13 20",
