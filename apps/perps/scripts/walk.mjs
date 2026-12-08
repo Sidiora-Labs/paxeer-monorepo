@@ -30,6 +30,12 @@
 //    never confirmed). On a phone the form is reached through openMobileOrderForm(), which works for the inline form of
 //    today and for a form behind pinned Buy/Sell buttons (records whether typed values survive closing and reopening).
 //  - navigation: the pathname+search each nav control reaches.
+// Names (of triggers, tabs, links, fields, menu options) are taken from the source text (text nodes / textContent), not
+// from rendered text, so a letter case that only comes from styling never reads as a rename; names are also compared
+// without regard to letter case. A scroll arrow that renders only while its strip overflows (the market header's stats
+// strip, the tab lists' scroll indicators) is left out of the controls: whether a strip overflows is layout, not behaviour.
+// The compare lists the ordered structural changes (ORDERED below, each naming its ruling) in their own section, not
+// counted; nothing else goes there.
 //  - requests: per route, method + origin role (web, api, feed, other:<host>) + normalised path, as a set.
 //  - writes: every attempted write (any DELETE/PUT/PATCH; a POST that is not a GraphQL query, a JSON-RPC read or the
 //    app's own presence heartbeat; a send/sign/estimate RPC; a stub-provider sign/send). They are aborted, never sent.
@@ -54,7 +60,7 @@ import { chromium, webkit, devices } from "@playwright/test";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-const VERSION = "walk-5";
+const VERSION = "walk-6";
 const argv = process.argv.slice(2);
 const CMD = argv[0];
 const opt = {};
@@ -80,7 +86,7 @@ const healthNow = () => (walkScope.getStore() || { health: healthAll }).health;
 async function describe(loc) {
   return loc.evaluate((el) => {
     const t = (s) => (s || "").replace(/\s+/g, " ").trim();
-    return { label: t(el.getAttribute("aria-label")), text: t(el.innerText || el.textContent).slice(0, 80), id: el.id || "",
+    return { label: t(el.getAttribute("aria-label")), text: t(el.textContent || el.innerText).slice(0, 80), id: el.id || "",
       testid: el.getAttribute("data-testid") || "", type: el.getAttribute("type") || "", tag: el.tagName.toLowerCase(),
       inForm: !!el.closest(".oui-orderEntry"), submitInside: !!el.querySelector("#order-entry-submit-button,[type=submit]"),
       inConnect: (() => { const d = el.closest('[role="dialog"],[role="alertdialog"]'); return !!d && [...d.querySelectorAll("button")].some((b) => /^injected$/i.test((b.innerText || "").trim())); })() };
@@ -340,8 +346,17 @@ function multisetMinus(a, b) {   // raw entry arrays
   for (const e of a) { const k = n.get(e) || 0; if (k > 0) n.set(e, k - 1); else out.push(e); }
   return out;
 }
+// Scroll arrows that render only while their strip overflows: the market header's stats strip (an absolutely placed
+// button at the strip's edge) and the tab lists' scroll indicators. Whether a strip overflows is layout (its width, the
+// figures in it), so these are left out of the controls; everything else in the strip is still read.
+const OVERFLOW_ARROWS = ".oui-symbol-info-bar-desktop button.oui-absolute.oui-inset-y-0, button.oui-scroll-indicator-leading, button.oui-scroll-indicator-tailing";
 async function rawControls(loc) {
-  try { return parseAria(await loc.ariaSnapshot({ timeout: 8000 })).map(entryOf); } catch { return null; }
+  try {
+    const entries = parseAria(await loc.ariaSnapshot({ timeout: 8000 })).map(entryOf);
+    const arrows = await loc.evaluate((root, sel) => [...root.querySelectorAll(sel)].filter((e) => e.checkVisibility())
+      .map((e) => (e.getAttribute("aria-label") || e.textContent || "").replace(/\s+/g, " ").trim()), OVERFLOW_ARROWS).catch(() => []);
+    return multisetMinus(entries, arrows.map((name) => entryOf({ role: "button", name, states: [] })));
+  } catch { return null; }
 }
 async function stableControls(page, loc, { tries = 6, gap = 1200, minus = null } = {}) {
   let prev = null, cur = null, stable = false;
@@ -465,6 +480,10 @@ async function markTriggers(page, mode) {
     const t = (s) => (s || "").replace(/\s+/g, " ").trim();
     const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && e.checkVisibility(); };
     const props = (el) => { for (const k in el) if (k.startsWith("__reactProps$")) return el[k]; return null; };
+    // the source text of the visible text nodes (not innerText: a letter case set by styling must not rename a trigger)
+    const st = (el) => { if (!el) return ""; const out = []; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) { const s = t(n.nodeValue); if (s && n.parentElement && n.parentElement.checkVisibility()) out.push(s); }
+      return out.join(" "); };
     const seen = new Set(), list = [];
     const add = (el, src) => {
       if (!el || seen.has(el) || !vis(el)) return;
@@ -475,19 +494,19 @@ async function markTriggers(page, mode) {
       const g = el.querySelector("svg g[id]") || el.querySelector("svg[id]");
       const pth = el.querySelector("svg path[d]");
       let h = 0; const d = pth ? pth.getAttribute("d").slice(0, 120) : ""; for (let i = 0; i < d.length; i++) h = (h * 31 + d.charCodeAt(i)) >>> 0;
-      const desc = t(el.getAttribute("aria-label")) || t(el.innerText).slice(0, 40) || (img && "img:" + img.alt) ||
+      const desc = t(el.getAttribute("aria-label")) || st(el).slice(0, 40) || (img && "img:" + img.alt) ||
         (g && "icon:" + g.id) || (pth && "icon:" + h.toString(36)) || el.getAttribute("data-testid") || el.tagName.toLowerCase();
       list.push({ el, desc: src + ":" + desc.replace(/radix-:[a-z0-9]+:/gi, "radix").replace(/\d[\d,.]*/g, "#") });
     };
     const banner = document.querySelector("header,[role=banner]");
-    if (banner) for (const e of banner.querySelectorAll("*")) { const p = props(e); if (p && (p.onClick || p.onPointerDown) && !/^(Trade|Portfolio|Markets|Grid)$/.test(t(e.innerText)) && !e.closest("[role=tablist]")) add(e, "header"); }
+    if (banner) for (const e of banner.querySelectorAll("*")) { const p = props(e); if (p && (p.onClick || p.onPointerDown) && !/^(Trade|Portfolio|Markets|Grid)$/i.test(st(e)) && !e.closest("[role=tablist]")) add(e, "header"); }
     for (const e of document.querySelectorAll('[aria-haspopup],[role="combobox"],#language-switcher-icon')) add(e, "popup");
-    const dl = [...document.querySelectorAll('[role="checkbox"]')].find((e) => /hide other symbols/i.test(t(e.getAttribute("aria-label")) || t(e.parentElement && e.parentElement.innerText)));
-    if (dl) { let n = dl.parentElement; for (let i = 0; i < 4 && n; i++, n = n.parentElement) { const b = [...n.querySelectorAll("button")].find((b) => !t(b.innerText) && b !== dl); if (b) { add(b, "datalist"); break; } } }
+    const dl = [...document.querySelectorAll('[role="checkbox"]')].find((e) => /hide other symbols/i.test(t(e.getAttribute("aria-label")) || st(e.parentElement)));
+    if (dl) { let n = dl.parentElement; for (let i = 0; i < 4 && n; i++, n = n.parentElement) { const b = [...n.querySelectorAll("button")].find((b) => !t(b.textContent) && b !== dl); if (b) { add(b, "datalist"); break; } } }
     if (mode === "m") {
       const main = document.querySelector("main") || document.body;
-      const txt = (re) => [...main.querySelectorAll("div,span,button")].find((e) => re.test(t(e.innerText)) && props(e) && props(e).onClick && vis(e));
-      add(txt(/^ETH$/), "symbol"); add(txt(/^Total value/), "symbol"); add(txt(/^Est\. funding rate$/), "book");
+      const txt = (re) => [...main.querySelectorAll("div,span,button")].find((e) => re.test(st(e)) && props(e) && props(e).onClick && vis(e));
+      add(txt(/^ETH$/i), "symbol"); add(txt(/^Total value/i), "symbol"); add(txt(/^Est\. funding rate$/i), "book");
       for (const e of main.querySelectorAll('[role="button"][aria-label]')) add(e, "book");
     }
     // one trigger per description is walked; the others are counted (x2, x3, x4+)
@@ -571,9 +590,9 @@ async function walkOverlays(env, mode) {
     }
     // mobile chart area tabs and the data list tabs: controls of each tab panel
     for (const tab of await page.getByRole("tab").all()) {
-      const name = ((await tab.getAttribute("aria-label")) || (await tab.innerText().catch(() => ""))).replace(/\s+/g, " ").trim();
+      const name = ((await tab.getAttribute("aria-label")) || (await tab.textContent().catch(() => "")) || "").replace(/\s+/g, " ").trim();
       if (!name || !(await tab.isVisible().catch(() => false))) continue;
-      if (!/^(Trades|Data|Last trades|Pending|TP\/SL|Filled|Position history|Order history|History|Liquidation|Assets|Funding)$/.test(name)) continue;
+      if (!/^(Trades|Data|Last trades|Pending|TP\/SL|Filled|Position history|Order history|History|Liquidation|Assets|Funding)$/i.test(name)) continue;
       if (!(await safeClick(tab, `tab ${name}`)).ok) continue;
       await sleep(700);
       const panel = page.getByRole("tabpanel", { name, exact: true }).first();
@@ -589,7 +608,7 @@ async function walkNav(env, mode) {
   const nav = {};
   const where = () => { const u = new URL(page.url()); return u.pathname + u.search; };
   const symbolShown = () => page.evaluate(() => { const e = document.querySelector('[aria-haspopup="menu"] img[src*="symbol_logo"]');
-    return e ? (e.closest("[aria-haspopup]").innerText || "").replace(/\s+/g, " ").trim() : ""; }).catch(() => "");
+    return e ? (e.closest("[aria-haspopup]").textContent || "").replace(/\s+/g, " ").trim() : ""; }).catch(() => "");
   // one click; if nothing moved, a second (some rows take two); records where it lands, the symbol shown and the clicks
   const tryNav = async (key, loc) => {
     const c = await loc.count().catch(() => 0);
@@ -617,7 +636,7 @@ async function walkNav(env, mode) {
         .or(page.getByRole("navigation").getByRole("button", { name: n, exact: true })).first());
       await load(page, env.base + "/trade");
       for (const l of await page.getByRole("navigation", { name: "Legal" }).getByRole("link").all()) {
-        const n = (await l.innerText()).trim(); nav[`footer:${n}:href`] = await l.getAttribute("href");
+        const n = ((await l.textContent()) || "").replace(/\s+/g, " ").trim(); nav[`footer:${n}:href`] = await l.getAttribute("href");
       }
       await tryNav("footer:Privacy Policy", page.getByRole("link", { name: "Privacy Policy", exact: true }));
       await load(page, env.base + "/trade");
@@ -632,11 +651,19 @@ async function walkNav(env, mode) {
       await load(page, env.base + "/trade");
       for (const n of ["Markets", "Portfolio", "Trade"]) await tryNav(`bottombar:${n}`, page.getByText(n, { exact: true }).last());
       await load(page, env.base + "/portfolio");
-      for (const n of ["History", "Settings", "Performance"]) {
-        // the clickable ancestor of the label (the label itself can be covered by its row)
+      // "Performance" is a section heading there, not a control, on every build: not walked
+      for (const n of ["History", "Settings"]) {
+        // the entry's own handler: the label's clickable ancestor, or else the one handler inside the label's tile (a
+        // History tile carries its handler on the icon beside the label); the label itself can be covered by its tile
         const lab = page.getByText(n, { exact: true }).first();
         if (await lab.count()) await lab.evaluate((el) => { const rp = (e) => { for (const k in e) if (k.startsWith("__reactProps$")) return e[k]; return null; };
-          for (let e = el; e && e !== document.body; e = e.parentElement) { const p = rp(e); if (p && p.onClick) { e.setAttribute("data-walk-nav", "1"); return; } } el.setAttribute("data-walk-nav", "1"); });
+          for (let e = el, i = 0; e && e !== document.body && i < 3; e = e.parentElement, i++) {
+            const p = rp(e); if (p && p.onClick) { e.setAttribute("data-walk-nav", "1"); return; }
+            const inner = [...e.querySelectorAll("*")].filter((d) => { const q = rp(d); return q && q.onClick; });
+            if (inner.length === 1) { inner[0].setAttribute("data-walk-nav", "1"); return; }
+            if (inner.length > 1) break;
+          }
+          el.setAttribute("data-walk-nav", "1"); });
         await tryNav(`portfolio:${n}`, page.locator('[data-walk-nav="1"]'));
         await load(page, env.base + "/portfolio");
       }
@@ -674,16 +701,16 @@ async function formState(page) {
     for (const i of root.querySelectorAll("input,textarea")) {
       if (!vis(i) || i.type === "hidden") continue;
       const lab = (i.id && root.querySelector(`label[for="${CSS.escape(i.id)}"]`)) || i.closest("label");
-      let key = i.name || stableId(i.id) || i.getAttribute("data-testid") || t(i.getAttribute("aria-label")) || t(lab && lab.innerText) || "input";
+      let key = i.name || stableId(i.id) || i.getAttribute("data-testid") || t(i.getAttribute("aria-label")) || t(lab && lab.textContent) || "input";
       while (fields[key]) key += "+";
-      fields[key] = { label: t(i.getAttribute("aria-label")) || t(lab && lab.innerText), placeholder: i.placeholder || "", value: i.value,
+      fields[key] = { label: t(i.getAttribute("aria-label")) || t(lab && lab.textContent), placeholder: i.placeholder || "", value: i.value,
         disabled: !!i.disabled, readOnly: !!i.readOnly, type: i.type };
     }
     const toggles = {};
     for (const e of root.querySelectorAll('[role="switch"],[role="checkbox"],[role="radio"]')) {
       if (!vis(e)) continue;
       const lab = (e.id && root.querySelector(`label[for="${CSS.escape(e.id)}"]`)) || (e.parentElement && e.parentElement.querySelector("label"));
-      let key = t(e.getAttribute("aria-label")) || t(lab && lab.innerText) || stableId(e.id) || e.getAttribute("data-testid") || e.getAttribute("role");
+      let key = t(e.getAttribute("aria-label")) || t(lab && lab.textContent) || stableId(e.id) || e.getAttribute("data-testid") || e.getAttribute("role");
       while (toggles[key]) key += "+";
       toggles[key] = { checked: e.getAttribute("aria-checked"), disabled: !!e.disabled || e.getAttribute("aria-disabled") === "true" };
     }
@@ -693,7 +720,7 @@ async function formState(page) {
     for (let n = w.nextNode(); n; n = w.nextNode()) { const s = t(n.nodeValue); if (s && n.parentElement && n.parentElement.checkVisibility()) text.push(s); }
     // words and figures of the visible text, as a sorted multiset: independent of how markup splits text nodes
     const tokens = text.join(" ").match(/[-+]?\d[\d,]*(?:\.\d+)?%?|--|[A-Za-z][A-Za-z.'/]*[A-Za-z]|[A-Za-z]/g) || [];
-    return { fields, toggles, submit: sub ? { label: t(sub.innerText), disabled: !!sub.disabled, side: sub.getAttribute("data-type") } : null, text: tokens.sort() };
+    return { fields, toggles, submit: sub ? { label: t(sub.textContent), disabled: !!sub.disabled, side: sub.getAttribute("data-type") } : null, text: tokens.sort() };
   });
   return st;
 }
@@ -706,7 +733,7 @@ async function selectType(page, label) {
   const combos = form.getByRole("combobox");
   for (let i = 0; i < await combos.count(); i++) {
     const cb = combos.nth(i);
-    if (/order size|initial margin/i.test(await cb.innerText().catch(() => ""))) continue;
+    if (/order size|initial margin/i.test((await cb.textContent().catch(() => "")) || "")) continue;
     if (!(await cb.isEnabled().catch(() => false))) continue;
     if (!(await safeClick(cb, `type menu for ${label}`)).ok) continue;
     await sleep(500);
@@ -719,15 +746,15 @@ async function selectType(page, label) {
 async function typeList(page) {
   const form = page.locator(FORM).first();
   const list = [];
-  for (const b of await form.getByRole("button").all()) { const n = ((await b.getAttribute("aria-label")) || (await b.innerText().catch(() => ""))).trim(); if (/^(Limit|Market)$/.test(n)) list.push(`button:${n}${(await b.isEnabled()) ? "" : " [disabled]"}`); }
+  for (const b of await form.getByRole("button").all()) { const n = ((await b.getAttribute("aria-label")) || (await b.textContent().catch(() => "")) || "").replace(/\s+/g, " ").trim(); if (/^(Limit|Market)$/i.test(n)) list.push(`button:${n}${(await b.isEnabled()) ? "" : " [disabled]"}`); }
   const combos = form.getByRole("combobox");
   for (let i = 0; i < await combos.count(); i++) {
     const cb = combos.nth(i);
-    const label = (await cb.innerText().catch(() => "")).trim();
+    const label = ((await cb.textContent().catch(() => "")) || "").replace(/\s+/g, " ").trim();
     if (!(await cb.isEnabled().catch(() => false))) { list.push(`menu:${clean(label)} [disabled]`); continue; }
     if (!(await safeClick(cb, "list types")).ok) continue;
     await sleep(500);
-    const opts = (await page.getByRole("option").allInnerTexts()).map((s) => s.trim());
+    const opts = (await page.getByRole("option").allTextContents()).map((s) => s.replace(/\s+/g, " ").trim());
     list.push(`menu:${clean(label)}: ${opts.join(" | ")}`);
     await page.keyboard.press("Escape"); await sleep(300);
   }
@@ -794,11 +821,16 @@ async function openMobileOrderForm(page, side) {
   return { access: "unreachable" };
 }
 async function closeMobileOrderForm(page) {
-  if (!(await page.locator(FORM).first().isVisible().catch(() => false))) return true;
-  await page.keyboard.press("Escape").catch(() => {}); await sleep(500);
-  if (!(await page.locator(FORM).first().isVisible().catch(() => false))) return true;
+  const hiddenWithin = async (ms) => {
+    const t0 = Date.now();
+    do { if (!(await page.locator(FORM).first().isVisible().catch(() => false))) return true; await sleep(100); } while (Date.now() - t0 < ms);
+    return false;
+  };
+  if (await hiddenWithin(0)) return true;
+  await page.keyboard.press("Escape").catch(() => {});
+  if (await hiddenWithin(1500)) return true;
   const close = page.getByRole("dialog").getByRole("button", { name: /^close$/i }).first();
-  if (await close.count()) { await safeClick(close, "close order sheet"); await sleep(500); }
+  if (await close.count()) { await safeClick(close, "close order sheet"); if (await hiddenWithin(1500)) return true; }
   return !(await page.locator(FORM).first().isVisible().catch(() => false));
 }
 async function openForm(page, mode, side) {
@@ -1071,7 +1103,48 @@ function diffJson(a, b, p = "", out = []) {
   out.push({ path: p, before: a === undefined ? "(absent)" : a, after: b === undefined ? "(absent)" : b });
   return out;
 }
-const keyRN = (e) => e.replace(/ \[[^\]]*\]| = .*| x(\d|4\+)$/g, "");
+const keyRN = (e) => e.replace(/ \[[^\]]*\]| = .*| x(\d|4\+)$/g, "").toLowerCase();
+// a multiset difference that ignores letter case (names from the accessibility tree follow the rendered case)
+function multisetMinusCI(a, b) {
+  const n = new Map();
+  for (const e of b) n.set(e.toLowerCase(), (n.get(e.toLowerCase()) || 0) + 1);
+  const out = [];
+  for (const e of a) { const k = n.get(e.toLowerCase()) || 0; if (k > 0) n.set(e.toLowerCase(), k - 1); else out.push(e); }
+  return out;
+}
+// Ordered structural changes: each entry names its ruling and matches exact lines (mode, route, role and name). A matching
+// line is listed under "Ordered layout changes" and not counted. Only orders that change structure are here; a
+// behaviour regression never is. Navigation lines are never matched: where a moved control leads is still compared.
+const PORTFOLIO_PAGES = "Overview|Positions|Orders|Assets|Fee tier|API Keys|Agents|Settings";
+const PORTFOLIO_ROUTES = "/portfolio(?:/(?:positions|orders|assets|feeTier|apiKey|agents|history|setting))?";
+const PHONE_TRADE = "m:/trade(?:/grid)?";
+const ORDERED = [
+  { ruling: "portfolio sub-pages: the 8 sidebar buttons become an 8-tab strip with the same destinations (c2.portfolio-shell, 179e44e932)",
+    lines: [new RegExp(`^d:${PORTFOLIO_ROUTES}: removed  button "(?:${PORTFOLIO_PAGES})"$`),
+      new RegExp(`^d:${PORTFOLIO_ROUTES}: added  tab "(?:${PORTFOLIO_PAGES})"(?: \\[selected\\])?$`),
+      /^d:\/portfolio\/(assets|positions): changed  tab "(Assets|Positions)" \[selected\]  ->  tab "\2" \[selected\] x2$/] },
+  { ruling: "phone trade page as one scroll: Chart / Trades / Data top tabs and the chart's collapse chevron removed, the chart always shown, Trades a tab of the panel row, the Data figures in the stats strip, the panel row opening on Order book (c3.trade-mobile-compose, c096f9be98)",
+    lines: [new RegExp(`^${PHONE_TRADE}: removed  tab "Chart" \\[selected\\]$`),
+      new RegExp(`^${PHONE_TRADE}: removed  tab "Data"$`),
+      new RegExp(`^${PHONE_TRADE}: changed  button "" x3  ->  button ""$`),
+      new RegExp(`^${PHONE_TRADE}: changed  tab "Positions" \\[selected\\]  ->  tab "Positions"$`),
+      new RegExp(`^${PHONE_TRADE}: added  tab "Order book" \\[selected\\]$`),
+      new RegExp(`^${PHONE_TRADE}: removed  button "Close all" \\[disabled\\]$`),
+      new RegExp(`^${PHONE_TRADE}: removed  checkbox "Hide other symbols"$`),
+      /^m:\/trade#tab:Data: surface missing \(was tabpanel, \d+ controls\)$/,
+      /^m:\/trade#popup:icon -> dialog: button "Close" \| switch "": surface missing \(was dialog, \d+ controls\)$/] },
+  { ruling: "phone order form behind pinned Buy and Sell, opened in a sheet that keeps its state (c3.trade-mobile-compose, eea8904847)",
+    lines: [new RegExp(`^${PHONE_TRADE}: added  button "(?:Buy|Sell)"$`)] },
+  { ruling: "Dark and Light theme choice in Settings (746f62f08f)",
+    lines: [/^[dm]:\/portfolio\/setting: added  button "(?:Dark|Light)"$/] },
+  { ruling: "desktop route buttons move from the top bar into a left rail (c2.shell, bb59919194); where they lead is still compared",
+    lines: [/^d:\/[^ #]*: (?:removed|added)  button "(?:Trade|Markets|Portfolio|Grid)"(?: \[[^\]]+\])?$/,
+      /^d:\/[^ #]*: changed  button "(Trade|Markets|Portfolio|Grid)"(?: \[[^\]]+\])?  ->  button "\1"(?: \[[^\]]+\])?$/] },
+];
+function orderedRuling(line) {
+  for (const o of ORDERED) if (o.lines.some((re) => re.test(line))) return o.ruling;
+  return null;
+}
 // The overlay walk of one width failed as a whole (every trigger unclickable): its missing surfaces are not verdicts.
 function overlaysDown(W, mode) {
   const v = Object.entries(W.surfaces).filter(([k]) => k.startsWith(mode + ":/trade#") && !/#(wallet-connect|tab:)/.test(k)).map(([, x]) => x.overlay);
@@ -1083,24 +1156,28 @@ function compareFiles(A, B) {
   // as unsettled: re-run. If it persists across re-runs, the control cannot be pressed, and that is a regression.
   const FAILED = /^(unclickable|trigger gone)$/;
   const labelOf = (k) => k.split(" -> ")[0];
-  const failedB = new Set(Object.entries(B.surfaces).filter(([, v]) => FAILED.test(v.overlay || "")).map(([k]) => labelOf(k)));
-  const failedA = new Set(Object.entries(A.surfaces).filter(([, v]) => FAILED.test(v.overlay || "")).map(([k]) => labelOf(k)));
-  for (const k of [...new Set([...Object.keys(A.surfaces), ...Object.keys(B.surfaces)])].sort()) {
-    const a = A.surfaces[k], b = B.surfaces[k];
+  const failedB = new Set(Object.entries(B.surfaces).filter(([, v]) => FAILED.test(v.overlay || "")).map(([k]) => labelOf(k).toLowerCase()));
+  const failedA = new Set(Object.entries(A.surfaces).filter(([, v]) => FAILED.test(v.overlay || "")).map(([k]) => labelOf(k).toLowerCase()));
+  // surface keys are matched without regard to letter case (a trigger's name can be cased by styling)
+  const ciKeys = (S) => { const m = new Map(); for (const k of Object.keys(S).sort()) if (!m.has(k.toLowerCase())) m.set(k.toLowerCase(), k); return m; };
+  const kA = ciKeys(A.surfaces), kB = ciKeys(B.surfaces);
+  for (const lk of [...new Set([...kA.keys(), ...kB.keys()])].sort()) {
+    const k = kA.get(lk) || kB.get(lk);
+    const a = A.surfaces[kA.get(lk)], b = B.surfaces[kB.get(lk)];
     if (b && FAILED.test(b.overlay || "") && !a) { sec.unsettled.push(`${labelOf(k)}: could not be pressed in this walk (${b.overlay}); if this persists across re-runs the control cannot be pressed`); continue; }
-    if (a && !b && failedB.has(labelOf(k))) continue;   // reported once above
+    if (a && !b && failedB.has(labelOf(k).toLowerCase())) continue;   // reported once above
     if (a && !b && overlaysDown(B, k.split(":")[0])) { sec.unsettled.push(`${k}: not reached (the overlay walk could not press its triggers in this walk)`); continue; }
-    if (a && FAILED.test(a.overlay || "") && !b && !failedB.has(labelOf(k))) continue;   // the baseline's own failure
-    if (b && !a && failedA.has(labelOf(k))) { sec.added.push(`${k}: opened in this walk, could not be pressed in the baseline`); continue; }
+    if (a && FAILED.test(a.overlay || "") && !b && !failedB.has(labelOf(k).toLowerCase())) continue;   // the baseline's own failure
+    if (b && !a && failedA.has(labelOf(k).toLowerCase())) { sec.added.push(`${k}: opened in this walk, could not be pressed in the baseline`); continue; }
     if (!a) { sec.added.push(`${k}: new surface (${(b.controls || []).length} controls)`); continue; }
     if (!b) { sec.controls.push(`${k}: surface missing (was ${a.overlay || "route"}, ${(a.controls || []).length} controls)`); continue; }
-    if (b.stable === false && a.stable !== false && JSON.stringify(a.controls) !== JSON.stringify(b.controls)) {
+    if (b.stable === false && a.stable !== false && multisetMinusCI(a.controls || [], b.controls || []).length + multisetMinusCI(b.controls || [], a.controls || []).length > 0) {
       sec.unsettled.push(`${k}: the current capture did not settle (${(b.controls || []).length} controls vs ${(a.controls || []).length}); re-run the walk`);
       continue;
     }
     if ((a.overlay || "") !== (b.overlay || "")) sec.controls.push(`${k}: opens ${a.overlay} -> ${b.overlay}`);
     if (a.landed !== b.landed) sec.controls.push(`${k}: lands on ${a.landed} -> ${b.landed}`);
-    const rm = multisetMinus(a.controls || [], b.controls || []), ad = multisetMinus(b.controls || [], a.controls || []);
+    const rm = multisetMinusCI(a.controls || [], b.controls || []), ad = multisetMinusCI(b.controls || [], a.controls || []);
     const adKeys = new Map(ad.map((e) => [keyRN(e), e]));
     for (const e of rm) {
       const m = adKeys.get(keyRN(e));
@@ -1132,6 +1209,7 @@ function compareFiles(A, B) {
   for (const m of [...new Set([...Object.keys(A.navigation), ...Object.keys(B.navigation)])].sort()) {
     for (const d of diffJson(A.navigation[m] || {}, B.navigation[m] || {})) {
       const line = `${m} ${d.path}: ${JSON.stringify(d.before)} -> ${JSON.stringify(d.after)}`;
+      if (typeof d.before === "string" && typeof d.after === "string" && d.before.toLowerCase() === d.after.toLowerCase()) continue;   // letter case only
       if (/^\((unclickable|gone|sheet did not open|symbol control absent)\)$/.test(String(d.after))) sec.unsettled.push(line + " (could not be pressed in this walk; if this persists, a regression)");
       else sec.nav.push(line);
     }
@@ -1161,6 +1239,11 @@ function compareFiles(A, B) {
     for (const r of b) if (!a.has(r)) (ua.has(r) ? sec.timing : sec.requests).push(`${k}: new  ${r}`);
   }
   for (const w of B.writes || []) sec.writes.push(`${w.at}: ${w.why} ${w.method || ""} ${w.role || ""} ${w.path || ""} ${w.label || ""}`.trim());
+  // ordered structural changes leave the counted sections (controls and additions only)
+  sec.ordered = [];
+  for (const s of ["controls", "added"]) {
+    sec[s] = sec[s].filter((line) => { const r = orderedRuling(line); if (r) sec.ordered.push(`${line}  [ruling: ${r}]`); return !r; });
+  }
   return sec;
 }
 function report(A, B, sec, fa, fb) {
@@ -1175,7 +1258,8 @@ function report(A, B, sec, fa, fb) {
     "A restyle changes appearance only: it may not remove, rename or disable a control, change the order form's fields, defaults,",
     "type list, typed-input results or figures, change where navigation lands, change the requests a page makes, or attempt a write.",
     "Every line under the first five headings is therefore a candidate regression; additions are listed for review.",
-    "Ignored by design: numbers inside control names, row counts above three, order of controls and requests, which route a",
+    "Ignored by design: letter case of names, scroll arrows shown only while a strip overflows, the ordered structural",
+    "changes listed in their own section, numbers inside control names, row counts above three, order of controls and requests, which route a",
     "fallback or polled read fires on (the whole walk's request set is compared strictly instead), the market symbol inside",
     "per-symbol stream and chart paths, analytics beacons, and how a phone",
     "reaches the order form (inline today, a pinned Buy/Sell step on a restructured phone layout), but not whether typed values",
@@ -1184,6 +1268,9 @@ function report(A, B, sec, fa, fb) {
   sect("Controls removed or changed", "controls"); sect("Order form", "form"); sect("Navigation", "nav");
   sect("Requests", "requests"); sect("Write attempts in the current walk", "writes"); sect("Added (review)", "added");
   sect("Captures that did not settle (re-run; not a verdict)", "unsettled");
+  L.push(`## Ordered layout changes (not counted) (${sec.ordered.length})`, "Structural changes that were ordered; each line names its ruling. Where a moved control leads is still compared under Navigation.");
+  for (const x of sec.ordered) L.push(`- ${x}`);
+  L.push("");
   L.push(`## Request timing, not counted (${sec.timing.length})`, "A request that moved between routes but is still made by the walk.");
   for (const x of sec.timing) L.push(`- ${x}`);
   L.push("");
