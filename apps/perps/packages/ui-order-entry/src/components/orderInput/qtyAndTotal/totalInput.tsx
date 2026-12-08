@@ -83,7 +83,7 @@ export const TotalInput: FC<TotalInputProps> = memo((props) => {
         className={stackedOrderInputRoundedCn(props.stackPosition)}
         classNames={{
           root: "oui-orderEntry-marginInput",
-          suffix: "oui-justify-end",
+          suffix: "oui-justify-center",
         }}
       />
     );
@@ -104,7 +104,7 @@ export const TotalInput: FC<TotalInputProps> = memo((props) => {
       className={stackedOrderInputRoundedCn(props.stackPosition)}
       classNames={{
         root: "oui-orderEntry-totalInput",
-        suffix: "oui-justify-end",
+        suffix: "oui-justify-center",
       }}
       // national precision is 2
       formatters={[inputFormatter.dpFormatter(2)]}

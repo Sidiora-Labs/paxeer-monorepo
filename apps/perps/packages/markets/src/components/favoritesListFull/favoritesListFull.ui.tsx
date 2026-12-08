@@ -27,7 +27,7 @@ export const FavoritesListFull: FC<FavoritesListFullProps> = (props) => {
   const columns = useMarketsListFullColumns(favorite, true);
 
   const emptyView = props.emptyView || (
-    <Flex className="oui-text-xs oui-text-base-contrast-36">
+    <Flex className="oui-gap-1 oui-text-xs oui-text-base-contrast-54">
       {/* @ts-ignore */}
       <Trans
         i18nKey="markets.dataList.favorites.empty"
@@ -58,7 +58,11 @@ export const FavoritesListFull: FC<FavoritesListFullProps> = (props) => {
         loading={loading}
         onRow={(record, index) => {
           return {
-            className: cn("oui-h-[55px] oui-cursor-pointer"),
+            className: cn(
+              "!oui-h-control-xl oui-cursor-pointer",
+              "[&>td:nth-child(2)_.oui-text-xs:not(.oui-rounded-sm)]:oui-text-sm",
+              "[&>td:nth-child(2)_span.oui-rounded-full]:oui-size-6",
+            ),
             onClick: () => {
               onSymbolChange?.(record);
               favorite.addToHistory(record);

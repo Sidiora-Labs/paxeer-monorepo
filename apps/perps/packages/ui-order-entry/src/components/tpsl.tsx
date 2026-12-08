@@ -88,7 +88,7 @@ export const OrderTPSL = (props: {
         <Flex itemAlign={"center"} gapX={1}>
           <Switch
             id={"order_entry_tpsl"}
-            className="oui-h-[14px]"
+            className="oui-shrink-0"
             checked={props.switchState}
             disabled={
               props.orderType !== OrderType.LIMIT &&
@@ -141,7 +141,7 @@ export const OrderTPSL = (props: {
         className={cn(
           "oui-orderEntry-tpsl-body",
           "oui-overflow-auto",
-          props.switchState ? "oui-max-h-[120px]" : "oui-max-h-0",
+          props.switchState ? "oui-max-h-40" : "oui-max-h-0",
         )}
       >
         <TPSLInputForm
@@ -194,7 +194,7 @@ const TPSLInputForm = React.forwardRef<
     <div
       ref={ref}
       className={
-        "oui-orderEntry-tpsl-form oui-space-y-1 oui-px-px oui-py-2 oui-transition-all"
+        "oui-orderEntry-tpsl-form oui-space-y-2 oui-px-px oui-py-2 oui-transition-all"
       }
     >
       <Flex itemAlign={"center"} justify={"between"} gapX={2}>
@@ -272,7 +272,7 @@ const TPSLAdvancedButton = (props: {
       <Text
         className={cn(
           "oui-cursor-pointer group-hover:oui-text-base-contrast",
-          props.isMobile ? "oui-text-2xs" : "oui-text-sm",
+          props.isMobile ? "oui-text-xs" : "oui-text-sm",
         )}
       >
         {t("tpsl.advanced")}
@@ -384,14 +384,11 @@ const TPSLTriggerPriceInput = (props: {
         additional: "oui-text-base-contrast-54",
         root: cn(
           "oui-orderEntry-tpsl-triggerPrice",
-          "oui-pe-2 md:oui-pe-3",
+          "oui-pe-3",
           props.classNames?.root,
         ),
-        prefix: cn("oui-pe-1 md:oui-pe-2", props.classNames?.prefix),
-        input: cn(
-          "oui-text-2xs placeholder:oui-text-2xs",
-          props.classNames?.input,
-        ),
+        prefix: cn("oui-ps-3 oui-pe-2", props.classNames?.prefix),
+        input: cn("oui-text-base xl:oui-text-sm", props.classNames?.input),
       }}
       // onChange={props.onChange}
       onValueChange={onValueChange}
@@ -425,7 +422,7 @@ const TPSLInputRow: React.FC<{
   };
 }> = (props) => {
   return (
-    <Grid cols={2} gapX={1}>
+    <Grid cols={2} gapX={2}>
       <TPSLTriggerPriceInput
         testId={props.testIds?.first}
         type={props.type}

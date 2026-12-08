@@ -63,7 +63,7 @@ export const TPSLPositionTypeUI = (props: TPSLPositionTypeUIProps) => {
               " oui-bg-transparent oui-border-0 oui-w-auto oui-px-0 oui-font-normal",
           }}
           contentProps={{
-            className: " oui-bg-base-8 oui-border-0",
+            className: "",
           }}
         />
       )}

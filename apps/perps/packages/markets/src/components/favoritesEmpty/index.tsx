@@ -21,13 +21,16 @@ export const FavoritesEmpty: FC<FavoritesEmptyProps> = (props) => {
       direction="column"
       itemAlign="center"
       gapY={4}
-      className={cn("oui-text-center", props.className)}
+      className={cn(
+        "oui-py-12 oui-text-center oui-text-base-contrast-36 [&>svg:first-child]:oui-size-12",
+        props.className,
+      )}
     >
       <EmptyStateIcon />
       <Button
         color="gray"
-        size="xs"
-        className="oui-bg-base-4"
+        size="sm"
+        className="oui-bg-base-5 oui-text-sm oui-font-semibold hover:oui-bg-base-4"
         onClick={props.onClick}
       >
         <PlusIcon

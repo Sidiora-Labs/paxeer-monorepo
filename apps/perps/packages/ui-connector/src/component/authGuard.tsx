@@ -396,8 +396,12 @@ const StatusInfo: React.FC<ButtonProps & { description?: string }> = (
     <Flex direction={"column"}>
       <Button {...buttonProps}></Button>
       {!!description && (
-        <Box mt={4} className="oui-leading-none" style={{ lineHeight: 0 }}>
-          <Text size="2xs" intensity={36}>
+        <Box
+          mt={2}
+          className="oui-text-center oui-leading-none"
+          style={{ lineHeight: 0 }}
+        >
+          <Text size="xs" intensity={54}>
             {description}
           </Text>
         </Box>

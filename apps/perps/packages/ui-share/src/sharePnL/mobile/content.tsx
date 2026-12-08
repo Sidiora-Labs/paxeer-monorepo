@@ -276,7 +276,8 @@ export const MobileSharePnLContent: FC<{
       <div className="oui-pt-2">
         <Button
           fullWidth
-          className="oui-h-control-md oui-text-sm"
+          size="md"
+          className=""
           onClick={() => {
             const ref = posterRefs?.[selectIndex];
             if (ref) {

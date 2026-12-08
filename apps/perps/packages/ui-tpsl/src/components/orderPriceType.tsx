@@ -20,7 +20,7 @@ export const OrderPriceType = (props: Props) => {
       options={options}
       disabled={props.disabled}
       onValueChange={props.onChange}
-      size={"lg"}
+      size={"md"}
       classNames={{
         trigger: "oui-input-root oui-w-full oui-px-3 oui-font-normal",
       }}

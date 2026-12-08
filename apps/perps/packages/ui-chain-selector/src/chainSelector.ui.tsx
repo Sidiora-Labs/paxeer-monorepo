@@ -26,16 +26,16 @@ const chainSelectorVariants = tv({
   slots: {
     icon: "",
     list: "oui-grid oui-grid-cols-1 oui-gap-1",
-    mainnetList: '"',
-    testnetList: '"',
+    mainnetList: "",
+    testnetList: "",
     recentList: "",
-    item: "oui-w-full oui-rounded-md",
+    item: "oui-w-full oui-rounded",
     tip: "oui-text-center",
   },
   variants: {
     variant: {
       compact: {
-        icon: "oui-w-6 oui-h-6",
+        icon: "oui-size-6",
         list: "oui-bg-base-9 oui-rounded-lg oui-p-1",
         mainnetList: "oui-grid-cols-2 oui-mt-4",
         testnetList: "oui-grid-cols-1 oui-mt-4",
@@ -44,7 +44,7 @@ const chainSelectorVariants = tv({
         tip: "oui-pt-6",
       },
       wide: {
-        icon: "oui-w-[18px] oui-h-[18px]",
+        icon: "oui-size-5",
         mainnetList: "oui-grid-cols-3 oui-mt-3",
         testnetList: "oui-grid-cols-2 oui-mt-3",
         recentList: "oui-mt-3",
@@ -113,7 +113,7 @@ export const ChainSelector = (props: ChainSelectorProps) => {
               </Flex>
             )}
 
-            <Box r="2xl" className={cn(list(), mainnetList())}>
+            <Box r="lg" className={cn(list(), mainnetList())}>
               {props.chains.mainnet?.map((chain) => {
                 const selected = props.selectChainId === chain.id;
                 return (
@@ -132,7 +132,7 @@ export const ChainSelector = (props: ChainSelectorProps) => {
 
         {props.showTestnet && (
           <TabPanel value={ChainType.Testnet} title={t("connector.testnet")}>
-            <Box r="2xl" className={cn(list(), testnetList())}>
+            <Box r="lg" className={cn(list(), testnetList())}>
               {props.chains.testnet?.map((chain) => {
                 const selected = props.selectChainId === chain.id;
                 return (
@@ -172,10 +172,15 @@ export const ChainItem = (props: {
   const { item } = props;
   return (
     <button className={props.className} onClick={props.onClick}>
-      <Flex justify="between" className="oui-py-2.5" px={3}>
-        <Flex itemAlign="center" width="100%" className="oui-gap-x-[6px]">
+      <Flex
+        justify="between"
+        itemAlign="center"
+        className="oui-h-control-md"
+        px={3}
+      >
+        <Flex itemAlign="center" width="100%" className="oui-gap-x-2">
           <ChainIcon chainId={item.id} size="xs" />
-          <Text size="2xs">{item.name}</Text>
+          <Text size="xs">{item.name}</Text>
         </Flex>
         {props.selected && (
           <Box gradient="brand" r="full" width={4} height={4} />
@@ -193,7 +198,7 @@ export const RecentChainItem = (props: {
 }) => {
   return (
     <button
-      className="oui-border oui-border-line-12 oui-rounded-lg hover:oui-border-primary-light"
+      className="oui-rounded oui-border oui-border-line-12 hover:oui-border-primary-light"
       onClick={props.onClick}
     >
       <Flex itemAlign="center" p={2}>

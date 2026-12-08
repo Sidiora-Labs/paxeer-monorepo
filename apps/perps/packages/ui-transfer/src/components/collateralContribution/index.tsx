@@ -19,23 +19,28 @@ export const CollateralContribution: React.FC<{
     props.precision ??
     6;
   return (
-    <Flex width="100%" itemAlign="center" justify="between">
+    <Flex
+      width="100%"
+      height="var(--oui-control-sm, 2rem)"
+      itemAlign="center"
+      justify="between"
+    >
       <Flex itemAlign="center" justify="start">
-        <Text size="2xs" intensity={36}>
+        <Text size="xs" intensity={54}>
           {t("transfer.deposit.collateralContribution")}
         </Text>
       </Flex>
       <Flex itemAlign="center" justify="end" gap={1}>
         <Text.numeral
           dp={precision}
-          size="2xs"
+          size="xs"
           rm={Decimal.ROUND_DOWN}
           className={cn("oui-font-semibold")}
           padding={false}
         >
           {value}
         </Text.numeral>
-        <Text size="2xs" intensity={36} className="oui-select-none">
+        <Text size="xs" intensity={54} className="oui-select-none">
           {tokenDisplayName(collateralUnit?.symbol ?? "USDC")}
         </Text>
       </Flex>

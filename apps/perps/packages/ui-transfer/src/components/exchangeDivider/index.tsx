@@ -9,9 +9,9 @@ type ExchangeDividerProps = {
 export const ExchangeDivider: FC<ExchangeDividerProps> = ({ icon }) => {
   return (
     <Flex height={40} gapX={3}>
-      <Flex height={1} className="oui-flex-1 oui-bg-base-contrast-12"></Flex>
+      <Flex height={1} className="oui-flex-1 oui-bg-line-12"></Flex>
       {icon || <ArrowDownIcon className="oui-text-primary-light" />}
-      <Flex height={1} className="oui-flex-1 oui-bg-base-contrast-12"></Flex>
+      <Flex height={1} className="oui-flex-1 oui-bg-line-12"></Flex>
     </Flex>
   );
 };

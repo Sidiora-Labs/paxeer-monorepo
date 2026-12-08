@@ -70,7 +70,7 @@ const DataTable: FC<TableProps> = (props) => {
               className={cn(
                 "oui-flex oui-items-center oui-gap-x-1",
                 "oui-break-normal oui-whitespace-nowrap",
-                "oui-basis-[100%]",
+                "oui-basis-full",
                 sortable && "oui-cursor-pointer",
                 alignClassName(column.align),
                 column.className,
@@ -113,7 +113,7 @@ const DataTable: FC<TableProps> = (props) => {
               );
             })
           : props.emptyView || (
-              <div className="oui-w-full oui-h-full oui-flex oui-justify-center oui-items-center oui-mt-[-30px]">
+              <div className="oui-w-full oui-h-full oui-flex oui-justify-center oui-items-center -oui-mt-8">
                 <InjectableEmptyDataState />
               </div>
             )}
@@ -161,7 +161,7 @@ const TableItem: React.FC<TableItemProps> = (props) => {
             style={{ width: column.width }}
             className={cn(
               "oui-flex oui-items-center",
-              "oui-basis-[100%]",
+              "oui-basis-full",
               alignClassName(column.align),
               column.className,
             )}

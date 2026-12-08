@@ -117,12 +117,9 @@ export const QuantitySlider = memo((props: QuantitySliderProps) => {
         min={SLIDER_MIN}
         max={SLIDER_MAX}
       />
-      <Flex
-        justify={"between"}
-        className="oui-quantitySlider-footer oui-pt-1 xl:oui-pt-2"
-      >
+      <Flex justify={"between"} className="oui-quantitySlider-footer oui-pt-2">
         <Text.numeral
-          size={"2xs"}
+          size={"xs"}
           color={color}
           dp={2}
           padding={false}
@@ -133,7 +130,7 @@ export const QuantitySlider = memo((props: QuantitySliderProps) => {
         <Flex>
           <button
             className={textVariants({
-              size: "2xs",
+              size: "xs",
               className: "oui-quantitySlider-maxQty-btn oui-me-1",
             })}
             onClick={onMax}
@@ -142,7 +139,7 @@ export const QuantitySlider = memo((props: QuantitySliderProps) => {
             {maxLabel}
           </button>
           <Text.numeral
-            size={"2xs"}
+            size={"xs"}
             color={color}
             dp={base_dp}
             padding={false}

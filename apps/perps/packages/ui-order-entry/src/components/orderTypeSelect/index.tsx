@@ -79,15 +79,15 @@ export const OrderTypeSelect = (props: {
 
   if (!isMobile) {
     const baseButtonClassName =
-      "oui-flex oui-flex-1 oui-items-center oui-justify-center oui-gap-x-1 oui-rounded oui-px-3 oui-py-0.5 oui-text-xs oui-font-semibold oui-h-8";
+      "oui-flex oui-flex-1 oui-items-center oui-justify-center oui-gap-x-1 oui-h-control-sm oui-rounded-full oui-px-3 oui-text-sm oui-font-semibold oui-whitespace-nowrap oui-transition-colors disabled:oui-cursor-not-allowed disabled:oui-opacity-disabled";
 
     const selectedButtonClassName = cn(
       baseButtonClassName,
-      "oui-bg-base-5 oui-text-base-contrast",
+      "oui-bg-base-contrast oui-text-base-10",
     );
     const unselectedButtonClassName = cn(
       baseButtonClassName,
-      "oui-bg-base-7 oui-text-base-contrast-36",
+      "oui-bg-base-6 oui-text-base-contrast-54 hover:oui-bg-base-5",
     );
 
     const handleChange = (type: OrderType) => {
@@ -128,13 +128,13 @@ export const OrderTypeSelect = (props: {
           disabled={!props.canTrade}
           data-testid="oui-testid-orderEntry-orderType-limit"
         >
-          <Text size="xs">{t("orderEntry.orderType.limit")}</Text>
+          <Text size="sm">{t("orderEntry.orderType.limit")}</Text>
         </button>
 
         {marketOrderDisabled && marketOrderDisabledTooltip ? (
           <Tooltip
             content={marketOrderDisabledTooltip}
-            className="oui-max-w-[275px]"
+            className="oui-max-w-72"
           >
             <span className="oui-inline-flex oui-flex-1">
               <button
@@ -144,7 +144,7 @@ export const OrderTypeSelect = (props: {
                 disabled
                 data-testid="oui-testid-orderEntry-orderType-market"
               >
-                <Text size="xs">{t("orderEntry.orderType.market")}</Text>
+                <Text size="sm">{t("orderEntry.orderType.market")}</Text>
               </button>
             </span>
           </Tooltip>
@@ -163,7 +163,7 @@ export const OrderTypeSelect = (props: {
             disabled={!props.canTrade}
             data-testid="oui-testid-orderEntry-orderType-market"
           >
-            <Text size="xs">{t("orderEntry.orderType.market")}</Text>
+            <Text size="sm">{t("orderEntry.orderType.market")}</Text>
           </button>
         )}
 

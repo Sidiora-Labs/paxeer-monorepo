@@ -67,8 +67,13 @@ export const useMarketsListFullColumns = (
         onSort: true,
         render: (value, record) => {
           return (
-            <Flex gapX={1} itemAlign="center">
-              <SymbolDisplay formatString="base" showIcon record={record}>
+            <Flex gapX={2} itemAlign="center">
+              <SymbolDisplay
+                formatString="base"
+                showIcon
+                size="sm"
+                record={record}
+              >
                 {value}
               </SymbolDisplay>
               {typeof record.leverage === "number" && (
@@ -119,7 +124,7 @@ export const useMarketsListFullColumns = (
       },
       {
         title: (
-          <Flex gapX={1}>
+          <Flex gapX={1} itemAlign="center">
             <PaxeerNetworkIcon /> {t("markets.column.24hVolume")}
           </Flex>
         ),
@@ -137,7 +142,7 @@ export const useMarketsListFullColumns = (
       },
       {
         title: (
-          <Flex gapX={1}>
+          <Flex gapX={1} itemAlign="center">
             <PaxeerNetworkIcon /> {t("markets.openInterest")}
           </Flex>
         ),
