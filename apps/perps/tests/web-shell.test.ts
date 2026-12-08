@@ -119,7 +119,7 @@ async function viewsCarryADescriptionAndAPreviewTitle(t: TestContext) {
     assert.equal(content('meta[name="twitter:card"]'), "summary");
     assert.equal(document.querySelectorAll("title").length, 1);
     if (!documentTitle) {
-      assert.equal(document.querySelectorAll('link[rel="preload"]').length, 3);
+      assert.equal(document.querySelectorAll('link[rel="preload"]').length, 1);
       assert.equal(
         document.querySelector('link[rel="icon"]')?.getAttribute("href"),
         "/brand/paxeer-x.png",
