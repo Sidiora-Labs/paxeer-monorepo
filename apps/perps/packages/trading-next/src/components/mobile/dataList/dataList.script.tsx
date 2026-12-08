@@ -13,6 +13,8 @@ import {
 import { useTradingPageContext } from "../../../provider/tradingPageContext";
 
 export enum DataListTabType {
+  orderBook = "OrderBook",
+  trades = "Trades",
   position = "Position",
   pending = "Pending",
   tp_sl = "TP/SL",
@@ -32,7 +34,7 @@ export const useDataListScript = (props: {
   sharePnLConfig?: SharePnLConfig;
 }) => {
   const { symbol, sharePnLConfig } = props;
-  const [tab, setTab] = useState<DataListTabType>(DataListTabType.position);
+  const [tab, setTab] = useState<DataListTabType>(DataListTabType.orderBook);
   const [subTab, setSubTab] = useState<DataListTabSubType>(
     DataListTabSubType.positionHistory,
   );

@@ -27,7 +27,9 @@ import {
   DataListTabType,
 } from "./dataList.script";
 
+import { OrderBookWidget } from "../../base/orderBook";
 import { PositionHeaderWidget } from "../../base/positionHeader";
+import { MWebLastTrades } from "../lastTrades/lastTrades.widget";
 
 const SymbolControlHeader: React.FC<
   DataListState & { type: TabType; ordersStatus?: OrderStatus }
@@ -50,14 +52,14 @@ const SymbolControlHeader: React.FC<
       : symbol;
   return (
     <Flex
-      px={2}
+      px={4}
       py={2}
       width={"100%"}
       justify={"between"}
       gap={2}
-      className="oui-rounded-b-xl oui-bg-base-9"
+      className="oui-bg-base-10"
     >
-      <Flex className="oui-cursor-pointer oui-gap-[2px]">
+      <Flex className="oui-cursor-pointer oui-gap-2">
         <Checkbox
           color="white"
           checked={!props.showAllSymbol}
@@ -66,7 +68,7 @@ const SymbolControlHeader: React.FC<
           }}
         />
         <Text
-          size="2xs"
+          size="sm"
           intensity={54}
           onClick={() => {
             props.setShowAllSymbol(!props.showAllSymbol);
@@ -77,8 +79,8 @@ const SymbolControlHeader: React.FC<
       </Flex>
       <Button
         variant="outlined"
-        size="xs"
-        color="secondary"
+        size="sm"
+        color="danger"
         onClick={() => props.onCloseAll(props.type)}
         disabled={cancelAllDisabled}
       >
@@ -106,8 +108,8 @@ const OrdersView: React.FC<
         ordersStatus={props.ordersStatus}
         classNames={{
           root: "oui-w-full oui-hide-scrollbar oui-overflow-y-auto",
-          content: "!oui-space-y-1",
-          cell: "oui-py-2 oui-bg-base-9 oui-p-2 oui-rounded-xl",
+          content: "!oui-space-y-0",
+          cell: "oui-min-h-row-dense oui-px-4 oui-py-3 oui-bg-base-10",
         }}
         sharePnLConfig={props.sharePnLConfig}
         showFilter={props.type === TabType.orderHistory}
@@ -144,12 +146,12 @@ const PositionsView: React.FC<DataListState> = (props) => {
 const HistoryTab: React.FC<DataListState> = (props) => {
   const { t } = useTranslation();
   return (
-    <div className="oui-min-h-[300px]">
+    <div className="oui-min-h-72">
       <Tabs
         value={props.subTab}
         onValueChange={(e: any) => props.setSubTab(e)}
         size="md"
-        classNames={{ tabsList: "oui-bg-base-9 oui-rounded-t-xl oui-p-2" }}
+        classNames={{ tabsList: "oui-px-4 oui-py-2" }}
       >
         <TabPanel
           title={t("positions.positionHistory")}
@@ -158,7 +160,9 @@ const HistoryTab: React.FC<DataListState> = (props) => {
           <MobilePositionHistoryWidget
             symbol={props.showAllSymbol ? undefined : props.symbol}
             onSymbolChange={props.onSymbolChange}
-            classNames={{ cell: "oui-p-2 oui-bg-base-9 oui-rounded-xl" }}
+            classNames={{
+              cell: "oui-min-h-row-dense oui-px-4 oui-py-3 oui-bg-base-10",
+            }}
             sharePnLConfig={props.sharePnLConfig}
           />
         </TabPanel>
@@ -189,6 +193,35 @@ export const DataList: React.FC<DataListState & { className?: string }> = (
   } = props;
 
   const tabPanelItems: (TabPanelProps & { content?: React.ReactNode })[] = [
+    {
+      title: t("trading.orderBook"),
+      value: DataListTabType.orderBook,
+      content: (
+        // A press on a book row must not move focus to the tab panel: the
+        // browser would scroll the focused panel into view between press and
+        // release, and the tap would no longer land on the row.
+        <div
+          onMouseDown={(event) => {
+            if ((event.target as Element).closest?.(".oui-orderBook-list")) {
+              event.preventDefault();
+            }
+          }}
+        >
+          <React.Suspense fallback={null}>
+            <OrderBookWidget symbol={symbol} />
+          </React.Suspense>
+        </div>
+      ),
+    },
+    {
+      title: t("trading.tabs.trades"),
+      value: DataListTabType.trades,
+      content: (
+        <React.Suspense fallback={null}>
+          <MWebLastTrades symbol={symbol} />
+        </React.Suspense>
+      ),
+    },
     {
       title: `${t("common.positions")} ${positionCount > 0 ? `(${positionCount})` : ""}`,
       value: DataListTabType.position,
@@ -228,7 +261,9 @@ export const DataList: React.FC<DataListState & { className?: string }> = (
         <MobileLiquidationWidget
           enableLoadMore
           symbol={showAllSymbol ? undefined : symbol}
-          classNames={{ cell: "oui-p-2 oui-bg-base-9 oui-rounded-xl" }}
+          classNames={{
+            cell: "oui-min-h-row-dense oui-px-4 oui-py-3 oui-bg-base-10",
+          }}
         />
       ),
     },
@@ -242,13 +277,15 @@ export const DataList: React.FC<DataListState & { className?: string }> = (
   return (
     <Tabs
       value={tab}
-      defaultValue={DataListTabType.position}
+      defaultValue={DataListTabType.orderBook}
       onValueChange={(e) => setTab(e as DataListTabType)}
-      size="lg"
+      variant="contained"
+      size="sm"
       className={cn("oui-trading-dataList-tabs", className)}
       classNames={{
         tabsList:
-          "oui-bg-base-9 oui-rounded-t-xl oui-p-2 oui-overflow-x-scroll oui-hide-scrollbar",
+          "oui-px-4 oui-py-3 oui-overflow-x-auto oui-hide-scrollbar oui-flex-nowrap",
+        trigger: "oui-shrink-0",
       }}
     >
       {tabPanelItems.map((item) => {
