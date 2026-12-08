@@ -172,7 +172,7 @@ export const FavoritesTab: React.FC<FavoritesTabProps> = (props) => {
             root: cn(
               "oui-my-px oui-rounded oui-p-0 oui-px-2",
               "focus-within:oui-outline-transparent focus-visible:oui-outline-none",
-              size === "sm" ? "oui-h-[18px]" : "oui-h-control-xs",
+              size === "sm" ? "oui-h-4" : "oui-h-control-xs",
               isActive && cn(overLen ? "oui-bg-danger/15" : gradientColor),
             ),
             input: cn(
@@ -203,7 +203,7 @@ export const FavoritesTab: React.FC<FavoritesTabProps> = (props) => {
     const textProps = {
       weight: "semibold",
       size: size === "sm" ? "2xs" : "sm",
-      className: size === "sm" ? "oui-leading-[18px]" : "oui-leading-6",
+      className: size === "sm" ? "oui-leading-4" : "oui-leading-6",
       as: "div",
     } as any;
 

@@ -187,9 +187,9 @@ export const MarketsDataList: React.FC<MarketsDataListProps> = (props) => {
                       size="md"
                       classNames={{
                         tabsList: "oui-px-3 oui-pt-1 oui-pb-2",
-                        tabsContent: "oui-h-full",
+                        tabsContent: "oui-flex-1 oui-min-h-0",
                       }}
-                      className="oui-marketsDataList-community-tabs"
+                      className="oui-marketsDataList-community-tabs oui-flex oui-flex-1 oui-flex-col oui-min-h-0"
                       showScrollIndicator
                       renderPanel={(selected) => (
                         <React.Suspense fallback={null}>
@@ -207,9 +207,9 @@ export const MarketsDataList: React.FC<MarketsDataListProps> = (props) => {
                       size="md"
                       classNames={{
                         tabsList: "oui-px-3 oui-pt-1 oui-pb-2",
-                        tabsContent: "oui-h-full",
+                        tabsContent: "oui-flex-1 oui-min-h-0",
                       }}
-                      className="oui-marketsDataList-rwa-tabs"
+                      className="oui-marketsDataList-rwa-tabs oui-flex oui-flex-1 oui-flex-col oui-min-h-0"
                       showScrollIndicator
                       renderPanel={(_, dataFilter) => (
                         <React.Suspense fallback={null}>

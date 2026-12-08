@@ -15,7 +15,7 @@ export const ReversePositionButton = (props: { position: any }) => {
       }}
     >
       <ArrowLeftRightIcon
-        size={15}
+        size={16}
         opacity={1}
         className="oui-cursor-pointer oui-text-base-contrast-54 hover:oui-text-base-contrast-80"
       />

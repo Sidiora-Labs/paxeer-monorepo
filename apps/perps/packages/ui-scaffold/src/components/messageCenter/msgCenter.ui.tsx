@@ -53,13 +53,13 @@ export const MessageCenter: FC<{
           <DialogContent
             closable={false}
             onOpenAutoFocus={(event) => event.preventDefault()}
-            className="oui-w-[320px] lg:oui-w-auto"
+            className="oui-w-80 lg:oui-w-auto"
           >
             <DialogHeader>
               <DialogTitle>{t("maintenance.dialog.title")}</DialogTitle>
             </DialogHeader>
             <Divider />
-            <DialogBody className="oui-text-2xs lg:oui-text-xs">
+            <DialogBody className="oui-text-xs lg:oui-text-sm">
               {maintenanceDialogInfo}
             </DialogBody>
           </DialogContent>
@@ -85,12 +85,13 @@ export const MessageCenter: FC<{
             }
             contentProps={{
               align: "end",
-              className: "oui-w-[360px] oui-shadow-xl oui-p-0",
+              className:
+                "oui-w-96 oui-overflow-hidden oui-rounded oui-p-0 oui-shadow-lg",
             }}
           >
             {/* Stack TooltipTrigger and PopoverTrigger (via Popover's asChild) on the same element */}
             <TooltipTrigger asChild>
-              <div className="oui-relative oui-flex oui-cursor-pointer oui-items-center oui-justify-center">
+              <div className="oui-relative oui-flex oui-size-8 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-transition-colors hover:oui-bg-base-5">
                 <BellIcon
                   color="white"
                   opacity={0.8}
@@ -99,7 +100,7 @@ export const MessageCenter: FC<{
                   className="hover:oui-opacity-100"
                 />
                 {messageSize > 0 && showAnnouncement && (
-                  <div className="oui-absolute -oui-end-[6px] -oui-top-[6px] oui-flex oui-size-4 oui-items-center oui-justify-center oui-rounded-full oui-bg-primary-darken oui-text-[10px] oui-leading-none oui-text-primary-contrast">
+                  <div className="oui-absolute oui-end-0 oui-top-0 oui-flex oui-h-4 oui-min-w-4 oui-items-center oui-justify-center oui-rounded-full oui-bg-primary-darken oui-px-1 oui-text-3xs oui-font-semibold oui-text-primary-contrast">
                     {messageSize}
                   </div>
                 )}

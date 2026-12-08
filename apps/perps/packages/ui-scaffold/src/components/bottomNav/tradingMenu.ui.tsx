@@ -27,8 +27,8 @@ const TradingMenuChoice: React.FC<TradingMenuChoiceProps> = (props) => {
     <Flex
       itemAlign="center"
       className={cn(
-        "oui-w-full oui-px-2 oui-py-3",
-        "oui-rounded-md",
+        "oui-h-control-lg oui-w-full oui-px-3",
+        "oui-rounded",
         "oui-cursor-pointer",
         className,
       )}
@@ -124,7 +124,7 @@ export const BottomNavTradingMenu: React.FC<BottomNavTradingMenuProps> = (
         sideOffset={12}
         align="center"
         side="top"
-        className="!oui-w-[180px] !oui-bg-base-8 !oui-p-1 oui-border-none oui--mb-[22px]"
+        className="!oui-w-48 !oui-bg-base-8 !oui-p-1 oui-border-none oui--mb-6"
       >
         <Flex direction="column" className="oui-gap-1 oui-w-full">
           <TradingMenuChoice

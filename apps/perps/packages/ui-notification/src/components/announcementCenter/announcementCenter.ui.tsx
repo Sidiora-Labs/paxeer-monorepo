@@ -21,7 +21,7 @@ export const AnnouncementContent: FC<{
 
   if (!Array.isArray(dataSource) || dataSource.length === 0) {
     return (
-      <div className="oui-flex oui-h-[160px] oui-items-center oui-justify-center">
+      <div className="oui-flex oui-h-40 oui-items-center oui-justify-center">
         <InjectableEmptyDataState title={t("notification.empty")} />
       </div>
     );
@@ -32,7 +32,7 @@ export const AnnouncementContent: FC<{
       className={cn(
         "oui-flex oui-flex-col oui-space-y-1",
         props.showDivider &&
-          "[&>*:not(:first-child)]:oui-border-t [&>*:not(:first-child)]:oui-border-line-12  [&>*:not(:first-child)]:oui-pt-1",
+          "[&>*:not(:first-child)]:oui-border-t [&>*:not(:first-child)]:oui-border-line [&>*:not(:first-child)]:oui-pt-1",
       )}
     >
       {dataSource.map((item) => (
@@ -67,13 +67,13 @@ export const AnnouncementCenterUI: FC<{
 
   return (
     <>
-      <div className="oui-px-5 oui-pt-4">
-        <Text intensity={80} weight="bold">
+      <div className="oui-border-b oui-border-line oui-px-4 oui-py-3">
+        <Text size="sm" intensity={98} weight="semibold">
           {t("notification.title")}
         </Text>
       </div>
 
-      <ScrollArea className="oui-flex oui-h-[300px] oui-flex-col oui-space-y-1 oui-p-3">
+      <ScrollArea className="oui-flex oui-h-80 oui-flex-col oui-space-y-1 oui-p-2">
         <AnnouncementContent
           dataSource={props.dataSource}
           current={expanded}
