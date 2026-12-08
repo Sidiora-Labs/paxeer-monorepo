@@ -76,7 +76,7 @@ export const SymbolInfoBarRiskNotice: React.FC<{
         itemAlign="center"
         gap={2}
         className={
-          autoHeight ? "oui-min-h-0 oui-py-2 oui-px-2" : "oui-h-[46px] oui-px-3"
+          autoHeight ? "oui-min-h-0 oui-py-2 oui-px-2" : "oui-h-12 oui-px-3"
         }
       >
         <WarningIcon className="oui-shrink-0 oui-size-4 oui-text-warning-darken" />
@@ -117,15 +117,11 @@ const SymbolInfoBarDesktop: React.FC<SymbolInfoBarDesktopProps> = ({
   onScroll,
 }) => (
   <Flex
-    intensity={900}
-    r="2xl"
-    // mt={1}
-    px={3}
+    px={4}
     className={cn(
       "oui-symbol-info-bar-desktop",
       "oui-font-semibold",
-      "oui-flex-1 oui-w-full",
-      "oui-py-2",
+      "oui-flex-1 oui-w-full oui-min-h-14",
       className,
     )}
     style={{
@@ -133,11 +129,11 @@ const SymbolInfoBarDesktop: React.FC<SymbolInfoBarDesktopProps> = ({
       willChange: "transform",
     }}
   >
-    <Flex gapX={6} className="oui-h-full oui-flex-1 oui-overflow-auto">
+    <Flex gapX={8} className="oui-h-full oui-flex-1 oui-overflow-auto">
       <Flex gapX={1} className="oui-flex-none oui-shrink-0">
         {leftSection}
       </Flex>
-      <Divider className="oui-h-[26px]" direction="vertical" intensity={8} />
+      <Divider className="oui-hidden" direction="vertical" intensity={8} />
       {priceSection}
       <div className="oui-relative oui-h-full oui-overflow-auto">
         <div
@@ -230,7 +226,7 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
       <Flex
         direction="column"
         itemAlign="start"
-        className="oui-shrink-0 oui-gap-y-[2px]"
+        className="oui-shrink-0 oui-gap-y-0.5"
       >
         <DropDownMarketsWidget
           contentClassName="oui-w-[620px] oui-h-[496px]"
@@ -238,17 +234,20 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
           onSymbolChange={props.onSymbolChange}
         >
           <Flex direction="column" gap={1}>
-            <Flex gapX={1} className="oui-cursor-pointer">
-              <TokenIcon symbol={symbol} className="oui-size-4" />
+            <Flex
+              gapX={2}
+              className="oui-h-control-sm oui-cursor-pointer oui-rounded-full oui-pe-2 hover:oui-bg-base-6"
+            >
+              <TokenIcon symbol={symbol} className="oui-size-6" />
               <SymbolDisplay
                 formatString="base"
-                size="xs"
-                className="oui-text-base-contrast"
+                size="base"
+                className="oui-text-base oui-font-semibold oui-text-base-contrast"
                 showBadge={false}
               >
                 {symbol}
               </SymbolDisplay>
-              <TriangleDownIcon className="oui-text-base-contrast-54" />
+              <TriangleDownIcon className="oui-size-3 oui-text-base-contrast-54" />
             </Flex>
           </Flex>
         </DropDownMarketsWidget>
@@ -272,9 +271,10 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
       dp={quotoDp ?? 2}
       tick={quoteTick}
       currency="$"
-      size="sm"
+      size="xl"
+      weight="semibold"
       intensity={98}
-      className="oui-data-value"
+      className="oui-data-value oui-num"
     >
       {data?.["24h_close"]}
     </Text.numeral>
@@ -307,7 +307,7 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
   const priceSection = (
     <Tooltip
       content={t("markets.symbolInfoBar.lastPrice.tooltip")}
-      className="oui-max-w-[240px]"
+      className="oui-max-w-60"
     >
       <span className="oui-cursor-pointer oui-border-b oui-border-dashed oui-border-line-12 oui-inline-block">
         {price}
@@ -442,7 +442,7 @@ const ScrollIndicator: React.FC<ScrollIndicatorProps> = (props) => {
           "linear-gradient(90deg, rgb(var(--oui-color-base-10)) 0%, rgb(var(--oui-color-base-10) / 0.60) 65%, rgb(var(--oui-color-base-10) / 0.00) 100%)",
       }}
       className={cn(
-        "oui-flex oui-w-[80px] oui-items-center",
+        "oui-flex oui-w-20 oui-items-center",
         "oui-absolute oui-inset-y-0 oui-rounded-s",
         leading && "oui-start-0 oui-ps-1",
         tailing && "oui-end-0 oui-rotate-180 oui-pe-1",
@@ -465,7 +465,7 @@ const FundingRate: React.FC<{ symbol: string }> = ({ symbol }) => {
       <Text.numeral unit="%" dp={4} intensity={98}>
         {data.est_funding_rate!}
       </Text.numeral>
-      <Text intensity={36} className="oui-tabular-nums">
+      <Text size="xs" intensity={54} className="oui-num oui-font-normal">
         {/* not need to translate  */}
         {` in ${data.countDown}`}
       </Text>
@@ -511,7 +511,7 @@ const RwaCountdown: React.FC<{
           <Flex className="oui-text-base-contrast-54 oui-text-xs oui-font-normal">
             <Box
               ml={2}
-              className="oui-bg-base-7 oui-px-1 oui-rounded-md oui-text-base-contrast oui-min-w-[22px] oui-text-center oui-text-xs"
+              className="oui-bg-base-7 oui-px-1 oui-rounded-md oui-text-base-contrast oui-min-w-6 oui-text-center oui-text-xs"
             >
               {minutesStr}
             </Box>
@@ -519,7 +519,7 @@ const RwaCountdown: React.FC<{
             {" : "}
             <Box
               ml={1}
-              className="oui-bg-base-7 oui-px-1 oui-rounded-md oui-text-base-contrast oui-min-w-[22px] oui-text-center oui-text-xs"
+              className="oui-bg-base-7 oui-px-1 oui-rounded-md oui-text-base-contrast oui-min-w-6 oui-text-center oui-text-xs"
             >
               {secondsStr}
             </Box>
