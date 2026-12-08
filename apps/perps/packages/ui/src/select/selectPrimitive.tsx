@@ -1,7 +1,12 @@
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { type VariantProps } from "tailwind-variants";
-import { CaretDownIcon, CaretUpIcon, ChevronDownIcon } from "../icon";
+import {
+  CaretDownIcon,
+  CaretUpIcon,
+  CheckIcon,
+  ChevronDownIcon,
+} from "../icon";
 import { tv } from "../utils/tv";
 
 const selectVariants = tv(
@@ -323,6 +328,9 @@ const SelectItem = React.forwardRef<
   return (
     <SelectPrimitive.Item ref={ref} className={item({ className })} {...props}>
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      <SelectPrimitive.ItemIndicator className="oui-absolute oui-end-3 oui-flex oui-items-center">
+        <CheckIcon size={16} opacity={1} className="oui-text-base-contrast" />
+      </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
   );
 });
