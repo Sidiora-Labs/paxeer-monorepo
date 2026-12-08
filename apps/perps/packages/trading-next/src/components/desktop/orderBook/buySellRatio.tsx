@@ -24,13 +24,13 @@ export const BuySellRatioSettings: FC<BuySellRatioSettingsProps> = ({
     <PopoverRoot open={settingsOpen} onOpenChange={setSettingsOpen}>
       <PopoverTrigger asChild>
         <button
-          className="oui-cursor-pointer oui-text-base-contrast-54 hover:oui-text-base-contrast oui-transition-colors"
+          className="oui-flex oui-size-6 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-text-base-contrast-54 oui-transition-colors hover:oui-bg-base-6 hover:oui-text-base-contrast"
           aria-label={t("trading.orderBook.settings")}
         >
           <MoreIcon />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={8} className="oui-w-[200px] ">
+      <PopoverContent align="end" sideOffset={8} className="oui-w-52">
         <Flex itemAlign="center" gap={2}>
           <Checkbox
             id="show-buy-sell-ratio"

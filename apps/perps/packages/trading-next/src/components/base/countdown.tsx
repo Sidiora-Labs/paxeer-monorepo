@@ -57,7 +57,7 @@ export const Countdown = ({
     <Flex className="oui-text-base-contrast-54 oui-text-xs oui-font-normal">
       <Box
         ml={2}
-        className="oui-bg-base-7 oui-px-1 oui-rounded-md oui-text-base-contrast oui-min-w-[22px] oui-text-center oui-text-xs"
+        className="oui-bg-base-7 oui-px-1 oui-rounded-sm oui-text-base-contrast oui-min-w-6 oui-text-center oui-text-xs oui-font-semibold"
       >
         {s1}
       </Box>
@@ -65,7 +65,7 @@ export const Countdown = ({
       {" : "}
       <Box
         ml={1}
-        className="oui-bg-base-7 oui-px-1 oui-rounded-md oui-text-base-contrast oui-min-w-[22px] oui-text-center oui-text-xs"
+        className="oui-bg-base-7 oui-px-1 oui-rounded-sm oui-text-base-contrast oui-min-w-6 oui-text-center oui-text-xs oui-font-semibold"
       >
         {s2}
       </Box>

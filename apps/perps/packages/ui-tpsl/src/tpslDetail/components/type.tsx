@@ -24,6 +24,7 @@ export const TypeRender = ({ order }: { order: API.AlgoOrder }) => {
     slPriceError?.sl_trigger_price?.type === ERROR_MSG_CODES.SL_PRICE_WARNING;
   return (
     <Flex
+      gap={2}
       direction={"column"}
       justify={"between"}
       itemAlign={"start"}

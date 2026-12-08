@@ -33,22 +33,22 @@ const MobileLayout: React.FC<PositionHeaderState> = (props) => {
       <Flex width={"100%"} justify={"between"} gap={2}>
         <UnrealPnL
           classNames={{
-            label: "oui-text-2xs oui-text-base-contrast-54",
-            root: "oui-text-sm",
+            label: "oui-text-xs oui-text-base-contrast-54",
+            root: "oui-text-sm oui-font-semibold",
           }}
           {...props}
         />
         <Notional
           classNames={{
-            label: "oui-text-2xs oui-text-base-contrast-54",
-            root: "oui-text-sm",
+            label: "oui-text-xs oui-text-base-contrast-54",
+            root: "oui-text-sm oui-font-semibold",
           }}
           {...props}
         />
       </Flex>
       <Divider className="oui-w-full" />
       <Flex
-        className="oui-cursor-pointer oui-gap-[2px]"
+        className="oui-cursor-pointer oui-gap-1"
         justify={"between"}
         width={"100%"}
       >
@@ -81,15 +81,22 @@ const DesktopLayout: React.FC<PositionHeaderState> = (props) => {
       gap={6}
       width={"100%"}
       justify={"between"}
+      itemAlign={"center"}
     >
-      <Flex gap={5}>
+      <Flex gap={6}>
         <UnrealPnL
           {...props}
-          classNames={{ label: "oui-text-base-contrast-54" }}
+          classNames={{
+            label: "oui-text-xs oui-text-base-contrast-54",
+            root: "oui-text-sm oui-font-semibold",
+          }}
         />
         <Notional
           {...props}
-          classNames={{ label: "oui-text-base-contrast-54" }}
+          classNames={{
+            label: "oui-text-xs oui-text-base-contrast-54",
+            root: "oui-text-sm oui-font-semibold",
+          }}
         />
       </Flex>
 

@@ -25,10 +25,11 @@ const IconButton: React.FC<{
     <Icon
       onClick={disabled ? undefined : onClick}
       className={cn(
-        "oui-mx-3 oui-my-2 oui-shrink-0 oui-text-base-contrast-80 oui-transition-all",
+        // 32 circle on base-6 with a 16 glyph (8 padding inside the 32 box).
+        "oui-mx-2 oui-size-8 oui-shrink-0 oui-rounded-full oui-bg-base-6 oui-p-2 oui-text-base-contrast-80 oui-transition-colors",
         disabled
-          ? "oui-cursor-not-allowed oui-opacity-20"
-          : "oui-cursor-pointer oui-opacity-100",
+          ? "oui-cursor-not-allowed oui-opacity-disabled"
+          : "oui-cursor-pointer oui-opacity-100 hover:oui-bg-base-5",
       )}
     />
   );

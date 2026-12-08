@@ -42,12 +42,12 @@ const Option: React.FC<{
       justify="between"
       itemAlign="center"
       className={cn(
-        "oui-w-full oui-px-2 oui-py-[3px]",
+        "oui-w-full oui-px-2 oui-py-1",
         "oui-cursor-pointer",
         "oui-text-xs",
         "oui-text-base-contrast-54",
         "hover:oui-bg-base-6",
-        "oui-rounded-[3px]",
+        "oui-rounded-sm",
         "oui-transition-all",
         coinType === item && "oui-bg-base-5",
       )}
@@ -86,7 +86,11 @@ export const DesktopHeader: FC<DesktopHeaderProps> = (props) => {
     return optimizeSymbolDisplay(tokenDisplayName(coinType));
   }, [coinType]);
   return (
-    <Flex pl={3} justify={"between"} className="oui-py-[6px]">
+    <Flex
+      pl={3}
+      justify={"between"}
+      className="oui-h-control-xs oui-shrink-0 oui-items-center"
+    >
       <Flex
         gap={1}
         className={cn("oui-basis-7/12", showTotal && "oui-basis-1/2")}
@@ -94,7 +98,7 @@ export const DesktopHeader: FC<DesktopHeaderProps> = (props) => {
         <Box width={"100%"}>
           <Title
             id="oui-order-book-header-price"
-            className="oui-orderBook-header-price oui-text-base-contrast-36"
+            className="oui-orderBook-header-price"
           >
             {`${t("common.price")}(${tokenDisplayName(quote)})`}
           </Title>
@@ -103,7 +107,7 @@ export const DesktopHeader: FC<DesktopHeaderProps> = (props) => {
           <Title
             justifyEnd
             id="oui-order-book-header-qty"
-            className="oui-orderBook-header-qty oui-text-base-contrast-36"
+            className="oui-orderBook-header-qty"
           >
             {`${t("common.qty")}(${optimizedBase})`}
           </Title>
@@ -116,7 +120,7 @@ export const DesktopHeader: FC<DesktopHeaderProps> = (props) => {
       >
         {showTotal ? (
           <>
-            <Box className="oui-text-base-contrast-36" width={"100%"}>
+            <Box className="oui-min-w-0" width={"100%"}>
               <Title
                 id="oui-order-book-header-total-quote"
                 className="oui-orderBook-header-total-quote"
@@ -125,7 +129,7 @@ export const DesktopHeader: FC<DesktopHeaderProps> = (props) => {
                 {`${t("common.total")}(${optimizedBase})`}
               </Title>
             </Box>
-            <Box className="oui-text-base-contrast-36" width={"100%"}>
+            <Box className="oui-min-w-0" width={"100%"}>
               <Title
                 id="oui-order-book-header-total-base"
                 className="oui-orderBook-header-total-base"
@@ -163,19 +167,16 @@ export const DesktopHeader: FC<DesktopHeaderProps> = (props) => {
               <Flex
                 justify="end"
                 itemAlign="center"
-                className="oui-cursor-pointer oui-select-none oui-text-base-contrast-36 oui-transition-all hover:oui-text-base-contrast"
+                className="oui-cursor-pointer oui-select-none oui-text-base-contrast-54 oui-transition-colors hover:oui-text-base-contrast"
               >
                 <Title
                   id="oui-order-book-header-total-base"
-                  className="oui-orderBook-header-total-base"
+                  className="oui-orderBook-header-total-base oui-text-inherit"
                   justifyEnd
                 >
                   {`${t("common.total")}(${optimizedCoinType})`}
                 </Title>
-                <TriggerIcon
-                  color="inherit"
-                  className="oui-size-4 oui-text-3xs"
-                />
+                <TriggerIcon color="inherit" className="oui-size-3" />
               </Flex>
             </Popover>
           </Box>
@@ -197,7 +198,8 @@ const Title: FC<{
       id={props.id}
       className={cn(
         className,
-        "oui-items-end oui-text-xs",
+        // Column heads: micro labels (11/16, 600, 54%), centred in 24.
+        "oui-micro oui-items-center oui-whitespace-nowrap",
         justifyEnd && "oui-justify-end",
       )}
     >

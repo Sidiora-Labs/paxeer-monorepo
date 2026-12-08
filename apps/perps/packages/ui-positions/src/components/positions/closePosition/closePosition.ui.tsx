@@ -94,7 +94,6 @@ export const DesktopClosePosition: FC<ClosePositionScriptReturn> = (props) => {
         size="lg"
         variant="outlined"
         className={cn(
-          "oui-text-sm",
           isEntirePosition
             ? "oui-border-primary-light oui-text-primary-light hover:oui-bg-primary-light/20"
             : "oui-border-line-12 oui-bg-base-6 oui-text-base-contrast-54 hover:oui-bg-base-5",
@@ -129,7 +128,7 @@ export const DesktopClosePosition: FC<ClosePositionScriptReturn> = (props) => {
       }}
       contentProps={{
         align: "end",
-        className: "oui-border oui-border-line-6",
+        className: "",
       }}
     />
   );

@@ -35,12 +35,12 @@ export const Setting: FC<SettingState> = (props) => {
             justify={isMobile ? "center" : "start"}
             className="oui-w-full"
           >
-            <Text className="oui-text-base oui-pb-3">
+            <Text className="oui-text-base oui-font-semibold oui-pb-3">
               {t("trading.portfolioSettings")}
             </Text>
           </Flex>
           <Divider />
-          <Text className="oui-pb-3 oui-text-base-contrast-54 oui-mt-2">
+          <Text className="oui-pb-2 oui-text-xs oui-text-base-contrast-54 oui-mt-3">
             {t("trading.portfolioSettings.decimalPrecision")}
           </Text>
           <DecimalPrecisionCheckbox
@@ -51,7 +51,7 @@ export const Setting: FC<SettingState> = (props) => {
             }}
           />
           <Divider className="oui-my-3" />
-          <Text className="oui-pb-3 oui-text-base-contrast-54 oui-mt-2">
+          <Text className="oui-pb-2 oui-text-xs oui-text-base-contrast-54 oui-mt-3">
             {t("trading.portfolioSettings.unrealPnlPriceBasis")}
           </Text>
           <UnPnlPriceBasisCheckBox
@@ -84,7 +84,7 @@ export const Setting: FC<SettingState> = (props) => {
             ) : (
               <Tooltip
                 content={t("trading.portfolioSettings.reversePosition.tooltip")}
-                className="oui-max-w-[300px]"
+                className="oui-max-w-xs"
               >
                 <ExclamationFillIcon
                   size={14}
@@ -127,8 +127,8 @@ export const Setting: FC<SettingState> = (props) => {
   );
 
   return (
-    <Flex className="oui-preference" gap={0}>
-      <Flex gap={1}>
+    <Flex className="oui-preference" gap={2} itemAlign="center">
+      <Flex gap={1} itemAlign="center">
         <Checkbox
           id="oui-checkbox-hideOtherSymbols"
           className="oui-checkbox-hideOtherSymbols"
@@ -149,7 +149,7 @@ export const Setting: FC<SettingState> = (props) => {
       {isMobile ? (
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>{triggerButton}</SheetTrigger>
-          <SheetContent side="bottom" className="oui-px-5 oui-pt-3">
+          <SheetContent side="bottom" className="oui-px-4 oui-pt-3">
             <div
               style={{
                 paddingBottom: `max(32px, calc(12px + env(safe-area-inset-bottom)))`,
@@ -163,7 +163,7 @@ export const Setting: FC<SettingState> = (props) => {
         <DropdownMenuRoot open={open} onOpenChange={setOpen}>
           <DropdownMenuTrigger asChild>{triggerButton}</DropdownMenuTrigger>
           <DropdownMenuContent
-            className="oui-px-5 oui-py-3 oui-w-[360px]"
+            className="oui-px-4 oui-w-screen oui-max-w-sm"
             alignOffset={2}
             align="end"
           >
@@ -274,7 +274,7 @@ const RadioButton = (props: {
       ) : (
         <UnselIcon className="oui-fill-base-contrast-54" />
       )}
-      <Text size="2xs" intensity={sel ? 98 : 54}>
+      <Text size="xs" intensity={sel ? 98 : 54}>
         {label}
       </Text>
     </Flex>

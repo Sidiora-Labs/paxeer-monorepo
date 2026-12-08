@@ -76,7 +76,7 @@ export type SplitLayoutPanelRegistry = PanelRegistry;
 
 // ─── Layout constants ─────────────────────────────────────────────────────────
 
-/** Scroll-bar width reserve for min-width calculations. */
+/** Scroll-bar width reserve for min-width calculations. The literal 72 subtracted beside it below is the desktop shell's navigation rail. */
 const SCROLLBAR_WIDTH = 6;
 const TOP_BAR_HEIGHT = 48;
 const BOTTOM_BAR_HEIGHT = 29;
@@ -350,7 +350,7 @@ export function SplitTradingLayout(
       style={{
         bottom: 0,
         minWidth:
-          (max4XL ? 1024 : 1440) - SCROLLBAR_WIDTH - containerPaddingX * 2,
+          (max4XL ? 1024 : 1440) - 72 - SCROLLBAR_WIDTH - containerPaddingX * 2,
       }}
     >
       {horizontalMarketsView}
@@ -408,6 +408,7 @@ export function SplitTradingLayout(
             ? Math.min(
                 560,
                 1440 -
+                  72 -
                   SCROLLBAR_WIDTH -
                   marketsWidth -
                   ORDERBOOK_MIN_WIDTH -
@@ -507,6 +508,7 @@ export function SplitTradingLayout(
                 ? Math.min(
                     560,
                     1440 -
+                      72 -
                       SCROLLBAR_WIDTH -
                       marketsWidth -
                       ORDERBOOK_MIN_WIDTH -
@@ -565,6 +567,7 @@ export function SplitTradingLayout(
               ? Math.min(
                   560,
                   1440 -
+                    72 -
                     SCROLLBAR_WIDTH -
                     marketsWidth -
                     ORDERBOOK_MIN_WIDTH -
@@ -645,11 +648,11 @@ export function SplitTradingLayout(
               ref={max2XLSplitRef}
               style={{
                 minHeight: minScreenHeightSM,
-                minWidth: 1024 - SCROLLBAR_WIDTH,
+                minWidth: 1024 - 72 - SCROLLBAR_WIDTH,
               }}
               className={cn(
                 "oui-flex oui-flex-1",
-                "oui-size-full oui-min-w-[1018px]",
+                "oui-size-full oui-min-w-[946px]",
                 "oui-p-3",
                 className,
               )}
@@ -862,7 +865,7 @@ export function SplitTradingLayout(
         <Flex
           style={{
             minHeight: minScreenHeight,
-            minWidth: 1440 - SCROLLBAR_WIDTH,
+            minWidth: 1440 - 72 - SCROLLBAR_WIDTH,
           }}
           className={cn(
             className,

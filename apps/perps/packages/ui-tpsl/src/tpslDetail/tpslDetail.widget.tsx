@@ -38,7 +38,7 @@ export const TPSLDetailDialogId = "TPSLDetailDialogId ";
 export const TPSLDetailSheetId = "TPSLDetailSheetId";
 registerSimpleDialog(TPSLDetailDialogId, TPSLDetailWidget, {
   classNames: {
-    content: "oui-w-[420px] lg:oui-pt-4 lg:oui-pb-2 !oui-px-0",
+    content: "oui-max-w-md lg:oui-pt-4 lg:oui-pb-2 !oui-px-0",
     body: "lg:oui-py-0",
   },
 });

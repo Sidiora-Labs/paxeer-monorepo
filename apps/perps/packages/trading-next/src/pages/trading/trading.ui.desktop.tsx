@@ -235,7 +235,7 @@ export const DesktopLayout: React.FC<DesktopLayoutProps> = (props) => {
 
   const defaultLayoutHostClassName = cn(
     "oui-flex oui-flex-1 oui-overflow-auto",
-    max2XL && "oui-size-full oui-min-w-[1018px] oui-p-3",
+    max2XL && "oui-size-full oui-min-w-[946px] oui-p-3",
   );
   const defaultLayoutHostStyle = max2XL
     ? {
@@ -248,7 +248,11 @@ export const DesktopLayout: React.FC<DesktopLayoutProps> = (props) => {
     return (
       <div
         className={cn(defaultLayoutHostClassName, props.className)}
-        style={defaultLayoutHostStyle}
+        // The desktop shell's 72 wide navigation rail sits left of every route, so the workspace minimum is 72 less.
+        style={{
+          ...defaultLayoutHostStyle,
+          ...(max2XL && { minWidth: 1024 - 72 - scrollBarWidth }),
+        }}
       >
         <div className="oui-flex oui-flex-1 oui-items-center oui-justify-center oui-text-base-4">
           Desktop layout requires layoutStrategy (e.g. split or grid) from the
@@ -261,7 +265,10 @@ export const DesktopLayout: React.FC<DesktopLayoutProps> = (props) => {
   return (
     <Box
       className={cn("oui-flex oui-flex-1 oui-overflow-auto", props.className)}
-      style={defaultLayoutHostStyle}
+      style={{
+        ...defaultLayoutHostStyle,
+        ...(max2XL && { minWidth: 1024 - 72 - scrollBarWidth }),
+      }}
     >
       <LayoutHost
         strategy={layoutStrategy}
