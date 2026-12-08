@@ -52,6 +52,10 @@ export const PURPLE_DARK_THEME_CSS_VARS: ThemeCssVars = {
   "--oui-color-base-8": "29 26 38",
   "--oui-color-base-9": "22 20 28",
   "--oui-color-base-10": "14 13 18",
+  // Desktop trading workspace backdrop: panels sit on it.
+  "--oui-color-canvas": "0 0 0",
+  // Colour behind sheets and dialogs, used with an alpha.
+  "--oui-color-scrim": "0 0 0",
 
   "--oui-color-base-foreground": "255 255 255",
   "--oui-color-line": "255 255 255",

@@ -47,6 +47,10 @@ export const LIGHT_THEME_CSS_VARS = {
   "--oui-color-base-8": "255 255 255",
   "--oui-color-base-9": "255 255 255",
   "--oui-color-base-10": "255 255 255",
+  // Desktop trading workspace backdrop: panels sit on it.
+  "--oui-color-canvas": "244 246 249",
+  // Colour behind sheets and dialogs, used with an alpha.
+  "--oui-color-scrim": "0 0 0",
 
   "--oui-color-base-foreground": "0 0 0",
   "--oui-color-line": "0 0 0",

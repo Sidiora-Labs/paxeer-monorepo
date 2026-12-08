@@ -94,6 +94,10 @@ export const DARK_THEME_CSS_VARS = {
   "--oui-color-base-9": "8 11 17",
   // 10: the deepest page background and overlays.
   "--oui-color-base-10": "6 9 15",
+  // Desktop trading workspace backdrop: panels sit on it.
+  "--oui-color-canvas": "0 0 0",
+  // Colour behind sheets and dialogs, used with an alpha.
+  "--oui-color-scrim": "0 0 0",
 
   // Theme foreground used by base-contrast text and icon classes.
   "--oui-color-base-foreground": "255 255 255",

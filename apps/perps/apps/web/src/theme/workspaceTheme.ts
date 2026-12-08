@@ -40,6 +40,10 @@ export const WORKSPACE_THEME_CSS_VARS = {
   "--oui-color-base-8": "10 13 20",
   "--oui-color-base-9": "8 11 17",
   "--oui-color-base-10": "6 9 15",
+  // Desktop trading workspace backdrop: panels sit on it.
+  "--oui-color-canvas": "0 0 0",
+  // Colour behind sheets and dialogs, used with an alpha.
+  "--oui-color-scrim": "0 0 0",
 
   "--oui-color-base-foreground": "255 255 255",
   "--oui-color-line": "255 255 255",

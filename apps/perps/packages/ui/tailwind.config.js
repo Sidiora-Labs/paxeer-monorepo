@@ -237,6 +237,8 @@ module.exports = withTV({
             },
           },
         },
+        canvas: "rgb(var(--oui-color-canvas, 0 0 0) / <alpha-value>)",
+        scrim: "rgb(var(--oui-color-scrim, 0 0 0) / <alpha-value>)",
         line: {
           4: "rgb(var(--oui-color-line, 255 255 255) / calc(0.04 * var(--oui-line-k, 1)))",
           6: "rgb(var(--oui-color-line, 255 255 255) / calc(0.06 * var(--oui-line-k, 1)))",
