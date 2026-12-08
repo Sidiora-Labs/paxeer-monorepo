@@ -1,12 +1,7 @@
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { type VariantProps } from "tailwind-variants";
-import {
-  CaretDownIcon,
-  CaretUpIcon,
-  CheckIcon,
-  ChevronDownIcon,
-} from "../icon";
+import { CaretDownIcon, CaretUpIcon } from "../icon";
 import { tv } from "../utils/tv";
 
 const selectVariants = tv(
@@ -60,7 +55,8 @@ const selectVariants = tv(
         "data-[side=top]:oui-slide-in-from-bottom-2",
       ],
       viewport: ["oui-py-2"],
-      label: "oui-px-3 oui-py-2 oui-text-xs oui-font-semibold oui-text-base-contrast-54",
+      label:
+        "oui-px-3 oui-py-2 oui-text-xs oui-font-semibold oui-text-base-contrast-54",
       // Option rows: 64 tall on phones, 40 from 1024px; 14/400; the selected
       // row carries a 16 check 12 from the end.
       item: [
@@ -82,11 +78,23 @@ const selectVariants = tv(
         "hover:oui-bg-base-5",
         "focus:oui-bg-base-5",
         "data-[state=checked]:oui-text-base-contrast",
+        // 16 check, 12 from the end, drawn on the selected row.
+        "data-[state=checked]:after:oui-absolute",
+        "data-[state=checked]:after:oui-end-4",
+        "data-[state=checked]:after:oui-top-1/2",
+        "data-[state=checked]:after:oui-h-3",
+        "data-[state=checked]:after:oui-w-2",
+        "data-[state=checked]:after:-oui-translate-y-2/3",
+        "data-[state=checked]:after:oui-rotate-45",
+        "data-[state=checked]:after:oui-border-b-2",
+        "data-[state=checked]:after:oui-border-r-2",
+        "data-[state=checked]:after:oui-border-base-contrast",
         "data-[disabled]:oui-pointer-events-none",
         "data-[disabled]:oui-opacity-disabled",
       ],
       separator: "oui-my-2 oui-h-px oui-bg-line",
-      icon: "",
+      // Trigger chevron: 16 in the field, 12 in the chip; 54% contrast.
+      icon: ["oui-shrink-0", "oui-text-base-contrast-54"],
     },
     variants: {
       variant: {
@@ -164,6 +172,11 @@ const selectVariants = tv(
         size: "sm",
         class: { trigger: "oui-h-9 xl:oui-h-control-sm" },
       },
+      // The chip's chevron is 12.
+      {
+        variant: "contained",
+        class: { icon: ["oui-w-3", "oui-h-3"] },
+      },
     ],
     defaultVariants: {
       size: "lg",
@@ -202,7 +215,6 @@ const SelectTrigger = React.forwardRef<
     ref,
   ) => {
     const { trigger } = selectVariants({ size, error, variant });
-    const caretSize = variant === "contained" || size === "xs" ? 12 : 16;
     if (asChild) {
       return (
         <SelectPrimitive.Trigger
@@ -230,9 +242,9 @@ const SelectTrigger = React.forwardRef<
               asChild
               className="oui-transition-transform group-data-[state=open]:oui-rotate-180 group-data-[state=closed]:oui-rotate-0"
             >
-              <ChevronDownIcon
-                size={caretSize}
-                className="oui-shrink-0 oui-text-base-contrast-54"
+              <CaretDownIcon
+                size={16}
+                className={selectVariants({ size, variant }).icon()}
                 opacity={1}
               />
             </SelectPrimitive.Icon>
@@ -327,10 +339,12 @@ const SelectItem = React.forwardRef<
   const { item } = selectVariants({ size });
   return (
     <SelectPrimitive.Item ref={ref} className={item({ className })} {...props}>
+      {/* <span className="oui-absolute oui-end-2 oui-flex vh-3.5 oui-w-3.5 oui-items-center oui-justify-center">
+        <SelectPrimitive.ItemIndicator>
+          <CheckIcon size={16} />
+        </SelectPrimitive.ItemIndicator>
+      </span> */}
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
-      <SelectPrimitive.ItemIndicator className="oui-absolute oui-end-3 oui-flex oui-items-center">
-        <CheckIcon size={16} opacity={1} className="oui-text-base-contrast" />
-      </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
   );
 });

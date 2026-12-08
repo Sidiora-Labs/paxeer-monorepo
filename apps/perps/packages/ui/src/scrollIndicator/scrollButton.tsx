@@ -41,7 +41,7 @@ export const ScrolButton: FC<ScrolButtonProps> = (props) => {
       <div
         className={cnBase(
           "oui-w-6 oui-h-full",
-          "oui-bg-[linear-gradient(90deg,rgba(var(--oui-color-base-9)_/_0)_0%,rgba(var(--oui-color-base-9)_/_1)_100%)]",
+          "oui-bg-gradient-to-r oui-from-base-9/0 oui-to-base-9",
           isLeftEdge && "oui-rotate-180",
         )}
       />
@@ -53,7 +53,7 @@ export const ScrolButton: FC<ScrolButtonProps> = (props) => {
       >
         <ArrowRightIcon
           className={cnBase(
-            "oui-text-base-contrast-54 group-hover:oui-text-base-contrast",
+            "oui-text-base-contrast-54 oui-transition-colors group-hover:oui-text-base-contrast",
             isLeftEdge && "oui-rotate-180",
           )}
         />

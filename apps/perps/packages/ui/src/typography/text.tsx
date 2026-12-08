@@ -23,10 +23,12 @@ const textVariants = tv({
       "5xl": ["oui-text-5xl"],
       "6xl": ["oui-text-6xl"],
     },
+    // Two interface weights: 400 and 600. Weight 700 is reserved for figures
+    // of 20px and up and is applied by Numeral, so `bold` text renders at 600.
     weight: {
       regular: ["oui-font-normal"],
       semibold: ["oui-font-semibold"],
-      bold: ["oui-font-bold"],
+      bold: ["oui-font-semibold"],
     },
     color: {
       inherit: "oui-text-inherit",

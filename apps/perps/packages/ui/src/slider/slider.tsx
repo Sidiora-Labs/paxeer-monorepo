@@ -9,88 +9,80 @@ import { convertValueToPercentage, getThumbInBoundsOffset } from "./utils";
 const sliderVariants = tv({
   slots: {
     root: "oui-relative oui-flex oui-w-full oui-touch-none oui-select-none oui-items-center",
+    // 16 circle in the side colour with a 2px ring in the page colour.
     thumb: [
       "oui-block",
-      "oui-h-[10px]",
-      "oui-w-[10px]",
+      "oui-size-4",
       "oui-rounded-full",
-      "oui-border-[2px]",
-      "oui-border-primary",
-      "oui-bg-base-6",
-      "oui-shadow",
+      "oui-ring-2",
+      "oui-ring-base-10",
+      "oui-bg-primary",
       "oui-group",
-      "oui-transition-colors",
+      "oui-cursor-pointer",
+      "oui-transition-shadow",
       "focus-visible:oui-outline-none",
-
-      // "focus-visible:oui-ring-1",
-      // "focus-visible:oui-ring-ring",
-      // "focus:oui-w-4",
-      // "focus:oui-h-4",
-      "focus:oui-shadow-[0_0_0_8px]",
-      "focus:oui-shadow-base-contrast/20",
-      "focus:oui-h-[14px]",
-      "focus:oui-w-[14px]",
-      // "focus:oui-border-[3px]",
+      "focus-visible:oui-ring-4",
       "data-[disabled]:oui-pointer-events-none",
-      "data-[disabled]:oui-border-base-2",
       "data-[disabled]:oui-hidden",
     ],
-    track:
-      "oui-relative oui-h-[8px] oui-w-full oui-grow oui-overflow-hidden oui-rounded-full",
-
+    // Hit area as tall as the thumb; the visible bar is drawn by trackInner.
+    track: "oui-relative oui-h-4 oui-w-full oui-grow",
+    // 4 tall pill on base-5, centred in the track.
     trackInner:
-      "oui-absolute oui-start-0 oui-end-0 oui-h-[2px] oui-top-[3px]  oui-pointer-events-none oui-bg-base-2",
+      "oui-absolute oui-start-0 oui-end-0 oui-top-1.5 oui-h-1 oui-rounded-full oui-pointer-events-none oui-bg-base-5",
     range:
-      "oui-absolute oui-h-[2px] oui-top-[3px] oui-bg-primary data-[disabled]:oui-bg-base-2",
-    mark: "oui-absolute oui-top-[1px] oui-w-[6px] oui-h-[6px] oui-rounded oui-border oui-border-base-2 oui-bg-base-6 oui-pointer-events-none oui-translate-x-[-50%]",
+      "oui-absolute oui-top-1.5 oui-h-1 oui-rounded-full oui-bg-primary data-[disabled]:oui-bg-base-2",
+    // 8 circle centred on the bar, ringed in the page colour like the thumb.
+    mark: "oui-absolute oui-top-1 oui-size-2 oui-rounded-full oui-ring-2 oui-ring-base-10 oui-bg-base-3 oui-pointer-events-none -oui-translate-x-1/2",
     tips: [
       "oui-absolute",
       "oui-hidden",
-      "oui-rounded",
-      "oui-drop-shadow",
-      "oui-w-[36px]",
-      "oui-h-[19px]",
-      "oui-translate-x-[-12px]",
-      "oui-top-[-28px]",
+      "oui-rounded-sm",
+      "oui-w-9",
+      "oui-h-5",
+      "-oui-translate-x-2.5",
+      "-oui-top-8",
       "oui-font-semibold",
       "oui-text-center",
+      "oui-text-2xs",
       "group-focus:oui-inline-block",
       "after:oui-block",
       "after:oui-absolute",
-      "after:oui-bottom-[-8px]",
+      "after:-oui-bottom-2",
       "after:oui-w-0",
       "after:oui-h-0",
       "after:oui-border-4",
       "after:oui-left-1/2",
-      "after:oui-translate-x-[-50%]",
+      "after:-oui-translate-x-1/2",
       "after:oui-border-solid",
       "after:oui-border-transparent",
-      "after:oui-border-t-inherit",
-      "oui-text-base-5",
-      "oui-text-2xs",
     ],
   },
   variants: {
     color: {
       primary: {
-        thumb: ["oui-border-primary", "oui-bg-base-5"],
+        thumb: "oui-bg-primary focus-visible:oui-ring-primary/20",
         range: "oui-bg-primary",
-        tips: "oui-bg-primary after:oui-border-t-primary",
+        tips: "oui-bg-primary oui-text-primary-contrast after:oui-border-t-primary",
       },
       primaryLight: {
-        thumb: ["oui-border-primary-light", "oui-bg-base-5"],
+        thumb: "oui-bg-primary-light focus-visible:oui-ring-primary-light/20",
         range: "oui-bg-primary-light",
-        tips: "oui-bg-primary-light after:oui-border-t-primary-light",
+        tips: "oui-bg-primary-light oui-text-primary-contrast after:oui-border-t-primary-light",
       },
       buy: {
-        thumb: ["oui-border-success", "oui-bg-base-5"],
-        range: "oui-bg-success",
-        tips: ["oui-bg-success after:oui-border-t-success"],
+        thumb: "oui-bg-trade-profit focus-visible:oui-ring-trade-profit/20",
+        range: "oui-bg-trade-profit",
+        tips: [
+          "oui-bg-trade-profit oui-text-trade-profit-contrast after:oui-border-t-trade-profit",
+        ],
       },
       sell: {
-        thumb: ["oui-border-danger", "oui-bg-base-5"],
-        range: "oui-bg-danger",
-        tips: ["oui-bg-danger after:oui-border-t-danger"],
+        thumb: "oui-bg-trade-loss focus-visible:oui-ring-trade-loss/20",
+        range: "oui-bg-trade-loss",
+        tips: [
+          "oui-bg-trade-loss oui-text-trade-loss-contrast after:oui-border-t-trade-loss",
+        ],
       },
     },
   },
@@ -274,13 +266,13 @@ const Marks: React.FC<SliderMarksProps> = (props) => {
   const colorCls = useMemo(() => {
     switch (color) {
       case "primary":
-        return "oui-border-primary oui-bg-primary";
+        return "!oui-bg-primary";
       case "buy":
-        return "oui-border-trade-profit oui-bg-trade-profit";
+        return "!oui-bg-trade-profit";
       case "sell":
-        return "oui-border-trade-loss oui-bg-trade-loss";
+        return "!oui-bg-trade-loss";
       case "primaryLight":
-        return "oui-border-primary-light oui-bg-primary-light";
+        return "!oui-bg-primary-light";
     }
   }, [color]);
 
@@ -289,7 +281,7 @@ const Marks: React.FC<SliderMarksProps> = (props) => {
       case "primary":
         return "oui-text-primary";
       case "buy":
-        return "oui-texttrade-profit";
+        return "oui-text-trade-profit";
       case "sell":
         return "oui-text-trade-loss";
       case "primaryLight":
@@ -324,7 +316,9 @@ const Marks: React.FC<SliderMarksProps> = (props) => {
             {(!isInnerMask ? mark.label : true) && (
               <span
                 className={cnBase(className, classNames)}
-                style={{ left: `calc(${percent}% + ${thumbInBoundsOffset}px)` }}
+                style={{
+                  left: `calc(${percent}% + ${getThumbInBoundsOffset(16, percent, 1)}px)`,
+                }}
               />
             )}
             {!props.disabled && markLabelVisible && mark.label && (
@@ -332,10 +326,12 @@ const Marks: React.FC<SliderMarksProps> = (props) => {
                 data-testid={`oui-testid-slider-mark-label-${mark.label}`}
                 key={index}
                 className={cn(
-                  "oui-absolute oui-top-[16px] oui-text-2xs xl:oui-text-xs oui-text-base-contrast-54 oui-cursor-pointer oui-translate-x-[-50%]",
+                  "oui-absolute oui-top-5 oui-text-xs oui-text-base-contrast-54 oui-cursor-pointer -oui-translate-x-1/2",
                   selIndex === index && textCls,
                 )}
-                style={{ left: `calc(${percent}% + ${thumbInBoundsOffset}px)` }}
+                style={{
+                  left: `calc(${percent}% + ${getThumbInBoundsOffset(16, percent, 1)}px)`,
+                }}
               >
                 {mark.label}
               </span>
@@ -365,7 +361,10 @@ export const SliderTip: React.FC<SliderTipProps> = (props) => {
   const value = props.value?.[0] ?? 0;
   const percent = convertValueToPercentage(value, min, max);
   return (
-    <span className={className} style={{ lineHeight: "19px" }}>
+    <span
+      className={className}
+      style={{ lineHeight: "var(--oui-line-height-sm, 1.25rem)" }}
+    >
       {props.tipFormatter?.(value, min, max, percent) ??
         `${percent.toFixed()}%`}
     </span>

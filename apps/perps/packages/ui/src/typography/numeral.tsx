@@ -240,7 +240,20 @@ export const Numeral: FC<NumeralProps> = (props) => {
       {...rest}
       color={colorName}
       dir="ltr"
-      className={cnBase("oui-tabular-nums", className)}
+      className={cnBase(
+        // Figures: tabular digits with a slashed zero.
+        "oui-num oui-tabular-nums oui-slashed-zero",
+        // Weight 700 only for figures of 20px and up (size xl and larger).
+        rest.weight === "bold" &&
+          /^(xl|[2-6]xl)$/.test(String(rest.size ?? "")) &&
+          "oui-font-bold",
+        className,
+        // Figures below 20px, coloured ones included, are never bold.
+        /(^|\s)oui-font-bold(\s|$)/.test(className ?? "") &&
+          !/^(xl|[2-6]xl)$/.test(String(rest.size ?? "")) &&
+          !/(^|\s)oui-text-(xl|[2-6]xl)(\s|$)/.test(className ?? "") &&
+          "oui-font-semibold",
+      )}
     >
       {childWithUnit}
     </Text>

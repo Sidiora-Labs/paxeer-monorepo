@@ -1,7 +1,6 @@
 import * as React from "react";
 import * as CheckboxPrimitive from "@radix-ui/react-checkbox";
-import { cnBase } from "tailwind-variants";
-import { tv } from "../utils/tv";
+import { tv, cnBase } from "tailwind-variants";
 
 /**
  * 16px on desktop, 20px under 1024px. Checkbox: radius 4, 1.5px secondary
@@ -69,12 +68,17 @@ const Checkbox = React.forwardRef<
         )}
       >
         {variant === "checkBox" ? (
-          <CheckboxIcon className="oui-h-full oui-w-full oui-text-primary" />
+          <CheckboxIcon
+            className={cnBase(
+              "oui-h-full oui-w-full [&>path]:[fill-opacity:1]",
+              color === "primary" ? "oui-text-primary" : "oui-text-primary",
+            )}
+          />
         ) : (
           <div
             className={cnBase(
               "oui-h-1.5 oui-w-1.5 oui-rounded-full",
-              "oui-bg-primary",
+              color === "primary" ? "oui-bg-primary" : "oui-bg-primary",
             )}
           />
         )}
@@ -101,6 +105,7 @@ export const CheckboxIcon: React.FC<React.SVGProps<SVGSVGElement>> = (
       fillRule="evenodd"
       clipRule="evenodd"
       d="M3.078.71A2.333 2.333 0 0 0 .745 3.041v5.834a2.333 2.333 0 0 0 2.333 2.333H8.91a2.333 2.333 0 0 0 2.334-2.333V3.042A2.333 2.333 0 0 0 8.91.71zm5.83 2.555a.7.7 0 0 1 .488-.182c.174 0 .355.056.488.182a.643.643 0 0 1 0 .93L5.129 8.728a.723.723 0 0 1-.975 0L2.115 6.785a.644.644 0 0 1 0-.93.724.724 0 0 1 .977 0l1.55 1.476z"
+      fillOpacity=".8"
     />
   </svg>
 );

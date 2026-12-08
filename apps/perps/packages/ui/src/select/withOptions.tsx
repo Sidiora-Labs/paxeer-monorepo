@@ -40,6 +40,16 @@ export const defaultOptionRenderer = (
         ?.replace(" ", "_")}`}
     >
       {option.label}
+      {currentValue == option.value && (
+        // The selected row's check is drawn by the item itself.
+        <Box
+          width={4}
+          height={4}
+          gradient="brand"
+          r="full"
+          className="oui-hidden"
+        />
+      )}
     </SelectItem>
   );
 };

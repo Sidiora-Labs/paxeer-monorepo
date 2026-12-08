@@ -59,7 +59,7 @@ export const AlertDialog: FC<AlertDialogProps> = (props) => {
         label: okLabel,
         size: "md",
         fullWidth: true,
-        className: "oui-w-full lg:oui-w-[154px]",
+        className: "oui-min-w-24",
         onClick: onOk,
         ...props.actions?.primary,
       } as DialogAction;
@@ -79,15 +79,16 @@ export const AlertDialog: FC<AlertDialogProps> = (props) => {
       onOpenChange={onOpenChange}
       classNames={{
         content: cnBase(
-          "oui-bg-base-8 oui-font-semibold oui-border oui-border-line-6",
-          "oui-p-4 oui-pt-0 lg:oui-p-5 lg:oui-pt-0",
+          "oui-bg-base-8 oui-border oui-border-line-6",
+          // Confirmations carry no hairline under the header.
+          "[&>div:first-child+div]:oui-hidden",
           classNames?.content
         ),
-        body: cnBase("oui-py-4 lg:oui-py-5", classNames?.body),
-        footer: cnBase(
-          "oui-justify-center oui-pb-0 oui-pt-2 lg:oui-pt-3",
-          classNames?.footer
+        body: cnBase(
+          "oui-py-4 lg:oui-py-6 oui-text-sm oui-text-base-contrast-80",
+          classNames?.body
         ),
+        footer: cnBase("oui-justify-end", classNames?.footer),
       }}
     >
       {message}

@@ -1,10 +1,12 @@
 import * as React from "react";
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
-import { tv } from "../utils/tv";
+import { tv } from "tailwind-variants";
+import { CheckIcon } from "../icon/check";
 
 /**
  * Radio item: circle 16px on desktop, 20px under 1024px, 1.5px secondary
- * border; checked = primary ring around a 6px primary dot.
+ * border; checked = primary ring around a 6px primary dot. The indicator
+ * glyph's path is hidden so its box alone draws the dot.
  */
 const radioVariants = tv({
   slots: {
@@ -30,8 +32,6 @@ const radioVariants = tv({
       "disabled:oui-cursor-not-allowed",
       "disabled:oui-opacity-disabled",
     ],
-    indicator: "oui-flex oui-h-full oui-w-full oui-items-center oui-justify-center",
-    dot: "oui-block oui-h-1.5 oui-w-1.5 oui-rounded-full oui-bg-primary",
   },
 });
 
@@ -50,13 +50,13 @@ const RadioGroupItem = React.forwardRef<
   React.ElementRef<typeof RadioGroupPrimitive.Item>,
   React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Item>
 >(({ className, ...props }, ref) => {
-  const { item, indicator, dot } = radioVariants({
+  const { item } = radioVariants({
     className,
   });
   return (
     <RadioGroupPrimitive.Item ref={ref} className={item()} {...props}>
-      <RadioGroupPrimitive.Indicator className={indicator()}>
-        <span className={dot()} />
+      <RadioGroupPrimitive.Indicator className="oui-flex oui-h-full oui-w-full oui-items-center oui-justify-center">
+        <CheckIcon className="oui-block oui-h-1.5 oui-w-1.5 oui-rounded-full oui-bg-primary [&>path]:oui-hidden" />
       </RadioGroupPrimitive.Indicator>
     </RadioGroupPrimitive.Item>
   );
