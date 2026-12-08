@@ -15,9 +15,9 @@ export const CancelButton: FC<{
 
   return (
     <ThrottledButton
-      size="sm"
-      variant={"outlined"}
-      color={"secondary"}
+      size="xs"
+      variant={"text"}
+      color={"primary"}
       onClick={(event) => {
         if (!onCancelOrder) return;
         event.preventDefault();
@@ -28,7 +28,7 @@ export const CancelButton: FC<{
             (res: any) => res,
             (error: any) => {
               toast.error(error.message);
-            }
+            },
           )
           .finally(() => {
             setIsLoading(false);
