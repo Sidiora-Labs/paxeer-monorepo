@@ -100,6 +100,7 @@ const DepositAndWithdrawButton: React.FC<
         onClick={onDeposit}
       >
         <ArrowDownShortIcon
+          size={16}
           color="inherit"
           opacity={mergedDisabled ? 0.4 : 1}
           className="oui-rotate-0 oui-text-primary-contrast"
@@ -115,6 +116,7 @@ const DepositAndWithdrawButton: React.FC<
         data-testid="oui-testid-assetView-withdraw-button"
       >
         <ArrowDownShortIcon
+          size={16}
           color="inherit"
           opacity={mergedDisabled ? 0.4 : 1}
           className="oui-rotate-180 oui-text-base-contrast"
@@ -190,13 +192,13 @@ const DataFilterSection: React.FC<
   return (
     <DataFilter
       className={[
-        // Filters as small dropdown chips: pill 32 tall, control fill, no
-        // border, 14/600 label, 8 apart.
+        // Filters as small dropdown chips: pill 32 tall, control fill in both
+        // themes (over the field's light fill), no border, 14/600 label, 8 apart.
         "oui-gap-x-2 oui-border-none oui-py-0",
         "[&_[role=combobox]]:oui-h-control-sm",
         "[&_[role=combobox]]:oui-rounded-full",
         "[&_[role=combobox]]:oui-border-0",
-        "[&_[role=combobox]]:oui-bg-base-6",
+        "[&_[role=combobox]]:!oui-bg-base-6",
         "[&_[role=combobox]]:oui-px-3",
         "[&_[role=combobox]]:oui-text-sm",
         "[&_[role=combobox]]:oui-font-semibold",
@@ -313,8 +315,10 @@ export const AssetsDataTable: React.FC<
 export const AssetsTable: React.FC<AssetsWidgetProps> = (props) => {
   const { t } = useTranslation();
   return (
+    // The card holding the tabs and the table: radius 8, panel fill, 1px
+    // hairline, 24 padding.
     <Card
-      className="oui-border-none oui-bg-transparent oui-p-0 oui-shadow-none"
+      className="oui-rounded oui-border oui-border-line oui-bg-base-9 oui-shadow-none"
       classNames={{ content: "!oui-pt-0" }}
     >
       <Tabs
@@ -326,7 +330,7 @@ export const AssetsTable: React.FC<AssetsWidgetProps> = (props) => {
       >
         <TabPanel value="assets" className="" title={t("common.assets")}>
           <Flex
-            className="oui-rounded oui-border oui-border-line oui-bg-base-9 oui-p-gutter"
+            className="oui-border-b oui-border-line oui-pb-gutter"
             direction={"row"}
             itemAlign={"center"}
             justify={"between"}
@@ -355,14 +359,15 @@ export const AssetsTable: React.FC<AssetsWidgetProps> = (props) => {
               props,
             )}
             classNames={{
+              // Inside the page card the account tables sit flat on it.
               scrollRoot:
-                "oui-max-h-[70vh] oui-overflow-y-auto oui-custom-scrollbar oui-w-full",
+                "oui-max-h-[70vh] oui-overflow-y-auto oui-custom-scrollbar oui-w-full !oui-rounded-none !oui-border-0 !oui-bg-transparent !oui-p-0",
             }}
           />
         </TabPanel>
         <TabPanel
           value="convertHistory"
-          className="oui-mt-4 oui-rounded oui-border oui-border-line oui-bg-base-9 oui-p-gutter"
+          className="oui-mt-4"
           title={t("portfolio.overview.tab.convert.history")}
         >
           <React.Suspense fallback={null}>

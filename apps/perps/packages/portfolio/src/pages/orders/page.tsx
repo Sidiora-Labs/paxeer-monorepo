@@ -36,7 +36,7 @@ export const OrdersPage: React.FC<{ sharePnLConfig?: SharePnLConfig }> = (
             onClick={onDownload}
           >
             {t("common.download")}
-            <TooltipIcon className="oui-ms-1 oui-text-base-contrast-36" />
+            <TooltipIcon className="oui-ms-1 oui-size-4 oui-text-base-contrast-36" />
           </Button>
         </Tooltip>
       </Flex>

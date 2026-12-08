@@ -65,14 +65,14 @@ export const FeeTierTable: React.FC<FeeTierTableProps> = (props) => {
         return {
           "data-state": "active",
           className: cn(
-            "oui-pointer-events-none oui-h-row-table oui-text-base-contrast-80 oui-gradient-brand",
+            "oui-pointer-events-none oui-h-control-xl xl:oui-h-row-table oui-text-base-contrast-80 oui-gradient-brand",
           ),
           ...config.active,
         };
       } else {
         return {
           "data-state": "none",
-          className: cn("oui-h-row-table"),
+          className: cn("oui-h-control-xl xl:oui-h-row-table"),
           ...config.normal,
         };
       }

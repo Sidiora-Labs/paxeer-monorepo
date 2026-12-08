@@ -101,21 +101,22 @@ export const PositionsPage: React.FC<PositionsProps> = (props) => {
           "oui-px-gutter oui-pb-gutter max-xl:oui-px-gutter-dense max-xl:oui-pb-gutter-dense",
           // Rows 48 on desktop; below 1024 the same rows become 60 tall list rows.
           "max-xl:[&_.oui-table-tbody-tr]:oui-h-row-dense",
-          // Filters as small dropdown chips above each table: pill 32 tall,
-          // control fill without a border, 14/600 label, 8 apart.
+          // Filters as small dropdown chips above each table: pill 36 tall on
+          // phones and 32 from 1024, control fill in both themes without a
+          // border, 14/600 label, 8 apart.
           "[&_.oui-data-filter-bar]:oui-gap-x-2 [&_.oui-data-filter-bar]:oui-py-2",
-          "[&_.oui-data-filter-bar_[role=combobox]]:oui-h-control-sm",
+          "[&_.oui-data-filter-bar_[role=combobox]]:oui-h-9 xl:[&_.oui-data-filter-bar_[role=combobox]]:oui-h-control-sm",
           "[&_.oui-data-filter-bar_[role=combobox]]:oui-rounded-full",
           "[&_.oui-data-filter-bar_[role=combobox]]:oui-border-0",
-          "[&_.oui-data-filter-bar_[role=combobox]]:oui-bg-base-6",
+          "[&_.oui-data-filter-bar_[role=combobox]]:!oui-bg-base-6",
           "[&_.oui-data-filter-bar_[role=combobox]]:oui-px-3",
           "[&_.oui-data-filter-bar_[role=combobox]]:oui-text-sm",
           "[&_.oui-data-filter-bar_[role=combobox]]:oui-font-semibold",
           "[&_.oui-data-filter-bar_[role=combobox]]:oui-text-base-contrast",
-          "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-h-control-sm",
+          "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-h-9 xl:[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-h-control-sm",
           "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-rounded-full",
           "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-border-0",
-          "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-bg-base-6",
+          "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:!oui-bg-base-6",
           "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-px-3",
           "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-text-sm",
           "[&_.oui-data-filter-bar_.oui-datepicker-trigger]:oui-font-semibold",

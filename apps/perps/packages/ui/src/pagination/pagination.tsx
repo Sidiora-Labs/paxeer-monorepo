@@ -186,7 +186,7 @@ const Paginations = (props: PaginationProps) => {
           </Text>
           <div
             className={
-              "oui-w-20 [&_button]:oui-h-control-sm [&_button]:oui-rounded-full [&_button]:oui-border-0 [&_button]:oui-bg-base-6 [&_button]:oui-px-3 [&_button]:oui-text-sm [&_button]:oui-text-base-contrast-80 [&_button]:oui-shadow-none"
+              "oui-w-20 [&_button]:oui-h-9 xl:[&_button]:oui-h-control-sm [&_button]:oui-rounded-full [&_button]:oui-border-0 [&_button]:oui-bg-base-6 [&_button]:oui-px-3 [&_button]:oui-text-sm [&_button]:oui-text-base-contrast-80 [&_button]:oui-shadow-none"
             }
           >
             <Select.options
