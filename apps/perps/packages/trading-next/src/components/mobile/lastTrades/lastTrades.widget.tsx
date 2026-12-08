@@ -6,8 +6,8 @@ export const MWebLastTrades: React.FC<{ symbol: string }> = (props) => {
     <LastTradesWidget
       symbol={props.symbol}
       classNames={{
-        root: "oui-px-3 ",
-        list: "oui-min-h-[141px] oui-max-h-[202px] oui-w-full",
+        root: "oui-px-4",
+        list: "oui-min-h-36 oui-max-h-52 oui-w-full",
         listHeader: "oui-text-xs oui-text-base-contrast-36",
         listItem: {
           left: "oui-text-xs",

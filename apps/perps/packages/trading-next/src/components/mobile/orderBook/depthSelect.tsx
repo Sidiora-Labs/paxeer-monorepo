@@ -22,10 +22,9 @@ export const DepthSelect: FC<DepthSelectProps> = (props) => {
       {/* <Select size={"small"} value={"0.001"} /> */}
       <Picker
         options={options}
-        fullWidth
-        size={"sm"}
+        size={"md"}
         value={props.value}
-        className="oui-text-2xs oui-text-base-contrast-54"
+        className="oui-w-fit oui-rounded-full oui-border-0 oui-bg-base-6 oui-text-xs oui-font-semibold oui-text-base-contrast"
         onValueChange={(value) => {
           //
           props.onChange?.(value);
