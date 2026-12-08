@@ -79,32 +79,6 @@ const iconButtonVariants = tv(
       color: "secondary",
     },
   },
-  {
-    twMergeConfig: {
-      prefix: "oui-",
-      // Named sizes from the shared preset, so a caller's class of the same
-      // group replaces the button's own (e.g. `oui-h-8` over `oui-h-control-md`).
-      theme: {
-        spacing: [
-          "control-xs",
-          "control-sm",
-          "control-md",
-          "control-lg",
-          "control-xl",
-          "row-book",
-          "row-dense",
-          "row-table",
-          "row-setting",
-          "gutter",
-          "gutter-dense",
-          "pane-gap",
-          "panel-header",
-          "toolbar",
-        ],
-        opacity: ["disabled"],
-      },
-    },
-  },
 );
 
 interface IconButtonProps
