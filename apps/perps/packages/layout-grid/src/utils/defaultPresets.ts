@@ -8,6 +8,8 @@ import type {
 const S = TRADING_PANEL_IDS;
 
 // The market header sits in the top bar on desktop, so the presets start with the panels.
+// Book 5 of 24 columns (about 270 at 1440, near the split layout's 280) so its three columns read apart;
+// the chart gives up the column.
 const regularLayoutRule: GridLayoutItemSpec[] = [
   {
     panelId: S.MARKETS,
@@ -21,7 +23,7 @@ const regularLayoutRule: GridLayoutItemSpec[] = [
     panelId: S.TRADING_VIEW,
     x: 5,
     y: 0,
-    w: 10,
+    w: 9,
     h: 38,
     minW: 4,
     minH: 8,
@@ -29,9 +31,9 @@ const regularLayoutRule: GridLayoutItemSpec[] = [
   },
   {
     panelId: S.ORDERBOOK,
-    x: 15,
+    x: 14,
     y: 0,
-    w: 4,
+    w: 5,
     h: 38,
     minW: 3,
     minH: 4,
