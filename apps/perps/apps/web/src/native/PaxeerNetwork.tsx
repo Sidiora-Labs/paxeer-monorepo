@@ -70,7 +70,6 @@ import { PerpsPrecompileABI } from "@paxeer-network/paxeer-backend/core/network/
 import Link from "next/link";
 import { CookieBanner } from "../legal/CookieBanner";
 import { WORKSPACE_THEME_CSS_VARS } from "../theme/workspaceTheme";
-import { LIGHT_PRIMARY_THEME_CSS_VARS } from "../theme/lightPrimaryTheme";
 import {
   nativeLayoutBindings,
   registerNativeSplitLayout,
@@ -99,14 +98,6 @@ const theme = [
     mode: "dark",
     isDefault: true,
     cssVars: WORKSPACE_THEME_CSS_VARS,
-  },
-  {
-    id: "light",
-    name: "Paxeer Xtrades",
-    displayName: "Light",
-    // The light theme keeps the dark surfaces and carries a light primary.
-    mode: "dark",
-    cssVars: LIGHT_PRIMARY_THEME_CSS_VARS,
   },
 ];
 const menus = [
