@@ -24,14 +24,24 @@ export const FundingRateModal: React.FC<FundingRateModalState> = (props) => {
       return null;
     }
     return (
-      <Flex justify="between" itemAlign={"center"} width={"100%"}>
-        <Text intensity={54}>
+      <Flex
+        justify="between"
+        itemAlign={"center"}
+        width={"100%"}
+        height={"var(--oui-control-xl)"}
+        gap={4}
+      >
+        <Text size="sm" intensity={54}>
           {annualizedValue
             ? `${label}/ ${t("trading.fundingRate.annualized")}`
             : label}
         </Text>
-        <Flex itemAlign="end" gap={1} className="oui-text-base-contrast-80">
-          <Text intensity={80}>{value}</Text>
+        <Flex
+          itemAlign="end"
+          gap={1}
+          className="oui-text-sm oui-font-semibold oui-text-base-contrast"
+        >
+          <Text size="sm" weight="semibold" intensity={98}>{value}</Text>
           {annualizedValue && " / "}
           {annualizedValue && annualizedValue}
         </Flex>
@@ -39,19 +49,31 @@ export const FundingRateModal: React.FC<FundingRateModalState> = (props) => {
     );
   };
   return (
-    <Flex width={"100%"} itemAlign={"center"} direction="column" gap={1}>
-      <Flex justify="between" itemAlign={"center"} width={"100%"}>
-        <Text intensity={54}>
+    <Flex width={"100%"} itemAlign={"center"} direction="column" gap={0}>
+      <Flex
+        justify="between"
+        itemAlign={"center"}
+        width={"100%"}
+        height={"var(--oui-control-xl)"}
+        gap={4}
+      >
+        <Text size="sm" intensity={54}>
           {t("trading.fundingRate.predFundingRate.interval")}
         </Text>
-        <Text intensity={80}>{fundingPeriod}</Text>
+        <Text size="sm" weight="semibold" intensity={98}>{fundingPeriod}</Text>
       </Flex>
-      <Flex justify="between" itemAlign={"center"} width={"100%"}>
-        <Text intensity={54}>
+      <Flex
+        justify="between"
+        itemAlign={"center"}
+        width={"100%"}
+        height={"var(--oui-control-xl)"}
+        gap={4}
+      >
+        <Text size="sm" intensity={54}>
           {t("trading.fundingRate.predFundingRate.cap")} /
           {t("trading.fundingRate.predFundingRate.floor")}
         </Text>
-        <Text intensity={80}>
+        <Text size="sm" weight="semibold" intensity={98}>
           {capFunding} / {floorFunding}
         </Text>
       </Flex>
