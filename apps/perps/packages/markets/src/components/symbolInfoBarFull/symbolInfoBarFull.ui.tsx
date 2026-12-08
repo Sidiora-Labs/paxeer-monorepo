@@ -242,7 +242,7 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
               <SymbolDisplay
                 formatString="base"
                 size="base"
-                className="oui-text-base oui-font-semibold oui-text-base-contrast"
+                className="oui-text-base oui-font-semibold oui-text-base-contrast [&_span]:oui-text-base"
                 showBadge={false}
               >
                 {symbol}
