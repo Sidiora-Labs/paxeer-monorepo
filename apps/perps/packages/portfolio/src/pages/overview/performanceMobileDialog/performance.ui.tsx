@@ -62,7 +62,13 @@ export const PerformanceMobileUI: React.FC<
       <Tabs
         value={period}
         defaultValue={PeriodType.WEEK}
-        classNames={{ tabsList: "oui-justify-between", trigger: "oui-w-1/3" }}
+        variant="contained"
+        size="xl"
+        classNames={{
+          tabsList: "oui-justify-between oui-gap-x-2 oui-pb-3",
+          trigger:
+            "oui-h-9 oui-w-1/3 oui-bg-transparent oui-text-base-contrast-54 hover:oui-bg-base-6 data-[state=active]:oui-bg-primary/[0.12] data-[state=active]:oui-text-primary",
+        }}
         onValueChange={(value) => onPeriodChange(value as PeriodType)}
       >
         <TabPanel
@@ -116,9 +122,9 @@ export const PerformanceMobileUI: React.FC<
           gap={1}
           direction="column"
           itemAlign="start"
-          className="oui-w-1/3 oui-rounded-lg oui-bg-base-7 oui-px-2 oui-py-1.5"
+          className="oui-w-1/3 oui-rounded-xl oui-bg-base-9 oui-px-3 oui-py-2"
         >
-          <Text className="oui-truncate" intensity={36} size="2xs">
+          <Text className="oui-truncate" intensity={54} size="2xs">
             {t("portfolio.overview.performance.roi", { period: curPeriod })}
           </Text>
           <Text.numeral size="sm" visible={visible} rule="percentages" coloring>
@@ -129,9 +135,9 @@ export const PerformanceMobileUI: React.FC<
           gap={1}
           direction="column"
           itemAlign="start"
-          className="oui-w-1/3 oui-rounded-lg oui-bg-base-7 oui-px-2 oui-py-1.5"
+          className="oui-w-1/3 oui-rounded-xl oui-bg-base-9 oui-px-3 oui-py-2"
         >
-          <Text className="oui-truncate" intensity={36} size="2xs">
+          <Text className="oui-truncate" intensity={54} size="2xs">
             {t("portfolio.overview.performance.pnl", { period: curPeriod })}
           </Text>
           <Text.numeral size="sm" visible={visible} coloring showIdentifier>
@@ -142,9 +148,9 @@ export const PerformanceMobileUI: React.FC<
           gap={1}
           direction="column"
           itemAlign="start"
-          className="oui-w-1/3 oui-rounded-lg oui-bg-base-7 oui-px-2 oui-py-1.5"
+          className="oui-w-1/3 oui-rounded-xl oui-bg-base-9 oui-px-3 oui-py-2"
         >
-          <Text className="oui-truncate" intensity={36} size="2xs">
+          <Text className="oui-truncate" intensity={54} size="2xs">
             {t("portfolio.overview.performance.volume", { period: curPeriod })}
           </Text>
           <Text.numeral size="sm" visible={visible} coloring={false}>
@@ -152,11 +158,16 @@ export const PerformanceMobileUI: React.FC<
           </Text.numeral>
         </Flex>
       </Flex>
-      <Tabs defaultValue={"dailyPnl"} showScrollIndicator>
+      <Tabs
+        defaultValue={"dailyPnl"}
+        variant="text"
+        size="md"
+        showScrollIndicator
+      >
         <TabPanel
           value={"dailyPnl"}
           title={t("portfolio.overview.performance.dailyPnl")}
-          className="oui-min-h-40"
+          className="oui-min-h-40 oui-pt-3"
         >
           {invisible || !data.length ? (
             <EmptyDataState className="oui-min-h-40 oui-justify-center" />
@@ -171,7 +182,7 @@ export const PerformanceMobileUI: React.FC<
         <TabPanel
           value={"cumulativePnl"}
           title={t("portfolio.overview.performance.cumulativePnl")}
-          className="oui-min-h-40"
+          className="oui-min-h-40 oui-pt-3"
         >
           {invisible || !data.length ? (
             <EmptyDataState className="oui-min-h-40 oui-justify-center" />
@@ -186,7 +197,7 @@ export const PerformanceMobileUI: React.FC<
         <TabPanel
           value={"dailyVolume"}
           title={t("portfolio.overview.performance.dailyVolume")}
-          className="oui-min-h-40"
+          className="oui-min-h-40 oui-pt-3"
         >
           {invisible || !data.length ? (
             <EmptyDataState className="oui-min-h-40 oui-justify-center" />
@@ -201,7 +212,7 @@ export const PerformanceMobileUI: React.FC<
         <TabPanel
           value={"cumulativeVolume"}
           title={t("portfolio.overview.performance.cumulativeVolume")}
-          className="oui-min-h-40"
+          className="oui-min-h-40 oui-pt-3"
         >
           {invisible || !data.length ? (
             <EmptyDataState className="oui-min-h-40 oui-justify-center" />

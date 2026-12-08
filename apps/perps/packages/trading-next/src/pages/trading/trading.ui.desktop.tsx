@@ -235,7 +235,7 @@ export const DesktopLayout: React.FC<DesktopLayoutProps> = (props) => {
 
   const defaultLayoutHostClassName = cn(
     "oui-flex oui-flex-1 oui-overflow-auto",
-    max2XL && "oui-size-full oui-min-w-[1018px] oui-px-3 oui-py-2",
+    max2XL && "oui-size-full oui-min-w-[1018px] oui-p-3",
   );
   const defaultLayoutHostStyle = max2XL
     ? {

@@ -36,7 +36,7 @@ export const ConvertRate: FC<ConvertRateProps> = (props) => {
 
   return (
     <Flex width={"100%"} itemAlign="center" justify="between">
-      <Text size="2xs" intensity={36}>
+      <Text size="xs" intensity={54}>
         {t("transfer.deposit.convertRate")}
       </Text>
       <Flex
@@ -44,7 +44,7 @@ export const ConvertRate: FC<ConvertRateProps> = (props) => {
         gap={1}
         className={cn(
           props.className,
-          "oui-text-2xs oui-text-base-contrast-36",
+          "oui-text-xs oui-font-normal oui-tabular-nums oui-text-base-contrast-54",
         )}
       >
         <Text intensity={80}>1</Text>

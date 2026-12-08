@@ -45,7 +45,7 @@ export const CopyAddress: FC<CopyAddressProps> = ({ address }) => {
     <Flex
       gap={1}
       itemAlign="start"
-      className="oui-mt-6 oui-w-full oui-cursor-pointer oui-justify-center"
+      className="oui-mt-4 oui-w-full oui-cursor-pointer oui-justify-center"
       onClick={handleCopy}
     >
       <Text
@@ -55,7 +55,7 @@ export const CopyAddress: FC<CopyAddressProps> = ({ address }) => {
       >
         {address}
       </Text>
-      <Box className="oui-mt-0.5 oui-shrink-0">
+      <Box className="oui-shrink-0">
         <CopyIcon copied={copied} />
       </Box>
     </Flex>

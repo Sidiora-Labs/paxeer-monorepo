@@ -13,5 +13,5 @@ export const Trading: FC<TradingState> = (props) => {
     return <MobileLayout {...props} />;
   }
   // className: oui-h-[calc(100vh_-_48px_-_29px_-_16px)]
-  return <InjectableDesktopLayout className="oui-bg-base-10" {...props} />;
+  return <InjectableDesktopLayout className="oui-bg-canvas" {...props} />;
 };

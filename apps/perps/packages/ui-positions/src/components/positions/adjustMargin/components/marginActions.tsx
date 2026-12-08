@@ -15,10 +15,10 @@ export const MarginActions: FC<MarginActionsProps> = ({
   const { t } = useTranslation();
 
   const tabBase =
-    "oui-h-7 oui-rounded-[4px] oui-text-xs oui-font-semibold oui-transition-colors";
+    "oui-h-control-sm oui-rounded-full oui-px-3 oui-text-sm oui-font-semibold oui-transition-colors";
 
   return (
-    <Flex className="oui-w-full oui-gap-[6px]">
+    <Flex className="oui-w-full oui-gap-2 oui-rounded-full oui-bg-base-7 oui-p-1">
       <Button
         size="md"
         fullWidth
@@ -26,9 +26,10 @@ export const MarginActions: FC<MarginActionsProps> = ({
         color="secondary"
         className={cn(
           tabBase,
-          isAdd && "oui-bg-base-5 oui-text-base-contrast-98",
+          isAdd &&
+            "oui-bg-base-5 oui-text-base-contrast-98 hover:oui-bg-base-5",
           !isAdd &&
-            "oui-bg-base-7 oui-text-base-contrast-54 hover:oui-text-base-contrast-80",
+            "oui-bg-transparent oui-text-base-contrast-54 hover:oui-bg-transparent hover:oui-text-base-contrast-80",
         )}
         onClick={() => onTabChange("add")}
       >
@@ -42,9 +43,9 @@ export const MarginActions: FC<MarginActionsProps> = ({
         className={cn(
           tabBase,
           !isAdd &&
-            "oui-bg-base-5 oui-text-base-contrast-98 hover:oui-text-base-contrast-80",
+            "oui-bg-base-5 oui-text-base-contrast-98 hover:oui-bg-base-5",
           isAdd &&
-            "oui-bg-base-7 oui-text-base-contrast-54 hover:oui-text-base-contrast-80",
+            "oui-bg-transparent oui-text-base-contrast-54 hover:oui-bg-transparent hover:oui-text-base-contrast-80",
         )}
         onClick={() => onTabChange("reduce")}
       >

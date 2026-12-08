@@ -76,12 +76,12 @@ export const OrderInfo = (props: Props) => {
         className={cn("oui-gap-2 ", props.classNames?.symbol)}
       >
         <Flex gap={1} itemAlign={"center"}>
-          <TokenIcon symbol={symbol} className="oui-size-5" />
+          <TokenIcon symbol={symbol} className="oui-size-6" />
           <Text.formatted
             className="oui-whitespace-nowrap oui-break-normal"
             rule="symbol"
             formatString="base"
-            size="sm"
+            size="base"
             weight="semibold"
             intensity={98}
             suffix={<SymbolBadge symbol={symbol ?? ""} />}
@@ -92,14 +92,14 @@ export const OrderInfo = (props: Props) => {
         {marginModeLabel && (
           <Text
             size="2xs"
-            className="oui-h-[18px] oui-rounded oui-bg-base-7 oui-px-2 oui-font-semibold oui-text-base-contrast-36"
+            className="oui-inline-flex oui-h-5 oui-items-center oui-rounded-sm oui-bg-base-6 oui-px-2 oui-font-semibold oui-text-base-contrast-54"
           >
             {marginModeLabel}
           </Text>
         )}
         <Text
           size="2xs"
-          className="oui-h-[18px] oui-rounded oui-bg-base-7 oui-px-2 oui-font-semibold oui-text-base-contrast-36"
+          className="oui-inline-flex oui-h-5 oui-items-center oui-rounded-sm oui-bg-base-6 oui-px-2 oui-font-semibold oui-text-base-contrast-54"
         >
           {currentLeverage}x
         </Text>
@@ -108,7 +108,7 @@ export const OrderInfo = (props: Props) => {
         cols={2}
         gapX={2}
         gapY={1}
-        className={cn("oui-w-full oui-gap-x-2 ", props.classNames?.container)}
+        className={cn("oui-w-full oui-gap-x-4", props.classNames?.container)}
       >
         <Flex justify={"between"} className=" oui-text-base-contrast-36">
           <Text size="2xs">{t("common.quantity")}</Text>

@@ -111,15 +111,15 @@ export const AddWalletDialog: FC<AddWalletDialogProps> = ({
       open={open}
       onOpenChange={onOpenChange}
       title={t("transfer.withdraw.addExternalWallet")}
-      size="sm"
+      size="md"
     >
-      <Box className="oui-flex oui-flex-col oui-gap-6 oui-font-semibold oui-tracking-[0.03em]">
+      <Box className="oui-flex oui-flex-col oui-gap-6 oui-font-semibold">
         <Flex justify="between">
           <Text size="sm" intensity={54}>
             {t("common.network")}
           </Text>
           <Flex gapX={1}>
-            <ChainIcon chainId={"" + chain?.id} className="oui-w-4 oui-h-4" />
+            <ChainIcon chainId={"" + chain?.id} className="oui-size-4" />
             <Text size="sm">{chain?.info?.network_infos?.shortName}</Text>
           </Flex>
         </Flex>
@@ -137,15 +137,15 @@ export const AddWalletDialog: FC<AddWalletDialogProps> = ({
         </Flex>
         <Box className="oui-flex oui-flex-col oui-gap-1">
           <Flex justify="between">
-            <Text size="2xs" intensity={54}>
+            <Text size="xs" intensity={54}>
               {t("transfer.withdraw.addExternalWallet.label")}
             </Text>
             {isValidating && (
-              <Spinner className="oui-w-3.5 oui-h-3.5 oui-text-base-contrast-36" />
+              <Spinner className="oui-size-4 oui-text-base-contrast-36" />
             )}
             {showProtocolLabel && (
               <Text
-                size="2xs"
+                size="xs"
                 className={cn(
                   isNetworkMismatch
                     ? "oui-text-danger"
@@ -156,7 +156,7 @@ export const AddWalletDialog: FC<AddWalletDialogProps> = ({
               </Text>
             )}
             {showInlineInvalid && (
-              <Text size="2xs" className="oui-text-danger">
+              <Text size="xs" className="oui-text-danger">
                 {t("common.invalid")}
               </Text>
             )}
@@ -166,11 +166,11 @@ export const AddWalletDialog: FC<AddWalletDialogProps> = ({
             onValueChange={onAddressChange}
             autoFocus
             color={showBorderDanger ? "danger" : undefined}
-            className="oui-bg-base-6"
+            className="oui-h-control-lg oui-rounded"
             classNames={{ input: "oui-text-base-contrast" }}
             suffix={
               address && (
-                <Box className="oui-ms-2.5 oui-me-2 oui-cursor-pointer">
+                <Box className="oui-ms-2 oui-cursor-pointer">
                   <CloseRoundFillIcon
                     size={16}
                     onClick={onClear}
@@ -189,7 +189,7 @@ export const AddWalletDialog: FC<AddWalletDialogProps> = ({
                   r="full"
                   className="oui-bg-danger-light"
                 />
-                <Text size="2xs" className="oui-text-danger-light">
+                <Text size="xs" className="oui-text-danger-light">
                   {t("transfer.withdraw.addExternalWallet.networkMismatch", {
                     networkLabel: requiredNetworkLabel,
                   })}
@@ -203,7 +203,7 @@ export const AddWalletDialog: FC<AddWalletDialogProps> = ({
           fullWidth
           onClick={handleConfirm}
           disabled={!address || isValidating || !isValid || isNetworkMismatch}
-          className="oui-mt-2"
+          className="oui-mt-2 oui-h-control-xl oui-text-base"
         >
           {t("common.confirm")}
         </Button>

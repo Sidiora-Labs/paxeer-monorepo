@@ -35,76 +35,79 @@ export const PortfolioHandleMobile: FC<Props> = (props) => {
     <Flex
       direction={"row"}
       width={"100%"}
-      height={"71px"}
-      className="oui-gap-3 oui-bg-transparent"
+      className="oui-gap-2 oui-bg-transparent"
     >
       {props.isMainAccount && (
         <Flex
-          direction="column"
-          gapY={2}
+          direction="row"
+          gapX={1}
           itemAlign={"center"}
-          className="oui-flex-1 oui-cursor-pointer"
+          justify={"center"}
+          className="oui-relative oui-min-w-0 oui-flex-1 oui-cursor-pointer oui-rounded-full oui-border oui-border-solid oui-px-2 oui-py-2 oui-transition-colors oui-border-transparent oui-bg-primary-darken oui-text-primary-contrast active:oui-bg-primary-darken/80"
           onClick={props?.onDeposit}
         >
-          <div className="oui-flex oui-size-[48px] oui-items-center oui-justify-center oui-rounded-xl oui-bg-base-9">
-            <ArrowDownSquareFillIcon size={28} color="white" opacity={1} />
+          <div className="oui-flex oui-size-5 oui-flex-none oui-items-center oui-justify-center">
+            <ArrowDownSquareFillIcon size={16} color="inherit" opacity={1} />
           </div>
-          <Text className="oui-text-base-80 oui-text-2xs">
+          <Text className="oui-truncate oui-text-sm oui-font-semibold oui-text-inherit">
             {t("common.deposit")}
           </Text>
         </Flex>
       )}
       {props.hasSubAccount && (
         <Flex
-          direction="column"
-          gapY={2}
+          direction="row"
+          gapX={1}
           itemAlign={"center"}
-          className="oui-flex-1 oui-cursor-pointer"
+          justify={"center"}
+          className="oui-relative oui-min-w-0 oui-flex-1 oui-cursor-pointer oui-rounded-full oui-border oui-border-solid oui-px-2 oui-py-2 oui-transition-colors oui-border-line-12 oui-bg-base-6 oui-text-base-contrast active:oui-bg-base-5"
           onClick={props?.onTransfer}
         >
-          <div className="oui-flex oui-size-[48px] oui-items-center oui-justify-center oui-rounded-xl oui-bg-base-9">
-            <ArrowLeftRightIcon size={28} color="white" opacity={1} />
+          <div className="oui-flex oui-size-5 oui-flex-none oui-items-center oui-justify-center">
+            <ArrowLeftRightIcon size={16} color="inherit" opacity={1} />
           </div>
-          <Text className="oui-text-base-80 oui-text-2xs">
+          <Text className="oui-truncate oui-text-sm oui-font-semibold oui-text-inherit">
             {t("common.transfer")}
           </Text>
         </Flex>
       )}
       {props.isMainAccount && (
         <Flex
-          direction="column"
-          gapY={2}
+          direction="row"
+          gapX={1}
           itemAlign={"center"}
-          className="oui-flex-1 oui-cursor-pointer"
+          justify={"center"}
+          className="oui-relative oui-min-w-0 oui-flex-1 oui-cursor-pointer oui-rounded-full oui-border oui-border-solid oui-px-2 oui-py-2 oui-transition-colors oui-border-line-12 oui-bg-base-6 oui-text-base-contrast active:oui-bg-base-5"
           onClick={props?.onWithdraw}
         >
-          <div className="oui-flex oui-size-[48px] oui-items-center oui-justify-center oui-rounded-xl oui-bg-base-9">
-            <ArrowUpSquareFillIcon size={28} color="white" opacity={1} />
+          <div className="oui-flex oui-size-5 oui-flex-none oui-items-center oui-justify-center">
+            <ArrowUpSquareFillIcon size={16} color="inherit" opacity={1} />
           </div>
-          <Text className="oui-text-base-80 oui-text-2xs">
+          <Text className="oui-truncate oui-text-sm oui-font-semibold oui-text-inherit">
             {t("common.withdraw")}
           </Text>
         </Flex>
       )}
       <Flex
-        direction="column"
-        gapY={2}
+        direction="row"
+        gapX={1}
         itemAlign={"center"}
-        className="oui-flex-1 oui-cursor-pointer"
+        justify={"center"}
+        className="oui-relative oui-min-w-0 oui-flex-1 oui-cursor-pointer oui-rounded-full oui-border oui-border-solid oui-px-2 oui-py-2 oui-transition-colors oui-border-line-12 oui-bg-base-6 oui-text-base-contrast active:oui-bg-base-5"
       >
         <div
-          className="oui-flex oui-size-[48px] oui-items-center oui-justify-center oui-rounded-xl oui-bg-base-9"
+          className="oui-flex oui-size-5 oui-flex-none oui-items-center oui-justify-center after:oui-absolute after:oui-inset-0 after:oui-rounded-full after:oui-content-['']"
           onClick={onGotoHistory}
         >
           <CalendarMinusIcon
-            size={28}
-            color="white"
+            size={16}
+            color="inherit"
             opacity={1}
             viewBox="0 0 28 28"
-            className="oui-w-[28px] oui-h-[28px]"
+            className="oui-size-4"
           />
         </div>
-        <Text className="oui-text-base-80 oui-text-2xs">
+        <Text className="oui-truncate oui-text-sm oui-font-semibold oui-text-inherit">
           {t("trading.history")}
         </Text>
       </Flex>

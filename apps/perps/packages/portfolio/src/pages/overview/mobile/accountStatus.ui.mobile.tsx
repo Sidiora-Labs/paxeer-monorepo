@@ -35,26 +35,23 @@ const useCurrentStatus = () => {
   const statusText = {
     wrongNetwork: {
       description: t("connector.wrongNetwork.tooltip"),
-      rootClass:
-        "oui-bg-[linear-gradient(15deg,rgb(var(--oui-color-warning-darken))_0%,transparent_30%)]",
+      rootClass: "oui-bg-warning-darken/10",
       info: false,
     },
     connectWallet: {
       description: t("connector.trade.connectWallet.tooltip"),
       // Informational treatment: quiet brand tint with an info glyph.
-      rootClass: "oui-bg-[rgb(var(--oui-color-primary-light)/0.06)]",
+      rootClass: "oui-bg-primary/10",
       info: true,
     },
     notSignedIn: {
       description: t("connector.trade.createAccount.tooltip"),
-      rootClass:
-        "oui-bg-[linear-gradient(15deg,rgb(var(--oui-color-primary-darken))_0%,transparent_30%)]",
+      rootClass: "oui-bg-base-9",
       info: false,
     },
     disabledTrading: {
       description: t("connector.trade.enableTrading.tooltip"),
-      rootClass:
-        "oui-bg-[linear-gradient(15deg,rgb(var(--oui-color-primary-darken))_0%,transparent_30%)]",
+      rootClass: "oui-bg-base-9",
       info: false,
     },
     default: {
@@ -138,14 +135,14 @@ export const MoreIcon: FC<SVGProps<SVGSVGElement>> = (props) => (
 const EVMChains = () => {
   return (
     <div className="oui-relative oui-flex oui-items-center oui-justify-center">
-      <div className="oui-flex oui-h-[18px] oui-items-center oui-justify-center ">
+      <div className="oui-flex oui-h-4 oui-items-center oui-justify-center">
         <img
           src="/assets/static/sdk/portfolio/chains.png"
-          className="oui-relative oui-z-0 oui-h-[18px] oui-w-[49px]"
+          className="oui-relative oui-z-0 oui-h-4 oui-w-auto"
         />
       </div>
-      <div className="oui-relative oui-start-[-9px] oui-flex oui-items-center oui-justify-center oui-gap-1">
-        <div className="oui-flex oui-size-[18px] oui-items-center oui-justify-center oui-rounded-full oui-bg-base-5">
+      <div className="oui-relative -oui-start-2 oui-flex oui-items-center oui-justify-center oui-gap-1">
+        <div className="oui-flex oui-size-4 oui-items-center oui-justify-center oui-rounded-full oui-bg-base-5">
           <EVMChainPopover>
             <MoreIcon
               className="oui-relative oui-z-10 oui-size-3 oui-text-base-contrast-54 hover:oui-text-base-contrast"
@@ -185,7 +182,10 @@ const ShowAccount: FC = () => {
       return;
     }
     return (
-      <Flex className="oui-text-base oui-text-base-contrast" gapX={2}>
+      <Flex
+        className="oui-text-sm oui-font-semibold oui-text-base-contrast"
+        gapX={2}
+      >
         {formatAddress(state.address ?? "")}
         <button
           className="oui-cursor-pointer"
@@ -209,10 +209,7 @@ const ShowAccount: FC = () => {
 
     return (
       <Flex gapX={1} itemAlign={"center"} className="oui-text-2xs">
-        <img
-          src="/assets/static/sdk/solana-logo.png"
-          className="oui-w-[15px]"
-        />
+        <img src="/assets/static/sdk/solana-logo.png" className="oui-w-4" />
         Solana
       </Flex>
     );
@@ -221,18 +218,16 @@ const ShowAccount: FC = () => {
   const bgClass = useMemo(() => {
     let bg = "";
     if (currentNamespace == ChainNamespace.evm) {
-      bg =
-        "oui-bg-[linear-gradient(15deg,rgb(var(--oui-color-primary))_-11%,transparent_30%,transparent_77%,rgb(var(--oui-color-danger-darken))_100%)]";
+      bg = "oui-bg-base-9";
     } else if (currentNamespace == ChainNamespace.solana) {
-      bg =
-        "oui-bg-[linear-gradient(15deg,rgb(var(--oui-color-link))_-11%,transparent_30%,transparent_77%,rgb(var(--oui-color-success))_100%)]";
+      bg = "oui-bg-base-9";
     }
     return bg;
   }, [currentNamespace]);
   return (
     <div
       className={cn([
-        "oui-flex oui-h-[44px] oui-w-full oui-items-center oui-justify-between oui-rounded-[10px] oui-px-3 oui-py-[10px]",
+        "oui-flex oui-h-11 oui-w-full oui-items-center oui-justify-between oui-rounded-xl oui-px-3 oui-py-2",
         bgClass,
       ])}
     >
@@ -264,7 +259,7 @@ export const AccountStatusMobile: FC = () => {
   return (
     <div
       className={cn([
-        "oui-flex oui-h-[44px] oui-w-full oui-items-center oui-justify-center oui-gap-1.5 oui-rounded-[10px] oui-px-3 oui-py-[10px]",
+        "oui-flex oui-h-11 oui-w-full oui-items-center oui-justify-center oui-gap-2 oui-rounded-xl oui-px-3 oui-py-2",
         rootClass,
       ])}
     >
@@ -273,10 +268,8 @@ export const AccountStatusMobile: FC = () => {
       )}
       <div
         className={cn(
-          "oui-flex oui-items-center oui-justify-end oui-rounded-[10px] oui-text-xs oui-font-semibold",
-          info
-            ? "oui-text-primary oui-font-medium"
-            : "oui-text-base-contrast-54",
+          "oui-flex oui-items-center oui-justify-end oui-text-xs oui-font-semibold",
+          info ? "oui-text-primary" : "oui-text-base-contrast-54",
         )}
       >
         {description}

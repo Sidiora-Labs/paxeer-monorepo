@@ -225,7 +225,7 @@ export const SymbolInfo = (props: {
       list.push(
         <Tooltip
           key={`type-${record.type}`}
-          className="oui-min-w-[204px] oui-bg-base-5"
+          className="oui-min-w-52 oui-bg-base-5"
           arrow={{ className: "oui-fill-base-5" }}
           content={
             <Flex
@@ -302,9 +302,9 @@ export const SymbolInfo = (props: {
     <Flex gap={2} className="oui-py-1">
       <Box
         width={4}
-        height={38}
+        height={40}
         className={cn(
-          "oui-shrink-0 oui-rounded-[1px]",
+          "oui-shrink-0 oui-rounded-sm",
           record.side === "LONG" ? "oui-bg-trade-profit" : "oui-bg-trade-loss",
         )}
       />
@@ -414,7 +414,7 @@ export const NetPnL = (props: {
           </Flex>
         </Flex>
       }
-      className="oui-min-w-[204px] oui-bg-base-5"
+      className="oui-min-w-52 oui-bg-base-5"
       arrow={{
         className: "oui-fill-base-5",
       }}

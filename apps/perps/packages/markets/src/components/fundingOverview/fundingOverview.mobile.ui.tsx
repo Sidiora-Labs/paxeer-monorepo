@@ -20,12 +20,12 @@ export const MobileFundingOverview: FC<MobileFundingOverviewProps> = (
       loading={isLoading}
       onRow={() => {
         return {
-          className: cn("oui-h-[34px] oui-cursor-pointer"),
+          className: cn("oui-h-14 oui-cursor-pointer"),
         };
       }}
       classNames={{
-        header: "oui-h-9",
-        body: "oui-text-2xs",
+        header: "oui-h-9 oui-text-xs",
+        body: "oui-text-sm [&_.oui-text-2xs]:oui-text-sm",
       }}
       onSort={onSort}
       manualSorting

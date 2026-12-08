@@ -11,19 +11,16 @@ import {
 export const Title: FC<{ close: () => void }> = ({ close }) => {
   const { t } = useTranslation();
   return (
-    <div className="oui-w-full">
+    <div className="oui-w-full [&_button]:oui-size-8 [&_button]:oui-shrink-0 [&_button]:oui-bg-base-6 [&_button:hover]:oui-bg-base-5 [&_button:hover]:oui-text-base-contrast">
       <Flex justify="between" itemAlign="center">
-        <Text
-          className="oui-text-base oui-leading-6 oui-font-semibold oui-tracking-[0.48px]"
-          intensity={98}
-        >
+        <Text className="oui-text-lg oui-font-semibold" intensity={98}>
           {t("positions.adjustMargin.title")}
         </Text>
         <IconButton onClick={close} color="secondary">
-          <CloseIcon size={18} color="white" opacity={0.98} />
+          <CloseIcon size={16} color="inherit" opacity={1} />
         </IconButton>
       </Flex>
-      <Divider className="oui-mt-[9px] oui-w-full" />
+      <Divider className="oui-mt-4 oui-w-full" />
     </div>
   );
 };

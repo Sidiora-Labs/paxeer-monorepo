@@ -72,7 +72,7 @@ export const XAxisLabel: React.FC<any> = (props) => {
         direction="ltr"
         unicodeBidi="plaintext"
         // textAnchor={"start"}
-        fontSize={10}
+        fontSize={12}
         fill={"rgba(var(--oui-color-base-foreground)/0.54)"}
       >
         {index === 0 ? payload.value : t("chart.now")}
@@ -121,7 +121,10 @@ export const PnLBarChart: React.FC<PnLChartProps> = (props) => {
   const widthRef = useRef<number>(0);
   return (
     <ResponsiveContainer
-      className={cn(invisible && "chart-invisible")}
+      className={cn(
+        "[&_.recharts-cartesian-grid_line]:oui-stroke-line [&_.recharts-cartesian-grid_line]:[stroke-opacity:1] [&_.recharts-cartesian-axis-line]:oui-stroke-line [&_.recharts-cartesian-axis-line]:[stroke-opacity:1] [&_.recharts-cartesian-axis-tick_text]:oui-fill-base-contrast-54 [&_.recharts-cartesian-axis-tick_text]:oui-text-xs [&_.recharts-reference-line-line]:oui-stroke-line [&_.recharts-reference-line-line]:[stroke-opacity:1]",
+        invisible && "chart-invisible",
+      )}
       onResize={(width) => {
         widthRef.current = width;
       }}
@@ -179,7 +182,6 @@ export const PnLBarChart: React.FC<PnLChartProps> = (props) => {
           // tick={renderQuarterTick}
           height={1}
           // scale="time"
-          // tick={{ fontSize: 10, fill: "rgba(255,255,255,0.54)" }}
           tick={<XAxisLabel containerWidth={widthRef.current} />}
           stroke="rgb(var(--oui-color-line))"
           strokeOpacity={0.04}

@@ -81,10 +81,13 @@ export const ReversePositionWidget: React.FC<ReversePositionWidgetProps> = (
     <SimpleDialog
       open={visible}
       onOpenChange={onOpenChange}
-      size="sm"
+      size="md"
       title={t("positions.reverse.title")}
       classNames={{
         content: "oui-border oui-border-line-6",
+        // The confirm action reverses the position: shown as a danger pill.
+        footer:
+          "[&>*:last-child]:oui-bg-danger [&>*:last-child]:oui-text-danger-contrast [&>*:last-child:hover]:oui-bg-danger/80 [&>*:last-child:active]:oui-bg-danger/70",
       }}
       actions={actions}
       closable={!state.isReversing}
@@ -102,7 +105,8 @@ registerSimpleDialog<ReversePositionWidgetProps>(
   {
     size: "sm",
     classNames: {
-      content: "oui-border oui-border-line-6",
+      // 420 wide, the shared width of the position action dialogs.
+      content: "oui-max-w-md oui-border oui-border-line-6",
     },
     title: () => i18n.t("positions.reverse.title"),
   },

@@ -138,7 +138,7 @@ export const ReversePosition: FC<ReversePositionProps> = (props) => {
 
       <Flex direction="row" itemAlign="center" width="100%">
         <Divider intensity={8} className="oui-w-full" />
-        <Flex className="oui-px-4 oui-py-[3px] oui-border oui-border-base-contrast-12 oui-rounded-full oui-shrink-0">
+        <Flex className="oui-px-3 oui-py-1 oui-gap-1 oui-items-center oui-border oui-border-line-12 oui-rounded-full oui-shrink-0">
           {reverseToIcon}
           <Text size="2xs" color={isLong ? "danger" : "success"}>
             {reverseTo}

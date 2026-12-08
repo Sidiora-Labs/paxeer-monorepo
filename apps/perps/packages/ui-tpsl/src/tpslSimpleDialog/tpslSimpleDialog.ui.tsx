@@ -17,10 +17,10 @@ export const TPSLSimpleDialogUI: React.FC<Props> = (props) => {
   const { getErrorMsg } = useOrderEntryFormErrorMsg(errors);
 
   const footer = (
-    <Flex width="100%" itemAlign="center" gap={3} mt={4}>
+    <Flex width="100%" itemAlign="center" gap={2} mt={4}>
       <Button
         key="secondary"
-        color="gray"
+        color="secondary"
         onClick={() => {
           props.onComplete?.();
           props.close?.();
@@ -68,8 +68,8 @@ export const TPSLSimpleDialogUI: React.FC<Props> = (props) => {
         gap={2}
         className="oui-mt-2 oui-w-full"
       >
-        <div className="oui-relative oui-top-[7px] oui-size-1 oui-rounded-full oui-bg-danger" />
-        <Text className="oui-text-danger">{text}</Text>
+        <div className="oui-relative oui-top-1 oui-size-2 oui-shrink-0 oui-rounded-full oui-bg-danger" />
+        <Text className="oui-text-xs oui-text-danger">{text}</Text>
       </Flex>
     );
   };

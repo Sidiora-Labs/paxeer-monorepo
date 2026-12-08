@@ -52,7 +52,7 @@ export function OrderEntryDragOverlayContent(
         ),
       },
       assets: {
-        className: "oui-border oui-border-line-12",
+        className: "",
         element: (
           <>
             <React.Suspense fallback={null}>
@@ -92,7 +92,7 @@ export function OrderEntryDragOverlayContent(
       id={activeId}
       showIndicator={showPositionIcon}
       dragOverlay
-      className={`${item.className} oui-shadow-lg oui-shadow-base-9`}
+      className={`${item.className} oui-shadow-lg`}
     >
       {item.element}
     </SortablePanel>

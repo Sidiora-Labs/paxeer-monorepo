@@ -49,7 +49,7 @@ export const DropDownMarkets: React.FC<
           alignOffset={-32}
           sideOffset={20}
           className={cn(
-            "oui-markets-dropdown-menu-content oui-bg-base-8 oui-p-0",
+            "oui-markets-dropdown-menu-content oui-rounded oui-bg-base-8 oui-p-0",
             props.contentClassName,
           )}
         >
@@ -119,7 +119,7 @@ export const DropDownMarketsConetnt: React.FC<DropDownMarketsProps> = (
                   root: cn("oui-dropDownMarkets-list", "!oui-bg-base-8"),
                   scroll: "oui-pb-5 oui-px-1",
                 }}
-                rowClassName="!oui-h-[34px]"
+                rowClassName="!oui-h-row-dense"
                 dataFilter={dataFilter}
               />
             </div>
@@ -139,7 +139,7 @@ export const DropDownMarketsConetnt: React.FC<DropDownMarketsProps> = (
             root: cn("oui-dropDownMarkets-list", "!oui-bg-base-8"),
             scroll: "oui-pb-5 oui-px-1",
           }}
-          rowClassName="!oui-h-[34px]"
+          rowClassName="!oui-h-row-dense"
           {...getFavoritesProps(tabType)}
           emptyView={renderEmptyView({
             type: tabType,
@@ -173,7 +173,7 @@ export const DropDownMarketsConetnt: React.FC<DropDownMarketsProps> = (
                 root: cn("oui-dropDownMarkets-list", "!oui-bg-base-8"),
                 scroll: "oui-pb-5 oui-px-1",
               }}
-              rowClassName="!oui-h-[34px]"
+              rowClassName="!oui-h-row-dense"
               dataFilter={createCommunityBrokerFilter(selected)}
             />
           </div>
@@ -195,7 +195,7 @@ export const DropDownMarketsConetnt: React.FC<DropDownMarketsProps> = (
             root: cn("oui-dropDownMarkets-list", "!oui-bg-base-8"),
             scroll: "oui-pb-5 oui-px-1",
           }}
-          rowClassName="!oui-h-[34px]"
+          rowClassName="!oui-h-row-dense"
         />
       </div>
     );
@@ -214,12 +214,12 @@ export const DropDownMarketsConetnt: React.FC<DropDownMarketsProps> = (
 
       <Tabs
         variant="contained"
-        size="md"
+        size="sm"
         value={activeTab}
         onValueChange={onTabChange}
         classNames={{
           tabsListContainer: "oui-px-3",
-          tabsList: "oui-my-[6px]",
+          tabsList: "oui-py-2",
           tabsContent: "oui-h-full",
           scrollIndicator: "oui-mx-0",
         }}

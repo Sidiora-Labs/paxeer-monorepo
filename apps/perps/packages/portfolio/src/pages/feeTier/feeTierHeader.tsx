@@ -27,12 +27,12 @@ export const MobileHeaderItem: React.FC<FeeTierHeaderItemProps> = (props) => {
         intensity={36}
         size="xs"
         weight="semibold"
-        className="oui-leading-[18px]"
+        className="oui-shrink-0"
       >
         {label}
       </Text>
-      <Flex className="oui-gap-1.5" itemAlign="center" justify="between">
-        <Text size="xs" intensity={80} className="oui-leading-[24px]">
+      <Flex className="oui-gap-1" itemAlign="center" justify="between">
+        <Text size="xs" intensity={80} className="oui-tabular-nums">
           {value}
         </Text>
         {interactive && <EffectiveFee />}
@@ -44,21 +44,21 @@ export const MobileHeaderItem: React.FC<FeeTierHeaderItemProps> = (props) => {
 export const DesktopHeaderItem: React.FC<FeeTierHeaderItemProps> = (props) => {
   const { label, value, interactive } = props;
   return (
-    <Box gradient="neutral" r="lg" px={4} py={2} angle={184} width="100%">
+    <Box gradient="neutral" r="base" px={4} py={3} angle={184} width="100%">
       <Flex itemAlign="center" justify="between">
         <Text
           as="div"
           intensity={36}
           size="2xs"
           weight="semibold"
-          className="oui-leading-[18px]"
+          className="oui-shrink-0"
         >
           {label}
         </Text>
         {interactive && <EffectiveFee />}
       </Flex>
       <Flex className="oui-mt-1 oui-w-full">
-        <Text size="base" intensity={80} className="oui-leading-[24px]">
+        <Text size="base" intensity={80} className="oui-tabular-nums">
           {value}
         </Text>
       </Flex>
@@ -152,9 +152,8 @@ export const FeeTierHeader: React.FC<FeeTierHeaderProps> = (props) => {
   if (isMobile) {
     return (
       <Flex
-        className="oui-rounded-xl oui-bg-base-9 oui-p-3"
+        className="oui-divide-y oui-divide-line-4 oui-rounded-xl oui-bg-base-9 oui-px-4 [&>*]:oui-h-control-xl"
         direction="column"
-        gap={2}
         itemAlign={"stretch"}
       >
         {mergedData.map((item, index) => (

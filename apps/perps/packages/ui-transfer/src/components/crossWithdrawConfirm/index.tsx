@@ -26,16 +26,16 @@ export const CrossWithdrawConfirm = ({
       direction="column"
       itemAlign="start"
       justify="start"
-      className="oui-gap-1 lg:oui-gap-3"
+      className="oui-w-full oui-gap-3"
     >
       <Flex
         direction="column"
         itemAlign="start"
         mb={5}
-        className="oui-gap-3 lg:oui-gap-4"
+        className="oui-w-full oui-gap-4"
       >
         <Flex direction="column" justify="start" itemAlign="start">
-          <Text size="2xs" intensity={36}>
+          <Text size="xs" weight="regular" intensity={54}>
             {t("transfer.withdraw.crossChain.recipientAddress")}
           </Text>
           <Text size="sm" intensity={98} className="oui-break-all">
@@ -43,12 +43,12 @@ export const CrossWithdrawConfirm = ({
           </Text>
         </Flex>
         <Flex direction="column" justify="start" itemAlign="start">
-          <Text size="2xs" intensity={36}>
+          <Text size="xs" weight="regular" intensity={54}>
             {t("transfer.withdraw.crossChain.recipientNetwork")}
           </Text>
           <Flex gap={1}>
             <ChainIcon
-              className="oui-h-[18px] oui-w-[18px]"
+              className="oui-size-5"
               size={"sm"}
               chainId={currentChain.id}
             />
@@ -59,7 +59,7 @@ export const CrossWithdrawConfirm = ({
           </Flex>
         </Flex>
         <Flex direction="column" justify="start" itemAlign="start">
-          <Text size="2xs" intensity={36}>
+          <Text size="xs" weight="regular" intensity={54}>
             {`${t("transfer.withdraw.crossChain.withdrawAmount")} (USDL)`}
           </Text>
           <Text.numeral size="sm" intensity={98} dp={2}>
@@ -68,9 +68,9 @@ export const CrossWithdrawConfirm = ({
         </Flex>
       </Flex>
       <Flex
-        justify="center"
-        className="oui-text-warning-darken oui-text-2xs lg:oui-text-xs oui-text-center"
-        mb={3}
+        justify="start"
+        className="oui-flex oui-items-start oui-gap-2 oui-rounded oui-bg-warning-darken/10 oui-px-3 oui-py-2 oui-text-start oui-text-xs oui-font-normal oui-text-warning-darken before:oui-flex before:oui-size-4 before:oui-shrink-0 before:oui-items-center before:oui-justify-center before:oui-rounded-full before:oui-bg-warning-darken before:oui-text-3xs before:oui-font-semibold before:oui-text-warning-contrast before:oui-content-['!'] oui-w-full"
+        mb={4}
       >
         {t("transfer.withdraw.crossChain.warning")}
       </Flex>

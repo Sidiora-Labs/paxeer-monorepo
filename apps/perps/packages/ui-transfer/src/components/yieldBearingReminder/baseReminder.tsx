@@ -36,11 +36,11 @@ export const BaseReminder: FC<BaseReminderProps> = ({
   return (
     <Box
       className={cn(
-        "oui-border-[0.5px] oui-border-primary oui-bg-primary/[0.12]",
+        "oui-border oui-border-primary/50 oui-bg-primary/10",
         className,
       )}
       px={3}
-      py={2}
+      py={3}
       r="lg"
       width="100%"
     >
@@ -79,7 +79,7 @@ export const BaseReminder: FC<BaseReminderProps> = ({
             href={externalUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="oui-inline-flex oui-items-center oui-gap-[2px]  oui-font-normal oui-no-underline oui-transition-opacity hover:oui-opacity-80"
+            className="oui-inline-flex oui-items-center oui-gap-1 oui-font-normal oui-no-underline oui-transition-opacity hover:oui-opacity-80"
           >
             {t("common.details")}
             <svg

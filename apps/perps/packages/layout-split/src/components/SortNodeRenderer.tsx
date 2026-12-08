@@ -159,8 +159,8 @@ export function SortNodeRenderer({
         <div
           className={cn(
             isVertical
-              ? "oui-flex oui-w-full oui-flex-col oui-gap-2"
-              : "oui-flex oui-w-full oui-flex-row oui-gap-2",
+              ? "oui-flex oui-w-full oui-flex-col oui-gap-3"
+              : "oui-flex oui-w-full oui-flex-row oui-gap-3",
             node.className,
             classNames?.panel,
           )}

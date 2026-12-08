@@ -18,8 +18,8 @@ export const MarketHideIcon: React.FC<MarketIconProps> = ({
 
   return (
     <svg
-      width="148"
-      height="100"
+      width="144"
+      height="96"
       viewBox="0 0 148 100"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
@@ -33,7 +33,7 @@ export const MarketHideIcon: React.FC<MarketIconProps> = ({
         rx="10"
         fill="rgb(var(--oui-color-base-10))"
         stroke={getStrokeColor()}
-        strokeWidth="4"
+        strokeWidth="2"
       />
       <g clipPath="url(#clip0_31319_74757)">
         <rect

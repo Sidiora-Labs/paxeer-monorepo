@@ -49,9 +49,9 @@ const WalletMenuItem: FC<WalletMenuItemProps> = ({
       type="button"
       onClick={onClick}
       className={cn(
-        "oui-flex oui-items-center oui-gap-2 oui-py-1.5 oui-px-2 hover:oui-bg-base-5",
-        "oui-rounded-[4px]",
-        "oui-font-semibold oui-tracking-[0.03em]",
+        "oui-flex oui-min-h-control-md oui-items-center oui-gap-2 oui-px-3 oui-py-2 hover:oui-bg-base-5",
+        "oui-rounded",
+        "oui-text-start oui-font-semibold",
         className,
       )}
     >
@@ -139,21 +139,21 @@ export const WalletSelector: FC<WalletSelectorProps> = ({
     <DropdownMenuPortal>
       <DropdownMenuContent
         align={isRTL ? "start" : "end"}
-        className="oui-max-h-[240px] oui-overflow-y-auto oui-custom-scrollbar"
+        className="oui-max-h-60 oui-overflow-y-auto oui-custom-scrollbar oui-p-1"
       >
         {showConnectedItem && connectedWallet && (
           <WalletMenuItem
             onClick={() => handleSelectWallet(connectedWallet.address)}
-            className="oui-w-[368px]"
+            className="oui-w-80"
           >
             <Flex direction="column" itemAlign="start" gapY={1}>
-              <Text size="2xs" className="oui-text-base-contrast-54">
+              <Text size="xs" className="oui-text-base-contrast-54">
                 {t("common.myWallet")}
               </Text>
               <Text
-                size="2xs"
+                size="xs"
                 intensity={54}
-                className="oui-text-base-contrast-36 oui-leading-[15px]"
+                className="oui-break-all oui-text-base-contrast-36"
               >
                 {`(${getChainLabel(currentNetwork)}) ${connectedWallet.address}`}
               </Text>
@@ -167,16 +167,16 @@ export const WalletSelector: FC<WalletSelectorProps> = ({
               <WalletMenuItem
                 key={wallet.address}
                 onClick={() => handleSelectWallet(wallet.address)}
-                className="oui-w-[368px]"
+                className="oui-w-80"
               >
                 <Flex direction="column" itemAlign="start" gapY={1}>
-                  <Text size="2xs" className="oui-text-base-contrast-54">
+                  <Text size="xs" className="oui-text-base-contrast-54">
                     {t("common.externalWallet")}
                   </Text>
                   <Text
-                    size="2xs"
+                    size="xs"
                     intensity={54}
-                    className="oui-text-base-contrast-36 oui-leading-[15px]"
+                    className="oui-break-all oui-text-base-contrast-36"
                   >
                     {`(${getChainLabel(wallet.network)}) ${wallet.address}`}
                   </Text>
@@ -191,17 +191,17 @@ export const WalletSelector: FC<WalletSelectorProps> = ({
           className={cn(
             "oui-justify-center",
             hasExternalWallets && "oui-w-full",
-            !hasExternalWallets && "oui-w-[190px]",
+            !hasExternalWallets && "oui-w-48",
           )}
         >
           <Flex
             direction={isRTL ? "rowReverse" : "row"}
             itemAlign="center"
             gapX={1}
-            className="oui-text-primary oui-font-semibold oui-tracking-[0.03em]"
+            className="oui-text-primary oui-font-semibold"
           >
-            <AddIcon className="oui-size-[18px]" />
-            <Text size="2xs">{t("transfer.withdraw.addExternalWallet")}</Text>
+            <AddIcon className="oui-size-4" />
+            <Text size="xs">{t("transfer.withdraw.addExternalWallet")}</Text>
           </Flex>
         </WalletMenuItem>
       </DropdownMenuContent>
@@ -209,8 +209,8 @@ export const WalletSelector: FC<WalletSelectorProps> = ({
   );
 
   return (
-    <Flex justify="between" className="oui-w-full oui-mb-3">
-      <Text size="2xs" intensity={36}>
+    <Flex justify="between" className="oui-mb-3 oui-min-h-8 oui-w-full">
+      <Text size="xs" weight="regular" intensity={54}>
         {t("common.wallet")}
       </Text>
       <DropdownMenuRoot open={isOpen} onOpenChange={setIsOpen}>
@@ -224,11 +224,11 @@ export const WalletSelector: FC<WalletSelectorProps> = ({
             {selectedWalletOpt?.name && (
               <WalletIcon name={selectedWalletOpt.name} size="3xs" />
             )}
-            <Text.formatted size="2xs" intensity={54} rule="address">
+            <Text.formatted size="xs" intensity={54} rule="address">
               {selectedWalletOpt?.address || ""}
             </Text.formatted>
             <Text
-              size="2xs"
+              size="xs"
               intensity={54}
               className="oui-text-base-contrast-36"
             >

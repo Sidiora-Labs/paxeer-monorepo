@@ -92,7 +92,7 @@ export const SlippageEditor = forwardRef<
           {t("orderEntry.slippage.tips")}
         </Text>
       }
-      className="oui-w-[260px] oui-bg-base-6"
+      className="oui-w-64 oui-bg-base-6"
       arrow={{ className: "oui-fill-base-6" }}
     >
       <TooltipTrigger>
@@ -102,9 +102,10 @@ export const SlippageEditor = forwardRef<
   );
 
   return (
-    <div className="oui-orderEntry-slippageEditor oui-text-2xs">
-      <Flex mb={2} gapX={1}>
-        <Text size="xs">{t("orderEntry.slippage")}</Text>
+    // The choice row (second child) shares the width evenly.
+    <div className="oui-orderEntry-slippageEditor oui-text-xs [&>*:nth-child(2)>*]:oui-flex-1">
+      <Flex mb={3} gapX={1} itemAlign="center">
+        <Text size="sm">{t("orderEntry.slippage")}</Text>
         {toolTipButton}
       </Flex>
       <Flex gapX={2}>
@@ -135,8 +136,8 @@ export const SlippageEditor = forwardRef<
             classNames={{
               root: cn(
                 "oui-slippageEditor-customInput",
-                "oui-rounded-md oui-bg-base-6",
-                "oui-h-[40px] oui-w-[74px]",
+                "oui-rounded oui-bg-base-6",
+                "oui-h-control-lg oui-w-full oui-min-w-20",
               ),
               input: "oui-text-base-contrast",
               additional: "oui-ps-1",
@@ -145,7 +146,7 @@ export const SlippageEditor = forwardRef<
         </div>
       </Flex>
       {!!error && (
-        <Box mt={5} className="-oui-mb-5">
+        <Box mt={3} className="oui-w-full">
           <Text size="2xs" color="danger">
             {error}
           </Text>
@@ -168,14 +169,13 @@ const SlippageItem: FC<SlippageItemProps> = ({ value, isActive, onClick }) => {
       justify="center"
       itemAlign="center"
       r="md"
-      width={74}
-      height={40}
       className={cn(
         "oui-slippageEditor-option",
-        "oui-cursor-pointer oui-select-none",
+        // Field-height choice: 48, on the base-6 surface.
+        "oui-h-control-lg oui-min-w-20 oui-border oui-font-semibold oui-cursor-pointer oui-select-none oui-transition-colors",
         isActive
-          ? "oui-bg-primary-light oui-text-primary-contrast/80"
-          : "oui-text-base-contrast-80",
+          ? "oui-border-primary oui-bg-primary/[0.08] oui-text-primary-light"
+          : "oui-border-transparent oui-bg-base-6 oui-text-base-contrast-80 hover:oui-border-line-12",
       )}
       onClick={onClick}
     >

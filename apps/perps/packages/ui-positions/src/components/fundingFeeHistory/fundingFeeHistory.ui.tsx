@@ -160,10 +160,10 @@ export const FundingFeeHistoryUI: FC<{
         gapX={3}
         className="oui-sticky oui-top-0 oui-z-10 oui-bg-base-8 oui-py-4"
       >
-        <div className="oui-rounded-lg oui-border oui-border-line-6 oui-bg-base-9 oui-p-3">
+        <div className="oui-rounded oui-border oui-border-line-6 oui-bg-base-9 oui-p-4">
           {/* <Statistic label={"Instrument"} /> */}
           <Flex direction={"column"} gap={1} itemAlign={"start"}>
-            <span className="oui-text-2xs oui-text-base-contrast-36">
+            <span className="oui-text-xs oui-text-base-contrast-54">
               {t("common.symbol")}
             </span>
             <Text.formatted
@@ -177,7 +177,7 @@ export const FundingFeeHistoryUI: FC<{
             </Text.formatted>
           </Flex>
         </div>
-        <div className="oui-rounded-lg oui-border oui-border-line-6 oui-bg-base-9 oui-p-3">
+        <div className="oui-rounded oui-border oui-border-line-6 oui-bg-base-9 oui-p-4">
           <Statistic
             label={
               isMobile ? (
@@ -328,7 +328,7 @@ const HistoryDataListView: FC<ListProps> = ({
       <EndReachedBox onEndReached={loadMore}>
         <DataTable
           classNames={{
-            root: cn("oui-h-auto oui-bg-base-8 oui-text-sm"),
+            root: cn("oui-h-auto oui-bg-base-8 oui-text-sm oui-tabular-nums"),
           }}
           columns={columns}
           dataSource={data ?? EMPTY_LIST}
@@ -376,7 +376,7 @@ const FundingFeeItem: FC<{
 }> = ({ item }) => {
   const { t } = useTranslation();
   return (
-    <div className="oui-flex oui-flex-col oui-space-y-2 oui-border-t oui-border-line-6 oui-py-2">
+    <div className="oui-flex oui-min-h-row-dense oui-flex-col oui-justify-center oui-space-y-2 oui-border-t oui-border-line-6 oui-py-3">
       <Flex justify={"between"}>
         <Statistic
           label={

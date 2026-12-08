@@ -33,14 +33,14 @@ export const AdjustMargin: FC<AdjustMarginState> = (props) => {
   return (
     <Flex
       direction="column"
-      className="oui-w-full oui-rounded-[12px] oui-bg-base-8 oui-font-semibold"
+      className="oui-w-full oui-rounded-lg oui-bg-base-8 oui-font-semibold"
     >
       <Title close={close} />
 
-      <div className="oui-w-full oui-pt-5">
+      <div className="oui-w-full oui-pt-6">
         <SymbolInfo symbol={symbol} />
 
-        <Flex direction="column" gap={4} className="oui-mt-4 oui-w-full">
+        <Flex direction="column" gap={4} className="oui-mt-6 oui-w-full">
           <MarginActions isAdd={isAdd} onTabChange={onTabChange} />
 
           <Quantity

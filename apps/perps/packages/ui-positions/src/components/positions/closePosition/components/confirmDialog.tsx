@@ -21,14 +21,14 @@ export const ConfirmHeader: FC<{
 }> = (props) => {
   const { hideCloseIcon = false } = props;
   return (
-    <div className="oui-relative oui-w-full oui-border-b oui-border-line-4 oui-pb-3">
-      <Text size={"base"}>{props.title}</Text>
+    <div className="oui-relative oui-flex oui-min-h-control-sm oui-w-full oui-items-center oui-font-semibold oui-text-base-contrast oui-border-b oui-border-line-4 oui-pb-4 oui-pe-10">
+      <Text size={"lg"}>{props.title}</Text>
       {!hideCloseIcon && (
         <button
           onClick={props.onClose}
-          className="oui-absolute oui-end-0 oui-top-0 oui-p-2 oui-text-base-contrast-54 hover:oui-text-base-contrast-80"
+          className="oui-absolute oui-end-0 oui-top-0 oui-flex oui-size-8 oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 oui-text-base-contrast-54 hover:oui-bg-base-5 hover:oui-text-base-contrast"
         >
-          <CloseIcon size={18} color="white" />
+          <CloseIcon size={16} color="inherit" opacity={1} />
         </button>
       )}
     </div>
@@ -48,7 +48,7 @@ export const ConfirmFooter: FC<{
       id="oui-positions-confirm-footer"
       gap={2}
       width={"100%"}
-      className="oui-mt-3 oui-pb-1"
+      className="oui-mt-4 max-lg:[&>button]:!oui-h-control-lg max-lg:[&>button]:!oui-text-base"
     >
       <Button
         id="oui-positions-confirm-footer-cancel-button"
@@ -66,6 +66,7 @@ export const ConfirmFooter: FC<{
         loading={props.submitting}
         disabled={props.disabled}
         size="md"
+        color="danger"
       >
         {t("common.confirm")}
       </ThrottledButton>
@@ -98,7 +99,7 @@ export const OrderDetail = (props: {
       gap={1}
       width={"100%"}
       className="oui-text-sm oui-text-base-contrast-54"
-      py={5}
+      py={4}
     >
       <Flex justify={"between"} width={"100%"} gap={1}>
         <Text>{t("common.qty")}</Text>
@@ -153,7 +154,7 @@ export const MarketCloseConfirm: FC<{
         title={t("positions.marketClose")}
         hideCloseIcon={props.hideCloseIcon}
       />
-      <Text intensity={54} size="sm" className="oui-my-5">
+      <Text intensity={54} size="sm" className="oui-my-6">
         {t("positions.marketClose.description", {
           quantity: commifyOptional(props.quantity),
           base: props.base,
@@ -197,7 +198,7 @@ export const LimitConfirmDialog: FC<{
         title={t("positions.limitClose")}
         hideCloseIcon={props.hideCloseIcon}
       />
-      <Box mt={5}>
+      <Box mt={6}>
         <Text intensity={54} size="sm">
           {t("positions.limitClose.description", {
             quantity: commify(props.quantity),
@@ -206,7 +207,7 @@ export const LimitConfirmDialog: FC<{
         </Text>
       </Box>
 
-      <Flex gap={2} mb={4} mt={5} justify={"between"}>
+      <Flex gap={2} mb={4} mt={6} justify={"between"} itemAlign={"center"}>
         <Text.formatted
           rule="symbol"
           formatString="base"

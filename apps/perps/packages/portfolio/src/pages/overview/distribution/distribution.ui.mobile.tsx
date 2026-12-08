@@ -57,7 +57,7 @@ export const DistributionHistoryMobile: FC<FundingHistoryProps> = (props) => {
   const renderItem = (item: any) => {
     return (
       <Flex
-        p={2}
+        p={3}
         direction="column"
         gapY={2}
         className="oui-rounded-xl oui-bg-base-9 oui-font-semibold"
@@ -73,7 +73,7 @@ export const DistributionHistoryMobile: FC<FundingHistoryProps> = (props) => {
             {getStatusText(item.status)}
           </Text>
         </Flex>
-        <div className="oui-h-px oui-w-full oui-bg-base-6" />
+        <div className="oui-h-px oui-w-full oui-bg-line" />
         <Flex direction="row" justify="between" width="100%">
           <Flex direction="column">
             <Text className="oui-text-2xs oui-text-base-contrast-36">
@@ -137,7 +137,7 @@ export const DistributionHistoryMobile: FC<FundingHistoryProps> = (props) => {
         onFilter={(value) => {
           onFilter(value);
         }}
-        className="oui-px-3 oui-py-2 oui-sticky oui-top-[44px] oui-z-10 oui-bg-base-10"
+        className="oui-px-4 oui-py-2 oui-sticky oui-top-11 oui-z-10 oui-bg-base-10"
       />
       <ListView
         dataSource={dataSource}
@@ -145,7 +145,7 @@ export const DistributionHistoryMobile: FC<FundingHistoryProps> = (props) => {
         contentClassName="oui-space-y-1"
         loadMore={loadMore}
         isLoading={isLoading}
-        className="oui-px-1"
+        className="oui-px-4"
       />
     </>
   );

@@ -25,7 +25,7 @@ export const QuantitySlider = (props: QuantitySliderProps) => {
           <Button
             key={index}
             variant={"outlined"}
-            size={"xs"}
+            size={"sm"}
             color="secondary"
             onClick={() => {
               props.onValueChange(e);

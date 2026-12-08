@@ -65,14 +65,14 @@ export const FeeTierTable: React.FC<FeeTierTableProps> = (props) => {
         return {
           "data-state": "active",
           className: cn(
-            "oui-pointer-events-none oui-h-[54px] oui-text-base-contrast-80 oui-gradient-brand",
+            "oui-pointer-events-none oui-h-row-table oui-text-base-contrast-80 oui-gradient-brand",
           ),
           ...config.active,
         };
       } else {
         return {
           "data-state": "none",
-          className: cn("oui-h-[54px]"),
+          className: cn("oui-h-row-table"),
           ...config.normal,
         };
       }
@@ -96,8 +96,8 @@ export const FeeTierTable: React.FC<FeeTierTableProps> = (props) => {
       if (active) {
         return {
           className: cn(
-            isFirstColumn && "oui-rounded-s-lg",
-            isLastColumn && "oui-rounded-e-lg",
+            isFirstColumn && "oui-rounded-s",
+            isLastColumn && "oui-rounded-e",
           ),
           ...config.active,
         };
@@ -120,7 +120,7 @@ export const FeeTierTable: React.FC<FeeTierTableProps> = (props) => {
     >
       <DataTable
         bordered
-        className="oui-font-semibold"
+        className="oui-font-normal oui-tabular-nums"
         classNames={{ root: "oui-bg-transparent" }}
         onRow={internalOnRow}
         onCell={internalOnCell}
@@ -169,7 +169,7 @@ export const FeeTier: React.FC<FeeTierProps> = (props) => {
     <Card
       title={<CardTitle />}
       id="oui-portfolio-fee-tier"
-      className="w-full"
+      className="oui-w-full"
       classNames={{
         root: isMobile ? "oui-bg-transparent oui-p-2" : "oui-bg-base-9",
       }}

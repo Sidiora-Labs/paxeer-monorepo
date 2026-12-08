@@ -85,7 +85,7 @@ export const DepositStatusContent = (props: DepositStatusContentProps) => {
       estimatedTime
     ) {
       return (
-        <Text size="2xs" color="primary">
+        <Text size="xs" color="primary">
           ~ {estimatedTime}
         </Text>
       );
@@ -101,7 +101,7 @@ export const DepositStatusContent = (props: DepositStatusContentProps) => {
       width="100%"
       r="full"
       className={cn(
-        "oui-px-3 lg:oui-px-0",
+        "oui-min-h-control-md oui-items-center oui-rounded oui-px-3 lg:oui-min-h-0 lg:oui-rounded-none lg:oui-px-0",
         "oui-py-2 lg:oui-py-0",
         props.className,
       )}
@@ -125,7 +125,7 @@ export const DepositStatusContent = (props: DepositStatusContentProps) => {
                 : "oui-bg-primary"
             }
           />
-          <Text size="2xs">{content}</Text>
+          <Text size="xs">{content}</Text>
         </Flex>
         {renderContent()}
       </Flex>
@@ -149,8 +149,8 @@ const Badge: FC<{ className?: string; children: ReactNode }> = (props) => {
       justify="center"
       itemAlign="center"
       r="full"
-      width={18}
-      height={18}
+      width={20}
+      height={20}
       className={cn("oui-bg-line-12", props.className)}
     >
       <Text size="3xs" intensity={80}>
@@ -164,7 +164,7 @@ const Dot: FC<{ className?: string }> = (props) => {
   return (
     <div
       className={cn(
-        "oui-mx-[5px] oui-size-2 oui-shrink-0 oui-rounded-full",
+        "oui-mx-1 oui-size-2 oui-shrink-0 oui-rounded-full",
         props.className,
       )}
     />

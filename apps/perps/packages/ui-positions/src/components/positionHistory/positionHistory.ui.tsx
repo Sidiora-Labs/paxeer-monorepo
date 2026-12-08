@@ -45,7 +45,7 @@ export const PositionHistory: FC<PositionHistoryProps> = (props) => {
   return (
     <Flex direction="column" width="100%" height="100%" itemAlign="start">
       {/* <Divider className="oui-w-full" /> */}
-      <Flex gap={3}>
+      <Flex gap={2} itemAlign="center">
         {props.filterItems.length > 0 && (
           <DataFilter
             items={props.filterItems}
@@ -58,9 +58,9 @@ export const PositionHistory: FC<PositionHistoryProps> = (props) => {
           return (
             <button
               key={`item-${value}`}
-              className="oui-relative oui-px-2 oui-py-[2px] oui-text-sm"
+              className="oui-relative oui-flex oui-h-control-xs oui-items-center oui-rounded-full oui-px-3 oui-text-xs oui-font-semibold"
             >
-              <div className="oui-z-10">
+              <div className="oui-relative oui-z-10">
                 <Text.gradient
                   color={props.filterDays === value ? "brand" : undefined}
                   className={cn(
@@ -74,7 +74,7 @@ export const PositionHistory: FC<PositionHistoryProps> = (props) => {
                 </Text.gradient>
               </div>
               <div
-                className="oui-absolute oui-inset-0 oui-rounded oui-opacity-[.12] oui-gradient-primary"
+                className="oui-absolute oui-inset-0 oui-rounded-full oui-bg-base-6 hover:oui-bg-base-5"
                 onClick={() => {
                   props.updateFilterDays(value as any);
                 }}

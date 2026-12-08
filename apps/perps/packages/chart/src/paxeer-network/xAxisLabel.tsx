@@ -12,7 +12,7 @@ export const XAxisLabel = (props: any) => {
         textAnchor="end"
         direction="ltr"
         unicodeBidi="plaintext"
-        fontSize={10}
+        fontSize={12}
         fill={"rgba(var(--oui-color-base-foreground)/0.54)"}
       >
         {index === 0 ? payload.value : t("chart.now")}

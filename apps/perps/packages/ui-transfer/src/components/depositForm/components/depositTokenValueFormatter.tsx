@@ -35,7 +35,7 @@ export const DepositTokenValueFormatter: FC<
   return (
     <Flex direction="column" itemAlign="end" gapY={1}>
       <Flex gapX={1} itemAlign="center">
-        <TokenIcon name={tokenDisplayName(value)} className="oui-size-[16px]" />
+        <TokenIcon name={tokenDisplayName(value)} className="oui-size-6" />
         <Text weight="semibold" intensity={54}>
           {tokenDisplayName(value)}
         </Text>
@@ -45,12 +45,12 @@ export const DepositTokenValueFormatter: FC<
           opacity={1}
         />
       </Flex>
-      <Flex itemAlign="center" className="oui-gap-[2px]">
+      <Flex itemAlign="center" className="oui-gap-1">
         <Text
           size="2xs"
           intensity={36}
           weight="regular"
-          className="oui-leading-[10px]"
+          className="oui-leading-4"
         >
           {t("transfer.depositCap", "Deposit cap")}{" "}
           <Text.numeral
@@ -58,7 +58,7 @@ export const DepositTokenValueFormatter: FC<
             size="2xs"
             intensity={80}
             weight="regular"
-            className="oui-leading-[10px]"
+            className="oui-leading-4"
             dp={0}
           >
             {userMaxQty ?? 0}

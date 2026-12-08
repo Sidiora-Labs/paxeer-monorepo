@@ -27,7 +27,7 @@ export const Funding: React.FC<FundingScriptReturn> = (props) => {
         onValueChange={props.onTabChange as (value: string) => void}
         trailing={
           <React.Suspense fallback={null}>
-            <SearchInput classNames={{ root: "oui-my-1 oui-w-[240px]" }} />
+            <SearchInput classNames={{ root: "oui-my-1 oui-w-60" }} />
           </React.Suspense>
         }
       >

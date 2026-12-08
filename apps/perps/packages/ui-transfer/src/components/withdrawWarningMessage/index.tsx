@@ -41,7 +41,7 @@ export const WithdrawWarningMessage: React.FC<WarningMessageProps> = (
   return (
     <Flex
       my={4}
-      className="oui-justify-center oui-text-center oui-text-xs oui-text-warning-darken"
+      className="oui-flex oui-items-start oui-gap-2 oui-rounded oui-bg-warning-darken/10 oui-px-3 oui-py-2 oui-text-start oui-text-xs oui-font-normal oui-text-warning-darken before:oui-flex before:oui-size-4 before:oui-shrink-0 before:oui-items-center before:oui-justify-center before:oui-rounded-full before:oui-bg-warning-darken before:oui-text-3xs before:oui-font-semibold before:oui-text-warning-contrast before:oui-content-['!']"
     >
       {content}
     </Flex>
