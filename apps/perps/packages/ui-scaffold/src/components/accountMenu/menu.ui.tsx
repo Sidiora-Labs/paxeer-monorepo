@@ -194,7 +194,9 @@ const WalletMenu = (props: {
           align={"end"}
           onCloseAutoFocus={(e) => e.preventDefault()}
           style={{ width: "var(--oui-spacing-xs, 20rem)" }}
-          className={"oui-rounded oui-py-2"}
+          className={
+            "oui-rounded oui-py-2 max-xl:[&_.oui-dropdown-menu-item]:oui-min-h-16"
+          }
           sideOffset={8}
         >
           <DropdownMenuGroup>
