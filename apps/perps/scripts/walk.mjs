@@ -41,6 +41,9 @@
 // longer shows on load is still compared where it is. An overlay is keyed by the control that opens it (its name, or
 // "icon") and what opens, not by the part of the page the control sits in, so a control moved between the top bar and
 // the page compares as itself; a tap that opens nothing is not a surface.
+// Every result is read once the page (or, for the order form, the form) has settled: no change to it for a short quiet
+// window and no finite animation running, waited for by that condition (capped), never on a fixed timer; an inline
+// overlay is what a tap added to the page as it stood, settled, just before the tap.
 //  - requests: per route, method + origin role (web, api, feed, other:<host>) + normalised path, as a set.
 //  - writes: every attempted write (any DELETE/PUT/PATCH; a POST that is not a GraphQL query, a JSON-RPC read or the
 //    app's own presence heartbeat; a send/sign/estimate RPC; a stub-provider sign/send). They are aborted, never sent.
@@ -409,13 +412,31 @@ async function newCtx(env, mode, { stub = false } = {}) {
   ctx.__rec = rec;
   return ctx;
 }
+// The page (or one part of it) has settled: no DOM change under ROOT for QUIET ms and no finite animation running anywhere
+// in the document (a sheet sliding in, a menu fading out). Waited for by that condition; CAP bounds it on a page that keeps
+// changing. Returns whether it settled within the cap.
+async function settled(page, { root = "body", quiet = 400, cap = 6000 } = {}) {
+  const loc = page.locator(root).first();
+  if (!(await loc.count().catch(() => 0))) return false;
+  return loc.evaluate((el, { quiet, cap }) => new Promise((resolve) => {
+    let last = performance.now(); const t0 = last;
+    const mo = new MutationObserver(() => { last = performance.now(); });
+    mo.observe(el, { subtree: true, childList: true, attributes: true, characterData: true });
+    const tick = () => {
+      const now = performance.now();
+      const moving = document.getAnimations().some((a) => a.playState === "running" && a.effect && a.effect.getComputedTiming().iterations !== Infinity);
+      if ((now - last >= quiet && !moving) || now - t0 >= cap) { mo.disconnect(); resolve(now - t0 < cap); } else setTimeout(tick, 50);
+    };
+    setTimeout(tick, 50);
+  }), { quiet, cap }).catch(() => false);
+}
 async function load(page, url) {
   await page.goto(url, { waitUntil: "domcontentloaded", timeout: 90000 });
   // the app shell (header or main) and, on trade pages, the order form: waited for, not assumed (a loaded host is slow)
   await page.locator('header,[role="banner"],main,nav[aria-label="Legal"]').first().waitFor({ state: "visible", timeout: 60000 }).catch(() => {});
   if (/\/trade(\/|\?|$)/.test(new URL(url).pathname + "/")) await page.locator(".oui-orderEntry").first().waitFor({ state: "attached", timeout: 60000 }).catch(() => {});
   await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
-  await sleep(1500);
+  await settled(page);
 }
 const OVERLAY_SEL = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]';
 async function topOverlay(page) {
@@ -448,8 +469,9 @@ async function closeOverlay(page) {
   for (let i = 0; i < 2; i++) {
     if (!(await topOverlay(page))) return true;
     await page.keyboard.press("Escape").catch(() => {});
-    await sleep(400);
+    for (const t0 = Date.now(); Date.now() - t0 < 1500 && (await topOverlay(page)); ) await sleep(100);
   }
+  await settled(page);
   return !(await topOverlay(page));
 }
 
@@ -470,7 +492,7 @@ async function openDefaultPanels(page) {
     const tab = page.getByRole("tab", { name }).first();
     if (!(await tab.count()) || !(await tab.isVisible().catch(() => false))) continue;
     if ((await tab.getAttribute("aria-selected").catch(() => null)) === "true") continue;
-    if ((await safeClick(tab, "default panel")).ok) { opened = true; await sleep(900); }
+    if ((await safeClick(tab, "default panel")).ok) { opened = true; await settled(page); }
   }
   return opened;
 }
@@ -552,8 +574,6 @@ async function walkOverlays(env, mode) {
   const out = {};
   try {
     await load(page, env.base + "/trade");
-    await sleep(1500);
-    const base = (await rawControls(page.locator("body"))) || [];
     // wallet connection
     const cw = page.getByTestId("oui-testid-nav-bar-connectWallet-btn").first();
     if (await safeClick(cw, "overlay wallet-connect").then((r) => r.ok)) {
@@ -586,11 +606,9 @@ async function walkOverlays(env, mode) {
     // is pressed in the first view it was found in
     let trig = await markTriggers(page, mode);
     const viewOf = new Map(trig.map((x) => [x.desc, 0]));
-    const bases = [base, base];
     let inView = 0;
     if (await openDefaultPanels(page)) {
       inView = 1;
-      bases[1] = (await rawControls(page.locator("body"))) || [];
       for (const x of await markTriggers(page, mode)) if (!viewOf.has(x.desc)) viewOf.set(x.desc, 1);
     }
     const reload = async () => { await load(page, env.base + "/trade"); inView = 0; };
@@ -606,17 +624,21 @@ async function walkOverlays(env, mode) {
       const el = page.locator(`[data-walk-trigger="${i}"]`);
       const enabled = await el.evaluate((e) => !(e.disabled || e.getAttribute("aria-disabled") === "true" || e.hasAttribute("data-disabled"))).catch(() => false);
       if (!enabled) { put(desc, n, { overlay: "disabled", controls: [] }); continue; }
+      // the page as it stands, settled, just before the tap: an inline result is what the tap added to it
+      await settled(page);
+      let pre = (await rawControls(page.locator("body"))) || [];
       const urlBefore = page.url();
       let r = await safeClick(el, `overlay ${desc}`);
       if (!r.ok && r.err !== "refused") {   // once more on a fresh page: a click that times out on a loaded host is not a verdict
         healthNow().retries++;
         await closeOverlay(page); await reload(); await toView(viewOf.get(desc));
         trig = await markTriggers(page, mode);
+        await settled(page); pre = (await rawControls(page.locator("body"))) || [];
         const j = trig.findIndex((x) => x.desc === desc);
         if (j >= 0) r = await safeClick(page.locator(`[data-walk-trigger="${j}"]`), `overlay ${desc} (retry)`);
       }
       if (!r.ok) { put(desc, n, { overlay: r.err === "refused" ? "refused" : "unclickable", controls: [] }); continue; }
-      await sleep(700);
+      await settled(page);
       if (page.url() !== urlBefore) {
         const u = new URL(page.url());
         put(desc, n, { overlay: "navigates", landed: u.pathname + u.search, controls: [] });
@@ -627,7 +649,7 @@ async function walkOverlays(env, mode) {
       if (o0) { const { o, controls, stable } = await readOverlay(page, o0); rec = { overlay: (await o.getAttribute("role").catch(() => null)) || "popper", controls, stable, text: await overlayText(o) }; }
       else {
         const now = (await rawControls(page.locator("body"))) || [];
-        const added = multisetMinus(now, bases[inView]);
+        const added = multisetMinus(now, pre);
         rec = { overlay: added.length ? "inline" : "none", controls: collapse(added), stable: true };
       }
       put(desc, n, rec);
@@ -639,7 +661,7 @@ async function walkOverlays(env, mode) {
       if (!name || !(await tab.isVisible().catch(() => false))) continue;
       if (!/^(Trades|Data|Last trades|Pending|TP\/SL|Filled|Position history|Order history|History|Liquidation|Assets|Funding)$/i.test(name)) continue;
       if (!(await safeClick(tab, `tab ${name}`)).ok) continue;
-      await sleep(700);
+      await settled(page);
       const panel = page.getByRole("tabpanel", { name, exact: true }).first();
       if (await panel.count()) out[`${mode}:/trade#tab:${name}`] = { overlay: "tabpanel", ...(await stableControls(page, panel, { tries: 3, gap: 600 })) };
     }
@@ -663,11 +685,11 @@ async function walkNav(env, mode) {
       const r = await safeClick(loc.first(), `nav ${key}`);
       if (!r.ok) { nav[key] = `(${r.err})`; return; }
       await page.waitForLoadState("domcontentloaded").catch(() => {});
-      await sleep(1800);
+      await settled(page, { quiet: 800 });
       const now = where() + " " + (await symbolShown());
       if (now !== before || n === 2) {
         nav[key] = now.trim() + (n === 2 ? " (2 clicks)" : "");
-        if (/symbol=/.test(now)) await page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {}), await sleep(2500);
+        if (/symbol=/.test(now)) await page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {}), await settled(page);
         return;
       }
     }
@@ -686,7 +708,7 @@ async function walkNav(env, mode) {
       await tryNav("footer:Privacy Policy", page.getByRole("link", { name: "Privacy Policy", exact: true }));
       await load(page, env.base + "/trade");
       const search = page.getByPlaceholder("Search market", { exact: true }).first();
-      if (await search.count()) { await search.fill("XAU"); await sleep(800); await tryNav("trade:side-markets:search XAU row", page.getByRole("row").filter({ hasText: /^XAU/ })); }
+      if (await search.count()) { await search.fill("XAU"); await settled(page); await tryNav("trade:side-markets:search XAU row", page.getByRole("row").filter({ hasText: /^XAU/ })); }
       else nav["trade:side-markets:search XAU"] = "(absent)";
       await load(page, env.base + "/portfolio");
       for (const n of ["Positions", "Orders", "Assets", "Fee tier", "API Keys", "Agents", "Settings", "Overview"]) await tryNav(`portfolio-sidenav:${n}`, page.getByText(n, { exact: true }));
@@ -774,17 +796,17 @@ const valuesOf = (st) => st ? Object.fromEntries(Object.entries(st.fields).map((
 async function selectType(page, label) {
   const form = page.locator(FORM).first();
   const btn = form.getByRole("button", { name: label, exact: true });
-  if (await btn.count() && await btn.first().isEnabled().catch(() => false)) { const r = await safeClick(btn.first(), `type ${label}`); await sleep(500); return r.ok ? "button" : r.err; }
+  if (await btn.count() && await btn.first().isEnabled().catch(() => false)) { const r = await safeClick(btn.first(), `type ${label}`); await settled(page); return r.ok ? "button" : r.err; }
   const combos = form.getByRole("combobox");
   for (let i = 0; i < await combos.count(); i++) {
     const cb = combos.nth(i);
     if (/order size|initial margin/i.test((await cb.textContent().catch(() => "")) || "")) continue;
     if (!(await cb.isEnabled().catch(() => false))) continue;
     if (!(await safeClick(cb, `type menu for ${label}`)).ok) continue;
-    await sleep(500);
+    await page.getByRole("option").first().waitFor({ state: "visible", timeout: 3000 }).catch(() => {}); await settled(page);
     const op = page.getByRole("option", { name: label, exact: true });
-    if (await op.count()) { const r = await safeClick(op.first(), `type ${label}`); await sleep(500); return r.ok ? "menu" : r.err; }
-    await page.keyboard.press("Escape"); await sleep(300);
+    if (await op.count()) { const r = await safeClick(op.first(), `type ${label}`); await settled(page); return r.ok ? "menu" : r.err; }
+    await page.keyboard.press("Escape"); await settled(page);
   }
   return "unavailable";
 }
@@ -798,10 +820,10 @@ async function typeList(page) {
     const label = ((await cb.textContent().catch(() => "")) || "").replace(/\s+/g, " ").trim();
     if (!(await cb.isEnabled().catch(() => false))) { list.push(`menu:${clean(label)} [disabled]`); continue; }
     if (!(await safeClick(cb, "list types")).ok) continue;
-    await sleep(500);
+    await page.getByRole("option").first().waitFor({ state: "visible", timeout: 3000 }).catch(() => {}); await settled(page);
     const opts = (await page.getByRole("option").allTextContents()).map((s) => s.replace(/\s+/g, " ").trim());
     list.push(`menu:${clean(label)}: ${opts.join(" | ")}`);
-    await page.keyboard.press("Escape"); await sleep(300);
+    await page.keyboard.press("Escape"); await settled(page);
   }
   return list;
 }
@@ -812,14 +834,14 @@ async function setSide(page, side) {
     if (!(await alt.count())) return "absent";
     return (await safeClick(alt, `side ${side}`)).ok ? "ok" : "fail";
   }
-  const r = await safeClick(b, `side ${side}`); await sleep(400); return r.ok ? "ok" : r.err;
+  const r = await safeClick(b, `side ${side}`); await settled(page, { root: FORM }); return r.ok ? "ok" : r.err;
 }
 async function fillField(page, key, value) {
   const form = page.locator(FORM).first();
   const loc = form.locator(`input[name="${key}"], input[id="${key}"], input[data-testid="${key}"]`).first();
   if (!(await loc.count()) || !(await loc.isVisible().catch(() => false)) || !(await loc.isEditable().catch(() => false))) return false;
   await loc.fill(String(value)).catch(() => {});
-  await sleep(250);
+  await settled(page, { root: FORM });
   return true;
 }
 async function clearForm(page) {
@@ -828,7 +850,7 @@ async function clearForm(page) {
     if (!(await i.isVisible().catch(() => false)) || !(await i.isEditable().catch(() => false))) continue;
     if (await i.inputValue().catch(() => "")) await i.fill("").catch(() => {});
   }
-  await sleep(300);
+  await settled(page, { root: FORM });
 }
 // Inputs per order type: [field, value] in order; only fields that exist are filled.
 const TYPE_INPUTS = {
@@ -913,7 +935,7 @@ async function connectStub(page) {
       const r = await safeClick(inj, "connect injected stub", { allow: /^injected$/i });
       if (r.err === "refused") return "refused by guard";
     }
-    if (await gone(15000)) { await sleep(2500); return "connected"; }
+    if (await gone(15000)) { await settled(page, { quiet: 1000 }); return "connected"; }
     await closeOverlay(page);
   }
   return "did not connect";
@@ -943,7 +965,7 @@ async function walkForm(env, mode, { connected }) {
         await openForm(page, mode, side);
         for (let i = 0; i < TYPE_INPUTS.Limit.length; i++) {
           for (const [k, v] of TYPE_INPUTS.Limit[i]) await fillField(page, k, v);
-          await sleep(500);
+          await settled(page, { root: FORM });
           out.cases[`Limit/${side}/${i}`] = { inputs: TYPE_INPUTS.Limit[i].map((x) => x.join("=")).join(" "), state: await formState(page) };
         }
         await clearForm(page);
@@ -959,7 +981,7 @@ async function walkForm(env, mode, { connected }) {
             for (const step of TYPE_INPUTS[type]) {
               const filled = [];
               for (const [k, v] of step) if (await fillField(page, k, v)) filled.push(`${k}=${v}`);
-              await sleep(500);
+              await settled(page, { root: FORM });
               c.steps.push({ inputs: step.map((x) => x.join("=")).join(" "), filled, state: await formState(page) });
             }
           }
@@ -975,7 +997,7 @@ async function walkForm(env, mode, { connected }) {
         const s = {};
         await fillField(page, "order_price_input", "1000");
         for (const [k, key] of [["0%", "Home"], ["+10%", "PageUp"], ["100%", "End"]]) {
-          await thumb.focus().catch(() => {}); await page.keyboard.press(key).catch(() => {}); await sleep(400);
+          await thumb.focus().catch(() => {}); await page.keyboard.press(key).catch(() => {}); await settled(page, { root: FORM });
           s[k] = { values: valuesOf(await formState(page)), aria: await thumb.getAttribute("aria-valuenow").catch(() => null) };
         }
         out.slider = s;
@@ -988,7 +1010,7 @@ async function walkForm(env, mode, { connected }) {
           await fillField(page, "order_price_input", "1000");
           for (const f of [0.25, 0.5, 1]) {
             const bb = await track.boundingBox();
-            if (bb) { await page.mouse.click(bb.x + Math.min(bb.width - 1, bb.width * f), bb.y + bb.height / 2); await sleep(400); }
+            if (bb) { await page.mouse.click(bb.x + Math.min(bb.width - 1, bb.width * f), bb.y + bb.height / 2); await settled(page, { root: FORM }); }
             s[`${f * 100}%`] = { values: valuesOf(await formState(page)), disabled: await track.getAttribute("data-disabled") !== null };
           }
           await clearForm(page);
@@ -999,27 +1021,27 @@ async function walkForm(env, mode, { connected }) {
       await fillField(page, "order_price_input", "1000"); await fillField(page, "order_quantity_input", "0.5");
       const tpsl = form.getByRole("switch", { name: "TP/SL" }).first();
       if (await tpsl.count()) {
-        await safeClick(tpsl, "tpsl on"); await sleep(600);
+        await safeClick(tpsl, "tpsl on"); await settled(page, { root: FORM });
         const tp = form.getByTestId("oui-testid-orderEntry-tpsl-tpPrice-input").first();
         const sl = form.getByTestId("oui-testid-orderEntry-tpsl-slPrice-input").first();
         if (await tp.count()) await tp.fill("1200").catch(() => {});
         if (await sl.count()) await sl.fill("900").catch(() => {});
-        await sleep(600);
+        await settled(page, { root: FORM });
         out.tpsl = await formState(page);
-        await safeClick(tpsl, "tpsl off"); await sleep(400);
+        await safeClick(tpsl, "tpsl off"); await settled(page, { root: FORM });
       } else out.tpsl = "no TP/SL switch";
       const excl = {};
       for (const name of ["Post only", "IOC", "FOK", "Reduce only", "Hidden"]) {
         const cb = form.getByRole(name === "Reduce only" ? "switch" : "checkbox", { name, exact: true }).first();
         if (!(await cb.count())) { excl[name] = "absent"; continue; }
-        await safeClick(cb, `toggle ${name}`); await sleep(400);
+        await safeClick(cb, `toggle ${name}`); await settled(page, { root: FORM });
         excl[name] = (await formState(page)).toggles;
-        await safeClick(cb, `untoggle ${name}`); await sleep(400);
+        await safeClick(cb, `untoggle ${name}`); await settled(page, { root: FORM });
       }
       out.toggles = excl;
       // typed values across side and type changes
       await clearForm(page); await selectType(page, "Limit"); await openForm(page, mode, "buy");
-      await fillField(page, "order_price_input", "1000"); await fillField(page, "order_quantity_input", "0.5"); await sleep(400);
+      await fillField(page, "order_price_input", "1000"); await fillField(page, "order_quantity_input", "0.5"); await settled(page, { root: FORM });
       const keep = [["typed", valuesOf(await formState(page))]];
       await setSide(page, "sell"); keep.push(["side sell", valuesOf(await formState(page))]);
       await selectType(page, "Market"); keep.push(["type Market", valuesOf(await formState(page))]);
@@ -1030,8 +1052,11 @@ async function walkForm(env, mode, { connected }) {
       // the form's state across closing and reopening (only where the form is behind a step)
       // Judged on where the form is at this moment, not on how it was first reached: an inline form is never "closed".
       if (mode === "m" && out.access === "sheet" && await formInStep(page)) {
+        await settled(page, { root: FORM });
         const before = valuesOf(await formState(page));
-        if (!(await closeMobileOrderForm(page))) out.stateSurvivesReopen = "n/a, the step did not close";
+        // nothing the walk typed is in the form (the typing did not take; keepValues shows that): no reopen to judge
+        if (!before || !["order_price_input", "order_quantity_input"].some((k) => before[k])) out.stateSurvivesReopen = "n/a, nothing typed";
+        else if (!(await closeMobileOrderForm(page))) out.stateSurvivesReopen = "n/a, the step did not close";
         else {
           const again = await openMobileOrderForm(page, "buy");
           // the reopened step animates in (inputs have no size until it settles): read until it matches or 5 s pass
@@ -1062,7 +1087,7 @@ async function walkForm(env, mode, { connected }) {
         return t(pick.innerText);
       });
       if (tapped) await safeClick(page.locator('[data-walk-book-row="1"]').first(), "order book row");
-      await sleep(700);
+      await settled(page);
       if (mode === "m") await openMobileOrderForm(page, "buy");
       out.bookRowToPrice = { row: tapped, price: valuesOf(await formState(page))?.order_price_input ?? null };
       // leverage and margin mode dialogs: opened, recorded, closed (never confirmed)
@@ -1266,6 +1291,9 @@ function compareFiles(A, B) {
     }
     const sb = (B.orderForm[k] || {}).stateSurvivesReopen;
     if (sb === false) sec.form.push(`${k} stateSurvivesReopen: false (typed values lost when the order step is closed and reopened)`);
+    // a step reached as a sheet that cannot be closed, or cannot be opened again, is a behaviour fault, not "n/a"
+    if (typeof sb === "string" && (B.orderForm[k] || {}).access === "sheet" && /^n\/a, (the step did not close|reopened (inline|unreachable))/.test(sb))
+      sec.form.push(`${k} stateSurvivesReopen: ${sb} (the order step reached as a sheet could not be closed, or not opened again)`);
     const ab = (B.orderForm[k] || {}).access;
     if (ab === "unreachable") sec.form.push(`${k} access: the order form could not be reached`);
   }
