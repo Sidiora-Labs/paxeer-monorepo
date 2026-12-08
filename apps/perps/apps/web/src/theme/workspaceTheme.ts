@@ -1,7 +1,4 @@
 export const WORKSPACE_THEME_CSS_VARS = {
-  "--oui-font-family":
-    '"DIN2014", "PingFang SC", "Noto Sans CJK SC", "Noto Sans", sans-serif',
-
   /* colors */
   "--oui-color-primary": "255 255 255",
   "--oui-color-primary-light": "255 255 255",
@@ -73,20 +70,4 @@ export const WORKSPACE_THEME_CSS_VARS = {
 
   "--oui-gradient-brand-start": "255 255 255",
   "--oui-gradient-brand-end": "214 218 224",
-
-  /* rounded */
-  "--oui-rounded-sm": "2px",
-  "--oui-rounded": "4px",
-  "--oui-rounded-md": "6px",
-  "--oui-rounded-lg": "8px",
-  "--oui-rounded-xl": "12px",
-  "--oui-rounded-2xl": "16px",
-  "--oui-rounded-full": "9999px",
-
-  /* spacing */
-  "--oui-spacing-xs": "20rem",
-  "--oui-spacing-sm": "22.5rem",
-  "--oui-spacing-md": "26.25rem",
-  "--oui-spacing-lg": "30rem",
-  "--oui-spacing-xl": "33.75rem",
 };
