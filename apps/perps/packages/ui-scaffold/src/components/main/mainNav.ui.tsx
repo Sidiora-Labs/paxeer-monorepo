@@ -37,7 +37,15 @@ export const MainNav: FC<PropsWithChildren<MainNavScriptReturn>> = (props) => {
     if (typeof props.children === "undefined") {
       return null;
     }
-    return <Flex grow>{props.children}</Flex>;
+    return (
+      <Flex
+        grow
+        // the rail keeps its place in the banner but takes no width in the bar while the band holds a page header
+        className="group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-absolute group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-grow-0"
+      >
+        {props.children}
+      </Flex>
+    );
   }, [props.children]);
 
   const showChainMenu = isDesktop;
@@ -91,8 +99,12 @@ export const MainNav: FC<PropsWithChildren<MainNavScriptReturn>> = (props) => {
             "oui-gap-3",
             // let the left and right views show spacing when overlapping
             "oui-overflow-auto",
+            // when a page places its header in the band, the left part takes the free width
+            "has-[.oui-main-nav-band:not(:empty)]:oui-min-w-0 has-[.oui-main-nav-band:not(:empty)]:oui-flex-1",
           )}
         >
+          {/* empty target that a page may fill with its header row through a portal */}
+          <div className="oui-main-nav-band oui-flex oui-min-w-0 oui-flex-1 oui-items-center empty:oui-hidden" />
           {!navRail && title}
           {props.leading}
           {navRail ? (
@@ -142,7 +154,9 @@ export const MainNav: FC<PropsWithChildren<MainNavScriptReturn>> = (props) => {
       px={3}
       gapX={3}
       className={cn(
-        "oui-main-nav oui-h-12 oui-font-semibold oui-border-0",
+        "oui-main-nav oui-group/main-nav oui-h-12 oui-font-semibold oui-border-0",
+        // the bar is 64 tall while the band holds a page header, 48 otherwise; the header's controls sit 8 from the account controls
+        "has-[.oui-main-nav-band:not(:empty)]:oui-h-16 has-[.oui-main-nav-band:not(:empty)]:oui-gap-x-2",
         className,
         classNames?.root,
       )}

@@ -206,9 +206,13 @@ export function SplitTradingLayout(
    * community-listing banners or countdown increase row count — fixed constants mis-sized the chart/data-list split.
    */
   const symbolInfoBarChromeRef = useRef<React.ElementRef<typeof Box>>(null);
-  const [symbolBarChromeHeight, setSymbolBarChromeHeight] = useState(
+  const [symbolBarChromeState, setSymbolBarChromeHeight] = useState(
     SYMBOL_INFO_BAR_HEIGHT,
   );
+  // On desktop the market header sits in the top bar, so a registry without its panel adds no header row.
+  const symbolBarChromeHeight = panels.has(TRADING_PANEL_IDS.SYMBOL_INFO_BAR)
+    ? symbolBarChromeState
+    : 0;
 
   useLayoutEffect(() => {
     const el = symbolInfoBarChromeRef.current;
@@ -358,6 +362,19 @@ export function SplitTradingLayout(
   );
 
   const marketsWidget = getPanel(TRADING_PANEL_IDS.MARKETS);
+
+  /**
+   * Under 1280 the markets list takes its compact form (70 wide), so beside the 72 rail the chart keeps about 550 at
+   * 1024 and the workspace does not scroll sideways.
+   */
+  const marketsWidthSM = Math.min(marketsWidth, 70);
+  const marketsWidgetSM =
+    marketsWidthSM < marketsWidth && React.isValidElement(marketsWidget)
+      ? React.cloneElement(
+          marketsWidget as React.ReactElement<{ panelSize?: string }>,
+          { panelSize: "middle" },
+        )
+      : marketsWidget;
 
   const marketsView = (
     <Box
@@ -717,7 +734,7 @@ export function SplitTradingLayout(
                         pt={3}
                         r="base"
                         border
-                        width={marketsWidth}
+                        width={marketsWidthSM}
                         style={{
                           minHeight:
                             TRADINGVIEW_MIN_HEIGHT + ORDERBOOK_MIN_HEIGHT + 12,
@@ -725,14 +742,14 @@ export function SplitTradingLayout(
                             tradingviewMaxHeight + ORDERBOOK_MAX_HEIGHT + 12,
                         }}
                       >
-                        {marketsWidget}
+                        {marketsWidgetSM}
                       </Box>
                     )}
                     {/* TradingView / orderbook vertical split */}
                     <TradingSplitLayout
                       ref={tradingviewAndOrderbookSplitRef}
                       mode="vertical"
-                      style={{ width: `calc(100% - ${marketsWidth}px)` }}
+                      style={{ width: `calc(100% - ${marketsWidthSM}px)` }}
                       className="oui-flex-1"
                       onSizeChange={setOrderbookSplitHeightSM}
                       onDragging={onTradingviewAndOrderbookDragging}
@@ -747,6 +764,8 @@ export function SplitTradingLayout(
                           maxHeight: tradingviewMaxHeight,
                           height: 1200,
                         }}
+                        // as in the wide layout, the chart's toolbar scrolls inside the chart panel instead of drawing over the next panels
+                        className="oui-overflow-auto"
                       >
                         {tradingviewWidget}
                       </Box>
