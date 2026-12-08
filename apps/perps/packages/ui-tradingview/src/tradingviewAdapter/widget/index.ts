@@ -48,12 +48,28 @@ const DEBOUNCE_SAVE_TIME = 300;
 type TradingViewDirection = "ltr" | "rtl";
 
 /*
-  The library stores its own default pane background (its dark gradient
-  #181C27 to #131722, or its light #ffffff) the first time a chart key is
-  used, and a stored background wins over `overrides` on every later load.
-  A stored library default is read as the theme's background; any other
-  stored background is the visitor's own choice and is kept as stored.
+  The library stores its own theme defaults (pane background, grid,
+  separator, scale text and candle colours) the first time a chart key is
+  used, and a stored value wins over `overrides` on every later load.
+  A stored value that is exactly the library's default is read as the
+  theme's; any other stored value is the visitor's own choice and is kept
+  as stored.
 */
+const LIBRARY_GRID = ["rgba(240, 243, 250, 0.06)", "rgba(42, 46, 57, 0.06)"];
+const LIBRARY_DEFAULTS: Record<string, string[]> = {
+  "paneProperties.separatorColor": ["#2a2e39", "#e0e3eb"],
+  "paneProperties.vertGridProperties.color": LIBRARY_GRID,
+  "paneProperties.horzGridProperties.color": LIBRARY_GRID,
+  "scalesProperties.textColor": ["#b2b5be", "#131722"],
+  "mainSeriesProperties.candleStyle.upColor": ["#089981"],
+  "mainSeriesProperties.candleStyle.downColor": ["#f23645"],
+  "mainSeriesProperties.candleStyle.borderColor": ["#378658"],
+  "mainSeriesProperties.candleStyle.borderUpColor": ["#089981"],
+  "mainSeriesProperties.candleStyle.borderDownColor": ["#f23645"],
+  "mainSeriesProperties.candleStyle.wickUpColor": ["#089981"],
+  "mainSeriesProperties.candleStyle.wickDownColor": ["#f23645"],
+};
+
 const isLibraryDefaultPane = (pane: Record<string, unknown>) => {
   const color = (key: string) => String(pane[key] ?? "").toLowerCase();
   return (pane.backgroundType ?? "solid") === "gradient"
@@ -62,8 +78,8 @@ const isLibraryDefaultPane = (pane: Record<string, unknown>) => {
     : color("background") === "#ffffff";
 };
 
-const withThemePane = (pane: any, overrides?: Overrides) =>
-  pane && overrides?.["paneProperties.background"] && isLibraryDefaultPane(pane)
+const withThemePane = (pane: any, overrides: Overrides) =>
+  pane && overrides["paneProperties.background"] && isLibraryDefaultPane(pane)
     ? {
         ...pane,
         background: overrides["paneProperties.background"],
@@ -71,41 +87,116 @@ const withThemePane = (pane: any, overrides?: Overrides) =>
       }
     : pane;
 
-const withThemeBackground = (
+const setPath = (node: any, path: string[], value: unknown): any =>
+  path.length === 0
+    ? value
+    : { ...node, [path[0]]: setPath(node?.[path[0]], path.slice(1), value) };
+
+// `stored` holds the keys of `overrides` that start with `prefix`
+const withThemeDefaults = (
+  stored: any,
+  prefix: string,
+  overrides: Overrides,
+) => {
+  if (!stored || typeof stored !== "object") {
+    return stored;
+  }
+  let result = stored;
+  if (prefix === "") {
+    const pane = withThemePane(result.paneProperties, overrides);
+    if (pane !== result.paneProperties) {
+      result = { ...result, paneProperties: pane };
+    }
+  }
+  for (const [key, value] of Object.entries(overrides)) {
+    const defaults = LIBRARY_DEFAULTS[key];
+    if (!defaults || !key.startsWith(prefix)) {
+      continue;
+    }
+    const path = key.slice(prefix.length).split(".");
+    const current = path.reduce((node: any, part) => node?.[part], result);
+    if (
+      typeof current === "string" &&
+      defaults.includes(current.toLowerCase()) &&
+      current !== value
+    ) {
+      result = setPath(result, path, value);
+    }
+  }
+  return result;
+};
+
+const withThemeJson = (json: unknown, prefix: string, overrides: Overrides) => {
+  if (typeof json !== "string") {
+    return json;
+  }
+  try {
+    const stored = JSON.parse(json);
+    const result = withThemeDefaults(stored, prefix, overrides);
+    return result === stored ? json : JSON.stringify(result);
+  } catch (e) {
+    console.error(e);
+    return json;
+  }
+};
+
+const withThemeColors = (
   adapterSetting: any,
   savedData: any,
   overrides?: Overrides,
 ) => {
-  let initialSettings = adapterSetting;
-  try {
-    const props = JSON.parse(adapterSetting?.chartproperties ?? "null");
-    const pane = withThemePane(props?.paneProperties, overrides);
-    if (pane !== props?.paneProperties) {
-      initialSettings = {
-        ...adapterSetting,
-        chartproperties: JSON.stringify({ ...props, paneProperties: pane }),
-      };
-    }
-  } catch (e) {
-    console.error(e);
+  if (!overrides) {
+    return { initialSettings: adapterSetting, initialData: savedData };
   }
+  const series = "chartproperties.mainSeriesProperties";
+  const initialSettings = adapterSetting && {
+    ...adapterSetting,
+    ...(adapterSetting.chartproperties !== undefined && {
+      chartproperties: withThemeJson(
+        adapterSetting.chartproperties,
+        "",
+        overrides,
+      ),
+    }),
+    ...(adapterSetting[series] !== undefined && {
+      [series]: withThemeJson(
+        adapterSetting[series],
+        "mainSeriesProperties.",
+        overrides,
+      ),
+    }),
+  };
   const charts = savedData?.charts;
   const initialData = Array.isArray(charts)
     ? {
         ...savedData,
-        charts: charts.map((chart: any) => {
-          const stored = chart?.chartProperties?.paneProperties;
-          const pane = withThemePane(stored, overrides);
-          return pane === stored
-            ? chart
-            : {
-                ...chart,
-                chartProperties: {
-                  ...chart.chartProperties,
-                  paneProperties: pane,
-                },
-              };
-        }),
+        charts: charts.map((chart: any) => ({
+          ...chart,
+          chartProperties: withThemeDefaults(
+            chart?.chartProperties,
+            "",
+            overrides,
+          ),
+          panes: Array.isArray(chart?.panes)
+            ? chart.panes.map((pane: any) => ({
+                ...pane,
+                sources: Array.isArray(pane?.sources)
+                  ? pane.sources.map((source: any) =>
+                      source?.type === "MainSeries"
+                        ? {
+                            ...source,
+                            state: withThemeDefaults(
+                              source.state,
+                              "mainSeriesProperties.",
+                              overrides,
+                            ),
+                          }
+                        : source,
+                    )
+                  : pane?.sources,
+              }))
+            : chart?.panes,
+        })),
       }
     : savedData;
   return { initialSettings, initialData };
@@ -378,7 +469,7 @@ export class Widget {
     // @ts-ignore
     this._adapterSetting = adapterSetting;
     this._savedData = savedData;
-    const { initialSettings, initialData } = withThemeBackground(
+    const { initialSettings, initialData } = withThemeColors(
       adapterSetting,
       savedData,
       options.overrides,
