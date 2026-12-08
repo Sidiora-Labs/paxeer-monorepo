@@ -2,13 +2,14 @@
  * Minimal desktop layout: builds panel registry and renders LayoutHost.
  * Chrome (markets, DnD, Flex) is provided by layout plugins (e.g. layout-split).
  */
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   useBadgeBySymbol,
   useGetRwaSymbolOpenStatus,
 } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import type { LayoutModel, LayoutStrategy } from "@paxeer-network/layout-core";
+import { SymbolInfoBarFullWidget } from "@paxeer-network/markets";
 import { LayoutHost } from "@paxeer-network/layout-core";
 import { API } from "@paxeer-network/types";
 import { Box, cn } from "@paxeer-network/ui";
@@ -107,6 +108,13 @@ export const DesktopLayout: React.FC<DesktopLayoutProps> = (props) => {
     return height;
   }, [showCountdown, brokerName]);
 
+  // The market header's bar row sits in the top bar; its height leaves the workspace sums.
+  const workspaceHeaderHeight = symbolInfoBarHeight - 56;
+
+  // The market header mounts after the first commit, so the top bar's band target is in the document.
+  const [headerReady, setHeaderReady] = useState(false);
+  useEffect(() => setHeaderReady(true), []);
+
   const { isRwa, open } = useGetRwaSymbolOpenStatus(props.symbol);
   useEffect(() => {
     if (isRwa && !open) {
@@ -118,17 +126,17 @@ export const DesktopLayout: React.FC<DesktopLayoutProps> = (props) => {
     () =>
       tradingViewFullScreen
         ? 0
-        : symbolInfoBarHeight +
+        : workspaceHeaderHeight +
           orderbookMaxHeight +
           dataListInitialHeight +
           space * 4,
-    [tradingViewFullScreen, symbolInfoBarHeight],
+    [tradingViewFullScreen, workspaceHeaderHeight],
   );
 
   const minScreenHeightSM =
     topBarHeight +
     bottomBarHeight +
-    symbolInfoBarHeight +
+    workspaceHeaderHeight +
     tradindviewMinHeight +
     orderbookMinHeight +
     dataListMinHeight +
@@ -263,21 +271,32 @@ export const DesktopLayout: React.FC<DesktopLayoutProps> = (props) => {
   }
 
   return (
-    <Box
-      className={cn("oui-flex oui-flex-1 oui-overflow-auto", props.className)}
-      style={{
-        ...defaultLayoutHostStyle,
-        ...(max2XL && { minWidth: 1024 - 72 - scrollBarWidth }),
-      }}
-    >
-      <LayoutHost
-        strategy={layoutStrategy}
-        panels={panels}
-        initialLayout={initialLayout}
-        storageKey={layoutStorageKey}
-        className="oui-flex oui-flex-1 oui-overflow-auto"
-        style={LAYOUT_HOST_STYLE}
-      />
-    </Box>
+    <>
+      {/* the market header, once: its bar row goes to the top bar, the risk notice and the countdown stay here */}
+      {headerReady && (
+        <SymbolInfoBarFullWidget
+          symbol={props.symbol}
+          onSymbolChange={registryProps.onSymbolChange}
+          closeCountdown={closeCountdown}
+          showCountdown={showCountdown ?? false}
+        />
+      )}
+      <Box
+        className={cn("oui-flex oui-flex-1 oui-overflow-auto", props.className)}
+        style={{
+          ...defaultLayoutHostStyle,
+          ...(max2XL && { minWidth: 1024 - 72 - scrollBarWidth }),
+        }}
+      >
+        <LayoutHost
+          strategy={layoutStrategy}
+          panels={panels}
+          initialLayout={initialLayout}
+          storageKey={layoutStorageKey}
+          className="oui-flex oui-flex-1 oui-overflow-auto"
+          style={LAYOUT_HOST_STYLE}
+        />
+      </Box>
+    </>
   );
 };

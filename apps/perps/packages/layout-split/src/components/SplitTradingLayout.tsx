@@ -206,9 +206,13 @@ export function SplitTradingLayout(
    * community-listing banners or countdown increase row count — fixed constants mis-sized the chart/data-list split.
    */
   const symbolInfoBarChromeRef = useRef<React.ElementRef<typeof Box>>(null);
-  const [symbolBarChromeHeight, setSymbolBarChromeHeight] = useState(
+  const [symbolBarChromeState, setSymbolBarChromeHeight] = useState(
     SYMBOL_INFO_BAR_HEIGHT,
   );
+  // On desktop the market header sits in the top bar, so a registry without its panel adds no header row.
+  const symbolBarChromeHeight = panels.has(TRADING_PANEL_IDS.SYMBOL_INFO_BAR)
+    ? symbolBarChromeState
+    : 0;
 
   useLayoutEffect(() => {
     const el = symbolInfoBarChromeRef.current;

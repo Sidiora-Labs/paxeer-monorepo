@@ -7,23 +7,12 @@ import type {
 
 const S = TRADING_PANEL_IDS;
 
+// The market header sits in the top bar on desktop, so the presets start with the panels.
 const regularLayoutRule: GridLayoutItemSpec[] = [
-  {
-    panelId: S.SYMBOL_INFO_BAR,
-    x: 0,
-    y: 0,
-    w: 19,
-    h: 4,
-    minW: 8,
-    minH: 2,
-    static: true,
-    isResizable: false,
-    className: "oui-px-3",
-  },
   {
     panelId: S.MARKETS,
     x: 0,
-    y: 4,
+    y: 0,
     w: 5,
     h: 38,
     minW: 1,
@@ -31,7 +20,7 @@ const regularLayoutRule: GridLayoutItemSpec[] = [
   {
     panelId: S.TRADING_VIEW,
     x: 5,
-    y: 3,
+    y: 0,
     w: 10,
     h: 38,
     minW: 4,
@@ -41,7 +30,7 @@ const regularLayoutRule: GridLayoutItemSpec[] = [
   {
     panelId: S.ORDERBOOK,
     x: 15,
-    y: 3,
+    y: 0,
     w: 4,
     h: 38,
     minW: 3,

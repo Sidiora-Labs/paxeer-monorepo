@@ -1,4 +1,5 @@
-import React, { ReactNode } from "react";
+import React, { ReactNode, useMemo } from "react";
+import { createPortal } from "react-dom";
 import {
   useBadgeBySymbol,
   useFundingRate,
@@ -15,6 +16,7 @@ import {
   Box,
   Tooltip,
   WarningIcon,
+  useScreen,
 } from "@paxeer-network/ui";
 import { CloseIcon } from "@paxeer-network/ui";
 import { Decimal } from "@paxeer-network/utils";
@@ -129,7 +131,10 @@ const SymbolInfoBarDesktop: React.FC<SymbolInfoBarDesktopProps> = ({
       willChange: "transform",
     }}
   >
-    <Flex gapX={8} className="oui-h-full oui-flex-1 oui-overflow-auto">
+    <Flex
+      gapX={8}
+      className="oui-h-full oui-min-w-0 oui-flex-1 oui-overflow-auto"
+    >
       <Flex gapX={1} className="oui-flex-none oui-shrink-0">
         {leftSection}
       </Flex>
@@ -146,7 +151,12 @@ const SymbolInfoBarDesktop: React.FC<SymbolInfoBarDesktopProps> = ({
         <ScrollIndicator tailing onClick={onScroll} visible={tailingVisible} />
       </div>
     </Flex>
-    {trailing}
+    {/* the trailing controls keep their width so they never cover a stat */}
+    {trailing && (
+      <Flex itemAlign="center" gapX={2} className="oui-shrink-0 oui-ps-3">
+        {trailing}
+      </Flex>
+    )}
   </Flex>
 );
 
@@ -190,6 +200,16 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
   } = props;
 
   const { t } = useTranslation();
+  const { isDesktop } = useScreen();
+  // At 1024 and wider the bar row goes into the top bar's band target when the top bar provides one;
+  // the trading page mounts this widget only after the top bar is in the document.
+  const band = useMemo(
+    () =>
+      isDesktop && typeof document !== "undefined"
+        ? document.querySelector<HTMLElement>(".oui-main-nav-band")
+        : null,
+    [isDesktop],
+  );
   const symbolsInfo = useSymbolsInfo();
   const { brokerId, brokerName, brokerNameRaw, displaySymbolName } =
     useBadgeBySymbol(symbol);
@@ -385,8 +405,26 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
     </Flex>
   );
 
+  const barRow = (
+    <SymbolInfoBarDesktop
+      className={cn(props.className, band && "oui-px-1")}
+      trailing={props.trailing}
+      leftSection={leftSection}
+      priceSection={priceSection}
+      scrollableContent={scrollableContent}
+      containerRef={containerRef}
+      leadingVisible={leadingVisible}
+      tailingVisible={tailingVisible}
+      onScroll={onScoll}
+    />
+  );
+
   return (
-    <Flex direction="column" className="oui-h-full oui-w-full" gapY={1}>
+    <Flex
+      direction="column"
+      className={cn("oui-w-full", !band && "oui-h-full")}
+      gapY={1}
+    >
       {/* autoHeight: banner text can wrap — fixed 46px row spilled over the chart in compact hosts */}
       <SymbolInfoBarRiskNotice
         visible={isCommunityListed}
@@ -395,17 +433,7 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
         isPreTge={isPreTge}
         autoHeight
       />
-      <SymbolInfoBarDesktop
-        className={props.className}
-        trailing={props.trailing}
-        leftSection={leftSection}
-        priceSection={priceSection}
-        scrollableContent={scrollableContent}
-        containerRef={containerRef}
-        leadingVisible={leadingVisible}
-        tailingVisible={tailingVisible}
-        onScroll={onScoll}
-      />
+      {band ? createPortal(barRow, band) : barRow}
       {/* Part 3: RWA countdown */}
       {showCountdown && (
         <RwaCountdown
