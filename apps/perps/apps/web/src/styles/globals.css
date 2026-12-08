@@ -140,6 +140,18 @@ body {
   outline-offset: -2px;
 }
 
+/* Fields draw their own focus border; containers and highlighted options are
+   not controls, so they take no ring when an overlay moves focus on open. */
+input:focus-visible,
+textarea:focus-visible,
+[role="dialog"]:focus-visible,
+[role="menu"]:focus-visible,
+[role="listbox"]:focus-visible,
+[role="option"]:focus-visible,
+[role="tabpanel"]:focus-visible {
+  outline: none !important;
+}
+
 .oui-transition-all {
   transition-property:
     color, background-color, border-color, box-shadow, opacity, transform;

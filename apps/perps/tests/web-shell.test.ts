@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { test, type TestContext } from "node:test";
 import type { ComponentType, ReactNode } from "react";
 import { Window } from "happy-dom";
+import postcss from "postcss";
 import { APPLICATION_NAME } from "../apps/web/src/PageMetadata";
 import "./consent-privacy-native-venue-terms.test";
 
@@ -250,6 +251,67 @@ async function cookieNoticeLeavesTheBottomNavigationFree(t: TestContext) {
   }
 }
 
+async function focusRingStaysOnControlsAndLeavesFieldsAndOverlays() {
+  const stylesheet = await readFile(
+    new URL("../apps/web/src/styles/globals.css", import.meta.url),
+    "utf8",
+  );
+  const rules: { selectors: string[]; outline: string; important: boolean }[] =
+    [];
+  postcss.parse(stylesheet).walkRules((rule) => {
+    if (rule.parent?.type !== "root") return;
+    rule.walkDecls("outline", (decl) => {
+      rules.push({
+        selectors: rule.selectors,
+        outline: decl.value,
+        important: decl.important,
+      });
+    });
+  });
+  const ring = rules.findIndex(
+    (rule) =>
+      rule.selectors.includes(":focus-visible") &&
+      rule.outline === "2px solid currentColor" &&
+      rule.important,
+  );
+  assert.ok(ring >= 0, "global keyboard focus ring missing");
+  const cleared = rules
+    .slice(ring + 1)
+    .filter((rule) => rule.outline === "none" && rule.important)
+    .flatMap((rule) => rule.selectors)
+    .filter((selector) => selector.endsWith(":focus-visible"))
+    .map((selector) => selector.slice(0, -":focus-visible".length));
+  assert.ok(cleared.length > 0, "no rule after the ring clears it");
+
+  const dom = new Window({ width: 1440, height: 900 });
+  try {
+    const body = dom.document.body;
+    body.innerHTML = [
+      '<button data-k="ring">Buy</button>',
+      '<a data-k="ring" href="/trade">Trade</a>',
+      '<button data-k="ring" role="tab">Book</button>',
+      '<button data-k="ring" role="switch">Reduce only</button>',
+      '<input data-k="clear" />',
+      '<textarea data-k="clear"></textarea>',
+      '<div data-k="clear" role="dialog"></div>',
+      '<div data-k="clear" role="menu"></div>',
+      '<div data-k="clear" role="listbox"></div>',
+      '<div data-k="clear" role="option"></div>',
+      '<div data-k="clear" role="tabpanel"></div>',
+    ].join("");
+    for (const element of body.querySelectorAll("[data-k]")) {
+      const clearedHere = cleared.some((selector) => element.matches(selector));
+      const label = element.outerHTML;
+      if (element.getAttribute("data-k") === "ring")
+        assert.equal(clearedHere, false, `${label} must keep the focus ring`);
+      else assert.equal(clearedHere, true, `${label} must draw no focus ring`);
+    }
+  } finally {
+    await dom.happyDOM.close();
+  }
+}
+
 test(legalPagesCarryATitleAndTheIcon);
 test(viewsCarryADescriptionAndAPreviewTitle);
 test(cookieNoticeLeavesTheBottomNavigationFree);
+test(focusRingStaysOnControlsAndLeavesFieldsAndOverlays);

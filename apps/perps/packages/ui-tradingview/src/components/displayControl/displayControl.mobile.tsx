@@ -93,17 +93,17 @@ export const MobileDisplayControl: React.FC<IProps> = (props) => {
           alignOffset={0}
           sideOffset={0}
           className={cn(
-            "oui-tradingview-display-control-dropdown-menu-content oui-flex oui-w-screen oui-flex-col oui-gap-0 oui-rounded-b-xl oui-bg-base-8 oui-px-4 oui-py-2 oui-shadow-lg",
+            "oui-tradingview-display-control-dropdown-menu-content oui-flex oui-w-screen oui-flex-col oui-gap-0 oui-bg-base-8 oui-px-4 oui-py-2 oui-shadow-lg",
           )}
         >
           {mobileDisplayControlMap.map((row, id) => (
-            <div className="oui-flex oui-gap-0" key={id}>
+            <div className="oui-flex oui-flex-col oui-gap-0" key={id}>
               {row.map((item, index) => {
                 return (
                   <div
                     className={cn(
                       "oui-flex oui-h-row-setting oui-w-full oui-items-center oui-justify-between oui-gap-2",
-                      "oui-border-b oui-border-line-6 oui-px-2 oui-text-sm oui-font-semibold",
+                      "oui-border-b oui-border-line-6 oui-px-2 oui-text-sm oui-font-normal",
                       item.id && "oui-cursor-pointer",
                       (props.displayControlState[item.id] ?? true)
                         ? "oui-text-base-contrast"
