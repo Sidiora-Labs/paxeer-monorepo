@@ -93,7 +93,7 @@ export const MobileDisplayControl: React.FC<IProps> = (props) => {
           alignOffset={0}
           sideOffset={0}
           className={cn(
-            "oui-tradingview-display-control-dropdown-menu-content oui-flex oui-w-screen oui-flex-col oui-gap-0 oui-bg-base-8 oui-px-4 oui-py-2 oui-shadow-lg",
+            "oui-tradingview-display-control-dropdown-menu-content oui-flex oui-w-screen oui-flex-col oui-gap-0 oui-bg-base-8 oui-px-4 oui-py-2 oui-shadow-lg !oui-rounded-none",
           )}
         >
           {mobileDisplayControlMap.map((row, id) => (
