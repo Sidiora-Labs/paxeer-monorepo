@@ -100,6 +100,16 @@ const selectVariants = tv(
             "oui-font-normal",
             "focus-visible:oui-border-primary",
             "data-[state=open]:oui-border-primary",
+            // Focus and open read as a 2px primary border, as the input: the
+            // border plus a 1px outline on it.
+            "focus-visible:oui-outline",
+            "focus-visible:oui-outline-1",
+            "focus-visible:oui-outline-offset-0",
+            "focus-visible:oui-outline-primary",
+            "data-[state=open]:oui-outline",
+            "data-[state=open]:oui-outline-1",
+            "data-[state=open]:oui-outline-offset-0",
+            "data-[state=open]:oui-outline-primary",
           ],
         },
         // Dropdown chip: pill, control fill, 600 label, chevron 8 after it.
@@ -155,7 +165,12 @@ const selectVariants = tv(
       },
       error: {
         true: {
-          trigger: ["oui-border-danger", "data-[state=open]:oui-border-danger"],
+          trigger: [
+            "oui-border-danger",
+            "data-[state=open]:oui-border-danger",
+            "focus-visible:oui-outline-danger",
+            "data-[state=open]:oui-outline-danger",
+          ],
         },
       },
     },
