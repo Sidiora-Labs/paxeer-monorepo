@@ -217,7 +217,7 @@ export const AssetHistoryMobile: FC<AssetHistoryMobileProps> = (props) => {
         onFilter={(value) => {
           onFilter(value);
         }}
-        className="oui-sticky oui-top-11 oui-z-10 oui-border-none oui-bg-base-10 oui-px-4 oui-py-2"
+        className="oui-hide-scrollbar oui-sticky oui-top-11 oui-z-10 oui-flex-nowrap oui-overflow-x-auto oui-border-none oui-bg-base-10 oui-px-4 oui-py-2 [&>*]:oui-shrink-0 [&_.oui-datepicker-trigger]:oui-h-9 [&_.oui-datepicker-trigger]:oui-rounded-full [&_.oui-datepicker-trigger]:oui-whitespace-nowrap [&_.oui-datepicker-trigger]:oui-text-sm [&_.oui-datepicker-trigger]:oui-font-semibold [&_[aria-haspopup=dialog]]:oui-h-9 [&_[aria-haspopup=dialog]]:oui-rounded-full [&_[aria-haspopup=dialog]]:oui-whitespace-nowrap [&_[aria-haspopup=dialog]]:oui-text-sm [&_[aria-haspopup=dialog]]:oui-font-semibold [&_[role=combobox]]:oui-h-9 [&_[role=combobox]]:oui-rounded-full [&_[role=combobox]]:oui-whitespace-nowrap [&_[role=combobox]]:oui-text-sm [&_[role=combobox]]:oui-font-semibold"
       />
 
       <ListView

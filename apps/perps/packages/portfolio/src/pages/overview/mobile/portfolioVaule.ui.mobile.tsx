@@ -26,8 +26,7 @@ export const PortfolioValueMobile: FC<Props> = (props) => {
     <Flex
       direction={"column"}
       width={"100%"}
-      height={"100%"}
-      className="oui-relative oui-items-start oui-py-2"
+      className="oui-relative oui-order-first oui-items-start oui-py-2"
     >
       <Flex direction="row" gapX={1} itemAlign={"center"}>
         <Text className="oui-text-sm oui-text-base-contrast-54">

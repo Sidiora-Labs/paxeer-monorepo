@@ -72,7 +72,7 @@ export const MobileOverview: FC<MobileOverviewProps> = (props) => {
         direction={"column"}
         width={"100%"}
         height={"100%"}
-        className="oui-gap-6 oui-px-4"
+        className="oui-gap-6 oui-px-4 [&>div:first-child]:oui-contents"
       >
         <Flex direction="column" width="100%" gapY={4}>
           <PortfolioValueMobile

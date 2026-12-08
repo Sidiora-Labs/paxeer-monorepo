@@ -35,7 +35,7 @@ export const PortfolioHandleMobile: FC<Props> = (props) => {
     <Flex
       direction={"row"}
       width={"100%"}
-      className="oui-gap-2 oui-bg-transparent"
+      className="-oui-order-1 oui-gap-2 oui-bg-transparent"
     >
       {props.isMainAccount && (
         <Flex
