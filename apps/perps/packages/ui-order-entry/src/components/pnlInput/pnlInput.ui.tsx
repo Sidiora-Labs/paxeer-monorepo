@@ -142,7 +142,7 @@ const PNLMenus = (props: {
       currentValue={props.mode}
       menu={props.modes}
       align={"end"}
-      size={"xs"}
+      size={"md"}
       className={"oui-pnlInput-menu oui-min-w-20"}
       onCloseAutoFocus={(event) => event.preventDefault()}
       onSelect={(item) => props.onModeChange(item as MenuItem)}
