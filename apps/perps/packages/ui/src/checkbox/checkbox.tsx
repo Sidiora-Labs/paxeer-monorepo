@@ -1,46 +1,49 @@
 import * as React from "react";
 import * as CheckboxPrimitive from "@radix-ui/react-checkbox";
-import { tv, cnBase } from "tailwind-variants";
+import { cnBase } from "tailwind-variants";
+import { tv } from "../utils/tv";
 
+/**
+ * 16px on desktop, 20px under 1024px. Checkbox: radius 4, 1.5px secondary
+ * border; checked = primary fill with the check cut out. Radio: circle with
+ * the same border; checked = primary ring around a 6px primary dot.
+ */
 const checkboxVariants = tv({
   base: [
-    "peer",
-    "oui-h-3",
-    "oui-w-3",
+    "oui-peer",
+    "oui-h-5",
+    "oui-w-5",
+    "xl:oui-h-4",
+    "xl:oui-w-4",
     "oui-shrink-0",
     "oui-rounded-sm",
-    "oui-border",
+    "oui-border-[1.5px]",
+    "oui-border-base-contrast-36",
+    "oui-transition-colors",
     "focus-visible:oui-outline-none",
-    // "focus-visible:oui-ring-1",
-    // "focus-visible:oui-ring-ring",
+    "focus-visible:oui-ring-2",
+    "focus-visible:oui-ring-primary",
+    "focus-visible:oui-ring-offset-2",
+    "focus-visible:oui-ring-offset-base-10",
     "disabled:oui-cursor-not-allowed",
-    "disabled:oui-opacity-50",
-    // "data-[state=checked]:oui-border-none",
-    // "data-[state=checked]:oui-text-base-contrast",
+    "disabled:oui-opacity-disabled",
   ],
   variants: {
     color: {
-      primary: "oui-border-primary data-[state=checked]:oui-text-base-contrast",
-      white: "oui-border-base-contrast-54",
-      // data-[state=checked]:oui-bg-white/80 data-[state=checked]:oui-text-[rgba(0,0,0,0.88)]
+      primary: "data-[state=checked]:oui-text-primary",
+      white: "data-[state=checked]:oui-text-primary",
     },
     variant: {
       checkBox: "data-[state=checked]:oui-border-none",
-      radio:
-        "oui-rounded-full data-[state=checked]:oui-border-base-contrast-20 data-[state=checked]:oui-bg-transparent",
+      radio: [
+        "oui-rounded-full",
+        "data-[state=checked]:oui-border-primary",
+        "data-[state=checked]:oui-bg-transparent",
+      ],
     },
   },
-  compoundVariants: [
-    {
-      color: "primary",
-      variant: "radio",
-      className:
-        "data-[state=checked]:oui-border-parimary data-[state=checked]:!oui-text-parimary",
-    },
-  ],
   defaultVariants: {
     color: "white",
-    // style: "checkBox",
   },
 });
 
@@ -61,25 +64,17 @@ const Checkbox = React.forwardRef<
     >
       <CheckboxPrimitive.Indicator
         className={cnBase(
-          "oui-flex oui-items-center oui-justify-center oui-text-current",
+          "oui-flex oui-h-full oui-w-full oui-items-center oui-justify-center oui-text-current",
           props.indicatorClassName,
         )}
       >
         {variant === "checkBox" ? (
-          <CheckboxIcon
-            className={cnBase(
-              color === "primary"
-                ? "oui-text-primary"
-                : "oui-text-base-contrast",
-            )}
-          />
+          <CheckboxIcon className="oui-h-full oui-w-full oui-text-primary" />
         ) : (
           <div
             className={cnBase(
-              "oui-w-[6px] oui-h-[6px] oui-rounded-full",
-              color === "primary"
-                ? "oui-bg-primary"
-                : "oui-bg-base-contrast-80",
+              "oui-h-1.5 oui-w-1.5 oui-rounded-full",
+              "oui-bg-primary",
             )}
           />
         )}
@@ -106,7 +101,6 @@ export const CheckboxIcon: React.FC<React.SVGProps<SVGSVGElement>> = (
       fillRule="evenodd"
       clipRule="evenodd"
       d="M3.078.71A2.333 2.333 0 0 0 .745 3.041v5.834a2.333 2.333 0 0 0 2.333 2.333H8.91a2.333 2.333 0 0 0 2.334-2.333V3.042A2.333 2.333 0 0 0 8.91.71zm5.83 2.555a.7.7 0 0 1 .488-.182c.174 0 .355.056.488.182a.643.643 0 0 1 0 .93L5.129 8.728a.723.723 0 0 1-.975 0L2.115 6.785a.644.644 0 0 1 0-.93.724.724 0 0 1 .977 0l1.55 1.476z"
-      fillOpacity=".8"
     />
   </svg>
 );
