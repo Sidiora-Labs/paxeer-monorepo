@@ -1,4 +1,4 @@
-import React, { ReactNode, useMemo } from "react";
+import React, { ReactNode, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
   useBadgeBySymbol,
@@ -221,6 +221,45 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
         : null,
     [isDesktop],
   );
+  // In the band the stats strip ends after the last stat that fits whole, with room for its arrow after it, so no stat
+  // shows cut; the rest stays behind the arrow. Only inline sizes of the strip are set; nothing re-renders.
+  useEffect(() => {
+    const scroller = containerRef.current;
+    const strip = scroller?.parentElement;
+    const row = strip?.parentElement;
+    const stats = scroller?.firstElementChild;
+    if (!band || !scroller || !strip || !row || !stats) return;
+    const fit = () => {
+      const room =
+        row.getBoundingClientRect().right -
+        scroller.getBoundingClientRect().left;
+      const start = stats.getBoundingClientRect().left;
+      const ends = Array.from(stats.children).map(
+        (item) => item.getBoundingClientRect().right - start,
+      );
+      if (!ends.length || ends[ends.length - 1] <= room) {
+        scroller.style.maxWidth = "";
+        strip.style.paddingInlineEnd = "";
+        return;
+      }
+      const whole = ends.filter((end) => end <= room - 16);
+      scroller.style.maxWidth = `${whole.length ? whole[whole.length - 1] : 0}px`;
+      strip.style.paddingInlineEnd = "16px";
+    };
+    fit();
+    // the band's width, the pair and price before the strip, and the stats' own width (sized to their content)
+    const observer = new ResizeObserver(fit);
+    observer.observe(row);
+    observer.observe(stats);
+    Array.from(row.children).forEach((item) => {
+      if (item !== strip) observer.observe(item);
+    });
+    return () => {
+      observer.disconnect();
+      scroller.style.maxWidth = "";
+      strip.style.paddingInlineEnd = "";
+    };
+  }, [band, containerRef]);
   const symbolsInfo = useSymbolsInfo();
   const { brokerId, brokerName, brokerNameRaw, displaySymbolName } =
     useBadgeBySymbol(symbol);
@@ -350,8 +389,8 @@ export const SymbolInfoBarFull: React.FC<SymbolInfoBarFullProps> = (props) => {
     <Flex
       gapX={8}
       height="100%"
-      // in the top bar's band the stats sit 24 apart under 1680 and 32 from 1680
-      className="group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-gap-x-6 group-has-[.oui-main-nav-band:not(:empty)]/main-nav:4xl:oui-gap-x-8"
+      // in the top bar's band the stats sit 24 apart under 1680 and 32 from 1680, in a row as wide as its content
+      className="group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-w-max group-has-[.oui-main-nav-band:not(:empty)]/main-nav:oui-gap-x-6 group-has-[.oui-main-nav-band:not(:empty)]/main-nav:4xl:oui-gap-x-8"
     >
       <div ref={leadingElementRef}>
         <React.Suspense fallback={null}>
