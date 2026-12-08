@@ -48,7 +48,7 @@ export const MarginModeSwitch: FC<MarginModeSwitchProps> = (props) => {
         "oui-w-full",
         props.isMobile
           ? "oui-rounded-t-xl oui-bg-base-8"
-          : "oui-rounded-lg oui-bg-base-8 oui-shadow-lg",
+          : "oui-rounded-lg oui-border oui-border-line oui-bg-base-8 oui-shadow-lg",
       )}
       data-testid="oui-testid-marginModeSwitch"
     >

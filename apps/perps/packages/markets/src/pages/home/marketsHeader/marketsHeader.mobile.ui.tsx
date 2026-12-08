@@ -127,7 +127,7 @@ const BlockList: React.FC<BlockListProps> = (props) => {
     // One row of 192-wide tiles that scrolls sideways, 16 from the edges.
     <div
       className={cn(
-        "-oui-mx-3 oui-flex oui-flex-row oui-gap-2 oui-px-4",
+        "-oui-mx-3 oui-flex oui-flex-row oui-gap-2 oui-px-3",
         "oui-hide-scrollbar oui-overflow-x-auto",
         props.className,
       )}

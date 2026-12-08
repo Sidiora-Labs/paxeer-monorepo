@@ -107,7 +107,7 @@ export const MarketsDataList: React.FC<MarketsDataListProps> = (props) => {
       id="oui-markets-list"
       intensity={900}
       p={6}
-      r="2xl"
+      r="md"
       className="oui-mt-6"
     >
       <Tabs

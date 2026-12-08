@@ -92,7 +92,7 @@ registerSimpleDialog(
   {
     size: "md",
     classNames: {
-      content: "oui-border oui-border-line-6",
+      content: "oui-border oui-border-line",
       body: "oui-pt-0 lg:oui-pt-0",
     },
   },

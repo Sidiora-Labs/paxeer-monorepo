@@ -207,7 +207,7 @@ export const DepositForm: FC<DepositFormScriptReturn> = (props) => {
 
             <QuantityInput
               classNames={{
-                root: "oui-mt-3 oui-h-control-xl oui-rounded oui-border-transparent focus-within:oui-outline-transparent",
+                root: "oui-mt-3 oui-h-control-xl oui-rounded focus-within:oui-outline-transparent",
               }}
               token={targetToken}
               tokens={targetTokens}

@@ -117,7 +117,7 @@ export const useColumn = (config: ColumnConfig) => {
       },
       {
         title: t("common.avgOpen"),
-        className: "oui-h-row-table",
+        className: "oui-tabular-nums",
         width: 120,
         onSort: true,
         dataIndex: "average_open_price",
@@ -133,7 +133,7 @@ export const useColumn = (config: ColumnConfig) => {
         dataIndex: "mark_price",
         width: 120,
         onSort: true,
-        className: "oui-h-row-table",
+        className: "oui-tabular-nums",
         render: (value: string) => {
           return (
             <NumeralWithCtx rm={Decimal.ROUND_DOWN}>{value}</NumeralWithCtx>
@@ -274,7 +274,7 @@ export const useColumn = (config: ColumnConfig) => {
       {
         title: t("common.notional"),
         dataIndex: "notional",
-        className: "oui-h-row-table",
+        className: "oui-tabular-nums",
         width: 100,
         onSort: true,
         render: (value: string) => (
