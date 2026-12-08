@@ -36,6 +36,11 @@
 // strip, the tab lists' scroll indicators) is left out of the controls: whether a strip overflows is layout, not behaviour.
 // The compare lists the ordered structural changes (ORDERED below, each naming its ruling) in their own section, not
 // counted; nothing else goes there.
+// On a trade page whose panel row opens on another tab, the walk also opens the panel main shows on load
+// (DEFAULT_PANELS: Positions) and reads the controls and popup triggers of both views, so a panel a merged tab row no
+// longer shows on load is still compared where it is. An overlay is keyed by the control that opens it (its name, or
+// "icon") and what opens, not by the part of the page the control sits in, so a control moved between the top bar and
+// the page compares as itself; a tap that opens nothing is not a surface.
 //  - requests: per route, method + origin role (web, api, feed, other:<host>) + normalised path, as a set.
 //  - writes: every attempted write (any DELETE/PUT/PATCH; a POST that is not a GraphQL query, a JSON-RPC read or the
 //    app's own presence heartbeat; a send/sign/estimate RPC; a stub-provider sign/send). They are aborted, never sent.
@@ -358,7 +363,7 @@ async function rawControls(loc) {
     return multisetMinus(entries, arrows.map((name) => entryOf({ role: "button", name, states: [] })));
   } catch { return null; }
 }
-async function stableControls(page, loc, { tries = 6, gap = 1200, minus = null } = {}) {
+async function stableControls(page, loc, { tries = 6, gap = 1200, minus = null, raw = false } = {}) {
   let prev = null, cur = null, stable = false;
   for (let i = 0; i < tries; i++) {
     cur = await rawControls(loc);
@@ -367,7 +372,7 @@ async function stableControls(page, loc, { tries = 6, gap = 1200, minus = null }
     prev = cur;
     await sleep(gap);
   }
-  return { controls: collapse(cur || []), stable };
+  return raw ? { controls: collapse(cur || []), stable, raw: cur || [] } : { controls: collapse(cur || []), stable };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -455,6 +460,24 @@ const ROUTES = ["/trade", "/trade/grid", "/markets", "/portfolio", "/portfolio/p
   "/portfolio/assets", "/portfolio/feeTier", "/portfolio/apiKey", "/portfolio/agents", "/portfolio/history",
   "/portfolio/setting", "/privacy", "/terms", "/cookies"];
 
+// The panel tabs whose content main shows on load (the data list opens on Positions). Where a build's tab row opens on
+// another tab (a phone row that merges the order book, the trades and the data list), the walk opens these as well and
+// reads both views. Trade pages only: elsewhere a tab of that name can be a page link.
+const DEFAULT_PANELS = [/^Positions$/i];
+async function openDefaultPanels(page) {
+  let opened = false;
+  for (const name of DEFAULT_PANELS) {
+    const tab = page.getByRole("tab", { name }).first();
+    if (!(await tab.count()) || !(await tab.isVisible().catch(() => false))) continue;
+    if ((await tab.getAttribute("aria-selected").catch(() => null)) === "true") continue;
+    if ((await safeClick(tab, "default panel")).ok) { opened = true; await sleep(900); }
+  }
+  return opened;
+}
+// two views of one page: every control of the view with the default panel open, and the controls of the view on load
+// that it does not show (the panel it hid); tabs come from the opened view only (their selected state is that view's)
+const mergeViews = (onLoad, opened) => [...opened, ...multisetMinusCI(onLoad, opened).filter((e) => !/^tab /.test(e))];
+
 async function walkRoute(env, mode, route) {
   const ctx = await newCtx(env, mode);
   const page = await ctx.newPage();
@@ -465,11 +488,17 @@ async function walkRoute(env, mode, route) {
     await load(page, env.base + route);
     const form = page.locator(".oui-orderEntry").first();
     const hasForm = (await form.count()) > 0;
-    const { controls, stable } = await stableControls(page, page.locator("body"), { minus: hasForm ? form : null });
+    const v0 = await stableControls(page, page.locator("body"), { minus: hasForm ? form : null, raw: true });
+    let { controls, stable } = v0, opened = false;
+    if (/^\/trade(\/|$)/.test(route) && (opened = await openDefaultPanels(page))) {
+      const v1 = await stableControls(page, page.locator("body"), { minus: hasForm ? form : null, raw: true });
+      controls = collapse(mergeViews(v0.raw, v1.raw)); stable = v0.stable && v1.stable;
+    }
     const rest = ROUTE_WINDOW_MS - (Date.now() - tLoad);   // every route page is watched for the same minimum time
     if (rest > 0) await sleep(rest);
     const url = new URL(page.url());
-    return { key: `${mode}:${route}`, surface: { controls, stable, landed: url.pathname + url.search, orderFormExcluded: hasForm },
+    return { key: `${mode}:${route}`, surface: { controls, stable, landed: url.pathname + url.search, orderFormExcluded: hasForm,
+      ...(opened ? { defaultPanelOpened: true } : {}) },
       requests: [...ctx.__rec.requests].sort(), writes: ctx.__rec.writes, errors: [...new Set(errors)].sort() };
   } finally { await ctx.close().catch(() => {}); }
 }
@@ -544,16 +573,32 @@ async function walkOverlays(env, mode) {
       return [...new Set(lines.map((x) => clean(x)).filter((x) => x && x !== "#"))].sort().slice(0, 80);
     };
     const put = (desc, n, rec) => {
+      if (rec.overlay === "none") return;   // a tap that opens nothing is not a surface
       const sig = (rec.controls && rec.controls.length ? rec.controls : rec.text || []).slice(0, 2).join(" | ");
-      const label = /^(icon:|img:|radix|div$|span$|svg$|button$)/.test(desc.split(":").slice(1).join(":")) ? desc.split(":")[0] + ":icon" : desc;
+      // keyed by the control (its name, or "icon"), not by where it was found (header, popup trigger, data list, ...)
+      const name = desc.split(":").slice(1).join(":");
+      const label = /^(icon:|img:|radix|div$|span$|svg$|button$)/.test(name) ? "icon" : name;
       let key = `${mode}:/trade#${label} -> ${rec.overlay}${sig ? ": " + sig : ""}`;
       if (out[key]) { out[key].triggers = String(Math.min(4, (parseInt(out[key].triggers) || 1) + n)).replace("4", "4+"); return; }
       out[key] = { ...rec, triggers: n >= 4 ? "4+" : String(n) };
     };
+    // the triggers of the view on load (view 0) and, where a default panel had to be opened, of that view (view 1); each
+    // is pressed in the first view it was found in
     let trig = await markTriggers(page, mode);
-    const todo = trig.map((x) => x.desc);
+    const viewOf = new Map(trig.map((x) => [x.desc, 0]));
+    const bases = [base, base];
+    let inView = 0;
+    if (await openDefaultPanels(page)) {
+      inView = 1;
+      bases[1] = (await rawControls(page.locator("body"))) || [];
+      for (const x of await markTriggers(page, mode)) if (!viewOf.has(x.desc)) viewOf.set(x.desc, 1);
+    }
+    const reload = async () => { await load(page, env.base + "/trade"); inView = 0; };
+    const toView = async (v) => { if (v === inView) return; if (v === 0) await reload(); else { await openDefaultPanels(page); inView = 1; } };
+    const todo = [...viewOf].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1)).map(([d]) => d);
     for (const desc of todo) {
       if (/connectWallet|^header:Connect/i.test(desc)) continue;
+      await toView(viewOf.get(desc));
       trig = await markTriggers(page, mode);
       const i = trig.findIndex((x) => x.desc === desc);
       if (i < 0) { put(desc, 1, { overlay: "trigger gone", controls: [] }); continue; }
@@ -565,7 +610,7 @@ async function walkOverlays(env, mode) {
       let r = await safeClick(el, `overlay ${desc}`);
       if (!r.ok && r.err !== "refused") {   // once more on a fresh page: a click that times out on a loaded host is not a verdict
         healthNow().retries++;
-        await closeOverlay(page); await load(page, env.base + "/trade");
+        await closeOverlay(page); await reload(); await toView(viewOf.get(desc));
         trig = await markTriggers(page, mode);
         const j = trig.findIndex((x) => x.desc === desc);
         if (j >= 0) r = await safeClick(page.locator(`[data-walk-trigger="${j}"]`), `overlay ${desc} (retry)`);
@@ -575,18 +620,18 @@ async function walkOverlays(env, mode) {
       if (page.url() !== urlBefore) {
         const u = new URL(page.url());
         put(desc, n, { overlay: "navigates", landed: u.pathname + u.search, controls: [] });
-        await load(page, env.base + "/trade"); continue;
+        await reload(); continue;
       }
       const o0 = await settledOverlay(page, { wait: 5000 });
       let rec;
       if (o0) { const { o, controls, stable } = await readOverlay(page, o0); rec = { overlay: (await o.getAttribute("role").catch(() => null)) || "popper", controls, stable, text: await overlayText(o) }; }
       else {
         const now = (await rawControls(page.locator("body"))) || [];
-        const added = multisetMinus(now, base);
+        const added = multisetMinus(now, bases[inView]);
         rec = { overlay: added.length ? "inline" : "none", controls: collapse(added), stable: true };
       }
       put(desc, n, rec);
-      if (!(await closeOverlay(page)) || rec.overlay === "inline") await load(page, env.base + "/trade");
+      if (!(await closeOverlay(page)) || rec.overlay === "inline") await reload();
     }
     // mobile chart area tabs and the data list tabs: controls of each tab panel
     for (const tab of await page.getByRole("tab").all()) {
@@ -1119,27 +1164,21 @@ const PORTFOLIO_PAGES = "Overview|Positions|Orders|Assets|Fee tier|API Keys|Agen
 const PORTFOLIO_ROUTES = "/portfolio(?:/(?:positions|orders|assets|feeTier|apiKey|agents|history|setting))?";
 const PHONE_TRADE = "m:/trade(?:/grid)?";
 const ORDERED = [
-  { ruling: "portfolio sub-pages: the 8 sidebar buttons become an 8-tab strip with the same destinations (c2.portfolio-shell, 179e44e932)",
+  { ruling: "portfolio sub-pages: the 8 sidebar buttons become an 8-tab strip with the same destinations, the page's own Assets / Positions tab then counted twice (c2.portfolio-shell, 179e44e932)",
     lines: [new RegExp(`^d:${PORTFOLIO_ROUTES}: removed  button "(?:${PORTFOLIO_PAGES})"$`),
       new RegExp(`^d:${PORTFOLIO_ROUTES}: added  tab "(?:${PORTFOLIO_PAGES})"(?: \\[selected\\])?$`),
       /^d:\/portfolio\/(assets|positions): changed  tab "(Assets|Positions)" \[selected\]  ->  tab "\2" \[selected\] x2$/] },
-  { ruling: "phone trade page as one scroll: Chart / Trades / Data top tabs and the chart's collapse chevron removed, the chart always shown, Trades a tab of the panel row, the Data figures in the stats strip, the panel row opening on Order book (c3.trade-mobile-compose, c096f9be98)",
+  { ruling: "phone trade page: the Chart and Data tabs gone (the chart sits outside the tabs, with that strip's collapse button; the Data figures sit in the stats strip) and Order book first in the panel row (c3.trade-mobile-compose, c096f9be98)",
     lines: [new RegExp(`^${PHONE_TRADE}: removed  tab "Chart" \\[selected\\]$`),
       new RegExp(`^${PHONE_TRADE}: removed  tab "Data"$`),
-      new RegExp(`^${PHONE_TRADE}: changed  button "" x3  ->  button ""$`),
-      new RegExp(`^${PHONE_TRADE}: changed  tab "Positions" \\[selected\\]  ->  tab "Positions"$`),
-      new RegExp(`^${PHONE_TRADE}: added  tab "Order book" \\[selected\\]$`),
-      new RegExp(`^${PHONE_TRADE}: removed  button "Close all" \\[disabled\\]$`),
-      new RegExp(`^${PHONE_TRADE}: removed  checkbox "Hide other symbols"$`),
       /^m:\/trade#tab:Data: surface missing \(was tabpanel, \d+ controls\)$/,
-      /^m:\/trade#popup:icon -> dialog: button "Close" \| switch "": surface missing \(was dialog, \d+ controls\)$/] },
-  { ruling: "phone order form behind pinned Buy and Sell, opened in a sheet that keeps its state (c3.trade-mobile-compose, eea8904847)",
+      new RegExp(`^${PHONE_TRADE}: changed  button "" x3  ->  button "" x2$`),
+      new RegExp(`^${PHONE_TRADE}: added  tab "Order book"(?: \\[selected\\])?$`)] },
+  { ruling: "phone Buy and Sell added (c3.trade-mobile-compose, eea8904847)",
     lines: [new RegExp(`^${PHONE_TRADE}: added  button "(?:Buy|Sell)"$`)] },
   { ruling: "Dark and Light theme choice in Settings (746f62f08f)",
     lines: [/^[dm]:\/portfolio\/setting: added  button "(?:Dark|Light)"$/] },
-  { ruling: "desktop route buttons move from the top bar into a left rail (c2.shell, bb59919194); where they lead is still compared",
-    lines: [/^d:\/[^ #]*: (?:removed|added)  button "(?:Trade|Markets|Portfolio|Grid)"(?: \[[^\]]+\])?$/,
-      /^d:\/[^ #]*: changed  button "(Trade|Markets|Portfolio|Grid)"(?: \[[^\]]+\])?  ->  button "\1"(?: \[[^\]]+\])?$/] },
+  // when it lands, with the exact lines it produces: the phone wallet connection as a sheet (c3.wallet-sheet)
 ];
 function orderedRuling(line) {
   for (const o of ORDERED) if (o.lines.some((re) => re.test(line))) return o.ruling;
@@ -1157,6 +1196,9 @@ function compareFiles(A, B) {
   const FAILED = /^(unclickable|trigger gone)$/;
   const labelOf = (k) => k.split(" -> ")[0];
   const failedB = new Set(Object.entries(B.surfaces).filter(([, v]) => FAILED.test(v.overlay || "")).map(([k]) => labelOf(k).toLowerCase()));
+  // each trigger that could not be pressed in the current walk excuses one missing surface of its label, no more
+  const failedBn = new Map();
+  for (const [k, v] of Object.entries(B.surfaces)) if (FAILED.test(v.overlay || "")) failedBn.set(labelOf(k).toLowerCase(), (failedBn.get(labelOf(k).toLowerCase()) || 0) + (parseInt(v.triggers) || 1));
   const failedA = new Set(Object.entries(A.surfaces).filter(([, v]) => FAILED.test(v.overlay || "")).map(([k]) => labelOf(k).toLowerCase()));
   // surface keys are matched without regard to letter case (a trigger's name can be cased by styling)
   const ciKeys = (S) => { const m = new Map(); for (const k of Object.keys(S).sort()) if (!m.has(k.toLowerCase())) m.set(k.toLowerCase(), k); return m; };
@@ -1165,7 +1207,7 @@ function compareFiles(A, B) {
     const k = kA.get(lk) || kB.get(lk);
     const a = A.surfaces[kA.get(lk)], b = B.surfaces[kB.get(lk)];
     if (b && FAILED.test(b.overlay || "") && !a) { sec.unsettled.push(`${labelOf(k)}: could not be pressed in this walk (${b.overlay}); if this persists across re-runs the control cannot be pressed`); continue; }
-    if (a && !b && failedB.has(labelOf(k).toLowerCase())) continue;   // reported once above
+    if (a && !b && (failedBn.get(labelOf(k).toLowerCase()) || 0) > 0) { failedBn.set(labelOf(k).toLowerCase(), failedBn.get(labelOf(k).toLowerCase()) - 1); continue; }   // reported once above
     if (a && !b && overlaysDown(B, k.split(":")[0])) { sec.unsettled.push(`${k}: not reached (the overlay walk could not press its triggers in this walk)`); continue; }
     if (a && FAILED.test(a.overlay || "") && !b && !failedB.has(labelOf(k).toLowerCase())) continue;   // the baseline's own failure
     if (b && !a && failedA.has(labelOf(k).toLowerCase())) { sec.added.push(`${k}: opened in this walk, could not be pressed in the baseline`); continue; }
@@ -1260,7 +1302,8 @@ function report(A, B, sec, fa, fb) {
     "A restyle changes appearance only: it may not remove, rename or disable a control, change the order form's fields, defaults,",
     "type list, typed-input results or figures, change where navigation lands, change the requests a page makes, or attempt a write.",
     "Every line under the first five headings is therefore a candidate regression; additions are listed for review.",
-    "Ignored by design: letter case of names, scroll arrows shown only while a strip overflows, the ordered structural",
+    "Ignored by design: letter case of names, scroll arrows shown only while a strip overflows, where on the page a popup's",
+    "control sits (an overlay is keyed by its control's name and what opens), taps that open nothing, the ordered structural",
     "changes listed in their own section, numbers inside control names, row counts above three, order of controls and requests, which route a",
     "fallback or polled read fires on (the whole walk's request set is compared strictly instead), the market symbol inside",
     "per-symbol stream and chart paths, analytics beacons, and how a phone",
