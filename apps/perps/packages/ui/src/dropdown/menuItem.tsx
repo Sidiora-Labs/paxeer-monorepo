@@ -9,7 +9,7 @@ import {
 import type { DropdownMenuContentProps } from "@radix-ui/react-dropdown-menu";
 import { SizeType } from "../helpers/sizeType";
 import { Flex } from "../flex";
-import { Box } from "../box";
+import { CheckIcon } from "../icon/check";
 
 export type MenuItem = {
   label: string;
@@ -47,7 +47,11 @@ const SimpleDropdownMenu = (props: PropsWithChildren<DropdownMenuProps>) => {
       >
         <Flex justify={"between"} itemAlign={"center"} width={"100%"}>
           {item.label}
-          {currentValue == item.value && <Box width={4} height={4} gradient="primary" r="full"/>}
+          {currentValue == item.value && (
+            <span className="oui-flex oui-text-primary">
+              <CheckIcon size={16} opacity={1} color="inherit" />
+            </span>
+          )}
         </Flex>
       </DropdownMenuItem>
     ));

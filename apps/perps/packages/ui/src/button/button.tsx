@@ -1,8 +1,9 @@
 import React, { PropsWithChildren } from "react";
-import { tv, type VariantProps } from "tailwind-variants";
+import { type VariantProps } from "tailwind-variants";
 import { parseAngleProps } from "../helpers/parse-props";
 import { SizeType } from "../helpers/sizeType";
 import { shadowVariants } from "../layout/shadow";
+import { tv } from "../utils/tv";
 import { BaseButton, BaseButtonProps } from "./base";
 
 const buttonVariants = tv(

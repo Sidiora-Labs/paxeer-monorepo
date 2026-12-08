@@ -47,13 +47,13 @@ export const BaseButton = React.forwardRef<BaseButtonElement, BaseButtonProps>(
               size === "xs"
                 ? 12
                 : size === "sm"
-                  ? 12
+                  ? 16
                   : size === "md"
-                    ? 14
+                    ? 16
                     : size === "lg"
-                      ? 16
+                      ? 20
                       : size === "xl"
-                        ? 18
+                        ? 24
                         : 12,
             className: "oui-text-inherit",
             opacity: loading ? 0 : 1,
