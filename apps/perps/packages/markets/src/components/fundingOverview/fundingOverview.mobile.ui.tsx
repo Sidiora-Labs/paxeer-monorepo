@@ -20,7 +20,7 @@ export const MobileFundingOverview: FC<MobileFundingOverviewProps> = (
       loading={isLoading}
       onRow={() => {
         return {
-          className: cn("oui-h-14 oui-cursor-pointer"),
+          className: cn("!oui-h-14 oui-cursor-pointer"),
         };
       }}
       classNames={{

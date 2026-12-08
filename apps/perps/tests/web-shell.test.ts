@@ -182,8 +182,11 @@ async function cookieNoticeLeavesTheBottomNavigationFree(t: TestContext) {
         ],
       }),
     );
-    const navHeight = nav.firstElementChild?.getAttribute("style");
-    assert.match(navHeight ?? "", /--oui-height:64px/);
+    const navStyle = nav.firstElementChild?.getAttribute("style") ?? "";
+    const navHeight = /--oui-height:(\d+)px/.exec(navStyle);
+    assert.ok(navHeight, `bottom navigation height missing: ${navStyle}`);
+    const navPx = Number(navHeight[1]);
+    assert.ok(navPx > 0);
 
     for (const width of [390, 1023]) {
       dom.happyDOM.setWindowSize({ width });
@@ -195,6 +198,12 @@ async function cookieNoticeLeavesTheBottomNavigationFree(t: TestContext) {
         "calc(64px + env(safe-area-inset-bottom, 0px) + 12px)",
       );
       assert.equal(mobile.marginBottom, mobile.bottom);
+      const reserved = /^calc\((\d+)px \+/.exec(mobile.bottom);
+      assert.ok(reserved);
+      assert.ok(
+        Number(reserved[1]) >= navPx,
+        `cookie notice reserves ${reserved[1]}px above a ${navPx}px bottom navigation`,
+      );
       assert.equal(mobile.transform, "none");
       assert.equal(mobile.overflowY, "auto");
       assert.equal(

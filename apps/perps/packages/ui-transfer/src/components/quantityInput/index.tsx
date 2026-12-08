@@ -239,7 +239,7 @@ export const QuantityInput: FC<QuantityInputProps> = (props) => {
           ...classNames,
           root: cn(
             "oui-relative oui-h-control-xl oui-px-4",
-            "oui-rounded-lg",
+            "oui-rounded",
             status === "error" &&
               "oui-outline-danger-light focus-within:oui-outline-danger-light",
             status === "warning" &&

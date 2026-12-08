@@ -14,7 +14,7 @@ export const MobileFundingComparison: FC<FundingComparisonReturn> = (props) => {
       loading={props.isLoading}
       onRow={() => {
         return {
-          className: cn("oui-h-14 oui-cursor-pointer"),
+          className: cn("!oui-h-14 oui-cursor-pointer"),
         };
       }}
       onSort={props.onSort}
