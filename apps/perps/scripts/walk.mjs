@@ -481,9 +481,9 @@ async function markTriggers(page, mode) {
     const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && e.checkVisibility(); };
     const props = (el) => { for (const k in el) if (k.startsWith("__reactProps$")) return el[k]; return null; };
     // the source text of the visible text nodes (not innerText: a letter case set by styling must not rename a trigger)
-    const st = (el) => { if (!el) return ""; const out = []; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      for (let n = w.nextNode(); n; n = w.nextNode()) { const s = t(n.nodeValue); if (s && n.parentElement && n.parentElement.checkVisibility()) out.push(s); }
-      return out.join(" "); };
+    const st = (el) => { if (!el) return ""; let out = ""; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) if (n.parentElement && n.parentElement.checkVisibility()) out += n.nodeValue;
+      return t(out); };
     const seen = new Set(), list = [];
     const add = (el, src) => {
       if (!el || seen.has(el) || !vis(el)) return;
@@ -1206,8 +1206,10 @@ function compareFiles(A, B) {
     if (ab === "unreachable") sec.form.push(`${k} access: the order form could not be reached`);
   }
   // navigation
+  const NOT_WALKED = /^portfolio:Performance$/;   // a section heading, not a control: not walked from walk-6 on
+  const navOf = (W, m) => Object.fromEntries(Object.entries(W.navigation[m] || {}).filter(([k]) => !NOT_WALKED.test(k)));
   for (const m of [...new Set([...Object.keys(A.navigation), ...Object.keys(B.navigation)])].sort()) {
-    for (const d of diffJson(A.navigation[m] || {}, B.navigation[m] || {})) {
+    for (const d of diffJson(navOf(A, m), navOf(B, m))) {
       const line = `${m} ${d.path}: ${JSON.stringify(d.before)} -> ${JSON.stringify(d.after)}`;
       if (typeof d.before === "string" && typeof d.after === "string" && d.before.toLowerCase() === d.after.toLowerCase()) continue;   // letter case only
       if (/^\((unclickable|gone|sheet did not open|symbol control absent)\)$/.test(String(d.after))) sec.unsettled.push(line + " (could not be pressed in this walk; if this persists, a regression)");
