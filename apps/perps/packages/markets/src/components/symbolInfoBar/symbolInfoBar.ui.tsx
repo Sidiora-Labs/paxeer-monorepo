@@ -1,5 +1,5 @@
 import { FC, ReactNode } from "react";
-import { Flex, Text, cn, Divider, Badge, TokenIcon } from "@paxeer-network/ui";
+import { Flex, Text, cn, Badge, TokenIcon } from "@paxeer-network/ui";
 import { Decimal } from "@paxeer-network/utils";
 import { TriangleDownIcon } from "../../icons";
 import { MarketsProviderProps } from "../marketsProvider";
@@ -17,11 +17,18 @@ export type SymbolInfoBarProps = Pick<MarketsProviderProps, "onSymbolChange"> &
     onSymbol?: () => void;
   };
 
+/**
+ * Phone market bar: a 52 header row (pair mark, symbol and chevron opening the
+ * markets sheet; the account block at the right), then a 56 price block with
+ * the last price and its 24h change. Flat on the page colour.
+ */
 export const SymbolInfoBar: FC<SymbolInfoBarProps> = (props) => {
   const {
     symbol,
     data,
     leverage,
+    quoteDp,
+    quoteTick,
     onSymbol,
     isRwa,
     open,
@@ -31,60 +38,91 @@ export const SymbolInfoBar: FC<SymbolInfoBarProps> = (props) => {
 
   const symbolView = (
     <Flex
-      className="oui-h-5 oui-cursor-pointer oui-gap-x-[6px]"
+      itemAlign="center"
+      className="oui-h-full oui-min-w-0 oui-cursor-pointer oui-gap-x-2"
       onClick={onSymbol}
     >
-      <SymbolDisplay formatString="base" size="sm" showBadge={false}>
+      <TokenIcon symbol={symbol} size="sm" />
+      <SymbolDisplay
+        formatString="base"
+        size="base"
+        className="oui-text-base oui-font-semibold oui-text-base-contrast [&_span]:oui-text-base"
+        showBadge={false}
+      >
         {symbol}
       </SymbolDisplay>
-      <TriangleDownIcon className="oui-size-[14px] oui-text-base-contrast-54" />
+      <TriangleDownIcon className="oui-size-3 oui-shrink-0 oui-text-base-contrast-54" />
+    </Flex>
+  );
+
+  const header = (
+    <Flex
+      itemAlign="center"
+      justify="between"
+      className="oui-h-13 oui-gap-x-3 oui-px-4"
+    >
+      <Flex itemAlign="center" className="oui-h-full oui-min-w-0 oui-gap-x-2">
+        {symbolView}
+        <Badge size="xs" color="primary">
+          {leverage}x
+        </Badge>
+        <SymbolBadge symbol={symbol} />
+        <RwaTooltip
+          isRwa={isRwa}
+          open={open}
+          closeTimeInterval={closeTimeInterval}
+          openTimeInterval={openTimeInterval}
+        />
+      </Flex>
+      {props.trailing ? (
+        <div className="oui-shrink-0 oui-text-2xs">{props.trailing}</div>
+      ) : null}
+    </Flex>
+  );
+
+  const priceBlock = (
+    <Flex
+      direction="column"
+      itemAlign="start"
+      justify="center"
+      className="oui-h-14 oui-px-4"
+    >
+      <Text.numeral
+        dp={quoteDp ?? 2}
+        tick={quoteTick}
+        size="2xl"
+        weight="bold"
+        intensity={98}
+        className="oui-num"
+      >
+        {data?.["24h_close"]}
+      </Text.numeral>
+      <Text.numeral
+        size="xs"
+        weight="semibold"
+        rule="percentages"
+        coloring
+        rm={Decimal.ROUND_DOWN}
+        showIdentifier
+        className="oui-num"
+      >
+        {data?.["change"]!}
+      </Text.numeral>
     </Flex>
   );
 
   return (
     <Flex
-      intensity={900}
-      mx={1}
-      px={3}
-      py={2}
+      direction="column"
+      itemAlign="stretch"
       className={cn(
         "oui-symbol-info-bar-mobile",
-        "oui-h-full oui-font-semibold oui-rounded-xl",
+        "oui-w-full oui-bg-base-10",
         props.className,
       )}
     >
-      <Flex gapX={3} className="oui-h-full oui-flex-1 oui-overflow-auto">
-        <Flex gapX={3}>
-          <TokenIcon symbol={symbol} size="xs" />
-          <Flex direction="column" itemAlign="start" gap={1}>
-            {symbolView}
-            <Flex gap={1}>
-              <Badge size="xs" color="primary">
-                {leverage}x
-              </Badge>
-              <SymbolBadge symbol={symbol} />
-            </Flex>
-            <RwaTooltip
-              isRwa={isRwa}
-              open={open}
-              closeTimeInterval={closeTimeInterval}
-              openTimeInterval={openTimeInterval}
-            />
-          </Flex>
-        </Flex>
-
-        <Divider className="oui-h-[38px]" direction="vertical" intensity={8} />
-        <Text.numeral
-          size="2xs"
-          rule="percentages"
-          coloring
-          rm={Decimal.ROUND_DOWN}
-          showIdentifier
-        >
-          {data?.["change"]!}
-        </Text.numeral>
-      </Flex>
-      {props.trailing}
+      {header}
+      {priceBlock}
     </Flex>
   );
 };

@@ -37,7 +37,7 @@ const MobileTopBar: React.FC<MobileTopBarProps> = ({
     <Flex
       gapX={2}
       width="100%"
-      justify="between"
+      justify="start"
       itemAlign="center"
       className="oui-hide-scrollbar oui-overflow-x-scroll"
     >
@@ -142,7 +142,7 @@ const OperateButton: React.FC<
   return (
     <Box
       onClick={onClick}
-      className="oui-flex oui-h-control-xs oui-shrink-0 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-px-2 oui-text-base-contrast-54 hover:oui-bg-base-contrast-6 hover:oui-text-base-contrast"
+      className="oui-flex oui-h-9 oui-shrink-0 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 oui-px-3 oui-text-base-contrast-80 hover:oui-bg-base-contrast-6 hover:oui-text-base-contrast xl:oui-h-control-xs xl:oui-bg-transparent xl:oui-px-2 xl:oui-text-base-contrast-54 xl:hover:oui-bg-base-contrast-6 xl:hover:oui-text-base-contrast"
     >
       {children}
     </Box>

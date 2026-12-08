@@ -28,10 +28,16 @@ export function useSymbolInfoBarScript(options: UseSymbolInfoBarScriptOptions) {
     return getLeverage(baseImr);
   }, [symbol, symbolsInfo]);
 
+  // Price precision of the market, for the last-price figure.
+  const quoteDp = symbolsInfo[symbol]("quote_dp");
+  const quoteTick = symbolsInfo[symbol]("quote_tick");
+
   return {
     symbol,
     data,
     leverage,
+    quoteDp,
+    quoteTick,
     isRwa,
     open,
     closeTimeInterval,
