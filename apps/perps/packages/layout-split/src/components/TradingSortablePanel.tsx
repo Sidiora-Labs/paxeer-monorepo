@@ -128,7 +128,7 @@ export const TradingSortablePanel: FC<
       border
       p={3}
       width="100%"
-      className={cn("oui-relative", props.className)}
+      className={cn("oui-group oui-relative", props.className)}
       ref={combinedRef}
       style={style}
     >
@@ -144,7 +144,7 @@ export const TradingSortablePanel: FC<
         <button
           {...attributes}
           {...listeners}
-          className="oui-absolute oui-end-0 oui-top-4 oui-cursor-move oui-py-1"
+          className="oui-absolute oui-end-0 oui-top-4 oui-cursor-move oui-py-1 oui-opacity-0 group-hover:oui-opacity-100 focus-visible:oui-opacity-100"
           style={{ touchAction: "none" }}
           ref={setActivatorNodeRef}
         >

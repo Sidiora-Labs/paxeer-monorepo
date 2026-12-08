@@ -110,8 +110,8 @@ export const CloseAllPositions: FC<CloseAllPositionsProps> = (props) => {
       disabled={!hasOpenPositions || isClosing}
       loading={isClosing}
       variant="outlined"
-      color="secondary"
-      size="xs"
+      color="danger"
+      size="sm"
       className={cn("disabled:oui-bg-transport", className)}
       style={style}
       onClick={isMobile ? () => setOpen(true) : undefined}

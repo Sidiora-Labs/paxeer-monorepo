@@ -91,7 +91,7 @@ export const DesktopClosePosition: FC<ClosePositionScriptReturn> = (props) => {
       />
       <Button
         onClick={props.onMax}
-        size="lg"
+        size="md"
         variant="outlined"
         className={cn(
           isEntirePosition
@@ -174,7 +174,7 @@ export const DesktopClosePosition: FC<ClosePositionScriptReturn> = (props) => {
             setPopoverOpen(true);
           }}
         >
-          <Button variant="outlined" size="sm" color="secondary">
+          <Button variant="text" size="xs" color="secondary">
             {t("positions.column.close")}
           </Button>
         </PopoverTrigger>

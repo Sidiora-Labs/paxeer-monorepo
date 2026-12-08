@@ -24,6 +24,14 @@ export const Orders: React.FC<OrdersBuilderState> = (props) => {
         // Filter bar: 48 tall at 1024 and up (8 + 32 chip + 8), 44 on
         // phones (4 + 36 chip + 4); chips 8 apart.
         "[&_.oui-data-filter-bar]:oui-gap-x-2 [&_.oui-data-filter-bar]:oui-py-1 xl:[&_.oui-data-filter-bar]:oui-py-2",
+        // Below 1024 the chip row keeps one line and scrolls sideways like the
+        // tab strip; each chip keeps its own size and min width.
+        [
+          "max-xl:[&_.oui-data-filter-bar]:oui-flex-nowrap",
+          "max-xl:[&_.oui-data-filter-bar]:oui-overflow-x-auto",
+          "max-xl:[&_.oui-data-filter-bar]:[scrollbar-width:none]",
+          "max-xl:[&_.oui-data-filter-bar>*]:oui-shrink-0",
+        ],
         // Filters as dropdown chips: pill 36 on phones and 32 from 1024px,
         // control fill without a border, 14/600 label.
         [

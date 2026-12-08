@@ -179,7 +179,7 @@ export const MobileLayout: React.FC<TradingState> = (props) => {
         contentProps={{
           side: "left",
           closeClassName:
-            "!oui-end-1 oui-flex oui-size-11 oui-items-center oui-justify-center",
+            "!oui-end-1 oui-flex oui-size-10 !oui-rounded-full oui-items-center oui-justify-center",
         }}
       >
         <MarketsSheetWidget
