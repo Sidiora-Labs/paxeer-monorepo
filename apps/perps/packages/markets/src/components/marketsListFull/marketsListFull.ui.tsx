@@ -36,7 +36,11 @@ export const MarketsListFull: FC<MarketsListFullProps> = (props) => {
       dataSource={dataSource}
       onRow={(record, index) => {
         return {
-          className: cn("oui-h-[55px] oui-cursor-pointer"),
+          className: cn(
+            "!oui-h-control-xl oui-cursor-pointer",
+            "[&>td:nth-child(2)_.oui-text-xs:not(.oui-rounded-sm)]:oui-text-sm",
+            "[&>td:nth-child(2)_span.oui-rounded-full]:oui-size-6",
+          ),
           onClick: () => {
             onSymbolChange?.(record);
             favorite.addToHistory(record);
@@ -59,7 +63,7 @@ export const MarketsListFull: FC<MarketsListFullProps> = (props) => {
       pagination={pagination}
       classNames={{
         body: cn(loading && "oui-invisible"),
-        header: "oui-h-12",
+        header: "oui-h-10",
         empty: isHiddenByLowVolumeFilter
           ? "oui-items-start oui-pt-16"
           : undefined,

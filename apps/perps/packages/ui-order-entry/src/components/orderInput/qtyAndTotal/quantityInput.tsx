@@ -39,7 +39,7 @@ export const QuantityInput: FC<QuantityInputProps> = memo((props) => {
       className={stackedOrderInputRoundedCn(props.stackPosition)}
       classNames={{
         root: "oui-orderEntry-quantityInput",
-        suffix: "oui-justify-end",
+        suffix: "oui-justify-center",
       }}
     />
   );

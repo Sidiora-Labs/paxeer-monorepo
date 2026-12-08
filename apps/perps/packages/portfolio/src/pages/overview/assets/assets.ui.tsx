@@ -24,7 +24,12 @@ export const AssetsUI: React.FC<
   const { t } = useTranslation();
   return (
     <Card
-      classNames={{ footer: "oui-h-[48px]", root: "oui-h-[240px]" }}
+      classNames={{
+        footer: "oui-h-control-lg",
+        // The overview grid splits balance and assets chart 2:1, and the
+        // header pills read Deposit, Withdraw, Transfer.
+        root: "oui-h-full oui-min-w-0 [.oui-grid:has(>&)]:oui-grid-cols-[2fr_1fr] [&_[data-testid=oui-testid-portfolio-assets-deposit-btn]]:oui-order-first [&_[data-testid=oui-testid-portfolio-assets-withdraw-btn]]:oui-order-first",
+      }}
       title={
         <AssetsHeader
           disabled={!props.canTrade}
@@ -92,10 +97,10 @@ export const AssetsUI: React.FC<
 const NoValue: FC = () => {
   return (
     <Flex gap={1} className={"oui-h-9"}>
-      <Text.gradient color="brand" weight="bold">
+      <Text.gradient color="brand" weight="bold" size="3xl">
         --
       </Text.gradient>
-      <Text>USDL</Text>
+      <Text intensity={80}>USDL</Text>
     </Flex>
   );
 };
@@ -150,7 +155,7 @@ export const AssetStatistic = (props: AssetStatisticProps) => {
             content={t("transfer.withdraw.available.tooltip", {
               amount: maxWithdrawAmountText,
             })}
-            className="oui-max-w-[274px]"
+            className="oui-max-w-72"
             delayDuration={300}
           >
             <Text

@@ -32,21 +32,21 @@ export const RiskRate: FC<RiskRateState> = (props) => {
           : "";
 
   const boxClsName = wrongNetwork
-    ? "oui-bg-gradient-to-r oui-opacity-20 oui-from-[rgb(var(--oui-gradient-brand-start))] oui-via-[rgb(var(--oui-color-warning-darken))] oui-to-[rgb(var(--oui-color-danger-darken))] oui-h-1.5 oui-rounded-full"
+    ? "oui-bg-gradient-to-r oui-opacity-20 oui-from-[rgb(var(--oui-gradient-brand-start))] oui-via-[rgb(var(--oui-color-warning-darken))] oui-to-[rgb(var(--oui-color-danger-darken))] oui-h-1 oui-rounded-full"
     : isHigh
-      ? "oui-bg-gradient-to-tr oui-from-[rgb(var(--oui-gradient-danger-end))] oui-to-[rgb(var(--oui-gradient-danger-start))] oui-h-1.5 oui-rounded-full"
+      ? "oui-bg-gradient-to-tr oui-from-[rgb(var(--oui-gradient-danger-end))] oui-to-[rgb(var(--oui-gradient-danger-start))] oui-h-1 oui-rounded-full"
       : isMedium
-        ? "oui-bg-gradient-to-tr oui-from-[rgb(var(--oui-gradient-warning-end))] oui-to-[rgb(var(--oui-gradient-warning-start))] oui-h-1.5 oui-rounded-full"
+        ? "oui-bg-gradient-to-tr oui-from-[rgb(var(--oui-gradient-warning-end))] oui-to-[rgb(var(--oui-gradient-warning-start))] oui-h-1 oui-rounded-full"
         : isLow
-          ? "oui-bg-gradient-to-tr oui-from-[rgb(var(--oui-gradient-brand-end))] oui-to-[rgb(var(--oui-gradient-brand-start))] oui-h-1.5 oui-rounded-full"
-          : "oui-bg-gradient-to-r oui-opacity-20 oui-from-[rgb(var(--oui-gradient-brand-start))] oui-via-[rgb(var(--oui-color-warning-darken))] oui-to-[rgb(var(--oui-color-danger-darken))] oui-h-1.5 oui-rounded-full";
+          ? "oui-bg-gradient-to-tr oui-from-[rgb(var(--oui-gradient-brand-end))] oui-to-[rgb(var(--oui-gradient-brand-start))] oui-h-1 oui-rounded-full"
+          : "oui-bg-gradient-to-r oui-opacity-20 oui-from-[rgb(var(--oui-gradient-brand-start))] oui-via-[rgb(var(--oui-color-warning-darken))] oui-to-[rgb(var(--oui-color-danger-darken))] oui-h-1 oui-rounded-full";
 
   return (
-    <Box className="oui-riskRate oui-space-y-2" data-risk={""}>
+    <Box className="oui-riskRate oui-space-y-1" data-risk={""}>
       <Flex
         itemAlign="center"
         justify="start"
-        className="oui-w-full oui-bg-base-6 oui-rounded-full oui-h-2 oui-px-[1px]"
+        className="oui-w-full oui-bg-base-6 oui-rounded-full oui-h-1 oui-overflow-hidden"
       >
         <Box
           className={boxClsName}
@@ -58,7 +58,12 @@ export const RiskRate: FC<RiskRateState> = (props) => {
         />
       </Flex>
 
-      <Flex direction="row" justify="between">
+      <Flex
+        direction="row"
+        justify="between"
+        itemAlign="center"
+        height="var(--oui-control-sm)"
+      >
         <Tooltip
           content={
             <TooltipContent
@@ -68,12 +73,12 @@ export const RiskRate: FC<RiskRateState> = (props) => {
           }
         >
           <Text
-            size="2xs"
+            size="xs"
             color="neutral"
-            weight="semibold"
+            weight="regular"
             className={cn(
               "oui-cursor-pointer",
-              "oui-border-b oui-border-dashed oui-border-b-white/10",
+              "oui-border-b oui-border-dashed oui-border-b-line-12",
             )}
           >
             {t("trading.riskRate")}

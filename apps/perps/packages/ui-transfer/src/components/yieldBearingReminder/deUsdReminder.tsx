@@ -15,7 +15,7 @@ export interface DeUsdReminderProps {
 /**
  * DeUSD Yield Reminder Component
  * Light theme with dark text and button style
- * Strictly follows Figma design: https://www.figma.com/design/CdydOeLyOKPJUNw96Wnwzd/WOOFi---Portfolio?node-id=8417-14708&m=dev
+ * Follows the yield reminder design reference
  */
 export const DeUsdReminder: FC<DeUsdReminderProps> = (props) => {
   return <BaseReminder {...props} testId="deusd-yield-reminder" />;

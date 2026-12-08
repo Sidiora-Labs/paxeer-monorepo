@@ -94,7 +94,7 @@ export function AdvancedTPSLResult(props: {
               gap={2}
               className="oui-w-full"
             >
-              <div className="oui-relative oui-top-[7px] oui-size-1 oui-rounded-full oui-bg-danger" />
+              <div className="oui-relative oui-top-1.5 oui-size-1 oui-rounded-full oui-bg-danger" />
               <Text className="oui-text-danger">{error}</Text>
             </Flex>
           )}
@@ -175,7 +175,7 @@ export function AdvancedTPSLResult(props: {
                 gap={2}
                 className="oui-w-full"
               >
-                <div className="oui-relative oui-top-[7px] oui-size-1 oui-rounded-full oui-bg-danger" />
+                <div className="oui-relative oui-top-1.5 oui-size-1 oui-rounded-full oui-bg-danger" />
                 <Text className="oui-text-danger">{error}</Text>
               </Flex>
             )}
@@ -190,7 +190,7 @@ export function AdvancedTPSLResult(props: {
     <Flex
       direction={"column"}
       itemAlign={"start"}
-      className="oui-orderEntry-advancedTpslResult oui-w-full oui-text-2xs"
+      className="oui-orderEntry-advancedTpslResult oui-w-full oui-text-xs"
       gap={4}
     >
       <Flex

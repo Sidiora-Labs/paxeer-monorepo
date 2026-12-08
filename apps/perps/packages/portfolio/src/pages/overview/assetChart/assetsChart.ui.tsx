@@ -25,7 +25,10 @@ export const AssetsChart: React.FC<AssetsLineChartProps> = (props) => {
         </React.Suspense>
       }
       id="portfolio-overview-assets-chart"
-      classNames={{ content: "oui-h-[168px] oui-pb-0" }}
+      classNames={{
+        root: "oui-h-full oui-min-w-0",
+        content: "oui-h-44 oui-pb-0",
+      }}
     >
       <React.Suspense fallback={null}>
         {props.invisible || !data.length ? (

@@ -27,7 +27,7 @@ export const FavoritesList: FC<FavoritesListProps> = (props) => {
 
   return (
     <>
-      <Box px={3} className="oui-my-[6px]">
+      <Box px={3} className="oui-my-1.5">
         <FavoritesTabWidget favorite={favorite} size="sm" />
       </Box>
 
@@ -43,7 +43,7 @@ export const FavoritesList: FC<FavoritesListProps> = (props) => {
         loading={loading}
         onRow={(record, index) => {
           return {
-            className: cn("oui-h-[53px]", props.rowClassName),
+            className: cn("oui-h-row-table", props.rowClassName),
             onClick: () => {
               onSymbolChange?.(record);
               favorite.addToHistory(record);

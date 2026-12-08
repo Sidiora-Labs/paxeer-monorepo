@@ -130,7 +130,7 @@ export const TPSLTriggerPrice: FC<{
       children.push(
         <Text.numeral
           className={cn(
-            "oui-text-trade-profit oui-gap-0  oui-decoration-white/20 oui-border-b oui-border-dashed oui-border-base-contrast-12",
+            "oui-text-trade-profit oui-gap-0 oui-decoration-base-contrast-20 oui-border-b oui-border-dashed oui-border-base-contrast-12",
           )}
           key={"tp"}
           rule="price"
@@ -154,7 +154,7 @@ export const TPSLTriggerPrice: FC<{
         <Text.numeral
           key={"sl"}
           className={cn(
-            "oui-text-trade-loss oui-gap-0 oui-decoration-white/20 oui-border-b oui-border-dashed oui-border-base-contrast-12",
+            "oui-text-trade-loss oui-gap-0 oui-decoration-base-contrast-20 oui-border-b oui-border-dashed oui-border-base-contrast-12",
             "oui-flex oui-items-center",
           )}
           as="div"

@@ -64,10 +64,12 @@ export const MobileClosePosition: FC<ClosePositionScriptReturn> = (props) => {
   );
 
   const header = (
-    <Flex width={"100%"} justify={"between"}>
+    <Flex width={"100%"} justify={"between"} itemAlign={"center"}>
       <Text.formatted
         rule={"symbol"}
         formatString="base"
+        size="sm"
+        weight="semibold"
         showIcon
         suffix={<SymbolBadge symbol={position.symbol} />}
       >

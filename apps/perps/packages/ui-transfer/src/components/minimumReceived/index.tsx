@@ -14,22 +14,27 @@ export const MinimumReceived: React.FC<MinimumReceivedProps> = (props) => {
   const { value, symbol, precision = 6 } = props;
 
   return (
-    <Flex width="100%" itemAlign="center" justify="between">
+    <Flex
+      width="100%"
+      height="var(--oui-control-sm, 2rem)"
+      itemAlign="center"
+      justify="between"
+    >
       <Flex itemAlign="center" justify="start">
-        <Text size="2xs" intensity={36}>
+        <Text size="xs" intensity={54}>
           {t("transfer.swapDeposit.minimumReceived")}
         </Text>
       </Flex>
       <Flex itemAlign="center" justify="end" gap={1}>
         <Text.numeral
           dp={precision}
-          size="2xs"
-          className="oui-select-none"
+          size="xs"
+          className="oui-select-none oui-font-semibold"
           intensity={80}
         >
           {value}
         </Text.numeral>
-        <Text size="2xs" className="oui-select-none" intensity={36}>
+        <Text size="xs" className="oui-select-none" intensity={54}>
           {tokenDisplayName(symbol)}
         </Text>
       </Flex>

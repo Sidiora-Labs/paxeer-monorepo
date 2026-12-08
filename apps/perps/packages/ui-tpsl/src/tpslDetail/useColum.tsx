@@ -65,7 +65,7 @@ export const useColumn = (props: {
       {
         title: (
           <Tooltip
-            className="oui-max-w-[280px] oui-bg-base-8 oui-p-3 oui-text-2xs oui-text-base-contrast"
+            className="oui-max-w-72 oui-bg-base-8 oui-p-3 oui-text-2xs oui-text-base-contrast"
             content={t("tpsl.tpslDetail.estPnl.tooltip")}
           >
             <Text className="oui-underline oui-decoration-dashed oui-underline-offset-2">
@@ -86,7 +86,7 @@ export const useColumn = (props: {
         title: t("tpsl.tpslDetail.qty"),
         dataIndex: "quantity",
         width: 70,
-        className: cn(" oui-py-2 !oui-ps-5"),
+        className: cn("oui-py-2 !oui-ps-5"),
         render: (_: string, record: API.AlgoOrder) => (
           <QtyRender order={record} />
         ),
@@ -122,7 +122,7 @@ export const useColumn = (props: {
       {
         title: (
           <Tooltip
-            className="oui-max-w-[280px] oui-bg-base-8 oui-p-3 oui-text-2xs oui-text-base-contrast"
+            className="oui-max-w-72 oui-bg-base-8 oui-p-3 oui-text-2xs oui-text-base-contrast"
             content={t("tpsl.tpslDetail.estPnl.tooltip")}
           >
             <Text className="oui-underline oui-decoration-dashed oui-underline-offset-2">
@@ -161,7 +161,7 @@ export const FlexCell = (props: { children: React.ReactNode }) => {
       direction={"column"}
       justify={"center"}
       itemAlign={"start"}
-      className="oui-text-2xs oui-h-[36px]"
+      className="oui-h-8 oui-text-2xs"
     >
       {props.children}
     </Flex>
@@ -194,7 +194,7 @@ export const CancelAllBtn = (props: {
   const [loading, setLoading] = useState(false);
   return (
     <ThrottledButton
-      size="sm"
+      size="xs"
       loading={loading}
       variant="text"
       color="gray"

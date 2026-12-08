@@ -47,10 +47,11 @@ export const BBOOrderTypeSelect = (props: {
         style: props.contentStyle,
       }}
       size={"sm"}
+      variant={"text"}
       classNames={{
         trigger: cn(
           "oui-orderEntry-bboOrderTypeSelect-btn",
-          "oui-border-none oui-bg-transparent",
+          "oui-w-auto oui-text-base-contrast",
         ),
       }}
       valueFormatter={(value, option) => {

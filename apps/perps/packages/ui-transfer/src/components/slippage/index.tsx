@@ -127,7 +127,7 @@ export const Slippage: FC<SlippageProps> = (props) => {
   const disabled = shouldDisableSlippageSave(currentValue, riskLevel);
 
   const content = (
-    <div className="oui-text-2xs">
+    <div className="oui-text-xs">
       <Flex gapX={1} itemAlign="center">
         <Text size="sm" intensity={54}>
           {t("transfer.slippage.slippageTolerance")}
@@ -139,7 +139,7 @@ export const Slippage: FC<SlippageProps> = (props) => {
           }
           title={t("common.tips")}
           classNamss={{
-            trigger: "oui-mt-[2px] oui-size-4",
+            trigger: "oui-size-4",
           }}
         />
       </Flex>
@@ -168,10 +168,7 @@ export const Slippage: FC<SlippageProps> = (props) => {
           value={customValue}
           onValueChange={onValueChange}
           classNames={{
-            root: cn(
-              "oui-rounded-md oui-bg-base-6",
-              "oui-h-[40px] oui-w-[74px]",
-            ),
+            root: cn("oui-rounded", "oui-h-control-md oui-min-w-0 oui-flex-1"),
             input: "oui-text-base-contrast",
             additional: "oui-ps-1",
             suffix: "oui-text-base-contrast-36",
@@ -179,19 +176,14 @@ export const Slippage: FC<SlippageProps> = (props) => {
         />
       </Flex>
       {(props.riskGuidance?.helperText || props.message) && (
-        <Text
-          as="div"
-          size="2xs"
-          intensity={54}
-          className="oui-mt-3 oui-leading-4"
-        >
+        <Text as="div" size="xs" intensity={54} className="oui-mt-3">
           {props.riskGuidance?.helperText || props.message}
         </Text>
       )}
       {errorMessage && (
         <Flex mt={3}>
           <Text
-            size="2xs"
+            size="xs"
             color="warning"
             className="oui-w-full oui-text-center"
           >
@@ -201,7 +193,7 @@ export const Slippage: FC<SlippageProps> = (props) => {
       )}
       {!errorMessage && warningMessage && (
         <Flex mt={3}>
-          <Text as="div" size="2xs" color="warning" className="oui-leading-4">
+          <Text as="div" size="xs" color="warning" className="oui-w-full">
             {warningMessage}
           </Text>
         </Flex>
@@ -222,15 +214,17 @@ export const Slippage: FC<SlippageProps> = (props) => {
       />
       <Flex
         width="100%"
+        height="var(--oui-control-sm, 2rem)"
+        itemAlign="center"
         justify="between"
         className="oui-cursor-pointer oui-select-none"
         onClick={showSlippage}
       >
-        <Text intensity={36} size="2xs">
+        <Text intensity={54} size="xs">
           {t("transfer.slippage")}
         </Text>
-        <Flex gapX={1}>
-          <Text size="2xs" color="primaryLight">
+        <Flex gapX={1} itemAlign="center">
+          <Text size="xs" weight="semibold" color="primaryLight">
             {props.value}%
           </Text>
           <EditIcon className="oui-size-3 oui-text-primary-light" />
@@ -252,14 +246,13 @@ const SlippageItem: FC<SlippageItemProps> = ({ value, isActive, onClick }) => {
       intensity={600}
       justify="center"
       itemAlign="center"
-      r="md"
-      width={74}
-      height={40}
+      r="base"
+      height="var(--oui-control-md, 2.5rem)"
       className={cn(
-        "oui-cursor-pointer oui-select-none",
+        "oui-min-w-0 oui-flex-1 oui-cursor-pointer oui-select-none oui-border oui-font-semibold",
         isActive
-          ? "oui-bg-primary-darken oui-text-primary-contrast/80"
-          : "oui-text-base-contrast-80",
+          ? "oui-border-primary oui-bg-primary-darken oui-text-primary-contrast"
+          : "oui-border-line-12 oui-text-base-contrast-80 [[data-oui-theme=light]_&]:oui-bg-base-10",
       )}
       onClick={onClick}
     >

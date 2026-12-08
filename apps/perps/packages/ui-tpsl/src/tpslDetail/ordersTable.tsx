@@ -17,21 +17,19 @@ export const OrdersTable = (props: {
     <AuthGuardDataTable
       columns={columns}
       dataSource={orders}
-      className="oui-bg-transparent oui-text-2xs"
+      className="oui-table-micro oui-bg-transparent oui-text-2xs"
       bordered
       classNames={{
         root: cn(props.className),
         header: "!oui-bg-base-8",
         scroll: cn(
-          !orders || orders.length === 0
-            ? "!oui-min-h-[170px]"
-            : "!oui-min-h-[100px]",
+          !orders || orders.length === 0 ? "!oui-min-h-44" : "!oui-min-h-24",
         ),
       }}
       onRow={(record) => {
         return {
           className: cn(
-            "oui-h-[53px] oui-cursor-svg-edit !oui-border-none !oui-p-0",
+            "oui-h-row-table oui-cursor-svg-edit !oui-border-none !oui-p-0",
           ),
           onClick: () => {
             props.editTPSLOrder(record);

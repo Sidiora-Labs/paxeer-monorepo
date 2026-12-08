@@ -14,9 +14,9 @@ export const TP_SLEditButton = (_props: { order: API.Order }) => {
   return (
     <>
       <Button
-        variant="outlined"
-        size="sm"
-        color="secondary"
+        variant="text"
+        size="xs"
+        color="primary"
         onClick={() => {
           setMounted(true);
           setOpen(true);

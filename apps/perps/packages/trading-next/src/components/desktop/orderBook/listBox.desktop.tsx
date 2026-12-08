@@ -79,7 +79,15 @@ export const DesktopListBox: React.FC<DesktopListBoxProps> = (props) => {
   const [hoverIndex, setHoverIndex] = useState<number>(-1);
 
   return (
-    <div className="oui-order-book-list oui-orderBook-list oui-flex oui-flex-col oui-gap-px">
+    <div
+      className={cn(
+        "oui-order-book-list oui-orderBook-list oui-flex oui-flex-col oui-gap-px",
+        // Asks hug the spread row from above, bids from below.
+        type === OrderBookCellType.ASK
+          ? "oui-justify-end"
+          : "oui-justify-start",
+      )}
+    >
       {data.map((item, index) => {
         return (
           <Tip
@@ -176,7 +184,7 @@ const Tip: React.FC<{
       </TooltipTrigger>
       <TooltipContent
         className={cn(
-          "oui-rounded-base oui-flex oui-w-full oui-max-w-[400px] oui-flex-col oui-gap-2 oui-bg-base-6 oui-p-3 oui-text-2xs oui-shadow-md",
+          "oui-flex oui-w-full oui-max-w-xs oui-flex-col oui-gap-2 oui-rounded oui-border oui-border-line oui-bg-base-8 oui-p-3 oui-text-xs oui-shadow",
           // type === OrderBookCellType.ASK ? `oui-mb-${30}` : "oui-mt-0"
         )}
         align={type === OrderBookCellType.ASK ? "end" : "start"}
@@ -202,7 +210,7 @@ const Tip: React.FC<{
           contentDp={quoteDp}
         />
         <TooltipArrow
-          className="oui-fill-base-6"
+          className="oui-fill-base-8"
           style={{
             transform:
               type === OrderBookCellType.ASK

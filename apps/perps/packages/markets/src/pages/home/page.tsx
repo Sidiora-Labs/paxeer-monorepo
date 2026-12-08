@@ -77,6 +77,7 @@ const MarketsDesktopContent: React.FC<MarketsContentProps> = (props) => {
   return (
     <Box p={6}>
       <Tabs
+        variant="text"
         size="xl"
         value={props.activeTab}
         onValueChange={props.onTabChange as (value: string) => void}
@@ -120,13 +121,14 @@ const MarketsMobileContent: React.FC<MarketsContentProps> = (props) => {
 
   return (
     <Tabs
+      variant="text"
       size="xl"
       value={props.activeTab}
       onValueChange={props.onTabChange as (value: string) => void}
       classNames={{
         tabsListContainer: "oui-border-0",
-        tabsList: "oui-mx-6 oui-my-2",
-        tabsContent: "oui-px-3",
+        tabsList: "oui-px-4",
+        tabsContent: "oui-px-4",
       }}
       leading={
         props.navProps?.leftNav && (

@@ -11,7 +11,7 @@ type QtyAndTotalInputProps = {
 
 export const QtyAndTotalInput: FC<QtyAndTotalInputProps> = memo((props) => {
   return (
-    <div className="oui-orderEntry-qtyAndTotal oui-space-y-1">
+    <div className="oui-orderEntry-qtyAndTotal oui-space-y-2">
       <QuantityInput
         order_quantity={props.order_quantity}
         stackPosition={props.quantityStackPosition}

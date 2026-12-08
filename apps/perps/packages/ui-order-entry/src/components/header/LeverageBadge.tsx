@@ -61,9 +61,8 @@ export const LeverageBadge = (props: LeverageBadgeProps) => {
   return (
     <div
       className={cn(
-        "oui-flex oui-w-full oui-items-center oui-rounded-md oui-bg-base-6",
+        "oui-flex oui-w-full oui-items-center oui-gap-x-2",
         "oui-orderEntry-leverage-btn",
-        "oui-h-8",
         "oui-select-none",
       )}
       data-testid="oui-testid-orderEntry-margin-leverage"
@@ -72,8 +71,10 @@ export const LeverageBadge = (props: LeverageBadgeProps) => {
         type="button"
         className={cn(
           "oui-flex oui-flex-1 oui-items-center oui-justify-center oui-gap-x-1",
-          "oui-px-3 oui-py-1.5",
-          "oui-text-xs oui-font-semibold oui-text-base-contrast-54",
+          "oui-h-9 oui-rounded-full oui-bg-base-6 oui-px-3 xl:oui-h-control-sm",
+          "oui-text-sm oui-font-semibold oui-text-base-contrast",
+          "oui-transition-colors hover:oui-bg-base-5",
+          "disabled:oui-opacity-disabled",
           isMarginModeDisabled
             ? "oui-cursor-not-allowed"
             : "oui-cursor-pointer",
@@ -91,13 +92,15 @@ export const LeverageBadge = (props: LeverageBadgeProps) => {
               : t("marginMode.cross")}
         </Text>
       </button>
-      <div className="oui-h-5 oui-w-px oui-bg-line" aria-hidden="true" />
+      <div className="oui-hidden" aria-hidden="true" />
       <button
         type="button"
         className={cn(
           "oui-flex oui-flex-1 oui-items-center oui-justify-center oui-gap-x-1",
-          "oui-px-3 oui-py-1.5",
-          "oui-text-xs oui-font-semibold oui-text-base-contrast-54",
+          "oui-h-9 oui-rounded-full oui-bg-base-6 oui-px-3 xl:oui-h-control-sm",
+          "oui-text-sm oui-font-semibold oui-text-base-contrast",
+          "oui-transition-colors hover:oui-bg-base-5",
+          "disabled:oui-opacity-disabled",
           isDisabled ? "oui-cursor-not-allowed" : "oui-cursor-pointer",
         )}
         aria-label="Adjust leverage"

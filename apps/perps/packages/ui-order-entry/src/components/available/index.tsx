@@ -44,7 +44,7 @@ export const Available = (props: AvailableProps) => {
 
   const availableTipsContent = useMemo(
     () => (
-      <div className="oui-text-pretty oui-text-2xs oui-leading-normal oui-text-base-contrast-80">
+      <div className="oui-text-pretty oui-text-xs oui-text-base-contrast-80">
         {availableTooltip}
       </div>
     ),
@@ -62,9 +62,9 @@ export const Available = (props: AvailableProps) => {
         content={availableTipsContent}
         trigger={
           <Text
-            size="2xs"
+            size="xs"
             className={cn(
-              "oui-available-label oui-cursor-pointer",
+              "oui-available-label oui-cursor-pointer oui-text-base-contrast-54",
               "oui-border-b oui-border-dashed oui-border-line-12",
             )}
           >
@@ -86,8 +86,9 @@ export const Available = (props: AvailableProps) => {
         )}
         <Text.numeral
           unit={tokenDisplayName(quote)}
-          size={"2xs"}
-          className={"oui-available-value oui-text-base-contrast-80"}
+          size={"xs"}
+          weight={"semibold"}
+          className={"oui-available-value oui-text-base-contrast"}
           unitClassName={"oui-ms-1 oui-text-base-contrast-54"}
           dp={2}
           padding={false}

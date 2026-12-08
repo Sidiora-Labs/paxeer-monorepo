@@ -22,9 +22,9 @@ export const AssetsHeader: FC<Props> = (props) => {
   const { t } = useTranslation();
 
   return (
-    <Flex justify={"between"}>
+    <Flex justify={"between"} itemAlign="center">
       <CardTitle>{t("common.overview")}</CardTitle>
-      <Flex gap={3}>
+      <Flex gap={2} itemAlign="center">
         {props.isMainAccount && (
           <Button
             disabled={props.disabled}

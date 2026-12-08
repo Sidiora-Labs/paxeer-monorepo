@@ -22,7 +22,7 @@ const EffectiveFeeBody: React.FC<{
 }> = ({ routerAdapter, onClose }) => {
   const { t } = useTranslation();
   return (
-    <Text size="2xs" className="oui-whitespace-normal oui-break-words">
+    <Text size="xs" className="oui-whitespace-normal oui-break-words">
       {t("portfolio.feeTier.effectiveFee.tooltip")}{" "}
       <a
         href="/rewards/affiliate"
@@ -34,7 +34,7 @@ const EffectiveFeeBody: React.FC<{
           });
           onClose?.();
         }}
-        className="oui-cursor-pointer oui-border-none oui-bg-transparent oui-p-0 oui-text-2xs oui-underline hover:oui-text-base-contrast-80"
+        className="oui-cursor-pointer oui-border-none oui-bg-transparent oui-p-0 oui-text-xs oui-underline hover:oui-text-base-contrast-80"
       >
         {t("portfolio.feeTier.effectiveFee.tooltipLink")}
       </a>
@@ -73,7 +73,7 @@ const EffectiveFeeSection: React.FC<{
   return (
     <Tooltip
       content={<EffectiveFeeBody routerAdapter={routerAdapter} />}
-      className="oui-p-1.5 oui-text-base-contrast-54"
+      className="oui-p-2 oui-text-base-contrast-54"
     >
       <EffectiveFee className={"oui-cursor-pointer"} />
     </Tooltip>
@@ -96,28 +96,28 @@ export const EffectiveFeeUI: React.FC<{ taker: string; maker: string }> = (
       className="oui-orderEntry-effectiveFees"
     >
       <Flex width={"100%"} itemAlign="center" justify={"between"}>
-        <Text className="oui-truncate" size="2xs">
+        <Text className="oui-truncate" size="xs">
           {t("common.fees")}
         </Text>
         <AuthGuard
           fallback={() => (
-            <Text className="oui-truncate" size="2xs">
+            <Text className="oui-truncate" size="xs">
               {t("dmm.taker")}: --% / {t("dmm.maker")}: --%
             </Text>
           )}
         >
           <Flex gap={1}>
-            <Text className="oui-truncate" size="2xs">
+            <Text className="oui-truncate" size="xs">
               {t("dmm.taker")}:
             </Text>
-            <Text size="2xs" className="oui-text-base-contrast-80">
+            <Text size="xs" className="oui-text-base-contrast-80">
               {taker}
             </Text>
-            <Text size="2xs">/</Text>
-            <Text className="oui-truncate" size="2xs">
+            <Text size="xs">/</Text>
+            <Text className="oui-truncate" size="xs">
               {t("dmm.maker")}:
             </Text>
-            <Text size="2xs" className="oui-text-base-contrast-80">
+            <Text size="xs" className="oui-text-base-contrast-80">
               {maker}
             </Text>
           </Flex>

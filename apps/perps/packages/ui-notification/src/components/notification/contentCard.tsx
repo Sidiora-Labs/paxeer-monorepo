@@ -12,12 +12,12 @@ export const CampaignContentCard: FC<{
 }> = ({ message, coverImage, url, onItemClick }) => {
   const { t } = useTranslation();
   return (
-    <div className="oui-flex oui-flex-col oui-gap-5">
-      <Text size="sm" weight="bold">
+    <div className="oui-flex oui-flex-col oui-gap-3">
+      <Text size="sm" intensity={80}>
         {message}
       </Text>
       <div
-        className="oui-rounded-xl oui-bg-base-9 oui-bg-cover oui-bg-center oui-bg-no-repeat"
+        className="oui-rounded oui-bg-base-9 oui-bg-cover oui-bg-center oui-bg-no-repeat"
         style={{
           backgroundImage: `url(${coverImage})`,
           height: "100px",
@@ -37,7 +37,7 @@ export const CampaignContentCard: FC<{
             >
               {t("notification.joinNow")}
             </Text>
-            <ArrowRightShortIcon size={18} color="success" />
+            <ArrowRightShortIcon size={16} color="success" />
           </button>
         )}
     </div>
@@ -87,12 +87,12 @@ export const MaintenanceContentCard: FC<{
         {t("notification.recentlyUpdated")}
       </Text>
       {/* <Flex itemAlign={"center"}>
-        <Text size="xs" weight="bold">
+        <Text size="xs" weight="semibold">
           {formattedMessage}
         </Text>
       </Flex> */}
       {message && (
-        <Text size="2xs" intensity={80} as="div" className="oui-mt-2">
+        <Text size="xs" intensity={80} as="div" className="oui-mt-1">
           {message}
         </Text>
       )}
@@ -114,7 +114,7 @@ export const DelistingContentCard: FC<{
       >
         {updateTime}
       </Text.formatted>
-      <Text size="sm" weight="bold">
+      <Text size="sm" intensity={80}>
         {message}
       </Text>
     </div>
@@ -135,7 +135,7 @@ export const ListingContentCard: FC<{
       >
         {updateTime}
       </Text.formatted>
-      <Text size="sm" weight="bold">
+      <Text size="sm" intensity={80}>
         {message}
       </Text>
     </div>
@@ -150,7 +150,7 @@ export const CommunityVoteContentCard: FC<{
   const { t } = useTranslation();
   return (
     <div className="oui-flex oui-flex-col oui-gap-2">
-      <Text size="sm" weight="bold">
+      <Text size="sm" intensity={80}>
         {message}
       </Text>
       {typeof url === "string" &&
@@ -167,7 +167,7 @@ export const CommunityVoteContentCard: FC<{
             >
               {t("notification.joinNow")}
             </Text>
-            <ArrowRightShortIcon size={18} color="success" />
+            <ArrowRightShortIcon size={16} color="success" />
           </button>
         )}
     </div>

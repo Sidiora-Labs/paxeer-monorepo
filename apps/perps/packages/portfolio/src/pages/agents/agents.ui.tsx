@@ -50,16 +50,17 @@ function errorMessage(error: unknown): string {
     ? error.message
     : "Unable to load agent wallets";
 }
-const stack = "oui-flex oui-flex-col oui-gap-4 oui-min-w-0";
+const stack =
+  "oui-flex oui-flex-col oui-gap-4 oui-min-w-0 oui-text-sm oui-font-normal [&>h2]:oui-text-base [&>h2]:oui-font-semibold [&>h2]:oui-text-base-contrast [&>h3]:oui-text-sm [&>h3]:oui-font-semibold [&>h3]:oui-text-base-contrast [&>label]:oui-text-xs [&>label]:oui-text-base-contrast-54";
 const textarea =
-  "oui-w-full oui-rounded oui-bg-base-6 oui-p-3 oui-text-xs oui-text-base-contrast focus-visible:oui-outline-primary-light";
+  "oui-w-full oui-rounded oui-border oui-border-line-12 oui-bg-base-6 [[data-oui-theme=light]_&]:oui-bg-base-10 oui-px-3 oui-py-2 oui-font-mono oui-text-xs oui-font-normal oui-text-base-contrast oui-outline-none focus-visible:oui-border-primary";
 
 export function AgentsAccess(props: {
   state: "loading" | "unconfigured" | "external" | "signed_out";
   children?: ReactNode;
 }) {
   return (
-    <Card title="Agents" className="oui-bg-base-9 oui-font-semibold">
+    <Card title="Agents" className="oui-bg-base-9">
       <div className={stack}>
         <Text as="p" size="sm" intensity={54}>
           An agent wallet is a separate wallet for an automated trading agent.
@@ -207,11 +208,7 @@ export function AgentsWorkspace(props: AgentsWorkspaceProps) {
   };
   const retry = () => void run("Refreshing", refresh, false);
   return (
-    <Card
-      title="Agents"
-      id="portfolio-agents"
-      className="oui-bg-base-9 oui-font-semibold"
-    >
+    <Card title="Agents" id="portfolio-agents" className="oui-bg-base-9">
       <div className={stack}>
         <Text as="p" size="sm" intensity={54}>
           Create a separate wallet for an automated trading agent. Fund it from
@@ -388,7 +385,7 @@ export function AgentsWorkspace(props: AgentsWorkspaceProps) {
                 {new Date(Number(claimRequest.expires) * 1000).toISOString()}.
               </Text>
               <pre
-                className="oui-whitespace-pre-wrap oui-break-all oui-text-xs"
+                className="oui-whitespace-pre-wrap oui-break-all oui-rounded oui-bg-base-6 oui-p-3 oui-font-mono oui-text-xs oui-text-base-contrast-80"
                 aria-label="Claim request"
               >
                 {JSON.stringify(claimRequest, null, 2)}
@@ -469,7 +466,7 @@ export function AgentsWorkspace(props: AgentsWorkspaceProps) {
             inventory.value.map(({ agent, balances }) => (
               <div
                 key={agent.did}
-                className="oui-rounded oui-bg-base-6 oui-p-3 oui-text-xs"
+                className="oui-rounded oui-border oui-border-line oui-bg-base-8 oui-p-4 oui-text-xs"
               >
                 <div className={stack}>
                   <Text as="p" className="oui-break-all">
@@ -840,7 +837,7 @@ function AgentControls(
             )}
             <details>
               <summary>Contracts and functions in the preset</summary>
-              <ul className="oui-text-xs oui-break-all">
+              <ul className="oui-flex oui-flex-col oui-gap-1 oui-text-xs oui-break-all">
                 {PERPS_AGENT_FUNCTIONS.map((call) => (
                   <li key={call.selector}>
                     {call.name}: {call.contract} · {call.selector}
@@ -871,7 +868,7 @@ function AgentControls(
                 No active budgets.
               </Text>
             ) : (
-              <ul className="oui-text-xs">
+              <ul className="oui-flex oui-flex-col oui-gap-1 oui-text-xs">
                 {detail.value.budgets.map((budget) => (
                   <li key={budget.id}>
                     Budget remaining: {budget.remaining_wei} base units of{" "}
@@ -909,8 +906,8 @@ function AgentControls(
           (activity.value.length === 0 ? (
             <p>No activity yet.</p>
           ) : (
-            <div className="oui-overflow-x-auto">
-              <table className="oui-w-full oui-text-xs">
+            <div className="oui-overflow-x-auto oui-rounded oui-border oui-border-line">
+              <table className="oui-w-full oui-border-collapse oui-text-sm oui-tabular-nums [&_th]:oui-h-10 [&_th]:oui-px-4 [&_th]:oui-text-start [&_th]:oui-text-xs [&_th]:oui-font-normal [&_th]:oui-text-base-contrast-54 [&_td]:oui-px-4 [&_tbody_tr]:oui-h-row-table [&_tbody_tr]:oui-border-t [&_tbody_tr]:oui-border-line [&_tbody_tr:hover]:oui-bg-base-7">
                 <thead>
                   <tr>
                     <th>Time</th>

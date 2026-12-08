@@ -71,9 +71,9 @@ export function NativeWalletDialog() {
         if (!open) close();
       }}
       title="Connect wallet"
-      size="sm"
+      size="md"
     >
-      <Flex direction="column" gap={3} itemAlign="stretch">
+      <Flex direction="column" gap={2} itemAlign="stretch">
         {auth.wallet && !auth.isAuthenticated && (
           <>
             <Input
@@ -131,7 +131,9 @@ export function NativeWalletDialog() {
               key={connector.uid}
               fullWidth
               loading={isPending}
-              variant="outlined"
+              variant="contained"
+              color="secondary"
+              size="xl"
               onClick={() => void connect(connector)}
             >
               {connector.name}
@@ -140,6 +142,7 @@ export function NativeWalletDialog() {
         {auth.isAuthenticated && (
           <Button
             loading={isPending}
+            size="xl"
             onClick={() => {
               const connector = connectors.find(
                 (item) => item.id === PAXEER_CONNECTOR_ID,

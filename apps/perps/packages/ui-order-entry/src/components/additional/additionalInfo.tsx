@@ -60,7 +60,7 @@ export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
             data-testid="oui-testid-orderEntry-postOnly-checkBox"
             id={"toggle_order_post_only"}
             className={"oui-postOnly-checkbox oui-peer"}
-            color={"white"}
+            color={"primary"}
             variant={"radio"}
             disabled={!props.showExtra}
             checked={orderTypeExtra === OrderType.POST_ONLY}
@@ -68,7 +68,7 @@ export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
           />
           <Tooltip
             content={t("orderEntry.orderType.postOnly.tooltip")}
-            className="oui-max-w-[280px] oui-text-2xs oui-text-base-contrast-80"
+            className="oui-max-w-72 oui-text-2xs oui-text-base-contrast-80"
           >
             <label
               htmlFor={"toggle_order_post_only"}
@@ -86,7 +86,7 @@ export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
           <Checkbox
             data-testid="oui-testid-orderEntry-ioc-checkBox"
             id={"toggle_order_iov"}
-            color={"white"}
+            color={"primary"}
             className={cn("oui-ioc-checkbox", "oui-peer")}
             variant={"radio"}
             checked={orderTypeExtra === OrderType.IOC}
@@ -95,7 +95,7 @@ export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
           />
           <Tooltip
             content={t("orderEntry.orderType.ioc.tooltip")}
-            className="oui-max-w-[280px] oui-text-2xs oui-text-base-contrast-80"
+            className="oui-max-w-72 oui-text-2xs oui-text-base-contrast-80"
           >
             <label
               htmlFor={"toggle_order_iov"}
@@ -113,7 +113,7 @@ export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
           <Checkbox
             data-testid="oui-testid-orderEntry-fox-checkBox"
             id={"toggle_order_fok"}
-            color={"white"}
+            color={"primary"}
             variant={"radio"}
             className={cn("oui-fok-checkbox", "oui-peer")}
             checked={orderTypeExtra === OrderType.FOK}
@@ -122,7 +122,7 @@ export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
           />
           <Tooltip
             content={t("orderEntry.orderType.fok.tooltip")}
-            className="oui-max-w-[280px] oui-text-2xs oui-text-base-contrast-80"
+            className="oui-max-w-72 oui-text-2xs oui-text-base-contrast-80"
           >
             <label
               htmlFor={"toggle_order_fok"}
@@ -143,7 +143,7 @@ export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
           <Checkbox
             data-testid="oui-testid-orderEntry-orderConfirm-checkBox"
             id={"toggle_order_confirm"}
-            color={"white"}
+            color={"primary"}
             className="oui-orderConfirm-checkbox"
             checked={props.needConfirm}
             onCheckedChange={(checked) => {
@@ -161,7 +161,7 @@ export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
           <Checkbox
             data-testid="oui-testid-orderEntry-hidden-checkBox"
             id={"toggle_order_hidden"}
-            color={"white"}
+            color={"primary"}
             className="oui-orderHidden-checkbox"
             checked={props.hidden}
             onCheckedChange={(checked: boolean) => {
@@ -170,7 +170,7 @@ export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
           />
           <Tooltip
             content={t("orderEntry.hidden.tooltip")}
-            className="oui-max-w-[280px] oui-text-2xs oui-text-base-contrast-80"
+            className="oui-max-w-72 oui-text-2xs oui-text-base-contrast-80"
           >
             <label
               htmlFor={"toggle_order_hidden"}

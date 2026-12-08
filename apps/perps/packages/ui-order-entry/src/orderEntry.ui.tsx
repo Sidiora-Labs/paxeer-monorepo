@@ -489,7 +489,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
       <div
         className={cn(
           "oui-orderEntry",
-          "oui-space-y-2 oui-text-base-contrast-54 xl:oui-space-y-3",
+          "oui-space-y-2 oui-text-base-contrast-54",
         )}
         ref={props.containerRef}
       >
@@ -633,7 +633,10 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
             <Flex
               justify={"between"}
               itemAlign={"center"}
-              className={cn("oui-reduceOnly-container", "oui-mt-2")}
+              className={cn(
+                "oui-reduceOnly-container",
+                "oui-min-h-control-md xl:oui-min-h-control-sm",
+              )}
             >
               <ReduceOnlySwitch
                 checked={formattedOrder.reduce_only ?? false}
@@ -648,18 +651,21 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
             <Flex
               justify={"between"}
               itemAlign={"center"}
-              className="oui-soundAlert-container"
+              className="oui-soundAlert-container oui-min-h-control-md xl:oui-min-h-control-sm"
             >
-              <Flex itemAlign={"center"} gapX={1}>
+              <Flex itemAlign={"center"} gapX={2}>
                 <Switch
-                  className={cn("oui-soundAlert-switch", "oui-h-[14px]")}
+                  className={cn("oui-soundAlert-switch")}
                   id={soundAlertId}
                   checked={soundAlert}
                   onCheckedChange={(checked) => setSoundAlert(checked)}
                 />
                 <label
                   htmlFor={soundAlertId}
-                  className={cn("oui-soundAlert-label", "oui-text-xs")}
+                  className={cn(
+                    "oui-soundAlert-label",
+                    "oui-text-sm oui-text-base-contrast-80",
+                  )}
                 >
                   {t("portfolio.setting.soundAlerts")}
                 </label>
@@ -670,8 +676,8 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
           {/* Additional info （fok，ioc、post only， order confirm hidden） */}
           {pinned && (
             <Box
-              p={2}
-              r={"md"}
+              p={3}
+              r={"base"}
               intensity={700}
               position={"relative"}
               className="oui-additional-container"
@@ -683,7 +689,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
                 }}
                 className={cn(
                   "oui-additional-pin-btn",
-                  "oui-group oui-absolute oui-end-2 oui-top-2",
+                  "oui-group oui-absolute oui-end-3 oui-top-3",
                 )}
                 data-testid="oui-testid-orderEntry-pinned-button"
               />
@@ -703,10 +709,10 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
           overlay: cn("oui-tpslAdvanced-overlay", "!oui-bg-base-10/60"),
           content: cn(
             "oui-tpslAdvanced-sheet",
-            "oui-rounded-[16px] oui-border-none !oui-p-0",
+            "oui-rounded-xl oui-border-none !oui-p-0",
             isMobile
-              ? "oui-inset-y-0 oui-end-0 oui-w-[280px]"
-              : "!oui-bottom-[40px] oui-end-3 oui-top-[44px] !oui-h-auto oui-w-[360px]",
+              ? "oui-inset-y-0 oui-end-0 oui-w-72"
+              : "!oui-bottom-10 oui-end-3 oui-top-11 !oui-h-auto oui-w-full oui-max-w-sm",
           ),
         }}
         contentProps={{ side: "right", closeable: false }}

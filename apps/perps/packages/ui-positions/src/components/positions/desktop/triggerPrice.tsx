@@ -202,7 +202,7 @@ export const TPSLTriggerPrice: FC<{
       children.push(
         <Text.formatted
           className={cn(
-            "oui-text-trade-profit oui-gap-0 oui-decoration-white/20",
+            "oui-text-trade-profit oui-gap-0 oui-decoration-base-contrast-20",
           )}
           key={"tp"}
           rule="price"
@@ -223,7 +223,7 @@ export const TPSLTriggerPrice: FC<{
         <Text.formatted
           key={"sl"}
           className={cn(
-            "oui-text-trade-loss oui-gap-0 oui-decoration-white/20 ",
+            "oui-text-trade-loss oui-gap-0 oui-decoration-base-contrast-20 ",
           )}
           rule={"price"}
           dp={symbolInfo[order!.symbol]("quote_dp", 2)}

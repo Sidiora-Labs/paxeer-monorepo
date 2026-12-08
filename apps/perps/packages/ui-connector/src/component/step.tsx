@@ -110,7 +110,7 @@ const Dot: FC<{ active: boolean; className?: string }> = ({
   return (
     <div
       className={cn(
-        "oui-w-[8.3px] oui-h-[8.3px] oui-rounded-full oui-ms-2 oui-mt-1",
+        "oui-size-2 oui-rounded-full oui-ms-2 oui-mt-1",
         className,
         active ? "oui-bg-primary-light" : "oui-bg-base-2",
       )}

@@ -24,7 +24,7 @@ const TooltipContent: React.FC<{
   const { t } = useTranslation();
   return (
     <Box className="oui-w-72 oui-max-w-72">
-      <Text size="2xs" intensity={80}>
+      <Text size="xs" intensity={80}>
         {t("transfer.LTV.description", {
           threshold: isLoading ? "-" : ltv_threshold,
         })}
@@ -34,7 +34,7 @@ const TooltipContent: React.FC<{
         target="_blank"
         rel="noreferrer"
         className={
-          "oui-border-b oui-border-dashed oui-border-line-12 oui-text-2xs oui-text-primary"
+          "oui-text-xs oui-text-primary oui-underline oui-decoration-dashed oui-decoration-primary/40 oui-underline-offset-4"
         }
       >
         {t("tradingLeaderboard.learnMore")}
@@ -55,9 +55,14 @@ export const LtvUI: React.FC<
   const { t } = useTranslation();
   const { currentLtv, nextLTV, showDiff, ltv_threshold, isLoading } = props;
   return (
-    <Flex width="100%" itemAlign="center" justify="between">
+    <Flex
+      width="100%"
+      height="var(--oui-control-sm, 2rem)"
+      itemAlign="center"
+      justify="between"
+    >
       <Flex justify="start" itemAlign="center">
-        <Text size="2xs" intensity={36}>
+        <Text size="xs" intensity={54}>
           {t("transfer.LTV")}
         </Text>
         <Tooltip
@@ -69,20 +74,20 @@ export const LtvUI: React.FC<
             />
           }
         >
-          <TooltipIcon className="oui-ms-[2px] oui-cursor-pointer oui-text-base-contrast-36" />
+          <TooltipIcon className="oui-ms-1 oui-cursor-pointer oui-text-base-contrast-36" />
         </Tooltip>
       </Flex>
       {showDiff ? (
         <Flex itemAlign="center" justify="between" gap={1}>
           <Text
-            size="2xs"
+            size="xs"
             className={cn("oui-font-semibold", calculateTextColor(currentLtv))}
           >
             {currentLtv}%
           </Text>
           →
           <Text
-            size="2xs"
+            size="xs"
             className={cn("oui-font-semibold", calculateTextColor(nextLTV))}
           >
             {nextLTV}%
@@ -90,7 +95,7 @@ export const LtvUI: React.FC<
         </Flex>
       ) : (
         <Text
-          size="2xs"
+          size="xs"
           className={cn("oui-font-semibold", calculateTextColor(currentLtv))}
         >
           {currentLtv}%

@@ -65,17 +65,22 @@ export const CustomInput = forwardRef<HTMLInputElement, CustomInputProps>(
           ]
         }
         classNames={{
-          // No resting border: the solid `fill` surface of the inner input
-          // establishes the boundary (the focus outline stays available).
+          // Stacked field: 56 tall, radius 8 on every corner, the primitive's
+          // 1px line-12 border and fill. 8 + label 16 + value 24 + 8 = 56.
           root: cn(
-            "oui-orderEntry-customInput paxeer-network-order-entry oui-relative oui-h-[54px] oui-rounded oui-px-2 oui-py-1 group-first:oui-rounded-t-xl group-last:oui-rounded-b-xl",
+            "oui-orderEntry-customInput paxeer-network-order-entry oui-relative oui-h-control-xl oui-rounded oui-px-3",
             props.className,
             props.classNames?.root,
           ),
-          input: cn("oui-mb-1 oui-mt-5 oui-h-5", props?.classNames?.input),
+          // Value line: 24 tall, 24 from the top, under the label.
+          input: cn(
+            "oui-mt-6 oui-h-6 oui-self-start oui-text-base oui-tabular-nums",
+            props?.classNames?.input,
+          ),
           // prefix: cn(props.classNames?.prefix),
           suffix: cn(
-            "oui-absolute oui-end-0 oui-top-0 oui-justify-start oui-py-2 oui-text-2xs oui-text-base-contrast-36",
+            // Unit: 14/20 at the end, centred on the value line.
+            "oui-absolute oui-end-0 oui-top-6 oui-h-6 oui-justify-center oui-px-3 oui-py-0 oui-text-sm oui-text-base-contrast-54",
             props.classNames?.suffix,
           ),
         }}
@@ -94,7 +99,7 @@ const InputLabel = (
     <label
       htmlFor={props.id}
       className={cn(
-        "oui-input-label oui-absolute oui-start-2 oui-top-[7px] oui-text-2xs oui-text-base-contrast-36",
+        "oui-input-label oui-absolute oui-start-3 oui-top-2 oui-text-xs oui-font-normal oui-text-base-contrast-54",
         props.className,
       )}
     >

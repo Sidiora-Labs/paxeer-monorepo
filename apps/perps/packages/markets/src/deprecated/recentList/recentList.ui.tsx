@@ -38,7 +38,7 @@ export const RecentList: FC<RecentListProps> = (props) => {
       loading={loading}
       onRow={(record, index) => {
         return {
-          className: cn("oui-h-[53px]", props.rowClassName),
+          className: cn("oui-h-row-table", props.rowClassName),
           onClick: () => {
             onSymbolChange?.(record);
             favorite.addToHistory(record);

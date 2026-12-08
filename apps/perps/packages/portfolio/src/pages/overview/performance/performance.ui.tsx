@@ -153,7 +153,7 @@ const LabelWithHint: React.FC<LabelWithHintProps> = (props) => {
     <Tooltip
       open={hint ? undefined : false}
       content={hint}
-      className="oui-max-w-[240px] oui-bg-base-6 "
+      className="oui-max-w-60 oui-bg-base-6"
       arrow={{ className: "oui-fill-base-6" }}
       delayDuration={300}
     >
@@ -185,11 +185,11 @@ export const PerformancePnL: React.FC<{
     [props.data],
   );
   return (
-    <Box mt={4} height={"188px"}>
+    <Box mt={4}>
       <Text as="div" size="sm" className="oui-mb-3">
         {t("portfolio.overview.performance.dailyPnl")}
       </Text>
-      <Box r="md" className="oui-h-[188px] oui-border oui-border-line-4">
+      <Box r="md" className="oui-h-48 oui-border oui-border-line-4">
         {props.invisible || !props.data.length ? (
           <EmptyDataState className="oui-h-full oui-justify-center" />
         ) : (
@@ -213,7 +213,7 @@ export const CumulativePnlChart: React.FC<{
       <Text as="div" size="sm" className="oui-mb-3">
         {t("portfolio.overview.performance.cumulativePnl")}
       </Text>
-      <Box r="md" className="oui-h-[188px] oui-border oui-border-line-4">
+      <Box r="md" className="oui-h-48 oui-border oui-border-line-4">
         {props.invisible || !props.data.length ? (
           <EmptyDataState className="oui-h-full oui-justify-center" />
         ) : (
@@ -241,11 +241,11 @@ export const DailyVolumeChart: React.FC<{
     [props.data],
   );
   return (
-    <Box mt={4} height={"188px"}>
+    <Box mt={4}>
       <Text as="div" size="sm" className="oui-mb-3">
         {t("portfolio.overview.performance.dailyVolume")}
       </Text>
-      <Box r="md" className="oui-h-[188px] oui-border oui-border-line-4">
+      <Box r="md" className="oui-h-48 oui-border oui-border-line-4">
         {props.invisible || !props.data.length ? (
           <EmptyDataState className="oui-h-full oui-justify-center" />
         ) : (
@@ -273,7 +273,7 @@ export const CumulativeVolumeChart: React.FC<{
       <Text as="div" size="sm" className="oui-mb-3">
         {t("portfolio.overview.performance.cumulativeVolume")}
       </Text>
-      <Box r="md" className="oui-h-[188px] oui-border oui-border-line-4">
+      <Box r="md" className="oui-h-48 oui-border oui-border-line-4">
         {props.invisible || !props.data.length ? (
           <EmptyDataState className="oui-h-full oui-justify-center" />
         ) : (

@@ -19,28 +19,28 @@ export const RegularFeesUI: React.FC<{ taker: string; maker: string }> = (
       className="oui-orderEntry-fees"
     >
       <Flex width={"100%"} itemAlign="center" justify={"between"}>
-        <Text className="oui-fees-label oui-truncate" size="2xs">
+        <Text className="oui-fees-label oui-truncate" size="xs">
           {t("common.fees")}
         </Text>
         <AuthGuard
           fallback={() => (
-            <Text className="oui-truncate" size="2xs">
+            <Text className="oui-truncate" size="xs">
               {t("dmm.taker")}: --% / {t("dmm.maker")}: --%
             </Text>
           )}
         >
           <Flex gap={1} className="oui-fees-value-container">
-            <Text className="oui-truncate" size="2xs">
+            <Text className="oui-truncate" size="xs">
               {t("dmm.taker")}:
             </Text>
-            <Text size="2xs" className="oui-text-base-contrast-80">
+            <Text size="xs" className="oui-text-base-contrast-80">
               {taker}
             </Text>
-            <Text size="2xs">/</Text>
-            <Text className="oui-truncate" size="2xs">
+            <Text size="xs">/</Text>
+            <Text className="oui-truncate" size="xs">
               {t("dmm.maker")}:
             </Text>
-            <Text size="2xs" className="oui-text-base-contrast-80">
+            <Text size="xs" className="oui-text-base-contrast-80">
               {maker}
             </Text>
           </Flex>

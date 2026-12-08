@@ -33,7 +33,7 @@ export const Footer: FC<FooterReturns & FooterProps> = (props) => {
   const poweredBy =
     props.poweredBy === true ? (
       <>
-        <Text intensity={54} size="2xs">
+        <Text intensity={54} size="xs">
           {t("scaffold.footer.poweredBy")}
         </Text>
         <PaxeerNetworkTextIcon />
@@ -46,11 +46,12 @@ export const Footer: FC<FooterReturns & FooterProps> = (props) => {
     <Flex
       direction={"row"}
       justify={"between"}
-      height={28}
-      px={3}
+      itemAlign={"center"}
+      height={32}
+      px={4}
       width={"100%"}
     >
-      <Flex>
+      <Flex itemAlign={"center"} gap={4}>
         <Flex
           direction={"row"}
           itemAlign={"center"}
@@ -59,23 +60,22 @@ export const Footer: FC<FooterReturns & FooterProps> = (props) => {
         >
           <SignalIcon
             // className={cn(signalClsName, "oui-fill-success-light")}
+            size={16}
             fillOpacity={1}
             fill="currentColor"
           />
-          <Text size="2xs">{t("scaffold.footer.operational")}</Text>
+          <Text size="xs">{t("scaffold.footer.operational")}</Text>
         </Flex>
-        <Divider
-          direction="vertical"
-          className="oui-h-[18px] oui-px-1 oui-ms-2 oui-border-line-12"
-        />
-        <Flex gap={2}>
-          <Text intensity={54} size="2xs">
+        <Divider direction="vertical" className="oui-h-4 oui-border-line" />
+        <Flex itemAlign={"center"} gap={2}>
+          <Text intensity={54} size="xs">
             {t("scaffold.footer.joinCommunity")}
           </Text>
-          <Flex direction={"row"} gap={1}>
+          <Flex direction={"row"} itemAlign={"center"} gap={4}>
             {typeof props.telegramUrl !== "undefined" && (
               <CommuntiyTelegramIcon
-                className="oui-fill-base-contrast-54 hover:oui-fill-base-contrast oui-cursor-pointer"
+                size={16}
+                className="oui-cursor-pointer oui-fill-base-contrast-54 oui-transition-colors hover:oui-fill-base-contrast"
                 fill="currentColor"
                 fillOpacity={1}
                 onClick={(e) => openUrl(props.telegramUrl)}
@@ -83,7 +83,8 @@ export const Footer: FC<FooterReturns & FooterProps> = (props) => {
             )}
             {typeof props.discordUrl !== "undefined" && (
               <CommuntiyDiscordIcon
-                className="oui-fill-base-contrast-54 hover:oui-fill-base-contrast oui-cursor-pointer"
+                size={16}
+                className="oui-cursor-pointer oui-fill-base-contrast-54 oui-transition-colors hover:oui-fill-base-contrast"
                 fill="currentColor"
                 fillOpacity={1}
                 onClick={(e) => openUrl(props.discordUrl)}
@@ -91,7 +92,8 @@ export const Footer: FC<FooterReturns & FooterProps> = (props) => {
             )}
             {typeof props.twitterUrl !== "undefined" && (
               <CommuntiyXIcon
-                className="oui-fill-base-contrast-54 hover:oui-fill-base-contrast oui-cursor-pointer"
+                size={16}
+                className="oui-cursor-pointer oui-fill-base-contrast-54 oui-transition-colors hover:oui-fill-base-contrast"
                 fill="currentColor"
                 fillOpacity={1}
                 onClick={(e) => openUrl(props.twitterUrl)}
@@ -102,7 +104,7 @@ export const Footer: FC<FooterReturns & FooterProps> = (props) => {
             <>
               <Divider
                 direction="vertical"
-                className="oui-h-[18px] oui-border-line-12"
+                className="oui-mx-2 oui-h-4 oui-border-line"
               />
               {props?.trailing}
             </>
@@ -112,6 +114,7 @@ export const Footer: FC<FooterReturns & FooterProps> = (props) => {
       {poweredBy && (
         <Flex
           direction={"row"}
+          itemAlign={"center"}
           gap={1}
           className="oui-scaffold-footer-powered-by"
         >

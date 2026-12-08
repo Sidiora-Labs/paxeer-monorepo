@@ -12,7 +12,7 @@ export const Footer: FC<AdjustMarginState> = (props) => {
         fullWidth
         size="lg"
         color="secondary"
-        className="oui-h-control-lg oui-text-base lg:oui-h-control-md lg:oui-text-sm"
+        className=""
         onClick={props.close}
       >
         {t("common.cancel")}
@@ -22,7 +22,7 @@ export const Footer: FC<AdjustMarginState> = (props) => {
         color="primary"
         fullWidth
         size="lg"
-        className="oui-h-control-lg oui-text-base lg:oui-h-control-md lg:oui-text-sm"
+        className=""
         loading={props.isLoading}
         disabled={!props.canConfirm}
         onClick={props.onConfirm}

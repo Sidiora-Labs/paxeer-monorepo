@@ -157,7 +157,7 @@ export const ConfirmDialogContent: FC<EditSheetState> = (props) => {
   );
 
   const orderConfirmCheckbox = (
-    <Flex className="oui-gap-[2px]">
+    <Flex className="oui-gap-1">
       <Checkbox
         color="white"
         id="oui-checkbox-disableOrderConfirmation"

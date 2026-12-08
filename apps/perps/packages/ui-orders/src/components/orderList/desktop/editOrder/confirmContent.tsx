@@ -54,7 +54,7 @@ export const ConfirmContent = memo((props: ConfirmContentProps) => {
 
   return (
     <div className="oui-relative oui-pt-5">
-      <div className="desktop:oui-text-sm oui-text-2xs oui-text-base-contrast-54">
+      <div className="oui-text-sm oui-text-base-contrast-54">
         {renderLabel()}
       </div>
       <div className="oui-mt-5 oui-grid oui-grid-cols-2 oui-gap-2">

@@ -78,7 +78,7 @@ export const MarginModeSettings: FC<MarginModeSettingsProps> = (props) => {
           {props.isMobile ? (
             <button
               type="button"
-              className="oui-size-8 oui-opacity-0"
+              className="oui-size-10 oui-opacity-0"
               aria-hidden="true"
               tabIndex={-1}
             />
@@ -96,12 +96,18 @@ export const MarginModeSettings: FC<MarginModeSettingsProps> = (props) => {
 
           <IconButton
             color="light"
-            className="oui-size-8 oui-rounded-full oui-bg-base-6 oui-text-base-contrast-54 hover:oui-bg-base-5"
+            className={cn(
+              // Icon button: 32 circle with a 16 icon at desktop, 40 with 20 on phones.
+              "oui-rounded-full oui-bg-base-6 oui-text-base-contrast-54 hover:oui-bg-base-5",
+              props.isMobile
+                ? "oui-size-10 [&>svg]:oui-size-5"
+                : "oui-size-8 [&>svg]:oui-size-4",
+            )}
             onClick={props.close}
             aria-label={t("common.close")}
             data-testid="oui-testid-marginModeSettings-close"
           >
-            <CloseIcon size={18} color="white" opacity={0.98} />
+            <CloseIcon size={16} color="inherit" opacity={0.98} />
           </IconButton>
         </Flex>
         <Divider className="oui-mt-2 oui-w-full" />

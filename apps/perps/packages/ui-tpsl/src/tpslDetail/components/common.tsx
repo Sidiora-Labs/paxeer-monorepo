@@ -9,7 +9,7 @@ export const FlexCell = (props: {
       direction={"column"}
       justify={"center"}
       itemAlign={"start"}
-      className={cn("oui-text-2xs oui-h-[36px]", props.className)}
+      className={cn("oui-h-8 oui-text-2xs", props.className)}
     >
       {props.children}
     </Flex>

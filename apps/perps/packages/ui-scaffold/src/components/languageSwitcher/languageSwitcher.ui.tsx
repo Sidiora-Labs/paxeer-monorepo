@@ -35,10 +35,10 @@ export const LanguageSwitcher: FC<LanguageSwitcherProps> = (props) => {
     >
       <LanguageIcon
         className={cn(
-          "oui-size-6 lg:oui-size-5",
+          "oui-box-content oui-size-5 oui-rounded-full oui-p-1.5",
           "oui-cursor-pointer oui-text-base-contrast-80",
-          "oui-transition-colors hover:oui-fill-base-contrast",
-          isMobile && "oui-size-[18px]",
+          "oui-transition-colors hover:oui-bg-base-5 hover:oui-fill-base-contrast",
+          isMobile && "oui-size-4 oui-p-2",
         )}
         id="language-switcher-icon"
         onClick={() => props.onOpenChange(true)}
@@ -55,8 +55,9 @@ export const LanguageSwitcher: FC<LanguageSwitcherProps> = (props) => {
     return (
       <LanguageItem
         className={cn(
-          ["modal", "sheet"].includes(popup.mode ?? "") &&
-            "oui-w-[calc((100%_-_4px)/2)] lg:oui-w-[calc((100%_-_8px)/3)]",
+          ["modal", "sheet"].includes(popup.mode ?? "")
+            ? "oui-w-[calc((100%_-_4px)/2)] lg:oui-w-[calc((100%_-_8px)/3)]"
+            : "oui-rounded-none",
         )}
         key={item.localCode}
         selected={selected}
@@ -76,7 +77,7 @@ export const LanguageSwitcher: FC<LanguageSwitcherProps> = (props) => {
   const footer = (
     <Box mt={4}>
       <Text
-        size="2xs"
+        size="xs"
         intensity={54}
         weight="regular"
         className="oui-text-warning-darken"
@@ -94,7 +95,7 @@ export const LanguageSwitcher: FC<LanguageSwitcherProps> = (props) => {
           open={props.open}
           onOpenChange={props.onOpenChange}
           classNames={{
-            content: cn("oui-px-5 oui-pb-5", popup?.className),
+            content: cn("oui-px-4 oui-pb-4", popup?.className),
             body: "oui-pb-[env(safe-area-inset-bottom)]",
           }}
           contentProps={{
@@ -112,11 +113,11 @@ export const LanguageSwitcher: FC<LanguageSwitcherProps> = (props) => {
   if (popup?.mode === "dropdown") {
     const context = (
       <Box
-        mt={4}
+        mt={2}
         className={cn(
-          //40 * 8 + 4 * 7 = 348px, more than 8 will show scrollbars
-          "oui-custom-scrollbar oui-max-h-[348px] oui-overflow-y-auto",
-          "oui-grid oui-gap-1 oui-pe-[6px]",
+          // 40 * 8 = 320px: more than 8 rows scroll
+          "oui-custom-scrollbar oui-max-h-80 oui-overflow-y-auto",
+          "oui-grid",
         )}
       >
         {languageList}
@@ -134,10 +135,10 @@ export const LanguageSwitcher: FC<LanguageSwitcherProps> = (props) => {
             align="start"
             collisionPadding={{ left: 16, right: 16 }}
             className={cn(
-              "oui-w-[320px] lg:oui-w-[360px]",
-              "oui-rounded-xl oui-bg-base-8 oui-p-5",
-              "oui-border oui-border-line-6",
-              "oui-font-semibold",
+              "oui-w-80",
+              // the title and the tips keep the 12px inset of the menu rows
+              "[&>:first-child]:oui-block [&>:first-child]:oui-px-3 [&>:first-child]:oui-py-2 [&>:first-child]:oui-text-xs [&>:first-child]:oui-text-base-contrast-54",
+              "[&>:last-child]:oui-px-3",
             )}
           >
             {header}
@@ -195,16 +196,16 @@ const LanguageItem: FC<LanguageItemProps> = (props) => {
   return (
     <button
       className={cn(
-        "oui-group oui-rounded-md hover:oui-bg-base-5",
+        "oui-group oui-rounded oui-transition-colors hover:oui-bg-base-5",
         props.selected && "oui-bg-base-5",
         props.className,
       )}
       onClick={props.onClick}
     >
-      <Flex justify="between" className="oui-h-10" px={3}>
-        <Flex itemAlign="center" width="100%" className="oui-gap-x-[6px]">
+      <Flex justify="between" className="oui-h-control-md" px={3}>
+        <Flex itemAlign="center" width="100%" className="oui-gap-x-2">
           <Text
-            size="2xs"
+            size="sm"
             className={cn(
               "oui-text-base-contrast-36 group-hover:oui-text-base-contrast-80",
               props.selected && "oui-text-base-contrast-80",

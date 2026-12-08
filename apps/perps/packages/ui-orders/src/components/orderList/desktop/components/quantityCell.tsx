@@ -322,7 +322,7 @@ const PreviewCell: FC<{
       justify={"start"}
       gap={1}
       className={cn(
-        "oui-relative oui-max-w-[110px]",
+        "oui-relative oui-max-w-28",
         order.side === OrderSide.BUY && "oui-text-trade-profit",
         order.side === OrderSide.SELL && "oui-text-trade-loss",
         grayCell(order) && "oui-text-base-contrast-20",
@@ -344,12 +344,12 @@ const PreviewCell: FC<{
       <Flex
         r="base"
         className={cn(
-          "oui-h-[28px] oui-min-w-[70px]",
+          "oui-h-control-sm oui-min-w-20",
           !props.disable &&
-            "oui-border oui-border-line-12 oui-bg-base-7 oui-px-2",
+            "oui-border oui-border-line-12 oui-bg-base-6 oui-px-3 [[data-oui-theme=light]_&]:oui-bg-base-10",
         )}
       >
-        <Text size="2xs">
+        <Text size="sm">
           {isPositionalTPSL(order) ? (getTPSLQuantity(order) ?? "--") : value}
         </Text>
       </Flex>
@@ -462,7 +462,7 @@ const EditState: FC<{
         />
       </PopoverTrigger>
       <PopoverContent
-        className="oui-w-[360px] oui-rounded-xl"
+        className="oui-w-screen oui-max-w-sm"
         align="start"
         side="bottom"
         onOpenAutoFocus={(event) => {
@@ -480,7 +480,7 @@ const EditState: FC<{
           <Text.numeral
             size="xs"
             intensity={98}
-            className="oui-min-w-[30px] "
+            className="oui-min-w-8"
             dp={2}
             padding={false}
             unit="%"
@@ -492,7 +492,7 @@ const EditState: FC<{
             direction={"column"}
             width={"100%"}
             gap={2}
-            className="oui-mt-[6px]"
+            className="oui-mt-1"
           >
             <Slider
               markCount={4}

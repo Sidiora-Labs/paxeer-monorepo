@@ -70,7 +70,7 @@ export const DropDownMarketsConetnt: React.FC<DropDownMarketsProps> = (
 
   const search = (
     <Flex
-      className="oui-dropDownMarkets-search oui-items-center"
+      className="oui-dropDownMarkets-search oui-shrink-0 oui-items-center"
       mx={3}
       gapX={3}
       pt={3}
@@ -91,7 +91,7 @@ export const DropDownMarketsConetnt: React.FC<DropDownMarketsProps> = (
     </Flex>
   );
 
-  const cls = "oui-h-[calc(100%_-_36px)]";
+  const cls = "oui-flex oui-min-h-0 oui-flex-1 oui-flex-col";
 
   const { getFavoritesProps, renderEmptyView } = useFavoritesProps();
   const { tabs } = useMarketsContext();
@@ -104,7 +104,8 @@ export const DropDownMarketsConetnt: React.FC<DropDownMarketsProps> = (
           storageKey="paxeerNetwork_dropdown_markets_rwa_sel_sub_tab"
           classNames={{
             tabsList: "oui-px-3 oui-pt-1 oui-pb-2",
-            tabsContent: "oui-h-full",
+            tabsContent:
+              "oui-min-h-0 oui-flex-1 oui-flex-col data-[state=active]:oui-flex",
           }}
           className={cn("oui-dropDownMarkets-rwa-tabs", cls)}
           showScrollIndicator
@@ -116,7 +117,10 @@ export const DropDownMarketsConetnt: React.FC<DropDownMarketsProps> = (
                 onSort={onTabSort(tabType)}
                 getColumns={getColumns}
                 tableClassNames={{
-                  root: cn("oui-dropDownMarkets-list", "!oui-bg-base-8"),
+                  root: cn(
+                    "oui-dropDownMarkets-list",
+                    "!oui-bg-base-8 oui-min-h-0 oui-flex-1",
+                  ),
                   scroll: "oui-pb-5 oui-px-1",
                 }}
                 rowClassName="!oui-h-row-dense"
@@ -136,7 +140,10 @@ export const DropDownMarketsConetnt: React.FC<DropDownMarketsProps> = (
           onSort={onTabSort(tabType)}
           getColumns={getColumns}
           tableClassNames={{
-            root: cn("oui-dropDownMarkets-list", "!oui-bg-base-8"),
+            root: cn(
+              "oui-dropDownMarkets-list",
+              "!oui-bg-base-8 oui-min-h-0 oui-flex-1",
+            ),
             scroll: "oui-pb-5 oui-px-1",
           }}
           rowClassName="!oui-h-row-dense"
@@ -158,7 +165,8 @@ export const DropDownMarketsConetnt: React.FC<DropDownMarketsProps> = (
         storageKey="paxeerNetwork_dropdown_markets_community_sel_sub_tab"
         classNames={{
           tabsList: "oui-px-3 oui-pt-1 oui-pb-2",
-          tabsContent: "oui-h-full",
+          tabsContent:
+            "oui-min-h-0 oui-flex-1 oui-flex-col data-[state=active]:oui-flex",
         }}
         className={cn("oui-dropDownMarkets-community-tabs", cls)}
         showScrollIndicator
@@ -170,7 +178,10 @@ export const DropDownMarketsConetnt: React.FC<DropDownMarketsProps> = (
               onSort={onTabSort(MarketsTabName.Community)}
               getColumns={getColumns}
               tableClassNames={{
-                root: cn("oui-dropDownMarkets-list", "!oui-bg-base-8"),
+                root: cn(
+                  "oui-dropDownMarkets-list",
+                  "!oui-bg-base-8 oui-min-h-0 oui-flex-1",
+                ),
                 scroll: "oui-pb-5 oui-px-1",
               }}
               rowClassName="!oui-h-row-dense"
@@ -192,7 +203,10 @@ export const DropDownMarketsConetnt: React.FC<DropDownMarketsProps> = (
           onSort={onTabSort(key as MarketsTabName)}
           getColumns={getColumns}
           tableClassNames={{
-            root: cn("oui-dropDownMarkets-list", "!oui-bg-base-8"),
+            root: cn(
+              "oui-dropDownMarkets-list",
+              "!oui-bg-base-8 oui-min-h-0 oui-flex-1",
+            ),
             scroll: "oui-pb-5 oui-px-1",
           }}
           rowClassName="!oui-h-row-dense"
@@ -205,7 +219,7 @@ export const DropDownMarketsConetnt: React.FC<DropDownMarketsProps> = (
     <Box
       className={cn(
         "oui-markets-dropDownMarkets",
-        "oui-overflow-hidden oui-font-semibold",
+        "oui-flex oui-flex-col oui-overflow-hidden oui-font-semibold",
       )}
       height="100%"
       intensity={800}
@@ -220,7 +234,8 @@ export const DropDownMarketsConetnt: React.FC<DropDownMarketsProps> = (
         classNames={{
           tabsListContainer: "oui-px-3",
           tabsList: "oui-py-2",
-          tabsContent: "oui-h-full",
+          tabsContent:
+            "oui-min-h-0 oui-flex-1 oui-flex-col data-[state=active]:oui-flex",
           scrollIndicator: "oui-mx-0",
         }}
         className={cn("oui-dropDownMarkets-tabs", cls)}
