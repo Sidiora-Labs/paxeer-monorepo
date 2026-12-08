@@ -36,7 +36,7 @@ const TriggerDialog: FC<PropsWithChildren<TriggerDialogProps>> = (props) => {
             <DialogHeader>
               <DialogTitle>{props.title}</DialogTitle>
             </DialogHeader>
-            <Divider />
+            <Divider intensity={8} />
           </>
         )}
         <DialogBody>{props.children}</DialogBody>
