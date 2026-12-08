@@ -197,9 +197,20 @@ export const DataList: React.FC<DataListState & { className?: string }> = (
       title: t("trading.orderBook"),
       value: DataListTabType.orderBook,
       content: (
-        <React.Suspense fallback={null}>
-          <OrderBookWidget symbol={symbol} />
-        </React.Suspense>
+        // A press on a book row must not move focus to the tab panel: the
+        // browser would scroll the focused panel into view between press and
+        // release, and the tap would no longer land on the row.
+        <div
+          onMouseDown={(event) => {
+            if ((event.target as Element).closest?.(".oui-orderBook-list")) {
+              event.preventDefault();
+            }
+          }}
+        >
+          <React.Suspense fallback={null}>
+            <OrderBookWidget symbol={symbol} />
+          </React.Suspense>
+        </div>
       ),
     },
     {
