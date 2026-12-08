@@ -197,20 +197,9 @@ export const DataList: React.FC<DataListState & { className?: string }> = (
       title: t("trading.orderBook"),
       value: DataListTabType.orderBook,
       content: (
-        // A press on a book row must not move focus to the tab panel: the
-        // browser would scroll the focused panel into view between press and
-        // release, and the tap would no longer land on the row.
-        <div
-          onMouseDown={(event) => {
-            if ((event.target as Element).closest?.(".oui-orderBook-list")) {
-              event.preventDefault();
-            }
-          }}
-        >
-          <React.Suspense fallback={null}>
-            <OrderBookWidget symbol={symbol} />
-          </React.Suspense>
-        </div>
+        <React.Suspense fallback={null}>
+          <OrderBookWidget symbol={symbol} />
+        </React.Suspense>
       ),
     },
     {
@@ -274,11 +263,26 @@ export const DataList: React.FC<DataListState & { className?: string }> = (
     },
   ];
 
+  // A press inside a panel must not move focus to the panel itself (it is
+  // focusable): the browser would scroll the focused panel into view between
+  // press and release, and the release would land on another element. Presses
+  // on the panel's own controls and fields still focus them.
+  const keepPressInPlace = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target as Element | null;
+    const focusable = target?.closest?.(
+      'input,textarea,select,button,a[href],[contenteditable="true"],[tabindex]',
+    );
+    if (focusable?.getAttribute("role") === "tabpanel") {
+      event.preventDefault();
+    }
+  };
+
   return (
     <Tabs
       value={tab}
       defaultValue={DataListTabType.orderBook}
       onValueChange={(e) => setTab(e as DataListTabType)}
+      onMouseDown={keepPressInPlace}
       variant="contained"
       size="sm"
       className={cn("oui-trading-dataList-tabs", className)}
