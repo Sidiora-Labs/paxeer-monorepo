@@ -1,18 +1,23 @@
 import plugin from "tailwindcss/plugin";
+import {
+  DENSITY_CSS_VARS,
+  DENSITY_CSS_VARS_PHONE,
+  PHONE_MEDIA_QUERY,
+  TOKEN_CSS_VARS,
+} from "./tokens";
 
 /**
  * paxeer-network Design System v2 dark palette — the SDK default dark theme.
  *
- * Uses the Manrope type stack. Built-in gradient utilities receive matching
- * RGB values at both stops, so brand buttons and gradient text appear solid
- * under this preset. Treatments with different stop opacities can still fade.
+ * Shape tokens (typeface, type scale, radii, widths, control heights,
+ * elevation) come from `TOKEN_CSS_VARS`. Built-in gradient utilities receive
+ * matching RGB values at both stops, so brand buttons and gradient text appear
+ * solid under this preset. Treatments with different stop opacities can still fade.
  * For color-shifting gradients, use `PURPLE_DARK_THEME_CSS_VARS` or define
  * custom `cssVars`.
  */
 export const DARK_THEME_CSS_VARS = {
-  // Font stack for SDK text, with platform and CJK fallbacks.
-  "--oui-font-family":
-    '"Manrope", "PingFang SC", "Noto Sans CJK SC", "Noto Sans", sans-serif',
+  ...TOKEN_CSS_VARS,
 
   // Main brand accent for primary actions and emphasis.
   "--oui-color-primary": "156 117 255",
@@ -152,32 +157,6 @@ export const DARK_THEME_CSS_VARS = {
   "--oui-gradient-brand-stop-end": "86.5%",
   // Direction of the brand gradient; irrelevant when both colors match.
   "--oui-gradient-brand-angle": "17.44deg",
-
-  // Small corner radius for compact controls.
-  "--oui-rounded-sm": "2px",
-  // Default corner radius.
-  "--oui-rounded": "4px",
-  // Medium corner radius.
-  "--oui-rounded-md": "6px",
-  // Large corner radius.
-  "--oui-rounded-lg": "8px",
-  // Extra-large corner radius for panels and controls.
-  "--oui-rounded-xl": "12px",
-  // 2XL corner radius for prominent panels.
-  "--oui-rounded-2xl": "16px",
-  // Pill or circular radius.
-  "--oui-rounded-full": "9999px",
-
-  // Extra-small maximum content width (20rem, typically 320px).
-  "--oui-spacing-xs": "20rem",
-  // Small maximum content width (22.5rem, typically 360px).
-  "--oui-spacing-sm": "22.5rem",
-  // Medium maximum content width (26.25rem, typically 420px).
-  "--oui-spacing-md": "26.25rem",
-  // Large maximum content width (30rem, typically 480px).
-  "--oui-spacing-lg": "30rem",
-  // Extra-large maximum content width (33.75rem, typically 540px).
-  "--oui-spacing-xl": "33.75rem",
 };
 
 export type ThemeCssVars = typeof DARK_THEME_CSS_VARS;
@@ -185,6 +164,11 @@ export type ThemeCssVars = typeof DARK_THEME_CSS_VARS;
 export const darkThemePlugin = () =>
   plugin(function ({ addBase }) {
     addBase({
-      ":root": DARK_THEME_CSS_VARS,
+      ":root": { ...DARK_THEME_CSS_VARS, ...DENSITY_CSS_VARS },
+    });
+    // Density differs by width, so it lives outside the theme variables
+    // (those are written inline on <html> and would win over this block).
+    addBase({
+      [PHONE_MEDIA_QUERY]: { ":root": DENSITY_CSS_VARS_PHONE },
     });
   });

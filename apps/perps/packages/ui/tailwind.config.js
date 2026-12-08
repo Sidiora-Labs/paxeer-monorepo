@@ -54,41 +54,93 @@ module.exports = withTV({
       "5xl": "1920px",
     },
     fontSize: {
-      "3xs": ["var(--oui-font-size-3xs, 0.625rem)", "0.625rem"], // 10px
-      "2xs": ["var(--oui-font-size-2xs, 0.75rem)", "1.125rem"], // 12px
-      xs: ["var(--oui-font-size-xs, calc(0.875rem - 1px))", "1.25rem"], // 13px
-      sm: ["var(--oui-font-size-sm,0.875rem)", "1.25rem"], // 14px
-      base: ["var(--oui-font-size-base, 1rem)", "1.5rem"], // 16px
-      lg: ["var(--oui-font-size-lg, 1.125rem)", "1.625rem"], // 18px
-      xl: ["var(--oui-font-size-xl, 1.25rem)", "1.75rem"], // 20px
-      "2xl": ["var(--oui-font-size-2xl, 1.5rem)", "2rem"], // 24px
-      "3xl": ["var(--oui-font-size-3xl, 1.75rem)", "2.25rem"], // 28px
-      "4xl": ["var(--oui-font-size-4xl, 1.875rem)", "2.375rem"], // 30px
-      "5xl": ["var(--oui-font-size-5xl, 2.25rem)", "2.75rem"], // 36px
-      "6xl": ["var(--oui-font-size-6xl, 3rem)", "3rem"], // 48px
+      "3xs": [
+        "var(--oui-font-size-3xs, 0.625rem)",
+        { lineHeight: "var(--oui-line-height-3xs, 0.875rem)" },
+      ], // 10/14
+      "2xs": [
+        "var(--oui-font-size-2xs, 0.6875rem)",
+        { lineHeight: "var(--oui-line-height-2xs, 1rem)" },
+      ], // 11/16
+      xs: [
+        "var(--oui-font-size-xs, 0.75rem)",
+        { lineHeight: "var(--oui-line-height-xs, 1rem)" },
+      ], // 12/16
+      sm: [
+        "var(--oui-font-size-sm, 0.875rem)",
+        { lineHeight: "var(--oui-line-height-sm, 1.25rem)" },
+      ], // 14/20
+      base: [
+        "var(--oui-font-size-base, 1rem)",
+        { lineHeight: "var(--oui-line-height-base, 1.5rem)" },
+      ], // 16/24
+      lg: [
+        "var(--oui-font-size-lg, 1.125rem)",
+        { lineHeight: "var(--oui-line-height-lg, 1.5rem)" },
+      ], // 18/24
+      xl: [
+        "var(--oui-font-size-xl, 1.25rem)",
+        { lineHeight: "var(--oui-line-height-xl, 1.75rem)" },
+      ], // 20/28
+      "2xl": [
+        "var(--oui-font-size-2xl, 1.5rem)",
+        { lineHeight: "var(--oui-line-height-2xl, 2rem)" },
+      ], // 24/32
+      "3xl": [
+        "var(--oui-font-size-3xl, 1.75rem)",
+        { lineHeight: "var(--oui-line-height-3xl, 2.25rem)", letterSpacing: "var(--oui-letter-spacing-tight, -0.01em)" },
+      ], // 28/36
+      "4xl": [
+        "var(--oui-font-size-4xl, 2rem)",
+        { lineHeight: "var(--oui-line-height-4xl, 2.5rem)", letterSpacing: "var(--oui-letter-spacing-tight, -0.01em)" },
+      ], // 32/40
+      "5xl": [
+        "var(--oui-font-size-5xl, 2.5rem)",
+        { lineHeight: "var(--oui-line-height-5xl, 3rem)", letterSpacing: "var(--oui-letter-spacing-tight, -0.01em)" },
+      ], // 40/48
+      "6xl": [
+        "var(--oui-font-size-6xl, 3rem)",
+        { lineHeight: "var(--oui-line-height-6xl, 3.5rem)", letterSpacing: "var(--oui-letter-spacing-tight, -0.01em)" },
+      ], // 48/56
     },
     borderRadius: {
       none: "0",
-      sm: "var(--oui-rounded-sm, 0.125rem)", // 2px
-      DEFAULT: "var(--oui-rounded, 0.25rem)", // 4px
-      md: "var(--oui-rounded-md, 0.375rem)", // 6px
-      lg: "var(--oui-rounded-lg, 0.5rem)", // 8px
-      xl: "var(--oui-rounded-xl, 0.75rem)", // 12px
-      "2xl": "var(--oui-rounded-2xl, 1rem)", // 16px
-      full: "var(--oui-rounded-full, 9999px)",
+      sm: "var(--oui-rounded-sm, 0.25rem)", // 4px: tags, badges
+      DEFAULT: "var(--oui-rounded, 0.5rem)", // 8px: containers, fields
+      md: "var(--oui-rounded-md, 0.5rem)", // 8px
+      lg: "var(--oui-rounded-lg, 0.75rem)", // 12px: desktop dialogs
+      xl: "var(--oui-rounded-xl, 1rem)", // 16px: sheets, tiles
+      "2xl": "var(--oui-rounded-2xl, 1.5rem)", // 24px: large cards
+      full: "var(--oui-rounded-full, 9999px)", // controls
     },
-    // boxShadow: {
-    //   sm: "var(--oui-shadow-sm, 0 1px 2px 0 rgb(0 0 0 / 0.05))",
-    //   DEFAULT:
-    //     "var(--oui-shadow, 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1))",
-    //   md: "var(--oui-shadow-md, 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1))",
-    //   lg: "var(--oui-shadow-lg, 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1))",
-    //   xl: "var(--oui-shadow-xl, 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1))",
-    //   "2xl": "var(--oui-shadow-2xl, 0 25px 50px -12px rgb(0 0 0 / 0.25))",
-    // },
+    boxShadow: {
+      sm: "var(--oui-shadow-1, 0 8px 12px rgb(0 0 0 / 0.12))",
+      DEFAULT: "var(--oui-shadow-1, 0 8px 12px rgb(0 0 0 / 0.12))",
+      md: "var(--oui-shadow-1, 0 8px 12px rgb(0 0 0 / 0.12))",
+      lg: "var(--oui-shadow-2, 0 8px 24px rgb(0 0 0 / 0.12))",
+      xl: "var(--oui-shadow-2, 0 8px 24px rgb(0 0 0 / 0.12))",
+      "2xl": "var(--oui-shadow-2, 0 8px 24px rgb(0 0 0 / 0.12))",
+      inner: "inset 0 2px 4px 0 rgb(0 0 0 / 0.05)",
+      none: "none",
+    },
     extend: {
       spacing: {
         13: "3.25rem",
+        // Control heights per size key, and the density row pitches.
+        "control-xs": "var(--oui-control-xs, 1.5rem)", // 24px
+        "control-sm": "var(--oui-control-sm, 2rem)", // 32px
+        "control-md": "var(--oui-control-md, 2.5rem)", // 40px
+        "control-lg": "var(--oui-control-lg, 3rem)", // 48px
+        "control-xl": "var(--oui-control-xl, 3.5rem)", // 56px
+        "row-book": "var(--oui-row-book, 1.5rem)", // 24px, 30px on phone
+        "row-dense": "var(--oui-row-dense, 2.5rem)", // 40px, 60px on phone
+        "row-table": "var(--oui-row-table, 3rem)", // 48px
+        "row-setting": "var(--oui-row-setting, 3.5rem)", // 56px, 64px on phone
+        gutter: "var(--oui-space-gutter, 1.5rem)", // 24px
+        "gutter-dense": "var(--oui-space-gutter-dense, 1rem)", // 16px
+      },
+      opacity: {
+        disabled: "var(--oui-opacity-disabled, 0.5)",
       },
       cursor: {
         "svg-edit":
@@ -99,7 +151,7 @@ module.exports = withTV({
         sm: "var(--oui-spacing-sm, 22.5rem)", // 360px
         md: "var(--oui-spacing-md, 26.25rem)", // 420px
         lg: "var(--oui-spacing-lg, 30rem)", // 480px
-        xl: "var(--oui-spacing-xl, 33.75rem)", // 540px
+        xl: "var(--oui-spacing-xl, 35rem)", // 560px
       },
       colors: {
         primary: {

@@ -1,8 +1,8 @@
 import plugin from "tailwindcss/plugin";
+import { TOKEN_CSS_VARS } from "./tokens";
 
 export const LIGHT_THEME_CSS_VARS = {
-  "--oui-font-family":
-    '"Manrope", "PingFang SC", "Noto Sans CJK SC", "Noto Sans", sans-serif',
+  ...TOKEN_CSS_VARS,
 
   /* colors */
   "--oui-color-primary": "240 185 11",
@@ -82,22 +82,6 @@ export const LIGHT_THEME_CSS_VARS = {
 
   "--oui-gradient-brand-start": "240 185 11",
   "--oui-gradient-brand-end": "240 185 11",
-
-  /* rounded */
-  "--oui-rounded-sm": "2px",
-  "--oui-rounded": "4px",
-  "--oui-rounded-md": "6px",
-  "--oui-rounded-lg": "8px",
-  "--oui-rounded-xl": "12px",
-  "--oui-rounded-2xl": "16px",
-  "--oui-rounded-full": "9999px",
-
-  /* spacing */
-  "--oui-spacing-xs": "20rem",
-  "--oui-spacing-sm": "22.5rem",
-  "--oui-spacing-md": "26.25rem",
-  "--oui-spacing-lg": "30rem",
-  "--oui-spacing-xl": "33.75rem",
 };
 
 export const lightThemePlugin = () =>

@@ -14,9 +14,9 @@ export const basePlugin = () =>
         backgroundColor: "rgb(var(--oui-color-base-10))",
         color: "rgb(var(--oui-color-base-foreground) / 0.98)",
         fontFamily: "var(--oui-font-family)",
-        fontWeight: "500",
-        // Atyp BL stylistic sets; no-op for fonts without these features.
-        fontFeatureSettings: '"ss02" 1, "ss03" 1, "ss05" 1, "ss06" 1',
+        fontWeight: "400",
+        WebkitFontSmoothing: "antialiased",
+        MozOsxFontSmoothing: "grayscale",
       },
       "h1, h2, h3, h4, h5, h6, [role='heading']": {
         fontWeight: "600",
@@ -25,8 +25,13 @@ export const basePlugin = () =>
       ":where(.oui-text-2xl, .oui-text-3xl, .oui-text-4xl, .oui-text-5xl)": {
         fontWeight: "600",
       },
-      ":where(.oui-text-2xs, .oui-text-xs, .oui-text-sm)": {
-        fontWeight: "500",
+    });
+    // Figures: tabular digits with a slashed zero, for prices, sizes and
+    // every column of numbers.
+    addComponents({
+      ".num": {
+        fontVariantNumeric: "tabular-nums slashed-zero",
+        fontFeatureSettings: '"tnum" 1, "zero" 1',
       },
     });
   });

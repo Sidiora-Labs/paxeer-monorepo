@@ -10,9 +10,7 @@ function ClientWorkspace() {
   useClientLayoutEffect(() => {
     let active = true;
     Promise.all(
-      [400, 600, 700].map((weight) =>
-        document.fonts.load(`${weight} 16px DIN2014`),
-      ),
+      [400, 600].map((weight) => document.fonts.load(`${weight} 16px Inter`)),
     ).then(
       () => {
         if (active) setMounted(true);
@@ -46,16 +44,13 @@ export default function Page() {
   return (
     <>
       <Head>
-        {["regular", "demi", "bold"].map((weight) => (
-          <link
-            key={weight}
-            rel="preload"
-            href={`/fonts/DIN2014/din-2014_${weight}.woff2`}
-            as="font"
-            type="font/woff2"
-            crossOrigin="anonymous"
-          />
-        ))}
+        <link
+          rel="preload"
+          href="/fonts/Inter/InterVariable.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
       </Head>
       <PageMetadata />
       <ClientWorkspace />
