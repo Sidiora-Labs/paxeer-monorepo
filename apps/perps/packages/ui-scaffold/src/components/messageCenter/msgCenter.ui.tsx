@@ -86,7 +86,7 @@ export const MessageCenter: FC<{
             contentProps={{
               align: "end",
               className:
-                "oui-w-96 oui-overflow-hidden oui-rounded oui-p-0 oui-shadow-lg",
+                "oui-w-96 oui-overflow-hidden oui-rounded oui-p-4 oui-shadow-lg",
             }}
           >
             {/* Stack TooltipTrigger and PopoverTrigger (via Popover's asChild) on the same element */}

@@ -70,7 +70,7 @@ const FilterDatePicker = (props: DatePickerProps) => {
     <div>
       {/* @ts-ignore */}
       <DatePicker
-        size="xs"
+        size="sm"
         {...props}
         mode={"single"}
         onChange={(date) => {
@@ -95,7 +95,7 @@ const FilterDateRangePicker = (props: DateRangePickerProps) => {
 
   return (
     <div className={"oui-min-w-44"}>
-      <DateRangePicker size="xs" {...rest} onChange={onValueChange} />
+      <DateRangePicker size="sm" {...rest} onChange={onValueChange} />
     </div>
   );
 };
@@ -113,13 +113,13 @@ export const DataFilterRenderer: FC<{
         <div className="oui-min-w-24">
           {isCombine ? (
             <CombineSelect
-              size="xs"
+              size="sm"
               {...(rest as SelectWithOptionsProps)}
               onValueChange={onChange}
             />
           ) : (
             <SelectWithOptions
-              size="xs"
+              size="sm"
               {...(rest as SelectWithOptionsProps)}
               onValueChange={onChange}
             />

@@ -24,7 +24,7 @@ export const BuySellRatioSettings: FC<BuySellRatioSettingsProps> = ({
     <PopoverRoot open={settingsOpen} onOpenChange={setSettingsOpen}>
       <PopoverTrigger asChild>
         <button
-          className="oui-flex oui-size-6 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-text-base-contrast-54 oui-transition-colors hover:oui-bg-base-6 hover:oui-text-base-contrast"
+          className="oui-flex oui-size-10 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-text-base-contrast-54 oui-transition-colors hover:oui-bg-base-6 hover:oui-text-base-contrast xl:oui-size-8 [&>svg]:oui-size-5 xl:[&>svg]:oui-size-4"
           aria-label={t("trading.orderBook.settings")}
         >
           <MoreIcon />

@@ -59,10 +59,7 @@ export const useColumn = (config: ColumnConfig) => {
           // return r2.symbol.localeCompare(r1.symbol);
         },
         render: (value: string, record) => (
-          <Flex
-            gap={2}
-            className="oui-h-row-table oui-text-sm oui-font-semibold"
-          >
+          <Flex gap={2} className="oui-text-sm oui-font-semibold">
             <Box
               width={4}
               height={24}
