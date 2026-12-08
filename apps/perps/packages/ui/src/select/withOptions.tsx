@@ -2,6 +2,7 @@ import React, { FC, ReactElement } from "react";
 import { cn } from "..";
 import { Box } from "../box";
 import { Flex } from "../flex";
+import { CheckIcon } from "../icon";
 import { Select, SelectProps } from "./select";
 import { SelectGroup, SelectItem } from "./selectPrimitive";
 
@@ -41,12 +42,10 @@ export const defaultOptionRenderer = (
     >
       {option.label}
       {currentValue == option.value && (
-        <Box
-          width={4}
-          height={4}
-          gradient="brand"
-          r="full"
-          className="oui-absolute oui-end-2 oui-top-1/2 -oui-translate-y-1/2"
+        <CheckIcon
+          size={16}
+          opacity={1}
+          className="oui-absolute oui-end-3 oui-top-1/2 -oui-translate-y-1/2 oui-text-base-contrast"
         />
       )}
     </SelectItem>

@@ -53,7 +53,7 @@ export const Select = <T,>(props: PropsWithChildren<SelectProps<T>>) => {
         variant={variant}
         showCaret={showCaret}
         className={cnBase(
-          "oui-cursor-pointer oui-font-semibold focus:oui-ring-transparent",
+          "oui-cursor-pointer focus:oui-ring-transparent",
           // !showCaret && "oui-cursor-auto",
           classNames?.trigger,
         )}
