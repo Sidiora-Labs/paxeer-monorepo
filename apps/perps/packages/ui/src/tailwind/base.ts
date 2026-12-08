@@ -33,5 +33,14 @@ export const basePlugin = () =>
         fontVariantNumeric: "tabular-nums slashed-zero",
         fontFeatureSettings: '"tnum" 1, "zero" 1',
       },
+      // Column heads and stat labels on the desktop trading surfaces.
+      ".micro": {
+        fontSize: "var(--oui-font-size-2xs, 0.6875rem)",
+        lineHeight: "var(--oui-line-height-2xs, 1rem)",
+        fontWeight: "600",
+        textTransform: "uppercase",
+        letterSpacing: "0.04em",
+        color: "rgb(var(--oui-color-base-foreground) / 0.54)",
+      },
     });
   });

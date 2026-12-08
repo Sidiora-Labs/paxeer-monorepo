@@ -132,12 +132,15 @@ module.exports = withTV({
         "control-md": "var(--oui-control-md, 2.5rem)", // 40px
         "control-lg": "var(--oui-control-lg, 3rem)", // 48px
         "control-xl": "var(--oui-control-xl, 3.5rem)", // 56px
-        "row-book": "var(--oui-row-book, 1.5rem)", // 24px, 30px on phone
+        "row-book": "var(--oui-row-book, 1.25rem)", // 20px, 30px on phone
         "row-dense": "var(--oui-row-dense, 2.5rem)", // 40px, 60px on phone
         "row-table": "var(--oui-row-table, 3rem)", // 48px
         "row-setting": "var(--oui-row-setting, 3.5rem)", // 56px, 64px on phone
         gutter: "var(--oui-space-gutter, 1.5rem)", // 24px
         "gutter-dense": "var(--oui-space-gutter-dense, 1rem)", // 16px
+        "pane-gap": "var(--oui-space-pane-gap, 0.75rem)", // 12px
+        "panel-header": "var(--oui-panel-header, 2.75rem)", // 44px
+        toolbar: "var(--oui-toolbar, 2.25rem)", // 36px
       },
       opacity: {
         disabled: "var(--oui-opacity-disabled, 0.5)",
