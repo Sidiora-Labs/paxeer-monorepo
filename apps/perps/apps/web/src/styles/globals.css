@@ -117,7 +117,7 @@ body {
   align-items: center;
   gap: 9px;
   white-space: nowrap;
-  color: #fff;
+  color: rgb(var(--oui-color-base-foreground, 255 255 255) / 0.98);
   font-family: DIN2014, var(--oui-font-family, sans-serif);
   font-size: 17px;
   font-weight: 600;
@@ -127,6 +127,12 @@ body {
   display: block;
   flex: none;
   object-fit: contain;
+}
+/* The brand mark is drawn light; on the light theme it is shown dark. */
+[data-oui-theme="light"] .site-wordmark img,
+[data-oui-theme="light"] img[src="/paxeer-network-symbol.svg"],
+[data-oui-theme="light"] img[src="/brand/paxeer-x.png"] {
+  filter: invert(1);
 }
 
 :focus-visible {
