@@ -26,6 +26,17 @@ export * from "./card";
 export * from "./pickers";
 export * from "./slider";
 export * from "./toast";
+export {
+  cue,
+  loadFeel,
+  setSound,
+  setHaptics,
+  isSoundOn,
+  isHapticsOn,
+  unlock,
+  type CueName,
+  type FeelStorage,
+} from "./feel";
 export * from "./listView";
 export * from "./collapsible";
 export * from "./marquee";
