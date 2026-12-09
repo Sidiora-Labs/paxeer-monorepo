@@ -131,7 +131,8 @@ body {
 /* The brand mark is drawn light; on the light theme it is shown dark. */
 [data-oui-theme="light"] .site-wordmark img,
 [data-oui-theme="light"] img[src="/paxeer-network-symbol.svg"],
-[data-oui-theme="light"] img[src="/brand/paxeer-x.png"] {
+[data-oui-theme="light"] img[src="/brand/paxeer-x.png"],
+[data-oui-theme="light"] img[src$="/symbol_logo/PAX.png"] {
   filter: invert(1);
 }
 
