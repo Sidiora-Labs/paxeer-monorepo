@@ -12,9 +12,16 @@
   mount, a restore from storage, a route change or a sheet the app raises
   stays silent whatever the call site does. Outcome and event cues are not
   checked here.
+
+  A press (a pointer going down, or a key going down that is not a held key
+  repeating) is heard once: a direct cue is passed on only if no cue has been
+  passed since the press began, so the first one asked is the one heard and
+  a sheet the press opens, or a second handler of the same control, adds
+  nothing. Outcome and event cues are never held back by this, and one that
+  is passed counts as the press's cue.
 */
 
-// feel.ts sha256 7b6df5c06f7fbfa468618884c77c4f2a42c4ddea9a3927e6a8da45c2fa619b97
+// feel.ts sha256 3aa923a9039f6fa8b05c50846206d2950635fd4f4a197852a1907741deb6b9f2
 // (the engine's bytes; another app's copy of ./feel must hash the same)
 import type { CueName, FeelStorage } from "./feel";
 
@@ -85,16 +92,30 @@ const clock = (): number =>
   typeof performance !== "undefined" ? performance.now() : Date.now();
 
 let lastGesture = -Infinity;
+// presses so far, and the press in which a cue was last passed on
+let presses = 0;
+let cuedPress = -1;
 
 if (
   typeof window !== "undefined" &&
   typeof window.addEventListener === "function"
 ) {
-  const mark = (e: Event) => {
-    if (e.isTrusted) lastGesture = clock();
-  };
   for (const type of GESTURES)
-    window.addEventListener(type, mark, { capture: true, passive: true });
+    window.addEventListener(
+      type,
+      (e: Event) => {
+        if (!e.isTrusted) return;
+        lastGesture = clock();
+        // a new press: a pointer going down, or a key going down that is not
+        // a held key repeating
+        if (
+          type === "pointerdown" ||
+          (type === "keydown" && !(e as KeyboardEvent).repeat)
+        )
+          presses++;
+      },
+      { capture: true, passive: true },
+    );
 }
 
 /** Milliseconds since the person's last gesture; Infinity if none yet. */
@@ -114,7 +135,12 @@ let pendingHaptics: boolean | undefined;
 export function cue(name: CueName): void {
   try {
     if (!engine) return;
-    if (DIRECT.has(name) && sinceGesture() > GESTURE_WINDOW_MS) return;
+    if (DIRECT.has(name)) {
+      if (sinceGesture() > GESTURE_WINDOW_MS) return;
+      // one cue per press: a cue was already passed on for this one
+      if (cuedPress === presses) return;
+    }
+    cuedPress = presses;
     engine.cue(name);
   } catch {
     // feedback never breaks the action that asked for it

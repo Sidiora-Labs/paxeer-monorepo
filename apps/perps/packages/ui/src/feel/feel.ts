@@ -369,26 +369,32 @@ const LEAD_S = 0.005; // scheduled 5 ms ahead
 // How long the context sits idle after the last cue has rung out before it
 // is suspended. A running context holds the audio device open, which on
 // phones keeps other apps' audio on its smallest buffer; a suspended one
-// costs the next cue a resume.
-const IDLE_SUSPEND_MS = 1000;
+// costs the next cue a resume. Infinity: never while the page is visible.
+// In every case it is suspended once the page is hidden and the last cue has
+// rung out, and a gesture resumes it when the page is visible again.
+const IDLE_SUSPEND_MS = 30_000;
 // A cue asked on a context that is not running waits for resume(); it plays
 // if the context runs within this long of the ask, and is dropped otherwise.
 // Only the latest such cue waits; a newer one replaces it.
 const STALE_CUE_MS = 150;
 const MUTE_FADE_S = 0.02; // a ringing cue fades within 20 ms when Sounds is turned off
-// the gestures that start audio (the context is made inside one of these);
-// mousedown too, because tabs and menus choose on the press, and a mouse press
-// already counts as a gesture
-const GESTURES = [
-  "pointerup",
-  "touchend",
-  "click",
-  "keydown",
-  "mousedown",
-] as const;
-// a touch press wakes a context suspended while idle, so it is usually running
-// again by the time the control's own handler asks for its cue
-const PRESSES = ["pointerdown"] as const;
+// The noise the clicks are filtered from: two seconds of it, made once at a
+// fixed rate, so no context is needed to make it (the context resamples it on
+// play). It is made in slices on timers of its own, never inside a cue.
+const NOISE_RATE = 48000;
+const NOISE_LEN = NOISE_RATE * 2;
+const NOISE_SLICE = 8192; // samples per timer
+// Audio is first started from the window's click in the bubble phase: still
+// inside the person's gesture, but after every handler of the control, so it
+// never holds one up. The first click after the engine arrives is silent; a
+// control that stops its click leaves audio for the next one.
+// Once audio has started, a press wakes a context the idle time suspended, so
+// it is usually running by the time the control asks for its cue. Before
+// that, these listeners do nothing.
+const PRESSES = ["pointerdown", "mousedown", "keydown"] as const;
+// after a failed construction none for this long, and none after three
+const RETRY_MS = 5000;
+const MAX_FAILURES = 3;
 
 export interface FeelOptions {
   storage?: FeelStorage;
@@ -417,9 +423,19 @@ export function createFeel(opts: FeelOptions = {}) {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
   let noise: AudioBuffer | null = null;
+  // the noise as it is made, slice by slice; let go once it is in a buffer
+  let samples: Float32Array | null = null;
+  let made = 0;
+  let fillTimer: number | undefined;
+  let ringEnd = 0;
   let unlocked = false;
   let armed = false;
-  let suspendTimer: ReturnType<typeof setTimeout> | undefined;
+  // the one resume() in flight: a wake while it is pending does nothing new,
+  // and the waiting cue rides it
+  let resuming = false;
+  let failures = 0;
+  let failedAt = -Infinity;
+  let suspendTimer: number | undefined;
   // a suspend in flight: the context still reads "running" but is stopping
   let suspending = false;
   // the one cue waiting for the context to run
@@ -430,12 +446,20 @@ export function createFeel(opts: FeelOptions = {}) {
   const keyTimes: number[] = [];
 
   const visible = () => win?.document?.visibilityState !== "hidden";
+  // timers come from the window the engine was given, never the global
+  const later = (f: () => void, ms: number): number | undefined =>
+    typeof win?.setTimeout === "function" ? win.setTimeout(f, ms) : undefined;
+  const cancel = (id: number | undefined) => {
+    if (id !== undefined && typeof win?.clearTimeout === "function")
+      win.clearTimeout(id);
+  };
   // whether a person has used the page: browsers refuse vibrate() before
   // that, and an event cue never comes first
   const activation = () => win?.navigator?.userActivation?.hasBeenActive;
 
   function makeContext(): AudioContext | null {
     if (ctx || !win) return ctx;
+    if (failures >= MAX_FAILURES || now() - failedAt < RETRY_MS) return null;
     const AC =
       win.AudioContext ??
       (win as unknown as { webkitAudioContext?: typeof AudioContext })
@@ -451,14 +475,66 @@ export function createFeel(opts: FeelOptions = {}) {
     } catch {
       // ignore
     }
+    let c: AudioContext | null = null;
     try {
-      ctx = new AC();
-      master = ctx.createGain();
-      master.connect(ctx.destination);
+      c = new AC();
+      const g = c.createGain();
+      g.connect(c.destination);
+      master = g;
+      ctx = c;
     } catch {
-      ctx = null;
+      failures++;
+      failedAt = now();
+      // a context made before the failure is closed, not left holding audio
+      try {
+        void c?.close().catch(() => {});
+      } catch {
+        // ignore
+      }
+      return null;
     }
-    return ctx;
+    bufferNoise(c);
+    return c;
+  }
+
+  /** Copies the finished noise into a buffer of the context: a copy, no fill. */
+  function bufferNoise(c: AudioContext) {
+    if (noise || !samples || made < NOISE_LEN) return;
+    try {
+      const b = c.createBuffer(1, NOISE_LEN, NOISE_RATE);
+      b.getChannelData(0).set(samples);
+      noise = b;
+      samples = null;
+    } catch {
+      // ignore: the cues stay silent
+    }
+  }
+
+  /** One slice of the noise, then a timer for the next. */
+  function fillSlice() {
+    fillTimer = undefined;
+    if (!sound || made >= NOISE_LEN) return;
+    if (!samples) samples = new Float32Array(NOISE_LEN);
+    const d = samples;
+    const end = Math.min(NOISE_LEN, made + NOISE_SLICE);
+    for (let i = made; i < end; i++) d[i] = Math.random() * 2 - 1;
+    made = end;
+    if (made < NOISE_LEN) {
+      fillTimer = later(fillSlice, 0);
+      return;
+    }
+    const c = ctx;
+    if (!c) return;
+    bufferNoise(c);
+    flush(c);
+    // a cue that waited here may have held off the suspend: let it sleep again
+    if (suspendTimer === undefined && ready(c)) scheduleSuspend(c, ringEnd);
+  }
+
+  /** Starts the noise on a timer of its own, unless it is made or under way. */
+  function prepareNoise() {
+    if (sound && made < NOISE_LEN && fillTimer === undefined)
+      fillTimer = later(fillSlice, 0);
   }
 
   function prime(c: AudioContext) {
@@ -475,84 +551,111 @@ export function createFeel(opts: FeelOptions = {}) {
 
   /** Running, and not about to suspend: a cue can be written into it now. */
   const ready = (c: AudioContext) => c.state === "running" && !suspending;
+  // every sound starts with a noise burst, so a cue needs the noise too
+  const playable = (c: AudioContext) => ready(c) && noise !== null;
 
-  /** Plays the waiting cue if it is still fresh; drops it otherwise. */
+  /**
+   * The waiting cue plays once the context runs and the noise is there, if
+   * that is within STALE_CUE_MS of its ask; it is dropped once that has passed.
+   */
   function flush(c: AudioContext) {
     const w = waiting;
+    if (!w) return;
+    if (!sound || now() - w.askedAt > STALE_CUE_MS) {
+      waiting = null;
+      return;
+    }
+    if (!playable(c)) return;
     waiting = null;
-    if (w && sound && ready(c) && now() - w.askedAt <= STALE_CUE_MS)
+    try {
       render(c, w.name);
+    } catch {
+      // ignore: a node the browser refused; nothing reaches the caller
+    }
   }
 
   /** Resumes the context; when it runs, the waiting cue gets its chance. */
   function wake(c: AudioContext) {
+    if (resuming) return;
+    resuming = true;
+    const settled = () => {
+      resuming = false;
+    };
     try {
       void c.resume().then(
         () => {
+          settled();
           if (c !== ctx || c.state !== "running") return;
           flush(c);
           // woken for no cue (a gesture, or a stale one): let it sleep again
           if (suspendTimer === undefined) scheduleSuspend(c, c.currentTime);
         },
-        () => {},
+        settled,
       );
     } catch {
       // some browsers throw at once while audio is blocked
+      settled();
     }
   }
 
-  /** Inside a trusted gesture: create (once), resume and prime the context. */
+  /**
+   * Inside a trusted gesture: make the context (once), prime it (once) and
+   * resume it.
+   */
   function unlock(): void {
     if (!sound) return;
     const c = makeContext();
     if (!c) return;
-    const first = !unlocked;
-    unlocked = true;
-    if (first || !ready(c)) {
+    if (!unlocked) {
+      unlocked = true;
       prime(c);
-      wake(c);
     }
+    if (!ready(c)) wake(c);
   }
 
-  function onGesture(e: Event) {
+  // The window's own click in the bubble phase, after the control's handlers;
+  // only isTrusted is read, so a click the page default-prevented still
+  // unlocks. A click stopped before it reaches the window does not, and the
+  // person's next click that does reach it unlocks instead.
+  function onClick(e: Event) {
     if (!e.isTrusted || !sound) return;
     unlock();
   }
 
-  // a press resumes a sleeping context at once, so it is usually running by
-  // the time the control's own handler asks for its cue
+  // once audio has started, a press resumes a sleeping context and does
+  // nothing else; before that it does nothing at all
   function onPress(e: Event) {
-    if (!e.isTrusted || !sound || !ctx || ready(ctx)) return;
+    if (!e.isTrusted || !sound || !unlocked || !ctx || ready(ctx)) return;
     wake(ctx);
   }
 
-  // listening for as long as Sounds is on: capture, so a control that stops
-  // propagation cannot starve it; passive, so scrolling is untouched
+  // a hidden page lets go of the audio device once the last cue has rung out;
+  // shown again, the idle time is the visible page's
+  function onVisibility() {
+    if (!ctx) return;
+    if (!visible()) waiting = null;
+    if (ready(ctx) && (!visible() || suspendTimer !== undefined))
+      scheduleSuspend(ctx, ringEnd);
+  }
+
+  // listening for as long as Sounds is on: presses in the capture phase, so a
+  // control that stops propagation cannot starve the wake; the click in the
+  // bubble phase, after the control; all passive, so scrolling is untouched
   function arm() {
     if (armed || !win) return;
     armed = true;
-    for (const t of GESTURES)
-      win.addEventListener(t, onGesture, { capture: true, passive: true });
     for (const t of PRESSES)
       win.addEventListener(t, onPress, { capture: true, passive: true });
+    win.addEventListener("click", onClick, { capture: false, passive: true });
+    win.document?.addEventListener?.("visibilitychange", onVisibility);
   }
 
   function disarm() {
     if (!armed || !win) return;
     armed = false;
-    for (const t of GESTURES) win.removeEventListener(t, onGesture, true);
     for (const t of PRESSES) win.removeEventListener(t, onPress, true);
-  }
-
-  function noiseFor(c: AudioContext): AudioBuffer {
-    let b = noise;
-    if (!b) {
-      b = c.createBuffer(1, Math.floor(c.sampleRate * 2), c.sampleRate);
-      const d = b.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      noise = b;
-    }
-    return b;
+    win.removeEventListener("click", onClick, false);
+    win.document?.removeEventListener?.("visibilitychange", onVisibility);
   }
 
   /* the note scheduler: write a sound's notes at a time */
@@ -573,7 +676,7 @@ export function createFeel(opts: FeelOptions = {}) {
       let head: AudioNode;
       if (n.noise) {
         const s = c.createBufferSource();
-        s.buffer = noiseFor(c);
+        s.buffer = noise;
         s.loop = true;
         const f = c.createBiquadFilter();
         f.type = n.noise;
@@ -612,12 +715,16 @@ export function createFeel(opts: FeelOptions = {}) {
   function scheduleSuspend(
     c: AudioContext,
     endsAt: number,
-    idleMs = IDLE_SUSPEND_MS,
+    idleMs: number = IDLE_SUSPEND_MS,
   ) {
-    if (suspendTimer !== undefined) clearTimeout(suspendTimer);
+    cancel(suspendTimer);
+    suspendTimer = undefined;
+    const idle = visible() ? idleMs : 0;
+    if (!Number.isFinite(idle)) return;
     const ringMs = Math.max(0, (endsAt - c.currentTime) * 1000);
-    suspendTimer = setTimeout(() => {
+    suspendTimer = later(() => {
       suspendTimer = undefined;
+      if (waiting && now() - waiting.askedAt > STALE_CUE_MS) waiting = null;
       if (c !== ctx || waiting || !ready(c)) return;
       suspending = true;
       const settled = () => {
@@ -628,7 +735,7 @@ export function createFeel(opts: FeelOptions = {}) {
       } catch {
         settled();
       }
-    }, ringMs + idleMs);
+    }, ringMs + idle);
   }
 
   function render(c: AudioContext, name: CueName) {
@@ -642,6 +749,7 @@ export function createFeel(opts: FeelOptions = {}) {
       volume,
       pitch,
     );
+    ringEnd = ends;
     scheduleSuspend(c, ends);
   }
 
@@ -649,15 +757,16 @@ export function createFeel(opts: FeelOptions = {}) {
     if (!sound || !unlocked) return;
     const c = ctx;
     if (!c || !master) return;
-    if (ready(c)) {
+    if (playable(c)) {
       // an older cue still waiting is stale by now
       waiting = null;
       render(c, name);
       return;
     }
-    // never a queue: the latest cue waits for the context, alone
+    // never a queue: the latest cue waits for the context and the noise,
+    // alone; a cue never makes the noise itself
     waiting = { name, askedAt: now() };
-    wake(c);
+    if (!ready(c)) wake(c);
   }
 
   function vibrate(name: CueName) {
@@ -715,10 +824,13 @@ export function createFeel(opts: FeelOptions = {}) {
       // the tap that turns Sounds on starts audio
       unlock();
       arm();
+      prepareNoise();
       return;
     }
     disarm();
     waiting = null;
+    cancel(fillTimer);
+    fillTimer = undefined;
     if (!ctx || !master) return;
     try {
       const t = ctx.currentTime;
@@ -737,7 +849,10 @@ export function createFeel(opts: FeelOptions = {}) {
     storage?.set("haptics", on);
   }
 
-  if (sound) arm();
+  if (sound) {
+    arm();
+    prepareNoise();
+  }
 
   return {
     cue,
