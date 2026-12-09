@@ -8,6 +8,7 @@ import {
   Slider,
   Text,
   cn,
+  cue,
   PlusIcon,
   ReduceIcon,
   inputFormatter,
@@ -221,7 +222,10 @@ export const LeverageSelector: React.FC<LeverageSelectorProps> = (props) => {
               ? "oui-border-primary oui-bg-base-6 oui-text-primary-light"
               : "oui-border-line-12 hover:oui-bg-base-6",
           )}
-          onClick={() => onLeverageChange?.(option)}
+          onClick={() => {
+            if (value !== option) cue("select");
+            onLeverageChange?.(option);
+          }}
         >
           <Flex
             itemAlign="center"
@@ -296,6 +300,7 @@ export const LeverageSlider: FC<LeverageSliderProps> = (props) => {
         }}
         color="primary"
         onValueCommit={(e) => {
+          cue("select");
           props.onValueCommit?.(e);
           props.setShowSliderTip(false);
         }}
@@ -317,6 +322,7 @@ export const LeverageSlider: FC<LeverageSliderProps> = (props) => {
             <button
               key={item}
               onClick={() => {
+                if (Number(props.value) !== item) cue("select");
                 props.onLeverageChange(item);
                 props.onValueCommit?.([item]);
               }}
