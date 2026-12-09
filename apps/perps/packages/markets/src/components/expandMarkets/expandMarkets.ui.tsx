@@ -28,8 +28,11 @@ const expandListTableClassNames = {
   root: cn(
     "oui-expandMarkets-list",
     /** min-w-0: flex/grid descendants may shrink so table-fixed + w-full respect parent width. */
-    /** Rows 40 with the leverage badge on the symbol's line. */
-    "oui-flex oui-min-h-0 oui-w-full oui-min-w-0 oui-max-w-full oui-flex-1 oui-flex-col [&_.oui-table-tbody-tr]:oui-h-row-dense [&_.oui-table-tbody-td:first-child_.oui-flex-col]:oui-flex-row [&_.oui-table-tbody-td:first-child_.oui-flex-col]:oui-items-center [&_.oui-table-tbody-td:first-child_.oui-flex-col]:oui-gap-x-1",
+    /**
+     * Rows 48: coin and symbol on the first line, the leverage badge on the line under it,
+     * starting under the symbol's text (coin 20 + gap 4). Volume and open interest read 12/16 from 1024.
+     */
+    "oui-flex oui-min-h-0 oui-w-full oui-min-w-0 oui-max-w-full oui-flex-1 oui-flex-col [&_.oui-table-tbody-tr]:oui-h-12 [&_.oui-table-tbody-td:first-child_.oui-flex-col>:nth-child(2)]:oui-ms-6 xl:[&_.oui-table-tbody-td:nth-child(2)_*]:oui-text-xs",
   ),
   scroll: cn("oui-min-h-0 oui-w-full oui-min-w-0 oui-max-w-full oui-flex-1"),
 } as const;
