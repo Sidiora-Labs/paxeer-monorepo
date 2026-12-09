@@ -8,6 +8,7 @@ import {
   ToastOptions,
 } from "react-hot-toast";
 import { CloseIcon, cn } from "..";
+import { cue, sinceGesture } from "../feel";
 import {
   ToastErrorIcon,
   ToastLoadingIcon,
@@ -15,6 +16,30 @@ import {
 } from "../icon/toasterIcons";
 
 interface ToastProps extends ToastOptions {}
+
+// A success or error toast is the outcome of a person's action only when it is
+// raised soon after their last gesture; a toast from page load or live data is
+// silent. Each raised toast plays at most once: re-renders of the same id are
+// skipped (a toast raised again under a fixed id is a new raise).
+const OUTCOME_WINDOW_MS = 3000;
+const cuedToasts = new Set<string>();
+
+function cueOutcome(
+  t: { id: string; createdAt: number },
+  name: "success" | "error",
+) {
+  try {
+    const raise = `${t.id}@${t.createdAt}`;
+    if (cuedToasts.has(raise)) return;
+    cuedToasts.add(raise);
+    if (cuedToasts.size > 50) {
+      cuedToasts.delete(cuedToasts.values().next().value as string);
+    }
+    if (sinceGesture() <= OUTCOME_WINDOW_MS) cue(name);
+  } catch {
+    // feedback never breaks the toast
+  }
+}
 
 export const Toaster: FC<ToastProps> = (props) => {
   return (
@@ -78,10 +103,12 @@ export const Toaster: FC<ToastProps> = (props) => {
           {({ icon, message }) => {
             let customIcon = icon;
             if (t.type === "error") {
+              cueOutcome(t, "error");
               customIcon = (
                 <ToastErrorIcon className="oui-size-4 oui-shrink-0" />
               );
             } else if (t.type === "success") {
+              cueOutcome(t, "success");
               customIcon = <ToastSuccessIcon size={16} />;
             } else if (t.type === "loading") {
               customIcon = (

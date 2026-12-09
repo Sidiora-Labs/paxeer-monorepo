@@ -3,6 +3,7 @@ import { getMinNotional, useSymbolsInfo } from "@paxeer-network/hooks";
 import { useMemoizedFn } from "@paxeer-network/hooks";
 import { useTranslation } from "@paxeer-network/i18n";
 import { API, OrderEntity } from "@paxeer-network/types";
+import { cue } from "@paxeer-network/ui";
 import { OrderListContext, OrderListContextState } from "./orderListContext";
 
 export interface OrderListProviderProps {
@@ -26,16 +27,22 @@ export const OrderListProvider: FC<
           "root_algo_order_id" in order &&
           order.root_algo_order_id !== order.algo_order_id
         ) {
-          return cancelAlgoOrder(order.root_algo_order_id, order.symbol);
+          return cancelAlgoOrder(order.root_algo_order_id, order.symbol).then(
+            (res) => {
+              cue("cancelled");
+              return res;
+            },
+          );
         }
 
-        return cancelAlgoOrder(order.algo_order_id, order.symbol).then(
-          () => {},
-        );
+        return cancelAlgoOrder(order.algo_order_id, order.symbol).then(() => {
+          cue("cancelled");
+        });
       }
       // @ts-ignore
       return cancelOrder(order.order_id, order.symbol).then(() => {
         // toast.success("Order canceled successfully");
+        cue("cancelled");
       });
     },
   );

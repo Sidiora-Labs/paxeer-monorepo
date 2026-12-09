@@ -18,9 +18,11 @@ import {
 import {
   Box,
   cn,
+  cue,
   Divider,
   Flex,
   modal,
+  setSound,
   SimpleSheet,
   Switch,
   toast,
@@ -82,8 +84,6 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
     disableFeatures,
     currentLtv,
     fillMiddleValue,
-    soundAlert,
-    setSoundAlert,
     currentFocusInput,
     walletAddress,
     isPermissionlessListing,
@@ -111,6 +111,11 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
 
   const [needConfirm, setNeedConfirm] = useLocalStorage(
     "paxeerNetwork_order_confirm",
+    true,
+  );
+  // the Sounds setting of Settings; this form's own sound switch shows it
+  const [feelSound, setFeelSound] = useLocalStorage(
+    "paxeerNetwork_feel_sound",
     true,
   );
   const [pinned, setPinned] = useLocalStorage(
@@ -260,6 +265,7 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
       })
       .then((order: any) => {
         if (isScaledOrder) {
+          cue("press");
           return modal.show(scaledOrderConfirmDialogId, {
             order,
             symbolInfo,
@@ -267,11 +273,13 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
           });
         }
         if (needConfirm) {
+          cue("press");
           return modal.show(orderConfirmDialogId, {
             order: formattedOrder,
             symbolInfo,
           });
         }
+        cue("confirm");
         return true;
       })
       .then(() => {
@@ -288,6 +296,8 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
               toast.success(message);
             }
           }
+          // a plain accepted order raises no toast, so its sound is here
+          if (result.success && !isScaledOrder) cue("success");
         });
       })
       .catch((error) => {
@@ -657,8 +667,11 @@ export const OrderEntry: React.FC<OrderEntryProps> = (props) => {
                 <Switch
                   className={cn("oui-soundAlert-switch")}
                   id={soundAlertId}
-                  checked={soundAlert}
-                  onCheckedChange={(checked) => setSoundAlert(checked)}
+                  checked={feelSound}
+                  onCheckedChange={(checked) => {
+                    setFeelSound(checked);
+                    setSound(checked);
+                  }}
                 />
                 <label
                   htmlFor={soundAlertId}

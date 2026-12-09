@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "@paxeer-network/i18n";
 import { OrderSide, OrderType } from "@paxeer-network/types";
-import { cn, modal, Text, Tooltip, useScreen } from "@paxeer-network/ui";
+import { cn, cue, modal, Text, Tooltip, useScreen } from "@paxeer-network/ui";
 import {
   OrderTypeAdvancedSelectInjectabled,
   OrderTypeMobileSelectInjectabled,
@@ -91,6 +91,7 @@ export const OrderTypeSelect = (props: {
     );
 
     const handleChange = (type: OrderType) => {
+      if (props.selectedExtraId || props.type !== type) cue("select");
       props.onExtraSelect?.(null);
       props.onChange(type);
     };

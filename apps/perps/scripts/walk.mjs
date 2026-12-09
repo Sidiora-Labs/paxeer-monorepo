@@ -1257,6 +1257,9 @@ const ORDERED = [
     lines: [new RegExp(`^${PHONE_TRADE}: added  button "(?:Buy|Sell)"$`)] },
   { ruling: "Dark and Light theme choice in Settings (746f62f08f)",
     lines: [/^[dm]:\/portfolio\/setting: added  button "(?:Dark|Light)"$/] },
+  { ruling: "Sounds switch in Settings at both widths and Haptics beside it on the phone, both on by default (c2.feel-settings, 660b695e39 and f547092102)",
+    lines: [/^[dm]:\/portfolio\/setting: added  switch "Sounds" \[checked\]$/,
+      /^m:\/portfolio\/setting: added  switch "Haptics" \[checked\]$/] },
   // when it lands, with the exact lines it produces: the phone wallet connection as a sheet (c3.wallet-sheet)
 ];
 function orderedRuling(line) {

@@ -4,6 +4,7 @@ import { MarginMode, OrderSide, OrderType } from "@paxeer-network/types";
 import {
   Button,
   cn,
+  cue,
   injectable,
   Select,
   Text,
@@ -212,6 +213,7 @@ export const OrderEntryBuySellSwitchInjectabled =
         >
           <Button
             onClick={() => {
+              if (props.side !== OrderSide.BUY) cue("side-change");
               props.onSideChange(OrderSide.BUY);
             }}
             size={"md"}
@@ -230,6 +232,7 @@ export const OrderEntryBuySellSwitchInjectabled =
           </Button>
           <Button
             onClick={() => {
+              if (props.side !== OrderSide.SELL) cue("side-change");
               props.onSideChange(OrderSide.SELL);
             }}
             data-type={OrderSide.SELL}

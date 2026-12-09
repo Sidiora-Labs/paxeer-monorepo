@@ -1,6 +1,7 @@
 import React from "react";
 import * as SwitchPrimitives from "@radix-ui/react-switch";
 import { tv, type VariantProps } from "tailwind-variants";
+import { cue } from "../feel";
 
 /**
  * Pill switch: 40 x 24 on desktop, 52 x 32 under 1024px; the thumb is the
@@ -104,7 +105,7 @@ interface SwitchProps
 const Switch = React.forwardRef<
   React.ElementRef<typeof SwitchPrimitives.Root>,
   SwitchProps
->(({ className, color, ...props }, ref) => {
+>(({ className, color, onCheckedChange, ...props }, ref) => {
   const { root, thumb } = switchVariants({
     className,
     color,
@@ -114,6 +115,15 @@ const Switch = React.forwardRef<
     <SwitchPrimitives.Root
       className={root({ className })}
       {...props}
+      // called only when a person flips it (never for a disabled switch or a
+      // `checked` set by code); the cue follows the switch's own handler, and a
+      // held switch with no handler (nothing changes) stays silent
+      onCheckedChange={(checked) => {
+        onCheckedChange?.(checked);
+        if (onCheckedChange || props.checked === undefined) {
+          cue(checked ? "toggle-on" : "toggle-off");
+        }
+      }}
       ref={ref}
       dir="ltr"
     >

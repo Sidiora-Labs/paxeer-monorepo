@@ -17,6 +17,7 @@ import {
   Button,
   Checkbox,
   cn,
+  cue,
   Divider,
   Flex,
   Grid,
@@ -413,7 +414,10 @@ export const OrderConfirmDialog = (props: OrderConfirmDialogProps) => {
             ? "!oui-bg-trade-profit !oui-text-trade-profit-contrast hover:!oui-bg-trade-profit/80 active:!oui-bg-trade-profit/70"
             : "!oui-bg-trade-loss !oui-text-trade-loss-contrast hover:!oui-bg-trade-loss/80 active:!oui-bg-trade-loss/70",
         )}
-        onClick={() => onConfirm()}
+        onClick={() => {
+          cue("confirm");
+          onConfirm();
+        }}
       >
         {t("common.confirm")}
       </Button>

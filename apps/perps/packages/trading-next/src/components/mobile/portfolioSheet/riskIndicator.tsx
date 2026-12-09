@@ -1,5 +1,8 @@
 import { FC } from "react";
+import { useAccount, useMarginRatio } from "@paxeer-network/hooks";
+import { AccountStatusEnum } from "@paxeer-network/types";
 import { cn } from "@paxeer-network/ui";
+import { useRiskRateWarning } from "../../desktop/riskRate/riskRate.script";
 
 interface RiskIndicatorProps {
   size?: number;
@@ -8,6 +11,15 @@ interface RiskIndicatorProps {
 
 export const RiskIndicator: FC<RiskIndicatorProps> = (props) => {
   const { size = 20, className } = props;
+
+  const { state } = useAccount();
+  const { marginRatio, mmr } = useMarginRatio();
+  useRiskRateWarning(
+    state.status >= AccountStatusEnum.EnableTrading ||
+      state.status === AccountStatusEnum.EnableTradingWithoutConnected,
+    marginRatio,
+    mmr,
+  );
 
   return (
     <div

@@ -676,7 +676,7 @@ export function createFeel(opts: FeelOptions = {}) {
   /** The rate rules; true when the cue may play now. */
   function admit(name: CueName, t: number): boolean {
     if (name === "key" || name === "delete") {
-      while (keyTimes.length && t - keyTimes[0] >= 1000) keyTimes.shift();
+      while (t - (keyTimes[0] ?? t) >= 1000) keyTimes.shift();
       if (keyTimes.length >= KEYS_PER_SECOND) return false;
       keyTimes.push(t);
       return true;
