@@ -57,20 +57,59 @@ class FakeNode {
 // the rate the next context runs at
 let contextRate = 48000;
 
+// The context's clock moves only while it runs: one render quantum as it
+// starts running, then with the test's clock. With frozenClocks set it never
+// moves: a context that reads "running" with nothing behind it.
 class FakeContext {
   static made = 0;
-  state: "running" | "suspended" | "closed" = "suspended";
-  currentTime = 0;
+  private now: "running" | "suspended" | "closed" = "suspended";
+  private base = 0;
+  private since: number | null = null;
+  get state() {
+    return this.now;
+  }
+  set state(v: "running" | "suspended" | "closed") {
+    if (v === this.now) return;
+    this.base = this.currentTime;
+    this.now = v;
+    this.since = null;
+    if (v === "running" && !frozenClocks) {
+      this.base += 128 / this.sampleRate;
+      this.since = clock;
+    }
+  }
+  get currentTime() {
+    return this.since === null
+      ? this.base
+      : this.base + (clock - this.since) / 1000;
+  }
+  set currentTime(t: number) {
+    this.base = t;
+    this.since = this.now === "running" && !frozenClocks ? clock : null;
+  }
   sampleRate = contextRate;
   destination = {};
   started: Started[] = [];
   resumes = 0;
+  // the test clock at each resume() call
+  resumeTimes: number[] = [];
   suspends = 0;
   constructor() {
     FakeContext.made++;
   }
   resume() {
     this.resumes++;
+    this.resumeTimes.push(clock);
+    // the call itself holds the page this long
+    clock += resumeCallMs;
+    if (resumeRejectAfter !== null) {
+      // refused, the state left as it reads: at once, or this many ms later
+      if (resumeRejectAfter === 0) return Promise.reject(new Error("refused"));
+      const ms = resumeRejectAfter;
+      return new Promise<void>((_done, fail) =>
+        setTimeout(() => fail(new Error("refused")), ms),
+      );
+    }
     if (resumeSettles) {
       this.state = "running";
       return Promise.resolve();
@@ -128,6 +167,12 @@ let buffers: { n: number; rate: number; data: Float32Array }[] = [];
 let channelReads = 0;
 
 let resumeSettles = true;
+// when set, every resume() is refused, at once (0) or this many ms after it
+let resumeRejectAfter: number | null = null;
+let frozenClocks = false;
+// how long each resume() call, and each failing construction, holds the page
+let resumeCallMs = 0;
+let constructCallMs = 0;
 let suspendSettles = true;
 // the next this many noise buffers (96,000 samples) fail to be made
 let noiseBufferFailures = 0;
@@ -247,6 +292,10 @@ const sounds = () => contexts[0]?.started.length ?? 0;
 beforeEach(() => {
   vi.useFakeTimers();
   resumeSettles = true;
+  resumeRejectAfter = null;
+  frozenClocks = false;
+  resumeCallMs = 0;
+  constructCallMs = 0;
   held = [];
   suspendSettles = true;
   heldSuspends = [];
@@ -1290,6 +1339,8 @@ test("at most one resume() is pending; the waiting cue rides it", async () => {
 
 let gainThrows = false;
 let constructions = 0;
+// the test clock at each construction
+let constructionTimes: number[] = [];
 let closes = 0;
 
 function failingWindow() {
@@ -1298,6 +1349,8 @@ function failingWindow() {
     constructor() {
       super();
       constructions++;
+      constructionTimes.push(clock);
+      clock += constructCallMs;
       if (!gainThrows) throw new Error("no audio");
     }
     createGain(): FakeNode {
@@ -1327,41 +1380,31 @@ test("a context made before a failure is closed, not kept", () => {
   }
 });
 
-test("after a failed construction, none for 5 s, and none after three", () => {
+test("a construction that throws is an unanswered ask: a tap every 2 s for 200 s makes exactly 2, at least 60 s apart, then none", async () => {
   constructions = 0;
+  constructionTimes = [];
   createFeel({ win: failingWindow(), now: () => clock });
   vi.runAllTimers();
   gesture("click");
   assert.equal(constructions, 1);
-  clock += 4999;
-  gesture("click");
-  gesture("click");
-  assert.equal(constructions, 1);
-  clock += 1;
-  gesture("click");
+  await tapEvery(2000, 200_000);
   assert.equal(constructions, 2);
-  clock += 5000;
-  gesture("click");
-  assert.equal(constructions, 3);
-  clock += 60_000;
-  gesture("click");
-  gesture("click");
-  assert.equal(constructions, 3);
+  assert.ok(constructionTimes[1]! - constructionTimes[0]! >= 60_000);
 });
 
-/* A resume() that never settles does not silence the engine for good, and a
-   page shown again is resumed without waiting for a press. */
+/* A start that is never answered is asked for again at most once, 60 s
+   later, and a page shown again is resumed without waiting for a press. */
 
-test("a resume that never settles: within 1,000 ms no new ask; after it, a press asks again and a cue plays once it runs", async () => {
+test("a resume that never settles: within 60 s no new ask; after it, a press asks again and a cue plays once it runs", async () => {
   const { feel, c, before } = await asleep();
   gesture("pointerdown"); // asks; this promise is never let go
   const lost = held.splice(0);
   assert.equal(c.resumes, 2);
   assert.equal(lost.length, 1);
-  clock += 999;
+  clock += 59_999;
   gesture("pointerdown");
   assert.equal(c.resumes, 2);
-  clock += 201; // 1,200 ms after the lost ask
+  clock += 1; // 60 s after the lost ask
   gesture("pointerdown");
   assert.equal(c.resumes, 3);
   feel.cue("select");
@@ -1370,20 +1413,23 @@ test("a resume that never settles: within 1,000 ms no new ask; after it, a press
   assert.equal(c.started.length - before, 2); // detent
 });
 
-test("an old resume settling after a newer ask does not clear the newer one's latch", async () => {
+test("a resume whose promise settles while the context's clock has not moved is no answer: no new ask inside 60 s, and two in a row end asking", async () => {
   const { c } = await asleep();
-  gesture("pointerdown");
-  const old = held.splice(0);
-  clock += 1200;
-  gesture("pointerdown"); // a newer ask, still pending
-  assert.equal(c.resumes, 3);
-  c.state = "suspended"; // the old promise settles, but the context is not running yet
-  for (const go of old) go();
-  await Promise.resolve();
-  await Promise.resolve();
+  frozenClocks = true;
+  gesture("pointerdown"); // asks
+  assert.equal(c.resumes, 2);
+  await settle(); // the promise settles and the state reads running, the clock still
   c.state = "suspended";
   clock += 100;
-  gesture("pointerdown"); // the newer ask is 100 ms old: nothing new
+  gesture("pointerdown"); // the ask is open: nothing new
+  assert.equal(c.resumes, 2);
+  clock += 60_000;
+  gesture("pointerdown"); // 60 s on: the second ask
+  assert.equal(c.resumes, 3);
+  await settle();
+  c.state = "suspended";
+  clock += 60_000;
+  gesture("pointerdown"); // two unanswered in a row: none for the page's life
   assert.equal(c.resumes, 3);
 });
 
@@ -1566,4 +1612,311 @@ test("with nothing failing, later clicks make no second noise buffer", async () 
     gesture();
   }
   assert.equal(buffers.filter((b) => b.n === 96000).length, 1);
+});
+
+/* The start asks. A start the system never answers must end in silence: one
+   page makes at most two asks in a row that go unanswered, at least 60 s
+   apart, whatever asks (a press, a click, a cue, the page shown, a context
+   made). In the simulator where this was seen, the system gave up on an ask
+   10 and 11 s after it on the two asks measured; nothing here depends on
+   that delay. */
+
+// a trusted tap every `every` ms for `total` ms (the press, then its click),
+// the test's clock and the window's timers moving together; `also` runs
+// after each tap
+async function tapEvery(every: number, total: number, also?: () => void) {
+  for (let t = every; t <= total; t += every) {
+    clock += every;
+    await vi.advanceTimersByTimeAsync(every);
+    gesture("pointerdown");
+    gesture("click");
+    also?.();
+    await Promise.resolve();
+  }
+}
+
+// an engine whose first unlock has been asked for, and never answered
+function unanswered() {
+  const feel = make();
+  resumeSettles = false;
+  gesture(); // made, primed and resumed: one ask
+  return { feel, c: contexts[0]! };
+}
+
+test("resume() never settles: a tap every 2 s for 200 s makes exactly 2 asks, at least 60 s apart, then none", async () => {
+  const { c } = unanswered();
+  await tapEvery(2000, 200_000);
+  assert.equal(c.resumes, 2);
+  assert.ok(c.resumeTimes[1]! - c.resumeTimes[0]! >= 60_000);
+  assert.equal(contexts.length, 1);
+});
+
+test("resume() refused 12 s after each ask: a tap every 2 s for 200 s makes exactly 2", async () => {
+  resumeRejectAfter = 12_000;
+  const { c } = unanswered();
+  await tapEvery(2000, 200_000);
+  assert.equal(c.resumes, 2);
+  assert.ok(c.resumeTimes[1]! - c.resumeTimes[0]! >= 60_000);
+});
+
+test("resume() refused at once each time: exactly 2 asks, at least 60 s apart", async () => {
+  resumeRejectAfter = 0;
+  const { c } = unanswered();
+  await tapEvery(2000, 200_000);
+  assert.equal(c.resumes, 2);
+  assert.ok(c.resumeTimes[1]! - c.resumeTimes[0]! >= 60_000);
+});
+
+test("the first ask unanswered and the second answered: the count starts over, the next cue plays, and ten idle cycles each ask once and are answered", async () => {
+  const { feel, c } = unanswered();
+  held.splice(0); // never let go
+  clock += 60_000;
+  await vi.advanceTimersByTimeAsync(60_000);
+  resumeSettles = true;
+  gesture("pointerdown"); // the second ask: the context runs, its clock moves
+  assert.equal(c.resumes, 2);
+  await Promise.resolve();
+  clock += 20;
+  let before = c.started.length;
+  feel.cue("select");
+  assert.equal(c.started.length - before, 2); // detent
+  for (let i = 0; i < 10; i++) {
+    clock += IDLE + 1000;
+    await vi.advanceTimersByTimeAsync(IDLE + 1000); // suspended by the idle time
+    assert.equal(c.state, "suspended");
+    gesture("pointerdown"); // asks, and is answered
+    assert.equal(c.resumes, 3 + i);
+    clock += 20;
+    before = c.started.length;
+    feel.cue("select");
+    assert.equal(c.started.length - before, 2);
+  }
+  assert.equal(c.resumes, 12);
+});
+
+test("the page shown again obeys the same rule as a press: exactly 2 asks in 200 s, at least 60 s apart", async () => {
+  const { c } = unanswered();
+  for (let t = 2000; t <= 200_000; t += 2000) {
+    clock += 2000;
+    await vi.advanceTimersByTimeAsync(2000);
+    setVisibility("hidden");
+    setVisibility("visible");
+  }
+  assert.equal(c.resumes, 2);
+  assert.ok(c.resumeTimes[1]! - c.resumeTimes[0]! >= 60_000);
+});
+
+test("a cue asked from code obeys the same rule as a press: exactly 2 asks in 200 s, at least 60 s apart, and nothing sounds", async () => {
+  const { feel, c } = unanswered();
+  for (let t = 2000; t <= 200_000; t += 2000) {
+    clock += 2000;
+    await vi.advanceTimersByTimeAsync(2000);
+    feel.cue("select");
+  }
+  assert.equal(c.resumes, 2);
+  assert.ok(c.resumeTimes[1]! - c.resumeTimes[0]! >= 60_000);
+  assert.equal(c.started.length, 1); // the prime only
+});
+
+test("the state reads running while a suspend is in flight: a press still asks, and is answered once it runs", async () => {
+  const { feel, c, before } = await suspendInFlight();
+  resumeSettles = false;
+  const resumes = c.resumes;
+  clock += 20;
+  gesture("pointerdown"); // reads running, but it is stopping: an ask
+  assert.equal(c.resumes, resumes + 1);
+  c.state = "suspended";
+  for (const go of heldSuspends.splice(0)) go();
+  await Promise.resolve();
+  clock += 20;
+  await settle(); // it runs, and its clock moves: answered
+  feel.cue("select");
+  assert.equal(c.started.length - before, 2); // detent
+  // answered: after the next idle suspend a press asks at once, not 60 s on
+  suspendSettles = true;
+  clock += IDLE + 1000;
+  await vi.advanceTimersByTimeAsync(IDLE + 1000);
+  assert.equal(c.state, "suspended");
+  gesture("pointerdown");
+  assert.equal(c.resumes, resumes + 2);
+});
+
+test("two asks unanswered, then the context runs by itself: a cue plays, and after the next idle suspend a press asks once and is answered", async () => {
+  const { feel, c } = unanswered();
+  clock += 60_000;
+  await vi.advanceTimersByTimeAsync(60_000);
+  gesture("pointerdown"); // the second ask
+  assert.equal(c.resumes, 2);
+  clock += 60_000;
+  await vi.advanceTimersByTimeAsync(60_000);
+  gesture("pointerdown"); // two unanswered in a row: no more asks
+  assert.equal(c.resumes, 2);
+  held.splice(0); // never let go
+  c.state = "running"; // the browser brings it back by itself
+  clock += 50;
+  let before = c.started.length;
+  feel.cue("select"); // giving up never holds a sound back
+  assert.equal(c.started.length - before, 2); // detent
+  resumeSettles = true;
+  clock += IDLE + 1000;
+  await vi.advanceTimersByTimeAsync(IDLE + 1000); // suspended by the idle time
+  assert.equal(c.state, "suspended");
+  gesture("pointerdown"); // seen running lifted the give-up: one ask
+  assert.equal(c.resumes, 3);
+  clock += 20;
+  before = c.started.length;
+  feel.cue("toggle-on");
+  assert.ok(c.started.length > before);
+  gesture("pointerdown"); // running: nothing asked
+  assert.equal(c.resumes, 3);
+});
+
+test("a context that reads running with its clock frozen is no answer: two asks, then none, and its cues still play", async () => {
+  frozenClocks = true;
+  const feel = make();
+  gesture(); // the first ask: resume() says running, the clock does not move
+  const c = contexts[0]!;
+  await Promise.resolve();
+  clock += 20;
+  const before = c.started.length;
+  feel.cue("select");
+  assert.equal(c.started.length - before, 2); // a running context plays
+  await tapEvery(2000, 200_000);
+  assert.equal(c.resumes, 2);
+  assert.ok(c.resumeTimes[1]! - c.resumeTimes[0]! >= 60_000);
+});
+
+test("a context whose clock moves is answered: after every idle suspend the next tap asks again", async () => {
+  make();
+  gesture();
+  const c = contexts[0]!;
+  await tapEvery(2000, 200_000);
+  assert.ok(c.resumes >= 6);
+  assert.ok(c.suspends >= 5);
+  for (let i = 1; i < c.resumeTimes.length; i++)
+    assert.ok(c.resumeTimes[i]! - c.resumeTimes[i - 1]! < 40_000);
+});
+
+test("a context that never runs: a tap and a cue every 2 s for 200 s start no source but the prime and make no second context", async () => {
+  const { feel, c } = unanswered();
+  await tapEvery(2000, 200_000, () => feel.cue("select"));
+  assert.equal(c.started.length, 1); // the prime
+  assert.equal(buffers.filter((b) => b.n === 1).length, 1);
+  assert.equal(contexts.length, 1);
+  assert.equal(c.resumes, 2);
+});
+
+/* An ask that holds the page. Where the audio output cannot open, the first
+   resume() was measured holding the page's thread for 9,008 and 9,014 ms on
+   two opens; afterwards the context read "running" with its clock at 0. After
+   the engine's own idle suspend, one press's resume() returned at once and
+   was refused about 10 s later, with the output ended a second time. So an
+   ask that takes longer than three seconds is the last one: nothing seen
+   afterwards lifts it, and a context found running still plays. Nothing here
+   depends on those measured times. */
+
+// taps, page hide-and-show and a cue from code, every 2 s for 200 s
+async function everything(feel: ReturnType<typeof make>) {
+  await tapEvery(2000, 200_000, () => {
+    setVisibility("hidden");
+    setVisibility("visible");
+    feel.cue("select");
+  });
+}
+
+test("a first unlock whose resume() holds the page 9,014 ms: taps, shows and cues for 200 s make no second ask, no second context, no source but the prime", async () => {
+  resumeCallMs = 9014;
+  const { feel, c } = unanswered();
+  resumeCallMs = 0;
+  await everything(feel);
+  assert.equal(c.resumes, 1);
+  assert.equal(contexts.length, 1);
+  assert.equal(c.started.length, 1); // the prime
+});
+
+test("the same, and the context then runs with its clock moving: its cues play, and after the idle suspend a press asks nothing", async () => {
+  resumeCallMs = 9014;
+  const { feel, c } = unanswered();
+  resumeCallMs = 0;
+  for (const go of held.splice(0)) go(); // it runs after all
+  await Promise.resolve();
+  clock += 50;
+  const before = c.started.length;
+  feel.cue("select");
+  assert.equal(c.started.length - before, 2); // detent
+  clock += IDLE + 1000;
+  await vi.advanceTimersByTimeAsync(IDLE + 1000); // suspended by the idle time
+  assert.equal(c.state, "suspended");
+  gesture("pointerdown");
+  gesture("click");
+  assert.equal(c.resumes, 1);
+  await tapEvery(2000, 200_000);
+  assert.equal(c.resumes, 1);
+});
+
+test("a resume() of 2,999 ms keeps the ordinary rule: unanswered, exactly 2 asks at least 60 s apart", async () => {
+  resumeCallMs = 2999;
+  const { c } = unanswered();
+  await tapEvery(2000, 200_000);
+  assert.equal(c.resumes, 2);
+  assert.ok(c.resumeTimes[1]! - c.resumeTimes[0]! >= 60_000);
+});
+
+test("a resume() of 2,999 ms keeps the ordinary rule: answered, every idle suspend's next tap asks again", async () => {
+  resumeCallMs = 2999;
+  make();
+  gesture();
+  const c = contexts[0]!;
+  await tapEvery(2000, 200_000);
+  assert.ok(c.resumes >= 6);
+  assert.ok(c.suspends >= 5);
+});
+
+test("a resume() of 3,001 ms ends asking, answered or not", async () => {
+  resumeCallMs = 3001;
+  make();
+  gesture(); // runs, its clock moves: answered
+  const c = contexts[0]!;
+  await tapEvery(2000, 200_000);
+  assert.equal(c.resumes, 1);
+  assert.ok(c.suspends >= 1);
+});
+
+test("a constructor that throws after 4,000 ms: no second construction, ever", async () => {
+  constructions = 0;
+  constructCallMs = 4000;
+  createFeel({ win: failingWindow(), now: () => clock });
+  vi.runAllTimers();
+  gesture("click");
+  assert.equal(constructions, 1);
+  await tapEvery(2000, 200_000);
+  clock += 600_000;
+  await vi.advanceTimersByTimeAsync(600_000);
+  gesture("pointerdown");
+  gesture("click");
+  assert.equal(constructions, 1);
+});
+
+test("a fast first ask answered, then after an idle suspend a wake whose resume() holds the page 9,014 ms: no ask after it", async () => {
+  const feel = make();
+  gesture();
+  const c = contexts[0]!;
+  await Promise.resolve();
+  clock += IDLE + 1000;
+  await vi.advanceTimersByTimeAsync(IDLE + 1000);
+  assert.equal(c.state, "suspended");
+  resumeCallMs = 9014;
+  gesture("pointerdown"); // the slow ask; the context still runs after it
+  resumeCallMs = 0;
+  assert.equal(c.resumes, 2);
+  await Promise.resolve();
+  clock += 20;
+  const before = c.started.length;
+  feel.cue("select");
+  assert.equal(c.started.length - before, 2); // a running context plays
+  clock += IDLE + 1000;
+  await vi.advanceTimersByTimeAsync(IDLE + 1000);
+  assert.equal(c.state, "suspended");
+  await everything(feel);
+  assert.equal(c.resumes, 2);
 });

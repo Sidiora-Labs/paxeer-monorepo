@@ -1,6 +1,16 @@
 /*
   Sound and haptic feedback: the engine behind ./index.
 
+  Starting audio is a request to the system, and a start the system never
+  answers must end in silence, not in more requests: one page cannot make
+  more than two asks in a row that go unanswered, at least 60 s apart (see
+  ASK_SPACING_MS). Making a context is such an ask, and so is resume().
+  After the first unlock, nothing but resume() is asked of a context that is
+  not running (the noise copy aside, which starts nothing): one prime ever,
+  and no source is started on a context that is not running.
+  An ask that holds the page for longer than three seconds is the last one
+  the page makes, whatever is seen after it (see SLOW_ASK_MS).
+
   The notes below are written in the form of the note scheduler of the
   interface-sounds collection by Lorenzo Cabra (sounds/sounds.ts, MIT):
   Clack is taken from it as written. Detent and the mechanical set (Shutter,
@@ -393,16 +403,29 @@ const NOISE_SLICE = 8192; // samples per timer
 // it is usually running by the time the control asks for its cue. Before
 // that, these listeners do nothing.
 const PRESSES = ["pointerdown", "mousedown", "keydown"] as const;
-// a resume() still pending this long may be asked again: a promise that never
-// settles must not leave the engine silent until the page is reloaded
-const RESUME_PENDING_MS = 1000;
+// The start asks. An ask is a context made (or a failed try to make one) or
+// a resume() the engine calls; the first unlock's construction, prime and
+// resume() together are one. It is answered once the context is seen
+// running, outside a suspend, with its clock moved since the ask: the
+// promise settling, or the state alone, is no answer. After an ask, none
+// until it is answered or ASK_SPACING_MS have passed; after
+// MAX_UNANSWERED_ASKS in a row, none for the life of the page, unless the
+// context is later seen answering after all. This never holds a sound back:
+// a context found running plays.
+const ASK_SPACING_MS = 60_000;
+const MAX_UNANSWERED_ASKS = 2;
+// An ask is also a call, and it is timed: the first unlock from before the
+// context is made to after its resume() returns, a construction that throws,
+// and each resume() a wake makes. Where the system does not answer, the call
+// itself can hold the page until the system gives up, on a press ahead of the
+// control's own handler; one that took longer than SLOW_ASK_MS is the last
+// ask of the page. Nothing seen afterwards lifts this, and it never holds a
+// sound back: a context found running plays.
+const SLOW_ASK_MS = 3_000;
 // a suspend() still pending this long no longer holds cues back: after it the
 // context's own state is read again, so a promise that never settles cannot
 // leave every cue waiting until the page is reloaded
 const SUSPEND_PENDING_MS = 1000;
-// after a failed construction none for this long, and none after three
-const RETRY_MS = 5000;
-const MAX_FAILURES = 3;
 
 export interface FeelOptions {
   storage?: FeelStorage;
@@ -438,14 +461,15 @@ export function createFeel(opts: FeelOptions = {}) {
   let ringEnd = 0;
   let unlocked = false;
   let armed = false;
-  // the resume() in flight: a wake while it is pending, and younger than
-  // RESUME_PENDING_MS, does nothing new, and the waiting cue rides it. Each
-  // ask has its own number, so an old one settling late clears nothing newer.
-  let resuming = false;
-  let resumeAsked = -Infinity;
-  let resumeSeq = 0;
-  let failures = 0;
-  let failedAt = -Infinity;
+  // the start asks: whether the latest is still open, when it was made and
+  // the context's clock then, how many in a row have gone unanswered, the
+  // open one included, and whether one held the page (see SLOW_ASK_MS); the
+  // waiting cue rides an open ask
+  let asking = false;
+  let lastAskAt = -Infinity;
+  let askClock = 0;
+  let unanswered = 0;
+  let heldPage = false;
   let suspendTimer: number | undefined;
   // the suspend() in flight: the context can still read "running" while it
   // stops, so no cue is written into it for SUSPEND_PENDING_MS after the ask.
@@ -475,7 +499,8 @@ export function createFeel(opts: FeelOptions = {}) {
 
   function makeContext(): AudioContext | null {
     if (ctx || !win) return ctx;
-    if (failures >= MAX_FAILURES || now() - failedAt < RETRY_MS) return null;
+    if (!mayAsk()) return null;
+    const since = now();
     const AC =
       win.AudioContext ??
       (win as unknown as { webkitAudioContext?: typeof AudioContext })
@@ -499,8 +524,9 @@ export function createFeel(opts: FeelOptions = {}) {
       master = g;
       ctx = c;
     } catch {
-      failures++;
-      failedAt = now();
+      // an ask that is never answered
+      asked(0);
+      timed(since);
       // a context made before the failure is closed, not left holding audio
       try {
         void c?.close().catch(() => {});
@@ -589,30 +615,65 @@ export function createFeel(opts: FeelOptions = {}) {
     }
   }
 
-  /** Resumes the context; when it runs, the waiting cue gets its chance. */
-  function wake(c: AudioContext) {
-    if (resuming && now() - resumeAsked < RESUME_PENDING_MS) return;
-    resuming = true;
-    resumeAsked = now();
-    const seq = ++resumeSeq;
-    const settled = () => {
-      if (seq === resumeSeq) resuming = false;
-    };
+  /** Whether a start may be asked for now (see ASK_SPACING_MS). */
+  function mayAsk(): boolean {
+    if (heldPage || unanswered >= MAX_UNANSWERED_ASKS) return false;
+    return !asking || now() - lastAskAt >= ASK_SPACING_MS;
+  }
+
+  /** Notes an ask, made with the context's clock at `clock`. */
+  function asked(clock: number) {
+    asking = true;
+    lastAskAt = now();
+    askClock = clock;
+    unanswered++;
+  }
+
+  /** An ask that took longer than SLOW_ASK_MS from `since` is the last. */
+  function timed(since: number) {
+    if (now() - since > SLOW_ASK_MS) heldPage = true;
+  }
+
+  /**
+   * Looks at the context: the open ask is answered once it runs, outside a
+   * suspend, with its clock moved since the ask. Comparisons only.
+   */
+  function look(c: AudioContext) {
+    if (asking && ready(c) && c.currentTime > askClock) {
+      asking = false;
+      unanswered = 0;
+    }
+  }
+
+  /** Asks the context to run; when it does, the waiting cue gets its chance. */
+  function resume(c: AudioContext) {
     try {
       void c.resume().then(
         () => {
-          settled();
-          if (c !== ctx || c.state !== "running") return;
+          if (c !== ctx) return;
+          look(c);
+          if (c.state !== "running") return;
           flush(c);
           // woken for no cue (a gesture, or a stale one): let it sleep again
           if (suspendTimer === undefined) scheduleSuspend(c, c.currentTime);
         },
-        settled,
+        () => {
+          // refused: no answer, the ask stays open
+        },
       );
     } catch {
-      // some browsers throw at once while audio is blocked
-      settled();
+      // some browsers throw at once while audio is blocked: no answer either
     }
+  }
+
+  /** Resumes the context if a start may be asked for now. */
+  function wake(c: AudioContext) {
+    look(c);
+    if (ready(c) || !mayAsk()) return;
+    asked(c.currentTime);
+    const since = now();
+    resume(c);
+    timed(since);
   }
 
   /**
@@ -621,6 +682,7 @@ export function createFeel(opts: FeelOptions = {}) {
    */
   function unlock(): void {
     if (!sound) return;
+    const since = now();
     const c = makeContext();
     if (!c) return;
     // the noise into the context's buffer, here so a copy that failed is
@@ -629,8 +691,14 @@ export function createFeel(opts: FeelOptions = {}) {
     if (!unlocked) {
       unlocked = true;
       prime(c);
+      // made, primed and resumed: together the first ask, allowed when the
+      // context was made
+      asked(c.currentTime);
+      if (!ready(c)) resume(c);
+      timed(since);
+      return;
     }
-    if (!ready(c)) wake(c);
+    wake(c);
   }
 
   // The window's own click in the bubble phase, after the control's handlers;
@@ -645,7 +713,7 @@ export function createFeel(opts: FeelOptions = {}) {
   // once audio has started, a press resumes a sleeping context and does
   // nothing else; before that it does nothing at all
   function onPress(e: Event) {
-    if (!e.isTrusted || !sound || !unlocked || !ctx || ready(ctx)) return;
+    if (!e.isTrusted || !sound || !unlocked || !ctx) return;
     wake(ctx);
   }
 
@@ -655,6 +723,7 @@ export function createFeel(opts: FeelOptions = {}) {
   // (this plays nothing and makes nothing)
   function onVisibility() {
     if (!ctx) return;
+    look(ctx);
     if (!visible()) waiting = null;
     if (ready(ctx) && (!visible() || suspendTimer !== undefined))
       scheduleSuspend(ctx, ringEnd);
@@ -749,6 +818,7 @@ export function createFeel(opts: FeelOptions = {}) {
       suspendTimer = undefined;
       if (waiting && now() - waiting.askedAt > STALE_CUE_MS) waiting = null;
       if (c !== ctx || waiting || !ready(c)) return;
+      look(c);
       const seq = ++suspendSeq;
       suspendAsked = now();
       const settled = () => {
@@ -781,6 +851,7 @@ export function createFeel(opts: FeelOptions = {}) {
     if (!sound || !unlocked) return;
     const c = ctx;
     if (!c || !master) return;
+    look(c);
     if (playable(c)) {
       // an older cue still waiting is stale by now
       waiting = null;
@@ -790,7 +861,7 @@ export function createFeel(opts: FeelOptions = {}) {
     // never a queue: the latest cue waits for the context and the noise,
     // alone; a cue never makes the noise itself
     waiting = { name, askedAt: now() };
-    if (!ready(c)) wake(c);
+    wake(c);
   }
 
   function vibrate(name: CueName) {
