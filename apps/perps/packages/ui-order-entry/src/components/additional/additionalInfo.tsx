@@ -51,7 +51,7 @@ export const AdditionalInfo: FC<AdditionalInfoProps> = (props) => {
         justify={pinned ? "start" : "between"}
         mb={3}
         width={pinned ? "unset" : "100%"}
-        className="oui-gap-x-2 md:oui-gap-x-3"
+        className="oui-gap-x-2 md:oui-gap-x-3 max-[1439px]:[.oui-layout-grid-item_&]:oui-gap-x-1"
         wrap="wrap"
         gapY={1}
       >
