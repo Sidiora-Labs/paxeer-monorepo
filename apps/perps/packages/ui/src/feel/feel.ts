@@ -2,14 +2,20 @@
   Sound and haptic feedback: the engine behind ./index.
 
   Starting audio is a request to the system, and a start the system never
-  answers must end in silence, not in more requests: one page cannot make
-  more than two asks in a row that go unanswered, at least 60 s apart (see
-  ASK_SPACING_MS). Making a context is such an ask, and so is resume().
+  answers must end in silence, not in more requests. Making a context is
+  such an ask, and so is resume(); an ask is answered once the context is
+  seen running with its clock moved since the ask. A page whose audio has
+  never answered makes at most two asks, at least 60 s apart, both from a
+  person's gestures, and then none (see ASK_SPACING_MS). Once its audio has
+  answered, the page shown again or a cue asked from code may also ask,
+  while no other ask is open. If that audio then stops answering for good,
+  a press can ask once every 60 s for as long as the page lives, plus one
+  ask without a gesture: never more than two asks inside any 60 s.
+  An ask that holds the page for longer than three seconds is the last one
+  the page makes, whatever is seen after it (see SLOW_ASK_MS).
   After the first unlock, nothing but resume() is asked of a context that is
   not running (the noise copy aside, which starts nothing): one prime ever,
   and no source is started on a context that is not running.
-  An ask that holds the page for longer than three seconds is the last one
-  the page makes, whatever is seen after it (see SLOW_ASK_MS).
 
   The notes below are written in the form of the note scheduler of the
   interface-sounds collection by Lorenzo Cabra (sounds/sounds.ts, MIT):
@@ -407,16 +413,22 @@ const PRESSES = ["pointerdown", "mousedown", "keydown"] as const;
 // a resume() the engine calls; the first unlock's construction, prime and
 // resume() together are one. It is answered once the context is seen
 // running, outside a suspend, with its clock moved since the ask: the
-// promise settling, or the state alone, is no answer. After an ask, none
-// until it is answered or ASK_SPACING_MS have passed; after
-// MAX_UNANSWERED_ASKS in a row, none for the life of the page, unless the
-// context is later seen answering after all. This never holds a sound back:
-// a context found running plays.
+// promise settling, or the state alone, is no answer.
+// A gesture ask is one made from a person's own press or click (the
+// engine's listeners, the tap that turns Sounds on, unlock()). After one,
+// none until it is answered or ASK_SPACING_MS have passed. While the page's
+// audio has never answered, MAX_UNANSWERED_ASKS in a row end asking for the
+// life of the page; once it has answered, unanswered asks are only spaced.
+// A passive ask is one with no gesture behind it (the page shown, a cue
+// asked from code). It is made only while no other ask is open, does not
+// count towards the two and does not hold a press back: the press after it
+// asks at once. None of this ever holds a sound back: a context found
+// running plays.
 const ASK_SPACING_MS = 60_000;
 const MAX_UNANSWERED_ASKS = 2;
 // An ask is also a call, and it is timed: the first unlock from before the
 // context is made to after its resume() returns, a construction that throws,
-// and each resume() a wake makes. Where the system does not answer, the call
+// and each resume() a wake makes, passive or not. Where the system does not answer, the call
 // itself can hold the page until the system gives up, on a press ahead of the
 // control's own handler; one that took longer than SLOW_ASK_MS is the last
 // ask of the page. Nothing seen afterwards lifts this, and it never holds a
@@ -461,14 +473,18 @@ export function createFeel(opts: FeelOptions = {}) {
   let ringEnd = 0;
   let unlocked = false;
   let armed = false;
-  // the start asks: whether the latest is still open, when it was made and
-  // the context's clock then, how many in a row have gone unanswered, the
-  // open one included, and whether one held the page (see SLOW_ASK_MS); the
+  // the start asks: whether the latest gesture ask is still open, when it
+  // was made and the context's clock then, how many in a row have gone
+  // unanswered, the open one included, whether any ask has ever been
+  // answered, the context's clock at the open passive ask (null when none
+  // is open), and whether an ask held the page (see SLOW_ASK_MS); the
   // waiting cue rides an open ask
   let asking = false;
   let lastAskAt = -Infinity;
   let askClock = 0;
   let unanswered = 0;
+  let answeredOnce = false;
+  let passiveClock: number | null = null;
   let heldPage = false;
   let suspendTimer: number | undefined;
   // the suspend() in flight: the context can still read "running" while it
@@ -615,10 +631,16 @@ export function createFeel(opts: FeelOptions = {}) {
     }
   }
 
-  /** Whether a start may be asked for now (see ASK_SPACING_MS). */
+  /** Whether a gesture ask may be made now (see ASK_SPACING_MS). */
   function mayAsk(): boolean {
-    if (heldPage || unanswered >= MAX_UNANSWERED_ASKS) return false;
+    if (heldPage) return false;
+    if (!answeredOnce && unanswered >= MAX_UNANSWERED_ASKS) return false;
     return !asking || now() - lastAskAt >= ASK_SPACING_MS;
+  }
+
+  /** Whether a passive ask may be made now: no other ask is open. */
+  function mayAskPassive(): boolean {
+    return !heldPage && !asking && passiveClock === null;
   }
 
   /** Notes an ask, made with the context's clock at `clock`. */
@@ -635,14 +657,25 @@ export function createFeel(opts: FeelOptions = {}) {
   }
 
   /**
-   * Looks at the context: the open ask is answered once it runs, outside a
+   * Looks at the context: an open ask is answered once it runs, outside a
    * suspend, with its clock moved since the ask. Comparisons only.
    */
   function look(c: AudioContext) {
-    if (asking && ready(c) && c.currentTime > askClock) {
+    if ((!asking && passiveClock === null) || !ready(c)) return;
+    const t = c.currentTime;
+    if (asking && t > askClock) {
       asking = false;
       unanswered = 0;
+      answeredOnce = true;
     }
+    if (passiveClock !== null && t > passiveClock) passiveClock = null;
+  }
+
+  /** Calls resume() and times the call (see SLOW_ASK_MS). */
+  function askResume(c: AudioContext) {
+    const since = now();
+    resume(c);
+    timed(since);
   }
 
   /** Asks the context to run; when it does, the waiting cue gets its chance. */
@@ -666,14 +699,20 @@ export function createFeel(opts: FeelOptions = {}) {
     }
   }
 
-  /** Resumes the context if a start may be asked for now. */
+  /** From a person's gesture: resumes the context if it may ask now. */
   function wake(c: AudioContext) {
     look(c);
     if (ready(c) || !mayAsk()) return;
     asked(c.currentTime);
-    const since = now();
-    resume(c);
-    timed(since);
+    askResume(c);
+  }
+
+  /** With no gesture behind it: resumes the context if nothing is open. */
+  function wakePassive(c: AudioContext) {
+    look(c);
+    if (ready(c) || !mayAskPassive()) return;
+    passiveClock = c.currentTime;
+    askResume(c);
   }
 
   /**
@@ -719,15 +758,15 @@ export function createFeel(opts: FeelOptions = {}) {
 
   // a hidden page lets go of the audio device once the last cue has rung out;
   // shown again, the idle time is the visible page's, and a context audio was
-  // started in is resumed at once, so the first tap back does not wait on it
-  // (this plays nothing and makes nothing)
+  // started in is resumed at once by a passive ask, so the first tap back
+  // does not wait on it (this plays nothing and makes nothing)
   function onVisibility() {
     if (!ctx) return;
     look(ctx);
     if (!visible()) waiting = null;
     if (ready(ctx) && (!visible() || suspendTimer !== undefined))
       scheduleSuspend(ctx, ringEnd);
-    if (visible() && sound && unlocked && !ready(ctx)) wake(ctx);
+    if (visible() && sound && unlocked && !ready(ctx)) wakePassive(ctx);
   }
 
   // listening for as long as Sounds is on: presses in the capture phase, so a
@@ -859,9 +898,11 @@ export function createFeel(opts: FeelOptions = {}) {
       return;
     }
     // never a queue: the latest cue waits for the context and the noise,
-    // alone; a cue never makes the noise itself
+    // alone; a cue never makes the noise itself. A cue has no gesture of its
+    // own: one asked in a control's handler rides the ask its press already
+    // made in the capture phase (pointerdown, mousedown, keydown)
     waiting = { name, askedAt: now() };
-    wake(c);
+    wakePassive(c);
   }
 
   function vibrate(name: CueName) {
