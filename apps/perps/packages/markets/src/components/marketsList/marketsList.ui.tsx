@@ -58,7 +58,7 @@ export const MarketsList: FC<MarketsListProps> = (props) => {
         classNames={{
           root: props.tableClassNames?.root,
           body: cn(
-            "oui-tabular-nums",
+            "oui-tabular-nums [.oui-expandMarkets-list_&_.oui-table-tbody-td]:oui-py-0",
             loading && "oui-invisible",
             props.tableClassNames?.body,
           ),

@@ -132,7 +132,7 @@ export const MobilePositionHistory: FC<
     >
       <Flex gap={2} p={2} className="oui-rounded-b-xl oui-bg-base-9">
         <DataFilter
-          className="oui-border-none oui-py-0"
+          className="oui-border-none oui-py-0 [&_[role=combobox]]:oui-h-9 xl:[&_[role=combobox]]:oui-h-control-sm [&_[role=combobox]]:oui-rounded-full [&_[role=combobox]]:oui-border-0 [&_[role=combobox]]:!oui-bg-base-6 [&_[role=combobox]]:oui-px-3 [&_[role=combobox]]:oui-text-sm [&_[role=combobox]]:oui-font-semibold [&_[role=combobox]]:oui-text-base-contrast [&_.oui-datepicker-trigger]:oui-h-9 xl:[&_.oui-datepicker-trigger]:oui-h-control-sm [&_.oui-datepicker-trigger]:oui-rounded-full [&_.oui-datepicker-trigger]:oui-border-0 [&_.oui-datepicker-trigger]:!oui-bg-base-6 [&_.oui-datepicker-trigger]:oui-px-3 [&_.oui-datepicker-trigger]:oui-text-sm [&_.oui-datepicker-trigger]:oui-font-semibold [&_.oui-datepicker-trigger]:oui-text-base-contrast"
           items={props.filterItems}
           onFilter={(value: any) => {
             props.onFilter(value);
