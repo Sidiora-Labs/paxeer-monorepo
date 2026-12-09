@@ -15,8 +15,8 @@ export const ScanQRCode: FC<ScanQRCodeProps> = (props) => {
         open={props.showScanTooltip}
         content={t("linkDevice.scanQRCode.tooltip")}
         data-link-device-hint=""
-        className="oui-pointer-events-none oui-bg-base-6 oui-text-2xs oui-font-semibold oui-text-warning-darken"
-        arrow={{ className: "!oui-fill-base-6" }}
+        className="oui-pointer-events-none oui-bg-base-6 oui-text-2xs oui-font-semibold oui-text-warning-darken [[data-oui-theme=light]_&]:oui-text-base-contrast"
+        arrow={{ className: "!oui-fill-base-6 [[data-oui-theme=light]_&]:!oui-fill-base-static-contrast" }}
       >
         <Flex
           className="oui-size-9 oui-cursor-pointer oui-items-center oui-justify-center oui-rounded-full oui-bg-base-6 oui-transition-colors hover:oui-bg-base-5"
