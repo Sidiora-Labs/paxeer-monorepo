@@ -127,6 +127,10 @@ export const portfolio = {
   "portfolio.setting.soundAlerts": "Sound notification",
   "portfolio.setting.soundAlerts.description":
     "Play a notification sound when an order is filled or canceled.",
+  "portfolio.setting.feedback": "Feedback",
+  "portfolio.setting.sounds": "Sounds",
+  "portfolio.setting.sounds.description": "Play short sounds as you trade.",
+  "portfolio.setting.haptics": "Haptics",
   "portfolio.setting.theme": "Theme",
 };
 

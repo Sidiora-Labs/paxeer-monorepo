@@ -175,13 +175,11 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
         </Flex>
       </Card>
 
-      {(props.hasOrderFilledMedia || props.hasSoundOptions) && (
+      {props.showSounds && (
         <Card
           // @ts-ignore
           title={
-            <div className="oui-text-sm">
-              {t("portfolio.setting.soundAlerts")}
-            </div>
+            <div className="oui-text-sm">{t("portfolio.setting.feedback")}</div>
           }
           id="portfolio-sound-alert-setting"
           className="oui-mx-1 oui-mt-2 oui-bg-base-9 oui-font-semibold"
@@ -200,20 +198,18 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
               itemAlign={"start"}
               className="oui-flex-1 !oui-grid oui-grid-cols-[1fr_auto] oui-gap-x-4 oui-gap-y-2 [&>*:nth-child(2)]:oui-col-start-2 [&>*:nth-child(2)]:oui-row-start-1 [&>*:nth-child(2)]:oui-flex [&>*:nth-child(2)]:oui-self-center [&>*:nth-child(3)]:oui-col-span-2"
             >
-              <Text intensity={36} size="xs" className="oui-font-normal">
-                {t("portfolio.setting.soundAlerts.description")}
+              <Text intensity={80} size="base" weight="regular">
+                {t("portfolio.setting.sounds")}
               </Text>
-              <AuthGuardTooltip>
-                <Switch
-                  className="oui-shrink-0"
-                  checked={props.soundAlert}
-                  onCheckedChange={(e) => {
-                    props.setSoundAlert(e);
-                  }}
-                  disabled={!props.canTouch}
-                  data-testid="oui-testid-setting-sound-switch-btn"
-                />
-              </AuthGuardTooltip>
+              <Switch
+                className="oui-shrink-0"
+                aria-label={t("portfolio.setting.sounds")}
+                checked={props.soundOn}
+                onCheckedChange={(e) => {
+                  props.setSoundOn(e);
+                }}
+                data-testid="oui-testid-setting-sound-switch-btn"
+              />
 
               {props.hasSoundOptions &&
                 props.soundOptions?.length &&
@@ -238,6 +234,35 @@ export const SettingMobile: FC<SettingScriptReturns> = (props) => {
                 )}
             </Flex>
           </Flex>
+
+          {props.showHaptics && (
+            <Flex
+              direction={"row"}
+              gap={4}
+              width={"100%"}
+              itemAlign={"center"}
+              pt={3}
+              className="oui-min-h-row-setting oui-border-t oui-border-line-6 oui-font-semibold"
+            >
+              <Text
+                intensity={80}
+                size="base"
+                weight="regular"
+                className="oui-flex-1"
+              >
+                {t("portfolio.setting.haptics")}
+              </Text>
+              <Switch
+                className="oui-shrink-0"
+                aria-label={t("portfolio.setting.haptics")}
+                checked={props.hapticsOn}
+                onCheckedChange={(e) => {
+                  props.setHapticsOn(e);
+                }}
+                data-testid="oui-testid-setting-haptics-switch-btn"
+              />
+            </Flex>
+          )}
         </Card>
       )}
 

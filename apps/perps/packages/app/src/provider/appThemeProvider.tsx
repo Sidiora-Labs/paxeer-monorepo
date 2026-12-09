@@ -1,6 +1,7 @@
 import {
   FC,
   PropsWithChildren,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -12,6 +13,7 @@ import {
   DARK_THEME_CSS_VARS,
   LIGHT_THEME_CSS_VARS,
   type ThemeCssVars,
+  cue,
 } from "@paxeer-network/ui";
 
 export type AppThemeProviderProps =
@@ -39,6 +41,16 @@ export const AppThemeProvider: FC<AppThemeProviderProps> = (props) => {
   }, [themes, storedThemeId, defaultTheme]);
 
   const currentThemeId = currentTheme?.id;
+
+  // The theme the person picks. A theme restored from storage, or the
+  // fallback persisted below, never passes through here.
+  const chooseTheme = useCallback(
+    (id: string) => {
+      if (id !== currentThemeId) cue("mode-change");
+      setStoredThemeId(id);
+    },
+    [currentThemeId, setStoredThemeId],
+  );
 
   // Persist the fallback when the stored theme no longer exists.
   useEffect(() => {
@@ -80,7 +92,7 @@ export const AppThemeProvider: FC<AppThemeProviderProps> = (props) => {
       themes={themes}
       currentThemeId={currentThemeId}
       currentTheme={currentTheme}
-      setCurrentThemeId={setStoredThemeId}
+      setCurrentThemeId={chooseTheme}
       {...rest}
     >
       {children}

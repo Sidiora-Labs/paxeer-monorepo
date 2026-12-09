@@ -44,6 +44,8 @@ import {
   MarketsActiveIcon,
   MarketsInactiveIcon,
   PaxeerNetworkPluginProvider,
+  cue,
+  loadFeel,
 } from "@paxeer-network/ui";
 import { wagmiConfig } from "@paxeer-network/paxeer-backend/core/wagmi";
 import { paxeerChain } from "@paxeer-network/paxeer-backend/core/chain";
@@ -217,6 +219,16 @@ function NativePages() {
     if (auth.isAuthenticated && path.startsWith("/auth/callback"))
       void router.replace("/trade");
   }, [auth.isAuthenticated, path, router]);
+  // Sound and haptic feedback adds nothing to the first load: its engine is
+  // asked for once, when the live page is first idle.
+  useEffect(() => {
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(() => loadFeel());
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(() => loadFeel(), 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
   const grid = path.startsWith("/trade/grid");
   const portfolio = path.startsWith("/portfolio");
   const markets = path === "/markets";
@@ -376,11 +388,13 @@ function NativePages() {
         >
           <TradingPage
             symbol={symbol}
-            onSymbolChange={(row) =>
+            onSymbolChange={(row) => {
+              // the person picked another market
+              if (row.symbol !== symbol) cue("mode-change");
               void router.push(
                 `${grid ? "/trade/grid" : "/trade"}?symbol=${row.symbol}`,
-              )
-            }
+              );
+            }}
             tradingViewConfig={chart}
           />
         </PaxeerNetworkPluginProvider>
