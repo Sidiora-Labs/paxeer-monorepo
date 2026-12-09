@@ -13,12 +13,14 @@
   stays silent whatever the call site does. Outcome and event cues are not
   checked here.
 
-  A press (a pointer going down, or a key going down that is not a held key
-  repeating) is heard once: a direct cue is passed on only if no cue has been
+  A press is heard once: a direct cue is passed on only if no cue has been
   passed since the press began, so the first one asked is the one heard and
   a sheet the press opens, or a second handler of the same control, adds
   nothing. Outcome and event cues are never held back by this, and one that
-  is passed counts as the press's cue.
+  is passed counts as the press's cue. A press begins when a pointer or a key
+  goes down (not a held key repeating) and is closed by its click; a click
+  with no press open, as assistive technology activates a control, is a press
+  of its own.
 */
 
 // feel.ts sha256 392c6d4e02ffbb3fa9727743aacf4c51b09b05a914fc0b2bc25c598979c37f3e
@@ -72,6 +74,9 @@ const GESTURES = [
 ] as const;
 // cues for a direct action, passed on only this soon after a gesture
 const GESTURE_WINDOW_MS = 1000;
+// a click this soon after the click that closed a press belongs to that press
+// (a label's click and the one the browser then sends to its control)
+const CLICK_JOIN_MS = 50;
 const DIRECT: ReadonlySet<string> = new Set<CueName>([
   "press",
   "confirm",
@@ -92,9 +97,12 @@ const clock = (): number =>
   typeof performance !== "undefined" ? performance.now() : Date.now();
 
 let lastGesture = -Infinity;
-// presses so far, and the press in which a cue was last passed on
+// presses so far, the press in which a cue was last passed on, whether a
+// press is waiting for its click, and when a click last closed one
 let presses = 0;
 let cuedPress = -1;
+let open = false;
+let lastClick = -Infinity;
 
 if (
   typeof window !== "undefined" &&
@@ -105,14 +113,20 @@ if (
       type,
       (e: Event) => {
         if (!e.isTrusted) return;
-        lastGesture = clock();
-        // a new press: a pointer going down, or a key going down that is not
-        // a held key repeating
-        if (
-          type === "pointerdown" ||
-          (type === "keydown" && !(e as KeyboardEvent).repeat)
-        )
+        const t = clock();
+        lastGesture = t;
+        if (type === "pointerdown") {
           presses++;
+          open = true;
+        } else if (type === "keydown") {
+          // a held key repeating belongs to the press it began
+          if (!(e as KeyboardEvent).repeat) presses++;
+          open = true;
+        } else if (type === "click") {
+          if (!open && t - lastClick > CLICK_JOIN_MS) presses++;
+          open = false;
+          lastClick = t;
+        }
       },
       { capture: true, passive: true },
     );

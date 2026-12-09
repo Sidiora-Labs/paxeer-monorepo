@@ -578,10 +578,11 @@ test("at load the stub only listens for gestures: no engine, no context", async 
   vi.resetModules();
   let loads = 0;
   const asked: string[] = [];
+  let created = 0;
   vi.doMock("./feel", () => {
     loads++;
     return {
-      createFeel: () => ({
+      createFeel: () => (created++, {
         cue: (n: string) => asked.push(n),
         setSound() {},
         setHaptics() {},
@@ -618,6 +619,7 @@ test("at load the stub only listens for gestures: no engine, no context", async 
 
     stub.loadFeel();
     await vi.dynamicImportSettled();
+    assert.equal(created, 1); // the recording engine, not the real one
     assert.equal(loads, 1);
 
     // a value set by code, with no gesture: direct cues stay silent
@@ -648,6 +650,9 @@ test("at load the stub only listens for gestures: no engine, no context", async 
     spy.mockRestore();
     vi.unstubAllGlobals();
     vi.doUnmock("./feel");
+    // let the unmock take effect now: queued with the next test's doMock, the
+    // two are resolved together and the unmock can undo that mock
+    await import("./feel");
   }
 });
 
@@ -655,8 +660,9 @@ test("the stub passes one cue per press: the first one asked", async () => {
   vi.useRealTimers();
   vi.resetModules();
   const asked: string[] = [];
+  let created = 0;
   vi.doMock("./feel", () => ({
-    createFeel: () => ({
+    createFeel: () => (created++, {
       cue: (n: string) => asked.push(n),
       setSound() {},
       setHaptics() {},
@@ -679,6 +685,7 @@ test("the stub passes one cue per press: the first one asked", async () => {
     const stub = await import("./index");
     stub.loadFeel();
     await vi.dynamicImportSettled();
+    assert.equal(created, 1); // the recording engine, not the real one
 
     // no gesture in the last 1,000 ms: no direct cue passes
     stub.cue("press");
@@ -760,7 +767,190 @@ test("the stub passes one cue per press: the first one asked", async () => {
     spy.mockRestore();
     vi.unstubAllGlobals();
     vi.doUnmock("./feel");
+    // let the unmock take effect now: queued with the next test's doMock, the
+    // two are resolved together and the unmock can undo that mock
+    await import("./feel");
   }
+});
+
+/* A fresh first-load stub over a recording engine, with its window listeners
+   fired by hand and its clock moved by hand. */
+type Stub = typeof import("./index");
+async function withStub(
+  run: (s: {
+    stub: Stub;
+    fire: (type: string, extra?: Record<string, unknown>) => void;
+    untrusted: (type: string) => void;
+    advance: (ms: number) => void;
+    take: () => string[];
+  }) => void,
+) {
+  vi.useRealTimers();
+  vi.resetModules();
+  const asked: string[] = [];
+  let created = 0;
+  vi.doMock("./feel", () => ({
+    createFeel: () => (created++, {
+      cue: (n: string) => asked.push(n),
+      setSound() {},
+      setHaptics() {},
+      isSoundOn: () => true,
+      isHapticsOn: () => true,
+      unlock() {},
+    }),
+  }));
+  const on = new Map<string, (e: Event) => void>();
+  vi.stubGlobal("window", {
+    addEventListener: (t: string, f: (e: Event) => void) => on.set(t, f),
+  });
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem() {} });
+  let t = 50_000;
+  const spy = vi.spyOn(performance, "now").mockImplementation(() => t);
+  try {
+    const stub = await import("./index");
+    stub.loadFeel();
+    await vi.dynamicImportSettled();
+    assert.equal(created, 1); // the recording engine, not the real one
+    run({
+      stub,
+      fire: (type, extra = {}) => {
+        const f = on.get(type);
+        assert.ok(f, `the stub listens for ${type}`);
+        f({ isTrusted: true, ...extra } as unknown as Event);
+      },
+      untrusted: (type) => on.get(type)!({ isTrusted: false } as Event),
+      advance: (ms) => {
+        t += ms;
+      },
+      take: () => asked.splice(0),
+    });
+  } finally {
+    spy.mockRestore();
+    vi.unstubAllGlobals();
+    vi.doUnmock("./feel");
+    // let the unmock take effect now: queued with the next test's doMock, the
+    // two are resolved together and the unmock can undo that mock
+    await import("./feel");
+  }
+}
+
+test("a touch tap is one press: a cue at mousedown and one in the click give 1", async () => {
+  await withStub(({ stub, fire, advance, take }) => {
+    fire("pointerdown");
+    advance(4);
+    fire("pointerup");
+    fire("touchend");
+    advance(3);
+    stub.cue("select"); // asked at mousedown, as the tabs choose
+    advance(5);
+    fire("click");
+    stub.cue("sheet-open"); // asked in the click's handler
+    assert.deepEqual(take(), ["select"]);
+  });
+});
+
+test("a mouse click is one press: a cue at mousedown and one after the click give 1", async () => {
+  await withStub(({ stub, fire, advance, take }) => {
+    fire("pointerdown");
+    advance(3);
+    stub.cue("select"); // mousedown
+    advance(60);
+    fire("pointerup");
+    fire("click");
+    stub.cue("mode-change");
+    assert.deepEqual(take(), ["select"]);
+  });
+});
+
+test("two bare clicks 300 ms apart (assistive activation) are two presses: 2", async () => {
+  await withStub(({ stub, fire, advance, take }) => {
+    fire("click");
+    stub.cue("press");
+    advance(300);
+    fire("click");
+    stub.cue("press");
+    assert.deepEqual(take(), ["press", "press"]);
+  });
+});
+
+test("Enter held on a button is one press: its repeated keydowns and clicks give 1", async () => {
+  await withStub(({ stub, fire, advance, take }) => {
+    fire("keydown", { repeat: false });
+    fire("click");
+    stub.cue("press");
+    for (let i = 0; i < 3; i++) {
+      advance(33);
+      fire("keydown", { repeat: true });
+      fire("click");
+      stub.cue("press");
+    }
+    assert.deepEqual(take(), ["press"]);
+  });
+});
+
+test("a drag with no click, then a bare click 400 ms later: the click joins the open press, 1", async () => {
+  await withStub(({ stub, fire, advance, take }) => {
+    fire("pointerdown");
+    advance(250);
+    fire("pointerup"); // moved off: no click
+    advance(400);
+    fire("click");
+    stub.cue("select");
+    // the drag passed no cue, so the click's is the press's first
+    assert.deepEqual(take(), ["select"]);
+  });
+});
+
+test("an untrusted click starts nothing; with no trusted gesture in the window the cue is refused", async () => {
+  await withStub(({ stub, fire, untrusted, advance, take }) => {
+    untrusted("click");
+    stub.cue("press");
+    assert.deepEqual(take(), []);
+    fire("pointerdown");
+    stub.cue("select");
+    untrusted("click");
+    stub.cue("press");
+    assert.deepEqual(take(), ["select"]);
+    advance(1001);
+    untrusted("click");
+    stub.cue("press");
+    assert.deepEqual(take(), []);
+  });
+});
+
+test("a label's click and the click sent on to its control are one press: 1", async () => {
+  await withStub(({ stub, fire, advance, take }) => {
+    fire("pointerdown");
+    advance(40);
+    fire("pointerup");
+    fire("click"); // the label
+    stub.cue("toggle-on");
+    fire("click"); // its control, at the same clock reading
+    stub.cue("toggle-on");
+    assert.deepEqual(take(), ["toggle-on"]);
+    // the same with no pointer (assistive activation of the label)
+    advance(2000);
+    fire("click");
+    stub.cue("toggle-off");
+    fire("click");
+    stub.cue("toggle-off");
+    assert.deepEqual(take(), ["toggle-off"]);
+  });
+});
+
+test("a bare click joins the press closed by a click up to 50 ms before it, and starts one after", async () => {
+  await withStub(({ stub, fire, advance, take }) => {
+    fire("click");
+    stub.cue("select");
+    advance(50);
+    fire("click");
+    stub.cue("select");
+    assert.deepEqual(take(), ["select"]);
+    advance(51);
+    fire("click");
+    stub.cue("select");
+    assert.deepEqual(take(), ["select"]);
+  });
 });
 
 test("the engine module does nothing at evaluation", async () => {
