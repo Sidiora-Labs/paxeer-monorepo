@@ -1,6 +1,7 @@
 import { tokenDisplayName } from "@paxeer-network/utils";
 import React, { useMemo, useState } from "react";
 import { format as formatDate, isValid } from "date-fns";
+import { cue } from "../feel";
 import { SizeType } from "../helpers/sizeType";
 import { TokenIcon } from "../icon";
 import { CopyIcon } from "../icon/copy";
@@ -125,7 +126,11 @@ export const FormattedText = React.forwardRef<TextElement, FormattedTextProps>(
             className="oui-cursor-pointer oui-text-sm oui-text-base-contrast-80 hover:oui-text-base-contrast"
             data-testid={copyIconTestid}
             onClick={(e) => {
-              navigator.clipboard.writeText(children as string);
+              navigator.clipboard
+                .writeText(children as string)
+                // only once the text is on the clipboard; a refused write still
+                // rejects as before and plays nothing
+                .then(() => cue("copy"));
               onCopy?.(e);
             }}
           >

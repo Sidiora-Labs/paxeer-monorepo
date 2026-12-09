@@ -18,6 +18,7 @@ import {
   TradingviewFullscreenKey,
 } from "@paxeer-network/types";
 import {
+  cue,
   modal,
   toast,
   useDocumentDirection,
@@ -274,6 +275,8 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
     if (!chart.current) {
       return;
     }
+    // a timeframe chosen in the chart's own bar; picking the current one is silent
+    if (newInterval !== interval) cue("select");
     localStorage.setItem(TradingViewSDKLocalstorageKey.interval, newInterval);
     setInterval(newInterval);
     // chart.current?.setSymbol(symbol ?? "", newInterval as any);
@@ -285,6 +288,8 @@ export function useTradingviewScript(props: TradingviewWidgetPropsInterface) {
     if (!chart.current) {
       return;
     }
+    // a chart type chosen in the chart's own bar; picking the current one is silent
+    if (newLineType !== lineType) cue("mode-change");
     localStorage.setItem(TradingViewSDKLocalstorageKey.lineType, newLineType);
     setLineType(newLineType);
     chart.current?.changeLineType(Number(newLineType));
