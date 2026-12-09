@@ -68,9 +68,9 @@ export const SettingDesktop: FC<SettingScriptReturns> = (props) => {
         </Flex>
       </Card>
 
-      {(props.hasOrderFilledMedia || props.hasSoundOptions) && (
+      {props.showSounds && (
         <Card
-          title={t("portfolio.setting.soundAlerts")}
+          title={t("portfolio.setting.feedback")}
           id="portfolio-sound-alert-setting"
           className="oui-mt-3 oui-rounded oui-bg-base-9 oui-font-normal"
         >
@@ -85,21 +85,23 @@ export const SettingDesktop: FC<SettingScriptReturns> = (props) => {
               <Flex
                 direction={"column"}
                 itemAlign={"start"}
+                gap={1}
                 className="oui-min-w-0 oui-flex-1"
               >
+                <Text intensity={98} size="sm" weight="semibold">
+                  {t("portfolio.setting.sounds")}
+                </Text>
                 <Text intensity={54} size="xs">
-                  {t("portfolio.setting.soundAlerts.description")}
+                  {t("portfolio.setting.sounds.description")}
                 </Text>
               </Flex>
 
-              <AuthGuardTooltip align="end">
-                <Switch
-                  checked={props.soundAlert}
-                  onCheckedChange={(checked) => props.setSoundAlert(checked)}
-                  disabled={!props.canTouch}
-                  data-testid="oui-testid-setting-sound-switch-btn"
-                />
-              </AuthGuardTooltip>
+              <Switch
+                aria-label={t("portfolio.setting.sounds")}
+                checked={props.soundOn}
+                onCheckedChange={(checked) => props.setSoundOn(checked)}
+                data-testid="oui-testid-setting-sound-switch-btn"
+              />
             </Flex>
 
             {props.hasSoundOptions &&
