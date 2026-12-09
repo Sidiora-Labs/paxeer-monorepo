@@ -8,6 +8,8 @@
   After the first unlock, nothing but resume() is asked of a context that is
   not running (the noise copy aside, which starts nothing): one prime ever,
   and no source is started on a context that is not running.
+  An ask that holds the page for longer than three seconds is the last one
+  the page makes, whatever is seen after it (see SLOW_ASK_MS).
 
   The notes below are written in the form of the note scheduler of the
   interface-sounds collection by Lorenzo Cabra (sounds/sounds.ts, MIT):
@@ -412,6 +414,14 @@ const PRESSES = ["pointerdown", "mousedown", "keydown"] as const;
 // a context found running plays.
 const ASK_SPACING_MS = 60_000;
 const MAX_UNANSWERED_ASKS = 2;
+// An ask is also a call, and it is timed: the first unlock from before the
+// context is made to after its resume() returns, a construction that throws,
+// and each resume() a wake makes. Where the system does not answer, the call
+// itself can hold the page until the system gives up, on a press ahead of the
+// control's own handler; one that took longer than SLOW_ASK_MS is the last
+// ask of the page. Nothing seen afterwards lifts this, and it never holds a
+// sound back: a context found running plays.
+const SLOW_ASK_MS = 3_000;
 // a suspend() still pending this long no longer holds cues back: after it the
 // context's own state is read again, so a promise that never settles cannot
 // leave every cue waiting until the page is reloaded
@@ -452,12 +462,14 @@ export function createFeel(opts: FeelOptions = {}) {
   let unlocked = false;
   let armed = false;
   // the start asks: whether the latest is still open, when it was made and
-  // the context's clock then, and how many in a row have gone unanswered,
-  // the open one included; the waiting cue rides an open ask
+  // the context's clock then, how many in a row have gone unanswered, the
+  // open one included, and whether one held the page (see SLOW_ASK_MS); the
+  // waiting cue rides an open ask
   let asking = false;
   let lastAskAt = -Infinity;
   let askClock = 0;
   let unanswered = 0;
+  let heldPage = false;
   let suspendTimer: number | undefined;
   // the suspend() in flight: the context can still read "running" while it
   // stops, so no cue is written into it for SUSPEND_PENDING_MS after the ask.
@@ -488,6 +500,7 @@ export function createFeel(opts: FeelOptions = {}) {
   function makeContext(): AudioContext | null {
     if (ctx || !win) return ctx;
     if (!mayAsk()) return null;
+    const since = now();
     const AC =
       win.AudioContext ??
       (win as unknown as { webkitAudioContext?: typeof AudioContext })
@@ -513,6 +526,7 @@ export function createFeel(opts: FeelOptions = {}) {
     } catch {
       // an ask that is never answered
       asked(0);
+      timed(since);
       // a context made before the failure is closed, not left holding audio
       try {
         void c?.close().catch(() => {});
@@ -603,7 +617,7 @@ export function createFeel(opts: FeelOptions = {}) {
 
   /** Whether a start may be asked for now (see ASK_SPACING_MS). */
   function mayAsk(): boolean {
-    if (unanswered >= MAX_UNANSWERED_ASKS) return false;
+    if (heldPage || unanswered >= MAX_UNANSWERED_ASKS) return false;
     return !asking || now() - lastAskAt >= ASK_SPACING_MS;
   }
 
@@ -613,6 +627,11 @@ export function createFeel(opts: FeelOptions = {}) {
     lastAskAt = now();
     askClock = clock;
     unanswered++;
+  }
+
+  /** An ask that took longer than SLOW_ASK_MS from `since` is the last. */
+  function timed(since: number) {
+    if (now() - since > SLOW_ASK_MS) heldPage = true;
   }
 
   /**
@@ -652,7 +671,9 @@ export function createFeel(opts: FeelOptions = {}) {
     look(c);
     if (ready(c) || !mayAsk()) return;
     asked(c.currentTime);
+    const since = now();
     resume(c);
+    timed(since);
   }
 
   /**
@@ -661,6 +682,7 @@ export function createFeel(opts: FeelOptions = {}) {
    */
   function unlock(): void {
     if (!sound) return;
+    const since = now();
     const c = makeContext();
     if (!c) return;
     // the noise into the context's buffer, here so a copy that failed is
@@ -673,6 +695,7 @@ export function createFeel(opts: FeelOptions = {}) {
       // context was made
       asked(c.currentTime);
       if (!ready(c)) resume(c);
+      timed(since);
       return;
     }
     wake(c);
