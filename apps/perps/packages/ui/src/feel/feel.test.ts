@@ -1141,3 +1141,104 @@ test("after a failed construction, none for 5 s, and none after three", () => {
   gesture("click");
   assert.equal(constructions, 3);
 });
+
+/* A resume() that never settles does not silence the engine for good, and a
+   page shown again is resumed without waiting for a press. */
+
+test("a resume that never settles: within 1,000 ms no new ask; after it, a press asks again and a cue plays once it runs", async () => {
+  const { feel, c, before } = await asleep();
+  gesture("pointerdown"); // asks; this promise is never let go
+  const lost = held.splice(0);
+  assert.equal(c.resumes, 2);
+  assert.equal(lost.length, 1);
+  clock += 999;
+  gesture("pointerdown");
+  assert.equal(c.resumes, 2);
+  clock += 201; // 1,200 ms after the lost ask
+  gesture("pointerdown");
+  assert.equal(c.resumes, 3);
+  feel.cue("select");
+  clock += 20;
+  await settle(); // this one runs
+  assert.equal(c.started.length - before, 2); // detent
+});
+
+test("an old resume settling after a newer ask does not clear the newer one's latch", async () => {
+  const { c } = await asleep();
+  gesture("pointerdown");
+  const old = held.splice(0);
+  clock += 1200;
+  gesture("pointerdown"); // a newer ask, still pending
+  assert.equal(c.resumes, 3);
+  c.state = "suspended"; // the old promise settles, but the context is not running yet
+  for (const go of old) go();
+  await Promise.resolve();
+  await Promise.resolve();
+  c.state = "suspended";
+  clock += 100;
+  gesture("pointerdown"); // the newer ask is 100 ms old: nothing new
+  assert.equal(c.resumes, 3);
+});
+
+test("shown again after being hidden, the context is resumed once with no gesture", async () => {
+  const { c } = await asleep();
+  const resumes = c.resumes;
+  setVisibility("hidden");
+  setVisibility("visible");
+  assert.equal(c.resumes, resumes + 1);
+  assert.equal(contexts.length, 1);
+  assert.equal(listeners.get("pointerdown")?.length, 1);
+});
+
+test("shown again before the first unlock, nothing is resumed or made", () => {
+  make();
+  setVisibility("hidden");
+  setVisibility("visible");
+  assert.equal(contexts.length, 0);
+});
+
+test("shown again with Sounds off, nothing is resumed", async () => {
+  const { feel, c } = await asleep();
+  feel.setSound(false);
+  const resumes = c.resumes;
+  setVisibility("hidden");
+  setVisibility("visible");
+  assert.equal(c.resumes, resumes);
+});
+
+test("shown again and resumed with no cue, it is suspended again after the idle time", async () => {
+  const { c } = await asleep();
+  vi.advanceTimersByTime(IDLE + 1000); // the unlock's own suspend timer runs out
+  const suspends = c.suspends;
+  setVisibility("hidden");
+  setVisibility("visible");
+  await settle(); // the resume completes
+  assert.equal(c.state, "running");
+  vi.advanceTimersByTime(IDLE - 100);
+  assert.equal(c.suspends, suspends);
+  vi.advanceTimersByTime(200);
+  assert.equal(c.suspends, suspends + 1);
+});
+
+test("hidden while a suspend timer is pending, it still suspends as soon as the cue has rung out", async () => {
+  const feel = make();
+  gesture();
+  await settle();
+  feel.cue("select");
+  const c = contexts[0]!;
+  assert.ok(vi.getTimerCount() >= 1); // the idle time's timer
+  vi.advanceTimersByTime(10);
+  setVisibility("hidden");
+  vi.advanceTimersByTime(60);
+  assert.equal(c.suspends, 1);
+});
+
+test("a cue dropped on hide is not played when the page is shown again", async () => {
+  const { feel, c, before } = await asleep();
+  feel.cue("select"); // waits on the resume
+  setVisibility("hidden");
+  setVisibility("visible");
+  clock += 20;
+  await settle();
+  assert.equal(c.started.length, before);
+});

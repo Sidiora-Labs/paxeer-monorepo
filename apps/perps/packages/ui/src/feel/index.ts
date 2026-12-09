@@ -21,7 +21,7 @@
   is passed counts as the press's cue.
 */
 
-// feel.ts sha256 3aa923a9039f6fa8b05c50846206d2950635fd4f4a197852a1907741deb6b9f2
+// feel.ts sha256 392c6d4e02ffbb3fa9727743aacf4c51b09b05a914fc0b2bc25c598979c37f3e
 // (the engine's bytes; another app's copy of ./feel must hash the same)
 import type { CueName, FeelStorage } from "./feel";
 

@@ -367,11 +367,12 @@ const RECEIVED_WINDOW_MS = 3000; // at most one per 3 s
 const KEYS_PER_SECOND = 12;
 const LEAD_S = 0.005; // scheduled 5 ms ahead
 // How long the context sits idle after the last cue has rung out before it
-// is suspended. A running context holds the audio device open, which on
-// phones keeps other apps' audio on its smallest buffer; a suspended one
-// costs the next cue a resume. Infinity: never while the page is visible.
-// In every case it is suspended once the page is hidden and the last cue has
-// rung out, and a gesture resumes it when the page is visible again.
+// is suspended: thirty seconds, so a spell of use pays for at most one
+// resume. A running context holds the audio device open, which on phones
+// keeps other apps' audio on its smallest buffer; a suspended one costs the
+// next cue a resume. Infinity would mean never while the page is visible; it
+// is not used. Once the page is hidden the context is suspended as soon as
+// the last cue has rung out, and it is resumed when the page is shown again.
 const IDLE_SUSPEND_MS = 30_000;
 // A cue asked on a context that is not running waits for resume(); it plays
 // if the context runs within this long of the ask, and is dropped otherwise.
@@ -392,6 +393,9 @@ const NOISE_SLICE = 8192; // samples per timer
 // it is usually running by the time the control asks for its cue. Before
 // that, these listeners do nothing.
 const PRESSES = ["pointerdown", "mousedown", "keydown"] as const;
+// a resume() still pending this long may be asked again: a promise that never
+// settles must not leave the engine silent until the page is reloaded
+const RESUME_PENDING_MS = 1000;
 // after a failed construction none for this long, and none after three
 const RETRY_MS = 5000;
 const MAX_FAILURES = 3;
@@ -430,9 +434,12 @@ export function createFeel(opts: FeelOptions = {}) {
   let ringEnd = 0;
   let unlocked = false;
   let armed = false;
-  // the one resume() in flight: a wake while it is pending does nothing new,
-  // and the waiting cue rides it
+  // the resume() in flight: a wake while it is pending, and younger than
+  // RESUME_PENDING_MS, does nothing new, and the waiting cue rides it. Each
+  // ask has its own number, so an old one settling late clears nothing newer.
   let resuming = false;
+  let resumeAsked = -Infinity;
+  let resumeSeq = 0;
   let failures = 0;
   let failedAt = -Infinity;
   let suspendTimer: number | undefined;
@@ -576,10 +583,12 @@ export function createFeel(opts: FeelOptions = {}) {
 
   /** Resumes the context; when it runs, the waiting cue gets its chance. */
   function wake(c: AudioContext) {
-    if (resuming) return;
+    if (resuming && now() - resumeAsked < RESUME_PENDING_MS) return;
     resuming = true;
+    resumeAsked = now();
+    const seq = ++resumeSeq;
     const settled = () => {
-      resuming = false;
+      if (seq === resumeSeq) resuming = false;
     };
     try {
       void c.resume().then(
@@ -630,12 +639,15 @@ export function createFeel(opts: FeelOptions = {}) {
   }
 
   // a hidden page lets go of the audio device once the last cue has rung out;
-  // shown again, the idle time is the visible page's
+  // shown again, the idle time is the visible page's, and a context audio was
+  // started in is resumed at once, so the first tap back does not wait on it
+  // (this plays nothing and makes nothing)
   function onVisibility() {
     if (!ctx) return;
     if (!visible()) waiting = null;
     if (ready(ctx) && (!visible() || suspendTimer !== undefined))
       scheduleSuspend(ctx, ringEnd);
+    if (visible() && sound && unlocked && !ready(ctx)) wake(ctx);
   }
 
   // listening for as long as Sounds is on: presses in the capture phase, so a
