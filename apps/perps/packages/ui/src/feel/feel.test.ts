@@ -34,6 +34,9 @@ class FakeParam {
   }
 }
 
+// set to make every createBufferSource throw (a node the browser refuses)
+let refuseNodes = false;
+
 class FakeNode {
   gain = new FakeParam("gain");
   frequency = new FakeParam("frequency");
@@ -51,11 +54,14 @@ class FakeNode {
   stop() {}
 }
 
+// the rate the next context runs at
+let contextRate = 48000;
+
 class FakeContext {
   static made = 0;
   state: "running" | "suspended" | "closed" = "suspended";
   currentTime = 0;
-  sampleRate = 48000;
+  sampleRate = contextRate;
   destination = {};
   started: Started[] = [];
   resumes = 0;
@@ -91,12 +97,26 @@ class FakeContext {
     return new FakeNode(this);
   }
   createBufferSource() {
+    if (refuseNodes) throw new Error("refused");
     return new FakeNode(this);
   }
-  createBuffer(_c: number, n: number) {
-    return { getChannelData: () => new Float32Array(n) };
+  createBuffer(_c: number, n: number, rate = this.sampleRate) {
+    const data = new Float32Array(n);
+    buffers.push({ n, rate, data });
+    return {
+      length: n,
+      sampleRate: rate,
+      getChannelData: () => (channelReads++, data),
+      copyToChannel: () => {
+        channelReads++;
+      },
+    };
   }
 }
+
+// every AudioBuffer made, with its length and rate, and every write into one
+let buffers: { n: number; rate: number; data: Float32Array }[] = [];
+let channelReads = 0;
 
 let resumeSettles = true;
 // resume() calls held open until settle() lets the context run
@@ -114,8 +134,16 @@ let session: { type: string };
 let visibility: "visible" | "hidden" = "visible";
 let activation: { hasBeenActive: boolean };
 
+// the injected window's own timers, counted, so none can escape the double
+let winTimers = 0;
+
 function fakeWindow(withVibrate = true) {
   return {
+    setTimeout: (f: () => void, ms?: number) => {
+      winTimers++;
+      return setTimeout(f, ms);
+    },
+    clearTimeout: (id: number) => clearTimeout(id),
     AudioContext: class extends FakeContext {
       constructor() {
         super();
@@ -133,15 +161,37 @@ function fakeWindow(withVibrate = true) {
       get visibilityState() {
         return visibility;
       },
+      addEventListener: (t: string, f: () => void) =>
+        docListeners.set(t, [...(docListeners.get(t) ?? []), f]),
+      removeEventListener: (t: string, f: () => void) =>
+        docListeners.set(
+          t,
+          (docListeners.get(t) ?? []).filter((g) => g !== f),
+        ),
     },
-    addEventListener: (t: string, f: (e: Event) => void) =>
-      listeners.set(t, [...(listeners.get(t) ?? []), f]),
+    addEventListener: (
+      t: string,
+      f: (e: Event) => void,
+      o?: { capture?: boolean },
+    ) => {
+      listeners.set(t, [...(listeners.get(t) ?? []), f]);
+      phases.set(t, [...(phases.get(t) ?? []), o?.capture ? "capture" : "bubble"]);
+    },
     removeEventListener: (t: string, f: (e: Event) => void) =>
       listeners.set(
         t,
         (listeners.get(t) ?? []).filter((g) => g !== f),
       ),
   } as unknown as Window & typeof globalThis;
+}
+
+let docListeners: Map<string, (() => void)[]>;
+// the phase each window listener was added for, by event type
+let phases: Map<string, string[]>;
+
+function setVisibility(v: "visible" | "hidden") {
+  visibility = v;
+  for (const f of docListeners.get("visibilitychange") ?? []) f();
 }
 
 function gesture(type = "click", isTrusted = true) {
@@ -161,12 +211,21 @@ function memoryStore(init: Partial<Record<"sound" | "haptics", boolean>> = {}) {
   return store;
 }
 
+// a made engine, with its noise already prepared (the timers run out); the
+// tests of the noise itself call createFeel directly
 function make(opts: { store?: FeelStorage; vibrate?: boolean } = {}) {
-  return createFeel({
+  const feel = createFeel({
     storage: opts.store,
     win: fakeWindow(opts.vibrate ?? true),
     now: () => clock,
   });
+  vi.runAllTimers();
+  return feel;
+}
+
+// an engine as the app makes it, before its noise timers have run
+function bare(store?: FeelStorage) {
+  return createFeel({ storage: store, win: fakeWindow(), now: () => clock });
 }
 
 const sounds = () => contexts[0]?.started.length ?? 0;
@@ -176,6 +235,13 @@ beforeEach(() => {
   resumeSettles = true;
   held = [];
   written = { f: [], peak: [] };
+  buffers = [];
+  contextRate = 48000;
+  channelReads = 0;
+  refuseNodes = false;
+  winTimers = 0;
+  docListeners = new Map();
+  phases = new Map();
   contexts = [];
   vibrations = [];
   listeners = new Map();
@@ -219,17 +285,19 @@ test("a cue plays at +5 ms after the gesture has started audio", () => {
   assert.ok(notes.every((n) => Math.abs(n.at - 2.005) < 1e-9));
 });
 
-function asleep() {
+// audio started by a click, then put to sleep (the first resume has settled)
+async function asleep() {
   const feel = make();
   gesture();
-  const c = contexts[0];
+  await settle();
+  const c = contexts[0]!;
   c.state = "suspended";
   resumeSettles = false;
   return { feel, c, before: c.started.length };
 }
 
 test("a cue on a sleeping context waits for resume and plays when it runs within 150 ms", async () => {
-  const { feel, c, before } = asleep();
+  const { feel, c, before } = await asleep();
   const resumes = c.resumes;
   feel.cue("toggle-on");
   assert.equal(c.started.length, before);
@@ -240,7 +308,7 @@ test("a cue on a sleeping context waits for resume and plays when it runs within
 });
 
 test("a cue whose context runs later than 150 ms after the ask is dropped", async () => {
-  const { feel, c, before } = asleep();
+  const { feel, c, before } = await asleep();
   feel.cue("toggle-on");
   clock += 151;
   await settle();
@@ -248,7 +316,7 @@ test("a cue whose context runs later than 150 ms after the ask is dropped", asyn
 });
 
 test("only the latest cue waits: never two, never a queue", async () => {
-  const { feel, c, before } = asleep();
+  const { feel, c, before } = await asleep();
   feel.cue("toggle-on");
   clock += 40;
   feel.cue("copy");
@@ -257,15 +325,15 @@ test("only the latest cue waits: never two, never a queue", async () => {
   assert.equal(c.started.length - before, 3); // ratchet alone: three notes
 });
 
-test("a press wakes a sleeping context before its control asks for the cue", () => {
-  const { c } = asleep();
+test("a press wakes a sleeping context before its control asks for the cue", async () => {
+  const { c } = await asleep();
   const resumes = c.resumes;
   gesture("pointerdown");
   assert.equal(c.resumes, resumes + 1);
 });
 
 test("Sounds off drops the waiting cue", async () => {
-  const { feel, c, before } = asleep();
+  const { feel, c, before } = await asleep();
   feel.cue("toggle-on");
   feel.setSound(false);
   await settle();
@@ -373,15 +441,50 @@ test("with Sounds off, an event cue still vibrates once the person has used the 
   assert.equal(contexts.length, 0);
 });
 
-test("a mouse press starts audio itself: a tab that chooses on the press is heard", async () => {
+test("before audio has started, presses do nothing; the first click starts it after the control", () => {
   const feel = make();
-  resumeSettles = false;
+  gesture("pointerdown");
   gesture("mousedown");
-  assert.equal(contexts.length, 1);
+  gesture("keydown");
+  assert.equal(contexts.length, 0);
+  // a tab that chooses on the press asks before the click: dropped, not kept
   feel.cue("select");
-  clock += 20;
-  await settle();
-  assert.equal(contexts[0].started.length, 1 + 2); // the prime, then detent
+  gesture("click");
+  assert.equal(contexts.length, 1);
+  assert.equal(sounds(), 1); // the prime only
+  // presses listen in the capture phase; the click that starts audio bubbles
+  assert.deepEqual(phases.get("click"), ["bubble"]);
+  for (const t of ["pointerdown", "mousedown", "keydown"])
+    assert.deepEqual(phases.get(t), ["capture"]);
+  assert.equal(phases.get("pointerup"), undefined);
+  assert.equal(phases.get("touchend"), undefined);
+});
+
+test("the first unlock listens on the window itself, in the bubble phase, never on the document", () => {
+  make();
+  assert.deepEqual(phases.get("click"), ["bubble"]);
+  assert.equal(docListeners.get("click"), undefined);
+  // the window's listener alone starts audio
+  for (const f of listeners.get("click") ?? []) f({ isTrusted: true } as Event);
+  assert.equal(contexts.length, 1);
+});
+
+test("a trusted click the page default-prevented still unlocks", () => {
+  make();
+  const click = { isTrusted: true, defaultPrevented: true, target: null } as unknown as Event;
+  for (const f of listeners.get("click") ?? []) f(click);
+  assert.equal(contexts.length, 1);
+  assert.equal(sounds(), 1); // primed
+});
+
+test("once audio has started, a press on a sleeping context only resumes it", async () => {
+  const { c } = await asleep();
+  const made = contexts.length;
+  const primed = c.started.length;
+  gesture("mousedown");
+  assert.equal(c.resumes, 2);
+  assert.equal(contexts.length, made);
+  assert.equal(c.started.length, primed);
 });
 
 test("no vibrate API (iPhone, desktop): nothing is called and nothing throws", () => {
@@ -410,16 +513,36 @@ test("both switches default on", () => {
   assert.equal(feel.isHapticsOn(), true);
 });
 
-test("the context is suspended one second after the last cue rings out", () => {
+// the idle time before suspending, as feel.ts sets it (Infinity: never while visible)
+const IDLE = (() => {
+  const m = readFileSync(join(__dirname, "feel.ts"), "utf8").match(
+    /^const IDLE_SUSPEND_MS = (Infinity|[\d_]+);$/m,
+  );
+  assert.ok(m);
+  return m[1] === "Infinity" ? Infinity : Number(m[1]!.replace(/_/g, ""));
+})();
+
+test("the idle time before suspending is one of the three allowed", () => {
+  assert.ok([1000, 30000, Infinity].includes(IDLE));
+});
+
+test("while visible the context is suspended IDLE_SUSPEND_MS after the last cue rings out (never, if Infinity)", () => {
   const feel = make();
   gesture();
   feel.cue("select");
-  const c = contexts[0];
-  vi.advanceTimersByTime(900);
-  assert.equal(c.suspends, 0);
-  vi.advanceTimersByTime(300);
-  assert.equal(c.suspends, 1);
-  assert.equal(c.state, "suspended");
+  const c = contexts[0]!;
+  const rung = 50; // detent rings out well inside this
+  if (Number.isFinite(IDLE)) {
+    vi.advanceTimersByTime(IDLE - 100);
+    assert.equal(c.suspends, 0);
+    vi.advanceTimersByTime(100 + rung + 200);
+    assert.equal(c.suspends, 1);
+    assert.equal(c.state, "suspended");
+  } else {
+    vi.advanceTimersByTime(10 * 60_000);
+    assert.equal(c.suspends, 0);
+    assert.equal(c.state, "running");
+  }
 });
 
 test("an unknown cue name does nothing", () => {
@@ -455,10 +578,11 @@ test("at load the stub only listens for gestures: no engine, no context", async 
   vi.resetModules();
   let loads = 0;
   const asked: string[] = [];
+  let created = 0;
   vi.doMock("./feel", () => {
     loads++;
     return {
-      createFeel: () => ({
+      createFeel: () => (created++, {
         cue: (n: string) => asked.push(n),
         setSound() {},
         setHaptics() {},
@@ -495,6 +619,7 @@ test("at load the stub only listens for gestures: no engine, no context", async 
 
     stub.loadFeel();
     await vi.dynamicImportSettled();
+    assert.equal(created, 1); // the recording engine, not the real one
     assert.equal(loads, 1);
 
     // a value set by code, with no gesture: direct cues stay silent
@@ -514,8 +639,10 @@ test("at load the stub only listens for gestures: no engine, no context", async 
     stub.cue("copy");
     stub.cue("warning");
     assert.deepEqual(asked, ["success", "select", "warning"]);
-    on.get("pointerup")!({ isTrusted: true } as Event);
+    // each key of a keypad is its own press (one cue per press)
+    on.get("pointerdown")!({ isTrusted: true } as Event);
     stub.cue("key");
+    on.get("pointerdown")!({ isTrusted: true } as Event);
     stub.cue("delete");
     assert.deepEqual(asked, ["success", "select", "warning", "key", "delete"]);
     assert.equal(FakeContext.made, made);
@@ -523,7 +650,307 @@ test("at load the stub only listens for gestures: no engine, no context", async 
     spy.mockRestore();
     vi.unstubAllGlobals();
     vi.doUnmock("./feel");
+    // let the unmock take effect now: queued with the next test's doMock, the
+    // two are resolved together and the unmock can undo that mock
+    await import("./feel");
   }
+});
+
+test("the stub passes one cue per press: the first one asked", async () => {
+  vi.useRealTimers();
+  vi.resetModules();
+  const asked: string[] = [];
+  let created = 0;
+  vi.doMock("./feel", () => ({
+    createFeel: () => (created++, {
+      cue: (n: string) => asked.push(n),
+      setSound() {},
+      setHaptics() {},
+      isSoundOn: () => true,
+      isHapticsOn: () => true,
+      unlock() {},
+    }),
+  }));
+  const on = new Map<string, (e: Event) => void>();
+  vi.stubGlobal("window", {
+    addEventListener: (t: string, f: (e: Event) => void) => on.set(t, f),
+  });
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem() {} });
+  let t = 50_000;
+  const spy = vi.spyOn(performance, "now").mockImplementation(() => t);
+  const fire = (type: string, extra: Record<string, unknown> = {}) =>
+    on.get(type)!({ isTrusted: true, ...extra } as unknown as Event);
+  const take = () => asked.splice(0);
+  try {
+    const stub = await import("./index");
+    stub.loadFeel();
+    await vi.dynamicImportSettled();
+    assert.equal(created, 1); // the recording engine, not the real one
+
+    // no gesture in the last 1,000 ms: no direct cue passes
+    stub.cue("press");
+    assert.deepEqual(take(), []);
+    fire("pointerdown");
+    t += 1001;
+    stub.cue("toggle-on");
+    assert.deepEqual(take(), []);
+
+    // two direct cues in one press: the second is dropped, however the
+    // press's own pointerup, touchend and click fall between them
+    t += 5000;
+    fire("pointerdown");
+    t += 10;
+    fire("pointerup");
+    fire("touchend");
+    fire("click");
+    stub.cue("side-change");
+    t += 80;
+    stub.cue("sheet-open");
+    stub.cue("select");
+    assert.deepEqual(take(), ["side-change"]);
+
+    // a new press passes again
+    t += 500;
+    fire("pointerdown");
+    stub.cue("sheet-close");
+    assert.deepEqual(take(), ["sheet-close"]);
+
+    // an outcome cue after a direct cue in one press passes
+    t += 500;
+    fire("pointerdown");
+    stub.cue("press");
+    t += 50;
+    stub.cue("success");
+    assert.deepEqual(take(), ["press", "success"]);
+
+    // a direct cue after an outcome cue in one press is dropped
+    t += 500;
+    fire("pointerdown");
+    stub.cue("success");
+    t += 13;
+    stub.cue("copy");
+    assert.deepEqual(take(), ["success"]);
+
+    // event cues are never held back, even in a press that has its cue
+    stub.cue("warning");
+    stub.cue("sent");
+    assert.deepEqual(take(), ["warning", "sent"]);
+
+    // a held key repeating is not a new press; a key going down again is
+    t += 500;
+    fire("keydown", { repeat: false });
+    stub.cue("select");
+    t += 40;
+    fire("keydown", { repeat: true });
+    stub.cue("select");
+    assert.deepEqual(take(), ["select"]);
+    t += 40;
+    fire("keydown", { repeat: false });
+    stub.cue("select");
+    assert.deepEqual(take(), ["select"]);
+
+    // an untrusted pointerdown is not a press
+    t += 500;
+    on.get("pointerdown")!({ isTrusted: false } as Event);
+    stub.cue("toggle-off");
+    assert.deepEqual(take(), []);
+
+    // the window runs from the last gesture: a slider released 3 s after its
+    // press still has its one cue
+    t += 500;
+    fire("pointerdown");
+    t += 3000;
+    fire("pointerup");
+    stub.cue("select");
+    assert.deepEqual(take(), ["select"]);
+  } finally {
+    spy.mockRestore();
+    vi.unstubAllGlobals();
+    vi.doUnmock("./feel");
+    // let the unmock take effect now: queued with the next test's doMock, the
+    // two are resolved together and the unmock can undo that mock
+    await import("./feel");
+  }
+});
+
+/* A fresh first-load stub over a recording engine, with its window listeners
+   fired by hand and its clock moved by hand. */
+type Stub = typeof import("./index");
+async function withStub(
+  run: (s: {
+    stub: Stub;
+    fire: (type: string, extra?: Record<string, unknown>) => void;
+    untrusted: (type: string) => void;
+    advance: (ms: number) => void;
+    take: () => string[];
+  }) => void,
+) {
+  vi.useRealTimers();
+  vi.resetModules();
+  const asked: string[] = [];
+  let created = 0;
+  vi.doMock("./feel", () => ({
+    createFeel: () => (created++, {
+      cue: (n: string) => asked.push(n),
+      setSound() {},
+      setHaptics() {},
+      isSoundOn: () => true,
+      isHapticsOn: () => true,
+      unlock() {},
+    }),
+  }));
+  const on = new Map<string, (e: Event) => void>();
+  vi.stubGlobal("window", {
+    addEventListener: (t: string, f: (e: Event) => void) => on.set(t, f),
+  });
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem() {} });
+  let t = 50_000;
+  const spy = vi.spyOn(performance, "now").mockImplementation(() => t);
+  try {
+    const stub = await import("./index");
+    stub.loadFeel();
+    await vi.dynamicImportSettled();
+    assert.equal(created, 1); // the recording engine, not the real one
+    run({
+      stub,
+      fire: (type, extra = {}) => {
+        const f = on.get(type);
+        assert.ok(f, `the stub listens for ${type}`);
+        f({ isTrusted: true, ...extra } as unknown as Event);
+      },
+      untrusted: (type) => on.get(type)!({ isTrusted: false } as Event),
+      advance: (ms) => {
+        t += ms;
+      },
+      take: () => asked.splice(0),
+    });
+  } finally {
+    spy.mockRestore();
+    vi.unstubAllGlobals();
+    vi.doUnmock("./feel");
+    // let the unmock take effect now: queued with the next test's doMock, the
+    // two are resolved together and the unmock can undo that mock
+    await import("./feel");
+  }
+}
+
+test("a touch tap is one press: a cue at mousedown and one in the click give 1", async () => {
+  await withStub(({ stub, fire, advance, take }) => {
+    fire("pointerdown");
+    advance(4);
+    fire("pointerup");
+    fire("touchend");
+    advance(3);
+    stub.cue("select"); // asked at mousedown, as the tabs choose
+    advance(5);
+    fire("click");
+    stub.cue("sheet-open"); // asked in the click's handler
+    assert.deepEqual(take(), ["select"]);
+  });
+});
+
+test("a mouse click is one press: a cue at mousedown and one after the click give 1", async () => {
+  await withStub(({ stub, fire, advance, take }) => {
+    fire("pointerdown");
+    advance(3);
+    stub.cue("select"); // mousedown
+    advance(60);
+    fire("pointerup");
+    fire("click");
+    stub.cue("mode-change");
+    assert.deepEqual(take(), ["select"]);
+  });
+});
+
+test("two bare clicks 300 ms apart (assistive activation) are two presses: 2", async () => {
+  await withStub(({ stub, fire, advance, take }) => {
+    fire("click");
+    stub.cue("press");
+    advance(300);
+    fire("click");
+    stub.cue("press");
+    assert.deepEqual(take(), ["press", "press"]);
+  });
+});
+
+test("Enter held on a button is one press: its repeated keydowns and clicks give 1", async () => {
+  await withStub(({ stub, fire, advance, take }) => {
+    fire("keydown", { repeat: false });
+    fire("click");
+    stub.cue("press");
+    for (let i = 0; i < 3; i++) {
+      advance(33);
+      fire("keydown", { repeat: true });
+      fire("click");
+      stub.cue("press");
+    }
+    assert.deepEqual(take(), ["press"]);
+  });
+});
+
+test("a drag with no click, then a bare click 400 ms later: the click joins the open press, 1", async () => {
+  await withStub(({ stub, fire, advance, take }) => {
+    fire("pointerdown");
+    advance(250);
+    fire("pointerup"); // moved off: no click
+    advance(400);
+    fire("click");
+    stub.cue("select");
+    // the drag passed no cue, so the click's is the press's first
+    assert.deepEqual(take(), ["select"]);
+  });
+});
+
+test("an untrusted click starts nothing; with no trusted gesture in the window the cue is refused", async () => {
+  await withStub(({ stub, fire, untrusted, advance, take }) => {
+    untrusted("click");
+    stub.cue("press");
+    assert.deepEqual(take(), []);
+    fire("pointerdown");
+    stub.cue("select");
+    untrusted("click");
+    stub.cue("press");
+    assert.deepEqual(take(), ["select"]);
+    advance(1001);
+    untrusted("click");
+    stub.cue("press");
+    assert.deepEqual(take(), []);
+  });
+});
+
+test("a label's click and the click sent on to its control are one press: 1", async () => {
+  await withStub(({ stub, fire, advance, take }) => {
+    fire("pointerdown");
+    advance(40);
+    fire("pointerup");
+    fire("click"); // the label
+    stub.cue("toggle-on");
+    fire("click"); // its control, at the same clock reading
+    stub.cue("toggle-on");
+    assert.deepEqual(take(), ["toggle-on"]);
+    // the same with no pointer (assistive activation of the label)
+    advance(2000);
+    fire("click");
+    stub.cue("toggle-off");
+    fire("click");
+    stub.cue("toggle-off");
+    assert.deepEqual(take(), ["toggle-off"]);
+  });
+});
+
+test("a bare click joins the press closed by a click up to 50 ms before it, and starts one after", async () => {
+  await withStub(({ stub, fire, advance, take }) => {
+    fire("click");
+    stub.cue("select");
+    advance(50);
+    fire("click");
+    stub.cue("select");
+    assert.deepEqual(take(), ["select"]);
+    advance(51);
+    fire("click");
+    stub.cue("select");
+    assert.deepEqual(take(), ["select"]);
+  });
 });
 
 test("the engine module does nothing at evaluation", async () => {
@@ -640,4 +1067,368 @@ test("key and delete wait for a visible page like every cue", () => {
   feel.cue("key");
   feel.cue("delete");
   assert.deepEqual(vibrations, []);
+});
+
+/* The noise is made off every caller's path: on the window's own timers,
+   from createFeel, in slices, with no context; a cue never makes it. */
+
+test("a first noise cue after the prepare timers have run does no fill inside cue()", () => {
+  const feel = bare();
+  vi.runAllTimers();
+  gesture(); // the context is made; the finished noise is copied into it
+  const random = vi.spyOn(Math, "random");
+  const reads = channelReads;
+  const made = buffers.length;
+  try {
+    feel.cue("select");
+    // one random start offset per noise note, as before; no 96,000-sample loop
+    assert.equal(random.mock.calls.length, 1);
+    assert.equal(channelReads, reads);
+    assert.equal(buffers.length, made);
+    assert.ok(sounds() > 1);
+  } finally {
+    random.mockRestore();
+  }
+});
+
+test("the noise is two seconds at 48 kHz, made in slices on the window's timers, with no context", () => {
+  bare();
+  assert.equal(contexts.length, 0);
+  assert.equal(vi.getTimerCount(), 1);
+  const random = vi.spyOn(Math, "random");
+  try {
+    vi.runOnlyPendingTimers();
+    assert.equal(random.mock.calls.length, 8192);
+    vi.runAllTimers();
+    assert.equal(random.mock.calls.length, 96000);
+  } finally {
+    random.mockRestore();
+  }
+  assert.equal(winTimers, 12);
+  assert.equal(contexts.length, 0);
+  assert.equal(buffers.length, 0);
+});
+
+test("the engine's timers are the window's own; none without a window", () => {
+  const src = readFileSync(join(__dirname, "feel.ts"), "utf8");
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.deepEqual(code.match(/(?<![.\w])(setTimeout|clearTimeout)\(/g) ?? [], []);
+  createFeel({ now: () => clock });
+  assert.equal(vi.getTimerCount(), 0);
+});
+
+test("a cue before the noise is ready returns at once, fills nothing and throws nothing", () => {
+  const feel = bare();
+  gesture();
+  const random = vi.spyOn(Math, "random");
+  try {
+    assert.doesNotThrow(() => feel.cue("select"));
+    assert.equal(random.mock.calls.length, 0);
+  } finally {
+    random.mockRestore();
+  }
+  assert.equal(sounds(), 1); // the prime only
+});
+
+test("a cue before the noise takes the waiting slot: it plays if the noise is ready within 150 ms", () => {
+  const feel = bare();
+  gesture();
+  feel.cue("select");
+  clock += 150;
+  vi.runAllTimers();
+  assert.equal(sounds(), 1 + 2); // the prime, then detent
+  assert.equal(buffers.filter((b) => b.n === 96000).length, 1);
+});
+
+test("a cue before the noise is dropped if the noise comes later than 150 ms", () => {
+  const feel = bare();
+  gesture();
+  feel.cue("select");
+  clock += 151;
+  vi.runAllTimers();
+  assert.equal(sounds(), 1);
+});
+
+test("before the noise, only the latest cue waits", () => {
+  const feel = bare();
+  gesture();
+  feel.cue("toggle-on");
+  clock += 40;
+  feel.cue("copy");
+  vi.runAllTimers();
+  assert.equal(sounds(), 1 + 3); // the prime, then ratchet alone
+});
+
+test("Sounds off makes no noise; the tap that turns it on starts the noise and is heard", () => {
+  const feel = bare(memoryStore({ sound: false }));
+  assert.equal(vi.getTimerCount(), 0);
+  activation.hasBeenActive = true;
+  feel.setSound(true); // inside the switch's tap: the context is made
+  feel.cue("toggle-on");
+  assert.equal(sounds(), 1);
+  clock += 20;
+  vi.runAllTimers();
+  assert.equal(sounds(), 1 + 6); // the prime, then clack
+});
+
+test("Sounds off stops a noise in the making; Sounds on carries it on", () => {
+  const feel = bare();
+  const random = vi.spyOn(Math, "random");
+  try {
+    vi.runOnlyPendingTimers();
+    vi.runOnlyPendingTimers();
+    feel.setSound(false);
+    assert.equal(vi.getTimerCount(), 0);
+    assert.equal(random.mock.calls.length, 2 * 8192);
+    feel.setSound(true);
+    vi.runAllTimers();
+    assert.equal(random.mock.calls.length, 96000);
+  } finally {
+    random.mockRestore();
+  }
+});
+
+test("any context rate: the noise is a 48 kHz buffer the context resamples", () => {
+  const feel = bare();
+  vi.runAllTimers();
+  contextRate = 44100;
+  gesture();
+  feel.cue("select");
+  assert.equal(contexts[0]!.sampleRate, 44100);
+  const noise = buffers.filter((b) => b.n > 1);
+  assert.deepEqual(
+    noise.map((b) => [b.n, b.rate]),
+    [[96000, 48000]],
+  );
+  assert.ok(noise[0]!.data.some((x) => x !== 0));
+  assert.ok(sounds() > 1);
+});
+
+test("a render that throws inside the resume callback leaves no unhandled rejection", async () => {
+  const seen: unknown[] = [];
+  const onReject = (e: unknown) => seen.push(e);
+  process.on("unhandledRejection", onReject);
+  try {
+    const { feel, c, before } = await asleep();
+    refuseNodes = true;
+    assert.doesNotThrow(() => feel.cue("select"));
+    clock += 20;
+    await settle();
+    vi.useRealTimers();
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(c.started.length, before);
+    assert.deepEqual(seen, []);
+  } finally {
+    process.off("unhandledRejection", onReject);
+  }
+});
+
+test("a hidden page lets go of the context once the last cue has rung out", async () => {
+  const feel = make();
+  gesture();
+  await settle();
+  feel.cue("select");
+  const c = contexts[0]!;
+  setVisibility("hidden");
+  vi.advanceTimersByTime(60);
+  assert.equal(c.suspends, 1);
+  // and visible again, a press wakes it as before
+  setVisibility("visible");
+  gesture("pointerdown");
+  assert.equal(c.state, "running");
+});
+
+/* Hygiene: one prime, one pending resume, a failed context closed, and a
+   pause before trying again. */
+
+test("the prime happens once, at the first unlock, never again", async () => {
+  const { c } = await asleep();
+  const primes = () => buffers.filter((b) => b.n === 1).length;
+  assert.equal(primes(), 1);
+  gesture("pointerdown");
+  gesture("click");
+  gesture("click");
+  await settle();
+  c.state = "suspended";
+  gesture("click");
+  assert.equal(primes(), 1);
+});
+
+test("at most one resume() is pending; the waiting cue rides it", async () => {
+  const { feel, c, before } = await asleep();
+  gesture("pointerdown");
+  gesture("mousedown");
+  gesture("click");
+  feel.cue("select");
+  assert.equal(c.resumes, 2); // the first unlock's, then this tap's one
+  assert.equal(held.length, 1);
+  clock += 20;
+  await settle();
+  assert.equal(c.started.length - before, 2); // detent
+  // settled: the next sleep can be woken again
+  c.state = "suspended";
+  gesture("pointerdown");
+  assert.equal(c.resumes, 3);
+});
+
+let gainThrows = false;
+let constructions = 0;
+let closes = 0;
+
+function failingWindow() {
+  const w = fakeWindow() as unknown as { AudioContext: unknown };
+  w.AudioContext = class extends FakeContext {
+    constructor() {
+      super();
+      constructions++;
+      if (!gainThrows) throw new Error("no audio");
+    }
+    createGain(): FakeNode {
+      throw new Error("no gain");
+    }
+    close() {
+      closes++;
+      return Promise.resolve();
+    }
+  };
+  return w as unknown as Window & typeof globalThis;
+}
+
+test("a context made before a failure is closed, not kept", () => {
+  gainThrows = true;
+  constructions = 0;
+  closes = 0;
+  try {
+    const feel = createFeel({ win: failingWindow(), now: () => clock });
+    vi.runAllTimers();
+    gesture("click");
+    assert.equal(constructions, 1);
+    assert.equal(closes, 1);
+    assert.doesNotThrow(() => feel.cue("select"));
+  } finally {
+    gainThrows = false;
+  }
+});
+
+test("after a failed construction, none for 5 s, and none after three", () => {
+  constructions = 0;
+  createFeel({ win: failingWindow(), now: () => clock });
+  vi.runAllTimers();
+  gesture("click");
+  assert.equal(constructions, 1);
+  clock += 4999;
+  gesture("click");
+  gesture("click");
+  assert.equal(constructions, 1);
+  clock += 1;
+  gesture("click");
+  assert.equal(constructions, 2);
+  clock += 5000;
+  gesture("click");
+  assert.equal(constructions, 3);
+  clock += 60_000;
+  gesture("click");
+  gesture("click");
+  assert.equal(constructions, 3);
+});
+
+/* A resume() that never settles does not silence the engine for good, and a
+   page shown again is resumed without waiting for a press. */
+
+test("a resume that never settles: within 1,000 ms no new ask; after it, a press asks again and a cue plays once it runs", async () => {
+  const { feel, c, before } = await asleep();
+  gesture("pointerdown"); // asks; this promise is never let go
+  const lost = held.splice(0);
+  assert.equal(c.resumes, 2);
+  assert.equal(lost.length, 1);
+  clock += 999;
+  gesture("pointerdown");
+  assert.equal(c.resumes, 2);
+  clock += 201; // 1,200 ms after the lost ask
+  gesture("pointerdown");
+  assert.equal(c.resumes, 3);
+  feel.cue("select");
+  clock += 20;
+  await settle(); // this one runs
+  assert.equal(c.started.length - before, 2); // detent
+});
+
+test("an old resume settling after a newer ask does not clear the newer one's latch", async () => {
+  const { c } = await asleep();
+  gesture("pointerdown");
+  const old = held.splice(0);
+  clock += 1200;
+  gesture("pointerdown"); // a newer ask, still pending
+  assert.equal(c.resumes, 3);
+  c.state = "suspended"; // the old promise settles, but the context is not running yet
+  for (const go of old) go();
+  await Promise.resolve();
+  await Promise.resolve();
+  c.state = "suspended";
+  clock += 100;
+  gesture("pointerdown"); // the newer ask is 100 ms old: nothing new
+  assert.equal(c.resumes, 3);
+});
+
+test("shown again after being hidden, the context is resumed once with no gesture", async () => {
+  const { c } = await asleep();
+  const resumes = c.resumes;
+  setVisibility("hidden");
+  setVisibility("visible");
+  assert.equal(c.resumes, resumes + 1);
+  assert.equal(contexts.length, 1);
+  assert.equal(listeners.get("pointerdown")?.length, 1);
+});
+
+test("shown again before the first unlock, nothing is resumed or made", () => {
+  make();
+  setVisibility("hidden");
+  setVisibility("visible");
+  assert.equal(contexts.length, 0);
+});
+
+test("shown again with Sounds off, nothing is resumed", async () => {
+  const { feel, c } = await asleep();
+  feel.setSound(false);
+  const resumes = c.resumes;
+  setVisibility("hidden");
+  setVisibility("visible");
+  assert.equal(c.resumes, resumes);
+});
+
+test("shown again and resumed with no cue, it is suspended again after the idle time", async () => {
+  const { c } = await asleep();
+  vi.advanceTimersByTime(IDLE + 1000); // the unlock's own suspend timer runs out
+  const suspends = c.suspends;
+  setVisibility("hidden");
+  setVisibility("visible");
+  await settle(); // the resume completes
+  assert.equal(c.state, "running");
+  vi.advanceTimersByTime(IDLE - 100);
+  assert.equal(c.suspends, suspends);
+  vi.advanceTimersByTime(200);
+  assert.equal(c.suspends, suspends + 1);
+});
+
+test("hidden while a suspend timer is pending, it still suspends as soon as the cue has rung out", async () => {
+  const feel = make();
+  gesture();
+  await settle();
+  feel.cue("select");
+  const c = contexts[0]!;
+  assert.ok(vi.getTimerCount() >= 1); // the idle time's timer
+  vi.advanceTimersByTime(10);
+  setVisibility("hidden");
+  vi.advanceTimersByTime(60);
+  assert.equal(c.suspends, 1);
+});
+
+test("a cue dropped on hide is not played when the page is shown again", async () => {
+  const { feel, c, before } = await asleep();
+  feel.cue("select"); // waits on the resume
+  setVisibility("hidden");
+  setVisibility("visible");
+  clock += 20;
+  await settle();
+  assert.equal(c.started.length, before);
 });
