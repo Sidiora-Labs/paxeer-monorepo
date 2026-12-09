@@ -322,7 +322,7 @@ const PreviewCell: FC<{
       justify={"start"}
       gap={1}
       className={cn(
-        "oui-relative oui-max-w-full oui-min-w-0",
+        "oui-relative oui-max-w-full oui-min-w-0 [&>span:first-child]:oui-min-w-0 [&>span:first-child]:oui-truncate",
         order.side === OrderSide.BUY && "oui-text-trade-profit",
         order.side === OrderSide.SELL && "oui-text-trade-loss",
         grayCell(order) && "oui-text-base-contrast-20",
