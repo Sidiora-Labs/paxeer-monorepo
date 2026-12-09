@@ -14,30 +14,11 @@
   checked here.
 */
 
-export type CueName =
-  | "press"
-  | "confirm"
-  | "toggle-on"
-  | "toggle-off"
-  | "select"
-  | "mode-change"
-  | "side-change"
-  | "sheet-open"
-  | "sheet-close"
-  | "copy"
-  | "pull-release"
-  | "success"
-  | "error"
-  | "sent"
-  | "received"
-  | "cancelled"
-  | "warning";
+// feel.ts sha256 c6905a8addd9d1c970209a221948e88baf53ab46293383d2b9e49f4279adbaaf
+// (the engine's bytes; another app's copy of ./feel must hash the same)
+import type { CueName, FeelStorage } from "./feel";
 
-/** The app's storage for the two switches; each app maps the names to its own keys. */
-export interface FeelStorage {
-  get(name: "sound" | "haptics"): boolean | undefined;
-  set(name: "sound" | "haptics", on: boolean): void;
-}
+export type { CueName, FeelStorage };
 
 interface FeelEngine {
   cue(name: CueName): void;
@@ -148,9 +129,11 @@ export function loadFeel(store?: FeelStorage): void {
   loading = true;
   import("./feel")
     .then((m) => {
-      engine = m.createFeel(storage);
-      if (pendingSound !== undefined) engine.setSound(pendingSound);
-      if (pendingHaptics !== undefined) engine.setHaptics(pendingHaptics);
+      engine = m.createFeel({
+        storage,
+        sound: pendingSound,
+        haptics: pendingHaptics,
+      });
     })
     .catch(() => {
       loading = false;
