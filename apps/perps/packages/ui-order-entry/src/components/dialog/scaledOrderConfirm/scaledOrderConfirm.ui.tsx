@@ -8,6 +8,7 @@ import {
   Grid,
   DataTable,
   cn,
+  cue,
   Badge,
   TokenIcon,
   Tooltip,
@@ -38,6 +39,7 @@ export const ScaledOrderConfirm = (props: ScaledOrderConfirmProps) => {
   };
 
   const onConfirm = () => {
+    cue("confirm");
     props.resolve();
     props.close?.();
   };
