@@ -396,6 +396,10 @@ const PRESSES = ["pointerdown", "mousedown", "keydown"] as const;
 // a resume() still pending this long may be asked again: a promise that never
 // settles must not leave the engine silent until the page is reloaded
 const RESUME_PENDING_MS = 1000;
+// a suspend() still pending this long no longer holds cues back: after it the
+// context's own state is read again, so a promise that never settles cannot
+// leave every cue waiting until the page is reloaded
+const SUSPEND_PENDING_MS = 1000;
 // after a failed construction none for this long, and none after three
 const RETRY_MS = 5000;
 const MAX_FAILURES = 3;
@@ -443,8 +447,13 @@ export function createFeel(opts: FeelOptions = {}) {
   let failures = 0;
   let failedAt = -Infinity;
   let suspendTimer: number | undefined;
-  // a suspend in flight: the context still reads "running" but is stopping
-  let suspending = false;
+  // the suspend() in flight: the context can still read "running" while it
+  // stops, so no cue is written into it for SUSPEND_PENDING_MS after the ask.
+  // Each ask has its own number, so an old one settling late clears nothing
+  // newer.
+  let suspendAsked = -Infinity;
+  let suspendSeq = 0;
+  const suspending = () => now() - suspendAsked < SUSPEND_PENDING_MS;
   // the one cue waiting for the context to run
   let waiting: { name: CueName; askedAt: number } | null = null;
   let lastAny = -Infinity;
@@ -500,7 +509,6 @@ export function createFeel(opts: FeelOptions = {}) {
       }
       return null;
     }
-    bufferNoise(c);
     return c;
   }
 
@@ -557,7 +565,7 @@ export function createFeel(opts: FeelOptions = {}) {
   }
 
   /** Running, and not about to suspend: a cue can be written into it now. */
-  const ready = (c: AudioContext) => c.state === "running" && !suspending;
+  const ready = (c: AudioContext) => c.state === "running" && !suspending();
   // every sound starts with a noise burst, so a cue needs the noise too
   const playable = (c: AudioContext) => ready(c) && noise !== null;
 
@@ -615,6 +623,9 @@ export function createFeel(opts: FeelOptions = {}) {
     if (!sound) return;
     const c = makeContext();
     if (!c) return;
+    // the noise into the context's buffer, here so a copy that failed is
+    // tried again on the next click; once it is there this does nothing
+    bufferNoise(c);
     if (!unlocked) {
       unlocked = true;
       prime(c);
@@ -738,9 +749,10 @@ export function createFeel(opts: FeelOptions = {}) {
       suspendTimer = undefined;
       if (waiting && now() - waiting.askedAt > STALE_CUE_MS) waiting = null;
       if (c !== ctx || waiting || !ready(c)) return;
-      suspending = true;
+      const seq = ++suspendSeq;
+      suspendAsked = now();
       const settled = () => {
-        suspending = false;
+        if (seq === suspendSeq) suspendAsked = -Infinity;
       };
       try {
         c.suspend().then(settled, settled);

@@ -84,8 +84,13 @@ class FakeContext {
   }
   suspend() {
     this.suspends++;
-    this.state = "suspended";
-    return Promise.resolve();
+    if (suspendSettles) {
+      this.state = "suspended";
+      return Promise.resolve();
+    }
+    // held open: the state is left as it reads (a test sets it), and the
+    // promise settles only when the test lets it go
+    return new Promise<void>((done) => heldSuspends.push(done));
   }
   createGain() {
     return new FakeNode(this);
@@ -101,6 +106,10 @@ class FakeContext {
     return new FakeNode(this);
   }
   createBuffer(_c: number, n: number, rate = this.sampleRate) {
+    if (n === 96000 && noiseBufferFailures > 0) {
+      noiseBufferFailures--;
+      throw new Error("out of memory");
+    }
     const data = new Float32Array(n);
     buffers.push({ n, rate, data });
     return {
@@ -119,6 +128,11 @@ let buffers: { n: number; rate: number; data: Float32Array }[] = [];
 let channelReads = 0;
 
 let resumeSettles = true;
+let suspendSettles = true;
+// the next this many noise buffers (96,000 samples) fail to be made
+let noiseBufferFailures = 0;
+// suspend() calls held open until a test lets them go
+let heldSuspends: (() => void)[] = [];
 // resume() calls held open until settle() lets the context run
 let held: (() => void)[] = [];
 const settle = async () => {
@@ -234,6 +248,9 @@ beforeEach(() => {
   vi.useFakeTimers();
   resumeSettles = true;
   held = [];
+  suspendSettles = true;
+  heldSuspends = [];
+  noiseBufferFailures = 0;
   written = { f: [], peak: [] };
   buffers = [];
   contextRate = 48000;
@@ -1431,4 +1448,122 @@ test("a cue dropped on hide is not played when the page is shown again", async (
   clock += 20;
   await settle();
   assert.equal(c.started.length, before);
+});
+
+/* A suspend() that never settles does not hold cues back for good: after
+   1,000 ms the context's own state is read again. */
+
+// audio started and running, then left idle until the idle time asks for a
+// suspend whose promise is held open; the state still reads "running"
+async function suspendInFlight() {
+  const feel = make();
+  gesture();
+  await settle();
+  const c = contexts[0]!;
+  suspendSettles = false;
+  vi.advanceTimersByTime(IDLE + 1000);
+  assert.equal(c.suspends, 1);
+  assert.equal(heldSuspends.length, 1);
+  return { feel, c, before: c.started.length };
+}
+
+test("a suspend that never settles: 1.5 s later, the context reading running, a press is heard", async () => {
+  const { feel, c, before } = await suspendInFlight();
+  clock += 1500;
+  gesture("pointerdown");
+  feel.cue("select");
+  assert.equal(c.started.length - before, 2); // detent, at once
+});
+
+test("a suspend that never settles and the state reads suspended: a press resumes it and is heard", async () => {
+  const { feel, c, before } = await suspendInFlight();
+  c.state = "suspended";
+  clock += 1500;
+  const resumes = c.resumes;
+  gesture("pointerdown");
+  assert.equal(c.resumes, resumes + 1);
+  await settle(); // the resume completes
+  feel.cue("select");
+  assert.equal(c.started.length - before, 2); // detent
+});
+
+test("an old suspend settling late, after a newer one was asked, clears nothing newer", async () => {
+  const { feel, c, before } = await suspendInFlight();
+  const first = heldSuspends.splice(0);
+  clock += 1500;
+  feel.cue("select"); // past the bound: plays, and its ring-out sets the idle timer again
+  assert.equal(c.started.length - before, 2);
+  vi.advanceTimersByTime(IDLE + 1000);
+  assert.equal(c.suspends, 2); // the newer ask, also held open
+  for (const go of first) go(); // the first settles now
+  await Promise.resolve();
+  await Promise.resolve();
+  clock += 100;
+  feel.cue("toggle-on"); // inside the newer ask's 1,000 ms: still held back
+  await settle();
+  assert.equal(c.started.length - before, 2);
+});
+
+test("a cue asked while a suspend is in flight waits and rides the wake, as before", async () => {
+  const { feel, c, before } = await suspendInFlight();
+  resumeSettles = false;
+  clock += 20;
+  feel.cue("select"); // the state reads "running", but it is stopping
+  assert.equal(c.started.length, before);
+  assert.equal(held.length, 1); // a resume rides behind the suspend
+  c.state = "suspended";
+  for (const go of heldSuspends.splice(0)) go();
+  await Promise.resolve();
+  clock += 20;
+  await settle(); // the resume completes
+  assert.equal(c.started.length - before, 2); // detent
+});
+
+test("a suspend that settles normally: a press right after it resumes and the cue plays at once", async () => {
+  const feel = make();
+  gesture();
+  await settle();
+  const c = contexts[0]!;
+  vi.advanceTimersByTime(IDLE + 1000); // suspended, the promise settled
+  assert.equal(c.state, "suspended");
+  await Promise.resolve();
+  const before = c.started.length;
+  clock += 10; // well inside 1,000 ms of the ask
+  gesture("pointerdown");
+  await settle();
+  feel.cue("select");
+  assert.equal(c.started.length - before, 2); // detent
+});
+
+/* A failed copy of the noise into the context's buffer is tried again on the
+   next click, not left silent until the page is reloaded. */
+
+test("the noise buffer fails once: the next trusted click copies it, and the cue after that is heard", async () => {
+  const feel = make();
+  noiseBufferFailures = 1;
+  gesture(); // the context is made; its noise buffer fails
+  await settle();
+  const c = contexts[0]!;
+  assert.equal(buffers.filter((b) => b.n === 96000).length, 0);
+  clock += 1000;
+  feel.cue("select"); // no noise: it waits, and is dropped
+  clock += 200;
+  await settle();
+  const before = c.started.length;
+  gesture(); // the next click copies the noise
+  assert.equal(buffers.filter((b) => b.n === 96000).length, 1);
+  clock += 1000;
+  feel.cue("select");
+  assert.equal(c.started.length - before, 2); // detent
+});
+
+test("with nothing failing, later clicks make no second noise buffer", async () => {
+  make();
+  gesture();
+  await settle();
+  for (let i = 0; i < 5; i++) {
+    clock += 500;
+    gesture();
+  }
+  assert.equal(buffers.filter((b) => b.n === 96000).length, 1);
 });
