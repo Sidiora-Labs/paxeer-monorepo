@@ -58,12 +58,12 @@ export const MarketsList: FC<MarketsListProps> = (props) => {
         classNames={{
           root: props.tableClassNames?.root,
           body: cn(
-            "oui-tabular-nums [.oui-expandMarkets-list_&_.oui-table-tbody-td]:oui-py-0",
+            "oui-tabular-nums [.oui-expandMarkets-list_&_.oui-table-tbody-td]:oui-py-0 [.oui-layout-grid-item_.oui-expandMarkets-list_&_td:first-child]:!oui-ps-1 [.oui-layout-grid-item_.oui-expandMarkets-list_&_td:last-child]:!oui-pe-1",
             loading && "oui-invisible",
             props.tableClassNames?.body,
           ),
           header: cn(
-            "oui-h-8 xl:oui-h-10 oui-text-2xs [.oui-expandMarkets-list_&>th]:!oui-tracking-normal [.oui-expandMarkets-list_&>th]:!oui-normal-case [.oui-expandMarkets-list_&>th]:!oui-font-normal [.oui-expandMarkets-list_&_th_div]:oui-gap-x-0.5 [.oui-expandMarkets-list_&_svg]:oui-shrink-0 [.oui-expandMarkets-list_&>th:not(:first-child)>div]:oui-flex [.oui-expandMarkets-list_&>th:not(:first-child)>div]:oui-justify-end",
+            "oui-h-8 xl:oui-h-10 oui-text-2xs [.oui-expandMarkets-list_&>th]:!oui-tracking-normal [.oui-expandMarkets-list_&>th]:!oui-normal-case [.oui-expandMarkets-list_&>th]:!oui-font-normal [.oui-expandMarkets-list_&_th_div]:oui-gap-x-0.5 [.oui-expandMarkets-list_&_svg]:oui-shrink-0 [.oui-expandMarkets-list_&>th:not(:first-child)>div]:oui-flex [.oui-expandMarkets-list_&>th:not(:first-child)>div]:oui-justify-end [.oui-layout-grid-item_.oui-expandMarkets-list_&>th:first-child]:!oui-ps-1 [.oui-layout-grid-item_.oui-expandMarkets-list_&>th:last-child]:!oui-pe-1 [.oui-layout-grid-item_.oui-expandMarkets-list_&>th:nth-child(1)]:!oui-w-[96px] [.oui-layout-grid-item_.oui-expandMarkets-list_&>th:nth-child(2)]:!oui-w-[64px] [.oui-layout-grid-item_.oui-expandMarkets-list_&>th:nth-child(3)]:!oui-w-[67px] [.oui-layout-grid-item_.oui-expandMarkets-list_&_th_div]:!oui-gap-x-0 [.oui-layout-grid-item_.oui-expandMarkets-list_&_th_svg]:!oui-size-2.5",
             props.tableClassNames?.header,
           ),
           scroll: props.tableClassNames?.scroll,
