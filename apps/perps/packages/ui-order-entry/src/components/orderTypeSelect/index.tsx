@@ -112,7 +112,7 @@ export const OrderTypeSelect = (props: {
 
     return (
       <div
-        className="oui-flex oui-w-full oui-gap-1"
+        className="oui-flex oui-w-full oui-gap-1 [.oui-layout-grid-item_&_button]:oui-px-1"
         data-testid="oui-testid-orderEntry-orderType-desktop"
       >
         <button
