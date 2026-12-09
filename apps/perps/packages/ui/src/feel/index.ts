@@ -23,7 +23,7 @@
   of its own.
 */
 
-// feel.ts sha256 def0b290ecea6a3732f3a62c0e81dad8f861817ebafdf52dcf8dada00b4a617e
+// feel.ts sha256 fadfd105a495e54d81fb172ce59d0a5e868722fba2a039c5c873b42f2aeda6d2
 // (the engine's bytes; another app's copy of ./feel must hash the same)
 import type { CueName, FeelStorage } from "./feel";
 
