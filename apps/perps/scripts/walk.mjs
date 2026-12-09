@@ -44,6 +44,11 @@
 // Every result is read once the page (or, for the order form, the form) has settled: no change to it for a short quiet
 // window and no finite animation running, waited for by that condition (capped), never on a fixed timer; an inline
 // overlay is what a tap added to the page as it stood, settled, just before the tap.
+// Every control is pressed ONCE: never a second press of the same control on a failure (a control that needs two presses
+// where the baseline needs one must read as a difference). Before the press the page has settled and the control's box
+// is stable (the same box on two reads 200 ms apart) and hit-testable at its centre; the press's result is then waited
+// for by condition, with caps of 10-20 s, so a slow host costs time, not a verdict. An opened overlay is pinned when it is
+// chosen (marked, then read through the mark), so its role, controls and text come from the same element.
 //  - requests: per route, method + origin role (web, api, feed, other:<host>) + normalised path, as a set.
 //  - writes: every attempted write (any DELETE/PUT/PATCH; a POST that is not a GraphQL query, a JSON-RPC read or the
 //    app's own presence heartbeat; a send/sign/estimate RPC; a stub-provider sign/send). They are aborted, never sent.
@@ -110,6 +115,7 @@ async function safeClick(loc, why, { allow = null, timeout = 15000, force = fals
     (DENY.test(name) && !(allow && allow.test(name))) ||
     (d.inConnect && !(allow && allow.test(name)));   // in the connect dialog only the allowed choice is ever pressed
   if (bad) { refusedNow().push({ why, name: name.slice(0, 80), id: d.id, testid: d.testid }); return { ok: false, err: "refused" }; }
+  await readyToPress(loc, { force });
   try { await loc.click({ timeout, force }); return { ok: true }; } catch (e) { healthNow().clickFailures++; return { ok: false, err: "unclickable" }; }
 }
 
@@ -360,7 +366,7 @@ function multisetMinus(a, b) {   // raw entry arrays
 const OVERFLOW_ARROWS = ".oui-symbol-info-bar-desktop button.oui-absolute.oui-inset-y-0, button.oui-scroll-indicator-leading, button.oui-scroll-indicator-tailing";
 async function rawControls(loc) {
   try {
-    const entries = parseAria(await loc.ariaSnapshot({ timeout: 8000 })).map(entryOf);
+    const entries = parseAria(await loc.ariaSnapshot({ timeout: 15000 })).map(entryOf);
     const arrows = await loc.evaluate((root, sel) => [...root.querySelectorAll(sel)].filter((e) => e.checkVisibility())
       .map((e) => (e.getAttribute("aria-label") || e.textContent || "").replace(/\s+/g, " ").trim()), OVERFLOW_ARROWS).catch(() => []);
     return multisetMinus(entries, arrows.map((name) => entryOf({ role: "button", name, states: [] })));
@@ -415,7 +421,7 @@ async function newCtx(env, mode, { stub = false } = {}) {
 // The page (or one part of it) has settled: no DOM change under ROOT for QUIET ms and no finite animation running anywhere
 // in the document (a sheet sliding in, a menu fading out). Waited for by that condition; CAP bounds it on a page that keeps
 // changing. Returns whether it settled within the cap.
-async function settled(page, { root = "body", quiet = 400, cap = 6000 } = {}) {
+async function settled(page, { root = "body", quiet = 400, cap = 10000 } = {}) {
   const loc = page.locator(root).first();
   if (!(await loc.count().catch(() => 0))) return false;
   return loc.evaluate((el, { quiet, cap }) => new Promise((resolve) => {
@@ -430,6 +436,26 @@ async function settled(page, { root = "body", quiet = 400, cap = 6000 } = {}) {
     setTimeout(tick, 50);
   }), { quiet, cap }).catch(() => false);
 }
+// The one press of a control waits for a settled page and the control's stable box (two reads 200 ms apart agree) that is
+// hit-testable at its centre (the element there is the control or inside it); up to 10 s, by that condition.
+async function readyToPress(loc, { force = false } = {}) {
+  const page = loc.page();
+  await settled(page);
+  await loc.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
+  let prev = null;
+  for (const t0 = Date.now(); Date.now() - t0 < 10000; await sleep(200)) {
+    const box = await loc.boundingBox().catch(() => null);
+    const same = box && prev && ["x", "y", "width", "height"].every((k) => Math.abs(box[k] - prev[k]) < 0.5);
+    prev = box;
+    if (!same) continue;
+    if (force) return true;
+    const hit = await loc.evaluate((el) => { const r = el.getBoundingClientRect();
+      const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!e && (e === el || el.contains(e) || e.contains(el)); }).catch(() => false);
+    if (hit) return true;
+  }
+  return false;
+}
 async function load(page, url) {
   await page.goto(url, { waitUntil: "domcontentloaded", timeout: 90000 });
   // the app shell (header or main) and, on trade pages, the order form: waited for, not assumed (a loaded host is slow)
@@ -439,11 +465,21 @@ async function load(page, url) {
   await settled(page);
 }
 const OVERLAY_SEL = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]';
+// The topmost visible overlay, pinned: the element is chosen and marked in one step and every later read goes through
+// that mark, so overlays opening or closing meanwhile (an index-based locator re-resolves on every use) cannot move a
+// read to another element or to none.
+let overlaySeq = 0;
 async function topOverlay(page) {
-  const all = page.locator(OVERLAY_SEL);
-  const n = await all.count();
-  for (let i = n - 1; i >= 0; i--) { const o = all.nth(i); if (await o.isVisible().catch(() => false)) return o; }
-  return null;
+  const id = String(++overlaySeq);
+  const ok = await page.evaluate(([sel, id]) => {
+    const all = [...document.querySelectorAll(sel)];
+    for (let i = all.length - 1; i >= 0; i--) {
+      const e = all[i], r = e.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden") { e.setAttribute("data-walk-overlay", id); return true; }
+    }
+    return false;
+  }, [OVERLAY_SEL, id]).catch(() => false);
+  return ok ? page.locator(`[data-walk-overlay="${id}"]`) : null;
 }
 // An opened overlay is read only once it holds content and its controls have settled (sheets animate in; a loaded host is slow).
 async function settledOverlay(page, { wait = 12000 } = {}) {
@@ -469,7 +505,7 @@ async function closeOverlay(page) {
   for (let i = 0; i < 2; i++) {
     if (!(await topOverlay(page))) return true;
     await page.keyboard.press("Escape").catch(() => {});
-    for (const t0 = Date.now(); Date.now() - t0 < 1500 && (await topOverlay(page)); ) await sleep(100);
+    for (const t0 = Date.now(); Date.now() - t0 < 10000 && (await topOverlay(page)); ) await sleep(100);
   }
   await settled(page);
   return !(await topOverlay(page));
@@ -629,22 +665,16 @@ async function walkOverlays(env, mode) {
       let pre = (await rawControls(page.locator("body"))) || [];
       const urlBefore = page.url();
       let r = await safeClick(el, `overlay ${desc}`);
-      if (!r.ok && r.err !== "refused") {   // once more on a fresh page: a click that times out on a loaded host is not a verdict
-        healthNow().retries++;
-        await closeOverlay(page); await reload(); await toView(viewOf.get(desc));
-        trig = await markTriggers(page, mode);
-        await settled(page); pre = (await rawControls(page.locator("body"))) || [];
-        const j = trig.findIndex((x) => x.desc === desc);
-        if (j >= 0) r = await safeClick(page.locator(`[data-walk-trigger="${j}"]`), `overlay ${desc} (retry)`);
-      }
+      // ONE press, after a settled page and a stable box (safeClick); no second press on a fresh page
       if (!r.ok) { put(desc, n, { overlay: r.err === "refused" ? "refused" : "unclickable", controls: [] }); continue; }
-      await settled(page);
+      // the one press's result: the page settled (up to 15 s), then an overlay (up to 10 s) unless the page is calm
+      const calm = await settled(page, { quiet: 600, cap: 15000 });
       if (page.url() !== urlBefore) {
         const u = new URL(page.url());
         put(desc, n, { overlay: "navigates", landed: u.pathname + u.search, controls: [] });
         await reload(); continue;
       }
-      const o0 = await settledOverlay(page, { wait: 5000 });
+      const o0 = (await topOverlay(page)) || !calm ? await settledOverlay(page, { wait: 10000 }) : null;
       let rec;
       if (o0) { const { o, controls, stable } = await readOverlay(page, o0); rec = { overlay: (await o.getAttribute("role").catch(() => null)) || "popper", controls, stable, text: await overlayText(o) }; }
       else {
@@ -663,7 +693,7 @@ async function walkOverlays(env, mode) {
       if (!(await safeClick(tab, `tab ${name}`)).ok) continue;
       await settled(page);
       const panel = page.getByRole("tabpanel", { name, exact: true }).first();
-      if (await panel.count()) out[`${mode}:/trade#tab:${name}`] = { overlay: "tabpanel", ...(await stableControls(page, panel, { tries: 3, gap: 600 })) };
+      if (await panel.count()) out[`${mode}:/trade#tab:${name}`] = { overlay: "tabpanel", ...(await stableControls(page, panel, { tries: 10, gap: 1000 })) };
     }
     return { surfaces: out, requests: [...ctx.__rec.requests], writes: ctx.__rec.writes };
   } finally { await ctx.close().catch(() => {}); }
@@ -803,7 +833,7 @@ async function selectType(page, label) {
     if (/order size|initial margin/i.test((await cb.textContent().catch(() => "")) || "")) continue;
     if (!(await cb.isEnabled().catch(() => false))) continue;
     if (!(await safeClick(cb, `type menu for ${label}`)).ok) continue;
-    await page.getByRole("option").first().waitFor({ state: "visible", timeout: 3000 }).catch(() => {}); await settled(page);
+    await page.getByRole("option").first().waitFor({ state: "visible", timeout: 15000 }).catch(() => {}); await settled(page);
     const op = page.getByRole("option", { name: label, exact: true });
     if (await op.count()) { const r = await safeClick(op.first(), `type ${label}`); await settled(page); return r.ok ? "menu" : r.err; }
     await page.keyboard.press("Escape"); await settled(page);
@@ -820,7 +850,7 @@ async function typeList(page) {
     const label = ((await cb.textContent().catch(() => "")) || "").replace(/\s+/g, " ").trim();
     if (!(await cb.isEnabled().catch(() => false))) { list.push(`menu:${clean(label)} [disabled]`); continue; }
     if (!(await safeClick(cb, "list types")).ok) continue;
-    await page.getByRole("option").first().waitFor({ state: "visible", timeout: 3000 }).catch(() => {}); await settled(page);
+    await page.getByRole("option").first().waitFor({ state: "visible", timeout: 15000 }).catch(() => {}); await settled(page);
     const opts = (await page.getByRole("option").allTextContents()).map((s) => s.replace(/\s+/g, " ").trim());
     list.push(`menu:${clean(label)}: ${opts.join(" | ")}`);
     await page.keyboard.press("Escape"); await settled(page);
@@ -869,7 +899,7 @@ async function openMobileOrderForm(page, side) {
   const form = page.locator(FORM).first();
   // an inline form that is mounted but not yet shown (a slow host, a lazy chunk) is waited for, never bypassed by a press
   if (await form.count() && !(await form.isVisible().catch(() => false)) && !(await formInStep(page))) {
-    await form.waitFor({ state: "visible", timeout: 6000 }).catch(() => {});
+    await form.waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
   }
   if (await form.count() && await form.isVisible().catch(() => false)) {
     await form.scrollIntoViewIfNeeded().catch(() => {});
@@ -885,13 +915,15 @@ async function openMobileOrderForm(page, side) {
     if (!d || d.inForm || d.id === "order-entry-submit-button" || d.type === "submit") continue;
     // a pinned "Buy / Long" reads as a submit to the guard: allow it only here, where the form is not on screen
     const r = await safeClick(b, `open order form ${side}`, { allow: /^(buy|sell)(\s*\/\s*(long|short))?$/i });
-    if (!r.ok) continue;
-    await form.waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
+    if (!r.ok) { if (r.err === "refused" || r.err === "gone") continue; return { access: "unreachable" }; }
+    // the one press's result: up to 20 s for the form; no press of a second button after it
+    await form.waitFor({ state: "visible", timeout: 20000 }).catch(() => {});
     if (await form.isVisible().catch(() => false)) {
       // "sheet" only when the form now sits in an opened step; a press that merely let a late inline form render is inline
       const r = await setSide(page, side);
       return (await formInStep(page)) ? { access: "sheet", side: "ok" } : { access: "inline", side: r };
     }
+    return { access: "unreachable" };   // pressed once; the form did not show within 20 s
   }
   return { access: "unreachable" };
 }
@@ -909,9 +941,9 @@ async function closeMobileOrderForm(page) {
   };
   if (await hiddenWithin(0)) return true;
   await page.keyboard.press("Escape").catch(() => {});
-  if (await hiddenWithin(1500)) return true;
+  if (await hiddenWithin(10000)) return true;
   const close = page.getByRole("dialog").getByRole("button", { name: /^close$/i }).first();
-  if (await close.count()) { await safeClick(close, "close order sheet"); if (await hiddenWithin(1500)) return true; }
+  if (await close.count()) { await safeClick(close, "close order sheet"); if (await hiddenWithin(10000)) return true; }
   return !(await page.locator(FORM).first().isVisible().catch(() => false));
 }
 async function openForm(page, mode, side) {
@@ -927,17 +959,18 @@ async function connectStub(page) {
   await cw.waitFor({ state: "visible", timeout: 45000 }).catch(() => {});
   if (!(await cw.count())) return "no connect button";
   const gone = async (ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (!(await cw.isVisible().catch(() => false))) return true; await sleep(500); } return false; };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (!(await topOverlay(page))) await safeClick(cw, "connect (stub)");
-    const inj = page.getByRole("dialog").getByRole("button", { name: "Injected", exact: true }).first();
-    await inj.waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
-    if (await inj.count()) {
-      const r = await safeClick(inj, "connect injected stub", { allow: /^injected$/i });
-      if (r.err === "refused") return "refused by guard";
-    }
-    if (await gone(15000)) { await settled(page, { quiet: 1000 }); return "connected"; }
-    await closeOverlay(page);
+  // ONE press of the connect button and ONE of the injected choice (each after a settled page and a stable box); no
+  // second attempt and no reconnect after a reload
+  // pressed unless the connect choice is already shown (an unrelated popper, such as the phone's QR hint, is no reason
+  // to skip the one press)
+  const inj = page.getByRole("dialog").getByRole("button", { name: "Injected", exact: true }).first();
+  if (!(await inj.isVisible().catch(() => false))) await safeClick(cw, "connect (stub)");
+  await inj.waitFor({ state: "visible", timeout: 20000 }).catch(() => {});
+  if (await inj.count()) {
+    const r = await safeClick(inj, "connect injected stub", { allow: /^injected$/i });
+    if (r.err === "refused") return "refused by guard";
   }
+  if (await gone(20000)) { await settled(page, { quiet: 1000 }); return "connected"; }
   return "did not connect";
 }
 async function walkForm(env, mode, { connected }) {
@@ -948,7 +981,6 @@ async function walkForm(env, mode, { connected }) {
     await load(page, env.base + "/trade");
     if (connected) {
       out.connect = await connectStub(page);
-      if (out.connect !== "connected") { healthNow().retries++; await closeOverlay(page); await load(page, env.base + "/trade"); out.connect = await connectStub(page); }
       healthNow().connect[mode] = out.connect;
     }
     const first = await openForm(page, mode, "buy");
@@ -1061,7 +1093,7 @@ async function walkForm(env, mode, { connected }) {
           const again = await openMobileOrderForm(page, "buy");
           // the reopened step animates in (inputs have no size until it settles): read until it matches or 5 s pass
           let same = false;
-          for (const t0 = Date.now(); again.access === "sheet" && !same && Date.now() - t0 < 5000; await sleep(400)) {
+          for (const t0 = Date.now(); again.access === "sheet" && !same && Date.now() - t0 < 15000; await sleep(400)) {
             same = JSON.stringify(valuesOf(await formState(page))) === JSON.stringify(before);
           }
           out.stateSurvivesReopen = again.access === "sheet" ? same : `n/a, reopened ${again.access}`;
@@ -1490,24 +1522,21 @@ async function compareWithBase() {
       procs.push(s.proc); headUrl = s.url;
     }
     say(`serving base ${baseUrl}, head ${headUrl}; walking both`);
-    // both walks at once on one data store: identical inputs, and the same load on both
+    // the two walks one after the other on one data store: identical inputs, and a walk never shares the machine with a
+    // second full walk (nor with a build: the base build has finished above)
     const store = new Store(null);
     const common = { modes: opt.modes || "d,m", jobs: opt.jobs || "3" };
     const t = Date.now();
-    const [rb, rh] = await Promise.all([
-      record({ ...common, base: baseUrl, out: path.join(OUT, "base"), origin: `base ${baseSha.slice(0, 10)}`, label: "base" }, store),
-      record({ ...common, base: headUrl, out: path.join(OUT, "head"), origin: `head ${headSha.slice(0, 10)}${dirty ? "+changes" : ""}`, label: "head" }, store),
-    ]);
+    const rb = await record({ ...common, base: baseUrl, out: path.join(OUT, "base"), origin: `base ${baseSha.slice(0, 10)}`, label: "base" }, store);
+    const rh = await record({ ...common, base: headUrl, out: path.join(OUT, "head"), origin: `head ${headSha.slice(0, 10)}${dirty ? "+changes" : ""}`, label: "head" }, store);
     timing.walk = Math.round((Date.now() - t) / 1000);
     let code = compare(rb.file, rh.file, path.join(OUT, "walk-diff.md"));
     let res = [rb, rh];
     if (code === 3) {   // a capture did not settle: walk both once more (same data), and judge that pair
       say("a capture did not settle; walking both once more");
       const t2 = Date.now();
-      res = await Promise.all([
-        record({ ...common, base: baseUrl, out: path.join(OUT, "base-2"), origin: `base ${baseSha.slice(0, 10)}`, label: "base" }, store),
-        record({ ...common, base: headUrl, out: path.join(OUT, "head-2"), origin: `head ${headSha.slice(0, 10)}${dirty ? "+changes" : ""}`, label: "head" }, store),
-      ]);
+      res = [await record({ ...common, base: baseUrl, out: path.join(OUT, "base-2"), origin: `base ${baseSha.slice(0, 10)}`, label: "base" }, store),
+        await record({ ...common, base: headUrl, out: path.join(OUT, "head-2"), origin: `head ${headSha.slice(0, 10)}${dirty ? "+changes" : ""}`, label: "head" }, store)];
       timing.walkAgain = Math.round((Date.now() - t2) / 1000);
       code = compare(res[0].file, res[1].file, path.join(OUT, "walk-diff.md"));
     }
