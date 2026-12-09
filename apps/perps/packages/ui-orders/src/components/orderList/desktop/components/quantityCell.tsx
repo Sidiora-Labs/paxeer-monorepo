@@ -344,9 +344,9 @@ const PreviewCell: FC<{
       <Flex
         r="base"
         className={cn(
-          "oui-h-control-sm oui-min-w-20 [&>span]:oui-min-w-0 [&>span]:oui-truncate",
+          "oui-h-control-sm oui-min-w-0 [&>span]:oui-min-w-0 [&>span]:oui-truncate",
           !props.disable &&
-            "oui-border oui-border-line-12 oui-bg-base-6 oui-px-3 [[data-oui-theme=light]_&]:oui-bg-base-10",
+            "oui-min-w-20 oui-border oui-border-line-12 oui-bg-base-6 oui-px-3 [[data-oui-theme=light]_&]:oui-bg-base-10",
         )}
       >
         <Text size="sm">
