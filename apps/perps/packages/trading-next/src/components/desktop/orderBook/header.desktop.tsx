@@ -116,7 +116,10 @@ export const DesktopHeader: FC<DesktopHeaderProps> = (props) => {
       <Flex
         gap={1}
         pr={3}
-        className={cn("oui-basis-5/12", showTotal && "oui-basis-1/2")}
+        className={cn(
+          "oui-basis-5/12 max-[1439px]:[.oui-layout-grid-item_&]:oui-pr-1",
+          showTotal && "oui-basis-1/2",
+        )}
       >
         {showTotal ? (
           <>
@@ -199,7 +202,7 @@ const Title: FC<{
       className={cn(
         className,
         // Column heads: micro labels (11/16, 600, 54%), centred in 24.
-        "oui-micro oui-items-center oui-whitespace-nowrap",
+        "oui-micro oui-items-center oui-whitespace-nowrap max-[1439px]:[.oui-layout-grid-item_&]:oui-tracking-normal",
         justifyEnd && "oui-justify-end",
       )}
     >
