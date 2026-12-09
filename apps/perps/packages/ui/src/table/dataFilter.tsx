@@ -155,8 +155,11 @@ export const DataFilter: React.FC<DataFilterProps> = (props) => {
       className={cnBase(
         "oui-data-filter-bar",
         // Filters in the bar read as dropdown chips: pill 36 on phones and 32
-        // from 1024, control fill without a border, 14/600 label.
+        // from 1024, control fill without a border, 14/600 label. The same chip
+        // reaches a picker's trigger, the sheet trigger that sits directly in
+        // the bar (aria-haspopup=dialog), so pickers match the chips beside them.
         "[&_[role=combobox]]:oui-h-9 xl:[&_[role=combobox]]:oui-h-control-sm [&_[role=combobox]]:oui-rounded-full [&_[role=combobox]]:oui-border-0 [&_[role=combobox]]:!oui-bg-base-6 [&_[role=combobox]]:oui-px-3 [&_[role=combobox]]:oui-text-sm [&_[role=combobox]]:oui-font-semibold [&_[role=combobox]]:oui-text-base-contrast [&_.oui-datepicker-trigger]:oui-h-9 xl:[&_.oui-datepicker-trigger]:oui-h-control-sm [&_.oui-datepicker-trigger]:oui-rounded-full [&_.oui-datepicker-trigger]:oui-border-0 [&_.oui-datepicker-trigger]:!oui-bg-base-6 [&_.oui-datepicker-trigger]:oui-px-3 [&_.oui-datepicker-trigger]:oui-text-sm [&_.oui-datepicker-trigger]:oui-font-semibold [&_.oui-datepicker-trigger]:oui-text-base-contrast",
+        "[&>[aria-haspopup=dialog]]:oui-h-9 xl:[&>[aria-haspopup=dialog]]:oui-h-control-sm [&>[aria-haspopup=dialog]]:oui-rounded-full [&>[aria-haspopup=dialog]]:oui-border-0 [&>[aria-haspopup=dialog]]:!oui-bg-base-6 [&>[aria-haspopup=dialog]]:oui-px-3 [&>[aria-haspopup=dialog]]:oui-text-sm [&>[aria-haspopup=dialog]]:oui-font-semibold [&>[aria-haspopup=dialog]]:oui-text-base-contrast",
         props.className,
       )}
     >
