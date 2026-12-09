@@ -216,7 +216,7 @@ export function GridRenderer(
               // border insets the panel inside its grid cell so the 4px grid
               // margin plus both insets read as the 12px gutter; the outer
               // radius 12 leaves the visible panel corner at radius 8.
-              "oui-layout-grid-item oui-relative oui-flex oui-size-full oui-flex-col oui-overflow-hidden oui-rounded-lg oui-border-4 oui-border-transparent oui-bg-base-9 oui-bg-clip-padding oui-p-px oui-ring-1 oui-ring-inset oui-ring-line",
+              "oui-layout-grid-item oui-relative oui-flex oui-size-full oui-flex-col oui-overflow-hidden oui-rounded-lg oui-border-4 oui-border-transparent oui-bg-base-9 oui-bg-clip-padding oui-p-px oui-ring-1 oui-ring-inset oui-ring-line [&[class~=oui-p-3]]:oui-px-[13px]",
               config.className,
             )}
             style={config.style}
