@@ -34,6 +34,7 @@ export {
   isSoundOn,
   isHapticsOn,
   unlock,
+  sinceGesture,
   type CueName,
   type FeelStorage,
 } from "./feel";
