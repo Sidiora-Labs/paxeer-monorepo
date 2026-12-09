@@ -14,7 +14,7 @@
   checked here.
 */
 
-// feel.ts sha256 c6905a8addd9d1c970209a221948e88baf53ab46293383d2b9e49f4279adbaaf
+// feel.ts sha256 043ea195579465e2ce2fcbf7ff3d7603918ee3e6b7bc4d491a35cf54f14f965d
 // (the engine's bytes; another app's copy of ./feel must hash the same)
 import type { CueName, FeelStorage } from "./feel";
 
@@ -77,6 +77,8 @@ const DIRECT: ReadonlySet<string> = new Set<CueName>([
   "sheet-close",
   "copy",
   "pull-release",
+  "key",
+  "delete",
 ]);
 
 const clock = (): number =>

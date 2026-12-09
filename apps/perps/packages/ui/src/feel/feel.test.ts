@@ -11,15 +11,22 @@ import { createFeel, type CueName, type FeelStorage } from "./feel";
 
 type Started = { at: number };
 
+// frequencies set and gain peaks reached, in the order the notes are written
+let written: { f: number[]; peak: number[] } = { f: [], peak: [] };
+
 class FakeParam {
   value = 1;
-  setValueAtTime() {
+  constructor(private kind = "") {}
+  setValueAtTime(v: number) {
+    if (this.kind === "frequency") written.f.push(v);
     return this;
   }
-  linearRampToValueAtTime() {
+  linearRampToValueAtTime(v: number) {
+    if (this.kind === "gain") written.peak.push(v);
     return this;
   }
-  exponentialRampToValueAtTime() {
+  exponentialRampToValueAtTime(v: number) {
+    if (this.kind === "frequency") written.f.push(v);
     return this;
   }
   cancelScheduledValues() {
@@ -28,8 +35,8 @@ class FakeParam {
 }
 
 class FakeNode {
-  gain = new FakeParam();
-  frequency = new FakeParam();
+  gain = new FakeParam("gain");
+  frequency = new FakeParam("frequency");
   Q = new FakeParam();
   type = "";
   buffer: unknown = null;
@@ -168,6 +175,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   resumeSettles = true;
   held = [];
+  written = { f: [], peak: [] };
   contexts = [];
   vibrations = [];
   listeners = new Map();
@@ -491,6 +499,8 @@ test("at load the stub only listens for gestures: no engine, no context", async 
 
     // a value set by code, with no gesture: direct cues stay silent
     stub.cue("toggle-on");
+    stub.cue("key");
+    stub.cue("delete");
     stub.cue("success");
     on.get("click")!({ isTrusted: false } as Event);
     stub.cue("select");
@@ -504,6 +514,10 @@ test("at load the stub only listens for gestures: no engine, no context", async 
     stub.cue("copy");
     stub.cue("warning");
     assert.deepEqual(asked, ["success", "select", "warning"]);
+    on.get("pointerup")!({ isTrusted: true } as Event);
+    stub.cue("key");
+    stub.cue("delete");
+    assert.deepEqual(asked, ["success", "select", "warning", "key", "delete"]);
     assert.equal(FakeContext.made, made);
   } finally {
     spy.mockRestore();
@@ -529,4 +543,101 @@ test("the stub's feel.ts sha256 line matches the engine's bytes", () => {
   const line = stub.match(/^\/\/ feel\.ts sha256 ([0-9a-f]{64})$/m);
   assert.ok(line);
   assert.equal(line[1], createHash("sha256").update(engine).digest("hex"));
+});
+
+function heard(feel: ReturnType<typeof make>, name: CueName) {
+  written = { f: [], peak: [] };
+  feel.cue(name);
+  return written;
+}
+
+test("key is Detent at half volume; delete is the same a fourth lower", () => {
+  const feel = make();
+  gesture();
+  const detent = heard(feel, "select");
+  assert.ok(detent.f.length > 0 && detent.peak.length > 0);
+  clock += 100;
+  const key = heard(feel, "key");
+  clock += 100;
+  const del = heard(feel, "delete");
+  const close = (a: number[], b: number[]) =>
+    assert.deepEqual(
+      a.map((x) => +x.toFixed(9)),
+      b.map((x) => +x.toFixed(9)),
+    );
+  close(key.f, detent.f);
+  close(
+    key.peak,
+    detent.peak.map((x) => x * 0.5),
+  );
+  close(
+    del.f,
+    detent.f.map((x) => x * 0.75),
+  );
+  close(
+    del.peak,
+    detent.peak.map((x) => x * 0.5),
+  );
+});
+
+test("Android: 4 ms on each key and delete", () => {
+  const feel = make();
+  gesture();
+  feel.cue("key");
+  clock += 20;
+  feel.cue("delete");
+  assert.deepEqual(vibrations, [4, 4]);
+});
+
+test("twelve key cues 20 ms apart all play; the thirteenth in the second is dropped", () => {
+  const feel = make();
+  gesture();
+  for (let i = 0; i < 13; i++) {
+    feel.cue(i % 4 === 3 ? "delete" : "key");
+    clock += 20;
+  }
+  assert.equal(vibrations.length, 12);
+});
+
+test("the twelve-a-second window slides: one more plays once the oldest is a second old", () => {
+  const feel = make();
+  gesture();
+  const first = clock;
+  for (let i = 0; i < 12; i++) {
+    feel.cue("key");
+    clock += 20;
+  }
+  clock = first + 999;
+  feel.cue("key");
+  assert.equal(vibrations.length, 12);
+  clock = first + 1000;
+  feel.cue("key");
+  assert.equal(vibrations.length, 13);
+  feel.cue("delete");
+  assert.equal(vibrations.length, 13);
+});
+
+test("key cues neither block nor are blocked by the other cues", () => {
+  const feel = make();
+  gesture();
+  feel.cue("key");
+  clock += 10;
+  feel.cue("select");
+  clock += 10;
+  feel.cue("key");
+  assert.deepEqual(vibrations, [4, 6, 4]);
+  // and select still holds its own 80 ms and the 30 ms gap to other cues
+  clock += 10;
+  feel.cue("select");
+  feel.cue("copy");
+  assert.deepEqual(vibrations, [4, 6, 4]);
+});
+
+test("key and delete wait for a visible page like every cue", () => {
+  const feel = make();
+  gesture();
+  visibility = "hidden";
+  feel.cue("key");
+  feel.cue("delete");
+  assert.deepEqual(vibrations, []);
 });

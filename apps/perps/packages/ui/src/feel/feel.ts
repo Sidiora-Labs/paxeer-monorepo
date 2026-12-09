@@ -73,7 +73,9 @@ export type CueName =
   | "sent"
   | "received"
   | "cancelled"
-  | "warning";
+  | "warning"
+  | "key"
+  | "delete";
 
 /** Where the two switches are kept; each app maps the names to its own keys. */
 export interface FeelStorage {
@@ -322,6 +324,9 @@ const CUE_SOUND: Record<CueName, [SoundName, number, number]> = {
   received: ["bar", 1, 1.12],
   cancelled: ["bolt", 1, 1],
   warning: ["strike", 1, 1],
+  key: ["detent", 0.5, 1],
+  // a fourth lower: every frequency at three quarters
+  delete: ["detent", 0.5, 0.75],
 };
 
 /** cue -> navigator.vibrate pattern in ms (Android); absent = none */
@@ -342,6 +347,8 @@ const CUE_VIBRATE: Partial<Record<CueName, number | number[]>> = {
   received: [6, 60, 6],
   cancelled: 8,
   warning: [24, 80, 24],
+  key: 4,
+  delete: 4,
 };
 
 /** Cues that may come without a person's action: only while visible and once audio was started. */
@@ -355,6 +362,9 @@ const SAME_CUE_MS = 80; // the same cue at most once per 80 ms
 const ANY_CUE_MS = 30; // any two cues at least 30 ms apart, the later dropped
 const SENT_WINDOW_MS = 1000; // fills within 1 s make one cue
 const RECEIVED_WINDOW_MS = 3000; // at most one per 3 s
+// key and delete repeat as fast as the taps come, outside the two rules
+// above, up to this many together in any one second
+const KEYS_PER_SECOND = 12;
 const LEAD_S = 0.005; // scheduled 5 ms ahead
 // How long the context sits idle after the last cue has rung out before it
 // is suspended. A running context holds the audio device open, which on
@@ -416,6 +426,8 @@ export function createFeel(opts: FeelOptions = {}) {
   let waiting: { name: CueName; askedAt: number } | null = null;
   let lastAny = -Infinity;
   const lastByCue = new Map<CueName, number>();
+  // times of the key and delete cues played in the last second
+  const keyTimes: number[] = [];
 
   const visible = () => win?.document?.visibilityState !== "hidden";
   // whether a person has used the page: browsers refuse vibrate() before
@@ -663,6 +675,12 @@ export function createFeel(opts: FeelOptions = {}) {
 
   /** The rate rules; true when the cue may play now. */
   function admit(name: CueName, t: number): boolean {
+    if (name === "key" || name === "delete") {
+      while (keyTimes.length && t - keyTimes[0] >= 1000) keyTimes.shift();
+      if (keyTimes.length >= KEYS_PER_SECOND) return false;
+      keyTimes.push(t);
+      return true;
+    }
     if (t - lastAny < ANY_CUE_MS) return false;
     const last = lastByCue.get(name) ?? -Infinity;
     const gap =
