@@ -285,7 +285,7 @@
   "portfolio.setting.cancelOpenOrders.description": "Güncelleme süresi boyunca, yüksek piyasa oynaklığı durumunda riskinizi yönetmek için tüm açık emirler iptal edilecektir.",
   "portfolio.setting.soundAlerts": "Ses bildirimi",
   "portfolio.setting.soundAlerts.description": "Emirler gerçekleştiğinde veya iptal edildiğinde bildirim sesi çal.",
-  "portfolio.setting.feedback": "Geri bildirim",
+  "portfolio.setting.feedback": "Sesler ve dokunsal geri bildirim",
   "portfolio.setting.sounds": "Sesler",
   "portfolio.setting.sounds.description": "İşlem yaparken kısa sesler çal.",
   "portfolio.setting.haptics": "Dokunsal geri bildirim",

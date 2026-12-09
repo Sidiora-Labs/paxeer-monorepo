@@ -285,7 +285,7 @@
   "portfolio.setting.cancelOpenOrders.description": "在升级期间，所有未完成的订单将被取消，以便在市场波动较大时管理您的风险。",
   "portfolio.setting.soundAlerts": "声音通知",
   "portfolio.setting.soundAlerts.description": "订单成交或取消时播放提示音。",
-  "portfolio.setting.feedback": "反馈",
+  "portfolio.setting.feedback": "声音与触感",
   "portfolio.setting.sounds": "声音",
   "portfolio.setting.sounds.description": "交易时播放简短提示音。",
   "portfolio.setting.haptics": "触感反馈",

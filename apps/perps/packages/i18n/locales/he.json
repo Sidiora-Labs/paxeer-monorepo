@@ -285,7 +285,7 @@
   "portfolio.setting.cancelOpenOrders.description": "במהלך השדרוג יבוטלו כל הפקודות הפתוחות כדי לנהל סיכון בתנודתיות גבוהה.",
   "portfolio.setting.soundAlerts": "התראות קול",
   "portfolio.setting.soundAlerts.description": "השמע צליל כשפקודה מתמלאת או מתבטלת.",
-  "portfolio.setting.feedback": "משוב",
+  "portfolio.setting.feedback": "צלילים ומשוב הפטי",
   "portfolio.setting.sounds": "צלילים",
   "portfolio.setting.sounds.description": "השמע צלילים קצרים בזמן מסחר.",
   "portfolio.setting.haptics": "משוב הפטי",

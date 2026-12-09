@@ -285,7 +285,7 @@
   "portfolio.setting.cancelOpenOrders.description": "Durante il periodo di aggiornamento, tutti gli ordini aperti saranno annullati per gestire il tuo rischio in caso di alta volatilità del mercato.",
   "portfolio.setting.soundAlerts": "Notifica sonora",
   "portfolio.setting.soundAlerts.description": "Riproduci un suono di notifica per l'esecuzione o cancellazione degli ordini.",
-  "portfolio.setting.feedback": "Feedback",
+  "portfolio.setting.feedback": "Suoni e feedback aptico",
   "portfolio.setting.sounds": "Suoni",
   "portfolio.setting.sounds.description": "Riproduci brevi suoni mentre fai trading.",
   "portfolio.setting.haptics": "Feedback aptico",

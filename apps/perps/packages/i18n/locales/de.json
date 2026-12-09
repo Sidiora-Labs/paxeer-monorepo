@@ -285,7 +285,7 @@
   "portfolio.setting.cancelOpenOrders.description": "Während der Aktualisierung werden alle offenen Aufträge storniert, um Ihr Risiko bei hoher Marktvolatilität zu verwalten.",
   "portfolio.setting.soundAlerts": "Tonbenachrichtigung",
   "portfolio.setting.soundAlerts.description": "Spielt einen Hinweiston ab bei Auftragsausführung oder -stornierung.",
-  "portfolio.setting.feedback": "Rückmeldung",
+  "portfolio.setting.feedback": "Töne & Haptik",
   "portfolio.setting.sounds": "Töne",
   "portfolio.setting.sounds.description": "Kurze Töne beim Handeln abspielen.",
   "portfolio.setting.haptics": "Haptik",

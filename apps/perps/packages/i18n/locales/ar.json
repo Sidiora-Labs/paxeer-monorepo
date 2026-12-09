@@ -285,7 +285,7 @@
   "portfolio.setting.cancelOpenOrders.description": "خلال فترة الترقية، سيتم إلغاء جميع الأوامر المفتوحة لإدارة المخاطر في حال ارتفاع تقلّب السوق.",
   "portfolio.setting.soundAlerts": "إشعار صوتي",
   "portfolio.setting.soundAlerts.description": "تشغيل صوت إشعار عند تنفيذ أمر أو إلغائه.",
-  "portfolio.setting.feedback": "ردود الفعل",
+  "portfolio.setting.feedback": "الأصوات والحس اللمسي",
   "portfolio.setting.sounds": "الأصوات",
   "portfolio.setting.sounds.description": "تشغيل أصوات قصيرة أثناء التداول.",
   "portfolio.setting.haptics": "الحس اللمسي",

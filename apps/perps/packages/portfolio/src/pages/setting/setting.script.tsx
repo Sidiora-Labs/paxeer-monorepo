@@ -70,8 +70,9 @@ export const useSettingScript = () => {
     PAXEER_NETWORK_FEEL_HAPTICS_KEY,
     true,
   );
-  // Haptics are hidden where a fine pointer is the only input and nothing can
-  // vibrate (a desktop); the phone layout alone shows the row.
+  // Haptics are offered only on a touch device that can vibrate; the phone
+  // layout alone shows the row. When the iPhone switch tick ships, this widens
+  // to touch devices without vibration as well.
   const finePointer = useMediaQuery("(pointer: fine)");
   const canVibrate =
     typeof navigator !== "undefined" && typeof navigator.vibrate === "function";
@@ -138,7 +139,7 @@ export const useSettingScript = () => {
     showSounds: canPlaySound(),
     soundOn: storedSound !== false,
     setSoundOn,
-    showHaptics: !finePointer || canVibrate,
+    showHaptics: canVibrate && !finePointer,
     hapticsOn: storedHaptics !== false,
     setHapticsOn,
     orderPanelLayout,

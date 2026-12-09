@@ -285,7 +285,7 @@
   "portfolio.setting.cancelOpenOrders.description": "アップグレード期間中、市場のボラティリティが高い場合のリスク管理のため、すべての未決済注文がキャンセルされます。",
   "portfolio.setting.soundAlerts": "サウンド通知",
   "portfolio.setting.soundAlerts.description": "注文が約定またはキャンセルされたときに音を再生します。",
-  "portfolio.setting.feedback": "フィードバック",
+  "portfolio.setting.feedback": "サウンドと触覚",
   "portfolio.setting.sounds": "サウンド",
   "portfolio.setting.sounds.description": "取引中に短いサウンドを再生します。",
   "portfolio.setting.haptics": "触覚フィードバック",

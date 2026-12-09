@@ -285,7 +285,7 @@
   "portfolio.setting.cancelOpenOrders.description": "W okresie aktualizacji wszystkie otwarte zlecenia zostaną anulowane, aby zarządzać ryzykiem w przypadku dużej zmienności rynku.",
   "portfolio.setting.soundAlerts": "Powiadomienie dźwiękowe",
   "portfolio.setting.soundAlerts.description": "Odtwarzaj dźwięk powiadomienia przy realizacji lub anulowaniu zleceń.",
-  "portfolio.setting.feedback": "Informacje zwrotne",
+  "portfolio.setting.feedback": "Dźwięki i haptyka",
   "portfolio.setting.sounds": "Dźwięki",
   "portfolio.setting.sounds.description": "Odtwarzaj krótkie dźwięki podczas handlu.",
   "portfolio.setting.haptics": "Haptyka",

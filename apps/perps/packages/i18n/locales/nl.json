@@ -285,7 +285,7 @@
   "portfolio.setting.cancelOpenOrders.description": "Tijdens de upgradeperiode worden alle openstaande orders geannuleerd om uw risico te beheren in geval van hoge marktvolatiliteit.",
   "portfolio.setting.soundAlerts": "Geluidmelding",
   "portfolio.setting.soundAlerts.description": "Speel een meldingsgeluid af bij uitvoering of annulering van orders.",
-  "portfolio.setting.feedback": "Feedback",
+  "portfolio.setting.feedback": "Geluiden en haptische feedback",
   "portfolio.setting.sounds": "Geluiden",
   "portfolio.setting.sounds.description": "Korte geluiden afspelen tijdens het handelen.",
   "portfolio.setting.haptics": "Haptische feedback",

@@ -285,7 +285,7 @@
   "portfolio.setting.cancelOpenOrders.description": "Selama periode peningkatan, semua pesanan terbuka akan dibatalkan untuk mengelola risiko Anda jika terjadi volatilitas pasar yang tinggi.",
   "portfolio.setting.soundAlerts": "Notifikasi suara",
   "portfolio.setting.soundAlerts.description": "Putar suara notifikasi ketika pesanan dieksekusi atau dibatalkan.",
-  "portfolio.setting.feedback": "Umpan balik",
+  "portfolio.setting.feedback": "Suara & haptik",
   "portfolio.setting.sounds": "Suara",
   "portfolio.setting.sounds.description": "Putar suara singkat saat Anda bertrading.",
   "portfolio.setting.haptics": "Haptik",
