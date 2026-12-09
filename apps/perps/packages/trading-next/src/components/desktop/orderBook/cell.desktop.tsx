@@ -67,7 +67,7 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
 
   return (
     <div
-      className="oui-relative oui-flex oui-h-row-book oui-cursor-pointer oui-flex-row oui-justify-between oui-overflow-hidden oui-ps-3 oui-text-xs oui-font-normal oui-tabular-nums oui-text-base-contrast-80"
+      className="oui-relative oui-flex oui-h-row-book oui-cursor-pointer oui-flex-row oui-justify-between oui-overflow-hidden oui-ps-3 oui-text-xs oui-font-normal oui-tabular-nums oui-text-base-contrast-80 max-[1439px]:[.oui-layout-grid-item_&]:oui-text-2xs"
       // Row pitch from the density token (oui-h-row-book), not the computed
       // cell height, so the book keeps its 20px rows and hugs the spread.
       style={{ minHeight: 0 }}
@@ -82,7 +82,7 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
     >
       <div
         className={cn(
-          "oui-relative oui-z-10 oui-me-2 oui-flex oui-basis-7/12 oui-flex-row oui-items-center",
+          "oui-relative oui-z-10 oui-me-2 oui-flex oui-basis-7/12 oui-flex-row oui-items-center max-[1439px]:[.oui-layout-grid-item_&]:oui-me-1",
           showTotal && "oui-basis-5/12",
         )}
       >
@@ -114,7 +114,11 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
       >
         {showTotal ? (
           <>
-            <div className={cn("oui-flex-1 oui-pe-3 oui-text-end")}>
+            <div
+              className={cn(
+                "oui-flex-1 oui-pe-3 oui-text-end [.oui-layout-grid-item_&]:oui-truncate max-[1439px]:[.oui-layout-grid-item_&]:oui-pe-1",
+              )}
+            >
               <Text.numeral
                 dp={base_dp}
                 className="oui-relative oui-z-10"
@@ -123,14 +127,22 @@ export const DesktopOrderBookCell: FC<DesktopOrderBookCellProps> = (props) => {
                 {accumulated}
               </Text.numeral>
             </div>
-            <div className={cn("oui-flex-1 oui-pe-3 oui-text-end")}>
+            <div
+              className={cn(
+                "oui-flex-1 oui-pe-3 oui-text-end [.oui-layout-grid-item_&]:oui-truncate max-[1439px]:[.oui-layout-grid-item_&]:oui-pe-1",
+              )}
+            >
               <Text.numeral dp={0} className="oui-relative oui-z-10" dir="ltr">
                 {totalAmount}
               </Text.numeral>
             </div>
           </>
         ) : (
-          <div className={cn("oui-flex-1 oui-pe-3 oui-text-end")}>
+          <div
+            className={cn(
+              "oui-flex-1 oui-pe-3 oui-text-end [.oui-layout-grid-item_&]:oui-truncate max-[1439px]:[.oui-layout-grid-item_&]:oui-pe-1",
+            )}
+          >
             {coinType === base && (
               <Text.numeral
                 dp={base_dp}
