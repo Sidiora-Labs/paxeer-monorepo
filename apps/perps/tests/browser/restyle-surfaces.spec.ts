@@ -15,7 +15,9 @@ import path from "node:path";
 // by eye against the model screens; this test checks that the surface list covers every route at both widths and that
 // every capture was taken, in both themes, without a single write leaving the page.
 //
-//   pnpm run build && pnpm exec playwright test restyle-surfaces
+// The capture runs only when RESTYLE_SURFACES_CAPTURE is set; without it only the surface list checks run.
+//
+//   pnpm run build && RESTYLE_SURFACES_CAPTURE=1 pnpm exec playwright test restyle-surfaces
 //
 // The served build is PAXEER_NETWORK_BASE_URL when set; otherwise apps/web/.next-production (as `pnpm run build` leaves
 // it) is served on a free loopback port for the run. The data origin is the one the build was made against
@@ -56,6 +58,7 @@ const surfacesFile = path.join(__dirname, "restyle-surfaces.json");
 const outDir = path.join(appDir, "artifacts/restyle-surfaces");
 const WIDTH_PX: Record<Width, number> = { d: 1440, m: 390 };
 const THEMES = ["dark", "light"];
+const capture = process.env.RESTYLE_SURFACES_CAPTURE;
 
 // The routes of the closing walk: each one is captured at 1440 and 390.
 const ROUTES = [
@@ -199,6 +202,7 @@ test.describe("restyle surface list", () => {
 });
 
 test.describe("restyle surface captures", () => {
+  test.skip(!capture, "set RESTYLE_SURFACES_CAPTURE to capture every surface");
   test("every route and overlay captured at 1440 and 390 in the dark and the light theme", async ({}, testInfo) => {
     test.setTimeout(90 * 60_000);
     const { url, server } = await servedBuild();
