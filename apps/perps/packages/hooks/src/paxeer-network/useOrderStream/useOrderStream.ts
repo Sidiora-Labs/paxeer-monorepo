@@ -195,7 +195,20 @@ export const useOrderStream = (
         ?.map((item: any) => item.rows)
         ?.flat();
 
-      orders = [...orders, ...algoOrders];
+      // an order returned by both lists (same order id and algo order id) is kept once
+      orders = [
+        ...orders,
+        ...algoOrders.filter(
+          (algo: any) =>
+            !orders.some(
+              (order: any) =>
+                order.order_id != null &&
+                order.order_id === algo.order_id &&
+                order.algo_order_id != null &&
+                order.algo_order_id === algo.algo_order_id,
+            ),
+        ),
+      ];
     }
 
     orders = orders?.map((order) => withTPSLProvenance(order));
