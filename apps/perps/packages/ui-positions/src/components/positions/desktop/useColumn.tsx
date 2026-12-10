@@ -102,8 +102,8 @@ export const useColumn = (config: ColumnConfig) => {
         // holds the phone close button: 113 + 2 x 16 padding = 145, plus the
         // reverse icon and its gap (16 + 8) when reverse is on.
         className: positionReverse
-          ? "oui-ps-6 max-xl:[&~*:last-child]:!oui-w-[169px] max-xl:[&~*:last-child]:!oui-min-w-[169px]"
-          : "oui-ps-6 max-xl:[&~*:last-child]:!oui-w-[145px] max-xl:[&~*:last-child]:!oui-min-w-[145px]",
+          ? "oui-ps-6 max-xl:[&~*:last-child]:!oui-w-[159px] max-xl:[&~*:last-child]:!oui-min-w-[159px] max-xl:[:has(+&)]:!oui-w-[160px] max-xl:[:has(+&)]:!oui-pe-2 max-xl:[&~*:last-child]:!oui-px-2 max-xl:[&~*:last-child]:oui-relative max-xl:[&~*:last-child]:oui-z-0 max-xl:[&~*:last-child]:before:oui-hidden"
+          : "oui-ps-6 max-xl:[&~*:last-child]:!oui-w-[135px] max-xl:[&~*:last-child]:!oui-min-w-[135px] max-xl:[:has(+&)]:!oui-w-[160px] max-xl:[:has(+&)]:!oui-pe-2 max-xl:[&~*:last-child]:!oui-px-2 max-xl:[&~*:last-child]:oui-relative max-xl:[&~*:last-child]:oui-z-0 max-xl:[&~*:last-child]:before:oui-hidden",
         // rule: "price",
         // numeralProps: {
         //   coloring: true,
