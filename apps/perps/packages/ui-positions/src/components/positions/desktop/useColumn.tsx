@@ -98,9 +98,9 @@ export const useColumn = (config: ColumnConfig) => {
           return a.position_qty - b.position_qty;
         },
         width: 120,
-        // Below xl the pinned end cell (a later sibling, head and body alike)
-        // holds the phone close button: 113 + 2 x 16 padding = 145, plus the
-        // reverse icon and its gap (16 + 8) when reverse is on.
+        // Below xl the end cell (a later sibling) is unpinned and scrolls with the
+        // row: 135 wide for the 119 close button plus 8 padding each side (159 with
+        // the 16 icon and 8 gap); the Symbol cell (just before) narrows to 160.
         className: positionReverse
           ? "oui-ps-6 max-xl:[&~*:last-child]:!oui-w-[159px] max-xl:[&~*:last-child]:!oui-min-w-[159px] max-xl:[:has(+&)]:!oui-w-[160px] max-xl:[:has(+&)]:!oui-pe-2 max-xl:[&~*:last-child]:!oui-px-2 max-xl:[&~*:last-child]:oui-relative max-xl:[&~*:last-child]:oui-z-0 max-xl:[&~*:last-child]:before:oui-hidden"
           : "oui-ps-6 max-xl:[&~*:last-child]:!oui-w-[135px] max-xl:[&~*:last-child]:!oui-min-w-[135px] max-xl:[:has(+&)]:!oui-w-[160px] max-xl:[:has(+&)]:!oui-pe-2 max-xl:[&~*:last-child]:!oui-px-2 max-xl:[&~*:last-child]:oui-relative max-xl:[&~*:last-child]:oui-z-0 max-xl:[&~*:last-child]:before:oui-hidden",
