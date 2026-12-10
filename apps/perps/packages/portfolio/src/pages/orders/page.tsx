@@ -61,8 +61,8 @@ export const OrdersPage: React.FC<{ sharePnLConfig?: SharePnLConfig }> = (
           "oui-px-gutter oui-pb-gutter max-xl:oui-px-gutter-dense max-xl:oui-pb-gutter-dense",
           // Rows 48 on desktop; below 1024 the same rows become 60 tall list rows.
           "max-xl:[&_.oui-table-tbody-tr]:oui-h-row-dense",
-          "max-xl:[&_tr>.oui-sticky:first-child]:!oui-w-[160px] max-xl:[&_tr>.oui-sticky:first-child]:oui-pe-2",
-          "max-xl:[&_tr>.oui-sticky:last-child]:oui-relative max-xl:[&_tr>.oui-sticky:last-child]:oui-z-0 max-xl:[&_tr>.oui-sticky:last-child]:before:oui-hidden max-xl:[&_tr>.oui-sticky:last-child>.oui-flex]:oui-justify-end",
+          "max-xl:[:root:not([dir=rtl])_&_tr>.oui-sticky:first-child]:!oui-w-[160px] max-xl:[:root:not([dir=rtl])_&_tr>.oui-sticky:first-child]:oui-pe-2",
+          "max-xl:[:root:not([dir=rtl])_&_tr>.oui-sticky:last-child]:oui-relative max-xl:[:root:not([dir=rtl])_&_tr>.oui-sticky:last-child]:oui-z-0 max-xl:[:root:not([dir=rtl])_&_tr>.oui-sticky:last-child]:before:oui-hidden max-xl:[:root:not([dir=rtl])_&_tr>.oui-sticky:last-child>.oui-flex]:oui-justify-end",
         ].join(" ")}
       >
         <OrdersWidget ref={ordersRef} sharePnLConfig={sharePnLConfig} />
