@@ -48,6 +48,21 @@ export function terminalViewForPath(pathname: string | null): TerminalView | nul
   return parsed.kind === 'view' ? parsed.view : parsed.kind === 'pool' ? 'coin' : null;
 }
 
+/**
+ * Scrolls the views strip so the active tab is fully visible. On a phone the
+ * strip is narrower than its tabs and the last ones (Trenches) start past the
+ * right edge. Attached as the ref of the active link only, so it runs when
+ * that link mounts or another tab becomes active, and needs no client hook
+ * (server pages import this module's path helpers).
+ */
+function revealActiveTab(link: HTMLAnchorElement | null): void {
+  const strip = link?.closest('nav');
+  if (!link || !strip) return;
+  const tab = link.getBoundingClientRect(), frame = strip.getBoundingClientRect();
+  if (tab.right > frame.right) strip.scrollLeft += Math.min(tab.right - frame.right, tab.left - frame.left);
+  else if (tab.left < frame.left) strip.scrollLeft -= frame.left - tab.left;
+}
+
 export default function TerminalSubNav({ active }: { active: TerminalView }) {
   return (
     <nav aria-label="Terminal views" className="sl-hairline min-w-0 overflow-x-auto scrollbar-none">
@@ -57,6 +72,7 @@ export default function TerminalSubNav({ active }: { active: TerminalView }) {
           return (
             <li key={view.id} className="flex shrink-0">
               <Link prefetch={false}
+                ref={selected ? revealActiveTab : undefined}
                 href={terminalViewPath(view.id)}
                 aria-current={selected ? 'page' : undefined}
                 className={cn(
