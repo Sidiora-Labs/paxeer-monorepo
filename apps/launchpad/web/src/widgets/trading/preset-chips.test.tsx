@@ -2,7 +2,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BUY_PRESETS, BuyPresets, PresetChip, SellPcts, presetAmountText } from './trade-panel-parts';
+import { BUY_PRESETS, PresetChip, presetAmountText } from './trade-panel-parts';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -41,38 +41,8 @@ function expectSingleLine(chip: HTMLButtonElement) {
 }
 
 describe('quick-amount chips never wrap or clip at the right-rail width', () => {
-  it('Buy panel: amount-only chips with the unit shown once in the row, full amounts as accessible names', () => {
-    const container = render(<BuyPresets amount="100" onSelect={noop} onMax={noop} />);
-    const group = container.querySelector<HTMLElement>('[role="group"][aria-label="Quick USDL amounts"]')!;
-    const chips = Array.from(group.querySelectorAll<HTMLButtonElement>('button'));
-    expect(chips.map(chip => chip.textContent)).toEqual(['25', '100', '250', 'Max']);
-    expect(chips.map(chip => chip.getAttribute('aria-label'))).toEqual(['25 USDL', '100 USDL', '250 USDL', 'Use full USDL balance']);
-    expect(chips.map(chip => chip.getAttribute('title'))).toEqual(['25 USDL', '100 USDL', '250 USDL', 'Use full USDL balance']);
-    expect(chips.map(chip => chip.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false', 'false']);
-    chips.forEach(expectSingleLine);
-    // The unit appears once, as the row's leading label, never inside a chip.
-    expect(group.textContent?.match(/USDL/g)).toHaveLength(1);
-    const unit = group.firstElementChild as HTMLElement;
-    expect(unit.textContent).toBe('USDL');
-    expect(unit.className.split(/\s+/)).toContain('shrink-0');
-    // The four chips share the remaining width in equal columns.
-    const grid = chips[0].parentElement!;
-    expect(grid.className.split(/\s+/)).toEqual(expect.arrayContaining(['grid', 'grid-cols-4', 'min-w-0', 'flex-1']));
+  it('the buy side quick amounts fit their chip text without shortening', () => {
     expect(BUY_PRESETS.every(preset => presetAmountText(preset) === preset)).toBe(true);
-  });
-
-  it('Buy panel: Max stays disabled without a wallet and still renders on one line', () => {
-    const container = render(<BuyPresets amount="" onSelect={noop} />);
-    const max = container.querySelector<HTMLButtonElement>('button[aria-label="Use full USDL balance"]')!;
-    expect(max.disabled).toBe(true);
-    expectSingleLine(max);
-  });
-
-  it('Sell panel: percent chips share the same single-line chip', () => {
-    const container = render(<SellPcts tokenBalance={1000n} tokenDecimals={0} amount="" onSelect={noop} />);
-    const chips = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="group"] button'));
-    expect(chips.map(chip => chip.textContent)).toEqual(['25%', '50%', '75%', '100%']);
-    chips.forEach(expectSingleLine);
   });
 
   it('Terminal quick-trade card: the xs chip is single-line with tighter type', () => {

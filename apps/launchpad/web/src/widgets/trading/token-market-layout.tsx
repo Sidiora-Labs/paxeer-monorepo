@@ -206,7 +206,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
     <div className="coin-side-trade hidden min-w-0 lg:block">
       <PremiumErrorBoundary area="TradePanel">
         <Suspense fallback={<TradePanelSkeleton />}>
-          {marketPool ? <TradePanel poolAddress={marketPool} /> : <TradePanelSkeleton />}
+          {marketPool ? <TradePanel poolAddress={marketPool} presentation="section" /> : <TradePanelSkeleton />}
         </Suspense>
       </PremiumErrorBoundary>
     </div>

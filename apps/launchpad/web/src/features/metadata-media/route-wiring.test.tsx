@@ -274,6 +274,17 @@ async function metadata_routes_connect_editor_and_viewer() {
     dom.reconfigure({ url: `${origin}/coin/${poolAddress}` });
     const coin = await CoinPage({ params: Promise.resolve({ address: poolAddress }), searchParams: Promise.resolve({}) });
     await render(coin);
+    // The coin page: the trade panel is a section of the side card, the phone's trade action sits outside that card,
+    // and the creator's coin details (image and full addresses) live in the About tab.
+    const sideCard = () => document.querySelector<HTMLElement>('aside[aria-label="Trade and coin details"]');
+    const tradePanel = () => sideCard()?.querySelector<HTMLFormElement>('form[aria-label="Trade"]') ?? null;
+    const phoneAction = () => document.querySelector<HTMLElement>('[data-mobile-trade-cta]');
+    await waitFor(() => !!tradePanel()?.querySelector('button') && !!phoneAction()?.querySelector('button'), 'real desktop and mobile controls load');
+    expect(sideCard()!.contains(phoneAction())).toBe(false);
+    expect(region(metadataBrowserLabels.viewer)).toBeNull();
+    const aboutTab = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(tab => tab.textContent === 'About')!;
+    expect(aboutTab).toBeDefined();
+    await act(async () => aboutTab.click());
     await waitFor(() => !!region(metadataBrowserLabels.viewer)?.querySelector(`img[alt="${metadataBrowserLabels.image}"]`), 'coin route consumes committed image');
     expect(document.querySelectorAll(`section[aria-label="${metadataBrowserLabels.viewer}"]`)).toHaveLength(1);
     const viewer = region(metadataBrowserLabels.viewer)!;
@@ -286,13 +297,14 @@ async function metadata_routes_connect_editor_and_viewer() {
     expect(viewer.textContent).toContain(tokenAddress);
     expect(captureViewerImage(network, tokenAddress, approval, digest, image.src)).toEqual({ revision: '8', asset_id: operation });
     expect(requests.some(row => row.url.includes(`/tokens/${poolAddress}/`))).toBe(false);
-    await waitFor(() => !!viewer.querySelector('[aria-label="Trading"] button') && !!viewer.querySelector('[data-mobile-trade-cta] button'), 'real desktop and mobile controls load');
+    // The viewer in the About tab carries no trade panel of its own: the page has one, in the side card.
+    expect(viewer.querySelector('form[aria-label="Trade"]')).toBeNull();
+    expect(document.querySelectorAll('form[aria-label="Trade"]')).toHaveLength(1);
     for (const width of [390, 1440]) {
       Object.defineProperty(dom.window, 'innerWidth', { value: width, configurable: true });
       await act(async () => dom.window.dispatchEvent(new dom.window.Event('resize')));
-      const trading = viewer.querySelector('[aria-label="Trading"]')!;
-      expect(trading.querySelector('.lg\\:block')).not.toBeNull();
-      const mobile = trading.querySelector('[data-mobile-trade-cta]')!;
+      expect(tradePanel()!.closest('.lg\\:block')).not.toBeNull();
+      const mobile = phoneAction()!;
       expect(mobile.className).toContain('lg:hidden');
       expect(button(mobile, 'Sign in to trade').disabled).toBe(false);
     }
@@ -302,13 +314,12 @@ async function metadata_routes_connect_editor_and_viewer() {
     expect(viewer.textContent).toContain(tokenAddress);
     expect(viewer.querySelector('img')).toBeNull();
     expect(document.querySelectorAll(`section[aria-label="${metadataBrowserLabels.viewer}"]`)).toHaveLength(1);
-    const trading = viewer.querySelector('[aria-label="Trading"]')!;
+    const trading = tradePanel()!;
     const sell = button(trading, 'Sell');
     expect(sell.disabled).toBe(false);
     await act(async () => sell.click());
     expect(trading.querySelector('[aria-label="Portion of holdings to sell"]')).not.toBeNull();
-    const mobile = trading.querySelector('[data-mobile-trade-cta]')!;
-    expect(button(mobile, 'Sign in to trade').disabled).toBe(false);
+    expect(button(phoneAction()!, 'Sign in to trade').disabled).toBe(false);
     expect(network.some(row => row.event === 'response' && row.status === 503 && row.url.endsWith('/metadata'))).toBe(true);
     outage = false;
     dom.reconfigure({ url: `${origin}/tokens/${tokenAddress}/metadata` });

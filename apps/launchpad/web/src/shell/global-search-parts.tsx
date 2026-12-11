@@ -657,23 +657,3 @@ export function resultToSelect(
     marketCap: marketCap ?? '0',
   };
 }
-
-export function RememberRecentViews({ remember, privateMode, onChange }: {
-  remember: boolean;
-  privateMode: boolean;
-  onChange: (remember: boolean) => void;
-}) {
-  return (
-    // The label row is the touch target; the box keeps its drawn size against the page's phone minimum.
-    <label className="flex min-h-control-height-sm max-[835px]:min-h-touch-target-min pointer-coarse:min-h-touch-target-min cursor-pointer items-center gap-2">
-      <input
-        type="checkbox"
-        checked={remember && !privateMode}
-        disabled={privateMode}
-        onChange={(event) => onChange(event.target.checked)}
-        className="size-icon-md min-h-0! min-w-0! shrink-0 accent-[var(--sl-accent)]"
-      />
-      Remember recent views on this device
-    </label>
-  );
-}

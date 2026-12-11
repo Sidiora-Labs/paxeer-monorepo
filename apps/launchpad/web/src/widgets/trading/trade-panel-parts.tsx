@@ -9,7 +9,6 @@ import { cn } from '@/lib/utils';
 import { plainTradeError } from './trade-copy';
 
 export const BUY_PRESETS = ['25', '100', '250'] as const;
-export const SELL_PCTS = [25, 50, 75, 100] as const;
 
 export type TradeSide = 'buy' | 'sell';
 
@@ -263,56 +262,6 @@ export function PresetChip({ active = false, disabled = false, onClick, children
     >
       {children}
     </button>
-  );
-}
-
-interface BuyPresetsProps {
-  amount: string;
-  onSelect: (preset: string) => void;
-  onMax?: () => void;
-  maxDisabled?: boolean;
-}
-
-/** USDL quick amounts: the unit once at the start of the row, the chips carry the amount only. */
-export function BuyPresets({ amount, onSelect, onMax, maxDisabled = false }: BuyPresetsProps) {
-  return (
-    <div role="group" aria-label="Quick USDL amounts" className="flex items-center gap-2">
-      <span aria-hidden="true" className="shrink-0 text-xs font-medium text-text-muted">USDL</span>
-      <div className="grid min-w-0 flex-1 grid-cols-4 gap-2">
-        {BUY_PRESETS.map((preset) => (
-          <PresetChip key={preset} active={amount === preset} onClick={() => onSelect(preset)} label={`${preset} USDL`}>
-            {presetAmountText(preset)}
-          </PresetChip>
-        ))}
-        <PresetChip onClick={() => onMax?.()} disabled={!onMax || maxDisabled} label="Use full USDL balance">
-          Max
-        </PresetChip>
-      </div>
-    </div>
-  );
-}
-
-interface SellPctsProps {
-  tokenBalance: bigint | null;
-  tokenDecimals: number;
-  amount: string;
-  onSelect: (pct: number) => void;
-}
-
-export function SellPcts({ tokenBalance, tokenDecimals, amount, onSelect }: SellPctsProps) {
-  const disabled = tokenBalance === null || tokenBalance === 0n;
-  return (
-    <div role="group" aria-label="Portion of holdings to sell" className="grid grid-cols-4 gap-2">
-      {SELL_PCTS.map((pct) => {
-        const portion = tokenBalance !== null ? (tokenBalance * BigInt(pct)) / 100n : 0n;
-        const isActive = !disabled && amount !== '' && amount === formatUnits(portion, tokenDecimals);
-        return (
-          <PresetChip key={pct} active={isActive} disabled={disabled} onClick={() => onSelect(pct)} label={`Sell ${pct} percent of holdings`}>
-            {pct}%
-          </PresetChip>
-        );
-      })}
-    </div>
   );
 }
 
@@ -643,10 +592,14 @@ export function TradeSidePair({ side, onSwitch, trailing }: TradeTabsProps) {
 }
 
 export const SHARE_PCTS = [25, 50, 100] as const;
+/** The sell side's one row of percent chips: shares of the holding. */
+export const SELL_SHARE_PCTS = [25, 50, 75, 100] as const;
 
 const shareChipClass = 'inline-flex h-8 min-w-0 items-center justify-center whitespace-nowrap rounded-xs border border-transparent px-2 text-sm font-semibold tabular-nums transition-colors duration-fast';
 
 interface ShareChipsProps {
+  /** Buy takes shares of the USDL balance; sell takes shares of the holding, its one row of percent chips. */
+  side?: TradeSide;
   /** Balance a share is taken of; the chips are subdued while it is unknown or empty. */
   balance: bigint | null;
   decimals: number;
@@ -656,12 +609,19 @@ interface ShareChipsProps {
   onSelect: (pct: number) => void;
 }
 
-/** 25%, 50% and 100% of the balance being spent. */
-export function ShareChips({ balance, decimals, amount, unit, onSelect }: ShareChipsProps) {
+/** 25%, 50% and 100% of the balance being spent on the buy side; 25%, 50%, 75% and 100% of the holding on the sell side. */
+export function ShareChips({ side = 'buy', balance, decimals, amount, unit, onSelect }: ShareChipsProps) {
   const disabled = balance === null || balance === 0n;
+  const sell = side === 'sell';
+  const pcts: readonly number[] = sell ? SELL_SHARE_PCTS : SHARE_PCTS;
   return (
-    <div data-trade-piece="shares" role="group" aria-label={`Share of your ${unit}`} className="grid grid-cols-3 gap-1">
-      {SHARE_PCTS.map(pct => {
+    <div
+      data-trade-piece="shares"
+      role="group"
+      aria-label={sell ? 'Portion of holdings to sell' : `Share of your ${unit}`}
+      className={cn('grid gap-1', sell ? 'grid-cols-4' : 'grid-cols-3')}
+    >
+      {pcts.map(pct => {
         const portion = balance !== null ? (balance * BigInt(pct)) / 100n : 0n;
         const active = !disabled && amount !== '' && amount === formatUnits(portion, decimals);
         return (
@@ -670,7 +630,7 @@ export function ShareChips({ balance, decimals, amount, unit, onSelect }: ShareC
             type="button"
             disabled={disabled}
             aria-pressed={active}
-            aria-label={`${pct} percent of your ${unit}`}
+            aria-label={sell ? `Sell ${pct} percent of holdings` : `${pct} percent of your ${unit}`}
             onClick={() => onSelect(pct)}
             className={cn(
               shareChipClass,
@@ -766,47 +726,25 @@ export function TradeMainAction({ state, side, onClick, size = 'md' }: TradeMain
   );
 }
 
-/** Shares of the holding the sell side's quick chips take. */
-export const SELL_QUICK_PCTS = [25, 50, 75] as const;
-
 const quickChipClass = 'inline-flex h-8 min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-xs border border-transparent px-2 text-sm font-semibold tabular-nums transition-opacity duration-fast hover:opacity-85';
 
 interface QuickAmountsProps {
-  side: TradeSide;
   amount: string;
-  /** Spending unit of the buy side's amounts. */
+  /** Spending unit of the amounts. */
   unit: string;
-  onBuy: (preset: string) => void;
-  sellBalance: bigint | null;
-  tokenDecimals: number;
-  onSell: (pct: number) => void;
+  onSelect: (preset: string) => void;
 }
 
-/** Quick amounts in the side's tint: spending amounts on the buy side, shares of the holding on the sell side. */
-export function QuickAmounts({ side, amount, unit, onBuy, sellBalance, tokenDecimals, onSell }: QuickAmountsProps) {
+/** The buy side's quick spending amounts in its tint; the sell side has its percent chips in the shares row instead. */
+export function QuickAmounts({ amount, unit, onSelect }: QuickAmountsProps) {
   const bolt = <Zap aria-hidden="true" className="size-icon-sm shrink-0" />;
-  if (side === 'buy') {
-    return (
-      <div data-trade-piece="quick" role="group" aria-label={`Quick ${unit} amounts`} className="grid grid-cols-3 gap-2">
-        {BUY_PRESETS.map(preset => (
-          <button key={preset} type="button" aria-pressed={amount === preset} aria-label={`${preset} ${unit}`} title={`${preset} ${unit}`} onClick={() => onBuy(preset)} className={cn(quickChipClass, SIDE_TINT.buy)}>
-            {bolt}{presetAmountText(preset)}
-          </button>
-        ))}
-      </div>
-    );
-  }
-  const disabled = sellBalance === null || sellBalance === 0n;
   return (
-    <div data-trade-piece="quick" role="group" aria-label="Quick shares of your holding" className="grid grid-cols-3 gap-2">
-      {SELL_QUICK_PCTS.map(pct => {
-        const active = !disabled && amount !== '' && amount === formatUnits((sellBalance * BigInt(pct)) / 100n, tokenDecimals);
-        return (
-          <button key={pct} type="button" disabled={disabled} aria-pressed={active} aria-label={`Sell ${pct} percent of holdings`} onClick={() => onSell(pct)} className={cn(quickChipClass, SIDE_TINT.sell, disabled && 'cursor-not-allowed opacity-60 hover:opacity-60')}>
-            {bolt}{pct}%
-          </button>
-        );
-      })}
+    <div data-trade-piece="quick" role="group" aria-label={`Quick ${unit} amounts`} className="grid grid-cols-3 gap-2">
+      {BUY_PRESETS.map(preset => (
+        <button key={preset} type="button" aria-pressed={amount === preset} aria-label={`${preset} ${unit}`} title={`${preset} ${unit}`} onClick={() => onSelect(preset)} className={cn(quickChipClass, SIDE_TINT.buy)}>
+          {bolt}{presetAmountText(preset)}
+        </button>
+      ))}
     </div>
   );
 }
