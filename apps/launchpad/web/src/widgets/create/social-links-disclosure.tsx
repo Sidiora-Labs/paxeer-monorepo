@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { FormField } from '@/ui/primitives';
-import { OptionRow } from '@/ui/primitives';
+import { Link2 } from 'lucide-react';
+import { DisclosureRow, FormField } from '@/ui/primitives';
 
 export interface SocialSlots {
   x: string;
@@ -112,14 +112,22 @@ export function SocialLinksDisclosure({ links, onChange, disabled = false, error
   }
 
   const count = linksFromSlots(slots).length;
+  const problem = error || slotProblems(slots).find(Boolean) || null;
+  const [open, setOpen] = useState(defaultOpen || Boolean(problem));
+  // A link a field refuses opens the row, so the message is never folded away.
+  useEffect(() => { if (problem) setOpen(true); }, [problem]);
   return (
-    <OptionRow
+    <DisclosureRow
       id="create-social-links"
       label="Add social links"
-      choice={count > 0 ? `${count} added` : 'None'}
-      defaultOpen={defaultOpen}
-      error={error || slotProblems(slots).find(Boolean)}
+      icon={Link2}
+      optional
+      open={open}
+      onToggle={setOpen}
+      trailing={count > 0 ? <span className="shrink-0 text-sm font-medium text-text-muted">{count} added</span> : null}
+      className="min-w-0 [&>summary]:min-h-control-height-md [&>summary]:flex-nowrap [&>summary]:px-0 [&>summary]:py-1 [&>summary>span]:basis-auto [&>summary]:text-text-muted"
     >
+      {problem ? <p role="alert" className="mb-3 text-xs text-danger">{problem}</p> : null}
       <div className="flex flex-col gap-4">
         <FormField
           id="create-link-x"
@@ -161,6 +169,6 @@ export function SocialLinksDisclosure({ links, onChange, disabled = false, error
         ))}
         <p className="text-xs text-text-faint">Add up to 5 links. You can edit them later.</p>
       </div>
-    </OptionRow>
+    </DisclosureRow>
   );
 }

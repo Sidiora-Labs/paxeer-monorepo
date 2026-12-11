@@ -37,6 +37,8 @@ export interface OpticalPresetPickerProps {
   reasonFor: (presetId: string) => string | null;
   disabled?: boolean;
   className?: string;
+  /** A label the form shows above the picker; the picker then shows none of its own. */
+  labelledBy?: string;
 }
 
 const cardClass = (selected: boolean, blocked: boolean, nested = false) => cn(
@@ -142,7 +144,7 @@ function RegisteredOpticalCard({ address, reason, selected, disabled, onSelect }
   );
 }
 
-export function OpticalPresetPicker({ value, onChange, registered, registry, reasonFor, disabled = false, className }: OpticalPresetPickerProps) {
+export function OpticalPresetPicker({ value, onChange, registered, registry, reasonFor, disabled = false, className, labelledBy }: OpticalPresetPickerProps) {
   const id = useId();
   const standardSelected = value === STANDARD_OPTICAL;
   const [userOpen, setUserOpen] = useState(false);
@@ -152,8 +154,8 @@ export function OpticalPresetPicker({ value, onChange, registered, registry, rea
   const lockedCount = [...reasons.values()].filter(reason => reason !== null).length;
   return (
     <div className={cn('flex flex-col gap-2', className)}>
-      <p id={`${id}-label`} className="text-sm font-bold text-text">Trading rules</p>
-      <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={`${id}-note`} className="flex flex-col gap-2">
+      {labelledBy ? null : <p id={`${id}-label`} className="text-sm font-bold text-text">Trading rules</p>}
+      <div role="radiogroup" aria-labelledby={labelledBy ?? `${id}-label`} aria-describedby={`${id}-note`} className="flex flex-col gap-2">
         <button
           type="button"
           role="radio"

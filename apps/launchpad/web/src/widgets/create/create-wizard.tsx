@@ -24,7 +24,7 @@ import {
   type PublicClient,
   type WalletClient,
 } from 'viem';
-import { ExternalLink, Rocket } from 'lucide-react';
+import { ExternalLink, Eye, Rocket } from 'lucide-react';
 import { CORE_DEPLOYMENT } from '@/core/network/deployment';
 import { useReadOpticalRegistryGetAllOpticals } from '@/core/network/contracts';
 import { useRuntimeAuthority } from '@/core/runtime-authority';
@@ -254,6 +254,7 @@ export default function CreateWizard() {
   const [history, setHistory] = useState<LaunchAttempt[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [error, setError] = useState('');
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [fundingError, setFundingError] = useState<string | null>(null);
   const [lastRead, setLastRead] = useState<FundingRead | null>(null);
   const [firstBuy, setFirstBuy] = useState('');
@@ -1168,56 +1169,37 @@ export default function CreateWizard() {
   }
 
   const action = primaryAction();
+  const preview = (heading: boolean) => (
+    <CoinPreviewCard
+      frame="reference"
+      heading={heading}
+      name={draft?.name ?? ''}
+      symbol={draft?.symbol ?? ''}
+      description={draft?.description ?? ''}
+      image={staged?.previewUrl ?? null}
+      creator={address ? shortAddress(address) : 'Your wallet'}
+      strategy={draft?.feeStrategy ?? 0}
+      socialLinks={draft?.socialLinks ?? []}
+    />
+  );
   const showProgress = Boolean(attempt || reviewed || lastRead || state.busy);
 
   return (
     <div data-create-text className="@container/create mx-auto w-full max-w-content-narrow-max-width px-4 py-4 pb-[var(--sl-create-action-clearance)] md:pb-4 lg:px-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-4 lg:max-w-form-max-width">
-          {/* The chain link sits under the title, so it never shares a line with the preview heading beside it. */}
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          {/* The chain link sits under the title as a quiet text link, so it never shares a line with the preview heading beside it. */}
           <div className="flex flex-col items-start gap-1">
-            <h1 className="text-md font-semibold text-text">Create new coin</h1>
+            <h1 className="text-md font-bold text-text">Create new coin</h1>
             <Button
               variant="link"
               size="sm"
               href="/create/chain"
-              className="min-[835px]:min-h-6 min-[835px]:py-0"
+              className="min-h-6 py-0 font-medium text-text-muted hover:text-text"
             >
               Launch a chain and token
             </Button>
           </div>
-
-
-          <section
-            aria-labelledby="create-media-title"
-            className="flex flex-col gap-3 rounded-lg bg-surface-1 p-4"
-          >
-            <div className="flex flex-col gap-0.5">
-              <h2
-                id="create-media-title"
-                className="text-base font-semibold text-text"
-              >
-                Image
-              </h2>
-              <p className="text-xs text-text-faint">
-                Uploaded right after your coin is created
-              </p>
-            </div>
-            <MediaDropzone
-              id="create-media"
-              staged={staged}
-              onStaged={stage}
-              onClear={() => stage(null)}
-              remembered={draft?.stagedMedia ?? null}
-              disabled={locked}
-              footer={<MediaRuleLegend />}
-            />
-            {visibleErrors.stagedMedia ? (
-              <p role="alert" className="text-xs text-danger">
-                {visibleErrors.stagedMedia}
-              </p>
-            ) : null}
-          </section>
 
           {draft ? (
             <CreateFormFields
@@ -1228,22 +1210,47 @@ export default function CreateWizard() {
               registeredOpticals={registeredOpticals}
               registry={registry}
               opticalReason={opticalReason}
+              media={
+                <div className="flex min-w-0 flex-col gap-2">
+                  <MediaDropzone
+                    id="create-media"
+                    staged={staged}
+                    onStaged={stage}
+                    onClear={() => stage(null)}
+                    remembered={draft.stagedMedia ?? null}
+                    disabled={locked}
+                    footer={<MediaRuleLegend className="truncate" />}
+                  />
+                  {visibleErrors.stagedMedia ? (
+                    <p role="alert" className="text-xs text-danger">
+                      {visibleErrors.stagedMedia}
+                    </p>
+                  ) : null}
+                </div>
+              }
             />
           ) : null}
 
           <section
             aria-labelledby="create-costs-title"
-            className="flex flex-col gap-4 rounded-lg bg-surface-1 p-4"
+            className="flex flex-col gap-3"
           >
-            <h2
-              id="create-costs-title"
-              className="text-base font-semibold text-text"
-            >
-              Cost to create
-            </h2>
+            <div className="flex flex-col gap-0.5">
+              <h2
+                id="create-costs-title"
+                className="text-base font-semibold text-text"
+              >
+                Cost to create
+              </h2>
+              <p className="text-sm text-text-muted">
+                A 1 USDL creation fee, plus your first buy if you add one
+              </p>
+            </div>
+            <div data-create-card className="flex flex-col gap-4 rounded-sm bg-surface-1 p-4">
             {draft ? (
               <FormField
                 id="create-first-buy"
+                className="gap-2"
                 label="Buy your coin first (USDL)"
                 optional
                 error={visibleErrors.firstBuyRaw ?? null}
@@ -1320,13 +1327,24 @@ export default function CreateWizard() {
                 </Button>
               </NoticeBar>
             ) : null}
+            <DisclosureRow
+              id="create-preview-row"
+              label="Preview"
+              icon={Eye}
+              open={previewOpen}
+              onToggle={setPreviewOpen}
+              className="min-w-0 lg:hidden"
+            >
+              {preview(false)}
+            </DisclosureRow>
             {action ? (
               <div data-create-action className="sl-floating sl-floating-opaque fixed inset-x-4 bottom-[calc(var(--sl-bottom-nav-height)+env(safe-area-inset-bottom)+var(--sl-space-2))] z-[var(--sl-z-sticky)] flex flex-col gap-2 rounded-lg p-3 md:static md:bg-transparent md:p-0">
                 <p className="flex flex-wrap justify-between gap-2 text-xs text-text-muted md:hidden"><span>Creation fee: {formatUsdl(read?.cost.protocolFeeRaw ?? '1000000')}</span><span>{read ? `${formatTokenAmount(read.cost.gasEstimatePaxRaw, 18, { maxFraction: 6, compact: false })} PAX gas` : 'Plus network fee in PAX'}</span>{draft?.firstBuyRaw !== '0' ? <span>First buy: {formatUsdl(draft?.firstBuyRaw ?? '0')}</span> : null}</p>
                 <Button
-                  variant={!address ? 'inverse' : 'primary'}
+                  variant="primary"
                   size="lg"
                   icon={<Rocket />}
+                  className="disabled:bg-accent disabled:text-on-accent disabled:opacity-60"
                   disabled={action.disabled}
                   loading={state.busy && !action.disabled}
                   onClick={action.onClick}
@@ -1531,19 +1549,12 @@ export default function CreateWizard() {
                 </div>
               </DisclosureRow>
             ) : null}
+            </div>
           </section>
         </div>
 
-        <aside className="min-w-0 shrink-0 lg:sticky lg:top-[calc(var(--shell-top)+var(--sl-space-4))] lg:w-56 2xl:w-60">
-          <CoinPreviewCard
-            name={draft?.name ?? ''}
-            symbol={draft?.symbol ?? ''}
-            description={draft?.description ?? ''}
-            image={staged?.previewUrl ?? null}
-            creator={address ? shortAddress(address) : 'Your wallet'}
-            strategy={draft?.feeStrategy ?? 0}
-            socialLinks={draft?.socialLinks ?? []}
-          />
+        <aside className="hidden min-w-0 shrink-0 lg:sticky lg:top-[calc(var(--shell-top)+var(--sl-space-4))] lg:block lg:w-56">
+          {preview(true)}
         </aside>
       </div>
     </div>

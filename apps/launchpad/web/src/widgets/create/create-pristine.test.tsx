@@ -125,10 +125,10 @@ describe('CreateWizard create layout', () => {
     const container = mount(<CreateWizard />);
     const h1 = container.querySelector('h1')!;
     expect(h1.textContent).toBe('Create new coin');
-    expect(classes(h1)).toEqual(expect.arrayContaining(['text-md', 'font-semibold']));
+    expect(classes(h1)).toEqual(expect.arrayContaining(['text-md', 'font-bold']));
     expect(classes(h1).some(name => /^text-(xl|2xl|display)$|^font-extrabold$/.test(name))).toBe(false);
     const preview = container.querySelector('#create-preview-title')!;
-    expect(classes(preview)).toEqual(expect.arrayContaining(['text-md', 'font-semibold']));
+    expect(classes(preview)).toEqual(expect.arrayContaining(['text-md', 'font-bold']));
     // The H1 and the Preview label are each the first child of their column, so they sit on one line.
     expect(h1.parentElement!.firstElementChild).toBe(h1);
     expect(preview.closest('aside')!.firstElementChild!.firstElementChild).toBe(preview);
@@ -141,7 +141,7 @@ describe('CreateWizard create layout', () => {
     expect(nameRow!.contains(field(container, 'create-symbol'))).toBe(true);
     expect(classes(nameRow)).toContain('sm:grid-cols-2');
     expect(classes(nameRow)).toContain('sm:gap-3');
-    expect(container.querySelector('#create-media-title')!.compareDocumentPosition(nameRow!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector('[data-create-media]')!.compareDocumentPosition(nameRow!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(container.querySelector('[data-create-action]')?.className).toContain('fixed');
     const text = container.textContent ?? '';
     expect(text).not.toContain(`0/${NAME_MAX_BYTES}`);
@@ -151,15 +151,14 @@ describe('CreateWizard create layout', () => {
     expect(container.querySelector('#create-name-count')!.textContent).toBe(`4/${NAME_MAX_BYTES} bytes`);
   });
 
-  it('renders a compact preview and opens the rewards explanation in place', () => {
+  it('renders the full-size preview card and shows the rewards explanation in place', () => {
     const container = mount(<CreateWizard />);
     const frame = container.querySelector('[data-create-preview-frame]');
     expect(classes(frame)).toContain('bg-surface-1');
-    expect(classes(frame)).not.toContain('lg:min-h-72');
-    const rewards = container.querySelector<HTMLElement>('#create-rewards')!;
-    expect(rewards.getAttribute('aria-expanded')).toBe('false');
-    act(() => rewards.click());
-    expect(rewards.getAttribute('aria-expanded')).toBe('true');
+    expect(classes(frame)).toContain('min-h-72');
+    // Creator rewards is shown, not folded away.
+    expect(container.querySelector('summary#create-rewards')).toBeNull();
+    expect(container.querySelector('#create-rewards-label')?.textContent).toBe('Creator rewards');
     expect(container.textContent).not.toContain(FEE_RIGHTS_DETAIL);
     expect(container.textContent).not.toContain('The factory takes no quote parameter');
     const info = container.querySelector<HTMLButtonElement>('button[aria-label="About creator rewards"]')!;
@@ -168,9 +167,9 @@ describe('CreateWizard create layout', () => {
     expect(tip?.getAttribute('role')).toBe('tooltip');
     expect(tip?.textContent).toBe(FEE_RIGHTS_DETAIL);
     expect(info.getAttribute('aria-describedby')).toBe(tip!.id);
-    // The strategy picker is a segmented track; only the selected strategy's summary is spelled out.
+    // Creator rewards is a two-way choice; only the selected strategy's summary is spelled out.
     const radios = Array.from(container.querySelectorAll<HTMLElement>('[role="radiogroup"]')).find(group => group.textContent?.includes('Holders'))!;
-    expect(classes(radios)).toContain('bg-surface-2');
+    expect(radios.hasAttribute('data-create-two-way')).toBe(true);
     expect(container.textContent).toContain(feeStrategies[0].summary);
     expect(container.textContent).not.toContain(feeStrategies[1].summary);
   });
