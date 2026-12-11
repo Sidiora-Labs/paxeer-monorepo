@@ -110,6 +110,11 @@ const (
 	authorityRecentHeadMaxAge   = authorityMaxAge
 	authorityHeadHeaderTimeout  = 2 * time.Second
 	authorityHeadRecordTimeout  = 300 * time.Millisecond
+	// authorityHeadReadTimeout bounds the newest committed-head read. That read
+	// resolves the DISTINCT ON view indexer_committed_heads_v2, so it gets the
+	// runtime pool's statement timeout rather than a keyed-lookup budget; the
+	// envelope refresh deadline still bounds it.
+	authorityHeadReadTimeout = 10 * time.Second
 )
 
 type networkAuthority struct {
@@ -288,7 +293,7 @@ func (a *networkAuthority) head(ctx context.Context) (committedHead, error) {
 	}
 	var h committedHead
 	var integrity string
-	bounded, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	bounded, cancel := context.WithTimeout(ctx, authorityHeadReadTimeout)
 	defer cancel()
 	err := a.pool.QueryRow(bounded, "SELECT height::text,block_hash,integrity FROM "+pgx.Identifier{a.config.SourceSchema, "indexer_committed_heads_v2"}.Sanitize()+" AS heads WHERE chain_id=125 ORDER BY heads.height DESC LIMIT 1").Scan(&h.Number, &h.Hash, &integrity)
 	if err != nil {
