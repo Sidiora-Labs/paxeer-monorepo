@@ -80,10 +80,22 @@ export function clearRecentStorage() {
 
 // ── Hot coins (shares trending cache with BentoHero/TrendingStrip) ───────────
 
-export function useHotCoins(limit = 8): { coins: HotCoin[]; loading: boolean } {
+/**
+ * Trending coins for the idle search views. With `newestWhenEmpty`, a trending
+ * ranking that loads empty gives way to the newest coins, as on the home panel
+ * (widgets/explore/trending-or-newest); `showingNewest` says which list it is.
+ */
+export function useHotCoins(
+  limit = 8,
+  { newestWhenEmpty = false }: { newestWhenEmpty?: boolean } = {},
+): { coins: HotCoin[]; loading: boolean; showingNewest: boolean } {
   const trending = useRanking('trending', limit, 0);
+  const needsNewest = newestWhenEmpty && trending.isSuccess && (trending.data?.items.length ?? 0) === 0;
+  const newest = useRanking('new', limit, 0, { enabled: needsNewest });
+  const showingNewest = needsNewest && newest.isSuccess && (newest.data?.items.length ?? 0) > 0;
+  const source = showingNewest ? newest.data : trending.data;
 
-  const items = useMemo(() => trending.data?.items ?? [], [trending.data]);
+  const items = useMemo(() => source?.items ?? [], [source]);
   const pools = useMemo(
     () => items.map((i) => i.poolAddress.toLowerCase()),
     [items],
@@ -119,7 +131,7 @@ export function useHotCoins(limit = 8): { coins: HotCoin[]; loading: boolean } {
     });
   }, [items, statsBatch.data, metaByToken]);
 
-  return { coins, loading: trending.isLoading };
+  return { coins, loading: trending.isLoading || (needsNewest && newest.isLoading), showingNewest };
 }
 
 // ── Search results (debounced; coins and users resolved together) ────────────

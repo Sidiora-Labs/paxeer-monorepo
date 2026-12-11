@@ -159,7 +159,7 @@ function SearchPalette({
     setSearchPersistenceConsent(remember, privateMode);
   }, [remember, privateMode]);
 
-  const { coins: hotCoins } = useHotCoins(8);
+  const { coins: hotCoins, loading: hotLoading, showingNewest } = useHotCoins(8, { newestWhenEmpty: true });
   const {
     coins,
     users,
@@ -350,7 +350,7 @@ function SearchPalette({
           role="listbox"
           id={listId}
           aria-label="Search results"
-          aria-busy={searching || undefined}
+          aria-busy={(showIdle ? hotLoading : searching) || undefined}
           className="flex h-[calc(var(--sl-touch-target-min)*6)] flex-col overflow-y-auto"
         >
           {showIdle ? (
@@ -394,7 +394,7 @@ function SearchPalette({
                 )}
               </ResultGroup>
               {hotCoins.length ? (
-                <ResultGroup label="Trending coins">
+                <ResultGroup label={showingNewest ? 'Newest coins' : 'Trending coins'}>
                   {hotCoins.slice(0, 6).map((coin) => (
                     <CoinRow
                       key={coin.poolAddress}
