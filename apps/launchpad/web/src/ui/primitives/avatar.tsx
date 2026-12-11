@@ -96,7 +96,13 @@ export function Avatar({
           className={cn('size-full object-cover', radius)}
         />
       ) : isAddressName(name) ? (
-        <AddressMark name={name} size={size} radius={radius} decorative={decorative} />
+        <AddressMark
+          name={name}
+          size={size}
+          badged={Boolean(badge)}
+          radius={radius}
+          decorative={decorative}
+        />
       ) : (
         <span
           role={decorative ? undefined : 'img'}
@@ -110,26 +116,46 @@ export function Avatar({
           {initialsOf(name)}
         </span>
       )}
-      {badge ? <span className="absolute -bottom-0.5 -right-0.5 flex">{badge}</span> : null}
+      {badge ? (
+        <span data-avatar-badge className={cn('absolute flex', avatarBadgeCorner)}>
+          {badge}
+        </span>
+      ) : null}
     </span>
   );
 }
 
+/**
+ * Where a badge sits on the avatar. The badge covers the lower right of the mark, which is why a
+ * badged address mark is compact. Alternative: a smaller badge moved outward ('-bottom-1 -right-1').
+ */
+const avatarBadgeCorner = '-bottom-0.5 -right-0.5';
+
 /** Sizes too small for four mono digits show the last two. */
 const compactMark: ReadonlySet<AvatarSize> = new Set(['xs', 'sm']);
+
+/**
+ * Digits an address mark shows: two at sizes too small for four, and two whenever a badge sits on
+ * the avatar, so the badge in the corner does not cover the last digits.
+ */
+export function addressMarkLength(size: AvatarSize, badged: boolean): 2 | 4 {
+  return badged || compactMark.has(size) ? 2 : 4;
+}
 
 function AddressMark({
   name,
   size,
+  badged,
   radius,
   decorative,
 }: {
   name: string;
   size: AvatarSize;
+  badged: boolean;
   radius: string;
   decorative: boolean;
 }) {
-  const { text, hue } = addressMarkOf(name, compactMark.has(size) ? 2 : 4);
+  const { text, hue } = addressMarkOf(name, addressMarkLength(size, badged));
   return (
     <span
       role={decorative ? undefined : 'img'}

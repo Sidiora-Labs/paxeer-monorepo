@@ -1479,6 +1479,38 @@ describe('Avatar fallback for address names', () => {
       )
     ).not.toMatch(/>0X</);
   });
+
+  it('an address mark under a badge uses the two-character compact mark', () => {
+    const badge = <span data-testid="wallet-badge" className="size-4 rounded-pill" />;
+    const markOf = (node: React.ReactElement) => {
+      const view = mount(node);
+      const mark = view.container.querySelector('[data-address-mark]') as HTMLElement | null;
+      const out = {
+        text: mark?.textContent ?? null,
+        badged: view.container.querySelector('[data-testid="wallet-badge"]') !== null,
+      };
+      unmount(view.root, view.container);
+      return out;
+    };
+    for (const size of ['md', 'lg', 'xl', '2xl', 'profile'] as const) {
+      // Without a badge the larger sizes keep four digits; with one they drop to the last two.
+      expect(markOf(<Avatar src={null} name={full} size={size} />).text).toBe('1f2e');
+      expect(markOf(<Avatar src={null} name={full} size={size} badge={badge} />)).toEqual({ text: '2e', badged: true });
+      expect(markOf(<Avatar src={null} name="0x1234…5678" size={size} decorative badge={badge} />).text).toBe('78');
+    }
+    for (const size of ['xs', 'sm'] as const) {
+      expect(markOf(<Avatar src={null} name={full} size={size} badge={badge} />).text).toBe('2e');
+    }
+    // The compact mark keeps the full address as its accessible name, and the hue does not change.
+    expect(html(<Avatar src={null} name={full} size="md" badge={badge} />)).toContain(`aria-label="${full}"`);
+    expect(html(<Avatar src={null} name={full} size="md" badge={badge} />)).toContain(
+      `--sl-address-hue:${addressMarkOf(full).hue}`
+    );
+    // A falsy badge is no badge; names and images are unaffected by the rule.
+    expect(markOf(<Avatar src={null} name={full} size="md" badge={null} />).text).toBe('1f2e');
+    expect(html(<Avatar src={null} name="Ada Lovelace" size="md" badge={badge} />)).toContain('>AL<');
+    expect(html(<Avatar src="/icons/token-fallback.svg" name={full} size="md" badge={badge} />)).toContain('<img');
+  });
 });
 
 describe('UnavailableState surface and heading options, NoticeBar flush and data attributes', () => {
