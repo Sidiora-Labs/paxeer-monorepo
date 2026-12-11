@@ -1082,12 +1082,70 @@ func (p *Processor) LeaseState() string {
 	return "held"
 }
 
+// StandingPassLimit and StandingLagLimit bound a stalled ingestion: an
+// instance whose durable height has not advanced for StandingPassLimit
+// consecutive passes while the observed head is more than StandingLagLimit
+// blocks ahead is not ready. Lag alone never fails readiness, so an instance
+// that is catching up passes the deployment health check.
+const (
+	StandingPassLimit = 10
+	StandingLagLimit  = 4
+)
+
+// ErrIngestionStanding reports a lease holder whose durable height stands
+// below the observed head.
+var ErrIngestionStanding = errors.New("ingestion standing below the observed head")
+
+// HeadProgress is implemented by a head source that keeps the last head it
+// observed together with the durable height it observed it against.
+type HeadProgress interface {
+	ObservedProgress() (head, durable int64, observed bool)
+}
+
+// Progress is the ingestion progress reported by readiness and status.
+type Progress struct {
+	Observed             bool
+	HeadHeight           int64
+	DurableHeight        int64
+	LagBlocks            int64
+	StandingHeightPasses uint64
+}
+
+// Progress reports the last observed head, the durable height it was observed
+// against and the consecutive passes without durable progress. Observed is
+// false until the head source has observed a head.
+func (p *Processor) Progress() Progress {
+	if p == nil {
+		return Progress{}
+	}
+	progress := Progress{}
+	if p.standingHeightPasses != nil {
+		progress.StandingHeightPasses = p.StandingHeightPasses()
+	}
+	observer, ok := p.deps.Head.(HeadProgress)
+	if !ok {
+		return progress
+	}
+	head, durable, observed := observer.ObservedProgress()
+	if !observed {
+		return progress
+	}
+	progress.Observed, progress.HeadHeight, progress.DurableHeight = true, head, durable
+	if head > durable {
+		progress.LagBlocks = head - durable
+	}
+	return progress
+}
+
 func (p *Processor) Ready(ctx context.Context) error {
 	if p == nil || p.readyFence == nil || p.deps.Store == nil || p.deps.QualifiedBatchSource == nil {
 		return errors.New("qualified ingestion unavailable")
 	}
 	if p.readyFence.Load() == 0 {
 		return nil
+	}
+	if progress := p.Progress(); progress.Observed && progress.StandingHeightPasses >= StandingPassLimit && progress.LagBlocks > StandingLagLimit {
+		return fmt.Errorf("%w: %d blocks behind after %d passes", ErrIngestionStanding, progress.LagBlocks, progress.StandingHeightPasses)
 	}
 	return p.deps.Store.IngestReady(ctx, p.deps.ChainID, p.deps.CanonicalStreamID, p.deps.CanonicalOwner, p.readyFence.Load())
 }

@@ -33,6 +33,18 @@ type DeadLetterPolicy interface {
 	Handler() http.Handler
 }
 
+// MaxStatusLagBlocks is the head lag above which /status reports degraded.
+const MaxStatusLagBlocks = 600
+
+// IngestionProgress is the ingestion progress reported by /status. HeadHeight
+// is meaningful only when Observed is true.
+type IngestionProgress struct {
+	Observed             bool
+	HeadHeight           int64
+	StandingHeightPasses uint64
+	HistoricalPaused     bool
+}
+
 type StatusDeps struct {
 	Logger            *slog.Logger
 	Store             *store.Store
@@ -44,6 +56,9 @@ type StatusDeps struct {
 	Delivery          DeliveryHealth
 	MaxDeliveryLag    time.Duration
 	DeadLetters       DeadLetterPolicy
+	// Progress reports the last observed head and ingestion progress; nil
+	// leaves the progress fields empty.
+	Progress func() IngestionProgress
 }
 
 func RegisterStatus(r chi.Router, d StatusDeps) {
@@ -56,7 +71,10 @@ func RegisterStatus(r chi.Router, d StatusDeps) {
 			"totalSwapsIndexed": nil,
 			"uptime":            time.Since(d.StartTime).Round(time.Second).String(),
 			"status":            "ok",
+			"headHeight":        nil, "lagBlocks": nil,
+			"standingHeightPasses": nil, "historicalPaused": nil,
 		}
+		var durable *int64
 		failures := []string{}
 		unavailable := func(component string, err error) {
 			failures = append(failures, component)
@@ -74,6 +92,7 @@ func RegisterStatus(r chi.Router, d StatusDeps) {
 					unavailable("canonicalWatermark", err)
 				} else {
 					body["lastProcessedBlock"] = height
+					durable = &height
 				}
 			case StatusLegacy:
 				height, err := d.Store.GetCursor(ctx, d.ChainID)
@@ -81,6 +100,7 @@ func RegisterStatus(r chi.Router, d StatusDeps) {
 					unavailable("legacyCursor", err)
 				} else {
 					body["lastProcessedBlock"] = height
+					durable = height
 				}
 			default:
 				unavailable("mode", errors.New("status mode unavailable"))
@@ -127,6 +147,21 @@ func RegisterStatus(r chi.Router, d StatusDeps) {
 				"totalDeduplicated": m.TotalDeduplicated, "totalRedisPublishes": m.TotalRedisPublishes,
 				"totalRedisFailures": m.TotalRedisFailures, "currentInflight": m.CurrentInflight,
 				"deadLetterQueueSize": d.Publisher.DeadLetterCount(),
+			}
+		}
+		if d.Progress != nil {
+			progress := d.Progress()
+			body["standingHeightPasses"] = progress.StandingHeightPasses
+			body["historicalPaused"] = progress.HistoricalPaused
+			if progress.Observed {
+				body["headHeight"] = progress.HeadHeight
+				if durable != nil {
+					lag := max(int64(0), progress.HeadHeight-*durable)
+					body["lagBlocks"] = lag
+					if body["status"] == "ok" && lag > MaxStatusLagBlocks {
+						body["status"] = "degraded"
+					}
+				}
 			}
 		}
 		if len(failures) > 0 {

@@ -13,6 +13,23 @@ Standby instances do not write batches or report durable-height lag as their
 own failure. When the lease becomes available, the instance acquires it and
 resumes from the durable canonical watermark.
 
+The lease holder also reports progress. Each pass of the ingestion loop that
+ends without a higher durable height counts as a standing pass; a pass that
+raises it resets the count. The committed head source keeps the last head it
+observed together with the durable height it was observed against. Ingestion
+readiness fails when there are 10 or more standing passes while that head is
+more than 4 blocks above the durable height. Lag alone never fails readiness:
+an instance that is catching up, however far behind, passes the deployment
+health check as long as its durable height keeps advancing, and an idle
+instance at the head stands on every pass without failing.
+
+`/status` reports `headHeight` (the last observed head), `lagBlocks` (head
+minus `lastProcessedBlock`, never below zero), `standingHeightPasses`, and
+`historicalPaused` (historical reads paused in favour of live work). The
+fields are `null` until a head has been observed or where the instance has no
+committed head source; `lagBlocks` is `null` when the watermark cannot be
+read. `status` is `degraded` with HTTP 503 when `lagBlocks` is over 600.
+
 The internal listener also serves `/internal/source-selection` for signed source
 selection and `GET /internal/ranking-evidence` for cutoff-bound pause evidence.
 The latter accepts `cutoffHeight`, `cutoffTime` (UTC Unix seconds), and `blockHash`.

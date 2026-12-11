@@ -245,6 +245,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	var pauses *pauseObservations
 	var pauseWorkers *runtimeWorkers
 	status := httpapi.StatusDeps{Mode: httpapi.StatusLegacy}
+	var runtimeHead *canonicalRuntimeHead
 
 	defer func() {
 		if !secretOwned {
@@ -443,7 +444,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			return nil, conversionErr
 		}
 		durableHeight.Store(watermarkUint64)
-		deps.Head = &canonicalRuntimeHead{source: history.RPC, store: st, stream: d.CanonicalStreamID, height: &durableHeight}
+		runtimeHead = &canonicalRuntimeHead{source: history.RPC, store: st, stream: d.CanonicalStreamID, height: &durableHeight}
+		deps.Head = runtimeHead
 		deps.Source = history.RPC
 		sources.Log = history
 		sources.Head = deps.Head
@@ -669,6 +671,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	})
 	status.Store, status.ChainID, status.Publisher, status.StartTime = st, cfgChainIDInt32, pub, time.Now()
 	status.Logger = logger
+	if runtimeHead != nil {
+		status.Progress = runtimeIngestionProgress(proc, runtimeHead)
+	}
 	httpapi.RegisterStatus(router, status)
 
 	router.Handle("/internal/ranking-evidence", pauses)
@@ -1264,6 +1269,37 @@ type canonicalRuntimeHead struct {
 	store  *store.Store
 	stream string
 	height *atomic.Uint64
+	// observed keeps the last committed head with the durable height it was
+	// observed against, for readiness and status.
+	observed atomic.Pointer[observedRuntimeHead]
+}
+
+type observedRuntimeHead struct{ head, durable int64 }
+
+// ObservedProgress reports the last observed head and its durable height.
+func (h *canonicalRuntimeHead) ObservedProgress() (head, durable int64, observed bool) {
+	if h == nil {
+		return 0, 0, false
+	}
+	last := h.observed.Load()
+	if last == nil {
+		return 0, 0, false
+	}
+	return last.head, last.durable, true
+}
+
+// historicalPaused reports whether historical reads are paused for live work.
+func (h *canonicalRuntimeHead) historicalPaused() bool {
+	return h != nil && h.source != nil && h.source.TransportMetrics().HistoricalPaused
+}
+
+// runtimeIngestionProgress joins the processor's progress with the source's
+// historical pause state for /status.
+func runtimeIngestionProgress(proc *processor.Processor, head *canonicalRuntimeHead) func() httpapi.IngestionProgress {
+	return func() httpapi.IngestionProgress {
+		progress := proc.Progress()
+		return httpapi.IngestionProgress{Observed: progress.Observed, HeadHeight: progress.HeadHeight, StandingHeightPasses: progress.StandingHeightPasses, HistoricalPaused: head.historicalPaused()}
+	}
 }
 
 func (h *canonicalRuntimeHead) Head(ctx context.Context) (int64, error) {
@@ -1301,6 +1337,7 @@ func (h *canonicalRuntimeHead) Head(ctx context.Context) (int64, error) {
 	if err = h.source.ReportDurableHeight(time.Now().UTC(), durableUint64); err != nil {
 		return 0, err
 	}
+	h.observed.Store(&observedRuntimeHead{head: headHeightInt64, durable: durable})
 	return headHeightInt64, nil
 }
 func (h *canonicalRuntimeHead) Name() string { return "durable-pinned-committed-rpc" }
