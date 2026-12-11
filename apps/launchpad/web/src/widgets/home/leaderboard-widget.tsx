@@ -70,12 +70,14 @@ export function LeaderboardRow({ rank, wallet, name, avatarUrl, metric, partial 
   const short = shortAddress(wallet);
   return (
     <li className="relative flex h-list-row items-center gap-3 px-4 hover:bg-surface-2">
+      {/* The row is the touch target: one link laid over it (under the copy and star controls), so the name stays plain text with its own line height. */}
+      <Link prefetch={false} href={`/profile/${wallet}`} className="absolute inset-0 z-[var(--sl-z-raised)]">
+        <span className="sr-only">{name ?? short}</span>
+      </Link>
       <span data-numeric className="-mr-1 w-8 shrink-0 text-sm tabular-nums text-text-muted">{rank}</span>
       <Avatar src={avatarUrl} name={name ?? short} size="lg" decorative />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Link prefetch={false} href={`/profile/${wallet}`} className="truncate text-base font-semibold text-text after:absolute after:inset-0 after:content-['']">
-          {name ?? short}
-        </Link>
+      <div data-row-text="" className="flex min-w-0 flex-1 flex-col max-lg:gap-0.5">
+        <span className="truncate text-base font-semibold text-text">{name ?? short}</span>
         {name ? <span className="truncate text-xs text-text-muted">{short}</span> : null}
       </div>
       {partial ? <span className="text-2xs text-text-faint" title="Still counting">partial</span> : null}
