@@ -571,28 +571,39 @@ func (s *PublicationStore) Prune(ctx context.Context, now time.Time, limit int) 
 	if err != nil {
 		return 0, err
 	}
-	pairs := [][2]string{}
+	runIDs := make([]string, 0, limit)
+	categories := make([]string, 0, limit)
 	for rows.Next() {
-		var pair [2]string
-		if err = rows.Scan(&pair[0], &pair[1]); err != nil {
+		var runID, category string
+		if err = rows.Scan(&runID, &category); err != nil {
 			rows.Close()
 			return 0, err
 		}
-		pairs = append(pairs, pair)
+		runIDs = append(runIDs, runID)
+		categories = append(categories, category)
 	}
 	rows.Close()
 	if err = rows.Err(); err != nil {
 		return 0, err
 	}
-	for _, pair := range pairs {
-		for _, table := range []string{"snapshot_entries", "publication_outbox", "snapshots"} {
-			if _, err = tx.Exec(bounded, "DELETE FROM "+s.table(table)+" WHERE run_id=$1 AND category=$2", pair[0], pair[1]); err != nil {
-				return 0, err
-			}
+	if len(runIDs) == 0 {
+		return 0, tx.Commit(bounded)
+	}
+	// One DELETE per table for the whole locked batch: the run stays a single
+	// transaction of a fixed number of statements, whatever the batch size, so
+	// it fits the 2 s budget. The (run_id, category) pairs are matched as
+	// pairs, never as a cross product of run ids and categories.
+	for _, table := range []string{"snapshot_entries", "publication_outbox", "snapshots"} {
+		tag, execErr := tx.Exec(bounded, "DELETE FROM "+s.table(table)+" WHERE (run_id,category) IN (SELECT * FROM unnest($1::text[],$2::text[]))", runIDs, categories)
+		if execErr != nil {
+			return 0, execErr
+		}
+		if table == "snapshots" && tag.RowsAffected() != int64(len(runIDs)) {
+			return 0, ranker.ErrUnavailable
 		}
 	}
 	if err = tx.Commit(bounded); err != nil {
 		return 0, err
 	}
-	return int64(len(pairs)), nil
+	return int64(len(runIDs)), nil
 }
