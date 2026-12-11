@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -382,30 +383,110 @@ func (r *Runtime) RequireCapability(name string, next http.Handler) (http.Handle
 		next.ServeHTTP(w, request)
 	}), nil
 }
-func (r *Runtime) Run(ctx context.Context) error {
+
+// WorkerError names the control worker whose pass failed.
+type WorkerError struct {
+	Worker string
+	Err    error
+}
+
+func (e *WorkerError) Error() string { return "control worker " + e.Worker + ": " + e.Err.Error() }
+func (e *WorkerError) Unwrap() error { return e.Err }
+
+// Transient reports whether a worker or readiness error is expected to clear
+// on its own: statement and lock timeouts, lost connections, server restarts,
+// unavailable authorities. Configuration errors are permanent: invalid input,
+// a denied credential, and SQL authorization, catalog, schema and privilege
+// failures (SQLSTATE classes 28, 3D, 3F and 42).
+func Transient(err error) bool {
+	if err == nil || errors.Is(err, Invalid) || errors.Is(err, Denied) {
+		return false
+	}
+	var sqlErr *pgconn.PgError
+	if errors.As(err, &sqlErr) && len(sqlErr.Code) == 5 {
+		switch sqlErr.Code[:2] {
+		case "28", "3D", "3F", "42":
+			return false
+		}
+	}
+	return true
+}
+
+const (
+	controlWorkerInterval = 30 * time.Second
+	controlRetryMin       = time.Second
+	controlRetryMax       = 60 * time.Second
+)
+
+type controlWorker struct {
+	name     string
+	interval time.Duration
+	pass     func(context.Context) error
+}
+
+func (r *Runtime) workers() []controlWorker {
+	workers := []controlWorker{}
+	if len(r.config.Assets) > 0 {
+		worker := ReconciliationWorker{Store: r.Store, Credential: r.config.InventoryCredential, Assets: r.config.Assets, Interval: controlWorkerInterval, Observe: r.config.Observe}
+		workers = append(workers, controlWorker{"reconciliation", worker.Interval, func(ctx context.Context) error {
+			if worker.Store == nil || worker.Credential == "" || len(worker.Assets) == 0 || len(worker.Assets) > 2 || worker.Observe == nil {
+				return Invalid
+			}
+			for _, asset := range worker.Assets {
+				if !asset.Valid() {
+					return Invalid
+				}
+				worker.Observe(asset.Key(), worker.Store.Reconcile(ctx, worker.Credential, controlPlatform, "scheduled confirmed inventory reconciliation", asset))
+			}
+			return nil
+		}})
+	}
+	if r.config.IncidentCredential != "" {
+		worker := IncidentWorker{Store: r.Store, Identity: r.Identity, Revocation: r.config.Revocation, Credential: r.config.IncidentCredential, Observe: r.config.Observe}
+		workers = append(workers, controlWorker{"incident", controlWorkerInterval, worker.Drain})
+	}
+	if r.config.Replay != nil {
+		worker := ReplayWorker{Store: r.Store, Provider: r.config.Replay, Credential: r.config.ReplayCredential, Observe: r.config.Observe}
+		workers = append(workers, controlWorker{"replay", controlWorkerInterval, worker.Drain})
+	}
+	if r.settlement != nil {
+		workers = append(workers, controlWorker{"settlement", controlWorkerInterval, func(ctx context.Context) error {
+			return r.settlement.Drain(ctx, r.config.SettlementCredential, r.config.Observe)
+		}})
+	}
+	return workers
+}
+
+func (r *Runtime) Run(ctx context.Context) error { return r.RunReporting(ctx, nil) }
+
+// RunReporting runs the configured workers until ctx ends or one of them fails
+// with a configuration error, which it returns as a *WorkerError. A worker
+// whose pass fails with a transient error is run again after a delay that
+// starts at one second and doubles up to sixty; the other workers keep
+// running. report, when set, receives every failed pass as a *WorkerError and
+// every good pass as nil, with the worker's name.
+func (r *Runtime) RunReporting(ctx context.Context, report func(worker string, err error)) error {
 	if r == nil || r.Store == nil {
 		return Invalid
 	}
 	if err := r.Ready(ctx); err != nil {
 		return err
 	}
-	workers := []func(context.Context) error{}
-	if len(r.config.Assets) > 0 {
-		worker := ReconciliationWorker{Store: r.Store, Credential: r.config.InventoryCredential, Assets: r.config.Assets, Interval: 30 * time.Second, Observe: r.config.Observe}
-		workers = append(workers, worker.Run)
+	return superviseControlWorkers(ctx, r.workers(), report, waitControlWorker)
+}
+
+func waitControlWorker(ctx context.Context, delay time.Duration) {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-timer.C:
 	}
-	if r.config.IncidentCredential != "" {
-		worker := IncidentWorker{Store: r.Store, Identity: r.Identity, Revocation: r.config.Revocation, Credential: r.config.IncidentCredential, Observe: r.config.Observe}
-		workers = append(workers, worker.Run)
-	}
-	if r.config.Replay != nil {
-		worker := ReplayWorker{Store: r.Store, Provider: r.config.Replay, Credential: r.config.ReplayCredential, Observe: r.config.Observe}
-		workers = append(workers, worker.Run)
-	}
-	if r.settlement != nil {
-		workers = append(workers, func(ctx context.Context) error {
-			return r.settlement.Run(ctx, r.config.SettlementCredential, r.config.Observe)
-		})
+}
+
+func superviseControlWorkers(ctx context.Context, workers []controlWorker, report func(string, error), wait func(context.Context, time.Duration)) error {
+	if report == nil {
+		report = func(string, error) {}
 	}
 	if len(workers) == 0 {
 		<-ctx.Done()
@@ -415,7 +496,7 @@ func (r *Runtime) Run(ctx context.Context) error {
 	defer cancel()
 	results := make(chan error, len(workers))
 	for _, worker := range workers {
-		go func(run func(context.Context) error) { results <- run(workerContext) }(worker)
+		go func(worker controlWorker) { results <- worker.supervise(workerContext, report, wait) }(worker)
 	}
 	var first error
 	for range workers {
@@ -426,6 +507,30 @@ func (r *Runtime) Run(ctx context.Context) error {
 		}
 	}
 	return first
+}
+
+func (w controlWorker) supervise(ctx context.Context, report func(string, error), wait func(context.Context, time.Duration)) error {
+	delay := controlRetryMin
+	for ctx.Err() == nil {
+		err := w.pass(ctx)
+		if ctx.Err() != nil {
+			break
+		}
+		if err == nil {
+			report(w.name, nil)
+			delay = controlRetryMin
+			wait(ctx, w.interval)
+			continue
+		}
+		failure := &WorkerError{Worker: w.name, Err: err}
+		report(w.name, failure)
+		if !Transient(err) {
+			return failure
+		}
+		wait(ctx, delay)
+		delay = min(delay*2, controlRetryMax)
+	}
+	return ctx.Err()
 }
 
 func (r *Runtime) Ready(ctx context.Context) error {

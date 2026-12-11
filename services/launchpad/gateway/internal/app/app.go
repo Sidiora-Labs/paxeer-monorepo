@@ -796,6 +796,10 @@ type gatewayConnectedRuntime struct {
 	failure           atomic.Pointer[error]
 	steps             [runtimeStepCount]atomic.Pointer[error]
 	checkDependencies func(context.Context) error
+	controlRun        func(context.Context, func(string, error)) error
+	controlWait       func(context.Context, time.Duration)
+	controlMu         sync.Mutex
+	controlFailures   map[string]error
 	provider          sharedsecrets.Provider
 	secrets           map[string]string
 	logger            *slog.Logger
@@ -1192,6 +1196,112 @@ func (r *gatewayConnectedRuntime) fail(e error) {
 		}
 	}
 }
+
+// controlRuntimeWorker keys a control run error that names no worker, such as
+// a readiness probe that failed before the workers started.
+const controlRuntimeWorker = "control_runtime"
+
+// reportControl records the outcome of one control worker pass. A failed pass
+// keeps readiness failing until that worker passes again; a good pass also
+// clears a failure of the control run itself.
+func (r *gatewayConnectedRuntime) reportControl(worker string, e error) {
+	r.controlMu.Lock()
+	previous, failing := r.controlFailures[worker]
+	if e == nil {
+		_, runFailing := r.controlFailures[controlRuntimeWorker]
+		delete(r.controlFailures, worker)
+		delete(r.controlFailures, controlRuntimeWorker)
+		r.controlMu.Unlock()
+		if r.logger != nil {
+			if failing {
+				r.logger.Info("control worker recovered", slog.String("worker", worker), slog.String("err", previous.Error()))
+			}
+			if runFailing && worker != controlRuntimeWorker {
+				r.logger.Info("control worker recovered", slog.String("worker", controlRuntimeWorker))
+			}
+		}
+		return
+	}
+	if r.controlFailures == nil {
+		r.controlFailures = map[string]error{}
+	}
+	r.controlFailures[worker] = e
+	r.controlMu.Unlock()
+	if r.logger != nil && (!failing || previous.Error() != e.Error()) {
+		class := "transient"
+		if !control.Transient(e) {
+			class = "configuration"
+		}
+		r.logger.Warn("control worker failed", slog.String("worker", worker), slog.String("class", class), slog.String("err", e.Error()))
+	}
+}
+func (r *gatewayConnectedRuntime) controlFailure() error {
+	r.controlMu.Lock()
+	defer r.controlMu.Unlock()
+	workers := make([]string, 0, len(r.controlFailures))
+	for worker := range r.controlFailures {
+		workers = append(workers, worker)
+	}
+	if len(workers) == 0 {
+		return nil
+	}
+	sort.Strings(workers)
+	return r.controlFailures[workers[0]]
+}
+
+// superviseControl runs the control workers until the runtime stops. A run
+// that ends with a transient error is started again after a delay of one
+// second, doubling to sixty and reset by a good pass. A configuration error
+// is kept as the runtime's permanent failure.
+func (r *gatewayConnectedRuntime) superviseControl() {
+	run, wait := r.controlRun, r.controlWait
+	if run == nil {
+		run = r.control.RunReporting
+	}
+	if wait == nil {
+		wait = waitRuntimeStep
+	}
+	delay := controlRestartMin
+	for r.ctx.Err() == nil {
+		var passed atomic.Bool
+		e := run(r.ctx, func(worker string, e error) {
+			if e == nil {
+				passed.Store(true)
+			}
+			r.reportControl(worker, e)
+		})
+		if r.ctx.Err() != nil {
+			return
+		}
+		if e == nil {
+			e = errors.New("control run ended")
+		}
+		worker := controlRuntimeWorker
+		var failure *control.WorkerError
+		if errors.As(e, &failure) {
+			worker = failure.Worker
+		}
+		r.reportControl(worker, e)
+		if !control.Transient(e) {
+			r.fail(e)
+			return
+		}
+		if passed.Load() {
+			delay = controlRestartMin
+		}
+		if r.logger != nil {
+			r.logger.Warn("control runtime restarting", slog.String("worker", worker), slog.Duration("delay", delay))
+		}
+		wait(r.ctx, delay)
+		delay = min(delay*2, controlRestartMax)
+	}
+}
+
+const (
+	controlRestartMin = time.Second
+	controlRestartMax = 60 * time.Second
+)
+
 func (r *gatewayConnectedRuntime) ready(ctx context.Context) error {
 	if failure := r.failure.Load(); failure != nil {
 		return *failure
@@ -1200,6 +1310,9 @@ func (r *gatewayConnectedRuntime) ready(ctx context.Context) error {
 		if failure := r.steps[step].Load(); failure != nil {
 			return *failure
 		}
+	}
+	if e := r.controlFailure(); e != nil {
+		return e
 	}
 	if r.checkDependencies != nil {
 		return r.checkDependencies(ctx)
@@ -1223,12 +1336,7 @@ func (r *gatewayConnectedRuntime) dependenciesReady(ctx context.Context) error {
 }
 func (r *gatewayConnectedRuntime) start(identity *auth.Identity) {
 	r.wg.Add(4)
-	go func() {
-		defer r.wg.Done()
-		if e := r.control.Run(r.ctx); e != nil && r.ctx.Err() == nil {
-			r.fail(e)
-		}
-	}()
+	go func() { defer r.wg.Done(); r.superviseControl() }()
 	go func() { defer r.wg.Done(); r.runRestrictionIntake() }()
 	go func() { defer r.wg.Done(); r.runObjectWorkers() }()
 	r.startStep(runtimeIdentityConsumer, true, r.consumerStep(runtimeIdentityConsumer, r.consumer.Fetch, func(ctx context.Context, message *natsdriver.Message) error {
