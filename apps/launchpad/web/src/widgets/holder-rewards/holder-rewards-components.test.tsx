@@ -17,7 +17,7 @@ import HolderRewardTokenCard from './holder-reward-token-card';
 import HolderRewardsControls, { filterMenuItems } from './holder-rewards-controls';
 import HolderRewardsHeader, { launchHolderRewardsHref } from './holder-rewards-header';
 import HolderRewardsTable from './holder-rewards-table';
-import { HolderRewardsUnavailable } from './holder-rewards-view';
+import { HolderRewardsScope, HolderRewardsUnavailable } from './holder-rewards-view';
 import StatsRow from './stats-row';
 import TopPayingRail from './top-paying-rail';
 
@@ -196,7 +196,25 @@ describe('holder rewards components', () => {
     expect(failed).toContain('Something went wrong, try again');
   });
 
-  it('renders the top paying rail as a ranked list, a skeleton rail or an honest empty state', () => {
+  it('r070HidesTheTopPayingRailWhenNoCoinHasPaidSoTheEmptyStateShowsOnce', () => {
+    expect(html(<TopPayingRail rows={[]} />)).toBe('');
+    expect(html(<TopPayingRail rows={[]} loading />)).toContain('aria-busy="true"');
+    expect(html(<TopPayingRail rows={rows} />)).toContain('Top paying coins');
+  });
+
+  it('r071SaysThereIsNothingToExportWhenNoCoinsAreShown', () => {
+    const none = html(<HolderRewardsScope shown={0} loaded={0} hasMore={false} />);
+    expect(none).toContain('Showing 0 of 0 loaded coins.');
+    expect(none).toContain('Nothing to export as CSV until coins show up here.');
+    const filtered = html(<HolderRewardsScope shown={0} loaded={2} hasMore />);
+    expect(filtered).toContain('Nothing to export as CSV until coins show up here.');
+    expect(filtered).toContain('More coins are available; loading them may change the order.');
+    const some = html(<HolderRewardsScope shown={2} loaded={2} hasMore={false} />);
+    expect(some).toContain('Showing 2 of 2 loaded coins. Sorting, filters and CSV export apply only to loaded coins.');
+    expect(some).not.toContain('Nothing to export');
+  });
+
+  it('renders the top paying rail as a ranked list or a skeleton rail', () => {
     const ready = html(<TopPayingRail rows={rows} />);
     expect(ready).toContain('<ol');
     expect(ready).toContain('Pill');
@@ -208,9 +226,6 @@ describe('holder rewards components', () => {
     expect(assertControlEdges(ready)).not.toMatch(BORDER);
     const loading = html(<TopPayingRail rows={[]} loading />);
     expect(loading).toContain('aria-busy="true"');
-    const empty = html(<TopPayingRail rows={[]} />);
-    expect(empty).toContain('No holder rewards paid yet');
-    expect(empty).toContain(`href="${launchHolderRewardsHref}"`);
   });
 
   it('renders the table with sortable headers, row links, copy buttons, the USDL badge and the loaded-rows disclosure', () => {

@@ -1,9 +1,6 @@
 'use client';
 
-import { HandCoins } from 'lucide-react';
-import { Button, EmptyState } from '@/ui/primitives';
 import HolderRewardTokenCard from './holder-reward-token-card';
-import { launchHolderRewardsHref } from './holder-rewards-header';
 import { coinHref, type HolderRewardRow } from './holder-rewards-presentation';
 
 export const topPayingCount = 5;
@@ -16,6 +13,8 @@ export interface TopPayingRailProps {
 
 export default function TopPayingRail({ rows, loading = false }: TopPayingRailProps) {
   const top = rows.slice(0, topPayingCount);
+  // With nothing paid yet the table below already shows the empty state; a second copy here only repeats it.
+  if (!loading && top.length === 0) return null;
   return (
     <section aria-labelledby="top-paying-title" className="flex flex-col gap-3">
       <div className="flex flex-col gap-0.5 px-2">
@@ -28,14 +27,6 @@ export default function TopPayingRail({ rows, loading = false }: TopPayingRailPr
             <li key={index}><HolderRewardTokenCard loading name="" symbol="" image={null} tokenAddress={null} href={null} createdAt={null} distributedRaw={null} mcapRaw={null} holdersPaid={null} /></li>
           ))}
         </ul>
-      ) : top.length === 0 ? (
-        <EmptyState
-          icon={HandCoins}
-          title="No holder rewards paid yet"
-          body="Coins that pay holders show up here after their first payout"
-          action={<Button variant="secondary" size="sm" href={launchHolderRewardsHref}>Launch one</Button>}
-          className="rounded-lg bg-surface-1"
-        />
       ) : (
         <ol className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {top.map((row, index) => (

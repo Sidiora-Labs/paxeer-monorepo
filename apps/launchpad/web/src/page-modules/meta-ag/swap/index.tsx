@@ -6,7 +6,7 @@ export default function MetaAgSwapModule() {
     <div className="min-h-[calc(100dvh-var(--sl-space-8)*2)] flex flex-col items-center gap-6 px-4 pb-20 pt-6">
       <div className="w-full max-w-search-max">
         <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
-          <h1 className="text-lg font-bold text-text">Swap</h1>
+          <h1 className="text-lg font-bold text-text">Best-route swap</h1>
           <Link prefetch={false}
             href="/swap"
             className="text-2xs text-text-faint hover:text-text transition underline-offset-2 hover:underline"
@@ -14,9 +14,6 @@ export default function MetaAgSwapModule() {
             Classic swap →
           </Link>
         </div>
-        <p className="text-xs text-text-faint mb-5">
-          Best-route swaps are not available yet. Use classic swap to trade Sidiora coins.
-        </p>
       </div>
       <BestRouteSwapPanel />
       <div className="w-full max-w-search-max space-y-1 text-2xs text-text-faint">

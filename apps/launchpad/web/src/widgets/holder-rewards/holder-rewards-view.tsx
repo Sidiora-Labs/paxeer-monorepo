@@ -70,6 +70,16 @@ function GridView({ rows, hasMore, loadingMore, loadMoreFailed, onLoadMore }: Pi
   );
 }
 
+/** The scope line under the controls. With no coin shown it says plainly that CSV export has nothing to export. */
+export function HolderRewardsScope({ shown, loaded, hasMore }: { shown: number; loaded: number; hasMore: boolean }) {
+  return (
+    <p id="holder-rewards-scope" role="status" className="text-xs text-text-faint">
+      Showing {shown} of {loaded} loaded coins. {shown === 0 ? 'Nothing to export as CSV until coins show up here.' : 'Sorting, filters and CSV export apply only to loaded coins.'}
+      {hasMore ? ' More coins are available; loading them may change the order.' : null}
+    </p>
+  );
+}
+
 /**
  * /holder-rewards. The ranked list drives the page: when its read model is
  * absent (real 404/501) or degraded (503), one panel replaces tiles, rail,
@@ -112,10 +122,7 @@ export default function HolderRewardsView() {
           <section aria-labelledby="all-holder-rewards-title" aria-describedby="holder-rewards-scope" className="flex min-w-0 flex-col gap-3">
             <h2 id="all-holder-rewards-title" className="sr-only">All holder rewards coins</h2>
             <HolderRewardsControls order={order} onSortChange={key => setOrder({ key, direction: 'desc' })} view={view} onViewChange={setView} filters={filters} onFiltersChange={setFilters} onExport={exportRows} />
-            <p id="holder-rewards-scope" role="status" className="text-xs text-text-faint">
-              Showing {rows.length} of {list.rows.length} loaded coins. Sorting, filters and CSV export apply only to loaded coins.
-              {list.hasMore ? ' More coins are available; loading them may change the order.' : null}
-            </p>
+            <HolderRewardsScope shown={rows.length} loaded={list.rows.length} hasMore={list.hasMore} />
             {view === 'grid' && rows.length > 0 ? (
               <GridView rows={rows} hasMore={list.hasMore} loadingMore={list.loadingMore} loadMoreFailed={list.loadMoreFailed} onLoadMore={list.loadMore} />
             ) : (
