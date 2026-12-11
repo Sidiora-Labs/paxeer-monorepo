@@ -302,7 +302,25 @@ export interface ModalFrameProps {
   closeLabel?: string;
   /** Hides the visible title (it stays as the accessible name). */
   hideTitle?: boolean;
+  /** Drawn at the top edge, above the title (a sheet's drag handle). */
+  handle?: ReactNode;
   className?: string;
+}
+
+/**
+ * Opening focus goes to the title unless the content names its own with
+ * `data-autofocus`. The title is focusable by script only, so it is no Tab stop,
+ * and the first Tab moves on to the first control. Some engines treat a modal's
+ * opening focus as keyboard focus; landing on the close button drew a ring there.
+ */
+function claimOpeningFocus(title: HTMLHeadingElement | null) {
+  const dialog = title?.closest('dialog');
+  if (!title || !dialog) return;
+  const named = Array.from(dialog.querySelectorAll('[data-autofocus]')).some(
+    (element) => element !== title
+  );
+  if (named) title.removeAttribute('data-autofocus');
+  else title.setAttribute('data-autofocus', '');
 }
 
 const modalWidth = {
@@ -322,6 +340,7 @@ export function ModalFrame({
   children,
   closeLabel = 'Close dialog',
   hideTitle = false,
+  handle,
   className,
 }: ModalFrameProps) {
   const titleId = useId();
@@ -335,11 +354,21 @@ export function ModalFrame({
       aria-describedby={subtitle ? subtitleId : undefined}
       className={cn('flex-col rounded-md sl-floating', modalWidth[size], className)}
     >
-      <div className="@container/modal-header flex shrink-0 flex-wrap items-start gap-3 px-4 pt-4">
+      {handle}
+      <div
+        className={cn(
+          '@container/modal-header flex shrink-0 flex-wrap items-start gap-3 px-4 pt-4',
+          handle ? 'max-md:pt-3' : undefined
+        )}
+      >
         <div className="order-last min-w-0 flex-1 basis-full @xs/modal-header:order-none @xs/modal-header:basis-40">
+          {/* Only script focuses the title, so it draws no ring; the important outline
+              overrides the page's unlayered :focus-visible rule. */}
           <h2
+            ref={claimOpeningFocus}
             id={titleId}
-            className={cn('text-md font-semibold text-text', hideTitle && 'sr-only')}
+            tabIndex={-1}
+            className={cn('text-md font-semibold text-text outline-none!', hideTitle && 'sr-only')}
           >
             {title}
           </h2>
