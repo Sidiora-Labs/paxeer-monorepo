@@ -160,8 +160,8 @@ describe('shell reads against a real HTTP origin that answers a transient failur
     await waitFor(() => container.querySelector('[data-ticker-empty]') !== null);
     const empty = container.querySelector<HTMLElement>('[data-ticker-empty]')!;
     expect(empty.querySelector('a, button')).toBeNull();
-    expect(empty.classList).toContain('text-xs');
-    expect(empty.classList).toContain('text-text-faint');
+    expect(empty.classList).toContain('text-sm');
+    expect(empty.classList).toContain('text-text-muted');
     const message = empty.querySelector('.truncate')!;
     expect(message.querySelector('.sm\\:hidden')?.textContent).toBe('None in 24h');
     const wide = message.querySelector('.sm\\:inline');

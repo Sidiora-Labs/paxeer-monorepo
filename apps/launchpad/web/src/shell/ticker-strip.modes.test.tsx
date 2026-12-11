@@ -90,18 +90,12 @@ function tickerEmptyTextFollowsTheMode() {
     expect(text, mode.id).toMatch(expected[mode.id]);
     if (mode.id !== 'earners') expect(text, mode.id).not.toContain('No top earners');
 
-    // The active mode is named in text beside its icon from the sm breakpoint up; the others stay icon-only.
+    // Every mode, the active one included, is an icon named by its accessible name and title; no mode name is drawn as text.
     for (const [other, radio] of radios.entries()) {
-      const name = radio.querySelector<HTMLElement>('[data-ticker-mode-name]');
-      if (other === index) {
-        expect(name?.textContent, mode.id).toBe(mode.label);
-        expect(name?.classList.contains('hidden')).toBe(true);
-        expect(name?.classList.contains('sm:inline')).toBe(true);
-        expect(name?.hasAttribute('aria-hidden')).toBe(true);
-        expect(radio.querySelector('svg')).not.toBeNull();
-      } else {
-        expect(name, tickerModes[other].id).toBeNull();
-      }
+      expect(radio.querySelector('[data-ticker-mode-name]'), tickerModes[other].id).toBeNull();
+      expect(radio.textContent?.trim(), tickerModes[other].id).toBe('');
+      expect(radio.getAttribute('title')).toBe(tickerModes[other].label);
+      expect(radio.querySelector('svg')).not.toBeNull();
     }
   }
 }
