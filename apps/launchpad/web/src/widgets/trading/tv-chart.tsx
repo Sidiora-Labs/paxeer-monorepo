@@ -910,135 +910,179 @@ export default function TvChart({
           {tableOpen || !!error ? 'Hide price list' : 'Show price list'}
         </Button>
         {tableOpen || !!error ? (
-          <div
-            id="canonical-chart-table"
-            className="flex flex-col gap-3 rounded-md bg-surface-2 p-3 text-xs text-text-muted"
-          >
-            <p role="status">
-              {view.annotationState === 'complete'
-                ? 'Trade markers are up to date.'
-                : view.annotationState === 'partial'
-                  ? 'Some trade markers are still loading.'
-                  : 'Trade markers are still loading.'}
-            </p>
-            <div
-              tabIndex={0}
-              role="region"
-              aria-label="Prices and volume"
-              className="overflow-x-auto"
-            >
-              <table className="w-full text-left">
-                <caption className="pb-2 text-left text-text-faint">
-                  Prices in dollars, every {timeframe}, times in UTC
-                </caption>
-                <thead>
-                  <tr>
-                    {[
-                      'Time',
-                      'Open',
-                      'High',
-                      'Low',
-                      'Close',
-                      'Volume ($)',
-                      'Volume (coin, raw)',
-                      'Version',
-                    ].map((label) => (
-                      <th key={label} scope="col" className="p-2 font-bold text-text-faint">
-                        {label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.rows
-                    .filter((row) => row.interval === timeframe)
-                    .map((row) => (
-                      <tr key={row.start} className="odd:bg-surface-3">
-                        <th scope="row" className="p-2 font-semibold">
-                          <time dateTime={row.start}>{row.start}</time>
-                        </th>
-                        {[
-                          row.open,
-                          row.high,
-                          row.low,
-                          row.close,
-                          row.volumeUsdl,
-                          row.volumeTokenRaw,
-                          row.revision,
-                        ].map((value, index) => (
-                          <td
-                            key={index}
-                            data-numeric
-                            className="p-2 text-right font-mono tabular-nums"
-                          >
-                            {index < 5 ? formatCompactUsd(value, { numeral: true }) : value}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
-            {view.rows.length === 0 ? <p>No trades in this range yet</p> : null}
-            <div
-              tabIndex={0}
-              role="region"
-              aria-label="Trades on the chart"
-              className="overflow-x-auto"
-            >
-              <table className="w-full text-left">
-                <caption className="pb-2 text-left text-text-faint">
-                  Trades shown on the chart
-                </caption>
-                <thead>
-                  <tr>
-                    {[
-                      'Date',
-                      'Type',
-                      'Amount (raw)',
-                      'USDL (raw)',
-                      'Price',
-                      'Transaction',
-                      'Account',
-                      'Source',
-                    ].map((label) => (
-                      <th key={label} scope="col" className="p-2 font-bold text-text-faint">
-                        {label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.markers
-                    .filter((marker) => marker.interval === timeframe)
-                    .map((marker) => (
-                      <tr key={marker.id} className="odd:bg-surface-3">
-                        <td className="p-2">{new Date(marker.time * 1000).toISOString()}</td>
-                        {[
-                          marker.side,
-                          marker.tokenAmountRaw,
-                          marker.usdlAmountRaw,
-                          marker.executionPrice,
-                          marker.transactionHash,
-                          marker.actor,
-                          marker.actorBasis,
-                        ].map((value, index) => (
-                          <td
-                            key={index}
-                            data-numeric
-                            className="p-2 text-right font-mono tabular-nums"
-                          >
-                            {index === 3 ? formatCompactUsd(value, { numeral: true }) : value}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <ChartPriceList view={view} timeframe={timeframe} />
         ) : null}
       </div>
     </section>
+  );
+}
+
+const PRICE_LIST_DIGITS = 40;
+
+/** An exact chart price (a decimal, or a ratio that does not end in decimals) as a decimal string, cut at 40 places. */
+function priceListDecimal(value: string): string | null {
+  if (/^\d+(?:\.\d+)?$/.test(value)) return value;
+  const ratio = /^(\d+)\/([1-9]\d*)$/.exec(value);
+  if (!ratio) return null;
+  const numerator = BigInt(ratio[1]);
+  const denominator = BigInt(ratio[2]);
+  const scaled = (numerator * 10n ** BigInt(PRICE_LIST_DIGITS)) / denominator;
+  const text = scaled.toString().padStart(PRICE_LIST_DIGITS + 1, '0');
+  const fraction = text.slice(-PRICE_LIST_DIGITS).replace(/0+$/, '');
+  return `${text.slice(0, -PRICE_LIST_DIGITS)}${fraction ? `.${fraction}` : ''}`;
+}
+
+/** A price cell in the project's price notation; anything that is not a price stays as served. */
+function priceListPrice(value: string): string {
+  const decimal = priceListDecimal(value);
+  return decimal === null ? value : formatSpotPrice(decimal);
+}
+
+/** A dollar volume cell, compact like every other dollar figure on the page. */
+function priceListUsd(value: string): string {
+  const decimal = priceListDecimal(value);
+  return decimal === null ? value : formatCompactUsd(Number(decimal));
+}
+
+/** "2026-12-11 14:05" in UTC, as the caption states; seconds for single trades. */
+function priceListTime(value: string | number, seconds = false): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  const iso = date.toISOString();
+  return `${iso.slice(0, 10)} ${iso.slice(11, seconds ? 19 : 16)}`;
+}
+
+/** The list under the chart: candle prices and the trades marked on the chart, for every visible bar. */
+export function ChartPriceList({ view, timeframe }: { view: ChartAccessibleView; timeframe: string }) {
+  return (
+    <div
+      id="canonical-chart-table"
+      className="flex flex-col gap-3 rounded-md bg-surface-2 p-3 text-xs text-text-muted"
+    >
+      <p role="status">
+        {view.annotationState === 'complete'
+          ? 'Trade markers are up to date.'
+          : view.annotationState === 'partial'
+            ? 'Some trades are not marked on the chart.'
+            : 'Trade markers are still loading.'}
+      </p>
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Prices and volume"
+        className="overflow-x-auto"
+      >
+        <table className="w-full text-left">
+          <caption className="pb-2 text-left text-text-faint">
+            Prices in dollars, every {timeframe}, times in UTC
+          </caption>
+          <thead>
+            <tr>
+              {[
+                'Time',
+                'Open',
+                'High',
+                'Low',
+                'Close',
+                'Volume ($)',
+                'Volume (coin, raw)',
+                'Version',
+              ].map((label) => (
+                <th key={label} scope="col" className="whitespace-nowrap p-2 font-bold text-text-faint">
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {view.rows
+              .filter((row) => row.interval === timeframe)
+              .map((row) => (
+                <tr key={row.start} className="odd:bg-surface-3">
+                  <th scope="row" className="whitespace-nowrap p-2 font-semibold">
+                    <time dateTime={row.start}>{priceListTime(row.start)}</time>
+                  </th>
+                  {[
+                    row.open,
+                    row.high,
+                    row.low,
+                    row.close,
+                    row.volumeUsdl,
+                    row.volumeTokenRaw,
+                    row.revision,
+                  ].map((value, index) => (
+                    <td
+                      key={index}
+                      data-numeric
+                      className="p-2 text-right font-mono tabular-nums"
+                    >
+                      {index < 4 ? priceListPrice(value) : index === 4 ? priceListUsd(value) : value}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+      {view.rows.length === 0 ? <p>No trades in this range yet</p> : null}
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Trades on the chart"
+        className="overflow-x-auto"
+      >
+        <table className="w-full text-left">
+          <caption className="pb-2 text-left text-text-faint">
+            Trades shown on the chart
+          </caption>
+          <thead>
+            <tr>
+              {[
+                'Date',
+                'Type',
+                'Amount (raw)',
+                'USDL (raw)',
+                'Price',
+                'Transaction',
+                'Account',
+                'Source',
+              ].map((label) => (
+                <th key={label} scope="col" className="whitespace-nowrap p-2 font-bold text-text-faint">
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {view.markers
+              .filter((marker) => marker.interval === timeframe)
+              .map((marker) => (
+                <tr key={marker.id} className="odd:bg-surface-3">
+                  <td className="whitespace-nowrap p-2">
+                    <time dateTime={new Date(marker.time * 1000).toISOString()}>{priceListTime(marker.time * 1000, true)}</time>
+                  </td>
+                  {[
+                    marker.side,
+                    marker.tokenAmountRaw,
+                    marker.usdlAmountRaw,
+                    marker.executionPrice,
+                    marker.transactionHash,
+                    marker.actor,
+                    marker.actorBasis,
+                  ].map((value, index) => (
+                    <td
+                      key={index}
+                      data-numeric
+                      className="p-2 text-right font-mono tabular-nums"
+                    >
+                      {index === 3 ? priceListPrice(value) : value}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
