@@ -1,11 +1,10 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { X } from 'lucide-react';
-import { Button, IconButton } from '@/ui/primitives';
 import { openAuthModal } from '@/shell/auth-modal-store';
 import { useViewerWallet } from '@/widgets/social/use-follow';
 import TradePanel from './trade-panel';
+import { tradeActionClass } from './trade-panel-parts';
 
 interface MobileTradeDrawerProps {
   poolAddress: string;
@@ -32,17 +31,15 @@ export default function MobileTradeDrawer({ poolAddress }: MobileTradeDrawerProp
   return (
     <>
       <div data-mobile-trade-cta={viewer ? 'trade' : 'sign-in'} className="fixed inset-x-0 bottom-[calc(var(--sl-bottom-nav-height)+var(--sl-edge-width)+var(--sl-cookie-banner-height,0px))] z-40 rounded-t-md sl-floating sl-floating-opaque px-4 py-2 md:bottom-[calc(var(--sl-space-4)+var(--sl-cookie-banner-height,0px))] md:left-rail-width lg:hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom, var(--sl-space-1))' }}>
-        <Button
-          variant={viewer ? 'primary' : 'inverse'}
-          size="lg"
-          fullWidth
-          pill
+        <button
+          type="button"
+          className={`${tradeActionClass('buy', 'lg')} hover:bg-accent-hover active:bg-accent-active`}
           aria-expanded={viewer ? open : undefined}
           aria-controls={viewer ? 'mobile-trade-drawer' : undefined}
           onClick={() => { if (viewer) setOpen(true); else openAuthModal('trade'); }}
         >
           {viewer ? 'Trade' : 'Sign in to trade'}
-        </Button>
+        </button>
       </div>
 
       {open ? (
@@ -69,14 +66,11 @@ export default function MobileTradeDrawer({ poolAddress }: MobileTradeDrawerProp
         className={`fixed inset-x-0 bottom-0 z-50 md:left-rail-width transition-transform duration-slow ease-out lg:hidden ${open ? 'translate-y-0' : 'translate-y-full'}`}
       >
         <div className="max-h-[var(--sl-drawer-max-height)] overflow-y-auto rounded-t-[var(--sl-radius-sheet)] sl-floating pb-[calc(var(--sl-space-6)+env(safe-area-inset-bottom,0px)+var(--sl-cookie-banner-height,0px))] [body:has([data-cookie-banner])_&]:max-md:pb-[calc(var(--sl-space-6)+env(safe-area-inset-bottom,0px)+var(--sl-cookie-banner-height,0px)+var(--sl-bottom-nav-height))]">
-          <div className="flex items-center justify-center pb-1 pt-3">
-            <div className="h-1 w-10 rounded-pill bg-surface-3" aria-hidden="true" />
+          <div className="flex items-center justify-center pb-2 pt-3">
+            <div data-sheet-handle="" className="h-1 w-12 rounded-pill bg-surface-3" aria-hidden="true" />
           </div>
-          <div className="flex justify-end px-3 pb-1">
-            <IconButton label="Close trade drawer" icon={<X />} variant="ghost" size="md" onClick={() => setOpen(false)} />
-          </div>
-          <div className="px-3">
-            {open ? <TradePanel poolAddress={poolAddress} /> : null}
+          <div className="px-4">
+            {open ? <TradePanel poolAddress={poolAddress} presentation="sheet" onClose={() => setOpen(false)} /> : null}
           </div>
         </div>
       </div>

@@ -24,6 +24,8 @@ export interface TradeSettingsPopoverProps {
   /** Verified spender the approval targets. */
   spender?: string | null;
   size?: 'sm' | 'md';
+  /** 'ghost' draws the trigger as a bare muted line icon (coin page panel); 'raised' keeps the filled square. */
+  triggerVariant?: 'raised' | 'ghost';
   className?: string;
 }
 
@@ -31,7 +33,7 @@ export function formatSlippage(bps: number): string {
   return `${safeFixed(bps / 100, bps % 100 === 0 ? 1 : 2)}%`;
 }
 
-export function TradeSettingsPopover({ slippageBps, onSlippageChange, deadlineSeconds, spender, size = 'sm', className }: TradeSettingsPopoverProps) {
+export function TradeSettingsPopover({ slippageBps, onSlippageChange, deadlineSeconds, spender, size = 'sm', triggerVariant = 'raised', className }: TradeSettingsPopoverProps) {
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState('');
   const [customError, setCustomError] = useState<string | null>(null);
@@ -89,7 +91,7 @@ export function TradeSettingsPopover({ slippageBps, onSlippageChange, deadlineSe
       <IconButton
         label={`Trade settings, slippage ${formatSlippage(slippageBps)}`}
         icon={<Settings2 />}
-        variant="raised"
+        variant={triggerVariant}
         size={size}
         pressed={open}
         aria-expanded={open}
