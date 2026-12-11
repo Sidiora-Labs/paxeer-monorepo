@@ -6,7 +6,7 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import type { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { RuntimeAuthorityProvider, useRuntimeAuthority } from '@/core/runtime-authority';
-import { authorityServer } from '@/core/runtime-authority.test-support';
+import { authorityServer, inlineDigests } from '@/core/runtime-authority.test-support';
 import { ChainCreationAdapter, type FundingRead } from './creation-adapters';
 import { verifyCost } from './creation-domain';
 import type { CreationDraftV2 } from './creation-storage';
@@ -53,7 +53,7 @@ vi.mock('@/core/network/contracts', async importOriginal => {
 const { default: CreateWizard } = await import('./create-wizard');
 type Controller = import('./creation-controller').CreationController;
 
-const realSetTimeout = globalThis.setTimeout;
+const realSetImmediate = globalThis.setImmediate;
 const router: AppRouterInstance = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} };
 const reasons: (string | undefined)[] = [];
 let root: Root | undefined;
@@ -68,6 +68,7 @@ beforeEach(() => {
   (globalThis as { jsdom?: { reconfigure(options: { url: string }): void } }).jsdom?.reconfigure({ url: 'https://localhost/create' });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  inlineDigests();
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], now: Date.parse('2026-12-01T12:00:00Z') });
   localStorage.clear();
   counted.controllers.length = 0;
@@ -83,8 +84,14 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+/**
+ * Lets the stand-in fetch, the response stream, the digests and the funding read finish between
+ * fake ticks. With the digests answered inline (inlineDigests) that work is a chain of promise jobs
+ * only, so a few turns of the event loop run it to the end whatever the machine's load; none of
+ * them waits on a real timer.
+ */
 async function settle() {
-  for (let index = 0; index < 8; index++) await new Promise(resolve => realSetTimeout(resolve, 0));
+  for (let index = 0; index < 3; index++) await new Promise(resolve => realSetImmediate(resolve));
 }
 
 async function advance(ms: number, step = 500) {
