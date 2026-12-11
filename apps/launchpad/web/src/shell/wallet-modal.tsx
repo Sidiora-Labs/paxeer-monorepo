@@ -1,16 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { ArrowDownToLine, ArrowUpFromLine, Gift, LogOut, RefreshCw, Star, User } from 'lucide-react';
-import { Avatar, Button, ColorModeControl, Sheet, TabStrip } from '@/ui/primitives';
+import { useRef, type RefObject } from 'react';
+import { Avatar, Sheet, TabStrip } from '@/ui/primitives';
 import CopyAddress from '@/ui/shared/copy-address';
 import { shortAddress } from '@/utils/format';
 import FundingPanel from '@/widgets/funding/funding-panel';
 import TransferPanel from '@/widgets/funding/transfer-panel';
 import ReconnectPanel from '@/widgets/wallet-recovery/reconnect-panel';
+import AccountMenu from './account-menu';
 import { WalletMark } from './sign-in-wallet-row';
 
 export type AccountMenuTab = 'account' | 'receive' | 'send' | 'reconnect';
+type PanelTab = Exclude<AccountMenuTab, 'account'>;
 
 interface WalletModalProps {
   open: boolean;
@@ -23,32 +24,42 @@ interface WalletModalProps {
   connectorName: string | null;
   connectorIcon: string | null | undefined;
   onLogOut: () => Promise<void>;
+  /** The header avatar button the account menu hangs under. */
+  anchorRef?: RefObject<HTMLButtonElement | null>;
 }
 
-const titles: Record<AccountMenuTab, string> = { account: 'Account', receive: 'Deposit', send: 'Send', reconnect: 'Reconnect wallet' };
-const tabs: { id: AccountMenuTab; label: string }[] = [
-  { id: 'account', label: 'Account' },
+const titles: Record<PanelTab, string> = { receive: 'Deposit', send: 'Send', reconnect: 'Reconnect wallet' };
+const tabs: { id: PanelTab; label: string }[] = [
   { id: 'receive', label: 'Deposit' },
   { id: 'send', label: 'Send' },
   { id: 'reconnect', label: 'Reconnect' },
 ];
 
-/** Signed-in account menu: identity header, Deposit (funding receive), Send, Reconnect, shortcuts and Log out. */
-export default function WalletModal({ open, tab, onTabChange, onClose, address, displayName, avatarUrl, connectorName, connectorIcon, onLogOut }: WalletModalProps) {
-  const [loggingOut, setLoggingOut] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => { if (!open) setError(null); }, [open]);
-
-  const logOut = async () => {
-    if (loggingOut) return;
-    setLoggingOut(true); setError(null);
-    try { await onLogOut(); onClose(); }
-    catch (failure) { console.error('[account] log out failed:', failure); setError("Couldn't log out. Try again"); }
-    finally { setLoggingOut(false); }
-  };
-
+/**
+ * Signed-in account surfaces. The account tab is the menu popover under the header avatar
+ * (profile, rewards, account rows, Log out); Deposit, Send and Reconnect open in a sheet.
+ */
+export default function WalletModal({ open, tab, onTabChange, onClose, address, displayName, avatarUrl, connectorName, connectorIcon, onLogOut, anchorRef }: WalletModalProps) {
+  const detached = useRef<HTMLButtonElement | null>(null);
   const name = displayName ?? shortAddress(address, 6, 4);
   const idPrefix = 'account-menu';
+
+  if (tab === 'account') {
+    return (
+      <AccountMenu
+        open={open}
+        anchorRef={anchorRef ?? detached}
+        onClose={onClose}
+        onOpenPanel={onTabChange}
+        address={address}
+        displayName={displayName}
+        avatarUrl={avatarUrl}
+        connectorName={connectorName}
+        connectorIcon={connectorIcon}
+        onLogOut={onLogOut}
+      />
+    );
+  }
 
   return (
     <Sheet open={open} onClose={onClose} size="sm" title={titles[tab]} hideTitle closeLabel="Close account menu">
@@ -71,23 +82,6 @@ export default function WalletModal({ open, tab, onTabChange, onClose, address, 
           {tab === 'receive' ? <FundingPanel /> : null}
           {tab === 'send' ? <TransferPanel /> : null}
           {tab === 'reconnect' ? <ReconnectPanel /> : null}
-          {tab === 'account' ? (
-            <>
-              <nav aria-label="Account shortcuts" className="flex flex-col gap-1">
-                <Button variant="ghost" fullWidth href={`/profile/${address}`} icon={<User />} className="justify-start">Profile</Button>
-                <Button variant="ghost" fullWidth href="/watchlist" icon={<Star />} className="justify-start">Watchlist</Button>
-                <Button variant="ghost" fullWidth href="/rewards" icon={<Gift />} className="justify-start">Rewards</Button>
-                <Button variant="ghost" fullWidth icon={<ArrowDownToLine />} className="justify-start" onClick={() => onTabChange('receive')}>Deposit</Button>
-                <Button variant="ghost" fullWidth icon={<ArrowUpFromLine />} className="justify-start" onClick={() => onTabChange('send')}>Send</Button>
-                <Button variant="ghost" fullWidth icon={<RefreshCw />} className="justify-start" onClick={() => onTabChange('reconnect')}>Reconnect wallet</Button>
-              </nav>
-              <ColorModeControl />
-              <div className="pt-2">
-                <Button variant="danger-text" fullWidth icon={<LogOut />} loading={loggingOut} onClick={() => { void logOut(); }} className="justify-start">Log out</Button>
-              </div>
-            </>
-          ) : null}
-          {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
         </div>
       </div>
     </Sheet>

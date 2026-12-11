@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Address } from 'viem';
 import { usePathname } from 'next/navigation';
 import { TriangleAlert, UserRound } from 'lucide-react';
@@ -79,7 +79,8 @@ function useHeaderUsdlBalance(account: Address | null, epoch: number | undefined
 /**
  * Header account cluster. Guest: Sign in (opens the shared sign-in dialog).
  * Signed in: Deposit, USDL balance pill read from chain, avatar with
- * the connector mark; each opens the account menu.
+ * the connector mark. The pill and the avatar open the account menu under the avatar;
+ * Deposit opens the deposit sheet.
  */
 export default function WalletButton() {
   const { session } = useAccountSession();
@@ -87,6 +88,7 @@ export default function WalletButton() {
   const { openModal } = useAuthModal();
   const pathname = usePathname();
   const menu = useAccountMenu();
+  const avatarRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     closeAccountMenu();
   }, [address, chainId, pathname]);
@@ -190,15 +192,20 @@ export default function WalletButton() {
         )}
       </button>
       <button
+        ref={avatarRef}
         type="button"
-        onClick={() => openAccountMenu('account')}
+        onClick={() => (menu === 'account' ? closeAccountMenu() : openAccountMenu('account'))}
         aria-label={`Account ${displayName ?? shortAddress(wallet)}; open account menu`}
-        className="inline-flex size-8 items-center justify-center rounded-pill transition-opacity duration-fast hover:opacity-90"
+        aria-haspopup="menu"
+        aria-expanded={menu === 'account'}
+        data-account-avatar=""
+        className="inline-flex size-avatar-lg items-center justify-center rounded-pill transition-opacity duration-fast hover:opacity-90 md:size-8"
       >
         <Avatar
           src={profile.data?.avatarUrl ?? null}
           name={displayName ?? shortAddress(wallet)}
           size="md"
+          className="max-md:size-avatar-lg"
           decorative
           badge={
             <WalletMark
@@ -221,6 +228,7 @@ export default function WalletButton() {
         connectorName={connector?.name ?? null}
         connectorIcon={connector?.icon}
         onLogOut={logOut}
+        anchorRef={avatarRef}
       />
       <SignInModal />
     </div>
