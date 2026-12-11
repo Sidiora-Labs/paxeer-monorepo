@@ -60,7 +60,7 @@ export default function ProfileView({ walletAddress, blocks }: ProfileViewProps)
 
   if (!data.isValidWallet) {
     return (
-      <div className="mx-auto max-w-content-narrow-max-width p-4 sm:p-6">
+      <div className="mx-auto w-full max-w-content-narrow-max-width p-4 sm:p-6">
         <EmptyState headingLevel={1} icon={UserX} title="This profile does not exist" body="Check the link and try again" action={<Button href="/explore" variant="secondary" size="sm">Browse coins</Button>} className="rounded-lg bg-surface-1" />
       </div>
     );

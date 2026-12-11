@@ -159,7 +159,7 @@ export function EmptyState({
     <div
       role={announce ? 'status' : undefined}
       className={cn(
-        '@container/state flex w-full min-w-0 flex-col items-center justify-center gap-3 p-8 text-center',
+        'flex w-full min-w-0 flex-col items-center justify-center gap-3 p-8 text-center',
         className
       )}
     >
@@ -339,7 +339,7 @@ export function UnavailableState({
   return (
     <div
       role="status"
-      className={cn('@container/state flex w-full min-w-0 flex-col items-center justify-center gap-3 px-4 py-8 text-center', className)}
+      className={cn('flex w-full min-w-0 flex-col items-center justify-center gap-3 px-4 py-8 text-center', className)}
     >
       <Unplug aria-hidden="true" className="size-6 text-text-faint" />
       <div className="flex flex-col gap-1">
@@ -553,7 +553,7 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className={cn('@container/state flex w-full min-w-0 flex-col items-center justify-center gap-3 px-4 py-8 text-center', className)}
+      className={cn('flex w-full min-w-0 flex-col items-center justify-center gap-3 px-4 py-8 text-center', className)}
     >
       <TriangleAlert aria-hidden="true" className="size-6 text-warning" />
       <div className="flex flex-col gap-1">

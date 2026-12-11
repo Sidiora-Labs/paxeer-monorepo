@@ -313,7 +313,8 @@ async function agentsStateControlsSitInsideTheEmptyState() {
     const heading = host.querySelector('h3');
     expect(heading, state).not.toBeNull();
     const block = heading!.parentElement!.parentElement!;
-    expect(block.classList.contains('@container/state'), state).toBe(true);
+    expect(block.classList.contains('w-full'), state).toBe(true);
+    expect([...block.classList].some(name => name.startsWith('@container')), state).toBe(false);
     expect(block.classList.contains('items-center'), state).toBe(true);
     expect(block.classList.contains('text-center'), state).toBe(true);
     const control = button(label);
