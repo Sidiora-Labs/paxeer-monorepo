@@ -63,6 +63,9 @@ export function ActivityRow({ event, identity, now }: { event: ActivityEvent; id
   // Phones: one cell across the coin, action and amount columns. The name and symbol wrap instead of
   // truncating, the action and time sit under the coin, and the amount keeps its number whole.
   const phoneName = <span className="block break-words text-sm font-semibold text-text">{title}</span>;
+  // The link keeps the name's line box (the small-screen touch-target minimum is moved off the box) and
+  // takes its touch area from a centred pseudo-element, so name and symbol sit together as in unlinked rows.
+  const phoneLinkClass = "relative block min-h-0! rounded-sm after:absolute after:left-1/2 after:top-1/2 after:h-full after:min-h-touch-target-min after:w-full after:min-w-touch-target-min after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']";
   const phone = (
     <td colSpan={3} data-activity-phone className="py-2 pl-3 pr-2 sm:hidden">
       <span className="flex min-w-0 items-start gap-3">
@@ -70,12 +73,12 @@ export function ActivityRow({ event, identity, now }: { event: ActivityEvent; id
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex min-w-0 items-start justify-between gap-2">
             <span className="min-w-0">
-              {identity.poolAddress ? <Link prefetch={false} href={poolPath(125, identity.poolAddress)} className="rounded-sm">{phoneName}</Link> : phoneName}
+              {identity.poolAddress ? <Link prefetch={false} href={poolPath(125, identity.poolAddress)} className={phoneLinkClass}>{phoneName}</Link> : phoneName}
               <span className={cn('block break-all text-xs text-text-faint', !known || !identity.symbol ? 'font-mono' : null)}>{subtitle}</span>
             </span>
             <span className="flex shrink-0 flex-col items-end text-right">
               <MaskedAmount className={cn('text-sm font-bold tabular-nums', amountTone)}>
-                <span data-activity-amount className="whitespace-nowrap" title={amountText}>{signedTokenAmount(event.amountRaw, identity.decimals, null)}<span className="sr-only"> {subtitle}</span></span>
+                <span data-activity-amount className="whitespace-nowrap" title={amountText}>{signedTokenAmount(event.amountRaw, identity.decimals, null)} <span data-activity-unit>{subtitle}</span></span>
               </MaskedAmount>
               <MaskedAmount className="whitespace-nowrap text-xs text-text-faint tabular-nums">{activityValueText(event.value)}</MaskedAmount>
             </span>

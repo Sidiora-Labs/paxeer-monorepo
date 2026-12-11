@@ -82,16 +82,26 @@ export default function ProfileHeader({ wallet, displayName, bio, avatarUrl, ban
       </div>
       <div className="flex flex-col gap-3 px-4 pt-2 md:px-5">
         <div className="flex min-w-0 flex-col gap-0.5 [&>*]:max-w-full">
-          <h1 className="truncate text-lg font-bold text-text" title={named ? name : wallet}>
-            {loading ? <><span className="sr-only">Profile</span><Skeleton width={surfaceSpacing(45)} className="h-[1lh]" /></> : name}
-          </h1>
-          <ShortAddress address={wallet} head={4} tail={4} explorerHref={`https://paxscan.paxeer.app/address/${wallet}`} className="self-start text-xs text-text-faint" />
+          {loading ? (
+            <>
+              <h1 className="truncate text-lg font-bold text-text"><span className="sr-only">Profile</span><Skeleton width={surfaceSpacing(45)} className="h-[1lh]" /></h1>
+              <ShortAddress address={wallet} head={4} tail={4} explorerHref={`https://paxscan.paxeer.app/address/${wallet}`} className="self-start text-xs text-text-faint" />
+            </>
+          ) : named ? (
+            <>
+              <h1 className="truncate text-lg font-bold text-text" title={name}>{name}</h1>
+              <ShortAddress address={wallet} head={4} tail={4} explorerHref={`https://paxscan.paxeer.app/address/${wallet}`} className="self-start text-xs text-text-faint" />
+            </>
+          ) : (
+            // A wallet without a name: the address is the heading, shown once, with its copy and explorer controls.
+            <h1 className="min-w-0 text-lg font-bold text-text" title={wallet}>
+              <ShortAddress address={wallet} head={6} tail={4} explorerHref={`https://paxscan.paxeer.app/address/${wallet}`} className="text-lg font-bold text-text" />
+            </h1>
+          )}
         </div>
         {summary}
         {stats}
-        <div className="min-h-[var(--sl-leading-sm)]">
-          {loading ? <Skeleton className="max-w-prose h-[1lh] text-sm" /> : bio ? <p className="max-w-prose whitespace-pre-line text-sm text-text">{bio}</p> : null}
-        </div>
+        {loading ? <Skeleton className="max-w-prose h-[1lh] text-sm" /> : bio ? <p className="max-w-prose whitespace-pre-line text-sm text-text">{bio}</p> : null}
         {!loading && linkEntries.length > 0 ? (
           <ul className="flex flex-wrap gap-2" aria-label="Links">
             {linkEntries.map(key => (

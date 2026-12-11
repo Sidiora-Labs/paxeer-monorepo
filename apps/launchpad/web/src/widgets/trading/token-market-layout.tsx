@@ -252,7 +252,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
             </Suspense>
           </PremiumErrorBoundary>
         </div>
-        <aside aria-label="Trade and coin details" className="order-2 grid lg:order-none min-w-0 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 lg:gap-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 xl:col-start-3">
+        <aside aria-label="Trade and coin details" className="order-2 grid lg:order-none min-w-0 grid-cols-1 items-start gap-3 md:grid-cols-2 lg:grid-cols-1 lg:gap-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 xl:col-start-3">
           {snapshot.isError ? trading : <MetadataViewer tokenAddress={data?.pool.tokenAddress ?? ''} tradePanel={trading} />}
           {pool ? (
             <PremiumErrorBoundary area="LiveStream">

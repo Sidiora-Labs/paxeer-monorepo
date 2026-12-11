@@ -170,7 +170,10 @@ export function ActivityTab({ wallet, isOwner = false }: ActivityTabProps) {
           </table>
         </div>
         {metadata.isError ? <p className="px-3 text-xs text-text-faint">Some coin names can't load right now.</p> : null}
-        <LoadMore onLoadMore={activity.loadMore} hasMore={hasMore} loading={activity.loadingMore} error={activity.moreError} auto={false} label="Load more activity" endLabel="That's everything" />
+        {/* The end label belongs under rows: a filter or search that matches nothing shows only its no-match state. */}
+        {hasMore || visible.length > 0 ? (
+          <LoadMore onLoadMore={activity.loadMore} hasMore={hasMore} loading={activity.loadingMore} error={activity.moreError} auto={false} label="Load more activity" endLabel="That's everything" />
+        ) : null}
       </>
     );
   }
