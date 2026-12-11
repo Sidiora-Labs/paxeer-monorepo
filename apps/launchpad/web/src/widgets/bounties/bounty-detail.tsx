@@ -102,7 +102,7 @@ function isNotFound(loadable: Loadable<unknown>): boolean {
   return loadable.state === 'unsupported' && loadable.status === 404 && !loadable.notServed && loadable.message === 'NOT_FOUND';
 }
 
-function NotFoundState() {
+export function NotFoundState() {
   return (
     <EmptyState
       icon={Search}
