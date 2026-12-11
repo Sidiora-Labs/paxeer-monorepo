@@ -988,7 +988,7 @@
       "function": "statsSourceReadiness",
       "call": 1,
       "expression": "`SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1`",
-      "line": 850,
+      "line": 864,
       "sql": "SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1",
       "kind": "SELECT",
       "tables": [
@@ -1011,7 +1011,7 @@
       ],
       "sequences": [],
       "id": "app_app_statsSourceReadiness_1",
-      "source_sha256": "1121a04d39e8c9edeb489f7f77a00fbd27627809662c57b9b13861de9ba7a323"
+      "source_sha256": "9996c582e7bf9ae1b933faaaca280528eaaf5001ce7eb76cd89b969c9a66e390"
     },
     {
       "file": "services/launchpad/stats-workers/internal/search/readiness.go",
@@ -1041,7 +1041,7 @@
       "function": "catchUpStatsHolders",
       "call": 1,
       "expression": "`SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1`",
-      "line": 1080,
+      "line": 1098,
       "sql": "SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1",
       "kind": "SELECT",
       "tables": [
@@ -1064,14 +1064,14 @@
       ],
       "sequences": [],
       "id": "app_app_catchUpStatsHolders_1",
-      "source_sha256": "1121a04d39e8c9edeb489f7f77a00fbd27627809662c57b9b13861de9ba7a323"
+      "source_sha256": "9996c582e7bf9ae1b933faaaca280528eaaf5001ce7eb76cd89b969c9a66e390"
     },
     {
       "file": "services/launchpad/stats-workers/internal/app/app.go",
       "function": "catchUpStatsHolders",
       "call": 2,
       "expression": "`SELECT k.token FROM indexer.indexer_canonical_creations_v1 k JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=125 AND c.stream_id=$1 AND c.height=k.height AND c.block_hash=k.block_hash WHERE k.token>$2 AND k.height<=$3 AND c.fetch_complete AND c.required_decode_complete AND k.payload->'metadata' IS NOT NULL AND k.payload->'metadata'<>'null'::jsonb ORDER BY k.token LIMIT $4`",
-      "line": 1091,
+      "line": 1109,
       "sql": "SELECT k.token FROM indexer.indexer_canonical_creations_v1 k JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=125 AND c.stream_id=$1 AND c.height=k.height AND c.block_hash=k.block_hash WHERE k.token>$2 AND k.height<=$3 AND c.fetch_complete AND c.required_decode_complete AND k.payload->'metadata' IS NOT NULL AND k.payload->'metadata'<>'null'::jsonb ORDER BY k.token LIMIT $4",
       "kind": "SELECT",
       "tables": [
@@ -1093,7 +1093,7 @@
       "functions": [],
       "sequences": [],
       "id": "app_app_catchUpStatsHolders_2",
-      "source_sha256": "1121a04d39e8c9edeb489f7f77a00fbd27627809662c57b9b13861de9ba7a323"
+      "source_sha256": "9996c582e7bf9ae1b933faaaca280528eaaf5001ce7eb76cd89b969c9a66e390"
     },
     {
       "file": "services/launchpad/stats-workers/internal/app/canonical_multihop.go",
@@ -8691,7 +8691,7 @@
       "function": "EpochGuard.Assert",
       "call": 1,
       "expression": "\"SELECT \"+g.schema+\".assert_epoch($1,$2)\"",
-      "line": 105,
+      "line": 132,
       "sql": "SELECT recovery.assert_epoch($1,$2)",
       "kind": "SELECT",
       "tables": [],
@@ -8701,7 +8701,7 @@
       ],
       "sequences": [],
       "id": "sdk_launchpad_shared_queue_queue_EpochGuard.Assert_1",
-      "source_sha256": "d61845ef0396e10d78e4e142e0ebf547229c4f2edf30f7a72ba5f70c28e3c052"
+      "source_sha256": "ed66b94e1dd5f142c950cd22be32dcb04111bfaee46b97ee15676c03409c49ad"
     },
     {
       "file": "sdk/launchpad/shared/db/client.go",
