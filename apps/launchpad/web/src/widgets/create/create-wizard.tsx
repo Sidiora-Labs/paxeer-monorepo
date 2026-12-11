@@ -56,7 +56,7 @@ import {
   type CreationDraftV2,
   type LaunchAttempt,
 } from './creation-storage';
-import { CreateFormFields } from './create-form-fields';
+import { CreateFormFields, firstBuyAmountProblem } from './create-form-fields';
 import { PurchaseRecoveryControl } from './purchase-recovery-control';
 import { CoinPreviewCard } from './coin-preview-card';
 import { FeeSummary, fundingCopy } from './fee-summary';
@@ -1256,8 +1256,8 @@ export default function CreateWizard() {
                     const value = event.target.value;
                     setFirstBuy(value);
                     try {
-                      if (!/^(?:[0-9]+(?:\.[0-9]{0,6})?)?$/.test(value))
-                        throw new Error('Use up to 6 decimal places');
+                      const problem = firstBuyAmountProblem(value);
+                      if (problem) throw new Error(problem);
                       edit(
                         'firstBuyRaw',
                         value ? parseUnits(value, 6).toString() : '0',
@@ -1267,7 +1267,7 @@ export default function CreateWizard() {
                       controller?.invalidate('Invalid first purchase amount.');
                       setAmountError(
                         cause instanceof Error &&
-                          cause.message === 'Use up to 6 decimal places'
+                          cause.message === firstBuyAmountProblem(value)
                           ? cause.message
                           : 'Enter a valid amount',
                       );

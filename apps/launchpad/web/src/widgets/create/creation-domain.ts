@@ -32,14 +32,23 @@ export function funding(cost: Cost, d: Deployment, balances?: {usdl: string; pax
   const state = raw(balances.usdl) < target ? 'insufficient_usdl' : raw(balances.pax) < raw(cost.gasEstimatePaxRaw) ? 'insufficient_gas' : raw(balances.allowance) < target ? 'approval_required' : 'signable';
   return {state, approvalSpender:address(d.usdlSpender), approvalTargetRaw:target.toString(), feeLabel:'1.00 USDL', gasAsset:'PAX'};
 }
+/** A zero width joiner between two visible characters builds one symbol (a joined emoji, a ligature); anywhere else it hides text. */
+const JOINED = /(?<=[^\p{Cc}\p{Cf}\p{Z}])\u200d(?=[^\p{Cc}\p{Cf}\p{Z}])/gu;
+/** Control, format and text direction characters, except joiners inside a symbol and, in multiline text, line breaks and tabs. */
+export function hasUnsafeText(value: string, multiline = false): boolean {
+  const visible = value.replace(JOINED, '');
+  return /[\p{Cc}\p{Cf}]/u.test(multiline ? visible.replace(/[\n\r\t]/g, '') : visible);
+}
 export interface Draft { draftId: string; version: number; creator: string; chainId: number; name: string; symbol: string; description: string; tags: string[]; socialLinks: string[]; uploadRefs: string[]; firstBuyRaw: string; opticalSelection: string; updatedAt: number }
 export function validateDraft(d: Draft, now: number): Record<string,string> {
   const errors: Record<string,string> = {};
   if (!d || typeof d !== 'object') return {draft:'invalid_draft'};
-  for (const [key,max] of [['name',50],['symbol',10],['description',5000]] as const) {
+  // Name and ticker are bounded in UTF-8 bytes; the description in code points, the unit its counter and the metadata service use.
+  for (const [key,max] of [['name',50],['symbol',10],['description',4096]] as const) {
     const s = d[key];
-    if (typeof s !== 'string' || (key !== 'description' && !s.length) || new TextEncoder().encode(s).length > max || /[\p{Cc}\p{Cf}]/u.test(s)) errors[key]='invalid_text';
-    if (key !== 'description' && typeof s === 'string' && /[\p{Cc}\p{Cf}]/u.test(s)) errors[key]='unsafe_text';
+    const size = typeof s !== 'string' ? 0 : key === 'description' ? [...s].length : new TextEncoder().encode(s).length;
+    if (typeof s !== 'string' || (key !== 'description' && !s.trim()) || size > max || hasUnsafeText(s, key === 'description')) errors[key]='invalid_text';
+    if (key !== 'description' && typeof s === 'string' && hasUnsafeText(s)) errors[key]='unsafe_text';
   }
   try { address(d.creator); } catch { errors.creator='invalid_creator'; }
   if (d.chainId !== CHAIN_ID) errors.chainId='wrong_chain';

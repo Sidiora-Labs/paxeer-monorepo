@@ -29,8 +29,8 @@ const appRouter = adaptForAppRouterInstance(singletonRouter);
 const chain = defineChain({ id: 125, name: 'Closed local boundary', nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 }, rpcUrls: { default: { http: ['http://127.0.0.1:1'] } } });
 const wagmiConfig = createConfig({ chains: [chain], transports: { 125: http('http://127.0.0.1:1', { retryCount: 0, timeout: 500 }) }, ssr: true, multiInjectedProviderDiscovery: false });
 
-const NAME_ERROR = `Name must be 1 to ${NAME_MAX_BYTES} characters`;
-const SYMBOL_ERROR = `Ticker must be 1 to ${SYMBOL_MAX_BYTES} characters`;
+const NAME_ERROR = 'Add a coin name';
+const SYMBOL_ERROR = 'Add a ticker';
 
 const mounted: Array<{ root: Root; container: HTMLElement; queryClient: QueryClient }> = [];
 
@@ -110,9 +110,11 @@ describe('CreateWizard pristine validation', () => {
     expect(name.getAttribute('aria-invalid')).toBe('true');
     expect(container.textContent).toContain(NAME_ERROR);
 
+    // Characters outside A to Z and 0 to 9 are left out of the ticker as they are typed, with a note.
     type(symbol, 'PA​XE');
-    expect(symbol.getAttribute('aria-invalid')).toBe('true');
-    expect(container.textContent).toContain('Ticker must not contain control or text direction characters');
+    expect(symbol.value).toBe('PAXE');
+    expect(symbol.getAttribute('aria-invalid')).toBeNull();
+    expect(container.querySelector('#create-symbol-helper')?.textContent).toBe('Tickers use letters A\u2013Z and digits 0\u20139 only');
   });
 });
 
@@ -146,7 +148,7 @@ describe('CreateWizard create layout', () => {
     expect(text).not.toContain(`0/${SYMBOL_MAX_BYTES}`);
     expect(text).not.toContain('Case is kept exactly as typed');
     type(field(container, 'create-name'), 'Paxe');
-    expect(container.querySelector('#create-name-count')!.textContent).toBe(`4/${NAME_MAX_BYTES}`);
+    expect(container.querySelector('#create-name-count')!.textContent).toBe(`4/${NAME_MAX_BYTES} bytes`);
   });
 
   it('renders a compact preview and opens the rewards explanation in place', () => {

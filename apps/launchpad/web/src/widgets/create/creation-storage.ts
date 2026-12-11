@@ -1,4 +1,4 @@
-import { address, hash, raw, validateDraft, type Draft, type Cost } from './creation-domain';
+import { address, hash, hasUnsafeText, raw, validateDraft, type Draft, type Cost } from './creation-domain';
 import { validateStagedMediaDescriptor, type StagedMediaDescriptor } from './media-validation';
 
 /** `stagedMedia` is a fingerprint of the locally selected image (name, size, type, sha256, dimensions); the draft never carries file bytes (see PendingImageStore). */
@@ -18,7 +18,9 @@ export function validateCreationDraft(draft: CreationDraftV2, now = Date.now()) 
  const errors = validateDraft({...draft,description:''}, now);
  if(draft.opticalSelection!=='standard')errors.opticalSelection='This option isn\'t available yet. Pick Standard, your other details are kept.';
  if (!draft || draft.version !== 2 || !Number.isInteger(draft.feeStrategy) || draft.feeStrategy < 0 || draft.feeStrategy > 3) errors.feeStrategy = 'Pick where creator rewards go.';
- if (typeof draft.description !== 'string' || [...draft.description].length > 4096 || /[\p{Cc}\p{Cf}]/u.test(draft.description)) errors.description = 'Keep the description under 4,096 characters';
+ if (typeof draft.description !== 'string') errors.description = 'Description must be text';
+ else if ([...draft.description].length > 4096) errors.description = 'Keep the description to 4,096 characters or fewer';
+ else if (hasUnsafeText(draft.description, true)) errors.description = 'Description must not contain control or text direction characters';
  if(!Array.isArray(draft.socialLinks)||draft.socialLinks.length>5)errors.socialLinks='Add up to 5 links, each starting with https://';
  if(!Array.isArray(draft.uploadRefs)||draft.uploadRefs.length>1||draft.uploadRefs.some(value=>!/^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(value)))errors.uploadRefs='Pick one image.';
  if(draft.stagedMedia!==undefined){const reason=validateStagedMediaDescriptor(draft.stagedMedia);if(reason)errors.stagedMedia=reason;}
