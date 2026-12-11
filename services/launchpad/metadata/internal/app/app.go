@@ -694,6 +694,14 @@ func (a *App) Close() {
 	}
 }
 
+// newServiceLogger builds the service's JSON logger on stdout and makes it the
+// process default, so package-level slog calls share its handler and level.
+func newServiceLogger(level string) *slog.Logger {
+	logger := sharedlog.New("metadata", level)
+	slog.SetDefault(logger)
+	return logger
+}
+
 // Run loads config from the environment, builds the App, serves HTTP, and blocks
 // until ctx is cancelled or a shutdown signal arrives, then drains gracefully.
 func Run(parent context.Context) error {
@@ -701,7 +709,7 @@ func Run(parent context.Context) error {
 	if err != nil {
 		return startupStage("config_load", err)
 	}
-	logger := sharedlog.New("metadata", cfg.LogLevel)
+	logger := newServiceLogger(cfg.LogLevel)
 	logger.Info("starting metadata service")
 
 	ctx, cancel := context.WithCancel(parent)

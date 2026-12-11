@@ -452,6 +452,14 @@ func (a *App) Close() {
 	}
 }
 
+// newServiceLogger builds the service's JSON logger on stdout and makes it the
+// process default, so package-level slog calls share its handler and level.
+func newServiceLogger(level string) *slog.Logger {
+	logger := sharedlog.New(socialService, level)
+	slog.SetDefault(logger)
+	return logger
+}
+
 // Run loads config, builds the App, serves HTTP+WS, runs the realtime hub, and
 // blocks until ctx is cancelled or a signal arrives, then drains gracefully.
 func Run(parent context.Context) error {
@@ -459,7 +467,7 @@ func Run(parent context.Context) error {
 	if err != nil {
 		return err
 	}
-	logger := sharedlog.New(socialService, cfg.LogLevel)
+	logger := newServiceLogger(cfg.LogLevel)
 	logger.Info("starting social service")
 
 	ctx, cancel := context.WithCancel(parent)

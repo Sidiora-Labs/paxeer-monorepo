@@ -468,6 +468,14 @@ func (a *App) Close() {
 	}
 }
 
+// newServiceLogger builds the service's JSON logger on stdout and makes it the
+// process default, so package-level slog calls share its handler and level.
+func newServiceLogger(level string) *slog.Logger {
+	logger := sharedlog.New("core-api", level)
+	slog.SetDefault(logger)
+	return logger
+}
+
 // Run loads config, builds the App, starts the broker fan-out + HTTP server, and
 // blocks until shutdown.
 func Run(parent context.Context) error {
@@ -475,7 +483,7 @@ func Run(parent context.Context) error {
 	if err != nil {
 		return err
 	}
-	logger := sharedlog.New("core-api", cfg.LogLevel)
+	logger := newServiceLogger(cfg.LogLevel)
 	logger.Info("starting core-api gateway")
 
 	ctx, cancel := context.WithCancel(parent)
