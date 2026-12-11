@@ -5,9 +5,10 @@ import { ArrowUp, Megaphone } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { queryKeys } from '@/core/query-keys';
 import { useFeed } from '@/core/market/use-feed';
-import { Button, EmptyState, ErrorState, IconButton, SectionHeader, SegmentedControl, UnavailableState } from '@/ui/primitives';
+import { Button, EmptyState, ErrorState, IconButton, SectionHeader, UnavailableState } from '@/ui/primitives';
 import { CalloutCard, CalloutCardSkeleton } from './callout-card';
 import { calloutWindows, feedCardView, withinWindow, type CalloutWindow } from './callout-model';
+import { FeedChoiceChips } from './feed-selector';
 import { useCalloutStats } from './hot-callouts-panel';
 
 export interface CalloutsRailProps {
@@ -22,7 +23,7 @@ export interface CalloutsRailProps {
 const windowOptions = [{ value: '1d' as const, label: '1D' }, { value: '1w' as const, label: '1W' }];
 
 /**
- * Best callouts rail (GAP_BD WP-BD-6): header with a 1D/1W segmented control,
+ * Best callouts rail (GAP_BD WP-BD-6): header with a 1D/1W choice as chips,
  * the relevance-ordered discovery feed filtered to the chosen window, and a
  * floating scroll-to-top button that appears once the rail has scrolled.
  * The feed's real 503 today renders as an unavailable state.
@@ -64,7 +65,7 @@ export function CalloutsRail({ title = 'Best callouts', initialWindow = '1d', ma
         count={feed.state === 'ready' ? callouts.length : undefined}
         loading={feed.state === 'loading'}
         description={`Top calls from the last ${range === '1d' ? 'day' : 'week'}`}
-        action={<SegmentedControl label="Time range" options={windowOptions} value={range} onChange={setRange} />}
+        action={<FeedChoiceChips label="Time range" options={windowOptions} value={range} onChange={setRange} />}
       />
       <div ref={listRef} tabIndex={-1} style={maxHeight !== undefined ? { maxHeight } : undefined} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto outline-none">
         <div className="grid min-w-0">

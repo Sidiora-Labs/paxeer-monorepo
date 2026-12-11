@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Megaphone } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -9,7 +9,7 @@ import { useFeed, usePoolCallouts, type CalloutListResponse, type FeedPage } fro
 import { statsByPool, useStatsBatch } from '@/core/market/use-stats-batch';
 import { Button, EmptyState, ErrorState, UnavailableState } from '@/ui/primitives';
 import { CalloutCard, CalloutCardSkeleton } from './callout-card';
-import { CalloutComposer } from './callout-composer';
+import { CalloutComposeRow, CalloutComposer } from './callout-composer';
 import { calloutPools, feedCardView, poolCalloutView, type CalloutView } from './callout-model';
 import type { EmbeddedStatsState } from './embedded-coin-card';
 import { FeedSelector, feedTitles, type CalloutFeedKind } from './feed-selector';
@@ -69,30 +69,25 @@ export function HotCalloutsPanel({ poolAddress = null, initialFeed, className }:
   const [composing, setComposing] = useState(false);
   const viewer = useViewerWallet();
 
+  const tabs = `callout-feeds${useId()}`;
+
   return (
     <section aria-label={feedTitles[feed]} className={cn('flex min-h-0 flex-col gap-2', className)}>
-      <header className="flex h-11 items-center gap-2 px-1">
-        <Megaphone aria-hidden="true" className="size-icon-md shrink-0 text-text-muted" />
-        <FeedSelector value={feed} onChange={setFeed} coinAvailable={pool !== null} />
-        <div className="ml-auto flex items-center gap-1">
-          {pool ? (
-            <Button variant="ghost" size="sm" icon={<Megaphone />} aria-expanded={composing} onClick={() => setComposing(value => !value)}>
-              {composing ? 'Close' : 'Post'}
-            </Button>
-          ) : null}
-        </div>
+      <header className="flex flex-col">
+        <FeedSelector value={feed} onChange={setFeed} coinAvailable={pool !== null} idPrefix={tabs} />
+        {pool ? <CalloutComposeRow viewer={viewer} open={composing} onOpen={() => setComposing(value => !value)} /> : null}
       </header>
 
       {pool && composing ? (
         <CalloutComposer poolAddress={pool} onPosted={() => { setComposing(false); setFeed('coin'); }} />
       ) : null}
 
-      <CalloutPages key={`${feed}:${pool}`} feed={feed} pool={pool} viewer={viewer} onCompose={pool && viewer && !composing ? () => setComposing(true) : undefined} />
+      <CalloutPages key={`${feed}:${pool}`} feed={feed} pool={pool} viewer={viewer} tabs={tabs} onCompose={pool && viewer && !composing ? () => setComposing(true) : undefined} />
     </section>
   );
 }
 
-function CalloutPages({ feed, pool, viewer, onCompose }: { feed: CalloutFeedKind; pool: string | null; viewer: string | null; onCompose?: () => void }) {
+function CalloutPages({ feed, pool, viewer, tabs, onCompose }: { feed: CalloutFeedKind; pool: string | null; viewer: string | null; tabs: string; onCompose?: () => void }) {
   const queryClient = useQueryClient();
   const [cursor, setCursor] = useState<string | null>(null);
   const [previous, setPrevious] = useState<CalloutView[]>([]);
@@ -114,10 +109,10 @@ function CalloutPages({ feed, pool, viewer, onCompose }: { feed: CalloutFeedKind
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+    <div role="tabpanel" id={`${tabs}-panel-${feed}`} aria-labelledby={`${tabs}-tab-${feed}`} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {callouts.map(callout => <CalloutCard key={`${callout.source}:${callout.id}`} callout={callout} stats={statsFor(callout.poolAddress)} />)}
       {source.state === 'loading' ? (
-        <div aria-busy="true" className="flex flex-col gap-2">
+        <div aria-busy="true" className="flex flex-col">
           <span className="sr-only">Loading callouts</span>
           <CalloutCardSkeleton /><CalloutCardSkeleton /><CalloutCardSkeleton />
         </div>
@@ -141,7 +136,7 @@ function CalloutPages({ feed, pool, viewer, onCompose }: { feed: CalloutFeedKind
         </div>
       ) : null}
       {source.state === 'ready' && source.data.cursor ? (
-        <Button variant="secondary" size="sm" onClick={() => { setPrevious(callouts); setCursor(source.data.cursor); }}>Load more callouts</Button>
+        <Button variant="secondary" size="sm" className="mt-2" onClick={() => { setPrevious(callouts); setCursor(source.data.cursor); }}>Load more callouts</Button>
       ) : null}
     </div>
   );

@@ -2,13 +2,13 @@
 import { useId, useState, useEffect, useSyncExternalStore, type FormEvent, type KeyboardEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CapabilityUnavailableError, HttpError } from '@kindle/sdk';
-import { Megaphone } from 'lucide-react';
+import { Megaphone, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSessionOperations } from '@/core/market/operations';
 import { isSignedOutError, toUnsupported, type Unsupported } from '@/core/market/unsupported';
 import { accountSession, subscribeAccount } from '@/widgets/profile/account-transport';
 import { openAuthModal } from '@/shell/auth-modal-store';
-import { Button, FormField, SegmentedControl, SelectPill, UnavailableState } from '@/ui/primitives';
+import { Avatar, Button, FormField, SegmentedControl, SelectPill, UnavailableState } from '@/ui/primitives';
 import { validateInteractionText } from '@/widgets/community-interactions/plain-content';
 import type { CalloutDirection } from './callout-model';
 
@@ -37,6 +37,45 @@ export function describeCreateError(error: unknown): SubmitState {
   if (error instanceof CapabilityUnavailableError) return { state: 'unsupported', operation, status: error.status, message: error.message };
   console.error('[callouts] post failed', error);
   return { state: 'error', message: "Couldn't post your callout, try again" };
+}
+
+export const calloutPrompt = 'What are you seeing on this coin?';
+
+export interface CalloutComposeRowProps {
+  /** Signed-in wallet, or null when signed out. */
+  viewer: string | null;
+  /** Whether the composer under the row is open. */
+  open: boolean;
+  /** Opens or closes the composer (signed in). */
+  onOpen: () => void;
+  className?: string;
+}
+
+/**
+ * The compose row above a coin's calls: a 36 px round avatar (a person icon when signed out), the
+ * prompt in muted text and one button. Signed out the button opens sign-in; signed in it opens the
+ * composer, which posts and validates as before.
+ */
+export function CalloutComposeRow({ viewer, open, onOpen, className }: CalloutComposeRowProps) {
+  return (
+    <div data-compose-row className={cn('sl-hairline flex h-17 shrink-0 items-center gap-3 bg-surface-1 px-4 max-sm:px-3', className)}>
+      {viewer ? (
+        <span className="inline-flex size-9 shrink-0 [&>span]:size-full">
+          <Avatar src={null} name={viewer} size="lg" decorative />
+        </span>
+      ) : (
+        <span aria-hidden="true" className="inline-flex size-9 shrink-0 items-center justify-center rounded-pill bg-surface-2 text-text-muted">
+          <UserRound className="size-icon-lg" />
+        </span>
+      )}
+      <span data-compose-prompt className="min-w-0 flex-1 truncate text-base text-text-muted">{calloutPrompt}</span>
+      {viewer ? (
+        <Button variant="secondary" size="md" aria-expanded={open} onClick={onOpen}>{open ? 'Close' : 'Post'}</Button>
+      ) : (
+        <Button variant="secondary" size="md" onClick={() => openAuthModal('Sign in to post a callout')}>Sign in</Button>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -97,7 +136,7 @@ export function CalloutComposer({ poolAddress, onPosted, variant = 'inline', cla
         counter={{ count: length, max: calloutBodyLimit }}
         helper="Cmd/Ctrl+Enter to post"
         error={body.length > 0 && !validateInteractionText(body) ? 'Keep it under 2,000 characters' : null}
-        textareaProps={{ value: body, onChange: event => setBody(event.target.value), onKeyDown, placeholder: 'What are you seeing on this coin?', disabled: posting, rows: 3, maxLength: calloutBodyLimit * 2 }}
+        textareaProps={{ value: body, onChange: event => setBody(event.target.value), onKeyDown, placeholder: calloutPrompt, disabled: posting, rows: 3, maxLength: calloutBodyLimit * 2 }}
       />
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedControl

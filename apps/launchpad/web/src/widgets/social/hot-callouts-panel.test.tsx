@@ -44,8 +44,8 @@ describe('HotCalloutsPanel degraded states', () => {
     // No large icon panel, no raw transport text.
     expect(section.querySelector('h3')).toBeNull();
     expect(section.textContent).not.toMatch(/unavailable right now|Failed to fetch/i);
-    // Header and feed selector stay.
-    expect(section.querySelector('[aria-haspopup="menu"]')).not.toBeNull();
+    // Header and feed tabs stay.
+    expect(section.querySelector('[role="tablist"]')).not.toBeNull();
     for (const node of Array.from(section.querySelectorAll('*'))) expect(assertControlEdges(node.getAttribute('class') ?? '')).not.toMatch(BORDER);
   });
 

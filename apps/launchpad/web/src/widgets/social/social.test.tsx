@@ -17,7 +17,7 @@ import { FollowButton } from './follow-button';
 import { HotCalloutsPanel } from './hot-callouts-panel';
 import { CalloutsRail } from './callouts-rail';
 import { ReportMenu } from './report-menu';
-import { EmbeddedCoinCard } from './embedded-coin-card';
+import { CalloutMarketCap, EmbeddedCoinCard } from './embedded-coin-card';
 
 const BORDER = /\b(border(?!-0\b|-none\b)(-[a-z0-9/\[\]-]+)?|divide-[a-z]|ring-(?!offset)[a-z0-9]|outline-(?!none|focus|2|offset)[a-z]+)\b/;
 const author = '0xAbCdEf0123456789abcdef0123456789ABCDEF01';
@@ -128,16 +128,20 @@ describe('social components render honest states without border utilities', () =
     expect(removed).toContain('This callout was removed');
     expect(removed).not.toContain('Holding 1,200 tokens');
     const unsupported = render(<EmbeddedCoinCard poolAddress={pool} stats={{ state: 'unsupported', operation: 'IF_STATS_BATCH', status: 503, message: 'DEPENDENCY_UNAVAILABLE' }} positionDisclosure={null} positionVerified={null} />);
-    expect(unsupported).toContain('Market cap is not available yet');
     expect(unsupported).toContain('Not shared');
     expect(unsupported).not.toContain('IF_STATS_BATCH');
+    // The market cap sits in the call's action row.
+    const mc = render(<CalloutMarketCap stats={{ state: 'unsupported', operation: 'IF_STATS_BATCH', status: 503, message: 'DEPENDENCY_UNAVAILABLE' }} />);
+    expect(mc).toContain('Market cap is not available yet');
+    expect(mc).not.toContain('IF_STATS_BATCH');
+    expect(assertControlEdges(mc)).not.toMatch(BORDER);
     expect(assertControlEdges(unsupported)).not.toMatch(BORDER);
   });
   it('renders the panel and rail headers with their selectors before data arrives', () => {
     const panel = render(<HotCalloutsPanel poolAddress={pool} />);
     expect(panel).toContain('Hot callouts');
     expect(panel).toContain('Loading callouts');
-    expect(panel).toContain('aria-haspopup="menu"');
+    expect(panel).toContain('role="tablist"');
     expect(assertControlEdges(panel)).not.toMatch(BORDER);
     const rail = render(<CalloutsRail />);
     expect(rail).toContain('Best callouts');

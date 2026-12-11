@@ -11,7 +11,8 @@ export interface FollowButtonProps {
   /** Display name used in the accessible name ("Follow hdegroot"); falls back to the short address. */
   handle?: string | null;
   size?: Extract<ControlSize, 'sm' | 'md'>;
-  variant?: 'text' | 'icon';
+  /** quiet: a plain text control with a small icon, as on the first line of a call. */
+  variant?: 'text' | 'icon' | 'quiet';
   className?: string;
 }
 
@@ -47,6 +48,33 @@ export function FollowButton({ wallet, handle, size = 'sm', variant = 'text', cl
         onClick={toggle}
         className={className}
       />
+    );
+  }
+
+  if (variant === 'quiet') {
+    return (
+      <button
+        type="button"
+        aria-pressed={active}
+        aria-label={label}
+        aria-busy={loading || undefined}
+        disabled={disabled || loading}
+        title={title}
+        onClick={toggle}
+        className={cn(
+          'group inline-flex shrink-0 items-center gap-1 rounded-xs px-1 text-sm font-semibold transition-colors duration-fast disabled:cursor-not-allowed disabled:text-text-disabled [&_svg]:size-icon-sm',
+          active ? 'text-text-muted hover:text-danger' : 'text-text-muted hover:text-text',
+          className,
+        )}
+      >
+        {active ? <UserCheck aria-hidden="true" /> : <UserPlus aria-hidden="true" />}
+        {active ? (
+          <>
+            <span className="group-hover:hidden">Following</span>
+            <span className="hidden group-hover:inline">Unfollow</span>
+          </>
+        ) : 'Follow'}
+      </button>
     );
   }
 

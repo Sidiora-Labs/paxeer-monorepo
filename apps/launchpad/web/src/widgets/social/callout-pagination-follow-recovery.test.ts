@@ -267,15 +267,13 @@ async function calloutPaginationFeed() {
     )
   ).toBe(false);
   expect(seen.filter((row) => row.path.includes('cursor=feed-page-2'))).toHaveLength(2);
-  click(view.host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!);
-  click(button(document.body, 'Latest callouts'));
+  click(button(view.host, 'Latest callouts'));
   await until(() => view.host.textContent?.includes('post-latest') === true);
   expect(view.host.textContent).not.toContain('post-c');
   expect(
     seen.some((row) => row.path.includes('order=chronological') && !row.path.includes('cursor='))
   ).toBe(true);
-  click(view.host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!);
-  click(button(document.body, 'Hot callouts'));
+  click(button(view.host, 'Hot callouts'));
   await until(() => view.host.textContent?.includes('post-a') === true);
   expect(view.host.querySelectorAll('article')).toHaveLength(2);
   expect(view.host.textContent).not.toContain('post-c');
