@@ -9,7 +9,8 @@ import (
 )
 
 // APIKeyOptions configures the API-key middleware (parity with TS
-// api-key-auth.ts). Only the three exact health paths are exempt.
+// api-key-auth.ts). Only the four exact health paths are exempt: /health,
+// /health/live, /health/ready and /health/build.
 type APIKeyOptions struct {
 	APIKey      string
 	HeaderName  string
@@ -30,7 +31,7 @@ func APIKeyAuth(opts APIKeyOptions) (func(http.Handler) http.Handler, error) {
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if (r.Method == http.MethodGet || r.Method == http.MethodHead) && (r.URL.Path == "/health" || r.URL.Path == "/health/live" || r.URL.Path == "/health/ready") {
+			if (r.Method == http.MethodGet || r.Method == http.MethodHead) && (r.URL.Path == "/health" || r.URL.Path == "/health/live" || r.URL.Path == "/health/ready" || r.URL.Path == "/health/build") {
 				next.ServeHTTP(w, r)
 				return
 			}

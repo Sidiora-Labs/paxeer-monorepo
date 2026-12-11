@@ -213,7 +213,8 @@
       "RUNTIME_IMAGE": "digest-pinned image reference",
       "SOURCE_DATE_EPOCH": "decimal Unix timestamp",
       "SERVICE": "service directory name",
-      "BIN": "command directory name"
+      "BIN": "command directory name",
+      "COMMIT": "40 lowercase hexadecimal characters (commit hash); optional, omitted reports unknown"
     }
   },
   "api-sockets": {
@@ -409,7 +410,8 @@
       "RUNTIME_IMAGE": "digest-pinned image reference",
       "SOURCE_DATE_EPOCH": "decimal Unix timestamp",
       "SERVICE": "service directory name",
-      "BIN": "command directory name"
+      "BIN": "command directory name",
+      "COMMIT": "40 lowercase hexadecimal characters (commit hash); optional, omitted reports unknown"
     }
   },
   "indexer": {
@@ -621,7 +623,8 @@
       "RUNTIME_IMAGE": "digest-pinned image reference",
       "SOURCE_DATE_EPOCH": "decimal Unix timestamp",
       "SERVICE": "service directory name",
-      "BIN": "command directory name"
+      "BIN": "command directory name",
+      "COMMIT": "40 lowercase hexadecimal characters (commit hash); optional, omitted reports unknown"
     }
   },
   "charts": {
@@ -781,7 +784,8 @@
       "RUNTIME_IMAGE": "digest-pinned image reference",
       "SOURCE_DATE_EPOCH": "decimal Unix timestamp",
       "SERVICE": "service directory name",
-      "BIN": "command directory name"
+      "BIN": "command directory name",
+      "COMMIT": "40 lowercase hexadecimal characters (commit hash); optional, omitted reports unknown"
     }
   },
   "stats": {
@@ -967,7 +971,8 @@
       "RUNTIME_IMAGE": "digest-pinned image reference",
       "SOURCE_DATE_EPOCH": "decimal Unix timestamp",
       "SERVICE": "service directory name",
-      "BIN": "command directory name"
+      "BIN": "command directory name",
+      "COMMIT": "40 lowercase hexadecimal characters (commit hash); optional, omitted reports unknown"
     }
   },
   "pnl": {
@@ -1153,7 +1158,8 @@
       "RUNTIME_IMAGE": "digest-pinned image reference",
       "SOURCE_DATE_EPOCH": "decimal Unix timestamp",
       "SERVICE": "service directory name",
-      "BIN": "command directory name"
+      "BIN": "command directory name",
+      "COMMIT": "40 lowercase hexadecimal characters (commit hash); optional, omitted reports unknown"
     }
   },
   "ranking": {
@@ -1299,7 +1305,8 @@
       "RUNTIME_IMAGE": "digest-pinned image reference",
       "SOURCE_DATE_EPOCH": "decimal Unix timestamp",
       "SERVICE": "service directory name",
-      "BIN": "command directory name"
+      "BIN": "command directory name",
+      "COMMIT": "40 lowercase hexadecimal characters (commit hash); optional, omitted reports unknown"
     }
   },
   "gateway": {
@@ -1548,7 +1555,8 @@
       "RUNTIME_IMAGE": "digest-pinned image reference",
       "SOURCE_DATE_EPOCH": "decimal Unix timestamp",
       "SERVICE": "service directory name",
-      "BIN": "command directory name"
+      "BIN": "command directory name",
+      "COMMIT": "40 lowercase hexadecimal characters (commit hash); optional, omitted reports unknown"
     }
   },
   "user": {
@@ -1767,7 +1775,8 @@
       "RUNTIME_IMAGE": "digest-pinned image reference",
       "SOURCE_DATE_EPOCH": "decimal Unix timestamp",
       "SERVICE": "service directory name",
-      "BIN": "command directory name"
+      "BIN": "command directory name",
+      "COMMIT": "40 lowercase hexadecimal characters (commit hash); optional, omitted reports unknown"
     }
   },
   "social": {
@@ -1935,7 +1944,8 @@
       "RUNTIME_IMAGE": "digest-pinned image reference",
       "SOURCE_DATE_EPOCH": "decimal Unix timestamp",
       "SERVICE": "service directory name",
-      "BIN": "command directory name"
+      "BIN": "command directory name",
+      "COMMIT": "40 lowercase hexadecimal characters (commit hash); optional, omitted reports unknown"
     }
   },
   "metadata": {
@@ -2130,7 +2140,8 @@
       "RUNTIME_IMAGE": "digest-pinned image reference",
       "SOURCE_DATE_EPOCH": "decimal Unix timestamp",
       "SERVICE": "service directory name",
-      "BIN": "command directory name"
+      "BIN": "command directory name",
+      "COMMIT": "40 lowercase hexadecimal characters (commit hash); optional, omitted reports unknown"
     }
   },
   "livestream": {
@@ -2315,7 +2326,8 @@
       "RUNTIME_IMAGE": "digest-pinned image reference",
       "SOURCE_DATE_EPOCH": "decimal Unix timestamp",
       "SERVICE": "service directory name",
-      "BIN": "command directory name"
+      "BIN": "command directory name",
+      "COMMIT": "40 lowercase hexadecimal characters (commit hash); optional, omitted reports unknown"
     }
   },
   "web": {
@@ -2385,6 +2397,7 @@
       "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
     ],
     "optional": {
+      "COMMIT": true,
       "NEXT_PUBLIC_ANALYTICS_KEY": true,
       "NEXT_PUBLIC_MARKET_SOCIAL_ORIGINS": true,
       "NEXT_PUBLIC_PRIVATE_QUALIFICATION_AUTHORITY_PROFILE": true,
@@ -2392,6 +2405,7 @@
       "NEXT_PUBLIC_SENTRY_RELEASE": true
     },
     "forms": {
+      "COMMIT": "40 lowercase hexadecimal characters",
       "HOSTNAME": "string",
       "NEXT_PUBLIC_ACTION_ENVIRONMENT": "string",
       "NEXT_PUBLIC_ANALYTICS_KEY": "string",
@@ -2477,7 +2491,8 @@
       "NEXT_PUBLIC_SENTRY_ENV": "build environment string",
       "NEXT_PUBLIC_SENTRY_RELEASE": "build environment string",
       "NEXT_PUBLIC_SENTRY_REPLAY_ERROR_SAMPLE_RATE": "build environment string",
-      "NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE": "build environment string"
+      "NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE": "build environment string",
+      "COMMIT": "40 lowercase hexadecimal characters (commit hash); optional, omitted reports unknown"
     },
     "imageEnvironment": {
       "NODE_ENV": "production",
