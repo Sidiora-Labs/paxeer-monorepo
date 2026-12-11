@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { UserX } from 'lucide-react';
+import Link from 'next/link';
+import { ChevronRight, Trophy, UserX } from 'lucide-react';
 import { Button, EmptyState, NoticeBar, humanError } from '@/ui/primitives';
 import { FollowButton } from '@/widgets/social/follow-button';
 import RewardsView from '../rewards/rewards-view';
@@ -24,13 +25,16 @@ import WalletsExpander from './wallets-expander';
 
 /** Blocks later packages contribute, built per wallet once ownership is known. */
 export interface ProfileBlocks {
-  /** Left rail slot (leaderboard panel). */
+  /**
+   * Product-wide list (leaderboard panel). Not shown on the profile page: the
+   * list lives on the leaderboard screen, and the person card links there.
+   */
   left?: ReactNode;
-  /** Extra right-rail content under the account panel (top trades). */
+  /** Right card content under the owner's account panel (top trades). */
   rightExtra?: ReactNode;
-  /** Value and history summary within the profile head. */
+  /** Value and history summary at the top of the money card. */
   headerSummary?: ReactNode;
-  /** Centre blocks between the wallets row and the tabs. */
+  /** Small cards in the person card's stack, under the wallets card (realized and unrealized result). */
   centerExtra?: ReactNode;
   /** Tab panels; owner-only panels are added by the view itself. */
   panels?: Partial<Record<ProfileTabKey, ReactNode>>;
@@ -74,7 +78,7 @@ export default function ProfileView({ walletAddress, blocks }: ProfileViewProps)
   }
 
   const issueNotice = <ProfileIssuesNotice />;
-  const { left, headerSummary, centerExtra, rightExtra, panels, placesIssueNotice } = blocks?.({ wallet, isOwner: owner, issueNotice }) ?? {};
+  const { headerSummary, centerExtra, rightExtra, panels, placesIssueNotice } = blocks?.({ wallet, isOwner: owner, issueNotice }) ?? {};
   const ownerPanels: Partial<Record<ProfileTabKey, ReactNode>> = owner ? {
     rewards: <RewardsView headingLevel={2} titleClassName="text-xl" />,
     referrals: <ReferralsTab walletAddress={walletAddress} />,
@@ -83,7 +87,7 @@ export default function ProfileView({ walletAddress, blocks }: ProfileViewProps)
     settings: <AccountPreferences />,
   } : {};
 
-  const header = (
+  const person = (
     <ProfileHeader
       wallet={wallet}
       displayName={data.profile?.displayName ?? null}
@@ -96,20 +100,34 @@ export default function ProfileView({ walletAddress, blocks }: ProfileViewProps)
       onEdit={owner ? openEdit : undefined}
       actions={(
         <>
-          <ShareProfileButton wallet={wallet} displayName={data.profile?.displayName ?? null} />
           {!owner ? <FollowButton wallet={wallet} handle={data.profile?.displayName ?? null} size="md" /> : null}
+          <ShareProfileButton wallet={wallet} displayName={data.profile?.displayName ?? null} />
         </>
       )}
-      summary={headerSummary}
       stats={<ProfileStats wallet={wallet} createdAt={data.profile?.createdAt ?? null} />}
-      extra={<WalletsExpander wallet={wallet} isOwner={owner} className="-mx-3" />}
+      extra={(
+        <div data-profile-stack className="flex w-full flex-col gap-3 self-stretch pt-1 text-left">
+          <WalletsExpander wallet={wallet} isOwner={owner} className="rounded-sm bg-surface-2 px-1" />
+          {centerExtra ? <div data-profile-stack-item="pnl" className="[&>section]:p-0">{centerExtra}</div> : null}
+          <Link
+            prefetch={false}
+            href="/leaderboard"
+            data-profile-leaderboard-row
+            className="flex min-h-12 items-center gap-2 rounded-sm bg-surface-2 px-3 py-2 text-base font-semibold text-text transition-colors duration-fast hover:bg-surface-hover"
+          >
+            <Trophy aria-hidden="true" className="size-icon-md shrink-0 text-text-muted" />
+            <span className="min-w-0 flex-1">Leaderboard</span>
+            <ChevronRight aria-hidden="true" className="size-icon-md shrink-0 text-text-muted" />
+          </Link>
+        </div>
+      )}
       className="rounded-none bg-transparent"
     />
   );
 
-  const center = (
+  const money = (
     <>
-      {header}
+      {headerSummary ? <div data-profile-money-head className="px-4 pb-3 pt-3 md:px-5">{headerSummary}</div> : null}
       <ProfileReadIssue error={data.profileError} retry={data.refreshProfile} />
       {placesIssueNotice ? null : issueNotice}
       {connectedHere ? (
@@ -118,7 +136,6 @@ export default function ProfileView({ walletAddress, blocks }: ProfileViewProps)
         </NoticeBar>
       ) : null}
       {auth.error ? <p role="alert" className="px-4 pt-2 text-xs text-danger md:px-5">{humanError(auth.error)}</p> : null}
-      {centerExtra}
       <ProfileTabs isOwner={owner} panels={{ ...panels, ...ownerPanels }} />
     </>
   );
@@ -133,7 +150,7 @@ export default function ProfileView({ walletAddress, blocks }: ProfileViewProps)
   return (
     <BalanceVisibilityProvider>
       <ProfileIssuesProvider>
-        <ProfileLayout left={left} center={center} right={right} rightLabel={owner ? 'Account and top trades' : 'Top trades'} />
+        <ProfileLayout person={person} money={money} right={right} rightLabel={owner ? 'Account and top trades' : 'Top trades'} />
       </ProfileIssuesProvider>
       {owner ? (
         <ProfileEditModal

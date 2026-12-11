@@ -1,9 +1,9 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { plainCopy, technicalDetail } from '@/core/user-facing-error';
-import { StatTile, type StatTone, humanError } from '@/ui/primitives';
+import { type StatTone, humanError } from '@/ui/primitives';
 import { formatCompactUsd } from '@/utils/format';
 import { MaskedAmount } from './balance-visibility';
 import { portfolioIssue, sumUnrealized, usePortfolio } from './portfolio-transport';
@@ -19,6 +19,21 @@ export interface PnlSummaryProps {
 export function pnlTone(raw: bigint | null): StatTone {
   if (raw === null || raw === 0n) return 'neutral';
   return raw > 0n ? 'positive' : 'negative';
+}
+
+const toneClass: Record<StatTone, string> = { neutral: 'text-text', positive: 'text-success', negative: 'text-danger', accent: 'text-accent' };
+
+/** One small card: the title at the left, the figure at the right. */
+function PnlRow({ label, value, tone, loading }: { label: string; value: ReactNode | null; tone: StatTone; loading: boolean }) {
+  const empty = value === null;
+  return (
+    <div data-pnl-row className="flex min-h-12 min-w-0 items-center justify-between gap-3 rounded-sm bg-surface-2 px-3 py-2">
+      <dt className="min-w-0 truncate text-base font-semibold text-text">{label}</dt>
+      <dd data-numeric aria-busy={loading || undefined} className={cn('shrink-0 text-base font-semibold tabular-nums', empty ? 'text-text-faint' : toneClass[tone])}>
+        {loading ? <span aria-hidden="true" className="sl-skeleton inline-block h-[1lh] w-20 align-top" /> : empty ? <span aria-label="No data">—</span> : value}
+      </dd>
+    </div>
+  );
 }
 
 /**
@@ -44,23 +59,21 @@ export function PnlSummary({ wallet, isOwner, className }: PnlSummaryProps) {
 
   return (
     <section aria-label="Profit and loss summary" className={cn('rounded-lg bg-surface-1 px-4 py-3', className)}>
-      <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-        <StatTile
+      <dl className="flex flex-col gap-3">
+        <PnlRow
           label="Realized"
-          size="row"
           loading={portfolioLoading}
           tone={pnlTone(realizedRaw)}
           value={realizedRaw !== null ? <MaskedAmount>{formatCompactUsd(realizedRaw, { raw: true, signed: true })}</MaskedAmount> : null}
         />
-        <StatTile
+        <PnlRow
           label={unrealized?.partial ? 'Unrealized (partial)' : 'Unrealized'}
-          size="row"
           loading={portfolioLoading}
           tone={pnlTone(unrealized && unrealized.counted > 0 ? unrealized.raw : null)}
           value={unrealized && unrealized.counted > 0 ? <MaskedAmount>{formatCompactUsd(unrealized.raw, { raw: true, signed: true })}</MaskedAmount> : null}
         />
       </dl>
-      <div className="min-h-5">
+      <div>
       {issue ? <PortfolioIssueState issue={issue} variant="inline" className="mt-2 px-2 pb-1" /> : null}
       {showNote || (page && page.summary.realizedPnlRaw === null) || unrealized?.partial ? (
         <ul className="mt-2 flex flex-col gap-0.5 px-2 pb-1 text-xs text-text-faint">

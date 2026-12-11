@@ -142,7 +142,7 @@ async function visitorHoldingsCarryTheirSnapshotDate() {
   const view = mount(false);
   try {
     await waitForValue(view.container);
-    const date = view.container.querySelector('p.text-xs.text-text-muted');
+    const date = view.container.querySelector('p.text-xs.text-text-faint');
     expect(date?.textContent).toBe(snapshotDateLine(oldObservedAt, Date.now()));
     expect(date?.tagName).toBe('P');
     expect(date?.previousElementSibling?.textContent).toContain('1,843.41');

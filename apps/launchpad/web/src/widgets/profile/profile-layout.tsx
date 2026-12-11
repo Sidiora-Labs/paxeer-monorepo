@@ -4,37 +4,42 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 export interface ProfileLayoutProps {
-  /** Leaderboard rail; shown from 2xl only. */
-  left?: ReactNode;
-  center: ReactNode;
-  /** Top trades / account rail; beside the centre from lg, stacked under it below lg. */
+  /** Left card: the person (banner, avatar, name, figures, actions, small cards). */
+  person: ReactNode;
+  /** Middle card: portfolio value, chart and the tabbed lists. */
+  money: ReactNode;
+  /** Right card: top trades (and the owner's account panel); omitted when absent. */
   right?: ReactNode;
-  /** Accessible name of the right rail. */
+  /** Accessible name of the right card. */
   rightLabel?: string;
   className?: string;
 }
 
-/** Flush profile columns adapt to the content width; absent rails leave no empty column. */
-export default function ProfileLayout({ left, center, right, rightLabel = 'Top trades', className }: ProfileLayoutProps) {
-  const hasLeft = left !== undefined && left !== null;
+/** One step lighter than the page, a hairline edge, a 12 px radius, no shadow. */
+const card = 'relative flex min-w-0 flex-col rounded-sm border border-surface-3 bg-surface-1';
+
+/**
+ * Profile cards: three columns (30 / 37 / 30) from xl, two between md and xl
+ * (person left, money and the right card stacked on the right), and one column
+ * on a phone in the order person, money, right card.
+ */
+export default function ProfileLayout({ person, money, right, rightLabel = 'Top trades', className }: ProfileLayoutProps) {
   const hasRight = right !== undefined && right !== null;
-  const columns = hasLeft && hasRight
-    ? '@market-two/profile:grid-cols-[minmax(0,1fr)_var(--sl-right-rail-width)] xl:max-2xl:@market-two/profile:grid-cols-[minmax(0,1fr)_var(--sl-right-rail-width-wide)] @market-three/profile:grid-cols-[minmax(var(--sl-stream-card-min-width),var(--sl-right-rail-width-wide))_minmax(0,var(--sl-form-max-width))_minmax(var(--sl-stream-card-min-width),var(--sl-right-rail-width-wide))]'
-    : hasRight
-      ? '@market-two/profile:grid-cols-[minmax(0,1fr)_var(--sl-right-rail-width)] xl:max-2xl:@market-two/profile:grid-cols-[minmax(0,1fr)_var(--sl-right-rail-width-wide)] @market-three/profile:grid-cols-[minmax(0,var(--sl-form-max-width))_minmax(var(--sl-stream-card-min-width),var(--sl-right-rail-width-wide))]'
-      : hasLeft
-        ? '@market-three/profile:grid-cols-[minmax(var(--sl-stream-card-min-width),var(--sl-right-rail-width-wide))_minmax(0,var(--sl-form-max-width))]'
-        : '@market-two/profile:grid-cols-[minmax(0,var(--sl-form-max-width))]';
   return (
-    <div className="@container/profile w-full min-w-0">
-      <div data-profile-layout className={cn('grid w-full grid-cols-1 items-stretch lg:min-h-[calc(100dvh-var(--sl-shell-top-total))] @market-three/profile:justify-center', columns, className)}>
-        {hasLeft ? (
-          <aside aria-label="Leaderboard" className="relative hidden min-w-0 bg-surface-1 before:pointer-events-none before:absolute before:inset-y-0 before:right-0 before:w-[var(--sl-edge-width)] before:bg-surface-3 @market-three/profile:block">
-            <div className="sticky top-[var(--shell-top)]">{left}</div>
-          </aside>
+    <div className="w-full min-w-0 p-1.5">
+      <div
+        data-profile-layout
+        className={cn(
+          'grid w-full grid-cols-1 items-start gap-1.5',
+          hasRight ? 'md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:grid-rows-[auto_1fr] xl:grid-cols-[minmax(0,30fr)_minmax(0,37fr)_minmax(0,30fr)] xl:grid-rows-1' : 'md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:grid-cols-[minmax(0,30fr)_minmax(0,37fr)]',
+          className,
+        )}
+      >
+        <div data-profile-col="person" className={cn(card, 'md:col-start-1 md:row-start-1', hasRight && 'md:row-span-2 xl:row-span-1')}>{person}</div>
+        <div data-profile-col="money" className={cn(card, 'md:col-start-2 md:row-start-1')}>{money}</div>
+        {hasRight ? (
+          <aside data-profile-col="right" aria-label={rightLabel} className={cn(card, 'gap-2 md:col-start-2 md:row-start-2 xl:col-start-3 xl:row-start-1')}>{right}</aside>
         ) : null}
-        <div data-profile-col="center" className="flex w-full min-w-0 flex-col">{center}</div>
-        {hasRight ? <aside aria-label={rightLabel} className="relative flex min-w-0 flex-col gap-2 bg-surface-1 mt-2 @market-two/profile:mt-0 @market-two/profile:before:pointer-events-none @market-two/profile:before:absolute @market-two/profile:before:inset-y-0 @market-two/profile:before:left-0 @market-two/profile:before:w-[var(--sl-edge-width)] @market-two/profile:before:bg-surface-3">{right}</aside> : null}
       </div>
     </div>
   );

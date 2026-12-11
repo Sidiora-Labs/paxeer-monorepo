@@ -21,24 +21,24 @@ export function formatJoinedDate(iso: string): string {
 
 function Stat({ value, label }: { value: ReactNode; label: string }) {
   return (
-    <div className="flex shrink-0 items-baseline gap-1">
-      <dd data-numeric className="order-1 text-sm font-bold tabular-nums text-text">{value}</dd>
+    <div className="flex shrink-0 flex-col items-center">
+      <dd data-numeric className="order-1 text-base font-semibold tabular-nums text-text">{value}</dd>
       <dt className="order-2 text-xs text-text-muted">{label}</dt>
     </div>
   );
 }
 
-/** Follower and following counts from the social follow graph, plus the joined date when present. */
+/** Follower and following counts from the social follow graph, plus the joined date when present: a centred row, each value over its label. */
 export default function ProfileStats({ wallet, createdAt, className }: ProfileStatsProps) {
   const stats = useFollowStats(wallet);
   const collected = useProfileIssue('follow-stats', stats.state === 'error' ? { label: 'Follower counts', error: stats.error, retry: stats.retry } : null);
   return (
-    <div className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] overflow-x-auto', className)}>
-      <dl aria-hidden="true" className="invisible col-start-1 row-start-1 flex min-h-10 flex-nowrap items-baseline gap-4 whitespace-nowrap pointer-events-none">
+    <div className={cn('grid w-full min-w-0 grid-cols-[minmax(0,1fr)] overflow-x-auto', className)}>
+      <dl aria-hidden="true" className="invisible col-start-1 row-start-1 flex min-h-10 flex-nowrap items-start justify-center gap-6 whitespace-nowrap pointer-events-none">
         <Stat value={<Skeleton width={surfaceSpacing(8)} height={surfaceSpacing(5)} />} label="Followers" />
         <Stat value={<Skeleton width={surfaceSpacing(8)} height={surfaceSpacing(5)} />} label="Following" />
       </dl>
-      <dl className="col-start-1 row-start-1 flex min-h-10 flex-nowrap items-baseline gap-4 whitespace-nowrap">
+      <dl className="col-start-1 row-start-1 flex min-h-10 flex-nowrap items-start justify-center gap-6 whitespace-nowrap">
       {stats.state === 'loading' ? (
         <>
           <Stat value={<Skeleton width={surfaceSpacing(8)} height={surfaceSpacing(5)} />} label="Followers" />
@@ -50,7 +50,7 @@ export default function ProfileStats({ wallet, createdAt, className }: ProfileSt
           <Stat value={formatCount(stats.data.following)} label="Following" />
         </>
       ) : stats.state === 'unsupported' ? (
-        <div className="flex items-baseline">
+        <div className="flex items-center">
           <UnavailableState variant="inline" title="Follower counts" plural operation={stats.operation} status={stats.status} notServed={stats.notServed} error={stats.error} />
         </div>
       ) : collected ? (

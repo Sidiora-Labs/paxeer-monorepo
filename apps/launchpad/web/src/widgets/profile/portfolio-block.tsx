@@ -77,8 +77,8 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
 
   return (
     <section aria-labelledby="portfolio-value-title" className={cn('flex flex-col gap-3 rounded-lg bg-surface-1 p-4', className)} data-profile-section="portfolio">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-h-19 min-w-0 max-w-full">
+      <div data-portfolio-head className="flex items-start justify-between gap-3">
+        <div className="min-h-19 min-w-0 flex-1">
           <h2 id="portfolio-value-title" className="text-xs font-medium text-text-muted">Portfolio value</h2>
           {portfolio.loadable.state === 'loading' ? (
             <Skeleton width={surfaceSpacing(45)} height={surfaceSpacing(10)} label="Loading portfolio value" className="max-w-full" />
@@ -100,7 +100,7 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
               ? <SignedOutState variant="inline" title="Sign in to see your portfolio value" />
               : <p role="alert" className="text-sm text-danger">Can't load portfolio value right now</p>
           ) : null}
-          {snapshotDate ? <p className="text-xs text-text-muted">{snapshotDate}</p> : null}
+          {snapshotDate ? <p className="text-xs text-text-faint">{snapshotDate}</p> : null}
           {partialValue && summary ? <p className="text-xs text-warning">{summary.unpricedAssetCount} {summary.unpricedAssetCount === 1 ? 'coin has' : 'coins have'} no price yet, so this total leaves them out.</p> : null}
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
             {owner && history.state === 'loading' ? (
@@ -117,32 +117,31 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
             ) : null}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Chip variant="token" size="md" icon={<CircleDollarSign />} className="hover:bg-surface-2 hover:text-text-muted">
-            <span className="sr-only">Quoted in </span>{quote}
-          </Chip>
-          {owner ? <Button variant="secondary" size="sm" icon={<ArrowDownToLine />} onClick={() => openAccountMenu('receive')}>Deposit</Button> : null}
+        <div data-portfolio-controls className="flex shrink-0 items-center gap-1">
+          {rangeAvailable ? (
+            <SegmentedControl<PortfolioWindow>
+              label="Time range"
+              size="sm"
+              options={portfolioWindows.map(value => ({ value, label: value }))}
+              value={range}
+              onChange={setRange}
+            />
+          ) : null}
+          <IconButton
+            label={collapsed ? 'Expand portfolio chart' : 'Collapse portfolio chart'}
+            icon={<ChevronDown className={cn('transition-transform duration-fast', !collapsed && 'rotate-180')} />}
+            size="sm"
+            aria-expanded={!collapsed}
+            aria-controls={chartId}
+            onClick={toggleCollapsed}
+          />
         </div>
       </div>
-
-      <div className={cn('flex items-center gap-2', rangeAvailable ? 'justify-between' : 'justify-end')}>
-        {rangeAvailable ? (
-          <SegmentedControl<PortfolioWindow>
-            label="Time range"
-            size="sm"
-            options={portfolioWindows.map(value => ({ value, label: value }))}
-            value={range}
-            onChange={setRange}
-          />
-        ) : null}
-        <IconButton
-          label={collapsed ? 'Expand portfolio chart' : 'Collapse portfolio chart'}
-          icon={<ChevronDown className={cn('transition-transform duration-fast', !collapsed && 'rotate-180')} />}
-          size="sm"
-          aria-expanded={!collapsed}
-          aria-controls={chartId}
-          onClick={toggleCollapsed}
-        />
+      <div data-portfolio-balance className="flex flex-wrap items-center gap-2">
+        <Chip variant="token" size="md" icon={<CircleDollarSign />} className="hover:bg-surface-2 hover:text-text-muted">
+          <span className="sr-only">Quoted in </span>{quote}
+        </Chip>
+        {owner ? <Button variant="secondary" size="sm" icon={<ArrowDownToLine />} onClick={() => openAccountMenu('receive')}>Deposit</Button> : null}
       </div>
 
       {collapsed ? notice : null}
