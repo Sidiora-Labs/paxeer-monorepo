@@ -338,7 +338,7 @@ func (s *HistoricalQualifiedSource) FetchQualifiedBatch(ctx context.Context, fro
 		}
 		defer done()
 	}
-	readAheadBelowFloor(s.History.RPC, s.Authority, to)
+	readAheadBelowFloor(s.History.RPC, s.Authority, to, false)
 	batch, qualified, err := qualifyWithDiscoveries(ctx, s.Authority, s.History.RPC.opts.ManifestDigest, from, to, "historical-", func(discoveries []AddressEpoch) (FetchResult, error) {
 		fromInt64, conversionErr := checked.Convert[int64](from)
 		if conversionErr != nil {
@@ -354,7 +354,7 @@ func (s *HistoricalQualifiedSource) FetchQualifiedBatch(ctx context.Context, fro
 	if err != nil {
 		return store.CanonicalBatch{}, nil, err
 	}
-	readAheadBelowFloor(s.History.RPC, s.Authority, to)
+	readAheadBelowFloor(s.History.RPC, s.Authority, to, false)
 	s.History.RPC.mu.Lock()
 	err = s.History.RPC.fenceLocked(to)
 	s.History.RPC.mu.Unlock()
@@ -368,14 +368,15 @@ func (s *HistoricalQualifiedSource) FetchQualifiedBatch(ctx context.Context, fro
 // the archive can serve (below every eligible primary's pruning floor), for
 // both the committed source and the receipt authority. Both read
 // independently, and every block read ahead is checked when consumed exactly
-// as if it were read then.
-func readAheadBelowFloor(rpc *CommittedSource, authority *receipt.RPCQualification, to uint64) {
+// as if it were read then. Read-ahead started by the live path (live) is
+// exempt from the historical pause; replay and backfill read-ahead is not.
+func readAheadBelowFloor(rpc *CommittedSource, authority *receipt.RPCQualification, to uint64, live bool) {
 	floor, depth := rpc.ArchiveFloor(), rpc.ReadaheadDepth()
 	if floor == 0 || depth == 0 || to+1 >= floor {
 		return
 	}
 	end := min(to+depth, floor-1)
-	rpc.ReadAhead(to+1, end)
+	rpc.readAhead(to+1, end, live)
 	authority.ReadAhead(to+1, end)
 }
 
@@ -406,7 +407,7 @@ func (s *LiveQualifiedSource) FetchQualifiedBatch(ctx context.Context, from, to 
 		}
 		defer done()
 	}
-	readAheadBelowFloor(s.RPC, s.Authority, to)
+	readAheadBelowFloor(s.RPC, s.Authority, to, true)
 	var first BlockRecord
 	batch, qualified, err := qualifyWithDiscoveries(ctx, s.Authority, s.RPC.opts.ManifestDigest, from, to, "live-", func(discoveries []AddressEpoch) (FetchResult, error) {
 		fromInt642, conversionErr := checked.Convert[int64](from)
@@ -426,7 +427,7 @@ func (s *LiveQualifiedSource) FetchQualifiedBatch(ctx context.Context, from, to 
 	if err != nil {
 		return store.CanonicalBatch{}, nil, err
 	}
-	readAheadBelowFloor(s.RPC, s.Authority, to)
+	readAheadBelowFloor(s.RPC, s.Authority, to, true)
 	if s.PriorHash != nil {
 		prior, err := s.PriorHash(ctx, from-1)
 		if err != nil {

@@ -425,6 +425,24 @@ type RangeTask struct {
 }
 type rangeTaskKey struct{}
 
+// liveRangePriority marks a range task the live processor started. Live reads
+// never wait on the historical pause: the pause is released only by live
+// progress, so a live read held by it could never be released.
+const liveRangePriority = "live"
+
+// liveRange reports whether ctx carries a live range task.
+func liveRange(ctx context.Context) bool {
+	task, ok := ctx.Value(rangeTaskKey{}).(RangeTask)
+	return ok && task.Priority == liveRangePriority
+}
+
+// withLiveRange marks ctx as live work for blocks [from, to] (the read-ahead
+// a live range starts).
+func withLiveRange(ctx context.Context, from, to uint64) context.Context {
+	deadline, _ := ctx.Deadline()
+	return context.WithValue(ctx, rangeTaskKey{}, RangeTask{Priority: liveRangePriority, Deadline: deadline, Range: CoveredRange{from, to}, Cancellation: ctx})
+}
+
 func (l *sourceLifecycle) beginRange(parent context.Context, options FetchOptions, historical bool, manifest string) (context.Context, func(), error) {
 	optionsFromBlockUint64, conversionErr := checked.Convert[uint64](options.FromBlock)
 	if conversionErr != nil {
@@ -438,7 +456,7 @@ func (l *sourceLifecycle) beginRange(parent context.Context, options FetchOption
 	if err != nil {
 		return nil, nil, err
 	}
-	priority := "live"
+	priority := liveRangePriority
 	if historical {
 		priority = "historical"
 	}
@@ -466,7 +484,13 @@ func (s *CommittedSource) ReportDurableHeight(observedAt time.Time, durable uint
 		return sourceError(IncompleteError, "durable-lag", nil)
 	}
 	distance := head.Height - durable
-	return s.reportHistoricalLag(observedAt, distance > historicalSteadyDistanceBlocks, distance <= historicalSteadyDistanceBlocks)
+	behind := distance > historicalSteadyDistanceBlocks
+	if floor := s.ArchiveFloor(); floor > 0 && durable < floor-1 {
+		// Below the primaries' floor the live path catches up from the
+		// archive; its distance to the head there does not arm the pause.
+		behind = false
+	}
+	return s.reportHistoricalLag(observedAt, behind, distance <= historicalSteadyDistanceBlocks)
 }
 
 func (s *CommittedSource) Ready() error {

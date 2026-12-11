@@ -472,8 +472,10 @@ func (s *CommittedSource) rpcOnce(ctx context.Context, e *committedEndpoint, bul
 	if bulk {
 		s.transport.historicalQueue.Add(1)
 		queued = true
-		if err := s.waitHistorical(ctx); err != nil {
-			return err
+		if !liveRange(ctx) {
+			if err := s.waitHistorical(ctx); err != nil {
+				return err
+			}
 		}
 		if e.bulkPermits != nil {
 			if err := acquire(ctx, e.bulkPermits); err != nil {

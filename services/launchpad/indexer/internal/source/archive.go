@@ -130,9 +130,12 @@ func (s *CommittedSource) ReadaheadDepth() uint64 {
 
 type aheadEntry struct {
 	endpoint string
-	done     chan struct{}
-	block    batchBlock
-	err      error
+	// live marks an entry read for the live path (never held by the
+	// historical pause).
+	live  bool
+	done  chan struct{}
+	block batchBlock
+	err   error
 }
 
 type readahead struct {
@@ -143,8 +146,15 @@ type readahead struct {
 // ReadAhead reads blocks [from, to] from the first eligible historical endpoint
 // in the background (heights already read or in flight are skipped). It is a
 // pure prefetch: fetch consumes an entry only for the same endpoint and then
-// runs every check it runs on a block it read itself.
+// runs every check it runs on a block it read itself. These reads are
+// historical work and wait while the historical pause holds.
 func (s *CommittedSource) ReadAhead(from, to uint64) {
+	s.readAhead(from, to, false)
+}
+
+// readAhead is ReadAhead; live read-ahead (started by the live path) is
+// exempt from the historical pause, as the live range itself is.
+func (s *CommittedSource) readAhead(from, to uint64, live bool) {
 	depth := s.ReadaheadDepth()
 	if s == nil || s.lifecycle == nil || depth == 0 || to < from {
 		return
@@ -169,7 +179,7 @@ func (s *CommittedSource) ReadAhead(from, to uint64) {
 		if _, ok := s.ahead.entries[h]; ok {
 			continue
 		}
-		s.ahead.entries[h] = &aheadEntry{endpoint: archive.id, done: make(chan struct{})}
+		s.ahead.entries[h] = &aheadEntry{endpoint: archive.id, live: live, done: make(chan struct{})}
 		heights = append(heights, h)
 	}
 	entries := make([]*aheadEntry, len(heights))
@@ -187,6 +197,9 @@ func (s *CommittedSource) ReadAhead(from, to uint64) {
 			close(entry.done)
 		}
 		return
+	}
+	if live {
+		ctx = withLiveRange(ctx, from, to)
 	}
 	go func() {
 		defer done()
@@ -215,7 +228,9 @@ func (s *CommittedSource) ReadAhead(from, to uint64) {
 }
 
 // takeAhead returns the read-ahead block at height when it was read from e,
-// waiting for an in-flight read. The entry is removed either way.
+// waiting for an in-flight read. The entry is removed either way. A live
+// caller does not wait for an unfinished historical entry, which the
+// historical pause may hold; it reads the block itself.
 func (s *CommittedSource) takeAhead(ctx context.Context, e *committedEndpoint, height uint64) (batchBlock, bool) {
 	s.ahead.mu.Lock()
 	entry, ok := s.ahead.entries[height]
@@ -225,6 +240,13 @@ func (s *CommittedSource) takeAhead(ctx context.Context, e *committedEndpoint, h
 	s.ahead.mu.Unlock()
 	if !ok || entry.endpoint != e.id {
 		return batchBlock{}, false
+	}
+	if !entry.live && liveRange(ctx) {
+		select {
+		case <-entry.done:
+		default:
+			return batchBlock{}, false
+		}
 	}
 	select {
 	case <-entry.done:
