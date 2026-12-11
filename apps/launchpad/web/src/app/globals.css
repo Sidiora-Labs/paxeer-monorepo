@@ -362,29 +362,27 @@
   scroll-margin-block-end: var(--sl-bottom-nav-height);
 }
 
-:focus-visible {
-  outline: var(--sl-focus-width) solid var(--sl-focus);
-  outline-offset: var(--sl-focus-offset);
-}
+/* The ring itself is the layered base rule in tokens.css. Field rings and pointer-focus resets are components, so utilities override them. */
+@layer components {
+  :root:not([data-pointer-focus]) .sl-field:has(:is(input, textarea, select):focus-visible) {
+    outline: var(--sl-focus-width) solid var(--sl-focus);
+    outline-offset: var(--sl-focus-offset);
+  }
 
-:root:not([data-pointer-focus]) .sl-field:has(:is(input, textarea, select):focus-visible) {
-  outline: var(--sl-focus-width) solid var(--sl-focus);
-  outline-offset: var(--sl-focus-offset);
-}
+  .sl-field :is(input, textarea, select):focus-visible {
+    outline: none;
+  }
 
-.sl-field :is(input, textarea, select):focus-visible {
-  outline: none;
-}
+  :root[data-pointer-focus] :is(input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='url'], input[type='tel'], input[type='password'], input[type='number'], input[type='file'], textarea, select):focus,
+  :root[data-pointer-focus] .sl-field:focus-within {
+    outline: none;
+    border-color: var(--sl-control-edge);
+  }
 
-:root[data-pointer-focus] :is(input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='url'], input[type='tel'], input[type='password'], input[type='number'], input[type='file'], textarea, select):focus,
-:root[data-pointer-focus] .sl-field:focus-within {
-  outline: none;
-  border-color: var(--sl-control-edge);
-}
-
-:root[data-pointer-focus] :is(input, textarea, select)[aria-invalid='true']:focus,
-:root[data-pointer-focus] .sl-field:has([aria-invalid='true']):focus-within {
-  border-color: var(--sl-danger);
+  :root[data-pointer-focus] :is(input, textarea, select)[aria-invalid='true']:focus,
+  :root[data-pointer-focus] .sl-field:has([aria-invalid='true']):focus-within {
+    border-color: var(--sl-danger);
+  }
 }
 
 .sl-chat-log:focus-visible {

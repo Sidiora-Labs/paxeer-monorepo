@@ -5,7 +5,7 @@ import { Button, FormField } from '@/ui/primitives';
 import { InteractionClient, type Inbox, type Privacy } from './interaction-client';
 
 const walletPattern = /^0x[0-9a-fA-F]{40}$/u;
-const selectClass = 'sl-field h-control-height-md w-full rounded-sm bg-surface-2 px-3 text-base text-text outline-none transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-focus disabled:text-text-disabled';
+const selectClass = 'sl-field h-control-height-md w-full rounded-sm bg-surface-2 px-3 text-base text-text transition-colors duration-fast disabled:text-text-disabled';
 
 export function PrivacySettings({ client }: { client: InteractionClient }) {
   const [privacy, setPrivacy] = useState<Privacy | null>(null); const [inbox, setInbox] = useState<Inbox>('nobody'); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [wallet, setWallet] = useState(''); const id = useId(); const walletID = useId();

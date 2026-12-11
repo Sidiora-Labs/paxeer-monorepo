@@ -125,7 +125,7 @@ export function AmountInput({ amount, onChange, inputDecimals, inputSymbol = 'US
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
           placeholder="0"
-          className={cn('min-h-control-height-md min-w-0 flex-1 rounded-sm border bg-surface-2 pl-3 pr-28 text-md font-bold text-text tabular-nums placeholder:text-text-faint outline-none transition-colors duration-fast focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:text-text-disabled', invalid ? 'border-danger' : 'border-surface-3')}
+          className={cn('min-h-control-height-md min-w-0 flex-1 rounded-sm border bg-surface-2 pl-3 pr-28 text-md font-bold text-text tabular-nums placeholder:text-text-faint transition-colors duration-fast disabled:text-text-disabled', invalid ? 'border-danger' : 'border-surface-3')}
         />
         {onCycleUnit ? (
           <button

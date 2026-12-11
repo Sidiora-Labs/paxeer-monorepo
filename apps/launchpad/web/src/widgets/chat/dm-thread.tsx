@@ -47,7 +47,7 @@ export default function DmThread({ conversationId, peerAddress, peerName }: { co
   </div>
   <form className="flex gap-2 border-t border-surface-3 bg-surface-1 p-3" onSubmit={event=>{event.preventDefault();void submit();}}>
    <label className="sr-only" htmlFor="dm-composer">Message</label>
-   <input id="dm-composer" name="message" autoComplete="off" ref={editor} value={current?input:''} onChange={event=>setInput(event.target.value)} disabled={!chat.isAuthenticated} maxLength={500} className="min-w-0 sl-field flex-1 rounded-sm bg-surface-2 px-4 py-2 text-sm text-text outline-none focus-visible:outline-2 focus-visible:outline-focus"/>
+   <input id="dm-composer" name="message" autoComplete="off" ref={editor} value={current?input:''} onChange={event=>setInput(event.target.value)} disabled={!chat.isAuthenticated} maxLength={500} className="min-w-0 sl-field flex-1 rounded-sm bg-surface-2 px-4 py-2 text-sm text-text"/>
    <Button type="submit" size="md" disabled={!chat.isAuthenticated||!input.trim()}>Send</Button>
   </form>
  </div>;

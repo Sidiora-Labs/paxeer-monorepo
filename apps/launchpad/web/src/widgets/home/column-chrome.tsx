@@ -134,7 +134,7 @@ export function ColumnChrome({ column, index, count, onMove, onRemove, onChangeT
             onKeyDown={event => { if (event.key === 'Escape') { onPatch({ filter: '' }); setFilterOpen(false); } }}
             placeholder={`Filter ${definition.title.toLowerCase()}`}
             autoComplete="off"
-            className="h-control-height-sm min-w-0 flex-1 rounded-sm bg-surface-2 px-2 text-sm text-text placeholder:text-text-faint focus:bg-surface-3 focus:outline-none"
+            className="h-control-height-sm min-w-0 flex-1 rounded-sm bg-surface-2 px-2 text-sm text-text placeholder:text-text-faint focus:bg-surface-3"
           />
           {column.filter ? <IconButton size="sm" label="Clear filter" icon={<X />} onClick={() => onPatch({ filter: '' })} /> : null}
         </div>

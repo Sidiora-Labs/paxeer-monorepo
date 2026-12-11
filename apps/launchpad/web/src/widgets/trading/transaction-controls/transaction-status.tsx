@@ -9,7 +9,7 @@ import type { TradeJourney, JourneyState } from './runtime';
 
 const TERMINAL = ['quarantined', 'cancelled', 'replaced', 'changed_action'];
 const PAGE_SIZE = 25;
-const inputClass = 'h-control-height-sm min-w-0 flex-1 basis-40 rounded-sm bg-surface-3 px-2 text-xs text-text placeholder:text-text-faint outline-none focus-visible:outline-2 focus-visible:outline-focus';
+const inputClass = 'h-control-height-sm min-w-0 flex-1 basis-40 rounded-sm bg-surface-3 px-2 text-xs text-text placeholder:text-text-faint';
 const summaryClass = 'cursor-pointer select-none font-bold text-text-muted transition-colors duration-fast hover:text-text';
 
 function explorerLink(txHash: string) {
@@ -78,7 +78,7 @@ export function TransactionStatus({ journey, state }: { journey: TradeJourney | 
             <summary className={summaryClass}>Find a trade by transaction ID</summary>
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
               <input aria-label="Transaction ID" value={recoveryHash} maxLength={66} onChange={event => setRecoveryHash(event.target.value)} className={inputClass} placeholder="Transaction ID (0x...)" />
-              <select aria-label="Trade type" value={recoveryAction} onChange={event => setRecoveryAction(event.target.value as 'approve' | 'buy' | 'sell')} className="h-control-height-sm rounded-sm bg-surface-3 px-2 text-xs text-text outline-none focus-visible:outline-2 focus-visible:outline-focus">
+              <select aria-label="Trade type" value={recoveryAction} onChange={event => setRecoveryAction(event.target.value as 'approve' | 'buy' | 'sell')} className="h-control-height-sm rounded-sm bg-surface-3 px-2 text-xs text-text">
                 <option value="buy">Buy</option>
                 <option value="sell">Sell</option>
                 <option value="approve">Approval</option>

@@ -41,7 +41,7 @@ function ChatMessage({ msg, onReply, replyTarget, onRetry, onRevise, wallet }: {
         <p className={cn('mt-0.5 break-words text-sm', msg.sendState === 'submitting' ? 'italic text-text-faint' : failed ? 'text-danger' : 'text-text')}>{msg.deleted ? 'Message removed' : msg.content}</p>
         {editing && <div className="mt-1 flex flex-col gap-1.5">
           <label className="sr-only" htmlFor={`pool-edit-${msg.id}`}>Edit message</label>
-          <textarea id={`pool-edit-${msg.id}`} value={draft} maxLength={500} onChange={event => setDraft(event.target.value)} className="min-h-16 w-full rounded-sm bg-surface-2 px-3 py-2 text-sm text-text outline-none focus-visible:outline-2 focus-visible:outline-focus" />
+          <textarea id={`pool-edit-${msg.id}`} value={draft} maxLength={500} onChange={event => setDraft(event.target.value)} className="min-h-16 w-full rounded-sm bg-surface-2 px-3 py-2 text-sm text-text" />
           <div className="flex gap-2"><Button size="sm" variant="primary" onClick={async () => { if (await onRevise(msg, draft)) setEditing(false); }}>Save edit</Button><Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel edit</Button></div>
         </div>}
         {!msg.deleted && msg.sequence !== '0' && own && <div className="mt-1 flex gap-2">
@@ -100,7 +100,7 @@ export default function PoolChat({ poolAddress }: PoolChatProps) {
   return (
     <div className="flex flex-col overflow-hidden rounded-md bg-surface-2">
       <div role="status" aria-live="polite" className={cn('px-3 text-xs text-warning', status ? 'py-2' : 'sr-only')}>{status}</div>
-      <div ref={containerRef} role="log" aria-label="Coin chat" tabIndex={0} onScroll={handleScroll} className="sl-chat-log overflow-y-auto p-1 outline-none focus-visible:outline-2 focus-visible:outline-focus" style={{ maxHeight: 'var(--sl-chat-max-height)' }}>
+      <div ref={containerRef} role="log" aria-label="Coin chat" tabIndex={0} onScroll={handleScroll} className="sl-chat-log overflow-y-auto p-1" style={{ maxHeight: 'var(--sl-chat-max-height)' }}>
         {loading ? (
           <div role="status" aria-busy="true" className="p-6 text-center text-xs text-text-faint">Loading messages...</div>
         ) : error ? (
@@ -139,7 +139,7 @@ export default function PoolChat({ poolAddress }: PoolChatProps) {
               placeholder={isAuthenticated ? 'Add a comment' : 'Sign in to start chatting'}
               disabled={!isAuthenticated}
               maxLength={500}
-              className="h-control-height-md min-w-0 flex-1 rounded-sm bg-surface-1 px-3 text-sm text-text outline-none transition-colors placeholder:text-text-faint focus-visible:outline-2 focus-visible:outline-focus disabled:text-text-disabled"
+              className="h-control-height-md min-w-0 flex-1 rounded-sm bg-surface-1 px-3 text-sm text-text transition-colors placeholder:text-text-faint disabled:text-text-disabled"
             />
             <Button variant="primary" size="md" onClick={() => { void handleSend(); }} disabled={!isAuthenticated || !input.trim()}>Send</Button>
           </>
