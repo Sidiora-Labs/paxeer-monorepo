@@ -110,7 +110,9 @@ export function PaletteInput({
       data-slot={row ? 'search-field-row' : undefined}
       className={
         row
-          ? 'sl-hairline flex min-h-14 min-w-0 shrink-0 items-center gap-2 pl-5 pr-3'
+          ? // A .sl-field shell draws the one ring on keyboard focus and drops it on a pointer focus. Only its bottom rule
+            // shows, in its own color; the ring is drawn inside the row so the sheet's clipped edge does not hide it.
+            'sl-field sl-hairline flex min-h-14 min-w-0 shrink-0 items-center gap-2 border-x-0 border-t-0 border-b-surface-3 pl-5 pr-3 has-[>input:focus-visible]:[--sl-focus-offset:calc(var(--sl-focus-width)*-1)]'
           : 'sl-field flex min-w-0 flex-wrap items-center gap-2 rounded-sm bg-surface-2 px-[calc(var(--sl-space-3)-var(--sl-edge-width))] [&>button]:-my-[var(--sl-edge-width)]'
       }
     >
@@ -136,7 +138,7 @@ export function PaletteInput({
         placeholder="Search coins and users"
         className={
           row
-            ? 'min-h-control-height-lg min-w-0 flex-1 bg-transparent text-md text-text placeholder:text-text-muted outline-none!'
+            ? 'min-h-control-height-lg min-w-0 flex-1 bg-transparent text-md text-text placeholder:text-text-muted outline-none'
             : '-my-[var(--sl-edge-width)] min-h-control-height-lg min-w-0 flex-1 bg-transparent text-base max-[835px]:text-md pointer-coarse:text-md text-text placeholder:text-text-faint outline-none'
         }
       />

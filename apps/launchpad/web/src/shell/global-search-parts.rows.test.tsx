@@ -55,7 +55,8 @@ function fieldRowVariantIsBorderlessWithCloseLast() {
   ));
   const row = tree.querySelector('[data-slot="search-field-row"]')!;
   expect(classes(row)).toEqual(expect.arrayContaining(['min-h-14', 'sl-hairline']));
-  expect(classes(row)).not.toContain('sl-field');
+  // Borderless apart from the rule under it: the .sl-field shell is there for the focus ring, not for an edge.
+  expect(classes(row)).toEqual(expect.arrayContaining(['border-x-0', 'border-t-0']));
   expect(Array.from(row.querySelectorAll('button'), button => button.getAttribute('aria-label'))).toEqual(['Clear search', 'Paste from clipboard', 'Close search']);
   const input = row.querySelector('input[role="combobox"]')!;
   expect(input.hasAttribute('data-autofocus')).toBe(true);
@@ -67,6 +68,28 @@ function fieldRowVariantIsBorderlessWithCloseLast() {
   ));
   expect(classes(field.firstElementChild)).toContain('sl-field');
   expect(field.querySelector('button[aria-label="Close search"]')).toBeNull();
+}
+
+// The palette's text field takes the one ring from the .sl-field shell: drawn on keyboard focus, dropped on a pointer focus.
+function paletteFieldShowsTheKeyboardRing() {
+  const { PaletteInput } = parts;
+  const tree = JSDOM.fragment(renderToStaticMarkup(
+    <PaletteInput variant="row" value="pax" onChange={() => {}} inputRef={{ current: null }} onKeyDown={() => {}}
+      listId="results" activeId={undefined} onPaste={() => {}} pasteState="idle" onClose={() => {}} />,
+  ));
+  const row = tree.querySelector('[data-slot="search-field-row"]')!;
+  expect(classes(row)).toContain('sl-field');
+  // The row draws or removes no outline itself; the shell's rule and the pointer-focus reset decide.
+  expect(classes(row).filter(name => /^(?:[\w-]+:)*!?(?:outline|ring)(?:-[\w\[\]().%-]+)?!?$/.test(name))).toEqual([]);
+  // Still a 56 px row with its bottom rule, no side or top edge, its icon first and close last.
+  expect(classes(row)).toEqual(expect.arrayContaining(['min-h-14', 'sl-hairline', 'border-x-0', 'border-t-0']));
+  expect(row.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+  expect(row.lastElementChild?.getAttribute('aria-label')).toBe('Close search');
+  // The input sits directly in the shell, so the shell's rule sees its focus; it keeps no important outline reset.
+  const input = row.querySelector(':scope > input[role="combobox"]')!;
+  expect(input).not.toBeNull();
+  expect(classes(input)).toContain('outline-none');
+  expect(classes(input)).not.toContain('outline-none!');
 }
 
 function keyHintsShowOnWideScreensAndOnPhonesWithAFinePointer() {
@@ -81,4 +104,5 @@ function keyHintsShowOnWideScreensAndOnPhonesWithAFinePointer() {
 test(coinRowIsAFiftySixPixelRowWithTickerAndShortAddress.name, coinRowIsAFiftySixPixelRowWithTickerAndShortAddress);
 test(paletteSectionHasASentenceCaseHeadingAndItsAction.name, paletteSectionHasASentenceCaseHeadingAndItsAction);
 test(fieldRowVariantIsBorderlessWithCloseLast.name, fieldRowVariantIsBorderlessWithCloseLast);
+test(paletteFieldShowsTheKeyboardRing.name, paletteFieldShowsTheKeyboardRing);
 test(keyHintsShowOnWideScreensAndOnPhonesWithAFinePointer.name, keyHintsShowOnWideScreensAndOnPhonesWithAFinePointer);

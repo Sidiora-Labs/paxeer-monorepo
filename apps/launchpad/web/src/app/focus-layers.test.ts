@@ -98,6 +98,8 @@ const OUTLINE_REMOVED_ON_PURPOSE: Array<{ file: string; snippet: string; reason:
   { file: 'widgets/coin/holders-filters.tsx', snippet: 'bg-transparent text-sm text-text outline-none', reason: 'input inside a .sl-field wrapper, which draws the ring' },
   { file: 'widgets/profile/activity-tab.tsx', snippet: 'bg-transparent text-sm text-text outline-none', reason: 'input inside a .sl-field wrapper, which draws the ring' },
   { file: 'shell/global-search-parts.tsx', snippet: 'text-text placeholder:text-text-faint outline-none', reason: 'input inside a .sl-field wrapper, which draws the ring' },
+  { file: 'shell/global-search-parts.tsx', snippet: 'text-text placeholder:text-text-muted outline-none', reason: 'input inside a .sl-field wrapper, which draws the ring' },
+  { file: 'shell/embedded-sign-in.tsx', snippet: 'bg-transparent text-base text-text outline-none placeholder:text-text-faint', reason: 'input inside a .sl-field wrapper, which draws the ring' },
   { file: 'widgets/trading/tv-chart.tsx', snippet: 'focus-visible:after:outline-2', reason: 'the ring is drawn on the ::after layer above the chart canvas' },
   { file: 'ui/primitives/states.tsx', snippet: 'tabIndex={autoFocus ? -1 : undefined}', reason: 'heading outside the tab order, focused by script to announce the state' },
   { file: 'ui/shared/platform-rules-modal.tsx', snippet: 'font-semibold text-md text-text leading-tight outline-none!', reason: 'focused by script only, not a Tab stop' },
