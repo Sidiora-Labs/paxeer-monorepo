@@ -47,14 +47,14 @@ export function ActivityRow({ event, identity, now }: { event: ActivityEvent; id
     <>
       <Avatar src={identity.logo} name={subtitle} size="lg" shape="square" decorative />
       <span className="min-w-0">
-        <span className="block truncate text-sm font-semibold text-text" title={title}>{title}</span>
-        <span className={cn('block truncate text-xs text-text-faint', !known || !identity.symbol ? 'font-mono' : null)} title={subtitle}>{subtitle}</span>
+        <span className="block truncate text-base font-semibold text-text" title={title}>{title}</span>
+        <span className={cn('block truncate text-sm text-text-muted', !known || !identity.symbol ? 'font-mono' : null)} title={subtitle}>{subtitle}</span>
       </span>
     </>
   );
   const time = (
     <Tooltip content={absoluteTime(event.occurredAt)}>
-      <time dateTime={new Date(event.occurredAt).toISOString()} className="text-xs text-text-muted tabular-nums">{relativeAge(event.occurredAt, now)} ago</time>
+      <time dateTime={new Date(event.occurredAt).toISOString()} className="text-sm text-text-muted tabular-nums">{relativeAge(event.occurredAt, now)} ago</time>
     </Tooltip>
   );
 
@@ -62,7 +62,7 @@ export function ActivityRow({ event, identity, now }: { event: ActivityEvent; id
   const amountTone = inflow ? 'text-success' : event.amountRaw < 0n ? 'text-danger' : 'text-text';
   // Phones: one cell across the coin, action and amount columns. The name and symbol wrap instead of
   // truncating, the action and time sit under the coin, and the amount keeps its number whole.
-  const phoneName = <span className="block break-words text-sm font-semibold text-text">{title}</span>;
+  const phoneName = <span className="block break-words text-base font-semibold text-text">{title}</span>;
   // The link keeps the name's line box (the small-screen touch-target minimum is moved off the box) and
   // takes its touch area from a centred pseudo-element, so name and symbol sit together as in unlinked rows.
   const phoneLinkClass = "relative block min-h-0! rounded-sm after:absolute after:left-1/2 after:top-1/2 after:h-full after:min-h-touch-target-min after:w-full after:min-w-touch-target-min after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']";
@@ -74,13 +74,13 @@ export function ActivityRow({ event, identity, now }: { event: ActivityEvent; id
           <span className="flex min-w-0 items-start justify-between gap-2">
             <span className="min-w-0">
               {identity.poolAddress ? <Link prefetch={false} href={poolPath(125, identity.poolAddress)} className={phoneLinkClass}>{phoneName}</Link> : phoneName}
-              <span className={cn('block break-all text-xs text-text-faint', !known || !identity.symbol ? 'font-mono' : null)}>{subtitle}</span>
+              <span className={cn('block break-all text-sm text-text-muted', !known || !identity.symbol ? 'font-mono' : null)}>{subtitle}</span>
             </span>
             <span className="flex shrink-0 flex-col items-end text-right">
-              <MaskedAmount className={cn('text-sm font-bold tabular-nums', amountTone)}>
+              <MaskedAmount className={cn('text-num-md font-semibold tabular-nums', amountTone)}>
                 <span data-activity-amount className="whitespace-nowrap" title={amountText}>{signedTokenAmount(event.amountRaw, identity.decimals, null)} <span data-activity-unit>{subtitle}</span></span>
               </MaskedAmount>
-              <MaskedAmount className="whitespace-nowrap text-xs text-text-faint tabular-nums">{activityValueText(event.value)}</MaskedAmount>
+              <MaskedAmount className="whitespace-nowrap text-sm text-text-muted tabular-nums">{activityValueText(event.value)}</MaskedAmount>
             </span>
           </span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -106,10 +106,10 @@ export function ActivityRow({ event, identity, now }: { event: ActivityEvent; id
         <ActionBadge kind={event.kind} />
       </td>
       <td className="hidden px-2 py-2 text-right sm:table-cell">
-        <MaskedAmount className={cn('block min-w-0 max-w-48 truncate text-sm font-bold tabular-nums', amountTone)}>
+        <MaskedAmount className={cn('block min-w-0 max-w-48 truncate text-num-md font-semibold tabular-nums', amountTone)}>
           <span title={amountText}>{amountText}</span>
         </MaskedAmount>
-        <MaskedAmount className="block whitespace-nowrap text-xs text-text-faint tabular-nums">{activityValueText(event.value)}</MaskedAmount>
+        <MaskedAmount className="block whitespace-nowrap text-sm text-text-muted tabular-nums">{activityValueText(event.value)}</MaskedAmount>
       </td>
       <td className="hidden px-2 py-2 text-right sm:table-cell">{time}</td>
       <td className="w-10 py-2 pl-1 pr-2 text-right">

@@ -217,7 +217,7 @@ export function ExploreTable({
                       onSort={sortKey ? () => onSort(sortKey) : undefined}
                       className={cn(
                         /* Sentence case, 13 px, muted (primary while it orders the rows). */
-                        'whitespace-nowrap bg-surface-1 text-sm font-medium normal-case tracking-normal [&_button]:normal-case [&_button]:tracking-normal',
+                        'whitespace-nowrap bg-surface-1 text-sm font-medium',
                         sortKey && sort?.key === sortKey ? 'text-text' : 'text-text-muted',
                         sortKey && sort?.key !== sortKey && '[&_button_svg]:invisible',
                         spec.id === 'coin' && coinHeaderMinWidth,

@@ -1,6 +1,10 @@
 import { applySurfaceTestStyle } from '@/core/app-foundation/surface-test-style';
 import React, { act } from 'react';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright';
 import type { Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -164,6 +168,36 @@ function toolbar(props: Record<string, unknown> = {}) {
   );
 }
 
+/** Computed text transform and letter spacing of the table's header cells and their sort buttons, in a browser engine with the app's styles. */
+async function headerCase(node: HTMLElement) {
+  const markup = node.querySelector('table')!.outerHTML;
+  const nodeEntry = createRequire(createRequire(import.meta.url).resolve('@tailwindcss/postcss')).resolve('@tailwindcss/node');
+  const { compile } = (await import(pathToFileURL(nodeEntry).href)) as {
+    compile(css: string, options: { base: string; onDependency(path: string): void }): Promise<{ build(candidates: string[]): string }>;
+  };
+  const appDirectory = join(process.cwd(), 'src/app');
+  const compiler = await compile(readFileSync(join(appDirectory, 'globals.css'), 'utf8'), { base: appDirectory, onDependency() {} });
+  const candidates = [...markup.matchAll(/class="([^"]+)"/g)].flatMap(match => match[1].replaceAll('&#x27;', "'").replaceAll('&amp;', '&').split(/\s+/));
+  const css = compiler.build(candidates);
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(`<!doctype html><html><head><style>${css}</style></head><body>${markup}</body></html>`);
+    return await page.evaluate(() => {
+      const read = (element: Element) => {
+        const style = getComputedStyle(element);
+        return { transform: style.textTransform, spacing: style.letterSpacing };
+      };
+      return {
+        cells: [...document.querySelectorAll('thead th')].map(read),
+        buttons: [...document.querySelectorAll('thead th button[type="button"]:not([aria-label])')].map(read),
+      };
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 describe('explore tab row', () => {
   it('tabRowIsPlainWordsWithAnUnderlineOnTheRule', async () => {
     const node = await mount(toolbar());
@@ -271,12 +305,29 @@ describe('explore table', () => {
     const visible = headers.map(th => [...th.querySelectorAll('span')].find(span => !span.className.includes('sr-only') && span.children.length === 0)?.textContent ?? th.textContent);
     expect(visible.slice(0, 9)).toEqual(['Coin', 'Last 24h', 'Market cap', 'Change 1h', 'ATH', 'Age', 'Volume 1h', 'Traders 1h', 'Trades 1h']);
     expect(headers).toHaveLength(10);
-    expect(headers.every(th => th.className.includes('normal-case') && !/(^|\s)uppercase(\s|$)/.test(th.className) && th.className.includes('text-sm'))).toBe(true);
-    // A sortable header's button keeps the sentence case of its cell.
+    expect(headers.every(th => !/(^|\s)uppercase(\s|$)/.test(th.className) && th.className.includes('text-sm'))).toBe(true);
+    // Every header cell and a sortable header's button compute to sentence case: no text transform, no tracking.
     const sortable = headers.filter(th => th.querySelector('button[type="button"]:not([aria-label])'));
     expect(sortable.length).toBeGreaterThan(0);
-    expect(sortable.every(th => th.className.includes('[&_button]:normal-case'))).toBe(true);
-  });
+    const computed = await headerCase(node);
+    expect(computed.cells.length).toBe(headers.length);
+    expect(computed.cells.every(cell => cell.transform === 'none' && cell.spacing === 'normal')).toBe(true);
+    expect(computed.buttons.length).toBe(sortable.length);
+    expect(computed.buttons.every(button => button.transform === 'none' && button.spacing === 'normal')).toBe(true);
+  }, 60_000);
+
+  it('exploreHeaderNeedsNoCaseWorkaround', async () => {
+    const node = await mount(table([coin(0), coin(1)], '1h'));
+    const headers = [...node.querySelectorAll('thead th')];
+    expect(headers).toHaveLength(10);
+    // The shared sort header sets no case: the header carries no utility that undoes one.
+    const workaround = headers.flatMap(th => th.className.split(/\s+/)).filter(token => /(^|:)(normal-case|uppercase|tracking-[a-z0-9-]+)$/.test(token));
+    expect(workaround).toEqual([]);
+    const computed = await headerCase(node);
+    expect(computed.cells.map(cell => [cell.transform, cell.spacing])).toEqual(headers.map(() => ['none', 'normal']));
+    expect(computed.buttons.length).toBeGreaterThan(0);
+    expect(computed.buttons.every(button => button.transform === 'none' && button.spacing === 'normal')).toBe(true);
+  }, 60_000);
 
   it('rowsCarryTheReferenceAnatomy', async () => {
     const node = await mount(table([coin(0, { name: 'A coin with a really long name that truncates' })], '1h'));

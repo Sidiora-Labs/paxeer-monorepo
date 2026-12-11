@@ -32,7 +32,7 @@ export function SearchCoinRow({ id, active, name, symbol, logo, mcapRaw, change2
         <span className="flex max-w-full flex-wrap items-center justify-end gap-x-2">
           {/* Labelled in the explore table's words: market cap and the 24-hour change. */}
           <span className="inline-flex items-baseline gap-1">
-            <span className="text-2xs font-medium text-text-faint">MCAP</span>
+            <span className="text-xs text-text-muted">Market cap</span>
             <MoneyValue kind="market" raw={mcapRaw} compact size="sm" className="text-right font-bold tabular-nums" />
           </span>
           {change24h !== null ? (
