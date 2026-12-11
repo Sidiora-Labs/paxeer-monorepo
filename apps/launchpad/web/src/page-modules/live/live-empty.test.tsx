@@ -127,6 +127,22 @@ describe('live pages with an empty directory', () => {
     }
   });
 
+  it('liveEmptyTakesTheHeroSpace', () => {
+    const markup = emptyLive();
+    const all = elements(markup);
+    const panel = all.find(element => element.attrs.includes('data-live-empty'))!;
+    expect(panel).toBeDefined();
+    // Centred in the space the hero card takes: its width, about its height, its radius and its hairline edge.
+    for (const name of ['max-w-272', 'min-h-105', 'rounded-lg', 'bg-surface-1', 'flex', 'items-center', 'justify-center']) expect(classes(panel)).toContain(name);
+    const edge = all.find(element => element.attrs.includes('data-live-hero-edge') && element.ancestors.includes(panel));
+    expect(edge).toBeDefined();
+    expect(classes(edge!).some(name => name.startsWith('shadow-[inset'))).toBe(true);
+    expect(panel.text).toContain('No live streams right now');
+    expect(panel.text).toContain('Streams show up here as soon as a creator goes live from their coin page');
+    const action = all.find(element => element.tag === 'a' && /href="\/create"/.test(element.attrs));
+    expect(action?.ancestors).toContain(panel);
+  });
+
   it('liveShowAllAlignsWithHeading', () => {
     const markup = render(createElement(live.default), directoryData([entry(1, 20), entry(2, 35), entry(3, 5)]));
     const all = elements(markup);

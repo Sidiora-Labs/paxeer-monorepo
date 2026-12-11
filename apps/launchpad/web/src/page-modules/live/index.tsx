@@ -3,7 +3,7 @@
 import { Radio } from 'lucide-react';
 import { Button, EmptyState, NoticeBar, Skeleton } from '@/ui/primitives';
 import type { Loadable } from '@/core/market/unsupported';
-import { HeroCarousel, HeroFramePlaceholder } from '@/widgets/live/hero-carousel';
+import { HeroCarousel, HeroEdge, HeroFramePlaceholder } from '@/widgets/live/hero-carousel';
 import { LiveUnavailable } from '@/widgets/live/live-unavailable';
 import { RankedRow } from '@/widgets/live/ranked-row';
 import { useLiveDirectory, type LiveDirectory, type LiveDirectoryData, type SourceState } from '@/widgets/live/use-live-directory';
@@ -74,8 +74,19 @@ export function NobodyLive() {
  * The one empty state of a live page when nobody is live: a raised panel in the
  * page flow (no frames, rows or placeholders behind it), so its action reads as
  * an enclosed button and the page ends well above the phone navigation.
+ * `hero`: the live screen's panel takes the hero card's place (its width, about
+ * its 420 px height, its radius and hairline edge) with the message centred.
+ * `panel`: the show-all page's compact panel under its header.
  */
-export function LiveEmptyPanel() {
+export function LiveEmptyPanel({ size = 'panel' }: { size?: 'hero' | 'panel' }) {
+  if (size === 'hero') {
+    return (
+      <div data-live-empty="" className="relative mx-auto flex min-h-105 w-full min-w-0 max-w-272 items-center justify-center rounded-lg bg-surface-1">
+        <NobodyLive />
+        <HeroEdge />
+      </div>
+    );
+  }
   return (
     <div data-live-empty="" className="mx-auto w-full min-w-0 max-w-content-narrow-max-width rounded-lg bg-surface-1">
       <NobodyLive />
@@ -118,7 +129,7 @@ export default function LiveModule() {
           <RankedRow sort="mcap" entries={directory.byMcap} creatorLabel={directory.creatorLabel} />
         </>
       ) : empty ? (
-        <LiveEmptyPanel />
+        <LiveEmptyPanel size="hero" />
       ) : (
         <div aria-busy={state.state === 'loading' || directory.isRefreshing || undefined} className="flex flex-col gap-10">
           {state.state === 'loading' ? <span className="sr-only" role="status">Loading streams</span> : null}

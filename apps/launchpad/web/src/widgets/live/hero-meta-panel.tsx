@@ -1,5 +1,6 @@
 'use client';
 import { displayCoinText } from '@/utils/coin-text';
+import { shortAddress } from '@/utils/format';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { Avatar } from '@/ui/primitives';
@@ -8,6 +9,7 @@ import { LiveBadge } from './live-badge';
 import { ViewerCountChip } from './viewer-count-chip';
 import { MarketCapChip } from './market-cap-chip';
 import { StreamSparkline } from './stream-sparkline';
+import { formatMarketCap } from './format';
 import { coinLabel, streamHref } from './stream-card';
 
 export interface HeroMetaPanelProps {
@@ -16,36 +18,53 @@ export interface HeroMetaPanelProps {
   className?: string;
 }
 
-/** Meta column beside the hero player: status, title, coin row with market cap and creator, and (from lg) the 24h price line. It shares the hero frame's surface. */
+/** True when the service published a viewer estimate the page can show as a number. */
+export function hasViewerCount(entry: Pick<LiveDirectoryEntry, 'viewerCount' | 'viewerQuality'>): boolean {
+  return entry.viewerCount !== null && entry.viewerCount !== undefined && entry.viewerQuality !== 'unavailable' && Number.isFinite(entry.viewerCount);
+}
+
+/**
+ * Side panel of the hero card, on the card's own surface, its content centred
+ * vertically: the live tag and the viewers chip, the stream title, the coin row
+ * (round avatar, name with its market cap, short address) and the 24h price
+ * line. A figure the directory does not serve is left out.
+ */
 export function HeroMetaPanel({ entry, creatorLabel, className }: HeroMetaPanelProps) {
   const href = streamHref(entry);
   const name = coinLabel(entry);
   const symbol = displayCoinText(entry.symbol, entry.tokenAddress ?? entry.poolAddress);
+  const address = shortAddress(entry.tokenAddress ?? entry.poolAddress);
+  const mcap = formatMarketCap(entry.mcapRaw) !== null;
   return (
-    <div className={cn('flex min-w-0 flex-col gap-3 p-4 lg:justify-center lg:p-5', className)}>
+    <div data-live-hero-panel="" className={cn('flex min-w-0 flex-col justify-center gap-4 p-5', className)}>
       <div className="flex flex-wrap items-center gap-2">
-        <LiveBadge size="md" />
-        <ViewerCountChip count={entry.viewerCount} quality={entry.viewerQuality} size="md" />
+        <LiveBadge variant="tag" />
+        {hasViewerCount(entry) ? (
+          <ViewerCountChip count={entry.viewerCount} quality={entry.viewerQuality} size="md" icon={false} className="bg-canvas font-semibold text-text" />
+        ) : null}
       </div>
-      <h2 className="line-clamp-2 break-words text-md font-semibold text-text">
+      <h2 className="line-clamp-2 break-words text-xl font-semibold text-text">
         <Link prefetch={false} href={href} className="rounded-xs hover:underline">{entry.stream.title}</Link>
       </h2>
-      <Link prefetch={false} href={href} className="-mx-2 flex min-w-0 items-center gap-3 rounded-md p-2 transition-colors duration-fast hover:bg-surface-hover">
-        <Avatar src={entry.imageUrl} name={symbol} size="xl" shape="square" decorative />
+      <Link
+        prefetch={false}
+        href={href}
+        data-live-hero-coin=""
+        title={`${name} by ${creatorLabel}`}
+        className="-mx-2 flex min-w-0 items-center gap-3 rounded-sm p-2 transition-colors duration-fast hover:bg-surface-hover"
+      >
+        <Avatar src={entry.imageUrl} name={symbol} size="lg" shape="round" decorative />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">
-            <span className="min-w-0 truncate text-base font-semibold text-text" title={symbol}>{symbol}</span>
-            <MarketCapChip raw={entry.mcapRaw} className="bg-surface-2" />
+            <span data-live-hero-coin-name="" className="min-w-0 truncate text-base font-semibold text-text">{name}</span>
+            {mcap ? <MarketCapChip raw={entry.mcapRaw} variant="gain" /> : null}
           </span>
-          <span className="block truncate text-xs text-text-faint" title={`${name} by ${creatorLabel}`}>
-            <span className="text-text-muted">{name}</span>{' by '}
-            {creatorLabel}
-          </span>
+          <span data-live-hero-address="" className="block truncate text-sm text-text-muted">{address}</span>
         </span>
       </Link>
-      <div className="hidden min-w-0 lg:block">
+      <div data-live-hero-sparkline="" className="min-w-0">
         <p className="sr-only">24h price</p>
-        <StreamSparkline poolAddress={entry.poolAddress} variant="hero" />
+        <StreamSparkline poolAddress={entry.poolAddress} variant="panel" />
       </div>
     </div>
   );

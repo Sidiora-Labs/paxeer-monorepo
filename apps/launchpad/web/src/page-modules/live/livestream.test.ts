@@ -170,7 +170,8 @@ describe('live page structure', () => {
     expect(markup).toContain(`data-stream-id="${uuid(2)}"`);
     expect(markup.match(/aria-label="Show stream \d of 4/g)).toHaveLength(4);
     expect(markup.match(/aria-current="true"/g)).toHaveLength(1);
-    expect(markup).toContain('Next stream: Broadcast 1');
+    expect(markup).toContain('aria-label="Next stream"');
+    expect(markup).toContain('data-live-hero-peek="next"');
     expect(assertControlEdges(markup)).not.toMatch(BORDER);
     expect(hero.stepIndex(0, -1, 6)).toBe(5);
     expect(hero.stepIndex(5, 1, 6)).toBe(0);
@@ -254,25 +255,28 @@ describe('live page structure', () => {
     expect(headings[0][2]).toBe('Live streams');
   });
 
-  it('shows one row of cards per breakpoint: two on phones, three from md, four from xl', async () => {
+  it('shows one row of four cards: a sideways-scrolling line on phones, four columns from md', async () => {
     expect(row.streamGridClass).toBe('grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4');
-    expect([0, 1, 2, 3].map(row.rankedCardVisibility)).toEqual([undefined, undefined, 'hidden md:block', 'hidden xl:block']);
+    expect(row.rankedRowListClass).toContain('overflow-x-auto');
+    expect(row.rankedRowListClass).toContain('md:grid-cols-4');
     const entries = directory.rankByViewers(await liveEntries());
     const markup = render(createElement(row.RankedRow, { sort: 'viewers', entries, creatorLabel: (w: string) => w.slice(2, 10) }));
-    expect(markup).toContain('hidden md:block');
-    expect(markup).toContain('hidden xl:block');
+    expect(markup.match(/<li /g)).toHaveLength(row.rankedRowSize);
+    expect(markup).not.toContain('hidden md:block');
+    expect(markup).not.toContain('hidden xl:block');
     const frames = render(createElement(row.RankedRow, { sort: 'mcap', entries: [], creatorLabel: (w: string) => w, placeholder: true }));
     expect(frames.match(/data-placeholder=""/g)).toHaveLength(row.rankedRowSize);
     expect(frames).toContain('Highest market cap: no streams to show');
     expect(frames).not.toContain('sl-skeleton');
   });
 
-  it('frames the hero as one surface with the player and the meta column, and a still peek of the next slide', async () => {
+  it('frames the hero as one surface with the player and the meta column, and dimmed stills of the neighbour slides', async () => {
     const featured = directory.rankByViewers(await liveEntries());
     const markup = render(createElement(hero.HeroCarousel, { entries: featured, creatorLabel: (w: string) => w.slice(2, 10) }));
     expect(markup).toContain('data-live-hero-frame');
-    expect(markup).toContain('max-w-250');
-    expect(markup).toContain('lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]');
+    expect(markup).toContain('max-w-272');
+    expect(markup).toContain('lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]');
+    expect(markup).toContain('data-live-hero-peek="next"');
     expect(markup).not.toContain('Open coin');
     expect(assertControlEdges(markup)).not.toMatch(BORDER);
   });
