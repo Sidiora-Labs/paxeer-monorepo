@@ -44,7 +44,7 @@ const { WagmiProvider, createConfig, http } = await import('wagmi');
 const { injected } = await import('wagmi/connectors');
 const { defineChain } = await import('viem');
 const { LeaderboardView } = await import('./leaderboard-view');
-const { CalloutsRail } = await import('@/widgets/social/callouts-rail');
+const { LeaderboardCalloutsRail } = await import('./leaderboard-callouts-rail');
 const { LeaderboardPanel } = await import('@/widgets/profile/leaderboard-panel');
 
 const chain = defineChain({ id: 125, name: 'Paxeer', nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 }, rpcUrls: { default: { http: ['http://127.0.0.1:1'] } } });
@@ -58,7 +58,7 @@ function mount(width: number, search = '', initialTab?: string, profile = false)
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root: Root = createRoot(container);
-  act(() => { root.render(<WagmiProvider config={wagmiConfig}><QueryClientProvider client={queryClient}><LeaderboardView rail={<CalloutsRail />} initialTab={initialTab} />{profile ? <LeaderboardPanel /> : null}</QueryClientProvider></WagmiProvider>); });
+  act(() => { root.render(<WagmiProvider config={wagmiConfig}><QueryClientProvider client={queryClient}><LeaderboardView rail={<LeaderboardCalloutsRail />} initialTab={initialTab} />{profile ? <LeaderboardPanel /> : null}</QueryClientProvider></WagmiProvider>); });
   return { root, container, queryClient };
 }
 function unmount(view: ReturnType<typeof mount>) {
@@ -79,82 +79,81 @@ const classesOf = (root: ParentNode) => Array.from(root.querySelectorAll('[class
 
 afterAll(() => new Promise<void>(resolve => server.close(() => resolve())));
 
+const controlRow = (root: ParentNode) => root.querySelector<HTMLElement>('[data-control-row]');
+const competitionSwitch = (root: ParentNode) => controlRow(root)?.querySelector<HTMLInputElement>('input[role=switch]') ?? null;
+
 describe('leaderboard view without a backend', () => {
-  it('keeps the period control above a compact competition state while loading and after an absent cup', async () => {
+  it('keeps the competition switch on the control row above a compact competition card while loading and after an absent cup', async () => {
     const view = mount(1440);
     const loading = hero(view.container);
     expect(loading).not.toBeNull();
     expect(loading!.getAttribute('data-cup-state')).toBe('loading');
-    expect(loading!.querySelector('[role=radiogroup][aria-label="Ranking period"]')).not.toBeNull();
+    expect(competitionSwitch(view.container)).not.toBeNull();
 
     await waitFor(() => hero(view.container)?.getAttribute('data-cup-state') === 'unsupported');
     expect(seen.some(url => url.startsWith('/v2/cups/current'))).toBe(true);
     const frame = hero(view.container)!;
-    expect(frame.className).toBe('flex min-w-0 flex-col gap-3');
-    const control = frame.querySelector('[role=radiogroup][aria-label="Ranking period"]')!;
-    expect(control.querySelectorAll('[role=radio]')).toHaveLength(4);
-    expect(control.querySelector<HTMLButtonElement>('[aria-label="Competition"]')!.disabled).toBe(true);
-    expect(control.querySelector('[aria-checked="true"]')!.textContent).toBe('1D');
+    expect(frame.closest('[data-card]')).not.toBeNull();
+    expect(competitionSwitch(view.container)!.disabled).toBe(true);
+    expect(controlRow(view.container)!.querySelector('button[aria-haspopup=menu]')!.getAttribute('aria-label')).toBe('Ranking window: Last 24 hours');
     expect(frame.textContent).toContain('No competition scheduled');
     expect(frame.querySelectorAll('h2')).toHaveLength(1);
     expect(frame.querySelector('details, [role=alert], [data-state=unavailable]')).toBeNull();
-    // Nothing fabricated: no USDL figure and no digits in the unavailable frame beyond the segment labels.
+    // Nothing fabricated: no USDL figure and no digits in the empty card.
     expect(frame.textContent).not.toContain('USDL');
-    expect(frame.textContent!.replace(/1[DWM]/g, '')).not.toMatch(/\d/);
-    expect(frame.querySelector('button:not([role=radio])')).toBeNull();
-    // The rolling board follows the hero.
+    expect(frame.textContent).not.toMatch(/\d/);
+    expect(frame.querySelector('button')).toBeNull();
+    // The rolling board follows the competition card.
     expect(view.container.querySelector('#traders-board-title')).not.toBeNull();
     expect(assertControlEdges(view.container.innerHTML)).not.toMatch(BORDER);
     unmount(view);
   });
 
-  it('puts Best callouts in its own column at xl with two tabs', async () => {
+  it('puts Best callouts in its own column at xl with two section chips', async () => {
     const view = mount(1440);
     expect(tabNames(view.container)).toEqual(['Traders', 'Rewards']);
     const rail = view.container.querySelector('aside[aria-label="Best callouts"]');
     expect(rail).not.toBeNull();
     expect(rail!.closest('[role=tabpanel]')).toBeNull();
-    expect(rail!.parentElement!.className).toContain('[&>aside>div:first-child_h2]:text-md');
+    expect(rail!.parentElement!.className).toContain('xl:sticky');
+    expect(rail!.querySelector('h2')!.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-lg', 'font-semibold']));
     unmount(view);
   });
 
-  it('folds Best callouts into a third tab below xl', async () => {
-    const view = mount(1024);
-    expect(tabNames(view.container)).toEqual(['Traders', 'Rewards', 'Best callouts']);
-    expect(view.container.querySelector('aside[aria-label="Best callouts"]')).toBeNull();
-    const tab = Array.from(view.container.querySelectorAll<HTMLButtonElement>('[role=tab]')).find(node => node.textContent === 'Best callouts')!;
-    act(() => { tab.click(); });
-    const panel = view.container.querySelector('#leaderboard-panel-callouts');
-    expect(panel).not.toBeNull();
-    expect(panel!.querySelector('aside[aria-label="Best callouts"]')).not.toBeNull();
-    expect(hero(view.container)).toBeNull();
-    expect(window.location.search).toContain('tab=callouts');
+  it('keeps Best callouts as a column under the main one below xl and opens traders for ?tab=callouts', async () => {
+    const view = mount(1024, '?tab=callouts', 'callouts');
+    expect(tabNames(view.container)).toEqual(['Traders', 'Rewards']);
+    const rail = view.container.querySelector('aside[aria-label="Best callouts"]');
+    expect(rail).not.toBeNull();
+    expect(rail!.closest('[role=tabpanel]')).toBeNull();
+    expect(view.container.querySelector('#leaderboard-tab-traders')!.getAttribute('aria-selected')).toBe('true');
+    expect(hero(view.container)).not.toBeNull();
     unmount(view);
   });
 
-  it('keeps the period control and one neutral empty form first on a phone', async () => {
+  it('keeps the control row and one neutral empty card first on a phone', async () => {
     const view = mount(390);
-    expect(tabNames(view.container)).toEqual(['Traders', 'Rewards', 'Best callouts']);
+    expect(tabNames(view.container)).toEqual(['Traders', 'Rewards']);
     await waitFor(() => hero(view.container)?.getAttribute('data-cup-state') === 'unsupported');
     const frame = hero(view.container)!;
     const panel = view.container.querySelector('#leaderboard-panel-traders')!;
-    expect(panel.firstElementChild).toBe(frame);
-    expect(frame.querySelector('[role=radiogroup][aria-label="Ranking period"]')).not.toBeNull();
+    expect(panel.firstElementChild).toBe(frame.closest('[data-card]'));
+    expect(competitionSwitch(view.container)).not.toBeNull();
     expect(frame.querySelector('[data-state="unavailable"], [role="alert"], details')).toBeNull();
     expect(frame.textContent).toContain('Prizes and results show up here once cups start');
     expect(frame.querySelectorAll('h2')).toHaveLength(1);
-    expect(frame.querySelector('button:not([role=radio])')).toBeNull();
+    expect(frame.querySelector('button')).toBeNull();
     expect(frame.className).not.toContain('overflow-hidden');
-    expect(view.container.querySelector('aside[aria-label="Best callouts"]')).toBeNull();
+    const rail = view.container.querySelector('aside[aria-label="Best callouts"]')!;
+    expect(view.container.querySelector('[data-leaderboard-main]')!.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     unmount(view);
   });
 
   it('falls back from ?period=cup to the day board when no cup record exists', async () => {
     const view = mount(768, '?period=cup');
     await waitFor(() => hero(view.container)?.getAttribute('data-cup-state') === 'unsupported');
-    const control = hero(view.container)!.querySelector('[role=radiogroup]')!;
-    expect(control.querySelector('[aria-checked="true"]')!.textContent).toBe('1D');
-    expect(view.container.querySelector('#traders-board-title')!.closest('section')!.textContent).toContain('Last 24 hours');
+    expect(competitionSwitch(view.container)!.checked).toBe(false);
+    expect(view.container.querySelector('#traders-board-title')!.closest('section')!.textContent).toContain('last 24 hours');
     unmount(view);
   });
 });
@@ -164,9 +163,7 @@ async function tabsWithoutASourceAreNotRendered() {
     const view = mount(width, '?tab=squads', 'squads', true);
     try {
       await waitFor(() => hero(view.container)?.getAttribute('data-cup-state') === 'unsupported');
-      expect(tabNames(view.container)).toEqual(width >= 1280
-        ? ['Traders', 'Rewards']
-        : ['Traders', 'Rewards', 'Best callouts']);
+      expect(tabNames(view.container)).toEqual(['Traders', 'Rewards']);
       expect(view.container.querySelector('#leaderboard-tab-traders')?.getAttribute('aria-selected')).toBe('true');
       expect(view.container.querySelector('#leaderboard-panel-traders')).not.toBeNull();
       expect(view.container.querySelector('#leaderboard-tab-squads, #leaderboard-panel-squads, section[aria-label="Squads"]')).toBeNull();
