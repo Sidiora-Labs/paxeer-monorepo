@@ -41,12 +41,18 @@ export interface BountiesTabsProps {
   onChange(tab: BountyTab): void;
   /** Only real totals: a count is passed when the page is complete and has no further cursor. */
   counts?: Partial<Record<BountyTab, number>>;
-  /** No wallet connected: Mine shows the lock and the caller opens sign-in. */
+  /**
+   * No wallet connected: Mine shows the lock and the caller opens sign-in.
+   * Arrow keys, Home and End only focus the locked tab; Enter, Space or a click open sign-in.
+   */
   mineLocked?: boolean;
   className?: string;
 }
 
 export function BountiesTabs({ active, onChange, counts = {}, mineLocked = false, className }: BountiesTabsProps) {
-  const tabs: TabItem<BountyTab>[] = bountyTabs.map(id => ({ id, label: bountyTabCopy[id].label, count: counts[id], locked: id === 'mine' && mineLocked }));
+  const tabs: TabItem<BountyTab>[] = bountyTabs.map(id => {
+    const locked = id === 'mine' && mineLocked;
+    return { id, label: bountyTabCopy[id].label, count: counts[id], locked, activateOnFocus: !locked };
+  });
   return <UnderlineTabs tabs={tabs} active={active} onChange={onChange} label="Bounty lists" idPrefix={bountiesTabPrefix} className={className} />;
 }

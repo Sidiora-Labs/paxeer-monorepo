@@ -175,6 +175,11 @@ export interface TabItem<T extends string> {
   disabled?: boolean;
   /** Auth gated: shows a lock, the caller opens sign-in in onChange. */
   locked?: boolean;
+  /**
+   * False: arrow keys, Home and End only focus this tab; Enter, Space or a
+   * click activate it. Default true (activated when focused, unless `manual`).
+   */
+  activateOnFocus?: boolean;
 }
 
 export interface TabStripProps<T extends string> {
@@ -216,7 +221,7 @@ export function TabStrip<T extends string>({
     const target = enabled.includes(index) ? index : enabled[0];
     refs.current[target]?.focus();
     refs.current[target]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-    if (activate) onChange(tabs[target].id);
+    if (activate && tabs[target].activateOnFocus !== false) onChange(tabs[target].id);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -227,7 +232,7 @@ export function TabStrip<T extends string>({
     else if (event.key === 'ArrowLeft') next = enabled[(pos - 1 + enabled.length) % enabled.length];
     else if (event.key === 'Home') next = enabled[0];
     else if (event.key === 'End') next = enabled[enabled.length - 1];
-    else if (manual && (event.key === 'Enter' || event.key === ' ')) {
+    else if ((manual || tabs[index].activateOnFocus === false) && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       onChange(tabs[index].id);
       return;

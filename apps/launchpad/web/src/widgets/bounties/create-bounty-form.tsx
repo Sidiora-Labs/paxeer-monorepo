@@ -25,6 +25,37 @@ const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
 type AssetChoice = 'usdl' | 'token';
 
+/** Same wording as the coin create form's amount fields. */
+const AMOUNT_FORMAT = 'Enter the amount in digits, like 25 or 2.5';
+const AMOUNT_EMPTY = 'Enter a reward amount';
+const AMOUNT_NOT_POSITIVE = 'Enter a reward above 0';
+const AMOUNT_TOO_LARGE = 'That reward is larger than a bounty can hold, enter a smaller amount';
+const UINT256_LIMIT = 1n << 256n;
+
+/**
+ * The first problem with a typed reward, checked in order: empty, below zero,
+ * number format, decimal places, zero, larger than a uint256 raw amount.
+ */
+export function rewardAmountProblem(input: string, decimals: number): string | null {
+  const value = input.trim();
+  if (!value) return AMOUNT_EMPTY;
+  if (/^-\s*(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(value)) return AMOUNT_NOT_POSITIVE;
+  if (!/^[0-9]+(?:\.[0-9]*)?$/.test(value)) return AMOUNT_FORMAT;
+  const [whole, fraction = ''] = value.split('.');
+  if (fraction.length > decimals) return `Use up to ${decimals} decimal places`;
+  const raw = BigInt(whole) * 10n ** BigInt(decimals) + BigInt(fraction.padEnd(decimals, '0') || '0');
+  if (raw === 0n) return AMOUNT_NOT_POSITIVE;
+  if (raw >= UINT256_LIMIT) return AMOUNT_TOO_LARGE;
+  return null;
+}
+
+/** `007.50` and `12.` read as `7.50` and `12`, the form the request parser takes. */
+function canonicalAmount(input: string): string {
+  const [whole, fraction] = input.trim().split('.');
+  const digits = whole.replace(/^0+(?=[0-9])/, '');
+  return fraction ? `${digits}.${fraction}` : digits;
+}
+
 function useDebounced(value: string, ms: number): string {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -129,12 +160,14 @@ export function CreateBountyForm({ className }: { className?: string }) {
   const effectiveAsset = asset;
   const decimals = effectiveAsset === 'usdl' ? bountiesContract.usdlDecimals : (token?.decimals as number);
   const symbol = effectiveAsset === 'usdl' ? 'USDL' : displayCoinText(token?.symbol, token?.address);
-  const budgetRaw = effectiveAsset === 'token' && !tokenUsable ? null : parseDecimalAmount(budget, decimals);
+  const assetProblem = effectiveAsset === 'token' && !tokenUsable ? 'Choose an available reward asset' : null;
+  const amountProblem = assetProblem ? null : rewardAmountProblem(budget, decimals);
+  const budgetRaw = assetProblem || amountProblem ? null : parseDecimalAmount(canonicalAmount(budget), decimals);
 
   const errors = {
     title: !title.trim() ? 'Give your bounty a title' : Array.from(title).length > TITLE_MAX ? `Keep the title under ${TITLE_MAX} characters` : null,
     description: !description.trim() ? 'Say what a winning submission looks like' : Array.from(description).length > DESCRIPTION_MAX ? `Keep the description under ${DESCRIPTION_MAX} characters` : null,
-    budget: effectiveAsset === 'token' && !tokenUsable ? 'Choose an available reward asset' : budgetRaw === null ? `Enter an amount with up to ${decimals} decimals` : null,
+    budget: assetProblem ?? amountProblem ?? (budgetRaw === null ? AMOUNT_FORMAT : null),
   };
   const valid = !errors.title && !errors.description && !errors.budget;
 
@@ -210,7 +243,6 @@ export function CreateBountyForm({ className }: { className?: string }) {
       <FormField
         id={`${id}-budget`}
         label="Reward"
-        mono
         error={attempted ? errors.budget : null}
         helper="Locked when you fund the bounty. Network fee is paid separately"
         trailing={<span className="text-sm font-semibold text-text-muted">{symbol}</span>}
