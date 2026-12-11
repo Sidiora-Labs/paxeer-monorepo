@@ -658,20 +658,24 @@ export default function SwapPanel() {
   const balIn = balInRaw !== undefined && balInRaw !== null ? BigInt(String(balInRaw)) : null;
   const balOut = balOutRaw !== undefined && balOutRaw !== null ? BigInt(String(balOutRaw)) : null;
 
-  // Build balances map for the selector (lazy — just what we know)
+  // Build balances map for the selector (lazy — just what we know). Without an account
+  // the reads ask about the zero address, which is nobody's balance.
   const balances = useMemo(() => {
     const map: Record<string, { raw: bigint; decimals: number }> = {};
+    if (!isConnected) return map;
     if (tokenIn && balIn !== null && tokenInDec !== undefined) map[tokenIn.tokenAddress.toLowerCase()] = { raw: balIn, decimals: tokenInDec };
     if (tokenOut && balOut !== null && tokenOutDec !== undefined) map[tokenOut.tokenAddress.toLowerCase()] = { raw: balOut, decimals: tokenOutDec };
     return map;
-  }, [tokenIn, tokenOut, balIn, balOut, tokenInDec, tokenOutDec]);
+  }, [isConnected, tokenIn, tokenOut, balIn, balOut, tokenInDec, tokenOutDec]);
 
   // ── Allowance ─────────────────────────────────────────────────
   const { data: allowanceRaw, error: allowanceError, refetch: refetchAllowance } = useReadErc20Allowance(swapAllowanceRequest(tokenInAddr, userAddr));
   const allowance = allowanceRaw !== undefined && allowanceRaw !== null ? BigInt(String(allowanceRaw)) : null;
 
   // ── Quote ─────────────────────────────────────────────────────
-  const amount = parseAmount(amountIn, tokenInDec, balIn ?? undefined);
+  // Only a connected account has a balance to check the amount against; signed out,
+  // the amount is checked for its form alone and no balance is claimed.
+  const amount = parseAmount(amountIn, tokenInDec, isConnected ? balIn ?? undefined : undefined);
   const parsedAmountIn = amount.parsedRaw ?? 0n;
   const hasAmount = !amount.errorCode && parsedAmountIn > 0n;
   // An amount typed before a coin is chosen has no decimals to check against yet.

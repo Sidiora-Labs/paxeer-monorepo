@@ -24,7 +24,7 @@ import { formatSpotPrice } from '@/core/market/pool-stats-display';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { useMarketTrades } from '@/page-modules/token/market-session-context';
 import { useWalletIdentities } from '@/core/market/use-wallet-identities';
-import { shortAddress, formatCompactUsd } from '@/utils/format';
+import { shortAddress, formatCompactUsd, formatTokenAmount } from '@/utils/format';
 import { ChartToolbar, type ChartMarkerActor } from '@/widgets/coin/chart-toolbar';
 import { ChartSplit } from '@/widgets/coin/chart-split';
 import {
@@ -910,7 +910,11 @@ export default function TvChart({
           {tableOpen || !!error ? 'Hide price list' : 'Show price list'}
         </Button>
         {tableOpen || !!error ? (
-          <ChartPriceList view={view} timeframe={timeframe} />
+          <ChartPriceList
+            view={view}
+            timeframe={timeframe}
+            decimals={token?.decimalsQuality === 'verified' ? token.decimals : null}
+          />
         ) : null}
       </div>
     </section>
@@ -952,8 +956,24 @@ function priceListTime(value: string | number, seconds = false): string {
   return `${iso.slice(0, 10)} ${iso.slice(11, seconds ? 19 : 16)}`;
 }
 
-/** The list under the chart: candle prices and the trades marked on the chart, for every visible bar. */
-export function ChartPriceList({ view, timeframe }: { view: ChartAccessibleView; timeframe: string }) {
+/** A coin volume cell in coins, compact like the page's other figures; no amount without verified decimals. */
+function priceListCoins(raw: string, decimals: number | null): string {
+  return decimals === null || !/^\d+$/.test(raw) ? '—' : formatTokenAmount(raw, decimals);
+}
+
+/**
+ * The list under the chart: candle prices and the trades marked on the chart, for every visible bar.
+ * `decimals` is the coin's verified decimals from the pool snapshot; null when not verified.
+ */
+export function ChartPriceList({
+  view,
+  timeframe,
+  decimals = null,
+}: {
+  view: ChartAccessibleView;
+  timeframe: string;
+  decimals?: number | null;
+}) {
   return (
     <div
       id="canonical-chart-table"
@@ -985,7 +1005,7 @@ export function ChartPriceList({ view, timeframe }: { view: ChartAccessibleView;
                 'Low',
                 'Close',
                 'Volume ($)',
-                'Volume (coin, raw)',
+                'Volume (coin)',
                 'Version',
               ].map((label) => (
                 <th key={label} scope="col" className="whitespace-nowrap p-2 font-bold text-text-faint">
@@ -1014,9 +1034,15 @@ export function ChartPriceList({ view, timeframe }: { view: ChartAccessibleView;
                     <td
                       key={index}
                       data-numeric
-                      className="p-2 text-right font-mono tabular-nums"
+                      className="whitespace-nowrap p-2 text-right font-mono tabular-nums"
                     >
-                      {index < 4 ? priceListPrice(value) : index === 4 ? priceListUsd(value) : value}
+                      {index < 4
+                        ? priceListPrice(value)
+                        : index === 4
+                          ? priceListUsd(value)
+                          : index === 5
+                            ? priceListCoins(value, decimals)
+                            : value}
                     </td>
                   ))}
                 </tr>
@@ -1073,7 +1099,7 @@ export function ChartPriceList({ view, timeframe }: { view: ChartAccessibleView;
                     <td
                       key={index}
                       data-numeric
-                      className="p-2 text-right font-mono tabular-nums"
+                      className="whitespace-nowrap p-2 text-right font-mono tabular-nums"
                     >
                       {index === 3 ? priceListPrice(value) : value}
                     </td>

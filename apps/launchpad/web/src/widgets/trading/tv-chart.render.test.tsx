@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import React, { act } from 'react';
 import type { Root } from 'react-dom/client';
 import type { QueryClient } from '@tanstack/react-query';
+import type { ChartAccessibleView } from './udf-datafeed';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 interface BrowserDom { window: Window & typeof globalThis; reconfigure(options: { url: string }): void }
@@ -103,7 +104,8 @@ const { SdkClient } = await import('@kindle/sdk');
 const { useQueryClient } = await import('@tanstack/react-query');
 const AppProviders = (await import('@/ui/providers/app-providers')).default;
 const { MarketClientProvider, useMarketLive } = await import('@/page-modules/token/market-session-context');
-const { default: TvChart, CHART_ANSWER_BUDGET_MS } = await import('./tv-chart');
+const { default: TvChart, CHART_ANSWER_BUDGET_MS, ChartPriceList } = await import('./tv-chart');
+const { renderToStaticMarkup } = await import('react-dom/server');
 const { transientRetryBudgetMs } = await import('@/core/transient-retry');
 const { defaultChartSettings, updateChartSettings } = await import('@/widgets/coin/use-chart-settings');
 
@@ -295,6 +297,67 @@ describe('TvChart degraded canvas', () => {
     // The canonical data table opens alongside the error, as before.
     expect(view.querySelector('#canonical-chart-table')).not.toBeNull();
   }, 30_000);
+});
+
+describe('ChartPriceList', () => {
+  /** One 5-minute candle as the reviewer saw it: sub-cent prices and a coin volume of 398,481.149474 (6 decimals). */
+  const view: ChartAccessibleView = {
+    rows: [{
+      start: '2026-12-11T14:05:00.000Z',
+      interval: '5m',
+      revision: '3',
+      open: '0.00001003',
+      high: '0.0000101',
+      low: '0.00000997',
+      close: '0.00001003',
+      volumeUsdl: '4.0021',
+      volumeTokenRaw: '398481149474',
+    }],
+    markers: [],
+    annotationState: 'complete',
+    annotationReason: null,
+  };
+  function renderList(props: { decimals?: number | null }) {
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(<ChartPriceList view={view} timeframe="5m" {...props} />);
+    return host;
+  }
+  function pricesByHeader(host: HTMLElement) {
+    const table = host.querySelector('[aria-label="Prices and volume"] table')!;
+    const headers = Array.from(table.querySelectorAll('thead th')).map(node => node.textContent ?? '');
+    const values = Array.from(table.querySelectorAll('tbody tr')[0].children).map(node => node.textContent ?? '');
+    return Object.fromEntries(headers.map((header, index) => [header, values[index]]));
+  }
+
+  function priceListCellsStayOnOneLine() {
+    const host = renderList({ decimals: 6 });
+    const region = host.querySelector('[role="region"][aria-label="Prices and volume"]')!;
+    // The table scrolls sideways inside its region instead of wrapping its cells.
+    expect(region.className.split(/\s+/)).toContain('overflow-x-auto');
+    const body = Array.from(region.querySelectorAll('tbody tr > *'));
+    expect(body.length).toBe(8);
+    for (const cell of body) expect(cell.className.split(/\s+/), cell.textContent ?? '').toContain('whitespace-nowrap');
+    // Header and body cells share the same padding, so one-line rows are the same height.
+    const head = Array.from(region.querySelectorAll('thead th'));
+    for (const cell of [...head, ...body]) expect(cell.className.split(/\s+/)).toContain('p-2');
+  }
+  it(priceListCellsStayOnOneLine.name, priceListCellsStayOnOneLine);
+
+  function priceListCoinVolumeUsesTokenDecimals() {
+    const prices = pricesByHeader(renderList({ decimals: 6 }));
+    expect(Object.keys(prices)).toContain('Volume (coin)');
+    expect(Object.keys(prices)).not.toContain('Volume (coin, raw)');
+    expect(prices['Volume (coin)']).toBe('398.48K');
+    // The dollar volume column is unchanged.
+    expect(prices['Volume ($)']).toBe('$4.00');
+    // Another scale reads differently: the cell applies the token's own decimals.
+    expect(pricesByHeader(renderList({ decimals: 9 }))['Volume (coin)']).toBe('398.4811');
+    // Without verified decimals the list makes no coin amount claim.
+    const unknown = pricesByHeader(renderList({ decimals: null }))['Volume (coin)'];
+    expect(unknown).toBe('—');
+    expect(unknown).not.toContain('398481149474');
+  }
+  it(priceListCoinVolumeUsesTokenDecimals.name, priceListCoinVolumeUsesTokenDecimals);
 });
 
 afterAll(closeBrowserSurface);
