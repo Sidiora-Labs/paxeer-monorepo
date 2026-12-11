@@ -61,7 +61,8 @@ test('sheetOpensWithHandleAndPanelCarriesClose', () => {
   expect(sheet.getAttribute('role')).toBe('dialog');
   const handle = sheet.querySelector('[data-sheet-handle]')!;
   expect(classes(handle)).toEqual(expect.arrayContaining(['h-1', 'w-12']));
-  expect(classes(handle.parentElement)).toContain('pt-3');
+  // The shared sheet handle carries its own 12 px offset from the top edge.
+  expect(classes(handle)).toContain('mt-3');
   const form = sheet.querySelector('form[aria-label="Trade"]')!;
   expect(form.getAttribute('data-presentation')).toBe('sheet');
   expect(classes(form.parentElement)).toContain('px-4');

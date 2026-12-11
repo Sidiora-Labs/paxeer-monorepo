@@ -97,7 +97,7 @@ function typeStepsAndControlAndRowSizesStayWithLighterWeights() {
     'table-row-dense': '2.5rem', 'table-row': '3rem', 'table-row-comfortable': '3.5rem',
     'list-row': '3.5rem', 'list-row-lg': '4rem', 'header-height': '48px', 'ticker-height': '32px',
     'radius-xs': '0.5rem', 'radius-sm': '0.75rem', 'radius-md': '1rem',
-    'radius-sheet': '1.25rem', 'radius-coin': '22%', 'radius-direction': '0.375rem',
+    'radius-sheet': '1.375rem', 'radius-coin': '22%', 'radius-direction': '0.375rem',
     'duration-fast': '120ms', 'duration-base': '180ms', 'duration-slow': '260ms', 'duration-flash': '600ms',
   })) expect(css).toContain(`--sl-${name}: ${value};`);
   expect(css).not.toMatch(/--sl-weight-[\w-]+: 800/);

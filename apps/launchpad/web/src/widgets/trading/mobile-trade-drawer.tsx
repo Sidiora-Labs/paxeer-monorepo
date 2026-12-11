@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { openAuthModal } from '@/shell/auth-modal-store';
+import { SheetHandle } from '@/ui/primitives/sheet';
 import { useViewerWallet } from '@/widgets/social/use-follow';
 import TradePanel from './trade-panel';
 import { tradeActionClass } from './trade-panel-parts';
@@ -66,8 +67,8 @@ export default function MobileTradeDrawer({ poolAddress }: MobileTradeDrawerProp
         className={`fixed inset-x-0 bottom-0 z-50 md:left-rail-width transition-transform duration-slow ease-out lg:hidden ${open ? 'translate-y-0' : 'translate-y-full'}`}
       >
         <div className="max-h-[var(--sl-drawer-max-height)] overflow-y-auto rounded-t-[var(--sl-radius-sheet)] sl-floating pb-[calc(var(--sl-space-6)+env(safe-area-inset-bottom,0px)+var(--sl-cookie-banner-height,0px))] [body:has([data-cookie-banner])_&]:max-md:pb-[calc(var(--sl-space-6)+env(safe-area-inset-bottom,0px)+var(--sl-cookie-banner-height,0px)+var(--sl-bottom-nav-height))]">
-          <div className="flex items-center justify-center pb-2 pt-3">
-            <div data-sheet-handle="" className="h-1 w-12 rounded-pill bg-surface-3" aria-hidden="true" />
+          <div className="pb-2">
+            <SheetHandle />
           </div>
           <div className="px-4">
             {open ? <TradePanel poolAddress={poolAddress} presentation="sheet" onClose={() => setOpen(false)} /> : null}

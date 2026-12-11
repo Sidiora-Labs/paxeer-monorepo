@@ -9,6 +9,7 @@ import { isRouteActive, routeForPath } from '@/core/app-foundation/navigation';
 import { ModalDialog } from '@/core/app-foundation/modal-dialog';
 import { useAccountSession } from '@/widgets/profile/use-account-session';
 import { IconButton } from '@/ui/primitives';
+import { SheetHandle } from '@/ui/primitives/sheet';
 import { cn } from '@/lib/utils';
 import { createItem, isNavItemEligible, navItems, type NavItem } from './nav-config';
 
@@ -148,10 +149,7 @@ export default function MobileBottomNav() {
           className="sl-sheet sl-floating !inset-x-0 !bottom-0 !top-auto !m-0 !w-full !max-w-none flex-col rounded-t-[var(--sl-radius-sheet)] md:hidden"
           style={{ paddingBottom: 'env(safe-area-inset-bottom, 0rem)' }}
         >
-          <div
-            aria-hidden="true"
-            className="mx-auto mt-2 h-1 w-8 shrink-0 rounded-pill bg-surface-3"
-          />
+          <SheetHandle />
           <div className="flex shrink-0 items-center justify-between px-4 pt-1">
             {/* Opening focus lands on the title, as in every sheet built on the frame. Only
                 script focuses it, so it is no Tab stop and draws no ring; the important

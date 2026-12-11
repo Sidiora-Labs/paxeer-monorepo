@@ -388,7 +388,14 @@ export function ModalFrame({
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{children}</div>
       {footer ? (
-        <div className="flex flex-wrap items-center justify-end gap-2 px-6 pb-6">{footer}</div>
+        <div
+          className={cn(
+            'flex flex-wrap items-center justify-end gap-2 px-6 pb-6',
+            handle ? 'max-md:px-4' : undefined
+          )}
+        >
+          {footer}
+        </div>
       ) : null}
     </ModalDialog>
   );

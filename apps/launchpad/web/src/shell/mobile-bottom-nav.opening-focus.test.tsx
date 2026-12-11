@@ -155,7 +155,7 @@ describe('More sheet opening focus', () => {
         // The look stays: the handle on top, then the title row with its close button.
         const handle = dialog.firstElementChild as HTMLElement;
         expect(handle.getAttribute('aria-hidden')).toBe('true');
-        expect(handle.className.split(/\s+/)).toEqual(expect.arrayContaining(['rounded-pill', 'h-1', 'w-8']));
+        expect(handle.className.split(/\s+/)).toEqual(expect.arrayContaining(['rounded-pill', 'h-1', 'w-12']));
         expect(handle.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(title.parentElement!.contains(closeButtonOf(dialog))).toBe(true);
         // The first Tab moves on to the first control, which is "Close menu".

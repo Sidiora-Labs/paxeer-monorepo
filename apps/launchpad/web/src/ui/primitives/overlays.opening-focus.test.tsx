@@ -217,7 +217,7 @@ describe('dialog opening focus', () => {
           const dialog = dialogOf();
           const title = titleOf(dialog);
           const content = Array.from(dialog.querySelectorAll('p')).find((p) => p.textContent === 'Content')!;
-          const handle = dialog.querySelector<HTMLElement>('.rounded-pill.h-1.w-8');
+          const handle = dialog.querySelector<HTMLElement>('.rounded-pill.h-1.w-12');
           if (name === 'ModalFrame') {
             // A plain dialog has no handle.
             expect(handle).toBeNull();
