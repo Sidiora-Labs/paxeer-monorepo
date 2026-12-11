@@ -6,13 +6,17 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"math"
 	"math/big"
+	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/google/uuid"
@@ -373,14 +377,43 @@ func PostgresEpochGuard(schema string, epoch int64, region string) (func(context
 	}, nil
 }
 func NewIndexedCreator(ctx context.Context, r RPC, pool *pgxpool.Pool, sourceStream string, now func() time.Time, digest string, runtimeHashes map[string]string) (*Creator, error) {
+	cfg, err := canonicalsource.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		return nil, err
+	}
 	if pool == nil || !identifier.MatchString(sourceStream) {
 		return nil, ErrUnavailable
 	}
-	committed := func(ctx context.Context) (Checkpoint, error) {
+	return NewCommittedCreator(ctx, r, now, indexedCheckpoint(pool, sourceStream, cfg, slog.Default(), time.Now), digest, runtimeHashes)
+}
+
+const sourceGateStoppedMessage = "canonical source not current; creator checkpoint does not advance"
+
+// indexedCheckpoint reads the creator checkpoint from the indexer's typed
+// watermark, only while the canonical source of sourceStream is current. A
+// source that is behind or unavailable stops the checkpoint with the reading
+// in the error, and the reason is logged at most once per minute.
+func indexedCheckpoint(q canonicalsource.Querier, sourceStream string, cfg canonicalsource.Config, logger *slog.Logger, now func() time.Time) func(context.Context) (Checkpoint, error) {
+	var mu sync.Mutex
+	var stopped time.Time
+	return func(ctx context.Context) (Checkpoint, error) {
+		fresh, err := canonicalsource.Read(ctx, q, sourceStream, cfg)
+		if err != nil || fresh.State != canonicalsource.StateCurrent {
+			mu.Lock()
+			if at := now(); stopped.IsZero() || at.Sub(stopped) >= time.Minute {
+				logger.WarnContext(ctx, sourceGateStoppedMessage, slog.String("stream", sourceStream), slog.String("state", string(fresh.State)), slog.Int64("typed_height", fresh.TypedHeight), slog.Int64("head_height", fresh.HeadHeight), slog.Int64("lag_blocks", fresh.LagBlocks), slog.Bool("lease_alive", fresh.LeaseAlive), slog.Any("err", err))
+				stopped = at
+			}
+			mu.Unlock()
+			return Checkpoint{}, fmt.Errorf("%w: canonical source state=%s lag_blocks=%d typed_height=%d head_height=%d lease_alive=%t", ErrUnavailable, fresh.State, fresh.LagBlocks, fresh.TypedHeight, fresh.HeadHeight, fresh.LeaseAlive)
+		}
+		mu.Lock()
+		stopped = time.Time{}
+		mu.Unlock()
 		var raw, typed int64
 		var blockHash string
 		var fetch, decode bool
-		e := pool.QueryRow(ctx, `SELECT w.raw_complete_height,w.typed_complete_height,b.block_hash,b.fetch_complete,b.required_decode_complete FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_block_completeness_v1 b ON b.chain_id=w.chain_id AND b.stream_id=w.stream_id AND b.height=w.typed_complete_height WHERE w.chain_id=125 AND w.stream_id=$1`, sourceStream).Scan(&raw, &typed, &blockHash, &fetch, &decode)
+		e := q.QueryRow(ctx, `SELECT w.raw_complete_height,w.typed_complete_height,b.block_hash,b.fetch_complete,b.required_decode_complete FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_block_completeness_v1 b ON b.chain_id=w.chain_id AND b.stream_id=w.stream_id AND b.height=w.typed_complete_height WHERE w.chain_id=125 AND w.stream_id=$1`, sourceStream).Scan(&raw, &typed, &blockHash, &fetch, &decode)
 		if e != nil {
 			return Checkpoint{}, e
 		}
@@ -389,7 +422,6 @@ func NewIndexedCreator(ctx context.Context, r RPC, pool *pgxpool.Pool, sourceStr
 		}
 		return Checkpoint{uint64(typed), blockHash}, nil
 	}
-	return NewCommittedCreator(ctx, r, now, committed, digest, runtimeHashes)
 }
 
 type ReferralCode struct {

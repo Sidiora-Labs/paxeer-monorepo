@@ -57,7 +57,13 @@ func TestIndexedCreatorRequiresCompleteCanonicalWatermark(t *testing.T) {
 	}
 	ledger := storage(t)
 	pool := ledger.pool
-	if _, err = pool.Exec(ctx, `CREATE SCHEMA indexer; CREATE TABLE indexer.indexer_ingest_watermarks_v1(chain_id bigint,stream_id text,raw_complete_height bigint,typed_complete_height bigint);CREATE TABLE indexer.indexer_block_completeness_v1(chain_id bigint,stream_id text,height bigint,block_hash text,fetch_complete boolean,required_decode_complete boolean)`); err != nil {
+	if _, err = pool.Exec(ctx, `CREATE SCHEMA indexer; CREATE TABLE indexer.indexer_ingest_watermarks_v1(chain_id bigint,stream_id text,raw_complete_height bigint,typed_complete_height bigint);CREATE TABLE indexer.indexer_block_completeness_v1(chain_id bigint,stream_id text,height bigint,block_hash text,fetch_complete boolean,required_decode_complete boolean,completed_at timestamptz DEFAULT clock_timestamp());CREATE TABLE indexer.indexer_committed_heads_v2(chain_id bigint,height numeric,integrity text);CREATE TABLE indexer.indexer_ingest_leases_v1(chain_id bigint,stream_id text,expires_at timestamptz)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO indexer.indexer_committed_heads_v2 VALUES(125,$1,'healthy')`, int64(block.Number)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO indexer.indexer_ingest_leases_v1 VALUES(125,'canonical',clock_timestamp()+interval '1 hour')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = pool.Exec(ctx, `INSERT INTO indexer.indexer_ingest_watermarks_v1 VALUES(125,'canonical',$1,$1)`, int64(block.Number)); err != nil {

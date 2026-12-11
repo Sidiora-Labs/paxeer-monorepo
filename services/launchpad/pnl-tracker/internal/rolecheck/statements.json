@@ -2466,18 +2466,50 @@
     "role": "pnl_runtime",
     "kind": "SELECT",
     "tables": [
-      "indexer.indexer_committed_heads_v1"
+      "indexer.indexer_block_completeness_v1",
+      "indexer.indexer_committed_heads_v1",
+      "indexer.indexer_committed_heads_v2",
+      "indexer.indexer_raw_logs_v1"
     ],
     "sequences": [],
-    "functions": [],
-    "columns": [
-      "block_hash",
-      "chain_id",
-      "height",
-      "integrity",
-      "stream_id"
+    "functions": [
+      "pg_catalog.count"
     ],
-    "sha256": "f5f22d49cc28985a6fb6cbccbe866b587f807ea828ea328d763300ebde5bcdcf"
+    "columns": [
+      "a.block_hash",
+      "a.chain_id",
+      "a.height",
+      "a.integrity",
+      "a.stream_id",
+      "b.block_hash",
+      "b.chain_id",
+      "b.fetch_complete",
+      "b.height",
+      "b.required_decode_complete",
+      "b.stream_id",
+      "c.block_hash",
+      "c.chain_id",
+      "c.fetch_complete",
+      "c.height",
+      "c.raw_count",
+      "c.required_decode_complete",
+      "c.stream_id",
+      "o.chain_id",
+      "o.height",
+      "o.stream_id",
+      "r.chain_id",
+      "r.height",
+      "s.chain_id",
+      "s.height",
+      "v.chain_id",
+      "v.height",
+      "v.integrity",
+      "x.block_hash",
+      "x.chain_id",
+      "x.height",
+      "x.integrity"
+    ],
+    "sha256": "63d4c6b6977450f6c56b982b87065394a360bccafe09dcc6b4d10cebc6188ebe"
   },
   {
     "id": "internal/production/l16/live_transfers.go:LiveTransferWorker.processWallet:13",
@@ -2535,6 +2567,7 @@
     "tables": [
       "indexer.indexer_block_completeness_v1",
       "indexer.indexer_committed_heads_v1",
+      "indexer.indexer_committed_heads_v2",
       "indexer.indexer_raw_logs_v1"
     ],
     "sequences": [],
@@ -2542,6 +2575,17 @@
       "pg_catalog.count"
     ],
     "columns": [
+      "a.block_hash",
+      "a.chain_id",
+      "a.height",
+      "a.integrity",
+      "a.stream_id",
+      "b.block_hash",
+      "b.chain_id",
+      "b.fetch_complete",
+      "b.height",
+      "b.required_decode_complete",
+      "b.stream_id",
       "c.block_hash",
       "c.chain_id",
       "c.fetch_complete",
@@ -2549,15 +2593,77 @@
       "c.raw_count",
       "c.required_decode_complete",
       "c.stream_id",
-      "h.block_hash",
+      "o.chain_id",
+      "o.height",
+      "o.stream_id",
+      "r.chain_id",
+      "r.height",
+      "s.chain_id",
+      "s.height",
+      "v.chain_id",
+      "v.height",
+      "v.integrity",
+      "x.block_hash",
+      "x.chain_id",
+      "x.height",
+      "x.integrity"
+    ],
+    "sha256": "4a1635b10cfb65531b6a47d6d73cc2890d8d23ee4f8a03305f06b3915dc0501e"
+  },
+  {
+    "id": "internal/production/l16/live_transfers.go:LiveTransferWorker.liveEnrolledTx:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/live_transfers.go",
+    "function": "LiveTransferWorker.liveEnrolledTx",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.inventory_l16_live_owners_v1"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.clock_timestamp"
+    ],
+    "columns": [
+      "cancelled_at",
+      "expires_at"
+    ],
+    "sha256": "8ea8b15275c57b5bdcd77b0999a22bca1aebf8ec44ad560209de39a6ce05e91f"
+  },
+  {
+    "id": "canonicalsource/freshness.go:Read:1",
+    "file": "sdk/launchpad/shared/canonicalsource/freshness.go",
+    "function": "Read",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "indexer.indexer_block_completeness_v1",
+      "indexer.indexer_committed_heads_v2",
+      "indexer.indexer_ingest_leases_v1",
+      "indexer.indexer_ingest_watermarks_v1"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.clock_timestamp",
+      "pg_catalog.make_interval"
+    ],
+    "columns": [
+      "b.chain_id",
+      "b.completed_at",
+      "b.height",
+      "b.stream_id",
       "h.chain_id",
       "h.height",
       "h.integrity",
-      "h.stream_id",
-      "r.chain_id",
-      "r.height"
+      "l.chain_id",
+      "l.expires_at",
+      "l.stream_id",
+      "w.chain_id",
+      "w.stream_id",
+      "w.typed_complete_height"
     ],
-    "sha256": "3ab377e0d74a883f4a80519d5f5e1f4a84143dcdb5ac24a41c05d8bac6df993c"
+    "sha256": "58e87d69d5a0b2ed5b66307cd9b7c2e91ef4c7b45080e9a0a45d73b957e0aa1b"
   },
   {
     "role": "pnl_runtime",
@@ -4726,9 +4832,9 @@
     "sha256": "3b8cb2f19caf4831afb9ed8df89e02f2cfa7f8183d79b321ec650cfef1a96ffb"
   },
   {
-    "id": "internal/production/l18/authority.go:NewIndexedCreator:1",
+    "id": "internal/production/l18/authority.go:indexedCheckpoint:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l18/authority.go",
-    "function": "NewIndexedCreator",
+    "function": "indexedCheckpoint",
     "call": 1,
     "role": "pnl_runtime",
     "kind": "SELECT",

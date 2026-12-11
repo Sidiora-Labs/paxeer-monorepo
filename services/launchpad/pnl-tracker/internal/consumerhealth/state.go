@@ -5,12 +5,14 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 )
 
@@ -43,6 +45,7 @@ type State struct {
 	retryGroups map[[sha256.Size]byte]int
 	failed      bool
 	unavailable bool
+	source      sourceHealth
 }
 
 func New(name string, bound time.Duration, logger *slog.Logger, now func() time.Time) *State {
@@ -163,6 +166,9 @@ func (s *State) Check(ctx context.Context) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.sourceCheck(); err != nil {
+		return err
+	}
 	if s.evaluate(s.now()) {
 		return ErrNoProgress
 	}
@@ -215,6 +221,133 @@ func Metrics(next http.Handler, service, environment, zone string, states ...*St
 			if _, err := fmt.Fprintf(w, "consumer_last_error_info{service=%q,environment=%q,zone=%q,consumer=%q,error_class=%q} 1\n", service, environment, zone, state.name, snapshot.ErrorClass); err != nil {
 				return
 			}
+			if !writeSourceMetrics(w, service, environment, zone, state) {
+				return
+			}
 		}
 	})
+}
+
+// Canonical source reporting cadence and messages.
+const (
+	// SourceStopInterval is how often a consumer held by its canonical source
+	// says why it does not advance.
+	SourceStopInterval = time.Minute
+	// SourceHeartbeatInterval is the cadence of the canonical source info
+	// heartbeat.
+	SourceHeartbeatInterval = 5 * time.Minute
+
+	SourceStoppedMessage   = "canonical source not current; consumer does not advance"
+	SourceHeartbeatMessage = "canonical source heartbeat"
+)
+
+// ErrSourceNotCurrent reports a canonical source that is behind or
+// unavailable; readiness fails with it while the reading lasts.
+var ErrSourceNotCurrent = errors.New("canonical source not current")
+
+// sourceStates is the export order of canonical_source_state.
+var sourceStates = []canonicalsource.State{canonicalsource.StateCurrent, canonicalsource.StateBehind, canonicalsource.StateUnavailable}
+
+type sourceHealth struct {
+	reading   canonicalsource.Freshness
+	read      bool
+	stopped   time.Time
+	heartbeat time.Time
+}
+
+// SourceError carries the canonical source reading that holds a consumer.
+func SourceError(f canonicalsource.Freshness) error {
+	return fmt.Errorf("%w: state=%s lag_blocks=%d typed_height=%d head_height=%d lease_alive=%t", ErrSourceNotCurrent, f.State, f.LagBlocks, f.TypedHeight, f.HeadHeight, f.LeaseAlive)
+}
+
+func sourceAttrs(name string, f canonicalsource.Freshness) []any {
+	return []any{
+		slog.String("consumer", name),
+		slog.String("state", string(f.State)),
+		slog.Int64("typed_height", f.TypedHeight),
+		slog.Int64("head_height", f.HeadHeight),
+		slog.Int64("lag_blocks", f.LagBlocks),
+		slog.Bool("lease_alive", f.LeaseAlive),
+	}
+}
+
+// RecordSource keeps the latest canonical source reading for readiness and
+// metrics. While the source is not current it says why at most once per
+// SourceStopInterval; every SourceHeartbeatInterval it logs the reading.
+func (s *State) RecordSource(f canonicalsource.Freshness) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	s.source.reading, s.source.read = f, true
+	if f.State != canonicalsource.StateCurrent {
+		if s.source.stopped.IsZero() || now.Sub(s.source.stopped) >= SourceStopInterval {
+			s.logger.Warn(SourceStoppedMessage, sourceAttrs(s.name, f)...)
+			s.source.stopped = now
+		}
+	} else {
+		s.source.stopped = time.Time{}
+	}
+	if s.source.heartbeat.IsZero() || now.Sub(s.source.heartbeat) >= SourceHeartbeatInterval {
+		s.logger.Info(SourceHeartbeatMessage, sourceAttrs(s.name, f)...)
+		s.source.heartbeat = now
+	}
+}
+
+// Idle clears a failed state when the consumer has nothing to process (no
+// enrolled wallet): failures of work that no longer exists do not hold
+// readiness. It does not claim a success.
+func (s *State) Idle() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failed = false
+	s.snapshot.ConsecutiveFailures = 0
+	clear(s.retries)
+	clear(s.retryGroups)
+	s.snapshot.RetryPartitions = 0
+	s.evaluate(s.now())
+}
+
+// sourceCheck is the readiness verdict of the latest source reading; the
+// caller holds s.mu.
+func (s *State) sourceCheck() error {
+	if !s.source.read || s.source.reading.State == canonicalsource.StateCurrent {
+		return nil
+	}
+	return SourceError(s.source.reading)
+}
+
+func (s *State) sourceReading() (canonicalsource.Freshness, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.source.reading, s.source.read
+}
+
+// writeSourceMetrics appends the canonical source gauges of a consumer that
+// has a reading: the typed height, its distance to the newest healthy head,
+// and the state as one series per state. It reports false on a write error.
+func writeSourceMetrics(w io.Writer, service, environment, zone string, state *State) bool {
+	reading, ok := state.sourceReading()
+	if !ok {
+		return true
+	}
+	labels := fmt.Sprintf("service=%q,environment=%q,zone=%q,consumer=%q", service, environment, zone, state.name)
+	if _, err := fmt.Fprintf(w, "canonical_source_typed_height{%s} %d\ncanonical_source_head_distance_blocks{%s} %d\n", labels, reading.TypedHeight, labels, reading.LagBlocks); err != nil {
+		return false
+	}
+	for _, candidate := range sourceStates {
+		value := 0
+		if reading.State == candidate {
+			value = 1
+		}
+		if _, err := fmt.Fprintf(w, "canonical_source_state{%s,state=%q} %d\n", labels, candidate, value); err != nil {
+			return false
+		}
+	}
+	return true
 }

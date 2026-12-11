@@ -12,13 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/db/production/coordinatortest"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const acceptedHeadWatermarkSQL = `SELECT LEAST(raw_complete_height,typed_complete_height) FROM indexer.indexer_ingest_watermarks_v1 WHERE chain_id=125 AND stream_id=$1`
-const acceptedHeadHeightSQL = `SELECT c.height,c.block_hash FROM indexer.indexer_block_completeness_v1 c JOIN indexer.indexer_committed_heads_v1 h ON h.chain_id=c.chain_id AND h.stream_id=c.stream_id AND h.height=$3::numeric AND h.block_hash=c.block_hash AND h.integrity='healthy' WHERE c.chain_id=125 AND c.stream_id=$1 AND c.height=$2::bigint AND c.fetch_complete AND c.required_decode_complete AND c.raw_count=(SELECT count(*) FROM indexer.indexer_raw_logs_v1 r WHERE r.chain_id=c.chain_id AND r.height=c.height)`
+const acceptedHeadHeightSQL = `SELECT c.height,c.block_hash FROM indexer.indexer_block_completeness_v1 c WHERE c.chain_id=125 AND c.stream_id=$1 AND c.height=$2::bigint AND c.fetch_complete AND c.required_decode_complete AND c.raw_count=(SELECT count(*) FROM indexer.indexer_raw_logs_v1 r WHERE r.chain_id=c.chain_id AND r.height=c.height) AND (SELECT v.integrity FROM indexer.indexer_committed_heads_v2 v WHERE v.chain_id=125 AND v.height>=$3::numeric ORDER BY v.height DESC LIMIT 1)='healthy' AND NOT EXISTS(SELECT 1 FROM indexer.indexer_committed_heads_v1 x WHERE x.chain_id=125 AND x.height=$3::numeric AND (x.block_hash<>c.block_hash OR x.integrity<>'healthy')) AND EXISTS(SELECT 1 FROM indexer.indexer_committed_heads_v1 a JOIN indexer.indexer_block_completeness_v1 b ON b.chain_id=a.chain_id AND b.stream_id=a.stream_id AND b.height=a.height::bigint AND b.block_hash=a.block_hash AND b.fetch_complete AND b.required_decode_complete WHERE a.chain_id=125 AND a.stream_id=$1 AND a.integrity='healthy' AND a.height=(SELECT s.height FROM indexer.indexer_committed_heads_v2 s WHERE s.chain_id=125 AND s.height<=$3::numeric AND s.height>=$3::numeric-$4::bigint AND EXISTS(SELECT 1 FROM indexer.indexer_committed_heads_v1 o WHERE o.chain_id=125 AND o.stream_id=$1 AND o.height=s.height OFFSET 0) ORDER BY s.height DESC LIMIT 1))`
 const acceptedHeadJoinedSQL = `SELECT c.height,c.block_hash FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=w.chain_id AND c.stream_id=w.stream_id AND c.height=LEAST(w.raw_complete_height,w.typed_complete_height) JOIN indexer.indexer_committed_heads_v1 h ON h.chain_id=c.chain_id AND h.stream_id=c.stream_id AND h.height=c.height AND h.block_hash=c.block_hash AND h.integrity='healthy' WHERE w.chain_id=125 AND w.stream_id=$1 AND c.fetch_complete AND c.required_decode_complete AND c.raw_count=(SELECT count(*) FROM indexer.indexer_raw_logs_v1 r WHERE r.chain_id=c.chain_id AND r.height=c.height)`
 
 type acceptedHeadBoundFixture struct {
@@ -47,7 +48,7 @@ func newAcceptedHeadBoundFixture(t *testing.T) acceptedHeadBoundFixture {
 	}
 	t.Cleanup(runtime.Close)
 	f := acceptedHeadBoundFixture{ctx: ctx, admin: admin, runtime: runtime, stream: "accepted-head-bound", height: 42, hash: "0x" + strings.Repeat("a", 64)}
-	f.worker = &LiveTransferWorker{service: &Service{authority: &BaselineAuthority{pool: runtime, sourceStream: f.stream}}}
+	f.worker = &LiveTransferWorker{service: &Service{authority: &BaselineAuthority{pool: runtime, sourceStream: f.stream}}, freshness: canonicalsource.Config{MaxLagBlocks: canonicalsource.DefaultMaxLagBlocks, StallSeconds: canonicalsource.DefaultStallSeconds}}
 	for _, sql := range []string{
 		`INSERT INTO indexer.indexer_ingest_watermarks(chain_id,stream_id,raw_complete_height,typed_complete_height) VALUES(125,$1,$2,$2)`,
 		`INSERT INTO indexer.indexer_block_completeness(chain_id,stream_id,height,block_hash,raw_count,fetch_complete,required_decode_complete) VALUES(125,$1,$2,$3,0,true,true)`,
@@ -201,7 +202,7 @@ func TestAcceptedHeadBoundPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	sql := acceptedHeadBoundStatements(t)[1]
-	for _, node := range acceptedHeadBoundPlan(t, f, tx, sql, f.stream, f.height, f.height) {
+	for _, node := range acceptedHeadBoundPlan(t, f, tx, sql, f.stream, f.height, f.height, f.worker.freshness.MaxLagBlocks) {
 		if !strings.Contains(node.IndexCond, "height") {
 			t.Errorf("committed head %s requires a height index condition: %+v", node.NodeType, node)
 		}

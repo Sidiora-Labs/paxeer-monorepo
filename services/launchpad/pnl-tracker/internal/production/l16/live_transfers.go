@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math/big"
 	"net/http"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting/sourcebootstrap"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/auth"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
@@ -1085,13 +1087,20 @@ type LiveTransferWorker struct {
 	repository l17.Repository
 	identity   LiveIdentityAuthority
 	batch      int
+	// freshness bounds the canonical source the worker advances over
+	// (CANONICAL_MAX_LAG_BLOCKS, CANONICAL_STALL_SECONDS).
+	freshness canonicalsource.Config
 }
 
 func NewLiveTransferWorker(service *Service, repository l17.Repository, identity LiveIdentityAuthority, batch int) (*LiveTransferWorker, error) {
 	if service == nil || service.authority == nil || service.authority.epochGuard == nil || repository.Pool != service.authority.pool || identity == nil || batch < 1 || batch > 32 {
 		return nil, ErrBaselineUnavailable
 	}
-	return &LiveTransferWorker{service: service, repository: repository, identity: identity, batch: batch}, nil
+	freshness, e := canonicalsource.ConfigFromEnv(os.Getenv)
+	if e != nil {
+		return nil, e
+	}
+	return &LiveTransferWorker{service: service, repository: repository, identity: identity, batch: batch, freshness: freshness}, nil
 }
 
 type enrollmentBusyError struct {
@@ -1237,9 +1246,13 @@ func (w *LiveTransferWorker) processNext(ctx context.Context) (bool, error) {
 
 func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet string) (changed bool, result error) {
 	var retryWallet string
-	var pending bool
+	var pending, idle bool
 	defer func() {
 		if ctx.Err() != nil && errors.Is(result, context.Canceled) {
+			return
+		}
+		if idle && result == nil {
+			w.Progress.Idle()
 			return
 		}
 		if result == nil && !changed {
@@ -1251,7 +1264,7 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 			observed = errLiveEnrollmentPending
 			class = consumerhealth.SourceUnavailableClass
 		}
-		if errors.Is(observed, ErrBaselineUnavailable) {
+		if errors.Is(observed, ErrBaselineUnavailable) || errors.Is(observed, consumerhealth.ErrSourceNotCurrent) {
 			class = consumerhealth.SourceUnavailableClass
 		}
 		w.Progress.Record(observed, class, retryWallet)
@@ -1270,16 +1283,35 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 	if _, e = tx.Exec(bounded, `SET LOCAL search_path TO `+a.schema+`,pg_catalog`); e != nil {
 		return false, e
 	}
+	fresh, e := w.readSourceTx(bounded, tx)
+	if e != nil {
+		return false, e
+	}
 	var p auth.IdentityPrincipal
 	var priorHeight int64
 	var priorHash *string
 	var priorSnapshot, priorSource *string
 	e = tx.QueryRow(bounded, `SELECT wallet,account_id,session_id,auth_epoch,proof_at,expires_at,accepted_height,accepted_hash,accepted_snapshot::text,source_digest FROM inventory_l16_live_owners_v1 WHERE cancelled_at IS NULL AND expires_at>clock_timestamp() AND ($1='' AND last_attempt_at<clock_timestamp()-interval '1 second' OR $1=wallet) ORDER BY last_attempt_at,wallet LIMIT 1 FOR UPDATE SKIP LOCKED`, selectedWallet).Scan(&p.Wallet, &p.AccountID, &p.SessionID, &p.AuthEpoch, &p.ProofAt, &p.AccessExpiresAt, &priorHeight, &priorHash, &priorSnapshot, &priorSource)
 	if errors.Is(e, pgx.ErrNoRows) {
+		if selectedWallet == "" {
+			enrolled, enrolledErr := w.liveEnrolledTx(bounded, tx)
+			if enrolledErr != nil {
+				return false, enrolledErr
+			}
+			idle = !enrolled
+		}
 		return false, nil
 	}
 	if e != nil {
 		return false, e
+	}
+	if fresh.State != canonicalsource.StateCurrent {
+		// The background pass stops without advancing and the health state
+		// says why; a requested replay refuses rather than serve old data.
+		if selectedWallet == "" {
+			return false, nil
+		}
+		return false, consumerhealth.SourceError(fresh)
 	}
 	retryWallet = p.Wallet
 	if e = p.Validate(time.Now()); e != nil {
@@ -1434,7 +1466,7 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 		return false, e
 	}
 	var accepted bool
-	if e = tx.QueryRow(bounded, `SELECT EXISTS(SELECT 1 FROM indexer.indexer_committed_heads_v1 WHERE chain_id=125 AND stream_id=$1 AND height=$2 AND block_hash=$3 AND integrity='healthy')`, a.sourceStream, head, headHash).Scan(&accepted); e != nil {
+	if e = tx.QueryRow(bounded, acceptedHeadBindingSQL, a.sourceStream, head, head, w.freshness.MaxLagBlocks, headHash).Scan(&accepted); e != nil {
 		return false, e
 	}
 	if !accepted {
@@ -1459,14 +1491,51 @@ func (w *LiveTransferWorker) processWallet(ctx context.Context, selectedWallet s
 	return true, tx.Commit(bounded)
 }
 
+// readSourceTx reads the canonical source of the worker's stream and keeps
+// the reading on the consumer health state.
+func (w *LiveTransferWorker) readSourceTx(ctx context.Context, tx pgx.Tx) (canonicalsource.Freshness, error) {
+	source, e := canonicalsource.Read(ctx, tx, w.service.authority.sourceStream, w.freshness)
+	if e != nil {
+		return source, e
+	}
+	w.Progress.RecordSource(source)
+	return source, nil
+}
+
+// liveEnrolledTx reports whether any wallet holds a live enrolment.
+func (w *LiveTransferWorker) liveEnrolledTx(ctx context.Context, tx pgx.Tx) (bool, error) {
+	var enrolled bool
+	e := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM inventory_l16_live_owners_v1 WHERE cancelled_at IS NULL AND expires_at>clock_timestamp())`).Scan(&enrolled)
+	return enrolled, e
+}
+
+// acceptedHeadBindingSQL is the hash binding of an accepted head (stream $1,
+// height $2 and $3, lag bound $4) to the committed chain, checked again with
+// the head's hash ($5) before the wallet commits. The typed height is
+// accepted at or below the newest committed head, which must be healthy.
+// The completeness row at the typed height is bound to that head's chain by
+// an anchor: the newest head this stream observed at or below the typed
+// height, no more than the lag bound below it, must be healthy and carry
+// the same hash as this stream's completeness row at the anchor height. The
+// indexer completes blocks only when each extends its parent, so the typed
+// block descends from the anchor block. No committed head row at the typed
+// height may name another hash or be quarantined. When the anchor is the
+// typed height itself this is the head row at exactly that height.
+const acceptedHeadBindingSQL = `SELECT EXISTS(SELECT 1 FROM indexer.indexer_block_completeness_v1 c WHERE c.chain_id=125 AND c.stream_id=$1 AND c.height=$2::bigint AND c.block_hash=$5 AND c.fetch_complete AND c.required_decode_complete AND c.raw_count=(SELECT count(*) FROM indexer.indexer_raw_logs_v1 r WHERE r.chain_id=c.chain_id AND r.height=c.height) AND (SELECT v.integrity FROM indexer.indexer_committed_heads_v2 v WHERE v.chain_id=125 AND v.height>=$3::numeric ORDER BY v.height DESC LIMIT 1)='healthy' AND NOT EXISTS(SELECT 1 FROM indexer.indexer_committed_heads_v1 x WHERE x.chain_id=125 AND x.height=$3::numeric AND (x.block_hash<>c.block_hash OR x.integrity<>'healthy')) AND EXISTS(SELECT 1 FROM indexer.indexer_committed_heads_v1 a JOIN indexer.indexer_block_completeness_v1 b ON b.chain_id=a.chain_id AND b.stream_id=a.stream_id AND b.height=a.height::bigint AND b.block_hash=a.block_hash AND b.fetch_complete AND b.required_decode_complete WHERE a.chain_id=125 AND a.stream_id=$1 AND a.integrity='healthy' AND a.height=(SELECT s.height FROM indexer.indexer_committed_heads_v2 s WHERE s.chain_id=125 AND s.height<=$3::numeric AND s.height>=$3::numeric-$4::bigint AND EXISTS(SELECT 1 FROM indexer.indexer_committed_heads_v1 o WHERE o.chain_id=125 AND o.stream_id=$1 AND o.height=s.height OFFSET 0) ORDER BY s.height DESC LIMIT 1)))`
+
+// acceptedHeadTx returns the typed height and hash a wallet pass accepts, under
+// the binding of acceptedHeadBindingSQL.
 func (w *LiveTransferWorker) acceptedHeadTx(ctx context.Context, tx pgx.Tx) (int64, string, error) {
 	var height int64
 	var blockHash string
+	if w.freshness.MaxLagBlocks <= 0 {
+		return 0, "", ErrBaselineUnavailable
+	}
 	e := tx.QueryRow(ctx, `SELECT LEAST(raw_complete_height,typed_complete_height) FROM indexer.indexer_ingest_watermarks_v1 WHERE chain_id=125 AND stream_id=$1`, w.service.authority.sourceStream).Scan(&height)
 	if e != nil {
 		return 0, "", e
 	}
-	e = tx.QueryRow(ctx, `SELECT c.height,c.block_hash FROM indexer.indexer_block_completeness_v1 c JOIN indexer.indexer_committed_heads_v1 h ON h.chain_id=c.chain_id AND h.stream_id=c.stream_id AND h.height=$3::numeric AND h.block_hash=c.block_hash AND h.integrity='healthy' WHERE c.chain_id=125 AND c.stream_id=$1 AND c.height=$2::bigint AND c.fetch_complete AND c.required_decode_complete AND c.raw_count=(SELECT count(*) FROM indexer.indexer_raw_logs_v1 r WHERE r.chain_id=c.chain_id AND r.height=c.height)`, w.service.authority.sourceStream, height, height).Scan(&height, &blockHash)
+	e = tx.QueryRow(ctx, `SELECT c.height,c.block_hash FROM indexer.indexer_block_completeness_v1 c WHERE c.chain_id=125 AND c.stream_id=$1 AND c.height=$2::bigint AND c.fetch_complete AND c.required_decode_complete AND c.raw_count=(SELECT count(*) FROM indexer.indexer_raw_logs_v1 r WHERE r.chain_id=c.chain_id AND r.height=c.height) AND (SELECT v.integrity FROM indexer.indexer_committed_heads_v2 v WHERE v.chain_id=125 AND v.height>=$3::numeric ORDER BY v.height DESC LIMIT 1)='healthy' AND NOT EXISTS(SELECT 1 FROM indexer.indexer_committed_heads_v1 x WHERE x.chain_id=125 AND x.height=$3::numeric AND (x.block_hash<>c.block_hash OR x.integrity<>'healthy')) AND EXISTS(SELECT 1 FROM indexer.indexer_committed_heads_v1 a JOIN indexer.indexer_block_completeness_v1 b ON b.chain_id=a.chain_id AND b.stream_id=a.stream_id AND b.height=a.height::bigint AND b.block_hash=a.block_hash AND b.fetch_complete AND b.required_decode_complete WHERE a.chain_id=125 AND a.stream_id=$1 AND a.integrity='healthy' AND a.height=(SELECT s.height FROM indexer.indexer_committed_heads_v2 s WHERE s.chain_id=125 AND s.height<=$3::numeric AND s.height>=$3::numeric-$4::bigint AND EXISTS(SELECT 1 FROM indexer.indexer_committed_heads_v1 o WHERE o.chain_id=125 AND o.stream_id=$1 AND o.height=s.height OFFSET 0) ORDER BY s.height DESC LIMIT 1))`, w.service.authority.sourceStream, height, height, w.freshness.MaxLagBlocks).Scan(&height, &blockHash)
 	if e != nil {
 		return 0, "", e
 	}
