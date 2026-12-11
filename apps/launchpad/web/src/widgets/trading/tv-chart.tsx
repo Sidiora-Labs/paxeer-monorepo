@@ -60,6 +60,10 @@ export interface TvChartProps {
   /** Controlled chart height; when omitted the persisted height from chart settings is used. */
   height?: number;
   onHeightChange?: (height: number) => void;
+  /** The pool's envelope answered quality `stale` (the canonical source is behind); the toolbar then reads "Data as of". */
+  stale?: boolean;
+  /** The chain time that stale envelope stands at (the pool snapshot watermark's observedAt). */
+  staleSourceTime?: string | null;
 }
 
 declare global {
@@ -234,6 +238,8 @@ export default function TvChart({
   market,
   height: heightProp,
   onHeightChange,
+  stale = false,
+  staleSourceTime = null,
 }: TvChartProps) {
   const noTradesYet = useSyncExternalStore(
     market?.subscribe ?? subscribeWithoutMarket,
@@ -766,6 +772,8 @@ export default function TvChart({
         onMarkersChange={(next) => update({ markers: next })}
         markerActors={markerActors}
         freshness={freshness}
+        stale={stale}
+        staleSourceTime={staleSourceTime}
         noTrades={noTrades}
         waitingForFirstTrade={noTradesYet}
         onRetry={() => retryRef.current?.()}

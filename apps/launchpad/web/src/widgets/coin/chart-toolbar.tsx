@@ -1,6 +1,5 @@
 'use client';
 import './coin-market.css';
-import { useEffect, useState } from 'react';
 import { Info, SlidersHorizontal } from 'lucide-react';
 import { AvatarStack, Button, DropdownMenu, humanErrorText, SegmentedControl, Tooltip } from '@/ui/primitives';
 import type { ChartFreshness, ChartMode } from '@/widgets/trading/udf-datafeed';
@@ -21,38 +20,24 @@ export interface ChartToolbarProps {
   onMarkersChange: (enabled: boolean) => void;
   markerActors: readonly ChartMarkerActor[];
   freshness: ChartFreshness;
-  /** The candle envelope answered quality `stale`: its source is behind, so the chart is not live. */
+  /** The pool's envelope answered quality `stale`: the canonical source is behind, so the chart is not live. */
   stale?: boolean;
+  /** The chain time that stale envelope stands at (the pool snapshot watermark's observedAt), shown as "Data as of". */
+  staleSourceTime?: string | null;
   noTrades?: boolean;
   waitingForFirstTrade?: boolean;
   onRetry: () => void;
   className?: string;
 }
 
-/** Oldest candle source time (watermark.observedAt) the toolbar still calls live. */
-export const CHART_FRESHNESS_BOUND_MS = 120_000;
-
 /**
- * The source time to show as "Data as of" when the chart data is not current: a stale envelope, or a
- * candle watermark older than CHART_FRESHNESS_BOUND_MS. Null while the data is current or its source
- * time is unknown.
+ * The source time to show as "Data as of": the chain time the pool's stale envelope stands at, only
+ * while the service answers stale and that time is a valid instant. Null otherwise. The candle
+ * watermark is not consulted: it stands at the newest trade, which is old for a quiet coin.
  */
-export function chartDataAsOf(freshness: Pick<ChartFreshness, 'sourceObservedAt'>, stale: boolean, now: number): string | null {
-  const iso = freshness.sourceObservedAt;
-  if (!iso || dataAsOfTime(iso) === null) return null;
-  return stale || now - Date.parse(iso) > CHART_FRESHNESS_BOUND_MS ? iso : null;
-}
-
-/** Re-render while live so an aging watermark stops reading as live without a new update. */
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(timer);
-  }, [active]);
-  return now;
+export function chartDataAsOf(stale: boolean, staleSourceTime: string | null | undefined): string | null {
+  if (!stale || !staleSourceTime || dataAsOfTime(staleSourceTime) === null) return null;
+  return staleSourceTime;
 }
 
 export function freshnessLabel(status: ChartFreshness['connectionStatus']): string {
@@ -67,17 +52,16 @@ export function freshnessLabel(status: ChartFreshness['connectionStatus']): stri
   }
 }
 
-export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, mcapDisabledReason, markers, onMarkersChange, markerActors, freshness, stale = false, noTrades, waitingForFirstTrade, onRetry, className }: ChartToolbarProps) {
+export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, mcapDisabledReason, markers, onMarkersChange, markerActors, freshness, stale = false, staleSourceTime = null, noTrades, waitingForFirstTrade, onRetry, className }: ChartToolbarProps) {
   const primary = CHART_INTERVALS.filter(option => option.primary);
   const secondary = CHART_INTERVALS.filter(option => !option.primary);
   const activeSecondary = secondary.find(option => option.value === interval);
   const segments = [...primary, ...(activeSecondary ? [activeSecondary] : [])].map(option => ({ value: option.value, label: option.label, ariaLabel: option.description }));
   const mcapDisabled = mcapDisabledReason !== null;
   const connected = !waitingForFirstTrade && freshness.connectionStatus === 'live';
-  const now = useNow(connected);
   const waitingForTrades = waitingForFirstTrade || (noTrades && (freshness.connectionStatus === 'connecting' || freshness.connectionStatus === 'snapshotting' || freshness.connectionStatus === 'replaying'));
-  // "Live" rests on the age of the data, not only on the connection: old or stale data shows its source time.
-  const asOf = !waitingForTrades && freshness.connectionStatus !== 'closed' ? chartDataAsOf(freshness, stale, now) : null;
+  // Only the service says the data is not current: a stale pool envelope shows the chain time it stands at.
+  const asOf = !waitingForTrades && freshness.connectionStatus !== 'closed' ? chartDataAsOf(stale, staleSourceTime) : null;
   const live = connected && asOf === null;
   const canRetry = !waitingForTrades && !connected && freshness.connectionStatus !== 'closed';
   const block = freshness.lastSourceHeight !== null ? `Last update at block ${freshness.lastSourceHeight}` : null;

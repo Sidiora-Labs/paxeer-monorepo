@@ -155,6 +155,10 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
    * traffic mounts (an unknown address must not poll before its 404 arrives).
    */
   const marketPool = pool ?? (settled ? poolAddress : null);
+  // The chart is not live only when the service says so: the pool envelope answers stale while the canonical
+  // source is behind, and its watermark is the chain time it stands at (the time the coin header shows).
+  const chartStale = data?.quality === 'stale';
+  const chartSourceTime = data?.watermark?.observedAt ?? data?.stats?.watermark.observedAt ?? null;
   const trading = <>
     <div className="hidden min-w-0 lg:block">
       <PremiumErrorBoundary area="TradePanel">
@@ -184,7 +188,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
           <PremiumErrorBoundary area="Token header"><TokenHeader poolAddress={poolAddress} liveStats={liveStats} livePrice={price} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} /></PremiumErrorBoundary>
           <PremiumErrorBoundary area="TvChart">
             <Suspense fallback={<PriceChartSkeleton />}>
-              {marketPool ? <TvChart poolAddress={marketPool} symbol={data?.token?.symbol} market={live.session} /> : <PriceChartSkeleton />}
+              {marketPool ? <TvChart poolAddress={marketPool} symbol={data?.token?.symbol} market={live.session} stale={chartStale} staleSourceTime={chartSourceTime} /> : <PriceChartSkeleton />}
             </Suspense>
           </PremiumErrorBoundary>
         </div>
