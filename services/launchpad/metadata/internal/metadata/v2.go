@@ -73,11 +73,12 @@ func ParseV2Patch(raw []byte) (V2Patch, error) {
 		return p, ErrValidation
 	}
 	for _, v := range []struct {
-		p        **string
-		min, max int
-	}{{&p.Name, 1, 80}, {&p.Symbol, 1, 16}, {&p.Description, 0, 4096}} {
+		p         **string
+		min, max  int
+		multiline bool
+	}{{&p.Name, 1, 80, false}, {&p.Symbol, 1, 16, false}, {&p.Description, 0, 4096, true}} {
 		if *v.p != nil {
-			s, e := text(**v.p, v.min, v.max)
+			s, e := displayText(**v.p, v.min, v.max, v.multiline)
 			if e != nil {
 				return p, e
 			}
