@@ -276,7 +276,7 @@ export function CoinCard({
               <dd
                 data-numeric
                 className={cn(
-                  'text-right text-num-sm tabular-nums',
+                  'text-num-sm tabular-nums',
                   stat.value === null || stat.value === undefined ? 'text-text-faint' : 'text-text'
                 )}
               >

@@ -233,8 +233,9 @@ describe('OpticalPresetPicker registered presets', () => {
     const toggle = container.querySelector<HTMLElement>('summary[aria-expanded]')!;
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(toggle.textContent).toContain('Custom rules');
-    expect(toggle.textContent).toContain('5, coming soon');
-    expect(container.textContent).toContain('Custom rules are coming soon');
+    expect(toggle.textContent).toContain('5 presets');
+    expect(toggle.textContent).toContain('Coming soon');
+    expect(container.textContent).toContain('Only Standard is available for now');
   });
 
   it('shows muted locked notes when opened, and clicking a locked card keeps Standard AMM selected', () => {

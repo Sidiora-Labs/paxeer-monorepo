@@ -1174,7 +1174,8 @@ export default function CreateWizard() {
     <div data-create-text className="@container/create mx-auto w-full max-w-content-narrow-max-width px-4 py-4 pb-[var(--sl-create-action-clearance)] md:pb-4 lg:px-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-4 lg:max-w-form-max-width">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* The chain link sits under the title, so it never shares a line with the preview heading beside it. */}
+          <div className="flex flex-col items-start gap-1">
             <h1 className="text-md font-semibold text-text">Create new coin</h1>
             <Button
               variant="link"
@@ -1533,7 +1534,7 @@ export default function CreateWizard() {
           </section>
         </div>
 
-        <aside className="min-w-0 shrink-0 lg:sticky lg:top-4 lg:w-56 2xl:w-60">
+        <aside className="min-w-0 shrink-0 lg:sticky lg:top-[calc(var(--shell-top)+var(--sl-space-4))] lg:w-56 2xl:w-60">
           <CoinPreviewCard
             name={draft?.name ?? ''}
             symbol={draft?.symbol ?? ''}

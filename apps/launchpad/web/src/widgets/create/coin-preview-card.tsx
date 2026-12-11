@@ -5,6 +5,7 @@ import { displayCoinText } from '@/utils/coin-text';
 import { cn } from '@/lib/utils';
 import { CoinCard } from '@/ui/primitives';
 import { feeStrategyLabel } from './strategy-picker';
+import { linkProblem } from './social-links-disclosure';
 import type { FeeStrategy } from './use-create-prefill';
 
 export interface CoinPreviewCardProps {
@@ -28,6 +29,8 @@ function hostLabel(link: string): string {
 
 export function CoinPreviewCard({ creator = 'Your wallet', name, symbol, description, image, strategy, socialLinks, className }: CoinPreviewCardProps) {
   const empty = !name.trim() && !symbol.trim() && !image;
+  // A link its field refuses is not shown as a chip.
+  const links = socialLinks.filter(link => linkProblem(link) === null);
   return (
     <section data-create-text aria-labelledby="create-preview-title" className={cn('flex flex-col gap-3', className)}>
       <h2 id="create-preview-title" className="text-md font-semibold text-text">Preview</h2>
@@ -36,7 +39,7 @@ export function CoinPreviewCard({ creator = 'Your wallet', name, symbol, descrip
           <p className="text-sm text-text-muted">A preview of how your coin will look</p>
         </div>
       ) : (
-        <div data-create-preview-frame className="pointer-events-none flex flex-col gap-3 rounded-lg bg-surface-1" aria-label="Coin card preview">
+        <div data-create-preview-frame className="pointer-events-none flex flex-col gap-3 rounded-lg bg-surface-1 pb-4" aria-label="Coin card preview">
           <CoinCard
             image={image}
             name={displayCoinText(name, null) || 'Untitled coin'}
@@ -55,14 +58,14 @@ export function CoinPreviewCard({ creator = 'Your wallet', name, symbol, descrip
               { label: 'Rules', value: 'Standard' },
             ]}
           />
-          {socialLinks.length > 0 ? (
-            <ul className="flex flex-wrap gap-1.5">
-              {socialLinks.map(link => (
+          {links.length > 0 ? (
+            <ul data-create-preview-links className="flex flex-wrap gap-1.5 px-4">
+              {links.map(link => (
                 <li key={link} className="inline-flex min-h-badge-height-sm items-center rounded-pill bg-surface-2 px-2 text-xs text-text-muted">{hostLabel(link)}</li>
               ))}
             </ul>
           ) : null}
-          <p className="text-2xs text-text-faint">Market cap shows up after the first trade</p>
+          <p data-create-preview-note className="px-4 text-2xs text-text-faint">Market cap shows up after the first trade</p>
         </div>
       )}
     </section>
