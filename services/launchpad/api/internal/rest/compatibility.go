@@ -68,6 +68,34 @@ type ProductionReadOptions struct {
 	Admission         *Admission
 	AllowedOrigins    map[string]bool
 	TrustedProxyCIDRs []string
+	// SourceBehind reports whether the canonical source the projections are
+	// built from is not current; the envelopes then answer quality "stale".
+	// Nil leaves the quality unchanged.
+	SourceBehind func(context.Context) bool
+}
+
+// qualityStale is the envelope quality of data whose source is behind.
+const qualityStale = "stale"
+
+type sourceBehindKey struct{}
+
+// withSourceBehind carries the source reading to the envelope writers.
+func withSourceBehind(behind func(context.Context) bool, next http.HandlerFunc) http.HandlerFunc {
+	if behind == nil {
+		return next
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		next(w, r.WithContext(context.WithValue(r.Context(), sourceBehindKey{}, behind)))
+	}
+}
+
+// envelopeQuality is "stale" while the canonical source is behind and
+// "partial" otherwise.
+func envelopeQuality(r *http.Request) string {
+	if behind, ok := r.Context().Value(sourceBehindKey{}).(func(context.Context) bool); ok && behind(r.Context()) {
+		return qualityStale
+	}
+	return literalPartial
 }
 
 func RegisterProductionReads(r chi.Router, o ProductionReadOptions) error {
@@ -79,7 +107,7 @@ func RegisterProductionReads(r chi.Router, o ProductionReadOptions) error {
 		return err
 	}
 	register := func(method, path string, class AdmissionClass, h http.HandlerFunc) {
-		r.Method(method, path, ResponseMetadata(o.Admission.Middleware(class)(h)))
+		r.Method(method, path, ResponseMetadata(o.Admission.Middleware(class)(withSourceBehind(o.SourceBehind, h))))
 	}
 	register("GET", "/v2/pools", AdmissionAggregate, poolList(o))
 	register("GET", "/v2/chains", AdmissionAggregate, chainsList(o.Store))
@@ -111,7 +139,7 @@ func writePagedProjectionEnvelope(w http.ResponseWriter, r *http.Request, name s
 		watermark = p.Watermark
 		generated = p.OccurredAt
 	}
-	body, err := json.Marshal(map[string]any{literalRequestId: responseRequestID(w), literalData: data, literalRevision: revision, literalWatermark: watermark, literalQuality: literalPartial, literalNextCursor: next, literalGeneratedAt: generated})
+	body, err := json.Marshal(map[string]any{literalRequestId: responseRequestID(w), literalData: data, literalRevision: revision, literalWatermark: watermark, literalQuality: envelopeQuality(r), literalNextCursor: next, literalGeneratedAt: generated})
 	if err != nil || len(body) > store.PublicJSONMaxBytes || interfaces.ValidateJSON(name, body) != nil {
 		WriteV2APIError(w, r, 503, literalINTEGRITYQUARANTINED)
 		return

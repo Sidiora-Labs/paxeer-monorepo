@@ -26,6 +26,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/core/api/internal/rest"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/api/internal/store"
 	sharedauth "github.com/Sidiora-Technologies/KindleLaunch/shared/auth"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/config/capabilities"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/config/deployment"
 	interfaces "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v2"
@@ -465,6 +466,89 @@ func (a *networkAuthority) Ready(context.Context) error {
 	}
 	return nil
 }
+
+// indexerLagCheck is the readiness entry that reports whether the canonical
+// source the API reads is current. It is separate from network_authority: the
+// attestation and the creation and trading pre-flight stand on the newest
+// healthy committed chain head and do not wait for the indexer's typed height.
+const indexerLagCheck = "indexer_lag"
+
+const (
+	// sourceFreshnessMaxAge bounds how long one reading of the canonical
+	// source answers the readiness check and the envelope quality.
+	sourceFreshnessMaxAge = 2 * time.Second
+	// sourceFreshnessReadTimeout bounds one reading.
+	sourceFreshnessReadTimeout = time.Second
+)
+
+// sourceFreshness reads the canonical source of the API's projections in SQL
+// with the shared definition of a current source (canonicalsource.Read) and
+// shares one reading between the readiness check and the envelopes. While a
+// reading is in flight other callers use the previous one; before the first
+// reading completes the source counts as unavailable.
+type sourceFreshness struct {
+	query  canonicalsource.Querier
+	stream string
+	config canonicalsource.Config
+	maxAge time.Duration
+
+	mu         sync.Mutex
+	reading    canonicalsource.Freshness
+	readErr    error
+	readAt     time.Time
+	refreshing bool
+}
+
+func newSourceFreshness(query canonicalsource.Querier, stream string, config canonicalsource.Config) (*sourceFreshness, error) {
+	if query == nil || stream == "" || len(stream) > 128 {
+		return nil, errors.New("canonical source reading requires a database and a source stream")
+	}
+	if err := config.Validate(); err != nil {
+		return nil, err
+	}
+	return &sourceFreshness{query: query, stream: stream, config: config, maxAge: sourceFreshnessMaxAge, reading: canonicalsource.Freshness{State: canonicalsource.StateUnavailable}, readErr: errors.New("canonical source not yet read")}, nil
+}
+
+func (s *sourceFreshness) read(ctx context.Context) (canonicalsource.Freshness, error) {
+	s.mu.Lock()
+	if s.refreshing || (!s.readAt.IsZero() && time.Since(s.readAt) < s.maxAge) {
+		reading, err := s.reading, s.readErr
+		s.mu.Unlock()
+		return reading, err
+	}
+	s.refreshing = true
+	s.mu.Unlock()
+	bounded, cancel := context.WithTimeout(ctx, sourceFreshnessReadTimeout)
+	reading, err := canonicalsource.Read(bounded, s.query, s.stream, s.config)
+	cancel()
+	s.mu.Lock()
+	s.reading, s.readErr, s.readAt, s.refreshing = reading, err, time.Now(), false
+	s.mu.Unlock()
+	return reading, err
+}
+
+// Ready is the indexer_lag readiness check: it fails unless the canonical
+// source is current, naming the state and the lag.
+func (s *sourceFreshness) Ready(ctx context.Context) error {
+	if s == nil {
+		return errors.New("canonical source reading unavailable")
+	}
+	reading, err := s.read(ctx)
+	if err != nil {
+		return fmt.Errorf("canonical source %s unavailable: %w", s.stream, err)
+	}
+	if reading.State != canonicalsource.StateCurrent {
+		return fmt.Errorf("canonical source %s %s: lag_blocks=%d typed_height=%d head_height=%d lease_alive=%t", s.stream, reading.State, reading.LagBlocks, reading.TypedHeight, reading.HeadHeight, reading.LeaseAlive)
+	}
+	return nil
+}
+
+// Behind reports a source that is not current (behind, unavailable or not
+// readable), for the envelopes' quality.
+func (s *sourceFreshness) Behind(ctx context.Context) bool {
+	return s.Ready(ctx) != nil
+}
+
 func authorityMetadata(w http.ResponseWriter) {
 	w.Header().Set("X-Request-ID", uuid.NewString())
 	w.Header().Set("X-Schema-Version", "2")

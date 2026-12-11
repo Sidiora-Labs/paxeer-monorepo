@@ -176,6 +176,43 @@
     "ctes": []
   },
   {
+    "id": "canonicalsource/canonicalsource.Read.1",
+    "file": "sdk/launchpad/shared/canonicalsource/freshness.go",
+    "function": "Read",
+    "line": 161,
+    "expression": "freshnessSQL",
+    "sql": "SELECT\n w.typed_complete_height,\n (SELECT h.height::bigint FROM indexer.indexer_committed_heads_v2 h\n   WHERE h.chain_id=$1 AND h.integrity='healthy' ORDER BY h.height DESC LIMIT 1),\n EXISTS(SELECT 1 FROM indexer.indexer_ingest_leases_v1 l\n   WHERE l.chain_id=$1 AND l.stream_id=$2 AND l.expires_at>clock_timestamp()),\n COALESCE((SELECT b.completed_at<clock_timestamp()-make_interval(secs=>$3::double precision)\n   FROM indexer.indexer_block_completeness_v1 b\n   WHERE b.chain_id=$1 AND b.stream_id=$2 AND b.height=w.typed_complete_height), true)\nFROM (SELECT 1) AS one\nLEFT JOIN indexer.indexer_ingest_watermarks_v1 w ON w.chain_id=$1 AND w.stream_id=$2",
+    "bindings": {},
+    "roles": [
+      "api_rest_runtime"
+    ],
+    "package": "sdk/launchpad/shared/canonicalsource",
+    "kinds": [
+      "SELECT"
+    ],
+    "tables": [
+      "indexer.indexer_block_completeness_v1",
+      "indexer.indexer_committed_heads_v2",
+      "indexer.indexer_ingest_leases_v1",
+      "indexer.indexer_ingest_watermarks_v1"
+    ],
+    "sequences": [],
+    "functions": [
+      "clock_timestamp",
+      "make_interval"
+    ],
+    "columns": [
+      "chain_id",
+      "completed_at",
+      "expires_at",
+      "height",
+      "integrity",
+      "stream_id",
+      "typed_complete_height"
+    ],
+    "ctes": []
+  },
+  {
     "id": "production/migrations.CatalogFingerprint.1",
     "file": "sdk/launchpad/shared/db/production/migrations.go",
     "function": "CatalogFingerprint",

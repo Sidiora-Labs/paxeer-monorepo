@@ -19,12 +19,14 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/discovery"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/notifications"
 	sharedauth "github.com/Sidiora-Technologies/KindleLaunch/shared/auth"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
 	sharedsecrets "github.com/Sidiora-Technologies/KindleLaunch/shared/secrets"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/telemetry"
@@ -72,6 +74,7 @@ type App struct {
 	streamRelay      *streamRelay
 	admission        *rest.Admission
 	authority        *networkAuthority
+	sourceFreshness  *sourceFreshness
 	discoveryRuntime *notifications.HTTPRuntime
 	privateHandler   http.Handler
 	privateTLS       *tls.Config
@@ -299,12 +302,38 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 	})
 	limiter := ratelimit.NewLimiter(cfg.MaxInFlightRequests)
 
+	// The production accounting read model backs the frozen v2 reads
+	// registered below (RegisterAccountingV2WithAdmission, RegisterProductionReads).
+	// Their canonical source is read for the indexer_lag readiness check and
+	// the envelopes' quality.
+	var accountingModel *store.AccountingReadModel
+	var freshness *sourceFreshness
+	if cfg.NodeEnv == literalProduction && cfg.APIRole == literalRest {
+		var readConfig store.AccountingReadConfig
+		if err := config.ReadBoundDocument(cfg.AccountingReadFile, cfg.AccountingReadSHA256, &readConfig); err != nil {
+			return nil, err
+		}
+		model, err := store.NewAccountingReadModel(pool, readConfig)
+		if err != nil {
+			return nil, err
+		}
+		accountingModel = model
+		sourceConfig, err := canonicalsource.ConfigFromEnv(os.Getenv)
+		if err != nil {
+			return nil, err
+		}
+		if freshness, err = newSourceFreshness(pool, readConfig.SourceStream, sourceConfig); err != nil {
+			return nil, err
+		}
+		secretChecks[indexerLagCheck] = freshness.Ready
+	}
+
 	app := &App{secretStop: secretStop, tracker: tracker,
 		Broker: br,
 		cfg:    *cfg,
 		logger: logger,
 		pool:   pool,
-		nats:   nc, privateStream: privateStream, fanout: fanout, streamConsumers: streamConsumers, streamRelay: relay, admission: admission, authority: authority,
+		nats:   nc, privateStream: privateStream, fanout: fanout, streamConsumers: streamConsumers, streamRelay: relay, admission: admission, authority: authority, sourceFreshness: freshness,
 		redis:   rdb,
 		subRdb:  subRdb,
 		wsHub:   wsHub,
@@ -337,23 +366,6 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 				sseHub.Register(gr)
 			}
 		})
-	}
-
-	// The production accounting read model backs the frozen v2 reads
-	// registered below (RegisterAccountingV2WithAdmission, RegisterProductionReads).
-	var accountingModel *store.AccountingReadModel
-	if cfg.NodeEnv == literalProduction && cfg.APIRole == literalRest {
-		var readConfig store.AccountingReadConfig
-		if err := config.ReadBoundDocument(cfg.AccountingReadFile, cfg.AccountingReadSHA256, &readConfig); err != nil {
-			app.Close()
-			return nil, err
-		}
-		model, err := store.NewAccountingReadModel(pool, readConfig)
-		if err != nil {
-			app.Close()
-			return nil, err
-		}
-		accountingModel = model
 	}
 
 	if cfg.NodeEnv == literalProduction && cfg.APIRole == literalRest {
@@ -406,7 +418,7 @@ func (a *App) registerREST(ctx context.Context, router chi.Router, st *store.Sto
 			return
 		}
 		// Production snapshots include launched chains, their revenue and pool home chains.
-		if registrationErr = rest.RegisterProductionReads(gr, rest.ProductionReadOptions{Model: model, Stream: a.privateStream, Store: st, PoolFeePolicy: a.authority.poolFeePolicy, StatsOrigin: a.cfg.StatsURL, RegisterSnapshots: true, Admission: a.admission, AllowedOrigins: allowedOrigins, TrustedProxyCIDRs: trustedProxies}); registrationErr != nil {
+		if registrationErr = rest.RegisterProductionReads(gr, rest.ProductionReadOptions{Model: model, Stream: a.privateStream, Store: st, PoolFeePolicy: a.authority.poolFeePolicy, SourceBehind: a.sourceBehind(), StatsOrigin: a.cfg.StatsURL, RegisterSnapshots: true, Admission: a.admission, AllowedOrigins: allowedOrigins, TrustedProxyCIDRs: trustedProxies}); registrationErr != nil {
 			return
 		}
 		a.authority.Register(gr, a.admission)
@@ -417,6 +429,15 @@ func (a *App) registerREST(ctx context.Context, router chi.Router, st *store.Sto
 		registrationErr = rest.RegisterV2SearchProxy(gr, a.cfg.StatsURL)
 	})
 	return registrationErr
+}
+
+// sourceBehind is the envelopes' reading of the canonical source, or nil
+// where the source is not read.
+func (a *App) sourceBehind() func(context.Context) bool {
+	if a.sourceFreshness == nil {
+		return nil
+	}
+	return a.sourceFreshness.Behind
 }
 
 // statusHandler reports live gateway gauges (subscribers, connections, cache,

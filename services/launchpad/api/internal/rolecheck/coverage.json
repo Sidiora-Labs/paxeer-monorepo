@@ -11,6 +11,12 @@
       "functions": []
     },
     {
+      "file": "sdk/launchpad/shared/canonicalsource/freshness.go",
+      "functions": [
+        "Read"
+      ]
+    },
+    {
       "file": "sdk/launchpad/shared/db/production/migrations.go",
       "functions": [
         "CheckReadiness",

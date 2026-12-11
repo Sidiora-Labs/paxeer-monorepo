@@ -13114,7 +13114,40 @@
             "height",
             "block_hash",
             "fetch_complete",
-            "required_decode_complete"
+            "required_decode_complete",
+            "completed_at"
+          ],
+          "argument_types": [],
+          "grant_option": false,
+          "view": true
+        },
+        {
+          "schema": "indexer",
+          "object": "indexer_ingest_leases_v1",
+          "object_kind": "view",
+          "privileges": [
+            "SELECT"
+          ],
+          "columns": [
+            "chain_id",
+            "stream_id",
+            "expires_at"
+          ],
+          "argument_types": [],
+          "grant_option": false,
+          "view": true
+        },
+        {
+          "schema": "indexer",
+          "object": "indexer_ingest_watermarks_v1",
+          "object_kind": "view",
+          "privileges": [
+            "SELECT"
+          ],
+          "columns": [
+            "chain_id",
+            "stream_id",
+            "typed_complete_height"
           ],
           "argument_types": [],
           "grant_option": false,

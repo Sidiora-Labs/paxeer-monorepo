@@ -782,6 +782,11 @@ func (s AccountingProjectionSource) Fetch(ctx context.Context, request Projectio
 	if e != nil && !untraded {
 		return result, e
 	}
+	if s.Candles && !untraded && r.ExpectedSnapshot == "" {
+		if page.Watermark, e = candleSourceWatermark(page); e != nil {
+			return result, e
+		}
+	}
 	body, e := s.Encode(page)
 	if e != nil {
 		return result, e
@@ -818,6 +823,55 @@ func (s AccountingProjectionSource) Fetch(ctx context.Context, request Projectio
 		return Projection{}, &untradedAccountingPage{projection: result}
 	}
 	return result, nil
+}
+
+// candleSourceWatermark sets the first page's watermark observedAt to the
+// series' source time: the newest source event time among the page's
+// candles (a candle's close is its newest fill, so on the page holding the
+// series head this is the head's block time). Continuation pages keep the
+// time their cursor carries from the first page. A page without candles keeps
+// its watermark.
+func candleSourceWatermark(page store.AccountingPage) (json.RawMessage, error) {
+	if len(page.Items) == 0 || len(page.Watermark) == 0 || string(page.Watermark) == literalNull {
+		return page.Watermark, nil
+	}
+	var newest time.Time
+	for _, raw := range page.Items {
+		var candle struct {
+			Close struct {
+				Source struct {
+					ObservedAt string `json:"observedAt"`
+				} `json:"source"`
+			} `json:"close"`
+		}
+		if json.Unmarshal(raw, &candle) != nil {
+			return nil, store.ErrDataIntegrity
+		}
+		observed, e := time.Parse("2006-01-02T15:04:05.000Z", candle.Close.Source.ObservedAt)
+		if e != nil {
+			return nil, store.ErrDataIntegrity
+		}
+		if observed.After(newest) {
+			newest = observed
+		}
+	}
+	var watermark map[string]json.RawMessage
+	if json.Unmarshal(page.Watermark, &watermark) != nil || watermark == nil {
+		return nil, store.ErrDataIntegrity
+	}
+	observedAt, e := json.Marshal(newest.UTC().Format("2006-01-02T15:04:05.000Z"))
+	if e != nil {
+		return nil, e
+	}
+	watermark["observedAt"] = observedAt
+	out, e := json.Marshal(watermark)
+	if e != nil {
+		return nil, e
+	}
+	if e = interfaces.ValidateJSON("Watermark", out); e != nil {
+		return nil, store.ErrDataIntegrity
+	}
+	return out, nil
 }
 
 func sameProjectionJSON(a, b []byte) bool {

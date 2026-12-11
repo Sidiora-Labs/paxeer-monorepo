@@ -509,10 +509,36 @@ func platformMetricsV2(st *store.Store) http.HandlerFunc {
 			TotalMarketCap       *string `json:"totalMarketCap"`
 			TotalTransactions24h *int64  `json:"totalTransactions24h"`
 			NewTokens24h         *int64  `json:"newTokens24h"`
+			// The source block the figures stand at, the end of their
+			// windows (that block's time) and whether this is the last good
+			// document served while the source is not current; absent from
+			// an aggregate written before the stats workers carried them.
+			WindowEnd int64              `json:"windowEnd"`
+			Watermark *platformWatermark `json:"watermark"`
+			Stale     bool               `json:"stale"`
 		}
-		if json.Unmarshal(cached, &metrics) != nil || metrics.UpdatedAt <= 0 || metrics.UniqueTraders24h < 0 || metrics.TotalTokensLaunched < 0 {
+		if json.Unmarshal(cached, &metrics) != nil || metrics.UpdatedAt <= 0 || metrics.UniqueTraders24h < 0 || metrics.TotalTokensLaunched < 0 || metrics.WindowEnd < 0 {
 			WriteV2APIError(w, r, 503, literalINTEGRITYQUARANTINED)
 			return
+		}
+		// generatedAt is the time the figures refer to: the end of their
+		// windows, which is the source block's time when a watermark is set.
+		generatedAt := metrics.UpdatedAt
+		if metrics.WindowEnd > 0 {
+			generatedAt = metrics.WindowEnd
+		}
+		var watermark any
+		if metrics.Watermark != nil {
+			carried, err := metrics.Watermark.envelope()
+			if err != nil {
+				WriteV2APIError(w, r, 503, literalINTEGRITYQUARANTINED)
+				return
+			}
+			watermark = carried
+		}
+		quality := envelopeQuality(r)
+		if metrics.Stale {
+			quality = qualityStale
 		}
 		data := map[string]any{"volumeUsdlRaw": metrics.TotalVolume24h, "pools": strconv.FormatInt(metrics.TotalTokensLaunched, 10), "activeWallets": strconv.FormatInt(metrics.UniqueTraders24h, 10)}
 		if metrics.TotalMarketCap != nil {
@@ -532,7 +558,7 @@ func platformMetricsV2(st *store.Store) http.HandlerFunc {
 			}
 			data[name] = strconv.FormatInt(*count, 10)
 		}
-		body, err := json.Marshal(map[string]any{literalRequestId: responseRequestID(w), literalData: data, literalRevision: nil, literalWatermark: nil, literalQuality: literalPartial, literalNextCursor: nil, literalGeneratedAt: time.Unix(metrics.UpdatedAt, 0).UTC().Format("2006-01-02T15:04:05.000Z")})
+		body, err := json.Marshal(map[string]any{literalRequestId: responseRequestID(w), literalData: data, literalRevision: nil, literalWatermark: watermark, literalQuality: quality, literalNextCursor: nil, literalGeneratedAt: time.Unix(generatedAt, 0).UTC().Format("2006-01-02T15:04:05.000Z")})
 		if err != nil || len(body) > store.PublicJSONMaxBytes || interfaces.ValidateJSON("PlatformResponse", body) != nil {
 			WriteV2APIError(w, r, 503, literalINTEGRITYQUARANTINED)
 			return
@@ -541,4 +567,30 @@ func platformMetricsV2(st *store.Store) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(body)
 	}
+}
+
+// platformWatermark is the canonical source block the stats workers' platform
+// document stands at; BlockTime (unix seconds) is when the source recorded the
+// block complete.
+type platformWatermark struct {
+	ChainID      string `json:"chainId"`
+	SourceStream string `json:"sourceStream"`
+	Height       string `json:"height"`
+	BlockHash    string `json:"blockHash"`
+	BlockTime    int64  `json:"blockTime"`
+}
+
+// envelope is the carried source block as the public Watermark. The document
+// is a projection at that height, so the height is its projection revision.
+func (p platformWatermark) envelope() (map[string]any, error) {
+	height, err := strconv.ParseUint(p.Height, 10, 63)
+	if err != nil || height == 0 || strconv.FormatUint(height, 10) != p.Height || p.ChainID != "125" || p.SourceStream == "" || p.BlockTime <= 0 || p.BlockTime > 253402300799 {
+		return nil, store.ErrDataIntegrity
+	}
+	watermark := map[string]any{literalChainId: "125", "height": p.Height, "blockHash": p.BlockHash, "projectionRevision": p.Height, "observedAt": time.Unix(p.BlockTime, 0).UTC().Format("2006-01-02T15:04:05.000Z"), "integrity": "healthy"}
+	raw, err := json.Marshal(watermark)
+	if err != nil || interfaces.ValidateJSON("Watermark", raw) != nil {
+		return nil, store.ErrDataIntegrity
+	}
+	return watermark, nil
 }
