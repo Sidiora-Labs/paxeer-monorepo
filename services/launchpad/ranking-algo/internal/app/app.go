@@ -57,6 +57,7 @@ const (
 	metricsPath     = "/metrics"
 	healthLivePath  = "/health/live"
 	healthReadyPath = "/health/ready"
+	healthBuildPath = "/health/build"
 )
 
 // App is a fully-wired, ready-to-run ranking-algo service.
@@ -272,7 +273,7 @@ func Run(parent context.Context) error {
 
 func healthOnlyHandler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != healthLivePath && r.URL.Path != healthReadyPath {
+		if r.URL.Path != healthLivePath && r.URL.Path != healthReadyPath && r.URL.Path != healthBuildPath {
 			http.NotFound(w, r)
 			return
 		}
@@ -328,6 +329,23 @@ func runtimeHandler(tracker *sharedprocess.Tracker, next http.Handler, metrics *
 			return
 		}
 		tracked.ServeHTTP(w, r)
+	})
+}
+
+// trustedGatewayIngress is the router of the native runtime: health, build
+// identity and metrics paths pass, every other request must carry the pinned
+// gateway client certificate.
+func trustedGatewayIngress(router http.Handler, gatewayDNS, gatewayCertSHA256 string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/health" || request.URL.Path == healthLivePath || request.URL.Path == healthReadyPath || request.URL.Path == healthBuildPath || request.URL.Path == metricsPath {
+			router.ServeHTTP(w, request)
+			return
+		}
+		if request.TLS == nil || len(request.TLS.VerifiedChains) == 0 || len(request.TLS.PeerCertificates) == 0 || request.TLS.PeerCertificates[0].VerifyHostname(gatewayDNS) != nil || fmt.Sprintf("%x", sha256.Sum256(request.TLS.PeerCertificates[0].Raw)) != gatewayCertSHA256 {
+			sharedhttp.WriteJSON(w, 403, map[string]string{"code": "TRUSTED_INGRESS_REQUIRED"})
+			return
+		}
+		router.ServeHTTP(w, request)
 	})
 }
 
@@ -590,17 +608,7 @@ func newNativeApp(ctx context.Context, cfg config.Config, logger *slog.Logger, p
 	if err = tracker.SetReady(); err != nil {
 		return nil, err
 	}
-	ingress := http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-		if request.URL.Path == "/health" || request.URL.Path == healthLivePath || request.URL.Path == healthReadyPath || request.URL.Path == metricsPath {
-			router.ServeHTTP(w, request)
-			return
-		}
-		if request.TLS == nil || len(request.TLS.VerifiedChains) == 0 || len(request.TLS.PeerCertificates) == 0 || request.TLS.PeerCertificates[0].VerifyHostname(b.GatewayDNS) != nil || fmt.Sprintf("%x", sha256.Sum256(request.TLS.PeerCertificates[0].Raw)) != b.GatewayCertSHA256 {
-			sharedhttp.WriteJSON(w, 403, map[string]string{"code": "TRUSTED_INGRESS_REQUIRED"})
-			return
-		}
-		router.ServeHTTP(w, request)
-	})
+	ingress := trustedGatewayIngress(router, b.GatewayDNS, b.GatewayCertSHA256)
 	owned = true
 	return &App{native: native, secretStop: secretStop, tracker: tracker, Router: runtimeHandler(tracker, ingress, metrics), cfg: cfg, pool: pool, redis: rdb}, nil
 }

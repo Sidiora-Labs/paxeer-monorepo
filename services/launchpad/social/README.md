@@ -12,3 +12,5 @@ configured is not registered.
 The `ranking-visibility` authority route returns a complete snapshot for an
 empty market set: `pools` is `{}`, `observedAt` records the read time, and
 `revision` is the 64-character SHA-256 digest of the empty set.
+
+The health listener that runs beside the TLS listener answers `GET /health/build` without a key, with the commit the binary was built from (`unknown` when none was linked).

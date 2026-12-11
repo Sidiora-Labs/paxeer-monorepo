@@ -591,7 +591,7 @@ func Run(parent context.Context) error {
 
 func healthOnlyHandler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/health/live" && r.URL.Path != "/health/ready" && r.URL.Path != metricsPath {
+		if r.URL.Path != "/health/live" && r.URL.Path != "/health/ready" && r.URL.Path != "/health/build" && r.URL.Path != metricsPath {
 			http.NotFound(w, r)
 			return
 		}
