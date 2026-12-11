@@ -36,6 +36,7 @@ func TestCoordinatorPublishesCompleteEmptyUniverse(t *testing.T) {
 	}{
 		{`INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES(125,$1,'indexer-1',1,clock_timestamp()+interval '1 minute')`, []any{stream}},
 		{`INSERT INTO indexer.indexer_ingest_watermarks(chain_id,stream_id,raw_complete_height,typed_complete_height) VALUES(125,$1,200,200)`, []any{stream}},
+		{`INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,$1,200,'0x'||lpad(to_hex(200),64,'0'),'healthy','primary')`, []any{stream}},
 		{`INSERT INTO indexer.indexer_block_completeness(chain_id,stream_id,height,block_hash,raw_count,fetch_complete,required_decode_complete,completed_at) VALUES(125,$1,200,$2,0,true,true,$3)`, []any{stream, blockHash, cutoff.Add(-2 * time.Second)}},
 	} {
 		if _, err := pool.Exec(ctx, statement.query, statement.args...); err != nil {

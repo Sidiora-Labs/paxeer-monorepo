@@ -28,6 +28,7 @@ const executeRight = "EXECUTE"
 const functionKind = "function"
 const storePath = "services/launchpad/ranking-algo/internal/store/"
 const productionPath = "sdk/launchpad/shared/db/production/migrations.go"
+const canonicalSourcePath = "sdk/launchpad/shared/canonicalsource/freshness.go"
 
 func relation(name, columns, rights string) Object {
 	return Object{Kind: "relation", Name: name, Columns: words(columns), Rights: words(rights)}
@@ -47,8 +48,13 @@ func statement(id, file, function string, call int, kind string, objects []Objec
 var Statements = []Statement{
 	statement("input.watermark", storePath+"frozen_inputs.go", "ReadRankingUniverseTxDetailed", 1, selectRight, []Object{
 		relation("indexer.indexer_ingest_watermarks_v1", "raw_complete_height typed_complete_height chain_id stream_id", selectRight),
+	}, ""),
+	statement("input.source_freshness", canonicalSourcePath, "Read", 0, selectRight, []Object{
+		relation("indexer.indexer_ingest_watermarks_v1", "typed_complete_height chain_id stream_id", selectRight),
+		relation("indexer.indexer_committed_heads_v2", "height chain_id integrity", selectRight),
 		relation("indexer.indexer_ingest_leases_v1", "expires_at chain_id stream_id", selectRight),
-	}, "pg_catalog.clock_timestamp"),
+		relation("indexer.indexer_block_completeness_v1", "completed_at chain_id stream_id height", selectRight),
+	}, "pg_catalog.clock_timestamp pg_catalog.make_interval"),
 	statement("input.completeness", storePath+"frozen_inputs.go", "ReadRankingUniverseTxDetailed", 2, selectRight, []Object{
 		relation("indexer.indexer_block_completeness_v1", "block_hash completed_at fetch_complete required_decode_complete chain_id stream_id height", selectRight),
 	}, ""),

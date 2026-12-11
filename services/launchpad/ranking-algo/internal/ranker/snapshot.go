@@ -280,12 +280,36 @@ func BuildSnapshot(in InputSnapshot, category string, trending *Snapshot) (Snaps
 	})
 	return buildFrozenSnapshot(frozen, category, trending)
 }
+
+// sourceStale reports a candidate whose source observation is outside the
+// policy's freshness bound at the cutoff.
+func sourceStale(in InputSnapshot, c Candidate, freshness int64) bool {
+	return c.SourceObservedAt <= 0 || c.SourceObservedAt > in.CutoffTimeUTC || in.CutoffTimeUTC-c.SourceObservedAt > freshness
+}
+
+// allSourceStale reports a non-empty universe in which every candidate would
+// be excluded as source-stale.
+func allSourceStale(in InputSnapshot, freshness int64) bool {
+	for _, c := range in.Candidates {
+		if ValidatePool(c.Pool) != nil || c.SourceRevision == "" || !sourceStale(in, c, freshness) {
+			return false
+		}
+	}
+	return len(in.Candidates) > 0
+}
+
 func buildFrozenSnapshot(frozen InputSnapshot, category string, trending *Snapshot) (Snapshot, error) {
 	p, e := Policy(category)
 	if e != nil {
 		return Snapshot{}, e
 	}
 	in := frozen
+	if allSourceStale(frozen, p.FreshnessSeconds) {
+		// A list that would exclude every candidate as source-stale says
+		// nothing about the market, only that the source stopped; it is
+		// never published, and the previous list stays current.
+		return Snapshot{}, NewRefreshRefusal("source", "stale", ErrUnavailable)
+	}
 	s := Snapshot{input: frozen, category: category, entries: []Scored{}, excluded: []Exclusion{}}
 	s.inputDigest = digest(frozen)
 	excludedTrending := map[string]bool{}
@@ -315,7 +339,7 @@ func buildFrozenSnapshot(frozen InputSnapshot, category string, trending *Snapsh
 			reason = reasonInputInvalid
 		case c.SourceRevision == "":
 			reason = "missing-source-revision"
-		case c.SourceObservedAt <= 0 || c.SourceObservedAt > in.CutoffTimeUTC || in.CutoffTimeUTC-c.SourceObservedAt > p.FreshnessSeconds:
+		case sourceStale(in, c, p.FreshnessSeconds):
 			reason = "source-stale"
 		case c.ModerationObservedAt <= 0 || c.ModerationObservedAt > in.CutoffTimeUTC || in.CutoffTimeUTC-c.ModerationObservedAt > 60:
 			reason = "moderation-stale"

@@ -66,6 +66,7 @@ func productionUniverseDatabase(t *testing.T) *pgxpool.Pool {
 		`CREATE SCHEMA indexer; CREATE SCHEMA stats; CREATE SCHEMA ranking; CREATE SCHEMA recovery; CREATE EXTENSION IF NOT EXISTS pgcrypto;
 		 CREATE TABLE indexer.delivery_partition_positions(projection_version text,partition_kind text,partition_key text,sequence bigint,position jsonb)`,
 		migrationSQL(t, "60000"), migrationSQL(t, "130000"), migrationSQL(t, "130001"), migrationSQL(t, "190001"),
+		migrationSQL(t, "60001"), migrationSQL(t, "60006"),
 		migrationSQL(t, "190000"), migrationSQL(t, "190005"), migrationSQL(t, "190002"), migrationSQL(t, "440000"),
 		migrationSQL(t, "150002"), migrationSQL(t, "150003"), migrationSQL(t, "190004"), migrationSQL(t, "190003"),
 		`INSERT INTO recovery.recovery_control(epoch,region,revision,checkpoint_sha256) VALUES(1,'fixture-loopback',1,repeat('a',64))`,
@@ -179,6 +180,7 @@ func TestProductionUniverseCompletesAndPublishes(t *testing.T) {
 	}
 	exec(`INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES(125,$1,'indexer-1',1,clock_timestamp()+interval '1 minute')`, universeStream)
 	exec(`INSERT INTO indexer.indexer_ingest_watermarks(chain_id,stream_id,raw_complete_height,typed_complete_height) VALUES(125,$1,200,200)`, universeStream)
+	exec(`INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,$1,200,'0x'||lpad(to_hex(200),64,'0'),'healthy','primary')`, universeStream)
 	exec(`INSERT INTO indexer.indexer_block_completeness(chain_id,stream_id,height,block_hash,raw_count,fetch_complete,required_decode_complete,completed_at) VALUES(125,$1,200,$2,0,true,true,$3)`, universeStream, fmt.Sprintf("0x%064x", 200), cutoff.Add(-2*time.Second))
 
 	visibility := newFixtureVisibility(t, cutoff.Add(-time.Second), map[string]bool{poolA: true, poolB: true, poolC: false})
@@ -573,6 +575,7 @@ func TestProductionUniverseRejectsIncoherentProjection(t *testing.T) {
 	for _, sql := range []string{
 		`INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES(125,'` + universeStream + `','indexer-1',1,clock_timestamp()+interval '1 minute')`,
 		`INSERT INTO indexer.indexer_ingest_watermarks(chain_id,stream_id,raw_complete_height,typed_complete_height) VALUES(125,'` + universeStream + `',200,200)`,
+		`INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,'` + universeStream + `',200,'0x'||lpad(to_hex(200),64,'0'),'healthy','primary')`,
 	} {
 		if _, err := pool.Exec(ctx, sql); err != nil {
 			t.Fatal(err)

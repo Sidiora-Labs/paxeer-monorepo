@@ -198,6 +198,13 @@ func TestCategoryExclusionsAndFormulaComponents(t *testing.T) {
 			c.Pool.Volume1h = "12garbage"
 		}
 		s, e := BuildSnapshot(in, "trending", nil)
+		if scenario == "stale" {
+			// The only candidate source-stale: the list is refused.
+			if step, class, refused := RefreshRefusalDetails(e); !refused || step != "source" || class != "stale" {
+				t.Fatalf("source-stale list published: %v", e)
+			}
+			continue
+		}
 		if e != nil || len(s.Entries()) != 0 || len(s.Exclusions()) != 1 {
 			t.Fatalf("%s not excluded: %v", scenario, e)
 		}
@@ -226,6 +233,13 @@ func TestSnapshotTimestampExtremaAndMetadataBounds(t *testing.T) {
 				in.Candidates[0].SourceObservedAt = observed
 			}
 			s, e := BuildSnapshot(in, "trending", nil)
+			if !moderation {
+				// The only candidate source-stale: the list is refused.
+				if step, class, refused := RefreshRefusalDetails(e); !refused || step != "source" || class != "stale" {
+					t.Fatalf("timestamp %d source-stale list published: %v", observed, e)
+				}
+				continue
+			}
 			if e != nil || len(s.Entries()) != 0 || len(s.Exclusions()) != 1 {
 				t.Fatalf("timestamp %d moderation %v admitted: %v", observed, moderation, e)
 			}

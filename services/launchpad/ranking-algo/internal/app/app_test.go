@@ -446,6 +446,7 @@ func TestNewServesAndRanks(t *testing.T) {
 		}{
 			{`INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES(125,$1,'indexer-1',1,clock_timestamp()+interval '10 minutes')`, []any{sourceStream}},
 			{`INSERT INTO indexer.indexer_ingest_watermarks(chain_id,stream_id,raw_complete_height,typed_complete_height) VALUES(125,$1,200,200)`, []any{sourceStream}},
+			{`INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,$1,200,'0x'||lpad(to_hex(200),64,'0'),'healthy','primary')`, []any{sourceStream}},
 			{`INSERT INTO indexer.indexer_block_completeness(chain_id,stream_id,height,block_hash,raw_count,fetch_complete,required_decode_complete,completed_at) VALUES(125,$1,200,$2,0,true,true,$3)`, []any{sourceStream, "0x" + strings.Repeat("c8", 32), now}},
 			{`INSERT INTO indexer.indexer_canonical_creations(token,pool,creator,factory,optical,nft_id,height,block_hash,transaction_hash,transaction_index,log_index,block_timestamp,provenance,payload) VALUES($1,$2,$3,$3,$3,1,150,$4,$5,0,0,$6,'{}','{}')`, []any{"0x" + strings.Repeat("7", 40), "0x" + strings.Repeat("a", 40), "0x" + strings.Repeat("1", 40), "0x" + strings.Repeat("96", 32), "0x" + hex.EncodeToString(make([]byte, 32)), now.Unix() - 600}},
 		} {

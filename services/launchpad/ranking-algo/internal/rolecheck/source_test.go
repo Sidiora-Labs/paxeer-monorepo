@@ -134,6 +134,33 @@ func (r *sourceReader) returnText(t *testing.T, path, name string, bindings map[
 	return ""
 }
 
+// constant resolves a package-level string constant declared in path.
+func (r *sourceReader) constant(t *testing.T, path, name string, bindings map[string]string) (string, bool) {
+	t.Helper()
+	file, ok := r.files[path]
+	if !ok {
+		return "", false
+	}
+	for _, decl := range file.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			value, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for i, ident := range value.Names {
+				if ident.Name == name && i < len(value.Values) {
+					return r.text(t, path, value.Values[i], bindings), true
+				}
+			}
+		}
+	}
+	return "", false
+}
+
 type resolvedStatement struct {
 	SQL     string
 	Table   pgx.Identifier
@@ -194,6 +221,12 @@ func (r *sourceReader) resolve(t *testing.T, s Statement) resolvedStatement {
 			}
 			return true
 		})
+		if !found {
+			if value, ok := r.constant(t, s.File, name.Name, bindings); ok {
+				bindings[name.Name] = value
+				found = true
+			}
+		}
 		if !found {
 			t.Fatalf("%s: SQL variable %s absent", s.ID, name.Name)
 		}

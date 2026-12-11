@@ -78,6 +78,7 @@ func openFillsUniverse(t *testing.T, addresses []string) (*pgxpool.Pool, *Canoni
 	for _, statement := range []string{
 		`INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES(125,'` + universeStream + `','indexer-1',1,clock_timestamp()+interval '1 minute')`,
 		`INSERT INTO indexer.indexer_ingest_watermarks(chain_id,stream_id,raw_complete_height,typed_complete_height) VALUES(125,'` + universeStream + `',200,200)`,
+		`INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,'` + universeStream + `',200,'0x'||lpad(to_hex(200),64,'0'),'healthy','primary')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatal(err)
@@ -127,7 +128,7 @@ func TestProductionUniverseOpenFillsFresh(t *testing.T) {
 	}
 	for i, candidate := range in.Candidates {
 		want := baseline.Candidates[i]
-		if want.SourceObservedAt != cutoff.Unix()-2 {
+		if want.SourceObservedAt != cutoff.Unix() {
 			t.Fatalf("committed observation = %d", want.SourceObservedAt)
 		}
 		if candidate.Pool.PoolAddress == poolA {
@@ -146,7 +147,7 @@ func TestProductionUniverseOpenFillsStaleAndRecovery(t *testing.T) {
 	insertFill(t, pool, 2, openFillsTrade(poolB, 102, cutoff.Unix()-600))
 	insertOpenFill(t, pool, 3, openFillsTrade(poolA, 190, cutoff.Unix()-120))
 	in := freezeOpenFills(t, pool, reader, cutoff)
-	if len(in.Candidates) != 2 || in.OpenFillPools != 1 || in.Candidates[0].SourceObservedAt != cutoff.Unix()-121 || in.Candidates[1].SourceObservedAt != cutoff.Unix()-2 {
+	if len(in.Candidates) != 2 || in.OpenFillPools != 1 || in.Candidates[0].SourceObservedAt != cutoff.Unix()-121 || in.Candidates[1].SourceObservedAt != cutoff.Unix() {
 		t.Fatalf("stale pool observation: %+v", in)
 	}
 	assertOpenFillsLists(t, in, true)
@@ -157,7 +158,7 @@ FROM indexer.indexer_accounting_fills WHERE source_fill_id=$3`, uuid.NewString()
 		t.Fatal(err)
 	}
 	recovered := freezeOpenFills(t, pool, reader, cutoff)
-	if len(recovered.Candidates) != 2 || recovered.OpenFillPools != 0 || recovered.Candidates[0].SourceObservedAt != cutoff.Unix()-2 || recovered.Candidates[0].Pool.Volume24h != "2.000000" {
+	if len(recovered.Candidates) != 2 || recovered.OpenFillPools != 0 || recovered.Candidates[0].SourceObservedAt != cutoff.Unix() || recovered.Candidates[0].Pool.Volume24h != "2.000000" {
 		t.Fatalf("committed pool observation: %+v", recovered)
 	}
 	assertOpenFillsLists(t, recovered, false)
@@ -216,7 +217,7 @@ func TestProductionUniverseOpenFillsOldest(t *testing.T) {
 		want int64
 	}{
 		{"oldest timestamp", []int64{10, 120, 30}, 121},
-		{"cutoff completion cap", []int64{0, 0, 0}, 2},
+		{"fill at the cutoff", []int64{0, 0, 0}, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pool, reader, cutoff := openFillsUniverse(t, []string{poolA})
@@ -241,7 +242,7 @@ func TestProductionUniverseOpenFillsCutoffAndProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := freezeOpenFills(t, pool, reader, cutoff)
-	if len(in.Candidates) != 2 || in.OpenFillPools != 1 || in.Candidates[0].SourceObservedAt != cutoff.Unix()-2 || in.Candidates[1].SourceObservedAt != cutoff.Unix()-11 || in.Candidates[1].Pool.Volume24h != "0.000000" {
+	if len(in.Candidates) != 2 || in.OpenFillPools != 1 || in.Candidates[0].SourceObservedAt != cutoff.Unix() || in.Candidates[1].SourceObservedAt != cutoff.Unix()-11 || in.Candidates[1].Pool.Volume24h != "0.000000" {
 		t.Fatalf("cutoff/projection isolation: %+v", in)
 	}
 }
@@ -265,7 +266,7 @@ func TestProductionUniverseOpenFillsThousandPools(t *testing.T) {
 		t.Fatalf("1000-pool freeze: candidates=%d open=%d elapsed=%s", len(in.Candidates), in.OpenFillPools, elapsed)
 	}
 	for i, candidate := range in.Candidates {
-		want := cutoff.Unix() - 2
+		want := cutoff.Unix()
 		if i < 400 {
 			want = cutoff.Unix() - 11
 		}
@@ -316,6 +317,7 @@ func CanonicalPublicationDatabase(t *testing.T, cutoff time.Time) *pgxpool.Pool 
 	for _, statement := range []string{
 		`INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES(125,'canonical','indexer-1',1,clock_timestamp()+interval '1 minute')`,
 		`INSERT INTO indexer.indexer_ingest_watermarks(chain_id,stream_id,raw_complete_height,typed_complete_height) VALUES(125,'canonical',200,200)`,
+		`INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,'canonical',200,'0x'||lpad(to_hex(200),64,'0'),'healthy','primary')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatal(err)

@@ -243,6 +243,7 @@ func TestRunNativeServesPublishesAndStops(t *testing.T) {
 	for _, sql := range []string{
 		`INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES(125,'chain125-canonical','indexer-1',1,clock_timestamp()+interval '10 minutes')`,
 		`INSERT INTO indexer.indexer_ingest_watermarks(chain_id,stream_id,raw_complete_height,typed_complete_height) VALUES(125,'chain125-canonical',200,200)`,
+		`INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,'chain125-canonical',200,'0x'||lpad(to_hex(200),64,'0'),'healthy','primary')`,
 		`INSERT INTO indexer.indexer_block_completeness(chain_id,stream_id,height,block_hash,raw_count,fetch_complete,required_decode_complete,completed_at) VALUES(125,'chain125-canonical',200,'0x` + strings.Repeat("c8", 32) + `',0,true,true,clock_timestamp())`,
 	} {
 		if _, err := admin.Exec(ctx, sql); err != nil {

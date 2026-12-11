@@ -40,6 +40,7 @@ func publicationRecoverySeed(t *testing.T, dsn string, cutoff time.Time) {
 	}
 	exec(`INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES(125,$1,'indexer-1',1,clock_timestamp()+interval '10 minutes')`, sourceStream)
 	exec(`INSERT INTO indexer.indexer_ingest_watermarks(chain_id,stream_id,raw_complete_height,typed_complete_height) VALUES(125,$1,200,200)`, sourceStream)
+	exec(`INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,$1,200,'0x'||lpad(to_hex(200),64,'0'),'healthy','primary')`, sourceStream)
 	exec(`INSERT INTO indexer.indexer_block_completeness(chain_id,stream_id,height,block_hash,raw_count,fetch_complete,required_decode_complete,completed_at) VALUES(125,$1,200,$2,122,true,true,$3)`, sourceStream, "0x"+strings.Repeat("c8", 32), cutoff)
 	for i := 1; i <= 61; i++ {
 		address, token := fmt.Sprintf("0x%040x", i), fmt.Sprintf("0x%040x", i+1000)

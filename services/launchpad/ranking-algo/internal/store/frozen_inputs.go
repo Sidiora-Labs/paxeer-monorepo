@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"math/big"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/ranking-algo/internal/ranker"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
 	v1 "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v1"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -102,13 +104,40 @@ type CanonicalInputReader struct {
 	SourceSchema, StatsSchema, SourceStream, ProjectionVersion string
 	Visibility                                                 VisibilityReader
 	Evidence                                                   *HTTPCanonicalEvidence
+	// Freshness bounds the shared definition of a current canonical source.
+	Freshness canonicalsource.Config
+	// ObserveSource, when set, receives every freshness reading the source
+	// gate takes, whether the run proceeds or not.
+	ObserveSource func(canonicalsource.Freshness)
+}
+
+// canonicalSourceSchema is the schema the shared freshness definition reads.
+const canonicalSourceSchema = "indexer"
+
+// SourceNotCurrent is the cause of a refusal at the "source" step: the shared
+// definition did not find the canonical source current.
+type SourceNotCurrent struct {
+	Reading canonicalsource.Freshness
+	Err     error
+}
+
+func (e *SourceNotCurrent) Error() string {
+	return fmt.Sprintf("canonical source %s: typed height %d, head height %d, lag %d blocks, lease alive %t", e.Reading.State, e.Reading.TypedHeight, e.Reading.HeadHeight, e.Reading.LagBlocks, e.Reading.LeaseAlive)
+}
+
+func (e *SourceNotCurrent) Unwrap() []error {
+	if e.Err != nil {
+		return []error{ranker.ErrUnavailable, e.Err}
+	}
+	return []error{ranker.ErrUnavailable}
 }
 
 func NewCanonicalInputReader(source, stats, stream, version string, visibility VisibilityReader) (*CanonicalInputReader, error) {
 	if !schemaNameValid(source) || !schemaNameValid(stats) || stream == "" || len(stream) > 128 || version == "" || len(version) > 64 || visibility == nil {
 		return nil, ranker.ErrUnavailable
 	}
-	return &CanonicalInputReader{SourceSchema: source, StatsSchema: stats, SourceStream: stream, ProjectionVersion: version, Visibility: visibility}, nil
+	freshness := canonicalsource.Config{MaxLagBlocks: canonicalsource.DefaultMaxLagBlocks, StallSeconds: canonicalsource.DefaultStallSeconds}
+	return &CanonicalInputReader{SourceSchema: source, StatsSchema: stats, SourceStream: stream, ProjectionVersion: version, Visibility: visibility, Freshness: freshness}, nil
 }
 func schemaNameValid(value string) bool {
 	if len(value) < 1 || len(value) > 63 {
@@ -174,13 +203,21 @@ func (r *CanonicalInputReader) ReadRankingUniverseTxDetailed(ctx context.Context
 	if observed := visibility.ObservedAt.Unix(); observed > cutoff.Unix() || cutoff.Unix()-observed > 60 {
 		return in, ranker.NewRefreshRefusal("visibility", "cutoff", ranker.ErrUnavailable)
 	}
-	var raw, typed int64
-	var alive bool
-	err = tx.QueryRow(ctx, "SELECT w.raw_complete_height,w.typed_complete_height,l.expires_at>clock_timestamp() FROM "+r.source("indexer_ingest_watermarks_v1")+" w JOIN "+r.source("indexer_ingest_leases_v1")+" l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1", r.SourceStream).Scan(&raw, &typed, &alive)
+	// The run proceeds only on a source the shared definition calls current,
+	// read in this transaction's snapshot. Otherwise nothing is published and
+	// the previous heads stay current until their freshness lapses.
+	fresh, err := r.readSource(ctx, tx)
 	if err != nil {
 		return in, err
 	}
-	if raw != typed || typed < 1 || !alive {
+	var raw, typed int64
+	err = tx.QueryRow(ctx, "SELECT raw_complete_height,typed_complete_height FROM "+r.source("indexer_ingest_watermarks_v1")+" WHERE chain_id=125 AND stream_id=$1", r.SourceStream).Scan(&raw, &typed)
+	if err != nil {
+		return in, err
+	}
+	// The lease is part of the shared definition; the typed height must be
+	// the one it judged.
+	if raw != typed || typed < 1 || typed != fresh.TypedHeight {
 		return in, ranker.NewRefreshRefusal("watermark", "validation", ranker.ErrUnavailable)
 	}
 	var blockHash string
@@ -236,7 +273,9 @@ func (r *CanonicalInputReader) ReadRankingUniverseTxDetailed(ctx context.Context
 			return in, ranker.NewRefreshRefusal("provenance", "validation", err)
 		}
 		c.SourceRevision = in.Provenance.StatsRevision
-		c.SourceObservedAt = completed.Unix()
+		// The source was found current at the cutoff in this snapshot; only
+		// a pool's own uncommitted fills age its observation.
+		c.SourceObservedAt = cutoff.Unix()
 		if observed, open := openFills[row.pool]; open {
 			c.SourceObservedAt = min(c.SourceObservedAt, observed)
 		}
@@ -262,6 +301,35 @@ func (r *CanonicalInputReader) ReadRankingUniverseTxDetailed(ctx context.Context
 	in.Complete = true
 	return in, nil
 }
+
+// readSource applies the shared definition of a current canonical source to
+// this reader's stream and reports the reading. Anything but current is a
+// refusal at the "source" step whose class is the state.
+func (r *CanonicalInputReader) readSource(ctx context.Context, tx pgx.Tx) (canonicalsource.Freshness, error) {
+	if r.SourceSchema != canonicalSourceSchema {
+		fresh := canonicalsource.Freshness{State: canonicalsource.StateUnavailable}
+		r.observeSource(fresh)
+		return fresh, ranker.NewRefreshRefusal("source", string(fresh.State), &SourceNotCurrent{Reading: fresh, Err: errors.New("source schema is not the canonical source schema")})
+	}
+	fresh, err := canonicalsource.Read(ctx, tx, r.SourceStream, r.Freshness)
+	r.observeSource(fresh)
+	if err != nil {
+		// A failed read is returned like any other failed input query; the
+		// reading that accompanies it is unavailable, so the run still stops.
+		return fresh, err
+	}
+	if fresh.State != canonicalsource.StateCurrent {
+		return fresh, ranker.NewRefreshRefusal("source", string(fresh.State), &SourceNotCurrent{Reading: fresh})
+	}
+	return fresh, nil
+}
+
+func (r *CanonicalInputReader) observeSource(fresh canonicalsource.Freshness) {
+	if r.ObserveSource != nil {
+		r.ObserveSource(fresh)
+	}
+}
+
 func rawUSDLDecimal(raw string) (string, error) {
 	if len(raw) > 156 {
 		return "", ranker.ErrUnavailable

@@ -25,6 +25,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/queue"
 	sharedsecrets "github.com/Sidiora-Technologies/KindleLaunch/shared/secrets"
@@ -352,6 +353,9 @@ type nativeRankingRuntime struct {
 	workers                     sync.WaitGroup
 	refreshMu                   sync.Mutex
 	refreshStep                 map[string]string
+	refusalLogged               map[string]time.Time
+	source                      *canonicalSourceMonitor
+	now                         func() time.Time
 	publicationRecoveryCategory string
 	publicationRecoveryClass    string
 	publicationRecoveryPending  bool
@@ -531,6 +535,16 @@ func newNativeApp(ctx context.Context, cfg config.Config, logger *slog.Logger, p
 		return nil, err
 	}
 	native.reader.Evidence = evidence
+	// One definition of a current source gates the write side, readiness,
+	// the gauges and the heartbeat.
+	sourceConfig, err := canonicalsource.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	native.now = time.Now
+	native.source = newCanonicalSourceMonitor(pool, b.SourceStream, sourceConfig, logger, native.now)
+	native.reader.Freshness = sourceConfig
+	native.reader.ObserveSource = native.source.observe
 	source, err := store.NewFrozenInputs(pool, native.reader)
 	if err != nil {
 		return nil, err
@@ -568,6 +582,7 @@ func newNativeApp(ctx context.Context, cfg config.Config, logger *slog.Logger, p
 	// connection, so the binding's NATS fields are not read.
 	native.stream = delivery.StreamWriter{Schema: "api_stream"}
 	checks["ranking"] = native.ready
+	checks["canonical_source"] = native.source.ready
 	router := sharedhttp.NewRouter(sharedhttp.ServerOptions{CORSOrigins: cfg.CORSAllowedOrigins, Health: sharedhttp.HealthDeps{Custom: checks, State: tracker.Ready, DB: func(c context.Context) error { return cfg.CheckRuntimeSchema(c, pool) }, Redis: func(c context.Context) error { return rdb.Ping(c).Err() }}})
 	router.Group(func(gr chi.Router) { httpapi.RegisterSnapshots(gr, handler) })
 	router.Get("/internal/v2/rankings/inputs", func(w http.ResponseWriter, request *http.Request) {
@@ -582,11 +597,11 @@ func newNativeApp(ctx context.Context, cfg config.Config, logger *slog.Logger, p
 		w.Header().Set("Cache-Control", "no-store")
 		sharedhttp.WriteJSON(w, 200, raw)
 	})
-	if metrics != nil {
-		rankingMetrics := &openFillMetrics{reads: metrics}
-		native.coordinator.ObserveOpenFillPools = rankingMetrics.observe
-		router.Handle(metricsPath, rankingMetrics)
-	}
+	// /metrics is served whether or not request telemetry is configured, so
+	// the source gauges are always scrapeable.
+	rankingMetrics := &openFillMetrics{reads: metrics}
+	native.coordinator.ObserveOpenFillPools = rankingMetrics.observe
+	router.Handle(metricsPath, newRankingMetricsHandler(metrics, rankingMetrics, native.source))
 	if err = tracker.SetReady(); err != nil {
 		return nil, err
 	}
@@ -764,11 +779,144 @@ func (r *nativeRankingRuntime) reportRefresh(newOnly bool, err error) {
 	if r.refreshStep == nil {
 		r.refreshStep = make(map[string]string)
 	}
-	if previous, exists := r.refreshStep[kind]; exists && previous == step {
+	previous, exists := r.refreshStep[kind]
+	if step == "source" {
+		// The source refusal repeats every tick while the source is not
+		// current; it is logged, with the reading, once per minute.
+		now := time.Now()
+		if r.now != nil {
+			now = r.now()
+		}
+		if exists && previous == step && now.Sub(r.refusalLogged[kind]) < sourceRefusalLogInterval {
+			return
+		}
+		r.refreshStep[kind] = step
+		if r.refusalLogged == nil {
+			r.refusalLogged = make(map[string]time.Time)
+		}
+		r.refusalLogged[kind] = now
+		attrs := []any{slog.String("run", kind), slog.String("step", step), slog.String("class", class)}
+		var notCurrent *store.SourceNotCurrent
+		if errors.As(err, &notCurrent) {
+			attrs = append(attrs, canonicalSourceAttrs(notCurrent.Reading)...)
+		}
+		r.logger.Error("ranking refresh refused", attrs...)
+		return
+	}
+	if exists && previous == step {
 		return
 	}
 	r.refreshStep[kind] = step
 	r.logger.Error("ranking refresh refused", slog.String("run", kind), slog.String("step", step), slog.String("class", class))
+}
+
+const (
+	// sourceRefusalLogInterval spaces the repeated source refusal logs.
+	sourceRefusalLogInterval = time.Minute
+	// canonicalSourceHeartbeatInterval spaces the source heartbeat logs.
+	canonicalSourceHeartbeatInterval = 5 * time.Minute
+)
+
+// canonicalSourceMonitor keeps the last reading of the shared current-source
+// definition for the gauges, the heartbeat and readiness.
+type canonicalSourceMonitor struct {
+	querier   canonicalsource.Querier
+	stream    string
+	cfg       canonicalsource.Config
+	logger    *slog.Logger
+	now       func() time.Time
+	mu        sync.Mutex
+	reading   canonicalsource.Freshness
+	heartbeat time.Time
+}
+
+func newCanonicalSourceMonitor(querier canonicalsource.Querier, stream string, cfg canonicalsource.Config, logger *slog.Logger, now func() time.Time) *canonicalSourceMonitor {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	if now == nil {
+		now = time.Now
+	}
+	return &canonicalSourceMonitor{querier: querier, stream: stream, cfg: cfg, logger: logger, now: now, reading: canonicalsource.Freshness{State: canonicalsource.StateUnavailable}}
+}
+
+func canonicalSourceAttrs(f canonicalsource.Freshness) []any {
+	return []any{slog.Int64("typedHeight", f.TypedHeight), slog.Int64("headHeight", f.HeadHeight), slog.Int64("lagBlocks", f.LagBlocks), slog.Bool("leaseAlive", f.LeaseAlive), slog.String("state", string(f.State))}
+}
+
+// observe records a reading and logs the info heartbeat at most once per
+// heartbeat interval.
+func (m *canonicalSourceMonitor) observe(f canonicalsource.Freshness) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.reading = f
+	now := m.now()
+	beat := m.heartbeat.IsZero() || now.Sub(m.heartbeat) >= canonicalSourceHeartbeatInterval
+	if beat {
+		m.heartbeat = now
+	}
+	m.mu.Unlock()
+	if beat {
+		m.logger.Info("canonical source heartbeat", append([]any{slog.String("stream", m.stream)}, canonicalSourceAttrs(f)...)...)
+	}
+}
+
+// ready reads the source and fails, naming the lag, unless it is current.
+func (m *canonicalSourceMonitor) ready(ctx context.Context) error {
+	if m == nil {
+		return ranker.ErrUnavailable
+	}
+	f, err := canonicalsource.Read(ctx, m.querier, m.stream, m.cfg)
+	m.observe(f)
+	if err != nil {
+		return fmt.Errorf("canonical source state=%s: %w", f.State, err)
+	}
+	if f.State != canonicalsource.StateCurrent {
+		return fmt.Errorf("canonical source not current: typedHeight=%d headHeight=%d lagBlocks=%d leaseAlive=%t state=%s", f.TypedHeight, f.HeadHeight, f.LagBlocks, f.LeaseAlive, f.State)
+	}
+	return nil
+}
+
+// writePrometheus writes the three source gauges from the last reading.
+func (m *canonicalSourceMonitor) writePrometheus(w io.Writer) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	f := m.reading
+	m.mu.Unlock()
+	labels := fmt.Sprintf("service=%q,stream=%q", "rankingd", m.stream)
+	_, _ = fmt.Fprintf(w, "# TYPE canonical_source_typed_height gauge\ncanonical_source_typed_height{%s} %d\n", labels, f.TypedHeight)
+	_, _ = fmt.Fprintf(w, "# TYPE canonical_source_head_distance_blocks gauge\ncanonical_source_head_distance_blocks{%s} %d\n", labels, f.LagBlocks)
+	_, _ = fmt.Fprint(w, "# TYPE canonical_source_state gauge\n")
+	for _, state := range []canonicalsource.State{canonicalsource.StateCurrent, canonicalsource.StateBehind, canonicalsource.StateUnavailable} {
+		value := 0
+		if f.State == state {
+			value = 1
+		}
+		_, _ = fmt.Fprintf(w, "canonical_source_state{%s,state=%q} %d\n", labels, string(state), value)
+	}
+}
+
+// newRankingMetricsHandler serves request telemetry when configured, the
+// open-fill gauges and the source gauges.
+func newRankingMetricsHandler(metrics *telemetry.Metrics, fills *openFillMetrics, source *canonicalSourceMonitor) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+		if metrics != nil {
+			_ = metrics.WritePrometheus(w)
+		}
+		if fills != nil {
+			_, _ = fmt.Fprintf(w, "# TYPE ranking_open_fill_pools gauge\nranking_open_fill_pools{run=%q} %d\nranking_open_fill_pools{run=%q} %d\n", "all", fills.all.Load(), "new", fills.new.Load())
+		}
+		source.writePrometheus(w)
+	})
 }
 
 func (r *nativeRankingRuntime) close() {
