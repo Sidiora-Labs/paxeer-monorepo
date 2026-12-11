@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
-import { CapabilityUnavailableError, HttpError, Operations, SdkClient, decodeV2Contract } from '@kindle/sdk';
+import { CapabilityUnavailableError, HttpError, Operations, SdkClient, decodeV2Contract, type V2ContractTypes } from '@kindle/sdk';
 import { serveRecorded, v2Reads, type Replay } from '@/core/test-fixtures/market-production/v2-reads';
 import { fetchPoolDetailListing, fetchPoolListings, poolListing, poolSpotPrice, type Pool } from './pool-listings';
 import { fetchPlatformMetricsV2, PLATFORM_WINDOW } from './platform-metrics';
@@ -13,9 +13,9 @@ let replay: Replay;
 beforeAll(async () => { replay = await serveRecorded(Object.values(recorded)); });
 afterAll(async () => { await replay.close(); });
 
-function operations(): Operations {
+function operations(origin = replay.origin): Operations {
   // production:false only because the replay server listens on plain http.
-  return new Operations(new SdkClient({ apiOrigin: replay.origin, identityOrigin: replay.origin, mediaOrigin: replay.origin, streamOrigin: 'ws://127.0.0.1:1', approvedStreamOrigins: ['ws://127.0.0.1:1'], production: false }));
+  return new Operations(new SdkClient({ apiOrigin: origin, identityOrigin: origin, mediaOrigin: origin, streamOrigin: 'ws://127.0.0.1:1', approvedStreamOrigins: ['ws://127.0.0.1:1'], production: false }));
 }
 const since = () => { const start = replay.requests.length; return () => replay.requests.slice(start); };
 
@@ -82,8 +82,27 @@ describe('IF_PLATFORM platform metrics', () => {
   it('reads the 24h envelope the footer shows', async () => {
     const seen = since();
     const metrics = await fetchPlatformMetricsV2(operations());
-    expect(metrics).toEqual({ window: PLATFORM_WINDOW, volumeUsdlRaw: '147278912', pools: '2', activeWallets: '1', totalMarketCapUsdlRaw: '10098226981', trades: '2', newPools: '1', generatedAt: '2026-10-13T07:12:36.000Z' });
+    // The recorded envelope is partial and carries no watermark.
+    expect(metrics).toEqual({ window: PLATFORM_WINDOW, volumeUsdlRaw: '147278912', pools: '2', activeWallets: '1', totalMarketCapUsdlRaw: '10098226981', trades: '2', newPools: '1', generatedAt: '2026-10-13T07:12:36.000Z', quality: 'partial', sourceObservedAt: null });
     expect(seen()).toEqual(['GET /v2/platform/metrics?window=24h']);
+  });
+
+  it('reads the quality and the watermark time of a stale envelope', async () => {
+    // The recorded 24h envelope made stale with a watermark, as the footer data-as-of tests serve it.
+    type PlatformResponse = V2ContractTypes['PlatformResponse'];
+    const sourceTime = '2026-10-12T15:00:00.000Z';
+    const watermark: V2ContractTypes['Watermark'] = { chainId: '125', height: '4200', blockHash: '0x' + '6'.repeat(64), projectionRevision: '4200', integrity: 'healthy', observedAt: sourceTime };
+    const body: PlatformResponse = { ...(recorded.platform24h.body as PlatformResponse), quality: 'stale', watermark };
+    const stale = await serveRecorded([{ ...recorded.platform24h, body }]);
+    try {
+      const metrics = await fetchPlatformMetricsV2(operations(stale.origin));
+      expect(metrics.quality).toBe('stale');
+      expect(metrics.sourceObservedAt).toBe(sourceTime);
+      expect(metrics).toMatchObject({ window: PLATFORM_WINDOW, volumeUsdlRaw: '147278912', pools: '2', activeWallets: '1', generatedAt: '2026-10-13T07:12:36.000Z' });
+      expect(stale.requests).toEqual(['GET /v2/platform/metrics?window=24h']);
+    } finally {
+      await stale.close();
+    }
   });
 
   it('classifies an unserved window as unsupported', async () => {

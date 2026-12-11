@@ -3,10 +3,12 @@
  * The coin page hands the pool snapshot's staleness to the chart: the envelope quality and the chain
  * time it stands at (the snapshot watermark's observedAt, the time the coin header shows). The market
  * frames around the chart are stubbed; only what the layout passes to TvChart is under test.
+ * The layout reads the on-chain registry through React Query once pool detail misses, so it mounts
+ * under a query client, and the registry reader is the stub below: no network is ever asked.
  */
 import React, { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PoolSnapshot } from '@/core/market/pool-resolver';
+import type { PoolRegistryReader, PoolSnapshot } from '@/core/market/pool-resolver';
 import type { TvChartProps } from './tv-chart';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -15,6 +17,8 @@ const pool = '0xce20da50f92d21d8bee497910c782e9aa25b6263';
 const token = '0x1111111111111111111111111111111111111111';
 let snapshot: PoolSnapshot | undefined;
 const charts: TvChartProps[] = [];
+// The registry fallback runs only after a pool detail miss; these snapshots never miss, so it must stay unasked.
+const registry = vi.fn<PoolRegistryReader>(async () => null);
 
 vi.mock('@/core/market/use-pool-snapshot', () => ({ usePoolSnapshot: () => ({ isPending: false, isError: false, data: snapshot, error: null, refetch: async () => {} }) }));
 vi.mock('@/page-modules/token/market-session-context', () => ({
@@ -38,9 +42,10 @@ vi.mock('./trade-panel', () => ({ default: () => null }));
 vi.mock('./live-stream', () => ({ default: () => null }));
 
 const { createRoot } = await import('react-dom/client');
+const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
 const { default: TokenMarketLayout } = await import('./token-market-layout');
 
-afterEach(() => { document.body.innerHTML = ''; charts.length = 0; });
+afterEach(() => { document.body.innerHTML = ''; charts.length = 0; registry.mockClear(); });
 
 function snapshotWith(quality: PoolSnapshot['quality'], envelopeObservedAt: string | null, statsObservedAt: string | null): PoolSnapshot {
   const watermark = (observedAt: string) => ({ observedAt, integrity: 'verified' }) as unknown as NonNullable<PoolSnapshot['watermark']>;
@@ -59,10 +64,13 @@ function renderChart(next: PoolSnapshot | undefined): TvChartProps {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
-  act(() => root.render(<TokenMarketLayout poolAddress={pool} />));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  act(() => root.render(<QueryClientProvider client={client}><TokenMarketLayout poolAddress={pool} registry={registry} /></QueryClientProvider>));
   const props = charts.at(-1);
   act(() => root.unmount());
+  client.clear();
   expect(props).toBeDefined();
+  expect(registry).not.toHaveBeenCalled();
   return props!;
 }
 
