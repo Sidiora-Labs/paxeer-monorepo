@@ -153,7 +153,12 @@ export default function MobileBottomNav() {
             className="mx-auto mt-2 h-1 w-8 shrink-0 rounded-pill bg-surface-3"
           />
           <div className="flex shrink-0 items-center justify-between px-4 pt-1">
-            <h2 className="text-md font-semibold text-text">More</h2>
+            {/* Opening focus lands on the title, as in every sheet built on the frame. Only
+                script focuses it, so it is no Tab stop and draws no ring; the important
+                outline overrides the page's unlayered :focus-visible rule. */}
+            <h2 tabIndex={-1} data-autofocus className="text-md font-semibold text-text outline-none!">
+              More
+            </h2>
             <IconButton label="Close menu" icon={<X />} variant="ghost" size="md" onClick={close} />
           </div>
           <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-2 pb-3 pt-1">
