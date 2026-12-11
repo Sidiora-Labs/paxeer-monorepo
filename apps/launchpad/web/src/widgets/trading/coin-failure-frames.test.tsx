@@ -104,10 +104,10 @@ describe('coin page when the snapshot fails', () => {
     expect(Array.from(container.querySelectorAll('[role="tab"]')).map(tab => tab.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Holders'), 'Trades', 'About', 'Callouts']));
     // The mobile trade CTA (hidden at lg by CSS only) asks a signed-out viewer to sign in.
     expect(container.querySelector('[data-mobile-trade-cta="sign-in"]')?.textContent).toBe('Sign in to trade');
-    // Rail order: trade panel, holders, stats, pool information, creator, market cap vs ATH, description.
+    // Side card order: trade panel, stats, audit, pool information (with market cap vs ATH), creator, description.
     const rail = container.querySelector('aside[aria-label="Trade and coin details"]') as HTMLElement;
-    const order = Array.from(rail.querySelectorAll('form[aria-label="Trade"], section[aria-label="Stats and audit"], h2')).map(node => node.getAttribute('aria-label') ?? node.textContent);
-    expect(order.slice(0, 7)).toEqual(['Trade', 'Holders', 'Stats and audit', 'Pool information', 'Creator', 'Market cap', 'Description']);
+    const order = Array.from(rail.querySelectorAll('form[aria-label="Trade"], h2')).map(node => node.getAttribute('aria-label') ?? node.textContent);
+    expect(order.slice(0, 7)).toEqual(['Trade', 'Stats', 'Audit', 'Pool information', 'Market cap', 'Creator', 'Description']);
 
     // Freshness: a chip inside the header, never a page-wide notice bar above the columns.
     await waitFor(() => container.querySelector('[data-freshness-chip]') !== null);
@@ -137,8 +137,8 @@ describe('coin page when the snapshot fails', () => {
     expect(tradeSlot!.className).not.toContain('xl:block');
     // At md the left rail replaces the bottom nav, so the sticky CTA clears it instead of floating over it.
     expect(container.querySelector('[data-mobile-trade-cta]')?.className).toContain('md:left-rail-width');
-    // Separation by surface contrast only: no strokes on the page frames.
-    for (const node of Array.from(page.querySelectorAll('section, header, aside, [data-tab-unavailable], [data-state]'))) expect(node.className).not.toMatch(BORDER);
+    // Cards carry one low-contrast hairline edge; otherwise separation is by surface contrast only, no strokes.
+    for (const node of Array.from(page.querySelectorAll('section, header, aside, [data-tab-unavailable], [data-state]'))) expect(node.className.replace(/(^|\s)border border-surface-3(?=\s|$)/, '$1')).not.toMatch(BORDER);
 
     expect(Array.from(rail.querySelectorAll('[data-split-frame]')).map(frame => frame.getAttribute('data-split-frame'))).toEqual(['buy vol']);
 

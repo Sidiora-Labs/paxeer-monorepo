@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CircleCheck, CircleQuestionMark, CircleX } from 'lucide-react';
-import { KeyValueRow, PairedBar, PairedBarPlaceholder, SegmentedControl, Skeleton, TabStrip, Tooltip, UnavailableState } from '@/ui/primitives';
+import { CircleCheck, CircleHelp, CircleQuestionMark, CircleX } from 'lucide-react';
+import { KeyValueRow, PairedBar, PairedBarPlaceholder, SegmentedControl, Skeleton, Tooltip, UnavailableState } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import type { PoolStats } from '@/core/market/pool-resolver';
 import { useCandles, type Candle, type CandleInterval } from '@/core/market/use-candles';
@@ -18,7 +18,6 @@ import { formatCount, relativeAge, formatCompactUsd } from '@/utils/format';
 import { userFacingMessage } from '@/core/user-facing-error';
 
 type Window = '5m' | '1h' | '24h';
-type Tab = 'stats' | 'audit';
 
 const windows: Record<Window, { interval: CandleInterval; ms: number; limit: number }> = {
   '5m': { interval: '1m', ms: 5 * 60_000, limit: 10 },
@@ -119,20 +118,53 @@ function auditFromStats(stats: PoolStats | null, createdAt: string | null, now: 
 
 type Verdict = 'pass' | 'fail' | 'unknown';
 
+/** What each audit check reads and when it is flagged; shown behind the help mark after its label. */
+const auditHelp: Record<string, string> = {
+  'Risk rating': 'The risk score the stats service computes for this coin. Flagged unless its level is low.',
+  'Top 10 holders': 'Share of the supply the ten largest wallets hold. Flagged above 50%.',
+  'Creator holdings': 'Share of the supply the creator wallet holds. Flagged above 20%.',
+  'Creator sold': 'Whether the creator wallet has sold any of this coin.',
+  'New coin': 'Whether this coin is still new. New coins are flagged.',
+  Holders: 'Wallets holding this coin, the bonding curve included. Flagged below 10.',
+  Age: 'Time since this coin was created.',
+  Factors: 'What raised the risk score.',
+};
+
+function verdictTone(verdict: Verdict): string {
+  return verdict === 'pass' ? 'text-success' : verdict === 'fail' ? 'text-danger' : 'text-text-faint';
+}
+
 function CheckIcon({ verdict }: { verdict: Verdict }) {
   if (verdict === 'pass') return <CircleCheck aria-hidden="true" className="size-icon-sm text-accent" />;
   if (verdict === 'fail') return <CircleX aria-hidden="true" className="size-icon-sm text-danger" />;
   return <CircleQuestionMark aria-hidden="true" className="size-icon-sm text-text-faint" />;
 }
 
-function CheckRow({ label, verdict, value }: { label: string; verdict: Verdict; value: ReactNode }) {
+/** Small help mark after an audit label: the check's explanation on hover and focus. */
+function HelpMark({ label }: { label: string }) {
+  const text = auditHelp[label] ?? label;
+  return (
+    <Tooltip content={text} align="start">
+      <button type="button" aria-label={`About ${label.toLowerCase()}`} className="inline-flex size-4 items-center justify-center rounded-xs text-text-faint transition-colors hover:text-text"><CircleHelp aria-hidden="true" className="size-3" /></button>
+    </Tooltip>
+  );
+}
+
+/** One audit check as a label over its value; the value carries the gain colour when it passes and the loss colour when flagged. */
+function AuditPair({ label, verdict, value, wide = false }: { label: string; verdict: Verdict; value: ReactNode; wide?: boolean }) {
   const spoken = verdict === 'pass' ? 'pass' : verdict === 'fail' ? 'flagged' : 'unknown';
   return (
-    <KeyValueRow
-      label={label}
-      value={value === null ? null : <span className="inline-flex items-center gap-1.5"><CheckIcon verdict={verdict} /><span className="sr-only">{spoken}: </span>{value}</span>}
-    />
+    <div data-audit-check={label} className={`flex min-w-0 flex-col gap-0.5 ${wide ? 'col-span-3' : ''}`}>
+      <dt className="flex items-center gap-1 text-xs text-text-muted">{label}<HelpMark label={label} /></dt>
+      <dd className={`min-w-0 text-sm font-semibold tabular-nums ${value === null ? 'text-text-faint' : verdictTone(verdict)}`}>
+        {value === null ? <span aria-label="No data">—</span> : <span className="inline-flex flex-wrap items-center gap-1"><span className="sr-only">{spoken}: </span>{value}</span>}
+      </dd>
+    </div>
   );
+}
+
+function CheckRow({ label, verdict, value }: { label: string; verdict: Verdict; value: ReactNode }) {
+  return <AuditPair label={label} verdict={verdict} value={value === null ? null : <span className="inline-flex items-center gap-1"><CheckIcon verdict={verdict} />{value}</span>} />;
 }
 
 /** A figure no source states: the words, with the reason on hover and for screen readers. */
@@ -150,29 +182,32 @@ function shareFigure(fromRisk: number | null, served: StatValue<number>): StatVa
 }
 
 /**
- * Holder count row. The holders tab counts every positive balance in the v2 statistics, the bonding curve
+ * Holder count check. The holders tab counts every positive balance in the v2 statistics, the bonding curve
  * included; the risk route counts its legacy swap-sender ledger, which only holds wallets that bought through
- * the curve. The row leads with the holders-tab count and says what the risk score counted when the two differ.
+ * the curve. The check leads with the holders-tab count and says what the risk score counted when the two differ.
  */
 function HolderCountRow({ served, fromRisk }: { served: number | null; fromRisk: number | null }) {
   const count = served ?? fromRisk;
-  if (count === null) return <KeyValueRow label="Holders" value={<span className="inline-flex items-center gap-1.5"><CheckIcon verdict="unknown" /><NotProvided subject="Holders" reason="The holder count was not provided" /></span>} />;
+  if (count === null) return <AuditPair label="Holders" verdict="unknown" value={<span className="inline-flex items-center gap-1.5"><CheckIcon verdict="unknown" /><NotProvided subject="Holders" reason="The holder count was not provided" /></span>} />;
   const differs = served !== null && fromRisk !== null && served !== fromRisk;
   return (
-    <CheckRow
+    <AuditPair
       label="Holders"
       verdict={count >= 10 ? 'pass' : 'fail'}
-      value={<><span data-holder-count>{formatCount(count)}</span>{differs ? <span className="text-xs font-normal text-text-faint"> · Risk score counted {formatCount(fromRisk)} {fromRisk === 1 ? 'wallet' : 'wallets'} that bought through the curve</span> : null}</>}
+      wide={differs}
+      value={<><CheckIcon verdict={count >= 10 ? 'pass' : 'fail'} /><span data-holder-count>{formatCount(count)}</span>{differs ? <span className="text-xs font-normal text-text-faint"> · Risk score counted {formatCount(fromRisk)} {fromRisk === 1 ? 'wallet' : 'wallets'} that bought through the curve</span> : null}</>}
     />
   );
 }
+
+const auditGridClass = 'grid grid-cols-3 gap-x-3 gap-y-3';
 
 function AuditRows({ risk, stats, now }: { risk: RiskBreakdown; stats: PoolStats | null; now: number }) {
   const { details } = risk;
   const levelVerdict: Verdict = risk.riskLevel === 'low' ? 'pass' : 'fail';
   const age = details.ageSeconds === null ? null : relativeAge(now - details.ageSeconds * 1000, now);
   return (
-    <dl aria-label="Audit checks" className="flex flex-col gap-2 rounded-sm bg-surface-2 px-3 py-1">
+    <dl aria-label="Audit checks" className={auditGridClass}>
       <CheckRow label="Risk rating" verdict={levelVerdict} value={`${risk.riskRating} · ${risk.riskLevel}`} />
       <ShareCheckRow label="Top 10 holders" share={shareFigure(details.top10ConcentrationPct, statsShare(stats, 'top10'))} limit={50} />
       <ShareCheckRow label="Creator holdings" share={shareFigure(details.creatorHoldingsPct, statsShare(stats, 'creator'))} limit={20} />
@@ -180,24 +215,24 @@ function AuditRows({ risk, stats, now }: { risk: RiskBreakdown; stats: PoolStats
       <CheckRow label="New coin" verdict={details.isNew === null ? 'unknown' : details.isNew ? 'fail' : 'pass'} value={details.isNew === null ? 'Coin age status was not provided' : details.isNew ? 'Yes' : 'No'} />
       <HolderCountRow served={countNumber(stats?.holderCount)} fromRisk={details.holderCount} />
       <CheckRow label="Age" verdict={age === null || details.isNew === null ? 'unknown' : details.isNew ? 'fail' : 'pass'} value={age} />
-      {risk.riskFactors.length ? <KeyValueRow label="Factors" value={<ul className="flex flex-wrap justify-end gap-1.5 text-xs font-semibold">{risk.riskFactors.map((code, index) => <li key={`${code}-${index}`} className="rounded-pill bg-surface-3 px-2 py-0.5 text-text-muted">{riskFactorLabel(code)}</li>)}</ul>} /> : null}
+      {risk.riskFactors.length ? <AuditPair label="Factors" verdict="unknown" wide value={<ul className="flex flex-wrap gap-1.5 text-xs font-semibold">{risk.riskFactors.map((code, index) => <li key={`${code}-${index}`} className="rounded-pill bg-surface-3 px-2 py-0.5 text-text-muted">{riskFactorLabel(code)}</li>)}</ul>} /> : null}
     </dl>
   );
 }
 
 function ShareCheckRow({ label, share, limit }: { label: string; share: StatValue<number>; limit: number }) {
-  if (share.value === null) return <KeyValueRow label={label} value={<span className="inline-flex items-center gap-1.5"><CheckIcon verdict="unknown" /><NotProvided subject={label} reason={share.reason} /></span>} />;
+  if (share.value === null) return <AuditPair label={label} verdict="unknown" value={<span className="inline-flex items-center gap-1.5"><CheckIcon verdict="unknown" /><NotProvided subject={label} reason={share.reason} /></span>} />;
   return <CheckRow label={label} verdict={share.value > limit ? 'fail' : 'pass'} value={formatShare(share.value)} />;
 }
 
 function ServedAuditRows({ audit, now }: { audit: ServedAudit; now: number }) {
   const age = audit.ageSeconds === null ? null : relativeAge(now - audit.ageSeconds * 1000, now);
   return (
-    <dl aria-label="Audit checks" className="flex flex-col gap-2 rounded-sm bg-surface-2 px-3 py-1">
+    <dl aria-label="Audit checks" className={auditGridClass}>
       <ShareCheckRow label="Top 10 holders" share={audit.top10Share} limit={50} />
       <ShareCheckRow label="Creator holdings" share={audit.creatorShare} limit={20} />
       <HolderCountRow served={audit.holderCount} fromRisk={null} />
-      <KeyValueRow label="Age" value={age} />
+      <AuditPair label="Age" verdict="unknown" value={age === null ? null : <span className="text-text">{age}</span>} />
     </dl>
   );
 }
@@ -231,7 +266,26 @@ function AuditTab({ poolAddress, now }: { poolAddress: string; now: number }) {
 
 /* ------------------------------------------------------------- stats */
 
-function StatsTab({ poolAddress, window: selected, now, liveStats }: { poolAddress: string; window: Window; now: number; liveStats: PoolStats | null }) {
+/** Stats pair: a 12 px muted label over a semibold tabular value, with an optional thin rule under it. */
+function StatsPair({ label, value, loading, tone = 'text-text', rule }: { label: string; value: string | null; loading: boolean; tone?: string; rule?: { side: 'buys' | 'sells'; share: number } }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="truncate text-xs text-text-muted">{label}</dt>
+      <dd data-numeric className={`truncate text-sm font-semibold tabular-nums ${value === null ? 'text-text-faint' : tone}`} aria-busy={(loading && value === null) || undefined}>
+        {loading && value === null ? <span aria-hidden="true" className="sl-skeleton inline-block h-4 w-12 align-middle" /> : value ?? <span aria-label="No data">—</span>}
+      </dd>
+      {rule ? <span aria-hidden="true" className="mt-1 block h-0.5 w-full overflow-hidden rounded-pill bg-track"><span data-rule={rule.side} className={`block h-full rounded-pill ${rule.side === 'buys' ? 'bg-success' : 'bg-danger'}`} style={{ width: `${rule.share}%` }} /></span> : null}
+    </div>
+  );
+}
+
+function windowChange(stats: PoolStats | null, selected: Window, agg: Aggregate | null): StatValue<number> | null {
+  // The v2 window change (value only on a complete baseline, else its reason); the candle aggregate only without a stats row.
+  if (stats) return statsChange(stats, selected);
+  return agg?.priceChangePct !== null && agg?.priceChangePct !== undefined ? { value: agg.priceChangePct, reason: null } : null;
+}
+
+function useWindowFigures(poolAddress: string, selected: Window, now: number) {
   const snapshot = usePoolSnapshot(poolAddress);
   const spec = windows[selected];
   const pool = snapshot.data?.pool.poolAddress ?? null;
@@ -239,34 +293,30 @@ function StatsTab({ poolAddress, window: selected, now, liveStats }: { poolAddre
   // Candles are keyed by the resolved pool: with no pool once resolution settled, the query never runs.
   const series = !pool && !snapshot.isPending ? null : loadable(candles, 'IF_CANDLES');
   const agg = useMemo(() => (series?.state === 'ready' ? aggregate(series.data.data.items) : null), [series]);
+  return { snapshot, series, agg };
+}
+
+function StatsBody({ poolAddress, window: selected, now, liveStats }: { poolAddress: string; window: Window; now: number; liveStats: PoolStats | null }) {
+  const { snapshot, series, agg } = useWindowFigures(poolAddress, selected, now);
   const stats = liveStats ?? snapshot.data?.stats ?? null;
   const seriesLoading = series?.state === 'loading';
   const loading = snapshot.isPending || seriesLoading;
-
-  // The v2 window change (value only on a complete baseline, else its reason); the candle aggregate only without a stats row.
-  const change: StatValue<number> | null = stats ? statsChange(stats, selected) : agg?.priceChangePct !== null && agg?.priceChangePct !== undefined ? { value: agg.priceChangePct, reason: null } : null;
   const traders = selected === '24h' && stats ? countNumber(stats.uniqueTraders24h) : null;
   const txns = selected === '24h' && stats ? countNumber(stats.txCount24h) : null;
   const volumeRaw = selected === '24h' && stats ? BigInt(stats.volume24hRaw) : agg ? agg.volume : null;
   const buys = selected === '24h' && stats ? countNumber(stats.buys24h) : null;
   const sells = selected === '24h' && stats ? countNumber(stats.sells24h) : null;
+  const net = agg ? agg.buyVolume - agg.sellVolume : null;
+  const counted = buys !== null && sells !== null && buys + sells > 0 ? buys + sells : null;
 
   return (
     <div className="flex flex-col gap-3">
       {series?.state === 'ready' && series.stale ? <p role="status" className="text-xs text-text-faint">Prices may be out of date</p> : null}
-      <dl className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <dt className="text-text-faint">Price change</dt>
-          <dd aria-busy={(loading && change === null) || undefined}>
-            {loading && change === null ? <span aria-hidden="true" className="sl-skeleton inline-block h-4 w-14 align-middle" /> : change === null ? <span aria-label="No data" className="font-bold text-text-faint">—</span> : <StatChange change={change} variant="text" size="sm" align="start" decimals={2} />}
-          </dd>
-        </div>
-        <div className="flex min-w-0 items-center gap-1.5">
-          <dt className="text-text-faint">Volume</dt>
-          <dd data-numeric className={`text-sm font-bold tabular-nums ${volumeRaw === null ? 'text-text-faint' : 'text-text'}`} aria-busy={(loading && volumeRaw === null) || undefined}>
-            {loading && volumeRaw === null ? <span aria-hidden="true" className="sl-skeleton inline-block h-4 w-14 align-middle" /> : volumeRaw === null ? <span aria-label="No data">—</span> : formatCompactUsd(volumeRaw, { raw: true, compact: true })}
-          </dd>
-        </div>
+      <dl data-stats-pairs className="grid grid-cols-4 gap-3">
+        <StatsPair label="Volume" loading={loading} value={volumeRaw === null ? null : formatCompactUsd(volumeRaw, { raw: true, compact: true })} />
+        <StatsPair label="Buys" loading={false} value={buys === null ? null : formatCount(buys)} rule={{ side: 'buys', share: counted === null || buys === null ? 0 : (buys / counted) * 100 }} />
+        <StatsPair label="Sells" loading={false} value={sells === null ? null : formatCount(sells)} rule={{ side: 'sells', share: counted === null || sells === null ? 0 : (sells / counted) * 100 }} />
+        <StatsPair label="Net volume" loading={loading} value={net === null ? null : `${net > 0n ? '+' : ''}${formatCompactUsd(net, { raw: true, compact: true })}`} tone={net === null || net === 0n ? 'text-text' : net > 0n ? 'text-success' : 'text-danger'} />
       </dl>
       <div className="flex flex-col gap-3">
         {buys !== null && sells !== null ? <PairedBar left={buys} right={sells} leftLabel="Buys" rightLabel="Sells" /> : (
@@ -281,8 +331,8 @@ function StatsTab({ poolAddress, window: selected, now, liveStats }: { poolAddre
         {series?.state === 'error' ? <p role="alert" className="text-xs text-danger">Buy and sell volume can&apos;t load right now. {userFacingMessage(series.error)} <button type="button" onClick={series.retry} className="font-semibold underline">Try again</button></p> : null}
         {traders !== null || txns !== null ? (
           <dl className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-baseline gap-1.5"><dt className="text-text-faint">Traders</dt><dd data-numeric className="text-sm font-bold tabular-nums text-text">{traders === null ? '—' : formatCount(traders)}</dd></div>
-            <div className="flex items-baseline gap-1.5"><dt className="text-text-faint">Txns</dt><dd data-numeric className="text-sm font-bold tabular-nums text-text">{txns === null ? '—' : formatCount(txns)}</dd></div>
+            <div className="flex items-baseline gap-1.5"><dt className="text-text-muted">Traders</dt><dd data-numeric className="text-sm font-semibold tabular-nums text-text">{traders === null ? '—' : formatCount(traders)}</dd></div>
+            <div className="flex items-baseline gap-1.5"><dt className="text-text-muted">Txns</dt><dd data-numeric className="text-sm font-semibold tabular-nums text-text">{txns === null ? '—' : formatCount(txns)}</dd></div>
           </dl>
         ) : null}
       </div>
@@ -290,25 +340,48 @@ function StatsTab({ poolAddress, window: selected, now, liveStats }: { poolAddre
   );
 }
 
-/** Stats (5m / 1h / 24h) and Audit tabs for the right rail. */
+/** The selected window's price change beside the period chips, as coloured text. */
+function WindowChange({ poolAddress, window: selected, now, liveStats }: { poolAddress: string; window: Window; now: number; liveStats: PoolStats | null }) {
+  const { snapshot, series, agg } = useWindowFigures(poolAddress, selected, now);
+  const stats = liveStats ?? snapshot.data?.stats ?? null;
+  const loading = snapshot.isPending || series?.state === 'loading';
+  const change = windowChange(stats, selected, agg);
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs">
+      <span className="sr-only">Price change</span>
+      <span aria-busy={(loading && change === null) || undefined}>
+        {loading && change === null ? <span aria-hidden="true" className="sl-skeleton inline-block h-4 w-12 align-middle" /> : change === null ? <span aria-label="No data" className="font-semibold text-text-faint">—</span> : <StatChange change={change} variant="text" size="sm" align="end" decimals={2} />}
+      </span>
+    </span>
+  );
+}
+
+const sectionClass = 'flex min-w-0 flex-col gap-3 p-4';
+const sectionTitleClass = 'text-base font-semibold text-text';
+
+/**
+ * Two sections of the side card: "Stats" (period and its change at the right of the title, four label-over-value
+ * pairs, then the buy and sell split) and "Audit" (checks as label-over-value pairs in three columns). No tabs.
+ */
 export default function StatsAuditPanel({ poolAddress, liveStats }: { poolAddress: string; liveStats: PoolStats | null }) {
-  const [tab, setTab] = useState<Tab>('stats');
   const [range, setRange] = useState<Window>('24h');
   const now = useMinuteClock();
   return (
-    <section aria-label="Stats and audit" className="flex flex-col gap-3 rounded-md bg-surface-1 p-3">
-      <TabStrip<Tab>
-        tabs={[{ id: 'stats', label: 'Stats' }, { id: 'audit', label: 'Audit' }]}
-        active={tab}
-        onChange={setTab}
-        label="Stats and audit"
-        variant="filled"
-        idPrefix="coin-stats"
-        trailing={tab === 'stats' ? <SegmentedControl<Window> options={windowOptions} value={range} onChange={setRange} label="Stats window" size="sm" /> : null}
-      />
-      <div role="tabpanel" id={`coin-stats-panel-${tab}`} aria-labelledby={`coin-stats-tab-${tab}`}>
-        {tab === 'stats' ? <StatsTab poolAddress={poolAddress} window={range} now={now} liveStats={liveStats} /> : <AuditTab poolAddress={poolAddress} now={now} />}
-      </div>
-    </section>
+    <>
+      <section data-coin-section="stats" aria-labelledby="coin-stats-title" className={sectionClass}>
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <h2 id="coin-stats-title" className={sectionTitleClass}>Stats</h2>
+          <div className="flex shrink-0 items-center gap-2">
+            <WindowChange poolAddress={poolAddress} window={range} now={now} liveStats={liveStats} />
+            <SegmentedControl<Window> options={windowOptions} value={range} onChange={setRange} label="Stats window" size="sm" />
+          </div>
+        </div>
+        <StatsBody poolAddress={poolAddress} window={range} now={now} liveStats={liveStats} />
+      </section>
+      <section data-coin-section="audit" aria-labelledby="coin-audit-title" className={sectionClass}>
+        <h2 id="coin-audit-title" className={sectionTitleClass}>Audit</h2>
+        <AuditTab poolAddress={poolAddress} now={now} />
+      </section>
+    </>
   );
 }

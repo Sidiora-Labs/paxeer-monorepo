@@ -98,11 +98,6 @@ async function waitFor(check: () => boolean) {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
   }
 }
-function clickButton(view: Mounted, label: string) {
-  const control = [...view.container.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent === label);
-  expect(control, `Expected ${label} control`).toBeDefined();
-  act(() => control!.click());
-}
 function auditValue(view: Mounted, label: string) {
   const term = [...view.container.querySelectorAll('dt')].find(node => node.textContent === label);
   return term?.parentElement?.querySelector('dd') ?? null;
@@ -115,7 +110,8 @@ function chipValue(view: Mounted, label: string): string | null {
   return (numeric.textContent ?? '').slice(spoken.length);
 }
 async function openAudit(view: Mounted) {
-  clickButton(view, 'Audit');
+  // Audit is a section beside Stats, visible without a tab.
+  expect(view.container.querySelector('[data-coin-section="audit"]'), 'Expected the Audit section').not.toBeNull();
   await waitFor(() => auditValue(view, 'Risk rating') !== null);
 }
 

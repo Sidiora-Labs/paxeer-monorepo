@@ -51,9 +51,9 @@ export default function CreatorRewardsCard({ poolAddress }: { poolAddress: strin
   const marker = rewards.isError && !signedOut ? toUnsupported('IF_REWARDS', rewards.error) : null;
   const totals = rewards.data ? programTotals(rewards.data.data.items) : [];
   return (
-    <section aria-labelledby="creator-rewards-title" className="flex flex-col gap-2 rounded-md bg-surface-1 p-3">
+    <section data-coin-section="creator-rewards" aria-labelledby="creator-rewards-title" className="flex flex-col gap-2 p-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="creator-rewards-title" className="text-sm font-semibold text-text">Your creator rewards</h2>
+        <h2 id="creator-rewards-title" className="text-base font-semibold text-text">Your creator rewards</h2>
         <Button variant="link" size="sm" href="/rewards">View rewards</Button>
       </div>
       {signedOut ? <SignedOutState variant="inline" title="Sign in to see your creator rewards" /> : null}

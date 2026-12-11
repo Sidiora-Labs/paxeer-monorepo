@@ -189,23 +189,23 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
   if (holders.state === 'error' && loaded.length === 0) return <ErrorState title="Holders can't load right now" message={userFacingMessage(holders.error)} onRetry={holders.retry} />;
 
   return <div className="flex flex-col gap-3">
-    <div className="flex flex-wrap items-center gap-2">
-      <h3 className="flex items-center gap-2 text-sm font-semibold text-text">Holders {count !== null ? <CountPill count={count} label="holders" /> : null}</h3>
+    {/* The count is on the Holders tab; the heading stays for assistive technology. */}
+    <h3 className="sr-only">Holders {count !== null ? <CountPill count={count} label="holders" /> : null}</h3>
+    <HoldersFilters value={search} onChange={setSearch} pnlReason={pnlReason} chips={<>
       {top10 ? <ShareChip label="Top 10" spoken="Top 10 holders hold" share={top10} /> : null}
       {devShare ? <ShareChip label="Creator" spoken="Creator holds" share={devShare} /> : null}
-      {canonical ? <UnavailableState variant="inline" title="The full holder list" operation={canonical.operation} status={canonical.status} notServed={canonical.notServed} className="basis-full" /> : null}
-    </div>
-    <HoldersFilters value={search} onChange={setSearch} pnlReason={pnlReason} />
+    </>} />
+    {canonical ? <UnavailableState variant="inline" title="The full holder list" operation={canonical.operation} status={canonical.status} notServed={canonical.notServed} /> : null}
     {coverage && coverage !== 'complete' ? <NoticeBar tone="warning" announce>Some holders may be missing from this list.</NoticeBar> : null}
     <div role="region" aria-label="Token holders table" tabIndex={0} className="@container/holders relative min-w-0 max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-focus">
       <table className="coin-holders-table w-full min-w-160 text-sm">
         <thead>
           <tr>
-            <SortHeader label="Rank / Holder" className="whitespace-nowrap" />
-            <SortHeader label="Held" align="right" className="whitespace-nowrap" sort={sort.key === 'held' ? sort.direction : null} onSort={() => cycle('held')} />
-            <SortHeader label="% supply" align="right" className="whitespace-nowrap" sort={sort.key === 'supply' ? sort.direction : null} onSort={() => cycle('supply')} />
-            <SortHeader label="Position" align="right" className="whitespace-nowrap" />
-            <th scope="colgroup" colSpan={3} className="h-table-header-height px-3 text-right text-2xs font-bold uppercase tracking-wider text-text-faint">
+            <SortHeader label="Rank / Holder" className="normal-case tracking-normal text-sm font-normal text-text-muted whitespace-nowrap" />
+            <SortHeader label="Held" align="right" className="normal-case tracking-normal text-sm font-normal text-text-muted whitespace-nowrap" sort={sort.key === 'held' ? sort.direction : null} onSort={() => cycle('held')} />
+            <SortHeader label="% supply" align="right" className="normal-case tracking-normal text-sm font-normal text-text-muted whitespace-nowrap" sort={sort.key === 'supply' ? sort.direction : null} onSort={() => cycle('supply')} />
+            <SortHeader label="Position" align="right" className="normal-case tracking-normal text-sm font-normal text-text-muted whitespace-nowrap" />
+            <th scope="colgroup" colSpan={3} className="h-table-header-height bg-canvas px-3 text-right text-sm font-normal text-text-muted">
               <span className="inline-flex items-center justify-end gap-1">
                 <span><span className="whitespace-nowrap">Profit /</span>{' '}<span className="whitespace-nowrap">Avg entry /</span>{' '}<span className="whitespace-nowrap">Bought</span></span>
                 <Tooltip content={pnlReason}>
@@ -222,7 +222,7 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
             const name = identity?.displayName ?? shortAddress(row.wallet);
             const isPool = row.wallet.toLowerCase() === pool.toLowerCase();
             const walletContent = <>
-              <Avatar src={identity?.avatarUrl} name={name} size="sm" decorative loading={identity?.resolution === 'pending'} />
+              <span data-holder-avatar className="inline-flex shrink-0"><Avatar src={identity?.avatarUrl} name={name} size="sm" shape="round" decorative loading={identity?.resolution === 'pending'} /></span>
               <span className="flex min-w-0 max-w-48 flex-col leading-tight">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span data-holder-address={identity?.displayName ? undefined : ''} className={identity?.displayName ? 'truncate font-semibold text-text' : 'whitespace-nowrap font-mono text-xs text-text-muted'}>{name}</span>
@@ -232,13 +232,13 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
                 {identity?.displayName ? <span data-holder-address className="whitespace-nowrap font-mono text-2xs text-text-faint">{shortAddress(row.wallet)}</span> : null}
               </span>
             </>;
-            return <tr key={row.wallet} className="h-table-row border-b border-surface-3 transition-colors hover:bg-surface-hover [&>td]:px-3">
+            return <tr key={row.wallet} className="h-control-height-lg transition-colors hover:bg-surface-hover [&>td]:px-3">
               <td className="min-w-0"><div className="flex items-center gap-2"><span data-holder-rank className="text-xs tabular-nums text-text-faint">{ranks.get(row.wallet)}</span>
                 {isPool
                   ? <span className="inline-flex min-w-0 items-center gap-2 rounded-xs">{walletContent}</span>
                   : <Link prefetch={false} href={`/profile/${row.wallet}`} className="inline-flex min-w-0 items-center gap-2 rounded-xs">{walletContent}</Link>}</div>
               </td>
-              <td data-numeric className="whitespace-nowrap text-right font-bold tabular-nums text-text">{decimals === null ? <span className="text-text-faint">—</span> : formatTokenAmount(row.balanceRaw, decimals)}</td>
+              <td data-numeric className="whitespace-nowrap text-right font-semibold tabular-nums text-text">{decimals === null ? <span className="text-text-faint">—</span> : formatTokenAmount(row.balanceRaw, decimals)}</td>
               <td data-numeric className="whitespace-nowrap text-right tabular-nums text-text-muted">{row.supplyPercent === null ? <span className="text-text-faint">—</span> : <span className="coin-holder-share"><span>{formatPercent(row.supplyPercent, { sign: 'negative' })}</span><span aria-hidden="true" className="coin-holder-share-track"><span className="coin-holder-share-fill block" style={{ width: `${Math.min(100, Math.max(0, row.supplyPercent))}%` }} /></span></span>}</td>
               <td data-numeric className="whitespace-nowrap text-right tabular-nums text-text">{row.positionUsdlRaw === null ? <span className="text-text-faint">—</span> : formatCompactUsd(row.positionUsdlRaw, { raw: true, compact: true })}</td>
               <td colSpan={3} className="text-right text-xs text-text-faint" title={pnlOperation}>—</td>

@@ -22,8 +22,8 @@ export default function CreatorCard({ poolAddress }: { poolAddress: string }) {
   // PoolStats.creatorHoldingShareBps: the creator wallet's share of total supply (the creator holding).
   const share = stats ? statsShare(stats, 'creator') : null;
   return (
-    <section aria-labelledby="creator-card-title" className="flex flex-col gap-3 rounded-md bg-surface-1 p-3">
-      <h2 id="creator-card-title" className="text-sm font-semibold text-text">Creator</h2>
+    <section data-coin-section="creator" aria-labelledby="creator-card-title" className="flex flex-col gap-3 p-4">
+      <h2 id="creator-card-title" className="text-base font-semibold text-text">Creator</h2>
       {snapshot.isPending ? <Skeleton variant="rows" rows={2} label="creator" /> : null}
       {snapshot.isSuccess && !creator ? <UnavailableState variant="inline" title="Creator info" operation={snapshot.data.unavailable.registry?.operation ?? 'IF_POOL_DETAIL'} status={snapshot.data.unavailable.registry?.status ?? null} /> : null}
       {snapshot.isError ? <UnavailableState variant="chip" wrap title="Creator info" plural="auto" operation="IF_POOL_STATS" status={null} onRetry={() => { void snapshot.refetch(); }} className="self-start" /> : null}

@@ -77,3 +77,41 @@
 .coin-holders-table th button {
   white-space: nowrap;
 }
+
+.coin-header-values .text-lg {
+  line-height: calc(var(--sl-leading-lg) / var(--sl-text-lg));
+}
+
+.coin-header-values .text-base {
+  line-height: calc(var(--sl-leading-base) / var(--sl-text-base));
+}
+
+/* The headline valuation stays first while the figures row scrolls sideways on a narrow screen. */
+.coin-header-headline {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--sl-surface-1);
+}
+
+/* Sortable headers read in sentence case like the rest of the table. */
+.coin-holders-table th button {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* One side card: hairline rules between its sections, no card inside it of its own. */
+.coin-side-card > * + * {
+  border-top: var(--sl-edge-width) solid var(--sl-surface-3);
+}
+
+/* Sections inside the one side card sit flush: no inner corners. */
+.coin-side-card > * {
+  border-radius: 0;
+}
+
+@media (width < 64rem) {
+  .coin-side-card > .coin-side-trade:first-child + * {
+    border-top: 0;
+  }
+}
