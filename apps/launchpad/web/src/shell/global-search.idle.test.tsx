@@ -85,7 +85,7 @@ const { default: GlobalSearch, openSearchPalette, closeSearchPalette } = await i
 const paxeer = defineChain({ id: 125, name: 'Paxeer', nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 }, rpcUrls: { default: { http: ['http://127.0.0.1:1'] } } });
 const wagmiConfig = createConfig({ chains: [paxeer], transports: { [paxeer.id]: http() }, ssr: true, multiInjectedProviderDiscovery: false });
 const router = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} } as unknown as React.ContextType<typeof AppRouterContext>;
-const hint = 'Turn on saving below to keep your recent coins';
+const savingSwitch = 'Turn on saving';
 
 function configure(trendingPools: string[], newestPools: string[]) {
   paths.length = 0;
@@ -152,7 +152,7 @@ afterAll(async () => {
   dom.window.close();
 });
 
-async function idleDialogListsTheNewestCoinsUnderTheHintWhenTrendingIsEmpty() {
+async function idleDialogListsTheNewestCoinsAboveTheSavingLineWhenTrendingIsEmpty() {
   configure([], [poolA, poolB]);
   const view = mount();
   try {
@@ -161,15 +161,14 @@ async function idleDialogListsTheNewestCoinsUnderTheHintWhenTrendingIsEmpty() {
     expect(idlePools()).toEqual([poolA, poolB]);
     expect(paths).toContain('/v2/rankings/trending');
     expect(paths).toContain('/v2/rankings/new');
-    // Saving is off: the hint stands where recent coins would be, and the newest coins follow it.
-    const checkbox = document.querySelector<HTMLInputElement>('input[type="checkbox"]');
-    expect(checkbox?.checked ?? false).toBe(false);
-    const hintNode = Array.from(box.querySelectorAll('p')).find(node => node.textContent === hint);
-    expect(hintNode).toBeDefined();
-    const newestGroup = box.querySelector('section[aria-label="Newest coins"]');
+    // Saving is off: one line with its switch stands where recent coins would be, under the newest coins.
+    expect(document.querySelector('input[type="checkbox"]')).toBeNull();
+    const savingLine = box.querySelector('[data-slot="saving-off"]');
+    expect(Array.from(savingLine?.querySelectorAll('button') ?? [], node => node.textContent)).toEqual([savingSwitch]);
+    const newestGroup = box.querySelector('[data-slot="card-strip"][aria-label="Newest coins"]');
     expect(newestGroup).not.toBeNull();
-    expect(box.querySelector('section[aria-label="Trending coins"]')).toBeNull();
-    expect(hintNode!.compareDocumentPosition(newestGroup!) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(box.querySelector('[data-slot="card-strip"][aria-label="Trending coins"]')).toBeNull();
+    expect(newestGroup!.compareDocumentPosition(savingLine!) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(newestGroup!.querySelectorAll('[role="option"]')).toHaveLength(2);
   } finally {
     view.close();
@@ -183,8 +182,8 @@ async function idleDialogKeepsTrendingCoinsAndSkipsTheNewestRead() {
     await waitFor(() => idlePools().length === 1);
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
     expect(idlePools()).toEqual([poolB]);
-    expect(listbox()!.querySelector('section[aria-label="Trending coins"]')).not.toBeNull();
-    expect(listbox()!.querySelector('section[aria-label="Newest coins"]')).toBeNull();
+    expect(listbox()!.querySelector('[data-slot="card-strip"][aria-label="Trending coins"]')).not.toBeNull();
+    expect(listbox()!.querySelector('[data-slot="card-strip"][aria-label="Newest coins"]')).toBeNull();
     expect(paths).not.toContain('/v2/rankings/new');
   } finally {
     view.close();
@@ -197,7 +196,7 @@ async function idleDialogKeepsItsHeightWhenTypingStarts() {
   try {
     await waitFor(() => idlePools().length === 2);
     const idleClass = listbox()!.className;
-    expect(idleClass).toMatch(/(^|\s)h-\[/);
+    expect(idleClass).toMatch(/(^|\s)min-h-\[/);
     const field = input()!;
     const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
     act(() => {
@@ -205,13 +204,13 @@ async function idleDialogKeepsItsHeightWhenTypingStarts() {
       field.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
     });
     expect(listbox()!.className).toBe(idleClass);
-    expect(listbox()!.querySelector('section[aria-label="Coins"]')).not.toBeNull();
-    expect(listbox()!.querySelector('section[aria-label="Newest coins"]')).toBeNull();
+    expect(Array.from(listbox()!.querySelectorAll('section h3'), node => node.textContent)).toContain('Coins');
+    expect(listbox()!.querySelector('[data-slot="card-strip"]')).toBeNull();
   } finally {
     view.close();
   }
 }
 
-test(idleDialogListsTheNewestCoinsUnderTheHintWhenTrendingIsEmpty.name, idleDialogListsTheNewestCoinsUnderTheHintWhenTrendingIsEmpty);
+test(idleDialogListsTheNewestCoinsAboveTheSavingLineWhenTrendingIsEmpty.name, idleDialogListsTheNewestCoinsAboveTheSavingLineWhenTrendingIsEmpty);
 test(idleDialogKeepsTrendingCoinsAndSkipsTheNewestRead.name, idleDialogKeepsTrendingCoinsAndSkipsTheNewestRead);
 test(idleDialogKeepsItsHeightWhenTypingStarts.name, idleDialogKeepsItsHeightWhenTypingStarts);

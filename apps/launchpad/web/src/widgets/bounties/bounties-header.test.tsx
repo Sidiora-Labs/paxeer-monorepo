@@ -26,6 +26,9 @@ beforeAll(() => {
 
 const BORDER =
   /\b(border(?!-0\b|-none\b)(-[a-z0-9/[\]-]+)?|divide-[a-z]|ring-(?!offset)[a-z0-9]|shadow(-[a-z0-9]+)?)\b/;
+// Figure tiles carry a hairline edge; it is the only edge allowed outside a control.
+const TILE = 'rounded-xs border border-surface-3 bg-surface-1';
+const withoutTileEdges = (markup: string) => markup.replaceAll(TILE, 'rounded-xs bg-surface-1');
 type Availability = Loadable<{ generatedAt: string }>;
 const ready: Availability = { state: 'ready', data: { generatedAt: '2026-10-13T00:00:00Z' } };
 const failed: Availability = {
@@ -194,27 +197,27 @@ describe('create bounty call to action', () => {
     ).toBe('/bounties/new');
   });
 
-  it('keeps the title at the view title scale and puts chips and the CTA on the title row from md', () => {
+  it('sets the title at 32 px with the figures on the title band and the CTA under them', () => {
     const container = mount(<Harness availability={ready} />);
     const h1 = container.querySelector('h1');
     expect(h1?.textContent).toBe('Open bounties');
     expect(h1?.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(['text-lg', 'font-bold'])
+      expect.arrayContaining(['text-2xl', 'font-bold'])
     );
-    expect(h1?.className).not.toMatch(/extrabold|(?:^|\s)text-2xl(?:\s|$)/);
-    const row = h1?.closest('div')?.parentElement;
-    expect(row?.textContent).toContain('chips');
-    expect(row?.textContent).toContain('Create bounty');
+    expect(h1?.className).not.toMatch(/extrabold/);
+    const band = h1?.closest('div')?.parentElement;
+    expect(band?.textContent).toContain('chips');
+    expect(container.querySelector('[data-region="bounty-header-action"]')?.textContent).toBe('Create bounty');
     expect(assertControlEdges(container.innerHTML)).not.toMatch(BORDER);
   });
 });
 
 describe('bounty totals', () => {
-  it('renders four unframed totals within the available width with real values', () => {
+  it('renders four figure tiles within the available width with real values', () => {
     const container = mount(<BountiesStats stats={statsReady} openCount={null} />);
     const dl = container.querySelector('dl');
-    expect(dl?.className).toMatch(/flex-wrap/);
-    expect(dl?.className).not.toMatch(/grid|flex-nowrap\b/);
+    expect(dl?.className).toMatch(/md:flex-wrap/);
+    expect(dl?.className).not.toMatch(/flex-nowrap\b/);
     const chips = [...container.querySelectorAll('[data-stat]')];
     expect(chips.map((chip) => chip.getAttribute('data-stat'))).toEqual([
       'live',
@@ -224,11 +227,11 @@ describe('bounty totals', () => {
     ]);
     for (const chip of chips) {
       expect(chip.className).toMatch(/py-1\.5/);
-      expect(chip.className).not.toMatch(/bg-|rounded-/);
+      expect(chip.className).toContain(TILE);
     }
     expect(chips[0].textContent).toContain('74');
     expect(chips[2].textContent).toContain('893');
-    expect(assertControlEdges(container.innerHTML)).not.toMatch(BORDER);
+    expect(assertControlEdges(withoutTileEdges(container.innerHTML))).not.toMatch(BORDER);
   });
 
   it('shows dashes instead of endless skeletons when the service is down, with no repeated error copy', () => {
@@ -253,7 +256,7 @@ describe('bounty totals', () => {
       );
       expect(container.textContent).toMatch(/Bounty totals are not available yet/);
       expect(container.textContent).not.toMatch(/Bounty totals is not/);
-      expect(assertControlEdges(container.innerHTML)).not.toMatch(BORDER);
+      expect(assertControlEdges(withoutTileEdges(container.innerHTML))).not.toMatch(BORDER);
     }
   });
 

@@ -54,12 +54,13 @@ afterEach(() => {
 });
 
 describe('MobileBottomNav bar', () => {
-  it('renders five labelled targets with accessible names', async () => {
+  it('renders five icon targets with accessible names and titles, no words', async () => {
     await render('/');
     const items = targets();
     expect(items.map(item => item.getAttribute('aria-label'))).toEqual(['Home', 'Explore', 'Create', 'Bounties', 'More']);
     for (const item of items) {
-      expect(item.textContent?.trim()).toBe(item.getAttribute('aria-label'));
+      expect(item.textContent?.trim()).toBe('');
+      expect(item.getAttribute('title')).toBe(item.getAttribute('aria-label'));
       expect(item.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
     }
     expect(items.slice(0, 4).map(item => item.getAttribute('href'))).toEqual(['/', '/explore', '/create', '/bounties']);
@@ -72,28 +73,26 @@ describe('MobileBottomNav bar', () => {
     expect(nav().className).not.toContain('lg:hidden');
   });
 
-  it('uses a translucent surface with a hairline and an accent create disc', async () => {
+  it('uses the bar surface with a hairline; create is a plain destination, no accent disc', async () => {
     await render('/');
     expect(nav().className.split(/\s+/)).toEqual(expect.arrayContaining(['sl-mobile-destinations', 'border-t', 'border-surface-3']));
     expect(nav().outerHTML).not.toMatch(/\bring-|shadow-|gradient/);
-    const createDisc = nav().querySelector('[class~="bg-accent"]')!;
-    expect(createDisc.closest('a')?.getAttribute('href')).toBe('/create');
-    expect(createDisc.classList).toContain('rounded-pill');
+    expect(nav().querySelector('[class~="bg-accent"]')).toBeNull();
     expect(targets().every(item => !item.classList.contains('bg-accent-soft'))).toBe(true);
   });
 
-  it('tints only the active target and marks it as the current page', async () => {
+  it('draws only the active target in the accent and marks it as the current page', async () => {
     await render('/explore');
     const [home, explore] = targets();
     expect(explore.getAttribute('aria-current')).toBe('page');
-    expect(explore.classList).toContain('text-text');
+    expect(explore.classList).toContain('text-accent');
     expect(home.getAttribute('aria-current')).toBeNull();
-    expect(home.classList).toContain('text-text-muted');
+    expect(home.classList).toContain('text-text');
   });
 
   it('tints More when the current route lives in the sheet', async () => {
     await render('/leaderboard');
-    expect(moreButton().classList).toContain('text-text');
+    expect(moreButton().classList).toContain('text-accent');
     expect(targets().filter(item => item.getAttribute('aria-current') === 'page')).toHaveLength(0);
   });
 });

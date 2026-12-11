@@ -6,7 +6,9 @@ import { useTokenStatsBatch } from '@/hooks/market/use-token-stats';
 import { useTokenMetadataBatch } from '@/hooks/market/use-token-metadata';
 import { normalizeAddress } from '@/core/app-foundation/navigation';
 import { normalizedSearch, searchAll, type SearchEntity, type UserSearch } from '@/core/app-foundation/search-client';
-import { marketCapRaw } from '@/core/market/pool-stats-display';
+import { marketCapRaw, statsChange } from '@/core/market/pool-stats-display';
+import { leaderboardLimit, useLeaderboard } from '@/core/market/use-leaderboard';
+import { useWalletIdentities } from '@/core/market/use-wallet-identities';
 
 
 const RECENT_KEY = 'sidiora_recent_viewed';
@@ -21,6 +23,10 @@ export interface HotCoin {
   symbol?: string;
   logo?: string | null;
   marketCap?: string;
+  /** Percent change over 24 hours, only on a complete baseline. */
+  change24h?: number | null;
+  /** Creation time in milliseconds, when the coin's metadata carries it. */
+  createdAt?: number | null;
 }
 
 export interface RecentItem {
@@ -45,7 +51,7 @@ function checkedRecent(value: unknown): RecentItem[] {
   if (!Array.isArray(value) || value.length > MAX_RECENT) throw new TypeError('Invalid recent searches');
   const identities = new Set<string>();
   return value.map(item => {
-    if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(key => !['address', 'name', 'symbol', 'logo', 'marketCap', 'ts'].includes(key))) throw new TypeError('Invalid recent search');
+    if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(key => !['address', 'tokenAddress', 'name', 'symbol', 'logo', 'marketCap', 'ts'].includes(key))) throw new TypeError('Invalid recent search');
     const row = item as RecentItem;
     const address = normalizeAddress(row.address);
     if (identities.has(address) || !['name', 'symbol', 'marketCap'].every(key => typeof (row as unknown as Record<string, unknown>)[key] === 'string' && ((row as unknown as Record<string, string>)[key]).length <= 256) || row.logo !== null && (typeof row.logo !== 'string' || row.logo.length > 2048) || !Number.isSafeInteger(row.ts) || row.ts < 0 || row.ts > Date.now()) throw new TypeError('Invalid recent search');
@@ -127,11 +133,61 @@ export function useHotCoins(
         logo: meta?.images?.logo || null,
         // Raw USDL (6 decimals) for MoneyValue: the verified total-supply valuation of the v2 stats row.
         marketCap: marketCapRaw(stat) ?? '0',
+        change24h: statsChange(stat, '24h').value,
+        createdAt: meta?.created_at ?? null,
       };
     });
   }, [items, statsBatch.data, metaByToken]);
 
   return { coins, loading: trending.isLoading || (needsNewest && newest.isLoading), showingNewest };
+}
+
+// ── Top traders (the leaderboard screen's IF_LEADERBOARDS trader read) ───────
+
+export interface TopTrader {
+  wallet: string;
+  rank: number;
+  label: string | null;
+  avatarUrl: string | null;
+  /** Signed raw USDL profit, or null while it is not tracked. */
+  profitRaw: string | null;
+}
+
+export type TopTraders =
+  | { state: 'loading' }
+  | { state: 'ready'; traders: TopTrader[] }
+  | { state: 'unavailable' };
+
+/**
+ * The leaderboard's 24-hour trader ranking (same query key as the leaderboard
+ * screen's default period, so the two share one cached read), first `limit` rows.
+ * Mount it only where the list shows: the read starts with the hook.
+ */
+export function useTopTraders(limit = 10): TopTraders {
+  const board = useLeaderboard('trader', '24h', leaderboardLimit);
+  const entries = useMemo(
+    () => (board.state === 'ready' ? board.data.data.snapshot.entries.slice(0, limit) : []),
+    [board, limit],
+  );
+  const { identities } = useWalletIdentities(entries.map((entry) => entry.wallet));
+  return useMemo<TopTraders>(() => {
+    if (board.state === 'loading') return { state: 'loading' };
+    if (board.state !== 'ready') return { state: 'unavailable' };
+    return {
+      state: 'ready',
+      traders: entries.map((entry) => {
+        const wallet = entry.wallet.toLowerCase();
+        const identity = identities[wallet];
+        return {
+          wallet,
+          rank: entry.rank,
+          label: identity?.displayName ?? null,
+          avatarUrl: identity?.avatarUrl ?? null,
+          profitRaw: entry.quality === 'unavailable' ? null : entry.metricSigned ?? entry.metricRaw,
+        };
+      }),
+    };
+  }, [board.state, entries, identities]);
 }
 
 // ── Search results (debounced; coins and users resolved together) ────────────

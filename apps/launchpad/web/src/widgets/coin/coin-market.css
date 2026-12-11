@@ -77,3 +77,107 @@
 .coin-holders-table th button {
   white-space: nowrap;
 }
+
+.coin-header-values .text-lg {
+  line-height: calc(var(--sl-leading-lg) / var(--sl-text-lg));
+}
+
+.coin-header-values .text-base {
+  line-height: calc(var(--sl-leading-base) / var(--sl-text-base));
+}
+
+/* The headline valuation stays first while the figures row scrolls sideways on a narrow screen. */
+.coin-header-headline {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--sl-surface-1);
+}
+
+/* Sortable headers read in sentence case like the rest of the table. */
+.coin-holders-table th button {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* One side card: hairline rules between its sections, no card inside it of its own. */
+.coin-side-card > * + * {
+  border-top: var(--sl-edge-width) solid var(--sl-surface-3);
+}
+
+/* Sections inside the one side card sit flush: no inner corners. */
+.coin-side-card > * {
+  border-radius: 0;
+}
+
+@media (width < 64rem) {
+  .coin-side-card > .coin-side-trade:first-child + * {
+    border-top: 0;
+  }
+}
+
+/*
+ * Phone: the touch-target rule of tokens.css gives every control a 44 px minimum box, which inside the identity
+ * lines would set the height of each line. Here the controls keep their drawn size (unlayered, so this wins over
+ * that unlayered rule) and keep a 44 px hit area as an overlay centred on them that adds nothing to the line.
+ */
+@media (max-width: 834px) {
+  .coin-header-identity :is(button, a[href], [role='button'], [tabindex='0']) {
+    position: relative;
+    min-block-size: 0;
+    min-inline-size: 0;
+  }
+
+  .coin-header-identity :is(button, a[href], [role='button'], [tabindex='0'])::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    inline-size: max(100%, var(--sl-touch-target-min));
+    block-size: max(100%, var(--sl-touch-target-min));
+    transform: translate(-50%, -50%);
+    z-index: 1;
+  }
+
+  /* Line one: the actions as quiet icons at the row's end, 44 px apart so each hit area is whole. */
+  .coin-header-actions {
+    margin-inline-start: auto;
+    column-gap: calc(var(--sl-touch-target-min) - var(--sl-control-height-sm));
+  }
+
+  .coin-header-actions button {
+    inline-size: var(--sl-control-height-sm);
+    block-size: var(--sl-control-height-sm);
+    padding: 0;
+  }
+
+  .coin-header-actions svg {
+    inline-size: var(--sl-icon-md);
+    block-size: var(--sl-icon-md);
+  }
+
+  /* Where line one's hit areas meet line two's in the 2 px between them, line one's are on top. */
+  .coin-header-identity .coin-header-actions button::after {
+    z-index: 2;
+  }
+
+  /* Line two: copy and explorer as 16 px icons. */
+  .coin-header-address {
+    column-gap: var(--sl-space-3);
+  }
+
+  .coin-header-address :is(button, a[href]),
+  .coin-header-address svg {
+    inline-size: var(--sl-icon-md);
+    block-size: var(--sl-icon-md);
+  }
+
+  /* Copy and explorer sit close: their hit areas meet in the middle of the gap, copy's reaching over the address. */
+  .coin-header-identity .coin-header-address button::after {
+    transform: translate(calc(-50% - var(--sl-space-2)), -50%);
+  }
+
+  .coin-header-identity .coin-header-address a[href]::after {
+    transform: translate(calc(-50% + var(--sl-space-2)), -50%);
+  }
+}

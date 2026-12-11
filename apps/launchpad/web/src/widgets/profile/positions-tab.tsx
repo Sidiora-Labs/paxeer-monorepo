@@ -9,6 +9,7 @@ import { exactAmount } from './account-disclosure';
 import { downloadExport, isPortfolioPending, portfolioQuery, readExport, readInterval, readPortfolio, requestExport, type ExportJob, type TrackedPortfolio, type UtcInterval } from './account-transport';
 import { MaskedAmount } from './balance-visibility';
 import NetWorthChart from './net-worth-chart';
+import { ProfileEmptyLine } from './positions-open-closed';
 import { usePrivateAccountQuery } from './use-private-account-query';
 import ShareCardButton from '../pnl/share-pnl-button';
 import { actionFailureMessage } from '@/core/market/unsupported';
@@ -114,7 +115,7 @@ export default function PositionsTab({ walletAddress, canShare, defaultOpen = fa
             {value.data.positions.map(row => <li key={row.positionId}><PositionFigures row={row} errors={value.positionErrors[row.positionId]} /></li>)}
           </ul>
         ) : value ? (
-          <p className="rounded-md bg-surface-3 p-3 text-sm text-text-faint">No trades yet. Your PnL by coin shows up here after your first trade.</p>
+          <ProfileEmptyLine spacing="inline" text="No trades yet, your PnL by coin shows up here after your first trade" />
         ) : null}
         {value?.data.next || cursor ? (
           <div className="flex flex-wrap gap-2">

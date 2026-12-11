@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button, FormField } from '@/ui/primitives';
 import { activeFilterCount, emptyFilters, parseFilterNumber, type ExploreFilters } from './sort';
 
@@ -12,6 +12,21 @@ const fields: ReadonlyArray<{ id: FilterField; label: string; helper: string; un
   { id: 'minVolume24h', label: 'Min 24h volume', helper: 'Dollars traded in the last 24 hours', unit: '$' },
   { id: 'minHolders', label: 'Min holders', helper: 'Number of holders', unit: 'holders' },
 ]);
+
+/** Plain digits with optional thousands commas and decimals; signs, exponents and words are not amounts. */
+const decimalText = /^(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.\d*)?$/;
+const wholeText = /^(?:\d{1,3}(?:,\d{3})+|\d+)$/;
+
+/** Why the typed text is not a filter value, or null when it is one (or the field is empty). */
+export function filterInputError(field: FilterField, text: string): string | null {
+  const trimmed = text.trim();
+  if (trimmed === '') return null;
+  if (field === 'minHolders') return wholeText.test(trimmed) ? null : 'Enter a whole number of holders, like 25';
+  if (!decimalText.test(trimmed) || !/\d/.test(trimmed) || parseFilterNumber(trimmed) === null) {
+    return field === 'maxAgeHours' ? 'Enter a number of hours, like 24' : 'Enter a dollar amount, like 10000';
+  }
+  return null;
+}
 
 function textOf(filters: ExploreFilters): Record<FilterField, string> {
   return {
@@ -36,13 +51,17 @@ export interface FilterPanelProps {
 export function FilterPanel({ id, filters, onChange, loadedCount, matchCount, onClose }: FilterPanelProps) {
   const headingId = useId();
   const [text, setText] = useState(() => textOf(filters));
+  // Filters this panel sent: an invalid entry leaves every filter empty, which must not wipe the text being typed.
+  const sent = useRef<ExploreFilters | null>(null);
   useEffect(() => {
-    if (activeFilterCount(filters) === 0) setText(textOf(emptyFilters));
+    if (filters !== sent.current && activeFilterCount(filters) === 0) setText(textOf(emptyFilters));
   }, [filters]);
 
   function update(field: FilterField, value: string) {
     setText(current => ({ ...current, [field]: value }));
-    onChange({ ...filters, [field]: parseFilterNumber(value) });
+    const next = { ...filters, [field]: filterInputError(field, value) === null ? parseFilterNumber(value) : null };
+    sent.current = next;
+    onChange(next);
   }
 
   const active = activeFilterCount(filters);
@@ -66,9 +85,10 @@ export function FilterPanel({ id, filters, onChange, loadedCount, matchCount, on
             id={`${id}-${field.id}`}
             label={field.label}
             helper={field.helper}
+            error={filterInputError(field.id, text[field.id])}
             surface="surface-2"
             inputProps={{
-              inputMode: 'decimal',
+              inputMode: field.id === 'minHolders' ? 'numeric' : 'decimal',
               autoComplete: 'off',
               placeholder: 'Any',
               value: text[field.id],

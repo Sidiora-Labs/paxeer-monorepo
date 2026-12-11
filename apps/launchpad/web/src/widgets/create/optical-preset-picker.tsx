@@ -1,9 +1,11 @@
 'use client';
 
-import { useId, useState } from 'react';
-import { Lock, ShieldCheck } from 'lucide-react';
+import { useId, useState, type MouseEvent } from 'react';
+import { Check, Copy, Lock, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { DisclosureRow, ShortAddress } from '@/ui/primitives';
+import { surfaceToken } from '@/core/app-foundation/surface-token';
+import { DisclosureRow, Skeleton } from '@/ui/primitives';
+import { shortAddress } from '@/utils/format';
 import { useReadOpticalRegistryGetOpticalMetadata } from '@/core/network/contracts';
 
 export const STANDARD_OPTICAL = 'standard';
@@ -35,6 +37,8 @@ export interface OpticalPresetPickerProps {
   reasonFor: (presetId: string) => string | null;
   disabled?: boolean;
   className?: string;
+  /** A label the form shows above the picker; the picker then shows none of its own. */
+  labelledBy?: string;
 }
 
 const cardClass = (selected: boolean, blocked: boolean, nested = false) => cn(
@@ -44,44 +48,103 @@ const cardClass = (selected: boolean, blocked: boolean, nested = false) => cn(
   blocked && 'cursor-not-allowed',
 );
 
-function RegisteredOpticalCard({ address, reason, selected, disabled, onSelect }: { address: string; reason: string | null; selected: boolean; disabled: boolean; onSelect: () => void }) {
-  const { data, isPending, error } = useReadOpticalRegistryGetOpticalMetadata({ optical: address as `0x${string}` });
-  const meta = opticalMetadata(data);
-  const blocked = disabled || reason !== null;
+const IDENTIFIER = /\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+\b/g;
+
+/** Reads a contract identifier such as `AntiSnipeOptical` as "Anti-snipe". */
+export function readableOpticalName(name: string): string {
+  const trimmed = name.trim();
+  if (!/^[A-Za-z0-9]+$/.test(trimmed) || !/[a-z][A-Z]/.test(trimmed)) return trimmed;
+  const words = trimmed.replace(/Optical$/, '').split(/(?=[A-Z])/).filter(Boolean).map(word => word.toLowerCase());
+  if (words.length === 0) return trimmed;
+  const joined = words[0] === 'anti' && words.length > 1 ? [`anti-${words[1]}`, ...words.slice(2)] : words;
+  const text = joined.join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** The registry's description with contract identifiers read as words, ending in a full stop. */
+export function readableOpticalDescription(meta: OpticalMetadata): string {
+  const parts: string[] = [];
+  const description = meta.description.trim().replace(IDENTIFIER, (word, offset: number) => {
+    const readable = readableOpticalName(word);
+    return offset === 0 ? readable : readable.toLowerCase();
+  });
+  if (description) parts.push(/[.!?]$/.test(description) ? description : `${description}.`);
+  if (Number.isFinite(meta.riskLevel)) parts.push(`Risk level ${meta.riskLevel}.`);
+  if (meta.auditor.trim()) parts.push(`Audited by ${meta.auditor.trim()}.`);
+  return parts.join(' ');
+}
+
+/** Copies the full address of a preset; the card itself shows the short form once. */
+function CopyAddressButton({ address }: { address: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy(event: MouseEvent<HTMLButtonElement>) {
+    event.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), surfaceToken('--sl-duration-feedback'));
+    } catch {
+      setCopied(false);
+    }
+  }
   return (
     <button
       type="button"
-      role="radio"
-      aria-checked={selected}
-      aria-disabled={blocked || undefined}
-      tabIndex={-1}
-      onClick={() => { if (!blocked) onSelect(); }}
-      className={cardClass(selected, blocked, true)}
+      onClick={copy}
+      aria-label={copied ? 'Address copied' : `Copy address ${shortAddress(address)}`}
+      className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-text-faint transition-colors hover:bg-surface-hover hover:text-text', copied && 'text-accent')}
     >
-      <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-pill bg-surface-2 text-text-faint">
-        <Lock className="size-icon-md" />
-      </span>
-      <span className="min-w-0 flex-1 basis-40">
-        <span className="block text-sm font-bold text-text-disabled">
-          {meta ? meta.name : isPending ? 'Loading...' : 'Custom rules'}
-        </span>
-        {meta ? (
-          <span className="block text-xs text-text-faint">
-            {meta.description}
-            {Number.isFinite(meta.riskLevel) ? ` Risk level ${meta.riskLevel}.` : ''}
-            {meta.auditor ? ` Audited by ${meta.auditor}.` : ''}
-          </span>
-        ) : error ? (
-          <span className="block text-xs text-text-faint">Details can&apos;t load right now</span>
-        ) : null}
-        <span className="mt-1 block"><ShortAddress address={address} copy={false} /></span>
-        {reason ? <span role="note" className="mt-1 block text-xs text-text-faint">Coming soon</span> : null}
-      </span>
+      {copied ? <Check aria-hidden="true" className="size-icon-sm" /> : <Copy aria-hidden="true" className="size-icon-sm" />}
     </button>
   );
 }
 
-export function OpticalPresetPicker({ value, onChange, registered, registry, reasonFor, disabled = false, className }: OpticalPresetPickerProps) {
+function RegisteredOpticalCard({ address, reason, selected, disabled, onSelect }: { address: string; reason: string | null; selected: boolean; disabled: boolean; onSelect: () => void }) {
+  const { data, isPending, error } = useReadOpticalRegistryGetOpticalMetadata({ optical: address as `0x${string}` });
+  const meta = opticalMetadata(data);
+  const loading = !meta && isPending;
+  const blocked = disabled || reason !== null;
+  return (
+    <div data-optical-card aria-busy={loading || undefined} className={cn(cardClass(selected, blocked, true), 'flex-nowrap items-end gap-2')}>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={selected}
+        aria-disabled={blocked || undefined}
+        tabIndex={-1}
+        onClick={() => { if (!blocked) onSelect(); }}
+        className={cn('flex min-w-0 flex-1 flex-wrap items-start gap-3 text-left', blocked && 'cursor-not-allowed')}
+      >
+        <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-pill bg-surface-2 text-text-faint">
+          <Lock className="size-icon-md" />
+        </span>
+        <span className="min-w-0 flex-1 basis-40">
+          {loading ? (
+            <span className="flex flex-col gap-1.5 pt-0.5">
+              <span className="sr-only">Loading rule details</span>
+              <Skeleton variant="text" className="w-28" />
+              <Skeleton variant="text" className="h-3 w-full" />
+            </span>
+          ) : (
+            <>
+              <span className="block text-sm font-bold text-text-disabled">{meta ? readableOpticalName(meta.name) : 'Custom rules'}</span>
+              {meta ? (
+                <span className="block text-xs text-text-faint">{readableOpticalDescription(meta)}</span>
+              ) : error ? (
+                <span className="block text-xs text-text-faint">Details can&apos;t load right now</span>
+              ) : null}
+            </>
+          )}
+          {reason ? <span role="note" className="mt-1 block text-xs text-text-faint">Coming soon</span> : null}
+          <span title={address} className="mt-1 block break-all font-mono text-xs text-text-faint">{shortAddress(address)}</span>
+        </span>
+      </button>
+      <CopyAddressButton address={address} />
+    </div>
+  );
+}
+
+export function OpticalPresetPicker({ value, onChange, registered, registry, reasonFor, disabled = false, className, labelledBy }: OpticalPresetPickerProps) {
   const id = useId();
   const standardSelected = value === STANDARD_OPTICAL;
   const [userOpen, setUserOpen] = useState(false);
@@ -91,8 +154,8 @@ export function OpticalPresetPicker({ value, onChange, registered, registry, rea
   const lockedCount = [...reasons.values()].filter(reason => reason !== null).length;
   return (
     <div className={cn('flex flex-col gap-2', className)}>
-      <p id={`${id}-label`} className="text-sm font-bold text-text">Trading rules</p>
-      <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={`${id}-note`} className="flex flex-col gap-2">
+      {labelledBy ? null : <p id={`${id}-label`} className="text-sm font-bold text-text">Trading rules</p>}
+      <div role="radiogroup" aria-labelledby={labelledBy ?? `${id}-label`} aria-describedby={`${id}-note`} className="flex flex-col gap-2">
         <button
           type="button"
           role="radio"
@@ -117,7 +180,16 @@ export function OpticalPresetPicker({ value, onChange, registered, registry, rea
             icon={Lock}
             open={registeredOpen}
             onToggle={next => setUserOpen(next)}
-            trailing={<span className="text-xs font-semibold text-text-faint">{lockedCount === registered.length ? `${registered.length}, coming soon` : `${registered.length}, ${lockedCount} coming soon`}</span>}
+            trailing={(
+              <span className="inline-flex flex-wrap items-center justify-end gap-2 text-xs font-semibold text-text-faint">
+                <span>{registered.length === 1 ? '1 preset' : `${registered.length} presets`}</span>
+                {lockedCount > 0 ? (
+                  <span className="inline-flex min-h-badge-height-sm items-center rounded-pill bg-surface-3 px-2 text-2xs">
+                    {lockedCount === registered.length ? 'Coming soon' : `${lockedCount} coming soon`}
+                  </span>
+                ) : null}
+              </span>
+            )}
           >
             <div className="flex flex-col gap-2">
               {registered.map(address => (
@@ -136,12 +208,14 @@ export function OpticalPresetPicker({ value, onChange, registered, registry, rea
       </div>
       <p id={`${id}-note`} role="status" className="text-xs text-text-faint">
         {registry.state === 'loading'
-          ? 'Loading...'
+          ? <><span className="sr-only">Loading trading rules</span><Skeleton variant="text" className="h-3 w-48" /></>
           : registry.state === 'error'
             ? "Custom rules can't load right now, so only Standard is available. This can't be changed after the coin is created."
             : registered.length === 0
               ? "Only Standard is available for now. This can't be changed after the coin is created."
-              : "Custom rules are coming soon. This can't be changed after the coin is created."}
+              : lockedCount === registered.length
+                ? "Only Standard is available for now. This can't be changed after the coin is created."
+                : "This can't be changed after the coin is created."}
       </p>
     </div>
   );

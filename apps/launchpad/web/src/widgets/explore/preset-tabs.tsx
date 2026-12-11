@@ -44,41 +44,30 @@ export function presetHref(preset: Preset): string {
 }
 
 /**
- * Responsive slots inside the single row of preset chips: the first preset is always inline,
- * the next two join it from md, the rest from xl. Whatever is not inline lives in "More".
+ * Responsive slots of the tab row. Below md the row is one menu named after the chosen preset;
+ * the first three presets are inline from md, the rest from xl. Whatever is not inline lives in "More".
  */
-export type PresetTier = 'always' | 'md' | 'xl';
+export type PresetTier = 'md' | 'xl';
 
 export function presetTier(index: number): PresetTier {
-  return index === 0 ? 'always' : index <= 2 ? 'md' : 'xl';
+  return index <= 2 ? 'md' : 'xl';
 }
 
 const inlineClass: Record<PresetTier, string> = {
-  always: 'flex',
   md: 'hidden md:flex',
   xl: 'hidden xl:flex',
 };
 
-/** Presets that sit in the "More" menu at a viewport tier (narrow: below md, medium: md to xl, wide: xl and up). */
+/** Presets that sit in the menu at a viewport tier (narrow: below md, medium: md to xl, wide: xl and up). */
 export function overflowPresets(viewport: 'narrow' | 'medium' | 'wide'): readonly Preset[] {
-  return presets.filter((_, index) => {
-    const tier = presetTier(index);
-    if (tier === 'always') return false;
-    if (viewport === 'wide') return false;
-    if (viewport === 'medium') return tier === 'xl';
-    return true;
-  });
+  if (viewport === 'narrow') return presets;
+  return presets.filter((_, index) => viewport === 'medium' && presetTier(index) === 'xl');
 }
 
-const segmentClass = 'inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 text-sm font-medium transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-focus [&_svg]:size-icon-sm';
-const segmentIdle = 'text-text-muted hover:bg-surface-hover hover:text-text';
-const segmentActive = 'bg-surface-3 text-text';
-
-/* When the active preset is folded into "More", the trigger carries its label and the active fill. */
-const moreActiveClass: Record<Exclude<PresetTier, 'always'>, { fill: string; label: string; more: string }> = {
-  md: { fill: 'bg-surface-3 text-text hover:bg-surface-3 hover:text-text md:bg-transparent md:text-text-muted md:hover:bg-surface-hover md:hover:text-text', label: 'md:hidden', more: 'hidden md:inline' },
-  xl: { fill: 'bg-surface-3 text-text hover:bg-surface-3 hover:text-text xl:bg-transparent xl:text-text-muted xl:hover:bg-surface-hover xl:hover:text-text', label: 'xl:hidden', more: 'hidden xl:inline' },
-};
+/* Plain words 24 px apart; the chosen one has primary text and a 2 px underline that sits on the row's hairline rule. */
+const tabClass = 'relative inline-flex h-full items-center whitespace-nowrap text-base font-semibold transition-colors duration-fast focus-visible:outline-2 focus-visible:outline-focus after:absolute after:inset-x-0 after:-bottom-px after:z-10 after:rounded-pill';
+const tabIdle = 'text-text-muted hover:text-text';
+const tabActive = 'text-text after:h-0.5 after:bg-text';
 
 export interface PresetTabsProps {
   active: PresetId;
@@ -91,20 +80,18 @@ export function PresetTabs({ active, className }: PresetTabsProps) {
   const viewport = wide ? 'wide' : medium ? 'medium' : 'narrow';
   const activeIndex = Math.max(0, presets.findIndex(preset => preset.id === active));
   const activePreset = presets[activeIndex];
-  const activeTier = presetTier(activeIndex);
-  const folded = activeTier === 'always' ? null : moreActiveClass[activeTier];
-  const ActiveIcon = activePreset.icon;
-  const items: MenuItem[] = overflowPresets(viewport).map(preset => {
-    const Icon = preset.icon;
-    return { id: preset.id, label: preset.label, href: presetHref(preset), icon: <Icon />, selected: preset.id === active };
-  });
+  /* From md to xl the More trigger carries the chosen preset's name when that preset is folded into it. */
+  const folded = presetTier(activeIndex) === 'xl';
+  const items: MenuItem[] = overflowPresets(viewport).map(preset => (
+    { id: preset.id, label: preset.label, href: presetHref(preset), selected: preset.id === active }
+  ));
 
   return (
-    <nav aria-label="Explore presets" className={cn('min-w-0 overflow-x-auto', className)}>
-      <div className="inline-flex flex-nowrap items-center gap-0.5 p-1">
-        <ul className="flex min-w-0 flex-nowrap items-center gap-0.5">
+    <nav aria-label="Explore presets" className={cn('min-w-0 self-stretch overflow-x-auto md:overflow-visible', className)}>
+      <div className="inline-flex h-full flex-nowrap items-center gap-6">
+        {/* Below md every preset lives in the menu, so the empty list takes no room in the row. */}
+        <ul className="hidden h-full min-w-0 flex-nowrap items-stretch gap-6 md:flex">
           {presets.map((preset, index) => {
-            const Icon = preset.icon;
             const selected = preset.id === active;
             return (
               <li key={preset.id} className={cn('shrink-0', inlineClass[presetTier(index)])}>
@@ -112,9 +99,8 @@ export function PresetTabs({ active, className }: PresetTabsProps) {
                   href={presetHref(preset)}
                   aria-current={selected ? 'page' : undefined}
                   title={preset.description}
-                  className={cn(segmentClass, selected ? segmentActive : segmentIdle)}
+                  className={cn(tabClass, selected ? tabActive : tabIdle)}
                 >
-                  <Icon aria-hidden="true" />
                   {preset.label}
                 </Link>
               </li>
@@ -122,22 +108,23 @@ export function PresetTabs({ active, className }: PresetTabsProps) {
           })}
         </ul>
         <DropdownMenu
-          label="More presets"
-          menuLabel="More explore presets"
+          label={viewport === 'narrow' ? `Preset, ${activePreset.label}` : 'More presets'}
+          menuLabel={viewport === 'narrow' ? 'Explore presets' : 'More explore presets'}
           align="start"
           size="sm"
           items={items}
-          className="shrink-0 xl:hidden"
-          triggerClassName={cn(segmentClass, 'gap-1 font-medium', folded ? folded.fill : segmentIdle)}
+          className="h-full min-w-0 shrink md:shrink-0 xl:hidden"
+          triggerClassName={cn(
+            /* Phone: a compact chip-like menu; from md: a word of the tab row. */
+            'h-control-height-sm min-w-0 max-w-full gap-1 rounded-xs bg-surface-2 px-2.5 font-semibold text-text [&_svg]:size-icon-sm [&_svg]:shrink-0',
+            'md:relative md:h-full md:rounded-none md:bg-transparent md:px-0 md:text-base md:hover:bg-transparent',
+            'md:after:absolute md:after:inset-x-0 md:after:-bottom-px md:after:z-10 md:after:rounded-pill',
+            folded ? 'md:text-text md:after:h-0.5 md:after:bg-text' : 'md:text-text-muted md:hover:text-text',
+          )}
           trigger={(
             <>
-              {folded ? (
-                <span className={cn('inline-flex items-center gap-1.5', folded.label)}>
-                  <ActiveIcon aria-hidden="true" />
-                  {activePreset.label}
-                </span>
-              ) : null}
-              <span className={folded ? folded.more : undefined}>More</span>
+              <span className="truncate md:hidden">{activePreset.label}</span>
+              <span className="hidden md:inline">{folded ? activePreset.label : 'More'}</span>
               <ChevronDown aria-hidden="true" />
             </>
           )}

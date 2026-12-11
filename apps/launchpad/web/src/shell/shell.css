@@ -1,3 +1,13 @@
 .sl-mobile-destinations {
   background: var(--sl-surface-1);
 }
+
+/* The ticker band under the top bar: one hairline edge (borders stay off non-control utilities). */
+.sl-ticker-band {
+  border: var(--sl-edge-width) solid var(--sl-surface-3);
+}
+
+/* The ticker band's right end fades the last entry out over 32px. */
+.sl-ticker-fade {
+  mask-image: linear-gradient(to right, var(--sl-scrim) calc(100% - var(--sl-space-8)), transparent);
+}

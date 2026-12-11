@@ -22,26 +22,27 @@ export default function CreatorCard({ poolAddress }: { poolAddress: string }) {
   // PoolStats.creatorHoldingShareBps: the creator wallet's share of total supply (the creator holding).
   const share = stats ? statsShare(stats, 'creator') : null;
   return (
-    <section aria-labelledby="creator-card-title" className="flex flex-col gap-3 rounded-md bg-surface-1 p-3">
-      <h2 id="creator-card-title" className="text-sm font-semibold text-text">Creator</h2>
+    <section data-coin-section="creator" aria-labelledby="creator-card-title" className="flex flex-col gap-3 p-4">
+      <h2 id="creator-card-title" className="text-base font-semibold text-text">Creator</h2>
       {snapshot.isPending ? <Skeleton variant="rows" rows={2} label="creator" /> : null}
       {snapshot.isSuccess && !creator ? <UnavailableState variant="inline" title="Creator info" operation={snapshot.data.unavailable.registry?.operation ?? 'IF_POOL_DETAIL'} status={snapshot.data.unavailable.registry?.status ?? null} /> : null}
       {snapshot.isError ? <UnavailableState variant="chip" wrap title="Creator info" plural="auto" operation="IF_POOL_STATS" status={null} onRetry={() => { void snapshot.refetch(); }} className="self-start" /> : null}
       {creator ? (
-        <div className="flex flex-wrap items-center gap-3">
+        // One row from 360 up: avatar, then name and address truncating in the column, then follow; nothing wraps.
+        <div className="flex items-center gap-3">
           <Link prefetch={false} href={`/profile/${creator}`} className="inline-flex items-center justify-center shrink-0 rounded-pill focus-visible:outline-2 focus-visible:outline-accent" aria-label={`${name} profile`}>
             <Avatar src={avatar} name={name} size="lg" decorative loading={identity?.resolution === 'pending'} />
           </Link>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Link prefetch={false} href={`/profile/${creator}`} className="inline-flex items-center truncate text-sm font-semibold text-text hover:underline">{name}</Link>
-            <ShortAddress address={creator} explorerHref={safeExternalDestination(`https://paxscan.paxeer.app/address/${creator}`)} />
+            <Link prefetch={false} href={`/profile/${creator}`} className="relative block min-h-0! text-sm font-semibold text-text hover:underline after:absolute after:left-1/2 after:top-1/2 after:h-full after:min-h-touch-target-min after:w-full after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"><span className="block truncate" title={name}>{name}</span></Link>
+            <ShortAddress address={creator} explorerHref={safeExternalDestination(`https://paxscan.paxeer.app/address/${creator}`)} className="flex-nowrap [&>span]:min-w-0 [&>span]:truncate" />
             {share ? (
               <span data-creator-share className="inline-flex items-center gap-1 text-xs text-text-faint">
                 Holds {share.value === null ? <StatDash reason={share.reason ?? 'Not available yet'} subject="Creator share" align="start" /> : <span data-numeric className="font-bold tabular-nums text-text-muted">{formatShare(share.value)}</span>} of supply
               </span>
             ) : null}
           </div>
-          <FollowButton wallet={creator} handle={identity?.displayName ?? undefined} size="sm" />
+          <FollowButton wallet={creator} handle={identity?.displayName ?? undefined} size="sm" className="shrink-0" />
         </div>
       ) : null}
       {creator ? <GoLiveEntry poolAddress={poolAddress} className="w-full" /> : null}

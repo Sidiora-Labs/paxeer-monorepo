@@ -168,38 +168,46 @@ export function CreateBountyFab({ gate }: { gate: CreateBountyGate }) {
 export interface BountiesHeaderProps {
   tab: BountyTab;
   gate: CreateBountyGate;
-  /** Compact stat chips, shown on the header row from lg. */
+  /** Figure tiles: right-aligned on the title band from lg, two by two on phones. */
   stats?: ReactNode;
-  /** Inline text totals, shown under the subtitle below lg. */
+  /** Inline text totals (optional, for narrow headers that do not show the tiles). */
   inlineStats?: ReactNode;
+  /**
+   * Draw the create action under the tiles. The page sets this below xl only
+   * (full width on phones); from xl the action heads the side column.
+   */
+  actionClassName?: string;
   className?: string;
 }
 
+/** The screen's main action at full width: 40 px, 8 px radius, accent fill with dark text. */
+export const mainActionClass = 'w-full h-10 rounded-xs';
+
 /**
- * One row from lg: title block on the left, compact stat chips and the
- * always-on Create button on the right. Below lg the totals collapse to two
- * lines of text under the subtitle, and on phones the call to action moves to
- * the "Post bounty" pill above the bottom navigation.
+ * Title band: eyebrow, title and one muted line on the left; the four figure
+ * tiles on the right from lg. The create action sits at the top of the side
+ * column from xl (rendered by the page) and full width under the tiles below
+ * xl.
  */
-export function BountiesHeader({ tab, gate, stats, inlineStats, className }: BountiesHeaderProps) {
+export function BountiesHeader({ tab, gate, stats, inlineStats, actionClassName, className }: BountiesHeaderProps) {
   const copy = bountyTabCopy[tab];
   return (
     <header className={cn('flex flex-col gap-3', className)}>
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="flex min-w-0 flex-col gap-1">
           <p className="text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-faint">
             Bounties
           </p>
-          <h1 className="text-lg font-bold text-text">{copy.title}</h1>
-          <p className="text-sm text-text-muted">{copy.subtitle}</p>
-          {inlineStats ? <div className="pt-1 lg:hidden">{inlineStats}</div> : null}
+          <h1 className="text-2xl font-bold text-text">{copy.title}</h1>
+          <p className="text-base text-text-muted">{copy.subtitle}</p>
+          {inlineStats ? <div className="pt-1">{inlineStats}</div> : null}
         </div>
-        <div className="hidden min-w-0 flex-wrap items-center gap-2 md:flex">
-          {stats ? <div className="hidden lg:block">{stats}</div> : null}
-          <CreateBountyButton gate={gate} label="Create bounty" />
-        </div>
+        {stats ? <div data-region="bounty-figures" className="min-w-0">{stats}</div> : null}
       </div>
-      <CreateBountyNotice gate={gate} />
+      <div data-region="bounty-header-action" className={cn('md:flex md:justify-end', actionClassName)}>
+        <CreateBountyButton gate={gate} label="Create bounty" className={cn(mainActionClass, 'md:w-auto')} />
+      </div>
+      <CreateBountyNotice gate={gate} className="static inset-x-auto bottom-auto z-auto" />
     </header>
   );
 }

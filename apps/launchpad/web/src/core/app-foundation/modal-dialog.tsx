@@ -10,6 +10,52 @@ interface ModalDialogProps extends Omit<ComponentPropsWithoutRef<'dialog'>, 'ope
   closeOnScrim?: boolean;
 }
 
+const TABBABLE = 'button, a[href], input, select, textarea, [tabindex]';
+
+/** Controls Tab can reach inside the dialog, in document order. */
+function tabStops(dialog: HTMLElement) {
+  return Array.from(dialog.querySelectorAll<HTMLElement>(TABBABLE)).filter((item) => {
+    if (item.tabIndex < 0 || item.matches(':disabled')) return false;
+    if (item.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+    for (let node: HTMLElement | null = item; node && node !== dialog; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+    }
+    return true;
+  });
+}
+
+/**
+ * Tab and Shift+Tab wrap inside the dialog. A native modal leaves the page behind
+ * inert but still lets Tab from the last control leave the dialog for the
+ * document body; the contained path traps it in useDialogFocus, and this
+ * covers what that leaves (Shift+Tab from a script-only focus target such as the
+ * title). Between controls the engine moves focus itself.
+ */
+function keepTabInside(event: React.KeyboardEvent<HTMLDialogElement>) {
+  if (event.key !== 'Tab' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+  const dialog = event.currentTarget;
+  const items = tabStops(dialog);
+  const active = document.activeElement;
+  if (items.length === 0) {
+    event.preventDefault();
+    return;
+  }
+  const first = items[0];
+  const last = items[items.length - 1];
+  const inSequence = items.some((item) => item === active);
+  const follows = (item: HTMLElement) =>
+    !!active && !!(active.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const precedes = (item: HTMLElement) =>
+    !!active && !!(active.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_PRECEDING);
+  const wrap = event.shiftKey
+    ? active === first || (!inSequence && !items.some(precedes))
+    : active === last || (!inSequence && !items.some(follows));
+  if (!wrap) return;
+  event.preventDefault();
+  (event.shiftKey ? last : first).focus();
+}
+
 /** A modal in the browser's top layer, with focus containment for older engines. */
 export function ModalDialog({
   open,
@@ -90,6 +136,7 @@ export function ModalDialog({
         }}
         onKeyDown={(event) => {
           props.onKeyDown?.(event);
+          keepTabInside(event);
           if (!native && event.key === 'Escape') {
             event.preventDefault();
             event.stopPropagation();

@@ -6,9 +6,10 @@ import { useExploreRows } from './use-explore-rows';
 export const newestCoinsNotice = 'Nothing is trending yet. Showing the newest coins.';
 export const newestPairsNotice = 'Nothing is trending yet. Showing the newest pairs.';
 
-export function useTrendingOrNewest(category: RankingCategory) {
+/** `newestWhenEmpty: false` keeps an empty Trending ranking as it is (a preset that only re-sorts Trending). */
+export function useTrendingOrNewest(category: RankingCategory, { newestWhenEmpty = true }: { newestWhenEmpty?: boolean } = {}) {
   const primary = useExploreRows(category);
-  const needsNewest = category === 'trending' && !primary.loading && primary.ranking.state === 'ready' && primary.rows.length === 0;
+  const needsNewest = newestWhenEmpty && category === 'trending' && !primary.loading && primary.ranking.state === 'ready' && primary.rows.length === 0;
   const newest = useExploreRows('new', needsNewest);
   const newestSettled = useRef(false);
   const newestWaiting = needsNewest && !newestSettled.current && newest.loading;

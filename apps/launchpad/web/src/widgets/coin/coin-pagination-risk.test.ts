@@ -282,7 +282,7 @@ async function risk_unknown_booleans_preserve_unknown_and_valid_verdicts() {
     riskDetails = { ...riskResponse.details, hasCreatorSold: value, isNew: value };
     if (value === undefined) { delete riskDetails.hasCreatorSold; delete riskDetails.isNew; }
     const view = mount(createElement(StatsAuditPanel, { poolAddress: pool, liveStats: null }));
-    click(view, 'Audit');
+    // Audit is a section beside Stats, visible without a tab.
     await waitFor(() => auditValue(view, 'Creator sold') !== null);
     for (const label of ['Creator sold', 'New coin']) {
       const row = auditValue(view, label)!;

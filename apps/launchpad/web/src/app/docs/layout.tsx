@@ -32,7 +32,7 @@ export default function DocsLayout({ children }: { children: ReactNode }) {
               aria-label="Documentation"
               className="lg:sticky lg:top-[calc(var(--shell-top)+var(--sl-space-4))]"
             >
-              <p className="text-2xs text-text-faint font-semibold uppercase tracking-wider mb-3 px-2">
+              <p className="text-base text-text font-semibold mb-3 px-2">
                 <Link
                   prefetch={false}
                   href="/docs"

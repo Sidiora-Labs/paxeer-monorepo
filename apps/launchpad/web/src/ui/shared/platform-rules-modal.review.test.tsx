@@ -285,9 +285,6 @@ describe('first-visit rules dialog review findings', () => {
   });
 
   it('opening focus draws no ring on the heading', async () => {
-    const globals = readFileSync(join(process.cwd(), 'src/app/globals.css'), 'utf8');
-    // The page draws an unlayered ring on :focus-visible, which a plain layered utility cannot undo.
-    expect(globals).toMatch(/(?:^|\n):focus-visible\s*\{[^}]*outline:/);
     for (const [, setup] of engines) {
       const restore = setup();
       try {
@@ -298,6 +295,8 @@ describe('first-visit rules dialog review findings', () => {
         expect(document.activeElement).toBe(heading);
         expect(dialog.getAttribute('aria-labelledby')).toBe('platform-rules-title');
         expect(heading.textContent?.trim()).toBe('Platform rules');
+        // Focused by script only: the heading is not a Tab stop.
+        expect(heading.tabIndex).toBe(-1);
 
         const classes = heading.className.split(/\s+/).filter(Boolean);
         const css = await compiledCss(classes);

@@ -36,7 +36,7 @@ function DisplayTile({ label, state, tone = 'text', className }: { label: string
   }
   return (
     <div className={cn('flex min-h-23.5 sm:min-h-31.5 min-w-0 flex-col gap-2 px-5 py-4', className)}>
-      <dt className="text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-faint">{label}</dt>
+      <dt className="text-sm text-text-muted">{label}</dt>
       <dd data-numeric className={numeral} aria-busy={state.kind === 'loading' || undefined}>{body}</dd>
       {state.kind === 'unavailable' ? (
         <dd className="flex min-w-0"><StateNotice kind="empty" surface={1}>{state.title} {state.plural ? 'are' : 'is'} not available yet</StateNotice></dd>

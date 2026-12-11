@@ -1,8 +1,8 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { Flame } from 'lucide-react';
-import { Button, EmptyState, ErrorState, LoadMore, NoticeBar, SegmentedControl, SelectPill, UnavailableState, type SegmentOption, type SelectOption } from '@/ui/primitives';
+import { Flame, Info } from 'lucide-react';
+import { Button, EmptyState, ErrorState, LoadMore, NoticeBar, UnavailableState, type SegmentOption, type SelectOption } from '@/ui/primitives';
 import type { ExploreRow, ExploreRowsState } from '@/widgets/explore/use-explore-rows';
 import { newestCoinsNotice, useTrendingOrNewest } from '@/widgets/explore/trending-or-newest';
 import type { RankingCategory } from '@/core/market/use-rankings';
@@ -15,7 +15,9 @@ import { WatchlistNotice } from '@/ui/common/watchlist-notice';
 import { useWatchlist } from '@/hooks/ui/use-watchlist';
 import { TrendingRow, TrendingRowSkeleton, safeSocials, type TrendingRowData } from './trending-row';
 import type { WidgetProps } from './widget-registry';
-import { columnNoticeClass, columnToolbarClass, usePanelState } from './panel-state';
+import { columnNoticeClass, usePanelState } from './panel-state';
+import { WordTabs } from './word-tabs';
+import { WindowMenu } from './window-menu';
 
 export type TrendingCategory = Extract<RankingCategory, 'trending' | 'unusual' | 'movers' | 'volume'>;
 export type Timeframe = ChangeWindow;
@@ -45,12 +47,18 @@ export const timeframeSegments: SegmentOption<Timeframe>[] = timeframes.map(valu
   label: value,
 }));
 
+/** Change windows for the panel's window menu. */
+export const timeframeWindows: { value: Timeframe; label: string }[] = timeframes.map(value => ({ value, label: value }));
+
 /**
  * Column width (px) from which the 5m / 1h / 6h / 24h segments share a line with the ranking tabs.
  * Measured 13 px Manrope labels with compact padding: ranking tabs (208 px) + gap (8) +
  * window segments (126 px) + row padding (16) = 358 px, rounded up to the column breakpoint.
  */
 export const timeframeSegmentsMinWidth = 376;
+
+/** Shows the compact pill's dropdown indicator (the compact variant hides it). */
+export const changeWindowIndicatorClass = '[&_select::picker-icon]:block';
 
 /** The row's change or baseline reason for the selected statistics window. */
 export function changeFor(row: Pick<ExploreRow, 'changes'>, timeframe: Timeframe): StatValue<number> {
@@ -135,21 +143,23 @@ export function TrendingColumn({ filter, density, category, setCategory, explore
   const asOf = quality === 'stale' && watermark && dataAsOfTime(watermark.observedAt) !== null ? watermark.observedAt : null;
 
   return (
-    <div className={cn('@container flex flex-col [&_button]:focus-visible:bg-text [&_button]:focus-visible:text-canvas [&_button]:focus-visible:transition-none', !standalone && 'min-h-0 flex-1')}>
-      <div className={columnToolbarClass}>
-        <SegmentedControl label="Ranking" options={trendingCategories} value={category} onChange={setCategory} size="sm" shape="sm" compact />
-        {/* One of the two is displayed, by the column's own width (container query), never both. */}
-        <div data-timeframe="segments" className="ml-auto hidden @min-column-timeframes:flex">
-          <SegmentedControl label="Change window" options={timeframeSegments} value={timeframe} onChange={setTimeframe} size="sm" shape="sm" compact />
-        </div>
-        <SelectPill label="Change window" className="ml-auto @min-column-timeframes:hidden" options={timeframeOptions} value={timeframe} onChange={setTimeframe} size="sm" compact />
-      </div>
+    <div className={cn('@container flex flex-col', !standalone && 'min-h-0 flex-1')}>
+      <WordTabs
+        label="Ranking"
+        options={trendingCategories}
+        value={category}
+        onChange={setCategory}
+        trailing={<WindowMenu label="Change window" windows={timeframeWindows} value={timeframe} onChange={setTimeframe} />}
+      />
       <div className={cn('flex flex-col', !standalone && 'min-h-0 flex-1 overflow-y-auto')}>
         {rows.length > 0 && showingNewest ? (
-          <NoticeBar tone="info" className="mx-2 mb-2" surface={1}>{newestCoinsNotice}</NoticeBar>
+          <div data-newest-note="" className="flex items-center gap-1.5 px-4 pb-1 pt-2 text-sm text-text-muted">
+            <Info aria-hidden="true" className="size-icon-sm shrink-0" />
+            {newestCoinsNotice}
+          </div>
         ) : null}
         {rows.length > 0 && (quality === 'stale' || quality === 'quarantined') ? (
-          <NoticeBar tone="warning" className="mx-2 mb-2" surface={1}>
+          <NoticeBar tone="warning" className="mx-4 my-2" surface={1}>
             Rankings may be a little behind right now
             {asOf !== null ? <span data-as-of="">. Data as of <time dateTime={asOf}>{dataAsOfTime(asOf)}</time></span> : null}
           </NoticeBar>
@@ -166,9 +176,9 @@ export function TrendingColumn({ filter, density, category, setCategory, explore
           <ErrorState variant="chip" className={columnNoticeClass} message="Couldn't load trending coins" error={panel.error} onRetry={panel.retry} />
         ) : rows.length === 0 ? (
           filter.trim() ? (
-            <EmptyState icon={Flame} title="No coins match this filter" body={`Nothing matches "${filter.trim()}"`} />
+            <EmptyState icon={Flame} className="my-auto" title="No coins match this filter" body={`Nothing matches "${filter.trim()}"`} />
           ) : (
-            <EmptyState icon={Flame} title={trendingEmptyTitles[category]} body={trendingEmptyBody} action={<Button variant="secondary" size="sm" href="/create">Create coin</Button>} />
+            <EmptyState icon={Flame} className="my-auto" title={trendingEmptyTitles[category]} body={trendingEmptyBody} action={<Button variant="secondary" size="sm" href="/create">Create coin</Button>} />
           )
         ) : (
           <>
@@ -178,7 +188,7 @@ export function TrendingColumn({ filter, density, category, setCategory, explore
                 <TrendingRow key={row.poolAddress} row={row} density={density} starred={watchlist.check(row.poolAddress)} onToggleStar={() => watchlist.toggle(row.poolAddress)} />
               ))}
             </ol>
-            <LoadMore onLoadMore={explore.loadMore} hasMore={explore.hasMore} loading={explore.loadingMore} error={explore.moreError !== null} auto={false} className="px-3 py-2" />
+            <LoadMore onLoadMore={explore.loadMore} hasMore={explore.hasMore} loading={explore.loadingMore} error={explore.moreError !== null} auto={false} className="px-4 py-2" />
           </>
         )}
       </div>

@@ -77,7 +77,7 @@ function panelShowsNoBuyersAndSellersFrame() {
   const { host } = mount();
   for (const window of ['24h', '1h', '5m']) {
     selectWindow(host, window);
-    expect(host.querySelector('[role="tabpanel"]')).not.toBeNull();
+    expect(host.querySelector('[data-coin-section="stats"]')).not.toBeNull();
     expect(host.textContent).not.toMatch(/buyers versus sellers/i);
     expect(host.querySelector('[data-split-frame="buyers"]')).toBeNull();
   }

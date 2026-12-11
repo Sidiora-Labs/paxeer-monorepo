@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({ panel: {} as Record<string, unknown>, snapshot
 
 vi.mock('./use-trade-panel', () => ({ useTradePanel: () => state.panel }));
 vi.mock('@/core/market/use-pool-snapshot', () => ({ usePoolSnapshot: () => ({ data: state.snapshot, isPending: false, isError: false }) }));
+vi.mock('@/hooks/market/use-token-metadata', () => ({ useTokenMetadata: () => ({ data: null }) }));
 
 const snapshot: PoolSnapshot = {
   pool: { chainId: '125', poolAddress: detail.pool.poolAddress, tokenAddress: detail.pool.tokenAddress },

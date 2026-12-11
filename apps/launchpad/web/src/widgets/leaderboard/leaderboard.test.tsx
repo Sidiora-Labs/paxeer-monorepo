@@ -85,10 +85,11 @@ describe('period and tab mapping', () => {
     expect(parsePeriod('7d')).toBe('1d');
     expect(parsePeriod(null, 'cup')).toBe('cup');
   });
-  it('keeps the callouts tab for narrow viewports only', () => {
+  it('opens the traders section for the old callouts tab, the side list being a column at every width', () => {
     expect(isLeaderboardTab('rewards')).toBe(true);
     expect(isLeaderboardTab('cups')).toBe(false);
-    expect(parseTab('callouts', false)).toBe('callouts');
+    expect(isLeaderboardTab('callouts')).toBe(false);
+    expect(parseTab('callouts', false)).toBe('traders');
     expect(parseTab('callouts', true)).toBe('traders');
     expect(parseTab(null, true)).toBe('traders');
   });
@@ -116,7 +117,8 @@ describe('rank row', () => {
     expect(html).toContain('50,000 USDL');
     expect(html).toContain('text-success');
     expect(html).toContain('Follow');
-    expect(html).toContain('h-list-row-lg');
+    expect(html).toContain('h-list-row');
+    expect(html).toContain('data-prize-chip');
     expect(assertControlEdges(html)).not.toMatch(BORDER);
   });
   it('falls back to the short address, colours losses and marks the viewer row', () => {
@@ -125,13 +127,13 @@ describe('rank row', () => {
     expect(html).toContain('text-danger');
     expect(html).toContain('-$1.50');
     expect(html).toContain('>You<');
-    // Names use the row-name step; figures use the numeric table step.
-    expect(html).toContain('h-12');
+    // Every row draws the one list-row height; names and figures use the row steps.
+    expect(html).toContain('h-list-row');
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const link = doc.querySelector('a')!;
-    expect(link.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-md', 'font-semibold']));
+    expect(link.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-base', 'font-semibold']));
     expect(link.querySelector('span')!.className.split(/\s+/)).toContain('truncate');
-    expect(html).toMatch(/class="text-num-md font-semibold[^"]*tabular-nums text-danger"/);
+    expect(html).toMatch(/class="block text-md font-semibold leading-\[var\(--sl-leading-base\)\] tabular-nums text-danger"/);
     expect(html).not.toContain('text-rank-');
   });
   it('shows an em dash when the metric is unavailable', () => {
@@ -182,20 +184,20 @@ describe('cup hero and rules', () => {
     expect(html).toContain('Solo cup');
     expect(assertControlEdges(html)).not.toMatch(BORDER);
   });
-  it('keeps the period control above one compact state without an invented prize or rules', () => {
-    const control = <PeriodControl value="1d" onChange={() => {}} cupDisabled />;
+  it('keeps one compact state inside the competition card without an invented prize or rules', () => {
     for (const state of [
       { state: 'error' as const, error: new Error('x'), retry: () => {} },
       { state: 'ready' as const, data: null },
       { state: 'loading' as const },
     ]) {
-      const html = render(<CupHero cup={state} onRetry={() => {}} control={control} />);
+      const html = render(<CupHero cup={state} onRetry={() => {}} />);
       const doc = new DOMParser().parseFromString(html, 'text/html');
-      expect(html).toContain('aria-label="Ranking period"');
+      expect(html).not.toContain('aria-label="Ranking period"');
       expect(html).not.toContain('USDL');
       expect(html).not.toContain('before:aspect-');
       expect(doc.querySelector('details, [data-cup-art]')).toBeNull();
-      expect(doc.querySelector('section')?.className).toBe('flex min-w-0 flex-col gap-3');
+      expect(doc.querySelector('section')?.closest('[data-card]')).not.toBeNull();
+      expect(doc.querySelector('section')?.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'flex-col', 'items-center', 'text-center']));
       if (state.state === 'loading') {
         expect(doc.querySelector('[aria-busy="true"]')).not.toBeNull();
         expect(doc.querySelectorAll('.sl-skeleton')).toHaveLength(3);
@@ -216,11 +218,13 @@ describe('cup hero and rules', () => {
     expect(doc.querySelectorAll('div.w-full.min-w-0.flex-col.items-center')).toHaveLength(1);
     expect(doc.querySelectorAll('[class*="@container"]')).toHaveLength(0);
     expect(doc.querySelector('[role="alert"]')).toBeNull();
-    expect(doc.querySelector('button')).toBeNull();
+    // The only button is the rules row at the card's foot.
+    expect(Array.from(doc.querySelectorAll('button')).map(button => button.textContent)).toEqual(['Schedule, scoring, eligibility and rules']);
+    expect(html).toContain('Starts in');
   });
-  it('places the rules row and the control inside a ready hero', () => {
-    const html = render(<CupHero cup={{ state: 'ready', data: cup }} onRetry={() => {}} control={<PeriodControl value="cup" onChange={() => {}} />} />);
-    expect(html.indexOf('aria-label="Ranking period"')).toBeLessThan(html.indexOf('Autumn solo cup'));
+  it('places the rules row at the foot of a ready competition card', () => {
+    const html = render(<CupHero cup={{ state: 'ready', data: cup }} onRetry={() => {}} />);
+    expect(html).not.toContain('aria-label="Ranking period"');
     expect(html.indexOf('100,000 USDL')).toBeLessThan(html.indexOf('Schedule, scoring, eligibility and rules'));
     expect(html.lastIndexOf('</section>')).toBeGreaterThan(html.indexOf('Schedule, scoring, eligibility and rules'));
   });

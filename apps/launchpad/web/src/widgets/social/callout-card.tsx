@@ -115,7 +115,7 @@ export function CalloutCard({ callout, stats, variant = 'feed', clampLines = 4, 
       {callout.poolAddress && !removed ? (
         <EmbeddedCoinCard poolAddress={callout.poolAddress} stats={stats} positionDisclosure={callout.positionDisclosure} positionVerified={callout.positionVerified} />
       ) : callout.positionDisclosure && !removed ? (
-        <p className="text-xs text-text-muted"><span className="font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-faint">Position </span>{callout.positionDisclosure}</p>
+        <p className="text-xs text-text-muted"><span className="font-semibold text-text-muted">Position </span>{callout.positionDisclosure}</p>
       ) : null}
 
       <footer className="flex items-center gap-1">

@@ -3,6 +3,15 @@ import { CookiePreferencesButton } from '@/ui/shared/cookie-banner';
 
 export const metadata: Metadata = { title: 'Do Not Sell My Data — Sidiora' };
 
+/**
+ * A control set as ordinary inline text in a sentence. A centred pseudo-element gives it a pointer
+ * and touch area of at least the touch-target minimum without taking space in the line; nowrap
+ * keeps that area a single box. The important zero minimums lift the narrow-screen minimum box
+ * size of tokens.css off the control itself, so it keeps the height of the line it sits in.
+ */
+const INLINE_CONTROL_CLASS =
+  "relative !min-h-0 !min-w-0 whitespace-nowrap text-accent underline after:absolute after:left-1/2 after:top-1/2 after:h-full after:min-h-touch-target-min after:w-full after:min-w-touch-target-min after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']";
+
 export default function DoNotSellPage() {
   return (
     <article className="prose-legal">
@@ -49,9 +58,10 @@ export default function DoNotSellPage() {
       <Section title="Cookie-Based Opt Out">
         <p>Some sharing of personal information occurs through cookies and similar tracking technologies. You can manage your cookie preferences at any time:</p>
         <ul>
-          <li>Choose &ldquo;Cookie preferences&rdquo; in the footer of any page, or{' '}
-            <CookiePreferencesButton className="inline-flex min-w-touch-target-min items-center text-accent underline" />{' '}
-            here, to reopen the cookie notice, see the choice saved on this device and change it. If you decline, or have not chosen yet, we do not set optional performance or targeting cookies on that device; strictly necessary cookies, such as those that keep you signed in, are still used;</li>
+          {/* One span keeps the sentence a single flex item of the list row, with the control inline in it. */}
+          <li><span>Choose &ldquo;Cookie preferences&rdquo; in the footer of any page, or{' '}
+            <CookiePreferencesButton className={INLINE_CONTROL_CLASS} />{' '}
+            here, to reopen the cookie notice, see the choice saved on this device and change it. If you decline, or have not chosen yet, we do not set optional performance or targeting cookies on that device; strictly necessary cookies, such as those that keep you signed in, are still used;</span></li>
           <li>Adjust your browser settings to block or delete cookies — see your browser&rsquo;s &ldquo;Help&rdquo; section for instructions;</li>
           <li>Visit{' '}
             <a

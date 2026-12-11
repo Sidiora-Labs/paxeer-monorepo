@@ -46,7 +46,7 @@ export function platformFooterItems(data: PlatformMetricsV2): FooterMetric[] {
   const usdl = (raw: string) => formatCompactUsd(raw, { raw: true, compact: true });
   return [
     { label: '24h volume', value: usdl(data.volumeUsdlRaw), operation: null, windowed: true },
-    { label: 'Market cap', ...optional(data.totalMarketCapUsdlRaw, 'totalMarketCapUsdlRaw', usdl) },
+    { label: 'Total market cap', ...optional(data.totalMarketCapUsdlRaw, 'totalMarketCapUsdlRaw', usdl) },
     { label: '24h trades', ...optional(data.trades, 'trades', formatCount), windowed: true },
     { label: '24h traders', value: formatCount(data.activeWallets), operation: null, windowed: true },
     { label: 'Coins launched', value: formatCount(data.pools), operation: null },
@@ -109,7 +109,7 @@ export default function PlatformMetricsFooter() {
   const asOfLabel = dataAsOfLabel(asOf);
   const items: FooterMetric[] = data
     ? platformFooterItems(data)
-    : ['24h volume', 'Market cap', '24h trades', '24h traders', 'Coins launched', 'New today'].map(
+    : ['24h volume', 'Total market cap', '24h trades', '24h traders', 'Coins launched', 'New today'].map(
         (label) => ({ label, value: null, operation: null }),
       );
   return (
@@ -119,7 +119,7 @@ export default function PlatformMetricsFooter() {
         aria-busy={query.isPending || undefined}
         aria-hidden={failure ? true : undefined}
         inert={failure ? true : undefined}
-        className={`col-start-1 row-start-1 flex min-w-0 items-center gap-x-3 gap-y-1 whitespace-nowrap${failure ? ' invisible' : ''}`}
+        className={`col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 whitespace-nowrap${failure ? ' invisible' : ''}`}
       >
         {asOf !== null ? (
           <div data-as-of="" className="relative flex shrink-0 items-baseline gap-1 text-2xs">
@@ -138,7 +138,7 @@ export default function PlatformMetricsFooter() {
               {query.isPending ? (
                 <dd className="min-h-[1lh] self-center text-right font-bold tabular-nums">
                   <span aria-hidden="true" className="invisible">
-                    {item.label === '24h volume' || item.label === 'Market cap'
+                    {item.label === '24h volume' || item.label === 'Total market cap'
                       ? formatCompactUsd('0', { raw: true, compact: true })
                       : formatCount('0')}
                   </span>
@@ -186,17 +186,18 @@ const LEGAL_LINKS = [
 ];
 
 /**
- * Copyright, legal links and activity figures share a canvas row.
+ * Copyright, legal links and activity figures share a canvas row; on narrow
+ * screens each group wraps so no label is cut off.
  * The footer sits at the viewport bottom on short pages.
  */
 export function ShellFooter() {
   return (
     <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-canvas px-3 py-3 text-2xs text-text-faint sm:px-4 md:flex-nowrap lg:px-6">
-      <div className="flex w-full min-w-0 items-center gap-4 overflow-x-auto whitespace-nowrap md:w-auto">
+      <div className="flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-1 whitespace-nowrap md:w-auto">
         <p suppressHydrationWarning className="shrink-0 whitespace-nowrap">
           © {new Date().getFullYear()} Sidiora
         </p>
-        <nav aria-label="Legal" className="flex shrink-0 items-center gap-x-3 gap-y-1">
+        <nav aria-label="Legal" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           {LEGAL_LINKS.map(({ label, href }) => (
             <Link
               prefetch={false}
@@ -210,7 +211,7 @@ export function ShellFooter() {
           <CookiePreferencesButton className="inline-flex items-center transition-colors duration-fast hover:text-text" />
         </nav>
       </div>
-      <div className="min-h-[1lh] min-w-0 max-w-full overflow-x-auto md:ml-auto">
+      <div className="min-h-[1lh] min-w-0 max-w-full md:ml-auto">
         <PlatformMetricsFooter />
       </div>
     </footer>

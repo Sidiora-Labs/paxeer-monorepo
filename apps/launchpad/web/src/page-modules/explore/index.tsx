@@ -3,16 +3,17 @@ import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { TrendingUp, TriangleAlert } from 'lucide-react';
 import { SourceNotice } from '@/ui/common/source-notice';
-import { Button, EmptyState, humanError, UnavailableState } from '@/ui/primitives';
+import { Button, EmptyState, humanError, NoticeBar, UnavailableState } from '@/ui/primitives';
 import { ExploreView } from '@/widgets/explore/explore-view';
 import { ExploreLoading } from '@/widgets/explore/explore-loading';
 import { presetFor, PresetTabs } from '@/widgets/explore/preset-tabs';
-import { useExploreRows } from '@/widgets/explore/use-explore-rows';
+import { newestCoinsNotice, useTrendingOrNewest } from '@/widgets/explore/trending-or-newest';
 
 function ExplorePage() {
   const params = useSearchParams();
   const preset = presetFor(params.get('preset'));
-  const data = useExploreRows(preset.category);
+  /* Only the Trending tab falls back to the newest coins; presets that re-sort Trending keep their empty state. */
+  const { explore: data, showingNewest, newestWaiting } = useTrendingOrNewest(preset.category, { newestWhenEmpty: preset.id === 'trending' });
   const notices = [
     <SourceNotice
       key="listings"
@@ -84,7 +85,7 @@ function ExplorePage() {
   const body = (
     <ExploreView
       rows={rankingFailed ? [] : data.rows}
-      loading={rankingFailed ? false : data.loading || data.enrichmentPending}
+      loading={rankingFailed ? false : data.loading || data.enrichmentPending || newestWaiting}
       hasMore={rankingFailed ? false : data.hasMore}
       loadingMore={rankingFailed ? false : data.loadingMore}
       moreError={rankingFailed ? null : data.moreError}
@@ -94,6 +95,7 @@ function ExplorePage() {
       sortResetKey={preset.id}
       sourceLabel="coins"
       leading={tabs}
+      notice={showingNewest && !rankingFailed ? <NoticeBar tone="info" surface={1}>{newestCoinsNotice}</NoticeBar> : null}
       caption={`${preset.label} coins`}
       empty={empty}
     />
@@ -115,7 +117,7 @@ function ExplorePage() {
 export default function ExploreModule() {
   return (
     <div className="mx-auto flex w-full max-w-content-max-width flex-col gap-4 px-4 py-4 md:px-6">
-      <h1 className="text-lg font-bold text-text">Explore coins</h1>
+      <h1 className="mb-2 text-lg font-semibold text-text">Explore coins</h1>
       <Suspense fallback={<ExploreLoading />}>
         <ExplorePage />
       </Suspense>

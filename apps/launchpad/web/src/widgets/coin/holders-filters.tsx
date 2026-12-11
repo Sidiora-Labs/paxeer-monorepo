@@ -1,23 +1,25 @@
 'use client';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Search } from 'lucide-react';
-import { Chip, Tooltip } from '@/ui/primitives';
+import { Chip } from '@/ui/primitives';
 
 export type HolderFilter = 'all' | 'in-profit' | 'at-a-loss';
 export interface HolderSearch { query: string; filter: HolderFilter }
 
-const pnlFilters: ReadonlyArray<{ id: Exclude<HolderFilter, 'all'>; label: string }> = [
-  { id: 'in-profit', label: 'In profit' },
-  { id: 'at-a-loss', label: 'At a loss' },
-];
-
-export default function HoldersFilters({ value, onChange, pnlReason }: { value: HolderSearch; onChange: (next: HolderSearch) => void; pnlReason: string }) {
+/**
+ * One row: the filter chips at the left, the search field (28 px high) at the right. The profit filters
+ * ("In profit", "At a loss") are left out until holder profit is served; `pnlReason` stays for callers.
+ */
+export default function HoldersFilters({ value, onChange, chips }: { value: HolderSearch; onChange: (next: HolderSearch) => void; pnlReason?: string; chips?: ReactNode }) {
   const inputId = useId();
-  return <div className="flex min-w-0 flex-col gap-2">
-    <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
+  return <div data-holders-filters className="flex min-w-0 flex-wrap items-center gap-2">
+    <div role="group" aria-label="Holder filters" className="flex min-w-0 items-center gap-2 overflow-x-auto">
+      <Chip pressed={value.filter === 'all'} onClick={() => onChange({ ...value, filter: 'all' })}>All</Chip>
+      {chips}
+    </div>
     <label htmlFor={inputId} className="sr-only">Search holders</label>
-    <div className="sl-field flex h-control-height-sm min-w-56 flex-1 items-center gap-2 rounded-sm bg-surface-2 px-3">
-      <Search aria-hidden="true" className="size-icon-sm shrink-0 text-text-faint" />
+    <div className="sl-field ml-auto flex h-control-height-sm w-full items-center gap-2 rounded-xs bg-surface-2 px-2.5 sm:w-48">
+      <Search aria-hidden="true" className="size-icon-sm shrink-0 text-text-muted" />
       <input
         id={inputId}
         type="search"
@@ -29,15 +31,5 @@ export default function HoldersFilters({ value, onChange, pnlReason }: { value: 
         className="min-w-0 flex-1 bg-transparent text-sm text-text outline-none placeholder:text-text-faint"
       />
     </div>
-    <div role="group" aria-label="Profit filters" className="flex shrink-0 items-center gap-2">
-      <Chip pressed={value.filter === 'all'} onClick={() => onChange({ ...value, filter: 'all' })}>All</Chip>
-      {pnlFilters.map(filter => (
-        <Tooltip key={filter.id} content={pnlReason}>
-          <Chip pressed={false} aria-disabled="true" onClick={() => undefined} className="cursor-not-allowed text-text-disabled hover:bg-surface-2 hover:text-text-disabled">{filter.label}</Chip>
-        </Tooltip>
-      ))}
-    </div>
-    </div>
-    <p className="text-xs text-text-faint">Profit filters are coming soon.</p>
   </div>;
 }

@@ -1,9 +1,9 @@
 'use client';
 
-import { useId, type ReactNode } from 'react';
+import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { formatUnits } from 'viem';
-import { ArrowDownUp, Check, Share2 } from 'lucide-react';
-import { Button, NoticeBar, SegmentedControl, Toggle } from '@/ui/primitives';
+import { ArrowDownUp, Check, LoaderCircle, Share2, Zap } from 'lucide-react';
+import { Avatar, Button, NoticeBar, SegmentedControl, Toggle } from '@/ui/primitives';
 import { formatTokenAmount, formatUsdl, safeFixed } from '@/utils/format';
 import { cn } from '@/lib/utils';
 import { plainTradeError } from './trade-copy';
@@ -100,15 +100,76 @@ interface AmountInputProps {
   /** Secondary line under the value (e.g. the converted estimate). */
   hint?: ReactNode;
   disabled?: boolean;
+  /**
+   * 'field' draws the coin page look: one bordered field holding a muted currency sign, the amount and a small unit
+   * chip that flips the unit. The default keeps the bare input the terminal card uses.
+   */
+  look?: 'input' | 'field';
+  /** Muted sign before the amount in the 'field' look (for an amount in USDL). */
+  currencySign?: string | null;
 }
 
-export function AmountInput({ amount, onChange, inputDecimals, inputSymbol = 'USDL', errorCode, unitLabel, onCycleUnit, unitToggleDisabledReason, hint, disabled = false }: AmountInputProps) {
+export function AmountInput({ amount, onChange, inputDecimals, inputSymbol = 'USDL', errorCode, unitLabel, onCycleUnit, unitToggleDisabledReason, hint, disabled = false, look = 'input', currencySign = null }: AmountInputProps) {
   const inputId = useId();
   const errorId = useId();
   const hintId = useId();
   const invalid = !!errorCode;
   const unit = unitLabel ?? inputSymbol;
   const describedBy = [invalid ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ') || undefined;
+  const notes = (
+    <>
+      {hint ? <p id={hintId} className="px-1 text-xs text-text-faint tabular-nums">{hint}</p> : null}
+      {invalid ? <p id={errorId} role="alert" className="px-1 text-xs text-danger">{amountErrorText(errorCode, inputDecimals)}</p> : null}
+    </>
+  );
+  if (look === 'field') {
+    return (
+      <div data-trade-piece="amount" className="space-y-1.5">
+        {/* A .sl-field shell like the shared text input: keyboard focus draws the one ring on the shell, a click draws
+            none, and the input's aria-invalid gives the shell its danger edge, so no edge colour is set here when invalid. */}
+        <div
+          data-amount-field=""
+          className={cn('sl-field flex min-h-control-height-md min-w-0 items-center gap-1.5 rounded-sm border bg-surface-2 pl-3 pr-1.5 transition-colors duration-fast', !invalid && 'border-surface-3')}
+        >
+          <label htmlFor={inputId} className="sr-only">Trade amount in {unit}</label>
+          {currencySign ? <span data-currency-sign="" aria-hidden="true" className="shrink-0 text-md font-semibold text-text-muted">{currencySign}</span> : null}
+          <input
+            id={inputId}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedBy}
+            maxLength={80}
+            value={amount}
+            disabled={disabled}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder="0"
+            className="-my-px h-full min-w-0 flex-1 bg-transparent text-md font-semibold text-text tabular-nums placeholder:text-text-faint outline-none disabled:text-text-disabled"
+          />
+          {onCycleUnit ? (
+            <button
+              type="button"
+              onClick={onCycleUnit}
+              disabled={!!unitToggleDisabledReason}
+              aria-label={`Switch unit, currently ${unit}`}
+              title={unitToggleDisabledReason ?? `Switch unit, currently ${unit}`}
+              className="group -my-px inline-flex shrink-0 items-center justify-center rounded-xs text-xs font-semibold text-text-muted disabled:cursor-not-allowed disabled:text-text-disabled"
+            >
+              {/* The chip draws 24 px; the button around it keeps the phone touch target. */}
+              <span data-unit-chip="" className="inline-flex h-6 items-center gap-1 rounded-xs bg-surface-3 px-2 transition-colors duration-fast group-enabled:group-hover:bg-surface-hover group-enabled:group-hover:text-text">
+                <span className="min-w-0 max-w-24 truncate" title={unit}>{unit}</span>
+                <ArrowDownUp aria-hidden="true" className="size-icon-sm" />
+              </span>
+            </button>
+          ) : (
+            <span data-unit-chip="" className="inline-flex h-6 shrink-0 items-center rounded-xs bg-surface-3 px-2 text-xs font-semibold text-text-muted"><span className="min-w-0 max-w-24 truncate" title={unit}>{unit}</span></span>
+          )}
+        </div>
+        {notes}
+      </div>
+    );
+  }
   return (
     <div className="space-y-1.5">
       <div className="relative flex items-center">
@@ -125,7 +186,7 @@ export function AmountInput({ amount, onChange, inputDecimals, inputSymbol = 'US
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
           placeholder="0"
-          className={cn('min-h-control-height-md min-w-0 flex-1 rounded-sm border bg-surface-2 pl-3 pr-28 text-md font-bold text-text tabular-nums placeholder:text-text-faint outline-none transition-colors duration-fast focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus disabled:text-text-disabled', invalid ? 'border-danger' : 'border-surface-3')}
+          className={cn('min-h-control-height-md min-w-0 flex-1 rounded-sm border bg-surface-2 pl-3 pr-28 text-md font-bold text-text tabular-nums placeholder:text-text-faint transition-colors duration-fast disabled:text-text-disabled', invalid ? 'border-danger' : 'border-surface-3')}
         />
         {onCycleUnit ? (
           <button
@@ -143,8 +204,7 @@ export function AmountInput({ amount, onChange, inputDecimals, inputSymbol = 'US
           <span className="absolute right-3 min-w-0 max-w-24 truncate text-xs font-medium text-text-muted" title={unit}>{unit}</span>
         )}
       </div>
-      {hint ? <p id={hintId} className="px-1 text-xs text-text-faint tabular-nums">{hint}</p> : null}
-      {invalid ? <p id={errorId} role="alert" className="px-1 text-xs text-danger">{amountErrorText(errorCode, inputDecimals)}</p> : null}
+      {notes}
     </div>
   );
 }
@@ -520,5 +580,243 @@ export function SharePnlButton({ tokenName, state, errorMessage, onClick }: Shar
       </Button>
       {state === 'error' && errorMessage ? <p role="alert" className="text-xs text-danger">{plainTradeError(errorMessage, "Couldn't create your card, try again")}</p> : null}
     </div>
+  );
+}
+
+// Coin page panel: side pair, shares, balance line, main action, quick amounts and fee line
+
+/** Tint of the chosen side and fill of its main action: accent for Buy, danger for Sell. */
+const SIDE_TINT: Record<TradeSide, string> = { buy: 'bg-accent-soft text-accent', sell: 'bg-danger-soft text-danger' };
+const SIDE_FILL: Record<TradeSide, string> = { buy: 'bg-accent text-on-accent', sell: 'bg-danger text-on-danger' };
+const SIDE_FILL_HOVER: Record<TradeSide, string> = { buy: 'hover:bg-accent-hover active:bg-accent-active', sell: 'hover:bg-danger-strong active:bg-danger' };
+
+/** Classes of a main trade action filled with the side's colour; 'lg' is the phone sheet and fixed action height. */
+export function tradeActionClass(side: TradeSide, size: 'md' | 'lg' = 'md'): string {
+  return cn(
+    'relative inline-flex w-full min-w-0 items-center justify-center gap-2 whitespace-nowrap rounded-sm border border-transparent px-4 text-base font-semibold transition-colors duration-fast',
+    size === 'lg' ? 'h-10' : 'h-control-height-md',
+    SIDE_FILL[side],
+  );
+}
+
+const SIDES: ReadonlyArray<{ value: TradeSide; label: string }> = [{ value: 'buy', label: 'Buy' }, { value: 'sell', label: 'Sell' }];
+
+/** Buy and Sell as two equal buttons: the chosen side carries a tint of its colour, the other is a plain surface. */
+export function TradeSidePair({ side, onSwitch, trailing }: TradeTabsProps) {
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
+    const target = event.key === 'Home' ? 0 : event.key === 'End' ? SIDES.length - 1 : delta ? (index + delta + SIDES.length) % SIDES.length : null;
+    if (target === null) return;
+    event.preventDefault();
+    onSwitch(SIDES[target].value);
+    refs.current[target]?.focus();
+  };
+  return (
+    <div data-trade-piece="pair" className="flex items-center gap-2">
+      <div role="radiogroup" aria-label="Trade side" className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+        {SIDES.map((option, index) => {
+          const chosen = option.value === side;
+          return (
+            <button
+              key={option.value}
+              ref={element => { refs.current[index] = element; }}
+              type="button"
+              role="radio"
+              aria-checked={chosen}
+              tabIndex={chosen ? 0 : -1}
+              onClick={() => onSwitch(option.value)}
+              onKeyDown={event => onKeyDown(event, index)}
+              className={cn(
+                'inline-flex h-control-height-md min-w-0 items-center justify-center whitespace-nowrap rounded-sm border border-transparent px-3 text-base font-semibold transition-colors duration-fast',
+                chosen ? SIDE_TINT[option.value] : 'bg-surface-2 text-text-muted hover:bg-surface-hover hover:text-text',
+              )}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+      {trailing ? <div className="flex shrink-0 items-center gap-1">{trailing}</div> : null}
+    </div>
+  );
+}
+
+export const SHARE_PCTS = [25, 50, 100] as const;
+
+const shareChipClass = 'inline-flex h-8 min-w-0 items-center justify-center whitespace-nowrap rounded-xs border border-transparent px-2 text-sm font-semibold tabular-nums transition-colors duration-fast';
+
+interface ShareChipsProps {
+  /** Balance a share is taken of; the chips are subdued while it is unknown or empty. */
+  balance: bigint | null;
+  decimals: number;
+  amount: string;
+  /** Unit of the balance, for the chips' accessible names. */
+  unit: string;
+  onSelect: (pct: number) => void;
+}
+
+/** 25%, 50% and 100% of the balance being spent. */
+export function ShareChips({ balance, decimals, amount, unit, onSelect }: ShareChipsProps) {
+  const disabled = balance === null || balance === 0n;
+  return (
+    <div data-trade-piece="shares" role="group" aria-label={`Share of your ${unit}`} className="grid grid-cols-3 gap-1">
+      {SHARE_PCTS.map(pct => {
+        const portion = balance !== null ? (balance * BigInt(pct)) / 100n : 0n;
+        const active = !disabled && amount !== '' && amount === formatUnits(portion, decimals);
+        return (
+          <button
+            key={pct}
+            type="button"
+            disabled={disabled}
+            aria-pressed={active}
+            aria-label={`${pct} percent of your ${unit}`}
+            onClick={() => onSelect(pct)}
+            className={cn(
+              shareChipClass,
+              active ? 'bg-surface-3 text-text' : 'bg-surface-2 text-text-muted hover:bg-surface-hover hover:text-text',
+              disabled && 'cursor-not-allowed text-text-disabled hover:bg-surface-2 hover:text-text-disabled',
+            )}
+          >
+            {pct}%
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+interface BalanceLineProps {
+  side: TradeSide;
+  /** False before the viewer can trade: the line shows a dash and Max is off. */
+  available: boolean;
+  usdlBalance: bigint | null;
+  tokenBalance: bigint | null;
+  tokenDecimals: number;
+  tokenSymbol: string;
+  tokenLogo: string | null;
+  /** Reason the latest live chain read failed; the only case the line is marked stale. */
+  error?: string;
+  onMax: () => void;
+}
+
+/** The balance being spent with its token icon, and Max at the right. */
+export function BalanceLine({ side, available, usdlBalance, tokenBalance, tokenDecimals, tokenSymbol, tokenLogo, error, onMax }: BalanceLineProps) {
+  const held = available ? (side === 'buy' ? usdlBalance : tokenBalance) : null;
+  const unit = side === 'buy' ? 'USDL' : tokenSymbol;
+  const value = !available
+    ? '—'
+    : held === null
+      ? (error ? '—' : 'Loading...')
+      : side === 'buy'
+        ? formatUsdl(held, { fractionDigits: 2, unit: false })
+        : formatTokenAmount(held, tokenDecimals, { compact: false, maxFraction: 6 });
+  return (
+    <div data-trade-piece="balance" className="flex min-h-6 items-center justify-between gap-2 text-sm">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <Avatar src={side === 'buy' ? null : tokenLogo} name={unit} size="xs" shape={side === 'buy' ? 'round' : 'square'} decorative />
+        <span className="sr-only">Balance</span>
+        <span data-balance-value="" className="min-w-0 truncate font-semibold text-text tabular-nums" title={`${value} ${unit}`}>
+          {value} <span className="font-normal text-text-muted">{unit}</span>
+        </span>
+        {error && held !== null ? <span data-balance-stale="" className="shrink-0 text-xs text-warning">may be out of date</span> : null}
+      </div>
+      <button
+        type="button"
+        onClick={onMax}
+        disabled={held === null}
+        aria-label={`Use full ${unit} balance`}
+        className="shrink-0 rounded-xs px-1 text-sm font-semibold text-accent transition-colors duration-fast hover:underline disabled:cursor-not-allowed disabled:text-text-disabled disabled:no-underline"
+      >
+        Max
+      </button>
+    </div>
+  );
+}
+
+interface TradeMainActionProps {
+  state: TradeActionState;
+  side: TradeSide;
+  onClick: () => void;
+  size?: 'md' | 'lg';
+}
+
+/**
+ * The panel's one main action, filled with the side's colour in every state with dark text. While it waits for
+ * input it keeps that colour at reduced strength; it is never the white or grey variant.
+ */
+export function TradeMainAction({ state, side, onClick, size = 'md' }: TradeMainActionProps) {
+  const label = actionLabel(state);
+  const loading = state.kind === 'approving' || state.kind === 'confirming' || (state.kind === 'switch-network' && state.busy);
+  const waiting = state.kind === 'deployment-unavailable' || state.kind === 'enter-amount' || state.kind === 'insufficient';
+  const disabled = waiting || state.kind === 'quote-pending' || loading;
+  return (
+    <button
+      type="button"
+      data-trade-piece="action"
+      data-action-kind={state.kind}
+      disabled={disabled}
+      aria-busy={loading || undefined}
+      onClick={onClick}
+      className={cn(tradeActionClass(side, size), waiting && 'opacity-60', disabled ? 'cursor-not-allowed' : SIDE_FILL_HOVER[side])}
+    >
+      {loading ? <LoaderCircle aria-hidden="true" className="size-icon-md shrink-0 animate-spin" /> : null}
+      <span className="min-w-0 truncate">{label}</span>
+    </button>
+  );
+}
+
+/** Shares of the holding the sell side's quick chips take. */
+export const SELL_QUICK_PCTS = [25, 50, 75] as const;
+
+const quickChipClass = 'inline-flex h-8 min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-xs border border-transparent px-2 text-sm font-semibold tabular-nums transition-opacity duration-fast hover:opacity-85';
+
+interface QuickAmountsProps {
+  side: TradeSide;
+  amount: string;
+  /** Spending unit of the buy side's amounts. */
+  unit: string;
+  onBuy: (preset: string) => void;
+  sellBalance: bigint | null;
+  tokenDecimals: number;
+  onSell: (pct: number) => void;
+}
+
+/** Quick amounts in the side's tint: spending amounts on the buy side, shares of the holding on the sell side. */
+export function QuickAmounts({ side, amount, unit, onBuy, sellBalance, tokenDecimals, onSell }: QuickAmountsProps) {
+  const bolt = <Zap aria-hidden="true" className="size-icon-sm shrink-0" />;
+  if (side === 'buy') {
+    return (
+      <div data-trade-piece="quick" role="group" aria-label={`Quick ${unit} amounts`} className="grid grid-cols-3 gap-2">
+        {BUY_PRESETS.map(preset => (
+          <button key={preset} type="button" aria-pressed={amount === preset} aria-label={`${preset} ${unit}`} title={`${preset} ${unit}`} onClick={() => onBuy(preset)} className={cn(quickChipClass, SIDE_TINT.buy)}>
+            {bolt}{presetAmountText(preset)}
+          </button>
+        ))}
+      </div>
+    );
+  }
+  const disabled = sellBalance === null || sellBalance === 0n;
+  return (
+    <div data-trade-piece="quick" role="group" aria-label="Quick shares of your holding" className="grid grid-cols-3 gap-2">
+      {SELL_QUICK_PCTS.map(pct => {
+        const active = !disabled && amount !== '' && amount === formatUnits((sellBalance * BigInt(pct)) / 100n, tokenDecimals);
+        return (
+          <button key={pct} type="button" disabled={disabled} aria-pressed={active} aria-label={`Sell ${pct} percent of holdings`} onClick={() => onSell(pct)} className={cn(quickChipClass, SIDE_TINT.sell, disabled && 'cursor-not-allowed opacity-60 hover:opacity-60')}>
+            {bolt}{pct}%
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Slippage and the fee note as one muted line under the main action. */
+export function FeeLine({ feePercent, slippageBps }: { feePercent: number | null; slippageBps: number }) {
+  return (
+    <p data-trade-piece="fee" className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-text-muted tabular-nums">
+      <span>Slippage {safeFixed(slippageBps / 100, slippageBps % 100 === 0 ? 1 : 2)}%</span>
+      <span>{feePercent !== null ? `Fee ${feePercent}%` : 'Fee included in price'}</span>
+    </p>
   );
 }

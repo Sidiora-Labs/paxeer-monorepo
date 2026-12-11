@@ -93,7 +93,7 @@ export function JudgePanel({ bounty, revision, submissions, asset, className }: 
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-sm font-semibold text-text">Winner</legend>
             {candidates.map(item => (
-              <label key={item.submissionId} className={cn('flex cursor-pointer items-start gap-3 rounded-sm p-3 text-sm transition-colors duration-fast has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus', selected === item.submissionId ? 'bg-surface-3' : 'bg-surface-2 hover:bg-surface-hover')}>
+              <label key={item.submissionId} className={cn('flex cursor-pointer items-start gap-3 rounded-sm p-3 text-sm transition-colors duration-fast', selected === item.submissionId ? 'bg-surface-3' : 'bg-surface-2 hover:bg-surface-hover')}>
                 <input type="radio" name={`${id}-winner`} value={item.submissionId} checked={selected === item.submissionId} onChange={() => setSelected(item.submissionId)} className="mt-1 accent-[var(--sl-accent)]" />
                 <span className="flex min-w-0 flex-col">
                   <span className="font-mono text-xs text-text-muted">{shortAddress(item.authorWallet, 6, 4)}</span>

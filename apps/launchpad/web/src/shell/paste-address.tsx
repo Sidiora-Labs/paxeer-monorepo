@@ -2,9 +2,10 @@
 
 import { useCallback, useId, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { ClipboardPaste } from 'lucide-react';
+import { ClipboardPaste, LoaderCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button, IconButton } from '@/ui/primitives';
+import { Button } from '@/ui/primitives';
+import { cn } from '@/lib/utils';
 import { ModalDialog } from '@/core/app-foundation/modal-dialog';
 
 const ADDRESS = /(?<![0-9a-fA-F])0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/;
@@ -22,7 +23,12 @@ export function coinPath(address: string): string {
   return `/coin/${normalized}`;
 }
 
-export default function PasteAddress() {
+/**
+ * Paste control that sits inside the right end of the top bar's search field: a 28 px chip
+ * with its word from lg, the clipboard icon alone on narrower widths. Reads the clipboard and
+ * opens the coin; when the clipboard cannot be read it falls back to a small address dialog.
+ */
+export default function PasteAddress({ className }: { className?: string } = {}) {
   const router = useRouter();
   const [fallbackOpen, setFallbackOpen] = useState(false);
   const [manual, setManual] = useState('');
@@ -68,19 +74,35 @@ export default function PasteAddress() {
   };
 
   return (
-    <div ref={anchorRef} className="relative flex shrink-0">
-      <IconButton
-        label="Open a coin from a pasted address"
-        icon={<ClipboardPaste />}
-        variant="ghost"
-        size="md"
-        loading={reading}
+    <div ref={anchorRef} className={cn('relative flex shrink-0', className)}>
+      {/* The button keeps the phone touch target; the chip face inside it carries the look. */}
+      <button
+        type="button"
+        aria-label="Open a coin from a pasted address"
+        title="Open a coin from a pasted address"
         aria-haspopup="dialog"
         aria-expanded={fallbackOpen}
+        aria-busy={reading || undefined}
+        disabled={reading}
         onClick={() => {
           void paste();
         }}
-      />
+        className="group inline-flex shrink-0 items-center justify-center rounded-xs disabled:cursor-progress"
+      >
+        <span
+          data-paste-face=""
+          className="inline-flex h-7 items-center gap-1.5 rounded-xs bg-surface-3 px-2 text-xs font-medium text-text-muted transition-colors duration-fast group-hover:bg-surface-hover group-hover:text-text [&_svg]:size-icon-sm"
+        >
+          <span data-paste-word="" className="hidden lg:inline">
+            Paste
+          </span>
+          {reading ? (
+            <LoaderCircle aria-hidden="true" className="animate-spin" />
+          ) : (
+            <ClipboardPaste aria-hidden="true" />
+          )}
+        </span>
+      </button>
       <ModalDialog
         open={fallbackOpen}
         onClose={close}

@@ -12,7 +12,7 @@ import { LiveBadge } from './live-badge';
 import { ViewerCountChip } from './viewer-count-chip';
 import { MarketCapChip } from './market-cap-chip';
 import { StreamSparkline } from './stream-sparkline';
-import { formatViewers } from './format';
+import { formatMarketCap, formatViewers } from './format';
 
 export type StreamTile = { kind: 'thumbnail'; src: string } | { kind: 'coin'; src: string } | { kind: 'none' };
 
@@ -59,10 +59,54 @@ export function StreamTileMedia({ entry, className }: { entry: Pick<LiveDirector
 export interface StreamCardProps {
   entry: LiveDirectoryEntry;
   creatorLabel: string;
+  /**
+   * `full`: picture over a text block (coin, creator, title), for the show-all grid.
+   * `tile`: the 16:9 picture alone with its overlays, for the section rows of the live page.
+   */
+  layout?: 'full' | 'tile';
   className?: string;
 }
 
-export function StreamCard({ entry, creatorLabel, className }: StreamCardProps) {
+/** Viewer estimate as text, or null when the service has none to show. */
+function servedViewers(entry: Pick<LiveDirectoryEntry, 'viewerCount' | 'viewerQuality'>): string | null {
+  const { viewerCount, viewerQuality } = entry;
+  if (viewerCount === null || viewerCount === undefined || viewerQuality === 'unavailable' || !Number.isFinite(viewerCount)) return null;
+  return formatViewers(viewerCount, viewerQuality);
+}
+
+/**
+ * A section-row card: the picture with a 12 px radius, the live tag at its top
+ * left, the market cap at its top right and the viewer count at its bottom left
+ * over a soft dark wash. A figure the directory does not serve is left out.
+ */
+function StreamTileCard({ entry, className }: { entry: LiveDirectoryEntry; className?: string }) {
+  const viewers = servedViewers(entry);
+  return (
+    <Link prefetch={false}
+      href={streamHref(entry)}
+      aria-label={streamCardLabel(entry)}
+      data-stream-id={entry.stream.id}
+      className={cn('group block min-w-0 rounded-sm', className)}
+    >
+      <div data-stream-picture="" className="relative aspect-video w-full overflow-hidden rounded-sm bg-surface-2">
+        <StreamTileMedia entry={entry} className="absolute inset-0 aspect-auto size-full rounded-none transition-opacity duration-fast group-hover:opacity-90" />
+        <LiveBadge variant="tag" className="absolute left-2 top-2" />
+        {formatMarketCap(entry.mcapRaw) !== null ? (
+          <MarketCapChip raw={entry.mcapRaw} variant="media" className="absolute right-2 top-2" />
+        ) : null}
+        {viewers !== null ? (
+          <>
+            <span aria-hidden="true" data-stream-wash="" className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-media-overlay to-transparent" />
+            <span data-live-viewers="" className="absolute bottom-2 left-2 text-sm font-semibold tabular-nums text-on-media">{viewers}</span>
+          </>
+        ) : null}
+      </div>
+    </Link>
+  );
+}
+
+export function StreamCard({ entry, creatorLabel, layout = 'full', className }: StreamCardProps) {
+  if (layout === 'tile') return <StreamTileCard entry={entry} className={className} />;
   const name = coinLabel(entry);
   const symbol = displayCoinText(entry.symbol, entry.tokenAddress ?? entry.poolAddress);
   return (
@@ -98,6 +142,13 @@ export function StreamCard({ entry, creatorLabel, className }: StreamCardProps) 
 
 export function StreamCardSkeleton({ className }: { className?: string }) {
   return <StreamCardPlaceholder loading className={className} />;
+}
+
+/** The picture-only frame of a section-row card, for rows that are loading or have no stream to show. */
+export function StreamTilePlaceholder({ className, loading = false }: { className?: string; loading?: boolean }) {
+  return (
+    <div aria-hidden="true" data-placeholder={loading ? undefined : ''} className={cn('block aspect-video w-full rounded-sm bg-surface-1', loading && 'sl-skeleton', className)} />
+  );
 }
 
 /**

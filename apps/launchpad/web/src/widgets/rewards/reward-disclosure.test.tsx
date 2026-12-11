@@ -42,7 +42,8 @@ describe('reward program disclosure', () => {
     expect(markup).toContain('>Claimed</th>');
     expect(markup).toContain('>12345678901234567890</td>');
     expect(markup).toContain('>42</td>');
-    expect(markup).toContain('text-2xs font-semibold uppercase');
+    expect(markup).toContain('bg-canvas text-sm text-text-muted');
+    expect(markup).not.toContain('uppercase');
     expect(markup).toContain('sl-hairline');
     expect(markup.match(/tabular-nums/g)).toHaveLength(2);
     expect(assertControlEdges(markup)).not.toMatch(BORDER);

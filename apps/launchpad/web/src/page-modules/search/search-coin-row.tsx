@@ -30,8 +30,17 @@ export function SearchCoinRow({ id, active, name, symbol, logo, mcapRaw, change2
       <CoinIdentity image={logo} name={name} symbol={symbol} />
       <span className="flex max-w-1/2 flex-col items-end">
         <span className="flex max-w-full flex-wrap items-center justify-end gap-x-2">
-          <MoneyValue kind="market" raw={mcapRaw} compact size="sm" className="text-right font-bold tabular-nums" />
-          {change24h !== null ? <PercentPill value={change24h} arrow /> : null}
+          {/* Labelled in the explore table's words: market cap and the 24-hour change. */}
+          <span className="inline-flex items-baseline gap-1">
+            <span className="text-2xs font-medium text-text-faint">MCAP</span>
+            <MoneyValue kind="market" raw={mcapRaw} compact size="sm" className="text-right font-bold tabular-nums" />
+          </span>
+          {change24h !== null ? (
+            <span className="inline-flex items-center gap-1">
+              <span className="text-2xs font-medium text-text-faint">24H</span>
+              <PercentPill value={change24h} arrow decimals={1} />
+            </span>
+          ) : null}
         </span>
         {disabled ? <span className="text-2xs text-text-muted">Not trading yet</span> : null}
       </span>

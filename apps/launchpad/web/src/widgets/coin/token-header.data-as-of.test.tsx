@@ -39,6 +39,7 @@ vi.mock('@/core/market/use-pool-snapshot', () => ({ usePoolSnapshot: () => ({ is
 vi.mock('@/hooks/ui/use-watchlist', () => ({ useWatchlist: () => ({ check: () => false, toggle: () => {} }) }));
 vi.mock('@/hooks/market/use-token-metadata', () => ({ useTokenMetadata: () => ({ data: null }) }));
 vi.mock('@/widgets/social/report-menu', () => ({ ReportMenu: () => null }));
+vi.mock('./mc-ath-card', () => ({ useMarketCapAllTimeHigh: () => ({ ath: null, athLabel: null, athLoading: false }) }));
 
 const { default: TokenHeader } = await import('./token-header');
 
@@ -61,7 +62,7 @@ function render(quality: PoolSnapshot['quality']): HTMLElement {
   return container;
 }
 
-const volume = (container: HTMLElement) => Array.from(container.querySelectorAll('dl > div')).find(item => item.querySelector('dt')?.textContent === '24h vol')?.querySelector('dd') ?? null;
+const volume = (container: HTMLElement) => Array.from(container.querySelectorAll('dl > div')).find(item => item.querySelector('dt')?.textContent === 'Volume 24h')?.querySelector('dd') ?? null;
 
 function coinHeaderStaleShowsDataAsOf() {
   const container = render('stale');
@@ -88,7 +89,7 @@ function coinHeaderCurrentHasNoDataAsOf() {
     expect(value?.textContent).toBe('$147.28');
     expect(value?.hasAttribute('data-stale')).toBe(false);
     expect(value?.className.split(' ')).toContain('text-text');
-    expect(value?.className.split(' ')).toContain('font-bold');
+    expect(value?.className.split(' ')).toContain('font-semibold');
     document.body.innerHTML = '';
   }
 }

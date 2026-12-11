@@ -33,6 +33,8 @@ function show(value: CreationDraftV2, errors: Record<string, string>, registryFa
     registry={registryFailed ? { state: 'error', message: 'Registry unavailable' } : { state: 'ready' }} opticalReason={() => null} />));
 }
 
+const checkedIn = (labelId: string) => host.querySelector(`[role="radiogroup"][aria-labelledby="${labelId}"] [role="radio"][aria-checked="true"]`)?.textContent?.trim();
+
 function closedOptionOpensWhenItsFieldFails() {
   show(draft, {});
   const links = host.querySelector<HTMLElement>('#create-social-links')!;
@@ -45,19 +47,21 @@ function closedOptionOpensWhenItsFieldFails() {
   expect(host.querySelector('#create-social-links-panel [role="alert"]')?.textContent).toBe('Add up to 5 links, each starting with https://');
   expect(host.querySelector<HTMLInputElement>('#create-link-website')?.value).toBe('http://example.org');
   expect(host.querySelector('#create-link-website')?.getAttribute('aria-invalid')).toBe('true');
-  expect(host.querySelector('#create-rewards')?.getAttribute('aria-expanded')).toBe('false');
-  expect(host.querySelector('#create-rules')?.getAttribute('aria-expanded')).toBe('false');
+  // The choices are shown, never folded behind a row.
+  expect(checkedIn('create-rewards-label')).toBe('Creator');
+  expect(checkedIn('create-rules-label')).toContain('Standard');
 }
 
 function optionRowsShowPresentChoicesAndKeepValuesWhenToggled() {
   const restored = { ...draft, socialLinks: ['https://example.org'], feeStrategy: 2 as const };
   show(restored, {});
   expect(host.querySelector('#create-social-links')?.textContent).toContain('1 added');
-  expect(host.querySelector('#create-rewards')?.textContent).toContain('Holders');
-  expect(host.querySelector('#create-pair')?.textContent).toContain('USDL');
-  expect(host.querySelector('#create-rules')?.textContent).toContain('Standard');
+  expect(checkedIn('create-rewards-label')).toBe('Holders');
+  expect(checkedIn('create-pair-label')).toBe('USDL');
+  expect(checkedIn('create-rules-label')).toContain('Standard');
+  // Social links are the one folded row left; opening and closing it keeps its value.
   const rows = [...host.querySelectorAll<HTMLElement>('summary')];
-  expect(rows).toHaveLength(4);
+  expect(rows).toHaveLength(1);
   for (const row of rows) {
     expect(row.getAttribute('aria-expanded')).toBe('false');
     act(() => row.click());
@@ -69,12 +73,10 @@ function optionRowsShowPresentChoicesAndKeepValuesWhenToggled() {
 }
 
 function registryFailureOpensTradingRulesWithItsMessage() {
-  show(draft, {});
-  expect(host.querySelector('#create-rules')?.getAttribute('aria-expanded')).toBe('false');
   show(draft, {}, true);
-  expect(host.querySelector('#create-rules')?.getAttribute('aria-expanded')).toBe('true');
-  expect(host.querySelector('#create-rules-panel')?.textContent).toContain("Custom rules can't load right now, so only Standard is available.");
-  expect(host.querySelector('#create-rewards')?.getAttribute('aria-expanded')).toBe('false');
+  const label = host.querySelector('#create-rules-label')!;
+  expect(label.parentElement!.textContent).toContain("Custom rules can't load right now, so only Standard is available.");
+  expect(checkedIn('create-rules-label')).toContain('Standard');
 }
 
 test(closedOptionOpensWhenItsFieldFails, closedOptionOpensWhenItsFieldFails);
@@ -84,11 +86,9 @@ test(registryFailureOpensTradingRulesWithItsMessage, registryFailureOpensTrading
 function validationOpensRewardsAndTradingRulesWithoutChangingTheDraft() {
   show(draft, {});
   show(draft, { feeStrategy: 'Pick where creator rewards go.', opticalSelection: 'Pick Standard to continue.' });
-  expect(host.querySelector('#create-rewards')?.getAttribute('aria-expanded')).toBe('true');
-  expect(host.querySelector('#create-rewards-panel [role="alert"]')?.textContent).toBe('Pick where creator rewards go.');
-  expect(host.querySelector('#create-rules')?.getAttribute('aria-expanded')).toBe('true');
-  expect(host.querySelector('#create-rules-panel [role="alert"]')?.textContent).toBe('Pick Standard to continue.');
-  expect(host.querySelector('#create-pair')?.getAttribute('aria-expanded')).toBe('false');
+  expect(host.querySelector('#create-rewards-label')!.parentElement!.querySelector('[role="alert"]')?.textContent).toBe('Pick where creator rewards go.');
+  expect(host.querySelector('#create-rules-label')!.parentElement!.querySelector('[role="alert"]')?.textContent).toBe('Pick Standard to continue.');
+  expect(checkedIn('create-pair-label')).toBe('USDL');
 }
 
 test(validationOpensRewardsAndTradingRulesWithoutChangingTheDraft, validationOpensRewardsAndTradingRulesWithoutChangingTheDraft);

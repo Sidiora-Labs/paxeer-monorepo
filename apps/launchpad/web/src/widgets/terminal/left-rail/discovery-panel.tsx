@@ -111,13 +111,13 @@ export function DiscoveryPanel({ title, category, activePool, className }: Disco
               onChange={event => setFilter(event.target.value)}
               onKeyDown={event => { if (event.key === 'Escape') { setFilter(''); setFilterOpen(false); } }}
               placeholder="Name, symbol or address"
-              className="h-7 min-w-0 flex-1 rounded-sm bg-surface-2 px-2 text-xs text-text placeholder:text-text-faint focus-visible:outline-2 focus-visible:outline-focus"
+              className="h-7 min-w-0 flex-1 rounded-sm bg-surface-2 px-2 text-xs text-text placeholder:text-text-faint"
             />
             {filter !== '' ? <Button variant="ghost" size="sm" onClick={() => setFilter('')}>Clear</Button> : null}
           </div>
         )
         : null}
-      <div aria-hidden="true" className="flex h-6 shrink-0 items-center justify-between px-2 text-2xs uppercase text-text-faint">
+      <div aria-hidden="true" className="flex h-6 shrink-0 items-center justify-between px-2 text-sm text-text-muted">
         <span>Coin</span>
         <span>Market cap</span>
       </div>

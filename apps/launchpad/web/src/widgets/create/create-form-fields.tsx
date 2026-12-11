@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { KeyRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { FormField } from '@/ui/primitives';
 import { InfoTip } from './info-tip';
 import type { CreationDraftV2 } from './creation-storage';
 import { OpticalPresetPicker, type OpticalRegistryState } from './optical-preset-picker';
-import { QuotePairIndicator } from './quote-pair-indicator';
+import { ChoiceLabel, PairOptions, RewardsChoice, RewardsPassInfo } from './create-choices';
 import { SocialLinksDisclosure } from './social-links-disclosure';
 import { StrategyPicker, feeStrategyLabel } from './strategy-picker';
 import { OptionRow } from '@/ui/primitives';
@@ -42,6 +42,8 @@ export function firstBuyAmountProblem(value: string): string | null {
   return null;
 }
 
+export const TICKER_ACCEPTS = 'Tickers use letters A\u2013Z and digits 0\u20139 only';
+
 const fieldCopy: Record<string, string> = {
   name: `Name must be 1 to ${NAME_MAX_BYTES} bytes`,
   symbol: `Ticker must be 1 to ${SYMBOL_MAX_BYTES} letters or digits (A\u2013Z, 0\u20139)`,
@@ -70,6 +72,8 @@ export interface CreateFormFieldsProps {
   registeredOpticals: readonly string[];
   registry: OpticalRegistryState;
   opticalReason: (presetId: string) => string | null;
+  /** The image row, shown first in the coin details card. */
+  media?: ReactNode;
 }
 
 /** Counts appear after typing to keep the empty fields quiet. */
@@ -83,7 +87,7 @@ export function InlineCounter({ id, count, max, unit }: { id: string; count: num
   );
 }
 
-export function CreateFormFields({ draft, errors, locked, onEdit, registeredOpticals, registry, opticalReason }: CreateFormFieldsProps) {
+export function CreateFormFields({ draft, errors, locked, onEdit, registeredOpticals, registry, opticalReason, media }: CreateFormFieldsProps) {
   const descriptionCount = [...draft.description].length;
   const [tickerLeftOut, setTickerLeftOut] = useState(false);
   // A ticker restored from an older draft is put in the same form as a typed one.
@@ -91,72 +95,89 @@ export function CreateFormFields({ draft, errors, locked, onEdit, registeredOpti
     if (!locked && draft.symbol !== normaliseTicker(draft.symbol)) onEdit('symbol', normaliseTicker(draft.symbol));
   }, [draft.symbol, locked, onEdit]);
   return (
-    <section aria-labelledby="create-details-title" className="flex flex-col gap-3">
-      <div className="flex flex-col gap-0.5">
-        <h2 id="create-details-title" className="text-base font-semibold text-text">Coin details</h2>
-        <p className="text-xs text-text-faint">Choose carefully, the name and ticker can&apos;t be changed once the coin is created</p>
-      </div>
-      <div data-create-form-card className="flex flex-col gap-4 rounded-lg bg-surface-1 p-4">
-        <div className="grid gap-4 sm:grid-cols-2 sm:gap-3">
+    <>
+      <section aria-labelledby="create-details-title" className="flex flex-col gap-3">
+        <div className="flex flex-col gap-0.5">
+          <h2 id="create-details-title" className="text-base font-semibold text-text">Coin details</h2>
+          <p className="text-sm text-text-muted">Choose carefully, the name and ticker can&apos;t be changed once the coin is created</p>
+        </div>
+        <div data-create-card data-create-form-card className="flex flex-col gap-4 rounded-sm bg-surface-1 p-4">
+          {media}
+          <div className="grid gap-4 sm:grid-cols-2 sm:gap-3">
+            <FormField
+              id="create-name"
+              label="Coin name"
+              className="gap-2"
+              error={fieldMessage('name', errors.name, draft.name)}
+              trailing={<InlineCounter id="create-name-count" count={byteLength(draft.name)} max={NAME_MAX_BYTES} unit="bytes" />}
+              inputProps={{
+                value: draft.name, disabled: locked, maxLength: NAME_MAX_BYTES, autoComplete: 'off', placeholder: 'Name your coin',
+                onChange: event => onEdit('name', event.target.value.trimStart()),
+                onBlur: event => { const trimmed = event.target.value.trim(); if (trimmed !== draft.name) onEdit('name', trimmed); },
+              }}
+            />
+            <FormField
+              id="create-symbol"
+              label="Ticker"
+              className="gap-2"
+              // After a left-out character the field says what it accepts, even while it is empty, until the next accepted keystroke.
+              error={tickerLeftOut && errors.symbol === 'invalid_text' ? TICKER_ACCEPTS : fieldMessage('symbol', errors.symbol, draft.symbol)}
+              helper={tickerLeftOut ? TICKER_ACCEPTS : undefined}
+              trailing={<InlineCounter id="create-symbol-count" count={byteLength(draft.symbol)} max={SYMBOL_MAX_BYTES} />}
+              inputProps={{
+                value: draft.symbol, disabled: locked, maxLength: SYMBOL_MAX_BYTES, autoComplete: 'off', spellCheck: false, placeholder: 'Add a coin ticker (e.g. PAXE)',
+                onChange: event => {
+                  const typed = event.target.value;
+                  const ticker = normaliseTicker(typed);
+                  setTickerLeftOut(ticker.length !== typed.length);
+                  onEdit('symbol', ticker);
+                },
+              }}
+            />
+          </div>
           <FormField
-            id="create-name"
-            label="Coin name"
-            error={fieldMessage('name', errors.name, draft.name)}
-            trailing={<InlineCounter id="create-name-count" count={byteLength(draft.name)} max={NAME_MAX_BYTES} unit="bytes" />}
-            inputProps={{
-              value: draft.name, disabled: locked, maxLength: NAME_MAX_BYTES, autoComplete: 'off', placeholder: 'Name your coin',
-              onChange: event => onEdit('name', event.target.value.trimStart()),
-              onBlur: event => { const trimmed = event.target.value.trim(); if (trimmed !== draft.name) onEdit('name', trimmed); },
-            }}
+            id="create-description"
+            label="Description"
+            optional
+            multiline
+            className="gap-2"
+            error={fieldMessage('description', errors.description, draft.description)}
+            trailing={<InlineCounter id="create-description-count" count={descriptionCount} max={DESCRIPTION_MAX_CHARS} />}
+            textareaProps={{ value: draft.description, disabled: locked, rows: 4, placeholder: 'Write a short description', onChange: event => onEdit('description', event.target.value) }}
           />
-          <FormField
-            id="create-symbol"
-            label="Ticker"
-            error={fieldMessage('symbol', errors.symbol, draft.symbol)}
-            helper={tickerLeftOut ? 'Tickers use letters A\u2013Z and digits 0\u20139 only' : undefined}
-            trailing={<InlineCounter id="create-symbol-count" count={byteLength(draft.symbol)} max={SYMBOL_MAX_BYTES} />}
-            inputProps={{
-              value: draft.symbol, disabled: locked, maxLength: SYMBOL_MAX_BYTES, autoComplete: 'off', spellCheck: false, placeholder: 'Add a coin ticker (e.g. PAXE)',
-              onChange: event => {
-                const typed = event.target.value;
-                const ticker = normaliseTicker(typed);
-                setTickerLeftOut(ticker.length !== typed.length);
-                onEdit('symbol', ticker);
-              },
-            }}
+          <SocialLinksDisclosure
+            links={draft.socialLinks}
+            onChange={links => onEdit('socialLinks', links)}
+            disabled={locked}
+            error={fieldMessage('socialLinks', errors.socialLinks)}
           />
         </div>
-        <FormField
-          id="create-description"
-          label="Description"
-          optional
-          multiline
-          error={fieldMessage('description', errors.description, draft.description)}
-          trailing={<InlineCounter id="create-description-count" count={descriptionCount} max={DESCRIPTION_MAX_CHARS} />}
-          textareaProps={{ value: draft.description, disabled: locked, rows: 4, placeholder: 'Write a short description', onChange: event => onEdit('description', event.target.value) }}
-        />
-        <SocialLinksDisclosure
-          links={draft.socialLinks}
-          onChange={links => onEdit('socialLinks', links)}
-          disabled={locked}
-          error={fieldMessage('socialLinks', errors.socialLinks)}
-        />
-        <OptionRow id="create-pair" label="Pair" choice="USDL">
-          <QuotePairIndicator />
-        </OptionRow>
-        <CreatorRewardsOptions id="create-rewards" value={draft.feeStrategy} onChange={value => onEdit('feeStrategy', value)} disabled={locked} error={errors.feeStrategy} />
-        <OptionRow id="create-rules" label="Trading rules" choice={draft.opticalSelection === 'standard' ? 'Standard' : draft.opticalSelection} error={errors.opticalSelection} failed={registry.state === 'error'}>
-          <OpticalPresetPicker
-            value={draft.opticalSelection}
-            onChange={value => onEdit('opticalSelection', value)}
-            registered={registeredOpticals}
-            registry={registry}
-            reasonFor={opticalReason}
-            disabled={locked}
-          />
-        </OptionRow>
-      </div>
-    </section>
+      </section>
+      <section aria-labelledby="create-settings-title" className="flex flex-col gap-3">
+        <div className="flex flex-col gap-0.5">
+          <h2 id="create-settings-title" className="text-base font-semibold text-text">Coin settings</h2>
+          <p className="text-sm text-text-muted">How your coin trades and where its trading fees go</p>
+        </div>
+        <div data-create-card className="flex flex-col gap-5 rounded-sm bg-surface-1 p-4">
+          <PairOptions id="create-pair" />
+          <RewardsChoice id="create-rewards" value={draft.feeStrategy} onChange={value => onEdit('feeStrategy', value)} disabled={locked} error={errors.feeStrategy} />
+          <RewardsPassInfo detail={FEE_RIGHTS_DETAIL} />
+          <div className="flex min-w-0 flex-col gap-2">
+            <ChoiceLabel id="create-rules-label">Trading rules</ChoiceLabel>
+            {errors.opticalSelection ? <p role="alert" className="text-xs text-danger">{errors.opticalSelection}</p> : null}
+            <OpticalPresetPicker
+              labelledBy="create-rules-label"
+              value={draft.opticalSelection}
+              onChange={value => onEdit('opticalSelection', value)}
+              registered={registeredOpticals}
+              registry={registry}
+              reasonFor={opticalReason}
+              disabled={locked}
+            />
+          </div>
+        </div>
+      </section>
+    </>
   );
 }
 

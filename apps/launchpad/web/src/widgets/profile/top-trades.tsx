@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
-import { Avatar, EmptyState, ErrorState, SectionHeader, Skeleton, UnavailableState } from '@/ui/primitives';
+import { Avatar, ErrorState, SectionHeader, Skeleton, UnavailableState } from '@/ui/primitives';
 import { shortAddress, formatCompactUsd } from '@/utils/format';
 import { useTokenMetadataBatch } from '@/hooks/market/use-token-metadata';
 import { MaskedAmount } from './balance-visibility';
@@ -109,7 +109,10 @@ export function TopTrades({ wallet, isOwner, limit = 5, className }: TopTradesPr
           ) : state.state === 'error' ? (
             <ErrorState variant="inline" title="Can't load top trades right now" message="Can't load top trades right now" onRetry={state.retry} />
           ) : trades.length === 0 ? (
-            <EmptyState variant="inline" title={empty.title} body={empty.body} className="py-4 text-center" />
+            <div data-top-trades-empty className="flex flex-col items-center gap-1 px-4 py-10 text-center">
+              <p className="text-base font-semibold text-text">{empty.title}</p>
+              <p className="max-w-72 text-sm text-text-muted">{empty.body}</p>
+            </div>
           ) : (
             <>
               <ol aria-label="Top trades" className="flex flex-col">

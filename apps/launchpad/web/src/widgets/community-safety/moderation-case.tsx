@@ -11,7 +11,7 @@ interface Props {
     action: SafetyActionState;
     onResolve?: (caseId: string, command: ResolveReportCommand) => void;
 }
-const fieldClass = 'sl-field w-full rounded-sm bg-surface-2 px-3 text-base text-text outline-none transition-colors duration-fast placeholder:text-text-faint focus-visible:outline-2 focus-visible:outline-focus disabled:text-text-disabled';
+const fieldClass = 'sl-field w-full rounded-sm bg-surface-2 px-3 text-base text-text transition-colors duration-fast placeholder:text-text-faint disabled:text-text-disabled';
 const labelClass = 'text-sm font-semibold text-text';
 export function ModerationCasePanel({ caseRecord, canResolve, action, onResolve }: Props) {
     const id = useId();

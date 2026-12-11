@@ -6,8 +6,7 @@ import PremiumErrorBoundary from '@/ui/common/error-boundary';
 import { Hourglass, SearchX } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, EmptyState, Skeleton } from '@/ui/primitives';
-import { PoolNotFoundError, readPoolRegistry, registryFallback, type PoolRegistryReader, type PoolStats } from '@/core/market/pool-resolver';
-import { formatCount } from '@/utils/format';
+import { PoolNotFoundError, readPoolRegistry, registryFallback, type PoolRegistryReader } from '@/core/market/pool-resolver';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { useMarketLive } from '@/page-modules/token/market-session-context';
 import { priceNumber } from '@/page-modules/token/market-presentation';
@@ -22,7 +21,6 @@ import CreatorRewardsCard from '@/widgets/coin/creator-rewards-card';
 import ChainRevenue from '@/widgets/holder-rewards/chain-revenue';
 import CoinTabs from '@/widgets/coin/coin-tabs';
 import TokenDescription from './token-description';
-import { MetadataViewer } from '@/features/metadata-media/viewer';
 import type { InitialPoolStreams } from '@/core/clients/livestream-api';
 import type { InitialChainRevenue } from '@/widgets/holder-rewards/chain-revenue-reader';
 import TradePanel from './trade-panel';
@@ -79,26 +77,11 @@ export function TokenMarketLoading() {
   );
 }
 
-/** Holder count row (rail position 2, after the trade panel); live stats first, then the snapshot rows. */
-function RailHolders({ poolAddress, liveStats }: { poolAddress: string; liveStats: PoolStats | null }) {
-  const snapshot = usePoolSnapshot(poolAddress);
-  const stats = liveStats ?? snapshot.data?.stats ?? null;
-  const count = stats?.holderCount !== null && stats?.holderCount !== undefined ? formatCount(stats.holderCount) : null;
-  return (
-    <section aria-labelledby="rail-holders-title" className="flex h-10 items-center justify-between gap-2 rounded-md bg-surface-1 px-3">
-      <h2 id="rail-holders-title" className="text-sm font-semibold text-text">Holders</h2>
-      {snapshot.isPending && count === null
-        ? <span aria-hidden="true" className="sl-skeleton inline-block h-4 w-10" />
-        : <span data-numeric className={`text-sm font-bold tabular-nums ${count ? 'text-text-muted' : 'text-text-faint'}`}>{count ?? '—'}</span>}
-    </section>
-  );
-}
-
-/** Description panel below the market valuation. */
+/** Description section of the side card. */
 function DescriptionCard({ poolAddress }: { poolAddress: string }) {
   return (
-    <section aria-labelledby="description-card-title" className="flex flex-col gap-2 rounded-md bg-surface-1 p-3">
-      <h2 id="description-card-title" className="text-sm font-semibold text-text">Description</h2>
+    <section data-coin-section="description" aria-labelledby="description-card-title" className="flex flex-col gap-2 p-4">
+      <h2 id="description-card-title" className="text-base font-semibold text-text">Description</h2>
       <TokenDescription poolAddress={poolAddress} />
     </section>
   );
@@ -223,16 +206,15 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   // source is behind, and its watermark is the chain time it stands at (the time the coin header shows).
   const chartStale = data?.quality === 'stale';
   const chartSourceTime = data?.watermark?.observedAt ?? data?.stats?.watermark.observedAt ?? null;
-  const trading = <>
-    <div className="hidden min-w-0 lg:block">
+  const trading = (
+    <div className="coin-side-trade hidden min-w-0 lg:block">
       <PremiumErrorBoundary area="TradePanel">
         <Suspense fallback={<TradePanelSkeleton />}>
           {marketPool ? <TradePanel poolAddress={marketPool} /> : <TradePanelSkeleton />}
         </Suspense>
       </PremiumErrorBoundary>
     </div>
-    {marketPool ? <MobileTradeDrawer poolAddress={marketPool} /> : null}
-  </>;
+  );
   const notice = !settled ? null : <FreshnessNotice freshness={live.freshness} stream={live.state.stream} error={live.state.error} noTradesYet={live.state.noTradesYet} onReconnect={() => { void live.session.start(); }} />;
   return (
     <div
@@ -243,38 +225,39 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
       className="@container/market flex w-full min-w-0 flex-col gap-2 p-2 pb-36 motion-reduce:[&_*]:animate-none motion-reduce:[&_*]:transition-none sm:p-3 lg:pb-3"
     >
       <div className={gridClass}>
-        <aside aria-label="Hot callouts" className={`hidden min-w-0 xl:col-start-1 xl:row-start-1 xl:row-span-2 ${calloutColumnClass}`}>
+        <aside aria-label="Hot callouts" className={`hidden min-w-0 rounded-lg border border-surface-3 bg-surface-1 xl:col-start-1 xl:row-start-1 xl:row-span-2 ${calloutColumnClass}`}>
           <PremiumErrorBoundary area="Callouts">
             <HotCalloutsPanel poolAddress={pool} initialFeed={pool ? 'coin' : 'hot'} />
           </PremiumErrorBoundary>
         </aside>
         <div className="flex min-w-0 flex-col gap-2 lg:col-start-1 lg:row-start-1 xl:col-start-2">
-          <PremiumErrorBoundary area="Token header"><TokenHeader poolAddress={poolAddress} liveStats={liveStats} livePrice={price} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} /></PremiumErrorBoundary>
-          <PremiumErrorBoundary area="TvChart">
-            <Suspense fallback={<PriceChartSkeleton />}>
-              {marketPool ? <TvChart poolAddress={marketPool} symbol={data?.token?.symbol} market={live.session} stale={chartStale} staleSourceTime={chartSourceTime} /> : <PriceChartSkeleton />}
-            </Suspense>
-          </PremiumErrorBoundary>
+          <div data-coin-chart-card className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-surface-3 bg-surface-1">
+            <PremiumErrorBoundary area="Token header"><TokenHeader poolAddress={poolAddress} liveStats={liveStats} livePrice={price} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} /></PremiumErrorBoundary>
+            <PremiumErrorBoundary area="TvChart">
+              <Suspense fallback={<PriceChartSkeleton />}>
+                {marketPool ? <TvChart poolAddress={marketPool} symbol={data?.token?.symbol} market={live.session} stale={chartStale} staleSourceTime={chartSourceTime} /> : <PriceChartSkeleton />}
+              </Suspense>
+            </PremiumErrorBoundary>
+          </div>
         </div>
-        <aside aria-label="Trade and coin details" className="order-2 grid lg:order-none min-w-0 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 lg:gap-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 xl:col-start-3">
-          {snapshot.isError ? trading : <MetadataViewer tokenAddress={data?.pool.tokenAddress ?? ''} tradePanel={trading} />}
+        <aside aria-label="Trade and coin details" className="coin-side-card order-1 flex min-w-0 flex-col overflow-hidden rounded-lg border border-surface-3 bg-surface-1 lg:order-none lg:col-start-2 lg:row-start-1 lg:row-span-2 xl:col-start-3">
+          {trading}
           {pool ? (
             <PremiumErrorBoundary area="LiveStream">
               <Suspense fallback={null}>
-                <div className="min-w-0 md:col-span-2 lg:col-span-1 empty:hidden"><LiveStream poolAddress={pool} initial={initialStreams} /></div>
+                <div className="min-w-0 empty:hidden"><LiveStream poolAddress={pool} initial={initialStreams} /></div>
               </Suspense>
             </PremiumErrorBoundary>
           ) : null}
-          <div className="min-w-0 md:col-span-2 lg:col-span-1"><RailHolders poolAddress={poolAddress} liveStats={liveStats} /></div>
           <PremiumErrorBoundary area="Stats"><StatsAuditPanel poolAddress={poolAddress} liveStats={liveStats} /></PremiumErrorBoundary>
-          <PremiumErrorBoundary area="Pool info"><PoolInfoCard poolAddress={poolAddress} liveStats={liveStats} /></PremiumErrorBoundary>
+          <PremiumErrorBoundary area="Pool info"><PoolInfoCard poolAddress={poolAddress} liveStats={liveStats}><PremiumErrorBoundary area="Market cap"><McAthCard poolAddress={poolAddress} liveStats={liveStats} /></PremiumErrorBoundary></PoolInfoCard></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Creator"><CreatorCard poolAddress={poolAddress} /></PremiumErrorBoundary>
-          <PremiumErrorBoundary area="Market cap"><McAthCard poolAddress={poolAddress} liveStats={liveStats} /></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Description"><DescriptionCard poolAddress={poolAddress} /></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Creator rewards"><CreatorRewardsCard poolAddress={poolAddress} /></PremiumErrorBoundary>
           <PremiumErrorBoundary area="Chain revenue"><ChainRevenue poolAddress={pool ?? poolAddress} initial={initialRevenue} /></PremiumErrorBoundary>
         </aside>
-        <div className="order-1 min-w-0 lg:order-none lg:col-start-1 lg:row-start-2 xl:col-start-2">
+        {marketPool ? <MobileTradeDrawer poolAddress={marketPool} /> : null}
+        <div className="order-2 min-w-0 lg:order-none lg:col-start-1 lg:row-start-2 xl:col-start-2">
           {marketPool ? (
             <PremiumErrorBoundary area="Coin tabs"><CoinTabs poolAddress={marketPool} live={live} price={price} ariaLabel={data ? 'Market activity' : 'Coin details'} /></PremiumErrorBoundary>
           ) : <Skeleton variant="block" height={surfaceSpacing(60)} label="coin details" />}

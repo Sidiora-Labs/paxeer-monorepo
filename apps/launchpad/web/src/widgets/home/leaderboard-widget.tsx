@@ -4,14 +4,16 @@ import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { Trophy } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Avatar, EmptyState, ErrorState, RankBadge, SegmentedControl, SelectPill, UnavailableState } from '@/ui/primitives';
+import { Avatar, EmptyState, ErrorState, UnavailableState } from '@/ui/primitives';
 import { useLeaderboard, type LeaderboardCategory, type LeaderboardWindow } from '@/core/market/use-leaderboard';
 import { queryKeys } from '@/core/query-keys';
 import { useWalletIdentities } from '@/core/market/use-wallet-identities';
 import { shortAddress, formatCompactUsd } from '@/utils/format';
 import { RankRowSkeleton } from '@/ui/shared/skeletons';
 import type { WidgetProps } from './widget-registry';
-import { columnNoticeClass, columnToolbarClass } from './panel-state';
+import { columnNoticeClass } from './panel-state';
+import { WordTabs } from './word-tabs';
+import { WindowMenu } from './window-menu';
 
 export const leaderboardCategories: { value: LeaderboardCategory; label: string }[] = [
   { value: 'trader', label: 'Traders' },
@@ -54,6 +56,35 @@ export function leaderboardMetric(entry: { metricRaw: string; metricSigned?: str
 const toneClass: Record<LeaderboardMetric['tone'], string> = { success: 'text-success', danger: 'text-danger', neutral: 'text-text' };
 
 /**
+ * One ranked person: 56 px, no rule; the rank (13 px muted) in a 32 px column, a 40 px round avatar,
+ * the name over the short address, the metric at the right in its tone.
+ */
+export function LeaderboardRow({ rank, wallet, name, avatarUrl, metric, partial }: {
+  rank: number;
+  wallet: string;
+  name: string | null;
+  avatarUrl: string | null;
+  metric: LeaderboardMetric;
+  partial: boolean;
+}) {
+  const short = shortAddress(wallet);
+  return (
+    <li className="relative flex h-list-row items-center gap-3 px-4 hover:bg-surface-2">
+      <span data-numeric className="-mr-1 w-8 shrink-0 text-sm tabular-nums text-text-muted">{rank}</span>
+      <Avatar src={avatarUrl} name={name ?? short} size="lg" decorative />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Link prefetch={false} href={`/profile/${wallet}`} className="truncate text-base font-semibold text-text after:absolute after:inset-0 after:content-['']">
+          {name ?? short}
+        </Link>
+        {name ? <span className="truncate text-xs text-text-muted">{short}</span> : null}
+      </div>
+      {partial ? <span className="text-2xs text-text-faint" title="Still counting">partial</span> : null}
+      <span data-numeric className={cn('shrink-0 text-base font-semibold tabular-nums', toneClass[metric.tone])}>{metric.text}</span>
+    </li>
+  );
+}
+
+/**
  * Leaderboard column (WP-09, features.csv 158-161): traders, creators and
  * volume by window from IF_LEADERBOARDS. The real 404 renders as an
  * unavailable state; rows link to the wallet profile.
@@ -72,10 +103,7 @@ export function LeaderboardWidget({ filter }: WidgetProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className={columnToolbarClass}>
-        <SegmentedControl label="Leaderboard" options={leaderboardCategories} value={category} onChange={setCategory} size="sm" shape="sm" compact />
-        <SelectPill label="Window" className="ml-auto" options={leaderboardWindows} value={window} onChange={setWindow} size="sm" />
-      </div>
+      <WordTabs label="Leaderboard" options={leaderboardCategories} value={category} onChange={setCategory} trailing={<WindowMenu label="Window" windows={leaderboardWindows} value={window} onChange={setWindow} />} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {board.state === 'loading' ? (
           <RankRowSkeleton count={8} />
@@ -84,24 +112,12 @@ export function LeaderboardWidget({ filter }: WidgetProps) {
         ) : board.state === 'error' ? (
           <ErrorState variant="chip" className={columnNoticeClass} message="Couldn't load the leaderboard" error={board.error} onRetry={board.retry} />
         ) : visible.length === 0 ? (
-          <EmptyState icon={Trophy} title={needle ? 'No wallets match this filter' : leaderboardEmptyTitles[category]} body={needle ? `Nothing matches "${filter.trim()}"` : leaderboardEmptyBody(window)} />
+          <EmptyState icon={Trophy} className="my-auto" title={needle ? 'No wallets match this filter' : leaderboardEmptyTitles[category]} body={needle ? `Nothing matches "${filter.trim()}"` : leaderboardEmptyBody(window)} />
         ) : (
-          <ol className="flex flex-col">
+          <ol className="flex flex-col py-1">
             {visible.map(entry => {
               const identity = identities.identities[entry.wallet.toLowerCase()] ?? identities.identities[entry.wallet];
-              const name = identity?.displayName ?? null;
-              const metric = leaderboardMetric(entry);
-              return (
-                <li key={entry.wallet} className="sl-hairline relative flex h-table-row items-center gap-3 px-3 hover:bg-surface-1">
-                  <RankBadge rank={entry.rank} className="w-7 shrink-0" />
-                  <Avatar src={identity?.avatarUrl ?? null} name={name ?? shortAddress(entry.wallet)} size="md" decorative />
-                  <Link prefetch={false} href={`/profile/${entry.wallet}`} className={cn('min-w-0 flex-1 truncate after:absolute after:inset-0 after:content-[\'\']', name ? 'text-md font-semibold text-text' : 'font-mono text-sm text-text-muted')}>
-                    {name ?? shortAddress(entry.wallet)}
-                  </Link>
-                  {entry.quality === 'partial' ? <span className="text-2xs text-text-faint" title="Still counting">partial</span> : null}
-                  <span data-numeric className={cn('shrink-0 text-num-md font-bold tabular-nums', toneClass[metric.tone])}>{metric.text}</span>
-                </li>
-              );
+              return <LeaderboardRow key={entry.wallet} rank={entry.rank} wallet={entry.wallet} name={identity?.displayName ?? null} avatarUrl={identity?.avatarUrl ?? null} metric={leaderboardMetric(entry)} partial={entry.quality === 'partial'} />;
             })}
           </ol>
         )}

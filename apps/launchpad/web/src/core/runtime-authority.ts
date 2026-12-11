@@ -271,9 +271,11 @@ function sameAuthorityContent(a: RuntimeAuthority, b: RuntimeAuthority): boolean
   return JSON.stringify(a.revision) === JSON.stringify(b.revision) && JSON.stringify(a.tradeDeployment) === JSON.stringify(b.tradeDeployment) && a.network.usdlRuntimeHash === b.network.usdlRuntimeHash && JSON.stringify(a.network.network) === JSON.stringify(b.network.network);
 }
 
-const RuntimeAuthorityContext = createContext<{ authority?: RuntimeAuthority; unavailableReason?: string }>({ unavailableReason: 'Getting ready, one moment' });
+/** `readFailed`: the latest read failed, so a kept authority may be out of date until the next good read. */
+type RuntimeAuthorityState = { authority?: RuntimeAuthority; unavailableReason?: string; readFailed?: boolean };
+const RuntimeAuthorityContext = createContext<RuntimeAuthorityState>({ unavailableReason: 'Getting ready, one moment' });
 export function RuntimeAuthorityProvider({ children, privateFixtureProfile, privateFixtureProfileInput }: { children: ReactNode; privateFixtureProfile?: PrivateFixtureAuthorityProfileV1; privateFixtureProfileInput?: string }) {
-  const [state, setState] = useState<{ authority?: RuntimeAuthority; unavailableReason?: string }>({ unavailableReason: 'Getting ready, one moment' });
+  const [state, setState] = useState<RuntimeAuthorityState>({ unavailableReason: 'Getting ready, one moment' });
   useEffect(() => {
     const controller = new AbortController(); let inFlight = false;
     // The authority last published to the context; kept across failed or late reads
@@ -294,6 +296,8 @@ export function RuntimeAuthorityProvider({ children, privateFixtureProfile, priv
           // Same content: the published object, and everything keyed on its identity,
           // stays as it is; only its life is extended.
           current.expiresAt = Math.max(current.expiresAt, fresh.expiresAt);
+          const kept = current;
+          setState(previous => previous.readFailed ? { authority: kept } : previous);
         } else {
           current = fresh;
           setState({ authority: fresh });
@@ -304,7 +308,10 @@ export function RuntimeAuthorityProvider({ children, privateFixtureProfile, priv
         const reason = reportUserFacingError(error, 'Not connecting right now, try again in a moment', 'network');
         if (!current || !isTransientAuthorityFailure(error)) {
           current = undefined;
-          setState({ unavailableReason: reason });
+          setState({ unavailableReason: reason, readFailed: true });
+        } else {
+          const kept = current;
+          setState(previous => previous.readFailed && previous.authority === kept ? previous : { authority: kept, readFailed: true });
         }
       } finally {
         inFlight = false;

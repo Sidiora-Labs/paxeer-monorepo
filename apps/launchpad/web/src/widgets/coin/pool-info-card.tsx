@@ -1,4 +1,5 @@
 'use client';
+import type { ReactNode } from 'react';
 import { AgeChip, KeyValueRow, ShortAddress, UnavailableState } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { safeExternalDestination } from '@/core/app-foundation/navigation';
@@ -24,33 +25,49 @@ function circulatingRow(stats: PoolStats): string | null {
   return value === null ? null : formatCompactUsd(value, { raw: true, compact: true });
 }
 
+/** Label over value at the top of the section: a 12 px muted label, a semibold tabular value. */
+function PoolPair({ label, value, loading }: { label: string; value: string | null; loading: boolean }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="text-xs text-text-muted">{label}</dt>
+      <dd data-numeric aria-busy={(loading && value === null) || undefined} className={`truncate text-base font-semibold tabular-nums ${value === null ? 'text-text-faint' : 'text-text'}`}>
+        {loading && value === null ? <span aria-hidden="true" className="sl-skeleton inline-block h-4 w-14 align-middle" /> : value ?? <span aria-label="No data">—</span>}
+      </dd>
+    </div>
+  );
+}
+
 /**
- * Pool information: quote asset (header chip), on-pool USDL liquidity, both valuations, indicative TVL when
- * served, and identity. Compact rows; one note on the valuations and one footnote at most. Values come from IF_POOL_STATS only.
+ * Pool information, a section of the side card: quote asset (chip at the title), the market cap and on-pool USDL
+ * liquidity as label-over-value pairs, then rows (circulating market cap, indicative TVL when served, identity),
+ * then `children` (the market cap to all-time high bar). Values come from IF_POOL_STATS only.
  */
-export default function PoolInfoCard({ poolAddress, liveStats }: { poolAddress: string; liveStats?: PoolStats | null }) {
+export default function PoolInfoCard({ poolAddress, liveStats, children }: { poolAddress: string; liveStats?: PoolStats | null; children?: ReactNode }) {
   const snapshot = usePoolSnapshot(poolAddress);
   const data = snapshot.data ?? null;
   const stats = liveStats ?? data?.stats ?? null;
   const loading = snapshot.isPending;
   const unavailable = data?.unavailable.stats ?? null;
   return (
-    <section aria-labelledby="pool-info-title" className="flex flex-col gap-2 rounded-md bg-surface-1 p-3">
+    <section data-coin-section="pool" aria-labelledby="pool-info-title" className="flex min-w-0 flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="pool-info-title" className="text-sm font-semibold text-text">Pool information</h2>
+        <h2 id="pool-info-title" className="text-base font-semibold text-text">Pool information</h2>
         <span className="rounded-pill bg-surface-2 px-2 py-0.5 text-xs text-text-muted">Paired with <span className="font-bold text-text">USDL</span></span>
       </div>
-      <dl className="flex flex-col rounded-sm bg-surface-2 px-3 py-1">
-        <KeyValueRow className={rowClass} label="Total liquidity" loading={loading} value={stats ? formatCompactUsd(stats.realUsdlBalanceRaw, { raw: true, compact: true }) : null} />
-        {stats ? <KeyValueRow className={rowClass} label="Market cap" value={marketCapRow(stats)} /> : null}
+      <dl data-pool-pairs className="grid grid-cols-2 gap-3">
+        <PoolPair label="Market cap" loading={loading} value={stats ? marketCapRow(stats) : null} />
+        <PoolPair label="Total liquidity" loading={loading} value={stats ? formatCompactUsd(stats.realUsdlBalanceRaw, { raw: true, compact: true }) : null} />
+      </dl>
+      <dl data-pool-rows className="flex flex-col">
         {stats ? <KeyValueRow className={rowClass} label="Circulating market cap" value={circulatingRow(stats)} /> : null}
         {stats?.indicativeTvlUsdlRaw ? <KeyValueRow className={rowClass} label="Total value locked" value={formatCompactUsd(stats.indicativeTvlUsdlRaw, { raw: true, compact: true })} /> : null}
         <KeyValueRow className={rowClass} label="Pool" loading={loading} value={data ? <ShortAddress address={data.pool.poolAddress} explorerHref={explorerAddress(data.pool.poolAddress)} className="text-text" /> : null} />
         <KeyValueRow className={rowClass} label="Coin" loading={loading} value={data ? <ShortAddress address={data.pool.tokenAddress} explorerHref={explorerAddress(data.pool.tokenAddress)} className="text-text" /> : null} />
         {data?.createdAt || loading ? <KeyValueRow className={rowClass} label="Created" loading={loading} value={data?.createdAt ? <AgeChip iso={data.createdAt} compact={false} className="text-text" /> : null} /> : null}
       </dl>
+      {children}
       {stats ? (
-        <p data-market-cap-note className="px-1 text-xs text-text-faint">
+        <p data-market-cap-note className="text-xs text-text-faint">
           Market cap values the total supply at the current price. Circulating market cap counts only the coins outside the pool.
         </p>
       ) : null}

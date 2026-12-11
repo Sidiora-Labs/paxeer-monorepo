@@ -1,6 +1,7 @@
 'use client';
 import { useSyncExternalStore } from 'react';
 import { cn } from '@/lib/utils';
+import { useRuntimeAuthority } from '@/core/runtime-authority';
 import { Tooltip } from '@/ui/primitives';
 import { useOptionalTerminalLive } from '../live-context';
 import { connectionStatus, type ConnectionStatus } from './model';
@@ -36,5 +37,6 @@ function Pill({ status }: { status: ConnectionStatus }) {
 export function ConnectionPill({ poolAddress }: { poolAddress: string | null }) {
   const online = useOnline();
   const live = useOptionalTerminalLive(poolAddress);
-  return <Pill status={connectionStatus({ online, stream: live ? live.state.stream : null, freshness: live ? live.freshness : null })} />;
+  const { readFailed } = useRuntimeAuthority();
+  return <Pill status={connectionStatus({ online, stream: live ? live.state.stream : null, freshness: live ? live.freshness : null, authorityFailing: readFailed === true })} />;
 }

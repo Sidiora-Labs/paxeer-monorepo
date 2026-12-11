@@ -39,7 +39,8 @@ export function StrategyPicker({ value, onChange, disabled = false, className }:
   const noteId = `${id}-note`;
   const [more, setMore] = useState(() => feeStrategies.some(strategy => strategy.value === value && !strategy.primary));
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
-  const visible = feeStrategies.filter(strategy => strategy.primary || more);
+  // A selected advanced option stays in the list when it is collapsed.
+  const visible = feeStrategies.filter(strategy => strategy.primary || more || strategy.value === value);
 
   function move(from: number, delta: number) {
     if (disabled || visible.length === 0) return;
@@ -64,7 +65,7 @@ export function StrategyPicker({ value, onChange, disabled = false, className }:
           {more ? 'Fewer options' : 'More options'}
         </Button>
       </div>
-      <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={noteId} className={cn('grid gap-1 rounded-md bg-surface-2 p-1', visible.length > 2 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2')}>
+      <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={noteId} className={cn('grid gap-1 rounded-md bg-surface-2 p-1', visible.length > 3 ? 'grid-cols-2 sm:grid-cols-4' : visible.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
         {visible.map((strategy, index) => {
           const checked = strategy.value === value;
           const Icon = strategy.icon;

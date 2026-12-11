@@ -100,10 +100,10 @@ export function RecentPanel({ activePool, className }: RecentPanelProps) {
         ? <EmptyState variant="inline" title="Nothing viewed yet" body="Coins you open show up here." className="px-2 pb-2 text-xs" />
         : (
           <>
-            <div aria-hidden="true" className="grid h-6 shrink-0 grid-cols-[minmax(0,1fr)_calc(var(--sl-space)*18)_calc(var(--sl-space)*16)_var(--sl-control-height-sm)] items-center gap-1 px-2 text-2xs uppercase text-text-faint [@media(max-width:834px)]:grid-cols-[minmax(0,1fr)_calc(var(--sl-space)*18)_calc(var(--sl-space)*16)_var(--sl-touch-target-min)]">
+            <div aria-hidden="true" className="grid h-6 shrink-0 grid-cols-[minmax(0,1fr)_calc(var(--sl-space)*18)_calc(var(--sl-space)*16)_var(--sl-control-height-sm)] items-center gap-1 whitespace-nowrap px-2 text-sm text-text-muted [@media(max-width:834px)]:grid-cols-[minmax(0,1fr)_calc(var(--sl-space)*18)_calc(var(--sl-space)*16)_var(--sl-touch-target-min)]">
               <span>Coin</span>
               <span className="text-right">Price</span>
-              <span className="text-right">MCap</span>
+              <span className="text-right">Market cap</span>
               <span />
             </div>
             <ul aria-labelledby={headingId}>

@@ -27,12 +27,16 @@ export function filterMenuItems(filters: HolderRewardsFilters, onChange: (filter
   ];
 }
 
-/** Sort and fixed USDL pairing on the left; view toggle, filters and CSV export on the right. Pills on canvas, no container. */
+/**
+ * Sort and fixed USDL pairing on the left; view toggle, filters and CSV export on the right. Pills on canvas, no container.
+ * Below sm the row wraps instead of scrolling: sort (without its visible "Sort by:" prefix) and pairing on the first row,
+ * the view toggle, filters and export on the second, right aligned. From sm up it is one row.
+ */
 export default function HolderRewardsControls({ order, onSortChange, view, onViewChange, filters, onFiltersChange, onExport }: HolderRewardsControlsProps) {
   const active = activeFilterCount(filters);
   return (
-    <div role="toolbar" aria-label="List controls" className="relative flex min-w-0 items-center gap-2 overflow-x-auto">
-      <SelectPill className="w-max max-w-none shrink-0 whitespace-nowrap" label="Sort by" showLabel options={sortOptions.map(option => ({ value: option.value, label: option.label }))} value={order.key} onChange={onSortChange} />
+    <div role="toolbar" aria-label="List controls" className="relative flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap sm:overflow-x-auto">
+      <SelectPill className="w-max max-w-full shrink-0 whitespace-nowrap sm:max-w-none max-sm:[&_label]:sr-only" label="Sort by" showLabel options={sortOptions.map(option => ({ value: option.value, label: option.label }))} value={order.key} onChange={onSortChange} />
       <span className="inline-flex shrink-0 whitespace-nowrap h-control-height-sm items-center gap-1.5 rounded-pill bg-surface-1 px-3 text-sm font-semibold text-text">
         <span className="text-text-faint">Paired with</span>
         <UsdlBadge />

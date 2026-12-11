@@ -50,15 +50,15 @@ export function MediaDropzone({ id, staged, onStaged, onClear, remembered = null
     void accept(event.dataTransfer?.files ?? null);
   }
 
-  const zoneTone = error ? 'border-danger bg-surface-2' : dragOver ? 'border-surface-3 bg-surface-hover' : 'border-surface-3 bg-surface-2';
+  const selectLabel = busy ? 'Loading...' : staged ? 'Replace image' : headline;
 
   return (
-    <div className={cn('flex flex-col gap-2', className)}>
+    <div data-create-media className={cn('flex min-w-0 flex-col gap-2', className)}>
       <div
         onDragOver={event => { if (disabled) return; event.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
-        className={cn('w-fit max-w-full rounded-md border p-3 transition-colors duration-fast', zoneTone)}
+        className={cn('flex min-w-0 items-center gap-3 rounded-sm transition-colors duration-fast', dragOver && 'bg-surface-hover')}
       >
         <input
           ref={inputRef}
@@ -71,59 +71,69 @@ export function MediaDropzone({ id, staged, onStaged, onClear, remembered = null
           aria-invalid={error ? true : undefined}
           onChange={event => void accept(event.target.files)}
         />
-        {staged ? (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-            <img src={staged.previewUrl} alt={`Selected image ${staged.descriptor.name}`} width={launchpadGeometry.images.preview} height={launchpadGeometry.images.preview} decoding="async" className="size-30 shrink-0 rounded-md bg-surface-3 object-cover" />
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <p className="truncate text-sm font-semibold text-text" title={staged.descriptor.name}>{staged.descriptor.name}</p>
-              <p className="text-xs text-text-faint">
-                {staged.descriptor.type.replace('image/', '').toUpperCase()}, {formatMiB(staged.descriptor.size)}
-                {staged.descriptor.width && staged.descriptor.height ? `, ${staged.descriptor.width} x ${staged.descriptor.height} px` : ''}
-              </p>
-              {staged.warnings.length > 0 ? (
-                <ul role="status" className="flex flex-col gap-1 text-xs text-warning">
-                  {staged.warnings.map(warning => (
-                    <li key={warning} className="inline-flex items-start gap-1">
-                      <TriangleAlert aria-hidden="true" className="mt-0.5 size-icon-sm shrink-0" />
-                      <span>{warning}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          data-create-media-tile
+          disabled={disabled || busy}
+          aria-label={selectLabel}
+          aria-describedby={error ? errorId : hintId}
+          onClick={() => inputRef.current?.click()}
+          className={cn(
+            'flex size-18 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-surface-2 transition-colors duration-fast',
+            error && 'text-danger',
+            disabled ? 'cursor-not-allowed' : 'hover:bg-surface-hover',
+          )}
+        >
+          {staged
+            ? <img src={staged.previewUrl} alt={`Selected image ${staged.descriptor.name}`} width={launchpadGeometry.images.preview} height={launchpadGeometry.images.preview} decoding="async" className="size-full object-cover" />
+            : busy
+              ? <LoaderCircle aria-hidden="true" className="size-icon-lg animate-spin text-text-faint" />
+              : <ImagePlus aria-hidden="true" className={cn('size-icon-lg', dragOver ? 'text-accent' : 'text-text-muted')} />}
+        </button>
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            {staged ? (
+              <>
                 <Button variant="secondary" size="sm" disabled={disabled || busy} onClick={() => inputRef.current?.click()}>Replace</Button>
                 <Button variant="ghost" size="sm" disabled={disabled || busy} onClick={() => { setError(null); onClear(); }}>Remove</Button>
-              </div>
-            </div>
+                <p className="min-w-0 truncate text-sm text-text-muted" title={staged.descriptor.name}>
+                  <span className="font-semibold text-text">{staged.descriptor.name}</span>
+                  {' · '}{staged.descriptor.type.replace('image/', '').toUpperCase()}, {formatMiB(staged.descriptor.size)}
+                  {staged.descriptor.width && staged.descriptor.height ? `, ${staged.descriptor.width} x ${staged.descriptor.height} px` : ''}
+                </p>
+              </>
+            ) : (
+              <>
+                <Button variant="secondary" size="sm" disabled={disabled || busy} onClick={() => inputRef.current?.click()}>Select file</Button>
+                <span id={hintId} className={cn('text-sm', dragOver ? 'text-accent' : 'text-text-muted')}>
+                  {busy
+                    ? 'Loading...'
+                    : remembered
+                      ? `Pick ${remembered.name} (${formatMiB(remembered.size)}) again. Images aren't kept between visits.`
+                      : 'or drag and drop it here'}
+                </span>
+              </>
+            )}
           </div>
-        ) : (
-          <button
-            type="button"
-            disabled={disabled || busy}
-            aria-describedby={error ? errorId : hintId}
-            onClick={() => inputRef.current?.click()}
-            className={cn('flex aspect-square w-40 max-w-full flex-col items-center justify-center gap-2 rounded-md text-center', disabled ? 'cursor-not-allowed' : 'hover:bg-surface-hover')}
-          >
-            {busy
-              ? <LoaderCircle aria-hidden="true" className="size-10 animate-spin text-text-faint" />
-              : <ImagePlus aria-hidden="true" className={cn('size-10', dragOver ? 'text-accent' : 'text-text-faint')} />}
-            <span className={cn('text-md font-semibold', dragOver ? 'text-accent' : 'text-text')}>{busy ? 'Loading...' : headline}</span>
-            <span id={hintId} className="text-xs text-text-faint">
-              {remembered
-                ? `Pick ${remembered.name} (${formatMiB(remembered.size)}) again. Images aren't kept between visits.`
-                : 'or drag and drop it here'}
-            </span>
-            <span className={cn('inline-flex h-control-height-sm items-center rounded-sm px-3 text-sm font-semibold', disabled ? 'bg-accent-soft-strong text-text-disabled' : 'bg-accent text-on-accent')}>Select file</span>
-          </button>
-        )}
-        {error ? (
-          <p id={errorId} role="alert" className="mt-3 inline-flex items-start gap-1 text-xs text-danger">
-            <CircleAlert aria-hidden="true" className="mt-0.5 size-icon-sm shrink-0" />
-            <span>{error}</span>
-          </p>
-        ) : null}
+          {footer}
+        </div>
       </div>
-      {footer}
+      {staged && staged.warnings.length > 0 ? (
+        <ul role="status" className="flex flex-col gap-1 text-xs text-warning">
+          {staged.warnings.map(warning => (
+            <li key={warning} className="inline-flex items-start gap-1">
+              <TriangleAlert aria-hidden="true" className="mt-0.5 size-icon-sm shrink-0" />
+              <span>{warning}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {error ? (
+        <p id={errorId} role="alert" className="inline-flex items-start gap-1 text-xs text-danger">
+          <CircleAlert aria-hidden="true" className="mt-0.5 size-icon-sm shrink-0" />
+          <span>{error}</span>
+        </p>
+      ) : null}
     </div>
   );
 }

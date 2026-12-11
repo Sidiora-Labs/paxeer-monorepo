@@ -1,17 +1,21 @@
 'use client';
-import type { ReactNode } from 'react';
-import { Info } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronRight, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { marketLimits } from '@/page-modules/token/market-session';
 import { LoadMore, SortHeader, Tooltip } from '@/ui/primitives';
+import type { ChangeWindow } from '@/core/market/pool-stats-display';
 import {
+  columnHint,
+  columnLabel,
+  columnSortKey,
   columnSpecs,
   densityRowClass,
   type ColumnVisibility,
   type Density,
   type OptionalColumn,
 } from './column-settings';
-import { athUnavailableReason, ExploreRow } from './explore-row';
+import { athUnavailableReason, ExploreRow, stickyCoinCell } from './explore-row';
 import type { SortKey, SortState } from './sort';
 import type { ExploreRow as ExploreRowData } from './use-explore-rows';
 
@@ -34,10 +38,39 @@ export interface ExploreTableProps {
   /** Visible sort / filter disclosure under the header. */
   disclosure: string | null;
   caption: string;
+  /** Statistics window of the period columns (change, volume, traders, trades). */
+  period?: ChangeWindow;
+  /** Shown inside the card above the coins, e.g. to say the list is a fallback. */
+  notice?: ReactNode;
 }
 
-/** The coin cell is w-36 (md:w-56, xl:min-w-56) plus px-3; the header holds that width when no rows render. */
-const coinHeaderMinWidth = 'min-w-42 md:min-w-62';
+/** The coin cell is w-40 (md:w-60, xl:min-w-60) plus px-3; the header holds that width when no rows render. */
+const coinHeaderMinWidth = 'min-w-46 md:min-w-66';
+
+/**
+ * True while columns sit past the scroller's right edge (a phone shows the first three or four):
+ * drives the edge cue. Measured on scroll and resize, like the home board's scroll rail.
+ */
+function useMoreToTheRight(rowCount: number) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const measure = () => setMore(element.scrollLeft + element.clientWidth < element.scrollWidth - 1);
+    measure();
+    element.addEventListener('scroll', measure, { passive: true });
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(element);
+    window.addEventListener('resize', measure);
+    return () => {
+      element.removeEventListener('scroll', measure);
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [rowCount]);
+  return { ref, more };
+}
 
 function SkeletonRows({
   count,
@@ -56,24 +89,23 @@ function SkeletonRows({
           aria-hidden="true"
           className={cn(
             densityRowClass[density],
-            'border-b border-surface-3',
+            'border-b border-surface-3 last:border-b-0',
           )}
         >
           {columnSpecs.map((spec) => {
             if (spec.id in columns && !columns[spec.id as OptionalColumn]) return null;
             return (
-              <td key={spec.id} className={cn('px-3 align-middle', spec.responsive)}>
+              <td key={spec.id} className={cn('px-3 align-middle', spec.responsive, spec.id === 'coin' && stickyCoinCell)}>
                 {spec.id === 'coin' ? (
-                  <span className="flex min-h-[calc(var(--sl-leading-sm)+var(--sl-leading-xs))] [@media(max-width:834px)]:min-h-[calc(var(--sl-touch-target-min)+var(--sl-leading-xs))] w-36 items-center gap-2.5 md:w-56 xl:w-auto xl:min-w-56">
-                    <span className="sl-skeleton h-3 w-5 shrink-0" />
-                    <span className="sl-skeleton size-avatar-md shrink-0 rounded-coin" />
+                  <span className="flex min-h-[calc(var(--sl-leading-sm)+var(--sl-leading-xs))] [@media(max-width:834px)]:min-h-[calc(var(--sl-touch-target-min)+var(--sl-leading-xs))] w-40 items-center gap-3 md:w-60 xl:w-auto xl:min-w-60">
+                    <span className="sl-skeleton size-control-height-md shrink-0 rounded-coin" />
                     <span className="flex flex-1 flex-col gap-1.5">
                       <span className="sl-skeleton h-3 w-2/3" />
                       <span className="sl-skeleton h-2.5 w-1/3" />
                     </span>
                   </span>
                 ) : spec.id === 'graph' ? (
-                  <span className="sl-skeleton block h-7 w-24" />
+                  <span className="sl-skeleton block h-10 w-[110px]" />
                 ) : spec.id === 'star' ? null : (
                   <span
                     className={cn(
@@ -107,7 +139,10 @@ export function ExploreTable({
   empty,
   disclosure,
   caption,
+  period = '24h',
+  notice,
 }: ExploreTableProps) {
+  const scroller = useMoreToTheRight(rows.length);
   const footer = (
     <>
       {disclosure ? (
@@ -128,10 +163,12 @@ export function ExploreTable({
   );
 
   return (
-    <div aria-label="Coin rankings" className="min-w-0">
+    <div aria-label="Coin rankings" className="min-w-0 overflow-hidden rounded-sm border border-surface-3 bg-surface-1">
+      {notice ? <div data-explore-notice="" className="p-3 pb-0">{notice}</div> : null}
       <div className="relative">
         {/* relative clips the sr-only header text; inline-size containment keeps the table's width out of the page's intrinsic size, so it scrolls here instead of widening the page */}
         <div
+          ref={scroller.ref}
           role="region"
           aria-label="Coin rankings table"
           tabIndex={0}
@@ -140,15 +177,18 @@ export function ExploreTable({
           <table className="w-full table-auto [&_svg]:max-w-none">
             <caption className="sr-only">{caption}</caption>
             <thead>
-              <tr className="bg-canvas">
+              <tr className="border-b border-surface-3">
                 {columnSpecs.map((spec) => {
                   if (spec.id in columns && !columns[spec.id as OptionalColumn]) return null;
+                  const text = columnLabel(spec, period);
+                  const hint = columnHint(spec, period);
+                  const sortKey = columnSortKey(spec, period);
                   const label =
                     spec.id === 'star' ? (
                       <span className="sr-only">{spec.label}</span>
                     ) : spec.id === 'ath' ? (
                       <span className="inline-flex items-center gap-1">
-                        <span>{spec.label}</span>
+                        <span>{text}</span>
                         <Tooltip content={athUnavailableReason}>
                           <button
                             type="button"
@@ -161,8 +201,8 @@ export function ExploreTable({
                       </span>
                     ) : (
                       <>
-                        <span aria-hidden={spec.hint ? true : undefined}>{spec.label}</span>
-                        {spec.hint ? <span className="sr-only">{spec.hint}</span> : null}
+                        <span aria-hidden={hint ? true : undefined}>{text}</span>
+                        {hint ? <span className="sr-only">{hint}</span> : null}
                       </>
                     );
                   return (
@@ -172,13 +212,16 @@ export function ExploreTable({
                       align={spec.align}
                       width={spec.width === 'auto' ? undefined : spec.width}
                       sort={
-                        spec.sortKey && sort && sort.key === spec.sortKey ? sort.direction : null
+                        sortKey && sort && sort.key === sortKey ? sort.direction : null
                       }
-                      onSort={spec.sortKey ? () => onSort(spec.sortKey as SortKey) : undefined}
+                      onSort={sortKey ? () => onSort(sortKey) : undefined}
                       className={cn(
-                        'whitespace-nowrap font-medium',
-                        spec.sortKey && sort?.key !== spec.sortKey && '[&_button_svg]:invisible',
+                        /* Sentence case, 13 px, muted (primary while it orders the rows). */
+                        'whitespace-nowrap bg-surface-1 text-sm font-medium normal-case tracking-normal [&_button]:normal-case [&_button]:tracking-normal',
+                        sortKey && sort?.key === sortKey ? 'text-text' : 'text-text-muted',
+                        sortKey && sort?.key !== sortKey && '[&_button_svg]:invisible',
                         spec.id === 'coin' && coinHeaderMinWidth,
+                        spec.id === 'coin' && stickyCoinCell,
                         spec.responsive,
                       )}
                     />
@@ -200,6 +243,7 @@ export function ExploreTable({
                     row={row}
                     columns={columns}
                     density={density}
+                    period={period}
                     starred={isStarred(row.poolAddress)}
                     onToggleStar={onToggleStar}
                   />
@@ -208,13 +252,22 @@ export function ExploreTable({
             </tbody>
           </table>
         </div>
-        {/* The notice stays below the headers and outside the horizontal scroller. */}
-        {!loading && rows.length === 0 ? (
-          <div data-explore-empty className="border-b border-surface-3">
-            {empty}
-          </div>
-        ) : null}
+        {/* Edge cue: more columns past the right edge fade out under a chevron; it goes once the last column is in view. */}
+        <div
+          aria-hidden="true"
+          data-scroll-cue=""
+          hidden={!scroller.more}
+          className="pointer-events-none absolute inset-y-0 right-0 flex w-10 items-start justify-end bg-linear-to-l from-surface-1 to-transparent pt-2.5 text-text-muted"
+        >
+          <ChevronRight className="size-icon-sm" />
+        </div>
       </div>
+      {/* The notice stays below the headers and outside the horizontal scroller (and its edge cue). */}
+      {!loading && rows.length === 0 ? (
+        <div data-explore-empty className="border-t border-surface-3">
+          {empty}
+        </div>
+      ) : null}
       {footer}
     </div>
   );

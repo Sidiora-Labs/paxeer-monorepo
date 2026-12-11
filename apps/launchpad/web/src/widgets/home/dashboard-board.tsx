@@ -46,13 +46,12 @@ export function useCompactHome(): boolean {
  * The board fits 3 columns from lg, 4 from 1800 and 5 on very wide screens.
  * The slot width divides the list by min(that count, the number of columns), so a board with fewer columns than fit fills the width
  * instead of leaving an empty tail, and a board with more scrolls behind the rail. The 288 px slot
- * minimum keeps every tab row on one line; the column never gets narrower than that.
+ * minimum keeps every tab row on one line; the column never gets narrower than that. The columns are
+ * cards on the page: the token gap (8 px) between them and 16 px to the page's edges.
  */
 export const boardVisibleClass =
   '[--board-visible:2] lg:[--board-visible:3] board-wide:[--board-visible:4] board-ultrawide:[--board-visible:5]';
 export const columnSlotClass = 'min-w-72';
-/** Flush canvas columns with a hairline between adjacent slots. */
-export const boardSeamClass = '[--sl-dashboard-column-gap:var(--sl-edge-width)]';
 const shown = 'min(var(--board-visible), var(--board-count))';
 export const columnSlotStyle = {
   width: `calc((100% - (${shown} - 1) * var(--sl-dashboard-column-gap)) / ${shown})`,
@@ -173,7 +172,7 @@ export function DashboardBoard({ className }: DashboardBoardProps) {
 
   return (
     <div
-      className={cn('flex min-h-0 flex-1 gap-dashboard-column-gap', boardSeamClass, className)}
+      className={cn('flex min-h-0 flex-1 gap-dashboard-column-gap', className)}
       style={{ height: 'calc(100dvh - var(--shell-top))' }}
     >
       {columns.length === 0 ? (
@@ -211,8 +210,7 @@ export function DashboardBoard({ className }: DashboardBoardProps) {
           data-board-overflow={overflow.overflow ? 'true' : 'false'}
           data-board-full={full ? 'true' : 'false'}
           className={cn(
-            'relative flex min-h-0 min-w-0 flex-1 snap-x snap-mandatory scroll-smooth motion-reduce:scroll-auto focus-within:snap-none gap-dashboard-column-gap overflow-x-auto overflow-y-hidden scroll-px-2 bg-surface-3',
-            overflow.overflow && 'pb-1',
+            'relative flex min-h-0 min-w-0 flex-1 snap-x snap-mandatory scroll-smooth motion-reduce:scroll-auto focus-within:snap-none gap-dashboard-column-gap overflow-x-auto overflow-y-hidden scroll-px-4 bg-canvas px-4 pb-4 pt-2',
             boardVisibleClass,
             boardScrollbarClass
           )}

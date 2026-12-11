@@ -7,36 +7,46 @@ import TradeToast from './trade-toast';
 import SharePnlModal from '@/widgets/pnl/share-pnl-modal';
 import { TradeRiskReview } from '@/widgets/trade/slippage-selector';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
+import { useTokenMetadata } from '@/hooks/market/use-token-metadata';
 import { statsSpotPrice } from '@/core/market/pool-stats-display';
 import { openAuthModal } from '@/shell/auth-modal-store';
-import { Button, NoticeBar } from '@/ui/primitives';
+import { X } from 'lucide-react';
+import { Button, IconButton, NoticeBar } from '@/ui/primitives';
+import { cn } from '@/lib/utils';
 import { formatTokenAmount, shortAddress } from '@/utils/format';
 import type { PoolStats } from '@/core/market/use-stats-batch';
 import { quoteFingerprint, type QuoteEnvelope } from './transaction-controls/domain';
 import { TransactionStatus } from './transaction-controls/transaction-status';
+import type { JourneyState } from './transaction-controls/runtime';
 import { TradeSettingsPopover } from './trade-settings-popover';
 import { useTradePanel } from './use-trade-panel';
 import { plainTradeError } from './trade-copy';
 import {
-  TradeTabs,
+  TradeSidePair,
   AmountInput,
-  BuyPresets,
-  SellPcts,
-  BalanceRow,
+  ShareChips,
+  BalanceLine,
+  QuickAmounts,
   TradeSteps,
   TradePreview,
   ApprovalCheckbox,
-  ActionButton,
+  TradeMainAction,
   TradeQuoteNotices,
   quoteActionState,
-  FeeFooter,
+  FeeLine,
   SharePnlButton,
   convertByPrice,
   type TradeActionState,
   type TradeSide,
 } from './trade-panel-parts';
 
-interface TradePanelProps { poolAddress: string; }
+interface TradePanelProps {
+  poolAddress: string;
+  /** 'rail' is the desktop card; 'sheet' sits in the phone sheet, which draws the surface and the side padding. */
+  presentation?: 'rail' | 'sheet';
+  /** Closes the phone sheet; drawn beside the settings control. */
+  onClose?: () => void;
+}
 
 const EXECUTION_DEADLINE_SECONDS = 120;
 
@@ -148,9 +158,16 @@ export function tradePreviewState({ validAmount, tradeReady, quote, staleQuote, 
   return { loading: validAmount && !quote && !staleQuote && !approvalError && tradeReady, showError: !!approvalError && (signedIn || !deploymentUnavailable) };
 }
 
-export default function TradePanel({ poolAddress }: TradePanelProps) {
+/** The recent-trades strip shows only when it has rows or something to report. */
+export function hasTradeHistory(state: Pick<JourneyState, 'attempts' | 'integrityError' | 'storageError' | 'replacement'>): boolean {
+  return state.attempts.length > 0 || !!(state.integrityError || state.storageError || state.replacement);
+}
+
+export default function TradePanel({ poolAddress, presentation = 'rail', onClose }: TradePanelProps) {
   const t = useTradePanel({ poolAddress });
   const snapshot = usePoolSnapshot(poolAddress);
+  // The coin page header reads the same entry, so the balance line's coin icon costs no extra request there.
+  const coinImage = useTokenMetadata(snapshot.data?.pool.tokenAddress ?? null);
   const pnlSnapshotId = t.pnlSnapshotId;
   const side: TradeSide = t.isBuy ? 'buy' : 'sell';
 
@@ -196,6 +213,7 @@ export default function TradePanel({ poolAddress }: TradePanelProps) {
   useEffect(() => { if (unit === 'alt' && t.amount === '' && altText !== '') setAltText(''); }, [unit, t.amount, altText]);
   useEffect(() => { if (unit === 'alt' && unitToggleDisabledReason) { setUnit('native'); setAltText(''); } }, [unit, unitToggleDisabledReason]);
 
+  const tradeReady = t.isConnected && t.signedIn;
   const onAmountChange = (text: string) => {
     if (unit === 'native') { t.setAmount(text); return; }
     alternate.change(text);
@@ -206,6 +224,13 @@ export default function TradePanel({ poolAddress }: TradePanelProps) {
     t.handleMax();
     const balance = t.isBuy ? t.usdlBalance : t.tokenBalance;
     if (balance !== null) syncAltFromNative(formatUnits(balance, t.inputDecimals));
+  };
+  const onBuyShare = (pct: number) => {
+    if (pct === 100) { onMax(); return; }
+    if (t.usdlBalance === null) return;
+    const native = formatUnits((t.usdlBalance * BigInt(pct)) / 100n, t.inputDecimals);
+    t.setAmount(native);
+    syncAltFromNative(native);
   };
   const onSellPct = (pct: number) => {
     t.handleSellPct(pct);
@@ -253,11 +278,11 @@ export default function TradePanel({ poolAddress }: TradePanelProps) {
     if (!alternateInvalid) void t.handleTrade();
   };
 
-  const tradeReady = t.isConnected && t.signedIn;
   const showSteps = tradeReady && validAmount;
   const minOutRaw = t.minOut ? BigInt(t.minOut) : null;
   const preview = tradePreviewState({ ...t, validAmount, tradeReady });
   const quoteLoading = preview.loading;
+  const hasHistory = hasTradeHistory(t.journeyState);
 
   return (
     <>
@@ -265,18 +290,25 @@ export default function TradePanel({ poolAddress }: TradePanelProps) {
         aria-label="Trade"
         aria-busy={t.isPending || undefined}
         onSubmit={event => event.preventDefault()}
-        className="space-y-3 rounded-lg bg-surface-1 p-3"
+        className={cn('space-y-2', presentation === 'rail' && 'rounded-lg border border-surface-2 bg-surface-1 p-3')}
       >
-        <TradeTabs
+        <TradeSidePair
           side={side}
           onSwitch={next => t.switchMode(next === 'buy')}
-          trailing={<TradeSettingsPopover slippageBps={t.slippageBps} onSlippageChange={t.setSlippageBps} deadlineSeconds={EXECUTION_DEADLINE_SECONDS} spender={t.deployment?.spender ?? null} size="md" />}
+          trailing={(
+            <>
+              <TradeSettingsPopover slippageBps={t.slippageBps} onSlippageChange={t.setSlippageBps} deadlineSeconds={EXECUTION_DEADLINE_SECONDS} spender={t.deployment?.spender ?? null} size="md" triggerVariant="ghost" />
+              {onClose ? <IconButton label="Close trade drawer" icon={<X />} variant="ghost" size="md" onClick={onClose} /> : null}
+            </>
+          )}
         />
 
-        <fieldset className="min-w-0 space-y-3 p-0 border-0">
+        <fieldset className="min-w-0 space-y-2 p-0 border-0">
           <legend className="sr-only">{t.isBuy ? 'Buy' : 'Sell'} {tokenSymbol}</legend>
 
           <AmountInput
+            look="field"
+            currencySign={displayUnit === 'USDL' ? '$' : null}
             amount={displayValue}
             onChange={onAmountChange}
             inputDecimals={t.inputDecimals}
@@ -288,23 +320,25 @@ export default function TradePanel({ poolAddress }: TradePanelProps) {
             hint={hint}
           />
 
-          {t.isBuy ? (
-            <BuyPresets amount={t.amount} onSelect={onPreset} onMax={tradeReady ? onMax : undefined} maxDisabled={t.usdlBalance === null} />
-          ) : (
-            <SellPcts tokenBalance={t.tokenBalance} tokenDecimals={t.tokenDecimals} amount={t.amount} onSelect={onSellPct} />
-          )}
+          <ShareChips
+            balance={tradeReady ? (t.isBuy ? t.usdlBalance : t.tokenBalance) : null}
+            decimals={t.isBuy ? t.inputDecimals : t.tokenDecimals}
+            amount={t.amount}
+            unit={spendSymbol}
+            onSelect={t.isBuy ? onBuyShare : onSellPct}
+          />
 
-          {tradeReady ? (
-            <BalanceRow
-              side={side}
-              usdlBalance={t.usdlBalance}
-              tokenBalance={t.tokenBalance}
-              tokenDecimals={t.tokenDecimals}
-              tokenSymbol={tokenSymbol}
-              error={t.balanceError}
-              onMax={onMax}
-            />
-          ) : null}
+          <BalanceLine
+            side={side}
+            available={tradeReady}
+            usdlBalance={t.usdlBalance}
+            tokenBalance={t.tokenBalance}
+            tokenDecimals={t.tokenDecimals}
+            tokenSymbol={tokenSymbol}
+            tokenLogo={coinImage.data?.images?.logo ?? null}
+            error={t.balanceError}
+            onMax={onMax}
+          />
         </fieldset>
 
         {showSteps ? <TradeSteps side={side} assetSymbol={spendSymbol} needsApproval={t.needsApproval} /> : null}
@@ -337,9 +371,22 @@ export default function TradePanel({ poolAddress }: TradePanelProps) {
           <TradeQuoteNotices priceMoved={t.priceMoved} staleQuoteCause={t.staleQuoteCause} error={preview.showError ? t.approvalError : undefined} onRefresh={t.retryQuote} />
         </div>
 
-        <ActionButton state={action} side={side} onClick={onAction} />
+        <TradeMainAction state={action} side={side} onClick={onAction} size={presentation === 'sheet' ? 'lg' : 'md'} />
 
-        <FeeFooter feePercent={t.feePercent} slippageBps={t.slippageBps} feeComponentsRaw={t.feeAmt} />
+        <FeeLine feePercent={t.feePercent} slippageBps={t.slippageBps} />
+
+        {/* With no trades in this browser, the way to recover one made elsewhere stays one quiet line. */}
+        {tradeReady && !hasHistory ? <TransactionStatus journey={t.journey} state={t.journeyState} recoveryOnly /> : null}
+
+        <QuickAmounts
+          side={side}
+          amount={t.amount}
+          unit="USDL"
+          onBuy={onPreset}
+          sellBalance={tradeReady ? t.tokenBalance : null}
+          tokenDecimals={t.tokenDecimals}
+          onSell={onSellPct}
+        />
 
         {tradeReady && validAmount ? (
           <details className="group rounded-sm bg-surface-2 text-xs text-text-muted">
@@ -361,7 +408,7 @@ export default function TradePanel({ poolAddress }: TradePanelProps) {
           </details>
         ) : null}
 
-        <TransactionStatus journey={t.journey} state={t.journeyState} />
+        {hasHistory ? <TransactionStatus journey={t.journey} state={t.journeyState} /> : null}
 
         {tradeReady && t.address && t.canShare ? (
           <SharePnlButton

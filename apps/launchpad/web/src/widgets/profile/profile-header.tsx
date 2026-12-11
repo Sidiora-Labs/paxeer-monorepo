@@ -26,13 +26,11 @@ export interface ProfileHeaderProps {
   isOwner: boolean;
   loading?: boolean;
   onEdit?: (field: ProfileEditField) => void;
-  /** Right side of the action row: Follow for visitors, share for everyone. */
+  /** Action buttons under the figures: Follow for visitors, share for everyone. */
   actions?: ReactNode;
-  /** Total value, result and period. */
-  summary?: ReactNode;
-  /** Follower counts and joined date in one line. */
+  /** Followers, following and the joined date as a centred row of figures. */
   stats?: ReactNode;
-  /** Last row of the header (the one-line wallets row). */
+  /** Last block of the card (the stack of small cards). */
   extra?: ReactNode;
   className?: string;
 }
@@ -53,7 +51,7 @@ export function avatarFallbackName(wallet: string, displayName: string | null): 
   return displayName?.trim() || wallet;
 }
 
-export default function ProfileHeader({ wallet, displayName, bio, avatarUrl, bannerUrl, links, isOwner, loading = false, onEdit, actions, summary, stats, extra, className }: ProfileHeaderProps) {
+export default function ProfileHeader({ wallet, displayName, bio, avatarUrl, bannerUrl, links, isOwner, loading = false, onEdit, actions, stats, extra, className }: ProfileHeaderProps) {
   const [bannerFailed, setBannerFailed] = useState(false);
   useEffect(() => { setBannerFailed(false); }, [bannerUrl]);
   const named = Boolean(displayName?.trim());
@@ -61,9 +59,13 @@ export default function ProfileHeader({ wallet, displayName, bio, avatarUrl, ban
   const showBanner = Boolean(bannerUrl) && !bannerFailed;
   const linkEntries = (Object.keys(linkLabel) as Array<keyof ProfileHeaderLinks>).filter(key => isHttps(links[key]));
 
+  const explorerHref = `https://paxscan.paxeer.app/address/${wallet}`;
+  const editAction = isOwner && onEdit ? <Button variant="secondary" icon={<Pencil />} onClick={() => onEdit('displayName')}>Edit profile</Button> : null;
+  const hasActions = Boolean(editAction) || (actions !== undefined && actions !== null && actions !== false);
+
   return (
-    <header className={cn('rounded-lg bg-surface-1 pb-4', className)}>
-      <div data-profile-banner className="relative h-25 overflow-hidden bg-surface-2 md:h-50 xl:h-60">
+    <header className={cn('flex flex-col pb-4', className)}>
+      <div data-profile-banner className="relative h-25 overflow-hidden rounded-t-[calc(var(--sl-radius-sm)-var(--sl-edge-width))] bg-surface-2 md:h-37.5">
         {loading ? <Skeleton variant="block" className="size-full rounded-none" /> : showBanner ? (
           <img src={bannerUrl as string} alt="" width={launchpadGeometry.images.banner.width} height={launchpadGeometry.images.banner.height} decoding="async" className="size-full object-cover" onError={() => setBannerFailed(true)} />
         ) : null}
@@ -71,29 +73,31 @@ export default function ProfileHeader({ wallet, displayName, bio, avatarUrl, ban
           <IconButton label="Change banner" icon={<Camera />} variant="on-media" onClick={() => onEdit('banner')} className="absolute right-3 top-3" />
         ) : null}
       </div>
-      <div className="flex flex-wrap items-start justify-between gap-3 px-4 md:px-5">
-        <div data-profile-avatar className="relative z-[1] -mt-7 flex shrink-0 rounded-pill md:-mt-12">
-          <Avatar src={avatarUrl} name={avatarFallbackName(wallet, displayName)} size="2xl" loading={loading} className="max-md:size-14 max-md:text-base md:size-24 md:text-xl" />
-        </div>
-        <div className="flex min-h-11 max-w-full flex-wrap items-center justify-end gap-2 pt-3">
-          {isOwner && onEdit ? <Button variant="secondary" icon={<Pencil />} onClick={() => onEdit('displayName')}>Edit profile</Button> : null}
-          {actions}
-        </div>
+      <div data-profile-avatar className="relative z-[1] mx-auto -mt-9 flex shrink-0 rounded-pill md:-mt-12">
+        <Avatar src={avatarUrl} name={avatarFallbackName(wallet, displayName)} size="2xl" loading={loading} className="max-md:size-18 max-md:text-base md:size-24 md:text-xl" />
       </div>
-      <div className="flex flex-col gap-3 px-4 pt-2 md:px-5">
-        <div className="flex min-w-0 flex-col gap-0.5 [&>*]:max-w-full">
-          <h1 className="truncate text-lg font-bold text-text" title={named ? name : wallet}>
-            {loading ? <><span className="sr-only">Profile</span><Skeleton width={surfaceSpacing(45)} className="h-[1lh]" /></> : name}
-          </h1>
-          <ShortAddress address={wallet} head={4} tail={4} explorerHref={`https://paxscan.paxeer.app/address/${wallet}`} className="self-start text-xs text-text-faint" />
+      <div data-profile-identity className="flex min-w-0 flex-col items-center gap-3 px-4 pt-2 text-center">
+        <div className="flex min-w-0 max-w-full flex-col items-center gap-0.5 [&>*]:max-w-full">
+          {loading ? (
+            <>
+              <h1 className="truncate text-lg font-bold text-text"><span className="sr-only">Profile</span><Skeleton width={surfaceSpacing(45)} className="h-[1lh]" /></h1>
+              <ShortAddress address={wallet} head={4} tail={4} explorerHref={explorerHref} className="text-xs text-text-faint" />
+            </>
+          ) : named ? (
+            <>
+              <h1 className="truncate text-lg font-bold text-text" title={name}>{name}</h1>
+              <ShortAddress address={wallet} head={4} tail={4} explorerHref={explorerHref} className="text-xs text-text-faint" />
+            </>
+          ) : (
+            // A wallet without a name: the address is the heading, shown once, with its copy and explorer controls.
+            <h1 className="min-w-0 text-lg font-bold text-text" title={wallet}>
+              <ShortAddress address={wallet} head={6} tail={4} explorerHref={explorerHref} className="text-lg font-bold text-text" />
+            </h1>
+          )}
         </div>
-        {summary}
-        {stats}
-        <div className="min-h-[var(--sl-leading-sm)]">
-          {loading ? <Skeleton className="max-w-prose h-[1lh] text-sm" /> : bio ? <p className="max-w-prose whitespace-pre-line text-sm text-text">{bio}</p> : null}
-        </div>
+        {loading ? <Skeleton className="max-w-prose h-[1lh] w-full text-sm" /> : bio ? <p className="max-w-prose whitespace-pre-line text-sm text-text">{bio}</p> : null}
         {!loading && linkEntries.length > 0 ? (
-          <ul className="flex flex-wrap gap-2" aria-label="Links">
+          <ul className="flex flex-wrap justify-center gap-2" aria-label="Links">
             {linkEntries.map(key => (
               <li key={key}>
                 <a
@@ -107,6 +111,13 @@ export default function ProfileHeader({ wallet, displayName, bio, avatarUrl, ban
               </li>
             ))}
           </ul>
+        ) : null}
+        {stats}
+        {hasActions ? (
+          <div data-profile-actions className="flex w-full items-center gap-2 self-stretch *:flex-1">
+            {editAction}
+            {actions}
+          </div>
         ) : null}
         {extra}
       </div>

@@ -5,11 +5,13 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { ChevronLeft, Plus } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import ErrorBoundary from '@/ui/common/error-boundary';
 import { IconButton } from '@/ui/primitives';
 import { cn } from '@/lib/utils';
+import { useAccountSession } from '@/widgets/profile/use-account-session';
 import GlobalSearch from './global-search';
+import { useShortcutLabel } from './global-search-parts';
 import WalletButton from './wallet-button';
 import PasteAddress from './paste-address';
 
@@ -48,33 +50,38 @@ function useInAppHistory(pathname: string): boolean {
   return canGoBack;
 }
 
-const squareLink =
-  'inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-accent text-on-accent transition-colors duration-fast hover:bg-accent-hover active:bg-accent-active [&_svg]:size-icon-md';
-
 /**
- * Search trigger density. Desktop gets a compact pill on surface 2;
- * touch widths get an icon-only quiet trigger that opens the
- * same palette, which carries its own input.
+ * The search field: 40 px high, 12 px radius, one step lighter than the bar, the word in the
+ * muted role. The palette trigger fills it; its own shortcut hint gives way to the chips the bar
+ * draws inside the right end (paste, then the shortcut at desktop width), so the trigger keeps
+ * room for them on its right.
  */
 const searchField =
-  '[&>button]:h-8 [&>button]:min-h-8 [&>button]:py-0 [&>button]:bg-surface-2 [&>button]:hover:bg-surface-hover';
+  'relative min-w-0 items-center [&>button]:h-10 [&>button]:min-h-10 [&>button]:w-full [&>button]:py-0 [&>button]:rounded-sm [&>button]:bg-surface-2 [&>button]:hover:bg-surface-hover [&>button]:pl-3 [&>button]:pr-14 lg:[&>button]:pr-32 [&>button]:text-base [&>button]:text-text-muted [&>button>svg]:size-icon-lg [&>button>span]:truncate [&>button_kbd]:hidden';
+
+/** Round 36 px search button (signed in, below lg), on the same surface as the other round buttons. */
 const searchIcon =
-  '[&>button]:size-9 [&>button]:py-0 [&>button]:bg-transparent [&>button]:text-text [&>button]:hover:bg-surface-hover';
+  '[&>button]:size-9 [&>button]:min-h-9 [&>button]:py-0 [&>button]:rounded-pill [&>button]:bg-surface-2 [&>button]:text-text [&>button]:hover:bg-surface-hover [&>button>svg]:size-icon-lg';
 
 /**
  * Top bar anatomy at each width:
- * - phone (< md): logo, then paste, search icon and sign in on the right;
- *   create lives in the bottom tab bar.
- * - tablet (md to lg): the rail carries the logo; back, then paste, search
- *   icon, create and sign in on the right.
- * - desktop (lg and up): 32px search field with the ghost paste icon beside
- *   it, create and sign in on the right; no back button.
+ * - phone (< md): the mark; signed out, the search field filling the bar and sign in;
+ *   signed in, the balance pair, round search and deposit buttons and the avatar.
+ *   Create lives in the bottom tab bar.
+ * - tablet (md to lg): the rail carries the mark; back away from home, then as on a phone,
+ *   with the round create (and watchlist when signed in) added.
+ * - desktop (lg and up): the 320 px search field with the paste and shortcut chips inside its
+ *   right end; at the right, signed out, a quiet round create and the accent sign-in; signed in,
+ *   the balance pair, round deposit, watchlist and create buttons, and the avatar.
  */
 export default function TopBar() {
   const pathname = usePathname();
   const router = useRouter();
   const canGoBack = useInAppHistory(pathname);
   const atHome = pathname === '/';
+  const { session } = useAccountSession();
+  const signedIn = !!session?.session.wallet;
+  const shortcut = useShortcutLabel();
 
   const back = () => {
     if (canGoBack) router.back();
@@ -82,7 +89,7 @@ export default function TopBar() {
   };
 
   return (
-    <header className="sl-top-bar sl-hairline flex min-h-header-height flex-wrap items-center gap-1 bg-canvas px-3 sm:px-4 lg:gap-2">
+    <header className="sl-top-bar sl-hairline flex min-h-header-height items-center gap-2 bg-canvas px-3 sm:px-4 lg:gap-3">
       <Link
         prefetch={false}
         href="/"
@@ -109,32 +116,40 @@ export default function TopBar() {
       )}
       <div
         data-search-field=""
-        className={cn('hidden min-w-60 flex-1 lg:block lg:max-w-search-max', searchField)}
+        className={cn(
+          searchField,
+          signedIn ? 'hidden lg:flex lg:w-80 lg:flex-none' : 'flex flex-1 lg:w-80 lg:flex-none'
+        )}
       >
         <ErrorBoundary area="global-search">
           <GlobalSearch />
         </ErrorBoundary>
+        <div
+          data-search-chips=""
+          className="pointer-events-none absolute inset-y-0 right-1.5 flex items-center gap-1.5"
+        >
+          <PasteAddress className="pointer-events-auto" />
+          <span
+            aria-hidden="true"
+            data-shortcut-chip=""
+            className="hidden h-7 shrink-0 items-center rounded-xs bg-surface-3 px-2 text-xs font-medium text-text-muted lg:inline-flex"
+          >
+            {shortcut}
+          </span>
+        </div>
       </div>
-      <div className="flex-1 lg:hidden" />
-      <PasteAddress />
-      <div data-search-icon="" className={cn('shrink-0 lg:hidden', searchIcon)}>
-        <ErrorBoundary area="global-search">
-          <GlobalSearch compact />
-        </ErrorBoundary>
-      </div>
-      <div className="hidden flex-1 lg:block" />
-      <Link
-        prefetch={false}
-        href="/create"
-        aria-label="Create coin"
-        title="Create coin"
-        className={cn(squareLink, 'hidden md:inline-flex')}
-      >
-        <Plus aria-hidden="true" />
-      </Link>
-      <div className="ml-1 flex min-w-0 max-w-full flex-wrap items-center gap-2">
+      <div className={cn('flex-1', !signedIn && 'hidden lg:block')} />
+      <div data-bar-actions="" className="flex min-w-0 shrink-0 items-center">
         <ErrorBoundary area="widget">
-          <WalletButton />
+          <WalletButton
+            search={
+              <div data-search-icon="" className={cn('shrink-0 lg:hidden', searchIcon)}>
+                <ErrorBoundary area="global-search">
+                  <GlobalSearch compact />
+                </ErrorBoundary>
+              </div>
+            }
+          />
         </ErrorBoundary>
       </div>
     </header>

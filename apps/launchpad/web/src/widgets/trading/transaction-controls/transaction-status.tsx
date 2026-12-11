@@ -9,7 +9,7 @@ import type { TradeJourney, JourneyState } from './runtime';
 
 const TERMINAL = ['quarantined', 'cancelled', 'replaced', 'changed_action'];
 const PAGE_SIZE = 25;
-const inputClass = 'h-control-height-sm min-w-0 flex-1 basis-40 rounded-sm bg-surface-3 px-2 text-xs text-text placeholder:text-text-faint outline-none focus-visible:outline-2 focus-visible:outline-focus';
+const inputClass = 'h-control-height-sm min-w-0 flex-1 basis-40 rounded-sm bg-surface-3 px-2 text-xs text-text placeholder:text-text-faint';
 const summaryClass = 'cursor-pointer select-none font-bold text-text-muted transition-colors duration-fast hover:text-text';
 
 function explorerLink(txHash: string) {
@@ -19,12 +19,48 @@ function explorerLink(txHash: string) {
     : <span className="break-all font-mono-sl text-text-muted">{txHash}</span>;
 }
 
-export function TransactionStatus({ journey, state }: { journey: TradeJourney | null; state: JourneyState }) {
+const RECOVERY_TITLE = 'Find a trade by transaction ID';
+
+/** Looks a trade up by its transaction ID: the way back to a trade made on another device or before site data was cleared. */
+function TradeRecoveryForm({ journey, onError }: { journey: TradeJourney | null; onError: (message: string) => void }) {
+  const [recoveryHash, setRecoveryHash] = useState('');
+  const [recoveryAction, setRecoveryAction] = useState<'approve' | 'buy' | 'sell'>('buy');
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <input aria-label="Transaction ID" value={recoveryHash} maxLength={66} onChange={event => setRecoveryHash(event.target.value)} className={inputClass} placeholder="Transaction ID (0x...)" />
+      <select aria-label="Trade type" value={recoveryAction} onChange={event => setRecoveryAction(event.target.value as 'approve' | 'buy' | 'sell')} className="h-control-height-sm rounded-sm bg-surface-3 px-2 text-xs text-text">
+        <option value="buy">Buy</option>
+        <option value="sell">Sell</option>
+        <option value="approve">Approval</option>
+      </select>
+      <Button size="sm" variant="secondary" disabled={!journey} onClick={() => { if (!/^0x[0-9a-fA-F]{64}$/.test(recoveryHash)) { onError('Enter a valid transaction ID'); return; } void journey?.recoverHash(recoveryHash as `0x${string}`, recoveryAction).catch(caught => onError(plainTradeError(String(caught)))); }}>
+        Find trade
+      </Button>
+    </div>
+  );
+}
+
+export function TransactionStatus({ journey, state, recoveryOnly = false }: {
+  journey: TradeJourney | null;
+  state: JourneyState;
+  /** Only the "Find a trade by transaction ID" control, as one quiet line, for a browser with no trades of its own. */
+  recoveryOnly?: boolean;
+}) {
   const [page, setPage] = useState(0);
   const [replacement, setReplacement] = useState('');
   const [error, setError] = useState('');
-  const [recoveryHash, setRecoveryHash] = useState('');
-  const [recoveryAction, setRecoveryAction] = useState<'approve' | 'buy' | 'sell'>('buy');
+
+  if (recoveryOnly) {
+    return (
+      <details data-trade-recovery="" className="text-sm text-text-muted">
+        <summary className="w-fit cursor-pointer select-none text-sm text-text-muted transition-colors duration-fast hover:text-text">{RECOVERY_TITLE}</summary>
+        <div className="mt-1.5 space-y-2 text-xs">
+          <TradeRecoveryForm journey={journey} onError={setError} />
+          {error ? <p role="alert" className="rounded-sm bg-danger-soft px-2 py-1.5 text-danger">{error}</p> : null}
+        </div>
+      </details>
+    );
+  }
 
   const attempts = state.attempts.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
   const hasIssues = !!(state.integrityError || state.storageError || state.replacement || error);
@@ -75,17 +111,9 @@ export function TransactionStatus({ journey, state }: { journey: TradeJourney | 
           {error ? <p role="alert" className="rounded-sm bg-danger-soft px-2 py-1.5 text-danger">{error}</p> : null}
 
           <details>
-            <summary className={summaryClass}>Find a trade by transaction ID</summary>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              <input aria-label="Transaction ID" value={recoveryHash} maxLength={66} onChange={event => setRecoveryHash(event.target.value)} className={inputClass} placeholder="Transaction ID (0x...)" />
-              <select aria-label="Trade type" value={recoveryAction} onChange={event => setRecoveryAction(event.target.value as 'approve' | 'buy' | 'sell')} className="h-control-height-sm rounded-sm bg-surface-3 px-2 text-xs text-text outline-none focus-visible:outline-2 focus-visible:outline-focus">
-                <option value="buy">Buy</option>
-                <option value="sell">Sell</option>
-                <option value="approve">Approval</option>
-              </select>
-              <Button size="sm" variant="secondary" disabled={!journey} onClick={() => { if (!/^0x[0-9a-fA-F]{64}$/.test(recoveryHash)) { setError('Enter a valid transaction ID'); return; } void journey?.recoverHash(recoveryHash as `0x${string}`, recoveryAction).catch(caught => setError(plainTradeError(String(caught)))); }}>
-                Find trade
-              </Button>
+            <summary className={summaryClass}>{RECOVERY_TITLE}</summary>
+            <div className="mt-1.5">
+              <TradeRecoveryForm journey={journey} onError={setError} />
             </div>
           </details>
 

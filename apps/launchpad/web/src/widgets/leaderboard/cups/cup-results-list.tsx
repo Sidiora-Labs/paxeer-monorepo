@@ -10,12 +10,15 @@ import { RankRowSkeleton } from '@/ui/shared/skeletons';
 import { formatUsdl, relativeAge, shortAddress, formatCompactUsd } from '@/utils/format';
 import { FollowButton } from '@/widgets/social/follow-button';
 import { profileHref, RankRow } from '../rank-row';
-import { RankingTable } from '../ranking-table';
+import { LeaderboardCard } from '../leaderboard-parts';
+import { RankingTable, type StandingsSort } from '../ranking-table';
 import { cupHighlights, cupOperations, metricTone, prizeForRank, type Cup, type CupStanding } from './cups-contract';
 import { useCupResults, useCupRetry, useCupStandingsPages } from './use-cup';
 
 export interface CupResultsListProps {
   cup: Cup;
+  /** Order of the loaded standings; the server ranks highest profit first. */
+  sort?: StandingsSort;
   className?: string;
 }
 
@@ -40,9 +43,9 @@ function Highlights({ cup, items, identities }: HighlightsProps) {
   const step = (direction: 1 | -1) => { track.current?.scrollBy({ left: direction * 192, behavior: 'smooth' }); };
   if (items.length === 0) return null;
   return (
-    <section role="region" aria-roledescription="carousel" aria-labelledby="cup-highlights-title" className="rounded-lg bg-surface-1 p-3 sm:p-4">
+    <LeaderboardCard as="section" role="region" aria-roledescription="carousel" aria-labelledby="cup-highlights-title" className="p-3 sm:p-4">
       <SectionHeader
-        title={<span id="cup-highlights-title" className="text-2xs uppercase tracking-[var(--sl-tracking-label)] text-text-faint">Cup highlights</span>}
+        title={<span id="cup-highlights-title" className="text-base font-semibold text-text">Cup highlights</span>}
         level={3}
         action={(
           <div className="flex gap-1">
@@ -73,7 +76,7 @@ function Highlights({ cup, items, identities }: HighlightsProps) {
           );
         })}
       </ul>
-    </section>
+    </LeaderboardCard>
   );
 }
 
@@ -84,30 +87,36 @@ interface StandingsPagination {
   onLoadMore: () => void;
 }
 
-interface StandingsPanelProps { cup: Cup; title: string; state: Loadable<{ items: CupStanding[]; generatedAt: string }>; onRetry: () => void; highlights: boolean; pagination?: StandingsPagination }
+interface StandingsPanelProps { cup: Cup; title: string; sort: StandingsSort; state: Loadable<{ items: CupStanding[]; generatedAt: string }>; onRetry: () => void; highlights: boolean; pagination?: StandingsPagination }
 
-function StandingsPanel({ cup, title, state, onRetry, highlights, pagination }: StandingsPanelProps) {
+/** Last rank that wins a prize, from the ladder and the rows' own prizes. */
+function paidThrough(cup: Cup, items: CupStanding[]): number | null {
+  const ranks = [...cup.prizeLadder.map(tier => tier.rank), ...items.filter(row => prizeForRank(cup, row) !== null).map(row => row.rank)];
+  return ranks.length > 0 ? Math.max(...ranks) : null;
+}
+
+function StandingsPanel({ cup, title, sort, state, onRetry, highlights, pagination }: StandingsPanelProps) {
   const items = state.state === 'ready' ? state.data.items : [];
   const { identities } = useWalletIdentities(items.map(row => row.wallet));
   return (
     <div className="flex flex-col gap-4">
       {highlights && state.state === 'ready' ? <Highlights cup={cup} items={cupHighlights(items)} identities={identities} /> : null}
       <section aria-labelledby="cup-standings-title" className="min-w-0">
-        <SectionHeader title={<span id="cup-standings-title" className="text-2xs uppercase tracking-[var(--sl-tracking-label)] text-text-faint">{title}</span>} level={3} loading={state.state === 'loading'} />
-        <div className="mt-3">
-          <RankingTable label={title} state={
+        <h3 id="cup-standings-title" className="sr-only">{title}</h3>
+        <div aria-busy={state.state === 'loading' || undefined}>
+          <RankingTable label={title} sort={sort} paidThrough={paidThrough(cup, items)} state={
             state.state === 'loading' ? <RankRowSkeleton count={6} size="lg" /> :
             state.state === 'unsupported' ? <UnavailableState title="Cup standings" operation={state.operation} status={state.status} notServed={state.notServed} error={state.error} message="Check back soon" onRetry={state.retry ?? onRetry} /> :
             state.state === 'error' ? <ErrorState title="Couldn't load standings" message="Something went wrong, try again" onRetry={state.retry} /> :
             items.length === 0 ? <EmptyState icon={Medal} title={highlights ? 'No winners' : 'No one has qualified yet'} body={highlights ? 'Nobody qualified for this cup' : 'Standings fill in as people trade during the cup'} /> : null
           }>
-            {items.map(row => {
+            {(sort === 'asc' ? [...items].reverse() : items).map(row => {
               const wallet = row.wallet.toLowerCase();
               const identity = identities[wallet];
               return <RankRow key={wallet} rank={row.rank} wallet={wallet} identity={identity} metricSigned={row.metricSigned} prizeRaw={prizeForRank(cup, row)} size="lg" actions={<FollowButton wallet={wallet} handle={identity?.displayName ?? null} variant="icon" />} />;
             })}
           </RankingTable>
-          {state.state === 'ready' && items.length > 0 ? <p className="mt-3 font-mono text-2xs tabular-nums text-text-faint">Updated {relativeAge(state.data.generatedAt)} ago</p> : null}
+          {state.state === 'ready' && items.length > 0 ? <p className="mt-3 text-xs tabular-nums text-text-faint">Updated {relativeAge(state.data.generatedAt)} ago</p> : null}
           {state.state === 'ready' && pagination && pagination.nextCursor !== null ? (
             <div className="mt-3 flex flex-col gap-3" aria-busy={pagination.loading}>
               {pagination.failure?.state === 'unsupported' ? (
@@ -127,13 +136,13 @@ function StandingsPanel({ cup, title, state, onRetry, highlights, pagination }: 
   );
 }
 
-function FinalResults({ cup }: { cup: Cup }) {
+function FinalResults({ cup, sort }: { cup: Cup; sort: StandingsSort }) {
   const results = useCupResults(cup.cupId);
   const retry = useCupRetry(cup.cupId);
-  return <StandingsPanel cup={cup} title="Final results" state={results} onRetry={retry} highlights />;
+  return <StandingsPanel cup={cup} title="Final results" sort={sort} state={results} onRetry={retry} highlights />;
 }
 
-function LiveStandings({ cup }: { cup: Cup }) {
+function LiveStandings({ cup, sort }: { cup: Cup; sort: StandingsSort }) {
   const query = useCupStandingsPages(cup.cupId);
   const retry = useCupRetry(cup.cupId);
   const pages = query.data?.pages;
@@ -153,7 +162,7 @@ function LiveStandings({ cup }: { cup: Cup }) {
       : null,
     onLoadMore: loadMore,
   };
-  return <StandingsPanel cup={cup} title="Live standings" state={standings} onRetry={retry} highlights={false} pagination={pagination} />;
+  return <StandingsPanel cup={cup} title="Live standings" sort={sort} state={standings} onRetry={retry} highlights={false} pagination={pagination} />;
 }
 
 /**
@@ -161,7 +170,7 @@ function LiveStandings({ cup }: { cup: Cup }) {
  * with the highlight carousel; live cups show IF_CUP_STANDINGS; scheduled cups
  * have nothing to rank yet.
  */
-export function CupResultsList({ cup, className }: CupResultsListProps) {
+export function CupResultsList({ cup, sort = 'desc', className }: CupResultsListProps) {
   if (cup.status === 'scheduled') return null;
-  return <div className={className}>{cup.status === 'finished' ? <FinalResults cup={cup} /> : <LiveStandings cup={cup} />}</div>;
+  return <div className={className}>{cup.status === 'finished' ? <FinalResults cup={cup} sort={sort} /> : <LiveStandings cup={cup} sort={sort} />}</div>;
 }

@@ -169,7 +169,7 @@ function TrenchColumn({ title, count, control, children }: TrenchColumnProps) {
         </h2>
         {control}
       </header>
-      <div className="flex h-6 shrink-0 items-center justify-between px-2 text-2xs font-semibold uppercase text-text-faint">
+      <div className="flex h-6 shrink-0 items-center justify-between px-2 text-sm text-text-muted">
         <span>Pair info</span>
         <span>Market cap</span>
       </div>

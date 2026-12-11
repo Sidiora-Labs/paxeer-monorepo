@@ -61,7 +61,7 @@ export function EmbeddedCoinCard({ poolAddress, stats, positionDisclosure, posit
         )}
       </span>
       <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-        <span className="inline-flex items-center gap-1 text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-faint">
+        <span className="inline-flex items-center gap-1 text-sm text-text-muted">
           Position
           {positionVerified ? (
             <Tooltip content="Verified position">
@@ -72,7 +72,7 @@ export function EmbeddedCoinCard({ poolAddress, stats, positionDisclosure, posit
         <span className="max-w-32 truncate text-num-sm font-bold text-text" title={positionDisclosure ?? undefined}>{positionDisclosure ?? 'Not shared'}</span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-        <span className="text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-faint">MC</span>
+        <span className="text-sm text-text-muted">Market cap</span>
         {stats.state === 'loading' ? (
           <Skeleton width={surfaceSpacing(14)} className="h-3.5" />
         ) : (

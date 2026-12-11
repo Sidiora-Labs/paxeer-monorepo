@@ -25,6 +25,7 @@ vi.mock('@/core/market/use-pool-snapshot', () => ({ usePoolSnapshot: () => ({ da
 vi.mock('@/hooks/market/use-token-metadata', () => ({ useTokenMetadata: () => ({ data: null }) }));
 vi.mock('@/hooks/ui/use-watchlist', () => ({ useWatchlist: () => ({ check: () => false, toggle: () => {} }) }));
 vi.mock('@/widgets/social/report-menu', () => ({ ReportMenu: () => null }));
+vi.mock('@/core/market/use-all-time-high', () => ({ useAllTimeHigh: () => ({ covered: false, data: undefined, isPending: false }) }));
 
 const { default: TokenHeader } = await import('./token-header');
 const { default: PoolInfoCard } = await import('./pool-info-card');

@@ -6,6 +6,12 @@ import { Button, DropdownMenu, IconButton, type MenuItem } from '@/ui/primitives
 import { maxColumns, type ColumnConfig, type WidgetType } from './layout-store';
 import { widgetOrder, widgetRegistry } from './widget-registry';
 
+/** Head-row tools: 24 px boxless buttons (one every 24 px) with 16 px line icons in the muted role. Width and height
+ * (not `size-*`) and the deeper icon selector are what win over the small button's own 28 px box and 14 px icon. */
+const toolClass = 'h-6 w-6 rounded-xs text-text-muted [&_span>svg]:size-icon-md';
+const toolIconClass = 'size-icon-md';
+const toolMenuClass = 'h-6 w-6 min-h-0! rounded-xs p-0 text-text-muted';
+
 export interface ColumnChromeProps {
   column: ColumnConfig;
   index: number;
@@ -68,7 +74,7 @@ export function ColumnChrome({ column, index, count, onMove, onRemove, onChangeT
   return (
     <>
       {/* Size container: in a narrow column (under 340 px, e.g. 1024) the type icon and header control labels step aside so the title never truncates. */}
-      <div className={cn('@container relative flex min-h-11 shrink-0 flex-wrap items-center py-1 gap-1.5 pl-1 pr-2', dragging && 'cursor-grabbing')}>
+      <div className={cn('@container relative flex h-11 shrink-0 flex-nowrap items-center gap-1.5 pl-2 pr-3', dragging && 'cursor-grabbing')}>
         <button
           type="button"
           aria-label="Reorder column"
@@ -77,13 +83,13 @@ export function ColumnChrome({ column, index, count, onMove, onRemove, onChangeT
           onDragStart={onDragStart}
           onDragEnd={onDragEnd}
           onKeyDown={onGripKey}
-          className="inline-flex size-control-height-sm shrink-0 cursor-grab items-center justify-center rounded-sm text-text-faint hover:bg-surface-hover hover:text-text active:cursor-grabbing"
+          className="inline-flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded-xs text-text-muted hover:bg-surface-hover hover:text-text active:cursor-grabbing"
         >
-          <GripVertical aria-hidden="true" className="size-icon-sm" />
+          <GripVertical aria-hidden="true" className="size-3" />
         </button>
         <span id={`${filterId}-grip-hint`} className="sr-only">Drag, or press the left and right arrow keys, to move this column. Position {index + 1} of {count}.</span>
         <Icon aria-hidden="true" className="size-icon-sm shrink-0 text-text-muted @max-column-icon:hidden" />
-        <h2 className="flex min-w-max flex-1 items-center text-sm font-semibold text-text">
+        <h2 className="flex min-w-max flex-1 items-center text-base font-semibold text-text">
           {/* Content-sized trigger: the caret-only default is a fixed square, which let the label spill left over the type icon. */}
           <DropdownMenu
             label={definition.title}
@@ -92,14 +98,14 @@ export function ColumnChrome({ column, index, count, onMove, onRemove, onChangeT
             size="sm"
             className="min-w-0 max-w-full"
             trigger={<><span className="whitespace-nowrap">{definition.title}</span><ChevronDown aria-hidden="true" className="size-icon-sm shrink-0" /></>}
-            triggerClassName="h-control-height-sm min-w-touch-target-min max-w-full justify-start gap-1 px-1.5 py-0 text-text"
+            triggerClassName="h-control-height-sm min-w-touch-target-min max-w-full justify-start gap-1 px-1.5 py-0 text-base font-semibold text-text"
           />
         </h2>
         {actionsRef ? <div ref={actionsRef} data-column-actions="" className="flex shrink-0 items-center empty:hidden" /> : null}
-        <div className="flex max-w-full shrink-0 flex-wrap items-center">
-          {definition.supports.filter ? <IconButton size="sm" label={filterOpen ? 'Hide filter' : 'Filter'} pressed={filterOpen || column.filter.length > 0} icon={<Filter />} onClick={() => setFilterOpen(value => !value)} /> : null}
-          {definition.supports.density ? <IconButton size="sm" label={column.density === 'compact' ? 'Comfortable rows' : 'Compact rows'} icon={column.density === 'compact' ? <Rows3 /> : <AlignJustify />} onClick={() => onPatch({ density: column.density === 'compact' ? 'comfortable' : 'compact' })} /> : null}
-          {definition.supports.view ? <IconButton size="sm" label={column.view === 'cards' ? 'Show as list' : 'Show as cards'} icon={column.view === 'cards' ? <List /> : <LayoutGrid />} onClick={() => onPatch({ view: column.view === 'cards' ? 'list' : 'cards' })} /> : null}
+        <div data-column-tools="" className="flex shrink-0 flex-nowrap items-center">
+          {definition.supports.filter ? <IconButton size="sm" className={toolClass} label={filterOpen ? 'Hide filter' : 'Filter'} pressed={filterOpen || column.filter.length > 0} icon={<Filter className={toolIconClass} />} onClick={() => setFilterOpen(value => !value)} /> : null}
+          {definition.supports.density ? <IconButton size="sm" className={toolClass} label={column.density === 'compact' ? 'Comfortable rows' : 'Compact rows'} icon={column.density === 'compact' ? <Rows3 className={toolIconClass} /> : <AlignJustify className={toolIconClass} />} onClick={() => onPatch({ density: column.density === 'compact' ? 'comfortable' : 'compact' })} /> : null}
+          {definition.supports.view ? <IconButton size="sm" className={toolClass} label={column.view === 'cards' ? 'Show as list' : 'Show as cards'} icon={column.view === 'cards' ? <List className={toolIconClass} /> : <LayoutGrid className={toolIconClass} />} onClick={() => onPatch({ view: column.view === 'cards' ? 'list' : 'cards' })} /> : null}
           {onAdd ? (
             <DropdownMenu
               label={full ? `Column limit reached (${maxColumns})` : 'Add column'}
@@ -107,12 +113,12 @@ export function ColumnChrome({ column, index, count, onMove, onRemove, onChangeT
               items={addItems}
               size="sm"
               align="end"
-              trigger={<Columns2 aria-hidden="true" className="size-icon-sm" />}
-              triggerClassName="size-control-height-sm px-0"
+              trigger={<Columns2 aria-hidden="true" className={toolIconClass} />}
+              triggerClassName={toolMenuClass}
             />
           ) : null}
-          <IconButton size="sm" label="Remove column" icon={<Trash2 />} aria-expanded={confirming} onClick={() => setConfirming(value => !value)} />
-          <DropdownMenu label="More" menuLabel={`${definition.title} column`} items={moreItems} size="sm" align="end" trigger={<Ellipsis aria-hidden="true" className="size-icon-sm" />} triggerClassName="size-control-height-sm px-0" />
+          <IconButton size="sm" className={toolClass} label="Remove column" icon={<Trash2 className={toolIconClass} />} aria-expanded={confirming} onClick={() => setConfirming(value => !value)} />
+          <DropdownMenu label="More" menuLabel={`${definition.title} column`} items={moreItems} size="sm" align="end" trigger={<Ellipsis aria-hidden="true" className={toolIconClass} />} triggerClassName={toolMenuClass} />
         </div>
       </div>
       {confirming ? (
@@ -134,7 +140,7 @@ export function ColumnChrome({ column, index, count, onMove, onRemove, onChangeT
             onKeyDown={event => { if (event.key === 'Escape') { onPatch({ filter: '' }); setFilterOpen(false); } }}
             placeholder={`Filter ${definition.title.toLowerCase()}`}
             autoComplete="off"
-            className="h-control-height-sm min-w-0 flex-1 rounded-sm bg-surface-2 px-2 text-sm text-text placeholder:text-text-faint focus:bg-surface-3 focus:outline-none"
+            className="h-control-height-sm min-w-0 flex-1 rounded-sm bg-surface-2 px-2 text-sm text-text placeholder:text-text-faint focus:bg-surface-3"
           />
           {column.filter ? <IconButton size="sm" label="Clear filter" icon={<X />} onClick={() => onPatch({ filter: '' })} /> : null}
         </div>

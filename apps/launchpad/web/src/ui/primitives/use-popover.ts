@@ -1,7 +1,7 @@
 'use client';
 
 import { surfaceToken } from '@/core/app-foundation/surface-token';
-import { useCallback, useEffect, useLayoutEffect, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 
 export interface PopoverPosition {
@@ -11,6 +11,64 @@ export interface PopoverPosition {
 }
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+interface SizeWatch {
+  track(layer: Element, anchor: Element | null): void;
+  stop(): void;
+}
+
+function entrySize(entry: ResizeObserverEntry): string {
+  const box = entry.borderBoxSize?.[0];
+  return box
+    ? `${box.inlineSize}x${box.blockSize}`
+    : `${entry.contentRect.width}x${entry.contentRect.height}`;
+}
+
+/**
+ * Observes the layer and its anchor. A notification only records sizes: when one changed, the
+ * measure runs in the next frame, outside the observer callback, so moving the layer never
+ * feeds a new size back into the delivery that caused it. Repeated sizes measure nothing.
+ */
+function sizeWatch(onResize: () => void): SizeWatch {
+  const sizes = new WeakMap<Element, string>();
+  const watched = new Set<Element>();
+  let frame = 0;
+  const observer = new ResizeObserver((entries) => {
+    let changed = false;
+    for (const entry of entries) {
+      const size = entrySize(entry);
+      if (sizes.get(entry.target) === size) continue;
+      sizes.set(entry.target, size);
+      changed = true;
+    }
+    if (!changed || frame) return;
+    frame = window.requestAnimationFrame(() => {
+      frame = 0;
+      onResize();
+    });
+  });
+  return {
+    track(layer, anchor) {
+      const next = new Set<Element>(anchor ? [layer, anchor] : [layer]);
+      for (const target of watched) {
+        if (next.has(target)) continue;
+        observer.unobserve(target);
+        watched.delete(target);
+      }
+      for (const target of next) {
+        if (watched.has(target)) continue;
+        observer.observe(target);
+        watched.add(target);
+      }
+    },
+    stop() {
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = 0;
+      observer.disconnect();
+      watched.clear();
+    },
+  };
+}
 
 /** Anchors portalled layers. Fixed layers flip to fit the viewport; absolute layers move with their trigger. */
 export function usePopoverPosition(
@@ -71,16 +129,28 @@ export function usePopoverPosition(
     );
   }, [anchorRef, layerRef, align, offset, popover, strategy]);
 
+  const latestMeasure = useRef(measure);
+  const watch = useRef<SizeWatch | null>(null);
+
+  // Every commit re-measures, and the layer and anchor joining or changing are observed by one
+  // observer that lives as long as the layer is open.
   useIsoLayoutEffect(() => {
+    latestMeasure.current = measure;
     if (!open) return;
     measure();
     const layer = layerRef.current;
     if (!layer || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => flushSync(measure));
-    observer.observe(layer);
-    if (anchorRef.current) observer.observe(anchorRef.current);
-    return () => observer.disconnect();
+    watch.current ??= sizeWatch(() => latestMeasure.current());
+    watch.current.track(layer, anchorRef.current);
   });
+
+  useIsoLayoutEffect(() => {
+    if (!open) return;
+    return () => {
+      watch.current?.stop();
+      watch.current = null;
+    };
+  }, [open]);
 
   useIsoLayoutEffect(() => {
     if (!open) {

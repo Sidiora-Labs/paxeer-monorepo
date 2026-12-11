@@ -57,6 +57,8 @@ export interface BountyRewardProps {
   /** Supply the pool context yourself (rails, tables); omitted, the component resolves the linked pool when it has to. */
   context?: ValuationContext;
   size?: 'md' | 'lg';
+  /** `stacked`: the value over the escrowed amount as a muted line (list rows); `inline`: the value beside an amount chip. */
+  layout?: 'inline' | 'stacked';
   className?: string;
 }
 
@@ -66,7 +68,7 @@ export interface BountyRewardProps {
  * the pool's supply valuation is marked approximate. Nothing is estimated
  * beyond that: without a real valuation path the value cell says so.
  */
-export function BountyReward({ bounty, context, size = 'md', className }: BountyRewardProps) {
+export function BountyReward({ bounty, context, size = 'md', layout = 'inline', className }: BountyRewardProps) {
   const resolveSelf = context === undefined && bountiesContract.needsPoolValuation(bounty);
   const snapshot = usePoolSnapshot(resolveSelf ? bounty.poolAddress : null);
   const resolved: ValuationContext = context ?? contextOf(snapshot.data);
@@ -78,6 +80,25 @@ export function BountyReward({ bounty, context, size = 'md', className }: Bounty
   const amount = kind === 'usdl'
     ? formatUsdl(bounty.budgetRaw, { decimals: bountiesContract.usdlDecimals, compact: true })
     : token && token.decimals !== null ? formatTokenAmount(bounty.budgetRaw, token.decimals) : null;
+  const amountText = amount !== null ? kind === 'usdl' ? amount : `${amount} ${symbol}` : symbol;
+
+  if (layout === 'stacked') {
+    return (
+      <div data-reward-layout="stacked" className={cn('flex min-w-0 flex-col gap-0.5', className)}>
+        {valuation ? (
+          <span data-numeric className="text-md font-semibold tabular-nums text-success">
+            {valuation.exact ? null : <span title="Estimated from the coin's market cap"><span aria-hidden="true">~</span><span className="sr-only">approximately </span></span>}
+            {formatCompactUsd(valuation.usdlRaw, { raw: true, compact: true })}
+          </span>
+        ) : pending ? (
+          <Skeleton width={surfaceSpacing(18)} height={surfaceSpacing(5)} label="Loading reward value" />
+        ) : (
+          <span className="text-xs text-text-faint">Value not available yet</span>
+        )}
+        <span data-numeric className="min-w-0 truncate text-xs tabular-nums text-text-muted" title={symbol}><span className="sr-only">Reward </span>{amountText}</span>
+      </div>
+    );
+  }
 
   return (
     <div className={cn('flex flex-wrap items-center gap-2', className)}>
@@ -93,7 +114,7 @@ export function BountyReward({ bounty, context, size = 'md', className }: Bounty
       )}
       <Chip variant="token">
         <span className="sr-only">Reward </span>
-        <span className="min-w-0 truncate" title={symbol}>{amount !== null ? kind === 'usdl' ? amount : `${amount} ${symbol}` : symbol}</span>
+        <span className="min-w-0 truncate" title={symbol}>{amountText}</span>
       </Chip>
     </div>
   );

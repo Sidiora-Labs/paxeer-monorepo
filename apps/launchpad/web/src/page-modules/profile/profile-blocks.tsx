@@ -1,7 +1,6 @@
 'use client';
 import type { ReactNode } from 'react';
 import type { ProfileBlocks } from '@/widgets/profile/profile-view';
-import { LeaderboardPanel } from '@/widgets/profile/leaderboard-panel';
 import { PortfolioBlock } from '@/widgets/profile/portfolio-block';
 import { PnlSummary } from '@/widgets/profile/pnl-summary';
 import { TopTrades } from '@/widgets/profile/top-trades';
@@ -16,7 +15,6 @@ export const profileTopTradesRows = 12;
 export function profileBlocks({ wallet, isOwner, issueNotice }: { wallet: string; isOwner: boolean; issueNotice?: ReactNode }): ProfileBlocks {
   return {
     placesIssueNotice: true,
-    left: <><h2 className="sr-only">Leaderboard</h2><LeaderboardPanel className="rounded-none bg-transparent px-2 pb-4 pt-2" /></>,
     headerSummary: <PortfolioBlock wallet={wallet} isOwner={isOwner} notice={issueNotice} className="rounded-none bg-transparent p-0" />,
     centerExtra: (
       <>

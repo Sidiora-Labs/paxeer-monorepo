@@ -19,6 +19,7 @@ export function ViewerCountChip({ count, quality, variant = 'chip', size = 'sm',
   const stale = quality === 'stale' && count !== null && count !== undefined;
   return (
     <span
+      data-live-viewers=""
       data-quality={quality}
       title={stale ? 'Estimate updating' : undefined}
       className={cn(

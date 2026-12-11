@@ -1,62 +1,48 @@
 'use client';
 import '@/widgets/rewards/rewards-presentation.css';
-import { launchpadMedia } from '@/app/presentation-tokens';
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { Trophy } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { UnderlineTabs } from '@/ui/primitives';
+import { Toggle } from '@/ui/primitives';
 import { CupHero } from './cups/cup-hero';
 import { CupResultsList } from './cups/cup-results-list';
 import { useCupRetry, useCurrentCup } from './cups/use-cup';
-import { parsePeriod, PeriodControl, type LeaderboardPeriod } from './period-control';
+import { LeaderboardMenu, SectionChips } from './leaderboard-parts';
+import { parsePeriod, periodLabels, type LeaderboardPeriod, type RollingPeriod } from './period-control';
+import type { StandingsSort } from './ranking-table';
 import { RewardsTab } from './rewards-tab';
 import { TradersBoard } from './traders-board';
 
-export type LeaderboardTab = 'traders' | 'rewards' | 'callouts';
+export type LeaderboardTab = 'traders' | 'rewards';
 
 const tabIdPrefix = 'leaderboard';
 
-/** Text tabs sit on the full-width hairline below the title. */
-const tabStripClass =
-  '[&_[role=tablist]]:gap-5 [&_[role=tab]]:px-0 [&_[role=tab]>span[aria-hidden=true]]:inset-x-0';
+const sectionTabs = [
+  { id: 'traders' as const, label: 'Traders' },
+  { id: 'rewards' as const, label: 'Rewards' },
+];
 
-/**
- * Wide-desktop rail column. Its first row lines up with the page title: the
- * rail's own heading is lifted to the H1 scale and centred on the 56px title row.
- */
-const railColumnClass =
-  'hidden min-w-0 self-start xl:block pt-3 xl:sticky xl:top-[calc(var(--shell-top)+var(--sl-space-4))] [&>aside>div:first-child_h2]:text-md';
-/** Best callouts has its own column on wide desktops and a tab below that width. */
-const railQuery = launchpadMedia.extraLarge;
+const windowOptions: Array<{ value: RollingPeriod; label: string }> = [
+  { value: '1d', label: periodLabels['1d'] },
+  { value: '1w', label: periodLabels['1w'] },
+  { value: '1m', label: periodLabels['1m'] },
+];
+const windowShort: Record<RollingPeriod, string> = { '1d': '1D', '1w': '1W', '1m': '1M' };
+const sortOptions: Array<{ value: StandingsSort; label: string }> = [
+  { value: 'desc', label: 'Highest profit' },
+  { value: 'asc', label: 'Lowest profit' },
+];
 
 export function isLeaderboardTab(value: string | null | undefined): value is LeaderboardTab {
-  return value === 'traders' || value === 'rewards' || value === 'callouts';
+  return value === 'traders' || value === 'rewards';
 }
 
-export function parseTab(value: string | null | undefined, wideViewport: boolean): LeaderboardTab {
-  if (!isLeaderboardTab(value)) return 'traders';
-  return value === 'callouts' && wideViewport ? 'traders' : value;
-}
-
-function subscribeViewport(onChange: () => void) {
-  const media = window.matchMedia(railQuery);
-  media.addEventListener('change', onChange);
-  return () => media.removeEventListener('change', onChange);
-}
-
-/** True at >= xl where the callouts rail has its own column; below that it becomes a tab. */
-function useWideViewport(): boolean | null {
-  return useSyncExternalStore(
-    subscribeViewport,
-    () => window.matchMedia(railQuery).matches,
-    () => null
-  );
+/**
+ * The side list is a column of its own at every width (beside the main column
+ * from xl, under it below), so an old `?tab=callouts` opens the traders section.
+ */
+export function parseTab(value: string | null | undefined, _wideViewport = false): LeaderboardTab {
+  return isLeaderboardTab(value) ? value : 'traders';
 }
 
 function readSearch(): URLSearchParams {
@@ -70,7 +56,7 @@ function writeSearch(values: Record<string, string>) {
 }
 
 export interface LeaderboardViewProps {
-  /** Right-rail content (the callouts rail); below xl it renders inside the Best callouts tab. */
+  /** Side list (the callouts rail): a second column from xl, under the main column below that. */
   rail?: ReactNode;
   initialTab?: string;
   initialPeriod?: string;
@@ -78,32 +64,34 @@ export interface LeaderboardViewProps {
 }
 
 /**
- * /leaderboard (layout.md S06): title, underline tabs Traders / Rewards
- * (+ Best callouts below xl), then the cup hero with the period control
- * inside it, then the board for the chosen period. At xl the callouts
- * rail is a second column whose heading shares the title row.
- * Tab and period are mirrored into ?tab= and ?period=.
+ * /leaderboard: a main column (about 736px) and the side column (360px), 32px
+ * apart and centred. The main column has the title, one control row (sections
+ * as chips; the competition switch, window menu and sort menu at its right),
+ * the competition card and the standings card. Tab and period are mirrored
+ * into ?tab= and ?period=.
  */
-export function LeaderboardView({
-  rail,
-  initialTab,
-  initialPeriod,
-  className,
-}: LeaderboardViewProps) {
-  const wide = useWideViewport();
-  const [tab, setTab] = useState<LeaderboardTab>(() => parseTab(initialTab, false));
+export function LeaderboardView({ rail, initialTab, initialPeriod, className }: LeaderboardViewProps) {
+  const [tab, setTab] = useState<LeaderboardTab>(() => parseTab(initialTab));
   const [period, setPeriod] = useState<LeaderboardPeriod>(() => parsePeriod(initialPeriod));
+  const [rolling, setRolling] = useState<RollingPeriod>(() => {
+    const parsed = parsePeriod(initialPeriod);
+    return parsed === 'cup' ? '1d' : parsed;
+  });
   const [explicitPeriod, setExplicitPeriod] = useState(initialPeriod !== undefined);
+  const [sort, setSort] = useState<StandingsSort>('desc');
   const cup = useCurrentCup();
   const retryCup = useCupRetry();
+  const switchLabelId = useId();
 
   useEffect(() => {
     const restore = () => {
       const search = readSearch();
-      setTab(parseTab(search.get('tab'), window.matchMedia(railQuery).matches));
+      setTab(parseTab(search.get('tab')));
       const chosen = search.get('period');
       setExplicitPeriod(chosen !== null);
-      setPeriod(parsePeriod(chosen));
+      const parsed = parsePeriod(chosen);
+      setPeriod(parsed);
+      if (parsed !== 'cup') setRolling(parsed);
     };
     restore();
     window.addEventListener('popstate', restore);
@@ -119,33 +107,21 @@ export function LeaderboardView({
     if (cup.data.status === 'live' || cup.data.status === 'finished') setPeriod('cup');
   }, [cup, explicitPeriod]);
 
-  useEffect(() => {
-    if (wide && tab === 'callouts') setTab('traders');
-  }, [wide, tab]);
-
   const changeTab = useCallback((next: LeaderboardTab) => {
     setTab(next);
     writeSearch({ tab: next });
   }, []);
   const changePeriod = useCallback((next: LeaderboardPeriod) => {
     setPeriod(next);
+    if (next !== 'cup') setRolling(next);
     setExplicitPeriod(true);
     writeSearch({ period: next });
   }, []);
 
-  const tabs = useMemo(
-    () => [
-      { id: 'traders' as const, label: 'Traders' },
-      { id: 'rewards' as const, label: 'Rewards' },
-      ...(wide || !rail ? [] : [{ id: 'callouts' as const, label: 'Best callouts' }]),
-    ],
-    [wide, rail]
-  );
-
   const cupReady = cup.state === 'ready' && cup.data !== null;
   const cupDisabled = !cupReady;
-  // A cup period with no cup record falls back to the rolling day board; nothing is ranked without a record.
-  const shownPeriod: LeaderboardPeriod = period === 'cup' && cupDisabled ? '1d' : period;
+  // A cup period with no cup record falls back to the rolling board; nothing is ranked without a record.
+  const shownPeriod: LeaderboardPeriod = period === 'cup' && cupDisabled ? rolling : period;
 
   const panelProps = (id: LeaderboardTab) => ({
     id: `${tabIdPrefix}-panel-${id}`,
@@ -164,61 +140,56 @@ export function LeaderboardView({
       <div
         className={cn(
           'grid gap-6',
-          rail && 'xl:grid-cols-[minmax(0,1fr)_var(--spacing-right-rail-width-wide)]'
+          rail && 'xl:grid-cols-[minmax(0,46rem)_var(--spacing-right-rail-width-wide)] xl:justify-center xl:gap-8'
         )}
       >
-        <div className="min-w-0">
-          <h1 className="flex min-h-14 items-center text-lg font-bold text-text">
-            Leaderboard
-          </h1>
-          <UnderlineTabs
-            tabs={tabs}
-            active={tab}
-            onChange={changeTab}
-            label="Leaderboard sections"
-            idPrefix={tabIdPrefix}
-            manual
-            className={tabStripClass}
-          />
-          <div className="mt-4">
-            {tab === 'traders' || (tab === 'callouts' && wide !== false) ? (
-              <div
-                {...panelProps('traders')}
-                className={cn('flex-col gap-4', tab === 'callouts' ? 'hidden xl:flex' : 'flex')}
-              >
-                <CupHero
-                  cup={cup}
-                  onRetry={retryCup}
-                  control={
-                    <PeriodControl
-                      value={shownPeriod}
-                      onChange={changePeriod}
-                      cupDisabled={cupDisabled}
-                    />
-                  }
-                />
-                {shownPeriod === 'cup' ? (
-                  cup.state === 'ready' && cup.data !== null ? (
-                    <CupResultsList cup={cup.data} />
-                  ) : null
-                ) : (
-                  <TradersBoard key={shownPeriod} period={shownPeriod} />
-                )}
-              </div>
-            ) : null}
-            {tab === 'rewards' ? (
-              <div {...panelProps('rewards')}>
-                <RewardsTab />
-              </div>
-            ) : null}
-            {tab === 'callouts' && rail ? (
-              <div {...panelProps('callouts')} className="xl:hidden">
-                {rail}
+        <div data-leaderboard-main className="min-w-0">
+          <div className="flex min-h-9 items-center">
+            <h1 className="text-lg font-semibold text-text">Leaderboard</h1>
+          </div>
+          <div data-control-row className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <SectionChips
+              tabs={sectionTabs}
+              active={tab}
+              onChange={changeTab}
+              label="Leaderboard sections"
+              idPrefix={tabIdPrefix}
+              className="flex-1 basis-40"
+            />
+            {tab === 'traders' ? (
+              <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
+                <span className="inline-flex items-center gap-2" title={cupDisabled ? 'No competition to rank right now' : undefined}>
+                  <Toggle size="sm" checked={shownPeriod === 'cup'} disabled={cupDisabled} labelledBy={switchLabelId} onChange={on => changePeriod(on ? 'cup' : rolling)} />
+                  <span className="inline-flex items-center gap-1 text-sm text-text-muted">
+                    <Trophy aria-hidden="true" className="size-icon-md" />
+                    <span id={switchLabelId}>Competition</span>
+                  </span>
+                </span>
+                <LeaderboardMenu label="Ranking window" value={rolling} options={windowOptions} short={windowShort} onChange={changePeriod} />
+                <LeaderboardMenu label="Sort" value={sort} options={sortOptions} onChange={setSort} />
               </div>
             ) : null}
           </div>
+          <div className="mt-3">
+            {tab === 'traders' ? (
+              <div {...panelProps('traders')} className="flex flex-col gap-3">
+                <CupHero cup={cup} onRetry={retryCup} />
+                {shownPeriod === 'cup' ? (
+                  cup.state === 'ready' && cup.data !== null ? <CupResultsList cup={cup.data} sort={sort} /> : null
+                ) : (
+                  <TradersBoard key={shownPeriod} period={shownPeriod} sort={sort} />
+                )}
+              </div>
+            ) : (
+              <div {...panelProps('rewards')}>
+                <RewardsTab />
+              </div>
+            )}
+          </div>
         </div>
-        {rail && wide !== false ? <div className={railColumnClass}>{rail}</div> : null}
+        {rail ? (
+          <div className="min-w-0 self-start xl:sticky xl:top-[calc(var(--shell-top)+var(--sl-space-4))]">{rail}</div>
+        ) : null}
       </div>
     </div>
   );

@@ -10,10 +10,10 @@ import {
   type KeyboardEvent,
 } from 'react';
 import Link from 'next/link';
-import { Pause, Play } from 'lucide-react';
+import { PanelLeft, Pause, Play } from 'lucide-react';
 import { accountSession, subscribeAccount } from '@/widgets/profile/account-transport';
 import { openAuthModal } from './auth-modal-store';
-import { Avatar, Skeleton, Tooltip, UnavailableState } from '@/ui/primitives';
+import { Avatar, Skeleton, UnavailableState } from '@/ui/primitives';
 import { cn } from '@/lib/utils';
 import {
   isTickerMode,
@@ -85,12 +85,17 @@ function ChipLink({ chip, hidden }: { chip: TickerChip; hidden: boolean }) {
       prefetch={false}
       href={chip.href}
       tabIndex={hidden ? -1 : undefined}
-      className="flex min-h-6 shrink-0 items-center gap-1.5 rounded-pill bg-surface-2 pl-0.5 pr-2 text-xs transition-colors duration-fast hover:bg-surface-hover"
+      className="group flex min-h-6 shrink-0 items-center gap-1.5 rounded-direction"
     >
       <Avatar src={chip.image} name={chip.label} size="xs" shape={chip.avatarShape} decorative />
-      <span className="max-w-48 truncate font-semibold text-text" title={chip.label}>{chip.label}</span>
+      <span className="max-w-48 truncate text-sm text-text group-hover:underline" title={chip.label}>
+        {chip.label}
+      </span>
       {chip.value ? (
-        <span data-numeric className={cn('font-bold tabular-nums', toneClass[chip.tone])}>
+        <span
+          data-numeric
+          className={cn('whitespace-nowrap text-num-sm font-semibold tabular-nums', toneClass[chip.tone])}
+        >
           {chip.value}
         </span>
       ) : null}
@@ -133,7 +138,7 @@ function Marquee({ chips, mode }: { chips: TickerChip[]; mode: TickerModeConfig 
   const scrolling = copies === 2;
 
   return (
-    <div className="flex min-h-full min-w-0 items-center gap-1 min-[835px]:h-full min-[835px]:flex-1">
+    <div className="flex min-w-0 flex-1 items-center gap-1 self-stretch">
       {chips.length > 1 ? (
         <button
           type="button"
@@ -141,35 +146,30 @@ function Marquee({ chips, mode }: { chips: TickerChip[]; mode: TickerModeConfig 
           aria-label={paused ? 'Resume ticker' : 'Pause ticker'}
           aria-pressed={paused}
           onClick={() => setPaused((value) => !value)}
-          className="flex size-6 shrink-0 items-center justify-center rounded-sm text-text-muted hover:bg-surface-hover hover:text-text"
+          className="flex size-6 shrink-0 items-center justify-center rounded-direction text-text-muted hover:bg-surface-hover hover:text-text"
         >
           {paused ? (
-            <Play aria-hidden="true" className="size-icon-sm" />
+            <Play aria-hidden="true" className="size-icon-md" />
           ) : (
-            <Pause aria-hidden="true" className="size-icon-sm" />
+            <Pause aria-hidden="true" className="size-icon-md" />
           )}
         </button>
       ) : null}
       <div
         ref={container}
+        data-ticker-entries=""
         className={cn(
-          'relative flex min-h-full min-w-0 flex-1 items-center gap-2 motion-reduce:overflow-x-auto',
+          // The right end fades the last entry out (shell.css).
+          'sl-ticker-fade relative flex min-w-0 flex-1 items-center self-stretch motion-reduce:overflow-x-auto',
           paused ? 'overflow-x-auto' : 'overflow-hidden'
         )}
       >
         <p className="sr-only">
           {mode.label}, {chips.length} {chips.length === 1 ? 'entry' : 'entries'}.
         </p>
-        <Link
-          prefetch={false}
-          href={mode.href}
-          className="inline-flex min-h-6 min-[835px]:min-h-0 shrink-0 items-center rounded-sm px-2 text-xs text-text-muted hover:bg-surface-hover hover:text-text"
-        >
-          Open {mode.label.toLowerCase()}
-        </Link>
         <div
           data-ticker-scrolling={scrolling ? '' : undefined}
-          className={cn('flex h-full w-max items-center', scrolling && !paused && 'sl-marquee')}
+          className={cn('flex h-full w-max shrink-0 items-center', scrolling && !paused && 'sl-marquee')}
           aria-live="off"
         >
           {Array.from({ length: chips.length > 1 ? 2 : 1 }).map((_, index) => (
@@ -178,10 +178,10 @@ function Marquee({ chips, mode }: { chips: TickerChip[]; mode: TickerModeConfig 
               ref={index === 0 ? firstSet : undefined}
               hidden={index > 0 && (paused || !scrolling)}
               aria-hidden={index > 0 || undefined}
-              className="flex items-center gap-1 pr-1"
+              className="flex shrink-0 items-center gap-6 pr-6"
             >
               {chips.map((chip) => (
-                <li key={chip.key}>
+                <li key={chip.key} className="shrink-0">
                   <ChipLink chip={chip} hidden={index > 0} />
                 </li>
               ))}
@@ -193,8 +193,7 @@ function Marquee({ chips, mode }: { chips: TickerChip[]; mode: TickerModeConfig 
   );
 }
 
-const feedClass =
-  'relative min-h-ticker-height min-w-0 flex-1 min-[835px]:flex min-[835px]:h-full min-[835px]:items-center';
+const feedClass = 'relative flex min-w-0 flex-1 items-center self-stretch';
 
 function FeedView({ feed, mode }: { feed: TickerFeed; mode: TickerModeConfig }) {
   return (
@@ -255,7 +254,7 @@ function FeedContent({ feed, mode }: { feed: TickerFeed; mode: TickerModeConfig 
         return (
           <p
             data-ticker-empty=""
-            className="flex h-full min-w-0 items-center gap-1 text-xs text-text-faint"
+            className="flex min-w-0 items-center text-sm text-text-muted"
           >
             <span className="min-w-0 truncate">
               <span className="sm:hidden">{feed.emptyShort ?? feed.emptyText}</span>
@@ -317,50 +316,55 @@ export default function TickerStrip() {
     buttons.current[next]?.focus();
   };
 
+  const openLabel = `Open ${mode.label.toLowerCase()}`;
+
   return (
-    // Phones start content directly under the top bar.
+    // One band with a hairline edge (shell.css) under the top bar: panel link, modes, then the entries. Phones start
+    // content directly under the top bar, so the band is shown from md up.
     <section
       aria-label="Market ticker"
-      className="hidden min-h-ticker-height flex-wrap items-center gap-2 bg-canvas px-3 sm:px-4 md:flex min-[835px]:h-ticker-height min-[835px]:flex-nowrap"
+      className="sl-ticker-band mx-3 mt-2 hidden min-h-control-height-md flex-nowrap items-center gap-2 rounded-sm bg-surface-1 px-2 sm:mx-4 md:flex min-[835px]:h-control-height-md"
     >
-      <div
-        role="radiogroup"
-        aria-label="Ticker mode"
-        className="flex shrink-0 items-center gap-0.5 rounded-sm min-[835px]:p-0.5"
+      <Link
+        prefetch={false}
+        href={mode.href}
+        aria-label={openLabel}
+        title={openLabel}
+        className="flex size-6 shrink-0 items-center justify-center rounded-direction text-text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-text"
       >
+        <PanelLeft aria-hidden="true" className="size-icon-md" />
+      </Link>
+      <span aria-hidden="true" data-ticker-divider="" className="h-4 w-px shrink-0 bg-surface-3" />
+      <div role="radiogroup" aria-label="Ticker mode" className="flex shrink-0 items-center gap-2">
         {tickerModes.map((entry, index) => {
           const Icon = entry.icon;
           const selected = entry.id === mode.id;
+          // Icon only: the chosen mode is named by its accessible name and by the line that follows.
           return (
-            <Tooltip key={entry.id} content={entry.label}>
-              <button
-                ref={(element) => {
-                  buttons.current[index] = element;
-                }}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                aria-label={entry.label}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => select(entry.id)}
-                onKeyDown={(event) => onKeyDown(event, index)}
-                className={cn(
-                  'relative flex size-6 items-center justify-center rounded-sm text-text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-text',
-                  selected && 'text-text'
-                )}
-              >
-                <Icon aria-hidden="true" className="size-icon-sm" />
-                {selected ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-2 bottom-1 h-0.5 rounded-pill bg-current"
-                  />
-                ) : null}
-              </button>
-            </Tooltip>
+            <button
+              key={entry.id}
+              ref={(element) => {
+                buttons.current[index] = element;
+              }}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={entry.label}
+              title={entry.label}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => select(entry.id)}
+              onKeyDown={(event) => onKeyDown(event, index)}
+              className={cn(
+                'flex size-6 shrink-0 items-center justify-center rounded-direction transition-colors duration-fast hover:bg-surface-hover hover:text-text',
+                selected ? 'bg-surface-2 text-text' : 'text-text-muted'
+              )}
+            >
+              <Icon aria-hidden="true" className="size-icon-md shrink-0" />
+            </button>
           );
         })}
       </div>
+      <span aria-hidden="true" data-ticker-divider="" className="h-4 w-px shrink-0 bg-surface-3" />
       {wide ? <Feed mode={mode} /> : <div className={feedClass} />}
     </section>
   );

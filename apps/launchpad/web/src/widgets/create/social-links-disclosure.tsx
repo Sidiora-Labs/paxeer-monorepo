@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { FormField } from '@/ui/primitives';
-import { OptionRow } from '@/ui/primitives';
+import { Link2 } from 'lucide-react';
+import { DisclosureRow, FormField } from '@/ui/primitives';
 
 export interface SocialSlots {
   x: string;
@@ -11,15 +11,24 @@ export interface SocialSlots {
   others: string[];
 }
 
-const X_HOSTS = new Set(['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com']);
-const TELEGRAM_HOSTS = new Set(['t.me', 'www.t.me', 'telegram.me', 'telegram.org', 'www.telegram.org']);
+export type SocialSlot = 'x' | 'telegram' | 'website' | 'other';
 
+const X_HOSTS = new Set(['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com']);
+const TELEGRAM_HOSTS = new Set(['t.me', 'www.t.me', 'telegram.me', 'www.telegram.me']);
+
+const LINK_SHAPE = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)/i;
+const HOST_LABEL = /^[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?$/u;
+
+/** Host of a link read from its text, so every engine gives the same answer. */
 function hostOf(value: string): string | null {
-  try {
-    return new URL(value).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
+  const match = LINK_SHAPE.exec(value.trim());
+  if (!match) return null;
+  const authority = match[2];
+  if (authority.includes('@')) return null;
+  const host = authority.replace(/:\d*$/, '').toLowerCase();
+  const labels = host.split('.');
+  if (labels.length < 2 || !labels.every(label => HOST_LABEL.test(label))) return null;
+  return host;
 }
 
 export function slotsFromLinks(links: readonly string[]): SocialSlots {
@@ -38,20 +47,47 @@ export function linksFromSlots(slots: SocialSlots): string[] {
   return [slots.x, slots.telegram, slots.website, ...slots.others].map(value => value.trim()).filter(Boolean);
 }
 
-/** Mirrors the draft validator's link rule so each field can explain its own problem. */
+/**
+ * Mirrors the draft validator's link rule so each field can explain its own problem.
+ * Spaces and the host are checked on the text itself before the link is parsed, so
+ * every engine refuses the same links.
+ */
 export function linkProblem(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
   if (/[\p{Cc}\p{Cf}]/u.test(trimmed)) return "This link has characters that aren't allowed";
   if (trimmed.length > 2048) return 'This link is too long';
+  if (/\s/u.test(trimmed)) return 'Remove the spaces from this link';
+  const shape = LINK_SHAPE.exec(trimmed);
+  if (!shape) return 'Enter a full link starting with https://';
+  if (shape[1].toLowerCase() !== 'https') return 'Link must start with https://';
+  if (shape[2].includes('@')) return 'Remove the username and password from this link';
+  if (!hostOf(trimmed)) return 'Enter a full link with a site name, like https://yourcoin.com';
   try {
-    const url = new URL(trimmed);
-    if (url.protocol !== 'https:') return 'Link must start with https://';
-    if (url.username || url.password) return 'Remove the username and password from this link';
+    new URL(trimmed);
     return null;
   } catch {
     return 'Enter a full link starting with https://';
   }
+}
+
+/** The X and Telegram slots also want their own site; other slots take any https link. */
+export function slotLinkProblem(slot: SocialSlot, value: string): string | null {
+  const problem = linkProblem(value);
+  if (problem || !value.trim()) return problem;
+  const host = hostOf(value);
+  if (slot === 'x' && !(host && X_HOSTS.has(host))) return 'Enter an X link on x.com or twitter.com';
+  if (slot === 'telegram' && !(host && TELEGRAM_HOSTS.has(host))) return 'Enter a Telegram link on t.me or telegram.me';
+  return null;
+}
+
+function slotProblems(slots: SocialSlots): Array<string | null> {
+  return [
+    slotLinkProblem('x', slots.x),
+    slotLinkProblem('telegram', slots.telegram),
+    slotLinkProblem('website', slots.website),
+    ...slots.others.map(link => slotLinkProblem('other', link)),
+  ];
 }
 
 export interface SocialLinksDisclosureProps {
@@ -76,21 +112,29 @@ export function SocialLinksDisclosure({ links, onChange, disabled = false, error
   }
 
   const count = linksFromSlots(slots).length;
+  const problem = error || slotProblems(slots).find(Boolean) || null;
+  const [open, setOpen] = useState(defaultOpen || Boolean(problem));
+  // A link a field refuses opens the row, so the message is never folded away.
+  useEffect(() => { if (problem) setOpen(true); }, [problem]);
   return (
-    <OptionRow
+    <DisclosureRow
       id="create-social-links"
       label="Add social links"
-      choice={count > 0 ? `${count} added` : 'None'}
-      defaultOpen={defaultOpen}
-      error={error || links.map(linkProblem).find(Boolean)}
+      icon={Link2}
+      optional
+      open={open}
+      onToggle={setOpen}
+      trailing={count > 0 ? <span className="shrink-0 text-sm font-medium text-text-muted">{count} added</span> : null}
+      className="min-w-0 [&>summary]:min-h-control-height-md [&>summary]:flex-nowrap [&>summary]:px-0 [&>summary]:py-1 [&>summary>span]:basis-auto [&>summary]:text-text-muted"
     >
+      {problem ? <p role="alert" className="mb-3 text-xs text-danger">{problem}</p> : null}
       <div className="flex flex-col gap-4">
         <FormField
           id="create-link-x"
           label="X"
           optional
           surface="surface-2"
-          error={linkProblem(slots.x)}
+          error={slotLinkProblem('x', slots.x)}
           helper="https://x.com/yourcoin"
           inputProps={{ value: slots.x, disabled, inputMode: 'url', autoComplete: 'off', spellCheck: false, placeholder: 'https://x.com/', onChange: event => update({ x: event.target.value }) }}
         />
@@ -99,7 +143,7 @@ export function SocialLinksDisclosure({ links, onChange, disabled = false, error
           label="Telegram"
           optional
           surface="surface-2"
-          error={linkProblem(slots.telegram)}
+          error={slotLinkProblem('telegram', slots.telegram)}
           helper="https://t.me/yourgroup"
           inputProps={{ value: slots.telegram, disabled, inputMode: 'url', autoComplete: 'off', spellCheck: false, placeholder: 'https://t.me/', onChange: event => update({ telegram: event.target.value }) }}
         />
@@ -108,7 +152,7 @@ export function SocialLinksDisclosure({ links, onChange, disabled = false, error
           label="Website"
           optional
           surface="surface-2"
-          error={linkProblem(slots.website)}
+          error={slotLinkProblem('website', slots.website)}
           helper="https://yourcoin.com"
           inputProps={{ value: slots.website, disabled, inputMode: 'url', autoComplete: 'off', spellCheck: false, placeholder: 'https://', onChange: event => update({ website: event.target.value }) }}
         />
@@ -119,12 +163,12 @@ export function SocialLinksDisclosure({ links, onChange, disabled = false, error
             label={`Link ${index + 4}`}
             optional
             surface="surface-2"
-            error={linkProblem(link)}
+            error={slotLinkProblem('other', link)}
             inputProps={{ value: link, disabled, inputMode: 'url', autoComplete: 'off', spellCheck: false, onChange: event => update({ others: slots.others.map((value, i) => (i === index ? event.target.value : value)) }) }}
           />
         ))}
         <p className="text-xs text-text-faint">Add up to 5 links. You can edit them later.</p>
       </div>
-    </OptionRow>
+    </DisclosureRow>
   );
 }

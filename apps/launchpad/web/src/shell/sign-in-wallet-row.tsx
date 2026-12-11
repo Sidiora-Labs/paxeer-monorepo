@@ -3,7 +3,6 @@
 import type { ReactNode } from 'react';
 import { ChevronDown, ChevronUp, LoaderCircle, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { StatusBadge } from '@/ui/primitives';
 
 export type WalletRowBadge = 'recent' | 'detected' | null;
 
@@ -17,7 +16,34 @@ export interface SignInWalletRowProps {
   trailing?: ReactNode;
   onSelect?: () => void;
   className?: string;
+  /** Test and layout hook on the row root. */
+  slot?: string;
 }
+
+const badgeLabel: Record<Exclude<WalletRowBadge, null>, string> = { recent: 'Recent', detected: 'Detected' };
+const badgeTone: Record<Exclude<WalletRowBadge, null>, string> = {
+  recent: 'bg-info-soft text-info',
+  detected: 'bg-accent-soft text-accent',
+};
+
+/** Small filled pill at the right of a wallet row. */
+export function WalletBadge({ badge }: { badge: Exclude<WalletRowBadge, null> }) {
+  return (
+    <span
+      data-slot="sign-in-wallet-badge"
+      className={cn('inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-pill px-2 text-xs font-semibold', badgeTone[badge])}
+    >
+      {badgeLabel[badge]}
+    </span>
+  );
+}
+
+/**
+ * Shared look of a sign-in row: 50 px, hairline edge, 12 px radius, no fill until hover.
+ * The height comes from the padding around the 28 px mark, since phone widths give every
+ * button a touch-target minimum that a utility min-height cannot raise.
+ */
+export const signInRowClass = 'flex min-h-12.5 w-full items-center gap-3 rounded-sm border border-surface-3 px-3 py-2.5 text-left transition-colors duration-fast';
 
 export function WalletMark({
   icon,
@@ -56,7 +82,7 @@ export function WalletMark({
   );
 }
 
-/** Wallet row with a provider mark, name and text status badge on surface 2. */
+/** Wallet row: a 28 px provider mark, the name and a badge pill at the right. */
 export default function SignInWalletRow({
   name,
   icon,
@@ -67,17 +93,18 @@ export default function SignInWalletRow({
   trailing,
   onSelect,
   className,
+  slot = 'sign-in-wallet-row',
 }: SignInWalletRowProps) {
   const content = (
     <>
       <WalletMark icon={icon} name={name} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-base font-semibold text-text" title={name}>{name}</span>
+        <span data-slot="sign-in-wallet-name" className="block truncate text-base font-semibold text-text" title={name}>{name}</span>
         {detail ? (
           <span className="block break-words text-xs text-text-muted">{detail}</span>
         ) : null}
       </span>
-      {badge ? <StatusBadge status={badge} dot /> : null}
+      {badge ? <WalletBadge badge={badge} /> : null}
       {busy ? (
         <LoaderCircle aria-hidden="true" className="size-icon-md animate-spin text-text-muted" />
       ) : (
@@ -86,15 +113,16 @@ export default function SignInWalletRow({
     </>
   );
   const classes = cn(
-    'flex min-h-14 py-2 w-full items-center gap-3 rounded-sm bg-surface-2 px-3 text-left transition-colors duration-fast',
+    signInRowClass,
     onSelect && !disabled && 'hover:bg-surface-hover',
     disabled && 'text-text-disabled',
     className
   );
-  if (!onSelect) return <div className={classes}>{content}</div>;
+  if (!onSelect) return <div data-slot={slot} className={classes}>{content}</div>;
   return (
     <button
       type="button"
+      data-slot={slot}
       onClick={onSelect}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
@@ -123,11 +151,12 @@ export function MoreWalletsRow({
       onClick={onToggle}
       aria-expanded={open}
       aria-controls={controls}
-      className="flex min-h-14 py-2 w-full items-center gap-3 rounded-sm bg-surface-2 px-3 text-left transition-colors duration-fast hover:bg-surface-hover"
+      data-slot="sign-in-more-wallets"
+      className={cn(signInRowClass, 'hover:bg-surface-hover')}
     >
       <span
         aria-hidden="true"
-        className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-surface-2 text-text-muted"
+        className="flex size-7 shrink-0 items-center justify-center rounded-sm bg-surface-3 text-text-muted"
       >
         <Wallet className="size-icon-md" />
       </span>

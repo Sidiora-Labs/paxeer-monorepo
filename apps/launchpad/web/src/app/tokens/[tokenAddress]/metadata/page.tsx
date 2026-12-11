@@ -4,6 +4,7 @@ import { displayCoinText } from '@/utils/coin-text';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
 import { useAccount, useSignMessage } from 'wagmi';
 import { useQueryClient } from '@tanstack/react-query';
 import type { MetadataV2Data } from '@/core/clients/metadata';
@@ -69,12 +70,12 @@ export default function TokenMetadataPage() {
       <h1 className="text-balance text-2xl font-semibold">Coin details</h1>
       {validToken && query.isPending && <p role="status">Loading...</p>}
       {error && <div role="alert"><p>{error}</p>{validToken && <button type="button" onClick={() => void query.refetch()}>Try again</button>}</div>}
-      <Link href="/explore">Back to coins</Link>
+      <Link href="/explore" className="inline-flex min-h-touch-target-min items-center gap-1 text-sm text-text-muted underline underline-offset-2 hover:text-text focus-visible:outline-2 focus-visible:outline-focus"><ArrowLeft aria-hidden="true" className="size-icon-sm" />Back to coins</Link>
       {metadata && savedDetails === `${token}:${address}:${session?.epoch}:${metadata.revision}` && <p role="status">Coin details saved</p>}
       {metadata && <p className="[overflow-wrap:anywhere]">{displayCoinText(metadata.token.name, token)} ({displayCoinText(metadata.token.symbol, token)})</p>}
-      {validToken && <p className="break-all">{metadata ? metadata.token.address : token}</p>}
+      {validToken && <p className="break-all"><span className="text-text-muted">Coin address</span> {metadata ? metadata.token.address : token}</p>}
       {metadata && <>
-        {!isConnected || !address ? <><p>Connect the creator wallet to edit coin details</p><WalletButton /></> : chainId !== 125 ? <><p role="alert">Switch your wallet to Paxeer to edit coin details</p><WalletButton /></> : <>
+        {!isConnected || !address ? <><p>Connect the creator wallet to edit coin details. Use Sign in below to connect it</p><WalletButton /></> : chainId !== 125 ? <><p role="alert">Switch your wallet to Paxeer to edit coin details</p><WalletButton /></> : <>
           {authority ? <><MetadataV2Editor key={identity} tokenAddress={token} wallet={address} audience={audience} metadata={metadata} signMessage={message => signMessageAsync({ message, account: address })} onCommitted={committed} /><CreatorMetadataMedia key={imageIdentity.current.key} authority={authority} /></> : <><p>Sign in with the creator wallet to upload a coin image</p><WalletButton /></>}
         </>}
       </>}

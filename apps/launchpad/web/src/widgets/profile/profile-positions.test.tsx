@@ -159,7 +159,8 @@ describe('wallet profile agrees with what the wallet holds and has sold', () => 
 
     // The held balance cannot be read: the empty text must not claim the wallet holds nothing.
     const unknown = mount(<PositionsOpenClosed wallet={unknownCreator} mode="open" isOwner={false} />);
-    await waitFor(() => unknown.container.textContent?.includes('No open positions') ?? false, 6000);
+    await waitFor(() => unknown.container.querySelector('[data-profile-empty]') !== null, 6000);
+    expect(unknown.container.textContent).toBe('This wallet has no open positions from trades.');
     expect(unknown.container.textContent).not.toMatch(/does not hold any coins|holds no coins/);
     unmount(unknown);
   });

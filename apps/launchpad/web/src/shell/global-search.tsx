@@ -13,7 +13,9 @@ import {
 import { useRouter } from 'next/navigation';
 import { normalizeAddress } from '@/core/app-foundation/navigation';
 import { useStatsBatch, statsByPool } from '@/core/market/use-stats-batch';
-import { Sheet } from '@/ui/primitives';
+import { ModalDialog } from '@/core/app-foundation/modal-dialog';
+import { AgeChip, PercentPill } from '@/ui/primitives';
+import { useWatchlist } from '@/hooks/ui/use-watchlist';
 import { shortAddress } from '@/utils/format';
 import {
   useHotCoins,
@@ -21,26 +23,38 @@ import {
   useRecentViewed,
   setSearchPersistenceConsent,
   type RecentItem,
+  type TopTraders,
 } from './use-global-search';
 import {
-  ActionRow,
   CoinRow,
+  KeyHints,
   PaletteInput,
+  PaletteSection,
   PaletteStatus,
-  ResultGroup,
-  RememberRecentViews,
+  PersonRow,
   SearchTrigger,
-  ShortcutChip,
-  UserRow,
+  TextAction,
   UsersGroupBody,
+  WalletRow,
   hotToSelect,
   recentToSelect,
   resultToSelect,
   useShortcutLabel,
   type SelectArgs,
 } from './global-search-parts';
+import {
+  CardSkeletons,
+  CardStrip,
+  CoinCard,
+  DiscoverChips,
+  StripNote,
+  TopTradersSource,
+  TraderCard,
+  pageStrip,
+  type DiscoverMode,
+} from './global-search-strip';
 import { createSingleMount } from './single-mount';
-import { marketCapRaw } from '@/core/market/pool-stats-display';
+import { marketCapRaw, statsChange } from '@/core/market/pool-stats-display';
 
 // ── Palette open state (one dialog, many triggers) ───────────────────────────
 
@@ -151,10 +165,13 @@ function SearchPalette({
   const router = useRouter();
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [remember, setRemember] = useState(false);
   const [pasteState, setPasteState] = useState<'idle' | 'denied' | 'empty'>('idle');
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [mode, setMode] = useState<DiscoverMode>('coins');
+  const [traders, setTraders] = useState<TopTraders>({ state: 'loading' });
   useEffect(() => {
     setSearchPersistenceConsent(remember, privateMode);
   }, [remember, privateMode]);
@@ -168,12 +185,22 @@ function SearchPalette({
     refetch,
   } = useSearchResults(open ? query : '');
   const { recent, refresh, clear, push } = useRecentViewed();
+  const watchlist = useWatchlist();
+  const trimmed = query.trim();
+  const showIdle = trimmed.length < 2;
+  const saving = remember && !privateMode;
+  const shownRecent = useMemo(() => (saving ? recent : []), [saving, recent]);
+  // One stats read for the rows on screen: the results while typing, the recent coins when idle.
   const pools = useMemo(
-    () => coins.flatMap((row) => (row.pool_address ? [row.pool_address] : [])).slice(0, 50),
-    [coins]
+    () =>
+      (showIdle
+        ? shownRecent.map((item) => item.address)
+        : coins.flatMap((row) => (row.pool_address ? [row.pool_address] : []))
+      ).slice(0, 50),
+    [showIdle, shownRecent, coins]
   );
-  const stats = useStatsBatch(pools);
-  const mcapByPool = useMemo(() => statsByPool(stats.data), [stats.data]);
+  const stats = useStatsBatch(open ? pools : []);
+  const statsMap = useMemo(() => statsByPool(stats.data), [stats.data]);
 
   useEffect(() => {
     if (open) {
@@ -216,7 +243,7 @@ function SearchPalette({
       try {
         push({
           address: pool,
-          tokenAddress: args.tokenAddress,
+          ...(args.tokenAddress ? { tokenAddress: args.tokenAddress } : {}),
           name: args.name,
           symbol: args.symbol,
           logo: args.logo,
@@ -231,21 +258,25 @@ function SearchPalette({
     [push, navigate]
   );
 
-  const trimmed = query.trim();
-  const showIdle = trimmed.length < 2;
   const addressQuery = ADDRESS.test(trimmed) ? trimmed.toLowerCase() : null;
+  const stripCoins = useMemo(() => hotCoins.slice(0, 8), [hotCoins]);
+  const stripTraders = useMemo(() => (traders.state === 'ready' ? traders.traders : []), [traders]);
 
   const items = useMemo<PaletteItem[]>(() => {
     const list: PaletteItem[] = [];
     if (showIdle) {
-      for (const item of recent)
+      if (mode === 'coins')
+        for (const coin of stripCoins)
+          list.push({ id: `hot:${coin.poolAddress}`, run: () => handleSelect(hotToSelect(coin)) });
+      else
+        for (const trader of stripTraders)
+          list.push({ id: `trader:${trader.wallet}`, run: () => navigate(profilePath(trader.wallet)) });
+      for (const item of shownRecent)
         list.push({ id: `recent:${item.address}`, run: () => handleSelect(recentToSelect(item)) });
-      for (const coin of hotCoins.slice(0, 6))
-        list.push({ id: `hot:${coin.poolAddress}`, run: () => handleSelect(hotToSelect(coin)) });
       return list;
     }
-    for (const row of coins) {
-      const mcap = row.pool_address ? marketCapRaw(mcapByPool.get(row.pool_address)) : null;
+    for (const row of coins.slice(0, 20)) {
+      const mcap = row.pool_address ? marketCapRaw(statsMap.get(row.pool_address)) : null;
       list.push({
         id: `coin:${row.identity}`,
         disabled: !row.pool_address,
@@ -258,7 +289,7 @@ function SearchPalette({
       for (const user of users.items)
         list.push({ id: `user:${user.identity}`, run: () => navigate(profilePath(user.wallet)) });
     return list;
-  }, [showIdle, recent, hotCoins, coins, users, addressQuery, mcapByPool, handleSelect, navigate]);
+  }, [showIdle, mode, stripCoins, stripTraders, shownRecent, coins, users, addressQuery, statsMap, handleSelect, navigate]);
 
   const optionId = (id: string) => `${listId}-${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
   const activeId =
@@ -268,7 +299,7 @@ function SearchPalette({
   }, [items.length, activeIndex]);
   useEffect(() => {
     if (!activeId) return;
-    document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' });
+    document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [activeId]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -320,179 +351,239 @@ function SearchPalette({
   };
 
   const userCount = users.state === 'ready' ? users.items.length : 0;
+  const star = (pool: string | undefined) =>
+    pool
+      ? { starred: watchlist.check(pool), onToggleStar: () => watchlist.toggle(pool) }
+      : {};
+  const coinDetail = (pool: string | undefined, createdAt?: number | null) => {
+    if (createdAt) return <AgeChip iso={createdAt} className="text-sm text-text-muted" />;
+    const change = pool ? statsChange(statsMap.get(pool), '24h').value : null;
+    return change === null ? undefined : <PercentPill value={change} variant="text" size="md" />;
+  };
+  const coinsLabel = showingNewest ? 'Newest' : 'Trending';
 
   return (
-    <Sheet
+    <ModalDialog
       open={open}
       onClose={closeSearchPalette}
-      title="Search coins and users"
-      hideTitle
-      size="md"
-      closeLabel="Close search"
+      aria-label="Search coins and users"
+      data-slot="search-palette"
+      className="sl-sheet sl-floating flex-col overflow-hidden max-md:h-[var(--sl-drawer-max-height)] md:mt-[calc(var(--sl-header-height)+var(--sl-space-1))] md:mb-auto md:max-h-[calc(100dvh-var(--sl-header-height)-var(--sl-space-12))] md:w-[calc(var(--sl-modal-width-md)+var(--sl-space-12)+var(--sl-space-8))] md:max-w-[calc(100%-var(--sl-space-6))] md:rounded-md"
     >
-      <div className="flex flex-col gap-2">
-        <PaletteInput
-          value={query}
-          onChange={(value) => {
-            setQuery(value);
-            setActiveIndex(-1);
-          }}
-          inputRef={inputRef}
-          onKeyDown={onKeyDown}
-          listId={listId}
-          activeId={activeId}
-          onPaste={() => {
-            void paste();
-          }}
-          pasteState={pasteState}
-        />
-        <div
-          role="listbox"
-          id={listId}
-          aria-label="Search results"
-          aria-busy={(showIdle ? hotLoading : searching) || undefined}
-          className="flex h-[calc(var(--sl-touch-target-min)*6)] flex-col overflow-y-auto"
-        >
-          {showIdle ? (
-            <>
-              <ResultGroup
-                label="Recently viewed"
-                trailing={
-                  recent.length ? (
-                    <button
-                      type="button"
-                      onClick={clear}
-                      className="text-xs font-medium text-text-muted hover:text-text"
-                    >
-                      Clear
-                    </button>
-                  ) : null
-                }
+      <span
+        aria-hidden="true"
+        data-slot="sheet-handle"
+        className="mx-auto mt-2 block h-1 w-8 shrink-0 rounded-pill bg-text-faint md:hidden"
+      />
+      <PaletteInput
+        variant="row"
+        value={query}
+        onChange={(value) => {
+          setQuery(value);
+          setActiveIndex(-1);
+        }}
+        inputRef={inputRef}
+        onKeyDown={onKeyDown}
+        listId={listId}
+        activeId={activeId}
+        onPaste={() => {
+          void paste();
+        }}
+        pasteState={pasteState}
+        onClose={closeSearchPalette}
+      />
+      <div
+        role="listbox"
+        id={listId}
+        aria-label="Search results"
+        aria-busy={(showIdle ? (mode === 'coins' ? hotLoading : traders.state === 'loading') : searching) || undefined}
+        className="flex min-h-[calc(var(--sl-touch-target-min)*6)] flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4 pt-4"
+      >
+        {showIdle ? (
+          <>
+            <div data-slot="discover" className="flex shrink-0 flex-col gap-3">
+              <DiscoverChips
+                mode={mode}
+                coinsLabel={coinsLabel}
+                onMode={(next) => {
+                  setMode(next);
+                  setActiveIndex(-1);
+                  stripRef.current?.scrollTo?.({ left: 0 });
+                }}
+                onPage={(direction) => pageStrip(stripRef.current, direction)}
+              />
+              {mode === 'traders' ? <TopTradersSource onChange={setTraders} /> : null}
+              <CardStrip
+                label={mode === 'coins' ? `${coinsLabel} coins` : 'Top traders'}
+                stripRef={stripRef}
+                busy={mode === 'coins' ? hotLoading : traders.state === 'loading'}
               >
-                {recent.length ? (
-                  recent.map((item) => (
-                    <CoinRow
-                      key={item.address}
-                      id={optionId(`recent:${item.address}`)}
-                      active={activeId === optionId(`recent:${item.address}`)}
-                      tokenAddress={item.tokenAddress}
-                      name={item.name}
-                      symbol={item.symbol}
-                      logo={item.logo}
-                      mcapRaw={item.marketCap && item.marketCap !== '0' ? item.marketCap : null}
-                      address={item.address}
-                      kind="pool"
-                      onSelect={() => handleSelect(recentToSelect(item))}
+                {mode === 'coins' ? (
+                  stripCoins.length ? (
+                    stripCoins.map((coin) => (
+                      <CoinCard
+                        key={coin.poolAddress}
+                        id={optionId(`hot:${coin.poolAddress}`)}
+                        active={activeId === optionId(`hot:${coin.poolAddress}`)}
+                        coin={coin}
+                        onSelect={() => handleSelect(hotToSelect(coin))}
+                      />
+                    ))
+                  ) : hotLoading ? (
+                    <CardSkeletons />
+                  ) : (
+                    <StripNote>No coins to show yet</StripNote>
+                  )
+                ) : traders.state === 'loading' ? (
+                  <CardSkeletons />
+                ) : traders.state === 'unavailable' ? (
+                  <StripNote>Top traders aren&apos;t available right now</StripNote>
+                ) : stripTraders.length ? (
+                  stripTraders.map((trader) => (
+                    <TraderCard
+                      key={trader.wallet}
+                      id={optionId(`trader:${trader.wallet}`)}
+                      active={activeId === optionId(`trader:${trader.wallet}`)}
+                      trader={trader}
+                      onSelect={() => navigate(profilePath(trader.wallet))}
                     />
                   ))
                 ) : (
-                  <p className="px-3 pb-2 text-xs text-text-faint">
-                    {remember
-                      ? 'Coins you open show up here'
-                      : 'Turn on saving below to keep your recent coins'}
-                  </p>
+                  <StripNote>No traders yet</StripNote>
                 )}
-              </ResultGroup>
-              {hotCoins.length ? (
-                <ResultGroup label={showingNewest ? 'Newest coins' : 'Trending coins'}>
-                  {hotCoins.slice(0, 6).map((coin) => (
+              </CardStrip>
+            </div>
+            <PaletteSection
+              label="Recently viewed"
+              action={saving && shownRecent.length ? <TextAction onClick={clear}>Clear</TextAction> : null}
+            >
+              {!saving ? (
+                <p data-slot="saving-off" className="px-2 text-sm text-text-muted">
+                  {privateMode ? (
+                    'Recent coins are not kept in private mode'
+                  ) : (
+                    <>
+                      Recent coins are not kept on this device.{' '}
+                      <button
+                        type="button"
+                        onClick={() => setRemember(true)}
+                        className="font-medium text-text underline-offset-2 hover:underline"
+                      >
+                        Turn on saving
+                      </button>
+                    </>
+                  )}
+                </p>
+              ) : shownRecent.length ? (
+                shownRecent.map((item) => (
+                  <CoinRow
+                    key={item.address}
+                    id={optionId(`recent:${item.address}`)}
+                    active={activeId === optionId(`recent:${item.address}`)}
+                    tokenAddress={item.tokenAddress}
+                    name={item.name}
+                    symbol={item.symbol}
+                    logo={item.logo}
+                    mcapRaw={
+                      marketCapRaw(statsMap.get(item.address)) ??
+                      (item.marketCap && item.marketCap !== '0' ? item.marketCap : null)
+                    }
+                    address={item.address}
+                    kind="pool"
+                    detail={coinDetail(item.address)}
+                    {...star(item.address)}
+                    onSelect={() => handleSelect(recentToSelect(item))}
+                  />
+                ))
+              ) : (
+                <p className="px-2 text-sm text-text-muted">
+                  Coins you open show up here.{' '}
+                  <button
+                    type="button"
+                    onClick={() => setRemember(false)}
+                    className="font-medium text-text underline-offset-2 hover:underline"
+                  >
+                    Turn off saving
+                  </button>
+                </p>
+              )}
+            </PaletteSection>
+          </>
+        ) : (
+          <>
+            <PaletteStatus
+              loading={searching}
+              error={error}
+              coinCount={coins.length}
+              userCount={userCount}
+              onRetry={refetch}
+              query={query}
+              walletAvailable={Boolean(addressQuery)}
+            />
+            <PaletteSection label="Coins">
+              {coins.length ? (
+                coins.slice(0, 20).map((row) => {
+                  const id = optionId(`coin:${row.identity}`);
+                  const mcap = row.pool_address ? marketCapRaw(statsMap.get(row.pool_address)) : null;
+                  const address = row.kind === 'pool' ? row.pool_address : row.token_address;
+                  return (
                     <CoinRow
-                      key={coin.poolAddress}
-                      id={optionId(`hot:${coin.poolAddress}`)}
-                      active={activeId === optionId(`hot:${coin.poolAddress}`)}
-                      tokenAddress={coin.tokenAddress} name={coin.name || ''}
-                      symbol={coin.symbol || ''}
-                      logo={coin.logo || null}
-                      mcapRaw={coin.marketCap && coin.marketCap !== '0' ? coin.marketCap : null}
-                      address={coin.poolAddress}
-                      kind="pool"
-                      onSelect={() => handleSelect(hotToSelect(coin))}
+                      key={row.identity}
+                      id={id}
+                      active={activeId === id}
+                      tokenAddress={row.token_address}
+                      name={row.name}
+                      symbol={row.symbol}
+                      logo={row.images.logo}
+                      mcapRaw={mcap}
+                      address={address}
+                      kind={row.kind}
+                      disabled={!row.pool_address}
+                      detail={coinDetail(row.pool_address)}
+                      {...star(row.pool_address)}
+                      onSelect={() => handleSelect(resultToSelect(row, mcap))}
                     />
-                  ))}
-                </ResultGroup>
+                  );
+                })
+              ) : !searching && !error ? (
+                <p className="px-2 text-sm text-text-muted">
+                  {trimmed ? `No coins match "${trimmed}"` : 'No coins found'}
+                </p>
               ) : null}
-            </>
-          ) : (
-            <>
-              <PaletteStatus
-                loading={searching}
-                error={error}
-                coinCount={coins.length}
-                userCount={userCount}
-                onRetry={refetch}
-                query={query}
-                walletAvailable={Boolean(addressQuery)}
-              />
-              <ResultGroup label="Coins">
-                {coins.length ? (
-                  coins.slice(0, 20).map((row) => {
-                    const id = optionId(`coin:${row.identity}`);
-                    const mcap = row.pool_address
-                      ? marketCapRaw(mcapByPool.get(row.pool_address))
-                      : null;
-                    const address = row.kind === 'pool' ? row.pool_address : row.token_address;
+            </PaletteSection>
+            {addressQuery ? (
+              <PaletteSection label="Wallet">
+                <WalletRow
+                  id={optionId('wallet:' + addressQuery)}
+                  active={activeId === optionId('wallet:' + addressQuery)}
+                  title={`Open wallet ${shortAddress(addressQuery, 6, 4)}`}
+                  detail="View profile"
+                  onSelect={() => navigate(profilePath(addressQuery))}
+                />
+              </PaletteSection>
+            ) : null}
+            <PaletteSection label="People">
+              {users.state === 'ready'
+                ? users.items.map((user) => {
+                    const id = optionId(`user:${user.identity}`);
                     return (
-                      <CoinRow
-                        key={row.identity}
+                      <PersonRow
+                        key={user.identity}
                         id={id}
                         active={activeId === id}
-                        tokenAddress={row.token_address} name={row.name}
-                        symbol={row.symbol}
-                        logo={row.images.logo}
-                        mcapRaw={mcap}
-                        address={address}
-                        kind={row.kind}
-                        disabled={!row.pool_address}
-                        onSelect={() => handleSelect(resultToSelect(row, mcap))}
+                        label={user.label}
+                        wallet={user.wallet}
+                        onSelect={() => navigate(profilePath(user.wallet))}
                       />
                     );
                   })
-                ) : !searching && !error ? (
-                  <p className="px-3 pb-2 text-xs text-text-faint">
-                    {query.trim() ? `No coins match "${query.trim()}"` : 'No coins found'}
-                  </p>
-                ) : null}
-              </ResultGroup>
-              {addressQuery ? (
-                <ResultGroup label="Wallet">
-                  <ActionRow
-                    id={optionId('wallet:' + addressQuery)}
-                    active={activeId === optionId('wallet:' + addressQuery)}
-                    icon="wallet"
-                    title={`Open wallet ${shortAddress(addressQuery, 6, 4)}`}
-                    detail="View profile"
-                    onSelect={() => navigate(profilePath(addressQuery))}
-                  />
-                </ResultGroup>
-              ) : null}
-              <ResultGroup label="Users">
-                {users.state === 'ready'
-                  ? users.items.map((user) => {
-                      const id = optionId(`user:${user.identity}`);
-                      return (
-                        <UserRow
-                          key={user.identity}
-                          id={id}
-                          active={activeId === id}
-                          label={user.label}
-                          wallet={user.wallet}
-                          onSelect={() => navigate(profilePath(user.wallet))}
-                        />
-                      );
-                    })
-                  : null}
-                {searching ? null : <UsersGroupBody users={users} onRetry={refetch} />}
-              </ResultGroup>
-            </>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-text-faint">
-          <RememberRecentViews remember={remember} privateMode={privateMode} onChange={setRemember} />
-          <span className="hidden items-center gap-1.5 sm:inline-flex">
-            Toggle with <ShortcutChip label={shortcut} />
-          </span>
-        </div>
+                : null}
+              {searching ? null : <UsersGroupBody users={users} onRetry={refetch} />}
+            </PaletteSection>
+          </>
+        )}
       </div>
-    </Sheet>
+      <KeyHints shortcut={shortcut} />
+    </ModalDialog>
   );
 }

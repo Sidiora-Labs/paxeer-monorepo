@@ -21,7 +21,7 @@ export function parsePeriod(value: string | null | undefined, fallback: Leaderbo
 
 function periodOptions(cupDisabled: boolean) {
   return [
-    { value: 'cup' as const, label: null, icon: <Trophy />, ariaLabel: periodLabels.cup, disabled: cupDisabled, title: cupDisabled ? 'No competition to rank right now' : undefined },
+    { value: 'cup' as const, label: periodLabels.cup, icon: <Trophy />, ariaLabel: periodLabels.cup, disabled: cupDisabled, title: cupDisabled ? 'No competition to rank right now' : undefined },
     { value: '1d' as const, label: '1D', ariaLabel: periodLabels['1d'] },
     { value: '1w' as const, label: '1W', ariaLabel: periodLabels['1w'] },
     { value: '1m' as const, label: '1M', ariaLabel: periodLabels['1m'] },
@@ -37,7 +37,7 @@ export interface PeriodControlProps {
   className?: string;
 }
 
-/** Trophy / 1D / 1W / 1M segmented control (components.md 11, 4-up with an icon segment); it sits inside the cup hero. */
+/** Trophy + Competition / 1D / 1W / 1M segmented control (components.md 11, 4-up with an icon segment); it sits inside the cup hero. */
 export function PeriodControl({ value, onChange, size = 'md', cupDisabled = false, className }: PeriodControlProps) {
   return <SegmentedControl options={periodOptions(cupDisabled)} value={value} onChange={onChange} label="Ranking period" size={size} className={className} />;
 }

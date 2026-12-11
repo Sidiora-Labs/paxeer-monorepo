@@ -167,13 +167,15 @@ async function renderHeader(signedIn = true) {
   await act(async () => { await connect(config, { connector: config.connectors[0] }); });
   if (signedIn) await act(async () => installNavigationSession());
   const pill = () => container.querySelector<HTMLButtonElement>('button[data-numeric]');
-  return { config, container, pill };
+  // The pair shows the figure under its label; the unit sits before it as a small mark.
+  const figure = () => pill()?.querySelector('[data-balance-figure]')?.textContent;
+  return { config, container, pill, figure };
 }
 
 async function pillShowsTheUsdlBalanceOfTheWallet() {
-  const { pill } = await renderHeader();
-  await settle(() => pill()?.textContent === '36.36 USDL');
-  expect(pill()?.textContent).not.toBe('2.43 USDL');
+  const { figure } = await renderHeader();
+  await settle(() => figure() === '36.36');
+  expect(figure()).not.toBe('2.43');
   expect(requests.filter(url => /\/portfolio(?:[/?]|$)/.test(url))).toEqual([]);
   expect(calls).toHaveLength(1);
   expect(calls[0]).toEqual({
@@ -184,33 +186,33 @@ async function pillShowsTheUsdlBalanceOfTheWallet() {
 }
 
 async function pillSaysUsdlBalanceInTitleAndLabel() {
-  const { pill } = await renderHeader();
-  await settle(() => pill()?.textContent === '36.36 USDL');
+  const { pill, figure } = await renderHeader();
+  await settle(() => figure() === '36.36');
   expect(pill()?.title).toBe('USDL balance 36.36 USDL');
   expect(pill()?.getAttribute('aria-label')).toBe('USDL balance 36.36 USDL, open account menu');
 }
 
 async function pillShowsADashWhenTheReadFails() {
   failing = true;
-  const { pill } = await renderHeader();
+  const { pill, figure } = await renderHeader();
   expect(pill()).not.toBeNull();
   expect(pill()!.querySelector('[aria-busy="true"]')).not.toBeNull();
-  await settle(() => pill()?.textContent === '—');
+  await settle(() => figure() === '—');
   expect(pill()?.title).toBe("Can't load your balance right now");
   failing = false;
   await setBalance(0n);
   await act(async () => visibility('visible'));
-  await settle(() => pill()?.textContent === '0.00 USDL');
+  await settle(() => figure() === '0.00');
   expect(pill()?.title).toBe('USDL balance 0.00 USDL');
   expect(pill()?.getAttribute('aria-label')).toBe('USDL balance 0.00 USDL, open account menu');
   failing = true;
   await act(async () => visibility('visible'));
-  await settle(() => pill()?.textContent === '—');
+  await settle(() => figure() === '—');
   expect(pill()?.title).toBe("Can't load your balance right now");
 }
 
 async function balanceBelongsOnlyToTheCurrentSession() {
-  const { config, pill, container } = await renderHeader(false);
+  const { config, pill, figure, container } = await renderHeader(false);
   expect(pill()).toBeNull();
   expect(calls).toEqual([]);
   held = true;
@@ -224,34 +226,34 @@ async function balanceBelongsOnlyToTheCurrentSession() {
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
   expect(pill()).toBeNull();
   await act(async () => installNavigationSession());
-  await settle(() => pill()?.textContent === '36.36 USDL');
+  await settle(() => figure() === '36.36');
   held = true;
   await setBalance(40_000_000n);
   const before = calls.length;
   await act(async () => installNavigationSession());
-  expect(pill()?.textContent).not.toContain('36.36 USDL');
+  expect(figure() ?? '').not.toContain('36.36');
   await settle(() => calls.length > before);
   held = false;
   for (const forward of release.splice(0)) forward();
-  await settle(() => pill()?.textContent === '40.00 USDL');
+  await settle(() => figure() === '40.00');
   await act(async () => { await disconnect(config); });
   expect(pill()).toBeNull();
-  expect(container.textContent).not.toContain('40.00 USDL');
+  expect(container.textContent).not.toContain('40.00');
 }
 
 async function balancePollsOnlyWhileVisible() {
-  const { pill } = await renderHeader();
-  await settle(() => pill()?.textContent === '36.36 USDL');
+  const { figure } = await renderHeader();
+  await settle(() => figure() === '36.36');
   await setBalance(37_000_000n);
-  await settle(() => pill()?.textContent === '37.00 USDL', 17_000);
+  await settle(() => figure() === '37.00', 17_000);
   expect(calls).toHaveLength(2);
   await act(async () => visibility('hidden'));
   await setBalance(38_000_000n);
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 15_100)); });
   expect(calls).toHaveLength(2);
-  expect(pill()?.textContent).toBe('37.00 USDL');
+  expect(figure()).toBe('37.00');
   await act(async () => visibility('visible'));
-  await settle(() => pill()?.textContent === '38.00 USDL');
+  await settle(() => figure() === '38.00');
   expect(calls).toHaveLength(3);
 }
 

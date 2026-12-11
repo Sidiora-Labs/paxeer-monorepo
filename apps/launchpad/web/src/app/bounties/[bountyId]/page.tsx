@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { HttpError, Operations, SdkClient } from '@kindle/sdk';
@@ -22,7 +24,7 @@ function decoded(value: string): string | null {
  * signed-in read decides there. Any other outcome (not served, unreachable,
  * slow) leaves the decision to the page as well.
  */
-async function missingForSignedOutVisitor(bountyId: string): Promise<boolean> {
+const missingForSignedOutVisitor = cache(async (bountyId: string): Promise<boolean> => {
   const jar = await cookies();
   if (SESSION_COOKIES.some(name => jar.has(name))) return false;
   const origins = backendConfiguration().origins;
@@ -38,12 +40,28 @@ async function missingForSignedOutVisitor(bountyId: string): Promise<boolean> {
   } catch (error) {
     return error instanceof HttpError && error.status === 404 && error.envelope?.code === 'NOT_FOUND';
   }
-}
+});
 
-export default async function BountyPage({ params }: Props) {
+/** The bounty this route names, or notFound() for an id that names none. */
+async function bountyIdOrNotFound(params: Props['params']): Promise<string> {
   const { bountyId } = await params;
   const id = decoded(bountyId);
   if (id === null || !BOUNTY_ID.test(id)) notFound();
   if (await missingForSignedOutVisitor(id)) notFound();
+  return id;
+}
+
+/**
+ * Decides the not-found case in the metadata as well, so the document is titled by not-found.tsx
+ * ("Bounty not found") instead of the generic title. The public read is shared with the page
+ * through cache(), one read per request.
+ */
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  await bountyIdOrNotFound(params);
+  return {};
+}
+
+export default async function BountyPage({ params }: Props) {
+  const id = await bountyIdOrNotFound(params);
   return <BountyDetailPage bountyId={id} />;
 }

@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import React, { act } from 'react';
 import type { Root } from 'react-dom/client';
 import type { QueryClient } from '@tanstack/react-query';
+import type { ChartAccessibleView } from './udf-datafeed';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 interface BrowserDom { window: Window & typeof globalThis; reconfigure(options: { url: string }): void }
@@ -103,19 +104,33 @@ const { SdkClient } = await import('@kindle/sdk');
 const { useQueryClient } = await import('@tanstack/react-query');
 const AppProviders = (await import('@/ui/providers/app-providers')).default;
 const { MarketClientProvider, useMarketLive } = await import('@/page-modules/token/market-session-context');
-const { default: TvChart, CHART_ANSWER_BUDGET_MS } = await import('./tv-chart');
+const { default: TvChart, CHART_ANSWER_BUDGET_MS, ChartPriceList } = await import('./tv-chart');
+const { renderToStaticMarkup } = await import('react-dom/server');
 const { transientRetryBudgetMs } = await import('@/core/transient-retry');
 const { defaultChartSettings, updateChartSettings } = await import('@/widgets/coin/use-chart-settings');
 
 const BORDER = /\b(border(?!-0\b|-none\b)(-[a-z0-9/\[\]-]+)?|divide-[a-z]|ring-(?!offset)[a-z0-9]|outline-(?!none|focus|2|offset)[a-z]+)\b|shadow/;
 const stream = 'ws://127.0.0.1:1';
 
-async function tick(ms: number) { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); }
-async function waitFor(check: () => boolean, budgetMs = 5_000) {
-  for (let spent = 0; !check(); spent += 25) {
-    if (spent > budgetMs) throw new Error(`Condition not met in time: ${document.body.textContent?.slice(0, 400)}`);
-    await tick(25);
+/**
+ * Bumped after every test. A test that ran past its time limit keeps running in the background;
+ * its waits and ticks are bound to the generation it started in, so once the next test has begun
+ * they stop instead of driving that test's clock and tree.
+ */
+let generation = 0;
+function session() {
+  const own = generation;
+  async function tick(ms: number) {
+    if (own !== generation) throw new Error('This test has already ended');
+    await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
   }
+  async function waitFor(check: () => boolean, budgetMs = 5_000) {
+    for (let spent = 0; !check(); spent += 25) {
+      if (spent > budgetMs) throw new Error(`Condition not met in time: ${document.body.textContent?.slice(0, 400)}`);
+      await tick(25);
+    }
+  }
+  return { tick, waitFor };
 }
 
 let root: Root | undefined;
@@ -138,6 +153,7 @@ function mount() {
 }
 
 afterEach(() => {
+  generation++;
   if (root) act(() => root!.unmount());
   root = undefined;
   queryClient?.clear();
@@ -155,11 +171,13 @@ afterAll(() => { for (const response of held.splice(0)) answerOutage(response); 
 
 describe('TvChart degraded canvas', () => {
   async function topicNotStartedShowsEmptyCandlesAndWaitingUpdates() {
+    const { tick, waitFor } = session();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     emptyMarket = true;
     snapshotReads = 0;
     tradeReads = 0;
     const view = mount();
+    const mounted = root!;
     await waitFor(() => view.textContent?.includes('The chart starts with the first trade.') === true && candleReads.length > 0 && tradeReads > 0);
     expect(snapshotReads).toBe(0);
     expect(view.textContent).toContain('No trades yet');
@@ -179,14 +197,15 @@ describe('TvChart degraded canvas', () => {
     expect(view.querySelector('[data-chart-empty]')).not.toBeNull();
     expect(view.querySelector('[data-opening-price]')?.textContent).toContain('Opening price');
     expect(view.querySelector('[data-chart-empty]')?.textContent).not.toContain('Try again');
-    act(() => root!.unmount());
-    root = undefined;
+    act(() => mounted.unmount());
+    if (root === mounted) root = undefined;
     await tick(20_000);
     expect(snapshotReads).toBe(0);
   }
   it(topicNotStartedShowsEmptyCandlesAndWaitingUpdates, topicNotStartedShowsEmptyCandlesAndWaitingUpdates);
 
   async function tradedCoinKeepsFeedStatusWhileWaitingForFirstFrame() {
+    const { waitFor } = session();
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     vi.setSystemTime(Date.parse(recorded.candles.body.data.items[0].start) + 60_000);
     updateChartSettings({ interval: '1' });
@@ -204,7 +223,11 @@ describe('TvChart degraded canvas', () => {
     expect(view.textContent).not.toContain('No trades yet');
     const prices = view.querySelector<HTMLButtonElement>('button[aria-controls="canonical-chart-table"]')!;
     act(() => { prices.click(); });
-    expect(view.querySelectorAll('[aria-label="Prices and volume"] tbody tr').length).toBeGreaterThan(0);
+    // The rows come from the candle history read, which is answered on its own schedule: the
+    // feed status above can settle first.
+    const rows = () => view.querySelectorAll('[aria-label="Prices and volume"] tbody tr').length;
+    await waitFor(() => rows() > 0);
+    expect(rows()).toBeGreaterThan(0);
   }
   it(tradedCoinKeepsFeedStatusWhileWaitingForFirstFrame, tradedCoinKeepsFeedStatusWhileWaitingForFirstFrame);
 
@@ -214,6 +237,7 @@ describe('TvChart degraded canvas', () => {
   });
 
   it('replaces the spinner with a compact unavailable chip when the datafeed never answers, and clears it on a late answer', async () => {
+    const { tick, waitFor } = session();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], shouldAdvanceTime: true });
     holdCandles = true;
     const view = mount();
@@ -256,6 +280,7 @@ describe('TvChart degraded canvas', () => {
   }, 30_000);
 
   it('renders a chart initialisation failure through humanErrorText, never the raw transport text', async () => {
+    const { waitFor } = session();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     holdCandles = false;
     // The vendor library global (public/charting_library) failing to fetch its own bundle.
@@ -272,6 +297,67 @@ describe('TvChart degraded canvas', () => {
     // The canonical data table opens alongside the error, as before.
     expect(view.querySelector('#canonical-chart-table')).not.toBeNull();
   }, 30_000);
+});
+
+describe('ChartPriceList', () => {
+  /** One 5-minute candle as the reviewer saw it: sub-cent prices and a coin volume of 398,481.149474 (6 decimals). */
+  const view: ChartAccessibleView = {
+    rows: [{
+      start: '2026-12-11T14:05:00.000Z',
+      interval: '5m',
+      revision: '3',
+      open: '0.00001003',
+      high: '0.0000101',
+      low: '0.00000997',
+      close: '0.00001003',
+      volumeUsdl: '4.0021',
+      volumeTokenRaw: '398481149474',
+    }],
+    markers: [],
+    annotationState: 'complete',
+    annotationReason: null,
+  };
+  function renderList(props: { decimals?: number | null }) {
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(<ChartPriceList view={view} timeframe="5m" {...props} />);
+    return host;
+  }
+  function pricesByHeader(host: HTMLElement) {
+    const table = host.querySelector('[aria-label="Prices and volume"] table')!;
+    const headers = Array.from(table.querySelectorAll('thead th')).map(node => node.textContent ?? '');
+    const values = Array.from(table.querySelectorAll('tbody tr')[0].children).map(node => node.textContent ?? '');
+    return Object.fromEntries(headers.map((header, index) => [header, values[index]]));
+  }
+
+  function priceListCellsStayOnOneLine() {
+    const host = renderList({ decimals: 6 });
+    const region = host.querySelector('[role="region"][aria-label="Prices and volume"]')!;
+    // The table scrolls sideways inside its region instead of wrapping its cells.
+    expect(region.className.split(/\s+/)).toContain('overflow-x-auto');
+    const body = Array.from(region.querySelectorAll('tbody tr > *'));
+    expect(body.length).toBe(8);
+    for (const cell of body) expect(cell.className.split(/\s+/), cell.textContent ?? '').toContain('whitespace-nowrap');
+    // Header and body cells share the same padding, so one-line rows are the same height.
+    const head = Array.from(region.querySelectorAll('thead th'));
+    for (const cell of [...head, ...body]) expect(cell.className.split(/\s+/)).toContain('p-2');
+  }
+  it(priceListCellsStayOnOneLine.name, priceListCellsStayOnOneLine);
+
+  function priceListCoinVolumeUsesTokenDecimals() {
+    const prices = pricesByHeader(renderList({ decimals: 6 }));
+    expect(Object.keys(prices)).toContain('Volume (coin)');
+    expect(Object.keys(prices)).not.toContain('Volume (coin, raw)');
+    expect(prices['Volume (coin)']).toBe('398.48K');
+    // The dollar volume column is unchanged.
+    expect(prices['Volume ($)']).toBe('$4.00');
+    // Another scale reads differently: the cell applies the token's own decimals.
+    expect(pricesByHeader(renderList({ decimals: 9 }))['Volume (coin)']).toBe('398.4811');
+    // Without verified decimals the list makes no coin amount claim.
+    const unknown = pricesByHeader(renderList({ decimals: null }))['Volume (coin)'];
+    expect(unknown).toBe('—');
+    expect(unknown).not.toContain('398481149474');
+  }
+  it(priceListCoinVolumeUsesTokenDecimals.name, priceListCoinVolumeUsesTokenDecimals);
 });
 
 afterAll(closeBrowserSurface);

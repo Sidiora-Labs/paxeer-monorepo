@@ -213,7 +213,9 @@ function expectTokens(container: HTMLElement, caller: Caller, state: ReadState, 
       expect(frame.className).toBe('min-w-0');
       expect(frame.querySelectorAll('thead th')).toHaveLength(4);
       expect(frame.querySelector('th[aria-sort="descending"]')?.textContent).toBe('Profit');
-      if (state === 'rows') expect(frame.querySelector('tbody tr[data-rank]')?.classList.contains('sl-hairline')).toBe(true);
+      // Rows sit in one card and are separated by space, not by rules.
+      expect(frame.querySelector('table')?.closest('[data-card]')).not.toBeNull();
+      if (state === 'rows') expect(frame.querySelector('tbody tr[data-rank]')?.classList.contains('sl-hairline')).toBe(false);
     } else {
       expect(frame.className).toContain('bg-surface-1');
       expect(frame.className).toContain('rounded-lg');

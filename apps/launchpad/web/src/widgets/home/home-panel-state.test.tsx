@@ -1,4 +1,5 @@
 import { assertControlEdges } from '@/core/app-foundation/control-edges.test-support';
+import { applySurfaceTestStyle } from '@/core/app-foundation/surface-test-style';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import React, { act } from 'react';
@@ -78,7 +79,7 @@ const { Column } = await import('./column');
 const { DashboardBoard, columnSlotStyle, boardVisibleClass, compactHomeQuery } = await import(
   './dashboard-board'
 );
-const { timeframes, timeframeSegmentsMinWidth } = await import(
+const { timeframes } = await import(
   './trending-widget'
 );
 const { HomeFeed, homeFeedTabs } = await import('./home-feed');
@@ -496,153 +497,90 @@ const BORDER =
   /\b(border(?!-0\b|-none\b)(-[a-z0-9/\[\]-]+)?|divide-[a-z]|ring-(?!offset)[a-z0-9]|outline-(?!none|focus|2|offset)[a-z]+)\b/;
 
 describe('column tab rows never clip a control', () => {
-  it('Trending: ranking tabs and a change window that is a segmented group in a wide column, a compact pill in a narrow one', async () => {
+  // The window menu positions its popover from the root tokens.
+  beforeAll(applySurfaceTestStyle);
+  it('Trending: ranking words on a rule and ONE window menu with every change window, driving the same statistics window', async () => {
     const { root, container, queryClient } = mount(url0(), <TrendingWidget {...props} />);
     const ranking = container.querySelector('[role="radiogroup"][aria-label="Ranking"]')!;
-    const toolbar = ranking.parentElement!;
-    const classes = toolbar.className.split(/\s+/);
-    expect(classes).toContain('flex-nowrap');
-    expect(classes).toContain('overflow-x-auto');
-    expect(classes).not.toContain('h-10');
-    // The widget root is the size container both forms query; exactly one of them is displayed at any column width.
-    expect(toolbar.parentElement?.className.split(/\s+/)).toContain('@container');
-    expect(timeframeSegmentsMinWidth).toBe(376);
-    const segmentsGroup = toolbar.querySelector<HTMLElement>(
-      '[role="radiogroup"][aria-label="Change window"]'
-    )!;
-    const segmentsSlot = segmentsGroup.parentElement!;
-    expect(segmentsSlot.getAttribute('data-timeframe')).toBe('segments');
-    expect(segmentsSlot.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(['hidden', '@min-column-timeframes:flex', 'ml-auto'])
-    );
-    const segments = Array.from(
-      segmentsGroup.querySelectorAll<HTMLButtonElement>('[role="radio"]')
-    );
-    expect(segments.map((segment) => segment.textContent)).toEqual(timeframes);
-    expect(
-      segments.find((segment) => segment.getAttribute('aria-checked') === 'true')?.textContent
-    ).toBe('24h');
-    expect(
-      segments
-        .filter((segment) => segment.getAttribute('aria-label')?.endsWith('coming soon'))
-        .map((segment) => segment.textContent)
-    ).toEqual([]);
-    const trigger = toolbar.querySelector<HTMLSelectElement>('select[aria-label="Change window"]')!;
-    expect(trigger.parentElement?.parentElement?.className.split(/\s+/)).toContain(
-      '@min-column-timeframes:hidden'
-    );
-    // Both forms drive the same statistics window.
-    for (const [index, window] of timeframes.entries()) {
-      act(() => {
-        segments[index].click();
-      });
-      expect(trigger.value).toBe(window);
-      expect(segments[index].getAttribute('aria-checked')).toBe('true');
+    const row = ranking.parentElement!;
+    const classes = row.className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(['sl-hairline', 'h-11', 'px-4']));
+    expect(ranking.className.split(/\s+/)).toContain('overflow-x-auto');
+    // The widget root stays the size container the narrow-column gap queries.
+    expect(row.parentElement?.className.split(/\s+/)).toContain('@container');
+    // No segmented window group and no native select: one menu holds the windows.
+    expect(row.querySelector('[role="radiogroup"][aria-label="Change window"]')).toBeNull();
+    expect(row.querySelector('select')).toBeNull();
+    const trigger = row.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+    expect(trigger.getAttribute('aria-label')).toBe('Change window: 24h');
+    for (const window of timeframes) {
+      act(() => { trigger.click(); });
+      const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
+      expect(items.map((item) => item.textContent)).toEqual(timeframes);
+      act(() => { items[timeframes.indexOf(window)].click(); });
+      expect(trigger.textContent).toBe(window);
+      expect(trigger.getAttribute('aria-label')).toBe(`Change window: ${window}`);
     }
     expect(container.textContent).not.toMatch(/coming soon|soon|4h change|12h change/);
-    act(() => {
-      segments[3].click();
-    });
-    expect(trigger.value).toBe('24h');
-    expect(trigger.getAttribute('aria-label')).toBe('Change window');
-    expect(trigger.value).toBe('24h');
-    const options = Array.from(trigger.options).filter((option) => option.value !== '');
-    expect(options.map((option) => option.textContent)).toEqual(timeframes);
-    expect(options.map((option) => option.value)).toEqual(['5m', '1h', '6h', '24h']);
-    act(() => {
-      trigger.value = options[0].value;
-      trigger.dispatchEvent(new window.Event('change', { bubbles: true }));
-    });
-    expect(trigger.value).toBe('5m');
-    expect(segments[0].getAttribute('aria-checked')).toBe('true');
-    expect(assertControlEdges(toolbar.outerHTML)).not.toMatch(BORDER);
+    expect(assertControlEdges(row.outerHTML)).not.toMatch(BORDER);
     unmount(root, container, queryClient);
   });
 
-  it('Trending: ranking tabs and the window pill are sized for one line at the 288 px minimum column', () => {
+  it('Trending: ranking words and the window menu share one line from 1280 and the words scroll beside a pinned menu below', () => {
     const { root, container, queryClient } = mount(url0(), <TrendingWidget {...props} />);
     const ranking = container.querySelector('[role="radiogroup"][aria-label="Ranking"]')!;
-    const toolbar = ranking.parentElement!;
     const segments = Array.from(ranking.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
     // Every ranking stays reachable under its full name; the visible label is the short form.
-    expect(segments.map((segment) => segment.getAttribute('aria-label'))).toEqual([
-      'Trending',
-      'Unusual',
-      'Movers',
-      'Volume',
-    ]);
-    expect(segments.map((segment) => segment.getAttribute('title'))).toEqual([
-      'Trending',
-      'Unusual',
-      'Movers',
-      'Volume',
-    ]);
-    expect(segments.map((segment) => segment.textContent)).toEqual([
-      'Trend',
-      'Unusual',
-      'Movers',
-      'Vol',
-    ]);
+    expect(segments.map((segment) => segment.getAttribute('aria-label'))).toEqual(['Trending', 'Unusual', 'Movers', 'Volume']);
+    expect(segments.map((segment) => segment.getAttribute('title'))).toEqual(['Trending', 'Unusual', 'Movers', 'Volume']);
+    expect(segments.map((segment) => segment.textContent)).toEqual(['Trend', 'Unusual', 'Movers', 'Vol']);
     for (const segment of segments) {
       const classes = segment.className.split(/\s+/);
       expect(classes).toContain('whitespace-nowrap');
-      expect(classes).toContain('px-[calc(var(--sl-space-1)*1.5-var(--sl-edge-width))]');
-      expect(
-        classes.some((name) => /^(truncate|overflow-|text-ellipsis|line-clamp)/.test(name))
-      ).toBe(false);
+      expect(classes.some((name) => /^(truncate|overflow-|text-ellipsis|line-clamp)/.test(name))).toBe(false);
     }
-    const trigger = toolbar.querySelector<HTMLSelectElement>('select[aria-label="Change window"]')!;
-    // Value-only pill: no chevron, compact padding, the full name on hover, pinned to the row's right slot.
-    expect(trigger.querySelector('svg')).toBeNull();
-    expect(trigger.parentElement?.className.split(/\s+/)).toContain('px-2');
-    expect(trigger.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(['whitespace-nowrap', 'text-sm', '[field-sizing:content]'])
-    );
-    expect(trigger.getAttribute('title')).toBe('Change window: 24h');
-    expect(trigger.parentElement?.parentElement?.className.split(/\s+/)).toContain('ml-auto');
-    // Width budget at the 288 px minimum: 272 px inside the row's 8 px side padding. Text widths are 13 px
-    // Manrope as measured in Chromium (canvas measureText); a label missing here must be measured before it ships.
-    const measured: Record<string, number> = {
-      Trend: 37,
-      Unusual: 52,
-      Movers: 48,
-      Vol: 19,
-      '5m': 20,
-      '1h': 14,
-      '6h': 16,
-      '24h': 24,
-    };
+    // 28 px between words, 16 px in a column under the container breakpoint.
+    expect(ranking.className.split(/\s+/)).toEqual(expect.arrayContaining(['gap-7', '@max-column-icon:gap-4']));
+    // Width budget: 14 px Manrope semibold estimated from the 13 px measurements (x 14/13, rounded up); the
+    // menu is clock 14 + 4 + text + 4 + chevron 14 + 16 padding + 2 edge. From 1280 (a 392 px column) the words
+    // and the menu share one line inside the 16 px side padding.
+    const measured: Record<string, number> = { Trend: 40, Unusual: 56, Movers: 52, Vol: 21, '24h': 26 };
     const width = (text: string | null) => {
       expect(measured).toHaveProperty([text ?? '']);
       return measured[text ?? ''];
     };
-    const tabs = segments.reduce((sum, segment) => sum + width(segment.textContent) + 12, 4);
-    const pill = Math.max(...timeframes.map((frame) => width(frame))) + 16;
-    expect(tabs + 8 + pill).toBeLessThanOrEqual(288 - 16);
-    width(trigger.value);
-    // From the container-query width the four window segments sit on the same line as the ranking tabs.
-    const windowSegments = timeframes.reduce((sum, frame) => sum + width(frame) + 12, 4);
-    expect(tabs + 8 + windowSegments).toBeLessThanOrEqual(timeframeSegmentsMinWidth - 16);
+    const words = (gap: number) => segments.reduce((sum, segment) => sum + width(segment.textContent), 0) + 3 * gap;
+    const menu = 14 + 4 + width('24h') + 4 + 14 + 16 + 2;
+    const column1280 = (1280 - 56 - 32 - 2 * 8) / 3;
+    expect(words(28) + 8 + menu).toBeLessThanOrEqual(column1280 - 32);
+    // Narrower (down to the 288 px minimum) the words scroll inside their own group while the menu stays pinned.
+    expect(words(16) + 8 + menu).toBeGreaterThan(288 - 32);
+    expect(ranking.className.split(/\s+/)).toEqual(expect.arrayContaining(['overflow-x-auto', 'min-w-0', 'flex-1']));
+    const pinned = ranking.parentElement!.lastElementChild!;
+    expect(pinned.contains(ranking)).toBe(false);
+    expect(pinned.className.split(/\s+/)).toContain('shrink-0');
+    expect(pinned.querySelector('button[aria-haspopup="menu"]')).not.toBeNull();
     unmount(root, container, queryClient);
   });
 
-  it('Leaderboard: tabs on the left and the window dropdown pinned right, in one scrolling row with no clipping', async () => {
+  it('Leaderboard: word tabs on the left and the window menu pinned right, in one row on a rule', async () => {
     const { LeaderboardWidget } = await import('./leaderboard-widget');
     const { root, container, queryClient } = mount(url0(), <LeaderboardWidget {...props} />);
-    const tabs = container.querySelector<HTMLElement>(
-      '[role="radiogroup"][aria-label="Leaderboard"]'
-    )!;
-    expect(
-      Array.from(tabs.querySelectorAll('[role="radio"]')).map((tab) => tab.textContent)
-    ).toEqual(['Traders', 'Creators', 'Volume']);
+    const tabs = container.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Leaderboard"]')!;
+    expect(Array.from(tabs.querySelectorAll('[role="radio"]')).map((tab) => tab.textContent)).toEqual(['Traders', 'Creators', 'Volume']);
     const toolbar = tabs.parentElement!;
-    expect(toolbar.className.split(/\s+/)).toContain('flex-nowrap');
-    expect(toolbar.className.split(/\s+/)).toContain('overflow-x-auto');
-    const pill = toolbar.querySelector<HTMLSelectElement>('select[aria-label="Window"]')!;
-    expect(pill.value).toBe('24h');
-    expect(pill.parentElement?.parentElement?.className.split(/\s+/)).toContain('ml-auto');
-    // Chromium at 1024: tabs 198 px + gap 8 + pill 69 px = 275 px inside the 321 px column less 16 px row padding.
-    expect(198 + 8 + 69).toBeLessThanOrEqual(321 - 16);
+    expect(toolbar.className.split(/\s+/)).toEqual(expect.arrayContaining(['sl-hairline', 'h-11']));
+    expect(tabs.className.split(/\s+/)).toContain('overflow-x-auto');
+    expect(toolbar.querySelector('select')).toBeNull();
+    const menu = toolbar.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+    expect(menu.getAttribute('aria-label')).toBe('Window: 24h');
+    // The menu is the row's last child, so it sits at the right end.
+    expect(toolbar.lastElementChild?.contains(menu)).toBe(true);
+    act(() => { menu.click(); });
+    const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
+    expect(items.map((item) => item.textContent)).toEqual(['24h', '7d', '30d']);
+    act(() => { items[1].click(); });
+    expect(menu.getAttribute('aria-label')).toBe('Window: 7d');
     expect(assertControlEdges(toolbar.outerHTML)).not.toMatch(BORDER);
     unmount(root, container, queryClient);
   });
@@ -832,9 +770,9 @@ describe('dashboard board fills the width with its columns and makes overflow us
     )!;
     expect(trendingActions.childElementCount).toBe(0);
     expect(trendingActions.className.split(/\s+/)).toContain('empty:hidden');
-    // Flush, square columns.
+    // Each column is its own card with a 12 px radius.
     for (const section of Array.from(list.querySelectorAll('section[data-column-id]')))
-      expect(section.className).not.toMatch(/\brounded/);
+      expect(section.className.split(/\s+/)).toEqual(expect.arrayContaining(['home-panel-card', 'rounded-sm']));
 
     // Removing every column leaves an add-column card that can restore the default board.
     act(() => {
@@ -918,7 +856,7 @@ describe('home below lg starts with coins', () => {
       expect(tabs.map(tab => tab.textContent)).toEqual(['Coins', 'Callouts', 'Top']);
       expect(tabs.map(tab => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
       for (const tab of tabs) {
-        expect(tab.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-base', 'font-medium', 'whitespace-nowrap']));
+        expect(tab.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-lg', 'font-bold', 'whitespace-nowrap']));
       }
       expect(container.querySelector('[role="tabpanel"]')?.getAttribute('aria-labelledby')).toBe(tabs[0].id);
       await waitFor(() => feedOrigin.paths.includes('/v2/rankings/trending'));

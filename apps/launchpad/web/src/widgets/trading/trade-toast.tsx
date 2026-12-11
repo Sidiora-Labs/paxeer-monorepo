@@ -126,7 +126,7 @@ export default function TradeToast({ data, tokenAsset, onDismiss, onShare, shari
           ) : null}
 
           <div className="space-y-1 rounded-sm bg-surface-2 p-2.5">
-            <p className="text-2xs uppercase tracking-wider text-text-faint">
+            <p className="text-sm text-text-muted">
               {data.balanceObservedAt ? `Balance as of ${new Date(data.balanceObservedAt).toLocaleTimeString()}` : 'Updating balance...'}
             </p>
             <div className="flex items-center justify-between gap-3 text-xs">

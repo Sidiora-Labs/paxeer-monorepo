@@ -8,6 +8,7 @@ import { safeExternalDestination } from '@/core/app-foundation/navigation';
 import TokenDescription from '@/widgets/trading/token-description';
 import PoolChat from '@/widgets/trading/pool-chat';
 import TabUnavailable from './tab-unavailable';
+import { MetadataViewer } from '@/features/metadata-media/viewer';
 
 function explorerAddress(address: string): string | null {
   return safeExternalDestination(`https://paxscan.paxeer.app/address/${address}`);
@@ -19,6 +20,8 @@ export default function AboutTab({ poolAddress }: { poolAddress: string }) {
   const loading = snapshot.isPending;
   return <div className="flex flex-col gap-6">
     <TokenDescription poolAddress={poolAddress} />
+    {/* The creator's coin details (full address, name, onchain name, links, image), moved here from the side column. */}
+    {snapshot.isError ? null : <MetadataViewer tokenAddress={data?.pool.tokenAddress ?? ''} tradePanel={null} />}
     <dl aria-label="Coin details" className="flex flex-col gap-1 rounded-md bg-surface-2 px-4 py-2">
       <KeyValueRow label="Coin address" loading={loading} value={data ? <ShortAddress address={data.pool.tokenAddress} explorerHref={explorerAddress(data.pool.tokenAddress)} className="text-text" /> : null} />
       <KeyValueRow label="Pool address" loading={loading} value={data ? <ShortAddress address={data.pool.poolAddress} explorerHref={explorerAddress(data.pool.poolAddress)} className="text-text" /> : null} />

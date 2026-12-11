@@ -199,7 +199,9 @@ describe('portfolio widgets against a real pnl-tracker origin (visitor)', () => 
     expect(openRows[0].querySelectorAll('a')).toHaveLength(1);
     expect(coinRow.textContent).toContain('Position value');
     expect(coinRow.textContent).toContain('Unrealized -$0.75');
-    expect(coinRow.className).toContain('sl-hairline');
+    // Rows are separated by space, not by rules, and are 56 px high on every width.
+    expect(coinRow.className).not.toContain('sl-hairline');
+    expect(coinRow.className).toContain('min-h-list-row');
     expect(coinRow.className).toContain('sl-row-wash-down');
     expect(coinRow.querySelector('svg.lucide-arrow-down-right')).not.toBeNull();
     expect(Array.from(open.container.querySelectorAll('a')).some(link => link.textContent === 'Sell')).toBe(false);
@@ -235,20 +237,20 @@ describe('portfolio widgets against a real pnl-tracker origin (visitor)', () => 
     for (const mode of ['open', 'closed'] as const) {
       const view = mount(<PositionsOpenClosed wallet={fresh} mode={mode} isOwner={false} />);
       const expected = positionsEmptyCopy(mode, false);
-      await waitFor(() => view.container.textContent?.includes(expected.title) ?? false);
+      await waitFor(() => view.container.querySelector('[data-profile-empty]') !== null);
       const text = view.container.textContent ?? '';
-      expect(text).toContain(expected.body);
+      expect(view.container.querySelector('[data-profile-empty]')?.textContent).toBe(`${expected.text}.`);
       expect(text).not.toMatch(/did not load|could not load|failed|IF_|unavailable/i);
       expect(view.container.querySelector('[role="alert"]')).toBeNull();
-      expect(Array.from(view.container.querySelectorAll('a')).some(link => link.textContent === 'Browse coins')).toBe(false);
+      expect(view.container.querySelector('a')).toBeNull();
       unmount(view);
     }
   });
 
   it('gives the owner a next step on an empty open book', () => {
-    expect(positionsEmptyCopy('open', true).action).toEqual({ href: '/explore', label: 'Browse coins' });
+    expect(positionsEmptyCopy('open', true).action).toEqual({ href: '/explore', label: 'browse coins' });
     expect(positionsEmptyCopy('open', false).action).toBeNull();
-    expect(positionsEmptyCopy('closed', false).body).toBe('This wallet has not closed a position yet.');
+    expect(positionsEmptyCopy('closed', false).text).toBe("This wallet hasn't closed a position yet");
   });
 
   it('renders the honest no-snapshot state for a wallet whose owner never signed in (404 NOT_FOUND)', async () => {

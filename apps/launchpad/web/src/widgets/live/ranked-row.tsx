@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { SectionHeader } from '@/ui/primitives';
 import type { LiveDirectoryEntry } from './use-live-directory';
-import { StreamCard, StreamCardPlaceholder } from './stream-card';
+import { StreamCard, StreamTilePlaceholder } from './stream-card';
 
 export type LiveSort = 'viewers' | 'mcap';
 
@@ -22,15 +22,14 @@ export function showAllHref(sort: LiveSort): string {
 
 export const rankedRowSize = 4;
 
-/** Grid columns for stream cards: two per row on phones, three from md, four from xl. */
+/** Grid columns for stream cards on the show-all page: two per row on phones, three from md, four from xl. */
 export const streamGridClass = 'grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4';
 
-/** A ranked row shows exactly one grid row: card 3 from md, card 4 from xl. */
-export function rankedCardVisibility(index: number): string | undefined {
-  if (index === 2) return 'hidden md:block';
-  if (index === 3) return 'hidden xl:block';
-  return undefined;
-}
+/** A section row: one sideways-scrolling line on phones that runs to the screen edges (two cards and a bit in view), four equal columns from md. */
+export const rankedRowListClass = '-mx-4 flex scroll-px-4 gap-4 overflow-x-auto snap-x snap-mandatory px-4 pb-1 md:mx-0 md:grid md:grid-cols-4 md:overflow-visible md:px-0 md:pb-0';
+
+/** Each card of a section row: about five twelfths of the row on phones, one grid column from md. */
+export const rankedRowItemClass = 'w-5/12 min-w-0 shrink-0 snap-start md:w-auto';
 
 export interface RankedRowProps {
   sort: LiveSort;
@@ -51,7 +50,8 @@ export function RankedRow({ sort, entries, creatorLabel, loading = false, placeh
     <section data-live-row={sort} aria-label={liveSortLabels[sort]} className={cn('flex flex-col gap-4', className)}>
       <SectionHeader
         className="items-center"
-        title={<span className="text-md">{liveSortLabels[sort]}</span>}
+        title={liveSortLabels[sort]}
+        titleClassName="text-lg font-semibold"
         level={2}
         loading={loading}
         action={
@@ -63,14 +63,14 @@ export function RankedRow({ sort, entries, creatorLabel, loading = false, placeh
         }
       />
       <div className="relative">
-        <ol className={streamGridClass} aria-label={placeholder ? `${liveSortLabels[sort]}: no streams to show` : undefined}>
+        <ol className={rankedRowListClass} aria-label={placeholder ? `${liveSortLabels[sort]}: no streams to show` : undefined}>
           {frames
             ? Array.from({ length: rankedRowSize }, (_, index) => (
-              <li key={index} aria-hidden="true" className={cn('min-w-0', rankedCardVisibility(index))}><StreamCardPlaceholder loading={loading} /></li>
+              <li key={index} aria-hidden="true" className={rankedRowItemClass}><StreamTilePlaceholder loading={loading} /></li>
             ))
-            : visible.map((entry, index) => (
-              <li key={entry.stream.id} className={cn('min-w-0', rankedCardVisibility(index))}>
-                <StreamCard entry={entry} creatorLabel={creatorLabel(entry.creatorWallet)} />
+            : visible.map(entry => (
+              <li key={entry.stream.id} className={rankedRowItemClass}>
+                <StreamCard layout="tile" entry={entry} creatorLabel={creatorLabel(entry.creatorWallet)} />
               </li>
             ))}
         </ol>
