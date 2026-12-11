@@ -7,10 +7,12 @@ import {
   createPublicClient,
   createWalletClient,
   createTestClient,
+  decodeFunctionData,
   defineChain,
   http,
   parseAbi,
   type Address,
+  type Hex,
   type PublicClient,
   type WalletClient,
 } from 'viem';
@@ -18,6 +20,7 @@ import {
   ChainCreationAdapter,
   KnownPurchaseNotSubmittedError,
   creationFunding,
+  type FirstPurchaseQuote,
   type LaunchDeployment,
 } from './creation-adapters';
 import {
@@ -269,21 +272,61 @@ it('executes creation fee, exact approval, native hash resolution and protected 
       true
     );
     await controller.approvePurchase(attempt.intentId);
-    const expiredQuote = await controller.reviewPurchase(attempt.intentId, 100);
+    const reviewed = await controller.reviewPurchase(attempt.intentId, 100);
+    expect(BigInt(reviewed.minOutRaw)).toBe((BigInt(reviewed.amountOutRaw) * 9900n) / 10000n);
+    expect(BigInt(reviewed.minOutRaw)).toBeGreaterThan(1n);
     const nonce = await client.getTransactionCount({ address: fixture.creator });
-    await new Promise(resolve => setTimeout(resolve, Math.max(0, expiredQuote.expiresAt - Date.now() + 10)));
-    await expect(controller.buy(attempt.intentId, false, false)).rejects.toBeInstanceOf(KnownPurchaseNotSubmittedError);
-    expect(controller.state.busy).toBe(false);
-    expect(controller.state.quote).toBeUndefined();
-    expect(controller.state.phase).toBe('resolved');
-    expect((await storage.history())[0].purchaseState).toBe('review_required');
-    expect((await storage.history())[0].purchaseTxHash).toBeUndefined();
+    const reviewState = (await storage.history())[0].purchaseState;
+    // Wait past the reviewed expiresAt: freshness is judged again at send time.
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, reviewed.expiresAt - Date.now() + 10)));
+    expect(Date.now()).toBeGreaterThan(reviewed.expiresAt);
+    // A reviewed deadline less than 30 s ahead is still refused before any wallet request.
+    await expect(
+      adapter.sendPurchase({ ...reviewed, deadline: Date.now() + 29_000 }, scope)
+    ).rejects.toBeInstanceOf(KnownPurchaseNotSubmittedError);
     expect(await client.getTransactionCount({ address: fixture.creator })).toBe(nonce);
-    const quote = await controller.reviewPurchase(attempt.intentId, 100);
-    expect(BigInt(quote.minOutRaw)).toBe((BigInt(quote.amountOutRaw) * 9900n) / 10000n);
-    expect(BigInt(quote.minOutRaw)).toBeGreaterThan(1n);
+    expect((await storage.history())[0].purchaseState).toBe(reviewState);
+    expect((await storage.history())[0].purchaseTxHash).toBeUndefined();
+    expect(controller.state.phase).toBe('purchase_review');
+    expect(controller.state.quote).toBeDefined();
+    // The open review, expired by its own expiresAt, is sent once with the reviewed
+    // minimum and deadline, or those of a no-worse automatic re-quote.
     const purchase = await controller.buy(attempt.intentId, false, false);
     const buy = purchase.purchaseTxHash!;
+    expect(purchase.purchaseState).toBe('submitted');
+    expect(controller.state.busy).toBe(false);
+    expect(controller.state.quote).toBeUndefined();
+    expect(controller.state.phase).toBe('purchase_submitted');
+    expect((await storage.history())[0].purchaseTxHash).toBe(buy);
+    expect(await client.getTransactionCount({ address: fixture.creator })).toBe(nonce + 1);
+    const quote = JSON.parse(purchase.purchaseReview!) as FirstPurchaseQuote;
+    if (quote.deadline === reviewed.deadline) {
+      expect(quote).toEqual(reviewed);
+    } else {
+      expect(quote).toMatchObject({
+        pool: reviewed.pool,
+        creator: reviewed.creator,
+        amountInRaw: reviewed.amountInRaw,
+        slippageBps: reviewed.slippageBps,
+        accountEpoch: reviewed.accountEpoch,
+        deploymentRevision: reviewed.deploymentRevision,
+      });
+      expect(quote.priceImpactBps < 500 || quote.priceImpactBps <= reviewed.priceImpactBps).toBe(true);
+      expect(quote.deadline).toBeGreaterThan(reviewed.deadline);
+    }
+    expect(BigInt(quote.minOutRaw)).toBe((BigInt(quote.amountOutRaw) * 9900n) / 10000n);
+    expect(BigInt(quote.minOutRaw)).toBeGreaterThan(1n);
+    const sent = await client.getTransaction({ hash: buy as Hex });
+    expect(sent.to?.toLowerCase()).toBe(fixture.deployment.router.toLowerCase());
+    const call = decodeFunctionData({
+      abi: parseAbi(['function buy(address pool,uint256 usdlAmountIn,uint256 minTokensOut,uint256 deadline) returns (uint256)']),
+      data: sent.input,
+    });
+    expect(call.functionName).toBe('buy');
+    expect(call.args[0].toLowerCase()).toBe(quote.pool.toLowerCase());
+    expect(call.args[1]).toBe(BigInt(quote.amountInRaw));
+    expect(call.args[2]).toBe(BigInt(quote.minOutRaw));
+    expect(call.args[3]).toBe(BigInt(Math.floor(quote.deadline / 1000)));
     expect((await adapter.purchaseReceipt(buy, quote)).status).toBe('success');
     await controller.resumePurchase(attempt.intentId);
     expect(controller.state.attempt?.purchaseState).toBe('confirmed');
