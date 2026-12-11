@@ -102,6 +102,8 @@ const OUTLINE_REMOVED_ON_PURPOSE: Array<{ file: string; snippet: string; reason:
   { file: 'ui/primitives/states.tsx', snippet: 'tabIndex={autoFocus ? -1 : undefined}', reason: 'heading outside the tab order, focused by script to announce the state' },
   { file: 'ui/shared/platform-rules-modal.tsx', snippet: 'font-semibold text-md text-text leading-tight outline-none!', reason: 'focused by script only, not a Tab stop' },
   { file: 'ui/primitives/overlays.tsx', snippet: "'text-md font-semibold text-text outline-none!'", reason: 'focused by script only, not a Tab stop' },
+  { file: 'shell/mobile-bottom-nav.tsx', snippet: '<h2 tabIndex={-1} data-autofocus className="text-md font-semibold text-text outline-none!">', reason: 'focused by script only, not a Tab stop' },
+  { file: 'widgets/trading/trade-panel-parts.tsx', snippet: 'bg-transparent text-md font-semibold text-text tabular-nums placeholder:text-text-faint outline-none', reason: 'input inside a .sl-field wrapper, which draws the ring' },
   { file: 'widgets/social/callout-card.tsx', snippet: 'whitespace-pre-wrap break-words text-base text-text outline-none', reason: 'expanded text outside the tab order, focused by script after Show more' },
   { file: 'widgets/social/callouts-rail.tsx', snippet: 'tabIndex={-1}', reason: 'list outside the tab order, focused by script after scrolling to the top' },
 ];

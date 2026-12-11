@@ -32,6 +32,7 @@ const {
   FeeLine,
   SHARE_PCTS,
 } = await import('./trade-panel-parts');
+const primitives = await import('@/ui/primitives');
 
 const noop = () => {};
 // The settings popover reads its offset from the surface tokens the app stylesheet defines.
@@ -216,6 +217,85 @@ describe('coin page trade panel', () => {
     trade.current = fixture({ ...SIGNED_IN, journeyState: { attempts: [attempt] } });
     const container = render(<TradePanel poolAddress="0x00000000000000000000000000000000000000b0" />);
     expect(container.querySelector('section[aria-label="Recent trades"]')).not.toBeNull();
+  });
+
+  test('amountFieldUsesTheSharedFieldRing', () => {
+    const { FormField } = primitives;
+    // Any utility that draws, removes or offsets an outline, or colours the edge, would sit above the field rules.
+    const ownRing = (names: string[]) => names.filter(name => /^(?:[\w-]+:)*!?(?:outline|ring)(?:-[\w[\]().%-]+)?!?$/.test(name) || name.startsWith('focus-within:'));
+    const edgeColour = (names: string[]) => names.filter(name => /^(?:[\w-]+:)*!?border-(?!\d|x\b|y\b|[trbl]\b)[\w-]+!?$/.test(name));
+    for (const errorCode of [undefined, 'invalid_decimal']) {
+      const container = render(<AmountInput look="field" currencySign="$" amount="25" onChange={noop} inputDecimals={6} inputSymbol="USDL" onCycleUnit={noop} errorCode={errorCode} />);
+      const field = container.querySelector<HTMLElement>('[data-amount-field]')!;
+      const input = field.querySelector('input')!;
+      expect(classes(field)).toContain('sl-field');
+      expect(ownRing(classes(field))).toEqual([]);
+      // Height, radius and surface stay; the sign, the value and the unit chip stay inside the shell.
+      expect(classes(field)).toEqual(expect.arrayContaining(['min-h-control-height-md', 'rounded-sm', 'bg-surface-2']));
+      expect(field.querySelector('[data-currency-sign]')).not.toBeNull();
+      expect(field.querySelector('[data-unit-chip]')).not.toBeNull();
+      expect(input.closest('.sl-field')).toBe(field);
+      if (errorCode) {
+        // As on the shared input: the input carries aria-invalid and the .sl-field rule draws the danger edge, so the
+        // shell carries no edge colour of its own that would sit above that rule.
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        expect(field.matches('.sl-field:has([aria-invalid="true"])')).toBe(true);
+        expect(edgeColour(classes(field))).toEqual([]);
+      } else {
+        expect(input.hasAttribute('aria-invalid')).toBe(false);
+        expect(field.matches('.sl-field:has([aria-invalid="true"])')).toBe(false);
+      }
+    }
+    const shared = render(<FormField id="shared-amount" label="Amount" invalid inputProps={{ value: '', onChange: noop }} />);
+    const shell = shared.querySelector<HTMLElement>('.sl-field')!;
+    expect(shell.matches('.sl-field:has([aria-invalid="true"])')).toBe(true);
+    expect(edgeColour(classes(shell))).toEqual([]);
+    expect(ownRing(classes(shell))).toEqual([]);
+  });
+
+  test('tradeRecoveryReachableWithoutHistory', () => {
+    const recoverHash = vi.fn(async () => {});
+    const recoveryControls = (container: HTMLElement) => Array.from(container.querySelectorAll('summary')).filter(summary => summary.textContent === 'Find a trade by transaction ID');
+    const strip = (container: HTMLElement) => container.querySelector('section[aria-label="Recent trades"]');
+
+    // Signed in, nothing in this browser: one quiet control under the fee line opens the recovery form.
+    trade.current = fixture({ ...SIGNED_IN, journey: { recoverHash }, journeyState: { attempts: [] } });
+    const empty = render(<TradePanel poolAddress="0x00000000000000000000000000000000000000b0" />);
+    expect(strip(empty)).toBeNull();
+    const [summary] = recoveryControls(empty);
+    expect(recoveryControls(empty)).toHaveLength(1);
+    const control = summary.closest('details')!;
+    expect(empty.querySelector('[data-trade-piece="fee"]')?.nextElementSibling).toBe(control);
+    expect(classes(summary)).toEqual(expect.arrayContaining(['text-sm', 'text-text-muted']));
+    expect([...classes(control), ...classes(summary)].filter(name => /^(?:bg-|border|rounded|shadow|p[xy]?-)/.test(name))).toEqual([]);
+    expect(control.open).toBe(false);
+    act(() => { summary.click(); });
+    expect(control.open).toBe(true);
+    const hashInput = control.querySelector<HTMLInputElement>('input[aria-label="Transaction ID"]')!;
+    expect(hashInput).not.toBeNull();
+    expect(control.querySelector('select[aria-label="Trade type"]')).not.toBeNull();
+    const hash = `0x${'cd'.repeat(32)}`;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(hashInput, hash);
+      hashInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const find = Array.from(control.querySelectorAll('button')).find(button => button.textContent === 'Find trade')!;
+    act(() => { find.click(); });
+    expect(recoverHash).toHaveBeenCalledWith(hash, 'buy');
+
+    // With history the strip shows as before, holding the form, and the extra control is not drawn.
+    const attempt = { attempt: { txHash: `0x${'ab'.repeat(32)}`, action: 'buy', submittedAt: 1 }, state: 'confirmed_success', receipt: { blockNumber: 1n } };
+    trade.current = fixture({ ...SIGNED_IN, journey: { recoverHash }, journeyState: { attempts: [attempt] } });
+    const withHistory = render(<TradePanel poolAddress="0x00000000000000000000000000000000000000b0" />);
+    expect(strip(withHistory)).not.toBeNull();
+    expect(recoveryControls(withHistory)).toHaveLength(1);
+    expect(strip(withHistory)!.contains(recoveryControls(withHistory)[0])).toBe(true);
+
+    // Signed out: neither.
+    trade.current = fixture();
+    const signedOut = render(<TradePanel poolAddress="0x00000000000000000000000000000000000000b0" />);
+    expect(strip(signedOut)).toBeNull();
+    expect(recoveryControls(signedOut)).toEqual([]);
   });
 
   test('sheetPanelPutsCloseBesideSettingsAndTallerAction', () => {

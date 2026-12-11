@@ -125,9 +125,11 @@ export function AmountInput({ amount, onChange, inputDecimals, inputSymbol = 'US
   if (look === 'field') {
     return (
       <div data-trade-piece="amount" className="space-y-1.5">
+        {/* A .sl-field shell like the shared text input: keyboard focus draws the one ring on the shell, a click draws
+            none, and the input's aria-invalid gives the shell its danger edge, so no edge colour is set here when invalid. */}
         <div
           data-amount-field=""
-          className={cn('flex min-h-control-height-md min-w-0 items-center gap-1.5 rounded-sm border bg-surface-2 pl-3 pr-1.5 transition-colors duration-fast focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-focus', invalid ? 'border-danger' : 'border-surface-3')}
+          className={cn('sl-field flex min-h-control-height-md min-w-0 items-center gap-1.5 rounded-sm border bg-surface-2 pl-3 pr-1.5 transition-colors duration-fast', !invalid && 'border-surface-3')}
         >
           <label htmlFor={inputId} className="sr-only">Trade amount in {unit}</label>
           {currencySign ? <span data-currency-sign="" aria-hidden="true" className="shrink-0 text-md font-semibold text-text-muted">{currencySign}</span> : null}

@@ -282,6 +282,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
   const minOutRaw = t.minOut ? BigInt(t.minOut) : null;
   const preview = tradePreviewState({ ...t, validAmount, tradeReady });
   const quoteLoading = preview.loading;
+  const hasHistory = hasTradeHistory(t.journeyState);
 
   return (
     <>
@@ -374,6 +375,9 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
 
         <FeeLine feePercent={t.feePercent} slippageBps={t.slippageBps} />
 
+        {/* With no trades in this browser, the way to recover one made elsewhere stays one quiet line. */}
+        {tradeReady && !hasHistory ? <TransactionStatus journey={t.journey} state={t.journeyState} recoveryOnly /> : null}
+
         <QuickAmounts
           side={side}
           amount={t.amount}
@@ -404,7 +408,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
           </details>
         ) : null}
 
-        {hasTradeHistory(t.journeyState) ? <TransactionStatus journey={t.journey} state={t.journeyState} /> : null}
+        {hasHistory ? <TransactionStatus journey={t.journey} state={t.journeyState} /> : null}
 
         {tradeReady && t.address && t.canShare ? (
           <SharePnlButton
