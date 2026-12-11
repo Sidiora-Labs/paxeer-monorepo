@@ -448,7 +448,7 @@ func (h *Hub) RunConnected(ctx context.Context, consumer *natsdriver.Consumer, b
 	go func() {
 		defer workers.Done()
 		results <- consumer.Run(runCtx, func(ctx context.Context, message *natsdriver.Message) error {
-			return h.durable.ConsumeSocialBroker(ctx, message, broker.Subject, broker.Stream)
+			return h.background.ConsumeSocialBroker(ctx, message, broker.Subject, broker.Stream)
 		})
 	}()
 	ticker := time.NewTicker(250 * time.Millisecond)
@@ -460,18 +460,24 @@ func (h *Hub) RunConnected(ctx context.Context, consumer *natsdriver.Consumer, b
 		case err := <-results:
 			return err
 		case <-ticker.C:
-			if _, err := h.durable.DrainOutbox(runCtx, 100, broker.Publish); err != nil {
-				h.logErr("durable social publisher", err)
-			}
-			if _, err := h.durable.DrainControlOutbox(runCtx, 100, func(ctx context.Context, id, wallet string, payload []byte) error {
-				return broker.Publish(ctx, id, []string{h.namespace + dmChannelPrefix + wallet}, payload)
-			}); err != nil {
-				h.logErr("durable social read publisher", err)
-			}
-			if _, err := h.durable.DrainLiveOutbox(runCtx, 100, h.pub); err != nil {
-				h.logErr("durable social live delivery", err)
-			}
+			h.drainConnected(runCtx, broker)
 		}
+	}
+}
+
+// drainConnected runs one pass of the connected outbox, read-control and
+// live drains on the background store.
+func (h *Hub) drainConnected(ctx context.Context, broker SocialBroker) {
+	if _, err := h.background.DrainOutbox(ctx, 100, broker.Publish); err != nil {
+		h.logErr("durable social publisher", err)
+	}
+	if _, err := h.background.DrainControlOutbox(ctx, 100, func(ctx context.Context, id, wallet string, payload []byte) error {
+		return broker.Publish(ctx, id, []string{h.namespace + dmChannelPrefix + wallet}, payload)
+	}); err != nil {
+		h.logErr("durable social read publisher", err)
+	}
+	if _, err := h.background.DrainLiveOutbox(ctx, 100, h.pub); err != nil {
+		h.logErr("durable social live delivery", err)
 	}
 }
 

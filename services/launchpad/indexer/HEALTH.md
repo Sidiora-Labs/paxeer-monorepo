@@ -28,7 +28,18 @@ minus `lastProcessedBlock`, never below zero), `standingHeightPasses`, and
 `historicalPaused` (historical reads paused in favour of live work). The
 fields are `null` until a head has been observed or where the instance has no
 committed head source; `lagBlocks` is `null` when the watermark cannot be
-read. `status` is `degraded` with HTTP 503 when `lagBlocks` is over 600.
+read. `status` is `degraded` when `lagBlocks` is over 600.
+
+While it catches up, `/status` keeps answering HTTP 200 with the full document.
+An instance reading through a long gap is healthy and can stay more than 600
+blocks behind for hours; during that time the document says `degraded` and
+carries `headHeight` and `lagBlocks`, so readers see how far behind it is
+without losing the document. Lag alone never changes the HTTP code: `/status`
+answers 503 only for an unavailable component (`status` is `unavailable`,
+listed in `unavailableComponents`) or for unhealthy delivery (quarantined rows
+or unpublished events older than the delivery lag budget, `status` is
+`degraded`). A standing lease holder is reported through
+`standingHeightPasses`; whether it is ready is decided by `/health/ready`.
 
 The internal listener also serves `/internal/source-selection` for signed source
 selection and `GET /internal/ranking-evidence` for cutoff-bound pause evidence.

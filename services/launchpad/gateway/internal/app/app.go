@@ -88,6 +88,9 @@ type App struct {
 	pool        *pgxpool.Pool
 	redis       *goredis.Client
 	logger      *slog.Logger
+
+	// controlBatchPool carries the control workers (batch query class).
+	controlBatchPool *pgxpool.Pool
 }
 
 // New opens the Redis pool + per-bucket R2 clients and builds the HTTP router
@@ -118,7 +121,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		secretChecks["secrets"] = secretCheck
 	}
 
-	var pool, controlPool *pgxpool.Pool
+	var pool, controlPool, controlBatch *pgxpool.Pool
 	var runtimeBinding gatewayRuntimeBinding
 	if cfg.NodeEnv == nodeEnvironmentProduction {
 		var err error
@@ -129,10 +132,19 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if err != nil {
 			return nil, err
 		}
+		// The control workers run on the batch-class control pool the
+		// budget names; the control HTTP routes keep controlPool.
+		controlBatch, err = cfg.OpenControlBatchPool(ctx, runtimeBinding.Pools)
+		if err != nil {
+			runtimedb.ClosePool(pool)
+			runtimedb.ClosePool(controlPool)
+			return nil, err
+		}
 		defer func() {
 			if !secretOwned {
 				runtimedb.ClosePool(pool)
 				runtimedb.ClosePool(controlPool)
+				runtimedb.ClosePool(controlBatch)
 			}
 		}()
 	}
@@ -230,7 +242,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 
 	var connected *gatewayConnectedRuntime
 	if cfg.NodeEnv == nodeEnvironmentProduction {
-		connected, err = newGatewayConnectedRuntime(ctx, cfg, pool, controlPool, runtimeBinding, rdb, objCache, readers, logger)
+		connected, err = newGatewayConnectedRuntimeWithBatch(ctx, cfg, pool, controlPool, controlBatch, runtimeBinding, rdb, objCache, readers, logger)
 		if err != nil {
 			return nil, err
 		}
@@ -418,7 +430,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		return nil, err
 	}
 	secretOwned = true
-	result := &App{secretStop: secretStop, tracker: tracker, Router: runtimeHandler(tracker, publicGatewayHandler(mux, cfg), metrics), identity: identity, rpc: identityRPC, pool: pool, controlPool: controlPool, redis: rdb, logger: logger}
+	result := &App{secretStop: secretStop, tracker: tracker, Router: runtimeHandler(tracker, publicGatewayHandler(mux, cfg), metrics), identity: identity, rpc: identityRPC, pool: pool, controlPool: controlPool, controlBatchPool: controlBatch, redis: rdb, logger: logger}
 	result.devIdentity = devIdentity
 	if connected != nil {
 		result.privateRouter = privateRouter
@@ -559,6 +571,9 @@ func (a *App) Close() {
 	}
 	if a.secretStop != nil {
 		a.secretStop()
+	}
+	if a.controlBatchPool != nil {
+		runtimedb.ClosePool(a.controlBatchPool)
 	}
 	if a.controlPool != nil {
 		runtimedb.ClosePool(a.controlPool)
@@ -781,6 +796,7 @@ type gatewayConnectedRuntime struct {
 	socket            *proxy.ConnectedWS
 	approved          *serve.Approved
 	control           *control.Runtime
+	controlWorkers    *control.Runtime
 	controlHandler    http.Handler
 	mediaAuthority    *mediastore.Authority
 	objectCache       *cache.Cache
@@ -1081,6 +1097,12 @@ func prepareGatewayConnectedRuntime(ctx context.Context, cfg config.Config, pool
 }
 
 func newGatewayConnectedRuntime(ctx context.Context, cfg config.Config, pool, controlPool *pgxpool.Pool, binding gatewayRuntimeBinding, rdb *goredis.Client, objectCache *cache.Cache, readers map[string]serve.Reader, logger *slog.Logger) (*gatewayConnectedRuntime, error) {
+	return newGatewayConnectedRuntimeWithBatch(ctx, cfg, pool, controlPool, nil, binding, rdb, objectCache, readers, logger)
+}
+
+// newGatewayConnectedRuntimeWithBatch builds the connected runtime with the
+// control workers on controlBatch when it is set; the caller owns the pools.
+func newGatewayConnectedRuntimeWithBatch(ctx context.Context, cfg config.Config, pool, controlPool, controlBatch *pgxpool.Pool, binding gatewayRuntimeBinding, rdb *goredis.Client, objectCache *cache.Cache, readers map[string]serve.Reader, logger *slog.Logger) (*gatewayConnectedRuntime, error) {
 	prepared, e := prepareGatewayConnectedRuntime(ctx, cfg, pool, controlPool, binding, rdb, objectCache, readers, logger)
 	if e != nil {
 		return nil, e
@@ -1098,7 +1120,7 @@ func newGatewayConnectedRuntime(ctx context.Context, cfg config.Config, pool, co
 	if e = mediaAuthority.ReplayTombstones(ctx); e != nil {
 		return nil, e
 	}
-	if e = runtime.configureControl(ctx, cfg, pool, controlPool, authority, clientTLS, secret); e != nil {
+	if e = runtime.configureControlWithBatch(ctx, cfg, pool, controlPool, controlBatch, authority, clientTLS, secret); e != nil {
 		return nil, e
 	}
 	if e = runtime.configureObjects(ctx, cfg, secret); e != nil {
@@ -1256,7 +1278,11 @@ func (r *gatewayConnectedRuntime) controlFailure() error {
 func (r *gatewayConnectedRuntime) superviseControl() {
 	run, wait := r.controlRun, r.controlWait
 	if run == nil {
-		run = r.control.RunReporting
+		workers := r.controlWorkers
+		if workers == nil {
+			workers = r.control
+		}
+		run = workers.RunReporting
 	}
 	if wait == nil {
 		wait = waitRuntimeStep
@@ -1322,6 +1348,11 @@ func (r *gatewayConnectedRuntime) ready(ctx context.Context) error {
 func (r *gatewayConnectedRuntime) dependenciesReady(ctx context.Context) error {
 	if e := r.control.Ready(ctx); e != nil {
 		return e
+	}
+	if r.controlWorkers != nil && r.controlWorkers != r.control {
+		if e := r.controlWorkers.Ready(ctx); e != nil {
+			return e
+		}
 	}
 	if r.nc == nil || !r.nc.IsConnected() {
 		return errors.New("identity broker unavailable")
@@ -1507,7 +1538,7 @@ func (r *gatewayConnectedRuntime) newControlRuntime(ctx context.Context, cfg con
 			return nil, e
 		}
 	}
-	runtime, e := control.NewRuntime(configuration)
+	runtime, e := controlRuntimeConstructor(configuration)
 	if e != nil {
 		return nil, e
 	}
@@ -1515,13 +1546,24 @@ func (r *gatewayConnectedRuntime) newControlRuntime(ctx context.Context, cfg con
 }
 
 func (r *gatewayConnectedRuntime) configureControl(ctx context.Context, cfg config.Config, identityPool, controlPool *pgxpool.Pool, authority proxy.RequestIdentityAuthority, clientTLS *tls.Config, secret func(string) (string, error)) error {
-	var e error
-	r.control, e = r.newControlRuntime(ctx, cfg, identityPool, controlPool, authority, clientTLS, secret)
+	return r.configureControlWithBatch(ctx, cfg, identityPool, controlPool, nil, authority, clientTLS, secret)
+}
+
+// configureControlWithBatch builds the control runtimes: the control HTTP
+// routes on the interactive control pool and, with a distinct batch control
+// pool, the control workers on a second runtime over that pool.
+func (r *gatewayConnectedRuntime) configureControlWithBatch(ctx context.Context, cfg config.Config, identityPool, controlPool, controlBatch *pgxpool.Pool, authority proxy.RequestIdentityAuthority, clientTLS *tls.Config, secret func(string) (string, error)) error {
+	e := r.openControlRuntimes(ctx, cfg, identityPool, controlPool, controlBatch, authority, clientTLS, secret)
 	if e != nil {
 		return e
 	}
 	if e = r.control.Ready(ctx); e != nil {
 		return e
+	}
+	if r.controlWorkers != r.control {
+		if e = r.controlWorkers.Ready(ctx); e != nil {
+			return e
+		}
 	}
 	handler := r.control.Handler()
 	r.controlHandler = http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {

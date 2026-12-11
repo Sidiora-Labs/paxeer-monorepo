@@ -30,6 +30,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 	goredis "github.com/redis/go-redis/v9"
 
 	sharedhttp "github.com/Sidiora-Technologies/KindleLaunch/shared/http"
@@ -55,6 +56,11 @@ type Deps struct {
 	// Sub is a DEDICATED client for the pub/sub subscriber (a subscribed
 	// connection cannot issue other commands).
 	Sub *goredis.Client
+
+	// BackgroundPool, when set, carries the connected drains (social broker
+	// consumption and the outbox, read-control and live drains) on a copy of
+	// Durable; the send path keeps Durable's pool.
+	BackgroundPool *pgxpool.Pool
 
 	MaxMessageLength int
 	RateWindow       time.Duration
@@ -89,6 +95,7 @@ type Hub struct {
 
 	namespace    string
 	durable      *DurableStore
+	background   *DurableStore
 	authenticate AuthenticateUpgrade
 	q            sqlcdb.Querier
 	pub          *goredis.Client
@@ -161,6 +168,12 @@ func New(d Deps) *Hub {
 		if h.durable.Admission == nil {
 			h.durable.Admission = h.admitSend
 		}
+	}
+	h.background = h.durable
+	if h.durable != nil && d.BackgroundPool != nil && d.BackgroundPool != h.durable.Pool {
+		background := *h.durable
+		background.Pool = d.BackgroundPool
+		h.background = &background
 	}
 	h.ps = d.Sub.Subscribe(context.Background())
 	return h

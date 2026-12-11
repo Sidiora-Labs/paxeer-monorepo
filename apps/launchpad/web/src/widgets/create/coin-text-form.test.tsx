@@ -38,7 +38,7 @@ function coinCreationFormKeepsItsTextBounds() {
     expect(validateCreationDraft(coinDraft({ [field]: 'A'.repeat(max + 1) }))[field]).toBe('invalid_text');
     expect(validateCreationDraft(coinDraft({ [field]: '🪙'.repeat(Math.floor(max / 4) + 1) }))[field]).toBe('invalid_text');
     expect(validateCreationDraft(coinDraft({ [field]: '' }))[field]).toBe('invalid_text');
-    expect(validateCreationDraft(coinDraft({ [field]: ' ' }))).toEqual({});
+    expect(validateCreationDraft(coinDraft({ [field]: ' ' }))[field]).toBe('invalid_text');
     expect(validateCreationDraft(coinDraft({ [field]: '\u0000' }))[field]).toBe('unsafe_text');
     expect(validateCreationDraft(coinDraft({ [field]: 'A'.repeat(100) }))[field]).toBe('invalid_text');
   }

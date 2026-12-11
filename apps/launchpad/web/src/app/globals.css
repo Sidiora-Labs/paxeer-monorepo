@@ -390,7 +390,3 @@
 .sl-chat-log:focus-visible {
   outline-offset: calc(-1 * var(--sl-focus-width));
 }
-
-.chat-state {
-  container-type: normal;
-}

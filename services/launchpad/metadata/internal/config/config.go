@@ -381,26 +381,7 @@ func (c *Config) OpenRuntimePool(ctx context.Context, role string, legacy runtim
 	if c.NodeEnv != productionEnv {
 		return runtimedb.NewPool(ctx, c.DatabaseURL, legacy)
 	}
-	switch c.RuntimeProfile {
-	case "container":
-		if c.Port != 8080 || c.BindAddress != "0.0.0.0" {
-			return nil, fmt.Errorf("container_bind_mismatch")
-		}
-	case "owned_local":
-		if c.BindAddress != "127.0.0.1" {
-			return nil, fmt.Errorf("owned_loopback_required")
-		}
-	default:
-		return nil, fmt.Errorf("runtime_profile_required")
-	}
-	if (c.RuntimeBudgetFile == "" && c.RuntimeBudgetDocument == "") || c.RuntimePoolID == "" || c.RuntimeInstanceID == "" {
-		return nil, fmt.Errorf("runtime_pool_configuration_missing")
-	}
-	data, err := boundBytes(c.RuntimeBudgetFile, c.RuntimeBudgetDocument, c.RuntimeBudgetSHA256)
-	if err != nil {
-		return nil, fmt.Errorf("runtime_budget_binding_mismatch")
-	}
-	budget, err := dbproduction.ParseConnectionBudget(data)
+	budget, err := c.runtimeBudget()
 	if err != nil {
 		return nil, err
 	}
@@ -424,6 +405,66 @@ func (c *Config) OpenRuntimePool(ctx context.Context, role string, legacy runtim
 		return nil, err
 	}
 	return pool, nil
+}
+
+// OpenBatchRuntimePool opens the batch-class pool of the media retention
+// worker. Production reads the single batch allocation the bound budget names
+// for the role and fails closed without one; the pool is pinned to the
+// metadata schema like the interactive pool, whose schema check already ran.
+// The worker holds its leader connection while its three work classes run, so
+// the allocation must admit four connections. Other environments have no
+// budget and share the interactive pool.
+func (c *Config) OpenBatchRuntimePool(ctx context.Context, role string, interactive *pgxpool.Pool) (*pgxpool.Pool, error) {
+	if c.NodeEnv != productionEnv {
+		if interactive == nil {
+			return nil, fmt.Errorf("runtime_batch_pool_requires_interactive_pool")
+		}
+		return interactive, nil
+	}
+	budget, err := c.runtimeBudget()
+	if err != nil {
+		return nil, err
+	}
+	options, err := budget.BatchPoolOptions(role, c.RuntimeInstanceID)
+	if err != nil {
+		return nil, err
+	}
+	if options.PoolID == c.RuntimePoolID || options.QueryClass != runtimedb.Batch || options.Transport != runtimedb.TransportDirect {
+		return nil, fmt.Errorf("runtime_batch_pool_allocation_invalid")
+	}
+	if options.MaxConns < 4 {
+		return nil, fmt.Errorf("metadata_batch_pool_requires_four_connections")
+	}
+	ownedURL, err := c.ownedDatabaseURL()
+	if err != nil {
+		return nil, err
+	}
+	return runtimedb.NewPool(ctx, ownedURL, options)
+}
+
+// runtimeBudget checks the production runtime profile and returns the bound
+// connection budget.
+func (c *Config) runtimeBudget() (dbproduction.ConnectionBudget, error) {
+	switch c.RuntimeProfile {
+	case "container":
+		if c.Port != 8080 || c.BindAddress != "0.0.0.0" {
+			return dbproduction.ConnectionBudget{}, fmt.Errorf("container_bind_mismatch")
+		}
+	case "owned_local":
+		if c.BindAddress != "127.0.0.1" {
+			return dbproduction.ConnectionBudget{}, fmt.Errorf("owned_loopback_required")
+		}
+	default:
+		return dbproduction.ConnectionBudget{}, fmt.Errorf("runtime_profile_required")
+	}
+	if (c.RuntimeBudgetFile == "" && c.RuntimeBudgetDocument == "") || c.RuntimePoolID == "" || c.RuntimeInstanceID == "" {
+		return dbproduction.ConnectionBudget{}, fmt.Errorf("runtime_pool_configuration_missing")
+	}
+	data, err := boundBytes(c.RuntimeBudgetFile, c.RuntimeBudgetDocument, c.RuntimeBudgetSHA256)
+	if err != nil {
+		return dbproduction.ConnectionBudget{}, fmt.Errorf("runtime_budget_binding_mismatch")
+	}
+	return dbproduction.ParseConnectionBudget(data)
 }
 func (c *Config) CheckRuntimeSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	if c.NodeEnv != productionEnv {

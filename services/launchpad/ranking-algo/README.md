@@ -21,3 +21,5 @@ refresh also requires the visibility observation to be at or before its cutoff
 and no more than 60 seconds earlier. On the service path, visibility is read first
 and the cutoff is then taken from the database clock. Empty markets do not bypass
 source completeness, accounting coherence or publication checks.
+
+The health listener that runs beside the TLS listener answers `GET /health/build` without a key, with the commit the binary was built from (`unknown` when none was linked).

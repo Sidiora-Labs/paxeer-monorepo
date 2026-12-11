@@ -568,6 +568,50 @@ func (c *Config) RuntimePoolOptions(split RuntimePoolSplit) (runtimedb.PoolOptio
 	return options, nil
 }
 
+// ControlBatchPoolOptions returns the batch-class control pool of the
+// control workers. It validates the reviewed split first, then reads the
+// single batch allocation the bound budget names for mediagatewayd; the
+// control HTTP routes and readiness keep the split's interactive pool.
+func (c *Config) ControlBatchPoolOptions(split RuntimePoolSplit) (runtimedb.PoolOptions, error) {
+	if _, err := c.RuntimePoolOptions(split); err != nil {
+		return runtimedb.PoolOptions{}, err
+	}
+	data, err := boundBytes(c.RuntimeBudgetFile, c.RuntimeBudgetDocument, c.RuntimeBudgetSHA256)
+	if err != nil {
+		return runtimedb.PoolOptions{}, fmt.Errorf("runtime_budget_binding_mismatch")
+	}
+	budget, err := dbproduction.ParseConnectionBudget(data)
+	if err != nil {
+		return runtimedb.PoolOptions{}, err
+	}
+	options, err := budget.BatchPoolOptions("mediagatewayd", c.RuntimeInstanceID)
+	if err != nil {
+		return runtimedb.PoolOptions{}, err
+	}
+	if options.Transport != runtimedb.TransportDirect || options.DatabaseUser != "control_runtime" || options.QueryClass != runtimedb.Batch || options.PoolID == split.ControlPoolID || options.PoolID == split.IdentityPoolID {
+		return runtimedb.PoolOptions{}, fmt.Errorf("control_batch_pool_allocation_invalid")
+	}
+	return options, nil
+}
+
+// OpenControlBatchPool opens the batch-class control pool with the control
+// database credential. The schema was already checked on the identity pool.
+func (c *Config) OpenControlBatchPool(ctx context.Context, split RuntimePoolSplit) (*pgxpool.Pool, error) {
+	options, err := c.ControlBatchPoolOptions(split)
+	if err != nil {
+		return nil, err
+	}
+	provider, err := sharedsecrets.NewChecked(sharedsecrets.Options{Provider: sharedsecrets.ProviderType(c.SecretsProvider), CacheTTL: 0})
+	if err != nil {
+		return nil, err
+	}
+	credential, err := provider.GetRequired(ctx, split.ControlCredentialReference)
+	if err != nil {
+		return nil, fmt.Errorf("control_database_credential_unavailable")
+	}
+	return runtimedb.NewPool(ctx, credential, options)
+}
+
 func (c *Config) OpenSplitRuntimePools(ctx context.Context, split RuntimePoolSplit) (*pgxpool.Pool, *pgxpool.Pool, error) {
 	options, err := c.RuntimePoolOptions(split)
 	if err != nil {

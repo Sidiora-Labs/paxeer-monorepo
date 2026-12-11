@@ -1,8 +1,9 @@
 'use client';
 import { surfaceSpacing } from '@/app/presentation-tokens';
 import Link from 'next/link';
-import { ArrowLeft, FileText } from 'lucide-react';
-import { Avatar, CountdownProgress, EmptyState, ErrorState, KeyValueRow, LoadMore, Skeleton, StatusBadge, UnavailableState } from '@/ui/primitives';
+import { ArrowLeft, FileText, Search } from 'lucide-react';
+import type { Loadable } from '@/core/market/unsupported';
+import { Avatar, Button, CountdownProgress, EmptyState, ErrorState, KeyValueRow, LoadMore, Skeleton, StatusBadge, UnavailableState } from '@/ui/primitives';
 import { cn } from '@/lib/utils';
 import { shortAddress } from '@/utils/format';
 import { bountiesContract, type Bounty } from './bounties-contract';
@@ -92,6 +93,28 @@ function SubmissionsSection({ result, asset, wallet, bounty, creator }: { result
   );
 }
 
+/**
+ * The service answered 404 NOT_FOUND (or the id is one no bounty can have):
+ * the bounty does not exist for this viewer. A 404 without an error body means
+ * the route is not served here, which stays the "not available yet" state.
+ */
+function isNotFound(loadable: Loadable<unknown>): boolean {
+  return loadable.state === 'unsupported' && loadable.status === 404 && !loadable.notServed && loadable.message === 'NOT_FOUND';
+}
+
+export function NotFoundState() {
+  return (
+    <EmptyState
+      icon={Search}
+      headingLevel={1}
+      title="Bounty not found"
+      body="This bounty doesn't exist or isn't visible to you"
+      action={<Button variant="secondary" href="/bounties">Browse bounties</Button>}
+      className="rounded-lg bg-surface-1"
+    />
+  );
+}
+
 function DetailSkeleton() {
   return (
     <>
@@ -122,6 +145,7 @@ export function BountyDetail({ bountyId, className }: { bountyId: string; classN
   const bounty = detail.state === 'ready' ? detail.data.data.bounty : null;
   const asset = useRewardAsset(bounty);
   const creator = bounty !== null && bountiesContract.isCreator(bounty, wallet);
+  const missing = isNotFound(detail);
 
   return (
     <div className={cn('@container/bounty-detail flex flex-col gap-6', className)}>
@@ -129,7 +153,8 @@ export function BountyDetail({ bountyId, className }: { bountyId: string; classN
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,var(--sl-dashboard-column-width))]">
         <div className="@container/bounty-content flex min-w-0 flex-col gap-6">
           {detail.state === 'loading' ? <DetailSkeleton /> : null}
-          {detail.state === 'unsupported' ? (
+          {missing ? <NotFoundState /> : null}
+          {detail.state === 'unsupported' && !missing ? (
             <UnavailableState title="This bounty" operation={detail.operation} status={detail.status} notServed={detail.notServed} error={detail.error} message="Check back soon" className="rounded-lg bg-surface-1" />
           ) : null}
           {detail.state === 'error' ? <ErrorState title="This bounty can't load right now" message="Something went wrong, try again" onRetry={detail.retry} className="rounded-lg bg-surface-1" /> : null}
@@ -140,7 +165,7 @@ export function BountyDetail({ bountyId, className }: { bountyId: string; classN
               <p className="whitespace-pre-wrap break-words text-sm text-text">{bounty.description}</p>
             </section>
           ) : null}
-          <SubmissionsSection result={submissions} asset={asset} wallet={wallet} bounty={bounty} creator={creator} />
+          {missing ? null : <SubmissionsSection result={submissions} asset={asset} wallet={wallet} bounty={bounty} creator={creator} />}
         </div>
         <aside aria-label="Take part" className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
           {detail.state === 'loading' ? (

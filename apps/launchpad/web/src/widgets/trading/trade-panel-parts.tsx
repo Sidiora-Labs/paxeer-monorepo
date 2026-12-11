@@ -14,6 +14,7 @@ export const SELL_PCTS = [25, 50, 75, 100] as const;
 export type TradeSide = 'buy' | 'sell';
 
 const AMOUNT_ERRORS: Record<string, string> = {
+  coin_not_chosen: 'Choose a coin first',
   awaiting_asset_metadata: 'Loading...',
   invalid_decimals: "This coin can't be traded right now",
   too_long: 'Amount is too long',
@@ -27,6 +28,9 @@ export function amountErrorText(code: string, decimals: number): string {
   const base = AMOUNT_ERRORS[code] ?? 'Enter a valid amount';
   return code === 'excess_precision' ? `${base}, use up to ${decimals}` : base;
 }
+
+/** Codes that mean the amount cannot be checked yet, not that it is wrong: a note, never an invalid field. */
+export const PENDING_AMOUNT_CODES: ReadonlySet<string> = new Set(['coin_not_chosen', 'awaiting_asset_metadata']);
 
 function pow10(n: number): bigint { return 10n ** BigInt(n); }
 

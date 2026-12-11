@@ -1,7 +1,7 @@
 'use client';
 
 import { Radio } from 'lucide-react';
-import { Button, EmptyState, NoticeBar, Skeleton, StateNotice } from '@/ui/primitives';
+import { Button, EmptyState, NoticeBar, Skeleton } from '@/ui/primitives';
 import type { Loadable } from '@/core/market/unsupported';
 import { HeroCarousel, HeroFramePlaceholder } from '@/widgets/live/hero-carousel';
 import { LiveUnavailable } from '@/widgets/live/live-unavailable';
@@ -70,6 +70,19 @@ export function NobodyLive() {
   );
 }
 
+/**
+ * The one empty state of a live page when nobody is live: a raised panel in the
+ * page flow (no frames, rows or placeholders behind it), so its action reads as
+ * an enclosed button and the page ends well above the phone navigation.
+ */
+export function LiveEmptyPanel() {
+  return (
+    <div data-live-empty="" className="mx-auto w-full min-w-0 max-w-content-narrow-max-width rounded-lg bg-surface-1">
+      <NobodyLive />
+    </div>
+  );
+}
+
 function LiveDirectoryHero({ loading = false, failure, refresh }: { loading?: boolean; failure: DirectoryFailure | null; refresh: () => void }) {
   return (
     <HeroFramePlaceholder>
@@ -80,7 +93,7 @@ function LiveDirectoryHero({ loading = false, failure, refresh }: { loading?: bo
         <div className="col-start-1 row-start-1 flex min-w-0 items-center justify-center">
           {loading ? <Skeleton variant="block" className="size-full" /> : failure ? (
             <LiveUnavailable operation={failure.operation} status={failure.status} message={failure.message} onRetry={refresh} surface={2} />
-          ) : <NobodyLive />}
+          ) : null}
         </div>
       </div>
     </HeroFramePlaceholder>
@@ -92,6 +105,7 @@ export default function LiveModule() {
   const { state } = directory;
   const failure = directoryFailure(state);
   const ready = state.state === 'ready' && directory.entries.length > 0;
+  const empty = state.state === 'ready' && directory.entries.length === 0;
 
   return (
     <div className="mx-auto flex w-full min-w-0 max-w-480 flex-col gap-10 px-4 pb-8 pt-3 md:px-6">
@@ -103,6 +117,8 @@ export default function LiveModule() {
           <RankedRow sort="viewers" entries={directory.byViewers} creatorLabel={directory.creatorLabel} />
           <RankedRow sort="mcap" entries={directory.byMcap} creatorLabel={directory.creatorLabel} />
         </>
+      ) : empty ? (
+        <LiveEmptyPanel />
       ) : (
         <div aria-busy={state.state === 'loading' || directory.isRefreshing || undefined} className="flex flex-col gap-10">
           {state.state === 'loading' ? <span className="sr-only" role="status">Loading streams</span> : null}
@@ -115,9 +131,7 @@ export default function LiveModule() {
               creatorLabel={directory.creatorLabel}
               loading={state.state === 'loading'}
               placeholder={state.state !== 'loading'}
-              notice={failure
-                ? <LiveUnavailable operation={failure.operation} status={failure.status} surface={2} />
-                : <StateNotice kind="empty" surface={2}>No live streams right now</StateNotice>}
+              notice={failure ? <LiveUnavailable operation={failure.operation} status={failure.status} surface={2} /> : undefined}
             />
           ))}
         </div>

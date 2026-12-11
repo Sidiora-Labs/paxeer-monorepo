@@ -1,11 +1,12 @@
 'use client';
 import { surfaceSpacing } from '@/app/presentation-tokens';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import PremiumErrorBoundary from '@/ui/common/error-boundary';
-import { SearchX } from 'lucide-react';
+import { Hourglass, SearchX } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { Button, EmptyState, Skeleton } from '@/ui/primitives';
-import { PoolNotFoundError, type PoolStats } from '@/core/market/pool-resolver';
+import { PoolNotFoundError, readPoolRegistry, registryFallback, type PoolRegistryReader, type PoolStats } from '@/core/market/pool-resolver';
 import { formatCount } from '@/utils/format';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { useMarketLive } from '@/page-modules/token/market-session-context';
@@ -123,12 +124,58 @@ export function CoinNotFound({ poolAddress }: { poolAddress: string }) {
   );
 }
 
+/** How often the coin page asks again for a pool that is still being indexed. */
+const INDEXING_RECHECK_MS = 15000;
+
+/**
+ * A coin the on-chain registry knows while pool detail and search both miss: it was created and the
+ * indexer has not reached it yet. Not "Coin not found": the chain-backed trade panel works already,
+ * and the market sections appear once indexing finishes.
+ */
+export function CoinIndexing({ poolAddress, trading }: { poolAddress: string; trading: ReactNode }) {
+  return (
+    <div data-market-pool={poolAddress.toLowerCase()} data-coin-state="indexing" className="flex w-full flex-col gap-2 p-2 pb-36 sm:p-3 lg:pb-3">
+      <div className="mx-auto grid w-full max-w-4xl grid-cols-1 items-start gap-2 lg:grid-cols-[minmax(0,1fr)_min(var(--spacing-right-rail-width),calc(var(--sl-shell-layout-space)*80))]">
+        <section aria-label="Coin indexing" aria-live="polite" className="min-w-0 rounded-md bg-surface-1">
+          <EmptyState
+            icon={Hourglass}
+            headingLevel={2}
+            title="This coin is being indexed"
+            body="It is live on chain and you can trade it now. Its chart, holders and details appear here once indexing finishes, usually within a few minutes."
+          />
+        </section>
+        <aside aria-label="Trade this coin" className="min-w-0">{trading}</aside>
+      </div>
+    </div>
+  );
+}
+
 /** Coin page: hot callouts column, main column (header, chart, tabs) and the right rail; stacks to a single column with the trade drawer on small screens. */
-export default function TokenMarketLayout({ poolAddress, initialStreams, initialRevenue }: { poolAddress: string; initialStreams?: InitialPoolStreams; initialRevenue?: InitialChainRevenue }) {
+export default function TokenMarketLayout({ poolAddress, initialStreams, initialRevenue, registry = readPoolRegistry }: { poolAddress: string; initialStreams?: InitialPoolStreams; initialRevenue?: InitialChainRevenue; registry?: PoolRegistryReader }) {
   const snapshot = usePoolSnapshot(poolAddress);
   const data = snapshot.data ?? null;
   const pool = data?.pool.poolAddress ?? null;
-  const notFound = snapshot.isError && snapshot.error instanceof PoolNotFoundError;
+  const detailMiss = snapshot.isError && snapshot.error instanceof PoolNotFoundError;
+  /**
+   * Pool detail and search both missed. Before answering "Coin not found", ask the on-chain registry:
+   * a pool it knows exists and is waiting for the indexer. A failed registry read counts as a miss.
+   */
+  const onChain = useQuery({
+    queryKey: ['pool-registry', '125', poolAddress.toLowerCase()],
+    queryFn: ({ signal }) => registryFallback(poolAddress, registry, signal),
+    enabled: detailMiss,
+    retry: false,
+    staleTime: INDEXING_RECHECK_MS,
+  });
+  const indexing = detailMiss && !!onChain.data;
+  const registryPending = detailMiss && onChain.isPending;
+  const notFound = detailMiss && !indexing && !registryPending;
+  const { refetch } = snapshot;
+  useEffect(() => {
+    if (!indexing) return;
+    const timer = setInterval(() => { void refetch(); }, INDEXING_RECHECK_MS);
+    return () => clearInterval(timer);
+  }, [indexing, refetch]);
   /**
    * One live session per coin page, keyed by the resolved pool. It starts only once resolution has
    * settled and never for a coin the resolver answered 404 for: an unknown address must not poll
@@ -144,10 +191,27 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const [settledFor, setSettledFor] = useState<string | null>(null);
   useEffect(() => { if (!snapshot.isPending) setSettledFor(poolAddress); }, [snapshot.isPending, poolAddress]);
   const settled = !snapshot.isPending || settledFor === poolAddress;
-  const live = useMarketLive(pool ?? poolAddress, { enabled: settled && !notFound, poolDetail: data });
+  const live = useMarketLive(pool ?? poolAddress, { enabled: settled && !detailMiss, poolDetail: data });
   const price = priceNumber(live.state.price);
   const liveStats = live.state.stats;
   if (notFound) return <CoinNotFound poolAddress={poolAddress} />;
+  if (registryPending) return <TokenMarketLoading />;
+  if (indexing && onChain.data) {
+    const chainPool = onChain.data.poolAddress;
+    return (
+      <CoinIndexing
+        poolAddress={poolAddress}
+        trading={<>
+          <div className="hidden min-w-0 lg:block">
+            <PremiumErrorBoundary area="TradePanel">
+              <Suspense fallback={<TradePanelSkeleton />}><TradePanel poolAddress={chainPool} /></Suspense>
+            </PremiumErrorBoundary>
+          </div>
+          <MobileTradeDrawer poolAddress={chainPool} />
+        </>}
+      />
+    );
+  }
   /**
    * The pool the market frames render for. Once resolution settles without a 404 the URL already
    * names the pool, so a failed snapshot degrades values to dashes instead of removing the chart,

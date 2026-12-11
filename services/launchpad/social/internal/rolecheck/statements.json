@@ -655,9 +655,9 @@
     "sql": "SELECT \"recovery\".assert_epoch($1,$2)"
   },
   {
-    "id": "app/app.go:newSocialConnectedRuntime:1",
+    "id": "app/app.go:newSocialConnectedRuntimeWithBatch:1",
     "file": "services/launchpad/social/internal/app/app.go",
-    "function": "newSocialConnectedRuntime",
+    "function": "newSocialConnectedRuntimeWithBatch",
     "ordinal": 1,
     "role": "chat_runtime",
     "kind": "SELECT",

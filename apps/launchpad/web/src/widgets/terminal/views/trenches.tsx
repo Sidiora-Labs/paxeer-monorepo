@@ -18,10 +18,13 @@ import { formatShare } from '@/core/market/pool-stats-display';
 
 export type TrenchTimeframe = '1m' | '5m' | '30m' | '1h';
 
+/**
+ * Change windows offered by the board: only the windows v2 PoolStats serves
+ * (5M, 1H). 1M and 30M have no source, so they are not offered rather than
+ * shown as a column of dashes.
+ */
 export const trenchTimeframes: readonly { value: TrenchTimeframe; label: string }[] = [
-  { value: '1m', label: '1M' },
   { value: '5m', label: '5M' },
-  { value: '30m', label: '30M' },
   { value: '1h', label: '1H' },
 ];
 
@@ -55,6 +58,7 @@ export const graduationEvidence = {
   served: false,
   operation: 'IF_STATS_BATCH PoolStats.bondingCurveProgress',
   message: 'Graduation progress is not tracked for coins yet, so no pair is placed here.',
+  note: 'About to graduate and Graduated appear here once graduation progress is tracked for coins.',
 } as const;
 
 export interface TrenchBuckets {
@@ -226,8 +230,22 @@ function GraduationColumn({ title }: { title: string }) {
   );
 }
 
-/** Trenches board: new pairs from the 'new' ranking; graduation columns only from served evidence. */
+/**
+ * Trenches board: new pairs from the 'new' ranking; graduation columns only from served evidence.
+ * Until graduation is served the board gives New pairs the full width and says so in one line,
+ * instead of reserving two empty panels.
+ */
 export default function TerminalTrenchesView() {
+  if (!graduationEvidence.served) {
+    return (
+      <div className="flex shrink-0 flex-col gap-1 bg-canvas @market-two/workspace:h-full @market-two/workspace:min-h-0 @market-two/workspace:overflow-hidden">
+        <p role="note" className="shrink-0 bg-surface-1 px-2 py-1.5 text-xs text-text-muted">{graduationEvidence.note}</p>
+        <div className="grid min-h-0 flex-1 grid-cols-1">
+          <NewPairsColumn />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="grid shrink-0 grid-cols-1 gap-1 bg-canvas @market-two/workspace:h-full @market-two/workspace:min-h-0 @market-two/workspace:grid-cols-3 @market-two/workspace:overflow-hidden">
       <NewPairsColumn />

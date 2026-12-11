@@ -11,6 +11,7 @@ import { isTransientError, retryTransientOnly } from '@/core/transient-retry';
 import { technicalDetail } from '@/core/user-facing-error';
 import { useRefetchOnAnyEvent } from '@/hooks/market/use-stream-refetch';
 import { UnavailableState } from '@/ui/primitives';
+import { CookiePreferencesButton } from '@/ui/shared/cookie-banner';
 import { formatCount, formatCompactUsd } from '@/utils/format';
 
 const OPERATION = 'IF_PLATFORM';
@@ -206,6 +207,7 @@ export function ShellFooter() {
               {label}
             </Link>
           ))}
+          <CookiePreferencesButton className="inline-flex items-center transition-colors duration-fast hover:text-text" />
         </nav>
       </div>
       <div className="min-h-[1lh] min-w-0 max-w-full overflow-x-auto md:ml-auto">

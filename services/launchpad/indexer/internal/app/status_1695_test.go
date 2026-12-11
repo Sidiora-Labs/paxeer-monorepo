@@ -448,8 +448,10 @@ func TestIndexerStatus1695(t *testing.T) {
 		}
 		return body
 	}
-	body := status(a, 200, "ok")
-	if body["mode"] != "canonical" || body["canonicalStreamId"] != parameters.CanonicalStreamID || body["lastProcessedBlock"] != float64(33963716) {
+	// Boot observed the recorded head 26212 blocks above the durable height:
+	// a catching-up instance answers its document with a degraded word.
+	body := status(a, 200, "degraded")
+	if body["mode"] != "canonical" || body["canonicalStreamId"] != parameters.CanonicalStreamID || body["lastProcessedBlock"] != float64(33963716) || body["lagBlocks"] != float64(26212) {
 		t.Fatal(body)
 	}
 	for _, path := range []string{"/status/dead-letter", "/status/dead-letter/drain"} {
@@ -484,7 +486,7 @@ func TestIndexerStatus1695(t *testing.T) {
 			a.Close()
 		}
 	}()
-	status(a, 200, "ok")
+	status(a, 200, "degraded")
 	committedBlock, err := a.history.RPC.BlockAt(ctx, 33963717)
 	if err != nil {
 		t.Fatal(err)
@@ -497,7 +499,7 @@ func TestIndexerStatus1695(t *testing.T) {
 	if err = canonical.CommitCanonical(ctx, store.CanonicalBatch{ChainID: 125, StreamID: doc.CanonicalStreamID, Owner: doc.Owner, BatchID: "status1695-commit", Fence: fence, PreviousHeight: 33963716, Blocks: []store.BlockCompleteness{{Height: 33963717, Hash: strings.ToLower(committedBlock.Hash.Hex()), FetchComplete: true, RequiredDecodeComplete: true}}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	body = status(a, 200, "ok")
+	body = status(a, 200, "degraded")
 	if body["lastProcessedBlock"] != float64(33963717) {
 		t.Fatal(body)
 	}

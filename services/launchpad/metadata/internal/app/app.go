@@ -96,6 +96,9 @@ type App struct {
 	// devMediaPool is the development connected-media pool (schema-pinned
 	// search_path); nil in production.
 	devMediaPool *pgxpool.Pool
+	// batchPool is the production batch-class pool of the media retention
+	// worker; nil when the worker shares the interactive pool.
+	batchPool *pgxpool.Pool
 }
 
 // New runs migrations, opens the DB + Redis pools + R2 client, and builds the
@@ -140,6 +143,15 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			pool.Close()
 		}
 	}()
+	batch, err := cfg.OpenBatchRuntimePool(ctx, "metadatad", pool)
+	if err != nil {
+		return nil, startupStage("db_connect", err)
+	}
+	defer func() {
+		if !owned && batch != pool {
+			batch.Close()
+		}
+	}()
 	rdb, err := sharedredis.NewClient(cfg.RedisURL)
 	if err != nil {
 		return nil, startupStage("redis_connect", err)
@@ -151,10 +163,17 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			}
 		}
 	}()
-	return newRuntime(ctx, cfg, logger, secretStop, pool, rdb, tracker, metrics, checks, &owned)
+	return newRuntimeWithBatch(ctx, cfg, logger, secretStop, pool, batch, rdb, tracker, metrics, checks, &owned)
 }
 
 func newRuntime(ctx context.Context, cfg config.Config, logger *slog.Logger, secretStop context.CancelFunc, pool *pgxpool.Pool, rdb *goredis.Client, tracker *process.Tracker, metrics *telemetry.Metrics, checks map[string]sharedhttp.Check, owned *bool) (*App, error) {
+	return newRuntimeWithBatch(ctx, cfg, logger, secretStop, pool, pool, rdb, tracker, metrics, checks, owned)
+}
+
+// newRuntimeWithBatch builds the runtime with the interactive pool serving the
+// HTTP handlers and the batch pool carrying the media retention worker. The
+// two are the same pool outside production.
+func newRuntimeWithBatch(ctx context.Context, cfg config.Config, logger *slog.Logger, secretStop context.CancelFunc, pool, batch *pgxpool.Pool, rdb *goredis.Client, tracker *process.Tracker, metrics *telemetry.Metrics, checks map[string]sharedhttp.Check, owned *bool) (*App, error) {
 	var err error
 	var rpc *ethclient.Client
 	var connected *metadata.ConnectedMedia
@@ -472,60 +491,34 @@ func newRuntime(ctx context.Context, cfg config.Config, logger *slog.Logger, sec
 	if connected == nil {
 		close(mediaDone)
 	} else {
+		worker := mediaWorker{interval: time.Duration(cfg.MediaScanIntervalSeconds) * time.Second, expiry: time.Duration(cfg.MediaExpiryIntervalSeconds) * time.Second,
+			pool: batch, schema: cfg.MetadataSchema, media: *connected, publication: *publication, tracker: tracker, logger: logger, production: cfg.NodeEnv == metadataProductionEnv,
+			record: func(e error) {
+				workerMu.Lock()
+				workerError = e
+				workerMu.Unlock()
+			}}
+		if batch != pool {
+			// The HTTP handlers keep the interactive stores built above.
+			worker.media, worker.publication = backgroundMedia(batch, *connected, *publication)
+		}
+		if devStore != nil {
+			worker.legacy = func(job context.Context) error {
+				return connected.ProjectDevelopmentLegacy(job, sqlcdb.New(pool), devStore, time.Now)
+			}
+		}
 		go func() {
 			defer close(mediaDone)
-			interval := time.Duration(cfg.MediaScanIntervalSeconds) * time.Second
-			if interval <= 0 {
-				interval = 5 * time.Second
-			}
-			ticker := time.NewTicker(interval)
-			defer ticker.Stop()
-			lastExpiry := time.Time{}
-			for {
-				select {
-				case <-mediaContext.Done():
-					return
-				case <-ticker.C:
-					release, e := tracker.Acquire()
-					if e != nil {
-						return
-					}
-					job, cancel := context.WithTimeout(mediaContext, 20*time.Second)
-					expire := time.Since(lastExpiry) >= time.Duration(cfg.MediaExpiryIntervalSeconds)*time.Second
-					e = runMediaMaintenance(job, pool, cfg.MetadataSchema, *connected, *publication, expire)
-					if expire && e == nil {
-						lastExpiry = time.Now()
-					}
-					if e == nil && devStore != nil {
-						e = connected.ProjectDevelopmentLegacy(job, sqlcdb.New(pool), devStore, time.Now)
-					}
-					cancel()
-					release()
-					if mediaContext.Err() != nil {
-						return
-					}
-					if cfg.NodeEnv == metadataProductionEnv {
-						workerMu.Lock()
-						workerError = e
-						workerMu.Unlock()
-					}
-					if e != nil && logger != nil {
-						// Development keeps readiness unaffected and logs the cause.
-						if cfg.NodeEnv == metadataProductionEnv {
-							_, reason := StartupFailure(e)
-							metadata.LogFailure(logger, "metadata retention unavailable", e, slog.String("reason", reason))
-						} else {
-							logger.Error("development media maintenance failed", slog.String("err", e.Error()))
-						}
-					}
-				}
-			}
+			worker.run(mediaContext)
 		}()
 	}
 	*owned = true
 	instance := &App{secretStop: secretStop, mediaStop: mediaStop, mediaDone: mediaDone, tlsConfig: serverTLS, tlsCertFile: cfg.TLSCertFile, tlsKeyFile: cfg.TLSKeyFile, tracker: tracker, Router: runtimeHandler(tracker, mux, metrics), rpc: rpc, pool: pool, redis: rdb, logger: logger}
 	if devMedia != nil {
 		instance.devMediaPool = devMedia.pool
+	}
+	if batch != pool {
+		instance.batchPool = batch
 	}
 	return instance, nil
 }
@@ -688,6 +681,9 @@ func (a *App) Close() {
 	if a.devMediaPool != nil {
 		a.devMediaPool.Close()
 	}
+	if a.batchPool != nil {
+		a.batchPool.Close()
+	}
 	a.pool.Close()
 	if err := a.redis.Close(); err != nil && a.logger != nil {
 		a.logger.Warn("redis close", slog.String("err", err.Error()))
@@ -777,7 +773,7 @@ func Run(parent context.Context) error {
 
 func healthOnlyHandler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/health/live" && r.URL.Path != "/health/ready" {
+		if r.URL.Path != "/health/live" && r.URL.Path != "/health/ready" && r.URL.Path != "/health/build" {
 			http.NotFound(w, r)
 			return
 		}

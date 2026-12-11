@@ -72,6 +72,8 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
   const historyCollected = useProfileIssue('portfolio-history', historyFailed && history.state === 'error' ? { label: 'Portfolio chart', error: history.error, retry: history.retry } : null);
 
   const toggleCollapsed = () => setCollapsed(value => { persistCollapsed(!value); return !value; });
+  // The range only selects the value-history window; with no chart to drive (visitors, history not served) the control would change nothing.
+  const rangeAvailable = history.state !== 'unsupported';
 
   return (
     <section aria-labelledby="portfolio-value-title" className={cn('flex flex-col gap-3 rounded-lg bg-surface-1 p-4', className)} data-profile-section="portfolio">
@@ -123,14 +125,16 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2">
-        <SegmentedControl<PortfolioWindow>
-          label="Time range"
-          size="sm"
-          options={portfolioWindows.map(value => ({ value, label: value }))}
-          value={range}
-          onChange={setRange}
-        />
+      <div className={cn('flex items-center gap-2', rangeAvailable ? 'justify-between' : 'justify-end')}>
+        {rangeAvailable ? (
+          <SegmentedControl<PortfolioWindow>
+            label="Time range"
+            size="sm"
+            options={portfolioWindows.map(value => ({ value, label: value }))}
+            value={range}
+            onChange={setRange}
+          />
+        ) : null}
         <IconButton
           label={collapsed ? 'Expand portfolio chart' : 'Collapse portfolio chart'}
           icon={<ChevronDown className={cn('transition-transform duration-fast', !collapsed && 'rotate-180')} />}

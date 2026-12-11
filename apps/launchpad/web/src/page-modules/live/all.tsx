@@ -9,7 +9,7 @@ import { StreamCard, StreamCardPlaceholder, StreamCardSkeleton } from '@/widgets
 import { LiveUnavailable } from '@/widgets/live/live-unavailable';
 import { liveSortLabels, parseLiveSort, streamGridClass, type LiveSort } from '@/widgets/live/ranked-row';
 import { mergeLiveEntries, rankByMarketCap, rankByViewers, useLiveDirectory, useLiveDirectoryContinuation } from '@/widgets/live/use-live-directory';
-import { DirectoryNotices, NobodyLive, directoryFailure } from './index';
+import { DirectoryNotices, LiveEmptyPanel, directoryFailure } from './index';
 
 export const liveAllPageSize = 24;
 
@@ -34,6 +34,7 @@ function LiveAllView() {
     return sort === 'mcap' ? rankByMarketCap(combined) : rankByViewers(combined);
   }, [directory.entries, more.entries, sort]);
   const visible = ranked.slice(0, shown);
+  const empty = directory.state.state === 'ready' && ranked.length === 0;
   const serverHasMore = start === null ? cursor !== null : more.hasMore;
 
   const showMore = () => {
@@ -58,12 +59,14 @@ function LiveAllView() {
             Live
           </Link>
           <h1 className="text-lg font-bold text-text">{liveSortLabels[sort]}</h1>
-          <p className="text-sm text-text-muted">Live now, sorted by {sort === 'mcap' ? 'market cap' : 'viewers'}</p>
+          {ranked.length > 0 ? <p className="text-sm text-text-muted">Live now, sorted by {sort === 'mcap' ? 'market cap' : 'viewers'}</p> : null}
         </div>
         <SegmentedControl label="Sort by" options={sortOptions} value={sort} onChange={changeSort} />
       </header>
 
-      {directory.state.state === 'loading' || failure || ranked.length === 0 ? (
+      {empty ? (
+        <LiveEmptyPanel />
+      ) : directory.state.state === 'loading' || failure || ranked.length === 0 ? (
         <div aria-busy={directory.isRefreshing || undefined} className="relative">
           <ol aria-busy={directory.state.state === 'loading' || undefined} aria-hidden="true" className={streamGridClass}>
             {Array.from({ length: 8 }, (_, index) => (
@@ -72,10 +75,10 @@ function LiveAllView() {
               </li>
             ))}
           </ol>
-          {directory.state.state !== 'loading' ? (
+          {failure ? (
             <div className="absolute inset-0 flex items-center justify-center p-4">
               <div className="w-full max-w-content-narrow-max-width rounded-lg bg-surface-1">
-                {failure ? <LiveUnavailable variant="panel" operation={failure.operation} status={failure.status} message={failure.message} onRetry={directory.refresh} /> : <NobodyLive />}
+                <LiveUnavailable variant="panel" operation={failure.operation} status={failure.status} message={failure.message} onRetry={directory.refresh} />
               </div>
             </div>
           ) : null}

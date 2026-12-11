@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { CookiePreferencesButton } from '@/ui/shared/cookie-banner';
 
 export const metadata: Metadata = { title: 'Do Not Sell My Data — Sidiora' };
 
@@ -6,7 +7,7 @@ export default function DoNotSellPage() {
   return (
     <article className="prose-legal">
       <h1>Do Not Sell or Share My Personal Information</h1>
-      <p className="updated">Last Updated: 02 May 2026</p>
+      <p className="updated">Last Updated: 11 December 2026</p>
 
       <p>This page is provided pursuant to the California Consumer Privacy Act of 2018 (&ldquo;CCPA&rdquo;), as amended by the California Privacy Rights Act of 2020 (&ldquo;CPRA&rdquo;), and other applicable privacy laws that provide individuals with the right to opt out of the sale or sharing of their personal information.</p>
       <p>Sidiora is committed to respecting the privacy rights of all users, including California residents. This page describes how you can exercise your right to opt out.</p>
@@ -48,7 +49,9 @@ export default function DoNotSellPage() {
       <Section title="Cookie-Based Opt Out">
         <p>Some sharing of personal information occurs through cookies and similar tracking technologies. You can manage your cookie preferences at any time:</p>
         <ul>
-          <li>Use the cookie consent banner displayed when you first visit the Sidiora Platform;</li>
+          <li>Choose &ldquo;Cookie preferences&rdquo; in the footer of any page, or{' '}
+            <CookiePreferencesButton className="inline-flex min-w-touch-target-min items-center text-accent underline" />{' '}
+            here, to reopen the cookie notice, see the choice saved on this device and change it. If you decline, or have not chosen yet, we do not set optional performance or targeting cookies on that device; strictly necessary cookies, such as those that keep you signed in, are still used;</li>
           <li>Adjust your browser settings to block or delete cookies — see your browser&rsquo;s &ldquo;Help&rdquo; section for instructions;</li>
           <li>Visit{' '}
             <a

@@ -284,7 +284,9 @@ async function agentsPageLeavesTheFooterToTheShell() {
   const config = createConfig({ chains: [gateway.reader.chain!], transports: { 125: http() }, ssr: true, multiInjectedProviderDiscovery: false });
   const queries = new QueryClient();
   await render(<WagmiProvider config={config} reconnectOnMount={false}><QueryClientProvider client={queries}><AgentsPage connection={agentConnectionConfiguration()} /></QueryClientProvider></WagmiProvider>);
-  expect(host.textContent).toContain('Agent gateway unavailable');
+  // Signed out with no embedded provider: sign-in comes before the gateway configuration.
+  expect(host.textContent).toContain('Sign in to manage agents');
+  expect(host.textContent).not.toContain('Agent gateway unavailable');
   expect(host.querySelector('footer')).toBeNull();
 
   for (const state of ['loading', 'unconfigured', 'signed-out', 'external-wallet', 'wrong-chain', 'wallet-error', 'ready'] as const) {
@@ -313,7 +315,8 @@ async function agentsStateControlsSitInsideTheEmptyState() {
     const heading = host.querySelector('h3');
     expect(heading, state).not.toBeNull();
     const block = heading!.parentElement!.parentElement!;
-    expect(block.classList.contains('@container/state'), state).toBe(true);
+    expect(block.classList.contains('w-full'), state).toBe(true);
+    expect([...block.classList].some(name => name.startsWith('@container')), state).toBe(false);
     expect(block.classList.contains('items-center'), state).toBe(true);
     expect(block.classList.contains('text-center'), state).toBe(true);
     const control = button(label);

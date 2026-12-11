@@ -182,7 +182,7 @@ describe('live page structure', () => {
     expect(hero.shouldAutoAdvance({ slides: 1, interacted: false, reducedMotion: false, hovered: false })).toBe(false);
   });
 
-  it('renders the page from a directory refresh: hero, both rows, and the empty state when nobody is live', async () => {
+  it('renders the page from a directory refresh: hero and both rows with streams, one empty panel and nothing behind it when nobody is live', async () => {
     const entries = await liveEntries();
     const data = { entries, fetchedAt: now, pages: 1, truncated: false, sources: { stats: { state: 'ready' as const }, identity: { state: 'ready' as const }, metadata: { state: 'ready' as const } } };
     const full = render(createElement(page.default), client => client.setQueryData(queryKeys.liveDirectory(), data));
@@ -195,12 +195,11 @@ describe('live page structure', () => {
     const empty = render(createElement(page.default), client => client.setQueryData(queryKeys.liveDirectory(), { ...data, entries: [] }));
     expect(empty).toContain('No live streams right now');
     expect(empty).not.toContain('<video');
-    // Nobody live keeps the hero frame and both row frames instead of replacing the page.
-    expect(empty).toContain('data-live-hero-frame');
-    expect(empty).toContain('data-live-row="viewers"');
-    expect(empty).toContain('data-live-row="mcap"');
-    expect(empty.match(/data-live-row-notice/g)).toHaveLength(2);
-    expect(empty.match(/data-state="empty"/g)).toHaveLength(2);
+    // Nobody live renders one empty panel in the page flow: no hero frame, no row frames, no notices behind it.
+    expect(empty).toContain('data-live-empty');
+    expect(empty).not.toContain('data-live-hero-frame');
+    expect(empty).not.toContain('data-live-row');
+    expect(empty.match(/No live streams right now/g)).toHaveLength(1);
     const loading = render(createElement(page.default));
     expect(loading).toContain('Loading streams');
   });

@@ -18,7 +18,7 @@ func TestStatusReportsHeadAndLag(t *testing.T) {
 	}
 	progress.HeadHeight, progress.HistoricalPaused = 701, false
 	code, body = deliveryHealthGetStatus(t, deps)
-	if code != 503 || body["status"] != "degraded" || body["headHeight"] != float64(701) || body["lagBlocks"] != float64(601) || body["historicalPaused"] != false {
+	if code != 200 || body["status"] != "degraded" || body["headHeight"] != float64(701) || body["lagBlocks"] != float64(601) || body["historicalPaused"] != false {
 		t.Fatal("lag over the budget", code, body)
 	}
 	// A head observed before the watermark advanced past it is no lag.
@@ -55,7 +55,7 @@ func TestStatusReportsHeadAndLag(t *testing.T) {
 	legacy := StatusDeps{Store: store.NewFromDBTX(db), ChainID: 125, Mode: StatusLegacy, StartTime: time.Now(),
 		Progress: func() IngestionProgress { return IngestionProgress{Observed: true, HeadHeight: 608} }}
 	code, body = deliveryHealthGetStatus(t, legacy)
-	if code != 503 || body["status"] != "degraded" || body["lastProcessedBlock"] != float64(7) || body["lagBlocks"] != float64(601) {
+	if code != 200 || body["status"] != "degraded" || body["lastProcessedBlock"] != float64(7) || body["lagBlocks"] != float64(601) {
 		t.Fatal("legacy lag", code, body)
 	}
 }

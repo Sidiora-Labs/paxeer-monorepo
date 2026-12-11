@@ -2,7 +2,7 @@
 
 import { displayCoinText } from '@/utils/coin-text';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { formatUnits } from 'viem';
+import { formatUnits, parseUnits } from 'viem';
 import TradeToast from './trade-toast';
 import SharePnlModal from '@/widgets/pnl/share-pnl-modal';
 import { TradeRiskReview } from '@/widgets/trade/slippage-selector';
@@ -10,7 +10,8 @@ import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { statsSpotPrice } from '@/core/market/pool-stats-display';
 import { openAuthModal } from '@/shell/auth-modal-store';
 import { Button, NoticeBar } from '@/ui/primitives';
-import { shortAddress } from '@/utils/format';
+import { formatTokenAmount, shortAddress } from '@/utils/format';
+import type { PoolStats } from '@/core/market/use-stats-batch';
 import { quoteFingerprint, type QuoteEnvelope } from './transaction-controls/domain';
 import { TransactionStatus } from './transaction-controls/transaction-status';
 import { TradeSettingsPopover } from './trade-settings-popover';
@@ -49,6 +50,97 @@ export function useAlternateTradeAmount(toNative: (text: string) => string | nul
   return { altText, setAltText, invalid, change };
 }
 
+const UINT = /^(0|[1-9][0-9]{0,77})$/;
+const USDL_TO_WAD = 10n ** 12n;
+
+/**
+ * The pool's constant-product curve as the stats row describes it: the coins the pool still holds (total supply minus
+ * circulating supply under `supply_minus_pool_reserve_v1`) and the effective USDL reserve (spot price x those coins,
+ * which is the virtual plus the real USDL). Null when the row does not carry what the curve needs.
+ */
+export interface TradeCurve { tokenReserveRaw: bigint; effectiveUsdlWad: bigint; realUsdlRaw: bigint | null }
+
+export function tradeCurve(stats: PoolStats | null | undefined, tokenDecimals: number): TradeCurve | null {
+  if (!stats || !Number.isInteger(tokenDecimals) || tokenDecimals < 0 || tokenDecimals > 77) return null;
+  const { spotPriceWad, totalSupplyRaw, circulatingSupplyRaw, circulationModel, realUsdlBalanceRaw } = stats;
+  if (circulationModel !== 'supply_minus_pool_reserve_v1') return null;
+  if (typeof spotPriceWad !== 'string' || !UINT.test(spotPriceWad) || typeof totalSupplyRaw !== 'string' || !UINT.test(totalSupplyRaw)
+    || typeof circulatingSupplyRaw !== 'string' || !UINT.test(circulatingSupplyRaw)) return null;
+  const tokenReserveRaw = BigInt(totalSupplyRaw) - BigInt(circulatingSupplyRaw);
+  const effectiveUsdlWad = BigInt(spotPriceWad) * tokenReserveRaw / 10n ** BigInt(tokenDecimals);
+  if (tokenReserveRaw <= 0n || effectiveUsdlWad <= 0n) return null;
+  const realUsdlRaw = typeof realUsdlBalanceRaw === 'string' && UINT.test(realUsdlBalanceRaw) ? BigInt(realUsdlBalanceRaw) : null;
+  return { tokenReserveRaw, effectiveUsdlWad, realUsdlRaw };
+}
+
+/**
+ * Output of `inputRaw` along the curve before fees: coins for USDL on a buy (always less than the coins the pool
+ * holds), USDL for coins on a sell (never more than the real USDL the pool can pay out).
+ */
+export function curveOutputRaw(curve: TradeCurve, inputRaw: bigint, isBuy: boolean): bigint {
+  if (inputRaw <= 0n) return 0n;
+  if (isBuy) {
+    const inWad = inputRaw * USDL_TO_WAD;
+    return curve.tokenReserveRaw * inWad / (curve.effectiveUsdlWad + inWad);
+  }
+  const outRaw = curve.effectiveUsdlWad * inputRaw / (curve.tokenReserveRaw + inputRaw) / USDL_TO_WAD;
+  return curve.realUsdlRaw !== null && outRaw > curve.realUsdlRaw ? curve.realUsdlRaw : outRaw;
+}
+
+/** Input needed for `outputRaw` along the curve before fees; null when the pool cannot pay that much out. */
+export function curveInputRaw(curve: TradeCurve, outputRaw: bigint, isBuy: boolean): bigint | null {
+  if (outputRaw <= 0n) return 0n;
+  if (isBuy) {
+    if (outputRaw >= curve.tokenReserveRaw) return null;
+    const inWad = ceilDiv(curve.effectiveUsdlWad * outputRaw, curve.tokenReserveRaw - outputRaw);
+    return ceilDiv(inWad, USDL_TO_WAD);
+  }
+  const outWad = outputRaw * USDL_TO_WAD;
+  if (outWad >= curve.effectiveUsdlWad || (curve.realUsdlRaw !== null && outputRaw > curve.realUsdlRaw)) return null;
+  return ceilDiv(curve.tokenReserveRaw * outWad, curve.effectiveUsdlWad - outWad);
+}
+
+function ceilDiv(a: bigint, b: bigint): bigint {
+  return (a + b - 1n) / b;
+}
+
+function parseAmountRaw(text: string, decimals: number): bigint | null {
+  if (!/^\d+(?:\.\d+)?$/.test(text) || !Number.isInteger(decimals) || decimals < 0) return null;
+  const fraction = text.split('.')[1] ?? '';
+  if (fraction.length > decimals) return null;
+  try { return parseUnits(text, decimals); } catch { return null; }
+}
+
+/**
+ * The estimate under the amount: hidden while the amount shows an error, quoted along the curve and formatted.
+ * In the alternate unit it restates the amount that will be sent.
+ */
+export function tradeAmountHint({ amount, displayValue, errorCode, unit, isBuy, curve, inputDecimals, tokenDecimals, nativeUnit, altUnit }: {
+  amount: string; displayValue: string; errorCode: string | undefined; unit: 'native' | 'alt'; isBuy: boolean; curve: TradeCurve | null;
+  inputDecimals: number; tokenDecimals: number; nativeUnit: string; altUnit: string;
+}): string | null {
+  if (errorCode || displayValue.trim() === '') return null;
+  const inputRaw = parseAmountRaw(amount, inputDecimals);
+  if (inputRaw === null || inputRaw <= 0n) return null;
+  if (unit === 'alt') return `≈ ${formatTokenAmount(inputRaw, inputDecimals)} ${nativeUnit}`;
+  if (!curve) return null;
+  const outputRaw = curveOutputRaw(curve, inputRaw, isBuy);
+  if (outputRaw <= 0n) return null;
+  const decimals = isBuy ? tokenDecimals : 6;
+  return `≈ ${formatTokenAmount(floorForDisplay(outputRaw, decimals), decimals)} ${altUnit}`;
+}
+
+const COMPACT_LIMITS = [10n ** 12n, 10n ** 9n, 10n ** 6n, 10n ** 3n];
+
+/** Rounds an estimate down to the digits the display keeps, so the shown amount never exceeds what the curve gives. */
+function floorForDisplay(raw: bigint, decimals: number): bigint {
+  const one = 10n ** BigInt(decimals);
+  const limit = COMPACT_LIMITS.find(step => raw / one >= step);
+  const unit = limit !== undefined ? limit * one / 100n : decimals > 4 ? 10n ** BigInt(decimals - 4) : 1n;
+  const floored = unit > 1n ? raw - raw % unit : raw;
+  return floored > 0n ? floored : raw;
+}
+
 export function tradePreviewState({ validAmount, tradeReady, quote, staleQuote, approvalError, signedIn, deploymentUnavailable }: {
   validAmount: boolean; tradeReady: boolean; quote: QuoteEnvelope | undefined; staleQuote: QuoteEnvelope | undefined;
   approvalError: string | null | undefined; signedIn: boolean; deploymentUnavailable: boolean;
@@ -77,17 +169,28 @@ export default function TradePanel({ poolAddress }: TradePanelProps) {
       ? 'Available after the first trade'
       : null;
 
+  // Estimates follow the pool's curve; the token scale is the chain's once known, else the verified snapshot scale.
+  const stats = snapshot.data?.stats ?? null;
+  const snapshotToken = snapshot.data?.token ?? null;
+  const curveDecimals = chainMetadataReady ? t.tokenDecimals : snapshotToken?.decimalsQuality === 'verified' ? snapshotToken.decimals : null;
+  const curve = useMemo(() => (priceUsable && curveDecimals !== null ? tradeCurve(stats, curveDecimals) : null), [priceUsable, stats, curveDecimals]);
+
   const [unit, setUnit] = useState<'native' | 'alt'>('native');
   const toNative = useCallback((text: string) => {
     if (!priceUsable || !lastPrice) return null;
-    return convertByPrice(text, lastPrice, t.isBuy ? 'token' : 'usdl', t.inputDecimals);
-  }, [priceUsable, lastPrice, t.isBuy, t.inputDecimals]);
+    if (!curve) return convertByPrice(text, lastPrice, t.isBuy ? 'token' : 'usdl', t.inputDecimals);
+    const wanted = parseAmountRaw(text, t.isBuy ? t.tokenDecimals : 6);
+    const needed = wanted === null ? null : curveInputRaw(curve, wanted, t.isBuy);
+    return needed === null ? null : formatUnits(needed, t.inputDecimals);
+  }, [priceUsable, lastPrice, curve, t.isBuy, t.inputDecimals, t.tokenDecimals]);
   const alternate = useAlternateTradeAmount(toNative, t.setAmount);
   const { altText, setAltText } = alternate;
   const toAlt = useCallback((text: string) => {
     if (!priceUsable || !lastPrice) return null;
-    return convertByPrice(text, lastPrice, t.isBuy ? 'usdl' : 'token', t.isBuy ? t.tokenDecimals : 6);
-  }, [priceUsable, lastPrice, t.isBuy, t.tokenDecimals]);
+    if (!curve) return convertByPrice(text, lastPrice, t.isBuy ? 'usdl' : 'token', t.isBuy ? t.tokenDecimals : 6);
+    const input = parseAmountRaw(text, t.inputDecimals);
+    return input === null ? null : formatUnits(curveOutputRaw(curve, input, t.isBuy), t.isBuy ? t.tokenDecimals : 6);
+  }, [priceUsable, lastPrice, curve, t.isBuy, t.inputDecimals, t.tokenDecimals]);
 
   useEffect(() => { setUnit('native'); setAltText(''); }, [t.isBuy, poolAddress]);
   useEffect(() => { if (unit === 'alt' && t.amount === '' && altText !== '') setAltText(''); }, [unit, t.amount, altText]);
@@ -117,12 +220,11 @@ export default function TradePanel({ poolAddress }: TradePanelProps) {
   const validAmount = t.hasAmount && !alternateInvalid;
   const displayValue = unit === 'native' ? t.amount : altText;
   const displayUnit = unit === 'native' ? nativeUnit : altUnit;
-  const hint = useMemo(() => {
-    if (displayValue.trim() === '' || !priceUsable) return null;
-    if (unit === 'alt') return !alternateInvalid && t.amount ? `≈ ${t.amount} ${nativeUnit}` : null;
-    const alt = toAlt(t.amount);
-    return alt ? `≈ ${alt} ${altUnit}` : null;
-  }, [displayValue, priceUsable, unit, t.amount, nativeUnit, altUnit, toAlt, alternateInvalid]);
+  const amountErrorCode = alternateInvalid ? 'invalid_decimal' : t.amountError;
+  const hint = useMemo(() => tradeAmountHint({
+    amount: t.amount, displayValue, errorCode: amountErrorCode, unit, isBuy: t.isBuy, curve,
+    inputDecimals: t.inputDecimals, tokenDecimals: curveDecimals ?? t.tokenDecimals, nativeUnit, altUnit,
+  }), [t.amount, displayValue, amountErrorCode, unit, t.isBuy, curve, t.inputDecimals, t.tokenDecimals, curveDecimals, nativeUnit, altUnit]);
 
   const action: TradeActionState = !t.walletConnected
     ? { kind: 'connect' }
@@ -182,7 +284,7 @@ export default function TradePanel({ poolAddress }: TradePanelProps) {
             unitLabel={displayUnit}
             onCycleUnit={cycleUnit}
             unitToggleDisabledReason={unitToggleDisabledReason}
-            errorCode={alternateInvalid ? 'invalid_decimal' : t.amountError}
+            errorCode={amountErrorCode}
             hint={hint}
           />
 

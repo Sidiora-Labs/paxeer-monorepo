@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { ModalDialog } from '@/core/app-foundation/modal-dialog';
 
 /** localStorage key recording that the visitor accepted the platform rules. */
@@ -17,6 +18,36 @@ export function rulesAgreed(): boolean {
     return false;
   }
 }
+
+/** The policy documents the dialog links to; the dialog never covers them. */
+const DOCUMENTS_PATH = /^\/docs(?:\/|$)/;
+
+/**
+ * Policy link set as ordinary inline text, so the rule keeps the line height of the others. A
+ * centred pseudo-element gives it a pointer and touch area of at least the touch-target minimum
+ * without taking space in the line; nowrap keeps that area a single box.
+ */
+const POLICY_LINK_CLASS =
+  "relative whitespace-nowrap text-accent underline hover:opacity-80 transition after:absolute after:left-1/2 after:top-1/2 after:h-full after:min-h-touch-target-min after:w-full after:min-w-touch-target-min after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']";
+
+function PolicyLink({ href, children }: { href: string; children: React.ReactNode }) {
+  // A new tab keeps the dialog's agreement state and leaves the document readable.
+  return (
+    <Link
+      prefetch={false}
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={POLICY_LINK_CLASS}
+    >
+      {children}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </Link>
+  );
+}
+
+const TABBABLE =
+  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 const RULES: { text: React.ReactNode }[] = [
   {
@@ -64,35 +95,67 @@ const RULES: { text: React.ReactNode }[] = [
     text: (
       <>
         By continuing, you confirm you have read and accept our{' '}
-        <Link
-          prefetch={false}
-          href="/docs/terms"
-          className="text-accent underline hover:opacity-80 transition"
-        >
-          Terms of Service
-        </Link>{' '}
-        and{' '}
-        <Link
-          prefetch={false}
-          href="/docs/privacy"
-          className="text-accent underline hover:opacity-80 transition"
-        >
-          Privacy Policy
-        </Link>
-        .
+        <PolicyLink href="/docs/terms">Terms of Service</PolicyLink> and{' '}
+        <PolicyLink href="/docs/privacy">Privacy Policy</PolicyLink>.
       </>
     ),
   },
 ];
 
 export default function PlatformRulesModal() {
-  const [visible, setVisible] = useState(false);
+  const [pending, setPending] = useState(false);
+  const routerPath = usePathname();
+  const [path, setPath] = useState<string | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const wasVisible = useRef(false);
 
   useEffect(() => {
-    if (!rulesAgreed()) setVisible(true);
+    setPath(routerPath ?? window.location.pathname);
+  }, [routerPath]);
+
+  useEffect(() => {
+    if (!rulesAgreed()) setPending(true);
   }, []);
 
+  // The policy documents stay readable, so the dialog waits until the visitor leaves them.
+  const visible = pending && path !== null && !DOCUMENTS_PATH.test(path);
+
+  useEffect(() => {
+    if (visible) {
+      const active = document.activeElement;
+      opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
+      wasVisible.current = true;
+      return;
+    }
+    if (!wasVisible.current) return;
+    wasVisible.current = false;
+    // Runs after the dialog's own cleanup: return focus to the page, not to <body>.
+    const target =
+      opener.current?.isConnected && !opener.current.closest('[inert]')
+        ? opener.current
+        : (document.getElementById('main-content') ?? document.querySelector<HTMLElement>('main'));
+    opener.current = null;
+    target?.focus({ preventScroll: true });
+  }, [visible]);
+
   if (!visible) return null;
+
+  // Tab and Shift+Tab wrap inside the dialog in every engine, including from the heading.
+  function containTab(event: React.KeyboardEvent<HTMLDialogElement>) {
+    if (event.key !== 'Tab' || event.defaultPrevented) return;
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(TABBABLE)).filter(
+      (item) => item.tabIndex >= 0 && !item.closest('[hidden], [inert]')
+    );
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    const atStart = active === first || !items.some((item) => item === active);
+    if (event.shiftKey ? atStart : active === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  }
 
   function handleAgree() {
     try {
@@ -100,7 +163,7 @@ export default function PlatformRulesModal() {
     } catch {
       /* storage blocked: accept for this page view only */
     }
-    setVisible(false);
+    setPending(false);
     window.dispatchEvent(new Event(RULES_AGREED_EVENT));
   }
 
@@ -116,8 +179,10 @@ export default function PlatformRulesModal() {
           event.preventDefault();
           event.stopPropagation();
         }
+        containTab(event);
       }}
-      className="max-w-notice-max flex-col overflow-hidden rounded-xl bg-surface-1"
+      // Opaque backdrop: no page control shows around the dialog. On a phone it fills the viewport.
+      className="max-w-notice-max flex-col overflow-hidden rounded-xl bg-surface-1 backdrop:bg-canvas max-md:m-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-full max-md:rounded-none max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]"
     >
       <div data-slot="dialog-body" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <header data-slot="dialog-banner" className="bg-surface-2 px-6 pb-7 pt-8 text-center">
@@ -146,7 +211,15 @@ export default function PlatformRulesModal() {
               </svg>
             </div>
             <div>
-              <h2 id="platform-rules-title" className="font-semibold text-md text-text leading-tight">
+              {/* Focus starts here, above the rules, so the body is not scrolled past the tagline.
+                  Only script focuses it, so it draws no ring; the important outline overrides the
+                  page-wide :focus-visible ring. */}
+              <h2
+                id="platform-rules-title"
+                tabIndex={-1}
+                data-autofocus=""
+                className="font-semibold text-md text-text leading-tight outline-none!"
+              >
                 Platform rules
               </h2>
               <p id="platform-rules-summary" className="text-2xs text-text-faint mt-0.5">

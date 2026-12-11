@@ -123,6 +123,19 @@ async function sha(value: unknown): Promise<string> {
   const bytes = new TextEncoder().encode(goJSON(value));
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
+// Failures that say nothing about the authority itself: the read did not reach the
+// service, timed out, came back unreadable, or the attestation is late. They are
+// marked where they arise so the provider can keep the last authority through them.
+const transientFailures = new WeakSet<object>();
+function transient<T>(error: T): T {
+  if (typeof error === 'object' && error !== null) transientFailures.add(error);
+  return error;
+}
+function isTransientAuthorityFailure(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const name = (error as { name?: unknown }).name;
+  return transientFailures.has(error) || name === 'AbortError' || name === 'TimeoutError';
+}
 async function readJSON(path: string, signal: AbortSignal, body?: unknown): Promise<unknown> {
   signal.throwIfAborted();
   const controller = new AbortController();
@@ -134,15 +147,18 @@ async function readJSON(path: string, signal: AbortSignal, body?: unknown): Prom
 }
 async function readJSONBody(path: string, signal: AbortSignal, body?: unknown): Promise<unknown> {
   if (window.location.protocol !== 'https:') throw new Error('Open the secure app to connect your wallet');
-  const response = await fetch(new URL(path, window.location.origin), { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal, headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-  if (!response.ok) throw new Error(`Network authority is unavailable (${response.status})`);
-  if (!response.headers.get('content-type')?.toLowerCase().startsWith('application/json')) throw new Error('Network authority did not return JSON');
+  const response = await fetch(new URL(path, window.location.origin), { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal, headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }).catch((error: unknown) => { throw transient(error); });
+  if (!response.ok) {
+    const failure = new Error(`Network authority is unavailable (${response.status})`);
+    throw response.status >= 500 || response.status === 408 || response.status === 429 ? transient(failure) : failure;
+  }
+  if (!response.headers.get('content-type')?.toLowerCase().startsWith('application/json')) throw transient(new Error('Network authority did not return JSON'));
   const reader = response.body?.getReader();
-  if (!reader) throw new Error('Network authority response is empty');
+  if (!reader) throw transient(new Error('Network authority response is empty'));
   const chunks: Uint8Array[] = []; let length = 0;
   try {
     while (true) {
-      const next = await reader.read(); signal.throwIfAborted();
+      const next = await reader.read().catch((error: unknown) => { throw transient(error); }); signal.throwIfAborted();
       if (next.done) break;
       length += next.value.byteLength;
       if (length > 1024 * 1024) throw new Error('Network authority response exceeded its limit');
@@ -151,7 +167,8 @@ async function readJSONBody(path: string, signal: AbortSignal, body?: unknown): 
   } finally { await reader.cancel().catch(() => {}); }
   const bytes = new Uint8Array(length); let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown;
+  try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown; }
+  catch (error) { throw transient(error); }
 }
 async function readAuthority(signal: AbortSignal, fixture?: PrivateFixtureAuthorityProfileV1): Promise<AuthorityEnvelope> {
   if (fixture) assertFixtureOrigin(fixture);
@@ -192,7 +209,7 @@ async function readAuthority(signal: AbortSignal, fixture?: PrivateFixtureAuthor
   if (typeof head.number !== 'string' || !/^(0|[1-9][0-9]{0,19})$/.test(head.number) || typeof head.hash !== 'string' || !hashes.test(head.hash) || !Number.isSafeInteger(attestation.blockNumber) || BigInt(attestation.blockNumber as number) !== BigInt(head.number) || attestation.blockHash !== head.hash || attestation.manifestHash !== network.manifestHash || attestation.deploymentVersion !== network.deploymentVersion || attestation.eligible !== true || (attestation.issues !== undefined && (!Array.isArray(attestation.issues) || attestation.issues.length)) || attestation.creationFeeRaw !== '1000000' || attestation.usdlDecimals !== 6 || typeof attestation.settlementAddress !== 'string' || getAddress(attestation.settlementAddress) !== getAddress(addresses.USDL as string) || attestation.pendingOwner !== '0x0000000000000000000000000000000000000000') throw new Error('Committed network activation is unavailable');
   if (fixture && (typeof attestation.actualOwner !== 'string' || getAddress(attestation.actualOwner) !== fixture.expectedBeaconOwner)) throw new Error('Reviewed network governance identity differs');
   const now = Date.now(), observed = Date.parse(String(attestation.observedAt)), blockTime = Date.parse(String(attestation.blockTime));
-  if (!Number.isFinite(observed) || !Number.isFinite(blockTime) || observed > now || blockTime > observed || now - observed > 60_000 || now - blockTime > 60_000) throw new Error('Network activation attestation is stale');
+  if (!Number.isFinite(observed) || !Number.isFinite(blockTime) || observed > now || blockTime > observed || now - observed > 60_000 || now - blockTime > 60_000) throw transient(new Error('Network activation attestation is stale'));
   const canonicalNetwork = { schemaVersion: 1, deploymentVersion: network.deploymentVersion, manifestHash: network.manifestHash, sourceManifestSha256: network.sourceManifestSha256, chainId: 125, publicRPC: network.publicRPC, explorerBase: network.explorerBase, native: { symbol: 'PAX', decimals: 18 }, settlement: { symbol: 'USDL', decimals: 6 }, addresses: Object.fromEntries(Object.entries(addresses).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)), creationFeeRaw: '1000000' };
   if (await sha(canonicalNetwork) !== serial.networkSha256) throw new Error('Canonical public network hash differs');
   const canonicalRevision = { schemaVersion: 2, deploymentVersion: revision.deploymentVersion, manifestSha256: revision.manifestSha256, capabilitySha256: revision.capabilitySha256, contractSupportSha256: revision.contractSupportSha256, serialInterfaceSha256: revision.serialInterfaceSha256, revisionSha256: '' };
@@ -224,7 +241,7 @@ export async function loadRuntimeAuthority(signal: AbortSignal, privateFixturePr
       return { number: BigInt(fresh.committedHead.number), hash: fresh.committedHead.hash };
     },
   };
-  return { revision: Object.freeze(revision), expiresAt: Math.min(Date.parse(initial.attestation.observedAt), Date.parse(initial.attestation.blockTime)) + 60_000, network: wallet, tradeDeployment: { revision: revision.revisionSha256, router: getAddress(network.addresses.Router!), spender: fixture ? getAddress(network.addresses.Router!) : CORE_DEPLOYMENT.launchpadPrecompile, quoter: getAddress(network.addresses.Quoter!), registry: getAddress(network.addresses.PoolRegistry!), emitter: getAddress(network.addresses.EventEmitter!), swapRecordWriter: fixture ? getAddress(network.addresses.EventEmitter!) : CORE_DEPLOYMENT.launchpadPrecompile, usdl: getAddress(network.addresses.USDL!), pins },
+  return { revision: Object.freeze(revision), expiresAt: Math.min(Date.parse(initial.attestation.observedAt), Date.parse(initial.attestation.blockTime)) + 60_000, network: wallet, tradeDeployment: Object.freeze({ revision: revision.revisionSha256, router: getAddress(network.addresses.Router!), spender: fixture ? getAddress(network.addresses.Router!) : CORE_DEPLOYMENT.launchpadPrecompile, quoter: getAddress(network.addresses.Quoter!), registry: getAddress(network.addresses.PoolRegistry!), emitter: getAddress(network.addresses.EventEmitter!), swapRecordWriter: fixture ? getAddress(network.addresses.EventEmitter!) : CORE_DEPLOYMENT.launchpadPrecompile, usdl: getAddress(network.addresses.USDL!), pins: Object.freeze(pins.map(pin => Object.freeze(pin))) }),
     async preflight(family, request, requestSignal) {
       if (fixture) assertFixtureOrigin(fixture);
       const paths = { creation: 'create', plain_quote: 'quote', trading: 'trade', nft_fees: 'claim' } as const;
@@ -238,37 +255,70 @@ export async function loadRuntimeAuthority(signal: AbortSignal, privateFixturePr
   };
 }
 
+/** An authority is read again this long before it expires... */
+const AUTHORITY_REFRESH_LEAD_MS = 10_000;
+/** ...and at least this often. */
+const AUTHORITY_REFRESH_INTERVAL_MS = 30_000;
+/** A failed read is retried no sooner than this, so an outage is not polled in a tight loop. */
+const AUTHORITY_RETRY_FLOOR_MS = 5_000;
+/** Delay until the next read: `expiresAt - 10 s` or 30 s, whichever is earlier. */
+export function authorityRefreshDelay(expiresAt: number | undefined, now: number, failed = false): number {
+  const due = expiresAt === undefined ? AUTHORITY_REFRESH_INTERVAL_MS : Math.min(AUTHORITY_REFRESH_INTERVAL_MS, expiresAt - AUTHORITY_REFRESH_LEAD_MS - now);
+  return Math.max(failed ? AUTHORITY_RETRY_FLOOR_MS : 1_000, due);
+}
+/** True when two authorities carry the same deployment, network and settlement identity. */
+function sameAuthorityContent(a: RuntimeAuthority, b: RuntimeAuthority): boolean {
+  return JSON.stringify(a.revision) === JSON.stringify(b.revision) && JSON.stringify(a.tradeDeployment) === JSON.stringify(b.tradeDeployment) && a.network.usdlRuntimeHash === b.network.usdlRuntimeHash && JSON.stringify(a.network.network) === JSON.stringify(b.network.network);
+}
+
 const RuntimeAuthorityContext = createContext<{ authority?: RuntimeAuthority; unavailableReason?: string }>({ unavailableReason: 'Getting ready, one moment' });
 export function RuntimeAuthorityProvider({ children, privateFixtureProfile, privateFixtureProfileInput }: { children: ReactNode; privateFixtureProfile?: PrivateFixtureAuthorityProfileV1; privateFixtureProfileInput?: string }) {
   const [state, setState] = useState<{ authority?: RuntimeAuthority; unavailableReason?: string }>({ unavailableReason: 'Getting ready, one moment' });
   useEffect(() => {
     const controller = new AbortController(); let inFlight = false;
-    let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+    // The authority last published to the context; kept across failed or late reads
+    // until a read is refused outright.
+    let current: RuntimeAuthority | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = async () => {
-      if (inFlight) return; inFlight = true;
+      if (inFlight || controller.signal.aborted) return; inFlight = true;
+      clearTimeout(timer);
+      let failed = false;
       try {
         if (privateFixtureProfile !== undefined && privateFixtureProfileInput !== undefined) throw new Error('Approved network input is ambiguous');
         const fixture = privateFixtureProfileInput === undefined ? privateFixtureProfile : parsePrivateFixtureAuthorityProfileV1(privateFixtureProfileInput);
-        const authority = await loadRuntimeAuthority(controller.signal, fixture);
+        const fresh = await loadRuntimeAuthority(controller.signal, fixture);
+        if (controller.signal.aborted) return;
+        if (fresh.expiresAt <= Date.now()) throw transient(new Error('Network activation attestation is stale'));
+        if (current && sameAuthorityContent(current, fresh)) {
+          // Same content: the published object, and everything keyed on its identity,
+          // stays as it is; only its life is extended.
+          current.expiresAt = Math.max(current.expiresAt, fresh.expiresAt);
+        } else {
+          current = fresh;
+          setState({ authority: fresh });
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        failed = true;
+        const reason = reportUserFacingError(error, 'Not connecting right now, try again in a moment', 'network');
+        if (!current || !isTransientAuthorityFailure(error)) {
+          current = undefined;
+          setState({ unavailableReason: reason });
+        }
+      } finally {
+        inFlight = false;
         if (!controller.signal.aborted) {
-          clearTimeout(expiryTimer);
-          const remaining = authority.expiresAt - Date.now();
-          if (remaining <= 0) throw new Error('Network activation attestation is stale');
-          setState(previous => {
-            const current = previous.authority;
-            if (current && current.revision.revisionSha256 === authority.revision.revisionSha256 && JSON.stringify(current.tradeDeployment) === JSON.stringify(authority.tradeDeployment) && current.network.usdlRuntimeHash === authority.network.usdlRuntimeHash && JSON.stringify(current.network.network) === JSON.stringify(authority.network.network)) return { authority: { ...authority, network: current.network, tradeDeployment: current.tradeDeployment } };
-            return { authority };
-          });
-          expiryTimer = setTimeout(() => { setState({ unavailableReason: 'Reconnecting, try again in a moment' }); void refresh(); }, remaining);
+          clearTimeout(timer);
+          timer = setTimeout(() => { void refresh(); }, authorityRefreshDelay(current?.expiresAt, Date.now(), failed));
         }
       }
-      catch (error) { if (!controller.signal.aborted) setState({ unavailableReason: reportUserFacingError(error, 'Not connecting right now, try again in a moment', 'network') }); }
-      finally { inFlight = false; }
     };
-    void refresh(); const timer = setInterval(() => { void refresh(); }, 30_000);
-    const visible = () => { if (document.visibilityState === 'visible') { setState(previous => previous.authority && previous.authority.expiresAt <= Date.now() ? { unavailableReason: 'Reconnecting, try again in a moment' } : previous); void refresh(); } };
-    document.addEventListener('visibilitychange', visible); window.addEventListener('online', refresh);
-    return () => { controller.abort(); clearInterval(timer); clearTimeout(expiryTimer); document.removeEventListener('visibilitychange', visible); window.removeEventListener('online', refresh); };
+    void refresh();
+    const visible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    const online = () => { void refresh(); };
+    document.addEventListener('visibilitychange', visible); window.addEventListener('online', online);
+    return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', visible); window.removeEventListener('online', online); };
   }, [privateFixtureProfile, privateFixtureProfileInput]);
   return createElement(RuntimeAuthorityContext.Provider, { value: state }, children);
 }

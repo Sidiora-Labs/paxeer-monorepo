@@ -17,9 +17,12 @@ import {
 } from './creation-adapters';
 import {
   CreationStorage,
+  PendingImageStorage,
+  checkedPendingImage,
   validateCreationDraft,
   type CreationDraftV2,
   type LaunchAttempt,
+  type PendingImageStore,
 } from './creation-storage';
 
 function reviewedDraft(
@@ -73,6 +76,27 @@ export interface LaunchState {
   reviewed?: ReviewedLaunch;
   attempt?: LaunchAttempt;
   quote?: FirstPurchaseQuote;
+  /** The coin is created but not indexed yet; the named step retries on its own. */
+  indexingPending?: 'image' | 'metadata';
+}
+const INDEXING_IMAGE_MESSAGE =
+  'Token created. Indexing is pending; the image upload retries automatically.';
+const INDEXING_METADATA_MESSAGE =
+  'Token created. Indexing is pending; metadata publication retries automatically.';
+const INDEXING_STALLED_MESSAGE =
+  'Token created. Indexing is taking longer than usual; reopen this launch later to finish.';
+/** A 404 `not_found` from a token route: the token exists on chain but is not indexed yet. */
+class IndexingPending extends Error {
+  constructor() {
+    super('Token is not indexed yet.');
+    this.name = 'IndexingPending';
+  }
+}
+async function bytesDigest(bytes: ArrayBuffer) {
+  const value = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return (
+    '0x' + Array.from(value, (n) => n.toString(16).padStart(2, '0')).join('')
+  );
 }
 async function digest(text: string) {
   const bytes = new Uint8Array(
@@ -106,10 +130,21 @@ export class CreationController {
   private purchaseRequoteTimer?: ReturnType<typeof setTimeout>;
   // Impact and slippage the user explicitly reviewed; re-quotes may not exceed them.
   private purchaseConsent?: { priceImpactBps: number; slippageBps: number };
+  /** First delay before an indexing-pending step is retried; it doubles up to 30 s. */
+  indexingRetryMs = 3000;
+  /** How long indexing-pending steps keep retrying before the user is asked to come back later. */
+  indexingWindowMs = 1800000;
+  private indexingTimer?: ReturnType<typeof setTimeout>;
+  private indexingDelay = 0;
+  private indexingUntil = 0;
+  private indexingFor?: string;
+  private pendingFile?: { intentId: string; file: File };
+  private imageStore?: { creator: string; store: PendingImageStore };
   constructor(
     readonly chain: ChainCreationAdapter,
     readonly storage: CreationStorage,
     private signMessage: (message: string) => Promise<string>,
+    private images?: PendingImageStore,
   ) {}
   subscribe = (listener: () => void) => {
     this.disposed = false;
@@ -129,8 +164,127 @@ export class CreationController {
     this.publicationTimer = undefined;
     clearTimeout(this.purchaseRequoteTimer);
     this.purchaseRequoteTimer = undefined;
+    this.clearIndexing();
     this.epoch++;
     this.listeners.clear();
+  }
+  private clearIndexing() {
+    clearTimeout(this.indexingTimer);
+    this.indexingTimer = undefined;
+    this.indexingFor = undefined;
+    this.pendingFile = undefined;
+  }
+  /** Image bytes kept across reloads: the injected store, else IndexedDB where the browser has it. */
+  private pendingImages(creator: string | undefined) {
+    if (this.images) return this.images;
+    if (!creator || typeof indexedDB === 'undefined') return undefined;
+    const key = address(creator);
+    if (this.imageStore?.creator !== key)
+      this.imageStore = { creator: key, store: new PendingImageStorage(key) };
+    return this.imageStore.store;
+  }
+  private async releaseImage(attempt: LaunchAttempt) {
+    if (this.pendingFile?.intentId === attempt.intentId)
+      this.pendingFile = undefined;
+    await this.pendingImages(attempt.creator)
+      ?.remove(attempt.intentId)
+      .catch(() => undefined);
+  }
+  /** The image waiting for indexing: the file picked in this page, else the verified stored bytes. */
+  private async storedImage(attempt: LaunchAttempt): Promise<File | null> {
+    if (this.pendingFile?.intentId === attempt.intentId)
+      return this.pendingFile.file;
+    const stored = checkedPendingImage(
+      (await this.pendingImages(attempt.creator)
+        ?.load(attempt.intentId)
+        .catch(() => null)) ?? undefined,
+      attempt.intentId,
+    );
+    if (!stored || (await bytesDigest(stored.bytes)) !== stored.contentHash)
+      return null;
+    return new File([stored.bytes], stored.name, { type: stored.type });
+  }
+  private async notIndexed(response: Response) {
+    if (response.status !== 404) return false;
+    try {
+      const body = (await this.responseJSON(response, 8192)) as {
+        error?: { code?: unknown };
+      };
+      return body?.error?.code === 'not_found';
+    } catch {
+      return false;
+    }
+  }
+  /** Records that `kind` waits for the indexer and schedules its retry; the call settles without an error. */
+  private awaitIndexing(
+    kind: 'image' | 'metadata',
+    attempt: LaunchAttempt,
+    file?: File,
+  ) {
+    if (file) this.pendingFile = { intentId: attempt.intentId, file };
+    const scope = `${kind}:${attempt.intentId}`,
+      now = Date.now();
+    if (this.indexingFor !== scope) {
+      this.indexingFor = scope;
+      this.indexingUntil = now + this.indexingWindowMs;
+      this.indexingDelay = this.indexingRetryMs;
+    }
+    if (now >= this.indexingUntil) {
+      clearTimeout(this.indexingTimer);
+      this.indexingTimer = undefined;
+      this.set({
+        attempt,
+        phase: 'metadata_pending',
+        indexingPending: kind,
+        message: INDEXING_STALLED_MESSAGE,
+      });
+      return attempt;
+    }
+    this.set({
+      attempt,
+      phase: 'metadata_pending',
+      indexingPending: kind,
+      message:
+        kind === 'image' ? INDEXING_IMAGE_MESSAGE : INDEXING_METADATA_MESSAGE,
+    });
+    this.scheduleIndexingRetry(kind, attempt.intentId);
+    return attempt;
+  }
+  private scheduleIndexingRetry(kind: 'image' | 'metadata', intentId: string) {
+    if (this.disposed) return;
+    clearTimeout(this.indexingTimer);
+    this.indexingTimer = setTimeout(() => {
+      this.indexingTimer = undefined;
+      if (this.disposed) return;
+      if (this.running) return this.scheduleIndexingRetry(kind, intentId);
+      void (
+        kind === 'image'
+          ? this.retryPendingImage(intentId)
+          : this.publish(intentId)
+      ).catch(() => {
+        // The failing step already put its message on the state; a refusal is not retried.
+        this.set({ indexingPending: undefined });
+      });
+    }, this.indexingDelay);
+    this.indexingDelay = Math.min(30000, this.indexingDelay * 2);
+  }
+  /** Uploads the image kept for this launch again, from this page or from storage after a reload. */
+  async retryPendingImage(intentId: string) {
+    const attempt = (await this.storage.history()).find(
+      (row) => row.intentId === intentId,
+    );
+    if (!attempt) throw new Error('Saved attempt was not found.');
+    if (
+      attempt.metadataAssetId ||
+      attempt.metadataPatch ||
+      attempt.metadataStatus === 'published'
+    ) {
+      await this.releaseImage(attempt);
+      return attempt;
+    }
+    const file = await this.storedImage(attempt);
+    if (!file) return attempt;
+    return this.uploadLogo(intentId, file);
   }
   invalidate(message = 'Launch parameters changed. Review them again.') {
     this.epoch++;
@@ -500,6 +654,13 @@ export class CreationController {
         phase: 'metadata_pending',
         message: 'Token created. Checking metadata publication status.',
       });
+      if (
+        !attempt.metadataAssetId &&
+        !attempt.metadataPatch &&
+        attempt.metadataStatus !== 'published' &&
+        (await this.storedImage(attempt))
+      )
+        this.awaitIndexing('image', attempt);
       if (attempt.metadataOperationId)
         await this.refreshPublication(attempt.intentId);
       if (
@@ -578,12 +739,19 @@ export class CreationController {
           resolution.tokenAddress !== attempt.tokenAddress
         )
           throw new Error('Pool image identity changed.');
-        const bytes = new Uint8Array(
-            await crypto.subtle.digest('SHA-256', await file.arrayBuffer()),
-          ),
-          contentHash =
-            '0x' +
-            Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+        const buffer = await file.arrayBuffer(),
+          contentHash = await bytesDigest(buffer);
+        // Kept until the image is approved or refused, so an indexing-pending retry survives a reload.
+        await this.pendingImages(attempt.creator)
+          ?.save({
+            intentId,
+            name: file.name,
+            type: file.type,
+            contentHash,
+            bytes: buffer,
+            savedAt: Date.now(),
+          })
+          .catch(() => undefined);
         if (attempt.metadataUploadHash !== contentHash) {
           attempt.metadataUploadId = crypto.randomUUID();
           attempt.metadataUploadHash = contentHash;
@@ -596,11 +764,16 @@ export class CreationController {
         );
         const { decodeV2Contract } = await import('@kindle/sdk');
         let storedAssetId: string | undefined;
+        // A scanner refusal (415, 422, state `rejected`) cannot succeed on retry; its bytes are released.
+        let refused = false;
         const decode = async (response: Response) => {
-          if (!response.ok)
+          if (await this.notIndexed(response)) throw new IndexingPending();
+          if (!response.ok) {
+            refused = response.status === 415 || response.status === 422;
             throw new Error(
               `Image service unavailable or image rejected (${response.status}). Token remains created.`,
             );
+          }
           const asset = decodeV2Contract(
             'AssetGetResponse',
             await this.responseJSON(response),
@@ -621,65 +794,82 @@ export class CreationController {
           Authorization: `Bearer ${account.accessToken}`,
           'Idempotency-Key': id,
         };
-        let asset = await decode(
-          await fetch(endpoint, {
-            method: 'PUT',
-            body: file,
-            signal: publicationSignal(account.signal),
-            credentials: 'omit',
-            redirect: 'error',
-            headers: { ...headers, 'Content-Type': file.type },
-          }),
-        );
-        storedAssetId = asset.assetId;
-        attempt.metadataUploadId = storedAssetId;
-        await this.storage.put(attempt);
-        endpoint = metadataApiUrl(
-          `/v2/tokens/${attempt.tokenAddress}/assets/${storedAssetId}`,
-        );
-        headers['Idempotency-Key'] = storedAssetId;
-        const until = Date.now() + 60000;
-        while (asset.state === 'uploading' || asset.state === 'quarantined') {
-          if (Date.now() >= until) {
-            this.set({
-              attempt,
-              phase: 'metadata_pending',
-              message:
-                'Token created. Image validation is pending; retry keeps the same image operation.',
-            });
-            return attempt;
-          }
-          await new Promise<void>((resolve, reject) => {
-            const abort = () => {
-              clearTimeout(timer);
-              reject(new Error('Image authorization changed.'));
-            };
-            const timer = setTimeout(() => {
-              account.signal.removeEventListener('abort', abort);
-              resolve();
-            }, 1500);
-            account.signal.addEventListener('abort', abort, { once: true });
-            if (account.signal.aborted) abort();
-          });
+        let asset;
+        try {
           asset = await decode(
             await fetch(endpoint, {
+              method: 'PUT',
+              body: file,
               signal: publicationSignal(account.signal),
-              cache: 'no-store',
               credentials: 'omit',
               redirect: 'error',
-              headers,
+              headers: { ...headers, 'Content-Type': file.type },
             }),
           );
-        }
-        if (asset.state !== 'approved' || !asset.publicUrl)
-          throw new Error(
-            'Image was rejected. Token remains created and metadata pending.',
+          storedAssetId = asset.assetId;
+          attempt.metadataUploadId = storedAssetId;
+          await this.storage.put(attempt);
+          endpoint = metadataApiUrl(
+            `/v2/tokens/${attempt.tokenAddress}/assets/${storedAssetId}`,
           );
+          headers['Idempotency-Key'] = storedAssetId;
+          const until = Date.now() + 60000;
+          while (asset.state === 'uploading' || asset.state === 'quarantined') {
+            if (Date.now() >= until) {
+              this.set({
+                attempt,
+                phase: 'metadata_pending',
+                message:
+                  'Token created. Image validation is pending; retry keeps the same image operation.',
+              });
+              return attempt;
+            }
+            await new Promise<void>((resolve, reject) => {
+              const abort = () => {
+                clearTimeout(timer);
+                reject(new Error('Image authorization changed.'));
+              };
+              const timer = setTimeout(() => {
+                account.signal.removeEventListener('abort', abort);
+                resolve();
+              }, 1500);
+              account.signal.addEventListener('abort', abort, { once: true });
+              if (account.signal.aborted) abort();
+            });
+            asset = await decode(
+              await fetch(endpoint, {
+                signal: publicationSignal(account.signal),
+                cache: 'no-store',
+                credentials: 'omit',
+                redirect: 'error',
+                headers,
+              }),
+            );
+          }
+          if (asset.state !== 'approved' || !asset.publicUrl) {
+            refused = asset.state === 'rejected';
+            throw new Error(
+              'Image was rejected. Token remains created and metadata pending.',
+            );
+          }
+        } catch (error) {
+          if (error instanceof IndexingPending)
+            return this.awaitIndexing('image', attempt, file);
+          if (refused) {
+            this.clearIndexing();
+            this.set({ indexingPending: undefined });
+            await this.releaseImage(attempt);
+          }
+          throw error;
+        }
         attempt.metadataAssetId = asset.assetId;
         await this.storage.put(attempt);
+        this.clearIndexing();
+        await this.releaseImage(attempt);
         this.set({
           attempt,
           phase: 'metadata_pending',
+          indexingPending: undefined,
           message:
             'Pool image approved. Review and publish metadata with this image.',
         });
@@ -946,10 +1136,12 @@ export class CreationController {
             attempt.tokenAddress,
             account.signal,
           );
-          if (!current)
-            throw new Error(
-              'Canonical metadata is not indexed yet. Token remains created, metadata pending.',
-            );
+          // Not indexed yet: a state, retried on a schedule instead of an error.
+          if (!current) return this.awaitIndexing('metadata', attempt);
+          if (this.state.indexingPending === 'metadata') {
+            this.clearIndexing();
+            this.set({ indexingPending: undefined });
+          }
           if (
             address(current.token.address) !== address(attempt.tokenAddress) ||
             current.token.sourcePosition?.chainId !== '125'
@@ -1560,6 +1752,7 @@ export class CreationController {
         if (!attempt) throw new Error('Unknown attempt.');
         attempt.deliberateNew = true;
         await this.storage.put(attempt);
+        this.clearIndexing();
         clearTimeout(this.publicationTimer);
         this.publicationTimer = undefined;
         this.set({

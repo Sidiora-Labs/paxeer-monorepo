@@ -405,6 +405,29 @@ func (b ConnectionBudget) BudgetPoolOptions(role, poolID, instance string) (db.P
 	return db.PoolOptions{}, fmt.Errorf("unregistered runtime pool")
 }
 
+// BatchPoolOptions returns the role's single batch-class allocation. Background
+// workers open it beside the interactive pool named by the service's pool ID,
+// so a long batch statement never holds an interactive slot.
+func (b ConnectionBudget) BatchPoolOptions(role, instance string) (db.PoolOptions, error) {
+	if err := b.Validate(); err != nil {
+		return db.PoolOptions{}, err
+	}
+	poolID := ""
+	for _, c := range b.Clients {
+		if c.Role != role || c.QueryClass != db.Batch {
+			continue
+		}
+		if poolID != "" {
+			return db.PoolOptions{}, fmt.Errorf("ambiguous batch runtime pool")
+		}
+		poolID = c.PoolID
+	}
+	if poolID == "" {
+		return db.PoolOptions{}, fmt.Errorf("unregistered batch runtime pool")
+	}
+	return b.BudgetPoolOptions(role, poolID, instance)
+}
+
 func (b ConnectionBudget) MigrationPoolOptions(id, alias, user, instance string) (db.PoolOptions, error) {
 	if err := b.Validate(); err != nil {
 		return db.PoolOptions{}, err

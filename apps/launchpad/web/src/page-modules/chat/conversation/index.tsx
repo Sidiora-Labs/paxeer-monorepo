@@ -24,7 +24,7 @@ export default function ConversationModule(){
  const [value,setValue]=useState<{wallet:string;epoch:number;conversation:DmConversation}>();const [failure,setFailure]=useState<Failure>();const [attempt,setAttempt]=useState(0);
  useEffect(()=>{const controller=new AbortController();setValue(undefined);setFailure(undefined);const signal=session?AbortSignal.any([controller.signal,session.signal]):controller.signal;if(active)void getDmConversations(signal).then(rows=>{if(signal.aborted||accountSession()!==session)return;const conversation=rows.find(row=>row.id===id);if(!conversation){setFailure({kind:'not-found'});return;}setValue({wallet:address!,epoch:sessionEpoch,conversation});}).catch(cause=>{if(signal.aborted||accountSession()!==session)return;setFailure(isSignedOutError(cause)?{kind:'signed-out'}:{kind:'error',message:'Check your connection and try again'});});return()=>controller.abort();},[address,id,attempt,session,sessionEpoch,active]);
  const body=!active||failure?.kind==='signed-out'
-  ?<SignedOutState icon={MessageCircle} title="Sign in to read this conversation" body="Direct messages are only visible to the people in them." className="chat-state px-8"/>
+  ?<SignedOutState icon={MessageCircle} title="Sign in to read this conversation" body="Direct messages are only visible to the people in them." className="px-8"/>
   :failure?.kind==='not-found'
    ?<EmptyState icon={SearchX} title="Conversation not found" body="It may have been deleted, or it belongs to another wallet" action={<Button variant="secondary" size="sm" href="/chat">Back to messages</Button>}/>
    :failure?.kind==='error'

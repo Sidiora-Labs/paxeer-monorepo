@@ -8,7 +8,7 @@ import { shortAddress, formatCompactUsd } from '@/utils/format';
 import { useTokenMetadataBatch } from '@/hooks/market/use-token-metadata';
 import { MaskedAmount } from './balance-visibility';
 import { coinHref, tokenIdentity } from './positions-open-closed';
-import { portfolioIssue, topTrades, usePortfolio, type TopTrade } from './portfolio-transport';
+import { isOpenPosition, portfolioIssue, topTrades, usePortfolio, type PortfolioPosition, type TopTrade } from './portfolio-transport';
 import { PortfolioIssueState } from './portfolio-issue-state';
 import { useProfileIssue } from './profile-issues';
 
@@ -17,6 +17,20 @@ export interface TopTradesProps {
   isOwner?: boolean;
   limit?: number;
   className?: string;
+}
+
+/**
+ * Empty copy that agrees with the realized result beside it: the list ranks
+ * fully closed positions only, so when the wallet has sold part of a coin it
+ * still holds (or carries a realized result) the copy says no position is
+ * fully closed yet instead of saying nothing was sold.
+ */
+export function topTradesEmptyCopy(positions: readonly PortfolioPosition[], realizedPnlRaw: string | null, morePages: boolean): { title: string; body: string } {
+  const nonZero = (raw: string | null) => raw !== null && /^-?[0-9]+$/.test(raw) && BigInt(raw) !== 0n;
+  if (nonZero(realizedPnlRaw) || positions.some(position => isOpenPosition(position) && nonZero(position.realizedPnlRaw))) {
+    return { title: 'No fully closed positions yet.', body: 'Partial sales count toward the realized result. A coin is ranked here once it is sold in full.' };
+  }
+  return { title: 'No closed trades yet.', body: morePages ? 'None of the loaded trades are closed yet.' : "Trades show up here once they're sold." };
 }
 
 /** Static (not shimmering) row frames shown while the list could not load, so the rail keeps its shape. */
@@ -66,6 +80,7 @@ export function TopTrades({ wallet, isOwner, limit = 5, className }: TopTradesPr
   const portfolio = usePortfolio(wallet, isOwner);
   const page = portfolio.loadable.state === 'ready' ? portfolio.loadable.data.data : null;
   const trades = useMemo(() => (page ? topTrades(page.positions, limit) : []), [page, limit]);
+  const empty = topTradesEmptyCopy(page?.positions ?? [], page?.summary.realizedPnlRaw ?? null, !!page?.next);
   const tokens = useMemo(() => trades.map(trade => trade.position.tokenAddress.toLowerCase()), [trades]);
   const metadata = useTokenMetadataBatch(tokens);
   const state = portfolio.loadable;
@@ -94,7 +109,7 @@ export function TopTrades({ wallet, isOwner, limit = 5, className }: TopTradesPr
           ) : state.state === 'error' ? (
             <ErrorState variant="inline" title="Can't load top trades right now" message="Can't load top trades right now" onRetry={state.retry} />
           ) : trades.length === 0 ? (
-            <EmptyState variant="inline" title="No closed trades yet." body={page?.next ? 'None of the loaded trades are closed yet.' : "Trades show up here once they're sold."} className="py-4 text-center" />
+            <EmptyState variant="inline" title={empty.title} body={empty.body} className="py-4 text-center" />
           ) : (
             <>
               <ol aria-label="Top trades" className="flex flex-col">

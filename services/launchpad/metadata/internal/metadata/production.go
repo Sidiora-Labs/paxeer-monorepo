@@ -76,7 +76,7 @@ func ParsePatch(raw []byte) (Patch, error) {
 		return p, ErrValidation
 	}
 	if p.Description != nil {
-		v, e := text(*p.Description, 0, 4096)
+		v, e := displayText(*p.Description, 0, 4096, true)
 		if e != nil {
 			return p, e
 		}
@@ -132,6 +132,41 @@ func text(s string, min, max int) (string, error) {
 	}
 	return s, nil
 }
+
+// displayText bounds a coin's name, ticker or description by the rule of the
+// create form (creation-domain.ts hasUnsafeText), applied to the text as sent:
+// control and format characters are refused, except a zero width joiner
+// between two characters that are neither control, format nor separator
+// characters (a joined emoji or a ligature) and, in multiline text, line
+// breaks and tabs. The length is counted in code points after NFC.
+func displayText(s string, min, max int, multiline bool) (string, error) {
+	if !utf8.ValidString(s) || unsafeDisplayText(s, multiline) {
+		return "", ErrValidation
+	}
+	s = norm.NFC.String(s)
+	if n := utf8.RuneCountInString(s); n < min || n > max {
+		return "", ErrValidation
+	}
+	return s, nil
+}
+
+const zeroWidthJoiner = '\u200d'
+
+func unsafeDisplayText(s string, multiline bool) bool {
+	runes := []rune(s)
+	for i, r := range runes {
+		switch {
+		case multiline && (r == '\n' || r == '\r' || r == '\t'):
+		case r == zeroWidthJoiner && i > 0 && i+1 < len(runes) && joinable(runes[i-1]) && joinable(runes[i+1]):
+		case unicode.In(r, unicode.Cc, unicode.Cf):
+			return true
+		}
+	}
+	return false
+}
+
+func joinable(r rune) bool { return !unicode.In(r, unicode.Cc, unicode.Cf, unicode.Z) }
+
 func SafeLink(s string) bool {
 	u, e := url.Parse(s)
 	return e == nil && u.Scheme == metadataHTTPSScheme && u.Hostname() != "" && u.User == nil

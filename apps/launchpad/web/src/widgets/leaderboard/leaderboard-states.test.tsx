@@ -223,8 +223,9 @@ function expectTokens(container: HTMLElement, caller: Caller, state: ReadState, 
   if (state === 'empty' || state === 'unavailable') {
     const padding = panelPadding[caller][state];
     if (padding !== null) {
-      const panel = container.querySelector(state === 'unavailable' ? '[class*="@container/state"][role="status"]' : '[class*="@container/state"]')!;
+      const panel = container.querySelector(state === 'unavailable' ? 'div.w-full.min-w-0.gap-3[role="status"]' : 'div.w-full.min-w-0.gap-3')!;
       expect(panel).not.toBeNull();
+      expect(panel.className).not.toContain('@container');
       expect(panel.className.split(/\s+/)).toEqual(expect.arrayContaining(['w-full', 'min-w-0', 'gap-3', ...padding]));
       expect(panel.querySelector('p')?.className).toContain('text-text-muted');
     }

@@ -213,7 +213,8 @@ describe('cup hero and rules', () => {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     expect(html).toContain('Standings open when the cup starts');
     expect(html).toContain('100,000 USDL');
-    expect(doc.querySelectorAll('[class*="@container/state"]')).toHaveLength(1);
+    expect(doc.querySelectorAll('div.w-full.min-w-0.flex-col.items-center')).toHaveLength(1);
+    expect(doc.querySelectorAll('[class*="@container"]')).toHaveLength(0);
     expect(doc.querySelector('[role="alert"]')).toBeNull();
     expect(doc.querySelector('button')).toBeNull();
   });
