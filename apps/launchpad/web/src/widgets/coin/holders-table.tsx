@@ -80,6 +80,11 @@ export function sortHolderRows(rows: readonly HolderRow[], key: SortKey, directi
   });
 }
 
+/** Each holder's place by balance (largest first, ties by address), independent of how the table is sorted or filtered. */
+export function holderRanks(rows: readonly HolderRow[]): Map<string, number> {
+  return new Map(sortHolderRows(rows, 'held', 'desc').map((row, index) => [row.wallet, index + 1]));
+}
+
 export function matchesHolderSearch(row: HolderRow, displayName: string | null, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
@@ -160,6 +165,7 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
   const devShare = stats ? statsShare(stats, 'creator') : null;
   const creator = snapshot.data?.creator?.toLowerCase() ?? null;
   const rows = useMemo(() => buildHolderRows(loaded, token, livePrice), [loaded, token, livePrice]);
+  const ranks = useMemo(() => holderRanks(rows), [rows]);
   const identities = useWalletIdentities(rows.map(row => row.wallet));
   const visible = useMemo(() => sortHolderRows(rows.filter(row => matchesHolderSearch(row, identities.identities[row.wallet]?.displayName ?? null, search.query)), sort.key, sort.direction), [rows, identities.identities, search.query, sort]);
   const last = loaded[loaded.length - 1] ?? null;
@@ -211,7 +217,7 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
         </thead>
         <tbody>
           {visible.length === 0 ? <EmptyState variant="table" colSpan={7} icon={search.query ? SearchX : Users} title={search.query ? 'No holders match' : 'No holders yet'} body={search.query ? `Nothing matched "${search.query}".` : 'Holders appear here after the first buy.'} announce={Boolean(search.query)} className="sticky left-0 w-[min(100%,100cqw)]" /> : null}
-          {visible.map((row, index) => {
+          {visible.map(row => {
             const identity = identities.identities[row.wallet];
             const name = identity?.displayName ?? shortAddress(row.wallet);
             const isPool = row.wallet.toLowerCase() === pool.toLowerCase();
@@ -227,7 +233,7 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
               </span>
             </>;
             return <tr key={row.wallet} className="h-table-row border-b border-surface-3 transition-colors hover:bg-surface-hover [&>td]:px-3">
-              <td className="min-w-0"><div className="flex items-center gap-2"><span data-holder-rank className="text-xs tabular-nums text-text-faint">{index + 1}</span>
+              <td className="min-w-0"><div className="flex items-center gap-2"><span data-holder-rank className="text-xs tabular-nums text-text-faint">{ranks.get(row.wallet)}</span>
                 {isPool
                   ? <span className="inline-flex min-w-0 items-center gap-2 rounded-xs">{walletContent}</span>
                   : <Link prefetch={false} href={`/profile/${row.wallet}`} className="inline-flex min-w-0 items-center gap-2 rounded-xs">{walletContent}</Link>}</div>

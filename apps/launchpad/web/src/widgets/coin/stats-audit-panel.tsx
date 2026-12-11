@@ -1,14 +1,15 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CircleCheck, CircleQuestionMark, CircleX } from 'lucide-react';
-import { KeyValueRow, PairedBar, PairedBarPlaceholder, SegmentedControl, Skeleton, TabStrip, UnavailableState } from '@/ui/primitives';
+import { KeyValueRow, PairedBar, PairedBarPlaceholder, SegmentedControl, Skeleton, TabStrip, Tooltip, UnavailableState } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import type { PoolStats } from '@/core/market/pool-resolver';
 import { useCandles, type Candle, type CandleInterval } from '@/core/market/use-candles';
 import { countNumber } from '@/core/market/market-units';
 import { formatShare, statsChange, statsShare, type StatValue } from '@/core/market/pool-stats-display';
-import { StatChange, StatDash } from '@/ui/shared/stat-value';
+import { StatChange } from '@/ui/shared/stat-value';
+import { riskFactorLabel } from './risk-factor-labels';
 import { loadable, toUnsupported, unsupported } from '@/core/market/unsupported';
 import { queryKeys } from '@/core/query-keys';
 import { statsApiOrigin, statsApiUrl } from '@/core/sdk-config';
@@ -124,7 +125,7 @@ function CheckIcon({ verdict }: { verdict: Verdict }) {
   return <CircleQuestionMark aria-hidden="true" className="size-icon-sm text-text-faint" />;
 }
 
-function CheckRow({ label, verdict, value }: { label: string; verdict: Verdict; value: string | null }) {
+function CheckRow({ label, verdict, value }: { label: string; verdict: Verdict; value: ReactNode }) {
   const spoken = verdict === 'pass' ? 'pass' : verdict === 'fail' ? 'flagged' : 'unknown';
   return (
     <KeyValueRow
@@ -134,32 +135,58 @@ function CheckRow({ label, verdict, value }: { label: string; verdict: Verdict; 
   );
 }
 
-function percent(value: number | null): string | null {
-  return value === null ? null : `${value.toFixed(2)}%`;
+/** A figure no source states: the words, with the reason on hover and for screen readers. */
+function NotProvided({ subject, reason }: { subject: string; reason: string | null }) {
+  return (
+    <Tooltip content={reason ?? 'Not provided'} align="end" className="relative z-10">
+      <span tabIndex={0} data-unavailable="" aria-label={`${subject}: not provided${reason ? `. ${reason}` : ''}`} className="text-xs font-normal text-text-faint">Not provided</span>
+    </Tooltip>
+  );
 }
 
-function AuditRows({ risk, now }: { risk: RiskBreakdown; now: number }) {
+/** The risk payload's share when it states one, else the holders-tab share from the pool statistics. */
+function shareFigure(fromRisk: number | null, served: StatValue<number>): StatValue<number> {
+  return fromRisk !== null ? { value: fromRisk, reason: null } : served;
+}
+
+/**
+ * Holder count row. The holders tab counts every positive balance in the v2 statistics, the bonding curve
+ * included; the risk route counts its legacy swap-sender ledger, which only holds wallets that bought through
+ * the curve. The row leads with the holders-tab count and says what the risk score counted when the two differ.
+ */
+function HolderCountRow({ served, fromRisk }: { served: number | null; fromRisk: number | null }) {
+  const count = served ?? fromRisk;
+  if (count === null) return <KeyValueRow label="Holders" value={<span className="inline-flex items-center gap-1.5"><CheckIcon verdict="unknown" /><NotProvided subject="Holders" reason="The holder count was not provided" /></span>} />;
+  const differs = served !== null && fromRisk !== null && served !== fromRisk;
+  return (
+    <CheckRow
+      label="Holders"
+      verdict={count >= 10 ? 'pass' : 'fail'}
+      value={<><span data-holder-count>{formatCount(count)}</span>{differs ? <span className="text-xs font-normal text-text-faint"> · Risk score counted {formatCount(fromRisk)} {fromRisk === 1 ? 'wallet' : 'wallets'} that bought through the curve</span> : null}</>}
+    />
+  );
+}
+
+function AuditRows({ risk, stats, now }: { risk: RiskBreakdown; stats: PoolStats | null; now: number }) {
   const { details } = risk;
   const levelVerdict: Verdict = risk.riskLevel === 'low' ? 'pass' : 'fail';
-  const top10: Verdict = details.top10ConcentrationPct === null ? 'unknown' : details.top10ConcentrationPct > 50 ? 'fail' : 'pass';
-  const dev: Verdict = details.creatorHoldingsPct === null ? 'unknown' : details.creatorHoldingsPct > 20 ? 'fail' : 'pass';
   const age = details.ageSeconds === null ? null : relativeAge(now - details.ageSeconds * 1000, now);
   return (
     <dl aria-label="Audit checks" className="flex flex-col gap-2 rounded-sm bg-surface-2 px-3 py-1">
       <CheckRow label="Risk rating" verdict={levelVerdict} value={`${risk.riskRating} · ${risk.riskLevel}`} />
-      <CheckRow label="Top 10 holders" verdict={top10} value={percent(details.top10ConcentrationPct)} />
-      <CheckRow label="Creator holdings" verdict={dev} value={percent(details.creatorHoldingsPct)} />
+      <ShareCheckRow label="Top 10 holders" share={shareFigure(details.top10ConcentrationPct, statsShare(stats, 'top10'))} limit={50} />
+      <ShareCheckRow label="Creator holdings" share={shareFigure(details.creatorHoldingsPct, statsShare(stats, 'creator'))} limit={20} />
       <CheckRow label="Creator sold" verdict={details.hasCreatorSold === null ? 'unknown' : details.hasCreatorSold ? 'fail' : 'pass'} value={details.hasCreatorSold === null ? 'Creator sale status was not provided' : details.hasCreatorSold ? 'Yes' : 'No'} />
       <CheckRow label="New coin" verdict={details.isNew === null ? 'unknown' : details.isNew ? 'fail' : 'pass'} value={details.isNew === null ? 'Coin age status was not provided' : details.isNew ? 'Yes' : 'No'} />
-      <CheckRow label="Holders" verdict={details.holderCount === null ? 'unknown' : details.holderCount >= 10 ? 'pass' : 'fail'} value={details.holderCount === null ? null : formatCount(details.holderCount)} />
+      <HolderCountRow served={countNumber(stats?.holderCount)} fromRisk={details.holderCount} />
       <CheckRow label="Age" verdict={age === null || details.isNew === null ? 'unknown' : details.isNew ? 'fail' : 'pass'} value={age} />
-      {risk.riskFactors.length ? <KeyValueRow label="Factors" value={<span className="font-mono text-xs">{risk.riskFactors.join(', ')}</span>} /> : null}
+      {risk.riskFactors.length ? <KeyValueRow label="Factors" value={<ul className="flex flex-wrap justify-end gap-1.5 text-xs font-semibold">{risk.riskFactors.map((code, index) => <li key={`${code}-${index}`} className="rounded-pill bg-surface-3 px-2 py-0.5 text-text-muted">{riskFactorLabel(code)}</li>)}</ul>} /> : null}
     </dl>
   );
 }
 
 function ShareCheckRow({ label, share, limit }: { label: string; share: StatValue<number>; limit: number }) {
-  if (share.value === null) return <KeyValueRow label={label} value={<span className="inline-flex items-center gap-1.5"><CheckIcon verdict="unknown" /><StatDash reason={share.reason ?? 'Not available yet'} subject={label} /></span>} />;
+  if (share.value === null) return <KeyValueRow label={label} value={<span className="inline-flex items-center gap-1.5"><CheckIcon verdict="unknown" /><NotProvided subject={label} reason={share.reason} /></span>} />;
   return <CheckRow label={label} verdict={share.value > limit ? 'fail' : 'pass'} value={formatShare(share.value)} />;
 }
 
@@ -169,7 +196,7 @@ function ServedAuditRows({ audit, now }: { audit: ServedAudit; now: number }) {
     <dl aria-label="Audit checks" className="flex flex-col gap-2 rounded-sm bg-surface-2 px-3 py-1">
       <ShareCheckRow label="Top 10 holders" share={audit.top10Share} limit={50} />
       <ShareCheckRow label="Creator holdings" share={audit.creatorShare} limit={20} />
-      <CheckRow label="Holders" verdict={audit.holderCount === null ? 'unknown' : audit.holderCount >= 10 ? 'pass' : 'fail'} value={audit.holderCount === null ? null : formatCount(audit.holderCount)} />
+      <HolderCountRow served={audit.holderCount} fromRisk={null} />
       <KeyValueRow label="Age" value={age} />
     </dl>
   );
@@ -188,7 +215,7 @@ function AuditTab({ poolAddress, now }: { poolAddress: string; now: number }) {
   });
   if (snapshot.isPending || (pool && statsHost && risk.isPending)) return <Skeleton variant="rows" rows={5} label="audit checks" />;
   if (snapshot.isError || !snapshot.data) return <UnavailableState variant="inline" title="Audit" operation="IF_POOL_STATS" status={null} />;
-  if (risk.data) return <AuditRows risk={risk.data} now={now} />;
+  if (risk.data) return <AuditRows risk={risk.data} stats={snapshot.data.stats} now={now} />;
   const marker = !statsHost ? unsupported('GET /stats/{p}/risk', null, 'No stats host is configured on this deployment') : risk.error ? toUnsupported('GET /stats/{p}/risk', risk.error) : null;
   const stats = snapshot.data.stats;
   // Without the risk breakdown, the v2 pool statistics still serve holders and the top-10 and creator shares.
