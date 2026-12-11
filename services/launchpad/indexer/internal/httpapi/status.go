@@ -34,6 +34,8 @@ type DeadLetterPolicy interface {
 }
 
 // MaxStatusLagBlocks is the head lag above which /status reports degraded.
+// Lag alone never changes the HTTP code: an instance reading through a long
+// gap is healthy and still answers 200 with its document.
 const MaxStatusLagBlocks = 600
 
 // IngestionProgress is the ingestion progress reported by /status. HeadHeight
@@ -75,6 +77,7 @@ func RegisterStatus(r chi.Router, d StatusDeps) {
 			"standingHeightPasses": nil, "historicalPaused": nil,
 		}
 		var durable *int64
+		behind := false
 		failures := []string{}
 		unavailable := func(component string, err error) {
 			failures = append(failures, component)
@@ -158,18 +161,20 @@ func RegisterStatus(r chi.Router, d StatusDeps) {
 				if durable != nil {
 					lag := max(int64(0), progress.HeadHeight-*durable)
 					body["lagBlocks"] = lag
-					if body["status"] == "ok" && lag > MaxStatusLagBlocks {
-						body["status"] = "degraded"
-					}
+					behind = lag > MaxStatusLagBlocks
 				}
 			}
 		}
 		if len(failures) > 0 {
 			body["unavailableComponents"] = failures
 		}
+		// The code is decided before lag is applied to the status word, so
+		// only unavailable components and delivery health answer 503.
 		code := http.StatusOK
 		if body["status"] != "ok" {
 			code = http.StatusServiceUnavailable
+		} else if behind {
+			body["status"] = "degraded"
 		}
 		sharedhttp.WriteJSON(w, code, body)
 	})
