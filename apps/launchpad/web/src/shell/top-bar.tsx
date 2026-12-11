@@ -54,10 +54,18 @@ function useInAppHistory(pathname: string): boolean {
  * The search field: 40 px high, 12 px radius, one step lighter than the bar, the word in the
  * muted role. The palette trigger fills it; its own shortcut hint gives way to the chips the bar
  * draws inside the right end (paste, then the shortcut at desktop width), so the trigger keeps
- * room for them on its right.
+ * room for them on its right. With the chips there the field says one word, "Search", whole;
+ * the trigger's name keeps the full phrase and its shortcut.
  */
 const searchField =
-  'relative min-w-0 items-center [&>button]:h-10 [&>button]:min-h-10 [&>button]:w-full [&>button]:py-0 [&>button]:rounded-sm [&>button]:bg-surface-2 [&>button]:hover:bg-surface-hover [&>button]:pl-3 [&>button]:pr-14 lg:[&>button]:pr-32 [&>button]:text-base [&>button]:text-text-muted [&>button>svg]:size-icon-lg [&>button>span]:truncate [&>button_kbd]:hidden';
+  'relative min-w-0 items-center [&>button]:h-10 [&>button]:min-h-10 [&>button]:w-full [&>button]:py-0 [&>button]:rounded-sm [&>button]:bg-surface-2 [&>button]:hover:bg-surface-hover [&>button]:pl-3 [&>button]:pr-14 lg:[&>button]:pr-32 [&>button]:text-base [&>button]:text-text-muted [&>button>svg]:size-icon-lg [&>button>span]:hidden [&>button_kbd]:hidden';
+
+/**
+ * The field's word, drawn where the trigger's words would start: past the 12 px inset, the 20 px
+ * icon and the trigger's 8 px gap (40 px in all).
+ */
+const searchWord =
+  'pointer-events-none absolute inset-y-0 left-10 flex items-center whitespace-nowrap text-base text-text-muted';
 
 /** Round 36 px search button (signed in, below lg), on the same surface as the other round buttons. */
 const searchIcon =
@@ -124,6 +132,9 @@ export default function TopBar() {
         <ErrorBoundary area="global-search">
           <GlobalSearch />
         </ErrorBoundary>
+        <span aria-hidden="true" data-search-word="" className={searchWord}>
+          Search
+        </span>
         <div
           data-search-chips=""
           className="pointer-events-none absolute inset-y-0 right-1.5 flex items-center gap-1.5"
