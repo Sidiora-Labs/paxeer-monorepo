@@ -22,7 +22,7 @@ through `REGISTRY`.
 - [web-build-env.sh](web-build-env.sh) prepares the web build environment and unsets empty public and upstream build arguments so application defaults apply.
 - [docker-compose.strangler.yml](docker-compose.strangler.yml) declares the Go service stack with immutable image inputs, environment files and read-only startup-document mounts.
 - [railway-values.json](railway-values.json) supplies mainnet-beta RPC, public web origins and web upstream configuration.
-- [railway/](railway/) contains service Dockerfile selections, source watch paths, readiness paths, restart policies and the [variable contracts](railway/variables.json).
+- [railway/](railway/) contains service Dockerfile selections, source watch paths, readiness paths, the `ALWAYS` restart policy every service uses (no retry cap) and the [variable contracts](railway/variables.json).
 - [production/](production/) contains [bootstrap fixtures](production/bootstrap/README.md), [topology declarations](production/topology/README.md), [observability tooling](production/observability/README.md) and [recovery tooling](production/recovery/README.md).
 - [tests/](tests/) contains the Railway deployment values test.
 - [documents/](documents/) contains the startup-document composer and reviewed values layout.

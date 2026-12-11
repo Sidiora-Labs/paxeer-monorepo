@@ -15,7 +15,7 @@
   "deploy": {
     "healthcheckPath": "/health/ready",
     "healthcheckTimeout": 300,
-    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyType": "ALWAYS",
     "numReplicas": 1
   }
 }
