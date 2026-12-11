@@ -28,14 +28,41 @@ export function creationFunding(read:FundingRead) {
  const state=raw(read.balances.usdl)<needed?'insufficient_usdl':raw(read.balances.pax)<raw(read.cost.gasEstimatePaxRaw)?'insufficient_gas':raw(read.balances.allowance)!==raw(read.cost.protocolFeeRaw)?'approval_required':'signable';
  return {state,approvalTargetRaw:read.cost.protocolFeeRaw};
 }
+export interface PurchaseCreationIdentity { txHash: string; token: string }
+// Code pins are checked once per adapter session; a failed check is retried on next use.
+class SessionPinnedTradeProvider extends ChainTradeProvider {
+ private pinned?: Promise<void>;
+ override async verify(blockNumber:bigint,signal?:AbortSignal) {
+  signal?.throwIfAborted();
+  if(!this.pinned){const check:Promise<void>=super.verify(blockNumber).catch((error:unknown)=>{if(this.pinned===check)this.pinned=undefined;throw error;});this.pinned=check;}
+  await this.pinned;signal?.throwIfAborted();
+ }
+}
 export class ChainCreationAdapter {
  readonly trade: ChainTradeProvider;
+ private deploymentCheck?: Promise<void>;
  constructor(readonly client: PublicClient, private wallet: WalletClient, readonly deployment: LaunchDeployment, private currentScope: () => AccountScope, private admission?:CreationCapabilityAdmission, private approvalHeadWait?:ApprovalHeadWait) {
   this.deployment=Object.freeze({...deployment});
   const authority=deployment.tradeDeployment??productionTradeDeployment;
   const tradeDeployment=Object.freeze({...authority,pins:Object.freeze(authority.pins.map(pin=>Object.freeze({...pin})))});
   if(tradeDeployment.revision!==deployment.revision||address(tradeDeployment.router)!==address(deployment.router)||address(tradeDeployment.usdl)!==address(deployment.usdl)||address(tradeDeployment.spender)!==address(deployment.usdlSpender)||address(tradeDeployment.registry)!==address(deployment.poolRegistry))throw new Error('Creation and trade deployment identities differ.');
-  this.trade=new ChainTradeProvider(client,wallet,tradeDeployment);
+  this.trade=new SessionPinnedTradeProvider(client,wallet,tradeDeployment);
+ }
+ // Deployment pins and wiring for the purchase path, verified once per session.
+ private purchaseDeployment(signal?:AbortSignal):Promise<void> {
+  signal?.throwIfAborted();
+  if(!this.deploymentCheck){const check:Promise<void>=this.assertChain().catch((error:unknown)=>{if(this.deploymentCheck===check)this.deploymentCheck=undefined;throw error;});this.deploymentCheck=check;}
+  return this.deploymentCheck;
+ }
+ private async purchaseRegistryEntry(pool:string,creator:string,blockNumber:bigint) {
+  const entry=await this.client.readContract({address:this.deployment.poolRegistry as Address,abi:registryAbi,functionName:'getPoolMetadata',args:[address(pool) as Address],blockNumber});
+  if(address(entry.creator)!==address(creator))throw new Error('Purchase pool does not belong to the reviewed creator.');address(entry.token);return entry;
+ }
+ private async purchaseCreationReceipt(creation:PurchaseCreationIdentity) {
+  const tx=hash(creation.txHash) as Hex;const receipt=await this.client.getTransactionReceipt({hash:tx});
+  const block=await this.client.getBlock({blockNumber:receipt.blockNumber});
+  if(receipt.status!=='success'||block.hash!==receipt.blockHash||receipt.transactionHash.toLowerCase()!==tx)throw new Error('Purchase pool identity or review changed.');
+  return receipt;
  }
  scope(expected?:AccountScope) {
   const value=this.currentScope();
@@ -169,30 +196,50 @@ export class ChainCreationAdapter {
  }
  async purchaseAllowance(creator:string) {return String(await this.client.readContract({address:this.deployment.usdl as Address,abi:erc20,functionName:'allowance',args:[address(creator) as Address,this.deployment.usdlSpender as Address]}));}
  async quotePurchase(pool:string,amountInRaw:string,slippageBps:number,expected:AccountScope,signal?:AbortSignal):Promise<FirstPurchaseQuote> {
-  this.scope(expected);await this.verifyPurchasePool(pool,expected.creator,signal);
+  this.scope(expected);
   if(!Number.isInteger(slippageBps)||slippageBps<1||slippageBps>5000||raw(amountInRaw)===0n)throw new Error('Invalid purchase amount or slippage.');
-  const block=await this.client.getBlock();if(!block.hash||block.number===null)throw new Error('Quote block is unavailable.');
-  const info=await this.trade.inspectPool(pool as Address,signal);
+  await this.purchaseDeployment(signal);
+  const [block,chainId,info]=await Promise.all([this.client.getBlock({blockTag:'latest'}),this.client.getChainId(),this.trade.inspectPool(address(pool) as Address,signal)]);
+  if(block.number===null||!block.hash)throw new Error('Purchase registry block unavailable.');if(chainId!==125)throw new Error('Switch to chain 125.');
   const context:TradeContext={chainId:125,manifestRevision:this.deployment.revision,pool:address(pool),token:address(this.deployment.usdl),router:address(this.deployment.router),sender:address(expected.creator),recipient:address(expected.creator),inputRaw:raw(amountInRaw),isBuy:true,opticalRevision:info.opticalRevision,opticalData:'0x'};
-  const quoted=await this.trade.readQuote(context,signal),minOut=minimumOutput(quoted.outputRaw,slippageBps);if(minOut<=0n)throw new Error('Quote has no safe minimum output.');
+  const [,quoted]=await Promise.all([this.purchaseRegistryEntry(pool,expected.creator,block.number),this.trade.readQuote(context,signal)]);
+  const minOut=minimumOutput(quoted.outputRaw,slippageBps);if(minOut<=0n)throw new Error('Quote has no safe minimum output.');
   const deadline=Date.now()+120000;
-  const simulation=await this.trade.simulate(context,quoted,minOut,BigInt(Math.floor(deadline/1000)),signal);
+  const [simulation,quoteBlock,registryBlock]=await Promise.all([this.trade.simulate(context,quoted,minOut,BigInt(Math.floor(deadline/1000)),signal),this.client.getBlock({blockNumber:quoted.blockHeight}),this.client.getBlock({blockNumber:block.number})]);
+  if(registryBlock.hash!==block.hash)throw new Error('Purchase registry block was reorganized.');
   signal?.throwIfAborted();this.scope(expected);
   if(!simulation.allowed||simulation.expiresAt<=Date.now())throw new Error('Purchase simulation expired.');
-  const quoteBlock=await this.client.getBlock({blockNumber:quoted.blockHeight});if(!quoteBlock.hash)throw new Error('Quote block is unavailable.');
+  if(!quoteBlock.hash)throw new Error('Quote block is unavailable.');
   return {pool:address(pool),creator:address(expected.creator),amountInRaw,amountOutRaw:String(quoted.outputRaw),expiresAt:Math.min(quoted.expiresAt,simulation.expiresAt),chainId:125,priceImpactBps:quoted.impactBps,blockHeight:String(quoted.blockHeight),blockHash:quoteBlock.hash,deploymentRevision:this.deployment.revision,opticalRevision:info.opticalRevision,slippageBps,minOutRaw:String(minOut),deadline,quoteId:quoted.quoteId,accountEpoch:expected.epoch};
  }
- async sendPurchase(quote:FirstPurchaseQuote,expected:AccountScope) {
+ // Freshness is judged by the re-quote and simulation produced here; the reviewed
+ // minimum and the on-chain deadline stay the binding protections of the sent buy.
+ async sendPurchase(quote:FirstPurchaseQuote,expected:AccountScope,creation?:PurchaseCreationIdentity) {
   const request=await (async()=>{try{
   this.scope(expected);
   if(quote.chainId!==125||!Number.isSafeInteger(quote.expiresAt)||!Number.isSafeInteger(quote.deadline)||quote.deadline<Date.now()+30000||quote.deadline>Date.now()+600000||raw(quote.minOutRaw)!==minimumOutput(raw(quote.amountOutRaw),quote.slippageBps)||raw(quote.minOutRaw)===0n)throw new Error('Purchase quote protections changed.');
-  if(quote.expiresAt<=Date.now()||quote.accountEpoch!==expected.epoch||quote.deploymentRevision!==this.deployment.revision||address(quote.creator)!==address(expected.creator))throw new Error('Purchase quote expired. Request a new quote.');
-  const block=await this.client.getBlock({blockNumber:raw(quote.blockHeight)});if(block.hash!==quote.blockHash)throw new Error('Quote block was reorganized.');
-  const fresh=await this.quotePurchase(quote.pool,quote.amountInRaw,quote.slippageBps,expected);
-  if(fresh.opticalRevision!==quote.opticalRevision||fresh.pool!==quote.pool||fresh.creator!==quote.creator)throw new Error('Purchase pool context changed. Review a fresh quote.');
-  if(raw(fresh.amountOutRaw)<raw(quote.minOutRaw))throw new Error('Pool reserves changed beyond your minimum. Review a new quote.');
-  const simulation=await this.client.simulateContract({address:this.deployment.router as Address,abi:routerAbi,functionName:'buy',args:[quote.pool as Address,raw(quote.amountInRaw),raw(quote.minOutRaw),BigInt(Math.floor(quote.deadline/1000))],account:expected.creator as Address});
-  await this.verifyPurchasePool(quote.pool,expected.creator);await this.assertWallet(expected);if(quote.expiresAt<=Date.now())throw new Error('Purchase review expired. Request a new quote.');return {...simulation.request,chain:this.wallet.chain,account:expected.creator as Address};
+  if(quote.accountEpoch!==expected.epoch||quote.deploymentRevision!==this.deployment.revision||address(quote.creator)!==address(expected.creator))throw new Error('Purchase review changed. Request a new quote.');
+  const pool=address(quote.pool),minOut=raw(quote.minOutRaw),amountIn=raw(quote.amountInRaw);
+  const context:TradeContext={chainId:125,manifestRevision:this.deployment.revision,pool,token:address(this.deployment.usdl),router:address(this.deployment.router),sender:address(expected.creator),recipient:address(expected.creator),inputRaw:amountIn,isBuy:true,opticalRevision:quote.opticalRevision,opticalData:'0x'};
+  await this.purchaseDeployment();
+  const head=this.client.getBlock({blockTag:'latest'});
+  const [latest,reviewedBlock,chainId,fresh,simulation,entry,receipt]=await Promise.all([
+   head,
+   this.client.getBlock({blockNumber:raw(quote.blockHeight)}),
+   this.client.getChainId(),
+   this.trade.readQuote(context).catch((error:unknown)=>{if(error instanceof Error&&error.message==='quote_token_or_optical_mismatch')throw new Error('Purchase pool context changed. Review a fresh quote.');throw error;}),
+   this.client.simulateContract({address:this.deployment.router as Address,abi:routerAbi,functionName:'buy',args:[pool as Address,amountIn,minOut,BigInt(Math.floor(quote.deadline/1000))],account:expected.creator as Address}).then(result=>({result,simulatedAt:Date.now()})),
+   head.then(block=>{if(block.number===null||!block.hash)throw new Error('Purchase registry block unavailable.');return this.purchaseRegistryEntry(pool,expected.creator,block.number);}),
+   creation?this.purchaseCreationReceipt(creation):undefined,
+   this.assertWallet(expected)]);
+  if(reviewedBlock.hash!==quote.blockHash)throw new Error('Quote block was reorganized.');
+  if(chainId!==125)throw new Error('Switch to chain 125.');
+  if(creation&&(!receipt||address(entry.token)!==address(creation.token)))throw new Error('Purchase pool identity or review changed.');
+  if(fresh.outputRaw<minOut)throw new Error('Pool reserves changed beyond your minimum. Review a new quote.');
+  if((await this.client.getBlock({blockNumber:latest.number!})).hash!==latest.hash)throw new Error('Purchase registry block was reorganized.');
+  this.scope(expected);
+  if(Math.min(fresh.expiresAt,simulation.simulatedAt+10000)<=Date.now())throw new Error('Purchase review expired. Request a new quote.');
+  return {...simulation.result.request,chain:this.wallet.chain,account:expected.creator as Address};
   }catch(error){throw new KnownPurchaseNotSubmittedError(error instanceof Error?error.message:'Purchase was blocked before submission.',error);}})();
   try{return await this.wallet.writeContract(request)}catch(error){throw purchaseSubmissionError(error);}
  }

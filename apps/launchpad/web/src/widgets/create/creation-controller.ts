@@ -101,6 +101,11 @@ export class CreationController {
   private listeners = new Set<() => void>();
   private running = false;
   private epoch = 0;
+  /** Interval at which an open purchase review is re-quoted. */
+  purchaseRequoteMs = 8000;
+  private purchaseRequoteTimer?: ReturnType<typeof setTimeout>;
+  // Impact and slippage the user explicitly reviewed; re-quotes may not exceed them.
+  private purchaseConsent?: { priceImpactBps: number; slippageBps: number };
   constructor(
     readonly chain: ChainCreationAdapter,
     readonly storage: CreationStorage,
@@ -122,6 +127,8 @@ export class CreationController {
     this.disposed = true;
     clearTimeout(this.publicationTimer);
     this.publicationTimer = undefined;
+    clearTimeout(this.purchaseRequoteTimer);
+    this.purchaseRequoteTimer = undefined;
     this.epoch++;
     this.listeners.clear();
   }
@@ -1207,6 +1214,10 @@ export class CreationController {
       if (epoch !== this.epoch)
         throw new Error('Purchase parameters changed. Review again.');
       Object.freeze(quote);
+      this.purchaseConsent = {
+        priceImpactBps: quote.priceImpactBps,
+        slippageBps: quote.slippageBps,
+      };
       this.set({
         attempt,
         quote,
@@ -1214,8 +1225,73 @@ export class CreationController {
         message:
           'Review this separate first purchase. Creation is already confirmed.',
       });
+      this.schedulePurchaseRequote(quote);
       return quote;
     });
+  }
+  private schedulePurchaseRequote(reviewed: FirstPurchaseQuote) {
+    clearTimeout(this.purchaseRequoteTimer);
+    const epoch = this.epoch;
+    this.purchaseRequoteTimer = setTimeout(() => {
+      this.purchaseRequoteTimer = undefined;
+      void this.requotePurchase(reviewed, epoch);
+    }, this.purchaseRequoteMs);
+  }
+  private purchaseReviewOpen(reviewed: FirstPurchaseQuote, epoch: number) {
+    return (
+      !this.disposed &&
+      epoch === this.epoch &&
+      this.state.quote === reviewed &&
+      this.state.phase === 'purchase_review'
+    );
+  }
+  // Keeps an open review executable. A fresh quote replaces the reviewed one
+  // only when impact and slippage are no worse than what the user consented
+  // to; otherwise the review closes and must be requested again.
+  private async requotePurchase(reviewed: FirstPurchaseQuote, epoch: number) {
+    if (!this.purchaseReviewOpen(reviewed, epoch)) return;
+    if (this.running) return this.schedulePurchaseRequote(reviewed);
+    let fresh: FirstPurchaseQuote;
+    try {
+      const scope = this.chain.scope();
+      if (
+        scope.creator !== address(reviewed.creator) ||
+        scope.epoch !== reviewed.accountEpoch
+      )
+        throw new Error('Purchase creator or wallet epoch changed.');
+      fresh = await this.chain.quotePurchase(
+        reviewed.pool,
+        reviewed.amountInRaw,
+        reviewed.slippageBps,
+        scope,
+      );
+      this.chain.scope(scope);
+    } catch {
+      if (this.purchaseReviewOpen(reviewed, epoch))
+        this.schedulePurchaseRequote(reviewed);
+      return;
+    }
+    if (!this.purchaseReviewOpen(reviewed, epoch)) return;
+    if (this.running) return this.schedulePurchaseRequote(reviewed);
+    const consent = this.purchaseConsent;
+    if (
+      !consent ||
+      fresh.slippageBps !== consent.slippageBps ||
+      (fresh.priceImpactBps > consent.priceImpactBps &&
+        fresh.priceImpactBps >= 500)
+    ) {
+      this.purchaseConsent = undefined;
+      this.set({
+        quote: undefined,
+        phase: 'resolved',
+        message:
+          'Price impact increased since your review. Get a new quote and confirm it again.',
+      });
+      return;
+    }
+    Object.freeze(fresh);
+    this.set({ quote: fresh });
+    this.schedulePurchaseRequote(fresh);
   }
   async buy(
     intentId: string,
@@ -1246,34 +1322,39 @@ export class CreationController {
           throw new Error(
             'Acknowledge high price impact and high slippage separately.',
           );
+        const consent = this.purchaseConsent;
+        if (
+          consent &&
+          (quote.slippageBps !== consent.slippageBps ||
+            (quote.priceImpactBps > consent.priceImpactBps &&
+              quote.priceImpactBps >= 500))
+        )
+          throw new Error('A fresh purchase review is required.');
         const scope = this.chain.scope();
         if (
           scope.creator !== address(attempt.creator) ||
           scope.epoch !== quote.accountEpoch
         )
           throw new Error('Purchase creator or wallet epoch changed.');
-        if (!attempt.createTxHash)
+        if (!attempt.createTxHash || !attempt.tokenAddress)
           throw new Error('Exact creation hash is required before purchase.');
-        const resolved = await this.chain.resolve(
-          attempt.createTxHash,
-          attempt.creator,
-          undefined,
-          attempt.draft,
-        );
-        this.chain.scope(scope);
-        if (
-          this.state.quote !== quote ||
-          resolved.state !== 'resolved' ||
-          resolved.poolAddress !== attempt.poolAddress ||
-          resolved.tokenAddress !== attempt.tokenAddress
-        )
+        if (this.state.quote !== quote)
           throw new Error('Purchase pool identity or review changed.');
+        clearTimeout(this.purchaseRequoteTimer);
+        this.purchaseRequoteTimer = undefined;
         attempt.purchaseState = 'signing_locked';
         attempt.purchaseReview = JSON.stringify(quote);
         await this.storage.put(attempt);
         let tx: string;
         try {
-          tx = hash(await this.chain.sendPurchase(quote, scope));
+          // The creation receipt, registry identity, fresh quote and simulation
+          // are re-checked together inside the purchase preflight.
+          tx = hash(
+            await this.chain.sendPurchase(quote, scope, {
+              txHash: attempt.createTxHash,
+              token: attempt.tokenAddress,
+            }),
+          );
         } catch (error) {
           if (error instanceof KnownPurchaseNotSubmittedError) {
             attempt.purchaseState = 'review_required';
