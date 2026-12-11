@@ -1107,35 +1107,6 @@
     "sql": "SELECT transaction_timestamp()"
   },
   {
-    "id": "app/app.go:socialConnectedRuntime.rankingVisibility:2",
-    "file": "services/launchpad/social/internal/app/app.go",
-    "function": "socialConnectedRuntime.rankingVisibility",
-    "ordinal": 2,
-    "role": "chat_runtime",
-    "kind": "SELECT",
-    "tables": [
-      "chat.interaction_erased_wallets",
-      "chat.safety_visibility"
-    ],
-    "sequences": [],
-    "functions": [
-      "chat.social_canonical_pools",
-      "pg_catalog.max"
-    ],
-    "columns": [
-      "e.wallet",
-      "p.creator",
-      "p.pool",
-      "p.token",
-      "v.revision",
-      "v.status",
-      "v.target_id",
-      "v.target_type"
-    ],
-    "bindings": {},
-    "sql": "SELECT p.pool,NOT EXISTS(SELECT 1 FROM safety_visibility v WHERE v.status='removed' AND ((v.target_type='token' AND v.target_id=p.token) OR (v.target_type='pool' AND v.target_id=p.pool))) AND NOT EXISTS(SELECT 1 FROM interaction_erased_wallets e WHERE e.wallet=p.creator),COALESCE((SELECT max(v.revision) FROM safety_visibility v WHERE (v.target_type='token' AND v.target_id=p.token) OR (v.target_type='pool' AND v.target_id=p.pool)),0) FROM chat.social_canonical_pools() p ORDER BY p.pool LIMIT 100001"
-  },
-  {
     "id": "app/app.go:socialConnectedRuntime.reviewCallout:1",
     "file": "services/launchpad/social/internal/app/app.go",
     "function": "socialConnectedRuntime.reviewCallout",
@@ -10001,5 +9972,43 @@
     ],
     "bindings": {},
     "sql": "SELECT c.id,c.pool,c.author,c.parent,c.body,(SELECT count(*) FROM interaction_reactions r WHERE r.target=c.id AND NOT EXISTS(SELECT 1 FROM interaction_erased_wallets e WHERE e.wallet=r.actor))::text,c.revision::text,c.edited_at IS NOT NULL,statement_timestamp(),c.created_at FROM interaction_comments c WHERE c.author=$1 AND ($2::timestamptz IS NULL OR (c.created_at,c.id)<($2,cast($3 AS text))) AND NOT c.removed AND NOT EXISTS(SELECT 1 FROM interaction_erased_wallets e WHERE e.wallet=c.author) ORDER BY c.created_at DESC,c.id DESC LIMIT $4"
+  },
+  {
+    "id": "app/app.go:socialConnectedRuntime.rankingVisibility:2",
+    "file": "services/launchpad/social/internal/app/app.go",
+    "function": "socialConnectedRuntime.rankingVisibility",
+    "ordinal": 2,
+    "role": "chat_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "chat.interaction_erased_wallets",
+      "chat.safety_visibility"
+    ],
+    "sequences": [],
+    "functions": [
+      "chat.social_canonical_pools",
+      "pg_catalog.bool_or",
+      "pg_catalog.max"
+    ],
+    "columns": [
+      "creator",
+      "erased.wallet",
+      "p.creator",
+      "p.pool",
+      "p.token",
+      "pool",
+      "revision",
+      "status",
+      "token",
+      "v.revision",
+      "v.status",
+      "v.target_id",
+      "v.target_type",
+      "verdict.pool",
+      "verdict.removed",
+      "verdict.revision"
+    ],
+    "bindings": {},
+    "sql": "WITH p AS (SELECT pool,token,creator FROM chat.social_canonical_pools()),\nm AS (\n\tSELECT p.pool,v.status,v.revision FROM p JOIN safety_visibility v ON v.target_type='pool' AND v.target_id=p.pool\n\tUNION ALL\n\tSELECT p.pool,v.status,v.revision FROM p JOIN safety_visibility v ON v.target_type='token' AND v.target_id=p.token\n),\nverdict AS (SELECT pool,bool_or(status='removed') AS removed,max(revision) AS revision FROM m GROUP BY pool)\nSELECT p.pool,NOT COALESCE(verdict.removed,false) AND erased.wallet IS NULL,COALESCE(verdict.revision,0)\nFROM p LEFT JOIN verdict ON verdict.pool=p.pool LEFT JOIN interaction_erased_wallets erased ON erased.wallet=p.creator\nORDER BY p.pool LIMIT 100001"
   }
 ]
