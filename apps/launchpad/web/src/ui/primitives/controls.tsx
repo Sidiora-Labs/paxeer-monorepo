@@ -835,8 +835,8 @@ export function SortHeader({
       aria-sort={ariaSort}
       style={width !== undefined ? { width } : undefined}
       className={cn(
-        'h-table-header-height bg-canvas px-3 text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)]',
-        sort ? 'text-text' : 'text-text-faint',
+        'h-table-header-height bg-canvas px-3 text-sm font-normal',
+        sort ? 'text-text' : 'text-text-muted',
         align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left',
         className
       )}
@@ -846,7 +846,7 @@ export function SortHeader({
           type="button"
           onClick={onSort}
           className={cn(
-            'flex h-full w-full scroll-mx-3 items-center rounded-xs uppercase tracking-[var(--sl-tracking-label)] transition-colors hover:text-text',
+            'flex h-full w-full scroll-mx-3 items-center rounded-xs transition-colors hover:text-text',
             alignClass
           )}
         >

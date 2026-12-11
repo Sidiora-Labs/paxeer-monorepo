@@ -11,6 +11,9 @@ import { AgeChip, PercentPill, RankBadge, StageBadge, stageLabel, type Stage } f
 import { Sparkline } from './data';
 import { ProgressLine } from './forms';
 
+/** The explore table, search and home lists show a change with one decimal; a card matches them. */
+const LIST_CHANGE_DECIMALS = 1;
+
 export interface CoinCardStat {
   label: string;
   value: ReactNode | null | undefined;
@@ -173,10 +176,10 @@ export function CoinCard({
             <AgeChip iso={createdAt} className="shrink-0 whitespace-nowrap" />
           </div>
           {footerStats && footerStats.length > 0 ? (
-            <dl className="mt-1 flex flex-wrap gap-x-3 text-2xs text-text-faint">
+            <dl className="mt-1 flex flex-wrap gap-x-3 text-xs">
               {footerStats.map((stat) => (
                 <div key={stat.label} className="flex items-center gap-1">
-                  <dt>{stat.label}</dt>
+                  <dt className="text-text-muted">{stat.label}</dt>
                   <dd
                     data-numeric
                     className={cn(
@@ -203,7 +206,7 @@ export function CoinCard({
           >
             {mcap ? `${mcap} MC` : '—'}
           </span>
-          <PercentPill value={percentChange} variant="text" />
+          <PercentPill value={percentChange} variant="text" decimals={LIST_CHANGE_DECIMALS} />
         </div>
         {star}
       </article>
@@ -243,9 +246,7 @@ export function CoinCard({
       {description ? <p className="line-clamp-2 text-sm text-text-muted">{description}</p> : null}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col">
-          <span className="text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-faint">
-            Market cap
-          </span>
+          <span className="text-xs text-text-muted">Market cap</span>
           <span
             data-numeric
             className={cn(
@@ -264,7 +265,7 @@ export function CoinCard({
               decorative
             />
           ) : null}
-          <PercentPill value={percentChange} arrow />
+          <PercentPill value={percentChange} arrow decimals={LIST_CHANGE_DECIMALS} />
         </div>
       </div>
       {progress !== undefined ? <ProgressLine label="Curve progress" value={progress} /> : null}
@@ -272,7 +273,7 @@ export function CoinCard({
         <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,var(--sl-card-stat-min-width)),1fr))] gap-2">
           {footerStats.map((stat) => (
             <div key={stat.label} className="min-w-0">
-              <dt className="truncate text-2xs text-text-faint">{stat.label}</dt>
+              <dt className="truncate text-xs text-text-muted">{stat.label}</dt>
               <dd
                 data-numeric
                 className={cn(

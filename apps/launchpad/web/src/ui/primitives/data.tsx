@@ -69,9 +69,7 @@ export function StatTile({
         className
       )}
     >
-      <dt className="text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-faint">
-        {label}
-      </dt>
+      <dt className="text-xs text-text-muted">{label}</dt>
       <dd
         data-numeric
         className={cn('tabular-nums', valueClass, empty ? 'text-text-faint' : toneClass[tone])}
