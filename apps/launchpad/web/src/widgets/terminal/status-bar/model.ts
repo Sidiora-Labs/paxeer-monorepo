@@ -19,10 +19,12 @@ export interface ConnectionStatus { label: ConnectionLabel; tone: 'success' | 'w
 
 /**
  * Status pill mapping. Without an open pair only the browser's network flag is
- * known; with a pair the market stream state and its freshness decide.
+ * known; with a pair the market stream state and its freshness decide. A
+ * failing network authority read is never shown as Stable.
  */
-export function connectionStatus(input: { online: boolean; stream: StreamState | null; freshness: Freshness | null }): ConnectionStatus {
+export function connectionStatus(input: { online: boolean; stream: StreamState | null; freshness: Freshness | null; authorityFailing?: boolean }): ConnectionStatus {
   if (!input.online) return { label: 'Offline', tone: 'danger', detail: "You're offline. Check your internet connection." };
+  if (input.authorityFailing && input.stream !== 'closed') return { label: 'Reconnecting', tone: 'warning', detail: 'Network data may be out of date. Reconnecting...' };
   if (input.stream === null) return { label: 'Stable', tone: 'success', detail: "You're online." };
   if (input.stream === 'closed') return { label: 'Offline', tone: 'danger', detail: 'Live updates for this coin are off.' };
   if (input.stream === 'live' && (input.freshness === 'current' || input.freshness === 'delayed')) {

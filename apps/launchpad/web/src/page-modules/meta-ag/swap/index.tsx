@@ -3,7 +3,7 @@ import Link from 'next/link';
 
 export default function MetaAgSwapModule() {
   return (
-    <main className="min-h-[calc(100dvh-var(--sl-space-8)*2)] flex flex-col items-center gap-6 px-4 pb-20 pt-6">
+    <div className="min-h-[calc(100dvh-var(--sl-space-8)*2)] flex flex-col items-center gap-6 px-4 pb-20 pt-6">
       <div className="w-full max-w-search-max">
         <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
           <h1 className="text-lg font-bold text-text">Swap</h1>
@@ -25,6 +25,6 @@ export default function MetaAgSwapModule() {
           <span className="font-bold text-text">Not available yet</span>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

@@ -137,8 +137,7 @@ function PasteCaButton() {
 
   return (
     <div ref={anchorRef} className="relative shrink-0">
-      <IconButton
-        label="Paste CA"
+      <Button
         variant="ghost"
         size="sm"
         icon={<ClipboardPaste />}
@@ -147,7 +146,9 @@ function PasteCaButton() {
         onClick={() => {
           void paste();
         }}
-      />
+      >
+        Paste CA
+      </Button>
       {open ? (
         <form
           onSubmit={submit}
@@ -389,13 +390,16 @@ export default function TerminalFrame({
         </div>
         <div className="ml-auto flex max-w-full items-center gap-1">
           <PasteCaButton />
-          <IconButton
-            label="Search pairs (press /)"
+          <Button
+            title="Search pairs (press /)"
+            aria-keyshortcuts="/"
             icon={<Search />}
             variant="ghost"
             size="sm"
             onClick={openSearchPalette}
-          />
+          >
+            Search pairs
+          </Button>
           <DropdownMenu
             label="Terminal layout"
             triggerClassName="border border-transparent bg-transparent text-text-muted"

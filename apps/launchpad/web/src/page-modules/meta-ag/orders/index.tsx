@@ -15,7 +15,7 @@ export default function MetaAgOrdersPage() {
   }, []);
 
   return (
-    <main className="mx-auto min-h-[calc(100dvh-var(--sl-space-8)*2)] max-w-[calc(var(--sl-space)*275)] px-4 pb-20 pt-6">
+    <div className="mx-auto min-h-[calc(100dvh-var(--sl-space-8)*2)] max-w-[calc(var(--sl-space)*275)] px-4 pb-20 pt-6">
       <div className="mb-5">
         <div className="flex items-baseline gap-3">
           <h1 className="text-lg font-bold text-text">Orders</h1>
@@ -35,7 +35,7 @@ export default function MetaAgOrdersPage() {
           <OpenOrdersList refreshSignal={refreshCounter} />
         </div>
       </div>
-    </main>
+    </div>
   );
 }
 
