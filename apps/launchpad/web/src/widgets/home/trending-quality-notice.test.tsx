@@ -5,6 +5,7 @@ import React, { act, useState } from 'react';
 import { afterAll, expect, test } from 'vitest';
 import { SdkClient, type V2ContractTypes } from '@kindle/sdk';
 import type { TrendingCategory } from './trending-widget';
+import { dataAsOfTime } from '@/core/market/platform-metrics';
 
 interface BrowserDom { window: Window & typeof globalThis }
 type JsdomModule = { JSDOM: new (html: string, options: { url: string; pretendToBeVisual: boolean }) => BrowserDom };
@@ -56,7 +57,9 @@ function QuarantinedColumn({ filter }: { filter: string }) {
   return <TrendingColumn {...props} filter={filter} category={category} setCategory={setCategory} explore={{ ...explore, snapshot }} />;
 }
 
-async function assertNotice(quality: Quality, withRows: boolean, expected: boolean, filter = '') {
+const asOf = `Data as of ${dataAsOfTime(watermark.observedAt)}`;
+
+async function assertNotice(quality: Quality, withRows: boolean, expected: boolean, filter = '', expectAsOf = false) {
   const paths: string[] = [];
   const server = createServer((request, response) => {
     paths.push(request.url ?? '');
@@ -98,6 +101,10 @@ async function assertNotice(quality: Quality, withRows: boolean, expected: boole
     expect(container.querySelector('[aria-label="Ranking"]')).not.toBeNull();
     if (expected) expect(container.textContent).toContain(notice);
     else expect(container.textContent).not.toContain(notice);
+    if (expectAsOf) {
+      expect(container.textContent).toContain(asOf);
+      expect(container.querySelector('time')?.getAttribute('dateTime')).toBe(watermark.observedAt);
+    } else expect(container.textContent).not.toContain('Data as of');
   } finally {
     act(() => root.unmount());
     queryClient.clear();
@@ -112,7 +119,15 @@ async function trendingPartialRowsHaveNoLateNotice() {
 }
 
 async function trendingStaleRowsShowLateNotice() {
-  await assertNotice('stale', true, true);
+  await assertNotice('stale', true, true, '', true);
+}
+
+async function trendingStaleRowsShowDataAsOf() {
+  await assertNotice('stale', true, true, '', true);
+}
+
+async function trendingCurrentRowsHaveNoDataAsOf() {
+  for (const quality of ['partial', 'complete'] as const) await assertNotice(quality, true, false, '', false);
 }
 
 async function trendingQuarantinedRowsShowLateNotice() {
@@ -137,6 +152,8 @@ async function trendingFilteredRowsHaveNoLateNotice() {
 
 test(trendingPartialRowsHaveNoLateNotice.name, trendingPartialRowsHaveNoLateNotice);
 test(trendingStaleRowsShowLateNotice.name, trendingStaleRowsShowLateNotice);
+test(trendingStaleRowsShowDataAsOf.name, trendingStaleRowsShowDataAsOf);
+test(trendingCurrentRowsHaveNoDataAsOf.name, trendingCurrentRowsHaveNoDataAsOf);
 test(trendingQuarantinedRowsShowLateNotice.name, trendingQuarantinedRowsShowLateNotice);
 test(trendingCompleteRowsHaveNoLateNotice.name, trendingCompleteRowsHaveNoLateNotice);
 test(trendingEmptyRankingsHaveNoLateNotice.name, trendingEmptyRankingsHaveNoLateNotice);

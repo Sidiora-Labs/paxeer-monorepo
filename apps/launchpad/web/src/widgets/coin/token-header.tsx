@@ -16,6 +16,7 @@ import { useWatchlist } from '@/hooks/ui/use-watchlist';
 import { ReportMenu } from '@/widgets/social/report-menu';
 import { safeSocialUrl } from '@/widgets/trading/token-description';
 import { formatCount, formatPrice, shortAddress, formatCompactUsd } from '@/utils/format';
+import { dataAsOfLabel, dataAsOfTime } from '@/core/market/platform-metrics';
 
 type Headline = 'mcap' | 'price';
 
@@ -69,12 +70,13 @@ function explorerHref(address: string): string | null {
   return safeExternalDestination(`https://paxscan.paxeer.app/address/${address}`);
 }
 
-/** Compact header statistic with its label above its value. */
-function HeaderStat({ label, value, unit }: { label: string; value: string | null; unit?: string }) {
+/** Compact header statistic with its label above its value; `asOf` marks a windowed figure from a stale source. */
+function HeaderStat({ label, value, unit, asOf = null }: { label: string; value: string | null; unit?: string; asOf?: string | null }) {
+  const stale = asOf !== null && value !== null;
   return (
     <div className="flex min-w-0 flex-col">
       <dt className="text-2xs font-medium uppercase tracking-wider text-text-faint">{label}</dt>
-      <dd data-numeric className={`truncate text-sm font-bold tabular-nums ${value ? 'text-text' : 'text-text-faint'}`}>
+      <dd data-numeric data-stale={stale ? '' : undefined} title={stale ? dataAsOfLabel(asOf) ?? undefined : undefined} className={`truncate text-sm tabular-nums ${stale ? 'font-normal text-text-faint' : value ? 'font-bold text-text' : 'font-bold text-text-faint'}`}>
         {value === null ? <span aria-label="No data">—</span> : <>{value}{unit ? <span className="ml-1 text-xs font-normal text-text-faint">{unit}</span> : null}</>}
       </dd>
     </div>
@@ -82,7 +84,8 @@ function HeaderStat({ label, value, unit }: { label: string; value: string | nul
 }
 
 /** Headline valuation (market cap or price, toggled) plus the 24h volume and holder count; every value may be null and renders as a dash. */
-function ValuationCluster({ headline, onToggle, value, reason, secondary, change, volume24h, holders, notice }: { headline: Headline; onToggle: () => void; value: string | null; reason: string | null; secondary?: string | null; change: StatValue<number> | null; volume24h: string | null; holders: string | null; notice?: ReactNode }) {
+function ValuationCluster({ headline, onToggle, value, reason, secondary, change, volume24h, holders, notice, asOf = null }: { headline: Headline; onToggle: () => void; value: string | null; reason: string | null; secondary?: string | null; change: StatValue<number> | null; volume24h: string | null; holders: string | null; notice?: ReactNode; asOf?: string | null }) {
+  const asOfLabel = dataAsOfLabel(asOf);
   const label = headline === 'mcap' ? 'Market cap' : 'Price';
   return (
     <div data-coin-header-row="value" className="coin-header-values relative flex min-w-0 items-center gap-5 overflow-x-auto overflow-y-hidden whitespace-nowrap">
@@ -97,11 +100,16 @@ function ValuationCluster({ headline, onToggle, value, reason, secondary, change
           <span className="flex items-center gap-1 text-2xs font-medium uppercase tracking-wider text-text-faint">{label}<ArrowLeftRight aria-hidden="true" className="size-3" /></span>
           <span data-numeric data-headline={headline} className={`text-xl font-bold tabular-nums ${value ? 'text-text' : 'text-text-faint'}`}>{value ?? '—'}</span>
         </button>
-        {change ? <span data-change="24h" className="pb-1"><StatChange change={change} variant="pill" arrow size="sm" align="start" decimals={2} /></span> : null}
+        {change ? <span data-change="24h" title={asOfLabel ?? undefined} className="pb-1"><StatChange change={change} variant="pill" arrow size="sm" align="start" decimals={2} /></span> : null}
       </div>
       {notice}
+      {asOf !== null ? (
+        <span data-as-of="" className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-pill bg-surface-2 px-2 text-xs text-text-faint">
+          Data as of <time dateTime={asOf}>{dataAsOfTime(asOf)}</time>
+        </span>
+      ) : null}
       <dl className="flex shrink-0 items-end gap-5">
-        <HeaderStat label="24h vol" value={volume24h} />
+        <HeaderStat label="24h vol" value={volume24h} asOf={asOf} />
         <HeaderStat label="Holders" value={holders} />
       </dl>
     </div>
@@ -165,6 +173,9 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
   const socials = (data.metadata?.socialLinks ?? []).map(link => ({ ...link, href: socialHref(link.url) })).filter(link => link.href !== null);
   const headlineValue = headline === 'mcap' ? mcap : price.value;
   const headlineReason = headline === 'mcap' ? mcapStat.reason : price.reason;
+  // While the canonical source is behind, the 24h figures read as of the chain time the stats stand at.
+  const asOfSource = data.quality === 'stale' ? stats?.watermark.observedAt ?? data.watermark?.observedAt ?? null : null;
+  const asOf = dataAsOfTime(asOfSource) !== null ? asOfSource : null;
 
   return (
     <header data-coin-header="ready" aria-label={`${symbol} header`} className={headerClass}>
@@ -189,7 +200,7 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
           ]} />
         </div>
       </div>
-      <ValuationCluster headline={headline} onToggle={() => setHeadline(current => (current === 'mcap' ? 'price' : 'mcap'))} value={headlineValue} reason={headlineReason} secondary={headline === 'mcap' && circulating ? `Circulating market cap ${formatCompactUsd(circulating, { raw: true, compact: true })}` : null} change={noTradesYet ? null : change24h} volume24h={volume24h} holders={holders} notice={notice} />
+      <ValuationCluster headline={headline} onToggle={() => setHeadline(current => (current === 'mcap' ? 'price' : 'mcap'))} value={headlineValue} reason={headlineReason} secondary={headline === 'mcap' && circulating ? `Circulating market cap ${formatCompactUsd(circulating, { raw: true, compact: true })}` : null} change={noTradesYet ? null : change24h} volume24h={volume24h} holders={holders} notice={notice} asOf={asOf} />
     </header>
   );
 }

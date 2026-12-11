@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query-keys';
 import { useOperations } from '@/core/market/operations';
-import { fetchPlatformMetricsV2, type PlatformMetricsV2 } from '@/core/market/platform-metrics';
+import { dataAsOfLabel, dataAsOfTime, fetchPlatformMetricsV2, platformAsOf, type PlatformMetricsV2 } from '@/core/market/platform-metrics';
 import { toUnsupported } from '@/core/market/unsupported';
 import { isTransientError, retryTransientOnly } from '@/core/transient-retry';
 import { technicalDetail } from '@/core/user-facing-error';
@@ -20,6 +20,8 @@ export interface FooterMetric {
   label: string;
   value: string | null;
   operation: string | null;
+  /** A windowed (24h) figure: while the envelope is stale it reads as of the source time, not as a current value. */
+  windowed?: true;
 }
 
 const pending = (field: string) => `${OPERATION} (${field})`;
@@ -42,12 +44,12 @@ export function platformFooterItems(data: PlatformMetricsV2): FooterMetric[] {
       : { value: format(value), operation: null };
   const usdl = (raw: string) => formatCompactUsd(raw, { raw: true, compact: true });
   return [
-    { label: '24h volume', value: usdl(data.volumeUsdlRaw), operation: null },
+    { label: '24h volume', value: usdl(data.volumeUsdlRaw), operation: null, windowed: true },
     { label: 'Market cap', ...optional(data.totalMarketCapUsdlRaw, 'totalMarketCapUsdlRaw', usdl) },
-    { label: '24h trades', ...optional(data.trades, 'trades', formatCount) },
-    { label: '24h traders', value: formatCount(data.activeWallets), operation: null },
+    { label: '24h trades', ...optional(data.trades, 'trades', formatCount), windowed: true },
+    { label: '24h traders', value: formatCount(data.activeWallets), operation: null, windowed: true },
     { label: 'Coins launched', value: formatCount(data.pools), operation: null },
-    { label: 'New today', ...optional(data.newPools, 'newPools', formatCount) },
+    { label: 'New today', ...optional(data.newPools, 'newPools', formatCount), windowed: true },
   ];
 }
 
@@ -101,6 +103,9 @@ export default function PlatformMetricsFooter() {
   }
 
   if (!data && !query.isPending && !failure) return null;
+  // While the canonical source is behind, the figures read as of the source block's chain time.
+  const asOf = data && !query.isPending ? platformAsOf(data) : null;
+  const asOfLabel = dataAsOfLabel(asOf);
   const items: FooterMetric[] = data
     ? platformFooterItems(data)
     : ['24h volume', 'Market cap', '24h trades', '24h traders', 'Coins launched', 'New today'].map(
@@ -115,7 +120,16 @@ export default function PlatformMetricsFooter() {
         inert={failure ? true : undefined}
         className={`col-start-1 row-start-1 flex min-w-0 items-center gap-x-3 gap-y-1 whitespace-nowrap${failure ? ' invisible' : ''}`}
       >
+        {asOf !== null ? (
+          <div data-as-of="" className="relative flex shrink-0 items-baseline gap-1 text-2xs">
+            <dt className="text-text-faint">Data as of</dt>
+            <dd className="min-h-[1lh] text-right tabular-nums text-text-muted">
+              <time dateTime={asOf}>{dataAsOfTime(asOf)}</time>
+            </dd>
+          </div>
+        ) : null}
         {items.map((item) => {
+          const stale = asOf !== null && item.windowed === true;
           const detail = item.value === null ? technicalDetail(item.operation, null) : null;
           return (
             <div key={item.label} className="relative flex shrink-0 items-baseline gap-1 text-2xs">
@@ -142,7 +156,13 @@ export default function PlatformMetricsFooter() {
               ) : (
                 <dd
                   data-numeric
-                  className="min-h-[1lh] text-right font-bold tabular-nums text-text-muted"
+                  data-stale={stale ? '' : undefined}
+                  title={stale ? asOfLabel ?? undefined : undefined}
+                  className={
+                    stale
+                      ? 'min-h-[1lh] text-right tabular-nums text-text-faint'
+                      : 'min-h-[1lh] text-right font-bold tabular-nums text-text-muted'
+                  }
                 >
                   {item.value}
                 </dd>

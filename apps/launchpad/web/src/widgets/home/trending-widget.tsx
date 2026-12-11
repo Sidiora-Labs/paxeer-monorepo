@@ -9,6 +9,7 @@ import type { RankingCategory } from '@/core/market/use-rankings';
 import { changeWindows, type ChangeWindow, type StatValue } from '@/core/market/pool-stats-display';
 import type { TokenMetadata } from '@/widgets/home/types';
 import type { Loadable } from '@/core/market/unsupported';
+import { dataAsOfTime } from '@/core/market/platform-metrics';
 import { SourceNotice } from '@/ui/common/source-notice';
 import { WatchlistNotice } from '@/ui/common/watchlist-notice';
 import { useWatchlist } from '@/hooks/ui/use-watchlist';
@@ -129,6 +130,9 @@ export function TrendingColumn({ filter, density, category, setCategory, explore
     [explore.rows, filter, timeframe, metadata],
   );
   const quality = explore.snapshot?.quality ?? null;
+  // A stale ranking reads as of its source block's chain time.
+  const watermark = explore.snapshot?.watermark ?? explore.snapshot?.data.snapshot.watermark ?? null;
+  const asOf = quality === 'stale' && watermark && dataAsOfTime(watermark.observedAt) !== null ? watermark.observedAt : null;
 
   return (
     <div className={cn('@container flex flex-col [&_button]:focus-visible:bg-text [&_button]:focus-visible:text-canvas [&_button]:focus-visible:transition-none', !standalone && 'min-h-0 flex-1')}>
@@ -145,7 +149,10 @@ export function TrendingColumn({ filter, density, category, setCategory, explore
           <NoticeBar tone="info" className="mx-2 mb-2" surface={1}>{newestCoinsNotice}</NoticeBar>
         ) : null}
         {rows.length > 0 && (quality === 'stale' || quality === 'quarantined') ? (
-          <NoticeBar tone="warning" className="mx-2 mb-2" surface={1}>Rankings may be a little behind right now</NoticeBar>
+          <NoticeBar tone="warning" className="mx-2 mb-2" surface={1}>
+            Rankings may be a little behind right now
+            {asOf !== null ? <span data-as-of="">. Data as of <time dateTime={asOf}>{dataAsOfTime(asOf)}</time></span> : null}
+          </NoticeBar>
         ) : null}
         <WatchlistNotice state={watchlist} />
         {explore.stats.state === 'error' ? <SourceNotice label="Coin stats" state={explore.stats} onRetry={explore.retrySources} /> : null}

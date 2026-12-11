@@ -21,6 +21,10 @@ export interface PoolSnapshot {
   creator: string | null;
   createdAt: string | null;
   generatedAt: string;
+  /** Quality of the envelope the stats came from (`stale` while the canonical source is behind); null without stats. */
+  quality?: PoolDetailResponse['quality'] | null;
+  /** Source watermark of that envelope; its observedAt is the chain time the stats stand at. */
+  watermark?: V2ContractTypes['Watermark'] | null;
   resolvedBy: 'detail' | 'search';
   /** `registry` is the IF_POOL_DETAIL marker when the detail (creator, creation time) is not served; null when it is. */
   unavailable: { stats: Unsupported | null; metadata: Unsupported | null; registry: Unsupported | null };
@@ -143,7 +147,7 @@ export async function resolvePoolSnapshot(input: string, deps: ResolverDeps, sig
   const detail = resolved.detail;
   const [stats, metadata] = await Promise.all([
     detail
-      ? Promise.resolve({ value: { data: { stats: detail.data.stats }, generatedAt: detail.generatedAt }, unavailable: null })
+      ? Promise.resolve({ value: { data: { stats: detail.data.stats }, generatedAt: detail.generatedAt, quality: detail.quality, watermark: detail.watermark }, unavailable: null })
       : optional('IF_STATS', async () => {
         const response = await deps.operations.call('IF_STATS', { path: { poolAddress: pool } }, { signal });
         if (response.quality === 'quarantined' || response.watermark?.integrity === 'quarantined' || response.data.stats.watermark.integrity === 'quarantined') throw new Error('Statistics integrity quarantined');
@@ -162,6 +166,8 @@ export async function resolvePoolSnapshot(input: string, deps: ResolverDeps, sig
     creator: registry ? marketAddress(registry.creator) : null,
     createdAt: registry?.createdAt ?? null,
     generatedAt: stats.value?.generatedAt ?? metadata.value?.generatedAt ?? new Date().toISOString(),
+    quality: stats.value?.quality ?? null,
+    watermark: stats.value?.watermark ?? null,
     resolvedBy: resolved.resolvedBy,
     unavailable: { stats: stats.unavailable, metadata: metadata.unavailable, registry: resolved.detailUnavailable },
   };

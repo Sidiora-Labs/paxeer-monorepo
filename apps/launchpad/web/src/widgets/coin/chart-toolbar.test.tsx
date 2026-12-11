@@ -16,7 +16,8 @@ afterAll(closeBrowserSurface);
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 
 const BORDER = /\b(border(?!-0\b|-none\b)(-[a-z0-9/\[\]-]+)?|divide-[a-z]|ring-(?!offset)[a-z0-9]|outline-(?!none|focus|2|offset)[a-z]+)\b/;
-const live: ChartFreshness = { sourceObservedAt: '2026-10-12T12:00:00.000Z', lastReceivedAt: Date.parse('2026-10-12T12:00:00.000Z'), lastSourceHeight: '4242', connectionStatus: 'live', lagReason: null };
+// A current source time: the toolbar calls data older than its freshness bound not live.
+const live: ChartFreshness = { sourceObservedAt: new Date().toISOString(), lastReceivedAt: Date.now(), lastSourceHeight: '4242', connectionStatus: 'live', lagReason: null };
 const noop = () => {};
 
 function props(overrides: Partial<ChartToolbarProps> = {}): ChartToolbarProps {
@@ -162,7 +163,7 @@ describe('ChartToolbar', () => {
         expect(status.textContent).not.toContain('—');
       } else {
         expect(numeric?.textContent).toBe(`Last update at block ${lastSourceHeight}`);
-        expect(numeric?.className).toBe('hidden tabular-nums sm:inline');
+        expect(numeric?.className).toBe('hidden min-w-0 truncate tabular-nums sm:block');
       }
     }
   });

@@ -30,8 +30,39 @@ export interface PlatformMetricsV2 extends UpcomingPlatformFields {
   pools: string;
   /** Distinct trading wallets in the window. */
   activeWallets: string;
-  /** Time the aggregate was computed (the envelope's generatedAt). */
+  /** Time the figures refer to (the envelope's generatedAt: the end of their windows). */
   generatedAt: string;
+  /** Envelope quality: `stale` while the canonical source the figures come from is behind. */
+  quality?: PlatformQuality;
+  /** Chain time of the source block the figures stand at (watermark.observedAt); null when the envelope carries no watermark. */
+  sourceObservedAt?: string | null;
+}
+
+export type PlatformQuality = V2ContractTypes['PlatformResponse']['quality'];
+
+/** The chain time stale figures stand at, as a short local date and time; null when `iso` is not a valid instant. */
+export function dataAsOfTime(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const at = Date.parse(iso);
+  if (!Number.isFinite(at)) return null;
+  return new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+/** "Data as of <time>" for figures served from a source that is behind; null when the time is not a valid instant. */
+export function dataAsOfLabel(iso: string | null | undefined): string | null {
+  const time = dataAsOfTime(iso);
+  return time === null ? null : `Data as of ${time}`;
+}
+
+/**
+ * The chain time the platform figures stand at while their envelope is
+ * stale: the watermark's observedAt, else generatedAt (the end of the
+ * figures' windows). Null while the envelope is current.
+ */
+export function platformAsOf(data: Pick<PlatformMetricsV2, 'quality' | 'sourceObservedAt' | 'generatedAt'>): string | null {
+  if (data.quality !== 'stale') return null;
+  const iso = data.sourceObservedAt ?? data.generatedAt;
+  return dataAsOfTime(iso) === null ? null : iso;
 }
 
 const RAW = /^(0|[1-9][0-9]{0,77})$/;
@@ -60,5 +91,5 @@ export async function fetchPlatformMetricsV2(operations: Operations, signal?: Ab
   const response = await operations.call('IF_PLATFORM', { query: { window } }, { signal });
   if (response.quality === 'quarantined' || response.watermark?.integrity === 'quarantined') throw new Error('Platform metrics integrity quarantined');
   const { volumeUsdlRaw, pools, activeWallets } = response.data;
-  return { window, volumeUsdlRaw, pools, activeWallets, ...upcomingPlatformFields(response.data), generatedAt: response.generatedAt };
+  return { window, volumeUsdlRaw, pools, activeWallets, ...upcomingPlatformFields(response.data), generatedAt: response.generatedAt, quality: response.quality, sourceObservedAt: response.watermark?.observedAt ?? null };
 }

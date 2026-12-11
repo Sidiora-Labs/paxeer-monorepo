@@ -1,9 +1,11 @@
 'use client';
 import './coin-market.css';
+import { useEffect, useState } from 'react';
 import { Info, SlidersHorizontal } from 'lucide-react';
 import { AvatarStack, Button, DropdownMenu, humanErrorText, SegmentedControl, Tooltip } from '@/ui/primitives';
 import type { ChartFreshness, ChartMode } from '@/widgets/trading/udf-datafeed';
 import { cn } from '@/lib/utils';
+import { dataAsOfTime } from '@/core/market/platform-metrics';
 import { CHART_INTERVALS, type ChartInterval } from './use-chart-settings';
 
 export interface ChartMarkerActor { wallet: string; name: string; avatarUrl: string | null }
@@ -19,10 +21,38 @@ export interface ChartToolbarProps {
   onMarkersChange: (enabled: boolean) => void;
   markerActors: readonly ChartMarkerActor[];
   freshness: ChartFreshness;
+  /** The candle envelope answered quality `stale`: its source is behind, so the chart is not live. */
+  stale?: boolean;
   noTrades?: boolean;
   waitingForFirstTrade?: boolean;
   onRetry: () => void;
   className?: string;
+}
+
+/** Oldest candle source time (watermark.observedAt) the toolbar still calls live. */
+export const CHART_FRESHNESS_BOUND_MS = 120_000;
+
+/**
+ * The source time to show as "Data as of" when the chart data is not current: a stale envelope, or a
+ * candle watermark older than CHART_FRESHNESS_BOUND_MS. Null while the data is current or its source
+ * time is unknown.
+ */
+export function chartDataAsOf(freshness: Pick<ChartFreshness, 'sourceObservedAt'>, stale: boolean, now: number): string | null {
+  const iso = freshness.sourceObservedAt;
+  if (!iso || dataAsOfTime(iso) === null) return null;
+  return stale || now - Date.parse(iso) > CHART_FRESHNESS_BOUND_MS ? iso : null;
+}
+
+/** Re-render while live so an aging watermark stops reading as live without a new update. */
+function useNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [active]);
+  return now;
 }
 
 export function freshnessLabel(status: ChartFreshness['connectionStatus']): string {
@@ -37,15 +67,20 @@ export function freshnessLabel(status: ChartFreshness['connectionStatus']): stri
   }
 }
 
-export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, mcapDisabledReason, markers, onMarkersChange, markerActors, freshness, noTrades, waitingForFirstTrade, onRetry, className }: ChartToolbarProps) {
+export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, mcapDisabledReason, markers, onMarkersChange, markerActors, freshness, stale = false, noTrades, waitingForFirstTrade, onRetry, className }: ChartToolbarProps) {
   const primary = CHART_INTERVALS.filter(option => option.primary);
   const secondary = CHART_INTERVALS.filter(option => !option.primary);
   const activeSecondary = secondary.find(option => option.value === interval);
   const segments = [...primary, ...(activeSecondary ? [activeSecondary] : [])].map(option => ({ value: option.value, label: option.label, ariaLabel: option.description }));
   const mcapDisabled = mcapDisabledReason !== null;
-  const live = !waitingForFirstTrade && freshness.connectionStatus === 'live';
+  const connected = !waitingForFirstTrade && freshness.connectionStatus === 'live';
+  const now = useNow(connected);
   const waitingForTrades = waitingForFirstTrade || (noTrades && (freshness.connectionStatus === 'connecting' || freshness.connectionStatus === 'snapshotting' || freshness.connectionStatus === 'replaying'));
-  const canRetry = !waitingForTrades && !live && freshness.connectionStatus !== 'closed';
+  // "Live" rests on the age of the data, not only on the connection: old or stale data shows its source time.
+  const asOf = !waitingForTrades && freshness.connectionStatus !== 'closed' ? chartDataAsOf(freshness, stale, now) : null;
+  const live = connected && asOf === null;
+  const canRetry = !waitingForTrades && !connected && freshness.connectionStatus !== 'closed';
+  const block = freshness.lastSourceHeight !== null ? `Last update at block ${freshness.lastSourceHeight}` : null;
 
   return (
     <div data-chart-toolbar className={cn('coin-chart-toolbar relative flex min-h-11 min-w-0 flex-nowrap items-center gap-3 overflow-x-auto whitespace-nowrap bg-canvas px-3 py-2', className)}>
@@ -84,14 +119,18 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
       />
       {markers && markerActors.length > 0 ? <AvatarStack items={markerActors.map(actor => ({ src: actor.avatarUrl, name: actor.name }))} size="xs" max={5} surface={1} label={`${markerActors.length} ${markerActors.length === 1 ? 'trader' : 'traders'} marked on the chart`} /> : null}
 
-      <div role="status" aria-live="polite" className="ml-auto flex shrink-0 items-center gap-2 text-xs text-text-faint">
-        <span className={cn('inline-flex items-center gap-1.5', live && 'text-success')}>
+      <div role="status" aria-live="polite" className="ml-auto flex min-w-0 items-center gap-2 text-xs text-text-faint">
+        <span className={cn('inline-flex shrink-0 items-center gap-1.5', live && 'text-success')}>
           <span aria-hidden="true" className={cn('size-1.5 rounded-pill', live ? 'bg-success' : !waitingForTrades && freshness.connectionStatus === 'offline' ? 'bg-danger' : 'bg-text-faint')} />
-          {waitingForTrades ? 'Waiting for trades' : freshnessLabel(freshness.connectionStatus)}
+          {waitingForTrades ? 'Waiting for trades' : asOf !== null ? (
+            <span data-freshness-label className="text-text-muted">Data as of <time dateTime={asOf}>{dataAsOfTime(asOf)}</time></span>
+          ) : (
+            <span data-freshness-label>{freshnessLabel(freshness.connectionStatus)}</span>
+          )}
         </span>
-        {freshness.lastSourceHeight !== null ? <span data-numeric className="hidden tabular-nums sm:inline">Last update at block {freshness.lastSourceHeight}</span> : null}
+        {block !== null ? <span data-numeric title={block} className="hidden min-w-0 truncate tabular-nums sm:block">{block}</span> : null}
         {!waitingForTrades && freshness.lagReason ? <span className="sr-only">{humanErrorText(freshness.lagReason, 'Live updates are paused')}</span> : null}
-        <Button variant="ghost" size="sm" onClick={onRetry} inert={!canRetry} aria-hidden={!canRetry} className={cn(!canRetry && 'invisible')}>Try again</Button>
+        <Button variant="ghost" size="sm" className={cn('shrink-0', !canRetry && 'invisible')} onClick={onRetry} inert={!canRetry} aria-hidden={!canRetry}>Try again</Button>
       </div>
     </div>
   );

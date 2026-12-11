@@ -5,6 +5,7 @@ import React, { act } from 'react';
 import { afterAll, expect, test } from 'vitest';
 import { SdkClient, type V2ContractTypes } from '@kindle/sdk';
 import { v2Reads } from '@/core/test-fixtures/market-production/v2-reads';
+import { dataAsOfTime } from '@/core/market/platform-metrics';
 
 interface BrowserDom { window: Window & typeof globalThis }
 type JsdomModule = { JSDOM: new (html: string, options: { url: string; pretendToBeVisual: boolean }) => BrowserDom };
@@ -336,7 +337,8 @@ async function theLateNoticeFollowsTheListShown() {
       expect(occurrences(view.container, newestCoinsNotice)).toBe(1);
       expect(occurrences(view.container, lateNotice)).toBe(quality === 'stale' ? 1 : 0);
       if (quality === 'stale') {
-        for (const text of [newestCoinsNotice, lateNotice]) {
+        // The late notice carries the chain time of the stale ranking's source block.
+        for (const text of [newestCoinsNotice, `${lateNotice}. Data as of ${dataAsOfTime(watermark.observedAt)}`]) {
           const notice = Array.from(view.container.querySelectorAll('div')).find(node => node.textContent === text);
           expect(notice).toBeDefined();
           expect(notice!.compareDocumentPosition(view.container.querySelector('ol')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
