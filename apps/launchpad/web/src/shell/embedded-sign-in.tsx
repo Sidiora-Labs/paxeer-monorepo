@@ -2,7 +2,9 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useAccount, useConnect } from 'wagmi';
-import { Button, FormField, NoticeBar } from '@/ui/primitives';
+import { ArrowRight, CircleAlert, LoaderCircle } from 'lucide-react';
+import { Button, NoticeBar } from '@/ui/primitives';
+import { buttonClass } from '@/ui/primitives/button';
 import {
   PAXEER_CONNECTOR_ID,
   usePaxeerOptional,
@@ -158,7 +160,7 @@ export default function EmbeddedSignIn({ disabled = false }: EmbeddedSignInProps
     return (
       <section
         aria-label="Embedded wallet"
-        className="flex flex-col gap-2 rounded-md bg-surface-2 p-3"
+        className="flex flex-col gap-2 rounded-sm border border-surface-3 p-4"
       >
         <p className="text-sm text-text">
           Signed in as {paxeer.user?.email ?? 'your Paxeer account'}.
@@ -186,14 +188,34 @@ export default function EmbeddedSignIn({ disabled = false }: EmbeddedSignInProps
     );
   }
 
-  return (
-    <section
-      aria-label="Email or social sign-in"
-      className="flex flex-col gap-3 rounded-md bg-surface-2 p-3"
+  const [firstProvider, ...otherProviders] = OAUTH_PROVIDERS;
+  const errorId = `${emailId}-error`;
+  const providerButton = (provider: (typeof OAUTH_PROVIDERS)[number], prominent: boolean) => (
+    <Button
+      key={provider.id}
+      variant={prominent ? 'inverse' : 'secondary'}
+      size="md"
+      fullWidth
+      className="min-h-10 h-10"
+      loading={redirecting === provider.id}
+      disabled={busy}
+      onClick={() => {
+        void startOAuth(provider.id);
+      }}
+      aria-label={`Continue with ${provider.label}`}
     >
-      <div className="flex flex-col gap-0.5">
-        <h3 className="text-sm font-semibold text-text">Continue with email or a social account</h3>
-        <p className="text-xs text-text-muted">We make a wallet for you, no extension needed</p>
+      {prominent ? `Continue with ${provider.label}` : provider.label}
+    </Button>
+  );
+
+  return (
+    <section aria-label="Email or social sign-in" className="flex flex-col gap-2">
+      <h3 className="sr-only">Continue with email or a social account</h3>
+      <div className="flex flex-col gap-2" role="group" aria-label="Social sign-in">
+        {firstProvider ? providerButton(firstProvider, true) : null}
+        <div className="grid grid-cols-2 gap-2">
+          {otherProviders.map((provider) => providerButton(provider, false))}
+        </div>
       </div>
       {sent ? (
         <NoticeBar tone="success" surface={2}>
@@ -201,60 +223,57 @@ export default function EmbeddedSignIn({ disabled = false }: EmbeddedSignInProps
         </NoticeBar>
       ) : (
         <form
-          className="flex flex-col gap-2"
+          aria-label="Email sign-in"
+          className="flex flex-col gap-1.5"
           onSubmit={(event) => {
             void submitEmail(event);
           }}
           noValidate
         >
-          <FormField
-            id={emailId}
-            label="Email"
-            surface="surface-2"
-            error={localError}
-            inputProps={{
-              type: 'email',
-              autoComplete: 'email',
-              inputMode: 'email',
-              placeholder: 'you@example.com',
-              value: email,
-              disabled: busy,
-              onChange: (event) => setEmail(event.target.value),
-            }}
-          />
-          <Button
-            type="submit"
-            variant="secondary"
-            size="md"
-            fullWidth
-            loading={paxeer.authBusy && redirecting === null}
-            disabled={busy}
-          >
-            Send sign-in link
-          </Button>
+          <label htmlFor={emailId} className="sr-only">Email</label>
+          <div data-slot="sign-in-email-row" className="flex items-stretch gap-2">
+            <div
+              data-slot="sign-in-email-field"
+              className="sl-field flex min-h-10 min-w-0 flex-1 items-center rounded-sm px-3 transition-colors duration-fast"
+            >
+              <input
+                id={emailId}
+                name={emailId}
+                type="email"
+                autoComplete="email"
+                inputMode="email"
+                placeholder="you@example.com"
+                value={email}
+                disabled={busy}
+                aria-invalid={localError ? true : undefined}
+                aria-describedby={localError ? errorId : undefined}
+                onChange={(event) => setEmail(event.target.value)}
+                className="min-w-0 flex-1 bg-transparent text-base text-text outline-none placeholder:text-text-faint disabled:text-text-disabled"
+              />
+            </div>
+            <button
+              type="submit"
+              aria-label="Send sign-in link"
+              aria-busy={paxeer.authBusy && redirecting === null ? true : undefined}
+              disabled={busy}
+              className={buttonClass({ variant: 'secondary', className: 'w-10 min-h-10 shrink-0 self-stretch px-0 py-0' })}
+            >
+              {paxeer.authBusy && redirecting === null ? (
+                <LoaderCircle aria-hidden="true" className="size-icon-md animate-spin" />
+              ) : (
+                <ArrowRight aria-hidden="true" className="size-icon-md" />
+              )}
+            </button>
+          </div>
+          {localError ? (
+            <p id={errorId} role="alert" className="inline-flex items-center gap-1 text-xs text-danger">
+              <CircleAlert aria-hidden="true" className="size-icon-sm shrink-0" />
+              {localError}
+            </p>
+          ) : null}
         </form>
       )}
-      <div
-        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,var(--sl-social-min-width)),1fr))] gap-2"
-        role="group"
-        aria-label="Social sign-in"
-      >
-        {OAUTH_PROVIDERS.map((provider) => (
-          <Button
-            key={provider.id}
-            variant="ghost"
-            size="md"
-            loading={redirecting === provider.id}
-            disabled={busy}
-            onClick={() => {
-              void startOAuth(provider.id);
-            }}
-            aria-label={`Continue with ${provider.label}`}
-          >
-            {provider.label}
-          </Button>
-        ))}
-      </div>
+      <p className="text-xs text-text-faint">We make a wallet for you, no extension needed</p>
       {paxeer.authError && !localError ? (
         <NoticeBar tone="danger" surface={2}>
           {paxeer.authError}

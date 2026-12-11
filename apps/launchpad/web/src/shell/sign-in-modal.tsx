@@ -21,6 +21,7 @@ import EmbeddedSignIn from './embedded-sign-in';
 import { PAXEER_CONNECTOR_ID } from '@/core/wallet-sdk/embedded_sdk/embedded';
 import { embeddedWalletConfigured } from '@/core/wagmi-config';
 import { createSingleMount } from './single-mount';
+import { NoWalletCard, SIGN_IN_FRAME_CLASS, SignInHeader, SignInRule } from './sign-in-layout';
 
 const LOGIN_STATEMENT = 'Sign in to Sidiora.';
 export const NO_BROWSER_WALLET_NOTE = 'No browser wallet found. Install one or continue with email';
@@ -34,6 +35,8 @@ export const CONNECTION_CANCELLED = 'Connection cancelled';
 export const CONNECTION_FAILED = "Couldn't connect. Check your wallet and try again";
 const WALLET_NOT_READY = 'Your wallet is still loading. Try again in a moment';
 const PRIMARY_ROWS = 3;
+/** The one main action of a step: 40 px, accent fill and dark text, also while it waits (then at reduced strength). */
+const MAIN_ACTION = 'min-h-10 h-10 disabled:bg-accent disabled:text-on-accent disabled:opacity-60 aria-disabled:bg-accent aria-disabled:text-on-accent aria-disabled:opacity-60';
 const useSignInOwner = createSingleMount();
 
 type Step = 'connect' | 'network' | 'sign';
@@ -200,20 +203,35 @@ function SignInDialog() {
   const approve = (value: boolean) => { consentResolver.current?.(value); consentResolver.current = null; setReview(null); };
 
   const connectedRow = address ? (
-    <SignInWalletRow name={activeConnector ? displayName(activeConnector) : 'Connected wallet'} icon={activeConnector?.icon} detail={shortAddress(address, 6, 4)}
+    <SignInWalletRow slot="sign-in-connected" className="py-0" name={activeConnector ? displayName(activeConnector) : 'Connected wallet'} icon={activeConnector?.icon} detail={shortAddress(address, 6, 4)}
       trailing={<Button variant="ghost" size="sm" disabled={busy} onClick={() => { void changeWallet(); }}>Change</Button>} />
   ) : null;
 
+  const title = step === 'sign' ? 'Sign in with your wallet' : step === 'network' ? 'Switch network' : 'Sign in';
+  const subtitle = step === 'connect' ? (embeddedWalletConfigured ? 'Connect a wallet or continue with email' : 'Connect a wallet to sign in') : step === 'network' ? 'Your wallet is on another network' : 'Sign one free message to log in. It is not a transaction';
+  // Nothing to press: no e-mail sign-in, and every wallet probe came back empty (no scan option either).
+  const nothingToPress = step === 'connect' && !embeddedOffered && choices.length === 0;
+  const walletNotReady = step === 'sign' && !runtime.wallet && Boolean(runtime.unavailableReason);
+  const hasNotices = Boolean(reason) || Boolean(error) || walletNotReady;
+
   return (
-    <Sheet open={open} onClose={guardedClose} size="sm" title={step === 'sign' ? 'Sign in with your wallet' : step === 'network' ? 'Switch network' : 'Sign in'}
-      subtitle={step === 'connect' ? (embeddedWalletConfigured ? 'Connect a wallet or continue with email' : 'Connect a wallet to sign in') : step === 'network' ? 'Your wallet is on another network' : 'Sign one free message to log in. It is not a transaction'}
-      closeLabel="Close sign-in">
-      <div className="flex flex-col gap-3" aria-busy={busy || undefined}>
-        {reason ? <NoticeBar tone="info" surface={2}>{reason}</NoticeBar> : null}
+    <Sheet open={open} onClose={guardedClose} size="sm" title={title} hideTitle
+      subtitle={<span className="sr-only">{subtitle}</span>} closeLabel="Close sign-in" className={SIGN_IN_FRAME_CLASS}>
+      <div className="flex flex-col gap-3 pb-[env(safe-area-inset-bottom,0px)]" aria-busy={busy || undefined}>
+        <SignInHeader title={title} subtitle={subtitle} />
+
+        {hasNotices ? (
+          <div data-slot="sign-in-notices" className="flex flex-col gap-2">
+            {reason ? <NoticeBar tone="info" surface={2} wrap>{reason}</NoticeBar> : null}
+            {walletNotReady ? <div role="alert"><NoticeBar tone="danger" surface={2} wrap>{WALLET_NOT_READY}</NoticeBar></div> : null}
+            {error ? <div role="alert"><NoticeBar tone="danger" surface={2} wrap>{error}</NoticeBar></div> : null}
+          </div>
+        ) : null}
 
         {step === 'connect' ? (
           <>
             <EmbeddedSignIn disabled={busy} />
+            {embeddedOffered && choices.length > 0 ? <SignInRule>or connect a wallet</SignInRule> : null}
             <div className="flex flex-col gap-2" role="list" aria-label="Wallets">
               {primary.map(({ connector, badge }) => (
                 <div role="listitem" key={connector.uid}>
@@ -235,16 +253,22 @@ function SignInDialog() {
                 </>
               ) : null}
             </div>
-            {noBrowserWallet ? <p role="note" className="text-sm text-text-muted">{noBrowserWalletNote(embeddedOffered)}</p> : null}
-            {choices.length === 0 && !noBrowserWallet ? <p role="status" className="text-sm text-text-muted">{embeddedWalletConfigured ? 'No browser wallet found. Continue with email above' : "No wallet found in this browser. Install one or open this page in your wallet's browser"}</p> : null}
-            {!walletConnectConfigured ? <p className="text-xs text-text-faint">Mobile wallets are not supported yet. Use a browser wallet</p> : null}
+            {nothingToPress ? (
+              <NoWalletCard explanation={noBrowserWallet ? noBrowserWalletNote(embeddedOffered) : "Install one or open this page in your wallet's browser"} />
+            ) : (
+              <>
+                {noBrowserWallet ? <p role="note" data-slot="sign-in-wallet-note" className="text-sm text-text-muted">{noBrowserWalletNote(embeddedOffered)}</p> : null}
+                {choices.length === 0 && !noBrowserWallet ? <p role="status" className="text-sm text-text-muted">{embeddedWalletConfigured ? 'No browser wallet found. Continue with email above' : "No wallet found in this browser. Install one or open this page in your wallet's browser"}</p> : null}
+              </>
+            )}
+            {!walletConnectConfigured ? <p data-slot="sign-in-mobile-note" className="text-center text-xs text-text-faint">Mobile wallets are not supported yet. Use a browser wallet</p> : null}
           </>
         ) : null}
 
         {step === 'network' ? (
           <>
             {connectedRow}
-            <Button variant="inverse" size="lg" fullWidth loading={pending === 'network'} disabled={busy} onClick={() => { void switchNetwork(); }}>Switch to Paxeer</Button>
+            <Button data-slot="sign-in-main-action" variant="primary" size="md" fullWidth className={MAIN_ACTION} loading={pending === 'network'} disabled={busy} onClick={() => { void switchNetwork(); }}>Switch to Paxeer</Button>
           </>
         ) : null}
 
@@ -252,26 +276,24 @@ function SignInDialog() {
           <>
             {connectedRow}
             {review ? (
-              <div className="flex flex-col gap-2 rounded-sm bg-surface-2 p-3">
+              <div data-slot="sign-in-review" className="flex flex-col gap-3 rounded-sm border border-surface-3 p-4">
                 <p className="text-sm text-text">Signing this message logs you in. It is free and not a transaction</p>
-                <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all rounded-sm bg-surface-1 p-2 font-mono-sl text-xs text-text-muted">{review.message}</pre>
+                <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all rounded-xs bg-surface-1 p-3 font-mono-sl text-xs text-text-muted">{review.message}</pre>
                 <div className="flex gap-2">
-                  <Button variant="inverse" fullWidth onClick={() => approve(true)}>Sign message</Button>
-                  <Button variant="secondary" fullWidth onClick={() => approve(false)}>Cancel</Button>
+                  <Button data-slot="sign-in-main-action" variant="primary" fullWidth className={MAIN_ACTION} onClick={() => approve(true)}>Sign message</Button>
+                  <Button variant="secondary" fullWidth className="min-h-10 h-10" onClick={() => approve(false)}>Cancel</Button>
                 </div>
               </div>
             ) : (
-              <Button variant="inverse" size="lg" fullWidth loading={pending === 'sign'} disabled={busy} onClick={() => { void signIn(); }}
+              <Button data-slot="sign-in-main-action" variant="primary" size="md" fullWidth className={MAIN_ACTION} loading={pending === 'sign'} disabled={busy} onClick={() => { void signIn(); }}
                 icon={activeConnector ? <WalletMark icon={activeConnector.icon} name={displayName(activeConnector)} size="sm" /> : undefined}>
                 Sign in with {activeConnector ? displayName(activeConnector) : 'wallet'}
               </Button>
             )}
-            {!runtime.wallet && runtime.unavailableReason ? <p role="alert" className="text-xs text-danger">{WALLET_NOT_READY}</p> : null}
           </>
         ) : null}
 
-        {busy && !review ? <p role="status" className="text-xs text-text-muted">Waiting for your wallet</p> : null}
-        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+        {busy && !review ? <p role="status" className="text-center text-xs text-text-muted">Waiting for your wallet</p> : null}
       </div>
     </Sheet>
   );
