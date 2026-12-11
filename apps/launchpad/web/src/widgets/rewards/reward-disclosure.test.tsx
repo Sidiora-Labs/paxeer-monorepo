@@ -33,7 +33,7 @@ describe('reward program disclosure', () => {
     expect(rewardProgramView(cup, 'production').technical).toBeNull();
   });
 
-  it('renders exact reward amounts in right-aligned columns with hairline rows', () => {
+  it('renders exact reward amounts as a right-aligned figure over a muted line', () => {
     const markup = renderToString(<RewardAmountsTable claimable="12345678901234567890" claimed="42" />);
     expect(markup).toContain('<table');
     expect(markup).toContain('text-right');
@@ -42,9 +42,9 @@ describe('reward program disclosure', () => {
     expect(markup).toContain('>Claimed</th>');
     expect(markup).toContain('>12345678901234567890</td>');
     expect(markup).toContain('>42</td>');
-    expect(markup).toContain('bg-canvas text-sm text-text-muted');
+    expect(markup).toContain('<thead class="sr-only">');
     expect(markup).not.toContain('uppercase');
-    expect(markup).toContain('sl-hairline');
+    expect(markup).not.toContain('sl-hairline');
     expect(markup.match(/tabular-nums/g)).toHaveLength(2);
     expect(assertControlEdges(markup)).not.toMatch(BORDER);
   });

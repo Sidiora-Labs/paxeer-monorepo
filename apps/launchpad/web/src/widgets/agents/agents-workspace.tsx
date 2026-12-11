@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot } from 'lucide-react';
 import { formatEther, formatUnits, type Address, type Hex } from 'viem';
-import { Button, EmptyState, ErrorState, NoticeBar, Panel, Skeleton } from '@/ui/primitives';
+import { Avatar, Button, EmptyState, ErrorState, NoticeBar, Panel, Skeleton, StatusBadge } from '@/ui/primitives';
+import { cn } from '@/lib/utils';
 import { createOwnedAgent, type CreatedAgentKey } from '@/core/wallet-sdk/embedded_sdk/embedded/sdk/agent-crypto';
 import { type PaxeerWallet, type SigningSession, type AgentClaim, PaxeerWalletError } from '@/core/wallet-sdk/embedded_sdk/embedded/sdk';
 import { AgentEnrollment, AgentKeyNotice, AgentLimitsForm, AgentTransferForm } from './agent-forms';
@@ -32,8 +33,22 @@ function agentFailure(cause: unknown): AgentFailure {
 
 function AgentFailureState({ failure, title, onRetry }: { failure: AgentFailure; title?: string; onRetry: () => void }) {
   return failure.kind === 'configuration'
-    ? <Panel role="status"><EmptyState icon={Bot} title="Agent gateway unavailable" body={failure.message} action={<Button onClick={onRetry}>Try again</Button>} /></Panel>
+    ? <Panel role="status" className="rounded-sm shadow-[inset_0_0_0_var(--sl-edge-width)_var(--sl-surface-3)]"><EmptyState icon={Bot} title="Agent gateway unavailable" body={failure.message} action={<Button onClick={onRetry}>Try again</Button>} /></Panel>
     : <ErrorState title={title} message={failure.message} onRetry={onRetry} />;
+}
+
+/** One agent as a selectable card: avatar, name over its mode and wallet, a status tag, and its balances. */
+export function AgentCard({ row, selected, busy, onSelect }: { row: AgentRow; selected: boolean; busy: boolean; onSelect: () => void }) {
+  return <button type="button" aria-pressed={selected} onClick={onSelect} disabled={busy}
+    className={cn('flex min-h-list-row w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-sm border border-transparent px-3 py-2 text-left transition-colors duration-fast', selected ? 'bg-surface-2 shadow-[inset_0_0_0_var(--sl-edge-width)_var(--sl-surface-active)]' : 'bg-surface-1 shadow-[inset_0_0_0_var(--sl-edge-width)_var(--sl-surface-3)] hover:bg-surface-hover')}>
+    <span data-agent-avatar className="inline-flex size-9 shrink-0"><Avatar src={null} name={row.summary.label} size="lg" shape="round" decorative className="size-9" /></span>
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 items-center gap-2"><span data-agent-name className="min-w-0 truncate text-base font-semibold text-text" title={row.summary.label}>{row.summary.label}</span><span data-agent-status className="shrink-0"><StatusBadge status={row.detail.is_frozen ? 'finished' : 'open'}>{row.detail.is_frozen ? 'Frozen' : 'Active'}</StatusBadge></span></span>
+      <span data-agent-line className="min-w-0 break-all text-sm text-text-muted">{row.detail.policy.mode.replaceAll('_', ' ')} · {row.detail.wallet?.address ?? 'Wallet not provisioned'}</span>
+      <span className="min-w-0 break-all text-xs text-text-faint">{row.summary.did}</span>
+    </span>
+    <span data-agent-balance className="w-full pl-12 text-left text-base font-semibold tabular-nums text-text sm:w-auto sm:shrink-0 sm:pl-0 sm:text-right">{row.balances ? agentBalanceText(row.balances) : row.detail.wallet ? 'Balances unavailable' : 'No wallet balances'}</span>
+  </button>;
 }
 
 export function AgentsWorkspace({ wallet, owner, userId, accessToken, reader, connection }: AgentsWorkspaceProps) {
@@ -141,30 +156,24 @@ export function AgentsWorkspace({ wallet, owner, userId, accessToken, reader, co
     }, 'Agent claimed. You can now manage its wallet.')} />
     {actionError ? <AgentFailureState title="Action could not finish" failure={actionError} onRetry={() => { setActionError(null); reload(); }} /> : null}
     {notice ? <p role="status" className="text-sm text-text-muted">{notice}</p> : null}
-    {transaction ? <Panel aria-labelledby="agent-transfer-result" className="flex flex-col gap-2">
-      <h2 id="agent-transfer-result" className="text-md font-semibold">{transaction.kind} transaction</h2>
+    {transaction ? <Panel aria-labelledby="agent-transfer-result" className="rounded-sm shadow-[inset_0_0_0_var(--sl-edge-width)_var(--sl-surface-3)] flex flex-col gap-2">
+      <h2 id="agent-transfer-result" className="text-base font-semibold">{transaction.kind} transaction</h2>
       <p role="status" className="text-sm tabular-nums">{transaction.amount} {transaction.symbol} · {transaction.result}</p>
       <p className="break-all text-xs text-text-muted">{transaction.hash}</p>
       <Button disabled={busy} onClick={() => void checkReceipt(transaction)}>{transaction.error ? 'Retry confirmation' : 'Check confirmation'}</Button>
     </Panel> : null}
-    <Panel aria-labelledby="agent-list-title" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="agent-list-title" className="text-md font-semibold">Your agents</h2><Button disabled={busy} onClick={reload}>Refresh agents</Button></div>
+    <Panel aria-labelledby="agent-list-title" className="rounded-sm shadow-[inset_0_0_0_var(--sl-edge-width)_var(--sl-surface-3)] flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="agent-list-title" className="text-base font-semibold">Your agents</h2><Button disabled={busy} onClick={reload}>Refresh agents</Button></div>
       {!inventory && !loadError ? <Skeleton variant="rows" rows={3} label="your agents" /> : null}
       {loadError ? <AgentFailureState failure={loadError} onRetry={reload} /> : null}
       {inventory?.rows.length === 0 ? <EmptyState icon={Bot} title="No agents yet" body="Create an agent or claim one that holds its own key. Its wallet and activity will appear here." /> : null}
-      {inventory?.rows.map(item => <button key={item.summary.did} type="button" aria-pressed={selected === item.summary.did} onClick={() => setSelected(item.summary.did)} disabled={busy}
-        className={`sl-hairline flex min-h-11 w-full min-w-0 flex-col gap-1 rounded-sm px-2 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${selected === item.summary.did ? 'bg-surface-2' : 'hover:bg-surface-hover'}`}>
-        <span className="flex w-full min-w-0 flex-wrap justify-between gap-2"><span className="min-w-0 break-all text-md font-semibold">{item.summary.label}</span><span className="text-sm text-text-muted">{item.detail.policy.mode.replaceAll('_', ' ')} · {item.detail.is_frozen ? 'Frozen' : 'Active'}</span></span>
-        <span className="break-all text-xs text-text-muted">{item.detail.wallet?.address ?? 'Wallet not provisioned'}</span>
-        <span className="break-all text-xs text-text-muted">{item.summary.did}</span>
-        <span className="w-full text-right text-md font-bold tabular-nums">{item.balances ? agentBalanceText(item.balances) : item.detail.wallet ? 'Balances unavailable' : 'No wallet balances'}</span>
-      </button>)}
+      {inventory?.rows.map(item => <AgentCard key={item.summary.did} row={item} selected={selected === item.summary.did} busy={busy} onSelect={() => setSelected(item.summary.did)} />)}
     </Panel>
     <AgentConnect key={row?.summary.did ?? 'no-agent'} agent={row ? { did: row.summary.did, label: row.summary.label } : null} connection={connection} />
     {inventory?.balanceError ? <ErrorState message={inventory.balanceError} onRetry={reload} /> : null}
     {row ? <section aria-label={`Manage ${row.summary.label}`} className="flex min-w-0 flex-col gap-3">
-      <Panel aria-labelledby="agent-management-title" className="flex flex-col gap-3">
-        <h2 id="agent-management-title" className="break-all text-md font-semibold">Manage {row.summary.label}</h2>
+      <Panel aria-labelledby="agent-management-title" className="rounded-sm shadow-[inset_0_0_0_var(--sl-edge-width)_var(--sl-surface-3)] flex flex-col gap-3">
+        <h2 id="agent-management-title" className="break-all text-base font-semibold">Manage {row.summary.label}</h2>
         <p className="text-sm text-text-muted">{row.detail.is_frozen ? 'Frozen: agent requests are blocked. Owner funding and sweeps remain available.' : 'Active: the agent may act within its saved policy.'}</p>
         <Button disabled={busy} variant={row.detail.is_frozen ? 'secondary' : 'danger-text'} onClick={() => void run(async () => { await wallet.setAgentFrozen(row.summary.did, !row.detail.is_frozen, expected); }, row.detail.is_frozen ? 'Agent unfrozen.' : 'Agent frozen.')}>{row.detail.is_frozen ? 'Unfreeze agent' : 'Freeze agent'}</Button>
         <p className="text-sm tabular-nums text-text-muted">Saved caps: {formatEther(BigInt(row.detail.policy.max_tx_value_wei))} PAX per transaction; {formatEther(BigInt(row.detail.policy.max_daily_value_wei))} PAX per day. USDL per approval: {row.balances ? formatUnits(BigInt(row.detail.policy.max_approve_wei), row.balances.quoteDecimals) : 'unavailable'}.</p>

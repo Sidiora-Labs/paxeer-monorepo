@@ -9,6 +9,9 @@ import type { AgentClaim } from '@/core/wallet-sdk/embedded_sdk/embedded/sdk';
 import { agentAmount, agentCap, agentAsset, agentPresetMethods, type AgentAsset, type AgentBalances, type AgentPreset } from './agents-domain';
 import { LAUNCHPAD_ADDRESS, ROUTER_ADDRESS, USDL_ADDRESS } from '@/core/network/contracts';
 
+/** A main action: accent with dark text in every state, the same fill at reduced strength while it waits. */
+export const agentActionClass = 'h-10 min-h-10 rounded-sm px-4 font-semibold disabled:bg-accent disabled:text-on-accent disabled:opacity-60 aria-disabled:bg-accent aria-disabled:text-on-accent aria-disabled:opacity-60';
+
 export function AgentKeyNotice({ value, onDismiss }: { value: CreatedAgentKey; onDismiss: () => void }) {
   const [copyState, setCopyState] = useState('');
   const [saved, setSaved] = useState(false);
@@ -17,8 +20,8 @@ export function AgentKeyNotice({ value, onDismiss }: { value: CreatedAgentKey; o
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, []);
-  return <Panel aria-labelledby="agent-key-title" className="flex flex-col gap-3">
-    <h2 id="agent-key-title" className="text-md font-semibold">Save your agent key</h2>
+  return <Panel aria-labelledby="agent-key-title" className="rounded-sm shadow-[inset_0_0_0_var(--sl-edge-width)_var(--sl-surface-3)] flex flex-col gap-3">
+    <h2 id="agent-key-title" className="text-base font-semibold">Save your agent key</h2>
     <NoticeBar tone="warning" wrap>This key is shown once. Anyone with it can act as this agent. Copy it to a secure place. This application does not save it and cannot recover it after you dismiss this view or leave.</NoticeBar>
     <p className="break-all text-xs text-text-muted">{value.did}</p>
     <FormField id="created-agent-key" label="Private key (Ed25519 seed, hex)" mono inputProps={{ value: value.privateKey, readOnly: true, autoComplete: 'off', spellCheck: false }} />
@@ -45,18 +48,18 @@ export function AgentEnrollment({ ownerId, busy, hasKey, onCreate, onClaim }: {
   const [error, setError] = useState('');
   useEffect(() => { let current = true; void supportsAgentKeyCreation().then(value => { if (current) setSupported(value); }); return () => { current = false; }; }, []);
   return <div className="grid min-w-0 gap-3 lg:grid-cols-2">
-    <Panel aria-labelledby="agent-create-title" className="flex flex-col gap-3">
-      <h2 id="agent-create-title" className="text-md font-semibold">Create an agent</h2>
+    <Panel aria-labelledby="agent-create-title" className="rounded-sm shadow-[inset_0_0_0_var(--sl-edge-width)_var(--sl-surface-3)] flex flex-col gap-3">
+      <h2 id="agent-create-title" className="text-base font-semibold">Create an agent</h2>
       <p className="text-sm text-text-muted">Make an Ed25519 key in this browser, provision its wallet and claim it with your embedded wallet account. New agents start in read only mode.</p>
       {supported === false ? <NoticeBar tone="warning" wrap>This browser does not support Ed25519 through Web Crypto. Use a supported browser to create a key, or claim an existing agent below.</NoticeBar> : null}
       <form className="flex flex-col gap-3" onSubmit={event => { event.preventDefault(); if (!busy && supported && !hasKey) onCreate(label); }}>
         <FormField id="agent-label" label="Agent name" helper="Letters, numbers, underscores and hyphens; at most 128 characters." inputProps={{ value: label, onChange: event => setLabel(event.target.value), required: true, maxLength: 128, pattern: '[A-Za-z0-9_-]{1,128}', autoComplete: 'off' }} />
-        <Button type="submit" variant="primary" disabled={busy || supported !== true || hasKey || !/^[A-Za-z0-9_-]{1,128}$/.test(label)} loading={busy}>Create agent</Button>
+        <Button type="submit" variant="primary" className={agentActionClass} disabled={busy || supported !== true || hasKey || !/^[A-Za-z0-9_-]{1,128}$/.test(label)} loading={busy}>Create agent</Button>
         {hasKey ? <p className="text-xs text-text-muted">Save and dismiss the displayed key before creating another agent.</p> : null}
       </form>
     </Panel>
-    <Panel aria-labelledby="agent-claim-title" className="flex flex-col gap-3">
-      <h2 id="agent-claim-title" className="text-md font-semibold">Claim an existing agent</h2>
+    <Panel aria-labelledby="agent-claim-title" className="rounded-sm shadow-[inset_0_0_0_var(--sl-edge-width)_var(--sl-surface-3)] flex flex-col gap-3">
+      <h2 id="agent-claim-title" className="text-base font-semibold">Claim an existing agent</h2>
       <p className="text-sm text-text-muted">The agent keeps its own key. It must authenticate and provision its wallet at the gateway first, then sign the request below. Never paste its private key here.</p>
       <FormField id="agent-did" label="Agent DID" mono inputProps={{ value: did, onChange: event => { setDid(event.target.value); setInstructions(null); setPasted(''); setError(''); }, autoComplete: 'off', maxLength: 256 }} />
       <Button disabled={busy} onClick={() => { try { setInstructions(prepareAgentClaim(did.trim(), ownerId)); setPasted(''); setError(''); } catch { setError('Enter a DID in the form did:matrix:name: followed by 16 lowercase hex characters.'); } }}>Prepare claim</Button>
@@ -82,13 +85,13 @@ export function AgentTransferForm({ kind, balances, owner, busy, onSend }: {
   let error = '';
   if (selected && amount) { try { agentAmount(amount, selected.decimals, selected.balance); } catch (cause) { error = cause instanceof Error ? cause.message : 'Check the amount.'; } }
   const title = kind === 'fund' ? 'Fund from embedded wallet' : 'Sweep to your wallet';
-  return <Panel aria-labelledby={`agent-${kind}-title`} className="flex flex-col gap-3">
-    <h3 id={`agent-${kind}-title`} className="text-md font-semibold">{title}</h3>
+  return <Panel aria-labelledby={`agent-${kind}-title`} className="rounded-sm shadow-[inset_0_0_0_var(--sl-edge-width)_var(--sl-surface-3)] flex flex-col gap-3">
+    <h3 id={`agent-${kind}-title`} className="text-base font-semibold">{title}</h3>
     <p className="break-all text-xs text-text-muted">{kind === 'fund' ? 'From' : 'Back to'} your embedded wallet: {owner}</p>
     <form className="flex flex-col gap-3" onSubmit={event => { event.preventDefault(); if (selected && amount && !error && !busy) onSend(asset, amount); }}>
       <SelectPill<AgentAsset> label={`${kind === 'fund' ? 'Funding' : 'Sweep'} asset`} value={asset} onChange={value => { setAsset(value); setAmount(''); }} options={[{ value: 'native', label: 'PAX' }, { value: 'quote', label: 'USDL' }]} size="md" disabled={busy} />
       <FormField id={`agent-${kind}-amount`} label={`${kind === 'fund' ? 'Funding' : 'Sweep'} amount`} error={error} helper={selected ? `Available: ${formatUnits(selected.balance, selected.decimals)} ${selected.symbol}. PAX is also needed for network fees.` : 'Balances are unavailable. Refresh before sending.'} inputProps={{ value: amount, onChange: event => setAmount(event.target.value), inputMode: 'decimal', autoComplete: 'off', maxLength: 80, disabled: busy || !selected }} />
-      <Button type="submit" variant={kind === 'fund' ? 'primary' : 'secondary'} disabled={busy || !selected || !amount || !!error}>{kind === 'fund' ? 'Fund agent' : 'Sweep amount'}</Button>
+      <Button type="submit" variant={kind === 'fund' ? 'primary' : 'secondary'} className={kind === 'fund' ? agentActionClass : undefined} disabled={busy || !selected || !amount || !!error}>{kind === 'fund' ? 'Fund agent' : 'Sweep amount'}</Button>
     </form>
   </Panel>;
 }
@@ -112,8 +115,8 @@ export function AgentLimitsForm({ quoteDecimals, busy, onSave }: {
       valid = true;
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Check the caps.'; }
   }
-  return <Panel aria-labelledby="agent-limits-title" className="flex flex-col gap-3">
-    <h3 id="agent-limits-title" className="text-md font-semibold">Limits</h3>
+  return <Panel aria-labelledby="agent-limits-title" className="rounded-sm shadow-[inset_0_0_0_var(--sl-edge-width)_var(--sl-surface-3)] flex flex-col gap-3">
+    <h3 id="agent-limits-title" className="text-base font-semibold">Limits</h3>
     <SelectPill<AgentPreset> label="Agent preset" value={preset} onChange={setPreset} options={[{ value: 'read', label: 'Read only' }, { value: 'trade', label: 'Trade' }, { value: 'create', label: 'Trade and create' }]} size="md" disabled={busy} />
     <form className="flex flex-col gap-3" onSubmit={event => { event.preventDefault(); if (valid && !busy) onSave(preset, transaction, day, approval); }}>
       <div className="grid gap-3 sm:grid-cols-3">

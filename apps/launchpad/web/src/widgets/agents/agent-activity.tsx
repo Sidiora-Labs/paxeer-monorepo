@@ -19,8 +19,8 @@ export function AgentActivityPanel({ wallet, expected, did, refresh }: { wallet:
     }).catch(cause => { if (active) setError(agentError(cause)); });
     return () => { active = false; };
   }, [wallet, expected, did, refresh, tick]);
-  return <Panel aria-labelledby="agent-activity-title" className="flex flex-col gap-3">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="agent-activity-title" className="text-md font-semibold">Activity</h3><Button onClick={() => setTick(value => value + 1)}>Refresh activity</Button></div>
+  return <Panel aria-labelledby="agent-activity-title" className="rounded-sm shadow-[inset_0_0_0_var(--sl-edge-width)_var(--sl-surface-3)] flex flex-col gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="agent-activity-title" className="text-base font-semibold">Activity</h3><Button onClick={() => setTick(value => value + 1)}>Refresh activity</Button></div>
     <p className="text-xs text-text-muted">Latest 100 signing events recorded by the gateway. Amounts are native PAX; token amounts and refused requests are not included in this feed. A transaction hash means submitted, not confirmed.</p>
     {!events && !error ? <Skeleton variant="rows" rows={3} label="agent activity" /> : null}
     {error ? <ErrorState message={error} onRetry={() => setTick(value => value + 1)} /> : null}

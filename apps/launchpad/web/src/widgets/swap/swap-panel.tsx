@@ -1,7 +1,7 @@
 'use client';
 import { launchpadGeometry } from '@/app/presentation-tokens';
 
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
 import { useAccount, usePublicClient, useSwitchChain, useWalletClient } from 'wagmi';
 import { useOptimisticReceipt } from '@/hooks/tx/use-optimistic-receipt';
 import {
@@ -23,14 +23,15 @@ import type { Operations } from '@kindle/sdk';
 import { useOperations } from '@/core/market/operations';
 import type { PoolStats } from '@/core/market/use-stats-batch';
 import { PoolNotFoundError, resolvePoolIdentity } from '@/core/market/pool-resolver';
-import { Coins, SearchX, X, ArrowDownUp } from 'lucide-react';
+import { Coins, SearchX, X, ArrowDownUp, ChevronDown, Search } from 'lucide-react';
 import { Avatar, Button, EmptyState, ErrorState, IconButton, Skeleton } from '@/ui/primitives';
 import { ModalDialog } from '@/core/app-foundation/modal-dialog';
 import { SlippageSelector, HighImpactWarning, computeMinOut, DEFAULT_SLIPPAGE_BPS } from '@/widgets/trade/slippage-selector';
 import { useDebouncedValue } from '@/hooks/ui/use-debounced-value';
 import { parseAmount } from '../trading/transaction-controls/domain';
 import { transactionFingerprint } from '../trading/transaction-controls/providers';
-import { amountErrorText, PENDING_AMOUNT_CODES } from '../trading/trade-panel-parts';
+import { amountErrorText, PENDING_AMOUNT_CODES, tradeActionClass } from '../trading/trade-panel-parts';
+import { cn } from '@/lib/utils';
 import { plainTradeError } from '../trading/trade-copy';
 import { openAuthModal } from '@/shell/auth-modal-store';
 import { createSwapNames, searchSwapTokens, swapStats, swapTokenInfo, useSwapTokenList, useSwapTokenSearch, type SwapNames, type TokenInfo } from './swap-token-source';
@@ -168,27 +169,31 @@ function TokenSelectorModal({
 
   return (
     <ModalDialog open={open} onClose={onClose} aria-labelledby="swap-selector-title" className="sl-floating sl-sheet max-h-[var(--sl-dialog-max-height)] max-w-modal-width-sm flex-col rounded-md">
-      <div className="shrink-0 p-4">
-        <div className="flex items-center justify-between mb-3">
+      <div className="shrink-0 p-4 pb-3">
+        <div className="mb-3 flex items-center justify-between">
           <h2 id="swap-selector-title" className="text-base font-semibold text-text">Select a coin</h2>
           <IconButton label="Close coin selector" icon={<X />} size="sm" onClick={onClose} />
         </div>
-        <label htmlFor="swap-coin-search" className="sr-only">Search coins</label><input
-          id="swap-coin-search"
-          data-autofocus
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by name, symbol, or address"
-          className="w-full border border-surface-3 bg-surface-2 rounded-sm px-[calc(var(--sl-space-3)-var(--sl-edge-width))] py-[calc(var(--sl-space)*2.5-var(--sl-edge-width))] text-xs text-text transition placeholder:text-text-faint"
-        />
+        {/* The shared field shell: keyboard focus draws the one ring on the shell, a click draws none. */}
+        <div className="sl-field flex min-h-control-height-md min-w-0 items-center gap-2 rounded-sm border bg-surface-2 px-3">
+          <Search aria-hidden="true" className="size-icon-md shrink-0 text-text-muted" />
+          <label htmlFor="swap-coin-search" className="sr-only">Search coins</label><input
+            id="swap-coin-search"
+            data-autofocus
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name, symbol, or address"
+            className="-my-px h-full min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-text-faint"
+          />
+        </div>
       </div>
 
       <div
         ref={listRef}
         data-coin-list
         onScroll={(event) => { if (browsing && atEnd(event.currentTarget)) onLoadMore(); }}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1"
+        className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-2 pb-2"
       >
         {filtered.length === 0 && (
           loading || lookingUp || searching ? (
@@ -208,30 +213,30 @@ function TokenSelectorModal({
         {filtered.map((token) => {
           const bal = balances[token.tokenAddress.toLowerCase()];
           const balFmt = bal !== undefined ? Number(formatUnits(bal.raw, bal.decimals)) : null;
+          const marketCap = token.marketCap !== null && token.marketCap > 0 ? formatCurrency(token.marketCap) : null;
           return (
-            <div key={token.tokenAddress} className="sl-hairline">
             <button
+              key={token.tokenAddress}
               type="button"
+              data-coin-row
               onClick={() => { onSelect(token); onClose(); }}
-              className="w-full flex items-center gap-3 border border-transparent px-[calc(var(--sl-space-4)-var(--sl-edge-width))] py-[calc(var(--sl-space)*2.5-var(--sl-edge-width))] hover:bg-surface-1 transition text-left"
+              className="flex min-h-list-row w-full shrink-0 items-center gap-3 rounded-sm border border-transparent px-[calc(var(--sl-space-2)-var(--sl-edge-width))] py-1 text-left transition-colors duration-fast hover:bg-surface-hover"
             >
-              <Avatar src={token.logo} name={token.name} size="lg" shape="square" decorative className="size-9" />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="min-w-0 truncate text-sm font-semibold text-text" title={token.name}>{token.name}</span>
-                  <span className="block min-w-0 truncate text-2xs text-text" title={token.symbol}>{token.symbol}</span>
-                </div>
-                {token.marketCap !== null && token.marketCap > 0 && (
-                  <span className="text-2xs text-text-faint">MC: {formatCurrency(token.marketCap)}</span>
-                )}
-              </div>
-              {balFmt !== null && balFmt > 0 && (
-                <span className="text-2xs text-text font-bold tabular-nums flex-shrink-0">
-                  {formatNumber(balFmt, 2)}
+              <span data-coin-row-avatar className="inline-flex size-9 shrink-0"><Avatar src={token.logo} name={token.name} size="lg" shape="square" decorative className="size-9" /></span>
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span data-coin-row-name className="min-w-0 truncate text-base font-semibold text-text" title={token.name}>{token.name}</span>
+                <span className="flex min-w-0 items-center gap-1 text-sm text-text-muted">
+                  <span data-coin-row-ticker className="min-w-0 truncate text-sm text-text-muted" title={token.symbol}>{token.symbol}</span>
+                  {balFmt !== null && balFmt > 0 ? <span className="shrink-0 tabular-nums">· {formatNumber(balFmt, 2)}</span> : null}
                 </span>
-              )}
+              </div>
+              {marketCap !== null ? (
+                <span className="flex shrink-0 flex-col items-end">
+                  <span data-coin-row-figure className="text-base font-semibold tabular-nums text-text">{marketCap}</span>
+                  <span className="text-sm text-text-muted">MC</span>
+                </span>
+              ) : null}
             </button>
-            </div>
           );
         })}
         {filtered.length > 0 && searching ? (
@@ -282,8 +287,8 @@ export function TokenInputBox({
     : 0;
 
   return (
-    <div className={`sl-field rounded-sm border bg-surface-2 p-[calc(var(--sl-space-2)-var(--sl-edge-width))] transition-colors duration-base ${invalid ? 'border-danger' : 'border-surface-3'}`}>
-      <span className="mb-1.5 block text-2xs font-semibold text-text-muted">{label}</span>
+    <div className={`sl-field rounded-sm border bg-surface-2 px-[calc(var(--sl-space-3)-var(--sl-edge-width))] py-[calc(var(--sl-space-3)-var(--sl-edge-width))] transition-colors duration-base ${invalid ? 'border-danger' : 'border-surface-3'}`}>
+      <span className="mb-1 block text-sm text-text-muted">{label}</span>
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <input
@@ -295,7 +300,7 @@ export function TokenInputBox({
             onChange={onAmountChange ? (e) => onAmountChange(e.target.value) : undefined}
             readOnly={readOnly}
             placeholder="0.00"
-            className={`w-full min-w-0 rounded-xs bg-transparent text-md font-bold tabular-nums text-text caret-text ${readOnly ? 'cursor-default' : ''}`}
+            className={`w-full min-w-0 rounded-xs bg-transparent text-md font-semibold tabular-nums text-text caret-text placeholder:text-text-faint ${readOnly ? 'cursor-default' : ''}`}
             min="0"
             step="any"
           />
@@ -303,21 +308,20 @@ export function TokenInputBox({
         <button
           type="button"
           onClick={onSelectClick}
-          className="flex min-h-8 min-w-0 max-w-1/2 shrink-0 items-center gap-2 border border-transparent bg-surface-3 hover:bg-surface-hover rounded-sm px-[calc(var(--sl-space-3)-var(--sl-edge-width))] py-[calc(var(--sl-space-1)-var(--sl-edge-width))] transition-colors"
+          data-coin-chip
+          className="inline-flex h-8 min-h-8 min-w-0 max-w-1/2 shrink-0 items-center gap-1.5 rounded-xs border border-transparent bg-surface-3 pl-1 pr-2 transition-colors duration-fast hover:bg-surface-hover"
         >
+          <span data-coin-chip-avatar className="inline-flex shrink-0">
+            {token ? <Avatar src={token.logo} name={token.symbol} size="sm" shape="square" decorative /> : <Coins aria-hidden="true" className="size-icon-md text-text-muted" />}
+          </span>
           {token ? (
-            <>
-              <Avatar src={token.logo} name={token.symbol} size="xs" shape="square" decorative />
-              <span className="min-w-0 truncate text-sm font-semibold text-text" title={token.symbol}>{token.symbol}</span>
-            </>
-          ) : <span title="Select coin" className="min-w-0 truncate text-xs font-semibold text-text">Select coin</span>}
-          <svg viewBox="0 0 12 12" fill="none" className="size-3 shrink-0 text-text-faint" aria-hidden="true">
-            <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" strokeWidth={launchpadGeometry.iconStroke} strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+            <span className="min-w-0 truncate text-sm font-semibold text-text" title={token.symbol}>{token.symbol}</span>
+          ) : <span title="Select coin" className="min-w-0 truncate text-sm font-semibold text-text">Select coin</span>}
+          <ChevronDown aria-hidden="true" className="size-icon-sm shrink-0 text-text-muted" />
         </button>
       </div>
       {balFmt !== null || usdValue > 0 ? (
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-2xs tabular-nums text-text-muted">
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-xs tabular-nums text-text-muted">
           {balFmt !== null ? <span className="inline-flex items-center gap-1.5">
             Balance: {formatNumber(balFmt, 4)}
             {onMaxClick && !readOnly ? <button type="button" onClick={onMaxClick} className="whitespace-nowrap rounded-xs font-semibold text-text hover:text-text-muted">{amount && parseFloat(amount) > 0 && balFmt > 0 && parseFloat(amount) >= balFmt ? 'Using Max' : 'Use Max'}</button> : null}
@@ -330,6 +334,16 @@ export function TokenInputBox({
 }
 
 // ── Main Swap Panel ─────────────────────────────────────────────
+
+/** One quote detail under the main action: a muted label and its value. */
+export function SwapDetailLine({ label, value, valueClassName }: { label: string; value: ReactNode; valueClassName?: string }) {
+  return (
+    <div data-swap-detail className="flex justify-between gap-2 text-sm">
+      <span className="text-text-muted">{label}</span>
+      <span className={cn('min-w-0 truncate text-right text-text', valueClassName)}>{value}</span>
+    </div>
+  );
+}
 
 export function readSwapQuote(raw: unknown) {
   if (!raw || typeof raw !== 'object') return null;
@@ -745,119 +759,54 @@ export default function SwapPanel() {
 
   return (
     <div className="relative mx-auto w-full max-w-[calc(var(--sl-space)*115)]">
-      <div className="rounded-md bg-surface-1 overflow-hidden">
+      <div data-swap-card className="overflow-hidden rounded-md border border-surface-3 bg-surface-1">
         {/* Header */}
-        <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-3">
-          <h1 className="shrink-0 text-md font-bold text-text">Swap</h1>
+        <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3">
+          <h1 className="shrink-0 text-lg font-semibold text-text">Swap</h1>
           <div className="flex min-w-0 items-center gap-2">
             <SlippageSelector bps={slippageBps} onChange={setSlippageBps} />
-          <div className="hidden items-center gap-1.5 text-2xs text-text-faint sm:flex">
-            <img src="/icons/ArrowsLeftRight.svg" alt="" width={launchpadGeometry.smallBadge} height={launchpadGeometry.smallBadge} className="opacity-60" />
-            Token to Token
-          </div>
+            <div className="hidden items-center gap-1.5 text-sm text-text-muted sm:flex">
+              <img src="/icons/ArrowsLeftRight.svg" alt="" width={launchpadGeometry.smallBadge} height={launchpadGeometry.smallBadge} className="opacity-60" />
+              Token to Token
+            </div>
           </div>
         </div>
 
-        <div className="px-4 pb-4 space-y-1 relative">
-          {/* Token In */}
-          <TokenInputBox
-            label="You pay"
-            token={tokenIn}
-            amount={amountIn}
-            onAmountChange={setAmountIn}
-            balance={isConnected ? balIn : null}
-            decimals={tokenInDec}
-            onSelectClick={() => setSelectorFor('in')}
-            invalid={!!amountCode && !amountPending}
-            onMaxClick={handleMaxIn}
-          />
+        <div className="flex flex-col gap-3 px-4 pb-4">
+          <div className="flex flex-col">
+            {/* Token In */}
+            <TokenInputBox
+              label="You pay"
+              token={tokenIn}
+              amount={amountIn}
+              onAmountChange={setAmountIn}
+              balance={isConnected ? balIn : null}
+              decimals={tokenInDec}
+              onSelectClick={() => setSelectorFor('in')}
+              invalid={!!amountCode && !amountPending}
+              onMaxClick={handleMaxIn}
+            />
 
-          {/* Flip button */}
-          <div className="flex justify-center -my-3 relative z-10">
-            <IconButton label="Switch tokens" icon={<ArrowDownUp />} variant="raised" size="md" onClick={handleFlip} className="size-10" />
-          </div>
-
-          {/* Token Out */}
-          <TokenInputBox
-            label="You receive"
-            token={tokenOut}
-            amount={quote && tokenOutDec !== undefined ? formatUnits(quote.amountOut, tokenOutDec) : ''}
-            balance={isConnected ? balOut : null}
-            decimals={tokenOutDec}
-            readOnly
-            onSelectClick={() => setSelectorFor('out')}
-          />
-
-          {/* Quote details */}
-          {canQuote && hasAmount && (
-            <div className="p-3.5 mt-3 space-y-2 tabular-nums [&>div]:gap-2 [&>div>span:last-child]:text-right">
-              {quoteLoading && !quote && (
-                <div className="text-2xs text-text-faint text-center animate-pulse py-2">Getting price...</div>
-              )}
-              {quote && (
-                <>
-                  {/* Rate */}
-                  {effectiveRate !== null && (
-                    <div className="flex justify-between text-2xs">
-                      <span className="text-text-faint">Rate</span>
-                      <span className="min-w-0 truncate text-text font-bold" title={`1 ${tokenIn?.symbol} = ${formatNumber(effectiveRate, 4)} ${tokenOut?.symbol}`}>
-                        1 {tokenIn?.symbol} = {formatNumber(effectiveRate, 4)} {tokenOut?.symbol}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Intermediate USDL */}
-                  {intermediateUsdl !== null && intermediateUsdl > 0 && (
-                    <div className="flex justify-between text-2xs">
-                      <span className="text-text-faint">Route via USDL</span>
-                      <span className="text-text">{quote ? formatUsdl(quote.intermediateUsdl, { fractionDigits: 4, compact: true, compactDigits: 4, trimCompact: false }) : '...'}</span>
-                    </div>
-                  )}
-
-                  {/* Price impact */}
-                  <div className="flex justify-between text-2xs">
-                    <span className="text-text-faint">Price impact</span>
-                    <span className={`font-bold ${
-                      combinedImpact !== null && combinedImpact > 5 ? 'text-danger' :
-                      combinedImpact !== null && combinedImpact > 1 ? 'text-warning' : 'text-accent'
-                    }`}>
-                      {combinedImpact !== null ? `${safeFixed(combinedImpact, 2)}%` : '...'}
-                    </span>
-                  </div>
-
-                  {/* Per-leg impacts */}
-                  <div className="flex justify-between text-2xs">
-                    <span className="text-text-faint pl-2">Sell side</span>
-                    <span className="text-text-faint">{safeFixed(Number(quote.sellPriceImpactBps) / 100, 2)}%</span>
-                  </div>
-                  <div className="flex justify-between text-2xs">
-                    <span className="text-text-faint pl-2">Buy side</span>
-                    <span className="text-text-faint">{safeFixed(Number(quote.buyPriceImpactBps) / 100, 2)}%</span>
-                  </div>
-
-                  {/* Total fees */}
-                  <div className="flex justify-between text-2xs pt-1">
-                    <span className="text-text-faint">Total fees</span>
-                    <span className="text-text-faint">
-                      {totalFee !== null ? formatUsdl(quote!.sellFeeAmount + quote!.buyFeeAmount, { fractionDigits: 4, compact: true, compactDigits: 4, trimCompact: false }) : '...'}
-                    </span>
-                  </div>
-
-                  {/* Min received (with slippage) */}
-                  <div className="flex justify-between text-2xs">
-                    <span className="text-text-faint">Minimum received ({safeFixed(Number(slippageBps) / 100, 1)}% slippage)</span>
-                    <span className="min-w-0 truncate text-text font-bold" title={tokenOut?.symbol}>
-                      {quote && tokenOutDec !== undefined ? `${formatNumber(Number(formatUnits(minAmountOut, tokenOutDec)), 4)} ${tokenOut?.symbol}` : '...'}
-                    </span>
-                  </div>
-                </>
-              )}
+            {/* Switch: sits on the seam between the two fields */}
+            <div data-swap-seam className="relative z-10 flex h-1 items-center justify-center">
+              <IconButton label="Switch tokens" icon={<ArrowDownUp />} variant="raised" size="md" onClick={handleFlip} className="border-4 border-surface-1 bg-surface-3 hover:bg-surface-hover" />
             </div>
-          )}
+
+            {/* Token Out */}
+            <TokenInputBox
+              label="You receive"
+              token={tokenOut}
+              amount={quote && tokenOutDec !== undefined ? formatUnits(quote.amountOut, tokenOutDec) : ''}
+              balance={isConnected ? balOut : null}
+              decimals={tokenOutDec}
+              readOnly
+              onSelectClick={() => setSelectorFor('out')}
+            />
+          </div>
 
           {/* Insufficient balance warning */}
           {insufficientBalance && (
-            <div className="text-danger text-2xs text-center py-1.5">
+            <div className="py-1 text-center text-sm text-danger">
               Not enough {tokenIn?.symbol}
             </div>
           )}
@@ -868,26 +817,82 @@ export default function SwapPanel() {
           {quoteError ? <ErrorState variant="chip" wrap message={quoteError} onRetry={refreshQuote} /> : null}
           {homeError && homeRecovery ? <ErrorState variant="chip" wrap message={plainTradeError(homeError)} onRetry={retryHomeReceipt} /> : homeError && !home ? <ErrorState variant="chip" wrap message={plainTradeError(homeError)} onRetry={retryHome} /> : homeError || actionError || approveError ? <p role="alert" className="text-xs text-danger">{homeError ? plainTradeError(homeError) : actionError ?? plainTradeError(approveError?.message)}</p> : null}
           {[approvalRecovery, swapRecovery].map((recovery, index) => <SwapReceiptRecovery key={index} recovery={recovery} />)}
-          {/* Swap / Approve button */}
+          {/* Swap / Approve button: the accent fill in every state, at reduced strength while it waits */}
           <button
             type="button"
+            data-swap-action
             onClick={() => void handleSwap()}
             disabled={buttonDisabled}
-            className={`w-full py-3.5 rounded-sm text-base font-bold transition-colors mt-2 disabled:opacity-40 disabled:cursor-not-allowed ${
-              !isConnected
-                ? 'bg-surface-inverse text-canvas hover:opacity-90'
-                : 'bg-accent text-on-accent hover:bg-accent-hover'
-            }`}
+            className={cn(tradeActionClass('buy', 'lg'), buttonDisabled ? 'cursor-not-allowed opacity-60' : 'hover:bg-accent-hover active:bg-accent-active')}
           >
             {buttonLabel}
           </button>
 
+          {/* Quote details */}
+          {canQuote && hasAmount && (
+            <div data-swap-details className="flex flex-col gap-1.5 px-1 pt-1 tabular-nums">
+              {quoteLoading && !quote && (
+                <div className="animate-pulse py-1 text-center text-sm text-text-muted">Getting price...</div>
+              )}
+              {quote && (
+                <>
+                  {/* Rate */}
+                  {effectiveRate !== null && (
+                    <div data-swap-detail className="flex justify-between gap-2 text-sm">
+                      <span className="text-text-muted">Rate</span>
+                      <span className="min-w-0 truncate text-right font-semibold text-text" title={`1 ${tokenIn?.symbol} = ${formatNumber(effectiveRate, 4)} ${tokenOut?.symbol}`}>
+                        1 {tokenIn?.symbol} = {formatNumber(effectiveRate, 4)} {tokenOut?.symbol}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Intermediate USDL */}
+                  {intermediateUsdl !== null && intermediateUsdl > 0 && (
+                    <SwapDetailLine label="Route via USDL" value={formatUsdl(quote.intermediateUsdl, { fractionDigits: 4, compact: true, compactDigits: 4, trimCompact: false })} />
+                  )}
+
+                  {/* Price impact */}
+                  <div data-swap-detail className="flex justify-between gap-2 text-sm">
+                    <span className="text-text-muted">Price impact</span>
+                    <span className={`font-semibold ${
+                      combinedImpact !== null && combinedImpact > 5 ? 'text-danger' :
+                      combinedImpact !== null && combinedImpact > 1 ? 'text-warning' : 'text-accent'
+                    }`}>
+                      {combinedImpact !== null ? `${safeFixed(combinedImpact, 2)}%` : '...'}
+                    </span>
+                  </div>
+
+                  {/* Per-leg impacts */}
+                  <div data-swap-detail className="flex justify-between gap-2 text-sm">
+                    <span className="pl-2 text-text-muted">Sell side</span>
+                    <span className="text-text-muted">{safeFixed(Number(quote.sellPriceImpactBps) / 100, 2)}%</span>
+                  </div>
+                  <div data-swap-detail className="flex justify-between gap-2 text-sm">
+                    <span className="pl-2 text-text-muted">Buy side</span>
+                    <span className="text-text-muted">{safeFixed(Number(quote.buyPriceImpactBps) / 100, 2)}%</span>
+                  </div>
+
+                  {/* Total fees */}
+                  <SwapDetailLine label="Total fees" value={totalFee !== null ? formatUsdl(quote.sellFeeAmount + quote.buyFeeAmount, { fractionDigits: 4, compact: true, compactDigits: 4, trimCompact: false }) : '...'} />
+
+                  {/* Min received (with slippage) */}
+                  <div data-swap-detail className="flex justify-between gap-2 text-sm">
+                    <span className="text-text-muted">Minimum received ({safeFixed(Number(slippageBps) / 100, 1)}% slippage)</span>
+                    <span className="min-w-0 truncate text-right font-semibold text-text" title={tokenOut?.symbol}>
+                      {quote && tokenOutDec !== undefined ? `${formatNumber(Number(formatUnits(minAmountOut, tokenOutDec)), 4)} ${tokenOut?.symbol}` : '...'}
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
           {/* Swap success */}
           {(approveReceipt?.status === 'reverted' || swapReceipt?.status === 'reverted') && (
-            <p role="alert" className="text-danger text-2xs text-center">{approveReceipt?.status === 'reverted' ? "Approval didn't go through. Try again" : "Swap didn't go through. Try again"}</p>
+            <p role="alert" className="text-center text-sm text-danger">{approveReceipt?.status === 'reverted' ? "Approval didn't go through. Try again" : "Swap didn't go through. Try again"}</p>
           )}
           {swapReceipt?.status === 'success' && (
-            <div className="text-accent text-2xs text-center py-1">
+            <div className="py-1 text-center text-sm text-accent">
               Swapped!
             </div>
           )}
