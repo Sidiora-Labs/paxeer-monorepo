@@ -63,7 +63,6 @@ afterEach(() => {
 
 const blocks = () => ({
   placesIssueNotice: true,
-  left: <section data-testid="board">Top traders</section>,
   headerSummary: <section data-testid="portfolio">Portfolio value</section>,
   centerExtra: <section data-testid="pnl" className="px-4">Realized</section>,
   rightExtra: <section data-testid="top-trades">Top trades</section>,

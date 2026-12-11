@@ -1,16 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import { MessageSquare } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query-keys';
 import { marketCachePolicy } from '@/core/cache-policy';
 import { poolPath } from '@/core/app-foundation/navigation';
 import { loadable } from '@/core/market/unsupported';
 import { readWalletComments } from '@/widgets/social/wallet-comments';
-import { Button, EmptyState, ErrorState, Skeleton, UnavailableState } from '@/ui/primitives';
+import { ErrorState, Skeleton, UnavailableState } from '@/ui/primitives';
 import { formatCount, shortAddress } from '@/utils/format';
 import { CollectedPlaceholder, useProfileIssue } from './profile-issues';
+import { ProfileEmptyLine } from './positions-open-closed';
 
 export interface RepliesTabProps {
   wallet: string;
@@ -41,14 +41,9 @@ function RepliesContent({ wallet, isOwner = false }: RepliesTabProps) {
   if (state.state === 'error') return <ErrorState title="Can't load replies right now" message="Check your connection and try again" onRetry={state.retry} />;
   const { data: { items: comments }, nextCursor } = state.data;
   if (comments.length === 0) {
-    return (
-      <EmptyState
-        icon={MessageSquare}
-        title="No replies yet"
-        body={isOwner ? 'Replies you post on coins show up here' : "This wallet hasn't replied to any coins yet"}
-        action={isOwner ? <Button href="/explore" variant="secondary" size="sm">Browse coins</Button> : undefined}
-      />
-    );
+    return isOwner
+      ? <ProfileEmptyLine text="No replies yet" action={{ href: '/explore', label: 'browse coins' }} />
+      : <ProfileEmptyLine text="This wallet hasn't replied to any coins yet" />;
   }
   return (
     <section aria-label="Replies" className="flex flex-col bg-surface-1">

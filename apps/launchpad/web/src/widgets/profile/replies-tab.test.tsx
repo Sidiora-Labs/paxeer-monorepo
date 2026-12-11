@@ -143,10 +143,10 @@ test(repliesReadTheCommentViewOfTheService.name, repliesReadTheCommentViewOfTheS
 async function repliesShowTheEmptyPageOfTheService() {
   const visitor = mount(fixture.emptyWallet);
   const owner = mount(fixture.emptyWallet, true);
-  await waitFor(() => visitor.textContent?.includes('No replies yet') === true && owner.textContent?.includes('No replies yet') === true);
-  expect(visitor.textContent).toContain("This wallet hasn't replied to any coins yet");
+  await waitFor(() => visitor.querySelector('[data-profile-empty]') !== null && owner.querySelector('[data-profile-empty]') !== null);
+  expect(visitor.textContent).toBe("This wallet hasn't replied to any coins yet.");
   expect(visitor.querySelector('a')).toBeNull();
-  expect(owner.textContent).toContain('Replies you post on coins show up here');
+  expect(owner.textContent).toBe('No replies yet, browse coins.');
   expect(owner.querySelector('a')?.getAttribute('href')).toBe('/explore');
   expect(visitor.textContent).not.toContain('Showing the latest');
 }
@@ -158,7 +158,7 @@ async function repliesKeepTheUnavailableStateForAnUnknownRoute() {
   await waitFor(() => view.textContent?.includes('Check back in a bit') === true);
   expect(view.querySelector('ul')).toBeNull();
   expect(view.querySelector('button')?.textContent).toContain('Try again');
-  expect(view.textContent).not.toContain('No replies yet');
+  expect(view.querySelector('[data-profile-empty]')).toBeNull();
 }
 test(repliesKeepTheUnavailableStateForAnUnknownRoute.name, repliesKeepTheUnavailableStateForAnUnknownRoute);
 
@@ -168,6 +168,6 @@ async function repliesKeepTheUnavailableStateWhenTheServiceIsUnavailable() {
   await waitFor(() => view.textContent?.includes('Check back in a bit') === true);
   expect(view.querySelector('ul')).toBeNull();
   expect(view.querySelector('button')?.textContent).toContain('Try again');
-  expect(view.textContent).not.toContain('No replies yet');
+  expect(view.querySelector('[data-profile-empty]')).toBeNull();
 }
 test(repliesKeepTheUnavailableStateWhenTheServiceIsUnavailable.name, repliesKeepTheUnavailableStateWhenTheServiceIsUnavailable);

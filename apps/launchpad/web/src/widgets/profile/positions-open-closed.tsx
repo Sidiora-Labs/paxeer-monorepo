@@ -4,13 +4,13 @@ import { displayCoinText } from '@/utils/coin-text';
 import { useMemo } from 'react';
 import Link from 'next/link';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { Archive, ArrowDownRight, ArrowUpRight, Wallet } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { queryKeys } from '@/core/query-keys';
 import { marketCachePolicy } from '@/core/cache-policy';
 import { browserStatsClient } from '@/core/market/client';
 import { loadHoldersPage, type HoldersPage } from '@/core/market/use-holders';
 import { cn } from '@/lib/utils';
-import { Avatar, Button, EmptyState, ErrorState, LoadMore, Skeleton, UnavailableState } from '@/ui/primitives';
+import { Avatar, ErrorState, LoadMore, Skeleton, UnavailableState } from '@/ui/primitives';
 import { formatTokenAmount, shortAddress, formatCompactUsd } from '@/utils/format';
 import { useTokenMetadataBatch } from '@/hooks/market/use-token-metadata';
 import type { TokenMetadata } from '@/widgets/home/types';
@@ -52,7 +52,7 @@ function signClass(raw: bigint | null): string {
 function Amount({ raw, signed = false, className }: { raw: bigint | string | null; signed?: boolean; className?: string }) {
   if (raw === null) return <span className="text-text-faint" aria-label="Not available yet">&mdash;</span>;
   const value = typeof raw === 'bigint' ? raw : BigInt(raw);
-  return <MaskedAmount className={cn('tabular-nums font-bold text-num-md', signed ? signClass(value) : 'text-text', className)}>{formatCompactUsd(value, { raw: true, signed })}</MaskedAmount>;
+  return <MaskedAmount className={cn('tabular-nums font-semibold text-num-md', signed ? signClass(value) : 'text-text', className)}>{formatCompactUsd(value, { raw: true, signed })}</MaskedAmount>;
 }
 
 /** Coin page link: the launchpad pool when the metadata registry names it, else the token address (the coin route resolves a token to its pool). */
@@ -79,11 +79,11 @@ function PositionRow({ position, identity, poolAddress, mode, owner }: { positio
   const dust = valueRaw !== null && valueRaw > 0n && valueRaw < 10_000n;
   return (
     <li>
-      <Link prefetch={false} href={coinHref(position.tokenAddress, poolAddress)} className={cn('sl-hairline flex min-w-0 items-center gap-3 px-3 py-2 transition-colors duration-fast hover:bg-surface-1 sm:min-h-14', resultRaw !== null && resultRaw > 0n && 'sl-row-wash-up', resultRaw !== null && resultRaw < 0n && 'sl-row-wash-down')}>
+      <Link prefetch={false} href={coinHref(position.tokenAddress, poolAddress)} className={cn('flex min-h-list-row min-w-0 items-center gap-3 rounded-sm px-3 py-1.5 transition-colors duration-fast hover:bg-surface-1', resultRaw !== null && resultRaw > 0n && 'sl-row-wash-up', resultRaw !== null && resultRaw < 0n && 'sl-row-wash-down')}>
         <Avatar src={identity.logo} name={identity.symbol ?? identity.name} size="lg" shape="square" decorative />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-sm font-semibold text-text" title={identity.name}>{identity.name}</span>
-          <span className="flex min-w-0 items-baseline gap-2 text-xs text-text-muted">
+          <span className="truncate text-base font-semibold text-text" title={identity.name}>{identity.name}</span>
+          <span className="flex min-w-0 items-baseline gap-2 text-sm text-text-muted">
             <span className="min-w-0 truncate" title={position.tokenAddress}>{identity.symbol ?? shortAddress(position.tokenAddress, 6, 4)}</span>
             {mode === 'open' ? <MaskedAmount className="min-w-0 truncate tabular-nums"><span className="sr-only">Quantity </span>{decimals !== null ? formatTokenAmount(position.balanceRaw, decimals) : `${position.balanceRaw} raw`}</MaskedAmount> : <span className="min-w-0 truncate"><span className="sr-only">Basis </span>{position.realizedBasisQuality}</span>}
           </span>
@@ -159,17 +159,17 @@ function useCreatedCoinBalances(wallet: string, enabled: boolean): HeldBalance[]
 function HeldBalanceRow({ held, identity }: { held: HeldBalance; identity: TokenIdentity }) {
   return (
     <li>
-      <Link prefetch={false} href={coinHref(held.tokenAddress, held.poolAddress)} className="sl-hairline flex min-w-0 items-center gap-3 px-3 py-2 transition-colors duration-fast hover:bg-surface-1 sm:min-h-14">
+      <Link prefetch={false} href={coinHref(held.tokenAddress, held.poolAddress)} className="flex min-h-list-row min-w-0 items-center gap-3 rounded-sm px-3 py-1.5 transition-colors duration-fast hover:bg-surface-1">
         <Avatar src={identity.logo} name={identity.symbol ?? identity.name} size="lg" shape="square" decorative />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-sm font-semibold text-text" title={identity.name}>{identity.name}</span>
-          <span className="flex min-w-0 items-baseline gap-2 text-xs text-text-muted">
+          <span className="truncate text-base font-semibold text-text" title={identity.name}>{identity.name}</span>
+          <span className="flex min-w-0 items-baseline gap-2 text-sm text-text-muted">
             <span className="min-w-0 truncate" title={held.tokenAddress}>{identity.symbol ?? shortAddress(held.tokenAddress, 6, 4)}</span>
             <MaskedAmount className="min-w-0 truncate tabular-nums"><span className="sr-only">Quantity </span>{identity.decimals !== null ? formatTokenAmount(held.balanceRaw, identity.decimals) : `${held.balanceRaw} raw`}</MaskedAmount>
           </span>
         </span>
         <span className="flex min-w-0 max-w-full flex-col items-end gap-0.5 text-right">
-          <span className="text-xs font-medium text-text-muted">Creator allocation</span>
+          <span className="text-sm font-medium text-text-muted">Creator allocation</span>
           <span className="text-2xs text-text-faint">not in portfolio value</span>
         </span>
       </Link>
@@ -177,17 +177,36 @@ function HeldBalanceRow({ held, identity }: { held: HeldBalance; identity: Token
   );
 }
 
-/** Empty-tab copy: the owner gets a next step, a visitor gets a neutral sentence about the wallet. */
-export function positionsEmptyCopy(mode: 'open' | 'closed', owner: boolean): { title: string; body: string; action: { href: string; label: string } | null } {
+/** The quiet link a line ends with; it does what the old empty-state button did. */
+export interface ProfileEmptyAction { href: string; label: string }
+
+/**
+ * A profile tab with nothing in it: one centred muted sentence, no icon,
+ * title or button. With the tab panel's 12 px it sits 48 px under the tab
+ * row, and the card ends 48 px under it. `text` carries no final stop; an
+ * action is appended as ", <link>." so the line stays one sentence.
+ */
+export function ProfileEmptyLine({ text, action, spacing = 'tab' }: { text: string; action?: ProfileEmptyAction | null; spacing?: 'tab' | 'inline' }) {
+  return (
+    <p data-profile-empty className={cn('text-center text-sm text-text-muted', spacing === 'tab' ? 'py-9' : 'py-3')}>
+      {text}
+      {action ? <>, <Link prefetch={false} href={action.href} className="font-medium text-text hover:underline">{action.label}</Link></> : null}
+      .
+    </p>
+  );
+}
+
+/** Empty-tab line: the owner gets a next step, a visitor gets a neutral sentence about the wallet. */
+export function positionsEmptyCopy(mode: 'open' | 'closed', owner: boolean): { text: string; action: ProfileEmptyAction | null } {
   if (mode === 'open') {
     // Positions are built from trades: coins the wallet got without a trade (a creation allocation) may be missing, so never claim it holds nothing.
     return owner
-      ? { title: 'No open positions', body: 'Coins you buy show up here with their value and unrealized profit.', action: { href: '/explore', label: 'Browse coins' } }
-      : { title: 'No open positions', body: 'No bought coins are held right now. Coins received without a trade, like a creator allocation, may not be listed.', action: null };
+      ? { text: 'No open positions yet', action: { href: '/explore', label: 'browse coins' } }
+      : { text: 'This wallet has no open positions from trades', action: null };
   }
   return owner
-    ? { title: 'No closed positions yet', body: 'When you sell out of a coin, its realized result lands here.', action: null }
-    : { title: 'No closed positions yet', body: 'This wallet has not closed a position yet.', action: null };
+    ? { text: 'No closed positions yet', action: null }
+    : { text: "This wallet hasn't closed a position yet", action: null };
 }
 
 /**
@@ -227,15 +246,7 @@ export function PositionsOpenClosed({ wallet, mode, isOwner, className }: Positi
 
   if (rows.length === 0 && held.length === 0 && !pages.hasMore) {
     const copy = positionsEmptyCopy(mode, isOwner ?? portfolio.owner);
-    return (
-      <EmptyState
-        icon={mode === 'open' ? Wallet : Archive}
-        title={copy.title}
-        body={copy.body}
-        action={copy.action ? <Button href={copy.action.href} variant="secondary" size="sm">{copy.action.label}</Button> : undefined}
-        className={className}
-      />
-    );
+    return <div className={className}><ProfileEmptyLine text={copy.text} action={copy.action} /></div>;
   }
 
   return (

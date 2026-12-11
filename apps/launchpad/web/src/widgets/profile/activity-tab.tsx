@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
-import { History, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useTokenMetadataBatch } from '@/hooks/market/use-token-metadata';
 import { CollectedPlaceholder, useProfileIssue } from './profile-issues';
-import { Button, EmptyState, ErrorState, LoadMore, NoticeBar, SelectPill, Skeleton, UnavailableState, type SelectOption } from '@/ui/primitives';
+import { EmptyState, ErrorState, LoadMore, NoticeBar, SelectPill, Skeleton, UnavailableState, type SelectOption } from '@/ui/primitives';
 import { actionLabel } from './action-badge';
 import { ActivityRow, type ActivityTokenIdentity } from './activity-row';
+import { ProfileEmptyLine } from './positions-open-closed';
 import { activityKinds, filterActivity, tradesUnavailableNotice, useActivityLedger, type ActivityEvent, type ActivityFilter } from './activity-transport';
 
 export interface ActivityTabProps {
@@ -139,15 +140,10 @@ export function ActivityTab({ wallet, isOwner = false }: ActivityTabProps) {
   } else if (activity.state === 'error') {
     body = <ErrorState title="Can't load activity right now" message="Check your connection and try again" error={activity.error ?? undefined} onRetry={activity.retry} />;
   } else if (events.length === 0 && !hasMore) {
-    body = (
-      <EmptyState
-        icon={History}
-        title="No activity yet"
-        body={isOwner ? 'Your transfers show up here' : "This wallet hasn't moved any coins yet"}
-        action={isOwner ? <Button href="/explore" variant="secondary" size="sm">Browse coins</Button> : undefined}
-        className="p-4"
-      />
-    );
+    // Nothing to list: the tab is one quiet line, without the search, filter and notice that only make sense over rows.
+    return isOwner
+      ? <ProfileEmptyLine text="No activity yet" action={{ href: '/explore', label: 'browse coins' }} />
+      : <ProfileEmptyLine text="This wallet hasn't moved any coins yet" />;
   } else {
     body = (
       <>

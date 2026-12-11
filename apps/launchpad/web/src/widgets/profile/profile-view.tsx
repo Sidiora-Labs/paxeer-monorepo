@@ -25,11 +25,6 @@ import WalletsExpander from './wallets-expander';
 
 /** Blocks later packages contribute, built per wallet once ownership is known. */
 export interface ProfileBlocks {
-  /**
-   * Product-wide list (leaderboard panel). Not shown on the profile page: the
-   * list lives on the leaderboard screen, and the person card links there.
-   */
-  left?: ReactNode;
   /** Right card content under the owner's account panel (top trades). */
   rightExtra?: ReactNode;
   /** Value and history summary at the top of the money card. */
