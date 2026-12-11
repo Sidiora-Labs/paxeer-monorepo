@@ -15,6 +15,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
+
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/buildinfo"
 )
 
 // ServerOptions configures NewRouter.
@@ -34,7 +36,8 @@ type ServerOptions struct {
 }
 
 // NewRouter builds a chi router with the standard middleware stack (request id,
-// real IP, panic recovery, CORS) and the health endpoints registered.
+// real IP, panic recovery, CORS) and the health endpoints registered, including
+// GET /health/build, which reports the commit linked into the binary.
 func NewRouter(opts ServerOptions) *chi.Mux {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -49,6 +52,7 @@ func NewRouter(opts ServerOptions) *chi.Mux {
 		MaxAge:           300,
 	}))
 	RegisterHealth(r, opts.Health)
+	r.Get("/health/build", buildinfo.Handler)
 	return r
 }
 
