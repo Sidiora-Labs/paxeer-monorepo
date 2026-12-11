@@ -154,8 +154,8 @@ function HelpMark({ label }: { label: string }) {
 function AuditPair({ label, verdict, value, wide = false }: { label: string; verdict: Verdict; value: ReactNode; wide?: boolean }) {
   const spoken = verdict === 'pass' ? 'pass' : verdict === 'fail' ? 'flagged' : 'unknown';
   return (
-    <div data-audit-check={label} className={`flex min-w-0 flex-col gap-0.5 ${wide ? 'col-span-3' : ''}`}>
-      <dt className="flex items-center gap-1 text-xs text-text-muted">{label}<HelpMark label={label} /></dt>
+    <div data-audit-check={label} className={`flex min-w-0 flex-col items-start gap-0.5 ${wide ? 'col-span-2' : ''}`}>
+      <dt className="inline-flex max-w-full items-center gap-1 whitespace-nowrap text-xs text-text-muted"><span>{label}</span><HelpMark label={label} /></dt>
       <dd className={`min-w-0 text-sm font-semibold tabular-nums ${value === null ? 'text-text-faint' : verdictTone(verdict)}`}>
         {value === null ? <span aria-label="No data">—</span> : <span className="inline-flex flex-wrap items-center gap-1"><span className="sr-only">{spoken}: </span>{value}</span>}
       </dd>
@@ -200,7 +200,8 @@ function HolderCountRow({ served, fromRisk }: { served: number | null; fromRisk:
   );
 }
 
-const auditGridClass = 'grid grid-cols-3 gap-x-3 gap-y-3';
+/** Two columns: three cannot hold "Creator holdings" and its help mark on one line in the side card. */
+const auditGridClass = 'grid grid-cols-2 gap-x-3 gap-y-3';
 
 function AuditRows({ risk, stats, now }: { risk: RiskBreakdown; stats: PoolStats | null; now: number }) {
   const { details } = risk;
@@ -270,7 +271,7 @@ function AuditTab({ poolAddress, now }: { poolAddress: string; now: number }) {
 function StatsPair({ label, value, loading, tone = 'text-text', rule }: { label: string; value: string | null; loading: boolean; tone?: string; rule?: { side: 'buys' | 'sells'; share: number } }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="truncate text-xs text-text-muted">{label}</dt>
+      <dt className="whitespace-nowrap text-xs text-text-muted">{label}</dt>
       <dd data-numeric className={`truncate text-sm font-semibold tabular-nums ${value === null ? 'text-text-faint' : tone}`} aria-busy={(loading && value === null) || undefined}>
         {loading && value === null ? <span aria-hidden="true" className="sl-skeleton inline-block h-4 w-12 align-middle" /> : value ?? <span aria-label="No data">—</span>}
       </dd>
@@ -310,9 +311,10 @@ function StatsBody({ poolAddress, window: selected, now, liveStats }: { poolAddr
   const counted = buys !== null && sells !== null && buys + sells > 0 ? buys + sells : null;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="@container flex flex-col gap-3">
       {series?.state === 'ready' && series.stale ? <p role="status" className="text-xs text-text-faint">Prices may be out of date</p> : null}
-      <dl data-stats-pairs className="grid grid-cols-4 gap-3">
+      {/* Two columns in the side card; four in a row only where the section is wide enough for whole labels. */}
+      <dl data-stats-pairs className="grid grid-cols-2 gap-3 @sm:grid-cols-4">
         <StatsPair label="Volume" loading={loading} value={volumeRaw === null ? null : formatCompactUsd(volumeRaw, { raw: true, compact: true })} />
         <StatsPair label="Buys" loading={false} value={buys === null ? null : formatCount(buys)} rule={{ side: 'buys', share: counted === null || buys === null ? 0 : (buys / counted) * 100 }} />
         <StatsPair label="Sells" loading={false} value={sells === null ? null : formatCount(sells)} rule={{ side: 'sells', share: counted === null || sells === null ? 0 : (sells / counted) * 100 }} />
@@ -361,7 +363,7 @@ const sectionTitleClass = 'text-base font-semibold text-text';
 
 /**
  * Two sections of the side card: "Stats" (period and its change at the right of the title, four label-over-value
- * pairs, then the buy and sell split) and "Audit" (checks as label-over-value pairs in three columns). No tabs.
+ * pairs, then the buy and sell split) and "Audit" (checks as label-over-value pairs in two columns). No tabs.
  */
 export default function StatsAuditPanel({ poolAddress, liveStats }: { poolAddress: string; liveStats: PoolStats | null }) {
   const [range, setRange] = useState<Window>('24h');

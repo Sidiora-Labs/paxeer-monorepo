@@ -162,10 +162,10 @@ async function statsAndAuditAreBothSections() {
   expect(terms(pairs)).toEqual(['Volume', 'Buys', 'Sells', 'Net volume']);
   expect(pairs.querySelector('[data-rule="buys"]')?.className).toContain('bg-success');
   expect(pairs.querySelector('[data-rule="sells"]')?.className).toContain('bg-danger');
-  // Audit: label-over-value pairs in three columns, each label with a help mark.
+  // Audit: label-over-value pairs in two columns, each label with a help mark.
   const audit = view.container.querySelector('[data-coin-section="audit"]')!;
   const grid = audit.querySelector('dl')!;
-  expect(tokensOf(grid)).toContain('grid-cols-3');
+  expect(tokensOf(grid)).toContain('grid-cols-2');
   const labels = [...grid.querySelectorAll('dt')];
   expect(labels.length).toBeGreaterThan(0);
   for (const label of labels) expect(label.querySelector('button[aria-label^="About "]')).not.toBeNull();

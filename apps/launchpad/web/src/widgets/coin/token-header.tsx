@@ -2,7 +2,7 @@
 import { displayCoinText } from '@/utils/coin-text';
 import './coin-market.css';
 import { surfaceSpacing } from '@/app/presentation-tokens';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeftRight, AtSign, Coins, Copy, Globe, Link as LinkIcon, MessageCircle, Send, Share2, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { AgeChip, Avatar, DropdownMenu, IconButton, ShortAddress, Skeleton, UnavailableState } from '@/ui/primitives';
@@ -86,6 +86,29 @@ function HeaderStat({ id, label, value, title }: HeaderFigure) {
   );
 }
 
+/** True while figures sit past the scroller's right edge: drives the edge fade, as on the explore table. */
+function useMoreToTheRight() {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const measure = () => setMore(element.scrollLeft + element.clientWidth < element.scrollWidth - 1);
+    measure();
+    element.addEventListener('scroll', measure, { passive: true });
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(element);
+    if (element.firstElementChild) observer?.observe(element.firstElementChild);
+    window.addEventListener('resize', measure);
+    return () => {
+      element.removeEventListener('scroll', measure);
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+  return { ref, more };
+}
+
 /**
  * The figures: the headline valuation first (market cap, or price when toggled) in 20 px bold with its 24h change
  * as coloured text, then label-over-value pairs for the figures the page serves. On a phone the row scrolls
@@ -93,23 +116,28 @@ function HeaderStat({ id, label, value, title }: HeaderFigure) {
  */
 function ValuationCluster({ headline, onToggle, value, reason, secondary, change, figures, notice }: { headline: Headline; onToggle: () => void; value: string | null; reason: string | null; secondary?: string | null; change: StatValue<number> | null; figures: HeaderFigure[]; notice?: ReactNode }) {
   const label = headline === 'mcap' ? 'Market cap' : 'Price';
+  const scroller = useMoreToTheRight();
   return (
-    <div data-coin-header-row="value" className="coin-header-values relative flex min-w-0 items-end gap-6 overflow-x-auto overflow-y-hidden whitespace-nowrap lg:max-w-full lg:shrink-0">
-      <div data-figure="market-cap" className="coin-header-headline flex shrink-0 items-end gap-2">
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-label={`${label} ${value ?? `not available yet${reason ? `: ${reason}` : ''}`}. Switch to ${headline === 'mcap' ? 'price' : 'market cap'}`}
-          title={value === null ? reason ?? undefined : secondary ?? undefined}
-          className="-mx-1 flex shrink-0 flex-col items-start rounded-sm px-1 text-left transition-colors hover:bg-surface-hover"
-        >
-          <span className="flex items-center gap-1 text-xs text-text-muted">{label}<ArrowLeftRight aria-hidden="true" className="size-3" /></span>
-          <span data-numeric data-headline={headline} className={`text-lg font-bold tabular-nums ${value ? 'text-text' : 'text-text-faint'}`}>{value ?? '—'}</span>
-        </button>
-        {change ? <span data-change="24h" className="pb-0.5"><StatChange change={change} variant="text" arrow size="sm" align="start" decimals={2} /></span> : null}
+    <div className="relative min-w-0 lg:max-w-full lg:shrink-0">
+      <div ref={scroller.ref} data-coin-header-row="value" className="coin-header-values relative flex min-w-0 items-end gap-6 overflow-x-auto overflow-y-hidden whitespace-nowrap lg:max-w-full lg:shrink-0">
+        <div data-figure="market-cap" className="coin-header-headline flex shrink-0 items-end gap-2">
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={`${label} ${value ?? `not available yet${reason ? `: ${reason}` : ''}`}. Switch to ${headline === 'mcap' ? 'price' : 'market cap'}`}
+            title={value === null ? reason ?? undefined : secondary ?? undefined}
+            className="-mx-1 flex shrink-0 flex-col items-start rounded-sm px-1 text-left transition-colors hover:bg-surface-hover"
+          >
+            <span className="flex items-center gap-1 text-xs text-text-muted">{label}<ArrowLeftRight aria-hidden="true" className="size-3" /></span>
+            <span data-numeric data-headline={headline} className={`text-lg font-bold tabular-nums ${value ? 'text-text' : 'text-text-faint'}`}>{value ?? '—'}</span>
+          </button>
+          {change ? <span data-change="24h" className="pb-0.5"><StatChange change={change} variant="text" arrow size="sm" align="start" decimals={2} /></span> : null}
+        </div>
+        {figures.length ? <dl className="flex shrink-0 items-end gap-6">{figures.map(figure => <HeaderStat key={figure.id} {...figure} />)}</dl> : null}
+        {notice}
       </div>
-      {figures.length ? <dl className="flex shrink-0 items-end gap-6">{figures.map(figure => <HeaderStat key={figure.id} {...figure} />)}</dl> : null}
-      {notice}
+      {/* Edge cue: more figures past the right edge fade out; it goes once the last figure is in view. */}
+      <div aria-hidden="true" data-scroll-cue="" hidden={!scroller.more} className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-surface-1 to-transparent" />
     </div>
   );
 }
@@ -140,12 +168,12 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
     const starredByUrl = watchlist.check(poolAddress);
     return (
       <header data-coin-header="degraded" aria-label="Coin header" className={headerClass}>
-        <div data-coin-header-row="identity" className="flex min-w-0 items-center gap-3">
+        <div data-coin-header-row="identity" className="coin-header-identity flex min-w-0 items-center gap-3">
           <span aria-hidden="true" className="flex size-avatar-lg shrink-0 items-center justify-center rounded-md bg-surface-3 text-text-faint"><Coins className="size-6" /></span>
           <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-text" title={poolAddress}><span className="sr-only">Coin </span>{shortAddress(poolAddress)}</h1>
           <span className="hidden md:inline-flex"><ShortAddress address={poolAddress} explorerHref={explorerHref(poolAddress)} onCopied={() => toast.success('Address copied')} /></span>
           <IconButton label={starredByUrl ? 'Remove from watchlist' : 'Add to watchlist'} pressed={starredByUrl} icon={<Star className={starredByUrl ? 'fill-current text-accent' : undefined} />} size="sm" onClick={() => watchlist.toggle(poolAddress)} />
-          <span className="hidden md:inline-flex"><IconButton label="Share coin link" icon={<Share2 />} size="sm" onClick={() => { void shareCurrentPage('Coin on Sidiora'); }} /></span>
+          <IconButton label="Share coin link" icon={<Share2 />} size="sm" onClick={() => { void shareCurrentPage('Coin on Sidiora'); }} />
           <DropdownMenu label="Coin address" size="sm" items={[
             { id: 'address', label: 'View pool address', href: explorerHref(poolAddress) ?? undefined },
             { id: 'share', label: 'Share coin link', icon: <Share2 />, onSelect: () => { void shareCurrentPage('Coin on Sidiora'); } },
@@ -186,23 +214,25 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
 
   return (
     <header data-coin-header="ready" aria-label={`${symbol} header`} className={headerClass}>
-      <div data-coin-header-row="identity" className="flex min-w-0 items-center gap-3 lg:max-w-full lg:shrink-0">
+      <div data-coin-header-row="identity" className="coin-header-identity flex min-w-0 items-center gap-3 lg:max-w-full lg:shrink-0">
         <Avatar src={logo} name={symbol} size="lg" shape="square" decorative />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div data-coin-header-title className="flex min-w-0 items-center gap-1">
             <h1 title={name} className="min-w-0 truncate text-md font-semibold text-text">{name}</h1>
-            <IconButton label={starred ? 'Remove from watchlist' : 'Add to watchlist'} pressed={starred} icon={<Star className={starred ? 'fill-current text-accent' : undefined} />} size="sm" onClick={() => watchlist.toggle(pool)} />
-            <span className="hidden md:inline-flex"><IconButton label="Share coin link" icon={<Share2 />} size="sm" onClick={() => { void shareCurrentPage(`${symbol} on Sidiora`); }} /></span>
-            <ReportMenu subject={{ targetType: 'token', targetId: data.pool.tokenAddress, label: symbol }} size="sm" items={[
-              { id: 'share', label: 'Share coin link', icon: <Share2 />, onSelect: () => { void shareCurrentPage(`${symbol} on Sidiora`); } },
-              { id: 'copy-address', label: 'Copy coin address', icon: <Copy />, onSelect: () => { void navigator.clipboard.writeText(data.pool.tokenAddress).then(() => toast.success('Address copied')).catch(() => toast.error("Couldn't copy address, try again")); } },
-              ...(explorerHref(data.pool.tokenAddress) ? [{ id: 'explorer', label: 'View coin address', icon: <LinkIcon />, href: explorerHref(data.pool.tokenAddress)! }] : []),
-              ...socials.map(link => { const Icon = socialIcon(link.label, link.url); return { id: link.url, label: link.label, icon: <Icon />, href: link.href! }; }),
-            ]} />
+            <span data-coin-header-actions className="coin-header-actions inline-flex shrink-0 items-center gap-1">
+              <IconButton label={starred ? 'Remove from watchlist' : 'Add to watchlist'} pressed={starred} icon={<Star className={starred ? 'fill-current text-accent' : undefined} />} size="sm" onClick={() => watchlist.toggle(pool)} />
+              <IconButton label="Share coin link" icon={<Share2 />} size="sm" onClick={() => { void shareCurrentPage(`${symbol} on Sidiora`); }} />
+              <ReportMenu subject={{ targetType: 'token', targetId: data.pool.tokenAddress, label: symbol }} size="sm" items={[
+                { id: 'share', label: 'Share coin link', icon: <Share2 />, onSelect: () => { void shareCurrentPage(`${symbol} on Sidiora`); } },
+                { id: 'copy-address', label: 'Copy coin address', icon: <Copy />, onSelect: () => { void navigator.clipboard.writeText(data.pool.tokenAddress).then(() => toast.success('Address copied')).catch(() => toast.error("Couldn't copy address, try again")); } },
+                ...(explorerHref(data.pool.tokenAddress) ? [{ id: 'explorer', label: 'View coin address', icon: <LinkIcon />, href: explorerHref(data.pool.tokenAddress)! }] : []),
+                ...socials.map(link => { const Icon = socialIcon(link.label, link.url); return { id: link.url, label: link.label, icon: <Icon />, href: link.href! }; }),
+              ]} />
+            </span>
           </div>
           <div data-coin-header-line className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap text-sm text-text-muted">
             <span className="shrink-0 truncate" title={symbol}>{symbol}</span>
-            <ShortAddress address={data.pool.tokenAddress} explorerHref={explorerHref(data.pool.tokenAddress)} onCopied={() => toast.success('Address copied')} className="shrink-0 flex-nowrap" />
+            <ShortAddress address={data.pool.tokenAddress} explorerHref={explorerHref(data.pool.tokenAddress)} onCopied={() => toast.success('Address copied')} className="coin-header-address shrink-0 flex-nowrap" />
             {data.createdAt ? <span className="inline-flex shrink-0"><AgeChip iso={data.createdAt} now={now} /></span> : null}
             {devShare ? <span data-dev-share className="inline-flex shrink-0 items-center gap-1 rounded-xs bg-surface-2 px-1.5 text-xs tabular-nums">Creator {devShare.value !== null ? formatShare(devShare.value) : <StatDash reason={devShare.reason ?? 'Not available yet'} subject="Creator share" align="start" />}</span> : null}
           </div>
