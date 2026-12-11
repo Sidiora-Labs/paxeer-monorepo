@@ -247,9 +247,6 @@ describe('dialog opening focus', () => {
   }
 
   it('modalTitleDrawsNoOpeningRing', async () => {
-    const globals = readFileSync(join(process.cwd(), 'src/app/globals.css'), 'utf8');
-    // The page draws an unlayered ring on :focus-visible, which a plain layered utility cannot undo.
-    expect(globals).toMatch(/(?:^|\n):focus-visible\s*\{[^}]*outline:/);
     for (const [, setup] of engines) {
       for (const [, Frame] of frames) {
         const restore = setup();
@@ -258,6 +255,9 @@ describe('dialog opening focus', () => {
           const dialog = dialogOf();
           const title = titleOf(dialog);
           expect(document.activeElement).toBe(title);
+          // Focused by script only: the title is not a Tab stop.
+          expect(title.tabIndex).toBe(-1);
+          expect(tabbable(dialog)).not.toContain(title);
           const classes = title.className.split(/\s+/).filter(Boolean);
           const css = await compiledCss(classes);
           const rules = classes.map((name) => ruleFor(css, name)).filter((rule) => rule !== null);

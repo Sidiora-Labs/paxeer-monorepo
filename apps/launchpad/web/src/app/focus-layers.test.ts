@@ -21,9 +21,9 @@ const { compile } = (await import(pathToFileURL(nodeEntry).href)) as {
 const source = readFileSync(`${appDir}/globals.css`, 'utf8');
 const UTILITIES = ['outline-none', 'focus-visible:outline-none', 'focus-visible:outline-offset-0', 'focus:border-danger'];
 
-async function stylesheet(): Promise<Stylesheet> {
+async function stylesheet(extra: string[] = []): Promise<Stylesheet> {
   const compiler = await compile(source, { base: appDir, onDependency() {} });
-  return postcss.parse(compiler.build(UTILITIES));
+  return postcss.parse(compiler.build([...UTILITIES, ...extra]));
 }
 
 /** Name of the cascade layer a rule sits in, or null when it is unlayered. */
@@ -97,15 +97,17 @@ const OUTLINE_REMOVED_ON_PURPOSE: Array<{ file: string; snippet: string; reason:
   { file: 'ui/primitives/controls.tsx', snippet: "'min-w-0 flex-1 bg-transparent text-base text-text outline-none", reason: 'input inside the .sl-field shell, which draws the ring' },
   { file: 'widgets/coin/holders-filters.tsx', snippet: 'bg-transparent text-sm text-text outline-none', reason: 'input inside a .sl-field wrapper, which draws the ring' },
   { file: 'widgets/profile/activity-tab.tsx', snippet: 'bg-transparent text-sm text-text outline-none', reason: 'input inside a .sl-field wrapper, which draws the ring' },
-  { file: 'shell/global-search-parts.tsx', snippet: 'bg-transparent text-base text-text placeholder:text-text-faint outline-none', reason: 'input inside a .sl-field wrapper, which draws the ring' },
+  { file: 'shell/global-search-parts.tsx', snippet: 'text-text placeholder:text-text-faint outline-none', reason: 'input inside a .sl-field wrapper, which draws the ring' },
   { file: 'widgets/trading/tv-chart.tsx', snippet: 'focus-visible:after:outline-2', reason: 'the ring is drawn on the ::after layer above the chart canvas' },
   { file: 'ui/primitives/states.tsx', snippet: 'tabIndex={autoFocus ? -1 : undefined}', reason: 'heading outside the tab order, focused by script to announce the state' },
-  { file: 'ui/shared/platform-rules-modal.tsx', snippet: 'font-semibold text-md text-text leading-tight outline-none', reason: 'dialog heading outside the tab order, focused by script on open' },
+  { file: 'ui/shared/platform-rules-modal.tsx', snippet: 'font-semibold text-md text-text leading-tight outline-none!', reason: 'focused by script only, not a Tab stop' },
+  { file: 'ui/primitives/overlays.tsx', snippet: "'text-md font-semibold text-text outline-none!'", reason: 'focused by script only, not a Tab stop' },
   { file: 'widgets/social/callout-card.tsx', snippet: 'whitespace-pre-wrap break-words text-base text-text outline-none', reason: 'expanded text outside the tab order, focused by script after Show more' },
   { file: 'widgets/social/callouts-rail.tsx', snippet: 'tabIndex={-1}', reason: 'list outside the tab order, focused by script after scrolling to the top' },
 ];
-const OUTLINE_REMOVED = /(^|[\s'"`])(?:[\w-]+:)*outline-(none|hidden)(?=[\s'"`]|$)/;
-const OUTLINE_STYLE_ON_FOCUS = /(^|[\s'"`])(?:[\w-]+:)*(focus|focus-visible|focus-within):(?:[\w-]+:)*outline-(solid|dashed|dotted|double)(?=[\s'"`]|$)/;
+// A leading or trailing `!` is the important form of the same utility.
+const OUTLINE_REMOVED = /(^|[\s'"`])(?:[\w-]+:)*!?outline-(none|hidden)!?(?=[\s'"`]|$)/;
+const OUTLINE_STYLE_ON_FOCUS = /(^|[\s'"`])(?:[\w-]+:)*(focus|focus-visible|focus-within):(?:[\w-]+:)*!?outline-(solid|dashed|dotted|double)!?(?=[\s'"`]|$)/;
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
@@ -134,8 +136,56 @@ function everyOutlineNoneControlKeepsAKeyboardRing() {
   expect(OUTLINE_REMOVED_ON_PURPOSE.filter(entry => !used.has(entry)).map(entry => entry.file)).toEqual([]);
 }
 
+// Two text fields that drew their own ring with focus-visible utilities. A text field matches :focus-visible on a click
+// too, and utilities sit above the pointer-focus reset in the components layer, so those utilities drew a ring on click.
+// Without them the field takes the one base ring from the keyboard and the reset removes it on a click.
+const LEFTOVER_FIELDS: Array<{ file: string; marker: string; markup: string }> = [
+  { file: 'widgets/chat/dm-thread.tsx', marker: '<textarea id={`edit-${message.id}`}', markup: '<textarea></textarea>' },
+  { file: 'widgets/terminal/left-rail/discovery-panel.tsx', marker: 'id={filterId}', markup: '<input type="search">' },
+];
+const OUTLINE_UTILITY = /^(?:[\w-]+:)*!?(?:outline|ring)(?:-[\w\[\]().%-]+)?!?$/;
+
+/** Class names of the element whose source contains the marker. */
+function classesOf(file: string, marker: string): string[] {
+  const text = readFileSync(join(dirname(appDir), file), 'utf8');
+  const at = text.indexOf(marker);
+  expect(at, `${file}: ${marker}`).toBeGreaterThanOrEqual(0);
+  // Both fields are self-closing JSX elements; arrow functions inside them contain a bare `>`.
+  const element = text.slice(at, text.indexOf('/>', at));
+  const match = /className="([^"]*)"/.exec(element);
+  expect(match, `${file}: className`).not.toBeNull();
+  return match![1].split(/\s+/).filter(Boolean);
+}
+
+async function leftoverFieldsDrawNoRingOnClick() {
+  const { JSDOM } = await import('jsdom');
+  for (const field of LEFTOVER_FIELDS) {
+    const classes = classesOf(field.file, field.marker);
+    // No utility on the field draws or removes an outline: the base ring and the components-layer reset decide.
+    expect(classes.filter(name => OUTLINE_UTILITY.test(name)), field.file).toEqual([]);
+    const css = await stylesheet(classes);
+    const own = new Set(classes.map(name => `.${name.replace(/[^a-zA-Z0-9_-]/g, char => `\\${char}`)}`));
+    const fieldUtilities = ringRules(css).filter(rule => rule.layer === 'utilities' && [...own].some(selector => rule.selector.startsWith(selector)));
+    expect(fieldUtilities, field.file).toEqual([]);
+    // On a pointer focus the components-layer reset removes the outline from this field.
+    const dom = new JSDOM(`<!doctype html><html data-pointer-focus><body>${field.markup}</body></html>`);
+    const element = dom.window.document.body.firstElementChild as HTMLElement;
+    element.className = classes.join(' ');
+    element.focus();
+    expect(dom.window.document.activeElement).toBe(element);
+    const resets: string[] = [];
+    css.walkRules(rule => {
+      if (layerOf(rule) !== 'components' || !rule.selector.includes('data-pointer-focus')) return;
+      if (!rule.nodes.some(node => node.type === 'decl' && node.prop === 'outline' && node.value.trim() === 'none')) return;
+      if (rule.selectors.some(selector => element.matches(selector))) resets.push(rule.selector);
+    });
+    expect(resets.length, field.file).toBeGreaterThan(0);
+  }
+}
+
 test(globalsHoldNoUnlayeredFocusRing.name, globalsHoldNoUnlayeredFocusRing);
 test(everyFocusRingRuleIsLayered.name, everyFocusRingRuleIsLayered);
 test(focusUtilitiesOverrideEveryRingRule.name, focusUtilitiesOverrideEveryRingRule);
 test(oneRuleDrawsTheFocusRing.name, oneRuleDrawsTheFocusRing);
 test(everyOutlineNoneControlKeepsAKeyboardRing.name, everyOutlineNoneControlKeepsAKeyboardRing);
+test(leftoverFieldsDrawNoRingOnClick.name, leftoverFieldsDrawNoRingOnClick);
