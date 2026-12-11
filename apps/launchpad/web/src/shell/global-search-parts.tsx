@@ -1,7 +1,7 @@
 'use client';
 import { displayCoinText } from '@/utils/coin-text';
-import { useEffect, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { ClipboardPaste, Search, User, Wallet, X } from 'lucide-react';
+import { useEffect, useId, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { ClipboardPaste, Search, Star, User, Wallet, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Avatar, IconButton, MoneyValue, UnavailableState } from '@/ui/primitives';
 import { shortAddress } from '@/utils/format';
@@ -88,6 +88,8 @@ export function PaletteInput({
   activeId,
   onPaste,
   pasteState,
+  variant = 'field',
+  onClose,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -97,12 +99,24 @@ export function PaletteInput({
   activeId: string | undefined;
   onPaste: () => void;
   pasteState: 'idle' | 'denied' | 'empty';
+  /** 'row': the palette's first row, borderless with a rule under it; 'field': a bordered field. */
+  variant?: 'field' | 'row';
+  /** Draws a close button at the row's right end, after clear and paste. */
+  onClose?: () => void;
 }) {
+  const row = variant === 'row';
   return (
-    <div className="sl-field flex min-w-0 flex-wrap items-center gap-2 rounded-sm bg-surface-2 px-[calc(var(--sl-space-3)-var(--sl-edge-width))] [&>button]:-my-[var(--sl-edge-width)]">
+    <div
+      data-slot={row ? 'search-field-row' : undefined}
+      className={
+        row
+          ? 'sl-hairline flex min-h-14 min-w-0 shrink-0 items-center gap-2 pl-5 pr-3'
+          : 'sl-field flex min-w-0 flex-wrap items-center gap-2 rounded-sm bg-surface-2 px-[calc(var(--sl-space-3)-var(--sl-edge-width))] [&>button]:-my-[var(--sl-edge-width)]'
+      }
+    >
       <Search
         aria-hidden="true"
-        className="size-icon-md shrink-0 text-text-faint"
+        className={cn('shrink-0', row ? 'size-icon-lg text-text-muted' : 'size-icon-md text-text-faint')}
       />
       <input
         ref={inputRef}
@@ -120,7 +134,11 @@ export function PaletteInput({
         spellCheck={false}
         maxLength={80}
         placeholder="Search coins and users"
-        className="-my-[var(--sl-edge-width)] min-h-control-height-lg min-w-0 flex-1 bg-transparent text-base max-[835px]:text-md pointer-coarse:text-md text-text placeholder:text-text-faint outline-none"
+        className={
+          row
+            ? 'min-h-control-height-lg min-w-0 flex-1 bg-transparent text-md text-text placeholder:text-text-muted outline-none!'
+            : '-my-[var(--sl-edge-width)] min-h-control-height-lg min-w-0 flex-1 bg-transparent text-base max-[835px]:text-md pointer-coarse:text-md text-text placeholder:text-text-faint outline-none'
+        }
       />
       {value ? (
         <IconButton
@@ -146,6 +164,9 @@ export function PaletteInput({
         size="sm"
         onClick={onPaste}
       />
+      {onClose ? (
+        <IconButton label="Close search" icon={<X />} size="sm" onClick={onClose} />
+      ) : null}
     </div>
   );
 }
@@ -182,6 +203,40 @@ function rowClass(active: boolean, disabled = false) {
   );
 }
 
+/** A palette row: 56 px, the option itself is a button the listbox walks with the arrow keys. */
+function paletteRowClass(active: boolean, disabled = false) {
+  return cn(
+    'flex min-h-14! min-w-0 flex-1 items-center gap-3 rounded-sm px-2 py-1.5 text-left transition-colors duration-fast',
+    active ? 'bg-surface-3' : 'hover:bg-surface-hover',
+    disabled && 'cursor-not-allowed'
+  );
+}
+
+export function StarButton({
+  name,
+  starred,
+  onToggle,
+}: {
+  name: string;
+  starred: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={starred}
+      aria-label={starred ? `Remove ${name} from watchlist` : `Add ${name} to watchlist`}
+      onClick={onToggle}
+      className={cn(
+        'inline-flex size-control-height-sm shrink-0 items-center justify-center rounded-xs transition-colors duration-fast hover:bg-surface-hover',
+        starred ? 'text-accent' : 'text-text-muted hover:text-text'
+      )}
+    >
+      <Star aria-hidden="true" className={cn('size-icon-md', starred && 'fill-current')} />
+    </button>
+  );
+}
+
 export function CoinRow({
   id,
   active,
@@ -194,6 +249,9 @@ export function CoinRow({
   kind,
   disabled,
   onSelect,
+  detail,
+  starred,
+  onToggleStar,
 }: {
   id: string;
   active: boolean;
@@ -206,10 +264,85 @@ export function CoinRow({
   kind: 'pool' | 'token';
   disabled?: boolean;
   onSelect: () => void;
+  /** The line under the market cap: the coin's age or its 24-hour change. */
+  detail?: ReactNode;
+  starred?: boolean;
+  /** Present when the watchlist can take this coin: draws the star before the avatar. */
+  onToggleStar?: () => void;
 }) {
   name = displayCoinText(name, tokenAddress ?? address);
   symbol = displayCoinText(symbol, tokenAddress ?? address);
   const title = symbol || name;
+  return (
+    <div data-slot="palette-row" data-kind={kind} className="flex min-w-0 items-center gap-1">
+      {onToggleStar ? (
+        <StarButton name={name || title} starred={Boolean(starred)} onToggle={onToggleStar} />
+      ) : null}
+      <button
+        id={id}
+        type="button"
+        role="option"
+        aria-selected={active}
+        tabIndex={-1}
+        disabled={disabled}
+        onClick={onSelect}
+        className={paletteRowClass(active, disabled)}
+      >
+        <Avatar src={logo} name={title} size="lg" shape="square" decorative />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-md font-semibold text-text" title={name}>
+            {name || title}
+          </span>
+          <span className="flex min-w-0 items-baseline gap-2 text-sm text-text-muted">
+            {symbol ? (
+              <span className="max-w-3/5 shrink-0 truncate" title={symbol}>${symbol}</span>
+            ) : null}
+            {address ? (
+              <span className="min-w-0 truncate tabular-nums">{shortAddress(address, 6, 4)}</span>
+            ) : null}
+            {disabled ? <span className="shrink-0">Not trading yet</span> : null}
+          </span>
+        </span>
+        {mcapRaw !== undefined || detail ? (
+          <span className="ml-auto flex shrink-0 flex-col items-end text-right">
+            {mcapRaw !== undefined ? (
+              <MoneyValue
+                kind="market"
+                raw={mcapRaw}
+                compact
+                size="md"
+                className={cn(
+                  'whitespace-nowrap font-semibold tabular-nums',
+                  disabled && 'text-text-disabled'
+                )}
+              />
+            ) : null}
+            {detail ? <span className="text-sm text-text-muted">{detail}</span> : null}
+          </span>
+        ) : null}
+      </button>
+    </div>
+  );
+}
+
+/** A person (a named user or a top trader) as a 56 px option with a round avatar. */
+export function PersonRow({
+  id,
+  active,
+  label,
+  wallet,
+  avatarUrl = null,
+  trailing,
+  onSelect,
+}: {
+  id: string;
+  active: boolean;
+  label: string | null;
+  wallet: string;
+  avatarUrl?: string | null;
+  trailing?: ReactNode;
+  onSelect: () => void;
+}) {
   return (
     <button
       id={id}
@@ -217,35 +350,125 @@ export function CoinRow({
       role="option"
       aria-selected={active}
       tabIndex={-1}
-      disabled={disabled}
       onClick={onSelect}
-      className={rowClass(active, disabled)}
+      className={cn(paletteRowClass(active), 'w-full')}
     >
-      <Avatar src={logo} name={title} size="sm" shape="square" decorative />
-      <span className="min-w-0 flex-1 basis-24">
-        <span className="flex flex-wrap items-baseline gap-1.5">
-          <span className="min-w-0 truncate text-sm font-semibold text-text" title={name}>{name || title}</span>
-          {symbol ? (
-            <span className="min-w-0 truncate text-xs text-text-muted" title={symbol}>${symbol}</span>
-          ) : null}
+      <Avatar src={avatarUrl} name={label || wallet} size="lg" decorative />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-md font-semibold text-text">
+          {label || shortAddress(wallet)}
         </span>
-        <span className="block truncate text-2xs text-text-faint">
-          Coin{address ? ` ${shortAddress(address, 6, 4)}` : ''}
-          {disabled ? ' (not trading yet)' : ''}
+        <span className="block truncate text-sm text-text-muted tabular-nums">
+          {shortAddress(wallet, 6, 4)}
         </span>
       </span>
-      {mcapRaw !== undefined ? (
-        <MoneyValue kind="market"
-          raw={mcapRaw}
-          compact
-          size="sm"
-          className={cn(
-            'ml-auto shrink-0 whitespace-nowrap text-right tabular-nums',
-            disabled && 'text-text-disabled'
-          )}
-        />
-      ) : null}
+      {trailing ? <span className="ml-auto shrink-0 text-right">{trailing}</span> : null}
     </button>
+  );
+}
+
+/** The wallet a pasted address names, as a 56 px option. */
+export function WalletRow({
+  id,
+  active,
+  title,
+  detail,
+  onSelect,
+}: {
+  id: string;
+  active: boolean;
+  title: string;
+  detail: string;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      id={id}
+      type="button"
+      role="option"
+      aria-selected={active}
+      tabIndex={-1}
+      onClick={onSelect}
+      className={cn(paletteRowClass(active), 'w-full')}
+    >
+      <span className="flex size-avatar-lg shrink-0 items-center justify-center rounded-pill bg-surface-3 text-text-muted">
+        <Wallet aria-hidden="true" className="size-icon-lg" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-md font-semibold text-text">{title}</span>
+        <span className="block truncate text-sm text-text-muted">{detail}</span>
+      </span>
+    </button>
+  );
+}
+
+/** A palette section: a sentence-case heading, an optional action on the right, then its rows. */
+export function PaletteSection({
+  label,
+  children,
+  action,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  action?: ReactNode;
+  className?: string;
+}) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} data-slot="palette-section" className={cn('shrink-0', className)}>
+      <div className="flex min-h-control-height-sm items-center justify-between gap-2 px-2">
+        <h3 id={headingId} className="text-base font-semibold text-text">
+          {label}
+        </h3>
+        {action}
+      </div>
+      <div className="mt-1 flex flex-col gap-1">{children}</div>
+    </section>
+  );
+}
+
+/** A muted text action inside a section heading or a hint line ("Clear", "Turn on"). */
+export function TextAction({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="shrink-0 rounded-xs text-sm font-medium text-text-muted hover:text-text"
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Key cap for the palette footer: 12 px text on a one-step-lighter fill. */
+export function KeyCap({ children }: { children: ReactNode }) {
+  return (
+    <kbd className="inline-flex h-5 shrink-0 items-center rounded-xs bg-surface-3 px-1.5 font-sans text-xs font-medium text-text-muted">
+      {children}
+    </kbd>
+  );
+}
+
+/** Footer key hints; on phones only where a fine pointer suggests a keyboard. */
+export function KeyHints({ shortcut }: { shortcut: string }) {
+  return (
+    <div
+      data-slot="search-key-hints"
+      className="hidden min-h-11 shrink-0 items-center justify-between gap-3 border-t border-surface-3 px-4 text-xs text-text-faint md:flex pointer-fine:flex"
+    >
+      <span className="flex items-center gap-4">
+        <span className="inline-flex items-center gap-1.5">
+          <KeyCap>Enter</KeyCap> to open
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <KeyCap>Esc</KeyCap> to close
+        </span>
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        Toggle with <KeyCap>{shortcut}</KeyCap>
+      </span>
+    </div>
   );
 }
 
