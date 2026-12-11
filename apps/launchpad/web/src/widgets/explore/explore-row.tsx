@@ -116,7 +116,7 @@ function CopyAddress({ address, name }: { address: string; name: string }) {
         event.stopPropagation();
         void navigator.clipboard?.writeText(address).then(() => setCopied(true), () => setCopied(false));
       }}
-      className="relative z-10 hidden size-5 shrink-0 items-center justify-center rounded-xs text-text-faint md:inline-flex transition-colors duration-fast hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
+      className="relative z-10 hidden size-5 shrink-0 self-start items-center justify-center rounded-xs text-text-faint md:inline-flex transition-colors duration-fast hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
     >
       {copied ? <Check aria-hidden="true" className="size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}
     </button>
@@ -127,26 +127,31 @@ interface CoinCellProps {
   row: ExploreRowData;
 }
 
-/** Avatar, name with its copy control, and the ticker alone under it. Fixed width below xl so long names truncate and the table scrolls instead. */
+/**
+ * One link over avatar, name and ticker (the touch target on a phone is the whole block, not the name's line), then the copy control.
+ * The name is plain text of its own line height, so the two lines stay one centred block in the row.
+ * Up to 834 px the cell keeps the block size the waiting rows reserve there (a touch target plus a ticker line).
+ * Fixed width below xl so long names truncate and the table scrolls instead.
+ */
 function CoinCell({ row }: CoinCellProps) {
   const address = row.tokenAddress ?? row.poolAddress;
   row = { ...row, name: displayCoinText(row.name, address), symbol: displayCoinText(row.symbol, address) };
   return (
-    <div className="flex w-40 min-w-0 items-center md:w-60 xl:w-auto xl:min-w-60">
-      <CoinIdentity image={row.image} name={row.name} symbol={row.symbol} stage={row.stage} avatarClassName="size-control-height-md text-xs">
-        <span className="flex min-w-0 items-center gap-1">
-          <Link prefetch={false}
-            href={row.href}
-            title={row.name}
-            className="block min-w-0 content-center truncate text-base font-semibold text-text after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-focus"
-          >
+    <div className="flex w-40 min-w-0 items-center gap-1 [@media(max-width:834px)]:min-h-[calc(var(--sl-touch-target-min)+var(--sl-leading-xs))] md:w-60 xl:w-auto xl:min-w-60">
+      <Link prefetch={false}
+        href={row.href}
+        className="flex min-w-0 items-center text-text after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-focus"
+      >
+        <CoinIdentity image={row.image} name={row.name} symbol={row.symbol} stage={row.stage} avatarClassName="size-control-height-md text-xs"
+          linesClassName="flex flex-col gap-0.5 md:gap-0" tickerHidden>
+          <span data-coin-name="" title={row.name} className="block truncate text-base font-semibold text-text">
             <span className="sr-only">Rank {row.rank}, </span>
             {row.name}
             <span className="sr-only">{row.mcap === null ? ', no market cap yet' : `, market cap ${formatCompactUsd(row.mcap)}`}</span>
-          </Link>
-          <CopyAddress address={address} name={row.name} />
-        </span>
-      </CoinIdentity>
+          </span>
+        </CoinIdentity>
+      </Link>
+      <CopyAddress address={address} name={row.name} />
     </div>
   );
 }

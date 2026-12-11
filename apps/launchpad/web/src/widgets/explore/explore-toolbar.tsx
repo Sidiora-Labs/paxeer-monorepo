@@ -1,6 +1,6 @@
 'use client';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { LayoutGrid, ListFilter, Rows3, Settings2 } from 'lucide-react';
+import { Columns3, LayoutGrid, ListFilter, Rows3 } from 'lucide-react';
 import { changeWindows, type ChangeWindow } from '@/core/market/pool-stats-display';
 import { cn } from '@/lib/utils';
 import { SelectPill } from '@/ui/primitives';
@@ -107,7 +107,7 @@ export function ExploreToolbar({ leading, filterOpen, filterCount, filterPanelId
           onClick={onToggleSettings}
           className={cn(toolClass, settingsOpen ? toolPressed : toolIdle)}
         >
-          <Settings2 aria-hidden="true" />
+          <Columns3 aria-hidden="true" />
         </button>
       </div>
       {/* The hairline rule under the whole row; the chosen tab's underline sits on it. */}

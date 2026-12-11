@@ -238,6 +238,25 @@ describe('explore controls', () => {
     expect(phonePeriod).not.toBeNull();
     expect([...phonePeriod.querySelectorAll('option')].map(option => option.value).filter(Boolean)).toEqual(['5m', '1h', '6h', '24h']);
   });
+
+  it('exploreToolbarSettingsIconDiffersFromFilter', async () => {
+    const { Columns3 } = await import('lucide-react');
+    const sample = await mount(<Columns3 aria-hidden="true" />);
+    const columnsDrawing = sample.querySelector('svg')!.innerHTML;
+    const node = await mount(toolbar());
+    const controls = node.querySelector('[data-explore-controls]')!;
+    const filter = controls.querySelector('button[aria-label^="Filter"] svg')!;
+    const settings = controls.querySelector('button[aria-label="Column settings"]')!;
+    const settingsIcon = settings.querySelector('svg')!;
+    // A columns drawing, not a second set of sliders beside the filter.
+    expect(settingsIcon.innerHTML).toBe(columnsDrawing);
+    expect(settingsIcon.innerHTML).not.toBe(filter.innerHTML);
+    expect(settingsIcon.getAttribute('aria-hidden')).toBe('true');
+    // Label, size and behaviour stay.
+    expect(settings.getAttribute('title')).toBe('Column settings');
+    expect(settings.getAttribute('aria-controls')).toBe('settings');
+    expect(settings.className).toContain('size-control-height-sm');
+  });
 });
 
 describe('explore table', () => {
@@ -269,7 +288,7 @@ describe('explore table', () => {
     // No visible rank; 36 px avatar; name, copy control, ticker alone under it.
     expect(coinCell.querySelector('[data-numeric]')).toBeNull();
     expect(coinCell.querySelector('img')!.closest('.size-control-height-md')).not.toBeNull();
-    expect(coinCell.querySelector('a')!.className).toContain('font-semibold');
+    expect(coinCell.querySelector('[title="A coin with a really long name that truncates"]')!.className).toContain('font-semibold');
     expect(coinCell.querySelector('button[aria-label^="Copy"]')).not.toBeNull();
     expect(coinCell.querySelector('[data-ticker]')!.textContent).toBe('$CN1');
     expect(coinCell.querySelector('time, [data-age]')).toBeNull();
@@ -289,6 +308,42 @@ describe('explore table', () => {
       expect(cell.textContent).not.toMatch(/\b0\b/);
     }
     expect(star.querySelector('button[aria-pressed]')!.className).toContain('size-control-height-sm');
+  });
+
+  it('exploreRowNameIsNoSeparateTouchTarget', async () => {
+    const node = await mount(table([coin(0), coin(1, { mcap: null })], '24h'));
+    const [first, second] = [...node.querySelectorAll('tbody tr')].map(row => row.querySelector('td')!);
+    for (const [cell, rank, mcap] of [[first, 1, ', market cap $12.5K'], [second, 2, ', no market cap yet']] as const) {
+      // The coin cell is one link: avatar, name and ticker sit inside it.
+      const links = [...cell.querySelectorAll('a, button, [role="link"], [role="button"]')].filter(element => !element.matches('button[aria-label^="Copy"]'));
+      expect(links).toHaveLength(1);
+      const link = links[0] as HTMLAnchorElement;
+      expect(link.tagName).toBe('A');
+      expect(link.getAttribute('href')).toBe(`/coin/0x${rank.toString(16).padStart(40, 'a')}`);
+      expect(link.querySelector('img')).not.toBeNull();
+      expect(link.querySelector('[data-ticker]')!.textContent).toBe(`$CN${rank}`);
+      // The name is plain text of its own line, not a control of its own.
+      const name = cell.querySelector(`[title="Coin number ${rank}"]`)!;
+      expect(name).not.toBeNull();
+      expect(['A', 'BUTTON']).not.toContain(name.tagName);
+      expect(name.getAttribute('role')).toBeNull();
+      expect(name.closest('a')).toBe(link);
+      expect(name.className).toContain('font-semibold');
+      // The link keeps its accessible name with the hidden rank and market cap; the ticker adds nothing to it.
+      const walker = document.createTreeWalker(link, 4 /* text nodes */);
+      let spoken = '';
+      while (walker.nextNode()) {
+        if (!walker.currentNode.parentElement!.closest('[aria-hidden="true"]')) spoken += walker.currentNode.textContent;
+      }
+      expect(spoken).toBe(`Rank ${rank}, Coin number ${rank}${mcap}`);
+      expect(link.querySelector('[data-ticker]')!.closest('[aria-hidden="true"]')).not.toBeNull();
+      expect(link.querySelector('.sr-only')!.textContent).toBe(`Rank ${rank}, `);
+      // The copy control is a sibling of the link, never nested in it.
+      expect(link.querySelector('button')).toBeNull();
+      // The link covers the row (or the sticky cell on a phone) and keeps the base focus ring.
+      expect(link.className).toContain("after:absolute after:inset-0");
+      expect(link.className).not.toMatch(/outline-none/);
+    }
   });
 
   it('periodColumnsFollowTheChosenPeriod', async () => {
