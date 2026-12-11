@@ -8,15 +8,18 @@ import { CircleEllipsis, CirclePlus, X, type LucideIcon } from 'lucide-react';
 import { isRouteActive, routeForPath } from '@/core/app-foundation/navigation';
 import { ModalDialog } from '@/core/app-foundation/modal-dialog';
 import { useAccountSession } from '@/widgets/profile/use-account-session';
-import { IconButton } from '@/ui/primitives';
+import { ColorModeControl, IconButton } from '@/ui/primitives';
 import { SheetHandle } from '@/ui/primitives/sheet';
 import { cn } from '@/lib/utils';
 import { createItem, isNavItemEligible, navItems, type NavItem } from './nav-config';
 
 /**
  * Phone-only bottom navigation (< md, 768). From md up the icon rail is the
- * navigation. Five labelled targets share a translucent bar, with a neutral
- * current destination and an accent create disc. More opens the other destinations.
+ * navigation. Five destinations as 28 px icons without words (each keeps its
+ * accessible name and a title), evenly spread on a bar one step lighter than the
+ * page with a hairline on top. The current one is drawn filled in the accent, the
+ * others as line icons in the primary text colour. More opens the other
+ * destinations and the colour mode choice.
  */
 export const BOTTOM_NAV_BREAKPOINT_PX = 768;
 
@@ -59,14 +62,39 @@ export function moreSheetGroups(walletReady: boolean, sessionReady: boolean): Mo
   return groups.filter((group) => group.items.length > 0);
 }
 
-/** Create uses a circled plus inside its accent disc. */
+/** Create uses a circled plus, so it fills like the other round destinations. */
 const barIcon: Partial<Record<string, LucideIcon>> = { create: CirclePlus };
+
+/**
+ * A line icon drawn filled: a solid copy of the icon in the current colour, with the icon's
+ * inner strokes laid over it in the bar's surface colour as cut-outs. The outer shape is the
+ * icon's first element, except for those listed here, which draw it last.
+ */
+const outerShapeLast = new Set(['home', 'explore']);
 
 const targetClass = (active: boolean) =>
   cn(
-    'flex min-h-touch-target-min min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-sm transition-colors duration-fast active:bg-surface-active',
-    active ? 'text-text' : 'text-text-muted hover:text-text'
+    'flex min-h-touch-target-min min-w-touch-target-min items-center justify-center rounded-sm transition-colors duration-fast active:bg-surface-active',
+    active ? 'text-accent' : 'text-text'
   );
+
+function BarIcon({ id, icon: Icon, active }: { id: string; icon: LucideIcon; active: boolean }) {
+  if (!active) return <Icon aria-hidden="true" className="size-7 shrink-0" strokeWidth={1.75} />;
+  return (
+    <span aria-hidden="true" className="grid size-7 shrink-0 [&>svg]:col-start-1 [&>svg]:row-start-1">
+      <Icon aria-hidden="true" data-filled="" className="size-7 [&>*]:fill-current" strokeWidth={2} />
+      <Icon
+        aria-hidden="true"
+        data-filled=""
+        className={cn(
+          'size-7 [&>*]:stroke-surface-1',
+          outerShapeLast.has(id) ? '[&>:last-child]:hidden' : '[&>:first-child]:hidden'
+        )}
+        strokeWidth={2}
+      />
+    </span>
+  );
+}
 
 export default function MobileBottomNav() {
   const pathname = usePathname() ?? '/';
@@ -102,40 +130,35 @@ export default function MobileBottomNav() {
         className="sl-mobile-destinations fixed inset-x-0 bottom-0 z-[var(--sl-z-rail)] border-t border-surface-3 md:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0rem)' }}
       >
-        <ul className="flex min-h-bottom-nav items-stretch px-2">
+        <ul className="flex h-bottom-nav items-center justify-around px-2">
           {targets.map((item) => {
             const active = isRouteActive(pathname, item.href);
-            const Icon = barIcon[item.id] ?? item.icon;
             return (
-              <li key={item.id} className="flex min-w-0 flex-1 items-center">
+              <li key={item.id} className="flex min-w-0 flex-1 items-center justify-center">
                 <Link prefetch={false}
                   href={item.href}
                   aria-label={item.label}
+                  title={item.label}
                   aria-current={active ? 'page' : undefined}
                   data-route-id={routeForPath(item.href)?.id}
                   className={targetClass(active)}
                 >
-                  <Icon aria-hidden="true" className={cn('size-6 shrink-0', item.id === 'create' && 'rounded-pill bg-accent text-on-accent')} strokeWidth={active ? 2.25 : 2} />
-                  <span className="max-w-full truncate text-2xs font-medium">{item.label}</span>
+                  <BarIcon id={item.id} icon={barIcon[item.id] ?? item.icon} active={active} />
                 </Link>
               </li>
             );
           })}
-          <li className="flex min-w-0 flex-1 items-center">
+          <li className="flex min-w-0 flex-1 items-center justify-center">
             <button
               type="button"
               aria-label="More"
+              title="More"
               aria-haspopup="dialog"
               aria-expanded={open}
               onClick={() => setOpenedOn(open ? null : pathname)}
               className={targetClass(moreActive)}
             >
-              <CircleEllipsis
-                aria-hidden="true"
-                className="size-6"
-                strokeWidth={moreActive ? 2.25 : 2}
-              />
-              <span className="max-w-full truncate text-2xs font-medium">More</span>
+              <BarIcon id="more" icon={CircleEllipsis} active={moreActive} />
             </button>
           </li>
         </ul>
@@ -192,6 +215,10 @@ export default function MobileBottomNav() {
                 </ul>
               </section>
             ))}
+            <section aria-label="Colour mode" className="flex flex-col gap-2 px-3 pt-1">
+              <h3 className="text-sm font-semibold text-text-muted">Colour mode</h3>
+              <ColorModeControl />
+            </section>
           </div>
         </ModalDialog>
       ) : null}

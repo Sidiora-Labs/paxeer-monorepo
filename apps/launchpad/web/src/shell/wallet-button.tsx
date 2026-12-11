@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import type { Address } from 'viem';
 import { usePathname } from 'next/navigation';
-import { TriangleAlert, UserRound } from 'lucide-react';
+import { ArrowDownToLine, Plus, Star, TriangleAlert } from 'lucide-react';
 import { useAccount } from 'wagmi';
-import { Avatar, Button, ColorModeControl, IconButton, Sheet, Skeleton } from '@/ui/primitives';
+import { Avatar, Button, Skeleton } from '@/ui/primitives';
+import { cn } from '@/lib/utils';
 import { formatUsdl, shortAddress } from '@/utils/format';
 import { useProfile } from '@/core/market/use-profile';
 import { signOutAccount } from '@/widgets/profile/account-transport';
@@ -76,16 +78,39 @@ function useHeaderUsdlBalance(account: Address | null, epoch: number | undefined
   return key !== null && state?.key === key ? state : null;
 }
 
+/** Round icon button in the bar: 36 px on a phone, 40 px from md, one step lighter than the bar. */
+const roundButton =
+  'inline-flex size-9 shrink-0 items-center justify-center rounded-pill bg-surface-2 text-text transition-colors duration-fast hover:bg-surface-hover active:bg-surface-active md:size-10 [&_svg]:size-icon-lg';
+
+function CreateLink({ className }: { className?: string }) {
+  return (
+    <Link
+      prefetch={false}
+      href="/create"
+      aria-label="Create coin"
+      title="Create coin"
+      className={cn(roundButton, 'hidden md:inline-flex', className)}
+    >
+      <Plus aria-hidden="true" />
+    </Link>
+  );
+}
+
 /**
- * Header account cluster. Guest: Sign in (opens the shared sign-in dialog).
- * Signed in: Deposit, USDL balance pill read from chain, avatar with
- * the connector mark. The pill and the avatar open the account menu under the avatar;
- * Deposit opens the deposit sheet.
+ * Header account cluster, at the bar's right.
+ * Guest: a quiet round create (from md), then sign in, the accent main action. Sign in keeps
+ * the accent and its dark text while the dialog it opened waits for a choice, at reduced
+ * strength. The colour mode choice a guest used to reach from here lives at the rail's foot
+ * and in the phone More sheet.
+ * Signed in: the USDL balance as a label over its value, then round icon buttons (the search
+ * slot below lg, deposit, and watchlist and create from md), then the avatar with the
+ * connector badge. The balance and the avatar open the account menu under the avatar;
+ * deposit opens the deposit panel.
  */
-export default function WalletButton() {
+export default function WalletButton({ search }: { search?: ReactNode } = {}) {
   const { session } = useAccountSession();
   const { address, isConnected, chainId, connector } = useAccount();
-  const { openModal } = useAuthModal();
+  const { openModal, open: signInWaiting } = useAuthModal();
   const pathname = usePathname();
   const menu = useAccountMenu();
   const avatarRef = useRef<HTMLButtonElement | null>(null);
@@ -104,7 +129,8 @@ export default function WalletButton() {
 
   if (!session || !wallet) {
     return (
-      <div className="inline-flex max-w-full flex-wrap items-center gap-2">
+      <div className="inline-flex max-w-full items-center gap-2">
+        <CreateLink />
         {isConnected && chainId !== 125 ? (
           <Button
             variant="secondary"
@@ -118,46 +144,23 @@ export default function WalletButton() {
             Wrong network
           </Button>
         ) : null}
-        <Button variant="inverse" size="sm" className="py-0" onClick={() => openModal()}>
+        <Button
+          variant="primary"
+          className="h-10 min-h-10 rounded-sm px-4 py-0 text-base disabled:bg-accent disabled:text-on-accent disabled:opacity-60 aria-disabled:bg-accent aria-disabled:text-on-accent data-waiting:opacity-60"
+          data-waiting={signInWaiting ? '' : undefined}
+          onClick={() => openModal()}
+        >
           Sign in
         </Button>
-        <IconButton
-          label="Open account menu"
-          icon={<UserRound />}
-          variant="ghost"
-          size="sm"
-          aria-haspopup="dialog"
-          aria-expanded={menu !== null}
-          onClick={() => openAccountMenu('account')}
-        />
-        <Sheet
-          open={menu !== null}
-          onClose={closeAccountMenu}
-          title="Account"
-          size="sm"
-          closeLabel="Close account menu"
-        >
-          <div className="flex flex-col gap-4">
-            <ColorModeControl />
-            <Button
-              variant="inverse"
-              onClick={() => {
-                closeAccountMenu();
-                openModal();
-              }}
-            >
-              Sign in
-            </Button>
-          </div>
-        </Sheet>
         <SignInModal />
       </div>
     );
   }
 
-  const balanceText = balance?.balance !== null && balance?.balance !== undefined
-    ? formatUsdl(balance.balance, { compact: true })
+  const balanceFigure = balance?.balance !== null && balance?.balance !== undefined
+    ? formatUsdl(balance.balance, { compact: true, unit: false })
     : null;
+  const balanceText = balanceFigure !== null ? `${balanceFigure} USDL` : null;
   const balanceTitle = balanceText !== null
     ? `USDL balance ${balanceText}`
     : balance?.failed
@@ -166,57 +169,82 @@ export default function WalletButton() {
   const displayName = profile.data?.displayName ?? null;
 
   return (
-    <div className="inline-flex max-w-full flex-wrap items-center gap-2">
-      <Button
-        variant="inverse"
-        size="sm"
-        className="py-0"
-        onClick={() => openAccountMenu('receive')}
-      >
-        Deposit
-      </Button>
+    <div className="inline-flex max-w-full items-center gap-4">
       <button
         type="button"
         onClick={() => openAccountMenu('account')}
         title={balanceTitle}
         aria-label={`USDL balance ${balanceText ?? 'not available yet'}, open account menu`}
-        className="flex min-h-control-height-sm items-center py-0 gap-1.5 rounded-pill bg-surface-2 px-3 text-num-sm text-text transition-colors duration-fast hover:bg-surface-hover active:bg-surface-active"
+        data-balance-pair=""
+        className="flex min-h-10 flex-col items-end justify-center rounded-sm px-1 py-0 text-right transition-colors duration-fast hover:bg-surface-hover active:bg-surface-active"
         data-numeric
       >
-        {!balance ? (
-          <Skeleton variant="text" width="var(--sl-chart-mini-width)" label="Loading balance" />
-        ) : balanceText !== null ? (
-          balanceText
-        ) : (
-          <span className="text-text-faint">—</span>
-        )}
+        <span data-balance-label="" className="text-xs font-medium text-text-muted">
+          Balance
+        </span>
+        <span
+          data-balance-value=""
+          className="flex items-baseline gap-1 text-num-md font-semibold tabular-nums text-text"
+        >
+          <span data-currency-mark="" aria-hidden="true" className="text-2xs font-semibold text-text-muted">
+            USDL
+          </span>
+          {!balance ? (
+            <Skeleton variant="text" width="var(--sl-chart-mini-width)" label="Loading balance" />
+          ) : balanceFigure !== null ? (
+            <span data-balance-figure="">{balanceFigure}</span>
+          ) : (
+            <span data-balance-figure="" className="text-text-faint">—</span>
+          )}
+        </span>
       </button>
-      <button
-        ref={avatarRef}
-        type="button"
-        onClick={() => (menu === 'account' ? closeAccountMenu() : openAccountMenu('account'))}
-        aria-label={`Account ${displayName ?? shortAddress(wallet)}; open account menu`}
-        aria-haspopup="menu"
-        aria-expanded={menu === 'account'}
-        data-account-avatar=""
-        className="inline-flex size-avatar-lg items-center justify-center rounded-pill transition-opacity duration-fast hover:opacity-90 md:size-8"
-      >
-        <Avatar
-          src={profile.data?.avatarUrl ?? null}
-          name={displayName ?? shortAddress(wallet)}
-          size="md"
-          className="max-md:size-avatar-lg"
-          decorative
-          badge={
-            <WalletMark
-              icon={connector?.icon}
-              name={connector?.name ?? 'Wallet'}
-              size="sm"
-              className="size-4 rounded-pill bg-surface-1"
-            />
-          }
-        />
-      </button>
+      <div data-bar-buttons="" className="flex items-center gap-2">
+        {search}
+        <button
+          type="button"
+          aria-label="Deposit"
+          title="Deposit"
+          onClick={() => openAccountMenu('receive')}
+          className={roundButton}
+        >
+          <ArrowDownToLine aria-hidden="true" />
+        </button>
+        <Link
+          prefetch={false}
+          href="/watchlist"
+          aria-label="Watchlist"
+          title="Watchlist"
+          className={cn(roundButton, 'hidden md:inline-flex')}
+        >
+          <Star aria-hidden="true" />
+        </Link>
+        <CreateLink />
+        <button
+          ref={avatarRef}
+          type="button"
+          onClick={() => (menu === 'account' ? closeAccountMenu() : openAccountMenu('account'))}
+          aria-label={`Account ${displayName ?? shortAddress(wallet)}; open account menu`}
+          aria-haspopup="menu"
+          aria-expanded={menu === 'account'}
+          data-account-avatar=""
+          className="inline-flex size-avatar-lg shrink-0 items-center justify-center rounded-pill transition-opacity duration-fast hover:opacity-90"
+        >
+          <Avatar
+            src={profile.data?.avatarUrl ?? null}
+            name={displayName ?? shortAddress(wallet)}
+            size="lg"
+            decorative
+            badge={
+              <WalletMark
+                icon={connector?.icon}
+                name={connector?.name ?? 'Wallet'}
+                size="sm"
+                className="size-4 rounded-pill bg-surface-1"
+              />
+            }
+          />
+        </button>
+      </div>
       <WalletModal
         open={menu !== null}
         tab={menu ?? 'account'}

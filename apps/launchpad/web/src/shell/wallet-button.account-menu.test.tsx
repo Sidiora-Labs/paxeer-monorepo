@@ -269,10 +269,11 @@ async function logOutKeepsItsHandlerAndReportsAFailure() {
 async function avatarButtonIsFortyPixelsRoundOnPhones() {
   const { avatar } = await renderSignedIn();
   const button = avatar()!;
+  // 40 px round at every width now (the desktop bar no longer shrinks it to 32 px).
   expect(button.className).toContain('size-avatar-lg');
-  expect(button.className).toContain('md:size-8');
+  expect(button.className).not.toContain('md:size-8');
   expect(button.className).toContain('rounded-pill');
-  expect(button.firstElementChild!.className).toContain('max-md:size-avatar-lg');
+  expect(button.firstElementChild!.className).toContain('size-avatar-lg');
 }
 
 // A utility that removes the outline, in any variant or important form, sits above the one base ring in the cascade.

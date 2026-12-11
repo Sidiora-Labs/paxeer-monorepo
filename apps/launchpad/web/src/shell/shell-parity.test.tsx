@@ -219,47 +219,46 @@ describe('top bar anatomy', () => {
       cls: classes(element.closest('header > *')),
     }));
 
-  it('desktop: compact subtle search field, ghost paste icon beside it, no back button on home', async () => {
+  it('desktop: 40 px search field with the paste chip inside its right end, no back button on home', async () => {
     const container = await render(<TopBar />);
     const field = container.querySelector('[data-search-field]')!;
     expect(classes(field)).toEqual(
-      expect.arrayContaining(['hidden', 'lg:block', '[&>button]:h-8', '[&>button]:bg-surface-2'])
+      expect.arrayContaining(['lg:w-80', '[&>button]:h-10', '[&>button]:bg-surface-2'])
     );
-    expect(field.nextElementSibling?.className).toContain('lg:hidden');
-    const paste = container.querySelector(
+    const paste = container.querySelectorAll(
       'button[aria-label="Open a coin from a pasted address"]'
-    )!;
-    expect(paste.className).not.toMatch(/bg-surface-2|bg-surface-3/);
+    );
+    expect(paste).toHaveLength(1);
+    expect(field.contains(paste[0])).toBe(true);
     expect(
       container.querySelector('button[aria-label="Back to home"], button[aria-label="Back"]')
     ).toBeNull();
   });
 
-  it('touch: logo below md, icon-only search that opens the palette, create from md only', async () => {
+  it('touch: logo below md, the field fills the bar signed out, create from md only', async () => {
     const container = await render(<TopBar />);
     expect(classes(container.querySelector('a[aria-label="Sidiora Launch home"]'))).toContain(
       'md:hidden'
     );
-    const icon = container.querySelector('[data-search-icon]')!;
-    expect(classes(icon)).toContain('lg:hidden');
-    const trigger = icon.querySelector('button')!;
+    const field = container.querySelector('[data-search-field]')!;
+    expect(classes(field)).toContain('flex-1');
+    expect(classes(field)).not.toContain('hidden');
+    const trigger = field.querySelector('button')!;
     expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
-    expect(trigger.textContent?.trim()).toBe('');
     expect(classes(container.querySelector('a[aria-label="Create coin"]'))).toEqual(
       expect.arrayContaining(['hidden', 'md:inline-flex'])
     );
     expect(assertControlEdges(container.querySelector('header')!.outerHTML)).not.toMatch(
       NO_STROKES
     );
-    // Control order on the right: paste, search icon, create, account.
+    // Control order: search field, the paste chip inside it, then create and sign in.
     const order = labels(container).map((entry) => entry.label ?? '');
+    const search = order.findIndex((label) => label.startsWith('Search coins and users'));
     const paste = order.indexOf('Open a coin from a pasted address');
-    const searchIcon = order.lastIndexOf(
-      order.filter((label) => label.startsWith('Search coins and users')).at(-1)!
-    );
-    expect(paste).toBeGreaterThan(-1);
-    expect(paste).toBeLessThan(searchIcon);
-    expect(searchIcon).toBeLessThan(order.indexOf('Create coin'));
+    expect(search).toBeGreaterThan(-1);
+    expect(search).toBeLessThan(paste);
+    expect(paste).toBeLessThan(order.indexOf('Create coin'));
+    expect(order.indexOf('Create coin')).toBeLessThan(order.indexOf('Sign in'));
   });
 
   it('shows back only on tablet widths, away from home', async () => {
@@ -279,19 +278,17 @@ async function colourModeIsReachableWithoutSigningIn() {
       <SidebarNav />
     </>
   );
-  const account = container.querySelector<HTMLButtonElement>('button[aria-label="Open account menu"]')!;
-  expect(account).not.toBeNull();
-  await act(async () => account.click());
-  const choices = document.querySelector('[role="radiogroup"][aria-label="Colour mode"]')!;
-  expect([...choices.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Dark', 'Light', 'Device']);
-  await act(async () => (choices.querySelectorAll('button')[1] as HTMLButtonElement).click());
-  expect(document.documentElement.dataset.colorMode).toBe('light');
-  expect(window.localStorage.getItem(COLOR_MODE_STORAGE_KEY)).toBe('light');
-  await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Close account menu"]')!.click());
+  // The bar's account icon, which only held this choice and sign in, has left the bar; a visitor
+  // finds the choice at the rail's foot (and in the phone More sheet).
+  expect(container.querySelector('button[aria-label="Open account menu"]')).toBeNull();
   const railControl = container.querySelector<HTMLButtonElement>('[data-rail-group="utility"] button[aria-label="Colour mode"]')!;
   railControl.focus();
   await act(async () => railControl.click());
   const railChoices = document.querySelector('[role="radiogroup"][aria-label="Colour mode"]')!;
+  expect([...railChoices.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Dark', 'Light', 'Device']);
+  await act(async () => (railChoices.querySelectorAll('button')[1] as HTMLButtonElement).click());
+  expect(document.documentElement.dataset.colorMode).toBe('light');
+  expect(window.localStorage.getItem(COLOR_MODE_STORAGE_KEY)).toBe('light');
   expect(railChoices.querySelector('[aria-checked="true"]')?.textContent).toBe('Light');
   await act(async () => (railChoices.querySelectorAll('button')[2] as HTMLButtonElement).click());
   expect(document.documentElement.dataset.colorMode).toBe('device');
