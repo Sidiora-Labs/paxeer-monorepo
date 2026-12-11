@@ -275,6 +275,23 @@ async function avatarButtonIsFortyPixelsRoundOnPhones() {
   expect(button.firstElementChild!.className).toContain('max-md:size-avatar-lg');
 }
 
+// A utility that removes the outline, in any variant or important form, sits above the one base ring in the cascade.
+const OUTLINE_REMOVED = /^(?:[\w-]+:)*!?outline-(?:none|hidden)!?$/;
+
+async function accountMenuEntriesKeepTheKeyboardRing() {
+  const { avatar } = await renderSignedIn();
+  const menu = await openMenu(avatar);
+  const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  expect(items.map(item => item.dataset.accountEntry)).toEqual(['profile', 'rewards', 'watchlist', 'receive', 'send', 'reconnect', 'copy', 'log-out', 'help', 'legal']);
+  const removed = items.flatMap(item => [...item.classList].filter(name => OUTLINE_REMOVED.test(name)).map(name => `${item.dataset.accountEntry}: ${name}`));
+  expect(removed).toEqual([]);
+  // Keyboard focus still shows the highlighted background with the ring, as the dropdown menu's items do.
+  for (const item of items) {
+    if (item.dataset.accountEntry === 'rewards') continue;
+    expect(item.classList.contains('focus-visible:bg-surface-hover'), item.dataset.accountEntry).toBe(true);
+  }
+}
+
 test(avatarOpensAMenuPopoverNotASheet.name, avatarOpensAMenuPopoverNotASheet);
 test(menuListsTheAccountEntriesInReferenceOrder.name, menuListsTheAccountEntriesInReferenceOrder);
 test(rewardsCardIsSubduedWithoutAClaimableRead.name, rewardsCardIsSubduedWithoutAClaimableRead);
@@ -285,3 +302,4 @@ test(clickOutsideOrChoosingAnEntryClosesTheMenu.name, clickOutsideOrChoosingAnEn
 test(depositSendAndReconnectKeepTheirPanels.name, depositSendAndReconnectKeepTheirPanels);
 test(logOutKeepsItsHandlerAndReportsAFailure.name, logOutKeepsItsHandlerAndReportsAFailure);
 test(avatarButtonIsFortyPixelsRoundOnPhones.name, avatarButtonIsFortyPixelsRoundOnPhones);
+test(accountMenuEntriesKeepTheKeyboardRing.name, accountMenuEntriesKeepTheKeyboardRing);

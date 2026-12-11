@@ -47,7 +47,7 @@ export function useCachedRewardsSummary(): AccountRewardsSummary | null {
 const ITEM_SELECTOR = '[role="menuitem"],[role="radiogroup"] [role="radio"][tabindex="0"]';
 
 const rowClass =
-  'flex min-h-control-height-lg md:min-h-10 w-full items-center gap-3 rounded-sm px-2 text-left text-base font-semibold text-text transition-colors duration-fast hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none active:bg-surface-active';
+  'flex min-h-control-height-lg md:min-h-10 w-full items-center gap-3 rounded-sm px-2 text-left text-base font-semibold text-text transition-colors duration-fast hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:-outline-offset-2 active:bg-surface-active';
 
 export interface AccountMenuProps {
   open: boolean;
@@ -169,7 +169,7 @@ export default function AccountMenu({ open, anchorRef, onClose, onOpenPanel, add
         data-account-entry="profile"
         aria-label={`Profile, ${name}${displayName ? `, ${short}` : ''}`}
         onClick={closeAndRestore}
-        className="flex h-14 shrink-0 items-center gap-3 rounded-sm px-2 transition-colors duration-fast hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none active:bg-surface-active"
+        className="flex h-14 shrink-0 items-center gap-3 rounded-sm px-2 transition-colors duration-fast hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:-outline-offset-2 active:bg-surface-active"
       >
         <Avatar
           src={avatarUrl}
@@ -218,7 +218,7 @@ export default function AccountMenu({ open, anchorRef, onClose, onOpenPanel, add
         <div role="none" data-account-entry="color-mode" className="flex min-h-control-height-lg md:min-h-10 items-center gap-3 px-2">
           <span aria-hidden="true" className="inline-flex shrink-0 text-text-muted [&>svg]:size-icon-lg"><Palette /></span>
           <span aria-hidden="true" className="flex-1 whitespace-nowrap text-base font-semibold text-text">Theme</span>
-          <ColorModeControl className="shrink-0 [&_[role=radio]]:px-2" />
+          <ColorModeControl className="shrink-0 [&_[role=radio]]:px-2 [&_[role=radio]]:focus-visible:-outline-offset-2" />
         </div>
         {row('log-out', <LogOut />, 'Log out', { onSelect: () => { void logOut(); } }, 'danger', { busy: loggingOut })}
         {error ? <p role="alert" className="px-2 pt-1 text-sm text-danger">{error}</p> : null}
@@ -226,8 +226,8 @@ export default function AccountMenu({ open, anchorRef, onClose, onOpenPanel, add
 
       <div role="separator" className="sl-hairline -mx-3" />
       <div role="none" data-account-entry="footer" className="flex min-h-control-height-lg items-center gap-1">
-        <Link prefetch={false} href="/docs" role="menuitem" tabIndex={-1} data-account-entry="help" onClick={closeAndRestore} className="inline-flex min-h-control-height-sm items-center rounded-xs px-2 text-xs text-text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-text focus-visible:bg-surface-hover focus-visible:outline-none">Help</Link>
-        <Link prefetch={false} href="/docs/terms" role="menuitem" tabIndex={-1} data-account-entry="legal" onClick={closeAndRestore} className="inline-flex min-h-control-height-sm items-center rounded-xs px-2 text-xs text-text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-text focus-visible:bg-surface-hover focus-visible:outline-none">Legal</Link>
+        <Link prefetch={false} href="/docs" role="menuitem" tabIndex={-1} data-account-entry="help" onClick={closeAndRestore} className="inline-flex min-h-control-height-sm items-center rounded-xs px-2 text-xs text-text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-text focus-visible:bg-surface-hover focus-visible:-outline-offset-2">Help</Link>
+        <Link prefetch={false} href="/docs/terms" role="menuitem" tabIndex={-1} data-account-entry="legal" onClick={closeAndRestore} className="inline-flex min-h-control-height-sm items-center rounded-xs px-2 text-xs text-text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-text focus-visible:bg-surface-hover focus-visible:-outline-offset-2">Legal</Link>
       </div>
     </div>,
     anchorRef.current?.closest('dialog[open]') ?? document.body
