@@ -42,6 +42,8 @@ export function firstBuyAmountProblem(value: string): string | null {
   return null;
 }
 
+export const TICKER_ACCEPTS = 'Tickers use letters A\u2013Z and digits 0\u20139 only';
+
 const fieldCopy: Record<string, string> = {
   name: `Name must be 1 to ${NAME_MAX_BYTES} bytes`,
   symbol: `Ticker must be 1 to ${SYMBOL_MAX_BYTES} letters or digits (A\u2013Z, 0\u20139)`,
@@ -112,8 +114,9 @@ export function CreateFormFields({ draft, errors, locked, onEdit, registeredOpti
           <FormField
             id="create-symbol"
             label="Ticker"
-            error={fieldMessage('symbol', errors.symbol, draft.symbol)}
-            helper={tickerLeftOut ? 'Tickers use letters A\u2013Z and digits 0\u20139 only' : undefined}
+            // After a left-out character the field says what it accepts, even while it is empty, until the next accepted keystroke.
+            error={tickerLeftOut && errors.symbol === 'invalid_text' ? TICKER_ACCEPTS : fieldMessage('symbol', errors.symbol, draft.symbol)}
+            helper={tickerLeftOut ? TICKER_ACCEPTS : undefined}
             trailing={<InlineCounter id="create-symbol-count" count={byteLength(draft.symbol)} max={SYMBOL_MAX_BYTES} />}
             inputProps={{
               value: draft.symbol, disabled: locked, maxLength: SYMBOL_MAX_BYTES, autoComplete: 'off', spellCheck: false, placeholder: 'Add a coin ticker (e.g. PAXE)',

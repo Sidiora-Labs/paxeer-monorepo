@@ -27,11 +27,13 @@ export interface ExploreViewProps {
   /** Explains where the rows come from in the "sorted within loaded rows" disclosure. */
   sourceLabel: string;
   leading?: ReactNode;
+  /** Shown between the toolbar and the coins, e.g. to say the list is a fallback. */
+  notice?: ReactNode;
   empty: ReactNode;
   caption: string;
 }
 
-export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, onLoadMore, onRetryMore, defaultSort, sortResetKey, sourceLabel, leading, empty, caption }: ExploreViewProps) {
+export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, onLoadMore, onRetryMore, defaultSort, sortResetKey, sourceLabel, leading, notice, empty, caption }: ExploreViewProps) {
   const [settings, updateSettings] = useExploreSettings();
   const [filterOpen, setFilterOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -87,6 +89,7 @@ export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, on
       {settingsOpen ? (
         <ColumnSettings id={settingsPanelId} settings={settings} onChange={updateSettings} onClose={() => setSettingsOpen(false)} />
       ) : null}
+      {notice}
       {settings.view === 'grid' ? (
         <ExploreGrid
           rows={sorted}
