@@ -1715,7 +1715,19 @@ func (r *socialConnectedRuntime) rankingVisibility(ctx context.Context) (any, er
 	if e = tx.QueryRow(ctx, `SELECT transaction_timestamp()`).Scan(&observed); e != nil {
 		return nil, e
 	}
-	rows, e := tx.Query(ctx, `SELECT p.pool,NOT EXISTS(SELECT 1 FROM safety_visibility v WHERE v.status='removed' AND ((v.target_type='token' AND v.target_id=p.token) OR (v.target_type='pool' AND v.target_id=p.pool))) AND NOT EXISTS(SELECT 1 FROM interaction_erased_wallets e WHERE e.wallet=p.creator),COALESCE((SELECT max(v.revision) FROM safety_visibility v WHERE (v.target_type='token' AND v.target_id=p.token) OR (v.target_type='pool' AND v.target_id=p.pool)),0) FROM chat.social_canonical_pools() p ORDER BY p.pool LIMIT 100001`)
+	// One set-based pass: the pool's own and its token's moderation rows are
+	// joined on the visibility key and aggregated per pool, instead of
+	// probing safety_visibility with OR conditions once per pool.
+	rows, e := tx.Query(ctx, `WITH p AS (SELECT pool,token,creator FROM chat.social_canonical_pools()),
+m AS (
+	SELECT p.pool,v.status,v.revision FROM p JOIN safety_visibility v ON v.target_type='pool' AND v.target_id=p.pool
+	UNION ALL
+	SELECT p.pool,v.status,v.revision FROM p JOIN safety_visibility v ON v.target_type='token' AND v.target_id=p.token
+),
+verdict AS (SELECT pool,bool_or(status='removed') AS removed,max(revision) AS revision FROM m GROUP BY pool)
+SELECT p.pool,NOT COALESCE(verdict.removed,false) AND erased.wallet IS NULL,COALESCE(verdict.revision,0)
+FROM p LEFT JOIN verdict ON verdict.pool=p.pool LEFT JOIN interaction_erased_wallets erased ON erased.wallet=p.creator
+ORDER BY p.pool LIMIT 100001`)
 	if e != nil {
 		return nil, e
 	}
