@@ -53,6 +53,8 @@ func TestProductionStartupRequiresBoundSchema(t *testing.T) {
 		}
 		budget.Clients = append(budget.Clients, dbproduction.ClientBudget{Role: role, PoolID: poolID, Target: "primary", Transport: runtimedb.TransportDirect, Alias: strings.TrimPrefix(parsed.Path, "/"), User: user, QueryClass: runtimedb.Interactive, Processes: dbproduction.LiveProcesses{Replicas: 1, Maximum: 1}, MaxConnections: connections})
 	}
+	// The media retention worker opens the batch allocation.
+	budget.Clients = append(budget.Clients, dbproduction.ClientBudget{Role: "metadatad", PoolID: "batch", Target: "primary", Transport: runtimedb.TransportDirect, Alias: strings.TrimPrefix(parsed.Path, "/"), User: parsed.User.Username(), QueryClass: runtimedb.Batch, Processes: dbproduction.LiveProcesses{Replicas: 1, Maximum: 1}, MaxConnections: 4})
 	if err := budget.Validate(); err != nil {
 		t.Fatalf("runtime budget: %v", err)
 	}

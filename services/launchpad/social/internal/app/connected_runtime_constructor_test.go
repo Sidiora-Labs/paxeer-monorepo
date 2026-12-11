@@ -371,6 +371,8 @@ func TestConnectedRuntimeBindsRealBrokerAndConsumers(t *testing.T) {
 		}
 		budget.Clients = append(budget.Clients, dbproduction.ClientBudget{Role: role, PoolID: "interactive", Target: "primary", Transport: shareddb.TransportDirect, Alias: connection.Database, User: user, QueryClass: shareddb.Interactive, Processes: dbproduction.LiveProcesses{Replicas: 1, Maximum: 1}, MaxConnections: 1})
 	}
+	// The durable and fanout workers open the batch allocation.
+	budget.Clients = append(budget.Clients, dbproduction.ClientBudget{Role: "sociald", PoolID: "batch", Target: "primary", Transport: shareddb.TransportDirect, Alias: connection.Database, User: connection.User, QueryClass: shareddb.Batch, Processes: dbproduction.LiveProcesses{Replicas: 1, Maximum: 1}, MaxConnections: 2})
 	budgetWire, err := json.Marshal(budget)
 	if err != nil {
 		t.Fatal(err)

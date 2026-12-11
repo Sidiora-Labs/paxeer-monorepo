@@ -180,7 +180,16 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			return nil, err
 		}
 	} else if cfg.NodeEnv == productionEnvironment {
-		connected, err = newSocialConnectedRuntime(ctx, cfg, pool, rdb, logger)
+		// The durable and fanout workers run on the role's batch-class pool,
+		// which the connected runtime owns once built.
+		batch, batchErr := cfg.OpenBatchRuntimePool(ctx, "sociald", pool)
+		if batchErr != nil {
+			pool.Close()
+			_ = rdb.Close()
+			_ = sub.Close()
+			return nil, batchErr
+		}
+		connected, err = newSocialConnectedRuntimeWithBatch(ctx, cfg, pool, batch, rdb, logger)
 		if err != nil {
 			pool.Close()
 			_ = rdb.Close()
@@ -258,6 +267,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			return nil, err
 		}
 		hubDeps.Durable = connected.chat
+		hubDeps.BackgroundPool = connected.background.pool
 		hubDeps.Authenticate = connected.ticket
 		hub, err = fanout.NewConnected(hubDeps)
 		if err != nil {
@@ -632,6 +642,8 @@ type socialConnectedRuntime struct {
 	jobClock                                      func() time.Time
 	durableFailure                                atomic.Pointer[error]
 	pool                                          *pgxpool.Pool
+	batchPool                                     *pgxpool.Pool
+	background                                    socialBackground
 	identity                                      sharedauth.RequestIdentityAuthority
 	chatIdentity                                  fanout.ChatTicketAuthority
 	ticket                                        fanout.AuthenticateUpgrade
@@ -684,8 +696,19 @@ func socialIdentifier(schema, table string) (pgx.Identifier, error) {
 	return pgx.Identifier{schema, table}, nil
 }
 func newSocialConnectedRuntime(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, redis *goredis.Client, logger *slog.Logger) (*socialConnectedRuntime, error) {
+	return newSocialConnectedRuntimeWithBatch(ctx, cfg, pool, pool, redis, logger)
+}
+
+// newSocialConnectedRuntimeWithBatch builds the connected runtime with the
+// interactive pool serving the HTTP and WebSocket stores and the batch pool
+// carrying the durable and fanout workers. A distinct batch pool is owned by
+// the runtime from this call on, and closed with it.
+func newSocialConnectedRuntimeWithBatch(ctx context.Context, cfg config.Config, pool, batch *pgxpool.Pool, redis *goredis.Client, logger *slog.Logger) (*socialConnectedRuntime, error) {
 	lifecycle, stop := context.WithCancel(ctx)
 	r := &socialConnectedRuntime{ctx: lifecycle, stop: stop, pool: pool, redis: redis, secrets: map[string]string{}, logger: logger}
+	if batch != nil && batch != pool {
+		r.batchPool = batch
+	}
 	owned := false
 	defer func() {
 		if !owned {
@@ -793,7 +816,10 @@ func newSocialConnectedRuntime(ctx context.Context, cfg config.Config, pool *pgx
 	subjects[b.MentionSubject] = true
 	subjects[b.ErasureSubject] = true
 	subjects[b.PolicySubject] = true
-	r.delivery, e = delivery.NewStoreWithEpochGuard(pool, b.DeliverySchema, delivery.Policy{Subjects: subjects, EventTypes: events}, guard.Assert)
+	openDelivery := func(p *pgxpool.Pool) (*delivery.Store, error) {
+		return delivery.NewStoreWithEpochGuard(p, b.DeliverySchema, delivery.Policy{Subjects: subjects, EventTypes: events}, guard.Assert)
+	}
+	r.delivery, e = openDelivery(pool)
 	if e != nil {
 		return nil, e
 	}
@@ -950,6 +976,9 @@ func newSocialConnectedRuntime(ctx context.Context, cfg config.Config, pool *pgx
 	}
 	r.publisher, e = natsdriver.NewPublisher(r.nc, b.EventStream)
 	if e != nil {
+		return nil, e
+	}
+	if r.background, e = newSocialBackground(pool, batch, r.chat, r.delivery, r.store, openDelivery); e != nil {
 		return nil, e
 	}
 	owned = true
@@ -1130,6 +1159,9 @@ func (r *socialConnectedRuntime) close() {
 	if r.nc != nil {
 		r.nc.Close()
 	}
+	if r.batchPool != nil {
+		r.batchPool.Close()
+	}
 }
 
 type socialPools struct {
@@ -1262,24 +1294,14 @@ func (r *socialConnectedRuntime) start(hub *fanout.Hub) {
 	r.worker(runtimeJobDurable, func(ctx context.Context) error {
 		ticker := time.NewTicker(250 * time.Millisecond)
 		defer ticker.Stop()
-		relay := delivery.Relay{Store: r.delivery, Publisher: r.publisher, Owner: "social_" + r.binding.ConsumerGeneration, Batch: 32, LeaseDuration: 30 * time.Second, PublishTimeout: 4 * time.Second, RetryDelay: time.Second, MaxAttempts: 10}
+		relay := r.durableRelay(r.publisher)
 		for {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-ticker.C:
 				bounded, cancel := context.WithTimeout(ctx, 10*time.Second)
-				cycleErr := r.durableCycle(bounded,
-					func(ctx context.Context) error {
-						_, e := r.chat.DrainNotificationIntents(ctx, 32, func(ctx context.Context, v fanout.NotificationIntent) error {
-							_, _, e := r.notification.EnqueueChat(ctx, v.EventID, v.AccountID, v.ConversationID, v.CreatedAt)
-							return e
-						})
-						return e
-					},
-					r.stageSafetyOutbox, relay.RunOnce, r.eraseOnce,
-					func(ctx context.Context) error { _, e := r.store.PruneReplay(ctx, 1000); return e },
-				)
+				cycleErr := r.durableCycle(bounded, r.durableWork(relay)...)
 				if cycleErr != nil {
 					slog.Error("social durable cycle failed", "error", cycleErr)
 				}
@@ -1314,8 +1336,9 @@ type socialPolicyEvent struct {
 }
 
 func (r *socialConnectedRuntime) stageSafetyOutbox(ctx context.Context) error {
+	background := r.backgroundStores()
 	for i := 0; i < 32; i++ {
-		tx, e := r.pool.Begin(ctx)
+		tx, e := background.pool.Begin(ctx)
 		if e != nil {
 			return e
 		}
@@ -1349,7 +1372,7 @@ func (r *socialConnectedRuntime) stageSafetyOutbox(ctx context.Context) error {
 		}
 		if e == nil {
 			eventID := "social_policy_" + strings.ReplaceAll(id, "-", "")
-			e = r.delivery.Enqueue(ctx, tx, r.binding.PolicySubject, delivery.Envelope{EventID: eventID, EventType: socialPolicyChangedEvent, SchemaVersion: 1, ChainID: 125, SourceOrder: position, EmittedAt: at.UTC(), TraceID: eventID, PayloadHash: delivery.Hash(wire), Payload: wire})
+			e = background.delivery.Enqueue(ctx, tx, r.binding.PolicySubject, delivery.Envelope{EventID: eventID, EventType: socialPolicyChangedEvent, SchemaVersion: 1, ChainID: 125, SourceOrder: position, EmittedAt: at.UTC(), TraceID: eventID, PayloadHash: delivery.Hash(wire), Payload: wire})
 		}
 		if e == nil {
 			_, e = tx.Exec(ctx, `UPDATE safety_outbox SET published_at=clock_timestamp() WHERE id=$1`, id)
@@ -1395,7 +1418,8 @@ func (r *socialConnectedRuntime) consumePolicy(ctx context.Context, m *natsdrive
 	})
 }
 func (r *socialConnectedRuntime) eraseOnce(ctx context.Context) error {
-	rows, e := r.pool.Query(ctx, `SELECT deletion_case_id::text,wallet FROM interaction_erasure_jobs WHERE state<>'completed' AND (hold_until IS NULL OR hold_until<=clock_timestamp()) ORDER BY deletion_case_id LIMIT 32`)
+	background := r.backgroundStores()
+	rows, e := background.pool.Query(ctx, `SELECT deletion_case_id::text,wallet FROM interaction_erasure_jobs WHERE state<>'completed' AND (hold_until IS NULL OR hold_until<=clock_timestamp()) ORDER BY deletion_case_id LIMIT 32`)
 	if e != nil {
 		return e
 	}
@@ -1417,7 +1441,7 @@ func (r *socialConnectedRuntime) eraseOnce(ctx context.Context) error {
 	for _, v := range jobs {
 		if r.voice == nil || r.voice.Provider == nil {
 			var needs bool
-			if e = r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM voice_rooms r LEFT JOIN voice_participants p ON p.room_id=r.id WHERE r.state IN ('live','ending') AND (r.host_wallet=$1 OR p.wallet=$1))`, v.wallet).Scan(&needs); e != nil {
+			if e = background.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM voice_rooms r LEFT JOIN voice_participants p ON p.room_id=r.id WHERE r.state IN ('live','ending') AND (r.host_wallet=$1 OR p.wallet=$1))`, v.wallet).Scan(&needs); e != nil {
 				return e
 			}
 			if needs {
@@ -1426,7 +1450,7 @@ func (r *socialConnectedRuntime) eraseOnce(ctx context.Context) error {
 		} else if e = r.voice.DeleteAccount(ctx, v.wallet); e != nil {
 			return e
 		}
-		if _, e = r.store.EraseBatch(ctx, v.id); e != nil {
+		if _, e = background.store.EraseBatch(ctx, v.id); e != nil {
 			return e
 		}
 	}

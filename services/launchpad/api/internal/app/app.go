@@ -64,6 +64,8 @@ type App struct {
 
 	pool             *pgxpool.Pool
 	sqlDB            *sql.DB
+	batchPool        *pgxpool.Pool
+	batchDB          *sql.DB
 	nats             *nats.Conn
 	privateStream    *broker.PostgresStream
 	devStreamStop    context.CancelFunc
@@ -128,9 +130,19 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 	if err != nil {
 		return nil, err
 	}
+	// The REST role's background workers (the api_stream relay and the
+	// notification maintenance passes) run on the role's batch-class pool.
+	pools := runtimePools{interactive: pool, batch: pool}
+	if cfg.APIRole == literalRest {
+		if pools.batch, err = cfg.OpenBatchRuntimePool(ctx, runtimeRole, pool); err != nil {
+			shareddb.ClosePool(pool)
+			return nil, err
+		}
+	}
 
 	rdb, err := sharedredis.NewClient(cfg.RedisURL)
 	if err != nil {
+		pools.closeBatch()
 		shareddb.ClosePool(pool)
 		return nil, err
 	}
@@ -139,6 +151,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 	subRdb, err := sharedredis.NewClient(cfg.RedisURL)
 	if err != nil {
 		_ = rdb.Close()
+		pools.closeBatch()
 		shareddb.ClosePool(pool)
 		return nil, err
 	}
@@ -156,6 +169,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 			}
 			_ = subRdb.Close()
 			_ = rdb.Close()
+			pools.closeBatch()
 			shareddb.ClosePool(pool)
 		}
 	}()
@@ -249,7 +263,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 				if err = verifyRelayStreams(ctx, nc, relayDoc.Routes); err != nil {
 					return nil, err
 				}
-				if relay, err = newStreamRelay(ctx, pool, nc, cfg.RuntimeInstanceID, *relayDoc); err != nil {
+				if relay, err = openStreamRelay(ctx, pools, nc, cfg.RuntimeInstanceID, *relayDoc); err != nil {
 					return nil, err
 				}
 				secretChecks["stream_relay"] = relay.Ready
@@ -312,6 +326,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 		cache:   responseCache,
 		limiter: limiter,
 	}
+	app.batchPool = pools.batch
 	router := app.newRouter(sharedhttp.HealthDeps{
 		Custom: secretChecks,
 		State:  tracker.Ready,
@@ -358,6 +373,10 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 
 	if cfg.NodeEnv == literalProduction && cfg.APIRole == literalRest {
 		app.sqlDB = stdlib.OpenDBFromPool(pool)
+		app.batchDB = app.sqlDB
+		if pools.batch != pool {
+			app.batchDB = stdlib.OpenDBFromPool(pools.batch)
+		}
 	}
 	if err := app.registerREST(ctx, router, st, accountingModel, identityRequest, secretChecks, allowedOrigins, trustedProxies); err != nil {
 		app.Close()
@@ -454,8 +473,14 @@ func (a *App) Close() {
 	if a.authority != nil {
 		a.authority.Close()
 	}
+	if a.batchDB != nil && a.batchDB != a.sqlDB {
+		_ = a.batchDB.Close()
+	}
 	if a.sqlDB != nil {
 		_ = a.sqlDB.Close()
+	}
+	if a.batchPool != nil && a.batchPool != a.pool {
+		shareddb.ClosePool(a.batchPool)
 	}
 	if a.pool != nil {
 		shareddb.ClosePool(a.pool)
@@ -727,7 +752,9 @@ func (a *App) registerDiscovery(ctx context.Context, router chi.Router, identity
 		}
 		runtime, err := notifications.NewHTTPRuntime(ctx, a.sqlDB, authenticate, runtimeConfig)
 		if err == nil {
-			a.discoveryRuntime = runtime
+			// The HTTP handlers below keep the interactive runtime; the
+			// maintenance passes (Run) and their readiness use the batch pool.
+			a.discoveryRuntime = backgroundDiscoveryRuntime(runtime, a.batchDB)
 			privateTLS, tlsErr := privateNotificationTLS(a.cfg)
 			if tlsErr != nil {
 				return tlsErr

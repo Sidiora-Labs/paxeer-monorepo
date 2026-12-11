@@ -906,7 +906,13 @@ def test_composed_database_budget_uses_service_direct_transport(tmp_path: Path) 
     result = _run(values, out, *SERVICES)
     assert result.returncode == 0, result.stderr
     expected = json.loads((values / "common.json").read_bytes())
-    assert len(expected["clients"]) == 12
+    assert len(expected["clients"]) == 16
+    batch_sizes = {
+        "apid_rest_batch_pool": 2,
+        "gateway_control_batch_pool": 4,
+        "sociald_batch_pool": 2,
+        "metadatad_batch_pool": 4,
+    }
     for service in SERVICES:
         record = json.loads((out / f"{service}.json").read_bytes())
         budget = json.loads(base64.b64decode(record["DB_BUDGET_DOCUMENT"]))
@@ -914,8 +920,39 @@ def test_composed_database_budget_uses_service_direct_transport(tmp_path: Path) 
         for client in budget["clients"]:
             assert client["transport"] == "direct"
             assert "pooler" not in client
-            assert client["maxConnections"] == (12 if client["role"] == "mediagatewayd" else 1)
-    assert len({client["user"] for client in expected["clients"]}) == 12
+            if client["queryClass"] == "batch":
+                assert client["maxConnections"] == batch_sizes[client["poolId"]]
+            else:
+                assert client["maxConnections"] == (12 if client["role"] == "mediagatewayd" else 1)
+    batch = {client["role"]: client for client in expected["clients"] if client["queryClass"] == "batch"}
+    assert {role: client["poolId"] for role, client in batch.items()} == {
+        "apid:rest": "apid_rest_batch_pool",
+        "mediagatewayd": "gateway_control_batch_pool",
+        "sociald": "sociald_batch_pool",
+        "metadatad": "metadatad_batch_pool",
+    }
+    assert batch["mediagatewayd"]["user"] == "control_runtime"
+    assert len({client["user"] for client in expected["clients"]}) == 13
+
+
+@pytest.mark.parametrize("service", ["api", "gateway", "social", "metadata"])
+def test_composed_budget_requires_one_batch_client_per_background_service(tmp_path: Path, service: str) -> None:
+    role = {"api": "apid:rest", "gateway": "mediagatewayd", "social": "sociald", "metadata": "metadatad"}[service]
+    values, out = _values(tmp_path), tmp_path / "out"
+    path = values / "common.json"
+    budget = json.loads(path.read_bytes())
+    batch = next(client for client in budget["clients"] if client["role"] == role and client["queryClass"] == "batch")
+    budget["clients"].remove(batch)
+    path.write_text(json.dumps(budget))
+    result = _run(values, out, service)
+    assert result.returncode != 0
+    assert f"exactly one batch client for {role}" in result.stderr
+    assert _run(values, tmp_path / "unrelated", "user").returncode == 0
+    budget["clients"].extend([batch, dict(batch, poolId=batch["poolId"] + "_second")])
+    path.write_text(json.dumps(budget))
+    result = _run(values, out, service)
+    assert result.returncode != 0
+    assert f"exactly one batch client for {role}" in result.stderr
 
 
 def test_chart_policy_admits_indexer_market_event(tmp_path: Path) -> None:

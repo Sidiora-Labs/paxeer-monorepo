@@ -27,6 +27,16 @@ SERVICE_REGISTRY_NAMES = {
 }
 
 
+# Services whose background workers open a second, batch-class pool. The
+# shared budget must name exactly one batch client for each of these roles.
+BATCH_CLIENT_ROLES = {
+    "api": "apid:rest",
+    "gateway": "mediagatewayd",
+    "social": "sociald",
+    "metadata": "metadatad",
+}
+
+
 class DocumentError(ValueError):
     """A values directory cannot provide a trusted startup document."""
 
@@ -98,6 +108,21 @@ def _expected_schema(service: str, values: Path, runtime_paths: dict[str, str]) 
     return raw
 
 
+def _check_batch_client(service: str, budget: Any) -> None:
+    role = BATCH_CLIENT_ROLES.get(service)
+    if role is None:
+        return
+    clients = budget.get("clients") if isinstance(budget, dict) else None
+    if not isinstance(clients, list):
+        raise DocumentError(f"{service}: budget clients must be a list")
+    batch = [
+        client for client in clients
+        if isinstance(client, dict) and client.get("role") == role and client.get("queryClass") == "batch"
+    ]
+    if len(batch) != 1:
+        raise DocumentError(f"{service}: budget must name exactly one batch client for {role}, found {len(batch)}")
+
+
 def documents(service: str, values: str | Path) -> dict[str, bytes | FileDocument]:
     """Return the shared budget and service readiness documents.
 
@@ -109,7 +134,9 @@ def documents(service: str, values: str | Path) -> dict[str, bytes | FileDocumen
     if service not in SERVICE_REGISTRY_NAMES:
         raise DocumentError(f"unknown service {service}")
     values_path = Path(values)
-    budget = _stable_json(_read_json(_budget_path(values_path)))
+    raw_budget = _read_json(_budget_path(values_path))
+    _check_batch_client(service, raw_budget)
+    budget = _stable_json(raw_budget)
     runtime_paths = _expected_schema_runtime_paths(values_path)
     expected = _expected_schema(service, values_path, runtime_paths)
     expected_name = EXPECTED_SCHEMA_FILE if isinstance(expected, FileDocument) else EXPECTED_SCHEMA

@@ -130,6 +130,8 @@ func productionConstructorBudget(t *testing.T, runtimeURL string) (string, strin
 		}
 		budget.Clients = append(budget.Clients, production.ClientBudget{Role: role, PoolID: "runtime", Target: "primary", Transport: runtimedb.TransportDirect, Alias: parsed.ConnConfig.Database, User: user, QueryClass: runtimedb.Interactive, Processes: production.LiveProcesses{Replicas: 1, Maximum: 1}, MaxConnections: 1})
 	}
+	// The REST role's background workers open its batch allocation.
+	budget.Clients = append(budget.Clients, production.ClientBudget{Role: "apid:rest", PoolID: "runtime_batch", Target: "primary", Transport: runtimedb.TransportDirect, Alias: parsed.ConnConfig.Database, User: parsed.ConnConfig.User, QueryClass: runtimedb.Batch, Processes: production.LiveProcesses{Replicas: 1, Maximum: 1}, MaxConnections: 1})
 	if err := budget.Validate(); err != nil {
 		t.Fatal(err)
 	}
