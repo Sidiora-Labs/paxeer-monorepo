@@ -241,6 +241,14 @@ func rewardsBoundedFixture(t *testing.T) boundedRewardsFixture {
 	if _, err = admin.Exec(ctx, `INSERT INTO indexer.indexer_ingest_watermarks(chain_id,stream_id,raw_complete_height,typed_complete_height) VALUES(125,'bounded_rewards',$1,$1)`, block.Number); err != nil {
 		t.Fatal(err)
 	}
+	// The canonical source is current: a live ingest lease and a healthy
+	// committed head at the typed watermark.
+	if _, err = admin.Exec(ctx, `INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,'bounded_rewards',$1,$2,'healthy','canonical-node')`, block.Number, block.Hash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = admin.Exec(ctx, `INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES(125,'bounded_rewards','indexer-a',1,clock_timestamp()+interval '1 hour')`); err != nil {
+		t.Fatal(err)
+	}
 	node := &rewardMeasuredNode{client: client, block: block.Hash}
 	creator, err := NewIndexedCreator(ctx, &rewardMeasuredBatch{node}, pool, "bounded_rewards", time.Now, ManifestDigest, hashes)
 	if err != nil {

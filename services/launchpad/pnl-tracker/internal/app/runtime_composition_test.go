@@ -218,6 +218,14 @@ func newJourneyCompositionFixture(t *testing.T) journeyCompositionFixture {
 	if _, err = pool.Exec(ctx, `INSERT INTO indexer.indexer_block_completeness(chain_id,stream_id,height,block_hash,raw_count,fetch_complete,required_decode_complete) VALUES(125,'composition',$1,$2,0,true,true)`, head.Number.Int64(), strings.ToLower(head.Hash().Hex())); err != nil {
 		t.Fatal(err)
 	}
+	// The canonical source is current: a live ingest lease and a healthy
+	// committed head at the typed watermark.
+	if _, err = pool.Exec(ctx, `INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,'composition',$1,$2,'healthy','canonical-node')`, head.Number.Int64(), strings.ToLower(head.Hash().Hex())); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES(125,'composition','indexer-a',1,clock_timestamp()+interval '1 hour')`); err != nil {
+		t.Fatal(err)
+	}
 	guard, err := queue.NewEpochGuard("recovery", runtime.Epoch, runtime.Region)
 	if err != nil {
 		t.Fatal(err)
@@ -233,6 +241,15 @@ func newJourneyCompositionFixture(t *testing.T) journeyCompositionFixture {
 	return journeyCompositionFixture{ctx: ctx, root: root, chainFixture: chainFixture, primary: primary, db: db, pool: pool, nc: nc, cfg: cfg, document: d, runtime: runtime, baseline: baseline, consumer: consumer}
 }
 
+// expireSourceLease leaves the canonical source unavailable: the indexer
+// holds no live ingest lease for the fixture stream.
+func (f journeyCompositionFixture) expireSourceLease(t *testing.T) {
+	t.Helper()
+	if _, err := f.pool.Exec(f.ctx, `UPDATE indexer.indexer_ingest_leases SET expires_at=clock_timestamp()-interval '1 second' WHERE chain_id=125 AND stream_id=$1`, f.runtime.SourceStream); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestJourneyCompositionBindsActualRuntimeComponents(t *testing.T) {
 	var requestLog bytes.Buffer
 	previousLogger := slog.Default()
@@ -243,6 +260,10 @@ func TestJourneyCompositionBindsActualRuntimeComponents(t *testing.T) {
 	primary, db, pool, nc := fixture.primary, fixture.db, fixture.pool, fixture.nc
 	cfg, d, runtime := fixture.cfg, fixture.document, fixture.runtime
 	baseline, consumer := fixture.baseline, fixture.consumer
+	// The runtime constructs and holds while the canonical source is
+	// unavailable: its passes run, and the reads that need a current source
+	// answer unavailable.
+	fixture.expireSourceLease(t)
 	journey, err := newPnLJourneys(ctx, cfg, pool, nil, primary, nc, baseline, consumer)
 	if err != nil {
 		t.Fatal(err)

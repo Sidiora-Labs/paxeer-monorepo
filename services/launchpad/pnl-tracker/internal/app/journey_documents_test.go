@@ -225,6 +225,9 @@ func journeyDocumentsConstructActualRuntime(t *testing.T, variableKey bool) {
 	}
 	cfg.DeliveryConfigFile, _ = writeCompositionFile(t, deliveryRaw)
 	cfg.DeliveryConfigSHA256 = composed["DELIVERY_CONFIG_SHA256"]
+	// The composed runtime constructs and holds while the canonical source is
+	// unavailable (the indexer holds no live lease at start).
+	fixture.expireSourceLease(t)
 	journey, err := newPnLJourneys(fixture.ctx, cfg, fixture.pool, nil, fixture.primary, fixture.nc, fixture.baseline, fixture.consumer)
 	if err != nil {
 		t.Fatal(err)

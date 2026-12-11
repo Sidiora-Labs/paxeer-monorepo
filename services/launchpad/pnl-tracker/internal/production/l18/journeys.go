@@ -82,9 +82,31 @@ func NewCommittedCreator(ctx context.Context, r RPC, now func() time.Time, commi
 	for address, digest := range runtimeHashes {
 		frozen[address] = digest
 	}
-	c := &Creator{rpc: r, now: now, committed: committed}
+	var sourceErr error
+	c := &Creator{rpc: r, now: now, committed: func(ctx context.Context) (Checkpoint, error) {
+		b, e := committed(ctx)
+		sourceErr = e
+		return b, e
+	}}
 	c.attest = func(ctx context.Context, b Checkpoint) error { return verifyRuntime(ctx, r, b, frozen) }
-	if _, e := c.checkpoint(ctx); e != nil {
+	_, e := c.checkpoint(ctx)
+	c.committed = committed
+	if e == nil {
+		return c, nil
+	}
+	if !sourceNotCurrent(sourceErr) {
+		return nil, e
+	}
+	// The canonical source was read and is behind or unavailable. The creator
+	// is constructed without a checkpoint: every read that needs one asks the
+	// source again and answers unavailable until it is current. The deployed
+	// runtime is still verified now, at the node's latest block, so a wrong
+	// document stays fatal.
+	latest, e := (&Creator{rpc: r, now: now}).checkpoint(ctx)
+	if e != nil {
+		return nil, e
+	}
+	if e = c.attest(ctx, latest); e != nil {
 		return nil, e
 	}
 	return c, nil

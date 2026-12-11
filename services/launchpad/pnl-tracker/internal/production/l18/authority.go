@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -389,10 +390,25 @@ func NewIndexedCreator(ctx context.Context, r RPC, pool *pgxpool.Pool, sourceStr
 
 const sourceGateStoppedMessage = "canonical source not current; creator checkpoint does not advance"
 
+// sourceNotCurrentError is the answer of indexedCheckpoint for a source that
+// was read and is behind or unavailable. It is ErrUnavailable to every read;
+// construction tells it apart from a failed read and holds instead of failing.
+type sourceNotCurrentError struct{ reading string }
+
+func (e *sourceNotCurrentError) Error() string { return ErrUnavailable.Error() + ": " + e.reading }
+func (e *sourceNotCurrentError) Unwrap() error { return ErrUnavailable }
+
+func sourceNotCurrent(err error) bool {
+	var held *sourceNotCurrentError
+	return errors.As(err, &held)
+}
+
 // indexedCheckpoint reads the creator checkpoint from the indexer's typed
 // watermark, only while the canonical source of sourceStream is current. A
 // source that is behind or unavailable stops the checkpoint with the reading
-// in the error, and the reason is logged at most once per minute.
+// in the error, and the reason is logged at most once per minute. A source
+// that was read and is not current answers a sourceNotCurrentError; a read
+// that failed (no database, no right) answers a plain ErrUnavailable.
 func indexedCheckpoint(q canonicalsource.Querier, sourceStream string, cfg canonicalsource.Config, logger *slog.Logger, now func() time.Time) func(context.Context) (Checkpoint, error) {
 	var mu sync.Mutex
 	var stopped time.Time
@@ -405,7 +421,11 @@ func indexedCheckpoint(q canonicalsource.Querier, sourceStream string, cfg canon
 				stopped = at
 			}
 			mu.Unlock()
-			return Checkpoint{}, fmt.Errorf("%w: canonical source state=%s lag_blocks=%d typed_height=%d head_height=%d lease_alive=%t", ErrUnavailable, fresh.State, fresh.LagBlocks, fresh.TypedHeight, fresh.HeadHeight, fresh.LeaseAlive)
+			reading := fmt.Sprintf("canonical source state=%s lag_blocks=%d typed_height=%d head_height=%d lease_alive=%t", fresh.State, fresh.LagBlocks, fresh.TypedHeight, fresh.HeadHeight, fresh.LeaseAlive)
+			if err != nil {
+				return Checkpoint{}, fmt.Errorf("%w: %s: %w", ErrUnavailable, reading, err)
+			}
+			return Checkpoint{}, &sourceNotCurrentError{reading}
 		}
 		mu.Lock()
 		stopped = time.Time{}
