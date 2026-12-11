@@ -60,6 +60,22 @@ const statusCopy: Record<string, string> = {
   'Purchase slippage changed. Request a new quote.': 'Slippage changed. Get a new quote',
   'A separate new launch is allowed. Review its new intent before signing.': 'You can create a new coin now',
   'Wallet rejected creation. No transaction was submitted.': 'You cancelled in your wallet',
+  // A created coin the indexer has not reached yet: the controller retries on its own, so nothing asks for a retry.
+  'Token created. Indexing is pending; the image upload retries automatically.': 'Your coin is live. Its image uploads as soon as the coin is indexed',
+  'Token created. Indexing is pending; metadata publication retries automatically.': 'Your coin is live. Its details save as soon as the coin is indexed',
+  'Token created. Indexing is taking longer than usual; reopen this launch later to finish.': 'Your coin is live. Indexing is taking longer than usual, come back to this page later to finish',
+};
+
+/**
+ * Internal failures with their own sentence. The general rules below would turn them into advice
+ * that is wrong here (a stale draft read is not a broken saved draft) or into a retry that cannot
+ * work until the indexer has reached the new coin.
+ */
+const explicitErrorCopy: Record<string, string> = {
+  'Draft changed while reads were pending. Review again.': 'Your coin details changed while we checked them. Review them and create again',
+  'Image service unavailable or image rejected (404). Token remains created.': 'Your coin is live. Its image is added once the coin is indexed, this can take a few minutes',
+  'Canonical metadata is not indexed yet. Token remains created, metadata pending.': 'Your coin is live. Its details are saved once the coin is indexed, this can take a few minutes',
+  'Purchase was blocked before submission.': "Your first buy wasn't sent and nothing left your wallet. Get a new quote to buy",
 };
 
 /** Ordered: the first matching rule wins. */
@@ -142,6 +158,7 @@ export function plainLaunchError(cause: unknown, fallback: string = GENERIC_LAUN
   if (text in statusCopy) return statusCopy[text] || fallback;
   if (cause && typeof cause === 'object') console.error('[create]', cause);
   if (walletCode(cause) === 4001) return 'You cancelled in your wallet';
+  if (text in explicitErrorCopy) return explicitErrorCopy[text];
   const fundingError = text.startsWith('insufficient_usdl') ? INSUFFICIENT_USDL_COPY : text.startsWith('insufficient_gas') ? INSUFFICIENT_GAS_COPY : null;
   if (fundingError) {
     const [walletPattern, walletCopy] = errorRules[0];

@@ -3,6 +3,10 @@ import { marketAddress } from '@/page-modules/token/market-session';
 import { toUnsupported, type Unsupported } from './unsupported';
 import { userFacingMessage } from '@/core/user-facing-error';
 import type { PoolStats } from './use-stats-batch';
+import { parseAbi, type Address } from 'viem';
+import { CORE_DEPLOYMENT } from '@/core/network/deployment';
+import { getPaxeerRpcUrl } from '@/core/rpc';
+import { getPublicClient } from '@/core/wallet-sdk/client';
 
 export type { PoolStats };
 export type Token = V2ContractTypes['Token'];
@@ -26,13 +30,52 @@ export interface PoolSnapshot {
   unavailable: { stats: Unsupported | null; metadata: Unsupported | null; registry: Unsupported | null };
 }
 
-/** The resolver reads v2 routes only, through `operations`. */
-export interface ResolverDeps { operations: Operations }
+/** A pool as the on-chain registry records it (`getPoolMetadata`). */
+export interface PoolRegistryEntry { poolAddress: string; tokenAddress: string; creator: string; createdBlock: string }
+/** Reads the registry entry of `pool`; null when the registry has no such pool. */
+export type PoolRegistryReader = (pool: string, signal?: AbortSignal) => Promise<PoolRegistryEntry | null>;
+
+/**
+ * The resolver reads v2 routes through `operations`. `registry`, when given, is asked only after
+ * pool detail and search both miss, to tell a coin the indexer has not reached from no coin.
+ */
+export interface ResolverDeps { operations: Operations; registry?: PoolRegistryReader }
 
 export class PoolNotFoundError extends Error {
   readonly code = 'POOL_NOT_FOUND';
   readonly status = 404;
   constructor(readonly address: string) { super(`No pool or token on chain 125 at ${address}`); }
+}
+
+/** Detail and search miss, but the on-chain registry knows the pool: it exists and is not indexed yet. */
+export class PoolIndexingError extends Error {
+  readonly code = 'POOL_INDEXING';
+  constructor(readonly entry: PoolRegistryEntry) {
+    super(`Pool ${entry.poolAddress} on chain 125 is not indexed yet`);
+    this.name = 'PoolIndexingError';
+  }
+}
+
+const registryAbi = parseAbi(['function getPoolMetadata(address pool) view returns ((address creator,address token,address optical,uint256 nftId,uint256 createdAt,uint256 createdBlock))']);
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+
+/** The chain-backed registry reader: `getPoolMetadata` on the deployment's pool registry. An unknown pool reads as zeros. */
+export const readPoolRegistry: PoolRegistryReader = async (pool, signal) => {
+  const candidate = address(pool);
+  if (!candidate) return null;
+  const entry = await getPublicClient(getPaxeerRpcUrl(), signal).readContract({ address: CORE_DEPLOYMENT.poolRegistry as Address, abi: registryAbi, functionName: 'getPoolMetadata', args: [candidate as Address] });
+  const token = address(entry.token), creator = address(entry.creator);
+  if (!token || !creator || token === ZERO_ADDRESS || creator === ZERO_ADDRESS) return null;
+  return { poolAddress: candidate, tokenAddress: token, creator, createdBlock: entry.createdBlock.toString() };
+};
+
+/** The registry entry for an address detail and search both missed; a failed read counts as a miss. */
+export async function registryFallback(pool: string, registry: PoolRegistryReader, signal?: AbortSignal): Promise<PoolRegistryEntry | null> {
+  try { return await registry(marketAddress(pool), signal); }
+  catch (error) {
+    if (signal?.aborted) throw error;
+    return null;
+  }
 }
 
 export class PoolUnavailableError extends Error {
@@ -107,6 +150,8 @@ export async function resolvePoolIdentity(input: string, deps: ResolverDeps, sig
   if (byPool.value) return { identity: { chainId: '125', poolAddress: candidate, tokenAddress: address(byPool.value.tokenAddress) as string }, detail: null, resolvedBy: 'search', detailUnavailable: direct.unavailable };
   const unavailable = direct.unavailable?.status !== 404 ? direct.unavailable : byToken.unavailable ?? byPool.unavailable;
   if (unavailable) throw new PoolUnavailableError(unavailable.operation, unavailable.status);
+  const onChain = deps.registry ? await registryFallback(candidate, deps.registry, signal) : null;
+  if (onChain) throw new PoolIndexingError(onChain);
   throw new PoolNotFoundError(candidate);
 }
 

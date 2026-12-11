@@ -1,7 +1,7 @@
 import { address, hash, raw, validateDraft, type Draft, type Cost } from './creation-domain';
 import { validateStagedMediaDescriptor, type StagedMediaDescriptor } from './media-validation';
 
-/** `stagedMedia` is a fingerprint of the locally selected image (name, size, type, sha256, dimensions); file bytes are never persisted. */
+/** `stagedMedia` is a fingerprint of the locally selected image (name, size, type, sha256, dimensions); the draft never carries file bytes (see PendingImageStore). */
 export interface CreationDraftV2 extends Draft { version: 2; feeStrategy: 0 | 1 | 2 | 3; stagedMedia?: StagedMediaDescriptor }
 export interface LaunchAttempt {
  intentId: string; creator: string; chainId: 125; draftId: string; reviewedSnapshot: string;
@@ -71,6 +71,65 @@ export function checkedAttempt(value: LaunchAttempt, creator: string, fresh = fa
  }
  if(value.metadataEnqueuedAt&&(!Number.isSafeInteger(value.metadataEnqueuedAt)||value.metadataEnqueuedAt>Date.now()+1000))throw new Error('Invalid publication acceptance time.');
  return value;
+}
+/**
+ * The bytes of a pool image whose upload waits for the indexer to reach the new coin. Kept so the
+ * retry survives a reload, when the file the user picked is gone. Released once the image is
+ * approved or refused.
+ */
+export interface PendingImage { intentId: string; name: string; type: string; contentHash: string; bytes: ArrayBuffer; savedAt: number }
+export interface PendingImageStore {
+ save(image: PendingImage): Promise<void>;
+ load(intentId: string): Promise<PendingImage | null>;
+ remove(intentId: string): Promise<void>;
+}
+const PENDING_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+/** A stored image is kept for at most a week; an older row is treated as absent. */
+const PENDING_IMAGE_LIFETIME_MS = 7 * 86400000;
+export function checkedPendingImage(value: PendingImage | undefined, intentId: string, now = Date.now()): PendingImage | null {
+ if (!value || value.intentId !== intentId) return null;
+ if (typeof value.name !== 'string' || value.name.length > 1024 || !PENDING_IMAGE_TYPES.includes(value.type) || !/^0x[a-f0-9]{64}$/.test(value.contentHash)) return null;
+ if (!(value.bytes instanceof ArrayBuffer) || value.bytes.byteLength < 1 || value.bytes.byteLength > 6291456) return null;
+ if (!Number.isSafeInteger(value.savedAt) || value.savedAt > now + 1000 || now - value.savedAt > PENDING_IMAGE_LIFETIME_MS) return null;
+ return value;
+}
+/** IndexedDB store for pending images, in its own database so the launch recovery store keeps its schema. */
+export class PendingImageStorage implements PendingImageStore {
+ private db: Promise<IDBDatabase>;
+ constructor(private creator: string, database = 'sidiora-creation-images-v1') {
+  this.creator = address(creator);
+  this.db = new Promise((resolve,reject) => {
+   const request = indexedDB.open(database,1);
+   request.onupgradeneeded = () => request.result.createObjectStore('images',{keyPath:'key'});
+   request.onsuccess = () => resolve(request.result);
+   request.onerror = () => reject(request.error ?? new Error('Image storage is unavailable.'));
+   request.onblocked = () => reject(new Error('Close another launch tab before upgrading image storage.'));
+  });
+ }
+ private key(intentId: string) { return `125:${this.creator}:${intentId}`; }
+ private async write(action: (store: IDBObjectStore) => void): Promise<void> {
+  const db = await this.db;
+  await new Promise<void>((resolve,reject) => {
+   const tx = db.transaction('images','readwrite');
+   action(tx.objectStore('images'));
+   tx.oncomplete = () => resolve(); tx.onabort = () => reject(tx.error ?? new Error('Image storage write failed.')); tx.onerror = () => reject(tx.error);
+  });
+ }
+ async save(image: PendingImage): Promise<void> {
+  if (!checkedPendingImage(image, image.intentId)) throw new Error('Pending image is invalid.');
+  await this.write(store => { store.put({key:this.key(image.intentId),value:image}); });
+ }
+ async load(intentId: string): Promise<PendingImage | null> {
+  const db = await this.db;
+  return new Promise((resolve,reject) => {
+   const request = db.transaction('images','readonly').objectStore('images').get(this.key(intentId));
+   request.onsuccess = () => resolve(checkedPendingImage((request.result as {value?: PendingImage} | undefined)?.value, intentId));
+   request.onerror = () => reject(request.error);
+  });
+ }
+ async remove(intentId: string): Promise<void> {
+  await this.write(store => { store.delete(this.key(intentId)); });
+ }
 }
 export class CreationStorage {
  private db: Promise<IDBDatabase>;

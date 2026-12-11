@@ -49,6 +49,19 @@ const server = createServer((request, response) => {
     response.statusCode = 204; response.end(); return;
   }
   seen.push({ method, url, at: Date.now() });
+  if (method === 'POST' && url === '/') {
+    // The chain RPC: the pool registry returns an all-zero entry for an address it never registered.
+    let body = '';
+    request.on('data', chunk => { body += chunk; });
+    request.on('end', () => {
+      const answer = (call: { id: number; method: string }) => call.method === 'eth_call'
+        ? { jsonrpc: '2.0', id: call.id, result: '0x' + '0'.repeat(64 * 6) }
+        : { jsonrpc: '2.0', id: call.id, error: { code: -32601, message: 'not served' } };
+      const parsed = JSON.parse(body) as { id: number; method: string } | { id: number; method: string }[];
+      reply(200, Array.isArray(parsed) ? parsed.map(answer) : answer(parsed));
+    });
+    return;
+  }
   if (url === `/v2/pools/${unknownPool}`) {
     // core/api's recorded IF_POOL_DETAIL 404 NOT_FOUND body; slow, so anything the page starts before resolution settles has time to reach the origin.
     setTimeout(() => reply(404, v2Reads.responses.poolDetailNotFound.body), 250);
@@ -59,7 +72,7 @@ const server = createServer((request, response) => {
   return reply(503, notServed);
 });
 const origin = await new Promise<string>(resolve => server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
-for (const name of ['DATA_API_URL', 'GATEWAY_URL', 'USER_API_URL', 'METADATA_API_URL', 'PNL_API_URL', 'SOCIAL_API_URL']) process.env[`NEXT_PUBLIC_${name}`] = origin;
+for (const name of ['DATA_API_URL', 'GATEWAY_URL', 'USER_API_URL', 'METADATA_API_URL', 'PNL_API_URL', 'SOCIAL_API_URL', 'RPC_URL']) process.env[`NEXT_PUBLIC_${name}`] = origin;
 process.env.NEXT_PUBLIC_STREAM_ORIGIN = origin.replace(/^http/, 'ws');
 
 const { createRoot } = await import('react-dom/client');
@@ -92,12 +105,14 @@ describe('coin page for an unknown address against a real origin', () => {
     act(() => { root!.render(<QueryClientProvider client={queryClient}><MarketClientProvider client={client}><TokenMarketLayout poolAddress={unknownPool} /></MarketClientProvider></QueryClientProvider>); });
 
     await waitFor(() => container.querySelector('[data-coin-state="not-found"]') !== null);
-    // Resolution is the IF_POOL_DETAIL 404 followed by the two /v2/search lookups; once the verdict renders,
+    // Resolution is the IF_POOL_DETAIL 404 followed by the two /v2/search lookups and the on-chain
+    // registry read that rules out a coin still being indexed; once the verdict renders,
     // every later request is traffic the not-found page caused.
     const verdictAt = Date.now();
     expect(container.querySelector('h2')?.textContent).toBe('Coin not found');
     expect(seen.filter(row => row.url === `/v2/pools/${unknownPool}`)).toHaveLength(1);
     expect(seen.some(row => row.url.startsWith('/bff/'))).toBe(false);
+    expect(seen.filter(row => row.method === 'POST' && row.url === '/')).toHaveLength(1);
 
     // The production page fired about a dozen snapshot polls in ten seconds; give retries and
     // backoff timers well past their first window.
