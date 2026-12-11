@@ -22,9 +22,13 @@ export function rulesAgreed(): boolean {
 /** The policy documents the dialog links to; the dialog never covers them. */
 const DOCUMENTS_PATH = /^\/docs(?:\/|$)/;
 
-/** Inline policy link that still meets the touch-target minimum on a phone. */
+/**
+ * Policy link set as ordinary inline text, so the rule keeps the line height of the others. A
+ * centred pseudo-element gives it a pointer and touch area of at least the touch-target minimum
+ * without taking space in the line; nowrap keeps that area a single box.
+ */
 const POLICY_LINK_CLASS =
-  'inline-flex min-h-touch-target-min min-w-touch-target-min items-center align-middle text-accent underline hover:opacity-80 transition';
+  "relative whitespace-nowrap text-accent underline hover:opacity-80 transition after:absolute after:left-1/2 after:top-1/2 after:h-full after:min-h-touch-target-min after:w-full after:min-w-touch-target-min after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']";
 
 function PolicyLink({ href, children }: { href: string; children: React.ReactNode }) {
   // A new tab keeps the dialog's agreement state and leaves the document readable.
@@ -207,12 +211,14 @@ export default function PlatformRulesModal() {
               </svg>
             </div>
             <div>
-              {/* Focus starts here, above the rules, so the body is not scrolled past the tagline. */}
+              {/* Focus starts here, above the rules, so the body is not scrolled past the tagline.
+                  Only script focuses it, so it draws no ring; the important outline overrides the
+                  page-wide :focus-visible ring. */}
               <h2
                 id="platform-rules-title"
                 tabIndex={-1}
                 data-autofocus=""
-                className="font-semibold text-md text-text leading-tight outline-none"
+                className="font-semibold text-md text-text leading-tight outline-none!"
               >
                 Platform rules
               </h2>

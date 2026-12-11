@@ -232,11 +232,96 @@ describe('first-visit rules dialog review findings', () => {
     for (const link of links) {
       const classes = link.className.split(/\s+/);
       const css = await compiledCss(classes);
-      const declarations = classes.map((name) => ruleFor(css, name)?.body ?? '').join(';');
-      // 2.75rem is 44px: both dimensions reach the touch-target minimum.
+      const declarations = classes
+        .map((name) => ruleFor(css, name))
+        .filter((rule) => rule?.selector.endsWith('::after'))
+        .map((rule) => rule!.body)
+        .join(';');
+      // 2.75rem is 44px: the link's hit area reaches the touch-target minimum in both dimensions.
       expect(declarations).toMatch(/min-height:\s*var\(--sl-touch-target-min\)/);
       expect(declarations).toMatch(/min-width:\s*var\(--sl-touch-target-min\)/);
-      expect(declarations).toMatch(/display:\s*inline-flex/);
+      expect(declarations).toMatch(/position:\s*absolute/);
+    }
+  });
+
+  it('policy links are inline text with an extended hit area', async () => {
+    mount(<PlatformRulesModal />);
+    const links = policyLinks();
+    expect(links).toHaveLength(2);
+    const lastRule = dialogOf()!.querySelector('ul')!.lastElementChild!.querySelector('p')!;
+    expect(lastRule.textContent).toMatch(/^By continuing/);
+    for (const link of links) {
+      // The links sit in the last rule's text run, like any other inline word.
+      expect(link.parentElement).toBe(lastRule);
+      const classes = link.className.split(/\s+/).filter(Boolean);
+      const css = await compiledCss(classes);
+      const rules = classes.map((name) => ruleFor(css, name)).filter((rule) => rule !== null);
+      const own = rules
+        .filter((rule) => !rule.selector.includes(':'))
+        .map((rule) => rule.body)
+        .join(';');
+      const after = rules
+        .filter((rule) => rule.selector.endsWith('::after'))
+        .map((rule) => rule.body)
+        .join(';');
+      // The link box itself keeps the line: no inline box, no own size, one fragment per link.
+      expect(own).not.toMatch(/display:(?!\s*inline\s*;)/);
+      expect(own).not.toMatch(/(?:^|;|\s)(?:min-|max-)?(?:height|width|block-size|inline-size):/);
+      expect(own).not.toMatch(/(?:padding|margin)(?:-block|-top|-bottom)?:/);
+      expect(own).not.toMatch(/vertical-align:/);
+      expect(own).toMatch(/position:\s*relative/);
+      expect(own).toMatch(/white-space:\s*nowrap/);
+      // The pointer and touch area is an absolutely positioned pseudo-element centred on the text.
+      expect(after).toMatch(/content:/);
+      expect(after).toMatch(/position:\s*absolute/);
+      expect(after).toMatch(/min-height:\s*var\(--sl-touch-target-min\)/);
+      expect(after).toMatch(/min-width:\s*var\(--sl-touch-target-min\)/);
+      expect(after).toMatch(/(?:^|;|\s)width:\s*100%/);
+      expect(after).toMatch(/(?:^|;|\s)top:\s*calc\(1 \/ 2 \* 100%\)/);
+      expect(after).toMatch(/(?:^|;|\s)left:\s*calc\(1 \/ 2 \* 100%\)/);
+      expect(after).toMatch(/--tw-translate-x:\s*calc\(calc\(1 \/ 2 \* 100%\) \* -1\)/);
+      expect(after).toMatch(/--tw-translate-y:\s*calc\(calc\(1 \/ 2 \* 100%\) \* -1\)/);
+    }
+  });
+
+  it('opening focus draws no ring on the heading', async () => {
+    const globals = readFileSync(join(process.cwd(), 'src/app/globals.css'), 'utf8');
+    // The page draws an unlayered ring on :focus-visible, which a plain layered utility cannot undo.
+    expect(globals).toMatch(/(?:^|\n):focus-visible\s*\{[^}]*outline:/);
+    for (const [, setup] of engines) {
+      const restore = setup();
+      try {
+        mount(<PlatformRulesModal />);
+        const dialog = dialogOf()!;
+        const heading = document.getElementById('platform-rules-title')!;
+        // The same element takes focus on open, and it still names the dialog.
+        expect(document.activeElement).toBe(heading);
+        expect(dialog.getAttribute('aria-labelledby')).toBe('platform-rules-title');
+        expect(heading.textContent?.trim()).toBe('Platform rules');
+
+        const classes = heading.className.split(/\s+/).filter(Boolean);
+        const css = await compiledCss(classes);
+        const rules = classes.map((name) => ruleFor(css, name)).filter((rule) => rule !== null);
+        // An unconditional, important declaration on the focused element itself.
+        const unconditional = rules
+          .filter((rule) => !rule.selector.includes(':'))
+          .map((rule) => rule.body)
+          .join(';');
+        expect(unconditional).toMatch(/(?:^|;|\s)outline(?:-style)?:\s*none\s*!important/);
+        const all = rules.map((rule) => rule.body).join(';');
+        expect(all).not.toMatch(/box-shadow:|--tw-ring|--tw-shadow/);
+
+        // Keyboard focus on the links and the agree button keeps the page's ring.
+        for (const control of [...policyLinks(), cta()]) {
+          const own = control.className.split(/\s+/).filter(Boolean);
+          const controlCss = await compiledCss(own);
+          const body = own.map((name) => ruleFor(controlCss, name)?.body ?? '').join(';');
+          expect(body).not.toMatch(/outline(?:-style)?:\s*none/);
+        }
+      } finally {
+        unmountAll();
+        restore();
+      }
     }
   });
 
