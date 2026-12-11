@@ -58,24 +58,53 @@ export function ActivityRow({ event, identity, now }: { event: ActivityEvent; id
     </Tooltip>
   );
 
+  const amountText = signedTokenAmount(event.amountRaw, identity.decimals, subtitle);
+  const amountTone = inflow ? 'text-success' : event.amountRaw < 0n ? 'text-danger' : 'text-text';
+  // Phones: one cell across the coin, action and amount columns. The name and symbol wrap instead of
+  // truncating, the action and time sit under the coin, and the amount keeps its number whole.
+  const phoneName = <span className="block break-words text-sm font-semibold text-text">{title}</span>;
+  const phone = (
+    <td colSpan={3} data-activity-phone className="py-2 pl-3 pr-2 sm:hidden">
+      <span className="flex min-w-0 items-start gap-3">
+        <Avatar src={identity.logo} name={subtitle} size="lg" shape="square" decorative />
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex min-w-0 items-start justify-between gap-2">
+            <span className="min-w-0">
+              {identity.poolAddress ? <Link prefetch={false} href={poolPath(125, identity.poolAddress)} className="rounded-sm">{phoneName}</Link> : phoneName}
+              <span className={cn('block break-all text-xs text-text-faint', !known || !identity.symbol ? 'font-mono' : null)}>{subtitle}</span>
+            </span>
+            <span className="flex shrink-0 flex-col items-end text-right">
+              <MaskedAmount className={cn('text-sm font-bold tabular-nums', amountTone)}>
+                <span data-activity-amount className="whitespace-nowrap" title={amountText}>{signedTokenAmount(event.amountRaw, identity.decimals, null)}<span className="sr-only"> {subtitle}</span></span>
+              </MaskedAmount>
+              <MaskedAmount className="whitespace-nowrap text-xs text-text-faint tabular-nums">{activityValueText(event.value)}</MaskedAmount>
+            </span>
+          </span>
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <ActionBadge kind={event.kind} />
+            {time}
+          </span>
+        </span>
+      </span>
+    </td>
+  );
+
   return (
     <tr className="group h-table-row-comfortable transition-colors duration-fast hover:bg-surface-hover">
-      <td className="max-w-0 py-2 pl-3 pr-2 sm:w-[var(--sl-activity-identity-width)]">
+      {phone}
+      <td className="hidden max-w-0 py-2 pl-3 pr-2 sm:table-cell sm:w-[var(--sl-activity-identity-width)]">
         {identity.poolAddress ? (
           <Link prefetch={false} href={poolPath(125, identity.poolAddress)} className="flex min-w-0 items-center gap-3 rounded-sm">{coin}</Link>
         ) : (
           <span className="flex min-w-0 items-center gap-3">{coin}</span>
         )}
       </td>
-      <td className="px-2 py-2">
-        <span className="flex flex-col items-start gap-1">
-          <ActionBadge kind={event.kind} />
-          <span className="sm:hidden">{time}</span>
-        </span>
+      <td className="hidden px-2 py-2 sm:table-cell">
+        <ActionBadge kind={event.kind} />
       </td>
-      <td className="px-2 py-2 text-right">
-        <MaskedAmount className={cn('block min-w-0 max-w-48 truncate text-sm font-bold tabular-nums', inflow ? 'text-success' : event.amountRaw < 0n ? 'text-danger' : 'text-text')}>
-          <span title={signedTokenAmount(event.amountRaw, identity.decimals, subtitle)}>{signedTokenAmount(event.amountRaw, identity.decimals, subtitle)}</span>
+      <td className="hidden px-2 py-2 text-right sm:table-cell">
+        <MaskedAmount className={cn('block min-w-0 max-w-48 truncate text-sm font-bold tabular-nums', amountTone)}>
+          <span title={amountText}>{amountText}</span>
         </MaskedAmount>
         <MaskedAmount className="block whitespace-nowrap text-xs text-text-faint tabular-nums">{activityValueText(event.value)}</MaskedAmount>
       </td>
