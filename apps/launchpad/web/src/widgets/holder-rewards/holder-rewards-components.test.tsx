@@ -249,7 +249,10 @@ describe('holder rewards components', () => {
     expect(out).toContain('>Holder rewards');
     expect(out).toContain('>Holders paid');
     expect(out).not.toContain('>Age');
-    expect(/<thead>.*<\/thead>/.exec(out)?.[0]).toContain('uppercase');
+    const head = /<thead>.*<\/thead>/.exec(out)?.[0];
+    expect(head).toContain('text-sm');
+    expect(head).toContain('text-text-muted');
+    expect(head).not.toContain('uppercase');
     expect(out).toContain('whitespace-nowrap');
     expect(out).toContain('>14,648<');
     expect(out).toContain('>USDL<');

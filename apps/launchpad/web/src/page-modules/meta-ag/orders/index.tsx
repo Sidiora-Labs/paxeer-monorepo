@@ -37,7 +37,7 @@ export default function MetaAgOrdersPage() {
 function KeeperHealthHint() {
   return (
     <div className="mt-3 px-3 py-2.5 rounded-md bg-surface-1 text-2xs text-text-faint space-y-1">
-      <div className="font-semibold uppercase tracking-wider text-text mb-1">How it works</div>
+      <div className="text-base font-semibold text-text mb-1">How it works</div>
       <p>
         When orders become available, funds will stay locked until the order
         trades, expires or is cancelled. A trigger does not guarantee execution.

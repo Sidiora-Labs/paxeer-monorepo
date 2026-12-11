@@ -47,8 +47,8 @@ const columns: ReadonlyArray<{ key: HolderRewardsSortKey; label: string; width: 
 function ColumnHead({ label, sr, sort, onSort, className }: { label: string; sr?: string; sort: 'asc' | 'desc' | null; onSort(): void; className?: string }) {
   const Icon = sort === 'asc' ? ArrowUp : sort === 'desc' ? ArrowDown : ArrowUpDown;
   return (
-    <th scope="col" aria-sort={sort === 'asc' ? 'ascending' : sort === 'desc' ? 'descending' : undefined} className={cn('h-10 px-2 text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] md:px-3', sort ? 'text-text' : 'text-text-faint', className)}>
-      <button type="button" onClick={onSort} className="relative ml-auto flex h-full items-center justify-end gap-1 rounded-xs transition-colors hover:text-text focus-visible:bg-surface-3 focus-visible:underline uppercase tracking-[var(--sl-tracking-label)]">
+    <th scope="col" aria-sort={sort === 'asc' ? 'ascending' : sort === 'desc' ? 'descending' : undefined} className={cn('h-10 px-2 text-sm font-normal md:px-3', sort ? 'text-text' : 'text-text-muted', className)}>
+      <button type="button" onClick={onSort} className="relative ml-auto flex h-full items-center justify-end gap-1 rounded-xs transition-colors hover:text-text focus-visible:bg-surface-3 focus-visible:underline">
         <span>{label}{sr ? <span className="sr-only"> {sr}</span> : null}</span>
         <Icon aria-hidden="true" className={cn('size-3', sort ? 'text-text' : 'opacity-0 group-hover/head:opacity-60')} />
         <span className="sr-only">{sort === 'asc' ? ', sorted ascending' : sort === 'desc' ? ', sorted descending' : ', sortable'}</span>
@@ -114,8 +114,8 @@ export default function HolderRewardsTable({
         <caption className="sr-only">Holder rewards coins ranked by {order.key === 'age' ? 'creation time' : order.key === 'mcap' ? 'market cap' : order.key === 'holders' ? 'holders paid' : 'rewards distributed'}, {order.direction === 'desc' ? 'highest first' : 'lowest first'}</caption>
         <thead>
           <tr className="group/head">
-            <th scope="col" className="h-10 w-8 px-1 text-center text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-faint md:w-12 md:px-3">#</th>
-            <th scope="col" className="h-10 px-2 text-left md:px-3 text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-faint">Coin</th>
+            <th scope="col" className="h-10 w-8 px-1 text-center text-sm font-normal text-text-muted md:w-12 md:px-3">#</th>
+            <th scope="col" className="h-10 px-2 text-left md:px-3 text-sm font-normal text-text-muted">Coin</th>
             {columns.map(column => (
               <ColumnHead
                 key={column.key}

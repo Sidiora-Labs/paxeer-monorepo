@@ -15,6 +15,8 @@ import { alertCooldowns, alertCreateBody, priceRatio, type AlertDirection } from
 
 type Alert = V2ContractTypes['Alert'];
 
+const alertStateLabel: Record<Alert['state'], string> = { enabled: 'Enabled', disabled: 'Disabled', triggered: 'Triggered' };
+
 /*
  * The contract has IF_ALERT_CREATE and IF_ALERT_DELETE but no list read, so the
  * panel can only show alerts this browser created during the current session
@@ -123,7 +125,7 @@ function AlertRow({ alert, operations }: { alert: Alert; operations: Operations 
           {alert.direction === 'crosses_above' ? 'Rises above' : 'Falls below'}{' '}
           <span className="font-bold tabular-nums">{formatCompactUsd(exactPriceRatio(alert.threshold.numerator, alert.threshold.denominator), { numeral: true })}</span>
         </span>
-        <span className="text-2xs uppercase text-text-faint">{alert.state}</span>
+        <span className="text-sm text-text-muted">{alertStateLabel[alert.state]}</span>
         <IconButton label="Delete alert" icon={<Trash2 />} size="sm" loading={busy} onClick={remove} />
       </div>
       {error ? <FailureNote value={error} title="Deleting alerts" /> : null}

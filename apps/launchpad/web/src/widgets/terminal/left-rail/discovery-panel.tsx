@@ -117,7 +117,7 @@ export function DiscoveryPanel({ title, category, activePool, className }: Disco
           </div>
         )
         : null}
-      <div aria-hidden="true" className="flex h-6 shrink-0 items-center justify-between px-2 text-2xs uppercase text-text-faint">
+      <div aria-hidden="true" className="flex h-6 shrink-0 items-center justify-between px-2 text-sm text-text-muted">
         <span>Coin</span>
         <span>Market cap</span>
       </div>

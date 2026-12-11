@@ -173,7 +173,7 @@ export default function HolderRewardTokenCard({
       </div>
       <dl className="flex flex-col gap-1">
         <div className="flex min-w-0 flex-col gap-1">
-          <dt className="text-2xs leading-[calc(var(--sl-leading-2xs)/var(--sl-text-2xs))] font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-faint">Holder rewards</dt>
+          <dt className="text-sm leading-[calc(var(--sl-leading-sm)/var(--sl-text-sm))] text-text-muted">Holder rewards</dt>
           <dd data-numeric className={cn('min-w-0 overflow-x-auto whitespace-nowrap text-xl leading-[calc(var(--sl-leading-xl)/var(--sl-text-xl))] font-bold tabular-nums', distributedRaw === null ? 'text-text-faint' : 'text-text')}>
             {distributedRaw === null ? <span aria-label="Not available yet">{'—'}</span> : <>{distributed.amount}<span className="ml-1 text-xs font-semibold text-text-faint">{distributed.unit}</span></>}
           </dd>
