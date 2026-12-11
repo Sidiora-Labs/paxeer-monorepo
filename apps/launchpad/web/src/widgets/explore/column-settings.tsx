@@ -2,9 +2,10 @@
 import { surfaceSpacing } from '@/app/presentation-tokens';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { Button, SegmentedControl, Toggle } from '@/ui/primitives';
+import type { ChangeWindow } from '@/core/market/pool-stats-display';
 import type { SortKey } from './sort';
 
-export type ColumnId = 'coin' | 'graph' | 'mcap' | 'ath' | 'age' | 'txns' | 'volume24h' | 'traders' | 'change1h' | 'change6h' | 'change24h' | 'star';
+export type ColumnId = 'coin' | 'graph' | 'mcap' | 'change' | 'ath' | 'age' | 'volume' | 'traders' | 'txns' | 'star';
 export type OptionalColumn = Exclude<ColumnId, 'coin' | 'mcap' | 'star'>;
 export type ColumnVisibility = Record<OptionalColumn, boolean>;
 export type Density = 'dense' | 'default' | 'comfortable';
@@ -12,10 +13,13 @@ export type ViewMode = 'table' | 'grid';
 
 export interface ColumnSpec {
   id: ColumnId;
+  /** Sentence-case header; a period column is named after the chosen period ("Change 1h"). */
   label: string;
   /** Spoken suffix that the compact header omits, e.g. "in the last 24 hours". */
   hint?: string;
   sortKey?: SortKey;
+  /** The column shows the chosen statistics window. */
+  period?: boolean;
   align: 'left' | 'right' | 'center';
   width: number | string;
   /** Tailwind classes hiding the column below a breakpoint. Every other column stays and the table scrolls inside its card. */
@@ -23,22 +27,40 @@ export interface ColumnSpec {
 }
 
 export const columnSpecs: readonly ColumnSpec[] = Object.freeze([
-  // The rank sits inside the coin cell.
   { id: 'coin', label: 'Coin', align: 'left', width: 'auto', responsive: '' },
-  { id: 'graph', label: 'Graph', hint: '24 hour price', align: 'left', width: surfaceSpacing(28), responsive: '' },
-  { id: 'mcap', label: 'MCAP', hint: 'Market cap', sortKey: 'mcap', align: 'right', width: surfaceSpacing(27.5), responsive: '' },
+  { id: 'graph', label: 'Last 24h', hint: '24 hour price', align: 'left', width: surfaceSpacing(31), responsive: '' },
+  { id: 'mcap', label: 'Market cap', sortKey: 'mcap', align: 'right', width: surfaceSpacing(27.5), responsive: '' },
+  { id: 'change', label: 'Change', hint: 'Price change', period: true, align: 'right', width: surfaceSpacing(25), responsive: '' },
   { id: 'ath', label: 'ATH', hint: 'All-time-high market cap', align: 'left', width: surfaceSpacing(30), responsive: '' },
   { id: 'age', label: 'Age', sortKey: 'age', align: 'right', width: surfaceSpacing(17.5), responsive: '' },
-  { id: 'txns', label: 'TXNS', hint: 'Transactions in the last 24 hours', sortKey: 'txns', align: 'right', width: surfaceSpacing(22.5), responsive: '' },
-  { id: 'volume24h', label: '24H VOL', hint: 'Volume in the last 24 hours', sortKey: 'volume24h', align: 'right', width: surfaceSpacing(27.5), responsive: '' },
-  { id: 'traders', label: 'Traders', hint: 'Unique traders in the last 24 hours', sortKey: 'traders', align: 'right', width: surfaceSpacing(22.5), responsive: '' },
-  { id: 'change1h', label: '1H', hint: 'Price change over 1 hour', sortKey: 'change1h', align: 'right', width: surfaceSpacing(22.5), responsive: '' },
-  { id: 'change6h', label: '6H', hint: 'Price change over 6 hours', sortKey: 'change6h', align: 'right', width: surfaceSpacing(22.5), responsive: '' },
-  { id: 'change24h', label: '24H', hint: 'Price change over 24 hours', sortKey: 'change24h', align: 'right', width: surfaceSpacing(22.5), responsive: '' },
+  { id: 'volume', label: 'Volume', hint: 'Volume', period: true, align: 'right', width: surfaceSpacing(25), responsive: '' },
+  { id: 'traders', label: 'Traders', hint: 'Unique traders', period: true, align: 'right', width: surfaceSpacing(25), responsive: '' },
+  { id: 'txns', label: 'Trades', hint: 'Trades', period: true, align: 'right', width: surfaceSpacing(25), responsive: '' },
   { id: 'star', label: 'Watchlist', align: 'center', width: surfaceSpacing(11), responsive: '' },
 ]);
 
-const optionalColumns: readonly OptionalColumn[] = Object.freeze(['graph', 'ath', 'age', 'txns', 'volume24h', 'traders', 'change1h', 'change6h', 'change24h']);
+const periodWords: Record<ChangeWindow, string> = { '5m': '5 minutes', '1h': 'hour', '6h': '6 hours', '24h': '24 hours' };
+
+/** The header a column shows for the chosen period. */
+export function columnLabel(spec: ColumnSpec, period: ChangeWindow): string {
+  return spec.period ? `${spec.label} ${period}` : spec.label;
+}
+
+/** The spoken suffix for the chosen period, e.g. "Volume in the last 24 hours". */
+export function columnHint(spec: ColumnSpec, period: ChangeWindow): string | undefined {
+  return spec.period && spec.hint ? `${spec.hint} in the last ${periodWords[period]}` : spec.hint;
+}
+
+/** Only the 24h window serves volume, traders and trades; the change sorts in every window. */
+export function columnSortKey(spec: ColumnSpec, period: ChangeWindow): SortKey | undefined {
+  if (spec.id === 'change') return `change${period}`;
+  if (spec.id === 'volume') return period === '24h' ? 'volume24h' : undefined;
+  if (spec.id === 'traders') return period === '24h' ? 'traders' : undefined;
+  if (spec.id === 'txns') return period === '24h' ? 'txns' : undefined;
+  return spec.sortKey;
+}
+
+const optionalColumns: readonly OptionalColumn[] = Object.freeze(['graph', 'change', 'ath', 'age', 'volume', 'traders', 'txns']);
 
 export interface ExploreSettings {
   columns: ColumnVisibility;
@@ -47,7 +69,7 @@ export interface ExploreSettings {
 }
 
 export const defaultSettings: ExploreSettings = Object.freeze({
-  columns: Object.freeze({ graph: true, ath: true, age: true, txns: true, volume24h: true, traders: true, change1h: true, change6h: true, change24h: true }),
+  columns: Object.freeze({ graph: true, change: true, ath: true, age: true, volume: true, traders: true, txns: true }),
   density: 'default',
   view: 'table',
 });
@@ -93,9 +115,9 @@ export function useExploreSettings(): [ExploreSettings, (patch: Partial<ExploreS
 }
 
 export const densityRowClass: Record<Density, string> = {
-  dense: 'h-table-row-dense',
-  default: 'h-table-row',
-  comfortable: 'h-table-row-comfortable',
+  dense: 'h-table-row',
+  default: 'h-15',
+  comfortable: 'h-16',
 };
 
 export interface ColumnSettingsProps {

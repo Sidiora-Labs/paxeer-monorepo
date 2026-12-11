@@ -1,4 +1,4 @@
-export type SortKey = 'mcap' | 'age' | 'txns' | 'volume24h' | 'traders' | 'change1h' | 'change6h' | 'change24h';
+export type SortKey = 'mcap' | 'age' | 'txns' | 'volume24h' | 'traders' | 'change5m' | 'change1h' | 'change6h' | 'change24h';
 export type SortDirectionValue = 'asc' | 'desc';
 export type SortState = { key: SortKey; direction: SortDirectionValue } | null;
 
@@ -8,6 +8,7 @@ export const sortLabels: Record<SortKey, string> = {
   txns: '24h transactions',
   volume24h: '24h volume',
   traders: '24h traders',
+  change5m: '5m change',
   change1h: '1h change',
   change6h: '6h change',
   change24h: '24h change',
@@ -27,6 +28,7 @@ export interface SortableRow {
   txns: number | null;
   volume24h: number | null;
   traders: number | null;
+  change5m: number | null;
   change1h: number | null;
   change6h: number | null;
   change24h: number | null;
@@ -38,6 +40,7 @@ const sortField: Record<SortKey, keyof SortableRow> = {
   txns: 'txns',
   volume24h: 'volume24h',
   traders: 'traders',
+  change5m: 'change5m',
   change1h: 'change1h',
   change6h: 'change6h',
   change24h: 'change24h',

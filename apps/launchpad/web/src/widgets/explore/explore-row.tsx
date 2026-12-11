@@ -2,13 +2,14 @@
 import { surfaceSpacing } from '@/app/presentation-tokens';
 
 import { displayCoinText } from '@/utils/coin-text';
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Star } from 'lucide-react';
+import { Check, Copy, Star } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { MarketReadNotice } from '@/core/market/read-notice';
 import { useSparkline } from '@/core/market/use-sparkline';
-import { AgeChip, PercentPill, ProgressBar, Sparkline } from '@/ui/primitives';
+import { AgeChip, ProgressBar, Sparkline } from '@/ui/primitives';
+import type { ChangeWindow, StatValue } from '@/core/market/pool-stats-display';
 import { StatChange, StatDash } from '@/ui/shared/stat-value';
 import { formatCompactUsd, formatCount } from '@/utils/format';
 import { columnSpecs, densityRowClass, type ColumnId, type ColumnVisibility, type Density, type OptionalColumn } from './column-settings';
@@ -17,6 +18,9 @@ import { useVisible } from './use-visible';
 import { CoinIdentity } from './coin-identity';
 
 export const athUnavailableReason = "All-time high isn't tracked yet";
+
+/** The coin column stays put while the other columns scroll sideways under it. */
+export const stickyCoinCell = 'sticky left-0 z-20 bg-surface-1 md:static md:z-auto md:bg-transparent';
 
 export function visibleColumns(columns: ColumnVisibility): ColumnId[] {
   return columnSpecs.filter(spec => !(spec.id in columns) || columns[spec.id as OptionalColumn]).map(spec => spec.id);
@@ -51,30 +55,110 @@ function StarButton({ name, starred, onToggle, className }: StarButtonProps) {
   );
 }
 
+/* The reference graph box: about 110 x 40 px. */
+const graphSize = { width: 110, height: 40 } as const;
+
+export interface GraphCellProps {
+  closes: number[];
+  /** The chosen period's change: its sign picks the gain or loss colour of the line and its soft fill. */
+  change: StatValue<number>;
+  loading?: boolean;
+  label?: string;
+}
+
+/** The sparkline with a soft fill in the period's gain or loss colour; with no trades one flat muted line. */
+export function GraphCell({ closes, change, loading = false, label = '24h price' }: GraphCellProps) {
+  if (loading) return <Sparkline data={[]} loading label={label} {...graphSize} />;
+  if (closes.length < 2) {
+    return (
+      <svg role="img" aria-label={`${label}, no trades yet`} style={graphSize} viewBox={`0 0 ${graphSize.width} ${graphSize.height}`} preserveAspectRatio="none" className="shrink-0 overflow-visible">
+        <line x1={0} x2={graphSize.width} y1={graphSize.height / 2} y2={graphSize.height / 2} className="stroke-text-faint" style={{ strokeWidth: 'var(--sl-chart-stroke)' }} vectorEffect="non-scaling-stroke" />
+      </svg>
+    );
+  }
+  const direction = change.value === null || change.value === 0 ? 'auto' : change.value > 0 ? 'up' : 'down';
+  return <Sparkline data={closes} direction={direction} label={label} {...graphSize} />;
+}
+
+export interface AthCellProps {
+  /** Share of the all-time-high market cap the coin is at now, 0-100; null while it is not tracked. */
+  share: number | null;
+  value: number | null;
+}
+
+/** How near the coin is to its all-time high (a short bar) and the figure; the words alone while it is not tracked. */
+export function AthCell({ share, value }: AthCellProps) {
+  if (share === null || value === null) {
+    return <span title={athUnavailableReason} className="text-sm text-text-muted">Not yet</span>;
+  }
+  return (
+    <span className="inline-flex items-center gap-2">
+      <ProgressBar value={share} size={4} label="share of all-time-high market cap" width={surfaceSpacing(10)} />
+      <span data-numeric className="text-base font-semibold tabular-nums text-text">{formatCompactUsd(value)}</span>
+    </span>
+  );
+}
+
+function CopyAddress({ address, name }: { address: string; name: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      aria-label={copied ? `${name} address copied` : `Copy ${name} address`}
+      title={copied ? 'Copied' : 'Copy address'}
+      onClick={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        void navigator.clipboard?.writeText(address).then(() => setCopied(true), () => setCopied(false));
+      }}
+      className="relative z-10 hidden size-5 shrink-0 items-center justify-center rounded-xs text-text-faint md:inline-flex transition-colors duration-fast hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
+    >
+      {copied ? <Check aria-hidden="true" className="size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}
+    </button>
+  );
+}
+
 interface CoinCellProps {
   row: ExploreRowData;
 }
 
-/** Rank, avatar, name, ticker and age. Fixed width below xl so long names truncate and the table scrolls instead. */
+/** Avatar, name with its copy control, and the ticker alone under it. Fixed width below xl so long names truncate and the table scrolls instead. */
 function CoinCell({ row }: CoinCellProps) {
-  row = { ...row, name: displayCoinText(row.name, row.tokenAddress ?? row.poolAddress), symbol: displayCoinText(row.symbol, row.tokenAddress ?? row.poolAddress) };
+  const address = row.tokenAddress ?? row.poolAddress;
+  row = { ...row, name: displayCoinText(row.name, address), symbol: displayCoinText(row.symbol, address) };
   return (
-    <div className="flex w-36 min-w-0 items-center gap-2.5 md:w-56 xl:w-auto xl:min-w-56">
-      <span data-numeric className="w-5 shrink-0 text-right text-num-sm tabular-nums text-text-faint">
-        <span className="sr-only">Rank </span>{row.rank}
-      </span>
-      <CoinIdentity image={row.image} name={row.name} symbol={row.symbol} createdAt={row.createdAtMs} stage={row.stage}>
-        <Link prefetch={false}
-          href={row.href}
-          title={row.name}
-          className="block content-center truncate text-sm font-semibold text-text after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-focus"
-        >
-          {row.name}
-          <span className="sr-only">{row.mcap === null ? ', no market cap yet' : `, market cap ${formatCompactUsd(row.mcap)}`}</span>
-        </Link>
+    <div className="flex w-40 min-w-0 items-center md:w-60 xl:w-auto xl:min-w-60">
+      <CoinIdentity image={row.image} name={row.name} symbol={row.symbol} stage={row.stage} avatarClassName="size-control-height-md text-xs">
+        <span className="flex min-w-0 items-center gap-1">
+          <Link prefetch={false}
+            href={row.href}
+            title={row.name}
+            className="block min-w-0 content-center truncate text-base font-semibold text-text after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <span className="sr-only">Rank {row.rank}, </span>
+            {row.name}
+            <span className="sr-only">{row.mcap === null ? ', no market cap yet' : `, market cap ${formatCompactUsd(row.mcap)}`}</span>
+          </Link>
+          <CopyAddress address={address} name={row.name} />
+        </span>
       </CoinIdentity>
     </div>
   );
+}
+
+/** Why a period figure is a dash: only the 24h window serves volume, traders and trades. */
+export function periodUnservedReason(subject: string, period: ChangeWindow): string {
+  return `${period} ${subject} isn't served yet, only 24h`;
+}
+
+function PeriodCount({ value, subject, period, format }: { value: number | null; subject: string; period: ChangeWindow; format: (value: number | null) => string }) {
+  if (period !== '24h') return <StatDash reason={periodUnservedReason(subject.toLowerCase(), period)} subject={`${subject} ${period}`} />;
+  return <span data-numeric className={cn('text-base tabular-nums', value === null ? 'text-text-faint' : 'text-text')}>{format(value)}</span>;
 }
 
 export interface ExploreRowProps {
@@ -83,49 +167,42 @@ export interface ExploreRowProps {
   density: Density;
   starred: boolean;
   onToggleStar: (poolAddress: string) => void;
+  /** Statistics window of the period columns. */
+  period?: ChangeWindow;
 }
 
-export function ExploreRow({ row, columns, density, starred, onToggleStar }: ExploreRowProps) {
+export function ExploreRow({ row, columns, density, starred, onToggleStar, period = '24h' }: ExploreRowProps) {
   const ref = useRef<HTMLTableRowElement | null>(null);
   const visible = useVisible(ref);
   const sparkline = useSparkline(visible && columns.graph ? row.poolAddress : null);
+  const change = row.changes[period];
 
   const cells: Partial<Record<ColumnId, ReactNode>> = {
     coin: <CoinCell row={row} />,
     graph: sparkline.status === 'pending'
-      ? <Sparkline data={[]} loading label="24h price" />
-      : <><Sparkline data={sparkline.data?.closes ?? []} label="24h price" /><MarketReadNotice title="Price chart" failed={sparkline.isError} retained={sparkline.data !== undefined} error={sparkline.error} onRetry={() => { void sparkline.refetch(); }} /></>,
+      ? <GraphCell closes={[]} change={change} loading />
+      : <span className="inline-flex items-center"><GraphCell closes={sparkline.data?.closes ?? []} change={change} /><MarketReadNotice title="Price chart" failed={sparkline.isError} retained={sparkline.data !== undefined} error={sparkline.error} onRetry={() => { void sparkline.refetch(); }} /></span>,
     mcap: row.mcap === null
       ? <StatDash reason={row.mcapReason ?? 'No market cap yet'} subject="Market cap" />
-      : <span className="inline-flex flex-col items-end gap-0.5">
-          <span data-numeric title={row.circulatingMcapRaw ? `Circulating market cap ${formatCompactUsd(row.circulatingMcapRaw, { raw: true, compact: true })}` : undefined} className="text-num-sm font-bold tabular-nums text-text">{formatCompactUsd(row.mcap)}</span>
-          {row.change24h !== null ? <PercentPill value={row.change24h} arrow decimals={1} /> : null}
-        </span>,
-    ath: (
-      <span title={athUnavailableReason} className="inline-flex items-center gap-2 text-xs text-text-faint">
-        <ProgressBar value={null} label="share of all-time-high market cap" width={surfaceSpacing(10)} />
-        <span>Not yet</span>
-      </span>
-    ),
-    age: <AgeChip iso={row.createdAtMs} />,
-    txns: <span data-numeric className={cn('text-num-sm tabular-nums', row.txns === null ? 'text-text-faint' : 'text-text')}>{formatCount(row.txns)}</span>,
-    volume24h: <span data-numeric className={cn('text-num-sm tabular-nums', row.volume24h === null ? 'text-text-faint' : 'text-text')}>{formatCompactUsd(row.volume24h)}</span>,
-    traders: <span data-numeric className={cn('text-num-sm tabular-nums', row.traders === null ? 'text-text-faint' : 'text-text')}>{formatCount(row.traders)}</span>,
-    change1h: <StatChange change={row.changes['1h']} arrow />,
-    change6h: <StatChange change={row.changes['6h']} arrow />,
-    change24h: <StatChange change={row.changes['24h']} arrow />,
+      : <span data-numeric title={row.circulatingMcapRaw ? `Circulating market cap ${formatCompactUsd(row.circulatingMcapRaw, { raw: true, compact: true })}` : undefined} className="text-base font-semibold tabular-nums text-text">{formatCompactUsd(row.mcap)}</span>,
+    change: <StatChange change={change} variant="text" size="md" decimals={1} className="font-semibold" />,
+    ath: <AthCell share={null} value={null} />,
+    age: <AgeChip iso={row.createdAtMs} className="text-sm text-text-muted" />,
+    volume: <PeriodCount value={row.volume24h} subject="Volume" period={period} format={value => formatCompactUsd(value)} />,
+    traders: <PeriodCount value={row.traders} subject="Traders" period={period} format={formatCount} />,
+    txns: <PeriodCount value={row.txns} subject="Trades" period={period} format={formatCount} />,
     star: <StarButton name={displayCoinText(row.name, row.tokenAddress ?? row.poolAddress)} starred={starred} onToggle={() => onToggleStar(row.poolAddress)} />,
   };
 
   return (
-    <tr ref={ref} className={cn('relative border-b border-surface-3 transition-colors duration-fast hover:bg-surface-1', densityRowClass[density], row.change24h !== null && row.change24h > 0 && 'sl-row-wash-up', row.change24h !== null && row.change24h < 0 && 'sl-row-wash-down')}>
+    <tr ref={ref} className={cn('relative border-b border-surface-3 transition-colors duration-fast last:border-b-0 hover:bg-surface-hover', densityRowClass[density])}>
       {columnSpecs.map(spec => {
         if (spec.id in columns && !columns[spec.id as OptionalColumn]) return null;
         return (
           <td
             key={spec.id}
             data-numeric={spec.align === 'right' || undefined}
-            className={cn('px-3 align-middle whitespace-nowrap', alignClass(spec.align), spec.responsive)}
+            className={cn('px-3 align-middle whitespace-nowrap', alignClass(spec.align), spec.responsive, spec.id === 'coin' && stickyCoinCell)}
           >
             {cells[spec.id]}
           </td>

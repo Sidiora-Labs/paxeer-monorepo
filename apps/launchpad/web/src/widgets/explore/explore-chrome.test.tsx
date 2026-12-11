@@ -106,9 +106,9 @@ afterEach(async () => {
 });
 
 describe('preset tiers', () => {
-  it('keeps the first preset inline, two more from md and the rest from xl', () => {
+  it('keeps the first three presets inline from md and the rest from xl', () => {
     expect(presets.map((_, index) => presetTier(index))).toEqual([
-      'always',
+      'md',
       'md',
       'md',
       'xl',
@@ -124,6 +124,7 @@ describe('preset tiers', () => {
       'mcap',
     ]);
     expect(overflowPresets('narrow').map((preset) => preset.id)).toEqual([
+      'trending',
       'new',
       'movers',
       'volume',
@@ -135,7 +136,7 @@ describe('preset tiers', () => {
 });
 
 describe('PresetTabs', () => {
-  it('renders one row of neutral preset chips with one selected chip', () => {
+  it('renders one row of plain preset words with one underlined choice', () => {
     const html = renderToStaticMarkup(<PresetTabs active="trending" />);
     const doc = new dom.window.DOMParser().parseFromString(html, 'text/html');
     const nav = doc.querySelector('nav[aria-label="Explore presets"]')!;
@@ -145,7 +146,7 @@ describe('PresetTabs', () => {
     const links = [...nav.querySelectorAll('a')];
     expect(links.map((link) => link.textContent)).toEqual(presets.map((preset) => preset.label));
     expect(
-      links.filter((link) => link.className.includes('bg-surface-3')).map((link) => link.textContent),
+      links.filter((link) => link.className.includes('after:h-0.5')).map((link) => link.textContent),
     ).toEqual(['Trending']);
     expect(links[0].getAttribute('aria-current')).toBe('page');
     expect(links[0].getAttribute('href')).toBe('/explore');
@@ -154,32 +155,33 @@ describe('PresetTabs', () => {
     expect(html).not.toMatch(/\bborder\b|\bring-/);
   });
 
-  it('hides overflow presets by breakpoint and keeps a More trigger below xl', () => {
+  it('hides overflow presets by breakpoint and keeps one menu trigger below xl', () => {
     const html = renderToStaticMarkup(<PresetTabs active="trending" />);
     const doc = new dom.window.DOMParser().parseFromString(html, 'text/html');
     const items = [...doc.querySelectorAll('nav li')];
-    expect(items[0].className).not.toContain('hidden');
+    expect(items[0].className).toContain('hidden md:flex');
     expect(items[1].className).toContain('hidden md:flex');
     expect(items[2].className).toContain('hidden md:flex');
     expect(items[3].className).toContain('hidden xl:flex');
-    const more = doc.querySelector('button[aria-label="More presets"]')!;
-    expect(more.textContent).toBe('More');
+    const more = doc.querySelector('nav button[aria-haspopup]')!;
+    // The phone shows the chosen preset's name; from md the trigger reads More.
+    expect(more.querySelector('.md\\:hidden')!.textContent).toBe('Trending');
+    expect(more.querySelector('.md\\:inline')!.textContent).toBe('More');
     expect(more.parentElement!.className).toContain('xl:hidden');
   });
 
   it('carries a folded active preset on the More trigger', () => {
     const html = renderToStaticMarkup(<PresetTabs active="volume" />);
     const doc = new dom.window.DOMParser().parseFromString(html, 'text/html');
-    const more = doc.querySelector('button[aria-label="More presets"]')!;
-    expect(more.textContent).toContain('Volume');
-    expect(more.className).toContain('bg-surface-3');
-    expect(more.className).toContain('xl:bg-transparent');
+    const more = doc.querySelector('nav button[aria-haspopup]')!;
+    expect(more.querySelector('.md\\:inline')!.textContent).toBe('Volume');
+    expect(more.className).toContain('md:after:h-0.5');
   });
 
   it('lists only the presets hidden at the current width in the More menu', async () => {
     viewportWidth = 390;
     const node = await mount(<PresetTabs active="trending" />);
-    const trigger = node.querySelector<HTMLButtonElement>('button[aria-label="More presets"]')!;
+    const trigger = node.querySelector<HTMLButtonElement>('button[aria-label="Preset, Trending"]')!;
     await act(async () => {
       trigger.click();
     });
@@ -190,6 +192,7 @@ describe('PresetTabs', () => {
     expect(menu).not.toBeNull();
     const entries = [...menu.querySelectorAll('[role="menuitemradio"]')];
     expect(entries.map((entry) => entry.textContent)).toEqual([
+      'Trending',
       'New',
       'Movers',
       'Volume',
@@ -197,7 +200,7 @@ describe('PresetTabs', () => {
       'Unusual',
       'Market cap',
     ]);
-    expect(entries[2].getAttribute('href')).toBe('/explore?preset=volume');
+    expect(entries[3].getAttribute('href')).toBe('/explore?preset=volume');
   });
 
   it('marks the active preset inside the More menu at md', async () => {
@@ -248,7 +251,7 @@ describe('ExploreToolbar', () => {
     );
   }
 
-  it('keeps presets and quiet icon controls in one row', async () => {
+  it('keeps presets and quiet controls in one row', async () => {
     let toggled = 0;
     let picked: string | null = null;
     const node = await mount(
@@ -264,7 +267,7 @@ describe('ExploreToolbar', () => {
     );
     const row = node.firstElementChild!;
     expect(row.className).toContain('flex-nowrap');
-    expect(row.lastElementChild!.className).toContain('shrink-0');
+    expect(row.querySelector('[data-explore-controls]')!.className).toContain('shrink-0');
     expect(row.firstElementChild!.querySelector('[data-testid="leading"]')).not.toBeNull();
     const filter = node.querySelector<HTMLButtonElement>('button[aria-label="Filter"]')!;
     expect(filter.textContent).toBe('');
@@ -276,8 +279,8 @@ describe('ExploreToolbar', () => {
     expect(
       [...layout.querySelectorAll('[role="radio"]')].map((radio) => radio.getAttribute('aria-label')),
     ).toEqual(['Grid', 'Table']);
-    expect(layout.className).toContain('md:inline-flex');
-    expect([...layout.querySelectorAll('[role="radio"]')].every(radio => radio.textContent === '')).toBe(true);
+    expect(layout.className).toContain('inline-flex');
+    expect([...layout.querySelectorAll('[role="radio"] .md\\:inline')].map(word => word.textContent)).toEqual(['Grid', 'Table']);
     expect(filter.className).toContain('border-transparent');
     expect(filter.className).not.toContain('bg-surface-1');
     await act(async () => {
@@ -331,13 +334,13 @@ describe('ExploreTable columns', () => {
     expect(headers[0].textContent).toBe('Coin');
     expect(headers.map((th) => th.textContent ?? '')).toEqual(
       expect.arrayContaining([
-        expect.stringContaining('Graph'),
+        expect.stringContaining('Last 24h'),
         expect.stringContaining('ATH'),
-        expect.stringContaining('TXNS'),
-        expect.stringContaining('Traders'),
+        expect.stringContaining('Trades 24h'),
+        expect.stringContaining('Traders 24h'),
       ]),
     );
-    // Reference header weight: uppercase medium with sort carets.
+    // Reference header weight: sentence-case medium with sort carets.
     expect(
       headers.every(
         (th) =>
@@ -397,9 +400,9 @@ describe('Explore frame when the ranking fails', () => {
       expect(headers[0]).toBe('Coin');
       expect(headers).toEqual(
         expect.arrayContaining([
-          expect.stringContaining('Graph'),
-          expect.stringContaining('MCAP'),
-          expect.stringContaining('24H VOL'),
+          expect.stringContaining('Last 24h'),
+          expect.stringContaining('Market cap'),
+          expect.stringContaining('Volume 24h'),
         ]),
       );
       expect(node.querySelectorAll('tbody tr')).toHaveLength(0);
@@ -411,7 +414,7 @@ describe('Explore frame when the ranking fails', () => {
       expect(notice.className).toContain('bg-surface-2');
       expect(node.textContent).not.toContain('Failed to fetch');
       // The coin header keeps the coin cell width when no rows render.
-      expect(node.querySelector('thead th')!.className).toContain('min-w-42');
+      expect(node.querySelector('thead th')!.className).toContain('min-w-46');
     });
   }
 
@@ -436,16 +439,20 @@ describe('Explore frame when the ranking fails', () => {
     expect(node.querySelectorAll('thead th').length).toBe(columnSpecs.length);
   });
 
-  it('uses row hairlines without an outer frame or shadow', async () => {
+  it('sits in one card with a hairline edge, row hairlines and no shadow', async () => {
     const node = await mount(view(<StateNotice kind="error" error={failure} />));
+    const card = node.querySelector('[aria-label="Coin rankings"]')!;
+    expect(card.className).toContain('rounded-sm border border-surface-3 bg-surface-1');
     const line = node.querySelector('[data-explore-empty]')!;
-    expect(line.className).toBe('border-b border-surface-3');
+    expect(line.className).toBe('border-t border-surface-3');
+    expect(card.contains(line)).toBe(true);
+    // Apart from the card edge and the hairlines inside it, only controls carry an edge.
     const doc = new dom.window.DOMParser().parseFromString(
-      assertControlEdges(node.innerHTML.replaceAll('border-b border-surface-3', '')),
+      assertControlEdges(node.innerHTML.replaceAll(/border-[tb] border-surface-3|rounded-sm border border-surface-3/g, '')),
       'text/html',
     );
     const classes = [...doc.querySelectorAll('[class]')]
-      .map((el) => (el.getAttribute('class') ?? '').split(' ').filter(value => !['border-b', 'border-surface-3'].includes(value)).join(' '))
+      .map((el) => el.getAttribute('class') ?? '')
       .join(' ');
     expect(classes).not.toMatch(/(^|\s)(border|ring|divide|shadow)(-|\s|$)/);
   });

@@ -9,6 +9,7 @@ const row = (rank: number, overrides: Partial<FilterableRow> = {}): FilterableRo
   txns: rank * 10,
   volume24h: rank * 500,
   traders: rank,
+  change5m: null,
   change1h: rank - 2,
   change6h: null,
   change24h: 10 - rank,

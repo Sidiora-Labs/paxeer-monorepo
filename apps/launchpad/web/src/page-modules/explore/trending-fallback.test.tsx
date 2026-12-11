@@ -244,3 +244,25 @@ async function exploreOtherTabsKeepTheirEmptyState() {
   expect(occurrences(host, newestCoinsNotice)).toBe(0);
 }
 test(exploreOtherTabsKeepTheirEmptyState.name, { timeout: 30000 }, exploreOtherTabsKeepTheirEmptyState);
+
+async function exploreTitleTabsAndNoteFollowTheReference() {
+  configure({ trending: [], new: [poolA, poolB] });
+  const host = await mount();
+  await waitFor(() => shownRows(host) === 2);
+  // A 20 px semibold title, 24 px (16 px gap + 8 px margin) above the tab row.
+  const title = host.querySelector('h1')!;
+  expect(title.textContent).toBe('Explore coins');
+  expect(title.className).toContain('text-lg');
+  expect(title.className).toContain('font-semibold');
+  expect(title.className).not.toContain('font-bold');
+  expect(title.className).toContain('mb-2');
+  // The newest-coins note keeps its wording and sits inside the coin card, above the table.
+  const notice = Array.from(host.querySelectorAll('div')).find(node => node.textContent === newestCoinsNotice)!;
+  const card = host.querySelector('[aria-label="Coin rankings"]')!;
+  expect(card.contains(notice)).toBe(true);
+  expect(notice.compareDocumentPosition(card.querySelector('table')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // One set of period columns, named after the chosen period.
+  const cells = headers(host);
+  expect(cells.filter(text => text.startsWith('Change '))).toHaveLength(1);
+}
+test(exploreTitleTabsAndNoteFollowTheReference.name, { timeout: 30000 }, exploreTitleTabsAndNoteFollowTheReference);

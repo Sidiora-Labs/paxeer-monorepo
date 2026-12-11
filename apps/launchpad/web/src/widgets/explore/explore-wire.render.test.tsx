@@ -39,11 +39,11 @@ const { ExploreTable } = await import('./explore-table');
 const { ExploreGrid } = await import('./explore-grid');
 const { columnSpecs, defaultSettings } = await import('./column-settings');
 
-function Harness({ view }: { view: 'table' | 'grid' }) {
+function Harness({ view, period = '24h' }: { view: 'table' | 'grid'; period?: '5m' | '1h' | '6h' | '24h' }) {
   const state = useExploreRows('trending');
   if (state.stats.state !== 'ready' || state.rows.length === 0) return <p>loading</p>;
   return view === 'table'
-    ? <ExploreTable rows={state.rows} sort={null} onSort={() => undefined} columns={defaultSettings.columns} density="default" isStarred={() => false} onToggleStar={() => undefined} loading={false} hasMore={false} loadingMore={false} moreError={false} onLoadMore={() => undefined} empty={null} disclosure={null} caption="Trending coins" />
+    ? <ExploreTable rows={state.rows} sort={null} onSort={() => undefined} period={period} columns={defaultSettings.columns} density="default" isStarred={() => false} onToggleStar={() => undefined} loading={false} hasMore={false} loadingMore={false} moreError={false} onLoadMore={() => undefined} empty={null} disclosure={null} caption="Trending coins" />
     : <ExploreGrid rows={state.rows} isStarred={() => false} onToggleStar={() => undefined} loading={false} hasMore={false} loadingMore={false} moreError={false} onLoadMore={() => undefined} empty={null} disclosure={null} label="Trending coins" />;
 }
 
@@ -82,7 +82,7 @@ describe('explore rows from the recorded 2.2.0 v2 reads', () => {
     const row = cells(view.container, real);
     // totalSupplyValuationUsdlRaw 10098226981 (price x total supply), circulating $48.51 on hover.
     expect(row.mcap.textContent).toBe('$10.1K');
-    expect(row.mcap.querySelector('[data-numeric]')?.className).toContain('font-bold');
+    expect(row.mcap.querySelector('[data-numeric]')?.className).toContain('font-semibold');
     const coinRow = row.coin.closest('tr')!;
     expect(coinRow.className).toContain('border-b border-surface-3');
     expect(coinRow.className).not.toMatch(/(?:^|\s)bg-surface-[12](?:\s|$)|sl-row-wash/);
@@ -91,15 +91,20 @@ describe('explore rows from the recorded 2.2.0 v2 reads', () => {
     expect(row.txns.textContent).toBe('2');
     expect(row.traders.textContent).toBe('1');
     // Every baseline of the real pool is insufficient_history: a dash with the reason, never a number.
-    expect(row.change1h.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe(`Change: ${changeReason('1h', 'insufficient_history')}`);
-    expect(row.change6h.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe(`Change: ${changeReason('6h', 'insufficient_history')}`);
-    expect(row.change24h.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe(`Change: ${changeReason('24h', 'insufficient_history')}`);
+    expect(row.change.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe(`Change: ${changeReason('24h', 'insufficient_history')}`);
     // The frozen pre-2.2.0 example row has no window fields, so its cells say the field is not served.
     const legacy = cells(view.container, example);
-    expect(legacy.change1h.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe(`Change: ${changeReason('1h', undefined)}`);
     expect(legacy.traders.textContent).toBe('—');
     expect(view.container.textContent).not.toMatch(/not available yet/);
     view.unmount();
+    // The period chips switch the one set of period columns: the chosen window's change or its reason.
+    for (const period of ['1h', '6h'] as const) {
+      const windowed = mount(<Harness view="table" period={period} />);
+      await waitFor(() => windowed.container.querySelectorAll('tbody tr').length === 2 && (windowed.container.textContent ?? '').includes('$10.1K'));
+      expect(cells(windowed.container, real).change.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe(`Change: ${changeReason(period, 'insufficient_history')}`);
+      expect(cells(windowed.container, example).change.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe(`Change: ${changeReason(period, undefined)}`);
+      windowed.unmount();
+    }
   });
 
   it('renders the price and the top-10 and dev shares on the explore cards', async () => {

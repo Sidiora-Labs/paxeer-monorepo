@@ -11,6 +11,7 @@ import { ExploreToolbar } from './explore-toolbar';
 import { FilterPanel } from './filter-panel';
 import { activeFilterCount, applyFilters, cycleSort, emptyFilters, sortDisclosure, sortRows, type ExploreFilters, type SortKey, type SortState } from './sort';
 import type { ExploreRow } from './use-explore-rows';
+import type { ChangeWindow } from '@/core/market/pool-stats-display';
 
 export interface ExploreViewProps {
   rows: ExploreRow[];
@@ -27,7 +28,7 @@ export interface ExploreViewProps {
   /** Explains where the rows come from in the "sorted within loaded rows" disclosure. */
   sourceLabel: string;
   leading?: ReactNode;
-  /** Shown between the toolbar and the coins, e.g. to say the list is a fallback. */
+  /** Shown inside the coin card above the coins, e.g. to say the list is a fallback. */
   notice?: ReactNode;
   empty: ReactNode;
   caption: string;
@@ -39,11 +40,24 @@ export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, on
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [filters, setFilters] = useState<ExploreFilters>({ ...emptyFilters });
   const [userSort, setUserSort] = useState<SortState>(null);
+  /* The period chips: the home trending panel's windows, read from the same row fields (no extra request). */
+  const [period, setPeriod] = useState<ChangeWindow>('24h');
   const watchlist = useWatchlist();
   const filterPanelId = useId();
   const settingsPanelId = useId();
 
   useEffect(() => { setUserSort(null); }, [sortResetKey]);
+
+  const onPeriodChange = useCallback((next: ChangeWindow) => {
+    setPeriod(next);
+    /* A header sort follows its column into the new period; a column the period does not serve stops ordering. */
+    setUserSort(current => {
+      if (current === null) return current;
+      if (current.key.startsWith('change')) return { key: `change${next}`, direction: current.direction };
+      if (next !== '24h' && (current.key === 'volume24h' || current.key === 'traders' || current.key === 'txns')) return null;
+      return current;
+    });
+  }, []);
 
   const sort = userSort ?? defaultSort;
   const onSort = useCallback((key: SortKey) => {
@@ -82,6 +96,8 @@ export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, on
         settingsOpen={settingsOpen}
         settingsPanelId={settingsPanelId}
         onToggleSettings={() => setSettingsOpen(open => !open)}
+        period={period}
+        onPeriodChange={onPeriodChange}
       />
       {filterOpen ? (
         <FilterPanel id={filterPanelId} filters={filters} onChange={setFilters} loadedCount={rows.length} matchCount={filtered.length} onClose={() => setFilterOpen(false)} />
@@ -89,7 +105,6 @@ export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, on
       {settingsOpen ? (
         <ColumnSettings id={settingsPanelId} settings={settings} onChange={updateSettings} onClose={() => setSettingsOpen(false)} />
       ) : null}
-      {notice}
       {settings.view === 'grid' ? (
         <ExploreGrid
           rows={sorted}
@@ -103,6 +118,8 @@ export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, on
           empty={emptyView}
           disclosure={disclosure}
           label={caption}
+          period={period}
+          notice={notice}
         />
       ) : (
         <ExploreTable
@@ -121,6 +138,8 @@ export function ExploreView({ rows, loading, hasMore, loadingMore, moreError, on
           empty={emptyView}
           disclosure={disclosure}
           caption={caption}
+          period={period}
+          notice={notice}
         />
       )}
     </div>

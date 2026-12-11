@@ -197,8 +197,8 @@ async function r019ChangesUseOnePrecisionAcrossExploreSearchAndHome() {
   const search = renderToStaticMarkup(<SearchCoinRow id="s" active={false} name="Test" symbol="TEST" logo={null} mcapRaw="10000000000" change24h={row.change24h} address={pool} tokenAddress={token} kind="pool" onSelect={() => {}} />);
   const home = renderToStaticMarkup(<ol><TrendingRow row={toTrendingRow(row, '24h', null)} /></ol>);
   const decimals = [...percentDecimals(explore), ...percentDecimals(search), ...percentDecimals(home)];
-  // Explore: the pill under the market cap plus 1H, 6H and 24H; search: one pill; home: one change.
-  expect(percentDecimals(explore).length).toBeGreaterThanOrEqual(4);
+  // Explore: the chosen period's change; search: one pill; home: one change.
+  expect(percentDecimals(explore).length).toBeGreaterThanOrEqual(1);
   expect(percentDecimals(search)).toHaveLength(1);
   expect(percentDecimals(home)).toHaveLength(1);
   expect(new Set(decimals)).toEqual(new Set([1]));
