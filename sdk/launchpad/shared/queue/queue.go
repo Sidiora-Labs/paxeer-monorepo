@@ -115,8 +115,9 @@ var ErrGuardBusy = errors.New("queue: restoration epoch guard busy")
 // for it, and a guard that arrives during a cutover waits for the cutover and
 // is then refused. That wait is bounded by the statement timeout the
 // connection carries (and by ctx); a connection without one is bounded by ctx.
-// A cutover bounds its own wait for the table lock to one second, which bounds
-// the wait of a guard queued behind it.
+// A transaction that exposes no usable connection is bounded by
+// unreadableGuardBound (and by ctx). A cutover bounds its own wait for the
+// table lock to one second, which bounds the wait of a guard queued behind it.
 //
 // A refusal wraps ErrEpochRefused and a wait that ran out wraps ErrGuardBusy;
 // both, like every other failure, keep the database or context error.
@@ -125,7 +126,9 @@ func (g *EpochGuard) Assert(ctx context.Context, tx pgx.Tx) error {
 		return errors.New("queue: recovery guard and existing transaction required")
 	}
 	bounded, cancel := ctx, context.CancelFunc(func() {})
-	if limit := statementTimeout(tx); limit > 0 {
+	if limit, readable := statementTimeout(tx); !readable {
+		bounded, cancel = context.WithTimeout(ctx, unreadableGuardBound)
+	} else if limit > 0 {
 		bounded, cancel = context.WithTimeout(ctx, limit)
 	}
 	defer cancel()
@@ -152,15 +155,38 @@ func guardFailure(bounded context.Context, err error) error {
 	}
 }
 
+// unreadableGuardBound bounds the guard's wait when the transaction exposes no
+// usable connection to read the statement timeout from; it is the fixed bound
+// the guard used before it read that setting.
+const unreadableGuardBound = 150 * time.Millisecond
+
 // statementTimeout is the statement_timeout startup parameter of the
 // transaction's connection, as the shared pool sets it; zero when absent,
-// disabled or unreadable.
-func statementTimeout(tx pgx.Tx) time.Duration {
-	conn := tx.Conn()
-	if conn == nil || conn.Config() == nil {
-		return 0
+// disabled or unparseable. readable is false when the transaction exposes no
+// usable connection: Conn panics, returns nil, or returns a connection without
+// a configuration.
+func statementTimeout(tx pgx.Tx) (limit time.Duration, readable bool) {
+	config := connConfig(tx)
+	if config == nil {
+		return 0, false
 	}
-	return parseStatementTimeout(conn.Config().RuntimeParams["statement_timeout"])
+	return parseStatementTimeout(config.RuntimeParams["statement_timeout"]), true
+}
+
+// connConfig is the configuration of the transaction's connection, or nil when
+// the transaction exposes none. A pgx.Tx that is not backed by a connection
+// may panic in Conn; that panic is contained here.
+func connConfig(tx pgx.Tx) (config *pgx.ConnConfig) {
+	defer func() {
+		if recover() != nil {
+			config = nil
+		}
+	}()
+	conn := tx.Conn()
+	if conn == nil {
+		return nil
+	}
+	return conn.Config()
 }
 
 // parseStatementTimeout reads a PostgreSQL time setting the way the server

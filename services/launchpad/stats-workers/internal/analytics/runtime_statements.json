@@ -8691,7 +8691,7 @@
       "function": "EpochGuard.Assert",
       "call": 1,
       "expression": "\"SELECT \"+g.schema+\".assert_epoch($1,$2)\"",
-      "line": 132,
+      "line": 135,
       "sql": "SELECT recovery.assert_epoch($1,$2)",
       "kind": "SELECT",
       "tables": [],
@@ -8701,7 +8701,7 @@
       ],
       "sequences": [],
       "id": "sdk_launchpad_shared_queue_queue_EpochGuard.Assert_1",
-      "source_sha256": "ed66b94e1dd5f142c950cd22be32dcb04111bfaee46b97ee15676c03409c49ad"
+      "source_sha256": "190daf2962d410eede489bfb31b716a57e6cb2885cbb8196bab9cad7e8f6f71c"
     },
     {
       "file": "sdk/launchpad/shared/db/client.go",
