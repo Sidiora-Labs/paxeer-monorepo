@@ -207,18 +207,22 @@ describe('trending row', () => {
     const html = render(<ol><TrendingRow row={row} starred={false} onToggleStar={() => undefined} /></ol>);
     expect(html).toContain('Pepe Pax');
     expect(html).toContain('$0.0004567');
-    expect(html).toContain('$29.7K MC');
+    // The market cap is a plain figure; the accessible text names it.
+    expect(html).toContain('<span class="sr-only">Market cap </span>$29.7K');
+    expect(html).not.toContain('$29.7K MC');
     expect(html).toContain('+12.5%');
     expect(html).toContain('https://x.com/pepe');
-    expect(html).toContain('sl-row-wash-up');
+    expect(html).not.toContain('sl-row-wash-up');
+    expect(html).toContain('text-percent-up');
     expect(html).toContain('Add Pepe Pax to watchlist');
-    expect(html).toContain('min-h-list-row-lg');
+    expect(html).toContain('h-list-row');
+    expect(html).not.toContain('sl-hairline');
     expect(assertControlEdges(html)).not.toMatch(BORDER);
     const compact = render(<ol><TrendingRow row={{ ...row, change: null, changeReason: 'Not enough trading history for a 1-hour change yet.', price: null, priceReason: 'No trade yet, so there is no price.' }} density="compact" /></ol>);
     expect(compact).toContain('Change: Not enough trading history for a 1-hour change yet.');
     expect(compact).toContain('Price: No trade yet, so there is no price.');
     expect(compact).not.toContain('$0.00');
-    expect(compact).toContain('min-h-list-row');
+    expect(compact).toContain('h-table-row');
   });
 });
 
@@ -348,12 +352,13 @@ describe('dashboard board', () => {
     expect(html).toContain('--board-count:3');
     expect(html).toContain('lg:[--board-visible:3]');
     expect(html).toContain('board-wide:[--board-visible:4]');
-    // Flush columns: no board padding, square edges, a hairline seam between canvas columns.
-    expect(html).toContain('[--sl-dashboard-column-gap:var(--sl-edge-width)]');
+    // Cards on the page: 16 px to the page edges, the token gap between cards, no seam.
+    expect(html).not.toContain('[--sl-dashboard-column-gap:var(--sl-edge-width)]');
+    expect(html).toContain('bg-canvas px-4 pb-4 pt-2');
     expect(html).toContain('height:calc(100dvh - var(--shell-top))');
     const sections = html.match(/<section [^>]*class="[^"]*"/g) ?? [];
     expect(sections).toHaveLength(3);
-    for (const section of sections) expect(section).not.toMatch(/\brounded(-[a-z0-9]+)?\b/);
+    for (const section of sections) expect(section).toMatch(/\bhome-panel-card\b.*\brounded-sm\b/);
     // Callouts columns spend no tab row on the Live pill: on the server it is not rendered at all (no shift on hydration).
     const hot = html.slice(html.indexOf('<section aria-label="Hot callouts"'), html.indexOf('<section aria-label="Leaderboard"'));
     expect(hot).toContain('data-column-actions=""');

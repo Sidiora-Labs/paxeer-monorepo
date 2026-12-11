@@ -23,9 +23,8 @@ const { createRoot } = await import('react-dom/client');
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
 const { WagmiProvider, createConfig, http } = await import('wagmi');
 const { defineChain } = await import('viem');
-const { CalloutsFeedBody, FeedPauseButton } = await import('./callouts-widget');
+const { CalloutsFeedBody, FeedPauseButton, noTabRowSpacerClass } = await import('./callouts-widget');
 const { ColumnHeaderSlotContext } = await import('./column-slot');
-const { columnToolbarClass } = await import('./panel-state');
 const { TrendingColumn } = await import('./trending-widget');
 type FeedState = Parameters<typeof CalloutsFeedBody>[0]['state'];
 type ExploreState = Parameters<typeof TrendingColumn>[0]['explore'];
@@ -88,9 +87,8 @@ async function r117LivePillShowsLiveStatusAndPauseAction() {
 }
 
 function r014CalloutsEmptyStateLinesUpWithNeighbouringColumns() {
-  // In a board column the Live pill sits in the header, so the callouts body has no tab row above it
-  // while Trending and Leaderboard do: the empty state clears the same height as their tab row.
-  const toolbarHeight = /\bmin-h-(\d+)\b/.exec(columnToolbarClass)![1];
+  // In a board column the Live control sits in the header, so the callouts body has no tab row above it
+  // while Trending and Leaderboard do: a spacer as high as their tab row (h-11) sits above the centred state.
   const inColumn = parse(renderToStaticMarkup(
     <ColumnHeaderSlotContext.Provider value={null}>
       <CalloutsFeedBody feed="hot" filter="" state={emptyFeed} />
@@ -99,11 +97,15 @@ function r014CalloutsEmptyStateLinesUpWithNeighbouringColumns() {
   const heading = Array.from(inColumn.querySelectorAll('h3')).find(node => node.textContent === 'No hot callouts yet')!;
   expect(heading).toBeDefined();
   const panel = heading.closest('div.flex.w-full')!;
-  expect(panel.className.split(/\s+/)).toContain(`mt-${toolbarHeight}`);
+  expect(panel.className.split(/\s+/)).toContain('my-auto');
+  const spacer = panel.previousElementSibling!;
+  expect(spacer.getAttribute('aria-hidden')).toBe('true');
+  expect(spacer.className.split(/\s+/)).toEqual(noTabRowSpacerClass.split(' '));
+  expect(noTabRowSpacerClass).toContain('h-11');
   // Outside a column (inline control above the body) nothing is added.
   const standalone = parse(renderToStaticMarkup(<CalloutsFeedBody feed="hot" filter="" state={emptyFeed} />));
   const standaloneHeading = Array.from(standalone.querySelectorAll('h3')).find(node => node.textContent === 'No hot callouts yet')!;
-  expect(standaloneHeading.closest('div.flex.w-full')!.className).not.toMatch(/\bmt-\d+\b/);
+  expect(standaloneHeading.closest('div.flex.w-full')!.previousElementSibling).toBeNull();
 }
 
 function r015HomeChangeWindowPillShowsDropdownIndicator() {
@@ -119,11 +121,14 @@ function r015HomeChangeWindowPillShowsDropdownIndicator() {
       </QueryClientProvider>
     </WagmiProvider>,
   );
-  const select = parse(html).querySelector<HTMLSelectElement>('select[aria-label="Change window"]')!;
-  expect(select).not.toBeNull();
-  // The narrow-column pill keeps its dropdown indicator: the picker icon the compact variant hides is shown again.
-  const pill = select.parentElement!.parentElement!;
-  expect(pill.className.split(/\s+/)).toContain('[&_select::picker-icon]:block');
+  const trigger = parse(html).querySelector<HTMLButtonElement>('button[aria-haspopup="menu"][aria-label="Change window: 24h"]')!;
+  expect(trigger).not.toBeNull();
+  // The window menu keeps its dropdown indicator: a clock, the chosen window, then a chevron.
+  const icons = Array.from(trigger.querySelectorAll('svg')).map(icon => icon.getAttribute('class') ?? '');
+  expect(icons).toHaveLength(2);
+  expect(icons[0]).toContain('lucide-clock');
+  expect(icons[1]).toContain('lucide-chevron-down');
+  expect(trigger.textContent).toBe('24h');
 }
 
 describe('home minors', () => {

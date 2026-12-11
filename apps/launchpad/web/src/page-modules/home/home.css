@@ -8,3 +8,10 @@
     min-block-size: calc(100dvh - var(--shell-top));
   }
 }
+
+/* Home panels are cards on the page, and a panel's window menu is a small bordered control: a hairline
+   edge of low contrast on the card and on the menu's wrapper (the button inside stays borderless). */
+.home-panel-card,
+.home-window-menu {
+  border: var(--sl-edge-width) solid var(--sl-surface-3);
+}

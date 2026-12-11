@@ -7,6 +7,7 @@ import { Globe, MessageCircle, Star, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AgeChip, Avatar, StageBadge, type Stage } from '@/ui/primitives';
 import { StatChange } from '@/ui/shared/stat-value';
+import CopyAddress from '@/ui/shared/copy-address';
 import { formatSpotPrice } from '@/core/market/pool-stats-display';
 import { formatCompactUsd } from '@/utils/format';
 import { safeExternalDestination } from '@/core/app-foundation/navigation';
@@ -84,21 +85,21 @@ export function TrendingRow({ row, density = 'comfortable', starred = false, onT
   return (
     <li
       className={cn(
-        'sl-hairline relative flex flex-wrap items-center gap-x-3 gap-y-2 px-3 hover:bg-surface-1',
-        compact ? 'min-h-list-row' : 'min-h-list-row-lg',
-        changeWash(row.change),
+        'group relative flex items-center gap-3 px-4 hover:bg-surface-2',
+        compact ? 'h-table-row' : 'h-list-row',
         className,
       )}
       data-pool={row.poolAddress}
     >
-      <Avatar src={row.image} name={row.name} size={compact ? 'sm' : 'lg'} shape="square" decorative badge={row.stage && !compact ? <StageBadge stage={row.stage} size={launchpadGeometry.smallBadge} surface={1} /> : undefined} />
-      <div className="flex min-w-touch-target-min flex-1 flex-col gap-0.5">
-        <div className="flex min-w-0 items-baseline gap-1.5">
-          <Link prefetch={false} href={row.href} title={row.name} className="truncate text-sm font-semibold text-text after:absolute after:inset-0 after:content-['']">
+      <Avatar src={row.image} name={row.name} size={compact ? 'md' : 'lg'} shape="square" decorative className={compact ? undefined : 'size-control-height-md'} badge={row.stage && !compact ? <StageBadge stage={row.stage} size={launchpadGeometry.smallBadge} surface={1} /> : undefined} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Link prefetch={false} href={row.href} title={row.name} className="min-w-0 truncate text-base font-semibold text-text after:absolute after:inset-0 after:content-['']">
             {row.name}
           </Link>
+          {row.tokenAddress ? <CopyAddress address={row.tokenAddress} variant="icon" className="relative z-10 shrink-0 text-text-muted" /> : null}
         </div>
-        <div className="flex min-w-0 items-center gap-2 text-xs text-text-muted">
+        <div className="flex min-w-0 items-center gap-2 text-sm text-text-muted">
           <span className="truncate" title={row.symbol}>{row.symbol}</span>
           <AgeChip iso={row.createdAt ?? null} className="shrink-0 text-text-muted" />
           <span className="sr-only">
@@ -109,7 +110,7 @@ export function TrendingRow({ row, density = 'comfortable', starred = false, onT
               {row.socials.map(({ kind, url }) => {
                 const { Icon, label } = socialIcon[kind];
                 return (
-                  <a key={kind} href={url} target="_blank" rel="noopener noreferrer" aria-label={`${row.name} ${label}`} className="inline-flex size-4 items-center justify-center rounded-xs text-text-faint hover:bg-surface-hover hover:text-text">
+                  <a key={kind} href={url} target="_blank" rel="noopener noreferrer" aria-label={`${row.name} ${label}`} className="inline-flex size-4 items-center justify-center rounded-xs text-text-muted hover:bg-surface-hover hover:text-text">
                     <Icon aria-hidden="true" className="size-3" />
                   </a>
                 );
@@ -118,14 +119,14 @@ export function TrendingRow({ row, density = 'comfortable', starred = false, onT
           ) : null}
         </div>
       </div>
-      <div className="ml-auto flex shrink-0 flex-col items-end gap-0.5 whitespace-nowrap">
+      <div className="flex shrink-0 flex-col items-end whitespace-nowrap">
         {row.mcapRaw
-          ? <span data-numeric className="text-sm font-bold tabular-nums text-text">{`${formatCompactUsd(row.mcapRaw, { raw: true, compact: true })} MC`}</span>
-          : <span data-numeric title={row.mcapReason ?? 'No market cap yet'} aria-label={`Market cap: ${row.mcapReason ?? 'No market cap yet'}`} className="text-sm tabular-nums text-text-faint">—</span>}
+          ? <span data-numeric className="text-base font-semibold tabular-nums text-text"><span className="sr-only">Market cap </span>{formatCompactUsd(row.mcapRaw, { raw: true, compact: true })}</span>
+          : <span data-numeric title={row.mcapReason ?? 'No market cap yet'} aria-label={`Market cap: ${row.mcapReason ?? 'No market cap yet'}`} className="text-base tabular-nums text-text-faint">—</span>}
         {row.change === null ? (
-          <span data-numeric title={row.changeReason ?? 'No change yet'} aria-label={`Change: ${row.changeReason ?? 'No change yet'}`} className="text-xs tabular-nums text-text-faint">—</span>
+          <span data-numeric title={row.changeReason ?? 'No change yet'} aria-label={`Change: ${row.changeReason ?? 'No change yet'}`} className="text-sm tabular-nums text-text-faint">—</span>
         ) : (
-          <StatChange change={{ value: row.change, reason: row.changeReason }} variant="pill" arrow flash={flash} />
+          <StatChange change={{ value: row.change, reason: row.changeReason }} variant="text" size="md" flash={flash} />
         )}
       </div>
       {onToggleStar ? (
@@ -134,9 +135,12 @@ export function TrendingRow({ row, density = 'comfortable', starred = false, onT
           aria-label={starred ? `Remove ${row.name} from watchlist` : `Add ${row.name} to watchlist`}
           aria-pressed={starred}
           onClick={() => onToggleStar(!starred)}
-          className={cn('relative z-10 inline-flex size-7 shrink-0 items-center justify-center rounded-sm hover:bg-surface-hover', starred ? 'text-text' : 'text-text-faint hover:text-text')}
+          className={cn(
+            'relative z-10 -mr-2 inline-flex size-7 shrink-0 items-center justify-center rounded-xs transition-opacity duration-fast hover:bg-surface-hover',
+            starred ? 'text-text' : 'text-text-muted opacity-0 hover:text-text group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
+          )}
         >
-          <Star aria-hidden="true" className="size-icon-sm" fill={starred ? 'currentColor' : 'none'} />
+          <Star aria-hidden="true" className="size-icon-md" fill={starred ? 'currentColor' : 'none'} />
         </button>
       ) : null}
     </li>
@@ -149,8 +153,8 @@ export function TrendingRowSkeleton({ density = 'comfortable', count = 8 }: { de
     <ul aria-busy="true" className="flex flex-col">
       <li className="sr-only">Loading coins</li>
       {Array.from({ length: count }, (_, index) => (
-        <li key={index} aria-hidden="true" className={cn('flex items-center gap-3 px-3', compact ? 'h-list-row' : 'h-list-row-lg')}>
-          <span className={cn('sl-skeleton shrink-0 rounded-sm', compact ? 'size-avatar-sm' : 'size-avatar-lg')} />
+        <li key={index} aria-hidden="true" className={cn('flex items-center gap-3 px-4', compact ? 'h-table-row' : 'h-list-row')}>
+          <span className={cn('sl-skeleton shrink-0 rounded-xs', compact ? 'size-avatar-md' : 'size-control-height-md')} />
           <span className="flex flex-1 flex-col gap-1.5">
             <span className="sl-skeleton h-3 w-28" />
             <span className="sl-skeleton h-2.5 w-16" />

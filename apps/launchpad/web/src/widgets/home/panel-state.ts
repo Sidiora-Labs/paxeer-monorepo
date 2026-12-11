@@ -7,11 +7,11 @@ export const columnToolbarClass = 'flex min-h-10 shrink-0 flex-nowrap items-cent
 
 /**
  * Placement of a degraded-state chip (UnavailableState / ErrorState `variant="chip"`) inside a
- * column body: a compact pill under the toolbar, so the column frame, header and tab row keep
- * their layout instead of being replaced by a centred panel. The pill takes surface-2 on the
- * surface-1 column (background contrast only).
+ * column body: a compact pill centred in the card under the tab row, so the column frame, header
+ * and tab row keep their layout. The pill takes surface-2 on the surface-1 card (background
+ * contrast only).
  */
-export const columnNoticeClass = 'mx-2 my-1.5 self-start';
+export const columnNoticeClass = 'mx-4 my-auto self-center';
 
 /** The one state a ranking panel renders: skeleton, data (including empty), unsupported or error. */
 export type PanelState<T> = Loadable<T>;
