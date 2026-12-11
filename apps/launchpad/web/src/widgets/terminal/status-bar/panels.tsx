@@ -16,7 +16,7 @@ import { useWatchlistTicker, type TickerChip } from '@/shell/use-ticker';
 import { openAuthModal } from '@/shell/auth-modal-store';
 import { Avatar, Button, EmptyState, ErrorState, KeyValueRow, PercentPill, Skeleton, UnavailableState } from '@/ui/primitives';
 import { shortAddress, formatCompactUsd } from '@/utils/format';
-import { readPortfolio } from '@/widgets/profile/account-transport';
+import { isPortfolioPending, portfolioQuery, readPortfolio } from '@/widgets/profile/account-transport';
 import { sumUnrealized } from '@/widgets/profile/portfolio-transport';
 import { useAccountSession } from '@/widgets/profile/use-account-session';
 import { usePrivateAccountQuery } from '@/widgets/profile/use-private-account-query';
@@ -125,9 +125,10 @@ function signedTone(raw: string | null): string {
 }
 
 function PnlSummary({ wallet }: { wallet: string }) {
-  const portfolio = usePrivateAccountQuery('portfolio-summary', () => readPortfolio(), [], wallet);
-  const value = loadable(portfolio, 'IF_CONNECTED_PORTFOLIO_V3');
+  const portfolio = usePrivateAccountQuery(portfolioQuery.name, () => readPortfolio(), portfolioQuery.selection, wallet);
+  const value = loadable(portfolio, 'IF_CONNECTED_PORTFOLIO_V3', isPortfolioPending);
   if (value.state !== 'ready') return <LoadableState value={value} title="PnL tracker" signedOut="Sign in to track your PnL" />;
+  if (value.pending) return <EmptyState variant="panel" icon={LineChart} title="Your portfolio is being built" body="We're loading your positions. Check back in a minute." />;
   const { summary, positions, next } = value.data.data;
   const unrealized = sumUnrealized(positions, Boolean(next));
   const realizedRaw = summary.realizedPnlRaw ?? summary.knownRealizedSubtotalUsdlRaw;

@@ -11,7 +11,7 @@ import { useWalletIdentities } from '@/core/market/use-wallet-identities';
 import { bpsToPercent } from '@/core/market/market-units';
 import { isSignedOutError, toUnsupported, type Unsupported } from '@/core/market/unsupported';
 import { useTokenMetadataBatch } from '@/hooks/market/use-token-metadata';
-import { readPortfolio } from '@/widgets/profile/account-transport';
+import { isPortfolioPending, portfolioQuery, readPortfolio } from '@/widgets/profile/account-transport';
 import { usePrivateAccountQuery } from '@/widgets/profile/use-private-account-query';
 import { formatPercent, shortAddress, formatCompactUsd } from '@/utils/format';
 import { useRecentViewed } from './use-global-search';
@@ -103,7 +103,7 @@ export function useWatchlistTicker(): TickerFeed {
 
 /** The signed-in wallet's token positions from IF_CONNECTED_PORTFOLIO_V3 (`/v3/me/portfolio`) with unrealised PnL. */
 export function useHoldingsTicker(): TickerFeed {
-  const portfolio = usePrivateAccountQuery('ticker-portfolio', () => readPortfolio());
+  const portfolio = usePrivateAccountQuery(portfolioQuery.name, () => readPortfolio(), portfolioQuery.selection);
   const positions = useMemo(() => (portfolio.data?.data.positions ?? []).filter(row => /^[1-9][0-9]*$/.test(row.balanceRaw)), [portfolio.data]);
   const tokens = useMemo(() => positions.map(row => row.tokenAddress.toLowerCase()), [positions]);
   const metadata = useTokenMetadataBatch(tokens);
@@ -116,6 +116,7 @@ export function useHoldingsTicker(): TickerFeed {
     const error = portfolio.error;
     return { state: 'error', error, retry: () => { void portfolio.refetch(); } };
   }
+  if (portfolio.data && isPortfolioPending(portfolio.data)) return { state: 'ready', chips: [], emptyText: 'Your portfolio is being built', emptyShort: 'Portfolio being built' };
   if (positions.length === 0) return { state: 'ready', chips: [], emptyText: 'No coins held yet', emptyShort: 'No holdings yet' };
   const chips = positions.map<TickerChip>(row => {
     const token = row.tokenAddress.toLowerCase();

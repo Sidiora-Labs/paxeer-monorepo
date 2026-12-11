@@ -6,7 +6,7 @@ import { Calculator } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button, DisclosureRow, FormField, KeyValueRow, SegmentedControl, Skeleton, humanError } from '@/ui/primitives';
 import { exactAmount } from './account-disclosure';
-import { downloadExport, readExport, readInterval, readPortfolio, requestExport, type ExportJob, type TrackedPortfolio, type UtcInterval } from './account-transport';
+import { downloadExport, isPortfolioPending, portfolioQuery, readExport, readInterval, readPortfolio, requestExport, type ExportJob, type TrackedPortfolio, type UtcInterval } from './account-transport';
 import { MaskedAmount } from './balance-visibility';
 import NetWorthChart from './net-worth-chart';
 import { usePrivateAccountQuery } from './use-private-account-query';
@@ -34,7 +34,7 @@ export default function PositionsTab({ walletAddress, canShare, defaultOpen = fa
   const [cursor, setCursor] = useState<string>();
   const [job, setJob] = useState<{ scope: string; job: ExportJob } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const portfolio = usePrivateAccountQuery('portfolio', () => readPortfolio(cursor), [cursor ?? ''], walletAddress);
+  const portfolio = usePrivateAccountQuery(portfolioQuery.name, () => readPortfolio(cursor), cursor ? [cursor] : portfolioQuery.selection, walletAddress);
   const history = usePrivateAccountQuery('history', () => readInterval(interval), [interval.from, interval.to, interval.interval], walletAddress);
   const scope = portfolio.session?.session.sessionId;
   const exportJob = job && job.scope === scope ? job.job : null;
@@ -76,7 +76,8 @@ export default function PositionsTab({ walletAddress, canShare, defaultOpen = fa
   }
 
   if (!portfolio.owner) return <p className="px-1 py-2 text-sm text-text-muted">Sign in with this wallet to see your PnL details.</p>;
-  const value = portfolio.data;
+  const building = portfolio.data ? isPortfolioPending(portfolio.data) : false;
+  const value = building ? undefined : portfolio.data;
   const summary = value?.data.summary;
 
   return (
@@ -92,6 +93,7 @@ export default function PositionsTab({ walletAddress, canShare, defaultOpen = fa
           <h3 className="text-sm font-bold text-text">Your trades</h3>
           <p className="text-xs text-text-muted">Market values are in dollars. Network fees are paid in PAX.</p>
           {portfolio.isPending ? <Skeleton variant="rows" rows={3} label="Loading PnL" /> : null}
+          {building ? <p role="status" className="rounded-md bg-surface-3 p-3 text-sm text-text-muted">Your portfolio is being built. We're loading your positions. Check back in a minute.</p> : null}
           {portfolio.error ? <><p role="alert" className="text-sm text-danger">{humanError(portfolio.error)}</p><Button variant="secondary" size="sm" onClick={() => { void portfolio.refetch(); }}>Retry positions</Button></> : null}
           {value && summary ? (
             <dl className="flex flex-col gap-0.5">

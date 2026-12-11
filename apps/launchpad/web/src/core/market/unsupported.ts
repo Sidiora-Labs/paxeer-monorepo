@@ -4,7 +4,8 @@ import { isTransientError } from '@/core/transient-retry';
 import { userFacingMessage } from '@/core/user-facing-error';
 
 export interface Unsupported { state: 'unsupported'; operation: string; status: number | null; message: string; notServed?: boolean; error?: unknown; retry?: () => void }
-export type Loadable<T> = { state: 'loading' } | { state: 'ready'; data: T; stale?: boolean } | Unsupported | { state: 'error'; error: Error; retry(): void };
+/** `pending`: the read answered, but the data it describes is still being built (for example a portfolio before its first snapshot). */
+export type Loadable<T> = { state: 'loading' } | { state: 'ready'; data: T; stale?: boolean; pending?: boolean } | Unsupported | { state: 'error'; error: Error; retry(): void };
 
 export const unsupportedStatuses: ReadonlySet<number> = new Set([404, 501, 503, 412]);
 
@@ -41,17 +42,22 @@ export function toUnsupported(operation: string, error: unknown): Unsupported | 
  * successful with its data), so the caller stays on its skeleton or last-good
  * rows; a refetch whose transient retries ran out also keeps the last-good
  * data instead of replacing it with an error.
+ *
+ * `isPending` marks a successful answer whose data is still being built: the
+ * result stays `ready` (the route is served) with `pending: true`, which is
+ * never the "not served here" marker a 404 produces.
  */
-export function loadable<T>(query: Pick<UseQueryResult<T>, 'status' | 'data' | 'error' | 'refetch'>, operation: string): Loadable<T> {
+export function loadable<T>(query: Pick<UseQueryResult<T>, 'status' | 'data' | 'error' | 'refetch'>, operation: string, isPending?: (data: T) => boolean): Loadable<T> {
   if (query.status === 'pending') return { state: 'loading' };
-  if (query.status === 'error' && query.data !== undefined && isTransientError(query.error)) return { state: 'ready', data: query.data, stale: true };
+  if (query.status === 'error' && query.data !== undefined && isTransientError(query.error)) return { state: 'ready', data: query.data, stale: true, ...(isPending?.(query.data) ? { pending: true } : {}) };
   if (query.status === 'error') {
     const marker = toUnsupported(operation, query.error);
     if (marker) return { ...marker, error: query.error, retry: () => { void query.refetch(); } };
     const error = query.error instanceof Error ? query.error : new Error(String(query.error));
     return { state: 'error', error, retry: () => { void query.refetch(); } };
   }
-  return { state: 'ready', data: query.data as T };
+  const data = query.data as T;
+  return isPending?.(data) ? { state: 'ready', data, pending: true } : { state: 'ready', data };
 }
 
 /**

@@ -70,7 +70,7 @@ func writeFailure(w http.ResponseWriter, e error) {
 		status = 410
 		code = "RESOURCE_DELETED"
 		retry = false
-	case errors.Is(e, ErrNotFound) || errors.Is(e, pgx.ErrNoRows):
+	case errors.Is(e, ErrNotFound) || errors.Is(e, ErrNoSnapshot) || errors.Is(e, pgx.ErrNoRows):
 		status = 404
 		code = "NOT_FOUND"
 		retry = false

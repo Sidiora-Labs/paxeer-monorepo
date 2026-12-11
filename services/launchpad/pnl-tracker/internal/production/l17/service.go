@@ -3,6 +3,7 @@ package l17
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -10,9 +11,20 @@ import (
 
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/auth"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 )
 
 var ErrUnavailable = errors.New("portfolio dependency unavailable")
+
+// ErrNoSnapshot reports that no portfolio snapshot has been committed for the
+// wallet yet. It still matches pgx.ErrNoRows, so visitors and the v2 owner
+// route keep answering NOT_FOUND; the v3 owner route answers it with a pending
+// portfolio instead.
+var ErrNoSnapshot = fmt.Errorf("portfolio snapshot not built yet: %w", pgx.ErrNoRows)
+
+// qualityPending marks a portfolio whose first snapshot is still being built.
+const qualityPending = statusPending
+
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$|^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 func validUUID(s string) bool { return uuidPattern.MatchString(s) }
@@ -76,6 +88,9 @@ func (r Repository) latest(ctx context.Context, wallet string, now time.Time, vi
 	var id, revision string
 	var expires time.Time
 	e = r.Pool.QueryRow(ctx, "SELECT id::text,revision::text,expires_at FROM portfolio_snapshots WHERE wallet=$1 ORDER BY portfolio_snapshots.revision DESC LIMIT 1", wallet).Scan(&id, &revision, &expires)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return "", "", time.Time{}, ErrNoSnapshot
+	}
 	if e == nil && !visitor && !now.Before(expires) {
 		return "", "", expires, ErrRestart
 	}
@@ -189,6 +204,22 @@ func (s Service) portfolio(ctx context.Context, wallet, token string, limit int,
 	return out, nil
 }
 
+// PendingPortfolio is the owner's answer while the first snapshot is still
+// being built: no positions, zero subtotals, unknown values and both qualities
+// "pending". The empty snapshot id and zero projection revision bind no
+// cursor, so the caller reads again instead of paging.
+func PendingPortfolio(wallet string, now time.Time) PortfolioResponse {
+	summary := Summary{
+		Wallet:                       wallet,
+		PricedSubtotalUsdlRaw:        "0",
+		KnownRealizedSubtotalUsdlRaw: "0",
+		BasisQuality:                 qualityPending,
+		PricingQuality:               qualityPending,
+		Watermark:                    Watermark{ChainID: "125", Height: "0", ProjectionRevision: "0", ObservedAt: now.Format("2006-01-02T15:04:05.000Z"), Integrity: qualityPending},
+	}
+	return PortfolioResponse{Page: Page{Summary: summary, Positions: []Position{}}, Errors: map[string][]string{}, QuoteAsset: symbolUSDL, Decimals: 6, Algorithm: Algorithm}
+}
+
 func AuthorizePortfolioSubscription(p auth.IdentityPrincipal, wallet, origin string) error {
 	if e := RequireOwner(wallet, p.Wallet); e != nil {
 		return e
@@ -234,7 +265,11 @@ func (s Service) portfolioV3HTTP(w http.ResponseWriter, r *http.Request, wallet 
 			return
 		}
 	}
-	result, e := s.portfolio(r.Context(), wallet, query.Get("cursor"), limit, time.Now().UTC(), visitor)
+	now := time.Now().UTC()
+	result, e := s.portfolio(r.Context(), wallet, query.Get("cursor"), limit, now, visitor)
+	if e != nil && !visitor && query.Get("cursor") == "" && errors.Is(e, ErrNoSnapshot) {
+		result, e = PendingPortfolio(wallet, now), nil
+	}
 	if e != nil {
 		writeFailure(w, e)
 		return
