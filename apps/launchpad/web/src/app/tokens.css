@@ -802,13 +802,18 @@
   .sl-sheet {
     animation: sl-sheet-in var(--sl-duration-slow) var(--sl-ease);
   }
+  /* A phone sheet sits on the screen's bottom edge over the bottom navigation (also on the
+     contained path, outside the top layer) and keeps its content clear of the home indicator. */
   @media (width < 48rem) {
     .sl-native-dialog.sl-sheet {
+      position: fixed;
       inset: auto 0 0;
+      z-index: var(--sl-z-modal);
       margin: 0;
       width: 100%;
       max-width: 100%;
       max-height: var(--sl-drawer-max-height);
+      padding-bottom: env(safe-area-inset-bottom, 0rem);
       border-radius: var(--sl-radius-sheet) var(--sl-radius-sheet) 0 0;
     }
   }
