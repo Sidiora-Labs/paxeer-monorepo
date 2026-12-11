@@ -1,6 +1,6 @@
 'use client';
-import type { ReactNode } from 'react';
-import { Info } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronRight, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { marketLimits } from '@/page-modules/token/market-session';
 import { LoadMore, SortHeader, Tooltip } from '@/ui/primitives';
@@ -38,6 +38,31 @@ export interface ExploreTableProps {
 
 /** The coin cell is w-36 (md:w-56, xl:min-w-56) plus px-3; the header holds that width when no rows render. */
 const coinHeaderMinWidth = 'min-w-42 md:min-w-62';
+
+/**
+ * True while columns sit past the scroller's right edge (a phone shows the first three or four):
+ * drives the edge cue. Measured on scroll and resize, like the home board's scroll rail.
+ */
+function useMoreToTheRight(rowCount: number) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const measure = () => setMore(element.scrollLeft + element.clientWidth < element.scrollWidth - 1);
+    measure();
+    element.addEventListener('scroll', measure, { passive: true });
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(element);
+    window.addEventListener('resize', measure);
+    return () => {
+      element.removeEventListener('scroll', measure);
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [rowCount]);
+  return { ref, more };
+}
 
 function SkeletonRows({
   count,
@@ -108,6 +133,7 @@ export function ExploreTable({
   disclosure,
   caption,
 }: ExploreTableProps) {
+  const scroller = useMoreToTheRight(rows.length);
   const footer = (
     <>
       {disclosure ? (
@@ -132,6 +158,7 @@ export function ExploreTable({
       <div className="relative">
         {/* relative clips the sr-only header text; inline-size containment keeps the table's width out of the page's intrinsic size, so it scrolls here instead of widening the page */}
         <div
+          ref={scroller.ref}
           role="region"
           aria-label="Coin rankings table"
           tabIndex={0}
@@ -208,13 +235,22 @@ export function ExploreTable({
             </tbody>
           </table>
         </div>
-        {/* The notice stays below the headers and outside the horizontal scroller. */}
-        {!loading && rows.length === 0 ? (
-          <div data-explore-empty className="border-b border-surface-3">
-            {empty}
-          </div>
-        ) : null}
+        {/* Edge cue: more columns past the right edge fade out under a chevron; it goes once the last column is in view. */}
+        <div
+          aria-hidden="true"
+          data-scroll-cue=""
+          hidden={!scroller.more}
+          className="pointer-events-none absolute inset-y-0 right-0 flex w-10 items-start justify-end bg-linear-to-l from-canvas to-transparent pt-2.5 text-text-muted"
+        >
+          <ChevronRight className="size-icon-sm" />
+        </div>
       </div>
+      {/* The notice stays below the headers and outside the horizontal scroller (and its edge cue). */}
+      {!loading && rows.length === 0 ? (
+        <div data-explore-empty className="border-b border-surface-3">
+          {empty}
+        </div>
+      ) : null}
       {footer}
     </div>
   );

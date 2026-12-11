@@ -51,6 +51,9 @@ export const timeframeSegments: SegmentOption<Timeframe>[] = timeframes.map(valu
  */
 export const timeframeSegmentsMinWidth = 376;
 
+/** Shows the compact pill's dropdown indicator (the compact variant hides it). */
+export const changeWindowIndicatorClass = '[&_select::picker-icon]:block';
+
 /** The row's change or baseline reason for the selected statistics window. */
 export function changeFor(row: Pick<ExploreRow, 'changes'>, timeframe: Timeframe): StatValue<number> {
   return row.changes[timeframe];
@@ -138,7 +141,8 @@ export function TrendingColumn({ filter, density, category, setCategory, explore
         <div data-timeframe="segments" className="ml-auto hidden @min-column-timeframes:flex">
           <SegmentedControl label="Change window" options={timeframeSegments} value={timeframe} onChange={setTimeframe} size="sm" shape="sm" compact />
         </div>
-        <SelectPill label="Change window" className="ml-auto @min-column-timeframes:hidden" options={timeframeOptions} value={timeframe} onChange={setTimeframe} size="sm" compact />
+        {/* Compact pill, but its picker icon stays: the space it holds would otherwise read as an empty right half. */}
+        <SelectPill label="Change window" className={cn('ml-auto @min-column-timeframes:hidden', changeWindowIndicatorClass)} options={timeframeOptions} value={timeframe} onChange={setTimeframe} size="sm" compact />
       </div>
       <div className={cn('flex flex-col', !standalone && 'min-h-0 flex-1 overflow-y-auto')}>
         {rows.length > 0 && showingNewest ? (

@@ -592,7 +592,7 @@ describe('column tab rows never clip a control', () => {
       ).toBe(false);
     }
     const trigger = toolbar.querySelector<HTMLSelectElement>('select[aria-label="Change window"]')!;
-    // Value-only pill: no chevron, compact padding, the full name on hover, pinned to the row's right slot.
+    // Compact pill: no svg in the select (its picker icon is the chevron), compact padding, the full name on hover, pinned to the row's right slot.
     expect(trigger.querySelector('svg')).toBeNull();
     expect(trigger.parentElement?.className.split(/\s+/)).toContain('px-2');
     expect(trigger.className.split(/\s+/)).toEqual(

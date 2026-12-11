@@ -99,7 +99,7 @@ export function ExploreRow({ row, columns, density, starred, onToggleStar }: Exp
       ? <StatDash reason={row.mcapReason ?? 'No market cap yet'} subject="Market cap" />
       : <span className="inline-flex flex-col items-end gap-0.5">
           <span data-numeric title={row.circulatingMcapRaw ? `Circulating market cap ${formatCompactUsd(row.circulatingMcapRaw, { raw: true, compact: true })}` : undefined} className="text-num-sm font-bold tabular-nums text-text">{formatCompactUsd(row.mcap)}</span>
-          {row.change24h !== null ? <PercentPill value={row.change24h} arrow /> : null}
+          {row.change24h !== null ? <PercentPill value={row.change24h} arrow decimals={1} /> : null}
         </span>,
     ath: (
       <span title={athUnavailableReason} className="inline-flex items-center gap-2 text-xs text-text-faint">

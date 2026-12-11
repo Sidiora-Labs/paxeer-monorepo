@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Megaphone, Pause, Play } from 'lucide-react';
+import { Circle, Megaphone, Pause, Play } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { EmptyState, ErrorState, UnavailableState } from '@/ui/primitives';
 import { useFeed, type FeedOrder } from '@/core/market/use-feed';
@@ -13,6 +13,13 @@ import { useCalloutStats } from '@/widgets/social/hot-callouts-panel';
 import type { WidgetProps } from './widget-registry';
 import { columnToolbarClass } from './panel-state';
 import { useColumnHeaderSlot } from './column-slot';
+
+/**
+ * In a board column the Live pill sits in the header, so the callouts body has no tab row while the
+ * neighbouring columns (Trending, Leaderboard) do: the empty state clears the same height
+ * (columnToolbarClass min-h-10) so the empty states of a row of columns line up.
+ */
+const noTabRowEmptyOffset = 'mt-10';
 
 export type CalloutsFeed = 'latest' | 'hot';
 
@@ -93,18 +100,23 @@ export function useCalloutsFeed(feed: CalloutsFeed, filter: string): CalloutsFee
   };
 }
 
-/** Live / paused toggle for a callouts feed. */
+/**
+ * Live / paused toggle for a callouts feed. A dot carries the status (success while live), the icon
+ * the action the click takes (pause while live, play while paused), and the hover text says both.
+ */
 export function FeedPauseButton({ state, compact = false, className }: { state: Pick<CalloutsFeedState, 'paused' | 'pending' | 'togglePause'>; compact?: boolean; className?: string }) {
   const { paused, pending } = state;
   return (
     <button
       type="button"
       aria-pressed={paused}
+      title={paused ? 'Paused. Resume live updates' : 'Live updates on. Click to pause'}
       onClick={state.togglePause}
       className={cn('inline-flex h-control-height-sm shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill border border-transparent text-xs font-medium focus-visible:bg-surface-hover focus-visible:text-text', compact ? 'px-2' : 'px-3', paused ? 'bg-surface-3 text-text' : 'bg-surface-2 text-text-muted hover:bg-surface-hover hover:text-text', className)}
     >
-      {paused ? <Play aria-hidden="true" className="size-3" /> : <Pause aria-hidden="true" className="size-3" />}
+      <Circle aria-hidden="true" data-feed-status={paused ? 'paused' : 'live'} className={cn('size-2 shrink-0 fill-current', paused ? 'text-text-faint' : 'text-success')} />
       <span className={cn(compact && 'sr-only @min-column-icon:not-sr-only')}>{paused ? (pending > 0 ? `Paused, ${pending} new` : 'Paused') : 'Live'}</span>
+      {paused ? <Play aria-hidden="true" className="size-3" /> : <Pause aria-hidden="true" className="size-3" />}
     </button>
   );
 }
@@ -112,6 +124,7 @@ export function FeedPauseButton({ state, compact = false, className }: { state: 
 /** The feed body: skeleton, unavailable, error, empty or the callout cards. A polite live region only while live. */
 export function CalloutsFeedBody({ feed, filter, state, className }: { feed: CalloutsFeed; filter: string; state: CalloutsFeedState; className?: string }) {
   const { page, visible, statsFor, paused } = state;
+  const inColumn = useColumnHeaderSlot() !== undefined;
   return (
     <div aria-live={paused ? 'off' : 'polite'} aria-busy={page.state === 'loading'} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto', className)}>
       {page.state === 'loading' ? (
@@ -124,7 +137,7 @@ export function CalloutsFeedBody({ feed, filter, state, className }: { feed: Cal
       ) : page.state === 'error' ? (
         <ErrorState variant="chip" className="self-start" message="Couldn't load callouts" error={page.error} onRetry={page.retry} />
       ) : visible.length === 0 ? (
-        <EmptyState icon={Megaphone} className="[&_p]:text-balance" title={filter.trim() ? 'No callouts match this filter' : calloutsEmpty[feed].title} body={filter.trim() ? `Nothing matches "${filter.trim()}"` : calloutsEmpty[feed].body} />
+        <EmptyState icon={Megaphone} className={cn('[&_p]:text-balance', inColumn && noTabRowEmptyOffset)} title={filter.trim() ? 'No callouts match this filter' : calloutsEmpty[feed].title} body={filter.trim() ? `Nothing matches "${filter.trim()}"` : calloutsEmpty[feed].body} />
       ) : (
         visible.map(callout => <CalloutCard key={`${callout.source}:${callout.id}`} callout={callout} stats={statsFor(callout.poolAddress)} />)
       )}
