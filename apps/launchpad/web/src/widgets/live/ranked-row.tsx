@@ -50,6 +50,7 @@ export function RankedRow({ sort, entries, creatorLabel, loading = false, placeh
   return (
     <section data-live-row={sort} aria-label={liveSortLabels[sort]} className={cn('flex flex-col gap-4', className)}>
       <SectionHeader
+        className="items-center"
         title={<span className="text-md">{liveSortLabels[sort]}</span>}
         level={2}
         loading={loading}

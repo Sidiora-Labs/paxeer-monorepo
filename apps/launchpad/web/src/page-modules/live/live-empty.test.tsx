@@ -136,9 +136,9 @@ describe('live pages with an empty directory', () => {
       const section = link.ancestors.find(element => element.tag === 'section' && element.attrs.includes('data-live-row'));
       expect(section).toBeDefined();
       const header = link.ancestors[link.ancestors.indexOf(section!) + 1];
-      // The header row centres its heading and its action on one line instead of top-aligning a taller action.
-      const centred = classes(header).includes('items-center') || classes(section!).includes('[&>:first-child]:items-center');
-      expect(centred).toBe(true);
+      // The header row itself centres its heading and its action on one line instead of top-aligning a taller action.
+      expect(classes(header)).toContain('items-center');
+      expect(classes(header)).not.toContain('items-start');
       const heading = all.find(element => /^h[1-6]$/.test(element.tag) && element.ancestors.includes(header));
       expect(heading).toBeDefined();
     }

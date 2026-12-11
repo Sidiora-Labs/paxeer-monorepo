@@ -83,9 +83,6 @@ export function LiveEmptyPanel() {
   );
 }
 
-/** Centres the row heading and its taller "Show all" action on one line. */
-export const rankedRowHeaderAlignClass = '[&>:first-child]:items-center';
-
 function LiveDirectoryHero({ loading = false, failure, refresh }: { loading?: boolean; failure: DirectoryFailure | null; refresh: () => void }) {
   return (
     <HeroFramePlaceholder>
@@ -117,8 +114,8 @@ export default function LiveModule() {
         <>
           <DirectoryNotices directory={directory} />
           <HeroCarousel entries={directory.featured} creatorLabel={directory.creatorLabel} />
-          <RankedRow sort="viewers" entries={directory.byViewers} creatorLabel={directory.creatorLabel} className={rankedRowHeaderAlignClass} />
-          <RankedRow sort="mcap" entries={directory.byMcap} creatorLabel={directory.creatorLabel} className={rankedRowHeaderAlignClass} />
+          <RankedRow sort="viewers" entries={directory.byViewers} creatorLabel={directory.creatorLabel} />
+          <RankedRow sort="mcap" entries={directory.byMcap} creatorLabel={directory.creatorLabel} />
         </>
       ) : empty ? (
         <LiveEmptyPanel />
