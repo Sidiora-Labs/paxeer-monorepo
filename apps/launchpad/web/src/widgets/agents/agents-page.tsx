@@ -32,6 +32,9 @@ export default function AgentsPage({ connection }: { connection: AgentConnection
   const reader = usePublicClient({ chainId: 125 });
   let state: AgentsAccessState;
   if (embedded?.isLoading || account.status === 'reconnecting' || account.status === 'connecting') state = 'loading';
+  // A visitor with neither a connected wallet nor an embedded session is signed out, whether or not the
+  // embedded wallet is configured in this deployment: sign-in is the next step either way.
+  else if (!account.isConnected && !embedded?.session) state = 'signed-out';
   else if (!embedded?.wallet) state = 'unconfigured';
   else if (account.isConnected && account.connector?.id !== PAXEER_CONNECTOR_ID) state = 'external-wallet';
   else if (!embedded.session || !account.isConnected) state = 'signed-out';
