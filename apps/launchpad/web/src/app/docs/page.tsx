@@ -1,25 +1,59 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Copyright, EyeOff, FileText, ShieldCheck, Stamp, type LucideIcon } from 'lucide-react';
 import { DOC_LINKS } from './doc-links';
+import type { DocHref } from './doc-article';
 
 export const metadata: Metadata = { title: 'Documentation — Sidiora' };
 
-/** /docs index: every documentation page with a one-line summary. */
+const DOC_ICONS: Record<DocHref, LucideIcon> = {
+  '/docs/terms': FileText,
+  '/docs/privacy': ShieldCheck,
+  '/docs/trademark-guidelines': Stamp,
+  '/docs/dmca': Copyright,
+  '/docs/do-not-sell': EyeOff,
+};
+
+/** /docs index: the section's heading row and what it holds, then its documents as rows with an icon tile. */
 export default function DocsIndexPage() {
   return (
-    <article className="prose-legal">
-      <h1>Documentation</h1>
-      <p className="updated">Policies and guidelines for using Sidiora</p>
-      <ul className="flex flex-col">
-        {DOC_LINKS.map(({ label, href, summary }) => (
-          <li key={href} className="sl-hairline">
-            <Link prefetch={false} href={href} className="block px-4 py-3 transition-colors duration-fast hover:bg-surface-1">
-              <span className="block text-sm font-semibold text-text">{label}</span>
-              <span className="mt-0.5 block text-xs text-text-muted">{summary}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+    <article>
+      <div data-docs-heading-row="" className="sl-hairline pb-3">
+        <h1 className="text-base font-semibold text-text">Documentation</h1>
+      </div>
+      <p data-docs-intro="" className="mt-5 text-base text-text">Policies and guidelines for using Sidiora</p>
+
+      <section data-docs-group="" aria-labelledby="docs-group-terms" className="mt-10">
+        <div data-docs-heading-row="" className="sl-hairline pb-3">
+          <h2 id="docs-group-terms" className="text-base font-semibold text-text">Terms and policies</h2>
+        </div>
+        <ul className="mt-4 flex flex-col gap-1">
+          {DOC_LINKS.map(({ label, href, summary }) => {
+            const Icon = DOC_ICONS[href];
+            return (
+              <li key={href}>
+                <Link
+                  prefetch={false}
+                  href={href}
+                  className="-mx-3 flex items-center gap-3 rounded-sm px-3 py-2 transition-colors duration-fast hover:bg-surface-2"
+                >
+                  <span
+                    data-docs-tile=""
+                    aria-hidden="true"
+                    className="sl-docs-tile flex size-control-height-sm shrink-0 items-center justify-center text-text-muted"
+                  >
+                    <Icon className="size-icon-sm" strokeWidth={1.75} />
+                  </span>
+                  <span data-docs-row-text="" className="flex min-w-0 flex-col">
+                    <span className="text-base font-semibold text-text">{label}</span>
+                    <span className="mt-0.5 text-sm text-text-muted">{summary}</span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
     </article>
   );
 }

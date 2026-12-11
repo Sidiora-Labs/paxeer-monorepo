@@ -37,7 +37,8 @@ test('doNotSellSentenceIsOneFlexItem', () => {
 });
 
 test('doNotSellOtherListItemsAreUnchanged', () => {
-  const host = page();
+  // The document's own list items: the page also carries the documents' navigation beside the article.
+  const host = page().querySelector('article')!;
   const links = Array.from(host.querySelectorAll('li a'));
   expect(links.map(link => link.textContent?.trim())).toEqual(['https://t.me/Sidiorafunsupport', 'allaboutcookies.org']);
   for (const link of links) expect(link.className).toBe('inline-flex min-w-touch-target-min items-center text-accent underline');

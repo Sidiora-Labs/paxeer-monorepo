@@ -1,9 +1,153 @@
+/*
+ * Documentation. Unlayered, so these rules set the documents' type and spacing over the utility
+ * classes of the shared parts and over the legal prose defaults of globals.css.
+ */
+
+/* Index: the small square tile that holds a document's icon. */
+.sl-documents .sl-docs-tile {
+  border: var(--sl-edge-width) solid var(--sl-surface-3);
+  border-radius: var(--sl-radius-direction);
+}
+
+/* Document pages: the body reads at the prose measure. */
+.sl-documents .prose-legal {
+  max-inline-size: 72ch;
+  color: var(--sl-text-muted);
+  font-size: var(--sl-text-md);
+  line-height: var(--sl-leading-md);
+}
+
+.sl-documents .prose-legal :where(h1, h2, h3, p, ul, ol, li, .sl-docs-table) {
+  margin-block: 0;
+}
+
+.sl-documents .prose-legal > p {
+  font-size: inherit;
+  line-height: inherit;
+}
+
 .sl-documents .prose-legal h1 {
+  color: var(--sl-text);
+  font-size: var(--sl-text-2xl);
+  line-height: var(--sl-leading-2xl);
+  font-weight: var(--sl-weight-bold);
+}
+
+.sl-documents .prose-legal p.updated {
+  margin-block: var(--sl-space-6) 0;
+  color: var(--sl-text);
+  font-size: var(--sl-text-md);
+  line-height: var(--sl-leading-md);
+  font-weight: var(--sl-weight-semibold);
+}
+
+.sl-documents .prose-legal :is(p, ul, ol, table, .sl-docs-table) + :is(p, ul, ol, h3, .sl-docs-table) {
+  margin-block-start: var(--sl-space-6);
+}
+
+.sl-documents .prose-legal h2 {
+  margin-block: var(--sl-space-8) var(--sl-space-4);
+  color: var(--sl-text);
   font-size: var(--sl-text-lg);
   line-height: var(--sl-leading-lg);
-  font-weight: var(--sl-weight-bold);
+  font-weight: var(--sl-weight-semibold);
+}
+
+.sl-documents .prose-legal h3 {
+  color: var(--sl-text);
+  font-size: var(--sl-text-md);
+  line-height: var(--sl-leading-md);
+}
+
+.sl-documents .prose-legal h3 + * {
+  margin-block-start: var(--sl-space-2);
 }
 
 .sl-documents .prose-legal :is(h2, h3, strong) {
   font-weight: var(--sl-weight-semibold);
+}
+
+.sl-documents .prose-legal li + li {
+  margin-block-start: var(--sl-space-2);
+}
+
+.sl-documents .prose-legal a {
+  color: var(--sl-text);
+  text-decoration-line: underline;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+
+/* Tables: rows separated by hairlines, no outer box and no filled header. */
+.sl-documents .prose-legal table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  border: 0;
+}
+
+.sl-documents .prose-legal :is(th, td) {
+  padding: var(--sl-space-4);
+  vertical-align: top;
+  font-size: var(--sl-text-base);
+  line-height: var(--sl-leading-base);
+  text-align: start;
+  background: none;
+}
+
+.sl-documents .prose-legal :is(th, td):first-child {
+  padding-inline-start: 0;
+}
+
+.sl-documents .prose-legal :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+
+.sl-documents .prose-legal th {
+  inline-size: 30%;
+  color: var(--sl-text);
+  font-weight: var(--sl-weight-normal);
+}
+
+.sl-documents .prose-legal tr + tr :is(th, td) {
+  border-block-start: var(--sl-edge-width) solid var(--sl-surface-3);
+}
+
+/* A table wider than the measure scrolls in its own box, never the page; its hidden edges fade. */
+.sl-documents .sl-docs-table {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+@supports (animation-timeline: scroll()) {
+  .sl-documents .sl-docs-table {
+    animation: sl-docs-table-edges linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+@keyframes sl-docs-table-edges {
+  0% {
+    mask-image: linear-gradient(to right, currentColor calc(100% - var(--sl-space-8)), transparent);
+  }
+  1%,
+  99% {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      currentColor var(--sl-space-8),
+      currentColor calc(100% - var(--sl-space-8)),
+      transparent
+    );
+  }
+  100% {
+    mask-image: linear-gradient(to right, transparent, currentColor var(--sl-space-8));
+  }
+}
+
+/* Phone width: one column, a smaller title. */
+@media (width < 40rem) {
+  .sl-documents .prose-legal h1 {
+    font-size: calc(var(--sl-text-xl) + var(--sl-space-1));
+    line-height: var(--sl-leading-xl);
+  }
 }
