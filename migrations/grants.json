@@ -1902,6 +1902,22 @@
           "columns": [],
           "argument_types": [],
           "grant_option": false
+        },
+        {
+          "schema": "indexer",
+          "object": "indexer_committed_heads_v2",
+          "object_kind": "view",
+          "privileges": [
+            "SELECT"
+          ],
+          "columns": [
+            "chain_id",
+            "height",
+            "integrity"
+          ],
+          "argument_types": [],
+          "grant_option": false,
+          "view": true
         }
       ]
     },
@@ -4025,6 +4041,22 @@
           ],
           "argument_types": [],
           "grant_option": false
+        },
+        {
+          "schema": "indexer",
+          "object": "indexer_committed_heads_v2",
+          "object_kind": "view",
+          "privileges": [
+            "SELECT"
+          ],
+          "columns": [
+            "chain_id",
+            "height",
+            "integrity"
+          ],
+          "argument_types": [],
+          "grant_option": false,
+          "view": true
         }
       ],
       "schema_capabilities": [
@@ -5469,6 +5501,22 @@
           "argument_types": [],
           "grant_option": false,
           "view": true
+        },
+        {
+          "schema": "indexer",
+          "object": "indexer_committed_heads_v2",
+          "object_kind": "view",
+          "privileges": [
+            "SELECT"
+          ],
+          "columns": [
+            "chain_id",
+            "height",
+            "integrity"
+          ],
+          "argument_types": [],
+          "grant_option": false,
+          "view": true
         }
       ]
     },
@@ -5913,6 +5961,22 @@
             "jsonb"
           ],
           "grant_option": false
+        },
+        {
+          "schema": "indexer",
+          "object": "indexer_committed_heads_v2",
+          "object_kind": "view",
+          "privileges": [
+            "SELECT"
+          ],
+          "columns": [
+            "chain_id",
+            "height",
+            "integrity"
+          ],
+          "argument_types": [],
+          "grant_option": false,
+          "view": true
         }
       ]
     },
