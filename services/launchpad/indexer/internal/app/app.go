@@ -807,21 +807,12 @@ func Run(parent context.Context) error {
 				return
 			}
 			defer release()
-			ticker := time.NewTicker(100 * time.Millisecond)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					if e := app.relay.RunOnce(ctx); e != nil && !errors.Is(e, context.Canceled) {
-						logger.Error("durable relay failed", slog.Any("err", e))
-						serveErr <- fmt.Errorf("indexer: durable relay: %w", e)
-						app.tracker.BeginDrain()
-						cancel()
-						return
-					}
-				}
+			// Transient relay failures are retried with backoff inside the loop;
+			// it returns an error only when the process must end.
+			if e := runRelayLoop(ctx, app.relay, systemRelayClock{}, logger); e != nil {
+				serveErr <- fmt.Errorf("indexer: durable relay: %w", e)
+				app.tracker.BeginDrain()
+				cancel()
 			}
 		}()
 	}
