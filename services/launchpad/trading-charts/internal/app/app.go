@@ -284,19 +284,21 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	if err != nil {
 		return nil, err
 	}
+	advisories := map[string]sharedhttp.Check{}
 	if accountingConsumer != nil {
 		accountingConsumer.Progress = accountingHealth
 		secretChecks["accounting_consumer"] = accountingHealth.Check
-		registerSourceReadiness(secretChecks, sourceGate)
+		registerSourceReadiness(advisories, sourceGate)
 	}
 	router := sharedhttp.NewRouter(sharedhttp.ServerOptions{
 		CORSOrigins:    cfg.CORSAllowedOrigins,
 		TrustedProxies: trustedProxies,
 		Health: sharedhttp.HealthDeps{
-			Custom: secretChecks,
-			State:  tracker.Ready,
-			DB:     func(c context.Context) error { return cfg.CheckRuntimeSchema(c, pool) },
-			Redis:  func(c context.Context) error { return rdb.Ping(c).Err() },
+			Custom:   secretChecks,
+			Advisory: advisories,
+			State:    tracker.Ready,
+			DB:       func(c context.Context) error { return cfg.CheckRuntimeSchema(c, pool) },
+			Redis:    func(c context.Context) error { return rdb.Ping(c).Err() },
 		},
 	})
 
@@ -373,16 +375,27 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	}, nil
 }
 
-// sourceReadinessCheck names the readiness check that reports the canonical
-// source: failed, with the lag in its stated cause, unless it is current.
+// sourceReadinessCheck names the readiness advisory that reports the
+// canonical source: listed as behind, with the lag, or unavailable unless it
+// is current. It never fails readiness: while the source is behind the chart
+// loops hold and the reads serve the last good data marked stale.
 const sourceReadinessCheck = "source"
 
-func registerSourceReadiness(checks map[string]sharedhttp.Check, gate *consumer.SourceGate) {
+// registerSourceReadiness registers the canonical source as an advisory. A
+// missing gate stays a missing registration, which fails readiness.
+func registerSourceReadiness(advisories map[string]sharedhttp.Check, gate *consumer.SourceGate) {
 	if gate == nil {
-		checks[sourceReadinessCheck] = nil
+		advisories[sourceReadinessCheck] = nil
 		return
 	}
-	checks[sourceReadinessCheck] = gate.Check
+	advisories[sourceReadinessCheck] = func(ctx context.Context) error {
+		err := gate.Check(ctx)
+		var notCurrent *consumer.SourceNotCurrentError
+		if errors.As(err, &notCurrent) && notCurrent.Cause == nil && notCurrent.Freshness.State == canonicalsource.StateBehind {
+			return sharedhttp.AdvisoryBehind(notCurrent.Freshness.LagBlocks, err)
+		}
+		return err
+	}
 }
 
 // sourceGateConfig reads CANONICAL_MAX_LAG_BLOCKS and CANONICAL_STALL_SECONDS.

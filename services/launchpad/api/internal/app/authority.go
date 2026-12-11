@@ -29,6 +29,7 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/config/capabilities"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/config/deployment"
+	sharedhttp "github.com/Sidiora-Technologies/KindleLaunch/shared/http"
 	interfaces "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v2"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
@@ -467,10 +468,12 @@ func (a *networkAuthority) Ready(context.Context) error {
 	return nil
 }
 
-// indexerLagCheck is the readiness entry that reports whether the canonical
-// source the API reads is current. It is separate from network_authority: the
-// attestation and the creation and trading pre-flight stand on the newest
-// healthy committed chain head and do not wait for the indexer's typed height.
+// indexerLagCheck is the readiness advisory that reports whether the canonical
+// source the API reads is current. It never fails readiness: while the source
+// is behind the reads serve the last good data marked stale. It is separate
+// from network_authority: the attestation and the creation and trading
+// pre-flight stand on the newest healthy committed chain head and do not wait
+// for the indexer's typed height.
 const indexerLagCheck = "indexer_lag"
 
 const (
@@ -538,9 +541,18 @@ func (s *sourceFreshness) Ready(ctx context.Context) error {
 		return fmt.Errorf("canonical source %s unavailable: %w", s.stream, err)
 	}
 	if reading.State != canonicalsource.StateCurrent {
-		return fmt.Errorf("canonical source %s %s: lag_blocks=%d typed_height=%d head_height=%d lease_alive=%t", s.stream, reading.State, reading.LagBlocks, reading.TypedHeight, reading.HeadHeight, reading.LeaseAlive)
+		err = fmt.Errorf("canonical source %s %s: lag_blocks=%d typed_height=%d head_height=%d lease_alive=%t", s.stream, reading.State, reading.LagBlocks, reading.TypedHeight, reading.HeadHeight, reading.LeaseAlive)
+		if reading.State == canonicalsource.StateBehind {
+			return sharedhttp.AdvisoryBehind(reading.LagBlocks, err)
+		}
+		return err
 	}
 	return nil
+}
+
+// registerIndexerLagAdvisory registers the indexer_lag readiness advisory.
+func registerIndexerLagAdvisory(advisories map[string]sharedhttp.Check, source *sourceFreshness) {
+	advisories[indexerLagCheck] = source.Ready
 }
 
 // Behind reports a source that is not current (behind, unavailable or not

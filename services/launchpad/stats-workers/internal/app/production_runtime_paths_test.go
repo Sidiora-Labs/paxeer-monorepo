@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"math/big"
@@ -213,7 +214,9 @@ func TestProductionRuntimeWiresDurableWorkers(t *testing.T) {
 		t.Fatalf("runtime telemetry: %d %s", response.Code, response.Body.String())
 	}
 
-	for _, id := range []string{"60000", "190001"} {
+	// 60001 and 60006 create indexer_committed_heads and its reviewed read
+	// view indexer_committed_heads_v2, which the canonical source reads.
+	for _, id := range []string{"60000", "60001", "60006", "190001"} {
 		if id == "190001" {
 			ddl, err := delivery.PartitionSchemaDDL("indexer")
 			if err != nil {
@@ -240,22 +243,43 @@ func TestProductionRuntimeWiresDurableWorkers(t *testing.T) {
 	if _, err := app.pool.Exec(ctx, `INSERT INTO indexer.indexer_ingest_watermarks(chain_id,stream_id,raw_complete_height,typed_complete_height) VALUES(125,$1,10,10)`, d.SourceStream); err != nil {
 		t.Fatal(err)
 	}
+	// The canonical source is an advisory: without a current source it is
+	// listed with its word and fails no readiness check. This fixture keeps
+	// the database and projections checks failing (no runtime schema
+	// configuration, no initial window refresh), so the answer stays 503
+	// for them alone.
 	checkReady := func(source, broker string) {
 		t.Helper()
 		response := httptest.NewRecorder()
 		app.Router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/health/ready", nil))
 		var body struct {
-			Checks map[string]string `json:"checks"`
+			Checks     map[string]string         `json:"checks"`
+			Advisories map[string]map[string]any `json:"advisories"`
 		}
-		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || response.Code != 503 || body.Checks["source"] != source || body.Checks["broker"] != broker {
+		err := json.Unmarshal(response.Body.Bytes(), &body)
+		advisory, listed := body.Advisories["source"]
+		if err != nil || response.Code != 503 || body.Checks["broker"] != broker || listed != (source != "") || (listed && advisory["status"] != source) {
 			t.Fatalf("runtime readiness: %d %s %v", response.Code, response.Body.String(), err)
 		}
+		if _, checked := body.Checks["source"]; checked {
+			t.Fatalf("source is a failing readiness check: %s", response.Body.String())
+		}
+		for name, status := range body.Checks {
+			if status != "ok" && name != "database" && name != "projections" && name != "broker" && name != "memory_alloc_mb" {
+				t.Fatalf("readiness check %s=%s: %s", name, status, response.Body.String())
+			}
+		}
 	}
-	checkReady("ok", "ok")
+	// Lease and watermark, no committed head: no current source.
+	checkReady("unavailable", "ok")
+	if _, err := app.pool.Exec(ctx, `INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,$1,10,$2,'healthy','primary')`, d.SourceStream, fmt.Sprintf("0x%064x", 10)); err != nil {
+		t.Fatal(err)
+	}
+	checkReady("", "ok")
 	if _, err := app.pool.Exec(ctx, `UPDATE indexer.indexer_ingest_watermarks SET raw_complete_height=11`); err != nil {
 		t.Fatal(err)
 	}
-	checkReady("failed", "ok")
+	checkReady("unavailable", "ok")
 	jobs := map[string]bool{}
 	for _, job := range app.jobs {
 		if job.name == "" || job.run == nil || jobs[job.name] {
@@ -277,7 +301,7 @@ func TestProductionRuntimeWiresDurableWorkers(t *testing.T) {
 		}
 	}
 	app.nats.Close()
-	checkReady("failed", "failed")
+	checkReady("unavailable", "failed")
 }
 
 func TestProductionRuntimeRejectsInvalidBindings(t *testing.T) {

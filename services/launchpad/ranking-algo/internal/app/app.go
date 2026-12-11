@@ -582,8 +582,9 @@ func newNativeApp(ctx context.Context, cfg config.Config, logger *slog.Logger, p
 	// connection, so the binding's NATS fields are not read.
 	native.stream = delivery.StreamWriter{Schema: "api_stream"}
 	checks["ranking"] = native.ready
-	checks["canonical_source"] = native.source.ready
-	router := sharedhttp.NewRouter(sharedhttp.ServerOptions{CORSOrigins: cfg.CORSAllowedOrigins, Health: sharedhttp.HealthDeps{Custom: checks, State: tracker.Ready, DB: func(c context.Context) error { return cfg.CheckRuntimeSchema(c, pool) }, Redis: func(c context.Context) error { return rdb.Ping(c).Err() }}})
+	advisories := map[string]sharedhttp.Check{}
+	registerSourceAdvisory(advisories, native.source)
+	router := sharedhttp.NewRouter(sharedhttp.ServerOptions{CORSOrigins: cfg.CORSAllowedOrigins, Health: sharedhttp.HealthDeps{Custom: checks, Advisory: advisories, State: tracker.Ready, DB: func(c context.Context) error { return cfg.CheckRuntimeSchema(c, pool) }, Redis: func(c context.Context) error { return rdb.Ping(c).Err() }}})
 	router.Group(func(gr chi.Router) { httpapi.RegisterSnapshots(gr, handler) })
 	router.Get("/internal/v2/rankings/inputs", func(w http.ResponseWriter, request *http.Request) {
 		bounded, cancel := context.WithTimeout(request.Context(), 30*time.Second)
@@ -863,7 +864,18 @@ func (m *canonicalSourceMonitor) observe(f canonicalsource.Freshness) {
 	}
 }
 
-// ready reads the source and fails, naming the lag, unless it is current.
+// canonicalSourceCheck names the readiness advisory of the canonical source.
+const canonicalSourceCheck = "canonical_source"
+
+// registerSourceAdvisory registers the canonical source as a readiness
+// advisory: a source that is behind or unavailable is reported without
+// failing readiness, while the publication keeps the last good snapshot.
+func registerSourceAdvisory(advisories map[string]sharedhttp.Check, monitor *canonicalSourceMonitor) {
+	advisories[canonicalSourceCheck] = monitor.ready
+}
+
+// ready reads the source and fails, naming the lag, unless it is current. A
+// source that is behind is marked as such with its lag for the advisory.
 func (m *canonicalSourceMonitor) ready(ctx context.Context) error {
 	if m == nil {
 		return ranker.ErrUnavailable
@@ -874,7 +886,11 @@ func (m *canonicalSourceMonitor) ready(ctx context.Context) error {
 		return fmt.Errorf("canonical source state=%s: %w", f.State, err)
 	}
 	if f.State != canonicalsource.StateCurrent {
-		return fmt.Errorf("canonical source not current: typedHeight=%d headHeight=%d lagBlocks=%d leaseAlive=%t state=%s", f.TypedHeight, f.HeadHeight, f.LagBlocks, f.LeaseAlive, f.State)
+		err = fmt.Errorf("canonical source not current: typedHeight=%d headHeight=%d lagBlocks=%d leaseAlive=%t state=%s", f.TypedHeight, f.HeadHeight, f.LagBlocks, f.LeaseAlive, f.State)
+		if f.State == canonicalsource.StateBehind {
+			return sharedhttp.AdvisoryBehind(f.LagBlocks, err)
+		}
+		return err
 	}
 	return nil
 }

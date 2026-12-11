@@ -304,8 +304,9 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 
 	// The production accounting read model backs the frozen v2 reads
 	// registered below (RegisterAccountingV2WithAdmission, RegisterProductionReads).
-	// Their canonical source is read for the indexer_lag readiness check and
+	// Their canonical source is read for the indexer_lag readiness advisory and
 	// the envelopes' quality.
+	advisories := map[string]sharedhttp.Check{}
 	var accountingModel *store.AccountingReadModel
 	var freshness *sourceFreshness
 	if cfg.NodeEnv == literalProduction && cfg.APIRole == literalRest {
@@ -325,7 +326,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 		if freshness, err = newSourceFreshness(pool, readConfig.SourceStream, sourceConfig); err != nil {
 			return nil, err
 		}
-		secretChecks[indexerLagCheck] = freshness.Ready
+		registerIndexerLagAdvisory(advisories, freshness)
 	}
 
 	app := &App{secretStop: secretStop, tracker: tracker,
@@ -342,10 +343,11 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*App, er
 		limiter: limiter,
 	}
 	router := app.newRouter(sharedhttp.HealthDeps{
-		Custom: secretChecks,
-		State:  tracker.Ready,
-		DB:     func(c context.Context) error { return cfg.CheckRuntimeSchema(c, pool) },
-		Redis:  func(c context.Context) error { return rdb.Ping(c).Err() },
+		Custom:   secretChecks,
+		Advisory: advisories,
+		State:    tracker.Ready,
+		DB:       func(c context.Context) error { return cfg.CheckRuntimeSchema(c, pool) },
+		Redis:    func(c context.Context) error { return rdb.Ping(c).Err() },
 	})
 	app.Router = runtimeHandler(tracker, router, metrics)
 

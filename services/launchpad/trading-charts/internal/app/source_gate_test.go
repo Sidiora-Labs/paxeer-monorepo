@@ -35,8 +35,9 @@ func (s *sourceGateReadings) read(context.Context) (canonicalsource.Freshness, e
 	return s.reading, s.err
 }
 
-// The readiness route reports the canonical source as a "source" check that
-// fails, with the lag in its stated cause, while the source is not current.
+// The readiness route reports the canonical source as a "source" advisory,
+// with the lag in its stated cause, while the source is not current; the
+// advisory does not fail readiness.
 func TestSourceGateReadinessReportsLag(t *testing.T) {
 	source := &sourceGateReadings{}
 	source.set(canonicalsource.Freshness{TypedHeight: 1000, HeadHeight: 1003, LagBlocks: 3, LeaseAlive: true, State: canonicalsource.StateCurrent}, nil)
@@ -49,14 +50,14 @@ func TestSourceGateReadinessReportsLag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checks := map[string]sharedhttp.Check{}
-	registerSourceReadiness(checks, gate)
-	if _, ok := checks[sourceReadinessCheck]; !ok || sourceReadinessCheck != "source" {
-		t.Fatalf("source readiness check not registered: %v", checks)
+	advisories := map[string]sharedhttp.Check{}
+	registerSourceReadiness(advisories, gate)
+	if _, ok := advisories[sourceReadinessCheck]; !ok || sourceReadinessCheck != "source" {
+		t.Fatalf("source readiness advisory not registered: %v", advisories)
 	}
 	var output bytes.Buffer
 	ok := func(context.Context) error { return nil }
-	router := sharedhttp.NewRouter(sharedhttp.ServerOptions{Health: sharedhttp.HealthDeps{DB: ok, Redis: ok, Custom: checks, Logger: slog.New(slog.NewTextHandler(&output, nil))}})
+	router := sharedhttp.NewRouter(sharedhttp.ServerOptions{Health: sharedhttp.HealthDeps{DB: ok, Redis: ok, Advisory: advisories, Logger: slog.New(slog.NewTextHandler(&output, nil))}})
 	ready := func(want int) map[string]string {
 		t.Helper()
 		response := httptest.NewRecorder()
@@ -65,27 +66,32 @@ func TestSourceGateReadinessReportsLag(t *testing.T) {
 			t.Fatalf("readiness %d, want %d: %s", response.Code, want, response.Body.String())
 		}
 		var body struct {
-			Checks map[string]string `json:"checks"`
+			Checks     map[string]string         `json:"checks"`
+			Advisories map[string]map[string]any `json:"advisories"`
 		}
 		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
-		return body.Checks
+		got := map[string]string{"database": body.Checks["database"], "source": "ok"}
+		if advisory, listed := body.Advisories["source"]; listed {
+			got["source"], _ = advisory["status"].(string)
+		}
+		return got
 	}
 	if got := ready(http.StatusOK); got["source"] != "ok" {
 		t.Fatalf("current source: %v", got)
 	}
 	source.set(canonicalsource.Freshness{TypedHeight: 1000, HeadHeight: 2401, LagBlocks: 1401, LeaseAlive: true, State: canonicalsource.StateBehind}, nil)
-	if got := ready(http.StatusServiceUnavailable); got["source"] != "failed" || got["database"] != "ok" {
+	if got := ready(http.StatusOK); got["source"] != "behind" || got["database"] != "ok" {
 		t.Fatalf("behind source: %v", got)
 	}
-	for _, cause := range []string{"check=source", "status=failed", "behind", "lag 1401 blocks", "typed height 1000", "head height 2401"} {
+	for _, cause := range []string{"check=source", "status=behind", "behind", "lag 1401 blocks", "typed height 1000", "head height 2401"} {
 		if !strings.Contains(output.String(), cause) {
 			t.Fatalf("readiness cause lacks %q: %s", cause, output.String())
 		}
 	}
 	source.set(canonicalsource.Freshness{State: canonicalsource.StateUnavailable}, errors.New("read freshness: connection refused"))
-	if got := ready(http.StatusServiceUnavailable); got["source"] != "failed" {
+	if got := ready(http.StatusOK); got["source"] != "unavailable" {
 		t.Fatalf("unreadable source: %v", got)
 	}
 	source.set(canonicalsource.Freshness{TypedHeight: 2400, HeadHeight: 2401, LagBlocks: 1, LeaseAlive: true, State: canonicalsource.StateCurrent}, nil)

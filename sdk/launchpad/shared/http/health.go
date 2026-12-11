@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -23,12 +24,51 @@ type HealthDeps struct {
 	Redis  Check
 	Custom map[string]Check
 	State  Check
+	// Advisory checks report a dependency the service keeps serving without,
+	// such as a canonical source that is behind: a failing advisory is listed
+	// under "advisories" with its word and never changes the status or the
+	// HTTP code. Advisory names share the namespace of the other checks.
+	Advisory map[string]Check
 	// Logger receives readiness failure causes. Nil uses the default logger.
 	Logger *slog.Logger
+	// Now is the clock of the advisory log interval. Nil uses time.Now.
+	Now func() time.Time
+}
+
+// Advisory words.
+const (
+	AdvisoryStatusBehind      = "behind"
+	AdvisoryStatusUnavailable = "unavailable"
+)
+
+// AdvisoryLogInterval bounds how often an advisory whose word did not change
+// is logged again.
+const AdvisoryLogInterval = time.Minute
+
+// AdvisoryBehindError marks an advisory failure as a dependency that answers
+// but is behind by LagBlocks. Any other advisory failure is "unavailable".
+type AdvisoryBehindError struct {
+	LagBlocks int64
+	Err       error
+}
+
+func (e *AdvisoryBehindError) Error() string {
+	if e.Err != nil {
+		return e.Err.Error()
+	}
+	return "behind by " + itoa(uint64(max(e.LagBlocks, 0))) + " blocks"
+}
+
+func (e *AdvisoryBehindError) Unwrap() error { return e.Err }
+
+// AdvisoryBehind returns err marked as a dependency behind by lagBlocks.
+func AdvisoryBehind(lagBlocks int64, err error) error {
+	return &AdvisoryBehindError{LagBlocks: lagBlocks, Err: err}
 }
 
 // RegisterHealth registers /health, /health/live (liveness) and /health/ready
-// (deep readiness). Ready returns 503 when any dependency check fails (i6).
+// (deep readiness). Ready returns 503 when any dependency check fails (i6);
+// advisory checks are reported without failing readiness.
 func RegisterHealth(r chi.Router, deps HealthDeps) {
 	r.Get("/health", liveHandler)
 	r.Get("/health/live", liveHandler)
@@ -46,10 +86,68 @@ const ReadinessTimeout = 2 * time.Second
 
 var checkName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 
+// advisoryLog keeps, per advisory, the last word logged and when.
+type advisoryLog struct {
+	mu     sync.Mutex
+	now    func() time.Time
+	logger *slog.Logger
+	last   map[string]advisoryLogged
+}
+
+type advisoryLogged struct {
+	word string
+	at   time.Time
+}
+
+// record logs a failing advisory when its word changes and at most once per
+// AdvisoryLogInterval otherwise, and logs the recovery once.
+func (l *advisoryLog) record(ctx context.Context, name, word string, lag *int64, err error) {
+	now := l.now()
+	l.mu.Lock()
+	prev, seen := l.last[name]
+	say := false
+	switch {
+	case word == "":
+		say = seen
+		delete(l.last, name)
+	case !seen || prev.word != word || now.Sub(prev.at) >= AdvisoryLogInterval:
+		say = true
+		l.last[name] = advisoryLogged{word: word, at: now}
+	}
+	l.mu.Unlock()
+	if !say {
+		return
+	}
+	if word == "" {
+		l.logger.InfoContext(ctx, "readiness advisory cleared", "check", name, "status", "ok", "previous", prev.word)
+		return
+	}
+	attrs := []any{"check", name, "status", word}
+	if lag != nil {
+		attrs = append(attrs, "lag_blocks", *lag)
+	}
+	attrs = append(attrs, "err", err)
+	l.logger.WarnContext(ctx, "readiness advisory", attrs...)
+}
+
+// classifyAdvisory names the word of a failing advisory and its lag, if any.
+func classifyAdvisory(err error) (string, *int64) {
+	var behind *AdvisoryBehindError
+	if errors.As(err, &behind) {
+		lag := max(behind.LagBlocks, 0)
+		return AdvisoryStatusBehind, &lag
+	}
+	return AdvisoryStatusUnavailable, nil
+}
+
 func readyHandler(deps HealthDeps) http.HandlerFunc {
 	logger := deps.Logger
 	if logger == nil {
 		logger = slog.Default()
+	}
+	now := deps.Now
+	if now == nil {
+		now = time.Now
 	}
 	checks := map[string]Check{"database": deps.DB, "redis": deps.Redis}
 	for name, check := range deps.Custom {
@@ -62,6 +160,25 @@ func readyHandler(deps HealthDeps) http.HandlerFunc {
 	if deps.State != nil {
 		checks["lifecycle"] = deps.State
 	}
+	advisories := map[string]Check{}
+	for name, check := range deps.Advisory {
+		_, taken := checks[name]
+		if taken || name == "lifecycle" || name == "invalid_registration" || name == "invalid_check" || name == "memory_alloc_mb" {
+			checks["invalid_registration"] = nil
+			continue
+		}
+		if !checkName.MatchString(name) {
+			checks[name] = nil
+			continue
+		}
+		if check == nil {
+			// A missing advisory is a wiring fault, not a lagging source.
+			checks[name] = nil
+			continue
+		}
+		advisories[name] = check
+	}
+	reports := &advisoryLog{now: now, logger: logger, last: map[string]advisoryLogged{}}
 	var mu sync.Mutex
 	inflight := map[string]bool{}
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -71,13 +188,53 @@ func readyHandler(deps HealthDeps) http.HandlerFunc {
 		ctx, cancel := context.WithTimeout(r.Context(), ReadinessTimeout)
 		defer cancel()
 		type result struct {
-			name string
-			err  error
+			name     string
+			advisory bool
+			err      error
 		}
-		results := make(chan result, len(checks))
+		results := make(chan result, len(checks)+len(advisories))
 		statuses := map[string]string{}
+		listed := map[string]any{}
+		advised := map[string]bool{}
+		advise := func(name string, err error) {
+			advised[name] = true
+			if err == nil {
+				reports.record(r.Context(), name, "", nil, nil)
+				return
+			}
+			word, lag := classifyAdvisory(err)
+			entry := map[string]any{"status": word}
+			if lag != nil {
+				entry["lag_blocks"] = *lag
+			}
+			listed[name] = entry
+			reports.record(r.Context(), name, word, lag, err)
+		}
 		pending := 0
+		pendingRequired := 0
 		healthy := true
+		claim := func(name string) bool {
+			mu.Lock()
+			defer mu.Unlock()
+			if inflight[name] {
+				return false
+			}
+			inflight[name] = true
+			return true
+		}
+		run := func(name string, check Check, advisory bool) {
+			var err error
+			defer func() {
+				if cause := recover(); cause != nil {
+					err = fmt.Errorf("readiness_check_panicked: %v", cause)
+				}
+				mu.Lock()
+				delete(inflight, name)
+				mu.Unlock()
+				results <- result{name, advisory, err}
+			}()
+			err = check(ctx)
+		}
 		for name, check := range checks {
 			if !checkName.MatchString(name) {
 				failed(name, "failed", fmt.Errorf("invalid readiness check name"))
@@ -91,37 +248,33 @@ func readyHandler(deps HealthDeps) http.HandlerFunc {
 				healthy = false
 				continue
 			}
-			mu.Lock()
-			busy := inflight[name]
-			if !busy {
-				inflight[name] = true
-			}
-			mu.Unlock()
-			if busy {
+			if !claim(name) {
 				failed(name, "busy", fmt.Errorf("previous readiness check still running"))
 				statuses[name] = "busy"
 				healthy = false
 				continue
 			}
 			pending++
-			go func(name string, check Check) {
-				var err error
-				defer func() {
-					if cause := recover(); cause != nil {
-						err = fmt.Errorf("readiness_check_panicked: %v", cause)
-					}
-					mu.Lock()
-					delete(inflight, name)
-					mu.Unlock()
-					results <- result{name, err}
-				}()
-				err = check(ctx)
-			}(name, check)
+			pendingRequired++
+			go run(name, check, false)
+		}
+		for name, check := range advisories {
+			if !claim(name) {
+				advise(name, fmt.Errorf("previous readiness check still running"))
+				continue
+			}
+			pending++
+			go run(name, check, true)
 		}
 		for pending > 0 {
 			select {
 			case result := <-results:
 				pending--
+				if result.advisory {
+					advise(result.name, result.err)
+					continue
+				}
+				pendingRequired--
 				if result.err != nil {
 					failed(result.name, "failed", result.err)
 					statuses[result.name] = "failed"
@@ -130,12 +283,19 @@ func readyHandler(deps HealthDeps) http.HandlerFunc {
 					statuses[result.name] = "ok"
 				}
 			case <-ctx.Done():
-				healthy = false
+				if pendingRequired > 0 {
+					healthy = false
+				}
 				pending = 0
 				for name := range checks {
 					if _, ok := statuses[name]; !ok {
 						failed(name, "timeout", ctx.Err())
 						statuses[name] = "timeout"
+					}
+				}
+				for name := range advisories {
+					if !advised[name] {
+						advise(name, fmt.Errorf("readiness advisory timed out: %w", ctx.Err()))
 					}
 				}
 			}
@@ -147,7 +307,11 @@ func readyHandler(deps HealthDeps) http.HandlerFunc {
 		if !healthy {
 			status, code = "degraded", http.StatusServiceUnavailable
 		}
-		WriteJSON(w, code, map[string]any{"status": status, "timestamp": time.Now().UTC().Format(time.RFC3339), "checks": statuses})
+		body := map[string]any{"status": status, "timestamp": time.Now().UTC().Format(time.RFC3339), "checks": statuses}
+		if len(listed) > 0 {
+			body["advisories"] = listed
+		}
+		WriteJSON(w, code, body)
 	}
 }
 

@@ -23,6 +23,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -303,9 +304,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	if err != nil {
 		return nil, err
 	}
+	advisories := map[string]sharedhttp.Check{}
 	if accountingConsumer != nil {
 		accountingConsumer.Progress = accountingHealth
-		secretChecks["inventory_consumer"] = accountingHealth.Check
+		registerConsumerAdvisory(advisories, "inventory_consumer", accountingHealth)
 	}
 	var liveHealth *consumerhealth.State
 	if journeys != nil {
@@ -314,14 +316,15 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			return nil, err
 		}
 		journeys.live.Progress = liveHealth
-		secretChecks["live_wallet_consumer"] = liveHealth.Check
+		registerConsumerAdvisory(advisories, "live_wallet_consumer", liveHealth)
 	}
 	router := sharedhttp.NewRouter(sharedhttp.ServerOptions{
 		CORSOrigins:    cfg.CORSAllowedOrigins,
 		TrustedProxies: trustedProxies,
 		Health: sharedhttp.HealthDeps{
-			Custom: secretChecks,
-			State:  tracker.Ready,
+			Custom:   secretChecks,
+			Advisory: advisories,
+			State:    tracker.Ready,
 			DB: readinessCheck(logger, "database", serviceReadiness(readinessCtx, func(c context.Context) error {
 				if err := cfg.CheckRuntimeSchema(c, pool); err != nil {
 					return err
@@ -1241,4 +1244,30 @@ func (j *pnlJourneys) cashbackOnce(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// sourceBehindLag reads the lag a consumerhealth.SourceError states for a
+// source that is behind.
+var sourceBehindLag = regexp.MustCompile(`state=behind lag_blocks=([0-9]+)`)
+
+// registerConsumerAdvisory registers a consumer's readiness as an advisory:
+// while its canonical source is behind or unavailable the consumer holds and
+// the reads serve the last good data marked stale, so the service stays
+// ready and the consumer is listed with its word.
+func registerConsumerAdvisory(advisories map[string]sharedhttp.Check, name string, state *consumerhealth.State) {
+	if state == nil {
+		advisories[name] = nil
+		return
+	}
+	advisories[name] = func(ctx context.Context) error {
+		err := state.Check(ctx)
+		if errors.Is(err, consumerhealth.ErrSourceNotCurrent) {
+			if match := sourceBehindLag.FindStringSubmatch(err.Error()); match != nil {
+				if lag, parseErr := strconv.ParseInt(match[1], 10, 64); parseErr == nil {
+					return sharedhttp.AdvisoryBehind(lag, err)
+				}
+			}
+		}
+		return err
+	}
 }

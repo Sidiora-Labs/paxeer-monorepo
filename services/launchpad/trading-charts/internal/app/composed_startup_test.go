@@ -316,6 +316,20 @@ func assertComposedChartStartup(t *testing.T) {
 			raw, _ := os.ReadFile(output.Name())
 			t.Fatalf("charts readiness: %s %s", last, raw)
 		}
+		// The fixture seeds no ingest lease and no committed head, so the
+		// canonical source is not current: the service is ready and lists
+		// the source as an advisory instead of failing readiness on it.
+		var readiness struct {
+			Status     string                    `json:"status"`
+			Checks     map[string]string         `json:"checks"`
+			Advisories map[string]map[string]any `json:"advisories"`
+		}
+		if err := json.Unmarshal(last, &readiness); err != nil || readiness.Status != "ok" || readiness.Advisories[sourceReadinessCheck]["status"] != "unavailable" {
+			t.Fatalf("charts readiness without a current source: %s %v", last, err)
+		}
+		if _, checked := readiness.Checks[sourceReadinessCheck]; checked {
+			t.Fatalf("source is a readiness check: %s", last)
+		}
 		return stop
 	}
 	from, err := engine.BucketStart(timestamp, "1m")

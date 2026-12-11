@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"regexp"
@@ -120,6 +121,9 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		}
 	}
 	secretChecks := map[string]sharedhttp.Check{}
+	// advisories report the canonical source without failing readiness and
+	// are logged by the readiness handler, not on every probe.
+	advisories := map[string]sharedhttp.Check{}
 	if secretCheck != nil {
 		secretChecks["secrets"] = secretCheck
 	}
@@ -450,7 +454,7 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 			}
 			return nil
 		}
-		secretChecks["source"] = statsSourceReadiness(pool, d.SourceStream, sourceGate)
+		maps.Copy(advisories, statsSourceAdvisories(pool, d.SourceStream, sourceGate))
 		secretChecks["projections"] = runtimeHealth.check
 		secretChecks["search"] = canonicalsearch.Store{Pool: pool}.Ready
 	}
@@ -464,10 +468,11 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 	router := sharedhttp.NewRouter(sharedhttp.ServerOptions{
 		CORSOrigins: cfg.CORSAllowedOrigins,
 		Health: sharedhttp.HealthDeps{
-			Custom: secretChecks,
-			State:  tracker.Ready,
-			DB:     loggedStatsCheck(logger, "database", func(c context.Context) error { return cfg.CheckRuntimeSchema(c, pool) }),
-			Redis:  loggedStatsCheck(logger, "redis", func(c context.Context) error { return rdb.Ping(c).Err() }),
+			Custom:   secretChecks,
+			Advisory: advisories,
+			State:    tracker.Ready,
+			DB:       loggedStatsCheck(logger, "database", func(c context.Context) error { return cfg.CheckRuntimeSchema(c, pool) }),
+			Redis:    loggedStatsCheck(logger, "redis", func(c context.Context) error { return rdb.Ping(c).Err() }),
 		},
 	})
 
@@ -840,8 +845,17 @@ func (h *statsRuntimeHealth) projections() []string {
 	return names
 }
 
+// statsSourceAdvisories registers the canonical source as the "source"
+// readiness advisory: while it is behind or unavailable the service stays
+// ready, the write loops hold and the reads serve the last good data marked
+// stale.
+func statsSourceAdvisories(pool *pgxpool.Pool, stream string, gate *projectionstats.SourceGate) map[string]sharedhttp.Check {
+	return map[string]sharedhttp.Check{"source": statsSourceReadiness(pool, stream, gate)}
+}
+
 // statsSourceReadiness fails while the source is not leased and complete or,
-// under the gate, not current; the error carries the state and the lag.
+// under the gate, not current; the error carries the state and the lag, and a
+// source that is behind is marked as such with its lag.
 func statsSourceReadiness(pool *pgxpool.Pool, stream string, gate *projectionstats.SourceGate) sharedhttp.Check {
 	return func(ctx context.Context) error {
 		var raw, typed, fence int64
@@ -856,6 +870,10 @@ func statsSourceReadiness(pool *pgxpool.Pool, stream string, gate *projectionsta
 		}
 		if gate != nil {
 			if _, err = gate.Check(ctx, pool, ""); err != nil {
+				var refusal *projectionstats.SourceError
+				if errors.As(err, &refusal) && refusal.Cause == nil && refusal.Reading.State == canonicalsource.StateBehind {
+					return sharedhttp.AdvisoryBehind(refusal.Reading.LagBlocks, err)
+				}
 				return err
 			}
 		}

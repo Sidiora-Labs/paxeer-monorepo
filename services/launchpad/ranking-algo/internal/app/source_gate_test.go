@@ -117,45 +117,51 @@ func newSourceMonitorFixture(t *testing.T) (*canonicalSourceMonitor, *sourceQuer
 }
 
 // TestSourceGateReadinessReportsTheSourceFailedWithTheLag: readiness reads
-// the shared definition and reports canonical_source as failed, with the lag,
-// whenever the source is behind or unavailable.
+// the shared definition and reports the canonical_source advisory, with the
+// lag, whenever the source is behind or unavailable, without failing
+// readiness.
 func TestSourceGateReadinessReportsTheSourceFailedWithTheLag(t *testing.T) {
 	monitor, querier, _, logs := newSourceMonitorFixture(t)
 	router := sharedhttp.NewRouter(sharedhttp.ServerOptions{Health: sharedhttp.HealthDeps{
-		DB:     func(context.Context) error { return nil },
-		Redis:  func(context.Context) error { return nil },
-		Custom: map[string]sharedhttp.Check{"canonical_source": monitor.ready},
-		Logger: slog.New(slog.NewTextHandler(logs, nil)),
+		DB:       func(context.Context) error { return nil },
+		Redis:    func(context.Context) error { return nil },
+		Advisory: map[string]sharedhttp.Check{"canonical_source": monitor.ready},
+		Logger:   slog.New(slog.NewTextHandler(logs, nil)),
 	}})
 	status := func() (int, string) {
 		t.Helper()
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, healthReadyPath, nil))
 		var body struct {
-			Checks map[string]string `json:"checks"`
+			Advisories map[string]map[string]any `json:"advisories"`
 		}
 		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
-		return response.Code, body.Checks["canonical_source"]
+		advisory, listed := body.Advisories["canonical_source"]
+		if !listed {
+			return response.Code, "ok"
+		}
+		state, _ := advisory["status"].(string)
+		return response.Code, state
 	}
 	querier.set(sourceRow{typed: height(1000), head: height(1003), lease: true})
 	if code, state := status(); code != http.StatusOK || state != "ok" {
 		t.Fatalf("current source readiness = %d %s", code, state)
 	}
 	querier.set(sourceRow{typed: height(1000), head: height(2500), lease: true})
-	if code, state := status(); code != http.StatusServiceUnavailable || state != "failed" {
+	if code, state := status(); code != http.StatusOK || state != "behind" {
 		t.Fatalf("behind source readiness = %d %s", code, state)
 	}
 	if !strings.Contains(logs.String(), "check=canonical_source") || !strings.Contains(logs.String(), "lagBlocks=1500") || !strings.Contains(logs.String(), "state=behind") {
 		t.Fatalf("readiness failure does not carry the lag: %s", logs.String())
 	}
 	querier.set(sourceRow{typed: height(1000), head: height(1001), lease: false})
-	if code, state := status(); code != http.StatusServiceUnavailable || state != "failed" {
+	if code, state := status(); code != http.StatusOK || state != "unavailable" {
 		t.Fatalf("leaseless source readiness = %d %s", code, state)
 	}
 	querier.set(sourceRow{err: errors.New("connection refused")})
-	if code, state := status(); code != http.StatusServiceUnavailable || state != "failed" {
+	if code, state := status(); code != http.StatusOK || state != "unavailable" {
 		t.Fatalf("unreadable source readiness = %d %s", code, state)
 	}
 }
