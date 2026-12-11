@@ -44,6 +44,11 @@ type marketSource struct {
 	Height                               uint64
 	BlockHash, TxHash, TxIndex, LogIndex string
 }
+
+// cashbackProgram names the rewards that the referral campaigns' cashback
+// accrual books in the reward ledger.
+const cashbackProgram = "cashback"
+
 type rewardCursor struct {
 	Wallet      string     `json:"wallet"`
 	Program     string     `json:"program"`
@@ -338,6 +343,23 @@ func (s *JourneyService) cursor(c rewardCursor) string {
 	return base64.RawURLEncoding.EncodeToString(raw) + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 func (s *JourneyService) decodeCursor(token, who, program string) (rewardCursor, error) {
+	c, e := s.verifiedCursor(token, who, program)
+	if e != nil {
+		return c, e
+	}
+	if !hash.MatchString(c.Block.Hash) {
+		return c, ErrInvalid
+	}
+	if _, e = amount(c.After); e != nil {
+		return c, e
+	}
+	return c, nil
+}
+
+// verifiedCursor checks the signature and the binding of a reward cursor to
+// the wallet, the program, the resource and the interface; each page reader
+// checks its own position fields.
+func (s *JourneyService) verifiedCursor(token, who, program string) (rewardCursor, error) {
 	var c rewardCursor
 	if len(token) > 2048 {
 		return c, ErrInvalid
@@ -356,13 +378,77 @@ func (s *JourneyService) decodeCursor(token, who, program string) (rewardCursor,
 	}
 	mac := hmac.New(sha256.New, s.key)
 	mac.Write(raw)
-	if !hmac.Equal(mac.Sum(nil), sig) || json.Unmarshal(raw, &c) != nil || c.Wallet != who || c.Program != program || c.Resource != "rewards" || c.SchemaMajor != 2 || c.Interface != s.interfaceDigest || c.Expires < s.now().Unix() || !hash.MatchString(c.Block.Hash) {
+	if !hmac.Equal(mac.Sum(nil), sig) || json.Unmarshal(raw, &c) != nil || c.Wallet != who || c.Program != program || c.Resource != "rewards" || c.SchemaMajor != 2 || c.Interface != s.interfaceDigest || c.Expires < s.now().Unix() {
 		return c, ErrInvalid
 	}
-	if _, e = amount(c.After); e != nil {
-		return c, e
-	}
 	return c, nil
+}
+
+// cashbackRewards pages the wallet's cashback awards from the reward ledger
+// that the referral campaigns' cashback accrual writes. The ledger is the
+// source of these rows: the page reads no node and names no chain position.
+// Only a funded award that is not yet paid is claimable, and a paid award
+// counts as claimed; an unfunded award has earned nothing payable yet.
+func (s *JourneyService) cashbackRewards(ctx context.Context, who, cursor string, limit int) (RewardPage, error) {
+	out := RewardPage{Items: []iface.Reward{}}
+	after := ""
+	if cursor != "" {
+		c, e := s.verifiedCursor(cursor, who, cashbackProgram)
+		if e != nil {
+			return out, e
+		}
+		if c.Block != (Checkpoint{}) || !identifier.MatchString(c.After) || !strings.HasPrefix(c.After, cashbackProgram+":") {
+			return out, ErrInvalid
+		}
+		after = c.After
+	}
+	rewardStage(ctx, 0, "store")
+	tx, e := s.ledger.begin(ctx)
+	if e != nil {
+		return out, e
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	rows, e := tx.Query(ctx, `SELECT identity,asset,payable::text,status FROM l18_awards WHERE beneficiary=$1 AND kind='cashback' AND identity>$2 ORDER BY identity LIMIT $3`, who, after, limit+1)
+	if e != nil {
+		return out, e
+	}
+	for rows.Next() {
+		var identity, asset, payable, status string
+		if e = rows.Scan(&identity, &asset, &payable, &status); e != nil {
+			rows.Close()
+			return out, e
+		}
+		if _, err := amount(payable); err != nil || !address.MatchString(asset) || !identifier.MatchString(identity) {
+			rows.Close()
+			return out, ErrConflict
+		}
+		claimable, claimed := "0", "0"
+		switch status {
+		case "funded":
+			claimable = payable
+		case "paid":
+			claimed = payable
+		case "unfunded", "pending_review", "pending_investigation":
+		default:
+			rows.Close()
+			return out, ErrConflict
+		}
+		out.Items = append(out.Items, iface.Reward{AssetAddress: asset, ClaimableRaw: iface.UInt256(claimable), ClaimedRaw: iface.AggregateUInt(claimed), EarnedRaw: iface.AggregateUInt(payable), ProgramId: cashbackProgram, RewardId: identity, Wallet: who})
+	}
+	e = rows.Err()
+	rows.Close()
+	if e != nil {
+		return out, e
+	}
+	if e = tx.Commit(ctx); e != nil {
+		return out, e
+	}
+	if len(out.Items) > limit {
+		out.Items = out.Items[:limit]
+		token := s.cursor(rewardCursor{Wallet: who, Program: cashbackProgram, After: out.Items[limit-1].RewardId, Expires: s.now().Add(15 * time.Minute).Unix(), Resource: "rewards", SchemaMajor: 2, Interface: s.interfaceDigest})
+		out.NextCursor = &token
+	}
+	return out, nil
 }
 func (s *JourneyService) rewardCandidates(ctx context.Context, who string, b Checkpoint, after string) ([]marketSource, error) {
 	tx, e := s.ledger.begin(ctx)
@@ -414,8 +500,11 @@ func (s *JourneyService) Rewards(ctx context.Context, actor Actor, program, curs
 	if e != nil {
 		return out, ErrUnauthorized
 	}
-	if limit < 1 || limit > 100 || program != "" && program != "creator_fees" {
+	if limit < 1 || limit > 100 || program != "" && program != "creator_fees" && program != cashbackProgram {
 		return out, ErrInvalid
+	}
+	if program == cashbackProgram {
+		return s.cashbackRewards(ctx, who, cursor, limit)
 	}
 	rewardStage(ctx, 0, "checkpoint")
 	b, e := s.sourceCheckpoint(ctx)

@@ -5307,6 +5307,28 @@
     "sha256": "f1788ce9a826d42582751676c5c332ce19f0385595ae10f7f9fcae2a7374783b"
   },
   {
+    "id": "internal/production/l18/journeys.go:JourneyService.cashbackRewards:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/journeys.go",
+    "function": "JourneyService.cashbackRewards",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.l18_awards"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "asset",
+      "beneficiary",
+      "identity",
+      "kind",
+      "payable",
+      "status"
+    ],
+    "sha256": "0572af99942c7a3dbff0056b3d2f94df61daabb136afd68362c88b816a905014"
+  },
+  {
     "id": "internal/production/l18/journeys.go:JourneyService.Prepare:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l18/journeys.go",
     "function": "JourneyService.Prepare",
