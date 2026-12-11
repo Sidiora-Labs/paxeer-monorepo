@@ -76,6 +76,14 @@ const (
 const (
 	backgroundJobErrorThreshold = 3
 	backgroundJobErrorInterval  = 30 * time.Second
+	// A failing job waits twice as long after each consecutive failed pass, up
+	// to backgroundJobBackoffFactor intervals and never beyond
+	// backgroundJobBackoffCap; the first successful pass restores the interval.
+	backgroundJobBackoffFactor = 32
+	backgroundJobBackoffCap    = 5 * time.Minute
+	// communityFeeOwnershipInterval paces the fee-ownership scan, whose owner
+	// reads reach the archive node.
+	communityFeeOwnershipInterval = 30 * time.Second
 )
 
 // App is a fully-wired, ready-to-run pnl service.
@@ -95,6 +103,8 @@ type App struct {
 	tracker           *sharedprocess.Tracker
 	Router            http.Handler
 	backgroundJobNow  func() time.Time
+	// backgroundJobWait replaces the timer between passes in tests.
+	backgroundJobWait func(job string, delay time.Duration) <-chan time.Time
 
 	logger      *slog.Logger
 	pool        *pgxpool.Pool
@@ -485,42 +495,78 @@ func (a *App) startBackgroundJobs(ctx context.Context) {
 	})
 }
 
-// loop runs fn on a ticker until ctx is cancelled, logging (not propagating)
-// errors so a transient failure never kills the loop.
+// loop runs fn every interval until ctx is cancelled, logging (not
+// propagating) errors so a transient failure never kills the loop. Each
+// consecutive failed pass doubles the wait before the next one, up to
+// backgroundJobBackoff's cap, so a failing dependency is not hammered.
 func (a *App) loop(ctx context.Context, interval time.Duration, name string, fn func(context.Context) error) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
 	now := time.Now
 	if a.backgroundJobNow != nil {
 		now = a.backgroundJobNow
 	}
 	failedPasses := 0
 	var lastError time.Time
+	delay := interval
 	for {
-		select {
-		case <-ctx.Done():
+		if ctx.Err() != nil || !a.backgroundJobPause(ctx, name, delay) || ctx.Err() != nil {
 			return
-		case <-ticker.C:
-			if ctx.Err() != nil {
-				return
-			}
-			if err := fn(ctx); err != nil {
-				failedPasses++
-				if failedPasses < backgroundJobErrorThreshold {
-					a.logger.Warn("background job pass failed", slog.String("job", name), slog.Any("err", err), slog.Int("failed_passes", failedPasses))
-				} else {
-					current := now()
-					if failedPasses == backgroundJobErrorThreshold || current.Sub(lastError) >= backgroundJobErrorInterval {
-						a.logger.Error("background job failed", slog.String("job", name), slog.Any("err", err), slog.Int("failed_passes", failedPasses))
-						lastError = current
-					}
+		}
+		if err := fn(ctx); err != nil {
+			failedPasses++
+			delay = backgroundJobBackoff(interval, failedPasses)
+			if failedPasses < backgroundJobErrorThreshold {
+				a.logger.Warn("background job pass failed", slog.String("job", name), slog.Any("err", err), slog.Int("failed_passes", failedPasses))
+			} else {
+				current := now()
+				if failedPasses == backgroundJobErrorThreshold || current.Sub(lastError) >= backgroundJobErrorInterval {
+					a.logger.Error("background job failed", slog.String("job", name), slog.Any("err", err), slog.Int("failed_passes", failedPasses))
+					lastError = current
 				}
-			} else if failedPasses > 0 {
-				a.logger.Info("background job recovered", slog.String("job", name), slog.Int("failed_passes", failedPasses))
-				failedPasses = 0
 			}
+			continue
+		}
+		delay = interval
+		if failedPasses > 0 {
+			a.logger.Info("background job recovered", slog.String("job", name), slog.Int("failed_passes", failedPasses))
+			failedPasses = 0
 		}
 	}
+}
+
+// backgroundJobPause waits delay before the next pass of job; it reports false
+// when ctx is cancelled first.
+func (a *App) backgroundJobPause(ctx context.Context, job string, delay time.Duration) bool {
+	if a.backgroundJobWait != nil {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-a.backgroundJobWait(job, delay):
+			return true
+		}
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+// backgroundJobBackoff is the wait after failedPasses consecutive failures:
+// interval doubled per failure, capped at backgroundJobBackoffFactor intervals
+// and at backgroundJobBackoffCap, and never below interval.
+func backgroundJobBackoff(interval time.Duration, failedPasses int) time.Duration {
+	limit := min(interval*backgroundJobBackoffFactor, backgroundJobBackoffCap)
+	if limit < interval {
+		return interval
+	}
+	delay := interval
+	for i := 0; i < failedPasses && delay < limit; i++ {
+		delay *= 2
+	}
+	return min(delay, limit)
 }
 
 // Run loads config, builds the App, serves HTTP, starts the reconciler, and
@@ -951,7 +997,7 @@ func (a *App) startJourneyJobs(ctx context.Context) {
 		{"reward settlement", 10 * time.Second, a.journeys.settleOnce},
 		{"canonical referral accrual", time.Second, a.journeys.referralOnce},
 		{"canonical cashback accrual", time.Second, a.journeys.cashbackOnce},
-		{"community fee ownership", time.Second, a.journeys.community.RunOnce},
+		{"community fee ownership", communityFeeOwnershipInterval, a.journeys.community.RunOnce},
 	}
 	for _, job := range jobs {
 		job := job

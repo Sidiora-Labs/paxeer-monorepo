@@ -820,6 +820,11 @@ func (w *CommunityWatcher) Observe(ctx context.Context, request, nftID string) (
 		return CommunityAuthority{}, e
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	creator := w.journey.creator
+	pass, scoped := ctx.Value(communityPassKey{}).(communityPass)
+	if scoped {
+		creator = pass.creator
+	}
 	payload := struct{ NFT, Policy string }{nftID, w.policyDigest}
 	duplicate, e := inbox(ctx, tx, "community:"+request, payload)
 	if e != nil {
@@ -845,9 +850,13 @@ func (w *CommunityWatcher) Observe(ctx context.Context, request, nftID string) (
 	if e != nil {
 		return CommunityAuthority{}, e
 	}
-	preview, e := w.journey.creator.Preview(ctx, nftID, historical)
-	if e != nil {
-		return CommunityAuthority{}, e
+	// A pass that already read this owner at its checkpoint hands the read
+	// over; only an ownership change is read again.
+	preview, reused := pass.owners[nftID]
+	if !reused {
+		if preview, e = creator.Preview(ctx, nftID, historical); e != nil {
+			return CommunityAuthority{}, e
+		}
 	}
 	if preview.Pool != pool {
 		return CommunityAuthority{}, ErrConflict
@@ -882,6 +891,18 @@ func (w *CommunityWatcher) Observe(ctx context.Context, request, nftID string) (
 	return out, tx.Commit(ctx)
 }
 
+// communityPassKey binds the Observe calls of one RunOnce pass to that pass's
+// checkpoint and to the owner reads it already made.
+type communityPassKey struct{}
+
+type communityPass struct {
+	creator *Creator
+	owners  map[string]FeePreview
+}
+
+// RunOnce scans a bounded batch of creations. The pass reads one committed
+// checkpoint and verifies the deployed runtime once, then reads every owner at
+// that checkpoint; a creation is read a second time only when its owner moved.
 func (w *CommunityWatcher) RunOnce(ctx context.Context) error {
 	tx, e := w.journey.ledger.begin(ctx)
 	if e != nil {
@@ -910,8 +931,19 @@ func (w *CommunityWatcher) RunOnce(ctx context.Context) error {
 	if e = tx.Commit(ctx); e != nil {
 		return e
 	}
+	if len(sources) == 0 {
+		return nil
+	}
+	pinned := *w.journey.creator
+	block, e := pinned.checkpoint(ctx)
+	if e != nil {
+		return e
+	}
+	pinned.checked = &block
+	pass := communityPass{creator: &pinned, owners: map[string]FeePreview{}}
+	ctx = context.WithValue(ctx, communityPassKey{}, pass)
 	for _, item := range sources {
-		preview, e := w.journey.creator.Preview(ctx, item.ID, item.Creator)
+		preview, e := pinned.Preview(ctx, item.ID, item.Creator)
 		if e != nil {
 			return e
 		}
@@ -929,8 +961,14 @@ func (w *CommunityWatcher) RunOnce(ctx context.Context) error {
 			return e
 		}
 		changed := e == pgx.ErrNoRows || owner != preview.Owner || policyDigest != w.policyDigest
+		transferred := e == nil && owner != preview.Owner
 		if e = checked.Commit(ctx); e != nil {
 			return e
+		}
+		if transferred {
+			delete(pass.owners, item.ID)
+		} else {
+			pass.owners[item.ID] = preview
 		}
 		if changed {
 			if _, e = w.Observe(ctx, uuid.NewString(), item.ID); e != nil {
