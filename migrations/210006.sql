@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY "notification_inbox_created" ON "discovery_notifications"."inbox" ("created_at");

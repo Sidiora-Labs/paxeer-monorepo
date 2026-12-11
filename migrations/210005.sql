@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY "narrative_snapshot_expiry" ON "narrative_discovery"."snapshots" ("expires_at");
