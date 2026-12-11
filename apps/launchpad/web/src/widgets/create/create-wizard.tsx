@@ -49,6 +49,7 @@ import {
   type FundingRead,
 } from './creation-adapters';
 import { CreationController, type LaunchState } from './creation-controller';
+import type { TradeDeployment } from '@/widgets/trading/transaction-controls/providers';
 import {
   CreationStorage,
   validateCreationDraft,
@@ -299,21 +300,34 @@ export default function CreateWizard() {
 
   const signRef = useRef(signMessageAsync);
   signRef.current = signMessageAsync;
+  // The controller follows the authority's content, not the object carrying it: a
+  // refreshed authority with the same trade deployment keeps the controller (and any
+  // review in flight). Admission and the approval head wait read the latest
+  // authority through authorityRef.
+  const tradeDeploymentKey = authority
+    ? JSON.stringify(authority.tradeDeployment)
+    : '';
+  const tradeDeployment = useMemo(
+    () =>
+      tradeDeploymentKey
+        ? (JSON.parse(tradeDeploymentKey) as TradeDeployment)
+        : undefined,
+    [tradeDeploymentKey],
+  );
   const controller = useMemo(() => {
-    const currentAuthority = authorityRef.current;
     if (
       typeof window === 'undefined' ||
       !address ||
       !publicClient ||
       !wallet ||
-      !currentAuthority
+      !tradeDeployment
     )
       return null;
     const deployment = {
       ...CORE_DEPLOYMENT,
       usdlSpender: CORE_DEPLOYMENT.launchpadPrecompile,
-      revision: currentAuthority.revision.revisionSha256,
-      tradeDeployment: currentAuthority.tradeDeployment,
+      revision: tradeDeployment.revision,
+      tradeDeployment,
     };
     const chain = new ChainCreationAdapter(
       publicClient as PublicClient,
@@ -347,13 +361,7 @@ export default function CreateWizard() {
           account: scope.current.creator as `0x${string}`,
         }),
     );
-  }, [
-    address,
-    publicClient,
-    wallet,
-    authority?.revision.revisionSha256,
-    authority?.tradeDeployment,
-  ]);
+  }, [address, publicClient, wallet, tradeDeployment]);
 
   useEffect(() => {
     setState(idle);
