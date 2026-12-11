@@ -120,10 +120,19 @@ export function PaletteInput({
         spellCheck={false}
         maxLength={80}
         placeholder="Search coins and users"
-        className="-my-[var(--sl-edge-width)] min-h-control-height-lg min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-text-faint outline-none"
+        className="-my-[var(--sl-edge-width)] min-h-control-height-lg min-w-0 flex-1 bg-transparent text-base max-[835px]:text-md pointer-coarse:text-md text-text placeholder:text-text-faint outline-none"
       />
       {value ? (
-        <IconButton label="Clear search" icon={<X />} size="sm" onClick={() => onChange('')} />
+        <IconButton
+          label="Clear search"
+          icon={<X />}
+          size="sm"
+          onClick={() => {
+            // The button unmounts with the value; focus stays in the field so typing continues there.
+            inputRef.current?.focus();
+            onChange('');
+          }}
+        />
       ) : null}
       <IconButton
         label={
@@ -430,13 +439,14 @@ export function RememberRecentViews({ remember, privateMode, onChange }: {
   onChange: (remember: boolean) => void;
 }) {
   return (
-    <label className="flex min-h-control-height-sm cursor-pointer items-center gap-2">
+    // The label row is the touch target; the box keeps its drawn size against the page's phone minimum.
+    <label className="flex min-h-control-height-sm max-[835px]:min-h-touch-target-min pointer-coarse:min-h-touch-target-min cursor-pointer items-center gap-2">
       <input
         type="checkbox"
         checked={remember && !privateMode}
         disabled={privateMode}
         onChange={(event) => onChange(event.target.checked)}
-        className="size-icon-md shrink-0 accent-[var(--sl-accent)]"
+        className="size-icon-md min-h-0! min-w-0! shrink-0 accent-[var(--sl-accent)]"
       />
       Remember recent views on this device
     </label>

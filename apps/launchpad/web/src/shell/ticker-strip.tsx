@@ -345,11 +345,21 @@ export default function TickerStrip() {
                 onClick={() => select(entry.id)}
                 onKeyDown={(event) => onKeyDown(event, index)}
                 className={cn(
-                  'relative flex size-6 items-center justify-center rounded-sm text-text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-text',
-                  selected && 'text-text'
+                  'relative flex h-6 min-w-6 items-center justify-center gap-1 rounded-sm text-text-muted transition-colors duration-fast hover:bg-surface-hover hover:text-text',
+                  selected ? 'text-text sm:px-1.5' : 'w-6'
                 )}
               >
-                <Icon aria-hidden="true" className="size-icon-sm" />
+                <Icon aria-hidden="true" className="size-icon-sm shrink-0" />
+                {selected ? (
+                  // The active mode is named in text from sm up, so the strip's line reads against it.
+                  <span
+                    aria-hidden="true"
+                    data-ticker-mode-name=""
+                    className="hidden whitespace-nowrap text-xs font-semibold sm:inline"
+                  >
+                    {entry.label}
+                  </span>
+                ) : null}
                 {selected ? (
                   <span
                     aria-hidden="true"
