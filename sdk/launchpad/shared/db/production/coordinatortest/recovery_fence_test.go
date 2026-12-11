@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -182,12 +183,17 @@ func TestActivateWaitsForOpenGuardedTransaction(t *testing.T) {
 			proposal := "proposal-" + strings.ReplaceAll(c.name, "_", "-")
 			f.propose(t, proposal, int64(i)+2)
 			tx, guardPID := guarded(t, f.guard, epoch, region)
+			started := time.Now()
 			activationPID, done := activate(t, c.pool, c.sql, proposal, f.actor)
 			waitForLock(t, f.admin, activationPID, "AccessExclusiveLock", guardPID)
 			select {
 			case r := <-done:
 				t.Fatalf("cutover passed a guarded transaction in flight: %d %v", r.epoch, r.err)
 			case <-time.After(200 * time.Millisecond):
+			}
+			// The hold stays well below the cutover's one-second lock bound.
+			if waited := time.Since(started); waited >= 900*time.Millisecond {
+				t.Fatalf("guarded transaction held %s, near the cutover's one-second lock bound", waited)
 			}
 			if err := tx.Commit(ctx); err != nil {
 				t.Fatal(err)
@@ -351,5 +357,227 @@ func TestGuardTakesNoRowLock(t *testing.T) {
 	}
 	if err = guard.Assert(ctx, readOnly); err != nil {
 		t.Fatalf("guard in a read-only transaction: %v", err)
+	}
+}
+
+// dedicatedConn opens a connection with the pool's settings outside the pool,
+// so a test that needs more sessions than the pool holds never waits on it.
+func dedicatedConn(t *testing.T, pool *pgxpool.Pool) (*pgx.Conn, uint32) {
+	t.Helper()
+	conn, err := pgx.ConnectConfig(context.Background(), pool.Config().ConnConfig.Copy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
+	return conn, conn.PgConn().PID()
+}
+
+// waitForQueue waits until every pid waits for ACCESS SHARE on
+// recovery_control behind blocker.
+func waitForQueue(t *testing.T, admin *pgxpool.Pool, pids []uint32, blocker uint32) {
+	t.Helper()
+	ids := make([]int64, 0, len(pids))
+	for _, pid := range pids {
+		ids = append(ids, int64(pid))
+	}
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		var waiting int
+		if err := admin.QueryRow(context.Background(), `SELECT count(*) FROM pg_locks WHERE pid=ANY($1::int4[]) AND locktype='relation' AND relation='recovery.recovery_control'::regclass AND mode='AccessShareLock' AND NOT granted AND $2::int = ANY(pg_blocking_pids(pid))`, ids, int64(blocker)).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting == len(pids) {
+			return
+		}
+	}
+	t.Fatalf("guards %v never all waited for ACCESS SHARE on the recovery control table behind %d", pids, blocker)
+}
+
+// A cutover through every registered activation function that cannot take the
+// control table lock within its one-second bound fails with 55P03 and changes
+// nothing, while the guarded transaction it waited for stays open three
+// seconds; guards of the runtime role that queued behind it are admitted once
+// it gives up, and the retried cutover then succeeds.
+func TestActivationLockWaitIsBounded(t *testing.T) {
+	f := newFenceDatabase(t)
+	ctx := context.Background()
+	for i, c := range []struct {
+		name string
+		pool *pgxpool.Pool
+		sql  string
+	}{
+		{"activate_fenced_v2", f.operator, `SELECT recovery.activate_fenced_v2($1,$2)`},
+		{"activate", f.admin, `SELECT recovery.activate($1,$2)`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			epoch, region := f.authority(t)
+			proposal := "bounded-" + strings.ReplaceAll(c.name, "_", "-")
+			f.propose(t, proposal, int64(i)+2)
+			guards := make([]*pgx.Conn, 10)
+			pids := make([]uint32, len(guards))
+			for j := range guards {
+				guards[j], pids[j] = dedicatedConn(t, f.guard)
+			}
+			guard, err := queue.NewEpochGuard("recovery", epoch, region)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tx, holderPID := guarded(t, f.guard, epoch, region)
+			held := time.Now()
+			// Sessions in use are closed only after the release and every guard returned.
+			var background sync.WaitGroup
+			t.Cleanup(background.Wait)
+			released := make(chan error, 1)
+			background.Add(1)
+			time.AfterFunc(3*time.Second, func() {
+				defer background.Done()
+				released <- tx.Commit(context.Background())
+			})
+
+			started := time.Now()
+			activationPID, done := activate(t, c.pool, c.sql, proposal, f.actor)
+			waitForLock(t, f.admin, activationPID, "AccessExclusiveLock", holderPID)
+			type admission struct {
+				wait time.Duration
+				err  error
+			}
+			admitted := make(chan admission, len(guards))
+			for _, conn := range guards {
+				background.Add(1)
+				go func(conn *pgx.Conn) {
+					defer background.Done()
+					began := time.Now()
+					err := func() error {
+						gtx, err := conn.Begin(ctx)
+						if err != nil {
+							return err
+						}
+						defer func() { _ = gtx.Rollback(context.Background()) }()
+						return guard.Assert(ctx, gtx)
+					}()
+					admitted <- admission{time.Since(began), err}
+				}(conn)
+			}
+			waitForQueue(t, f.admin, pids, activationPID)
+			r := wait(t, done)
+			if elapsed := time.Since(started); !refusedWith(r.err, "55P03") || elapsed >= 2*time.Second {
+				t.Fatalf("cutover behind a guarded transaction held 3s must fail with 55P03 within 2s; after %s: epoch %d, %v", elapsed, r.epoch, r.err)
+			}
+			for range guards {
+				select {
+				case a := <-admitted:
+					if a.err != nil || a.wait >= 1500*time.Millisecond {
+						t.Errorf("guard queued behind the cutover: waited %s: %v", a.wait, a.err)
+					}
+				case <-time.After(10 * time.Second):
+					t.Fatal("guard queued behind the cutover never returned")
+				}
+			}
+			if time.Since(held) >= 3*time.Second {
+				t.Fatal("the guarded transaction ended before the cutover and guards were checked")
+			}
+			unchanged := func() {
+				t.Helper()
+				var state string
+				var audited int
+				if err := f.admin.QueryRow(ctx, `SELECT p.state,(SELECT count(*) FROM recovery.recovery_audit a WHERE a.proposal_id=p.proposal_id) FROM recovery.recovery_proposals p WHERE p.proposal_id=$1`, proposal).Scan(&state, &audited); err != nil || state != "validated" || audited != 0 {
+					t.Fatalf("cutover that timed out changed its proposal: %s, %d audit rows: %v", state, audited, err)
+				}
+				if current, currentRegion := f.authority(t); current != epoch || currentRegion != region {
+					t.Fatalf("cutover that timed out moved the authority: %d %s", current, currentRegion)
+				}
+			}
+			unchanged()
+			select {
+			case err = <-released:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("guarded transaction was not released")
+			}
+			unchanged()
+			_, done = activate(t, c.pool, c.sql, proposal, f.actor)
+			if r := wait(t, done); r.err != nil || r.epoch != epoch+1 {
+				t.Fatalf("retried cutover: %d %v", r.epoch, r.err)
+			}
+		})
+	}
+}
+
+// A guard of the runtime role that runs out of time behind a held control
+// table lock reports queue.ErrGuardBusy and not queue.ErrEpochRefused; a stale
+// epoch reports queue.ErrEpochRefused and not queue.ErrGuardBusy.
+func TestGuardBusyIsNotARefusal(t *testing.T) {
+	f := newFenceDatabase(t)
+	ctx := context.Background()
+	epoch, region := f.authority(t)
+	guard, err := queue.NewEpochGuard("recovery", epoch, region)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holder, err := f.admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	if _, err = holder.Exec(ctx, `LOCK TABLE recovery.recovery_control IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name  string
+		setup string
+		limit time.Duration
+		cause func(error) bool
+	}{
+		{"lock timeout", `SET LOCAL lock_timeout = '200ms'`, 0, func(err error) bool { return refusedWith(err, "55P03") }},
+		{"statement timeout", `SET LOCAL statement_timeout = '200ms'`, 0, func(err error) bool { return refusedWith(err, "57014") }},
+		{"context deadline", "", 200 * time.Millisecond, func(err error) bool {
+			return errors.Is(err, context.DeadlineExceeded) || refusedWith(err, "57014")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			conn, _ := dedicatedConn(t, f.guard)
+			tx, err := conn.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			if c.setup != "" {
+				if _, err = tx.Exec(ctx, c.setup); err != nil {
+					t.Fatal(err)
+				}
+			}
+			bounded, cancel := ctx, context.CancelFunc(func() {})
+			if c.limit > 0 {
+				bounded, cancel = context.WithTimeout(ctx, c.limit)
+			}
+			defer cancel()
+			began := time.Now()
+			err = guard.Assert(bounded, tx)
+			if err == nil || !errors.Is(err, queue.ErrGuardBusy) || errors.Is(err, queue.ErrEpochRefused) || refusedWith(err, "55000") || !c.cause(err) {
+				t.Fatalf("guard that ran out of time behind a held table lock after %s: %v", time.Since(began), err)
+			}
+		})
+	}
+	if err = holder.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, stale := range []struct {
+		epoch  int64
+		region string
+	}{{epoch + 1, region}, {epoch, fenceStandby}} {
+		guard, err := queue.NewEpochGuard("recovery", stale.epoch, stale.region)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := f.guard.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = guard.Assert(ctx, tx)
+		_ = tx.Rollback(ctx)
+		if err == nil || !errors.Is(err, queue.ErrEpochRefused) || errors.Is(err, queue.ErrGuardBusy) || !refusedWith(err, "55000") {
+			t.Fatalf("stale authority %d/%s: %v", stale.epoch, stale.region, err)
+		}
 	}
 }

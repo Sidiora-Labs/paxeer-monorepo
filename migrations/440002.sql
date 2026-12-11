@@ -26,12 +26,18 @@ BEGIN
   RAISE EXCEPTION 'stale restoration epoch or region' USING ERRCODE='55000';
  END IF;
 END $$;
+-- Every activation bounds its wait for the control table lock to one second
+-- (lock_timeout, set for the rest of the activating transaction): while it
+-- waits, every later guard and every plain reader of recovery_control queue
+-- behind it. When the lock is not granted in time the activation fails with
+-- SQLSTATE 55P03 and changes nothing; the caller retries it.
 -- Coordinator-only. Digest proves a pinned external fence record exists, NOT its validity.
 -- The orchestrator must independently verify provider/network/credential revocations.
 CREATE OR REPLACE FUNCTION "recovery".activate(proposal text, authenticated_actor text) RETURNS bigint
 LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 DECLARE c "recovery".recovery_control%ROWTYPE; p "recovery".recovery_proposals%ROWTYPE;
 BEGIN
+ PERFORM set_config('lock_timeout','1000',true);
  LOCK TABLE "recovery".recovery_control IN ACCESS EXCLUSIVE MODE;
  SELECT * INTO c FROM "recovery".recovery_control WHERE singleton FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'missing restoration authority'; END IF;
@@ -52,6 +58,7 @@ CREATE OR REPLACE FUNCTION "recovery".activate_fenced_v2(proposal text, authenti
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE c "recovery".recovery_control%ROWTYPE; p "recovery".recovery_proposals%ROWTYPE;
 BEGIN
+ PERFORM set_config('lock_timeout','1000',true);
  LOCK TABLE "recovery".recovery_control IN ACCESS EXCLUSIVE MODE;
  SELECT * INTO c FROM "recovery".recovery_control WHERE singleton FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'missing restoration authority' USING ERRCODE='55000'; END IF;

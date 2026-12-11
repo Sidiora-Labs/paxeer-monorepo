@@ -66,12 +66,18 @@ CREATE FUNCTION __SCHEMA__.current_epoch() RETURNS TABLE(epoch bigint,region tex
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
  SELECT epoch,region FROM __SCHEMA__.recovery_control WHERE singleton
 $$;
+-- Every activation bounds its wait for the control table lock to one second
+-- (lock_timeout, set for the rest of the activating transaction): while it
+-- waits, every later guard and every plain reader of recovery_control queue
+-- behind it. When the lock is not granted in time the activation fails with
+-- SQLSTATE 55P03 and changes nothing; the caller retries it.
 -- Coordinator-only. Digest proves a pinned external fence record exists, NOT its validity.
 -- The orchestrator must independently verify provider/network/credential revocations.
 CREATE FUNCTION __SCHEMA__.activate(proposal text, authenticated_actor text) RETURNS bigint
 LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 DECLARE c __SCHEMA__.recovery_control%ROWTYPE; p __SCHEMA__.recovery_proposals%ROWTYPE;
 BEGIN
+ PERFORM set_config('lock_timeout','1000',true);
  LOCK TABLE __SCHEMA__.recovery_control IN ACCESS EXCLUSIVE MODE;
  SELECT * INTO c FROM __SCHEMA__.recovery_control WHERE singleton FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'missing restoration authority'; END IF;
@@ -92,6 +98,7 @@ CREATE FUNCTION __SCHEMA__.activate_fenced_v2(proposal text, authenticated_actor
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE c __SCHEMA__.recovery_control%ROWTYPE; p __SCHEMA__.recovery_proposals%ROWTYPE;
 BEGIN
+ PERFORM set_config('lock_timeout','1000',true);
  LOCK TABLE __SCHEMA__.recovery_control IN ACCESS EXCLUSIVE MODE;
  SELECT * INTO c FROM __SCHEMA__.recovery_control WHERE singleton FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'missing restoration authority' USING ERRCODE='55000'; END IF;
@@ -121,10 +128,14 @@ CREATE TABLE __SCHEMA__.recovery_validations_v3 (
  validated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  valid_until timestamptz NOT NULL CHECK(valid_until>validated_at)
 );
+-- Bounds its wait for the control table lock to one second like the other
+-- activations: past it, it fails with SQLSTATE 55P03, changes nothing, and the
+-- caller retries it.
 CREATE FUNCTION __SCHEMA__.activate_fenced_v3(proposal text, observation_digest text, scenarios_digest text)
 RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE p __SCHEMA__.recovery_proposals%ROWTYPE; v __SCHEMA__.recovery_validations_v3%ROWTYPE;
 BEGIN
+ PERFORM set_config('lock_timeout','1000',true);
  -- Match the existing activation lock order, including concurrent v2 callers.
  LOCK TABLE __SCHEMA__.recovery_control IN ACCESS EXCLUSIVE MODE;
  PERFORM 1 FROM __SCHEMA__.recovery_control WHERE singleton FOR UPDATE;

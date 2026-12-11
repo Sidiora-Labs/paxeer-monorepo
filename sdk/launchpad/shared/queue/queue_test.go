@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -387,12 +388,17 @@ func TestActivateWaitsForOpenGuardedTransaction(t *testing.T) {
 			proposal := "proposal-" + strings.ReplaceAll(c.name, "_", "-")
 			fencePropose(t, pool, schema, proposal, int64(i)+2)
 			tx, guardPID := fenceGuarded(t, pool, schema, epoch, region)
+			started := time.Now()
 			activationPID, done := fenceActivate(t, pool, c.sql, proposal)
 			fenceWaitForLock(t, pool, schema, activationPID, "AccessExclusiveLock", guardPID)
 			select {
 			case r := <-done:
 				t.Fatalf("cutover passed a guarded transaction in flight: %d %v", r.epoch, r.err)
 			case <-time.After(200 * time.Millisecond):
+			}
+			// The hold stays well below the activation's one-second lock bound.
+			if waited := time.Since(started); waited >= 900*time.Millisecond {
+				t.Fatalf("guarded transaction held %s, near the activation's one-second lock bound", waited)
 			}
 			if err := tx.Commit(ctx); err != nil {
 				t.Fatal(err)
@@ -563,9 +569,265 @@ func TestParseStatementTimeout(t *testing.T) {
 	for value, want := range map[string]time.Duration{
 		"350": 350 * time.Millisecond, "5000": 5 * time.Second, "5s": 5 * time.Second, "2min": 2 * time.Minute,
 		"250ms": 250 * time.Millisecond, "1h": time.Hour, "0": 0, "": 0, "-5": 0, "5 parsecs": 0, "999999999999999d": time.Duration(math.MaxInt32) * time.Millisecond,
+		// Fractional values, exponents, spacing and integer bases as PostgreSQL
+		// accepts them; the result is rounded to whole milliseconds.
+		"1.5s": 1500 * time.Millisecond, "0.5min": 30 * time.Second, "2000": 2 * time.Second, ".5s": 500 * time.Millisecond,
+		"1.5": 2 * time.Millisecond, "2.5": 2 * time.Millisecond, "1e3": time.Second, "1.5e1s": 15 * time.Second, " 5 s ": 5 * time.Second,
+		"+7ms": 7 * time.Millisecond, "1500us": 2 * time.Millisecond, "0x10": 16 * time.Millisecond, "010": 8 * time.Millisecond,
+		"0.1min": 6 * time.Second, "1.25h": 75 * time.Minute, "0.5d": 12 * time.Hour,
+		// Unreadable, disabled or rejected values carry no bound.
+		"250us": 0, "1.5S": 0, "1.5 s s": 0, "s": 0, "1.": time.Millisecond, "1e": 0, "08": 0, "0x": 0, "nan": 0, "inf": 0, "1e400": 0, "-1.5s": 0, "1,5s": 0,
+		"08.5": 0, "+.5s": 0, "0x1.8s": 1500 * time.Millisecond, "010.5": 10 * time.Millisecond, "0x1.8p1": 3 * time.Millisecond, "99999999999999999999": time.Duration(math.MaxInt32) * time.Millisecond,
 	} {
 		if got := parseStatementTimeout(value); got != want {
 			t.Errorf("parseStatementTimeout(%q) = %s, want %s", value, got, want)
+		}
+	}
+}
+
+// fenceCode reports whether err carries a PostgreSQL error with code.
+func fenceCode(err error, code string) bool {
+	var pgError *pgconn.PgError
+	return errors.As(err, &pgError) && pgError.Code == code
+}
+
+// fenceDedicated opens a connection with the pool's settings outside the
+// pool, so a test that needs more sessions than the pool holds never waits on
+// the pool.
+func fenceDedicated(t *testing.T, pool *pgxpool.Pool) (*pgx.Conn, uint32) {
+	t.Helper()
+	conn, err := pgx.ConnectConfig(context.Background(), pool.Config().ConnConfig.Copy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
+	return conn, conn.PgConn().PID()
+}
+
+// fenceWaitForQueue waits until every pid waits for ACCESS SHARE on the
+// control table behind blocker.
+func fenceWaitForQueue(t *testing.T, pool *pgxpool.Pool, schema string, pids []uint32, blocker uint32) {
+	t.Helper()
+	table := pgx.Identifier{schema, "recovery_control"}.Sanitize()
+	ids := make([]int64, 0, len(pids))
+	for _, pid := range pids {
+		ids = append(ids, int64(pid))
+	}
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		var waiting int
+		if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM pg_locks WHERE pid=ANY($1::int4[]) AND locktype='relation' AND relation=$2::regclass AND mode='AccessShareLock' AND NOT granted AND $3::int = ANY(pg_blocking_pids(pid))`, ids, table, int64(blocker)).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting == len(pids) {
+			return
+		}
+	}
+	t.Fatalf("guards %v never all waited for ACCESS SHARE on the control table behind %d", pids, blocker)
+}
+
+// An activation that cannot take the control table lock within its one-second
+// bound fails with 55P03 and changes nothing, while the guarded transaction it
+// waited for stays open three seconds; guards that queued behind it are
+// admitted once it gives up, and the retried activation then succeeds.
+func TestActivationLockWaitIsBounded(t *testing.T) {
+	pool, schema := fenceSchema(t)
+	s := pgx.Identifier{schema}.Sanitize()
+	ctx := context.Background()
+	for i, c := range []struct{ name, sql string }{
+		{"activate_fenced_v3", "SELECT " + s + ".activate_fenced_v3($1,repeat('e',64),repeat('f',64))"},
+		{"activate_fenced_v2", "SELECT " + s + ".activate_fenced_v2($1,session_user::text)"},
+		{"activate", "SELECT " + s + ".activate($1,session_user::text)"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			epoch, region := fenceAuthority(t, pool, schema)
+			proposal := "bounded-" + strings.ReplaceAll(c.name, "_", "-")
+			fencePropose(t, pool, schema, proposal, int64(i)+2)
+			guards := make([]*pgx.Conn, 10)
+			pids := make([]uint32, len(guards))
+			for j := range guards {
+				guards[j], pids[j] = fenceDedicated(t, pool)
+			}
+			guard, err := NewEpochGuard(schema, epoch, region)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tx, holderPID := fenceGuarded(t, pool, schema, epoch, region)
+			held := time.Now()
+			// Sessions in use are closed only after the release and every guard returned.
+			var background sync.WaitGroup
+			t.Cleanup(background.Wait)
+			released := make(chan error, 1)
+			background.Add(1)
+			time.AfterFunc(3*time.Second, func() {
+				defer background.Done()
+				released <- tx.Commit(context.Background())
+			})
+
+			started := time.Now()
+			activationPID, done := fenceActivate(t, pool, c.sql, proposal)
+			fenceWaitForLock(t, pool, schema, activationPID, "AccessExclusiveLock", holderPID)
+			type admission struct {
+				wait time.Duration
+				err  error
+			}
+			admitted := make(chan admission, len(guards))
+			for _, conn := range guards {
+				background.Add(1)
+				go func(conn *pgx.Conn) {
+					defer background.Done()
+					began := time.Now()
+					err := func() error {
+						gtx, err := conn.Begin(ctx)
+						if err != nil {
+							return err
+						}
+						defer func() { _ = gtx.Rollback(context.Background()) }()
+						return guard.Assert(ctx, gtx)
+					}()
+					admitted <- admission{time.Since(began), err}
+				}(conn)
+			}
+			fenceWaitForQueue(t, pool, schema, pids, activationPID)
+			r := fenceWait(t, done)
+			if elapsed := time.Since(started); !fenceCode(r.err, "55P03") || elapsed >= 2*time.Second {
+				t.Fatalf("activation behind a guarded transaction held 3s must fail with 55P03 within 2s; after %s: epoch %d, %v", elapsed, r.epoch, r.err)
+			}
+			for range guards {
+				select {
+				case a := <-admitted:
+					if a.err != nil || a.wait >= 1500*time.Millisecond {
+						t.Errorf("guard queued behind the activation: waited %s: %v", a.wait, a.err)
+					}
+				case <-time.After(10 * time.Second):
+					t.Fatal("guard queued behind the activation never returned")
+				}
+			}
+			if time.Since(held) >= 3*time.Second {
+				t.Fatal("the guarded transaction ended before the activation and guards were checked")
+			}
+			unchanged := func() {
+				t.Helper()
+				var state string
+				var audited int
+				if err := pool.QueryRow(ctx, "SELECT p.state,(SELECT count(*) FROM "+s+".recovery_audit a WHERE a.proposal_id=p.proposal_id) FROM "+s+".recovery_proposals p WHERE p.proposal_id=$1", proposal).Scan(&state, &audited); err != nil || state != "validated" || audited != 0 {
+					t.Fatalf("activation that timed out changed its proposal: %s, %d audit rows: %v", state, audited, err)
+				}
+				if current, currentRegion := fenceAuthority(t, pool, schema); current != epoch || currentRegion != region {
+					t.Fatalf("activation that timed out moved the authority: %d %s", current, currentRegion)
+				}
+			}
+			unchanged()
+			select {
+			case err = <-released:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("guarded transaction was not released")
+			}
+			unchanged()
+			_, done = fenceActivate(t, pool, c.sql, proposal)
+			if r := fenceWait(t, done); r.err != nil || r.epoch != epoch+1 {
+				t.Fatalf("retried activation: %d %v", r.epoch, r.err)
+			}
+		})
+	}
+}
+
+// A guard that runs out of time behind a held control table lock reports
+// ErrGuardBusy and not ErrEpochRefused, whichever bound ended its wait, and
+// keeps its cause; a stale epoch reports ErrEpochRefused and not ErrGuardBusy,
+// with the database answer and the present refusal text.
+func TestGuardBusyIsNotARefusal(t *testing.T) {
+	pool, schema := fenceSchema(t)
+	table := pgx.Identifier{schema, "recovery_control"}.Sanitize()
+	ctx := context.Background()
+	epoch, region := fenceAuthority(t, pool, schema)
+	guard, err := NewEpochGuard(schema, epoch, region)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holder, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	if _, err = holder.Exec(ctx, "LOCK TABLE "+table+" IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	fractional := pool.Config().ConnConfig.Copy()
+	fractional.RuntimeParams["statement_timeout"] = "0.3s"
+	for _, c := range []struct {
+		name   string
+		config *pgx.ConnConfig
+		setup  string
+		limit  time.Duration
+		cause  func(error) bool
+	}{
+		{"lock timeout", nil, "SET LOCAL lock_timeout = '200ms'", 0, func(err error) bool { return fenceCode(err, "55P03") }},
+		{"statement timeout", nil, "SET LOCAL statement_timeout = '200ms'", 0, func(err error) bool { return fenceCode(err, "57014") }},
+		{"context deadline", nil, "", 200 * time.Millisecond, func(err error) bool {
+			return errors.Is(err, context.DeadlineExceeded) || fenceCode(err, "57014")
+		}},
+		{"fractional connection statement timeout", fractional, "", 0, func(err error) bool {
+			return errors.Is(err, context.DeadlineExceeded) || fenceCode(err, "57014")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			config := c.config
+			if config == nil {
+				config = pool.Config().ConnConfig.Copy()
+			}
+			conn, err := pgx.ConnectConfig(ctx, config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = conn.Close(context.Background()) }()
+			tx, err := conn.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			if c.setup != "" {
+				if _, err = tx.Exec(ctx, c.setup); err != nil {
+					t.Fatal(err)
+				}
+			}
+			bounded, cancel := ctx, context.CancelFunc(func() {})
+			if c.limit > 0 {
+				bounded, cancel = context.WithTimeout(ctx, c.limit)
+			}
+			defer cancel()
+			began := time.Now()
+			err = guard.Assert(bounded, tx)
+			if err == nil || !errors.Is(err, ErrGuardBusy) || errors.Is(err, ErrEpochRefused) || fenceRefused(err) || !c.cause(err) {
+				t.Fatalf("guard that ran out of time behind a held table lock after %s: %v", time.Since(began), err)
+			}
+			if waited := time.Since(began); waited >= 2*time.Second {
+				t.Fatalf("guard waited %s behind the held table lock", waited)
+			}
+		})
+	}
+	if err = holder.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, stale := range []struct {
+		epoch  int64
+		region string
+	}{{epoch - 1, region}, {epoch, "region-standby"}} {
+		guard, err := NewEpochGuard(schema, stale.epoch, stale.region)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = guard.Assert(ctx, tx)
+		_ = tx.Rollback(ctx)
+		if err == nil || !errors.Is(err, ErrEpochRefused) || errors.Is(err, ErrGuardBusy) || !fenceRefused(err) ||
+			!strings.HasPrefix(err.Error(), "queue: restoration epoch fence rejected: ") {
+			t.Fatalf("stale authority %d/%s: %v", stale.epoch, stale.region, err)
 		}
 	}
 }

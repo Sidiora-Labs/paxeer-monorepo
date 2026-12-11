@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/hibiken/asynq"
 )
@@ -98,11 +99,27 @@ func NewEpochGuard(schema string, epoch int64, region string) (*EpochGuard, erro
 	return &EpochGuard{schema: pgx.Identifier{schema}.Sanitize(), epoch: epoch, region: region}, nil
 }
 
+// ErrEpochRefused marks a guard the database refused (SQLSTATE 55000): the
+// guard's restoration epoch or region is not the current authority.
+var ErrEpochRefused = errors.New("queue: restoration epoch fence rejected")
+
+// ErrGuardBusy marks a guard whose wait for the control table ended before the
+// database answered: behind a cutover holding or waiting for the table lock,
+// the wait ran into the lock timeout (55P03), the statement timeout (57014) or
+// the context's deadline. The epoch was not checked; the transaction is
+// aborted and the caller may retry it in a new one.
+var ErrGuardBusy = errors.New("queue: restoration epoch guard busy")
+
 // Assert checks the restoration epoch inside the caller's transaction. The
 // guard holds ACCESS SHARE on the control table until tx ends: a cutover waits
 // for it, and a guard that arrives during a cutover waits for the cutover and
 // is then refused. That wait is bounded by the statement timeout the
 // connection carries (and by ctx); a connection without one is bounded by ctx.
+// A cutover bounds its own wait for the table lock to one second, which bounds
+// the wait of a guard queued behind it.
+//
+// A refusal wraps ErrEpochRefused and a wait that ran out wraps ErrGuardBusy;
+// both, like every other failure, keep the database or context error.
 func (g *EpochGuard) Assert(ctx context.Context, tx pgx.Tx) error {
 	if g == nil || g.schema == "" || g.epoch < 1 || ctx == nil || tx == nil {
 		return errors.New("queue: recovery guard and existing transaction required")
@@ -114,9 +131,25 @@ func (g *EpochGuard) Assert(ctx context.Context, tx pgx.Tx) error {
 	defer cancel()
 	_, err := tx.Exec(bounded, "SELECT "+g.schema+".assert_epoch($1,$2)", g.epoch, g.region)
 	if err != nil {
-		return fmt.Errorf("queue: restoration epoch fence rejected: %w", err)
+		return guardFailure(bounded, err)
 	}
 	return nil
+}
+
+// guardFailure classifies a failed guard statement. Failures that are neither
+// a refusal nor a wait that ran out keep the former refusal text.
+func guardFailure(bounded context.Context, err error) error {
+	var pgError *pgconn.PgError
+	isPg := errors.As(err, &pgError)
+	switch {
+	case isPg && pgError.Code == "55000":
+		return fmt.Errorf("%w: %w", ErrEpochRefused, err)
+	case isPg && (pgError.Code == "55P03" || pgError.Code == "57014"),
+		errors.Is(err, context.DeadlineExceeded), errors.Is(bounded.Err(), context.DeadlineExceeded):
+		return fmt.Errorf("%w: %w", ErrGuardBusy, err)
+	default:
+		return fmt.Errorf("queue: restoration epoch fence rejected: %w", err)
+	}
 }
 
 // statementTimeout is the statement_timeout startup parameter of the
@@ -130,26 +163,104 @@ func statementTimeout(tx pgx.Tx) time.Duration {
 	return parseStatementTimeout(conn.Config().RuntimeParams["statement_timeout"])
 }
 
-// parseStatementTimeout reads a PostgreSQL time setting: a bare integer is
-// milliseconds; us, ms, s, min, h and d are accepted units.
+// parseStatementTimeout reads a PostgreSQL time setting the way the server
+// does: an integer (decimal, 0x hexadecimal or 0 octal) or a fraction with an
+// optional exponent, such as 1.5s or 0.5min, optionally followed by one of the
+// units us, ms, s, min, h or d (a bare number is milliseconds), with spaces
+// allowed around the unit. A fraction is rounded to whole milliseconds as the
+// server rounds it. Zero means no bound: an empty, disabled, negative or
+// unreadable value. Values above the server's INT_MAX millisecond cap read as
+// that cap.
 func parseStatementTimeout(value string) time.Duration {
-	value = strings.TrimSpace(value)
-	digits := len(value) - len(strings.TrimLeft(value, "0123456789"))
-	if digits == 0 || digits > 18 {
-		return 0
-	}
-	amount, err := strconv.ParseInt(value[:digits], 10, 64)
-	if err != nil || amount <= 0 {
-		return 0
-	}
-	unit, ok := map[string]time.Duration{"": time.Millisecond, "us": time.Microsecond, "ms": time.Millisecond, "s": time.Second, "min": time.Minute, "h": time.Hour, "d": 24 * time.Hour}[strings.TrimSpace(value[digits:])]
-	// PostgreSQL caps the setting at INT_MAX milliseconds.
-	ceiling := time.Duration(math.MaxInt32) * time.Millisecond
+	amount, rest, ok := parseSettingNumber(strings.TrimLeft(value, " \t\n\v\f\r"))
 	if !ok {
 		return 0
 	}
-	if amount > int64(ceiling/unit) {
-		return ceiling
+	unit := strings.Trim(rest, " \t\n\v\f\r")
+	if unit != "" {
+		// Units from the largest down; a fraction of a unit is first rounded
+		// to the next smaller unit, as the server does.
+		units := []struct {
+			name         string
+			milliseconds float64
+		}{{"d", 86400000}, {"h", 3600000}, {"min", 60000}, {"s", 1000}, {"ms", 1}, {"us", 1.0 / 1000}}
+		found := false
+		for i, u := range units {
+			if u.name != unit {
+				continue
+			}
+			amount *= u.milliseconds
+			if i+1 < len(units) {
+				amount = math.RoundToEven(amount/units[i+1].milliseconds) * units[i+1].milliseconds
+			}
+			found = true
+			break
+		}
+		if !found {
+			return 0
+		}
 	}
-	return time.Duration(amount) * unit
+	amount = math.RoundToEven(amount)
+	if math.IsNaN(amount) || amount <= 0 {
+		return 0
+	}
+	// PostgreSQL caps the setting at INT_MAX milliseconds.
+	if amount >= math.MaxInt32 {
+		return time.Duration(math.MaxInt32) * time.Millisecond
+	}
+	return time.Duration(amount) * time.Millisecond
+}
+
+var (
+	settingInteger = regexp.MustCompile(`^[+-]?(?:0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)`)
+	settingHexReal = regexp.MustCompile(`^[+-]?0[xX][0-9a-fA-F]+\.[0-9a-fA-F]*(?:[pP][+-]?[0-9]+)?`)
+	settingReal    = regexp.MustCompile(`^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?`)
+)
+
+// parseSettingNumber reads the leading number of a setting as the server
+// does: as an integer first (decimal, 0x hexadecimal or 0 octal), and as a
+// fraction when what follows the integer starts with a point or an
+// exponent or the integer does not fit. It returns the number, the text after
+// it, and false when no number is readable.
+func parseSettingNumber(value string) (float64, string, bool) {
+	integer := settingInteger.FindString(value)
+	rest := value[len(integer):]
+	if !strings.HasPrefix(rest, ".") && !strings.HasPrefix(rest, "e") && !strings.HasPrefix(rest, "E") {
+		if integer == "" {
+			return 0, "", false
+		}
+		digits, base := strings.TrimLeft(integer, "+-"), 10
+		if len(digits) > 2 && (digits[1] == 'x' || digits[1] == 'X') {
+			digits, base = digits[2:], 16
+		} else if len(digits) > 1 && digits[0] == '0' {
+			base = 8
+		}
+		amount, err := strconv.ParseInt(digits, base, 64)
+		if err == nil {
+			if strings.HasPrefix(integer, "-") {
+				amount = -amount
+			}
+			return float64(amount), rest, true
+		}
+		if base != 10 || !errors.Is(err, strconv.ErrRange) {
+			return 0, "", false
+		}
+	}
+	real, parsed := settingReal.FindString(value), ""
+	if hex := settingHexReal.FindString(value); hex != "" {
+		// A hexadecimal fraction such as 0x1.8 (1.5); the parser needs an exponent.
+		real, parsed = hex, hex
+		if !strings.ContainsAny(hex, "pP") {
+			parsed += "p0"
+		}
+	} else if real == "" {
+		return 0, "", false
+	} else {
+		parsed = real
+	}
+	amount, err := strconv.ParseFloat(parsed, 64)
+	if err != nil {
+		return 0, "", false
+	}
+	return amount, value[len(real):], true
 }
