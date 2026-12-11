@@ -37,12 +37,27 @@ CREATE TABLE __SCHEMA__.recovery_broker_fences (
  CHECK(state<>'verified' OR (proof_sha256 IS NOT NULL AND evidence IS NOT NULL AND verified_at IS NOT NULL))
 );
 -- Called in SAME transaction as every authoritative write or durable inbox effect.
--- FOR SHARE blocks cutover until the guarded transaction commits/rolls back.
+-- The plain read holds ACCESS SHARE on recovery_control until the guarded
+-- transaction commits/rolls back; every activation takes ACCESS EXCLUSIVE on
+-- the table first, so a cutover waits for every guarded transaction in flight
+-- and a guard arriving during a cutover waits for it. The function must stay
+-- VOLATILE: its read then takes a fresh snapshot after the table lock is held
+-- and sees a cutover that committed while it waited. A repeatable read or
+-- serializable snapshot can predate a cutover, so those transactions keep the
+-- row lock, which refuses a row changed after their snapshot.
 CREATE FUNCTION __SCHEMA__.assert_epoch(wanted bigint, wanted_region text) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE current_epoch bigint; current_region text;
 BEGIN
- SELECT epoch,region INTO current_epoch,current_region FROM __SCHEMA__.recovery_control WHERE singleton FOR SHARE;
+ IF current_setting('transaction_isolation') IN ('read committed','read uncommitted') THEN
+  SELECT epoch,region INTO current_epoch,current_region FROM __SCHEMA__.recovery_control WHERE singleton;
+ ELSE
+  BEGIN
+   SELECT epoch,region INTO current_epoch,current_region FROM __SCHEMA__.recovery_control WHERE singleton FOR SHARE;
+  EXCEPTION WHEN serialization_failure THEN
+   RAISE EXCEPTION 'stale restoration epoch or region' USING ERRCODE='55000';
+  END;
+ END IF;
  IF NOT FOUND OR wanted IS DISTINCT FROM current_epoch OR wanted_region IS DISTINCT FROM current_region THEN
   RAISE EXCEPTION 'stale restoration epoch or region' USING ERRCODE='55000';
  END IF;
@@ -57,6 +72,7 @@ CREATE FUNCTION __SCHEMA__.activate(proposal text, authenticated_actor text) RET
 LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 DECLARE c __SCHEMA__.recovery_control%ROWTYPE; p __SCHEMA__.recovery_proposals%ROWTYPE;
 BEGIN
+ LOCK TABLE __SCHEMA__.recovery_control IN ACCESS EXCLUSIVE MODE;
  SELECT * INTO c FROM __SCHEMA__.recovery_control WHERE singleton FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'missing restoration authority'; END IF;
  SELECT * INTO p FROM __SCHEMA__.recovery_proposals WHERE proposal_id=proposal FOR UPDATE;
@@ -76,6 +92,7 @@ CREATE FUNCTION __SCHEMA__.activate_fenced_v2(proposal text, authenticated_actor
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE c __SCHEMA__.recovery_control%ROWTYPE; p __SCHEMA__.recovery_proposals%ROWTYPE;
 BEGIN
+ LOCK TABLE __SCHEMA__.recovery_control IN ACCESS EXCLUSIVE MODE;
  SELECT * INTO c FROM __SCHEMA__.recovery_control WHERE singleton FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'missing restoration authority' USING ERRCODE='55000'; END IF;
  SELECT * INTO p FROM __SCHEMA__.recovery_proposals WHERE proposal_id=proposal FOR UPDATE;
@@ -109,6 +126,7 @@ RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $
 DECLARE p __SCHEMA__.recovery_proposals%ROWTYPE; v __SCHEMA__.recovery_validations_v3%ROWTYPE;
 BEGIN
  -- Match the existing activation lock order, including concurrent v2 callers.
+ LOCK TABLE __SCHEMA__.recovery_control IN ACCESS EXCLUSIVE MODE;
  PERFORM 1 FROM __SCHEMA__.recovery_control WHERE singleton FOR UPDATE;
  SELECT * INTO p FROM __SCHEMA__.recovery_proposals WHERE proposal_id=proposal FOR UPDATE;
  IF NOT FOUND OR p.actor IS DISTINCT FROM session_user::text THEN

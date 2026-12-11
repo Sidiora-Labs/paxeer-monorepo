@@ -8,7 +8,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -96,15 +98,58 @@ func NewEpochGuard(schema string, epoch int64, region string) (*EpochGuard, erro
 	return &EpochGuard{schema: pgx.Identifier{schema}.Sanitize(), epoch: epoch, region: region}, nil
 }
 
+// Assert checks the restoration epoch inside the caller's transaction. The
+// guard holds ACCESS SHARE on the control table until tx ends: a cutover waits
+// for it, and a guard that arrives during a cutover waits for the cutover and
+// is then refused. That wait is bounded by the statement timeout the
+// connection carries (and by ctx); a connection without one is bounded by ctx.
 func (g *EpochGuard) Assert(ctx context.Context, tx pgx.Tx) error {
 	if g == nil || g.schema == "" || g.epoch < 1 || ctx == nil || tx == nil {
 		return errors.New("queue: recovery guard and existing transaction required")
 	}
-	bounded, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
+	bounded, cancel := ctx, context.CancelFunc(func() {})
+	if limit := statementTimeout(tx); limit > 0 {
+		bounded, cancel = context.WithTimeout(ctx, limit)
+	}
 	defer cancel()
 	_, err := tx.Exec(bounded, "SELECT "+g.schema+".assert_epoch($1,$2)", g.epoch, g.region)
 	if err != nil {
 		return fmt.Errorf("queue: restoration epoch fence rejected: %w", err)
 	}
 	return nil
+}
+
+// statementTimeout is the statement_timeout startup parameter of the
+// transaction's connection, as the shared pool sets it; zero when absent,
+// disabled or unreadable.
+func statementTimeout(tx pgx.Tx) time.Duration {
+	conn := tx.Conn()
+	if conn == nil || conn.Config() == nil {
+		return 0
+	}
+	return parseStatementTimeout(conn.Config().RuntimeParams["statement_timeout"])
+}
+
+// parseStatementTimeout reads a PostgreSQL time setting: a bare integer is
+// milliseconds; us, ms, s, min, h and d are accepted units.
+func parseStatementTimeout(value string) time.Duration {
+	value = strings.TrimSpace(value)
+	digits := len(value) - len(strings.TrimLeft(value, "0123456789"))
+	if digits == 0 || digits > 18 {
+		return 0
+	}
+	amount, err := strconv.ParseInt(value[:digits], 10, 64)
+	if err != nil || amount <= 0 {
+		return 0
+	}
+	unit, ok := map[string]time.Duration{"": time.Millisecond, "us": time.Microsecond, "ms": time.Millisecond, "s": time.Second, "min": time.Minute, "h": time.Hour, "d": 24 * time.Hour}[strings.TrimSpace(value[digits:])]
+	// PostgreSQL caps the setting at INT_MAX milliseconds.
+	ceiling := time.Duration(math.MaxInt32) * time.Millisecond
+	if !ok {
+		return 0
+	}
+	if amount > int64(ceiling/unit) {
+		return ceiling
+	}
+	return time.Duration(amount) * unit
 }
