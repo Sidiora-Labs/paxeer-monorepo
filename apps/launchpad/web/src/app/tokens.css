@@ -994,6 +994,11 @@
   }
 }
 
+/*
+ * Phone touch targets. Every listed control is at least 44 px in both directions, unless it carries
+ * `data-keeps-size`: a small control inside a line of text then keeps its drawn size and its line, and
+ * takes `.sl-hit-area` (below) for a 44 px touch area that does not take part in layout.
+ */
 @media (max-width: 834px) {
   :where(
     button,
@@ -1010,8 +1015,35 @@
     a[href]:not(p a),
     [tabindex='0']:not([data-keeps-size])
   ) {
-    min-block-size: var(--sl-touch-target-min);
-    min-inline-size: var(--sl-touch-target-min);
+    /* The opt-out for every entry above, kept at zero specificity like the list. */
+    &:where(:not([data-keeps-size])) {
+      min-block-size: var(--sl-touch-target-min);
+      min-inline-size: var(--sl-touch-target-min);
+    }
+  }
+}
+
+@layer components {
+  /*
+   * The other half of the opt-out: a transparent area of at least 44x44 px centred on the control.
+   * It is positioned, so the line and its neighbours do not move; touches on it reach the control,
+   * and the focus ring stays on the control's own box. Inside a horizontal scroll container the
+   * area ends at the control's inline end instead, so it can never widen what scrolls.
+   */
+  .sl-hit-area[data-keeps-size] {
+    position: relative;
+  }
+  .sl-hit-area[data-keeps-size]::after {
+    content: '';
+    position: absolute;
+    inset-block: min(0px, calc(50% - var(--sl-touch-target-min) / 2));
+    inset-inline: min(0px, calc(50% - var(--sl-touch-target-min) / 2));
+    background: transparent;
+  }
+  :where(.overflow-x-auto, .overflow-x-scroll, .overflow-auto, .overflow-scroll)
+    .sl-hit-area[data-keeps-size]::after {
+    inset-inline-start: min(0px, calc(100% - var(--sl-touch-target-min)));
+    inset-inline-end: 0;
   }
 }
 

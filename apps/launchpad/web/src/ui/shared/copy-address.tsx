@@ -43,9 +43,11 @@ export default function CopyAddress({
       onClick={handleCopy}
       title={address}
       aria-label={`Copy address ${short}`}
+      // Keeps its text line on phones; the hit area gives it the 44 px touch target.
+      data-keeps-size
       className={cn(
-        'inline-flex items-center gap-1 rounded-sm font-mono text-xs text-text-faint transition-colors hover:text-text',
-        variant === 'icon' && 'size-5 justify-center hover:bg-surface-hover',
+        'sl-hit-area inline-flex items-center gap-1 rounded-sm font-mono text-xs text-text-faint transition-colors hover:text-text',
+        variant === 'icon' && 'size-4 justify-center hover:bg-surface-hover',
         copied && 'text-accent',
         className
       )}

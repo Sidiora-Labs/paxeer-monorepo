@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import {
   useAccount,
   usePublicClient,
@@ -1191,14 +1192,15 @@ export default function CreateWizard() {
           {/* The chain link sits under the title as a quiet text link, so it never shares a line with the preview heading beside it. */}
           <div className="flex flex-col items-start gap-1">
             <h1 className="text-md font-bold text-text">Create new coin</h1>
-            <Button
-              variant="link"
-              size="sm"
+            {/* Keeps its text line on phones; the hit area gives it the 44 px touch target. */}
+            <Link
+              prefetch={false}
               href="/create/chain"
-              className="min-h-6 py-0 font-medium text-text-muted hover:text-text"
+              data-keeps-size
+              className="sl-hit-area rounded-sm text-sm font-medium text-text-muted hover:text-text hover:underline"
             >
               Launch a chain and token
-            </Button>
+            </Link>
           </div>
 
           {draft ? (
