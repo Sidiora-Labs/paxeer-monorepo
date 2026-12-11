@@ -1,8 +1,26 @@
 // Builds /v2/network/authority envelopes for the reviewed chain125 deployment and
 // serves them through a stand-in for fetch, so the provider's refresh schedule can be
 // driven with fake timers. Nothing here opens a connection.
+import { createHash } from 'node:crypto';
 import { getAddress } from 'viem';
+import { vi } from 'vitest';
 import { CORE_DEPLOYMENT } from './network/deployment';
+
+/**
+ * Answers SHA-256 digests without the platform's worker pool. A real `crypto.subtle.digest`
+ * settles on another thread, so how many event-loop turns a refresh needs depends on how
+ * busy the machine is; computed inline, a refresh driven by fake timers settles in a fixed
+ * number of turns. The values are the same SHA-256 digests. Undone by `vi.restoreAllMocks()`.
+ */
+export function inlineDigests() {
+  return vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (algorithm: AlgorithmIdentifier, data: BufferSource) => {
+    const name = typeof algorithm === 'string' ? algorithm : algorithm.name;
+    if (name.toUpperCase() !== 'SHA-256') throw new TypeError(`unexpected digest ${name}`);
+    const bytes = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
+    const digest = createHash('sha256').update(bytes).digest();
+    return digest.buffer.slice(digest.byteOffset, digest.byteOffset + digest.byteLength) as ArrayBuffer;
+  });
+}
 
 const roleFields = {
   EventEmitter: 'eventEmitter', ProtocolConfig: 'protocolConfig', Router: 'router', Quoter: 'quoter',

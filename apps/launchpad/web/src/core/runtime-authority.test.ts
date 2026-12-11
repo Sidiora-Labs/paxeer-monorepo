@@ -3,10 +3,10 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { RuntimeAuthorityProvider, useRuntimeAuthority, type RuntimeAuthority } from './runtime-authority';
-import { authorityServer, type AuthorityAnswer } from './runtime-authority.test-support';
+import { authorityServer, inlineDigests, type AuthorityAnswer } from './runtime-authority.test-support';
 
 type Seen = { authority?: RuntimeAuthority; unavailableReason?: string };
-const realSetTimeout = globalThis.setTimeout;
+const realSetImmediate = globalThis.setImmediate;
 let root: Root | undefined;
 let host: HTMLElement | undefined;
 let seen: Seen[] = [];
@@ -20,6 +20,7 @@ beforeEach(() => {
   (globalThis as { jsdom?: { reconfigure(options: { url: string }): void } }).jsdom?.reconfigure({ url: 'https://localhost/create' });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  inlineDigests();
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], now: Date.parse('2026-12-01T12:00:00Z') });
   seen = [];
 });
@@ -33,9 +34,14 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-/** Lets the stand-in fetch, the response stream and the digests finish between fake ticks. */
+/**
+ * Lets the stand-in fetch, the response stream and the digests finish between fake ticks.
+ * With the digests answered inline (inlineDigests) a refresh is a chain of promise jobs only,
+ * so one turn of the event loop runs it to the end whatever the machine's load; the extra
+ * turns are a margin, and none of them waits on a real timer.
+ */
 async function settle() {
-  for (let index = 0; index < 8; index++) await new Promise(resolve => realSetTimeout(resolve, 0));
+  for (let index = 0; index < 3; index++) await new Promise(resolve => realSetImmediate(resolve));
 }
 
 async function advance(ms: number, step = 500) {

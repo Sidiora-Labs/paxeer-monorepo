@@ -110,12 +110,25 @@ const { defaultChartSettings, updateChartSettings } = await import('@/widgets/co
 const BORDER = /\b(border(?!-0\b|-none\b)(-[a-z0-9/\[\]-]+)?|divide-[a-z]|ring-(?!offset)[a-z0-9]|outline-(?!none|focus|2|offset)[a-z]+)\b|shadow/;
 const stream = 'ws://127.0.0.1:1';
 
-async function tick(ms: number) { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); }
-async function waitFor(check: () => boolean, budgetMs = 5_000) {
-  for (let spent = 0; !check(); spent += 25) {
-    if (spent > budgetMs) throw new Error(`Condition not met in time: ${document.body.textContent?.slice(0, 400)}`);
-    await tick(25);
+/**
+ * Bumped after every test. A test that ran past its time limit keeps running in the background;
+ * its waits and ticks are bound to the generation it started in, so once the next test has begun
+ * they stop instead of driving that test's clock and tree.
+ */
+let generation = 0;
+function session() {
+  const own = generation;
+  async function tick(ms: number) {
+    if (own !== generation) throw new Error('This test has already ended');
+    await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
   }
+  async function waitFor(check: () => boolean, budgetMs = 5_000) {
+    for (let spent = 0; !check(); spent += 25) {
+      if (spent > budgetMs) throw new Error(`Condition not met in time: ${document.body.textContent?.slice(0, 400)}`);
+      await tick(25);
+    }
+  }
+  return { tick, waitFor };
 }
 
 let root: Root | undefined;
@@ -138,6 +151,7 @@ function mount() {
 }
 
 afterEach(() => {
+  generation++;
   if (root) act(() => root!.unmount());
   root = undefined;
   queryClient?.clear();
@@ -155,11 +169,13 @@ afterAll(() => { for (const response of held.splice(0)) answerOutage(response); 
 
 describe('TvChart degraded canvas', () => {
   async function topicNotStartedShowsEmptyCandlesAndWaitingUpdates() {
+    const { tick, waitFor } = session();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     emptyMarket = true;
     snapshotReads = 0;
     tradeReads = 0;
     const view = mount();
+    const mounted = root!;
     await waitFor(() => view.textContent?.includes('The chart starts with the first trade.') === true && candleReads.length > 0 && tradeReads > 0);
     expect(snapshotReads).toBe(0);
     expect(view.textContent).toContain('No trades yet');
@@ -179,14 +195,15 @@ describe('TvChart degraded canvas', () => {
     expect(view.querySelector('[data-chart-empty]')).not.toBeNull();
     expect(view.querySelector('[data-opening-price]')?.textContent).toContain('Opening price');
     expect(view.querySelector('[data-chart-empty]')?.textContent).not.toContain('Try again');
-    act(() => root!.unmount());
-    root = undefined;
+    act(() => mounted.unmount());
+    if (root === mounted) root = undefined;
     await tick(20_000);
     expect(snapshotReads).toBe(0);
   }
   it(topicNotStartedShowsEmptyCandlesAndWaitingUpdates, topicNotStartedShowsEmptyCandlesAndWaitingUpdates);
 
   async function tradedCoinKeepsFeedStatusWhileWaitingForFirstFrame() {
+    const { waitFor } = session();
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     vi.setSystemTime(Date.parse(recorded.candles.body.data.items[0].start) + 60_000);
     updateChartSettings({ interval: '1' });
@@ -204,7 +221,11 @@ describe('TvChart degraded canvas', () => {
     expect(view.textContent).not.toContain('No trades yet');
     const prices = view.querySelector<HTMLButtonElement>('button[aria-controls="canonical-chart-table"]')!;
     act(() => { prices.click(); });
-    expect(view.querySelectorAll('[aria-label="Prices and volume"] tbody tr').length).toBeGreaterThan(0);
+    // The rows come from the candle history read, which is answered on its own schedule: the
+    // feed status above can settle first.
+    const rows = () => view.querySelectorAll('[aria-label="Prices and volume"] tbody tr').length;
+    await waitFor(() => rows() > 0);
+    expect(rows()).toBeGreaterThan(0);
   }
   it(tradedCoinKeepsFeedStatusWhileWaitingForFirstFrame, tradedCoinKeepsFeedStatusWhileWaitingForFirstFrame);
 
@@ -214,6 +235,7 @@ describe('TvChart degraded canvas', () => {
   });
 
   it('replaces the spinner with a compact unavailable chip when the datafeed never answers, and clears it on a late answer', async () => {
+    const { tick, waitFor } = session();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], shouldAdvanceTime: true });
     holdCandles = true;
     const view = mount();
@@ -256,6 +278,7 @@ describe('TvChart degraded canvas', () => {
   }, 30_000);
 
   it('renders a chart initialisation failure through humanErrorText, never the raw transport text', async () => {
+    const { waitFor } = session();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     holdCandles = false;
     // The vendor library global (public/charting_library) failing to fetch its own bundle.
