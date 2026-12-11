@@ -19,7 +19,7 @@ export interface BountiesStatsProps {
    * repeating the error.
    */
   serviceDown?: boolean;
-  /** `chips` is the compact header row (lg and up); `inline` is two lines of text for narrow headers. */
+  /** `chips` is the row of figure tiles (two by two on phones); `inline` is two lines of text. */
   variant?: 'chips' | 'inline';
   className?: string;
 }
@@ -78,12 +78,12 @@ export function BountiesStats({ stats, openCount, openLoading = false, serviceDo
   }
 
   return (
-    <div className={cn('flex flex-col items-end gap-1', className)}>
-      <dl aria-label="Bounty totals" className="flex flex-wrap items-stretch justify-end gap-2">
+    <div className={cn('flex min-w-0 flex-col gap-1 lg:items-end', className)}>
+      <dl aria-label="Bounty totals" className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-stretch lg:justify-end">
         {totals.map(total => (
-          <div key={total.key} data-stat={total.key} className="flex min-w-16 flex-col-reverse justify-center gap-0.5 px-3 py-1.5">
-            <dt className="whitespace-nowrap text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-faint">{total.label}</dt>
-            <dd className="text-base font-bold leading-[calc(var(--sl-leading-base)/var(--sl-text-base))]"><Value total={total} /></dd>
+          <div key={total.key} data-stat={total.key} className="flex min-h-13 min-w-0 flex-col-reverse justify-center gap-0.5 rounded-xs border border-surface-3 bg-surface-1 px-3 py-1.5">
+            <dt className="whitespace-nowrap text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-muted">{total.label}</dt>
+            <dd className="text-md font-semibold leading-tight"><Value total={total} className={total.positive && total.value !== null ? 'text-success' : undefined} /></dd>
           </div>
         ))}
       </dl>
