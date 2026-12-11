@@ -221,14 +221,15 @@ describe('trenches bucketing', () => {
       expect(items[0].textContent).toContain('T10 0.48%');
       expect(items[0].textContent).toContain('Creator 0.48%');
       const text = mounted.container.textContent ?? '';
-      expect(text).toContain('About to graduate is not available yet');
-      expect(text).toContain('Graduated is not available yet');
-      expect(text).toContain(trenches.graduationEvidence.message);
+      // Graduation is not served: New pairs takes the full width under one note instead of two empty panels.
+      expect(text).not.toContain('About to graduate is not available yet');
+      expect(text).not.toContain('Graduated is not available yet');
+      expect(text).toContain(trenches.graduationEvidence.note);
       expect(text).not.toContain(trenches.graduationEvidence.operation);
-      const thirty = Array.from(mounted.container.querySelectorAll('[role="radio"]')).find(radio => radio.textContent === '30M') as HTMLButtonElement;
-      act(() => thirty.click());
-      expect(items[0].querySelector('[aria-label^="Change not available yet. A 30-minute change"]')).not.toBeNull();
-      const five = Array.from(mounted.container.querySelectorAll('[role="radio"]')).find(radio => radio.textContent === '5M') as HTMLButtonElement;
+      // Only the windows v2 PoolStats serves are offered.
+      const radios = Array.from(mounted.container.querySelectorAll('[role="radio"]'));
+      expect(radios.map(radio => radio.textContent)).toEqual(['5M', '1H']);
+      const five = radios.find(radio => radio.textContent === '5M') as HTMLButtonElement;
       act(() => five.click());
       expect(items[0].querySelector('[aria-label^="Change not available yet. Not enough trades yet for a 5m change"]')).not.toBeNull();
       expect(BORDER.test(assertControlEdges(mounted.container.innerHTML))).toBe(false);
