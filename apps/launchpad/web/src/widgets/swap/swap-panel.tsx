@@ -1,7 +1,6 @@
 'use client';
 import { launchpadGeometry } from '@/app/presentation-tokens';
 
-import { displayCoinText } from '@/utils/coin-text';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useAccount, usePublicClient, useSwitchChain, useWalletClient } from 'wagmi';
 import { useOptimisticReceipt } from '@/hooks/tx/use-optimistic-receipt';
@@ -20,24 +19,21 @@ import { formatUnits, zeroAddress, erc20Abi, parseAbi, encodeFunctionData, type 
 import { getPaxeerRpcUrl } from '@/core/rpc';
 import { homeChainOfPool, ensureHomeChain, homeChainClient, homeChainMessage, type HomeChain } from '../trade/home-chain';
 import { formatNumber, formatCurrency, formatUsdl, safeFixed } from '@/utils/format';
-import type { Operations, V2ContractTypes } from '@kindle/sdk';
+import type { Operations } from '@kindle/sdk';
 import { useOperations } from '@/core/market/operations';
-import { reportUserFacingError } from '@/core/user-facing-error';
-import { fetchStatsBatch, type PoolStats } from '@/core/market/use-stats-batch';
+import type { PoolStats } from '@/core/market/use-stats-batch';
 import { PoolNotFoundError, resolvePoolIdentity } from '@/core/market/pool-resolver';
-import { fetchTokenMetadataBatch } from '@/core/clients/metadata';
 import { Coins, SearchX, X, ArrowDownUp } from 'lucide-react';
 import { Avatar, Button, EmptyState, ErrorState, IconButton, Skeleton } from '@/ui/primitives';
 import { ModalDialog } from '@/core/app-foundation/modal-dialog';
-import type { TokenMetadata } from '@/widgets/home/types';
 import { SlippageSelector, HighImpactWarning, computeMinOut, DEFAULT_SLIPPAGE_BPS } from '@/widgets/trade/slippage-selector';
 import { useDebouncedValue } from '@/hooks/ui/use-debounced-value';
 import { parseAmount } from '../trading/transaction-controls/domain';
 import { transactionFingerprint } from '../trading/transaction-controls/providers';
 import { amountErrorText, PENDING_AMOUNT_CODES } from '../trading/trade-panel-parts';
 import { plainTradeError } from '../trading/trade-copy';
-import { statsSpotPrice, statsMarketCap } from '@/core/market/pool-stats-display';
 import { openAuthModal } from '@/shell/auth-modal-store';
+import { createSwapNames, searchSwapTokens, swapStats, swapTokenInfo, useSwapTokenList, useSwapTokenSearch, type SwapNames, type TokenInfo } from './swap-token-source';
 
 const homeSwapAbi = parseAbi(['function swapTokenForToken(address tokenIn,address tokenOut,uint256 amountIn,uint256 minAmountOut,uint256 deadline) returns (uint256 amountOut,uint256 intermediateUsdl)']);
 
@@ -45,92 +41,8 @@ export function swapAllowanceRequest(token: Address, owner: Address) {
   return { token, owner, spender: LAUNCHPAD_ADDRESS } as const;
 }
 
-export interface TokenInfo {
-  tokenAddress: string;
-  poolAddress: string;
-  name: string;
-  symbol: string;
-  logo: string | null;
-  price: number | null;
-  marketCap: number | null;
-}
-
-const SWAP_POOL_LIMIT = 100;
-const STATS_BATCH_LIMIT = 50;
-
-/** Raw integer string scaled by `decimals` to a display number (read-only presentation). */
-function scaledNumber(raw: string | null, decimals: number): number {
-  if (raw === null || !/^(0|[1-9][0-9]*)$/.test(raw)) return 0;
-  const padded = raw.padStart(decimals + 1, '0');
-  return Number(`${padded.slice(0, -decimals)}.${padded.slice(-decimals)}`);
-}
-
-type SwapStats = { price: number | null; marketCap: number | null };
-
-function swapStats(row: PoolStats | null | undefined): SwapStats {
-  const spot = statsSpotPrice(row).value;
-  const marketCap = statsMarketCap(row).value;
-  return { price: spot === null ? null : Number(spot), marketCap: marketCap === null ? null : scaledNumber(marketCap, 6) };
-}
-
-function swapTokenInfo(poolAddress: string, tokenAddress: string, meta: TokenMetadata | null, stats: SwapStats | null, served?: { name: string; symbol: string } | null): TokenInfo {
-  return {
-    tokenAddress,
-    poolAddress,
-    name: displayCoinText(meta?.name || served?.name, tokenAddress),
-    symbol: displayCoinText(meta?.symbol || served?.symbol, tokenAddress),
-    logo: meta?.images?.logo || null,
-    price: stats?.price ?? null,
-    marketCap: stats?.marketCap ?? null,
-  };
-}
-
-/** Optional enrichment (prices, names): a failed read leaves the coin listed without it. */
-async function bestEffort<T>(read: () => Promise<T>, fallback: T, signal: AbortSignal): Promise<T> {
-  try { return await read(); }
-  catch (error) {
-    if (signal.aborted) throw error;
-    return fallback;
-  }
-}
-
-/**
- * Swappable tokens from v2 routes: every page of IF_POOL_LIST
- * `GET /v2/pools?sort=new` (the full pool list the explore screen reads, newest
- * first; the trending list is empty whenever no coin traded recently), then
- * IF_STATS_BATCH `POST /v2/pools/stats:batch` for prices and market caps and
- * the metadata batch for names. The spot price is the verified statistics price
- * in USDL per token. Stats and metadata are enrichment: a pool whose stats are
- * not served yet is still listed.
- */
-export async function loadSwapTokens(operations: Operations, signal: AbortSignal): Promise<TokenInfo[]> {
-  const pools = new Map<string, V2ContractTypes['Pool']>();
-  const cursors = new Set<string>();
-  let cursor: string | null = null;
-  do {
-    const listed: V2ContractTypes['PoolListResponse'] = await operations.call('IF_POOL_LIST', { query: { sort: 'new', limit: SWAP_POOL_LIMIT, ...(cursor ? { cursor } : {}) } }, { signal });
-    if (listed.quality === 'quarantined' || listed.watermark?.integrity === 'quarantined') throw new Error('Pool list integrity quarantined');
-    for (const pool of listed.data.items) {
-      const address = pool.poolAddress.toLowerCase();
-      if (!pools.has(address)) pools.set(address, pool);
-    }
-    cursor = listed.nextCursor;
-    if (cursor && cursors.has(cursor)) throw new Error('Pool list cursor repeated');
-    if (cursor) cursors.add(cursor);
-  } while (cursor);
-  if (pools.size === 0) return [];
-  const stats = new Map<string, SwapStats>();
-  const addresses = [...pools.keys()].sort();
-  for (let start = 0; start < addresses.length; start += STATS_BATCH_LIMIT) {
-    const batch = await bestEffort(() => fetchStatsBatch(operations, addresses.slice(start, start + STATS_BATCH_LIMIT), signal), null, signal);
-    for (const row of batch?.data.items ?? []) stats.set(row.poolAddress.toLowerCase(), swapStats(row));
-  }
-  const metaByToken = await bestEffort(() => fetchTokenMetadataBatch([...pools.values()].map(pool => pool.tokenAddress.toLowerCase()), signal), {}, signal);
-  return [...pools.entries()].map(([poolAddress, pool]) => {
-    const tokenAddress = pool.tokenAddress.toLowerCase();
-    return swapTokenInfo(poolAddress, tokenAddress, metaByToken[tokenAddress] ?? null, stats.get(poolAddress) ?? null);
-  });
-}
+export type { TokenInfo } from './swap-token-source';
+export { loadSwapTokens } from './swap-token-source';
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
@@ -145,7 +57,7 @@ export function pastedAddress(input: string): string | null {
  * (IF_POOL_DETAIL, then IF_SEARCH by token and by pool). Null when no served
  * pool or token answers to the address.
  */
-export async function lookupSwapToken(operations: Operations, input: string, signal: AbortSignal): Promise<TokenInfo | null> {
+export async function lookupSwapToken(operations: Operations, input: string, signal: AbortSignal, names: SwapNames = createSwapNames()): Promise<TokenInfo | null> {
   const candidate = pastedAddress(input);
   if (!candidate) return null;
   let resolved: Awaited<ReturnType<typeof resolvePoolIdentity>>;
@@ -157,7 +69,7 @@ export async function lookupSwapToken(operations: Operations, input: string, sig
   }
   const { poolAddress, tokenAddress } = resolved.identity;
   const detail = resolved.detail?.data ?? null;
-  const metaByToken = await bestEffort(() => fetchTokenMetadataBatch([tokenAddress], signal), {}, signal);
+  const metaByToken = await names.read([tokenAddress], signal);
   return swapTokenInfo(poolAddress, tokenAddress, metaByToken[tokenAddress] ?? null, detail ? swapStats(detail.stats as PoolStats) : null, detail?.token);
 }
 
@@ -174,12 +86,25 @@ function TokenSelectorModal({
   error,
   onRetry,
   lookup,
+  hasMore,
+  loadingMore,
+  onLoadMore,
+  searchCoins,
 }: {
   open: boolean;
   tokens: TokenInfo[];
   loading: boolean;
+  /** A page of the list is on its way after the first one. */
+  loadingMore: boolean;
+  /** The list has pages the picker has not read yet. */
+  hasMore: boolean;
+  /** Reads the next page of the list (one page per call). */
+  onLoadMore: () => void;
+  /** The last page read failed; `onRetry` reads that page again. */
   error: string | null;
   onRetry: () => void;
+  /** Asks the server for coins matching a name or ticker. */
+  searchCoins: (query: string, signal: AbortSignal) => Promise<TokenInfo[]>;
   balances: Record<string, { raw: bigint; decimals: number }>;
   onSelect: (t: TokenInfo) => void;
   onClose: () => void;
@@ -207,6 +132,16 @@ function TokenSelectorModal({
       .catch(() => { if (!controller.signal.aborted) setFound({ address: lookupAddress, state: 'error', token: null, attempt: lookupAttempt }); });
     return () => controller.abort();
   }, [lookupAddress, lookup, lookupAttempt]);
+  const served = useSwapTokenSearch(searchCoins, open ? search : '');
+
+  // More rows load when the list is scrolled to its end, and when the rows held do not fill it.
+  const listRef = useRef<HTMLDivElement>(null);
+  const atEnd = (list: HTMLElement) => list.scrollTop + list.clientHeight >= list.scrollHeight - 96;
+  const browsing = open && !q && hasMore && !loading && !loadingMore && !error;
+  useEffect(() => {
+    const list = listRef.current;
+    if (browsing && list && list.clientHeight > 0 && list.scrollHeight <= list.clientHeight) onLoadMore();
+  }, [browsing, tokens.length, onLoadMore]);
 
   if (!open) return null;
 
@@ -221,10 +156,15 @@ function TokenSelectorModal({
       t.poolAddress.toLowerCase().includes(q)
     );
   });
+  // Rows already loaded answer first; the server's matches follow once they arrive.
+  for (const match of served.tokens) {
+    if (!excluded(match) && !filtered.some(t => t.tokenAddress === match.tokenAddress)) filtered.push(match);
+  }
   const current = lookupAddress && found?.address === lookupAddress && found.attempt === lookupAttempt ? found : null;
   const extra = current?.token ?? null;
   if (extra && !excluded(extra) && !filtered.some(t => t.tokenAddress === extra.tokenAddress)) filtered.push(extra);
   const lookingUp = !!lookupAddress && (!current || current.state === 'loading');
+  const searching = served.status === 'loading';
 
   return (
     <ModalDialog open={open} onClose={onClose} aria-labelledby="swap-selector-title" className="sl-floating sl-sheet max-h-[var(--sl-dialog-max-height)] max-w-modal-width-sm flex-col rounded-md">
@@ -244,12 +184,19 @@ function TokenSelectorModal({
         />
       </div>
 
-      <div className="shrink-0 py-1">
+      <div
+        ref={listRef}
+        data-coin-list
+        onScroll={(event) => { if (browsing && atEnd(event.currentTarget)) onLoadMore(); }}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1"
+      >
         {filtered.length === 0 && (
-          loading || lookingUp ? (
-            <div role="status" className="px-4 py-2 text-text-faint text-xs"><span className="sr-only">{lookingUp ? 'Looking up this address…' : 'Loading coins…'}</span><Skeleton variant="rows" rows={3} /></div>
+          loading || lookingUp || searching ? (
+            <div role="status" className="px-4 py-2 text-text-faint text-xs"><span className="sr-only">{lookingUp ? 'Looking up this address…' : searching ? 'Searching coins…' : 'Loading coins…'}</span><Skeleton variant="rows" rows={3} /></div>
           ) : current?.state === 'error' ? (
             <ErrorState title="This address can't be looked up right now" message="Something went wrong, try again" onRetry={() => setLookupAttempt(value => value + 1)} />
+          ) : served.status === 'error' ? (
+            <ErrorState title="Search can't reach the server right now" message="Something went wrong, try again" onRetry={served.retry} />
           ) : error && tokens.length === 0 && !pasted ? (
             <ErrorState title="Coins can't load right now" message="Something went wrong, try again" onRetry={onRetry} />
           ) : search.trim() ? (
@@ -287,6 +234,18 @@ function TokenSelectorModal({
             </div>
           );
         })}
+        {filtered.length > 0 && searching ? (
+          <div role="status" className="px-4 py-2 text-2xs text-text-faint">Searching all coins…</div>
+        ) : null}
+        {filtered.length > 0 && served.status === 'error' ? (
+          <div className="px-4 py-2"><ErrorState variant="chip" wrap message="Search can't reach the server right now" onRetry={served.retry} /></div>
+        ) : null}
+        {!q && loadingMore ? (
+          <div role="status" className="px-4 py-2 text-text-faint text-xs"><span className="sr-only">Loading more coins…</span><Skeleton variant="rows" rows={2} /></div>
+        ) : null}
+        {!q && error && tokens.length > 0 ? (
+          <div className="px-4 py-2"><ErrorState variant="chip" wrap message="More coins can't load right now" onRetry={onRetry} /></div>
+        ) : null}
       </div>
     </ModalDialog>
   );
@@ -612,10 +571,6 @@ export default function SwapPanel() {
   const { address, isConnected, chainId } = useAccount();
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const [tokens, setTokens] = useState<TokenInfo[]>([]);
-  const [tokensLoading, setTokensLoading] = useState(true);
-  const [tokensError, setTokensError] = useState<string | null>(null);
-  const [tokensAttempt, setTokensAttempt] = useState(0);
   const [tokenIn, setTokenIn] = useState<TokenInfo | null>(null);
   const [tokenOut, setTokenOut] = useState<TokenInfo | null>(null);
   const [amountIn, setAmountIn] = useState('');
@@ -623,21 +578,14 @@ export default function SwapPanel() {
   const [slippageBps, setSlippageBps] = useState(DEFAULT_SLIPPAGE_BPS);
 
   const operations = useOperations();
-  // Swappable tokens from the full v2 pool list (newest first) + stats batch.
-  useEffect(() => {
-    const controller = new AbortController();
-    setTokensLoading(true);
-    setTokensError(null);
-    loadSwapTokens(operations, controller.signal)
-      .then(list => { if (!controller.signal.aborted) setTokens(list); })
-      .catch(err => {
-        if (controller.signal.aborted) return;
-        setTokensError(reportUserFacingError(err, "Couldn't load coins, try again", 'swap tokens'));
-      })
-      .finally(() => { if (!controller.signal.aborted) setTokensLoading(false); });
-    return () => controller.abort();
-  }, [operations, tokensAttempt]);
-  const lookupToken = useCallback((address: string, signal: AbortSignal) => lookupSwapToken(operations, address, signal), [operations]);
+  // Swappable coins, one page of the v2 pool list (newest first) at a time, with
+  // their statistics and names; the picker asks the server search for the rest.
+  // One names reader per panel: a names batch the metadata service does not serve is not asked again.
+  const [names] = useState(createSwapNames);
+  const coinList = useSwapTokenList(operations, names);
+  const { tokens, loading: tokensLoading } = coinList;
+  const lookupToken = useCallback((address: string, signal: AbortSignal) => lookupSwapToken(operations, address, signal, names), [operations, names]);
+  const searchTokens = useCallback((query: string, signal: AbortSignal) => searchSwapTokens(operations, query, signal, names), [operations, names]);
 
   // ── Balances ──────────────────────────────────────────────────
   const tokenInAddr = (tokenIn?.tokenAddress || zeroAddress) as `0x${string}`;
@@ -967,6 +915,10 @@ export default function SwapPanel() {
       <TokenSelectorModal
         open={selectorFor !== null}
         tokens={tokens}
+        hasMore={coinList.hasMore}
+        loadingMore={coinList.loadingMore}
+        onLoadMore={coinList.loadMore}
+        searchCoins={searchTokens}
         balances={balances}
         onSelect={(t) => {
           if (selectorFor === 'in') setTokenIn(t);
@@ -976,8 +928,8 @@ export default function SwapPanel() {
         onClose={() => setSelectorFor(null)}
         excludeAddress={selectorFor === 'in' ? tokenOut?.tokenAddress : tokenIn?.tokenAddress}
         loading={tokensLoading}
-        error={tokensError}
-        onRetry={() => setTokensAttempt(value => value + 1)}
+        error={coinList.error}
+        onRetry={coinList.retry}
         lookup={lookupToken}
       />
     </div>

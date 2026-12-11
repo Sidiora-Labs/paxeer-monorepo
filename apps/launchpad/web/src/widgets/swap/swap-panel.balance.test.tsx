@@ -25,9 +25,13 @@ const wallet: { address: string | undefined; isConnected: boolean; chainId: numb
 const balanceOf = (account: string) => account.toLowerCase() === ACCOUNT ? 10n ** 18n : 0n;
 
 vi.mock('@/core/market/operations', () => ({ useOperations: () => operations }));
-vi.mock('@/core/clients/metadata', () => ({
-  fetchTokenMetadataBatch: async (addresses: string[]) => Object.fromEntries(addresses.map(address => [address.toLowerCase(), address.toLowerCase() === COIN.token ? { token_address: COIN.token, name: COIN.name, symbol: COIN.symbol, images: { logo: null } } : null])),
-}));
+/** The metadata service's names batch: LTEST has a name, any other token none. */
+async function metadataFetch(input: RequestInfo | URL): Promise<Response> {
+  const url = new URL(String(input instanceof Request ? input.url : input));
+  if (url.pathname !== '/metadata/batch') return new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } });
+  const addresses = (url.searchParams.get('addresses') ?? '').split(',').filter(Boolean);
+  return new Response(JSON.stringify(Object.fromEntries(addresses.map(address => [address, address === COIN.token ? { token_address: COIN.token, name: COIN.name, symbol: COIN.symbol, images: { logo: null } } : null]))), { status: 200, headers: { 'content-type': 'application/json' } });
+}
 vi.mock('wagmi', async (load) => ({
   ...(await load<typeof import('wagmi')>()),
   useAccount: () => wallet,
@@ -98,9 +102,11 @@ async function payFiveLtest() {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(metadataFetch));
   document.documentElement.style.setProperty('--sl-space-2', '8px');
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   Object.assign(wallet, { address: undefined, isConnected: false, chainId: undefined });
   if (!mounted) return;
   const { root, container } = mounted;
