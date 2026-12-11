@@ -45,7 +45,7 @@ function downloadCsv(csv: string) {
 function GridView({ rows, hasMore, loadingMore, loadMoreFailed, onLoadMore }: Pick<HolderRewardsTableProps, 'rows' | 'hasMore' | 'loadingMore' | 'loadMoreFailed' | 'onLoadMore'>) {
   return (
     <>
-      <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map((row, index) => (
           <li key={row.poolAddress} className="min-w-0">
             <HolderRewardTokenCard
@@ -70,12 +70,16 @@ function GridView({ rows, hasMore, loadingMore, loadMoreFailed, onLoadMore }: Pi
   );
 }
 
-/** The scope line under the controls. With no coin shown it says plainly that CSV export has nothing to export. */
+/**
+ * The scope line under the controls, in fine print. It shows only while more coins exist than are loaded; with
+ * no coin shown it says plainly that CSV export has nothing to export.
+ */
 export function HolderRewardsScope({ shown, loaded, hasMore }: { shown: number; loaded: number; hasMore: boolean }) {
+  if (!hasMore) return null;
   return (
     <p id="holder-rewards-scope" role="status" className="text-xs text-text-faint">
       Showing {shown} of {loaded} loaded coins. {shown === 0 ? 'Nothing to export as CSV until coins show up here.' : 'Sorting, filters and CSV export apply only to loaded coins.'}
-      {hasMore ? ' More coins are available; loading them may change the order.' : null}
+      {' More coins are available; loading them may change the order.'}
     </p>
   );
 }
@@ -112,14 +116,14 @@ export default function HolderRewardsView() {
   const exportRows = rows.length > 0 ? () => downloadCsv(rowsToCsv(rows)) : null;
 
   return (
-    <div className="rewards-presentation mx-auto flex min-w-0 w-full max-w-content-narrow-max-width flex-col gap-8 px-4 py-6">
+    <div className="rewards-presentation mx-auto flex min-w-0 w-full max-w-content-narrow-max-width flex-col gap-6 px-4 py-6 sm:px-6">
       <HolderRewardsHeader>
         <StatsRow stats={stats} />
       </HolderRewardsHeader>
       <div className="grid min-w-0">
-        {!list.availability ? <div className="col-start-1 row-start-1 flex min-w-0 flex-col gap-8">
+        {!list.availability ? <div className="col-start-1 row-start-1 flex min-w-0 flex-col gap-6">
           {top.availability ? <HolderRewardsUnavailable availability={top.availability} onRetry={top.retry} /> : <TopPayingRail rows={topRows} loading={top.loading || top.pricesPending || top.identityPending} />}
-          <section aria-labelledby="all-holder-rewards-title" aria-describedby="holder-rewards-scope" className="flex min-w-0 flex-col gap-3">
+          <section aria-labelledby="all-holder-rewards-title" aria-describedby={list.hasMore ? 'holder-rewards-scope' : undefined} className="flex min-w-0 flex-col gap-3">
             <h2 id="all-holder-rewards-title" className="sr-only">All holder rewards coins</h2>
             <HolderRewardsControls order={order} onSortChange={key => setOrder({ key, direction: 'desc' })} view={view} onViewChange={setView} filters={filters} onFiltersChange={setFilters} onExport={exportRows} />
             <HolderRewardsScope shown={rows.length} loaded={list.rows.length} hasMore={list.hasMore} />

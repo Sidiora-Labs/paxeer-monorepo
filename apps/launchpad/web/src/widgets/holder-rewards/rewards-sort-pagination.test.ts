@@ -218,18 +218,18 @@ async function reward_sort_scope() {
   clickButton(section(), 'Load more');
   await waitFor(() => poolLinks(section(), 'table').length === population.length);
   expect(poolLinks(section(), 'table')).toEqual([...population].reverse().map(pool => `/coin/${pool.poolAddress}`));
-  expect(scope()).toContain(`Showing ${population.length} of ${population.length} loaded coins.`);
-  expect(scope()).not.toContain('More coins are available');
+  // Every coin is loaded now, so the scope line is left out.
+  expect(scope()).toBeUndefined();
   expect(pageRequests().map(url => url.searchParams.get('cursor'))).toEqual([null, 'page-2']);
 
   clickButton(section(), 'Grid view');
   expect(poolLinks(section(), 'grid')).toEqual([...population].reverse().map(pool => `/coin/${pool.poolAddress}`));
-  expect(scope()).toContain('apply only to loaded coins');
+  expect(scope()).toBeUndefined();
   clickButton(section(), 'Filters');
   const activeOnly = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"], [role="menuitem"]')).find(node => node.textContent?.includes('Still paying holders'));
   expect(activeOnly).toBeDefined();
   act(() => activeOnly!.click());
-  expect(scope()).toContain(`Showing ${population.length - 1} of ${population.length} loaded coins.`);
+  expect(scope()).toBeUndefined();
   expect(poolLinks(section(), 'grid')).toHaveLength(population.length - 1);
 }
 
@@ -261,7 +261,7 @@ async function rewards_grid_pagination() {
   expect(section().textContent).toContain("You're up to date");
   expect(Array.from(section().querySelectorAll('button')).some(node => node.textContent === 'Load more')).toBe(false);
   expect(pageRequests().map(url => url.searchParams.get('cursor'))).toEqual([null, 'page-2', 'page-2']);
-  expect(section().querySelector('#holder-rewards-scope')?.textContent).toContain(`Showing ${population.length} of ${population.length} loaded coins.`);
+  expect(section().querySelector('#holder-rewards-scope')).toBeNull();
 
   clickButton(section(), 'Table view');
   expect(poolLinks(section(), 'table')).toEqual(population.map(pool => `/coin/${pool.poolAddress}`));

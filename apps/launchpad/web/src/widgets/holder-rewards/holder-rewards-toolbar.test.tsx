@@ -43,7 +43,7 @@ function holderRewardsToolbarWrapsOnAPhone() {
   // which the app-wide narrow-screen rule in tokens.css sizes, and none caps its own height.
   expect(tokens).toMatch(/@media \(max-width: 834px\) \{\s*:where\(\s*button,\s*\[role='button'\],\s*summary,\s*select,[^}]*min-block-size: var\(--sl-touch-target-min\)/);
   const controls = [...container.querySelectorAll('[role="toolbar"] button, [role="toolbar"] select')];
-  expect(controls.map(control => (control.tagName === 'SELECT' ? 'select' : control.getAttribute('aria-label') ?? control.textContent))).toEqual(['select', 'Table view', 'Grid view', 'Filters', 'Download as CSV']);
+  expect(controls.map(control => (control.tagName === 'SELECT' ? 'select' : control.getAttribute('aria-label') ?? control.textContent))).toEqual(['select', 'Paired with USDL', 'Table view', 'Grid view', 'Filters', 'Download as CSV']);
   for (const control of controls) expect(classesOf(control)).not.toMatch(/(^|\s)(max-h-|max-sm:h-)/);
 }
 test(holderRewardsToolbarWrapsOnAPhone.name, holderRewardsToolbarWrapsOnAPhone);
