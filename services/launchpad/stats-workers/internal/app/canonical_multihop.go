@@ -14,6 +14,7 @@ import (
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/config"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/consumer"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/projectionstats"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/config/deployment"
@@ -68,13 +69,16 @@ type canonicalMultihopProjection struct {
 	batch                   int
 	guard                   *queue.EpochGuard
 	logger                  *slog.Logger
+	// gate, when set, holds the projection to the shared canonical source
+	// definition: it stops advancing while the source is not current.
+	gate *projectionstats.SourceGate
 }
 
-func canonicalMultihopJob(pool *pgxpool.Pool, cfg config.Config, d statsRuntimeDocument, guard *queue.EpochGuard, logger *slog.Logger, health *statsRuntimeHealth) (statsRuntimeJob, error) {
+func canonicalMultihopJob(pool *pgxpool.Pool, cfg config.Config, d statsRuntimeDocument, guard *queue.EpochGuard, logger *slog.Logger, health *statsRuntimeHealth, gate *projectionstats.SourceGate) (statsRuntimeJob, error) {
 	if pool == nil || guard == nil || logger == nil || health == nil || d.SourceStream == "" || len(d.SourceStream) > 128 || !common.IsHexAddress(cfg.RouterAddress) || !common.IsHexAddress(cfg.EventEmitterAddress) || common.HexToAddress(cfg.RouterAddress) == (common.Address{}) || common.HexToAddress(cfg.EventEmitterAddress) == (common.Address{}) || cfg.LegacyBridgeBatch < 1 || cfg.LegacyBridgeBatch > 1000 || cfg.LegacyBridgeIntervalMS < 100 || cfg.LegacyBridgeIntervalMS > 60000 {
 		return statsRuntimeJob{}, errors.New("stats: canonical multihop dependencies required")
 	}
-	p := &canonicalMultihopProjection{pool: pool, stream: d.SourceStream, router: strings.ToLower(cfg.RouterAddress), emitter: strings.ToLower(cfg.EventEmitterAddress), batch: cfg.LegacyBridgeBatch, guard: guard, logger: logger}
+	p := &canonicalMultihopProjection{pool: pool, stream: d.SourceStream, router: strings.ToLower(cfg.RouterAddress), emitter: strings.ToLower(cfg.EventEmitterAddress), batch: cfg.LegacyBridgeBatch, guard: guard, logger: logger, gate: gate}
 	health.set("canonical multihop", errors.New("canonical multihop awaiting source replay"))
 	return statsRuntimeJob{name: "canonical multihop", run: func(ctx context.Context) error {
 		return retryStatsJob(ctx, time.Duration(cfg.LegacyBridgeIntervalMS)*time.Millisecond, health, "canonical multihop", func(ctx context.Context) error { _, err := p.RunOnce(ctx); return err })
@@ -94,6 +98,11 @@ func (p *canonicalMultihopProjection) sourceState(ctx context.Context, tx pgx.Tx
 	}
 	if raw < 0 || raw != typed || fence <= 0 || owner == "" || !alive {
 		return 0, consumer.ErrAccountingSourceUnavailable
+	}
+	if p.gate != nil {
+		if _, err = p.gate.Check(ctx, tx, "canonical multihop"); err != nil {
+			return 0, fmt.Errorf("%w: %w", consumer.ErrAccountingSourceUnavailable, err)
+		}
 	}
 	return typed, nil
 }

@@ -9,11 +9,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"math/big"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -30,6 +34,10 @@ type ReadConfig struct {
 	SourceSchema, SourceStream, ProjectionVersion string
 	CursorKey                                     []byte
 	CursorTTL                                     time.Duration
+	// Source, when set, holds every coherent read to the shared canonical
+	// source definition: a source that is not current makes the read
+	// unavailable, so the public window serves its last good document stale.
+	Source *SourceGate
 }
 type ReadService struct {
 	repository *Repository
@@ -69,6 +77,11 @@ func (s *ReadService) coherentTx(ctx context.Context, tx pgx.Tx, pool string, no
 	}
 	if raw < 0 || raw != typed || !alive {
 		return w, ErrUnavailable
+	}
+	if s.config.Source != nil {
+		if _, err = s.config.Source.Check(ctx, tx, ""); err != nil {
+			return w, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
 	}
 	if pool != "" {
 		var exists bool
@@ -419,4 +432,128 @@ func (w WindowSnapshot) validate(config ReadConfig, pool string, seconds int64) 
 		seen[key] = true
 	}
 	return nil
+}
+
+// ErrSourceNotCurrent marks every refusal of the canonical source gate.
+var ErrSourceNotCurrent = errors.New("canonical source not current")
+
+// SourceError is a refusal of the canonical source gate: the reading that was
+// refused and, when the reading itself failed, why.
+type SourceError struct {
+	Reading canonicalsource.Freshness
+	Cause   error
+}
+
+func (e *SourceError) Error() string {
+	text := fmt.Sprintf("canonical source %s: typed height %d, head height %d, lag %d blocks, lease alive %t", e.Reading.State, e.Reading.TypedHeight, e.Reading.HeadHeight, e.Reading.LagBlocks, e.Reading.LeaseAlive)
+	if e.Cause != nil {
+		text += ": " + e.Cause.Error()
+	}
+	return text
+}
+
+func (e *SourceError) Unwrap() []error {
+	if e.Cause != nil {
+		return []error{ErrSourceNotCurrent, e.Cause}
+	}
+	return []error{ErrSourceNotCurrent}
+}
+
+const (
+	sourceRefusalInterval   = time.Minute
+	sourceHeartbeatInterval = 5 * time.Minute
+)
+
+// SourceGate applies the shared canonical source definition to the statistics
+// loops and reads. Only a current source passes; a write loop that is refused
+// stops advancing and the gate says why once per minute per loop. Every
+// reading is kept for the gauges and an info heartbeat every five minutes.
+type SourceGate struct {
+	stream string
+	config canonicalsource.Config
+	logger *slog.Logger
+	now    func() time.Time
+
+	mu        sync.Mutex
+	reading   canonicalsource.Freshness
+	heartbeat time.Time
+	refused   map[string]time.Time
+}
+
+// NewSourceGate returns the gate for stream with the shared bounds.
+func NewSourceGate(stream string, config canonicalsource.Config, logger *slog.Logger, now func() time.Time) (*SourceGate, error) {
+	if stream == "" || len(stream) > 128 || logger == nil || now == nil || config.Validate() != nil {
+		return nil, ErrInvalid
+	}
+	return &SourceGate{stream: stream, config: config, logger: logger, now: now, reading: canonicalsource.Freshness{State: canonicalsource.StateUnavailable}, refused: map[string]time.Time{}}, nil
+}
+
+// Check reads the source through q and returns nil only when it is current.
+// loop names the write loop asking; an empty loop is a read and logs no
+// refusal.
+func (g *SourceGate) Check(ctx context.Context, q canonicalsource.Querier, loop string) (canonicalsource.Freshness, error) {
+	reading, err := canonicalsource.Read(ctx, q, g.stream, g.config)
+	if err != nil {
+		reading = canonicalsource.Freshness{State: canonicalsource.StateUnavailable}
+	}
+	now := g.now()
+	g.mu.Lock()
+	g.reading = reading
+	beat := g.heartbeat.IsZero() || now.Sub(g.heartbeat) >= sourceHeartbeatInterval
+	if beat {
+		g.heartbeat = now
+	}
+	var refusal error
+	report := false
+	if err != nil || reading.State != canonicalsource.StateCurrent {
+		refusal = &SourceError{Reading: reading, Cause: err}
+		if last, seen := g.refused[loop]; loop != "" && (!seen || now.Sub(last) >= sourceRefusalInterval) {
+			g.refused[loop] = now
+			report = true
+		}
+	}
+	g.mu.Unlock()
+	attrs := []any{"stream", g.stream, "state", string(reading.State), "typed_height", reading.TypedHeight, "head_height", reading.HeadHeight, "head_distance_blocks", reading.LagBlocks, "lease_alive", reading.LeaseAlive, "max_lag_blocks", g.config.MaxLagBlocks, "stall_seconds", g.config.StallSeconds}
+	if beat {
+		g.logger.InfoContext(ctx, "canonical source", attrs...)
+	}
+	if report {
+		attrs = append(attrs, "loop", loop)
+		if err != nil {
+			attrs = append(attrs, "error", err)
+		}
+		g.logger.WarnContext(ctx, "statistics loop stopped advancing: canonical source not current", attrs...)
+	}
+	return reading, refusal
+}
+
+// Reading returns the latest reading (unavailable before the first).
+func (g *SourceGate) Reading() canonicalsource.Freshness {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.reading
+}
+
+// WriteGauges writes the source gauges of the latest reading. labels are the
+// caller's Prometheus labels without braces; the stream label is added.
+func (g *SourceGate) WriteGauges(w io.Writer, labels string) error {
+	reading := g.Reading()
+	if labels != "" {
+		labels += ","
+	}
+	labels += fmt.Sprintf("stream=%q", g.stream)
+	text := "# TYPE canonical_source_typed_height gauge\n" +
+		fmt.Sprintf("canonical_source_typed_height{%s} %d\n", labels, reading.TypedHeight) +
+		"# TYPE canonical_source_head_distance_blocks gauge\n" +
+		fmt.Sprintf("canonical_source_head_distance_blocks{%s} %d\n", labels, reading.LagBlocks) +
+		"# TYPE canonical_source_state gauge\n"
+	for _, state := range []canonicalsource.State{canonicalsource.StateBehind, canonicalsource.StateCurrent, canonicalsource.StateUnavailable} {
+		value := 0
+		if reading.State == state {
+			value = 1
+		}
+		text += fmt.Sprintf("canonical_source_state{%s,state=%q} %d\n", labels, string(state), value)
+	}
+	_, err := io.WriteString(w, text)
+	return err
 }

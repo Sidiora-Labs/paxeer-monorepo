@@ -157,6 +157,33 @@ type SourceVerifiedAccountingConfig struct {
 	Logger                                                                                *slog.Logger
 	LeaseDuration, ProofTimeout, StatementTimeout                                         time.Duration
 	MaxReplayBlocks, MaxReplayFills                                                       int
+	// SourceGate, when set, holds the consumer to the shared canonical source
+	// definition: no fill is authorized while the source is not current.
+	SourceGate *projectionstats.SourceGate
+}
+
+// verifiedSourceHeight returns the typed height fills may be authorized up
+// to: the source must be leased and complete and, under a gate, current.
+func verifiedSourceHeight(ctx context.Context, tx sourcebootstrap.Querier, stream string, gate *projectionstats.SourceGate) (int64, error) {
+	var raw, typed, fence int64
+	var owner string
+	var alive bool
+	err := tx.QueryRow(ctx, `SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1`, stream).Scan(&raw, &typed, &fence, &owner, &alive)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrAccountingSourceUnavailable
+	}
+	if err != nil {
+		return 0, err
+	}
+	if raw < 0 || raw != typed || fence <= 0 || owner == "" || !alive {
+		return 0, ErrAccountingSourceUnavailable
+	}
+	if gate != nil {
+		if _, err = gate.Check(ctx, tx, "accounting"); err != nil {
+			return 0, fmt.Errorf("%w: %w", ErrAccountingSourceUnavailable, err)
+		}
+	}
+	return typed, nil
 }
 
 // reportedBlockHash returns the block hash the node reports for height
@@ -201,20 +228,7 @@ func NewSourceVerifiedAccountingConsumer(config SourceVerifiedAccountingConfig) 
 		config.Logger = slog.Default()
 	}
 	sourceState := func(ctx context.Context, tx sourcebootstrap.Querier) (int64, error) {
-		var raw, typed, fence int64
-		var owner string
-		var alive bool
-		err := tx.QueryRow(ctx, `SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1`, config.SourceStream).Scan(&raw, &typed, &fence, &owner, &alive)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, ErrAccountingSourceUnavailable
-		}
-		if err != nil {
-			return 0, err
-		}
-		if raw < 0 || raw != typed || fence <= 0 || owner == "" || !alive {
-			return 0, ErrAccountingSourceUnavailable
-		}
-		return typed, nil
+		return verifiedSourceHeight(ctx, tx, config.SourceStream, config.SourceGate)
 	}
 	authorize := func(ctx context.Context, tx sourcebootstrap.Querier, fill accounting.FillV1) error {
 		if err := accounting.ValidateFillV1(fill); err != nil {

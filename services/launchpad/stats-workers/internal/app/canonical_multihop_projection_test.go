@@ -226,7 +226,7 @@ func (f *canonicalWalletFixture) restart(t *testing.T) {
 func (f *canonicalWalletFixture) runJob(t *testing.T) {
 	t.Helper()
 	health := &statsRuntimeHealth{failures: map[string]error{}}
-	job, err := canonicalMultihopJob(f.pool, f.cfg, f.document, f.guard, f.logger, health)
+	job, err := canonicalMultihopJob(f.pool, f.cfg, f.document, f.guard, f.logger, health, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -502,16 +502,16 @@ func TestCanonicalMultihopProjectionProductionJobRequiresCanonicalDependencies(t
 	health := &statsRuntimeHealth{failures: map[string]error{}}
 	bad := f.cfg
 	bad.RouterAddress = ""
-	if _, err := canonicalMultihopJob(f.pool, bad, f.document, f.guard, f.logger, health); err == nil {
+	if _, err := canonicalMultihopJob(f.pool, bad, f.document, f.guard, f.logger, health, nil); err == nil {
 		t.Fatal("missing router accepted")
 	}
-	if _, err := canonicalMultihopJob(f.pool, f.cfg, f.document, nil, f.logger, health); err == nil {
+	if _, err := canonicalMultihopJob(f.pool, f.cfg, f.document, nil, f.logger, health, nil); err == nil {
 		t.Fatal("missing epoch accepted")
 	}
-	if _, err := canonicalMultihopJob(f.pool, f.cfg, statsRuntimeDocument{}, f.guard, f.logger, health); err == nil {
+	if _, err := canonicalMultihopJob(f.pool, f.cfg, statsRuntimeDocument{}, f.guard, f.logger, health, nil); err == nil {
 		t.Fatal("missing source accepted")
 	}
-	if _, err := canonicalMultihopJob(f.pool, f.cfg, f.document, f.guard, f.logger, health); err != nil {
+	if _, err := canonicalMultihopJob(f.pool, f.cfg, f.document, f.guard, f.logger, health, nil); err != nil {
 		t.Fatal(fmt.Errorf("real production job: %w", err))
 	}
 }

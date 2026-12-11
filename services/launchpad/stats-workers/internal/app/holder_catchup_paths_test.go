@@ -132,7 +132,7 @@ func canonicalHolderJob(t *testing.T, withoutMetadata bool) {
 	}
 	cursor := statsHolderCursor{}
 	refreshed := []string{}
-	if err := catchUpStatsHolders(ctx, db, repository, "canonical", tokenLimit, 10, &cursor, func(_ context.Context, token string) error { refreshed = append(refreshed, token); return nil }); err != nil {
+	if err := catchUpStatsHolders(ctx, db, repository, "canonical", nil, tokenLimit, 10, &cursor, func(_ context.Context, token string) error { refreshed = append(refreshed, token); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if cursor.after != token || len(refreshed) != 1 || refreshed[0] != token {
@@ -149,10 +149,10 @@ func canonicalHolderJob(t *testing.T, withoutMetadata bool) {
 			}
 		}
 	}
-	if err := catchUpStatsHolders(ctx, db, repository, "canonical", tokenLimit, 10, &cursor); err != nil || cursor.after != "" {
+	if err := catchUpStatsHolders(ctx, db, repository, "canonical", nil, tokenLimit, 10, &cursor); err != nil || cursor.after != "" {
 		t.Fatalf("completed scan: %q %v", cursor.after, err)
 	}
-	if err := catchUpStatsHolders(ctx, nil, repository, "canonical", tokenLimit, 10, &cursor); err == nil {
+	if err := catchUpStatsHolders(ctx, nil, repository, "canonical", nil, tokenLimit, 10, &cursor); err == nil {
 		t.Fatal("missing source pool accepted")
 	}
 }
@@ -174,7 +174,7 @@ func TestHolderIdlePassJobPreservesTwoTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	cursor := statsHolderCursor{}
-	if err := catchUpStatsHolders(ctx, db, repository, "canonical", 3, 10, &cursor); err != nil || cursor.after != second {
+	if err := catchUpStatsHolders(ctx, db, repository, "canonical", nil, 3, 10, &cursor); err != nil || cursor.after != second {
 		t.Fatalf("initial scan cursor=%s: %v", cursor.after, err)
 	}
 	type tokenRow struct{ version, body string }
@@ -187,7 +187,7 @@ func TestHolderIdlePassJobPreservesTwoTokens(t *testing.T) {
 		before[coin] = row
 	}
 	cursor.after = ""
-	if err := catchUpStatsHolders(ctx, db, repository, "canonical", 3, 10, &cursor); err != nil || cursor.after != second {
+	if err := catchUpStatsHolders(ctx, db, repository, "canonical", nil, 3, 10, &cursor); err != nil || cursor.after != second {
 		t.Fatalf("idle scan cursor=%s: %v", cursor.after, err)
 	}
 	for _, coin := range []string{token, second} {
@@ -218,7 +218,7 @@ func TestAnalyticsIdleRefreshSkipsUnchangedCoin(t *testing.T) {
 	}
 	for pass := 0; pass <= 10; pass++ {
 		cursor.after = ""
-		if err := catchUpStatsHolders(ctx, db, repository, "canonical", 2, 10, &cursor, refresh); err != nil {
+		if err := catchUpStatsHolders(ctx, db, repository, "canonical", nil, 2, 10, &cursor, refresh); err != nil {
 			t.Fatal(err)
 		}
 		if calls != 1 || cursor.after != token || len(cursor.refreshed) != 1 {
@@ -242,7 +242,7 @@ func TestAnalyticsIdleRefreshChangedCoinRestartAndFailure(t *testing.T) {
 	run := func(wantCalls int, wantErr error) {
 		t.Helper()
 		cursor.after = ""
-		err := catchUpStatsHolders(ctx, db, repository, "canonical", 2, 10, &cursor, refresh)
+		err := catchUpStatsHolders(ctx, db, repository, "canonical", nil, 2, 10, &cursor, refresh)
 		if !errors.Is(err, wantErr) || calls != wantCalls {
 			t.Fatalf("refresh calls=%d, want %d: %v", calls, wantCalls, err)
 		}

@@ -9,9 +9,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,6 +27,7 @@ import (
 	canonicalsearch "github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/search"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/auth"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/queue"
@@ -182,6 +186,8 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 	var reactionDeps httpapi.DurableReactionDeps
 	var jobs []statsRuntimeJob
 	runtimeHealth := &statsRuntimeHealth{failures: map[string]error{}}
+	var sourceGate *projectionstats.SourceGate
+	var platformSource httpapi.PlatformSource
 	var accountingConsumer *consumer.SourceVerifiedAccountingConsumer
 	var transports []*natsdriver.Consumer
 	defer func() {
@@ -251,7 +257,22 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		if e != nil {
 			return nil, e
 		}
-		reads, e = projectionstats.NewReadService(repository, projectionstats.ReadConfig{SourceSchema: valueIndexer, SourceStream: d.SourceStream, ProjectionVersion: d.ProjectionVersion, CursorKey: cursorKey, CursorTTL: time.Duration(d.Phase2.CursorTTLSeconds) * time.Second})
+		sourceConfig, e := canonicalsource.ConfigFromEnv(os.Getenv)
+		if e != nil {
+			return nil, e
+		}
+		sourceGate, e = projectionstats.NewSourceGate(d.SourceStream, sourceConfig, logger, time.Now)
+		if e != nil {
+			return nil, e
+		}
+		platformSource = func(ctx context.Context) (store.PlatformWatermark, error) {
+			reading, err := sourceGate.Check(ctx, pool, "platform precompute")
+			if err != nil {
+				return store.PlatformWatermark{}, err
+			}
+			return st.PlatformSource(ctx, d.SourceStream, reading.TypedHeight)
+		}
+		reads, e = projectionstats.NewReadService(repository, projectionstats.ReadConfig{SourceSchema: valueIndexer, SourceStream: d.SourceStream, ProjectionVersion: d.ProjectionVersion, CursorKey: cursorKey, CursorTTL: time.Duration(d.Phase2.CursorTTLSeconds) * time.Second, Source: sourceGate})
 		if e != nil {
 			return nil, e
 		}
@@ -278,7 +299,7 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		if e != nil {
 			return nil, e
 		}
-		accountingConsumer, e = consumer.NewSourceVerifiedAccountingConsumer(consumer.SourceVerifiedAccountingConfig{MarketEffect: projector.Effect, Pool: pool, Deliveries: durable, Partitions: partitions, Repository: repository, Authority: authority, ConsumerID: d.ConsumerID, Generation: d.Generation, ProjectionVersion: d.ProjectionVersion, Owner: d.Owner, SourceStream: d.SourceStream, SourcePartitionSchema: valueIndexer, RPC: rpc, RPCFallback: rpcFallback, Logger: logger, LeaseDuration: 30 * time.Second, ProofTimeout: min(5*time.Second, d.Consumers[0].AckWait/2), MaxReplayBlocks: d.MaxReplayBlocks, MaxReplayFills: d.MaxReplayFills})
+		accountingConsumer, e = consumer.NewSourceVerifiedAccountingConsumer(consumer.SourceVerifiedAccountingConfig{MarketEffect: projector.Effect, Pool: pool, Deliveries: durable, Partitions: partitions, Repository: repository, Authority: authority, ConsumerID: d.ConsumerID, Generation: d.Generation, ProjectionVersion: d.ProjectionVersion, Owner: d.Owner, SourceStream: d.SourceStream, SourcePartitionSchema: valueIndexer, RPC: rpc, RPCFallback: rpcFallback, Logger: logger, LeaseDuration: 30 * time.Second, ProofTimeout: min(5*time.Second, d.Consumers[0].AckWait/2), MaxReplayBlocks: d.MaxReplayBlocks, MaxReplayFills: d.MaxReplayFills, SourceGate: sourceGate})
 		if e != nil {
 			return nil, e
 		}
@@ -319,7 +340,7 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		holderCursor := statsHolderCursor{}
 		jobs = append(jobs, statsRuntimeJob{name: "canonical transfer holders", run: func(ctx context.Context) error {
 			return retryStatsJob(ctx, time.Duration(d.Phase2.HolderIntervalMS)*time.Millisecond, runtimeHealth, "transfer holders", func(ctx context.Context) error {
-				return catchUpStatsHolders(ctx, pool, holders, d.SourceStream, d.Phase2.HolderTokenBatch, d.Phase2.HolderTransferBatch, &holderCursor, projector.RefreshTokenInputs)
+				return catchUpStatsHolders(ctx, pool, holders, d.SourceStream, sourceGate, d.Phase2.HolderTokenBatch, d.Phase2.HolderTransferBatch, &holderCursor, projector.RefreshTokenInputs)
 			})
 		}})
 		jobs = append(jobs, statsRuntimeJob{name: "analytics expiry", run: func(ctx context.Context) error {
@@ -374,12 +395,12 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 				return err
 			})
 		}})
-		multihopJob, e := canonicalMultihopJob(pool, cfg, d, guard, logger, runtimeHealth)
+		multihopJob, e := canonicalMultihopJob(pool, cfg, d, guard, logger, runtimeHealth, sourceGate)
 		if e != nil {
 			return nil, e
 		}
 		jobs = append(jobs, multihopJob)
-		legacy := &consumer.CanonicalLegacyBridge{Pool: pool, ProjectionSchema: d.Schema, SourceSchema: valueIndexer, SourceStream: d.SourceStream, ProjectionVersion: d.ProjectionVersion, Market: marketConsumer, Swap: swapConsumer, Holder: holderTracker, Batch: cfg.LegacyBridgeBatch}
+		legacy := &consumer.CanonicalLegacyBridge{Pool: pool, ProjectionSchema: d.Schema, SourceSchema: valueIndexer, SourceStream: d.SourceStream, ProjectionVersion: d.ProjectionVersion, Market: marketConsumer, Swap: swapConsumer, Holder: holderTracker, Batch: cfg.LegacyBridgeBatch, SourceGate: sourceGate}
 		runtimeHealth.set("legacy read model", errors.New("legacy read model awaiting canonical replay"))
 		jobs = append(jobs, statsRuntimeJob{name: "canonical legacy read model", run: func(ctx context.Context) error {
 			return retryStatsJob(ctx, time.Duration(cfg.LegacyBridgeIntervalMS)*time.Millisecond, runtimeHealth, "legacy read model", func(ctx context.Context) error {
@@ -404,7 +425,11 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		}})
 		jobs = append(jobs, statsRuntimeJob{name: "platform precompute", run: func(ctx context.Context) error {
 			return periodicStatsJob(ctx, platformPrecomputeInterval, logger, "platform precompute", func(c context.Context) error {
-				return httpapi.PrecomputePlatformMetrics(c, st, rdb)
+				if err := httpapi.PrecomputePlatformMetricsAt(c, st, rdb, platformSource); err != nil {
+					return err
+				}
+				runtimeHealth.succeeded("platform precompute")
+				return nil
 			})
 		}}, statsRuntimeJob{name: "bucket-trader cleanup", run: func(ctx context.Context) error {
 			return periodicStatsJob(ctx, bucketCleanupInterval, logger, "bucket-trader cleanup", func(c context.Context) error {
@@ -425,19 +450,7 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 			}
 			return nil
 		}
-		secretChecks["source"] = func(ctx context.Context) error {
-			var raw, typed, fence int64
-			var owner string
-			var alive bool
-			err := pool.QueryRow(ctx, `SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1`, d.SourceStream).Scan(&raw, &typed, &fence, &owner, &alive)
-			if err != nil {
-				return err
-			}
-			if raw < 0 || raw != typed || fence <= 0 || owner == "" || !alive {
-				return consumer.ErrAccountingSourceUnavailable
-			}
-			return nil
-		}
+		secretChecks["source"] = statsSourceReadiness(pool, d.SourceStream, sourceGate)
 		secretChecks["projections"] = runtimeHealth.check
 		secretChecks["search"] = canonicalsearch.Store{Pool: pool}.Ready
 	}
@@ -462,7 +475,11 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 	// static routes (/stats/platform, /stats/batch, /stats/cross-token-swaps/...)
 	// are registered before the /stats/{poolAddress} param route so chi resolves
 	// them first.
-	httpapi.RegisterPlatform(router, st, rdb)
+	if platformSource != nil {
+		httpapi.RegisterPlatformAt(router, st, rdb, platformSource)
+	} else {
+		httpapi.RegisterPlatform(router, st, rdb)
+	}
 	httpapi.RegisterCrossTokenSwaps(router, st)
 	httpapi.RegisterPoolStats(router, st, rdb)
 	httpapi.RegisterPoolHolders(router, st)
@@ -505,7 +522,7 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 	})(router)
 
 	if metrics != nil {
-		router.Handle("/metrics", consumerhealth.Metrics(metrics, "statsd", cfg.RuntimeMetricsEnvironment, cfg.RuntimeZone, accountingHealth))
+		router.Handle("/metrics", statsSourceMetrics(consumerhealth.Metrics(metrics, "statsd", cfg.RuntimeMetricsEnvironment, cfg.RuntimeZone, accountingHealth), sourceGate, runtimeHealth, "statsd", cfg.RuntimeMetricsEnvironment, cfg.RuntimeZone))
 	}
 	if err := tracker.SetReady(); err != nil {
 		return nil, err
@@ -778,14 +795,104 @@ type statsRuntimeJob struct {
 	run  func(context.Context) error
 }
 type statsRuntimeHealth struct {
-	mu       sync.Mutex
-	failures map[string]error
+	mu        sync.Mutex
+	failures  map[string]error
+	successes map[string]time.Time
 }
 
 func (h *statsRuntimeHealth) set(name string, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.failures[name] = err
+}
+
+// succeeded records the time a projection last completed a pass.
+func (h *statsRuntimeHealth) succeeded(name string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.successes == nil {
+		h.successes = map[string]time.Time{}
+	}
+	h.successes[name] = time.Now()
+}
+
+// lastSuccess is the time name last completed a pass (zero if never).
+func (h *statsRuntimeHealth) lastSuccess(name string) time.Time {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.successes[name]
+}
+
+// projections lists every projection with a readiness state or a success.
+func (h *statsRuntimeHealth) projections() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	names := make([]string, 0, len(h.failures)+len(h.successes))
+	for name := range h.failures {
+		names = append(names, name)
+	}
+	for name := range h.successes {
+		if _, known := h.failures[name]; !known {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+// statsSourceReadiness fails while the source is not leased and complete or,
+// under the gate, not current; the error carries the state and the lag.
+func statsSourceReadiness(pool *pgxpool.Pool, stream string, gate *projectionstats.SourceGate) sharedhttp.Check {
+	return func(ctx context.Context) error {
+		var raw, typed, fence int64
+		var owner string
+		var alive bool
+		err := pool.QueryRow(ctx, `SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1`, stream).Scan(&raw, &typed, &fence, &owner, &alive)
+		if err != nil {
+			return err
+		}
+		if raw < 0 || raw != typed || fence <= 0 || owner == "" || !alive {
+			return consumer.ErrAccountingSourceUnavailable
+		}
+		if gate != nil {
+			if _, err = gate.Check(ctx, pool, ""); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
+// statsSourceMetrics appends the canonical source gauges and the last
+// success of every statistics projection to the runtime metrics.
+func statsSourceMetrics(next http.Handler, gate *projectionstats.SourceGate, health *statsRuntimeHealth, service, environment, zone string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r)
+		if r.Method != http.MethodGet {
+			return
+		}
+		labels := fmt.Sprintf("service=%q,environment=%q,zone=%q", service, environment, zone)
+		if gate != nil {
+			if err := gate.WriteGauges(w, labels); err != nil {
+				return
+			}
+		}
+		if health == nil {
+			return
+		}
+		if _, err := io.WriteString(w, "# TYPE projection_last_success_timestamp_seconds gauge\n"); err != nil {
+			return
+		}
+		for _, name := range health.projections() {
+			value := int64(0)
+			if success := health.lastSuccess(name); !success.IsZero() {
+				value = success.Unix()
+			}
+			if _, err := fmt.Fprintf(w, "projection_last_success_timestamp_seconds{%s,projection=%q} %d\n", labels, name, value); err != nil {
+				return
+			}
+		}
+	})
 }
 func (h *statsRuntimeHealth) check(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
@@ -814,7 +921,8 @@ func periodicStatsJob(ctx context.Context, interval time.Duration, logger *slog.
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := fn(ctx); err != nil {
+			// A source refusal is reported by the source gate once a minute.
+			if err := fn(ctx); err != nil && !errors.Is(err, projectionstats.ErrSourceNotCurrent) {
 				logger.Error("background job failed", slog.String("job", name), slog.Any("err", err))
 			}
 		}
@@ -830,7 +938,11 @@ func retryStatsJob(ctx context.Context, interval time.Duration, health *statsRun
 		err := run(bounded)
 		cancel()
 		health.set(name, err)
-		if err != nil && ctx.Err() == nil {
+		if err == nil {
+			health.succeeded(name)
+		}
+		// A source refusal is reported by the source gate once a minute.
+		if err != nil && ctx.Err() == nil && !errors.Is(err, projectionstats.ErrSourceNotCurrent) {
 			slog.ErrorContext(ctx, "statistics projection refresh failed", "projection", name, "error", err)
 		}
 		timer := time.NewTimer(interval)
@@ -958,7 +1070,7 @@ type statsHolderCursor struct {
 	refreshed map[string]holderRefreshState
 }
 
-func catchUpStatsHolders(ctx context.Context, pool *pgxpool.Pool, repository *holdings.Repository, stream string, tokenLimit, transferLimit int, cursor *statsHolderCursor, coverageChanged ...func(context.Context, string) error) error {
+func catchUpStatsHolders(ctx context.Context, pool *pgxpool.Pool, repository *holdings.Repository, stream string, gate *projectionstats.SourceGate, tokenLimit, transferLimit int, cursor *statsHolderCursor, coverageChanged ...func(context.Context, string) error) error {
 	if ctx == nil || pool == nil || repository == nil || stream == "" || cursor == nil || tokenLimit < 1 || tokenLimit > 100 || transferLimit < 1 || transferLimit > 1000 {
 		return holdings.ErrIntegrity
 	}
@@ -970,6 +1082,11 @@ func catchUpStatsHolders(ctx context.Context, pool *pgxpool.Pool, repository *ho
 	}
 	if raw < 0 || raw != typed || fence <= 0 || owner == "" || !alive {
 		return consumer.ErrAccountingSourceUnavailable
+	}
+	if gate != nil {
+		if _, err := gate.Check(ctx, pool, "transfer holders"); err != nil {
+			return fmt.Errorf("%w: %w", consumer.ErrAccountingSourceUnavailable, err)
+		}
 	}
 	rows, err := pool.Query(ctx, `SELECT k.token FROM indexer.indexer_canonical_creations_v1 k JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=125 AND c.stream_id=$1 AND c.height=k.height AND c.block_hash=k.block_hash WHERE k.token>$2 AND k.height<=$3 AND c.fetch_complete AND c.required_decode_complete AND k.payload->'metadata' IS NOT NULL AND k.payload->'metadata'<>'null'::jsonb ORDER BY k.token LIMIT $4`, stream, cursor.after, typed, tokenLimit)
 	if err != nil {

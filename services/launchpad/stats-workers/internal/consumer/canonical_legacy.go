@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/projectionstats"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -43,6 +44,9 @@ type CanonicalLegacyBridge struct {
 	Swap              *SwapConsumer
 	Holder            *HolderTracker
 	Batch             int
+	// SourceGate, when set, holds the bridge to the shared canonical source
+	// definition: it stops advancing while the source is not current.
+	SourceGate *projectionstats.SourceGate
 }
 
 const (
@@ -98,6 +102,11 @@ func (b *CanonicalLegacyBridge) RunOnce(ctx context.Context) (int, error) {
 	}
 	if raw < 0 || raw != typed || !alive {
 		return 0, ErrAccountingSourceUnavailable
+	}
+	if b.SourceGate != nil {
+		if _, err = b.SourceGate.Check(ctx, b.Pool, "legacy read model"); err != nil {
+			return 0, fmt.Errorf("%w: %w", ErrAccountingSourceUnavailable, err)
+		}
 	}
 	applied, err := b.creations(ctx, typed)
 	if err != nil {

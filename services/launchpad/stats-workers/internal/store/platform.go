@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"regexp"
 	"sort"
 	"strconv"
 
@@ -30,6 +31,56 @@ type PlatformMetrics struct {
 	NewTokens24h         int                `json:"newTokens24h"`
 	CrossTokenSwaps24h   int                `json:"crossTokenSwaps24h"`
 	UpdatedAt            int64              `json:"updatedAt"`
+	// WindowEnd is the end of the 24 h and 1 h windows: the source block's
+	// time when Watermark is set.
+	WindowEnd int64 `json:"windowEnd"`
+	// Watermark is the canonical source block the figures stand at.
+	Watermark *PlatformWatermark `json:"watermark"`
+	// Stale marks the last good document served while the source is not
+	// current.
+	Stale bool `json:"stale"`
+}
+
+// PlatformWatermark is the canonical source block the platform figures stand
+// at. BlockTime (unix seconds) is when the source recorded the block complete.
+type PlatformWatermark struct {
+	ChainID      string `json:"chainId"`
+	SourceStream string `json:"sourceStream"`
+	Height       string `json:"height"`
+	BlockHash    string `json:"blockHash"`
+	BlockTime    int64  `json:"blockTime"`
+}
+
+var platformBlockHash = regexp.MustCompile(`^0x[0-9a-f]{64}$`)
+
+// PlatformSource returns the watermark of the complete source block at height.
+func (s *Store) PlatformSource(ctx context.Context, stream string, height int64) (PlatformWatermark, error) {
+	w := PlatformWatermark{ChainID: "125", SourceStream: stream, Height: strconv.FormatInt(height, 10)}
+	if stream == "" || len(stream) > 128 || height < 0 {
+		return PlatformWatermark{}, fmt.Errorf("store: platform source: invalid watermark")
+	}
+	err := s.db.QueryRow(ctx, `SELECT block_hash,floor(extract(epoch FROM completed_at))::bigint FROM indexer.indexer_block_completeness_v1 WHERE chain_id=125 AND stream_id=$1 AND height=$2 AND fetch_complete AND required_decode_complete`, stream, height).Scan(&w.BlockHash, &w.BlockTime)
+	if err != nil {
+		return PlatformWatermark{}, fmt.Errorf("store: platform source block %d: %w", height, err)
+	}
+	if !platformBlockHash.MatchString(w.BlockHash) || w.BlockTime <= 0 {
+		return PlatformWatermark{}, fmt.Errorf("store: platform source block %d: invalid evidence", height)
+	}
+	return w, nil
+}
+
+// PlatformMetricsAt computes the platform figures standing at the source
+// watermark w: the windows end at the source block's time.
+func (s *Store) PlatformMetricsAt(ctx context.Context, w PlatformWatermark) (PlatformMetrics, error) {
+	if _, err := strconv.ParseUint(w.Height, 10, 63); err != nil || w.ChainID != "125" || w.SourceStream == "" || !platformBlockHash.MatchString(w.BlockHash) || w.BlockTime <= 0 {
+		return PlatformMetrics{}, fmt.Errorf("store: platform metrics: invalid source watermark")
+	}
+	m, err := s.PlatformMetrics(ctx, w.BlockTime)
+	if err != nil {
+		return PlatformMetrics{}, err
+	}
+	m.Watermark = &w
+	return m, nil
 }
 
 // PlatformMetrics computes the platform-wide aggregates. Ports
@@ -40,6 +91,7 @@ func (s *Store) PlatformMetrics(ctx context.Context, now int64) (PlatformMetrics
 	cutoff1h := now - 3600
 	var m PlatformMetrics
 	m.UpdatedAt = now
+	m.WindowEnd = now
 
 	if err := s.db.QueryRow(ctx, `SELECT
         COALESCE(SUM(CAST(market_cap AS NUMERIC)),0)::TEXT, COUNT(*)::INT
