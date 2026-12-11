@@ -211,6 +211,7 @@ func newLongSpanFixture(t *testing.T, span int64) *longSpanFixture {
 	f.exec(t, `INSERT INTO indexer.indexer_ingest_commits(chain_id,stream_id,batch_id,previous_height,last_complete_height,block_hash,record_count,outbox_count) SELECT 125,'canonical','span_'||h::text,h-1,least(h+6999,$2),'0x'||lpad(to_hex(least(h+6999,$2)+1),64,'0'),(CASE WHEN h=$1 THEN 1 ELSE 0 END)+(CASE WHEN h+6999>=$2 THEN 1 ELSE 0 END),0 FROM generate_series($1::bigint,$2::bigint,7000) h`, f.creationHeight, f.firstHeight)
 	f.exec(t, `INSERT INTO indexer.indexer_ingest_watermarks VALUES(125,'canonical',$1,$1)`, f.firstHeight)
 	f.exec(t, `INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES(125,'canonical','long-span',1,clock_timestamp()+interval '1 hour')`)
+	f.exec(t, `INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,'canonical',$1::bigint,'0x'||lpad(to_hex($1::bigint),64,'0'),'healthy','primary')`, f.firstHeight)
 	f.exec(t, `INSERT INTO indexer.indexer_canonical_creations(token,pool,creator,factory,optical,nft_id,height,block_hash,transaction_hash,transaction_index,log_index,block_timestamp,provenance,payload) VALUES($1,$2,$3,$4,$1,'1',$5,$6,$7,0,0,1700000000,'{}','{}')`, fill.Token.Address, fill.PoolAddress, fill.Attribution.TransactionSender, strings.ToLower(created.Address.Hex()), f.creationHeight, created.BlockHash.Hex(), created.TxHash.Hex())
 	digest, err := accounting.FillDigest(fill)
 	if err != nil {

@@ -289,7 +289,7 @@ func completenessRefreshFixture(t *testing.T) (*completenessRefreshStore, *ethcl
 	t.Cleanup(rpc.Close)
 	fill := accountingFixture()
 	publication := completenessRefreshPublication(t, fill, 1, "")
-	peer := &completenessRefreshStore{path: filepath.Join(t.TempDir(), "state.json"), state: completenessRefreshState{Watermark: sourceWatermark{Raw: 100, Typed: 100, Fence: 1, Owner: "source-owner", Alive: true}, Fills: map[string]completenessRefreshSourceFill{}, Publications: map[string][]byte{}, Positions: map[string]map[int64][]byte{}, Applied: map[string]completenessRefreshApplied{}, BlockHashes: map[int64]string{100: fill.Position.BlockHash, 102: "0x" + strings.Repeat("e", 64), 103: "0x" + strings.Repeat("f", 64)}}}
+	peer := &completenessRefreshStore{path: filepath.Join(t.TempDir(), "state.json"), state: completenessRefreshState{Watermark: sourceWatermark{Raw: 100, Typed: 100, Fence: 1, Owner: "source-owner", Alive: true, Source: sourceGateCurrent(100, 100)}, Fills: map[string]completenessRefreshSourceFill{}, Publications: map[string][]byte{}, Positions: map[string]map[int64][]byte{}, Applied: map[string]completenessRefreshApplied{}, BlockHashes: map[int64]string{100: fill.Position.BlockHash, 102: "0x" + strings.Repeat("e", 64), 103: "0x" + strings.Repeat("f", 64)}}}
 	completenessRefreshRecord(t, &peer.state, publication, true)
 	if err = peer.save(); err != nil {
 		t.Fatal(err)
@@ -300,7 +300,11 @@ func completenessRefreshConsumer(peer *completenessRefreshStore, rpc *ethclient.
 	return &AccountingConsumer{completeness: &completenessRuntime{store: peer, rpc: rpc, projection: "market-v1"}}
 }
 func completenessRefreshAdvanceSource(t *testing.T, peer *completenessRefreshStore, height int64) {
-	peer.mutate(t, func(s *completenessRefreshState) { s.Watermark.Raw = height; s.Watermark.Typed = height })
+	peer.mutate(t, func(s *completenessRefreshState) {
+		s.Watermark.Raw = height
+		s.Watermark.Typed = height
+		s.Watermark.Source = sourceGateCurrent(height, height)
+	})
 }
 func completenessRefreshBar(t *testing.T, peer *completenessRefreshStore, p accounting.PublicationV1) (engine.SeriesCandle, uint64) {
 	t.Helper()
@@ -459,7 +463,8 @@ func TestCompletenessRefreshRestartRecovery(t *testing.T) {
 		t.Helper()
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error, 1)
-		go func() { done <- c.RunCompleteness(ctx, logger) }()
+		gate, _, _, _ := sourceGateFixture(t)
+		go func() { done <- c.RunCompleteness(ctx, logger, gate) }()
 		defer cancel()
 		deadline := time.NewTimer(2 * time.Second)
 		defer deadline.Stop()
@@ -573,7 +578,8 @@ func TestCompletenessRefreshLoopRetries(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- c.runCompleteness(ctx, logger, 5*time.Millisecond) }()
+	gate, _, _, _ := sourceGateFixture(t)
+	go func() { done <- c.runCompleteness(ctx, logger, 5*time.Millisecond, gate) }()
 	defer func() {
 		cancel()
 		select {
@@ -606,6 +612,7 @@ func TestCompletenessRefreshLoopRetries(t *testing.T) {
 		s.Watermark.Alive = true
 		s.Watermark.Raw = 102
 		s.Watermark.Typed = 102
+		s.Watermark.Source = sourceGateCurrent(102, 102)
 	})
 	for {
 		bar, _ := completenessRefreshBar(t, peer, p)

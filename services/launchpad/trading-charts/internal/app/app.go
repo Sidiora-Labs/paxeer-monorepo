@@ -14,12 +14,14 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
 	sharedchain "github.com/Sidiora-Technologies/KindleLaunch/shared/chain"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/chain/profile"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
@@ -63,6 +65,7 @@ type App struct {
 	chartRelayDone   chan struct{}
 	completenessStop context.CancelFunc
 	completenessDone chan struct{}
+	sourceGate       *consumer.SourceGate
 	nats             *nats.Conn
 	rpc              *ethclient.Client
 	rpcFallback      *ethclient.Client
@@ -165,6 +168,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	var rpc *ethclient.Client
 	var rpcFallback *ethclient.Client
 	var devRPC *gethrpc.Client
+	var sourceGate *consumer.SourceGate
 	if cfg.NodeEnv == nodeEnvironmentProduction {
 		var d chartRuntimeDocument
 		if err = config.ReadBoundDocument(cfg.DeliveryConfigFile, cfg.DeliveryConfigSHA256, &d); err != nil {
@@ -243,6 +247,14 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if e != nil {
 			return nil, e
 		}
+		sourceConfig, e := sourceGateConfig()
+		if e != nil {
+			return nil, e
+		}
+		sourceGate, e = consumer.NewCanonicalSourceGate(pool, d.SourceStream, sourceConfig, logger)
+		if e != nil {
+			return nil, e
+		}
 		natsOptions, e := cfg.RuntimeNATSOptions()
 		if e != nil {
 			return nil, e
@@ -275,6 +287,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	if accountingConsumer != nil {
 		accountingConsumer.Progress = accountingHealth
 		secretChecks["accounting_consumer"] = accountingHealth.Check
+		registerSourceReadiness(secretChecks, sourceGate)
 	}
 	router := sharedhttp.NewRouter(sharedhttp.ServerOptions{
 		CORSOrigins:    cfg.CORSAllowedOrigins,
@@ -339,7 +352,11 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	httpapi.RegisterWS(ctx, router, httpapi.WSDeps{})
 
 	if metrics != nil {
-		router.Handle("/metrics", consumerhealth.Metrics(metrics, "chartsd", cfg.RuntimeMetricsEnvironment, cfg.RuntimeZone, accountingHealth))
+		var observed http.Handler = consumerhealth.Metrics(metrics, "chartsd", cfg.RuntimeMetricsEnvironment, cfg.RuntimeZone, accountingHealth)
+		if sourceGate != nil {
+			observed = sourceGate.Metrics(observed, "chartsd", cfg.RuntimeMetricsEnvironment, cfg.RuntimeZone)
+		}
+		router.Handle("/metrics", observed)
 	}
 	if err := tracker.SetReady(); err != nil {
 		return nil, err
@@ -347,13 +364,30 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	secretOwned = true
 	return &App{secretStop: secretStop, tracker: tracker,
 		chartPublisher: chartPublisher, chartOutbox: chartOutbox,
-		accounting: accountingConsumer, transport: transport, nats: nc, rpc: rpc, rpcFallback: rpcFallback, devRPC: devRPC, verifiedRPC: verifiedRPC, exact: exactStore, features: features,
+		accounting: accountingConsumer, sourceGate: sourceGate, transport: transport, nats: nc, rpc: rpc, rpcFallback: rpcFallback, devRPC: devRPC, verifiedRPC: verifiedRPC, exact: exactStore, features: features,
 		Router:   runtimeHandler(tracker, router, metrics),
 		Builder:  builder,
 		Consumer: swapConsumer,
 		pool:     pool,
 		redis:    rdb,
 	}, nil
+}
+
+// sourceReadinessCheck names the readiness check that reports the canonical
+// source: failed, with the lag in its stated cause, unless it is current.
+const sourceReadinessCheck = "source"
+
+func registerSourceReadiness(checks map[string]sharedhttp.Check, gate *consumer.SourceGate) {
+	if gate == nil {
+		checks[sourceReadinessCheck] = nil
+		return
+	}
+	checks[sourceReadinessCheck] = gate.Check
+}
+
+// sourceGateConfig reads CANONICAL_MAX_LAG_BLOCKS and CANONICAL_STALL_SECONDS.
+func sourceGateConfig() (canonicalsource.Config, error) {
+	return canonicalsource.ConfigFromEnv(os.Getenv)
 }
 
 func archiveBlockTime(ctx context.Context, rpc *ethclient.Client, height int64, expected string) (int64, error) {
@@ -469,7 +503,7 @@ func Run(parent context.Context) error {
 		go func() {
 			defer close(app.completenessDone)
 			defer release()
-			if e := app.accounting.RunCompleteness(completenessCtx, logger); e != nil && !errors.Is(e, context.Canceled) {
+			if e := app.accounting.RunCompleteness(completenessCtx, logger, app.sourceGate); e != nil && !errors.Is(e, context.Canceled) {
 				logger.Error("chart completeness loop failed", slog.Any("err", e))
 				failRuntime()
 			}

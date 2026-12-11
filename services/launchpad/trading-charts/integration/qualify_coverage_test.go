@@ -57,7 +57,7 @@ func chartFaultSource(t *testing.T, pool *pgxpool.Pool, chain internaltest.Marke
 		t.Fatal(err)
 	}
 	migrationDirectory := filepath.Join("..", "..", "..", "..", "migrations")
-	for _, name := range []string{"60000.sql", "80000.sql", "80001.sql", "100000.sql", "100001.sql", "150002.sql", "150003.sql", "190001.sql"} {
+	for _, name := range []string{"60000.sql", "80000.sql", "80001.sql", "100000.sql", "100001.sql", "150002.sql", "150003.sql", "190001.sql", "60001.sql"} {
 		migration, err := os.ReadFile(filepath.Join(migrationDirectory, name))
 		if err != nil {
 			t.Fatal(err)
@@ -127,6 +127,7 @@ func chartFaultSource(t *testing.T, pool *pgxpool.Pool, chain internaltest.Marke
 	commit("trades", creationHeight, last)
 	write(`INSERT INTO indexer.indexer_ingest_watermarks(chain_id,stream_id,raw_complete_height,typed_complete_height) VALUES(125,$1,$2,$2)`, stream, last)
 	write(`INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES(125,$1,'local-market',1,clock_timestamp()+interval '1 hour')`, stream)
+	write(`INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,$1,$2::bigint,'0x'||lpad(to_hex($2::bigint),64,'0'),'healthy','primary')`, stream, last)
 	created := chain.Creation.Logs[0]
 	write(`INSERT INTO indexer.indexer_canonical_creations(token,pool,creator,factory,optical,nft_id,height,block_hash,transaction_hash,transaction_index,log_index,block_timestamp,provenance,payload) VALUES($1,$2,$3,$4,$5,'1',$6,$7,$8,$9,$10,$11,'{}','{}')`, strings.ToLower(chain.Token.Hex()), strings.ToLower(chain.Pool.Hex()), strings.ToLower(chain.Sender.Hex()), strings.ToLower(created.Address.Hex()), strings.ToLower(chain.Token.Hex()), creationHeight, created.BlockHash.Hex(), created.TxHash.Hex(), int64(created.TxIndex), int64(created.Index), chain.Headers[creationHeight].Time)
 	partitions, err := delivery.NewPartitionStore(pool, "indexer")

@@ -119,24 +119,34 @@ func (c *AccountingConsumer) refreshCompletenessBatch(ctx context.Context, after
 
 // RunCompleteness resumes authenticated applied publications, including idle
 // pools, in bounded pages. Transient source failures leave the clock unchanged
-// and are retried on the next sweep.
-func (c *AccountingConsumer) RunCompleteness(ctx context.Context, logger *slog.Logger) error {
-	if c == nil || c.completeness == nil || logger == nil {
+// and are retried on the next sweep. While source does not call the canonical
+// source current no sweep runs, and the loop says why once per minute.
+func (c *AccountingConsumer) RunCompleteness(ctx context.Context, logger *slog.Logger, source *SourceGate) error {
+	if c == nil || c.completeness == nil || logger == nil || source == nil {
 		return ErrAccountingAuthority
 	}
-	return c.runCompleteness(ctx, logger, completenessInterval)
+	return c.runCompleteness(ctx, logger, completenessInterval, source)
 }
-func (c *AccountingConsumer) runCompleteness(ctx context.Context, logger *slog.Logger, interval time.Duration) error {
+func (c *AccountingConsumer) runCompleteness(ctx context.Context, logger *slog.Logger, interval time.Duration, source *SourceGate) error {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	after := ""
 	for ctx.Err() == nil {
 		bounded, stop := context.WithTimeout(ctx, completenessBatchTimeout)
-		next, err := c.refreshCompletenessBatch(bounded, after, completenessBatchSize)
+		_, err := source.Observe(bounded)
+		if err == nil {
+			after, err = c.refreshCompletenessBatch(bounded, after, completenessBatchSize)
+		}
 		stop()
-		after = next
-		if err != nil && ctx.Err() == nil {
+		var notCurrent *SourceNotCurrentError
+		switch {
+		case ctx.Err() != nil:
+		case errors.As(err, &notCurrent):
+			source.hold(err)
+		case err != nil:
 			logger.Error("chart completeness refresh failed", slog.Any("err", err))
+		default:
+			source.completenessSucceeded()
 		}
 		select {
 		case <-ctx.Done():

@@ -43,14 +43,14 @@ func TestCompletenessRequiresAuthorityAndHonorsCancellation(t *testing.T) {
 		if err := c.RefreshCompleteness(ctx, accounting.PublicationV1{}); !errors.Is(err, ErrAccountingAuthority) {
 			t.Fatalf("unbound completeness refresh: %v", err)
 		}
-		if err := c.RunCompleteness(ctx, nil); !errors.Is(err, ErrAccountingAuthority) {
+		if err := c.RunCompleteness(ctx, nil, nil); !errors.Is(err, ErrAccountingAuthority) {
 			t.Fatalf("unbound completeness loop: %v", err)
 		}
 	}
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 	c := &AccountingConsumer{}
-	if err := c.runCompleteness(canceled, slog.New(slog.NewTextHandler(io.Discard, nil)), time.Second); !errors.Is(err, context.Canceled) {
+	if err := c.runCompleteness(canceled, slog.New(slog.NewTextHandler(io.Discard, nil)), time.Second, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled completeness loop: %v", err)
 	}
 }

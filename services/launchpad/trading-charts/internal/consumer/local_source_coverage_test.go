@@ -185,6 +185,7 @@ func TestSourceVerifiedConsumerFromLocalCanonicalChain(t *testing.T) {
 	commit("trades", creationHeight, last)
 	write(`INSERT INTO indexer.indexer_ingest_watermarks(chain_id,stream_id,raw_complete_height,typed_complete_height) VALUES(125,$1,$2,$2)`, stream, last)
 	write(`INSERT INTO indexer.indexer_ingest_leases(chain_id,stream_id,owner_instance,fence_token,expires_at) VALUES(125,$1,'local-chart',1,clock_timestamp()+interval '1 hour')`, stream)
+	write(`INSERT INTO indexer.indexer_committed_heads(chain_id,stream_id,height,block_hash,integrity,source_id) VALUES(125,$1,$2::bigint,'0x'||lpad(to_hex($2::bigint),64,'0'),'healthy','primary')`, stream, last)
 	created := chain.creation.Logs[0]
 	write(`INSERT INTO indexer.indexer_canonical_creations(token,pool,creator,factory,optical,nft_id,height,block_hash,transaction_hash,transaction_index,log_index,block_timestamp,provenance,payload) VALUES($1,$2,$3,$4,$5,'1',$6,$7,$8,$9,$10,$11,'{}','{}')`, strings.ToLower(chain.token.Hex()), strings.ToLower(chain.pool.Hex()), strings.ToLower(chain.sender.Hex()), strings.ToLower(created.Address.Hex()), strings.ToLower(chain.token.Hex()), creationHeight, created.BlockHash.Hex(), created.TxHash.Hex(), int64(created.TxIndex), int64(created.Index), chain.headers[creationHeight].Time)
 	indexerPartitions, err := delivery.NewPartitionStore(pool, "indexer")

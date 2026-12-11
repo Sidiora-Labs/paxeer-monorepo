@@ -69,7 +69,7 @@ func productionMigrations(t *testing.T, ctx context.Context, pool *pgxpool.Pool)
 	if _, err := pool.Exec(ctx, "CREATE SCHEMA indexer; CREATE SCHEMA candles"); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"60000.sql", "80000.sql", "80001.sql", "100000.sql", "100001.sql", "150002.sql", "150003.sql", "190001.sql"} {
+	for _, name := range []string{"60000.sql", "80000.sql", "80001.sql", "100000.sql", "100001.sql", "150002.sql", "150003.sql", "190001.sql", "60001.sql"} {
 		raw, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			t.Fatal(err)
