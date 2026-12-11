@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { Operations, SdkClient } from '@kindle/sdk';
 import { QueryClient } from '@tanstack/react-query';
@@ -13,45 +15,82 @@ import { readChainRevenue } from '@/widgets/holder-rewards/chain-revenue-reader'
 import { homeChainClient } from '@/widgets/trade/home-chain';
 import { getPaxeerRpcUrl } from '@/core/rpc';
 import { userFacingMessage } from '@/core/user-facing-error';
+import { displayCoinText } from '@/utils/coin-text';
 import type { Address } from 'viem';
 
-interface Props { params: Promise<{ address: string }>; searchParams: Promise<Record<string, string | string[] | undefined>>; }
+interface Props { params: Promise<{ address: string }>; searchParams: Promise<SearchParams>; }
 
-export const metadata = { title: 'Coin market' };
+type SearchParams = Record<string, string | string[] | undefined>;
 
-export default async function CoinPage({ params, searchParams }: Props) {
-  const { address } = await params;
-  if (!/^0x[0-9a-fA-F]{40}$/.test(address)) notFound();
-  const poolAddress = address.toLowerCase();
-  const origins = backendConfiguration().origins;
-  // The root layout renders the backend configuration state.
-  if (!origins) return null;
-  const referringUrl = new URL(`/coin/${poolAddress}`, process.env.NEXT_PUBLIC_CANONICAL_ORIGIN || 'https://sidiora.fun');
-  for (const [name, value] of Object.entries(await searchParams)) {
-    for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) referringUrl.searchParams.append(name, item);
-  }
+const COIN_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+/** The title when the coin cannot be read. */
+const FALLBACK_TITLE = 'Coin market';
+
+/** The page's clients; the referrer carries the coin URL the visitor opened, query included. */
+function coinClients(origins: NonNullable<ReturnType<typeof backendConfiguration>['origins']>, referrer: string) {
   const fetcher: typeof fetch = (input, init) => fetch(input, {
-    ...init, cache: 'no-store', referrer: referringUrl.href, referrerPolicy: 'strict-origin-when-cross-origin',
+    ...init, cache: 'no-store', referrer, referrerPolicy: 'strict-origin-when-cross-origin',
   });
   const client = new SdkClient({
     apiOrigin: origins.data, identityOrigin: origins.gateway, mediaOrigin: origins.metadata,
     streamOrigin: origins.stream, approvedStreamOrigins: [origins.stream], production: process.env.NODE_ENV === 'production',
   }, fetcher);
-  const operations = new Operations(client);
-  const cache = new QueryClient();
-  let initialSnapshot: CoinInitialSnapshot;
+  return { fetcher, client };
+}
+
+async function referringUrl(poolAddress: string, searchParams: Promise<SearchParams>): Promise<string> {
+  const url = new URL(`/coin/${poolAddress}`, process.env.NEXT_PUBLIC_CANONICAL_ORIGIN || 'https://sidiora.fun');
+  for (const [name, value] of Object.entries(await searchParams)) {
+    for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) url.searchParams.append(name, item);
+  }
+  return url.href;
+}
+
+/**
+ * The pool snapshot read, once per request: the title and the page share it, so naming the coin
+ * adds no request. Both get the same result; the page extends its own snapshot object, not this one.
+ */
+const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Promise<Pick<CoinInitialSnapshot, 'data' | 'failure'>> => {
+  const origins = backendConfiguration().origins;
+  if (!origins) return { data: null, failure: null };
+  const operations = new Operations(coinClients(origins, referrer).client);
+  const queries = new QueryClient();
   try {
-    const data = await cache.fetchQuery({
+    const data = await queries.fetchQuery({
       queryKey: queryKeys.poolSnapshot(poolAddress),
       queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations }, signal),
       ...marketCachePolicy.poolSnapshot,
     });
-    initialSnapshot = { data, failure: null, updatedAt: Date.now() };
+    return { data, failure: null };
   } catch (error) {
-    initialSnapshot = { data: null, failure: snapshotFailure(error), updatedAt: Date.now() };
+    return { data: null, failure: snapshotFailure(error) };
   } finally {
-    cache.clear();
+    queries.clear();
   }
+});
+
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const { address } = await params;
+  if (!COIN_ADDRESS.test(address)) return { title: FALLBACK_TITLE };
+  const poolAddress = address.toLowerCase();
+  const { data } = await readPoolSnapshot(poolAddress, await referringUrl(poolAddress, searchParams));
+  const token = data?.token;
+  if (!token) return { title: FALLBACK_TITLE };
+  const tokenAddress = token.address ?? data.pool.tokenAddress;
+  return { title: `${displayCoinText(token.name, tokenAddress)} (${displayCoinText(token.symbol, tokenAddress)})` };
+}
+
+export default async function CoinPage({ params, searchParams }: Props) {
+  const { address } = await params;
+  if (!COIN_ADDRESS.test(address)) notFound();
+  const poolAddress = address.toLowerCase();
+  const origins = backendConfiguration().origins;
+  // The root layout renders the backend configuration state.
+  if (!origins) return null;
+  const referrer = await referringUrl(poolAddress, searchParams);
+  const { fetcher, client } = coinClients(origins, referrer);
+  const read = await readPoolSnapshot(poolAddress, referrer);
+  const initialSnapshot: CoinInitialSnapshot = { data: read.data, failure: read.failure, updatedAt: Date.now() };
   if (initialSnapshot.failure?.kind !== 'not-found') {
     const data = initialSnapshot.data;
     const resolvedPool = data?.pool.poolAddress ?? poolAddress;

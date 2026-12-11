@@ -5,6 +5,7 @@ import ProfileWalletModule from '@/page-modules/profile/wallet';
 
 interface Props { params: Promise<{ walletAddress: string }>; }
 
+/** In descriptions only: the root layout's title template adds the brand to every title. */
 const APP_NAME = 'Sidiora Launch';
 const isWallet = (value: string) => /^0x[a-fA-F0-9]{40}$/.test(value);
 
@@ -23,9 +24,9 @@ async function publishedDisplayName(wallet: string): Promise<string | null> {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { walletAddress } = await params;
-  if (!isWallet(walletAddress)) return { title: `Profile, ${APP_NAME}`, robots: { index: false, follow: false } };
+  if (!isWallet(walletAddress)) return { title: 'Profile', robots: { index: false, follow: false } };
   const name = (await publishedDisplayName(walletAddress)) ?? shortAddress(walletAddress, 6, 4);
-  return { title: `${name}, ${APP_NAME}`, description: `Public profile and trading activity of ${name} on ${APP_NAME}.` };
+  return { title: name, description: `Public profile and trading activity of ${name} on ${APP_NAME}.` };
 }
 
 export default async function ProfilePage({ params }: Props) {
