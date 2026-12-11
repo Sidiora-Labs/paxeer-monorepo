@@ -267,6 +267,7 @@ export function TokenInputBox({
   decimals,
   readOnly,
   invalid,
+  placeholder = '0.00',
   onSelectClick,
   onMaxClick,
 }: {
@@ -278,6 +279,8 @@ export function TokenInputBox({
   decimals: number | undefined;
   readOnly?: boolean;
   invalid?: boolean;
+  /** What the empty field shows; a field that has no price to show says so instead of 0.00. */
+  placeholder?: string;
   onSelectClick: () => void;
   onMaxClick?: () => void;
 }) {
@@ -299,7 +302,7 @@ export function TokenInputBox({
             value={amount}
             onChange={onAmountChange ? (e) => onAmountChange(e.target.value) : undefined}
             readOnly={readOnly}
-            placeholder="0.00"
+            placeholder={placeholder}
             className={`w-full min-w-0 rounded-xs bg-transparent text-md font-semibold tabular-nums text-text caret-text placeholder:text-text-faint ${readOnly ? 'cursor-default' : ''}`}
             min="0"
             step="any"
@@ -392,15 +395,18 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
     { tokenIn, tokenOut, amountIn: debouncedAmountIn },
     enabled && debouncedAmountIn > 0n,
   );
-  const quote = useMemo(() => {
-    if (!enabled || !isConnected ||
+  // A quote is a read: it needs no account, so signed out the same read stands as an estimate.
+  // Only a connected wallet may act on it.
+  const estimate = useMemo(() => {
+    if (!enabled ||
         amountIn !== debouncedAmountIn || !quoteSuccess || quoteFetching || !quoteRaw || Math.max(clock, Date.now()) - quoteUpdatedAt >= 30000) return null;
     const result = readSwapQuote(quoteRaw);
     if (!result || (poolIn && result.poolA.toLowerCase() !== poolIn.toLowerCase()) || (poolOut && result.poolB.toLowerCase() !== poolOut.toLowerCase())) return null;
     return { identity: { chainId, tokenIn, tokenOut, amountIn: debouncedAmountIn }, ...result };
-  }, [quoteRaw, quoteSuccess, quoteFetching, quoteUpdatedAt, enabled, isConnected, chainId, tokenIn, tokenOut, poolIn, poolOut, amountIn, debouncedAmountIn, clock >= quoteUpdatedAt + 30000]);
+  }, [quoteRaw, quoteSuccess, quoteFetching, quoteUpdatedAt, enabled, chainId, tokenIn, tokenOut, poolIn, poolOut, amountIn, debouncedAmountIn, clock >= quoteUpdatedAt + 30000]);
+  const quote = isConnected ? estimate : null;
 
-  const minAmountOut = quote ? computeMinOut(quote.amountOut, slippageBps) : 0n;
+  const minAmountOut = estimate ? computeMinOut(estimate.amountOut, slippageBps) : 0n;
   const approval = useMemo(() => quote && minAmountOut > 0n ? { quote, minAmountOut, address, slippageBps } : null,
     [quote, minAmountOut, slippageBps, address]);
   const [review, setReview] = useState<typeof approval>(null);
@@ -556,9 +562,9 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
   };
 
   return {
-    quote, minAmountOut, home, homeLoading, switchToHome, retryHome: () => setHomeAttempt(value => value + 1),
-    quoteLoading: enabled && !quote && (quoteFetching || amountIn !== debouncedAmountIn),
-    quoteError: enabled && quote && minAmountOut === 0n ? 'This amount is too small to protect against price changes. Increase it and try again.' : enabled && !quote && !quoteFetching && amountIn === debouncedAmountIn ? (readQuoteError ? plainTradeError(readQuoteError.message) : quoteSuccess ? 'The price expired or could not be read. Refresh and try again.' : null) : null,
+    quote, estimate, minAmountOut, home, homeLoading, switchToHome, retryHome: () => setHomeAttempt(value => value + 1),
+    quoteLoading: enabled && !estimate && (quoteFetching || amountIn !== debouncedAmountIn),
+    quoteError: enabled && estimate && minAmountOut === 0n ? 'This amount is too small to protect against price changes. Increase it and try again.' : enabled && !estimate && !quoteFetching && amountIn === debouncedAmountIn ? (readQuoteError ? plainTradeError(readQuoteError.message) : quoteSuccess ? 'The price expired or could not be read. Refresh and try again.' : null) : null,
     refreshQuote: () => { setHomeError(null); resetSwap(); void refreshQuote(); },
     review: review === approval ? review : null,
     cancelReview: () => setReview(null),
@@ -643,20 +649,22 @@ export default function SwapPanel() {
   // An amount typed before a coin is chosen has no decimals to check against yet.
   const amountCode = !tokenIn && amountIn.trim() !== '' ? 'coin_not_chosen' : amount.errorCode;
   const amountPending = !!amountCode && PENDING_AMOUNT_CODES.has(amountCode);
-  const canQuote = isConnected && !!tokenIn && !!tokenOut && hasAmount && tokenOutDec !== undefined && tokenIn.tokenAddress !== tokenOut.tokenAddress;
-  const { quote, minAmountOut, quoteLoading, quoteError, refreshQuote, review, cancelReview, requestSwap, confirmSwap,
+  // A quote is a read: signed out it still prices the amount, and the action stays "Connect wallet".
+  const canQuote = !!tokenIn && !!tokenOut && hasAmount && tokenOutDec !== undefined && tokenIn.tokenAddress !== tokenOut.tokenAddress;
+  const { quote, estimate, minAmountOut, quoteLoading, quoteError, refreshQuote, review, cancelReview, requestSwap, confirmSwap,
     home, homeLoading, switchToHome, retryHome, approveHome, homeTxHash, homeReceipt, homeApprovalReceipt, homeError, homeRecovery, retryHomeReceipt, isPending: swapPending, txHash: swapTxHash } = useSwapQuoteExecution({
     tokenIn: tokenInAddr, tokenOut: tokenOutAddr, amountIn: parsedAmountIn,
     poolIn: tokenIn?.poolAddress as Address | undefined, poolOut: tokenOut?.poolAddress as Address | undefined,
     enabled: canQuote, slippageBps,
   });
 
-  const estOut = quote && tokenOutDec !== undefined ? Number(formatUnits(quote.amountOut, tokenOutDec)) : null;
-  const intermediateUsdl = quote ? parseFloat(formatUnits(quote.intermediateUsdl, 6)) : null; // USDL is always 6
-  const totalFee = quote
-    ? parseFloat(formatUnits(quote.sellFeeAmount + quote.buyFeeAmount, 6)) // fees in USDL
+  // What the panel shows: the read's estimate, signed in or out. Only `quote` (signed in) can be acted on.
+  const estOut = estimate && tokenOutDec !== undefined ? Number(formatUnits(estimate.amountOut, tokenOutDec)) : null;
+  const intermediateUsdl = estimate ? parseFloat(formatUnits(estimate.intermediateUsdl, 6)) : null; // USDL is always 6
+  const totalFee = estimate
+    ? parseFloat(formatUnits(estimate.sellFeeAmount + estimate.buyFeeAmount, 6)) // fees in USDL
     : null;
-  const combinedImpact = quote ? quote.combinedPriceImpactBps / 100 : null;
+  const combinedImpact = estimate ? estimate.combinedPriceImpactBps / 100 : null;
 
   // ── Approval state ────────────────────────────────────────────
   const needsApproval = hasAmount && allowance !== null && allowance < parsedAmountIn;
@@ -796,10 +804,11 @@ export default function SwapPanel() {
             <TokenInputBox
               label="You receive"
               token={tokenOut}
-              amount={quote && tokenOutDec !== undefined ? formatUnits(quote.amountOut, tokenOutDec) : ''}
+              amount={estimate && tokenOutDec !== undefined ? formatUnits(estimate.amountOut, tokenOutDec) : ''}
               balance={isConnected ? balOut : null}
               decimals={tokenOutDec}
               readOnly
+              placeholder={quoteError && !estimate ? '—' : undefined}
               onSelectClick={() => setSelectorFor('out')}
             />
           </div>
@@ -831,10 +840,10 @@ export default function SwapPanel() {
           {/* Quote details */}
           {canQuote && hasAmount && (
             <div data-swap-details className="flex flex-col gap-1.5 px-1 pt-1 tabular-nums">
-              {quoteLoading && !quote && (
+              {quoteLoading && !estimate && (
                 <div className="animate-pulse py-1 text-center text-sm text-text-muted">Getting price...</div>
               )}
-              {quote && (
+              {estimate && (
                 <>
                   {/* Rate */}
                   {effectiveRate !== null && (
@@ -848,7 +857,7 @@ export default function SwapPanel() {
 
                   {/* Intermediate USDL */}
                   {intermediateUsdl !== null && intermediateUsdl > 0 && (
-                    <SwapDetailLine label="Route via USDL" value={formatUsdl(quote.intermediateUsdl, { fractionDigits: 4, compact: true, compactDigits: 4, trimCompact: false })} />
+                    <SwapDetailLine label="Route via USDL" value={formatUsdl(estimate.intermediateUsdl, { fractionDigits: 4, compact: true, compactDigits: 4, trimCompact: false })} />
                   )}
 
                   {/* Price impact */}
@@ -865,21 +874,21 @@ export default function SwapPanel() {
                   {/* Per-leg impacts */}
                   <div data-swap-detail className="flex justify-between gap-2 text-sm">
                     <span className="pl-2 text-text-muted">Sell side</span>
-                    <span className="text-text-muted">{safeFixed(Number(quote.sellPriceImpactBps) / 100, 2)}%</span>
+                    <span className="text-text-muted">{safeFixed(Number(estimate.sellPriceImpactBps) / 100, 2)}%</span>
                   </div>
                   <div data-swap-detail className="flex justify-between gap-2 text-sm">
                     <span className="pl-2 text-text-muted">Buy side</span>
-                    <span className="text-text-muted">{safeFixed(Number(quote.buyPriceImpactBps) / 100, 2)}%</span>
+                    <span className="text-text-muted">{safeFixed(Number(estimate.buyPriceImpactBps) / 100, 2)}%</span>
                   </div>
 
                   {/* Total fees */}
-                  <SwapDetailLine label="Total fees" value={totalFee !== null ? formatUsdl(quote.sellFeeAmount + quote.buyFeeAmount, { fractionDigits: 4, compact: true, compactDigits: 4, trimCompact: false }) : '...'} />
+                  <SwapDetailLine label="Total fees" value={totalFee !== null ? formatUsdl(estimate.sellFeeAmount + estimate.buyFeeAmount, { fractionDigits: 4, compact: true, compactDigits: 4, trimCompact: false }) : '...'} />
 
                   {/* Min received (with slippage) */}
                   <div data-swap-detail className="flex justify-between gap-2 text-sm">
                     <span className="text-text-muted">Minimum received ({safeFixed(Number(slippageBps) / 100, 1)}% slippage)</span>
                     <span className="min-w-0 truncate text-right font-semibold text-text" title={tokenOut?.symbol}>
-                      {quote && tokenOutDec !== undefined ? `${formatNumber(Number(formatUnits(minAmountOut, tokenOutDec)), 4)} ${tokenOut?.symbol}` : '...'}
+                      {tokenOutDec !== undefined ? `${formatNumber(Number(formatUnits(minAmountOut, tokenOutDec)), 4)} ${tokenOut?.symbol}` : '...'}
                     </span>
                   </div>
                 </>
