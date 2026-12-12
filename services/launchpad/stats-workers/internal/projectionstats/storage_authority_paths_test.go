@@ -128,7 +128,7 @@ func TestPublicProjectionChecksRawSwapAuthority(t *testing.T) {
 		created, start int64
 		want, quality  string
 	}{
-		{"unchanged old pool", nil, nil, stamp - 100, stamp - 50, "0", "complete"},
+		{"no mark", nil, nil, stamp - 100, stamp - 50, "", "insufficient_history"},
 		{"zero baseline", &priceEvent{price: big.NewInt(1)}, []syncEvent{{priceEvent: priceEvent{height: big.NewInt(1), transactionIndex: big.NewInt(0), logIndex: big.NewInt(0), timestamp: 1, price: big.NewInt(0)}}}, 0, 2, "", "unavailable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

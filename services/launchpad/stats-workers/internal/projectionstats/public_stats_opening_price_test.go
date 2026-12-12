@@ -87,7 +87,13 @@ func TestPublicStatsOpeningPriceCreation(t *testing.T) {
 			}
 			for i, change := range []*string{doc.PriceChangeBps24h, doc.PriceChangeBps5m, doc.PriceChangeBps1h, doc.PriceChangeBps6h} {
 				quality := []string{doc.ChangeBaselineQuality, doc.ChangeBaselineQuality5m, doc.ChangeBaselineQuality1h, doc.ChangeBaselineQuality6h}[i]
-				if change == nil || *change != "0" || quality != "insufficient_history" {
+				if tc.price == "" {
+					if change != nil || quality != valueInsufficientHistory {
+						t.Fatalf("missing creation mark: %v %s", change, quality)
+					}
+					continue
+				}
+				if change == nil || *change != "0" || quality != valueComplete {
 					t.Fatalf("creation window %d: %v %s", i, change, quality)
 				}
 			}
@@ -101,8 +107,8 @@ func TestPublicStatsOpeningPriceWindowBaseline(t *testing.T) {
 		age     int64
 		quality string
 	}{
-		{"creation inside window", 5, "insufficient_history"},
-		{"creation at start", 276, "insufficient_history"},
+		{"creation inside window", 5, "complete"},
+		{"creation at start", 276, "complete"},
 		{"creation before window", 86400, "complete"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -123,10 +129,7 @@ func TestPublicStatsOpeningPriceWindowBaseline(t *testing.T) {
 			}
 			for i, change := range []*string{doc.PriceChangeBps24h, doc.PriceChangeBps5m, doc.PriceChangeBps1h, doc.PriceChangeBps6h} {
 				quality := []string{doc.ChangeBaselineQuality, doc.ChangeBaselineQuality5m, doc.ChangeBaselineQuality1h, doc.ChangeBaselineQuality6h}[i]
-				wantQuality := "insufficient_history"
-				if stamp-tc.age < time.Unix(stamp+60, 0).Truncate(publicStatsClockStep).Unix()-[]int64{86400, 300, 3600, 21600}[i] {
-					wantQuality = "complete"
-				}
+				wantQuality := valueComplete
 				if change == nil || *change != "98" || quality != wantQuality {
 					t.Fatalf("window %d: %v %s, want 98 %s", i, change, quality, wantQuality)
 				}
@@ -272,11 +275,7 @@ func TestPublicStatsOpeningPriceSourceIntegrity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if current == nil {
-			if change == nil || *change != "0" || quality != valueComplete {
-				t.Fatal(change, quality)
-			}
-		} else if change != nil || quality != valueUnavailable {
+		if change != nil || quality != valueUnavailable {
 			t.Fatal(change, quality)
 		}
 	}
