@@ -75,35 +75,59 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
  coalesce(positions.height::text,''),coalesce(positions.block_hash,''),coalesce(price.wad,''),swap.spot,swap.height::text,swap.block_hash,ledger.moves
  FROM positions
  LEFT JOIN LATERAL (
- SELECT div((virtual_reserve::numeric+real_reserve::numeric)*power(10::numeric,12+decimals),
+ SELECT block_number,log_index,div((virtual_reserve::numeric+real_reserve::numeric)*power(10::numeric,12+decimals),
             nullif(token_reserve::numeric,0))::text wad
  FROM indexer.pool_state_snapshots_v1 WHERE pool_id=pool_key
  ORDER BY block_number DESC,log_index DESC LIMIT 1
  ) price ON true
  LEFT JOIN LATERAL (
- SELECT substring(r.data FROM 129 FOR 32) spot, r.height, r.block_hash
+ SELECT latest.spot, t.height, t.block_hash
  FROM indexer.indexer_token_transfers_v1 t
- JOIN indexer.indexer_accounting_fills_v1 f USING(chain_id,transaction_hash)
- JOIN indexer.indexer_raw_logs_v1 r ON r.chain_id=f.chain_id
-   AND r.transaction_hash=f.transaction_hash AND r.log_index=f.log_index
- WHERE price.wad IS NULL AND t.chain_id=125 AND t.token=positions.token
-   AND (t.to_address=positions.pool OR t.from_address=positions.pool)
+ CROSS JOIN LATERAL (
+ SELECT substring(r.data FROM 129 FOR 32) spot
+ FROM indexer.indexer_accounting_fills_v1 f
+ JOIN indexer.indexer_raw_logs_v1 r USING(chain_id,transaction_hash,log_index)
+ WHERE f.chain_id=t.chain_id AND f.transaction_hash=t.transaction_hash
    AND f.pool_address=positions.pool AND f.payload->'token'->>'address'=positions.token
    AND r.topics->>0='0xa234ab85728295548823d8a26077ecc77aa5815f9ed8f4c5e6fd390ac851d4cc'
    AND r.topics->>1=positions.pool_key AND octet_length(r.data)=224
- ORDER BY t.height DESC,t.transaction_index DESC,r.log_index DESC LIMIT 1
+   AND (price.wad IS NULL OR (r.height,r.log_index)>(price.block_number,price.log_index))
+ ORDER BY f.log_index DESC LIMIT 1
+ ) latest
+ WHERE t.chain_id=125 AND t.token=positions.token
+   AND t.height>=coalesce(price.block_number,0)
+   AND (t.to_address=positions.pool OR t.from_address=positions.pool)
+ ORDER BY t.height DESC,t.transaction_index DESC,t.log_index DESC LIMIT 1
  ) swap ON true
  LEFT JOIN LATERAL (
  SELECT jsonb_agg(jsonb_build_object('quantity',t.amount_raw::text,'incoming',t.to_address=$1,
-  'quote',matched.amount) ORDER BY t.height,t.transaction_index,t.log_index) moves
- FROM indexer.indexer_token_transfers_v1 t
+  'quote',matched.amount,'ambiguous',matched.amount IS NULL AND
+   (t.to_address=positions.pool OR t.from_address=positions.pool OR EXISTS (
+    SELECT 1 FROM indexer.indexer_accounting_fills_v1 a
+    WHERE a.chain_id=t.chain_id AND a.transaction_hash=t.transaction_hash AND a.pool_address=positions.pool OFFSET 0
+   ))) ORDER BY t.height,t.transaction_index,t.log_index) moves
+ FROM (
+ SELECT chain_id,transaction_hash,transaction_index,log_index,height,token,from_address,to_address,amount_raw,
+ count(*) OVER (PARTITION BY transaction_hash,from_address,to_address,amount_raw) copies
+ FROM indexer.indexer_token_transfers_v1
+ WHERE chain_id=125 AND token=positions.token
+ AND height>coalesce((positions.payload->'sourceWatermark'->>'height')::bigint,-1)
+ AND (to_address=$1 OR from_address=$1) AND to_address<>from_address
+ ) t
  LEFT JOIN LATERAL (
- SELECT CASE WHEN count(*)=1 THEN min(f.payload->>'usdlAmountRaw') END amount
+ SELECT CASE WHEN t.copies=1 AND count(*)=1 THEN min(f.payload->>'usdlAmountRaw') END amount
  FROM indexer.indexer_accounting_fills_v1 f
- JOIN indexer.indexer_raw_logs_v1 q USING(chain_id,transaction_hash)
+ JOIN indexer.indexer_raw_logs_v1 r USING(chain_id,transaction_hash,log_index)
+ -- Keep the settlement probe on the transaction key. Without this boundary
+ -- the planner may walk every USDL transfer to the pool for each buy.
+ CROSS JOIN LATERAL (
+ SELECT emitter,topics,data FROM indexer.indexer_raw_logs_v1
+ WHERE chain_id=t.chain_id AND transaction_hash=t.transaction_hash OFFSET 0
+ ) q
  WHERE f.chain_id=t.chain_id AND f.transaction_hash=t.transaction_hash
  AND f.pool_address=positions.pool AND f.payload->'token'->>'address'=t.token
  AND f.payload->>'tokenAmountRaw'=t.amount_raw::text
+ AND r.topics->>2='0x'||repeat('0',24)||substr($1,3)
  AND f.payload->'attribution'->>'transactionSender'=$1
  AND f.payload->'settlement'->>'decimals'='6'
  AND q.emitter=f.payload->'settlement'->>'address'
@@ -114,8 +138,6 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
  AND ((t.to_address=$1 AND t.from_address=positions.pool AND f.payload->>'side'='buy')
    OR (t.from_address=$1 AND t.to_address=positions.pool AND f.payload->>'side'='sell'))
  ) matched ON true
- WHERE positions.payload IS NULL AND t.chain_id=125 AND t.token=positions.token
- AND (t.to_address=$1 OR t.from_address=$1) AND t.to_address<>t.from_address
  ) ledger ON true
  ORDER BY token`, wallet, summary.SnapshotID)
 	if err != nil {
@@ -146,18 +168,18 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
 				height, block = *swapHeight, *swapBlock
 			}
 		}
-		if raw == nil && len(moves) > 0 {
-			p, err = readTransferBasis(h, wallet, moves)
+		if raw != nil {
+			if err = json.Unmarshal(raw, &p); err != nil {
+				return out, err
+			}
+		}
+		if len(moves) > 0 || (raw != nil && h.Balance != "" && h.Balance != p.BalanceRaw) {
+			p, err = readTransferBasis(h, wallet, p, moves)
 			if err != nil {
 				return out, err
 			}
 			if h.Balance == "0" && p.PositionID == "" {
 				continue
-			}
-		}
-		if raw != nil {
-			if err = json.Unmarshal(raw, &p); err != nil {
-				return out, err
 			}
 		}
 		if height != "" {
@@ -255,22 +277,49 @@ func swapDisplayWad(word []byte, decimals *int) string {
 	return n.String()
 }
 
-// Only used when there is no persisted basis for this token. The query
-// accepts a quote only for a single matching fill and an equal, opposite
-// settlement transfer between this wallet and the canonical pool.
-func readTransferBasis(h Holding, wallet string, raw []byte) (Position, error) {
+// Seed each token at its own saved height. The ordered suffix must reconcile
+// to the independent ledger balance, even when two trades net to zero.
+func readTransferBasis(h Holding, wallet string, p Position, raw []byte) (Position, error) {
 	var moves []struct {
-		Quantity string
-		Incoming bool
-		Quote    *string
+		Quantity  string
+		Incoming  bool
+		Quote     *string
+		Ambiguous bool
 	}
-	var p Position
-	if err := json.Unmarshal(raw, &moves); err != nil {
+	if len(raw) != 0 {
+		if err := json.Unmarshal(raw, &moves); err != nil {
+			return p, err
+		}
+	}
+	saved := p.PositionID != ""
+	if !saved {
+		p = Position{PositionID: "125:" + wallet + ":" + h.Token, ChainID: "125", Wallet: wallet, TokenAddress: h.Token, BalanceRaw: "0", KnownQuantityRaw: "0", KnownRemainingCostUsdlRaw: "0", KnownRealizedSubtotalUsdlRaw: "0", RealizedBasisQuality: statusComplete}
+	}
+	balance, err := uint256(p.BalanceRaw)
+	if err != nil {
 		return p, err
 	}
-	balance, known, cost, profit := new(big.Int), new(big.Int), new(big.Int), new(big.Int)
-	quality := statusComplete
-	traded := false
+	known, err := uint256(p.KnownQuantityRaw)
+	if err != nil || known.Cmp(balance) > 0 {
+		return p, ErrInvalid
+	}
+	cost, err := number(p.KnownRemainingCostUsdlRaw, false, 156)
+	if err != nil {
+		return p, err
+	}
+	profit, err := number(p.KnownRealizedSubtotalUsdlRaw, true, 156)
+	if err != nil {
+		return p, err
+	}
+	// A height alone cannot place a snapshot between two events in
+	// the same block. Withhold amounts if the suffix cannot be proved.
+	unavailable := func() Position {
+		p.BalanceRaw, p.KnownQuantityRaw, p.UnknownQuantityRaw = h.Balance, "0", h.Balance
+		p.KnownRemainingCostUsdlRaw = "0"
+		p.RealizedBasisQuality = statusPartial
+		return p
+	}
+	traded := saved
 	for _, m := range moves {
 		q, err := uint256(m.Quantity)
 		if err != nil {
@@ -278,6 +327,12 @@ func readTransferBasis(h Holding, wallet string, raw []byte) (Position, error) {
 		}
 		if q.Sign() == 0 {
 			continue
+		}
+		if m.Ambiguous {
+			traded = true
+			if !m.Incoming {
+				p.RealizedBasisQuality = statusPartial
+			}
 		}
 		var quote *big.Int
 		if m.Quote != nil {
@@ -296,7 +351,7 @@ func readTransferBasis(h Holding, wallet string, raw []byte) (Position, error) {
 			continue
 		}
 		if q.Cmp(balance) > 0 {
-			return p, nil
+			return unavailable(), nil
 		}
 		// Proportional floor, in the same order as the inventory projection.
 		units := new(big.Int).Mul(q, known)
@@ -307,7 +362,7 @@ func readTransferBasis(h Holding, wallet string, raw []byte) (Position, error) {
 		}
 		if quote != nil {
 			if units.Cmp(q) != 0 {
-				quality = statusPartial
+				p.RealizedBasisQuality = statusPartial
 			}
 			profit.Add(profit, quote.Mul(quote, units).Quo(quote, q))
 			profit.Sub(profit, removed)
@@ -316,9 +371,16 @@ func readTransferBasis(h Holding, wallet string, raw []byte) (Position, error) {
 		known.Sub(known, units)
 		cost.Sub(cost, removed)
 	}
-	if !traded || balance.String() != h.Balance {
-		return p, nil
+	if balance.String() != h.Balance {
+		return unavailable(), nil
 	}
-	p = Position{PositionID: "125:" + wallet + ":" + h.Token, ChainID: "125", Wallet: wallet, TokenAddress: h.Token, BalanceRaw: h.Balance, KnownQuantityRaw: known.String(), UnknownQuantityRaw: new(big.Int).Sub(balance, known).String(), KnownRemainingCostUsdlRaw: cost.String(), KnownRealizedSubtotalUsdlRaw: profit.String(), RealizedBasisQuality: quality}
+	if !traded && h.Balance == "0" {
+		return Position{}, nil
+	}
+	p.BalanceRaw = h.Balance
+	p.KnownQuantityRaw = known.String()
+	p.UnknownQuantityRaw = new(big.Int).Sub(balance, known).String()
+	p.KnownRemainingCostUsdlRaw = cost.String()
+	p.KnownRealizedSubtotalUsdlRaw = profit.String()
 	return p, nil
 }
