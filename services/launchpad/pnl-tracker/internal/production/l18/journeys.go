@@ -35,6 +35,7 @@ type JourneyService struct {
 	sourceStream                   string
 }
 type RewardPage struct {
+	Summary    *PayoutSummary
 	Items      []iface.Reward
 	NextCursor *string
 	Block      Checkpoint
@@ -462,6 +463,11 @@ func (s *JourneyService) cashbackRewards(ctx context.Context, who, cursor string
 	if e != nil {
 		return out, e
 	}
+	summary, e := s.ledger.summary(ctx, tx, who, cashbackProgram, "")
+	if e != nil {
+		return out, e
+	}
+	out.Summary = &summary
 	if e = tx.Commit(ctx); e != nil {
 		return out, e
 	}

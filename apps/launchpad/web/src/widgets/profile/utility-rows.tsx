@@ -26,7 +26,8 @@ export interface UtilityRowsProps {
   isOwner: boolean;
 }
 
-type RewardsResponse = V2ContractTypes['RewardsResponse'];
+import type { CashbackResponse } from '../rewards/cashback-ledger';
+import { PayoutDetails } from '../rewards/payout-summary';
 type Reward = V2ContractTypes['Reward'];
 
 const CASHBACK_PROGRAM = 'cashback';
@@ -70,7 +71,7 @@ function cashbackAmount(total: CashbackTotal): string {
 
 function CashbackRow({ wallet }: { wallet: string }) {
   const auth = useAccountSession();
-  const query = usePrivateAccountQuery('rewards-cashback', () => accountRequest<RewardsResponse>(pnlApiUrl(`/v2/me/rewards?programId=${CASHBACK_PROGRAM}&limit=50`)), [], wallet);
+  const query = usePrivateAccountQuery('rewards-cashback', () => accountRequest<CashbackResponse>(pnlApiUrl(`/v2/me/rewards?programId=${CASHBACK_PROGRAM}&limit=50&summary=1`)), [], wallet);
   const icon = <Coins />;
   const title = 'Cashback';
 
@@ -104,9 +105,12 @@ function CashbackRow({ wallet }: { wallet: string }) {
   if (state.state === 'error') {
     return <UtilityRow icon={icon} title={title} caption={<ErrorState variant="inline" message="Can't load cashback right now" />} action={<Button size="sm" variant="secondary" onClick={state.retry}>Try again</Button>} />;
   }
+  if (state.data.summary && state.data.data.items.length > 0) {
+    return <UtilityRow icon={icon} title={title} caption={<PayoutDetails summary={state.data.summary} compact />} action={null} />;
+  }
   const totals = cashbackTotals(state.data.data.items);
   if (totals.length === 0) {
-    return <UtilityRow icon={icon} title={title} caption="No cashback yet. Cashback from your trades shows up here." action={null} />;
+    return <UtilityRow icon={icon} title={title} caption="No cashback yet. When payouts are active, cashback goes to your wallet automatically." action={null} />;
   }
 
   return (
@@ -114,7 +118,7 @@ function CashbackRow({ wallet }: { wallet: string }) {
       icon={icon}
       title={title}
       caption={<>Funded {totals.map((total, index) => <MaskedAmount key={total.assetAddress} className="font-bold text-text tabular-nums">{index > 0 ? ', ' : ''}{cashbackAmount(total)}</MaskedAmount>)}{state.data.nextCursor ? ' (first 50)' : ''}</>}
-      action={<Button size="sm" variant="primary" href={`/profile/${wallet.toLowerCase()}?tab=rewards`}>View</Button>}
+      action={null}
     />
   );
 }

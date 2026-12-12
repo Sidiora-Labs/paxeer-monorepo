@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -59,6 +60,7 @@ type Liability struct {
 	AppealStatus        string `json:"appealStatus"`
 }
 type Ledger struct {
+	admitted        *atomic.Pointer[map[string]bool]
 	pool            *pgxpool.Pool
 	schema, service string
 	authority       Authority
@@ -69,7 +71,7 @@ func NewLedger(pool *pgxpool.Pool, schema, service string, a Authority) (*Ledger
 	if pool == nil || !schemaName.MatchString(schema) || !identifier.MatchString(service) {
 		return nil, ErrInvalid
 	}
-	return &Ledger{pool: pool, schema: schema, service: service, authority: a}, nil
+	return &Ledger{admitted: new(atomic.Pointer[map[string]bool]), pool: pool, schema: schema, service: service, authority: a}, nil
 }
 func NewRuntimeLedger(pool *pgxpool.Pool, schema, service string, a Authority, guard func(context.Context, pgx.Tx) error) (*Ledger, error) {
 	if guard == nil {

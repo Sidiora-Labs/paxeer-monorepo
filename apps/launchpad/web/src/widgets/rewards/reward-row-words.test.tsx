@@ -135,3 +135,15 @@ test('cashback ledger distinguishes funded and paid amounts without offering a c
   expect(bodyText(html)).toMatch(/Funded\s+0.135 USDL.*Paid\s+2 USDL/);
   expect(html).not.toContain('<button');
 });
+
+test('automatic payouts separate the latest payment, review and waiting amounts exactly', async () => {
+  const { PayoutDetails } = await import('./payout-summary');
+  const summary = { fundedRaw: '135000', pendingReviewRaw: '1', paidRaw: '2000001', lastPaidRaw: '1000001', settlement: { available: true } };
+  const html = renderToString(<PayoutDetails summary={summary} />);
+  const words = bodyText(html);
+  expect(words).toMatch(/automatically.*Waiting for payout\s+0.135 USDL.*In review\s+0.000001 USDL.*Paid out\s+2.000001 USDL.*Last payout\s+1.000001 USDL/);
+  expect(html).not.toMatch(/<button|<a /);
+  const paused = renderToString(<PayoutDetails summary={{ ...summary, lastPaidRaw: null, settlement: { available: false } }} />);
+  expect(paused).toContain('Payouts are paused');
+  expect(paused).toContain('No payout yet');
+});

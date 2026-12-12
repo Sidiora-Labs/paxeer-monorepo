@@ -799,30 +799,32 @@ type pnlJourneyDocument struct {
 	ApprovedCommunityWallets []string          `json:"approvedCommunityWallets"`
 }
 type pnlJourneys struct {
-	accounting   *inventory.AccountingConsumer
-	inventory    *inventory.Service
-	live         *inventory.LiveTransferWorker
-	shares       *l17.SharesV3
-	shareWorker  l17.ShareWorkerV3
-	second       *ethclient.Client
-	portfolio    l17.Service
-	rewardsHTTP  l18.HTTP
-	rewards      *l18.JourneyService
-	rewardLedger *l18.Ledger
-	settlement   *l18.SettlementService
-	referralHTTP referral.HTTP
-	referrals    []*referral.ProductionService
-	community    *l18.CommunityWatcher
-	rewardOutbox *l18.OutboxBridge
-	exports      l17.ExportWorker
-	cards        l17.CardWorker
-	relay        delivery.Relay
-	document     pnlJourneyDocument
-	sourceStream string
-	generation   string
-	pool         *pgxpool.Pool
-	guard        func(context.Context, pgx.Tx) error
-	schema       string
+	accounting       *inventory.AccountingConsumer
+	inventory        *inventory.Service
+	live             *inventory.LiveTransferWorker
+	shares           *l17.SharesV3
+	shareWorker      l17.ShareWorkerV3
+	second           *ethclient.Client
+	portfolio        l17.Service
+	rewardsHTTP      l18.HTTP
+	rewards          *l18.JourneyService
+	rewardLedger     *l18.Ledger
+	settlement       *l18.SettlementService
+	settlementCursor string
+	operator         *l18.OperatorFeed
+	referralHTTP     referral.HTTP
+	referrals        []*referral.ProductionService
+	community        *l18.CommunityWatcher
+	rewardOutbox     *l18.OutboxBridge
+	exports          l17.ExportWorker
+	cards            l17.CardWorker
+	relay            delivery.Relay
+	document         pnlJourneyDocument
+	sourceStream     string
+	generation       string
+	pool             *pgxpool.Pool
+	guard            func(context.Context, pgx.Tx) error
+	schema           string
 }
 
 func JourneysEnabled(cfg config.Config) bool {
@@ -959,6 +961,13 @@ func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	if err != nil {
 		return nil, err
 	}
+	var operator *l18.OperatorFeed
+	if path := os.Getenv("PNL_REWARD_BATCH_FILE"); path != "" {
+		operator, err = settlement.OperatorFeed(path, os.Getenv("PNL_REWARD_OPERATOR"), os.Getenv("PNL_REWARD_RETRY_OPERATOR"))
+		if err != nil {
+			return nil, err
+		}
+	}
 	referralMAC := hmac.New(sha256.New, key)
 	referralMAC.Write([]byte("pnl-referral-attribution-v1"))
 	referralKey := referralMAC.Sum(nil)
@@ -999,7 +1008,7 @@ func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	}
 	relay := delivery.Relay{Store: outbox, Publisher: publisher, Owner: runtime.Owner, Batch: 16, LeaseDuration: 30 * time.Second, PublishTimeout: 5 * time.Second, RetryDelay: time.Second, MaxAttempts: 8}
 	owned = true
-	return &pnlJourneys{accounting: accounting, inventory: inventoryService, live: live, shares: shares, shareWorker: l17.ShareWorkerV3{Repository: repository, Owner: runtime.Owner, FontDir: d.FontDirectory, Purger: sharePurger}, second: second, portfolio: portfolio, rewardsHTTP: rewardsHTTP, rewards: rewards, rewardLedger: ledger, settlement: settlement, community: community, rewardOutbox: rewardOutbox, referralHTTP: referralHTTP, referrals: referralServices, exports: l17.ExportWorker{Repository: repository, Directory: d.ExportsDirectory, Owner: runtime.Owner}, cards: l17.CardWorker{Repository: repository, Owner: runtime.Owner, FontDir: cfg.FontDir, Purger: cardPurger}, relay: relay, document: d, sourceStream: runtime.SourceStream, generation: runtime.Generation, pool: pool, guard: guard.Assert, schema: runtime.Schema}, nil
+	return &pnlJourneys{accounting: accounting, inventory: inventoryService, live: live, shares: shares, shareWorker: l17.ShareWorkerV3{Repository: repository, Owner: runtime.Owner, FontDir: d.FontDirectory, Purger: sharePurger}, second: second, portfolio: portfolio, rewardsHTTP: rewardsHTTP, rewards: rewards, rewardLedger: ledger, settlement: settlement, operator: operator, community: community, rewardOutbox: rewardOutbox, referralHTTP: referralHTTP, referrals: referralServices, exports: l17.ExportWorker{Repository: repository, Directory: d.ExportsDirectory, Owner: runtime.Owner}, cards: l17.CardWorker{Repository: repository, Owner: runtime.Owner, FontDir: cfg.FontDir, Purger: cardPurger}, relay: relay, document: d, sourceStream: runtime.SourceStream, generation: runtime.Generation, pool: pool, guard: guard.Assert, schema: runtime.Schema}, nil
 }
 
 func (a *App) startJourneyJobs(ctx context.Context) {
@@ -1016,7 +1025,7 @@ func (a *App) startJourneyJobs(ctx context.Context) {
 		{transferJob, time.Second, a.journeys.rebuildOnce},
 		{"selected portfolio share render", time.Second, a.journeys.shareWorker.RunOnce},
 		{"selected portfolio share expiry", time.Second, a.journeys.shareWorker.ExpireOnce},
-		{"reward settlement", 10 * time.Second, a.journeys.settleOnce},
+		{"reward settlement", 500 * time.Millisecond, a.journeys.settleOnce},
 		{"canonical referral accrual", time.Second, a.journeys.referralOnce},
 		{"canonical cashback accrual", time.Second, a.journeys.cashbackOnce},
 		{"community fee ownership", communityFeeOwnershipInterval, a.journeys.community.RunOnce},
@@ -1039,30 +1048,13 @@ func (j *pnlJourneys) rebuildOnce(ctx context.Context) error {
 	return err
 }
 func (j *pnlJourneys) settleOnce(ctx context.Context) error {
-	rows, err := j.pool.Query(ctx, `SELECT DISTINCT award_id FROM pnl.l18_payout_attempts WHERE state IN ('prepared','pending_investigation') ORDER BY award_id LIMIT 32`)
-	if err != nil {
-		return err
+	var feedErr error
+	if j.operator != nil {
+		feedErr = j.operator.RunOnce(ctx)
 	}
-	ids := []string{}
-	for rows.Next() {
-		var id string
-		if err = rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		ids = append(ids, id)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return err
-	}
-	for _, id := range ids {
-		if _, err = j.settlement.Reconcile(ctx, id); err != nil {
-			return err
-		}
-	}
-	return nil
+	cursor, err := j.settlement.ReconcilePage(ctx, j.settlementCursor)
+	j.settlementCursor = cursor
+	return errors.Join(feedErr, err)
 }
 
 func (j *pnlJourneys) rebuildHTTP(w http.ResponseWriter, r *http.Request) {

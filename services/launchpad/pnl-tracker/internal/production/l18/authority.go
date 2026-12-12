@@ -473,6 +473,7 @@ type ReferralDashboard struct {
 	EligibleRaw              string          `json:"eligibleRaw"`
 	FundedRaw                string          `json:"fundedRaw"`
 	PendingReviewRaw         string          `json:"pendingReviewRaw"`
+	LastPaidRaw              *string         `json:"lastPaidRaw,omitempty"`
 	PaidRaw                  string          `json:"paidRaw"`
 	Asset                    string          `json:"asset"`
 	Settlement               Capability      `json:"settlement"`
@@ -686,10 +687,15 @@ func (a *Attribution) Dashboard(ctx context.Context, actor string) (ReferralDash
 	if e != nil {
 		return out, e
 	}
-	e = tx.QueryRow(ctx, `SELECT count(*),COALESCE(sum(eligible),0)::text,COALESCE(sum(payable) FILTER(WHERE status='funded'),0)::text,COALESCE(sum(payable) FILTER(WHERE status='pending_review'),0)::text,COALESCE(sum(payable) FILTER(WHERE status='paid'),0)::text FROM l18_awards WHERE program=$1 AND beneficiary=$2 AND kind='referral'`, a.campaign, who).Scan(&out.QualifiedActions, &out.EligibleRaw, &out.FundedRaw, &out.PendingReviewRaw, &out.PaidRaw)
+	e = tx.QueryRow(ctx, `SELECT count(*),COALESCE(sum(eligible),0)::text FROM l18_awards WHERE program=$1 AND beneficiary=$2 AND kind='referral'`, a.campaign, who).Scan(&out.QualifiedActions, &out.EligibleRaw)
 	if e != nil {
 		return out, e
 	}
+	summary, e := a.ledger.summary(ctx, tx, who, "referral", a.campaign)
+	if e != nil {
+		return out, e
+	}
+	out.FundedRaw, out.PendingReviewRaw, out.PaidRaw, out.LastPaidRaw, out.Settlement = summary.FundedRaw, summary.PendingReviewRaw, summary.PaidRaw, summary.LastPaidRaw, summary.Settlement
 	return out, tx.Commit(ctx)
 }
 

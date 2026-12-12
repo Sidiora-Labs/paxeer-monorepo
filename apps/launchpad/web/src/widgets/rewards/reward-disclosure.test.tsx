@@ -18,7 +18,7 @@ describe('reward program disclosure', () => {
   it('routes the status through userFacingMessage and keeps backend detail out of production', () => {
     for (const program of rewardPrograms) {
       const view = rewardProgramView(program, 'production');
-      expect(view.status).toBe(plainCopy.notAvailable);
+      expect(view.status).toBe(program.type === 'referral' ? 'Check payouts in your profile' : plainCopy.notAvailable);
       expect(view.technical).toBeNull();
       for (const text of [view.title, view.summary, view.status]) {
         expect(isRawErrorText(text)).toBe(false);

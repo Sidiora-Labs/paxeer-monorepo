@@ -71,6 +71,9 @@ func (h HTTP) Rewards(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	for k, v := range q {
+		if k == "summary" && len(v) == 1 && v[0] == "1" && q.Get("programId") == cashbackProgram {
+			continue
+		}
 		if k != "programId" && k != "cursor" && k != "limit" || len(v) != 1 {
 			writeJourneyError(w, ErrInvalid)
 			return
@@ -99,6 +102,13 @@ func (h HTTP) Rewards(w http.ResponseWriter, r *http.Request) {
 	raw, e := json.Marshal(response)
 	if e == nil {
 		e = iface.ValidateJSON("RewardsResponse", raw)
+	}
+	// Only the opt-in dashboard adds the aggregate to the validated page.
+	if e == nil && q.Has("summary") {
+		raw, e = json.Marshal(struct {
+			iface.RewardsResponse
+			Summary *PayoutSummary `json:"summary"`
+		}{response, page.Summary})
 	}
 	if e == nil {
 		e = ctx.Err()
