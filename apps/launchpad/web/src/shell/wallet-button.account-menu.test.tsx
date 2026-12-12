@@ -101,7 +101,11 @@ async function renderSignedIn(rewards?: RewardRow[]) {
 }
 
 async function openMenu(avatar: () => HTMLButtonElement | null) {
-  await act(async () => avatar()!.click());
+  await act(async () => {
+    avatar()!.click();
+    // The first open may still be loading the dynamic menu after three frames.
+    await import('./wallet-modal');
+  });
   await frames();
   const menu = document.querySelector<HTMLElement>('[role="menu"][aria-label="Account menu"]');
   expect(menu).not.toBeNull();

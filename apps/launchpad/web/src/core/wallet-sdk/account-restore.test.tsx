@@ -8,7 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cookieStorage, createConfig, createStorage, http, WagmiProvider } from 'wagmi';
 import { injected } from 'wagmi/connectors';
 import { paxeer } from '@/core/wagmi-config';
-import { accountSession, clearAccountSession, watchlistPage, signOutAccount } from '@/widgets/profile/account-transport';
+import { accountSession, clearAccountSession, watchlistPage, signOutAccount, refreshAccountSession } from '@/widgets/profile/account-transport';
 import { useAccountSession } from '@/widgets/profile/use-account-session';
 import { WalletRuntimeProvider } from './runtime';
 import { paxeerEmbeddedConnector, type PaxeerWallet } from './embedded_sdk/embedded';
@@ -49,8 +49,8 @@ function reply(address = wallet) {
   } } });
 }
 
-async function mount(embedded: boolean, refresh: () => Response | Promise<Response> = () => reply()) {
-  vi.stubGlobal('ethereum', provider);
+async function mount(embedded: boolean, refresh: (init: RequestInit) => Response | Promise<Response> = () => reply(), injectedAtMount = true) {
+  vi.stubGlobal('ethereum', injectedAtMount ? provider : undefined);
   const sdk = {
     onAuthStateChange: () => () => {},
     getSession: async () => ({ user: { id: 'user' }, access_token: 'fixture' }),
@@ -68,7 +68,7 @@ async function mount(embedded: boolean, refresh: () => Response | Promise<Respon
     if (path === '/v2/auth/sessions:refresh') {
       expect(init).toMatchObject({ method: 'POST', body: '{}', credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
       expect(new Headers(init.headers).get('X-CSRF-Token')).toBe(csrf);
-      return refresh();
+      return refresh(init);
     }
     if (path === '/v1/me/watchlist' && new Headers(init.headers).get('Authorization') === 'Bearer fresh')
       return Response.json({ data: { items: [] } });
@@ -196,4 +196,65 @@ it('does not refresh a guest with an authorized wallet', async () => {
   await mount(false);
   expect(document.body.textContent).toContain('Sign in');
   expect(calls).toHaveLength(0);
+});
+
+it('keeps the header neutral through disconnected and restores on injection', async () => {
+  cookies();
+  await mount(false, undefined, false);
+  expect(document.querySelector('[aria-label="Restoring account"]')).toBeTruthy();
+  expect(calls).toHaveLength(0);
+  await act(async () => {
+    vi.stubGlobal('ethereum', provider);
+    window.dispatchEvent(new Event('ethereum#initialized'));
+  });
+  expect(accountSession()?.session.wallet).toBe(wallet);
+  expect(calls).toEqual(['/v2/auth/sessions:refresh']);
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it('finishes a rotation across a repeated account announcement', async () => {
+  cookies();
+  let finish!: (value: Response) => void;
+  const pending = new Promise<Response>(resolve => { finish = resolve; });
+  let request!: RequestInit;
+  await mount(false, init => { request = init; return pending; });
+  await act(async () => { provider.emit('accountsChanged', [wallet]); });
+  expect(request.signal?.aborted).not.toBe(true);
+  expect(document.body.textContent).not.toContain('Sign in');
+  await act(async () => {
+    finish(reply());
+    await new Promise(resolve => setTimeout(resolve, 75));
+  });
+  expect(accountSession()?.session.wallet).toBe(wallet);
+  expect(calls).toEqual(['/v2/auth/sessions:refresh']);
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it('uses one origin lock for both bootstrap and scheduled token rotations', async () => {
+  cookies();
+  const names: string[] = [];
+  const locks = { request: async (name: string, ...args: unknown[]) => {
+    names.push(name);
+    return (args.at(-1) as () => Promise<void>)();
+  } };
+  Object.defineProperty(navigator, 'locks', { value: locks, configurable: true });
+  try {
+    await mount(false);
+    await act(async () => { await refreshAccountSession(); });
+    expect(names).toEqual(['incipio-session-refresh', 'incipio-session-refresh']);
+    expect(calls).toEqual(['/v2/auth/sessions:refresh', '/v2/auth/sessions:refresh']);
+  } finally {
+    Reflect.deleteProperty(navigator, 'locks');
+  }
+});
+
+it('keeps an installed session through unchanged account and chain events', async () => {
+  cookies();
+  await mount(false);
+  await act(async () => {
+    provider.emit('accountsChanged', [wallet]);
+    provider.emit('chainChanged', '0x7d');
+  });
+  expect(accountSession()?.session.wallet).toBe(wallet);
+  expect(calls).toEqual(['/v2/auth/sessions:refresh']);
 });

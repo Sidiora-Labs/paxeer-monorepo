@@ -162,7 +162,7 @@ async function identityRequest<T>(path: string, init: RequestInit & { csrf?: boo
   headers.set('Accept', 'application/json');
   if (init.body !== undefined && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   if (init.csrf) headers.set('X-CSRF-Token', csrfToken());
-  const response = await fetch(identityUrl(path), { method: init.method, headers, body: init.body, signal, credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
+  const response = await fetch(identityUrl(path), { method: init.method, headers, body: init.body, signal, keepalive: init.keepalive, credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
   const value = await decode<T>(response);
   rememberCsrf(response);
   return { value, response };
@@ -173,6 +173,12 @@ export async function loginChallenge(wallet: string, signal: AbortSignal) {
 export async function loginProof(challengeId: string, wallet: string, signature: string, kind: 'eoa_eip191' | 'erc1271', signal: AbortSignal) {
   return (await identityRequest<{ data: { session: Session; accessToken: string } }>('/v2/auth/sessions', { method: 'POST', body: JSON.stringify({ challengeId, proof: { wallet, signature, kind }, deviceLabel: 'Web browser' }) }, signal)).value;
 }
+// Both document recovery and the access timer consume the same single-use
+// cookie. Hold the origin lock through response processing, including Set-Cookie.
+export async function withSessionRotation<T>(work: () => Promise<T>): Promise<T> {
+  if (!navigator.locks) return work();
+  return await navigator.locks.request('incipio-session-refresh', work);
+}
 /**
  * POST /v2/auth/sessions:refresh: the gateway reads the __Host-kindle_refresh
  * cookie, checks Origin and X-CSRF-Token, and rotates access, refresh and CSRF
@@ -181,17 +187,18 @@ export async function loginProof(challengeId: string, wallet: string, signature:
 export function refreshAccountSession(scope = requireAccount()): Promise<void> {
   assertAccount(scope);
   if (refreshing) return refreshing;
-  const work = (async () => {
+  const work = withSessionRotation(async () => {
+    if (scope !== current || scope.signal.aborted) throw new AccountApiError(401, 'ACCOUNT_CHANGED');
     const live = credentials.get(scope);
     if (!live) throw new AccountApiError(401, 'ACCOUNT_CHANGED');
-    const { value } = await identityRequest<{ data: { session: Session; accessToken: string } }>('/v2/auth/sessions:refresh', { method: 'POST', body: '{}', csrf: true }, scope.signal);
+    const { value } = await identityRequest<{ data: { session: Session; accessToken: string } }>('/v2/auth/sessions:refresh', { method: 'POST', body: '{}', csrf: true, keepalive: true });
     if (scope !== current || scope.signal.aborted) throw new AccountApiError(401, 'ACCOUNT_CHANGED');
     const session = checkedSession(value.data.session, value.data.accessToken);
     if (session.sessionId !== live.session.sessionId || normalizeAddress(session.wallet) !== normalizeAddress(live.session.wallet)) throw new AccountApiError(401, 'ACCOUNT_CHANGED');
     live.session = session; live.accessToken = value.data.accessToken;
     scheduleAccess(scope);
     for (const listener of listeners) listener();
-  })();
+  });
   refreshing = work;
   void work.finally(() => { if (refreshing === work) refreshing = null; }).catch(() => {});
   return work;

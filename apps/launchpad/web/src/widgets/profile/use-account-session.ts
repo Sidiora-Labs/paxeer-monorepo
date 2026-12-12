@@ -30,8 +30,18 @@ export function useAccountSession() {
       const { isWalletProvider } = await import('@/core/wallet-sdk/client');
       if (disposed || !isWalletProvider(provider)) return;
       const changed = () => { if (accountSession() === snapshot) clearAccountSession(); };
-      provider.on('accountsChanged', changed); provider.on('chainChanged', changed); provider.on('disconnect', changed);
-      remove = () => { provider.removeListener('accountsChanged', changed); provider.removeListener('chainChanged', changed); provider.removeListener('disconnect', changed); };
+      const accountsChanged = (accounts: string[]) => {
+        if (accounts[0]?.toLowerCase() !== snapshot.session.wallet.toLowerCase()) changed();
+      };
+      const chainChanged = (chain: string) => { if (Number(chain) !== 125) changed(); };
+      provider.on('accountsChanged', accountsChanged);
+      provider.on('chainChanged', chainChanged);
+      provider.on('disconnect', changed);
+      remove = () => {
+        provider.removeListener('accountsChanged', accountsChanged);
+        provider.removeListener('chainChanged', chainChanged);
+        provider.removeListener('disconnect', changed);
+      };
     }).catch(() => { if (!disposed && accountSession() === snapshot) clearAccountSession(); });
     return () => { disposed = true; remove?.(); };
   }, [snapshot, wallet.connector]);

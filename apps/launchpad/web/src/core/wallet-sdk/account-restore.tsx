@@ -2,11 +2,12 @@
 
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAccount, useConfig } from 'wagmi';
+import { reconnect } from 'wagmi/actions';
 import {
-  accountEpoch, accountSession, clearAccountSession, installAccountSession, subscribeAccount,
+  accountEpoch, accountSession, clearAccountSession, installAccountSession, subscribeAccount, withSessionRotation,
   type AccountSession,
 } from '@/widgets/profile/account-transport';
-import type { PaxeerWallet } from './client';
+import { getInjectedProvider, type PaxeerWallet } from './client';
 import type { WalletSessionController } from './session';
 
 type Recovery = 'pending' | 'guest' | 'attempted';
@@ -29,31 +30,37 @@ function valid({ session, accessToken }: Credentials, address: string) {
     Date.parse(session.refreshExpiresAt) > Date.now();
 }
 
-async function recover(address: string, signer: PaxeerWallet, signal: AbortSignal) {
-  const epoch = accountEpoch();
-  const refresh = async () => {
-    // Read inside the lock. Each successful rotation consumes the old cookie.
-    const csrf = csrfCookie();
-    if (!csrf || signal.aborted || accountEpoch() !== epoch) return;
-    const response = await fetch(new URL('/v2/auth/sessions:refresh', window.location.origin).href, {
-      method: 'POST', body: '{}', signal, cache: 'no-store', credentials: 'same-origin', redirect: 'error',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+function recover(address: string, epoch: number) {
+  return withSessionRotation(async () => {
+    let csrf = csrfCookie();
+    if (!csrf || accountEpoch() !== epoch) return;
+    // Once dispatched, the gateway can have consumed the cookie even if a
+    // wallet event invalidates the signer. Always finish receiving the rotation.
+    const send = (token: string) => fetch(new URL('/v2/auth/sessions:refresh', window.location.origin).href, {
+      method: 'POST', body: '{}', keepalive: true, cache: 'no-store', credentials: 'same-origin', redirect: 'error',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': token },
     });
-    if (signal.aborted || accountEpoch() !== epoch) return;
+    let response = await send(csrf);
+    // WebKit can send a peer's rotated cookie before document.cookie catches
+    // up. A CSRF refusal happens before consumption. Never replay on ambiguity.
+    const latest = csrfCookie();
+    if (response.status === 403 && latest && latest !== csrf && accountEpoch() === epoch) {
+      csrf = latest;
+      response = await send(csrf);
+    }
+    if (accountEpoch() !== epoch) return;
     if (!response.ok) {
       if ((response.status === 401 || response.status === 403) && csrfCookie() === csrf) forgetRecovery();
       return;
     }
     const { data }: { data: Credentials } = await response.json();
-    if (signal.aborted || accountEpoch() !== epoch) return;
+    if (accountEpoch() !== epoch) return;
     if (!data || !valid(data, address)) {
       forgetRecovery();
       return;
     }
-    installAccountSession(data.session, data.accessToken, epoch, signer);
-  };
-  if (navigator.locks) await navigator.locks.request('incipio-session-refresh', { signal }, refresh);
-  else await refresh();
+    return data;
+  });
 }
 
 // A refresh replaces the gateway's access hash. Keep already authenticated tabs
@@ -104,25 +111,55 @@ export function AccountRecoveryProvider({ sessions, signer, failed, children }: 
   const leaving = useRef(false);
   const config = useConfig();
   const { status, address, chainId, connector } = useAccount();
-  const [state, setState] = useState<Recovery>('pending');
+  const [state, setState] = useState<Recovery | 'waiting'>('pending');
+  const attempt = useRef<{ address: string; epoch: number; result: ReturnType<typeof recover> } | null>(null);
+  const checkedProvider = useRef<ReturnType<typeof getInjectedProvider>>(null);
 
   useEffect(() => {
-    if (state !== 'pending') return;
+    if (state !== 'pending' && state !== 'waiting') return;
     if (!csrfCookie() || window.location.pathname === '/auth/callback') {
       setState('guest');
       return;
     }
-    // Without an SSR cookie wagmi starts disconnected, then connects on mount.
-    const stop = config.subscribe(s => s.status, next => {
-      if (next === 'disconnected') setState('attempted');
-    });
-    const timeout = setTimeout(() => setState('attempted'), 15_000);
-    return () => { stop(); clearTimeout(timeout); };
-  }, [config, state]);
+    if (status === 'connected') {
+      if (state === 'waiting') setState('pending');
+      return;
+    }
+    // A disconnected result from wagmi's mount pass can precede injection.
+    // Reconnect only authorized connectors, without asking for permissions.
+    const announced = () => {
+      if (config.state.status !== 'disconnected' || !csrfCookie()) return;
+      checkedProvider.current = getInjectedProvider();
+      void reconnect(config).catch(() => setState('waiting'));
+    };
+    // Injection can race the end of wagmi's initial connector scan.
+    if (status === 'disconnected' && getInjectedProvider() !== checkedProvider.current) announced();
+    window.addEventListener('ethereum#initialized', announced);
+    window.addEventListener('eip6963:announceProvider', announced);
+    return () => {
+      window.removeEventListener('ethereum#initialized', announced);
+      window.removeEventListener('eip6963:announceProvider', announced);
+    };
+  }, [config, state, status]);
 
   useEffect(() => {
-    if (state !== 'pending' || !csrfCookie() || status !== 'connected' || !address ||
-      window.location.pathname === '/auth/callback') return;
+    if (state !== 'pending' || status === 'connected') return;
+    // Bound the placeholder, while allowing an authorized wallet to appear later.
+    const timeout = setTimeout(() => setState('waiting'), 15_000);
+    return () => clearTimeout(timeout);
+  }, [state, status]);
+
+  useEffect(() => {
+    if (state !== 'pending') {
+      attempt.current = null;
+      return;
+    }
+    if (status !== 'connected' || !address || !csrfCookie() || window.location.pathname === '/auth/callback') return;
+    if (attempt.current && attempt.current.address !== address.toLowerCase()) {
+      forgetRecovery();
+      setState('attempted');
+      return;
+    }
     if (chainId !== 125 || failed || accountSession()) {
       setState('attempted');
       return;
@@ -130,21 +167,23 @@ export function AccountRecoveryProvider({ sessions, signer, failed, children }: 
     if (!signer || !sessions.current) return;
     const scope = sessions.capture();
     if (scope.account.toLowerCase() !== address.toLowerCase() || scope.chainId !== 125) return;
-    const abort = new AbortController();
-    const signal = AbortSignal.any([abort.signal, scope.signal]);
-    const changed = () => {
-      forgetRecovery();
-      setState('attempted');
-    };
-    scope.signal.addEventListener('abort', changed, { once: true });
-    void recover(address, signer, signal).catch(() => {
-      // A network failure leaves the cookie available for the next document.
-    }).finally(() => { if (!abort.signal.aborted) setState('attempted'); });
-    return () => {
-      scope.signal.removeEventListener('abort', changed);
-      abort.abort();
-    };
-  }, [state, status, address, chainId, failed, signer, sessions]);
+
+    // A repeat accountsChanged can replace the scope during cache cleanup.
+    // Only the latest matching signer may publish this document's result.
+    const epoch = accountEpoch();
+    const work = attempt.current ??= { address: address.toLowerCase(), epoch, result: recover(address, epoch) };
+    let active = true;
+    void work.result.then(data => {
+      if (!active || !data || accountEpoch() !== work.epoch || !csrfCookie()) return;
+      const current = sessions.current;
+      if (current?.account.toLowerCase() !== work.address || current.chainId !== 125 ||
+          current.connectorId !== connector?.id) return;
+      installAccountSession(data.session, data.accessToken, work.epoch, signer);
+    }).catch(() => {
+      // A transport failure leaves the cookie available for a subsequent load.
+    }).finally(() => { if (active) setState('attempted'); });
+    return () => { active = false; };
+  }, [state, status, address, chainId, failed, signer, sessions, connector?.id]);
 
   useEffect(() => {
     if (!signer) return;
@@ -175,5 +214,5 @@ export function AccountRecoveryProvider({ sessions, signer, failed, children }: 
     };
   }, []);
 
-  return <AccountRecovery.Provider value={state}>{children}</AccountRecovery.Provider>;
+  return <AccountRecovery.Provider value={state === 'waiting' ? 'attempted' : state}>{children}</AccountRecovery.Provider>;
 }
