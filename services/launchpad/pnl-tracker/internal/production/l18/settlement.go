@@ -12,8 +12,9 @@ import (
 )
 
 type SettlementService struct {
-	ledger    *Ledger
-	authority *CanonicalAuthority
+	prefetched *payoutAttempt // Page-local copy only. Receipt writes still lock and recheck.
+	ledger     *Ledger
+	authority  *CanonicalAuthority
 }
 
 func NewSettlementService(l *Ledger, a *CanonicalAuthority) (*SettlementService, error) {
@@ -24,98 +25,113 @@ func NewSettlementService(l *Ledger, a *CanonicalAuthority) (*SettlementService,
 	if !ok || bound != a {
 		return nil, ErrUnavailable
 	}
-	return &SettlementService{l, a}, nil
+	return &SettlementService{ledger: l, authority: a}, nil
 }
 func authorized(actor Actor, role string) bool {
 	_, e := wallet(actor.Wallet)
 	return e == nil && actor.Roles[role]
 }
-func (s *SettlementService) RegisterIntent(ctx context.Context, actor Actor, request, id, txHash, reason string) error {
+func validateIntent(actor Actor, request, id, txHash, reason string) error {
 	if !authorized(actor, "reward-settlement") {
 		return ErrUnauthorized
 	}
 	if !requestUUID.MatchString(request) || !identifier.MatchString(id) || !hash.MatchString(txHash) || len(reason) < 1 || len(reason) > 512 {
 		return ErrInvalid
 	}
-	request = strings.ToLower(request)
-	tx, e := s.ledger.begin(ctx)
-	if e != nil {
-		return e
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	var program, version, status, beneficiary, payable string
-	e = tx.QueryRow(ctx, `SELECT program,version,status,beneficiary,payable::text FROM l18_awards WHERE identity=$1 FOR UPDATE`, id).Scan(&program, &version, &status, &beneficiary, &payable)
-	if e != nil {
-		return e
-	}
-	change := struct{ Request, ID, TxHash, Actor, Reason, Amount string }{request, id, txHash, strings.ToLower(actor.Wallet), reason, payable}
-	dup, e := inbox(ctx, tx, "payout_intent:"+request, change)
-	if e != nil {
-		return e
-	}
-	if dup {
-		return tx.Commit(ctx)
-	}
-	if status != "funded" || payable == "0" {
-		return ErrUnavailable
-	}
-	p, e := s.authority.Program(program, version)
-	if e != nil {
-		return e
-	}
-	b, e := s.authority.creator.checkpoint(ctx)
-	if e != nil {
-		return e
-	}
-	if e = s.authority.verifyPayoutDeployment(ctx, p, b); e != nil {
-		return e
-	}
-	var attempt int
-	var oldHash, oldState string
-	e = tx.QueryRow(ctx, `SELECT attempt,tx_hash,state FROM l18_payout_attempts WHERE award_id=$1 ORDER BY attempt DESC LIMIT 1`, id).Scan(&attempt, &oldHash, &oldState)
-	if e != nil && e != pgx.ErrNoRows {
-		return e
-	}
-	if e == nil {
-		if oldHash == txHash {
-			return tx.Commit(ctx)
-		}
-		if oldState != statusIncludedReverted || !authorized(actor, "reward-retry") {
-			return ErrConflict
-		}
-	}
-	_, e = tx.Exec(ctx, `INSERT INTO l18_payout_attempts(award_id,attempt,tx_hash,state,raw,beneficiary,actor,reason) VALUES($1,$2,$3,'prepared',$4,$5,$6,$7)`, id, attempt+1, txHash, payable, beneficiary, strings.ToLower(actor.Wallet), reason)
-	if e != nil {
-		return e
-	}
-	if e = emit(ctx, tx, "payout_intent:"+request, "reward.payout_intent", change); e != nil {
-		return e
-	}
-	raw, _ := json.Marshal(change)
-	_, e = tx.Exec(ctx, `INSERT INTO l18_audit(identity,actor,action,reason,payload) VALUES($1,$2,'payout_intent',$3,$4)`, "payout_intent:"+request, strings.ToLower(actor.Wallet), reason, raw)
-	if e != nil {
-		return e
-	}
-	return tx.Commit(ctx)
+	return nil
 }
+
+func (s *SettlementService) RegisterIntent(ctx context.Context, actor Actor, request, id, txHash, reason string) error {
+	if err := validateIntent(actor, request, id, txHash, reason); err != nil {
+		return err
+	}
+	return s.ledger.payoutWrite(ctx, func(tx pgx.Tx) error {
+		request = strings.ToLower(request)
+		var program, version, status, beneficiary, payable string
+		e := tx.QueryRow(ctx, `SELECT program,version,status,beneficiary,payable::text FROM l18_awards WHERE identity=$1 FOR UPDATE`, id).Scan(&program, &version, &status, &beneficiary, &payable)
+		if e != nil {
+			return e
+		}
+		change := struct{ Request, ID, TxHash, Actor, Reason, Amount string }{request, id, txHash, strings.ToLower(actor.Wallet), reason, payable}
+		dup, e := inbox(ctx, tx, "payout_intent:"+request, change)
+		if e != nil {
+			return e
+		}
+		if dup {
+			return nil
+		}
+		if status != "funded" || payable == "0" {
+			return ErrUnavailable
+		}
+		p, e := s.authority.Program(program, version)
+		if e != nil {
+			return e
+		}
+		b, e := s.authority.creator.checkpoint(ctx)
+		if e != nil {
+			return e
+		}
+		if e = s.authority.verifyPayoutDeployment(ctx, p, b); e != nil {
+			return e
+		}
+		var attempt int
+		var oldHash, oldState string
+		e = tx.QueryRow(ctx, `SELECT attempt,tx_hash,state FROM l18_payout_attempts WHERE award_id=$1 ORDER BY attempt DESC LIMIT 1`, id).Scan(&attempt, &oldHash, &oldState)
+		if e != nil && e != pgx.ErrNoRows {
+			return e
+		}
+		if e == nil {
+			if oldHash == txHash {
+				return nil
+			}
+			if oldState != statusIncludedReverted || !authorized(actor, "reward-retry") {
+				return ErrConflict
+			}
+		}
+		_, e = tx.Exec(ctx, `INSERT INTO l18_payout_attempts(award_id,attempt,tx_hash,state,raw,beneficiary,actor,reason) VALUES($1,$2,$3,'prepared',$4,$5,$6,$7)`, id, attempt+1, txHash, payable, beneficiary, strings.ToLower(actor.Wallet), reason)
+		if e != nil {
+			return e
+		}
+		if e = emit(ctx, tx, "payout_intent:"+request, "reward.payout_intent", change); e != nil {
+			return e
+		}
+		raw, _ := json.Marshal(change)
+		_, e = tx.Exec(ctx, `INSERT INTO l18_audit(identity,actor,action,reason,payload) VALUES($1,$2,'payout_intent',$3,$4)`, "payout_intent:"+request, strings.ToLower(actor.Wallet), reason, raw)
+		if e != nil {
+			return e
+		}
+		return nil
+	})
+}
+
+type payoutAttempt struct {
+	ID, Program, Version, Beneficiary, Raw, TxHash, State string
+	Attempt                                               int
+}
+
 func (s *SettlementService) Reconcile(ctx context.Context, id string) (string, error) {
 	if !identifier.MatchString(id) {
 		return "", ErrInvalid
 	}
-	tx, e := s.ledger.begin(ctx)
-	if e != nil {
-		return "", e
+	a := payoutAttempt{ID: id}
+	if s.prefetched != nil && s.prefetched.ID == id {
+		a = *s.prefetched
+	} else {
+		tx, e := s.ledger.begin(ctx)
+		if e != nil {
+			return "", e
+		}
+		defer func(owned pgx.Tx) { _ = owned.Rollback(ctx) }(tx)
+
+		e = tx.QueryRow(ctx, `SELECT a.program,a.version,p.beneficiary,p.raw::text,p.tx_hash,p.state,p.attempt FROM l18_awards a JOIN l18_payout_attempts p ON p.award_id=a.identity WHERE a.identity=$1 ORDER BY p.attempt DESC LIMIT 1`, id).Scan(&a.Program, &a.Version, &a.Beneficiary, &a.Raw, &a.TxHash, &a.State, &a.Attempt)
+		if e != nil {
+			return "", e
+		}
+		if e = tx.Commit(ctx); e != nil {
+			return "", e
+		}
 	}
-	defer func(owned pgx.Tx) { _ = owned.Rollback(ctx) }(tx)
-	var program, version, beneficiary, raw, txHash, state string
-	var attempt int
-	e = tx.QueryRow(ctx, `SELECT a.program,a.version,p.beneficiary,p.raw::text,p.tx_hash,p.state,p.attempt FROM l18_awards a JOIN l18_payout_attempts p ON p.award_id=a.identity WHERE a.identity=$1 ORDER BY p.attempt DESC LIMIT 1`, id).Scan(&program, &version, &beneficiary, &raw, &txHash, &state, &attempt)
-	if e != nil {
-		return "", e
-	}
-	if e = tx.Commit(ctx); e != nil {
-		return "", e
-	}
+	program, version, beneficiary, raw, txHash, state, attempt := a.Program, a.Version, a.Beneficiary, a.Raw, a.TxHash, a.State, a.Attempt
 	if state == statusIncludedSuccess || state == statusIncludedReverted {
 		return state, nil
 	}
@@ -127,11 +143,17 @@ func (s *SettlementService) Reconcile(ctx context.Context, id string) (string, e
 	if e != nil {
 		return "", e
 	}
-	if e = s.authority.verifyPayoutDeployment(ctx, p, b); e != nil {
-		if err := s.markAttempt(ctx, id, attempt, txHash, statusPendingInvestigation); err != nil {
-			return "", err
+	pending := func(cause error) (string, error) {
+		// Missing evidence is common. Only the transition needs a write.
+		if state != statusPendingInvestigation {
+			if err := s.markAttempt(ctx, id, attempt, txHash, statusPendingInvestigation); err != nil {
+				return "", err
+			}
 		}
-		return statusPendingInvestigation, e
+		return statusPendingInvestigation, cause
+	}
+	if e = s.authority.verifyPayoutDeployment(ctx, p, b); e != nil {
+		return pending(e)
 	}
 	var receipt *struct {
 		Status      hexutil.Uint64 `json:"status"`
@@ -140,17 +162,8 @@ func (s *SettlementService) Reconcile(ctx context.Context, id string) (string, e
 		BlockNumber hexutil.Uint64 `json:"blockNumber"`
 	}
 	e = s.authority.creator.rpc.CallContext(ctx, &receipt, "eth_getTransactionReceipt", txHash)
-	if e != nil || receipt == nil {
-		if err := s.markAttempt(ctx, id, attempt, txHash, statusPendingInvestigation); err != nil {
-			return "", err
-		}
-		return statusPendingInvestigation, ErrUnavailable
-	}
-	if receipt.Hash != txHash || !hash.MatchString(receipt.BlockHash) || uint64(receipt.BlockNumber) > b.Number {
-		if err := s.markAttempt(ctx, id, attempt, txHash, statusPendingInvestigation); err != nil {
-			return "", err
-		}
-		return statusPendingInvestigation, ErrUnavailable
+	if e != nil || receipt == nil || receipt.Hash != txHash || !hash.MatchString(receipt.BlockHash) || uint64(receipt.BlockNumber) > b.Number {
+		return pending(ErrUnavailable)
 	}
 	var header struct {
 		Hash string `json:"hash"`
@@ -174,7 +187,7 @@ func (s *SettlementService) Reconcile(ctx context.Context, id string) (string, e
 	if ev.Raw != raw || ev.TxHash != receipt.Hash || ev.Block.Hash != receipt.BlockHash || ev.Block.Number != uint64(receipt.BlockNumber) {
 		return "", ErrConflict
 	}
-	tx, e = s.ledger.begin(ctx)
+	tx, e := s.ledger.begin(ctx)
 	if e != nil {
 		return "", e
 	}

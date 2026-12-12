@@ -1,7 +1,7 @@
 'use client';
-import { receiptTiming } from '@/core/chain-timing';
+import { PAXEER_BLOCK_MS, receiptTiming } from '@/core/chain-timing';
 import './rewards-presentation.css';
-import {useRef,useState,type ReactNode} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {useAccount,usePublicClient} from 'wagmi';
 import {getAddress,type Hex} from 'viem';
 import {Lock} from 'lucide-react';
@@ -21,6 +21,7 @@ import {useAccountSession} from '../profile/use-account-session';
 import {clearAccountSession} from '../profile/account-transport';
 import {isSignedOutError} from '@/core/market/unsupported';
 import {SignedOutState} from '@/ui/shared/signed-out-state';
+import { PayoutDetails, type PayoutSummary } from './payout-summary';
 import { CashbackLedger } from './cashback-ledger';
 import { shortAddress } from '@/utils/format';
 import { USDL_ADDRESS } from '@/core/network/contracts';
@@ -32,7 +33,7 @@ export function RewardProgramList({env,headingLevel=3}:{env?:string;headingLevel
 /** The main action's fill: accent with dark text in every state, the same fill at reduced strength while it waits. */
 export const rewardActionClass='h-10 min-h-10 rounded-sm px-4 font-semibold disabled:bg-accent disabled:text-on-accent disabled:opacity-60 aria-disabled:bg-accent aria-disabled:text-on-accent aria-disabled:opacity-60';
 export function RewardAmountsTable({claimable,claimed,open=false,caption="Reward amounts in the coin's smallest unit"}:{claimable:string;claimed:string;open?:boolean;caption?:string}) {
- return <table className="min-w-0 text-right"><caption className="sr-only">{caption}</caption><thead className="sr-only"><tr><th scope="col">Claimable</th><th scope="col">Claimed</th></tr></thead><tbody><tr className="flex flex-col items-end"><td data-numeric data-reward-claimable className={cn('max-w-40 truncate whitespace-nowrap text-base font-semibold tabular-nums',open?'text-success':'text-text')}>{claimable}</td><td data-numeric className="max-w-40 truncate whitespace-nowrap text-sm tabular-nums text-text-muted"><span aria-hidden="true">Claimed </span>{claimed}</td></tr></tbody></table>;
+ return <table className="col-span-2 min-w-0 table-fixed text-right max-sm:justify-self-end"><caption className="sr-only">{caption}</caption><thead className="sr-only"><tr><th scope="col">Claimable</th><th scope="col">Claimed</th></tr></thead><tbody><tr className="flex flex-col items-end"><td data-numeric data-reward-claimable className={cn('max-w-40 [overflow-wrap:anywhere] text-base font-semibold tabular-nums',open?'text-success':'text-text')}>{claimable}</td><td data-numeric className="max-w-40 [overflow-wrap:anywhere] text-sm tabular-nums text-text-muted"><span aria-hidden="true">Claimed </span>{claimed}</td></tr></tbody></table>;
 }
 
 /** Totals of the USDL rewards on the page as label-over-figure pairs; nothing when the page holds none. */
@@ -64,21 +65,40 @@ export function RewardsEmpty({headingLevel}:{headingLevel:2|3}) {
  </div>;
 }
 
+type Payment = { transactionHash: string; amountRaw: string };
+type CreatorRewards = RewardsResponse & { recentClaims?: Record<string, Payment[]> };
+
+function Referrals({level}: {level: 2 | 3}) {
+ const Heading = `h${level}` as const;
+ const query = usePrivateAccountQuery('referrals', () =>
+  accountRequest<PayoutSummary & {campaign: string | null}>(pnlApiUrl('/v2/me/referrals')));
+ return <section aria-label="Referrals" className="flex flex-col gap-2 rounded-md bg-surface-1 p-4 text-sm">
+  <Heading className="text-base font-semibold">Referrals</Heading>
+  {query.isPending && <p role="status">Loading referrals...</p>}
+  {query.isError && <Button variant="secondary" size="sm" onClick={()=>void query.refetch()}>Retry referrals</Button>}
+  {query.data && (query.data.campaign ? <PayoutDetails summary={query.data}/> : <p>Payouts are not open yet.</p>)}
+ </section>;
+}
+
 export interface RewardCardProps {
+ payments?: Payment[];
+ progress?: Claim['kind'];
  reward: Reward;
  headingLevel: 2 | 3;
  claimBlocked: boolean;
  onClaim: (reward: Reward) => void;
 }
 
-export function RewardCard({reward:row,headingLevel,claimBlocked,onClaim}:RewardCardProps) {
+export function RewardCard({reward:row,headingLevel,claimBlocked,onClaim,payments,progress}:RewardCardProps) {
  const Heading=`h${headingLevel}` as const;
  const claimable=BigInt(row.claimableRaw);
  const amounts=rewardAmountWords(row.assetAddress,row.claimableRaw,row.claimedRaw);
  const title=rewardProgramTitle(row.programId);
- return <article data-reward-id={row.rewardId} className="flex min-h-list-row min-w-0 items-center gap-3 rounded-sm px-2 py-1.5 transition-colors duration-fast hover:bg-surface-2">
+ const eligible=row.programId==='creator_fees' && amounts.usdl && claimable>0n;
+ const action = progress==='wallet' ? 'Confirm' : progress==='pending' ? 'Pending' : progress==='preparing' ? 'Preparing' : 'Claim';
+ return <><article data-reward-id={row.rewardId} className="grid reward-creator-row sm:flex min-h-list-row min-w-0 items-center gap-3 rounded-sm px-2 py-1.5 transition-colors duration-fast hover:bg-surface-2">
   <span data-reward-avatar className="inline-flex size-9 shrink-0"><Avatar src={null} name={title} size="lg" shape="square" decorative className="size-9"/></span>
-  <div className="flex min-w-0 flex-1 flex-col">
+  <div className="col-span-2 flex min-w-0 flex-1 flex-col">
    <Heading className="truncate text-base font-semibold text-text">{title}</Heading>
    <div data-reward-line className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-text-muted">
     <dl className="flex min-w-0 items-center gap-1">{amounts.usdl?<><dt>Paid in</dt><dd><span>USDL</span></dd></>:<><dt>Coin</dt><dd><span className="font-mono text-xs" title={row.assetAddress} aria-label={row.assetAddress}>{shortAddress(row.assetAddress)}</span></dd></>}</dl>
@@ -87,18 +107,60 @@ export function RewardCard({reward:row,headingLevel,claimBlocked,onClaim}:Reward
    {!amounts.usdl&&<p className="text-xs text-text-faint">Amounts are shown in the coin's smallest unit</p>}
   </div>
   <RewardAmountsTable claimable={amounts.claimable} claimed={amounts.claimed} open={claimable>0n} caption={amounts.usdl?'Reward amounts in USDL':undefined}/>
-  <Button variant="primary" size="md" className={cn(rewardActionClass,'shrink-0')} disabled={claimable===0n||claimBlocked} onClick={()=>void onClaim(row)}>Claim</Button>
- </article>;
+   {eligible && <Button variant="primary" size="md" className={cn(rewardActionClass,'shrink-0')} disabled={claimBlocked} onClick={()=>void onClaim(row)}>{action}</Button>}
+ </article>
+  {payments?.length ? <details className="mx-2 mb-2 text-sm text-text-muted" open>
+   <summary className="cursor-pointer">Recent claims</summary>
+   {payments.slice().reverse().map(({transactionHash,amountRaw})=>
+    <a key={transactionHash} className="flex flex-wrap justify-between gap-1 py-1 underline" href={`https://paxscan.paxeer.app/tx/${transactionHash}`} target="_blank" rel="noopener noreferrer" title={transactionHash}>
+     <span>{rewardAmountWords(row.assetAddress,amountRaw,'0').claimable}</span>
+     <span>{shortAddress(transactionHash)}</span>
+    </a>)}
+  </details> : null}
+ </>;
 }
 export interface RewardsViewProps{headingLevel?:1|2;titleClassName?:string}
 export function prepareRewardClaim(rewardId:string,scope:AccountSession){return accountRequest<RewardClaimResponse>(pnlApiUrl('/v2/me/rewards:prepare-claim'),{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({recipient:scope.session.wallet,rewardIds:[rewardId]})},scope);}
 export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewProps){
  const auth=useAccountSession();const {authority,unavailableReason}=useRuntimeAuthority();const wallet=useAccount();const publicClient=usePublicClient();const [claim,setClaim]=useState<Claim|null>(null);const [cursor,setCursor]=useState<string>();const operation=useRef(false);const [recoveryHash,setRecoveryHash]=useState('');const [programsOpen,setProgramsOpen]=useState(false);
- const rewards=usePrivateAccountQuery('rewards',()=>accountRequest<RewardsResponse>(pnlApiUrl(`/v2/me/rewards?limit=50${cursor?`&cursor=${encodeURIComponent(cursor)}`:''}`)),[cursor??'']);
+ const rewards=usePrivateAccountQuery('rewards',()=>accountRequest<CreatorRewards>(pnlApiUrl(`/v2/me/rewards?limit=50${cursor?`&cursor=${encodeURIComponent(cursor)}`:''}`)),[cursor??'']);
  const scope=rewards.session;
  const recoveryState=useRewardClaimRecovery({scope,address:wallet.address,chainId:wallet.chainId,authority},publicClient);
  const restored=recoveryState.record;
- const current:Claim|null=claim?.scope===scope?.session.sessionId?claim:scope&&restored?{scope:scope.session.sessionId,rewardId:restored.rewardId,kind:'uncertain',prepared:restored.prepared,hash:restored.hash}:null;
+ const current:Claim|null=claim?.scope===scope?.session.sessionId?claim:scope&&restored?{scope:scope.session.sessionId,rewardId:restored.rewardId,kind:restored.hash?'pending':'uncertain',prepared:restored.prepared,hash:restored.hash}:null;
+ const {refetch}=rewards;
+ useEffect(()=>{
+  if (!scope || !publicClient || cursor || wallet.chainId!==125) return;
+  // A continuation is pinned to its first page's checkpoint. Only follow live heads on page one.
+  return publicClient.watchBlockNumber({pollingInterval:PAXEER_BLOCK_MS,emitOnBegin:true,onBlockNumber:()=>{
+   if (!document.hidden && !scope.signal.aborted) void refetch({cancelRefetch:false});
+  }});
+ },[scope,publicClient,cursor,wallet.chainId,refetch]);
+
+ const recovery=recoveryState.recovery;
+ useEffect(()=>{
+  if(!scope || !recovery || !publicClient || !restored?.hash || operation.current) return;
+  const hash=restored.hash;
+  let stopped=false;
+  const pending:Claim={scope:scope.session.sessionId,rewardId:restored.rewardId,kind:'pending',hash,prepared:restored.prepared};
+  setClaim(pending);
+  void (async()=>{
+   try {
+    const receipt=await publicClient.waitForTransactionReceipt({...receiptTiming,hash,timeout:120000});
+    if(stopped)return;
+    const result=await recovery.reconcile(undefined,receipt);
+    if(stopped)return;
+    assertAccount(scope);
+    setClaim({...pending,kind:result.outcome});
+    if(result.outcome==='confirmed') window.dispatchEvent(new Event('incipio:fees-claimed'));
+    void refetch();
+   } catch {
+    if(!stopped && !scope.signal.aborted)setClaim({...pending,kind:'uncertain'});
+   }
+  })();
+  return ()=>{stopped=true;};
+ },[scope,publicClient,recovery,restored,refetch]);
+
  async function prepare(row: Reward) {
   const recovery = recoveryState.recovery;
   if (!scope || !recovery || operation.current || claimBlocked) return;
@@ -106,6 +168,7 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
   operation.current = true;
   setClaim(attempt);
   let walletInvoked = false;
+  let checkingNetwork = false;
   try {
    if (!wallet.connector || !publicClient || row.wallet.toLowerCase() !== scope.session.wallet.toLowerCase() ||
        row.programId !== 'creator_fees' || row.assetAddress.toLowerCase() !== USDL_ADDRESS.toLowerCase() ||
@@ -132,10 +195,12 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
     if(!router)throw new Error('Fee settlement authority unavailable');
     const decoded=validatedRewardClaim(request,scope.session.wallet,router);
     if (row.rewardId !== `creator:${decoded.nftId}`) throw new Error("Prepared claim does not match selected reward");
+    checkingNetwork = true;
     const head=await authority.network.committedHead(scope.signal);
     const preflight=await authority.preflight('nft_fees',{blockHash:head.hash,trader:getAddress(request.from),recipient:getAddress(request.from),nftId:decoded.nftId.toString()},scope.signal);
     if(preflight.executionPermitted!==true)throw new Error('Reward settlement is unavailable for this entitlement');
     assertAccount(scope);
+    checkingNetwork = false;
     setClaim({...current,kind:'wallet'});
     walletInvoked=true;
     const pending=await recovery.broadcast(current.rewardId,current.prepared,provider);
@@ -147,7 +212,7 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
     assertAccount(scope);
     setClaim({...current,hash:result.record.hash,kind:result.outcome});
     if (result.outcome === 'confirmed') window.dispatchEvent(new Event('incipio:fees-claimed'));
-    void rewards.refetch();
+    if(cursor)setCursor(undefined);else void rewards.refetch();
    } finally {
     provider.removeListener('accountsChanged',changed);provider.removeListener('chainChanged',changed);provider.removeListener('disconnect',changed);
    }
@@ -156,7 +221,7 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
    let saved;
    try{saved=recovery.restore();}catch(error){console.error('[rewards saved claim unavailable]',error);}
    const rejected=isRewardClaimRejected(e)&&!saved;
-   if(!scope.signal.aborted)setClaim({...attempt,prepared:saved?.prepared,kind:walletInvoked&&!rejected?'uncertain':'failed',...(saved?.hash?{hash:saved.hash}:{}),error:rejected?'Claim cancelled in your wallet. You can try again':walletInvoked?'Something went wrong. Check your wallet activity before trying again':"Couldn't claim, try again"});
+   if(!scope.signal.aborted)setClaim({...attempt,prepared:saved?.prepared,kind:walletInvoked&&!rejected?'uncertain':'failed',...(saved?.hash?{hash:saved.hash}:{}),error:rejected?'Claim cancelled in your wallet. You can try again':walletInvoked?'Something went wrong. Check your wallet activity before trying again':checkingNetwork?"We couldn't verify this claim on the network. No transaction was sent.":"Couldn't claim, try again"});
   } finally {operation.current=false;}
  }
 
@@ -170,7 +235,7 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
    assertAccount(scope);
    setClaim({...current,hash:result.record.hash,kind:result.outcome,error:undefined});
    if (result.outcome === 'confirmed') window.dispatchEvent(new Event('incipio:fees-claimed'));
-   void rewards.refetch();
+   if(cursor)setCursor(undefined);else void rewards.refetch();
   } catch(e) {
    console.error('[rewards recover claim]',e);
    if(!scope.signal.aborted)setClaim({...current,kind:'uncertain',error:"Couldn't check that transaction. Make sure the hash is right and try again"});
@@ -190,17 +255,18 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
   {rewards.error&&(isSignedOutError(rewards.error)?<SignedOutState headingLevel={subheadingLevel} title="Sign in to see your rewards" body="Sign in with your wallet to see your rewards again" className="rounded-md border border-surface-3 bg-surface-1"/>:<ErrorState headingLevel={subheadingLevel} title="Rewards can't load right now" message="Something went wrong, try again" onRetry={()=>void rewards.refetch()} className="rounded-md border border-surface-3 bg-surface-1"/>)}
   {rewards.data&&rewards.data.data.items.length===0&&<RewardsEmpty headingLevel={subheadingLevel}/>}
   {rewards.data&&rewards.data.data.items.length>0&&<RewardTotals rewards={rewards.data.data.items}/>}
-  {rewards.data&&rewards.data.data.items.length>0&&<RewardList>{rewards.data.data.items.map(row=><li key={row.rewardId}><RewardCard reward={row} headingLevel={subheadingLevel} claimBlocked={claimBlocked} onClaim={prepare}/></li>)}</RewardList>}
+  {rewards.data&&rewards.data.data.items.length>0&&<RewardList>{rewards.data.data.items.map(row=><li key={row.rewardId}><RewardCard reward={row} payments={rewards.data?.recentClaims?.[row.rewardId]} progress={current?.rewardId===row.rewardId?current.kind:undefined} headingLevel={subheadingLevel} claimBlocked={claimBlocked} onClaim={prepare}/></li>)}</RewardList>}
   {(rewards.data?.nextCursor||cursor)&&<div className="flex flex-wrap gap-2">{rewards.data?.nextCursor&&<Button variant="secondary" size="sm" onClick={()=>setCursor(rewards.data?.nextCursor??undefined)}>Next page</Button>}{cursor&&<Button variant="ghost" size="sm" onClick={()=>setCursor(undefined)}>First page</Button>}</div>}
-  <CashbackLedger headingLevel={subheadingLevel}/>
   {current&&<section data-claim-state={current.kind} data-claim-hash={current.hash} aria-live="polite" aria-label="Claim progress" className="flex flex-col gap-3 rounded-md border border-surface-3 bg-surface-1 p-4">
    <Subheading className="text-base font-semibold text-text">{claimLabel[current.kind]}</Subheading>
    {current.prepared&&<dl className="flex flex-col"><KeyValueRow label="Network fee (est.)" value={exactAmount(current.prepared.data.estimatedGasPaxRaw,18,'PAX')}/><KeyValueRow label="To" value={<span className="font-mono text-xs" title={current.prepared.data.transactionRequest.from} aria-label={current.prepared.data.transactionRequest.from}>{shortAddress(current.prepared.data.transactionRequest.from)}</span>}/><KeyValueRow label="Contract" value={<span className="font-mono text-xs" title={current.prepared.data.transactionRequest.to} aria-label={current.prepared.data.transactionRequest.to}>{shortAddress(current.prepared.data.transactionRequest.to)}</span>}/>{current.hash&&<KeyValueRow label="Transaction" value={<span className="font-mono text-xs" title={current.hash} aria-label={current.hash}>{shortAddress(current.hash)}</span>}/>}</dl>}
    {current.kind==='uncertain'&&<p role="alert" className="text-sm text-warning">We can't tell yet if your claim went through. Check your wallet activity, then check the transaction below before trying again</p>}
    {current.kind==='uncertain'&&<div className="flex flex-col gap-3">{!current.hash&&<FormField id="claim-recovery-hash" label="Transaction hash" mono inputProps={{value:recoveryHash,onChange:e=>setRecoveryHash(e.target.value),spellCheck:false,autoComplete:'off'}}/>}<div><Button variant="secondary" size="sm" disabled={operation.current||!recoveryState.ready} onClick={()=>void reconcile()}>Check transaction</Button></div></div>}
    {current.kind==='confirmed'&&<p className="text-sm text-success">Claimed! Your balance updates in a moment</p>}
-   {current.kind==='reverted'&&<p role="alert" className="text-sm text-danger">Claim failed, your reward is still unclaimed</p>}
+   {current.kind==='reverted'&&<p role="alert" className="text-sm text-danger">Claim reverted. Check your current rewards before trying again</p>}
    {current.error&&<p role="alert" className="text-sm text-danger">{current.error}</p>}
   </section>}
+  <CashbackLedger headingLevel={subheadingLevel}/>
+  <Referrals level={subheadingLevel}/>
  </section>;
 }

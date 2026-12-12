@@ -209,7 +209,11 @@ func TestIndexedPagingIntegrity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := f.journey.claimedHistory(context.Background(), m, f.chain.Alice, b)
+	var recent []CreatorClaim
+	got, err := f.journey.claimedHistory(context.Background(), m, f.chain.Alice, b, &recent)
+	if len(recent) != 5 || recent[0].AmountRaw != "497" || recent[4].AmountRaw != "501" {
+		t.Fatalf("bounded claim history: %+v", recent)
+	}
 	if err != nil || got != "125751" {
 		t.Fatalf("paged exact claim total=%s: %v", got, err)
 	}
@@ -219,7 +223,32 @@ func TestIndexedPagingIntegrity(t *testing.T) {
 	}
 	f.db.peers.Claims[0].Data = "0x01"
 	f.db.mu.Unlock()
-	if _, err = f.journey.claimedHistory(context.Background(), m, f.chain.Alice, b); !errors.Is(err, ErrConflict) {
+	if _, err = f.journey.claimedHistory(context.Background(), m, f.chain.Alice, b, nil); !errors.Is(err, ErrConflict) {
 		t.Fatalf("malformed admitted claim was accepted: %v", err)
+	}
+}
+
+func TestCreatorClaimTransactions(t *testing.T) {
+	f := rewardHistoryChain(t)
+	f.advance(f.db.peers.Aged)
+	h := f.handler(f.chain.Alice)
+	response := httptest.NewRecorder()
+	h.ServeHTTP(response, httptest.NewRequest("GET", "/v2/me/rewards?limit=1", nil))
+	var page struct {
+		RecentClaims map[string][]struct{ TransactionHash, AmountRaw string }
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	claims := page.RecentClaims["creator:3"]
+	if len(page.RecentClaims) != 1 || len(claims) == 0 || !hash.MatchString(claims[0].TransactionHash) {
+		t.Fatalf("missing canonical history or leaked lookahead: %s", response.Body)
+	}
+	var total uint64
+	for _, c := range claims {
+		total += rewardHistoryUint(c.AmountRaw)
+	}
+	if total != 11000000 {
+		t.Fatalf("unexpected history total %d", total)
 	}
 }

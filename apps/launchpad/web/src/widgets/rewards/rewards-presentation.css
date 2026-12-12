@@ -53,3 +53,16 @@
 .rewards-presentation [class~='text-[length:var(--sl-text-card-title)]'] {
   line-height: calc(var(--sl-leading-md) / var(--sl-text-md));
 }
+
+.reward-creator-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.reward-creator-row [data-reward-line] dl {
+  white-space: nowrap;
+}
+
+.reward-creator-row td,
+[data-reward-total] dd {
+  overflow-wrap: anywhere;
+}

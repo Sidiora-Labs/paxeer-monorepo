@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -218,5 +219,73 @@ func TestRewardsCashbackProgramPagesWithBoundCursor(t *testing.T) {
 	}
 	if calls := f.node.count(); calls != 0 {
 		t.Fatalf("cashback rewards read the node %d times", calls)
+	}
+}
+
+func TestCashbackSummaryAcrossPages(t *testing.T) {
+	f := newCashbackProgramFixture(t)
+	f.fund(t, "spring", "1000000000000000000000")
+	f.fund(t, "fall", "1000000000000000000000")
+	f.accrue(t, "spring", actorB, "cashback", "10", 901)
+	h := f.http(f.owner)
+	var last string
+	for n := 0; n <= 70; n++ {
+		if n > 0 {
+			a := f.accrue(t, []string{"spring", "fall"}[n%2], f.owner, "cashback", strconv.FormatInt(9007199254740992+int64(n), 10), n)
+			status := []string{"pending_review", "funded", "paid", "pending_investigation"}[n%4]
+			if _, err := f.admin.Exec(context.Background(), "UPDATE pnl.l18_awards SET status=$2 WHERE identity=$1", a.Identity, status); err != nil {
+				t.Fatal(err)
+			}
+			if status == "paid" {
+				last = a.PayableRaw
+				if _, err := f.admin.Exec(context.Background(), `INSERT INTO pnl.l18_entries(identity,asset,debit_account,credit_account,raw,rule_version,service_identity,provenance)
+    SELECT identity,asset,'user_payable:'||beneficiary,'settled:'||beneficiary,payable,version,'fixture',provenance FROM pnl.l18_awards WHERE identity=$1`, a.Identity); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if n != 0 && n != 1 && n != 70 {
+			continue
+		}
+		var funded, paid, earned big.Int
+		count := 0
+		q := "programId=cashback&limit=17"
+		cursor := ""
+		var summary PayoutSummary
+		for {
+			page := decodeCashbackPage(t, h, q+cursor)
+			code, body := cashbackRequest(t, h, q+cursor+"&summary=1")
+			var out struct{ Summary PayoutSummary }
+			if code != 200 || json.Unmarshal(body, &out) != nil {
+				t.Fatalf("%d %s", code, body)
+			}
+			if cursor != "" && !reflect.DeepEqual(summary, out.Summary) {
+				t.Fatal("summary changed with cursor")
+			}
+			summary = out.Summary
+			for _, row := range page.Data.Items {
+				count++
+				if count > n {
+					t.Fatal("extra award")
+				}
+				for sum, raw := range map[*big.Int]string{&funded: string(row.ClaimableRaw), &paid: string(row.ClaimedRaw), &earned: string(row.EarnedRaw)} {
+					value, ok := new(big.Int).SetString(raw, 10)
+					if !ok {
+						t.Fatal(raw)
+					}
+					sum.Add(sum, value)
+				}
+			}
+			if page.NextCursor == nil {
+				break
+			}
+			cursor = "&cursor=" + url.QueryEscape(*page.NextCursor)
+		}
+		review := new(big.Int).Sub(&earned, &funded)
+		review.Sub(review, &paid)
+		if count != n || summary.FundedRaw != funded.String() || summary.PaidRaw != paid.String() || summary.PendingReviewRaw != review.String() || summary.Settlement.Available || (last == "") != (summary.LastPaidRaw == nil) || last != "" && *summary.LastPaidRaw != last {
+			t.Fatalf("%d awards: %+v", count, summary)
+		}
+		t.Logf("%d awards funded=%s paid=%s review=%s last=%s", count, &funded, &paid, review, last)
 	}
 }

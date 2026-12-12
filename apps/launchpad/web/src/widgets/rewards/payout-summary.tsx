@@ -24,7 +24,7 @@ export function PayoutDetails({ summary, compact = false }: { summary: PayoutSum
     <div className="space-y-2">
       <p className="text-text-muted">{summary.settlement.available
         ? 'Paid to your wallet automatically.'
-        : 'Payouts are paused. When they start, payments go to your wallet automatically.'}</p>
+        : 'Payouts are not open yet. When they start, payments go to your wallet automatically.'}</p>
       <dl className="space-y-1">
         {amounts.map(([label, raw]) => (
           <div key={label} className="flex flex-wrap justify-between gap-x-3">
