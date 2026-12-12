@@ -104,6 +104,18 @@ beforeAll(async () => {
         response.end(JSON.stringify(api.body));
         return;
       }
+      // The feed reads the candle before a recorded page: the recording holds no earlier candle.
+      if (url.pathname === new URL(core.candles.path, 'http://fixture.invalid').pathname) {
+        response.writeHead(core.candles.status, core.candles.headers);
+        response.end(
+          JSON.stringify({
+            ...(core.candles.body as Record<string, unknown>),
+            data: { ...(core.candles.body as { data: object }).data, items: [] },
+            nextCursor: null,
+          })
+        );
+        return;
+      }
       response.writeHead(404, { 'Content-Type': 'application/json' });
       response.end('{}');
     };

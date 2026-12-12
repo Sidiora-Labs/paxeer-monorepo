@@ -36,6 +36,13 @@ export function readFailureIsNotYet(error: unknown): boolean {
     || isTransientError(error);
 }
 
+/** The tick draws `candle`: time, close and volume as served, opening at `open` with high and low containing it. */
+function drawsCandle(tick: ReturnType<typeof canonicalCandleToDisplayBar> | undefined, candle: unknown, open: number | undefined) {
+  const own = canonicalCandleToDisplayBar(candle);
+  return tick !== undefined && open !== undefined && tick.time === own.time && tick.close === own.close && tick.volume === own.volume
+    && tick.open === open && tick.high === Math.max(own.high, open) && tick.low === Math.min(own.low, open);
+}
+
 async function eventually(predicate: () => boolean | Promise<boolean>, readFailure?: () => unknown) {
   const deadline = Date.now() + 45_000;
   while (!await predicate()) {
@@ -213,7 +220,9 @@ export async function assertHistoryAndTopicKeepFeedDrawingNewerRevisions(crossDa
     expect(merge.accept(answer, pool, '1d')).toBe('ignore');
     feed.subscribeBars({}, '1D', bar => ticks.push(bar), 'candle-content');
     await eventually(() => feed.replayStatus()[0]?.replayComplete === true);
-    expect(ticks.at(-1)).toEqual(canonicalCandleToDisplayBar(held));
+    // The feed draws the held candle opening where the history handed it (at the close before it).
+    const handedOpen = bars.find(bar => bar.time === Date.parse(held!.start))?.open;
+    expect(drawsCandle(ticks.at(-1), held, handedOpen)).toBe(true);
     nextTimestamp = Number(BigInt(text((await latestBlock()).timestamp))) + 1;
     expect(new Date(Math.floor(nextTimestamp / 86400) * 86400 * 1000).toISOString()).toBe(held.start);
     const transaction = await buy(nextTimestamp);
@@ -239,8 +248,9 @@ export async function assertHistoryAndTopicKeepFeedDrawingNewerRevisions(crossDa
     });
     expect(corrected!.start).toBe(held.start);
     expect(BigInt(corrected!.revision)).toBe(BigInt(held.revision) + 1n);
-    await eventually(() => JSON.stringify(ticks.at(-1)) === JSON.stringify(canonicalCandleToDisplayBar(corrected)));
-    expect(ticks.at(-1)).toEqual(canonicalCandleToDisplayBar(corrected));
+    // A correction of the same candle keeps its open and widens high and low around it.
+    await eventually(() => drawsCandle(ticks.at(-1), corrected, handedOpen));
+    expect(drawsCandle(ticks.at(-1), corrected, handedOpen)).toBe(true);
     expect(feed.replayStatus()[0].replayComplete).toBe(true);
     expect(freshness.filter(value => value.connectionStatus === 'resync_required' || value.connectionStatus === 'offline')).toEqual([]);
     expect(freshness.map(value => value.lagReason)).not.toContain('Visible history revision conflict');

@@ -150,6 +150,58 @@ export function canonicalCandleToDisplayBar(
   };
 }
 
+/**
+ * The bar as the chart draws it: it opens at `open` (the close of the candle before it, or the
+ * coin's starting price for its first candle) and its high and low contain that open. Time, close
+ * and volume stay as served. Without a known opening value the served bar is drawn unchanged.
+ */
+export function continuousBar(bar: Bar, open: number | undefined): Bar {
+  if (open === undefined || !Number.isFinite(open)) return bar;
+  return { ...bar, open, high: Math.max(bar.high, open), low: Math.min(bar.low, open) };
+}
+
+export type ChartPriceRatio = { numerator: string; denominator: string };
+function ratioBelow(left: ChartPriceRatio, right: ChartPriceRatio): boolean {
+  return (
+    BigInt(left.numerator) * BigInt(right.denominator) <
+    BigInt(right.numerator) * BigInt(left.denominator)
+  );
+}
+
+/** Where a coin's first candle opens: the pool's virtual quote reserve over the token's total supply. */
+export type ChartStartingReference = { price: ChartPriceRatio; valuation: ChartPriceRatio };
+export function chartStartingReference(
+  value: unknown,
+  poolAddress: string
+): ChartStartingReference | null {
+  const response = decodeV2Contract('PoolDetailResponse', value);
+  if (response.quality === 'quarantined' || response.watermark?.integrity === 'quarantined')
+    return null;
+  const { pool, token } = response.data;
+  if (
+    pool.poolAddress.toLowerCase() !== poolAddress.toLowerCase() ||
+    token.address.toLowerCase() !== pool.tokenAddress.toLowerCase() ||
+    token.supplyQuality !== 'verified' ||
+    token.totalSupplyRaw === null ||
+    token.decimalsQuality !== 'verified' ||
+    token.decimals === null ||
+    !Number.isSafeInteger(token.decimals) ||
+    token.decimals < 0 ||
+    token.decimals > 77 ||
+    !/^[1-9][0-9]{0,77}$/.test(token.totalSupplyRaw) ||
+    !/^[1-9][0-9]{0,77}$/.test(pool.virtualUsdlReserveRaw)
+  )
+    return null;
+  const quote = 10n ** BigInt(pool.quoteAssetDecimals);
+  return {
+    price: {
+      numerator: (BigInt(pool.virtualUsdlReserveRaw) * 10n ** BigInt(token.decimals)).toString(),
+      denominator: (BigInt(token.totalSupplyRaw) * quote).toString(),
+    },
+    valuation: { numerator: pool.virtualUsdlReserveRaw, denominator: quote.toString() },
+  };
+}
+
 export async function fetchCanonicalCandlePage(
   poolAddress: string,
   resolution: string,
@@ -879,18 +931,19 @@ export function exactChartRatio(numerator: string, denominator: string): string 
   }
   return remainder === 0n ? `${whole}.${decimals}` : `${numerator}/${denominator}`;
 }
-export function canonicalCandleTableRow(value: unknown): ChartTableRow {
+/** One price list row; with `open` (the close before it) the row opens there, as the chart draws it. */
+export function canonicalCandleTableRow(value: unknown, open?: ChartPriceRatio): ChartTableRow {
   const candle = decodeV2Contract('Candle', value);
   canonicalCandleToDisplayBar(candle);
-  const price = (value: CanonicalCandle['open']) =>
-    exactChartRatio(value.numerator, value.denominator);
+  const price = (value: ChartPriceRatio) => exactChartRatio(value.numerator, value.denominator);
+  const opening = open ?? candle.open;
   return {
     start: candle.start,
     interval: candle.interval,
     revision: candle.revision,
-    open: price(candle.open),
-    high: price(candle.high),
-    low: price(candle.low),
+    open: price(opening),
+    high: price(ratioBelow(candle.high, opening) ? opening : candle.high),
+    low: price(ratioBelow(opening, candle.low) ? opening : candle.low),
     close: price(candle.close),
     volumeUsdl: exactChartRatio(candle.volumeUsdlRaw, '1000000'),
     volumeTokenRaw: candle.volumeTokenRaw,
@@ -1066,6 +1119,14 @@ export function createReplayUdfDatafeed(
   let valuationError: unknown;
   let valuationResolution: string | undefined;
   const visibleCandles = new Map<string, CanonicalCandle>();
+  // Candles read only as the predecessor of a history page: they give that page's first bar its
+  // open and are never handed to the chart themselves.
+  const anchors = new Map<string, CanonicalCandle>();
+  // Interval -> start of the coin's first candle (no earlier candle exists).
+  const seriesFirst = new Map<string, string>();
+  const lifetime = new AbortController();
+  let startingRead: Promise<void> | undefined;
+  let starting: ChartStartingReference | null = null;
   const viewMerge = new CanonicalCandleRevisionMerge((key) => {
     const candle = visibleCandles.get(key);
     visibleCandles.delete(key);
@@ -1107,10 +1168,32 @@ export function createReplayUdfDatafeed(
     `${candle.poolAddress.toLowerCase()}:${candle.interval}:${candle.start}`;
   const publishView = () => {
     if (disposed) return;
+    const known = new Map(anchors);
+    for (const [key, candle] of visibleCandles) known.set(key, candle);
+    const series = [...known.entries()].sort(
+      ([, a], [, b]) =>
+        (a.interval < b.interval ? -1 : a.interval > b.interval ? 1 : 0) ||
+        Date.parse(a.start) - Date.parse(b.start)
+    );
+    const rows: ChartTableRow[] = [];
+    let previous: CanonicalCandle | undefined;
+    for (const [key, candle] of series) {
+      if (previous?.interval !== candle.interval) previous = undefined;
+      if (visibleCandles.has(key))
+        rows.push(
+          canonicalCandleTableRow(
+            candle,
+            previous
+              ? previous.close
+              : starting && seriesFirst.get(candle.interval) === candle.start
+                ? starting.price
+                : undefined
+          )
+        );
+      previous = candle;
+    }
     const view: ChartAccessibleView = {
-      rows: [...visibleCandles.values()]
-        .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
-        .map(canonicalCandleTableRow),
+      rows: rows.sort((a, b) => Date.parse(a.start) - Date.parse(b.start)),
       markers: [...markers],
       annotationState,
       annotationReason,
@@ -1257,6 +1340,113 @@ export function createReplayUdfDatafeed(
     mode === 'price'
       ? canonicalCandleToDisplayBar(candle, 'price')
       : valuations.get(`${candle.start}:${candle.revision}`);
+  /** The newest candle the feed knows that starts before `start` in this interval (a drawn one wins a tie). */
+  function knownBefore(interval: string, start: number): CanonicalCandle | undefined {
+    let found: CanonicalCandle | undefined;
+    let foundStart = -Infinity;
+    for (const source of [visibleCandles, anchors])
+      for (const candle of source.values()) {
+        if (candle.interval !== interval) continue;
+        const at = Date.parse(candle.start);
+        if (at >= start || at <= foundStart) continue;
+        found = candle;
+        foundStart = at;
+      }
+    return found;
+  }
+  /** Where the bar of `candle` opens: the previous close, the coin's starting value, or (unknown) its own open. */
+  function openingValue(candle: CanonicalCandle): number | undefined {
+    const previous = knownBefore(candle.interval, Date.parse(candle.start));
+    if (previous) return display(previous)?.close;
+    if (!starting || seriesFirst.get(candle.interval) !== candle.start) return undefined;
+    const reference = mode === 'mcap' ? starting.valuation : starting.price;
+    try {
+      return displayRatio(reference.numerator, reference.denominator);
+    } catch {
+      return undefined;
+    }
+  }
+  /** The bar handed to the chart for `candle`: it opens at the close of the candle before it. */
+  function drawn(candle: CanonicalCandle): Bar | undefined {
+    const bar = display(candle);
+    return bar && continuousBar(bar, openingValue(candle));
+  }
+  function readStartingReference(origin: string | undefined): Promise<void> {
+    startingRead ??= (async () => {
+      try {
+        const url = new URL(
+          `/v2/pools/${encodeURIComponent(poolAddress.toLowerCase())}`,
+          origin ?? dataApiUrl('/')
+        );
+        const response = await fetch(url, {
+          signal: lifetime.signal,
+          headers: { Accept: 'application/json', 'X-Schema-Version': '2' },
+        });
+        if (!response.ok) return;
+        starting = chartStartingReference(await response.json(), poolAddress);
+      } catch {
+        starting = null;
+      }
+    })();
+    return startingRead;
+  }
+  /**
+   * The newest candle that starts before `before` (seconds), or null when none exists. The
+   * candle route answers oldest first, so this reads the 50 intervals before the page (one read
+   * in the usual case), then the whole earlier range, and halves that range only while it holds
+   * more than one page.
+   */
+  async function readPredecessor(
+    resolution: string,
+    before: number,
+    signal: AbortSignal,
+    origin: string | undefined
+  ): Promise<CanonicalCandle | null> {
+    if (before <= 0) return null;
+    let reads = 0;
+    const read = async (from: number, to: number) => {
+      if (++reads > 40) throw new Error('Earlier candle search exceeded its bound');
+      const page = await fetchCanonicalCandlePage(
+        poolAddress,
+        resolution,
+        new Date(from * 1000).toISOString(),
+        new Date(to * 1000).toISOString(),
+        50,
+        undefined,
+        signal,
+        origin
+      );
+      signal.throwIfAborted();
+      if (
+        page.quality === 'stale' ||
+        page.quality === 'quarantined' ||
+        page.watermark?.integrity === 'quarantined'
+      )
+        throw new Error('Authoritative history is stale or quarantined');
+      return { last: page.data.items.at(-1), more: page.nextCursor !== null };
+    };
+    const near = Math.max(0, before - 50 * resolutionToSeconds(resolution));
+    const recent = await read(near, before);
+    if (recent.last && !recent.more) return recent.last;
+    let lo = near,
+      hi = before;
+    if (!recent.last) {
+      if (near === 0) return null;
+      const earlier = await read(0, near);
+      if (!earlier.last) return null;
+      if (!earlier.more) return earlier.last;
+      lo = 0;
+      hi = near;
+    }
+    for (;;) {
+      const mid = lo + Math.ceil((hi - lo) / 2);
+      if (mid >= hi) throw new Error('Earlier candle search did not converge');
+      const upper = await read(mid, hi);
+      if (upper.last && !upper.more) return upper.last;
+      if (upper.last) lo = mid;
+      else hi = mid;
+    }
+  }
   function selectResolution(resolution: string) {
     chartResolution(resolution);
     setMarkerInterval(resolution);
@@ -1274,6 +1464,8 @@ export function createReplayUdfDatafeed(
     valuations.clear();
     liveWindows.clear();
     visibleCandles.clear();
+    anchors.clear();
+    seriesFirst.clear();
     viewMerge.clear();
     markers = [];
     historyError = undefined;
@@ -1381,7 +1573,7 @@ export function createReplayUdfDatafeed(
           visibleCandles.get(candleIdentity(candle))?.revision !== candle.revision
         )
           return;
-        const bar = display(candle);
+        const bar = drawn(candle);
         if (bar) emitBar(sub, bar, emit);
       })
       .catch(() => {});
@@ -1476,7 +1668,7 @@ export function createReplayUdfDatafeed(
     if (result === 'resync') throw new Error('Candle revision conflict or retention exhausted');
     if (result !== 'apply') return;
     const retained = retain(candle, sub.resolution);
-    const bar = display(retained);
+    const bar = drawn(retained);
     if (emit) void reconcileMarkers();
     if (bar) emitBar(sub, bar, emit);
     else readLiveValuation(sub, retained, emit);
@@ -1546,9 +1738,32 @@ export function createReplayUdfDatafeed(
               watermark.blockHash !== historyWatermark.blockHash))
         )
           throw new Error('History watermark regression');
+        // The first bar of the page opens at the close of the candle before it: read that one
+        // candle with the page. A live read that already knows an earlier candle needs no read.
+        const first = items[0];
+        let predecessor: CanonicalCandle | null | undefined;
+        if (seriesFirst.get(first.interval) === first.start) predecessor = null;
+        else if (!live || !knownBefore(first.interval, Date.parse(first.start))) {
+          predecessor = await readPredecessor(
+            resolution,
+            Date.parse(first.start) / 1000,
+            controller.signal,
+            origin
+          );
+          controller.signal.throwIfAborted();
+        }
+        if (predecessor === null) {
+          await readStartingReference(origin);
+          controller.signal.throwIfAborted();
+        }
         if (mode === 'mcap') {
           try {
-            await readValuations(items, resolution, controller.signal, page.data.snapshotId);
+            await readValuations(
+              predecessor ? [predecessor, ...items] : items,
+              resolution,
+              controller.signal,
+              page.data.snapshotId
+            );
           } catch (error) {
             if (!live || controller.signal.aborted) throw error;
           }
@@ -1556,6 +1771,12 @@ export function createReplayUdfDatafeed(
         controller.signal.throwIfAborted();
         if (watermark) historyWatermark = watermark;
         if (revision !== null) historyRevision = revision;
+        if (predecessor) {
+          const key = candleIdentity(predecessor);
+          anchors.delete(key);
+          anchors.set(key, predecessor);
+          if (anchors.size > CHART_WINDOW_CANDLES) anchors.delete(anchors.keys().next().value!);
+        } else if (predecessor === null) seriesFirst.set(first.interval, first.start);
         const reconciled = items.map((candle) => retain(candle, resolution, false));
         publishView();
         void reconcileMarkers();
@@ -1784,7 +2005,7 @@ export function createReplayUdfDatafeed(
         if (!valid()) return;
         for (const item of history.items) applyCandle(sub, item, false);
         if (history.items.length) {
-          const last = display(history.items[history.items.length - 1]);
+          const last = drawn(history.items[history.items.length - 1]);
           if (last && current(sub)) {
             sub.lastBarKey = barKey(last);
             sub.tick(last);
@@ -2018,12 +2239,17 @@ export function createReplayUdfDatafeed(
         .then((page) => {
           if (disposed || controller.signal.aborted) return;
           historyError = undefined;
-          const bars = page.items.map((candle) => {
+          // Every bar opens at the close of the bar before it; the first one at the close of the
+          // candle read with the page (or the coin's starting value), so no handed bar changes later.
+          const bars: Bar[] = [];
+          let previous: Bar | undefined;
+          for (const candle of page.items) {
             const bar = display(candle);
             if (!bar)
               throw new Error('Historical total supply valuation unavailable for candle revision');
-            return bar;
-          });
+            bars.push(continuousBar(bar, previous ? previous.close : openingValue(candle)));
+            previous = bar;
+          }
           for (const sub of owners)
             if (current(sub)) {
               for (const candle of page.items) applyCandle(sub, candle, false);
@@ -2195,6 +2421,7 @@ export function createReplayUdfDatafeed(
     dispose: () => {
       if (disposed) return;
       disposed = true;
+      lifetime.abort();
       historyRequests.forEach((controller) => controller.abort());
       historyRequests.clear();
       for (const sub of subscriptions.values()) close(sub);
@@ -2208,6 +2435,8 @@ export function createReplayUdfDatafeed(
       ++annotationGeneration;
       if (annotationRetryTimer !== undefined) clearTimeout(annotationRetryTimer);
       visibleCandles.clear();
+      anchors.clear();
+      seriesFirst.clear();
       viewMerge.clear();
       markers = [];
       valuations.clear();

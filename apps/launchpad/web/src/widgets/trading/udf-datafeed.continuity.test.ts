@@ -1,0 +1,496 @@
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import type { AddressInfo } from 'node:net';
+import { setTimeout as pause } from 'node:timers/promises';
+import {
+  browserStreamTransportV2,
+  decodeV2Contract,
+  SdkClient,
+  type V2ContractTypes,
+} from '@kindle/sdk';
+import { expect, test } from 'vitest';
+import {
+  canonicalCandleToDisplayBar,
+  createReplayUdfDatafeed,
+  registerChartReplayTransport,
+  resolutionToWsTimeframe,
+  type ChartAccessibleView,
+  type ChartMode,
+} from './udf-datafeed';
+
+const fixtures = new URL('../../core/test-fixtures/market-production/', import.meta.url);
+const core = JSON.parse(readFileSync(new URL('core-api-wire.json', fixtures), 'utf8'));
+const charts = JSON.parse(readFileSync(new URL('charts-wire.json', fixtures), 'utf8'));
+const candlePage = decodeV2Contract('CandlesResponse', core.candles.body);
+const snapshotPage = decodeV2Contract('TopicSnapshotReadResponse', core.snapshot.body);
+const tradesPage = decodeV2Contract('TradesResponse', core.trades.body);
+const poolDetail = core.v2Reads.responses.poolDetailReal.body;
+const valuationPage = JSON.parse(charts.valuationHistory.bodyBytes);
+const candleTemplate = candlePage.data.items[0];
+const pool = candleTemplate.poolAddress;
+const supply = {
+  raw: valuationPage.valuations[0].supply[0].totalSupplyRaw as string,
+  decimals: valuationPage.valuations[0].supply[0].decimals as number,
+};
+const minute = 60;
+const base = Math.floor(Date.parse('2026-10-13T00:00:00.000Z') / 1000);
+type Candle = V2ContractTypes['Candle'];
+type Bar = ReturnType<typeof canonicalCandleToDisplayBar>;
+type Feed = ReturnType<typeof createReplayUdfDatafeed>;
+interface PeerSocket {
+  send(frame: string): void;
+  terminate(): void;
+  on(event: 'message', receive: (bytes: Buffer) => void): void;
+}
+const { WebSocketServer } = createRequire(import.meta.url)('ws') as {
+  WebSocketServer: new (options: { server: ReturnType<typeof createServer> }) => {
+    clients: Set<PeerSocket>;
+    on(event: 'connection', receive: (socket: PeerSocket) => void): void;
+    close(callback: () => void): void;
+  };
+};
+
+/** A candle with one trade (or several, when `prices` lists them in order) in the one-minute series. */
+function candleAt(start: number, prices: number[], revision = candleTemplate.revision): Candle {
+  const ratio = (value: number) => ({ numerator: String(value), denominator: '100000000000' });
+  const high = Math.max(...prices),
+    low = Math.min(...prices);
+  return decodeV2Contract('Candle', {
+    ...candleTemplate,
+    interval: resolutionToWsTimeframe('1'),
+    start: new Date(start * 1000).toISOString(),
+    revision,
+    open: { ...candleTemplate.open, ...ratio(prices[0]) },
+    high: { ...candleTemplate.high, ...ratio(high) },
+    low: { ...candleTemplate.low, ...ratio(low) },
+    close: { ...candleTemplate.close, ...ratio(prices[prices.length - 1]) },
+  });
+}
+/** Six single-trade candles at different prices with empty minutes between some of them. */
+const sixSingleTrades = [
+  candleAt(base, [1_000_000]),
+  candleAt(base + minute, [1_300_000]),
+  candleAt(base + 4 * minute, [900_000]),
+  candleAt(base + 5 * minute, [1_100_000]),
+  candleAt(base + 9 * minute, [1_600_000]),
+  candleAt(base + 15 * minute, [1_200_000]),
+];
+function served(candle: Candle, mode: ChartMode = 'price'): Bar {
+  return canonicalCandleToDisplayBar(candle, mode, mode === 'mcap' ? supply : undefined);
+}
+function history(feed: Feed, from: number, to: number) {
+  return new Promise<Bar[]>((resolve, reject) => {
+    feed.getBars({}, '1', { from, to }, (bars) => resolve(bars), (reason) => reject(new Error(reason)));
+  });
+}
+async function until(check: () => boolean) {
+  const deadline = performance.now() + 5000;
+  while (!check()) {
+    if (performance.now() >= deadline) throw new Error('Chart state did not settle');
+    await pause(10);
+  }
+}
+function ratioValue(text: string): number {
+  const [numerator, denominator] = text.split('/');
+  return denominator === undefined ? Number(numerator) : Number(numerator) / Number(denominator);
+}
+function expectJoined(bars: Bar[], candles: Candle[], mode: ChartMode = 'price') {
+  expect(bars.map((bar) => bar.time)).toEqual(candles.map((candle) => Date.parse(candle.start)));
+  bars.forEach((bar, index) => {
+    const own = served(candles[index], mode);
+    expect(bar.close).toBe(own.close);
+    expect(bar.volume).toBe(own.volume);
+    expect(bar.high).toBe(Math.max(own.high, bar.open));
+    expect(bar.low).toBe(Math.min(own.low, bar.open));
+    if (index > 0) expect(bar.open, `bar ${index} opens at the close before it`).toBe(bars[index - 1].close);
+  });
+}
+
+/** Canonical candles, the pool record, the valuation route and the candle topic, all on one local peer. */
+async function chartsPeer(options: { poolRecord?: boolean } = {}) {
+  let candles: Candle[] = [];
+  let snapshotCandle = candleTemplate;
+  let sequence = 1;
+  const candleReads: Array<{ from: string; to: string }> = [];
+  const subscriptions = new Map<PeerSocket, V2ContractTypes['Subscribe']>();
+  const server = createServer((request, response) => {
+    const url = new URL(request.url!, 'http://localhost');
+    response.setHeader('Content-Type', 'application/json');
+    response.setHeader('X-Schema-Version', '2');
+    const json = (body: unknown) => response.end(JSON.stringify(body));
+    if (url.pathname.endsWith('/candles')) {
+      const from = Date.parse(url.searchParams.get('from')!) / 1000;
+      const to = Date.parse(url.searchParams.get('to')!) / 1000;
+      candleReads.push({ from: url.searchParams.get('from')!, to: url.searchParams.get('to')! });
+      const matching = candles.filter(
+        (candle) =>
+          candle.interval === url.searchParams.get('interval') &&
+          Date.parse(candle.start) / 1000 >= from &&
+          Date.parse(candle.start) / 1000 < to
+      );
+      const offset = Number(url.searchParams.get('cursor') ?? 0);
+      const limit = Number(url.searchParams.get('limit'));
+      json(
+        decodeV2Contract('CandlesResponse', {
+          ...candlePage,
+          data: { ...candlePage.data, items: matching.slice(offset, offset + limit) },
+          nextCursor: offset + limit < matching.length ? String(offset + limit) : null,
+        })
+      );
+      return;
+    }
+    if (url.pathname === `/v2/pools/${pool}` && options.poolRecord) {
+      json(poolDetail);
+      return;
+    }
+    if (url.pathname === '/v2/udf/history') {
+      const from = Number(url.searchParams.get('from'));
+      const to = Number(url.searchParams.get('to'));
+      const matching = candles.filter(
+        (candle) => Date.parse(candle.start) / 1000 >= from && Date.parse(candle.start) / 1000 < to
+      );
+      json({
+        ...valuationPage,
+        snapshotId: candlePage.data.snapshotId,
+        t: matching.map((candle) => Date.parse(candle.start) / 1000),
+        valuations: matching.map(() => structuredClone(valuationPage.valuations[0])),
+      });
+      return;
+    }
+    if (url.pathname === '/v2/snapshots') {
+      const topic = url.searchParams.get('topics')!;
+      json(
+        decodeV2Contract('TopicSnapshotReadResponse', {
+          ...snapshotPage,
+          data: {
+            snapshot: {
+              ...snapshotPage.data.snapshot,
+              topics: [
+                {
+                  topic,
+                  payload: snapshotCandle,
+                  revision: snapshotCandle.revision,
+                  sequence: String(sequence),
+                  watermark: candlePage.watermark,
+                },
+              ],
+            },
+          },
+        })
+      );
+      return;
+    }
+    if (url.pathname.endsWith('/trades')) {
+      json(tradesPage);
+      return;
+    }
+    response.writeHead(404);
+    response.end('{}');
+  });
+  const sockets = new WebSocketServer({ server });
+  const sendControl = (socket: PeerSocket, subscriptionId: string, op: 'subscribed' | 'checkpoint' | 'heartbeat') => {
+    const recorded =
+      op === 'heartbeat'
+        ? JSON.parse(core.heartbeat.frameBytes)
+        : core.replayFrames.find((frame: { op: string }) => frame.op === op);
+    socket.send(
+      JSON.stringify(
+        decodeV2Contract('StreamControl', {
+          ...recorded,
+          subscriptionId,
+          ...(op === 'subscribed'
+            ? {
+                topics: subscriptions
+                  .get(socket)!
+                  .topics.map((topic) => ({ topic, accepted: true, code: '' })),
+              }
+            : {}),
+        })
+      )
+    );
+  };
+  sockets.on('connection', (socket) =>
+    socket.on('message', (bytes) => {
+      const frame = JSON.parse(bytes.toString());
+      if (frame.op === 'ping') {
+        sendControl(socket, subscriptions.get(socket)!.subscriptionId, 'heartbeat');
+        return;
+      }
+      const subscribe = decodeV2Contract('Subscribe', frame);
+      subscriptions.set(socket, subscribe);
+      sendControl(socket, subscribe.subscriptionId, 'subscribed');
+      sendControl(socket, subscribe.subscriptionId, 'checkpoint');
+    })
+  );
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return {
+    origin,
+    candleReads,
+    setCandles: (values: Candle[]) => {
+      candles = values;
+    },
+    setSnapshot: (candle: Candle) => {
+      snapshotCandle = candle;
+    },
+    update: (candle: Candle) => {
+      snapshotCandle = candle;
+      candles = [
+        ...candles.filter((old) => old.interval !== candle.interval || old.start !== candle.start),
+        candle,
+      ].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+      sequence++;
+      for (const [socket, subscription] of subscriptions) {
+        const topic = `market.candles.${pool}.${candle.interval}`;
+        if (!subscription.topics.includes(topic)) continue;
+        socket.send(
+          JSON.stringify(
+            decodeV2Contract('CandleEvent', {
+              ...core.liveFrames[0],
+              topic,
+              payload: candle,
+              revision: candle.revision,
+              sequence: String(sequence),
+              watermark: candlePage.watermark,
+            })
+          )
+        );
+      }
+    },
+    close: async () => {
+      for (const socket of sockets.clients) socket.terminate();
+      await new Promise<void>((resolve) => sockets.close(resolve));
+      server.closeAllConnections();
+      await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    },
+  };
+}
+type Peer = Awaited<ReturnType<typeof chartsPeer>>;
+function bind(peer: Peer) {
+  const streamOrigin = peer.origin.replace(/^http/, 'ws');
+  const client = new SdkClient({
+    apiOrigin: peer.origin,
+    identityOrigin: peer.origin,
+    mediaOrigin: peer.origin,
+    streamOrigin,
+    approvedStreamOrigins: [streamOrigin],
+    production: false,
+  });
+  const authorization = new AbortController();
+  const release = registerChartReplayTransport({
+    transport: browserStreamTransportV2(client, { applicationOrigin: peer.origin, snapshotPath: '/v2/snapshots' }, false),
+    signal: authorization.signal,
+  });
+  return () => {
+    authorization.abort();
+    release();
+  };
+}
+function feedFor(peer: Peer, mode: ChartMode = 'price', views: ChartAccessibleView[] = []) {
+  return createReplayUdfDatafeed(
+    pool,
+    mode,
+    () => {},
+    mode === 'mcap' ? supply : undefined,
+    { apiOrigin: peer.origin, valuationOrigin: peer.origin },
+    (view) => views.push(view)
+  );
+}
+async function withPeer(run: (peer: Peer) => Promise<void>, options?: { poolRecord?: boolean }) {
+  const peer = await chartsPeer(options);
+  try {
+    await run(peer);
+  } finally {
+    await peer.close();
+  }
+}
+
+async function barsOpenAtThePreviousClose() {
+  await withPeer(async (peer) => {
+    peer.setCandles(sixSingleTrades);
+    const feed = feedFor(peer);
+    try {
+      const bars = await history(feed, base - 10 * minute, base + 20 * minute);
+      expect(bars).toHaveLength(6);
+      expect(bars[0]).toEqual(served(sixSingleTrades[0]));
+      expectJoined(bars, sixSingleTrades);
+      // Every candle has one trade at its own price: the drawn bar spans from the close before it.
+      for (let index = 1; index < bars.length; index++) expect(bars[index].high).toBeGreaterThan(bars[index].low);
+    } finally {
+      feed.dispose();
+    }
+  });
+}
+test(barsOpenAtThePreviousClose, barsOpenAtThePreviousClose);
+
+async function firstBarOpensAtTheStartingPrice() {
+  const virtual = BigInt(poolDetail.data.pool.virtualUsdlReserveRaw);
+  const decimals = BigInt(poolDetail.data.token.decimals);
+  const total = BigInt(poolDetail.data.token.totalSupplyRaw);
+  // Exact quotient to 30 places, then one rounding, as the feed rounds.
+  const startingPrice = Number(`${(virtual * 10n ** decimals * 10n ** 30n) / (total * 1_000_000n)}e-30`);
+  const startingValuation = Number(virtual) / 1_000_000;
+  await withPeer(
+    async (peer) => {
+      peer.setCandles(sixSingleTrades);
+      const views: ChartAccessibleView[] = [];
+      const feed = feedFor(peer, 'price', views);
+      const marketCap = feedFor(peer, 'mcap');
+      try {
+        const bars = await history(feed, base - 10 * minute, base + 20 * minute);
+        expect(bars[0].open).toBe(startingPrice);
+        expect(bars[0].low).toBe(Math.min(served(sixSingleTrades[0]).low, startingPrice));
+        expectJoined(bars, sixSingleTrades);
+        expect(ratioValue(views.at(-1)!.rows[0].open)).toBe(startingPrice);
+        const valued = await history(marketCap, base - 10 * minute, base + 20 * minute);
+        expect(valued[0].open).toBe(startingValuation);
+        expectJoined(valued, sixSingleTrades, 'mcap');
+      } finally {
+        feed.dispose();
+        marketCap.dispose();
+      }
+    },
+    { poolRecord: true }
+  );
+  // Without a readable pool record the first bar keeps its own served open.
+  await withPeer(async (peer) => {
+    peer.setCandles(sixSingleTrades);
+    const feed = feedFor(peer);
+    try {
+      expect((await history(feed, base - 10 * minute, base + 20 * minute))[0]).toEqual(served(sixSingleTrades[0]));
+    } finally {
+      feed.dispose();
+    }
+  });
+}
+test(firstBarOpensAtTheStartingPrice, firstBarOpensAtTheStartingPrice);
+
+async function pageBoundaryKeepsContinuity() {
+  await withPeer(async (peer) => {
+    // Many earlier candles than one page holds, then a long quiet stretch before the newest page.
+    const early = Array.from({ length: 70 }, (_, index) =>
+      candleAt(base + index * minute, [1_000_000 + ((index * 7919) % 500_000)])
+    );
+    const late = [
+      candleAt(base + 300 * minute, [700_000]),
+      candleAt(base + 302 * minute, [2_100_000]),
+      candleAt(base + 303 * minute, [1_500_000]),
+    ];
+    peer.setCandles([...early, ...late]);
+    const feed = feedFor(peer);
+    try {
+      const newest = await history(feed, base + 250 * minute, base + 310 * minute);
+      const handed = structuredClone(newest);
+      const reads = peer.candleReads.length;
+      const older = await history(feed, base, base + 250 * minute);
+      expect(peer.candleReads.length - reads, 'one page and at most two small reads for its predecessor').toBeLessThanOrEqual(4);
+      expect(newest[0].open, 'the newest page already opened at the close before it').toBe(older.at(-1)!.close);
+      expectJoined(older, early);
+      expectJoined([...older, ...newest], [...early, ...late]);
+      const times = [...older, ...newest].map((bar) => bar.time);
+      expect(new Set(times).size, 'no bar is handed over twice').toBe(times.length);
+      expect(newest).toEqual(handed);
+      expect(await history(feed, base + 250 * minute, base + 310 * minute), 'a handed bar never changes').toEqual(handed);
+    } finally {
+      feed.dispose();
+    }
+  });
+}
+test(pageBoundaryKeepsContinuity, pageBoundaryKeepsContinuity);
+
+async function liveBarOpensAtThePreviousClose() {
+  await withPeer(async (peer) => {
+    const release = bind(peer);
+    peer.setCandles(sixSingleTrades);
+    peer.setSnapshot(sixSingleTrades.at(-1)!);
+    const feed = feedFor(peer);
+    const ticks: Bar[] = [];
+    try {
+      const bars = await history(feed, base - 10 * minute, base + 20 * minute);
+      feed.subscribeBars({}, '1', (bar) => ticks.push(bar), 'chart');
+      await until(() => feed.replayStatus()[0]?.replayComplete === true && ticks.length >= 1);
+      // The snapshot replays the newest candle: it is drawn exactly as the history handed it.
+      expect(ticks.at(-1)).toEqual(bars.at(-1));
+      const next = candleAt(base + 18 * minute, [800_000]);
+      peer.update(next);
+      await until(() => ticks.at(-1)?.time === Date.parse(next.start));
+      expect(ticks.at(-1)!.open).toBe(bars.at(-1)!.close);
+      expectJoined([bars.at(-1)!, ticks.at(-1)!], [sixSingleTrades.at(-1)!, next]);
+      const opened = ticks.at(-1)!.open;
+      const updated = candleAt(base + 18 * minute, [800_000, 600_000, 1_900_000, 1_000_000], String(BigInt(next.revision) + 1n));
+      peer.update(updated);
+      await until(() => ticks.at(-1)?.close === served(updated).close);
+      expect(ticks.at(-1)!.open, 'an update keeps the open').toBe(opened);
+      expect(ticks.at(-1)!.high).toBe(served(updated).high);
+      expect(ticks.at(-1)!.low).toBe(served(updated).low);
+      const after = candleAt(base + 25 * minute, [1_250_000]);
+      peer.update(after);
+      await until(() => ticks.at(-1)?.time === Date.parse(after.start));
+      expect(ticks.at(-1)!.open).toBe(served(updated).close);
+      expectJoined(ticks.slice(-1), [after]);
+    } finally {
+      feed.dispose();
+      release();
+    }
+  });
+}
+test(liveBarOpensAtThePreviousClose, liveBarOpensAtThePreviousClose, 15000);
+
+async function marketCapBarsAreContinuous() {
+  await withPeer(async (peer) => {
+    peer.setCandles(sixSingleTrades);
+    const feed = feedFor(peer, 'mcap');
+    try {
+      const older = await history(feed, base - 10 * minute, base + 5 * minute);
+      const newer = await history(feed, base + 5 * minute, base + 20 * minute);
+      expect(newer[0].open).toBe(older.at(-1)!.close);
+      expectJoined([...older, ...newer], sixSingleTrades, 'mcap');
+    } finally {
+      feed.dispose();
+    }
+  });
+}
+test(marketCapBarsAreContinuous, marketCapBarsAreContinuous);
+
+async function noBarIsInventedForAnEmptyInterval() {
+  await withPeer(async (peer) => {
+    peer.setCandles(sixSingleTrades);
+    const feed = feedFor(peer);
+    try {
+      const bars = await history(feed, base - 10 * minute, base + 20 * minute);
+      expect(bars.map((bar) => bar.time)).toEqual(sixSingleTrades.map((candle) => Date.parse(candle.start)));
+      expect(bars.map((bar) => bar.volume)).toEqual(sixSingleTrades.map((candle) => served(candle).volume));
+      // Candles across empty minutes are joined in price, not in time.
+      expect(bars[2].open).toBe(bars[1].close);
+      expect(bars[5].open).toBe(bars[4].close);
+      expect(await history(feed, base + 10 * minute, base + 15 * minute)).toEqual([]);
+    } finally {
+      feed.dispose();
+    }
+  });
+}
+test(noBarIsInventedForAnEmptyInterval, noBarIsInventedForAnEmptyInterval);
+
+async function priceListShowsTheDrawnBars() {
+  await withPeer(async (peer) => {
+    peer.setCandles(sixSingleTrades);
+    const views: ChartAccessibleView[] = [];
+    const feed = feedFor(peer, 'price', views);
+    try {
+      const newer = await history(feed, base + 5 * minute, base + 20 * minute);
+      const older = await history(feed, base - 10 * minute, base + 5 * minute);
+      const bars = [...older, ...newer];
+      const rows = views.at(-1)!.rows.filter((row) => row.interval === '1m');
+      expect(rows.map((row) => Date.parse(row.start))).toEqual(bars.map((bar) => bar.time));
+      rows.forEach((row, index) => {
+        for (const name of ['open', 'high', 'low', 'close'] as const)
+          expect(ratioValue(row[name]), `${name} of row ${index}`).toBeCloseTo(bars[index][name], 15);
+        if (index > 0) expect(row.open).toBe(rows[index - 1].close);
+      });
+    } finally {
+      feed.dispose();
+    }
+  });
+}
+test(priceListShowsTheDrawnBars, priceListShowsTheDrawnBars);
