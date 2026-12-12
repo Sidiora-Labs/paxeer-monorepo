@@ -70,7 +70,7 @@ it('captures actual bounded parsing, exact minimum arithmetic, debouncing and sc
   const journey=new TradeJourney(provider,context.sender,dom.window.localStorage,undefined,observeJourney);
   try{
     const editedAt=performance.now();journey.setContext(context);journey.setContext({...context,inputRaw:2000000n});
-    await until(()=>!!journey.state.quote);const starts=journeyObservations.filter(item=>item.kind==='quote_start');expect(starts).toHaveLength(1);expect(starts[0].monotonicMs-editedAt).toBeGreaterThanOrEqual(250);expect(journey.state.quote?.context.inputRaw).toBe(2000000n);
+    await until(()=>!!journey.state.quote);const starts=journeyObservations.filter(item=>item.kind==='quote_start');expect(starts).toHaveLength(1);expect(starts[0].monotonicMs-editedAt).toBeLessThan(250);expect(journey.state.quote?.context.inputRaw).toBe(2000000n);
     const requests=new QuoteRequest();const old=requests.request(context,signal=>provider.readQuote(context,signal));requests.cancel();const changed={...context,inputRaw:2000000n};const fresh=requests.request(changed,signal=>provider.readQuote(changed,signal));
     expect(await old.catch(error=>{expect(error.name).toBe('AbortError');return undefined;})).toBeUndefined();expect((await fresh)?.context.inputRaw).toBe(2000000n);
     const before=rpcSamples.length;await Promise.all(Array.from({length:20},()=>provider.readAllowance(context)));

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useMemo, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type { Address } from 'viem';
 import { usePathname } from 'next/navigation';
@@ -18,11 +19,11 @@ import { getPaxeerRpcUrl } from '@/core/rpc';
 import { homeBalanceReader } from '@/widgets/trade/home-chain';
 import { useAuthModal } from './auth-modal-store';
 import SignInModal from './sign-in-modal';
-import WalletModal from './wallet-modal';
 import { closeAccountMenu, openAccountMenu, useAccountMenu } from './account-menu-store';
 import { WalletMark } from './sign-in-wallet-row';
-
 import { useLiveBalances } from '@/widgets/trading/use-live-balances';
+
+const WalletModal = dynamic(() => import('./wallet-modal'), { loading: () => null });
 
 function useHeaderUsdlBalance(account: Address | null, epoch: number | undefined) {
   const reader = useMemo(() => account ? homeBalanceReader({
@@ -65,7 +66,7 @@ function CreateLink({ className }: { className?: string }) {
  */
 export default function WalletButton({ search }: { search?: ReactNode } = {}) {
   const { session } = useAccountSession();
-  const { address, isConnected, chainId, connector } = useAccount();
+  const { address, isConnected, isReconnecting, chainId, connector } = useAccount();
   const { openModal, open: signInWaiting } = useAuthModal();
   const pathname = usePathname();
   const menu = useAccountMenu();
@@ -83,6 +84,10 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
   const logOut = async () => {
     await Promise.all([signOutAccount(), embedded && disconnectAsync({ connector })]);
   };
+
+  if (!session && isReconnecting && address) {
+    return <Skeleton className="h-10 w-20 rounded-sm" />;
+  }
 
   if (!session || !wallet) {
     return (

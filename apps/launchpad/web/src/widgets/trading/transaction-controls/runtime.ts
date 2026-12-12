@@ -10,7 +10,6 @@ import {
   executableQuote,
   minimumOutput,
   QuoteRequest,
-  simulationAllowed,
   tradeLimits,
   type PendingAttemptRecord,
   type QuoteEnvelope,
@@ -32,7 +31,7 @@ import {
 } from './providers';
 
 function priceChanged(error: unknown) {
-  return /slippage exceeded|insufficient.output|below.minimum|price moved/i.test(failureReason(error));
+  return /slippage exceeded|insufficient.output|below.minimum|minimum_output_changed|price moved/i.test(failureReason(error));
 }
 
 const signingAccounts = new Set<string>();
@@ -193,6 +192,7 @@ export class TradeJourney {
       quoteError: undefined,
     });
     if (!context || context.inputRaw <= 0n) return;
+    const requested = this.context;
     this.quoteTimer = setTimeout(() => {
       void this.requests
         .request(context, (signal) => {
@@ -213,18 +213,18 @@ export class TradeJourney {
             quoteId: quote?.quoteId,
             blockHeight: quote?.blockHeight.toString(),
           });
-          if (!this.closed && this.context && contextKey(this.context) === next)
+          if (!this.closed && this.context === requested)
             this.patch({ quote, quoteStatus: quote ? 'executable' : 'stale' });
         })
         .catch((error) => {
-          if (!this.closed && this.context && contextKey(this.context) === next)
+          if (!this.closed && this.context === requested)
             this.patch({
               quote: undefined,
               quoteStatus: 'unavailable',
               quoteError: failureReason(error),
             });
         });
-    }, 250);
+    }, 0);
   }
   requote() {
     const current = this.context;
@@ -470,17 +470,23 @@ export class TradeJourney {
     const needsApproval = allowance < context.inputRaw;
     const atomic = needsApproval && await supportsAtomic(wallet, account);
     const approval = approvalCall(token, spender, atomic ? context.inputRaw : maxUint256);
-    if (needsApproval) {
-      await this.provider.publicClient.call({ account, ...approval });
-    } else {
-      const proof = await this.provider.simulate(context, quote, minimum, deadline, signal).catch(error => {
+    const check = async (scope: AccountScope, approving: boolean) => {
+      const current = await this.provider.checkOrder(
+        context, minimum, deadline, signal, approving ? approval : undefined,
+      ).catch(error => {
         if (!signal.aborted && this.state.quote === quote && priceChanged(error)) {
           this.patch({ quote: undefined, staleQuote: quote, staleQuoteReason: 'movement', quoteStatus: 'stale' });
         }
         throw error;
       });
-      if (!simulationAllowed(context, proof, quote)) throw new Error('Refresh the order price.');
-    }
+      this.assertContext(context, scope);
+      signal.throwIfAborted();
+      if (current.blockNumber < quote.blockHeight || this.state.quote !== quote ||
+          !executableQuote(quote, context, Date.now()))
+        throw new Error('Refresh the order price.');
+      if (this.state.storageError || this.state.integrityError)
+        throw new Error('Check recent trades before submitting.');
+    };
     signal.throwIfAborted();
     return { quote, atomic, bps, submit: async (scope: AccountScope) => {
       signal.throwIfAborted();
@@ -493,6 +499,7 @@ export class TradeJourney {
       signingAccounts.add(this.account.toLowerCase());
       this.patch({ signing: true, quoteError: undefined });
       try {
+        await check(scope, needsApproval);
         let hash: Hash;
         if (atomic) {
           try {
@@ -521,6 +528,7 @@ export class TradeJourney {
             if (this.state.quote !== quote || !executableQuote(quote, context, Date.now()) ||
                 deadline < BigInt(Math.floor(Date.now() / 1000) + 125))
               throw new Error('Refresh the order price.');
+            await check(scope, false);
           }
           hash = await sendOrder(wallet, account, trade);
         }
@@ -645,39 +653,7 @@ export class TradeJourney {
         consent,
         reviewedAt
       );
-      let simulation;
-      try {
-        simulation = await this.provider.simulate(
-          context,
-          quote,
-          reviewed.minimumOutputRaw,
-          BigInt(reviewed.deadlineUnix),
-          scope.signal
-        );
-      } catch (error) {
-        this.patch({
-          quote: undefined,
-          staleQuote: quote,
-          staleQuoteReason: priceChanged(error) ? 'movement' : 'simulation',
-          quoteStatus: 'stale',
-          quoteError: `${failureReason(error)}. Refresh quote before signing.`,
-        });
-        throw error;
-      }
-      this.assertContext(context, scope);
-      if (
-        !simulationAllowed(context, simulation, quote) ||
-        !executableQuote(quote, context, Date.now())
-      ) {
-        this.patch({
-          quote: undefined,
-          staleQuote: quote,
-          staleQuoteReason: 'simulation',
-          quoteStatus: 'stale',
-          quoteError: 'Simulation expired; refresh quote before signing',
-        });
-        throw new Error('Simulation expired; review again');
-      }
+      let simulated = false;
       const data = this.provider.swapData(
         context,
         minimumOutput(quote.outputRaw, bps),
@@ -689,7 +665,12 @@ export class TradeJourney {
           context,
           reviewed.minimumOutputRaw,
           BigInt(reviewed.deadlineUnix),
-          scope
+          scope,
+          { quote, assertCurrent: () => {
+            this.assertContext(context, scope);
+            if (this.state.quote !== quote) throw new Error('Refresh the order price.');
+            simulated = true;
+          } },
         );
       } catch (error) {
         if (isWalletRefusal(error)) {
@@ -708,7 +689,7 @@ export class TradeJourney {
           this.patch({
             quote: undefined,
             staleQuote: quote,
-            staleQuoteReason: 'submission',
+            staleQuoteReason: simulated ? 'submission' : priceChanged(error) ? 'movement' : 'simulation',
             quoteStatus: 'stale',
             quoteError: `${failureReason(error)}. Refresh quote before signing.`,
           });

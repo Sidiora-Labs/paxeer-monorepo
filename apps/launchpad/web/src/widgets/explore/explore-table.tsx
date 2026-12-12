@@ -66,7 +66,7 @@ function SkeletonRows({
   columns: ColumnVisibility;
   density: Density;
 }) {
-  const specs = useColumnOrder();
+  const specs = useColumnOrder(true);
   return (
     <>
       {Array.from({ length: count }).map((_, index) => (
@@ -78,7 +78,12 @@ function SkeletonRows({
             'border-b border-surface-3 last:border-b-0',
           )}
         >
-          {specs.map((spec) => {
+          {/* Reserve the rest of the page without hydrating hundreds of animated cells. */}
+          {index >= 12 ? (
+            <td colSpan={specs.length} className="px-3">
+              <div className="[@media(max-width:834px)]:min-h-[calc(var(--sl-touch-target-min)+var(--sl-leading-xs))]" />
+            </td>
+          ) : specs.map((spec) => {
             if (spec.id in columns && !columns[spec.id as OptionalColumn]) return null;
             return (
               <td key={spec.id} className={cn('px-3 align-middle', spec.responsive, spec.id === 'coin' && stickyCoinCell)}>
@@ -129,7 +134,7 @@ export function ExploreTable({
   notice,
 }: ExploreTableProps) {
   const scroller = useMoreToTheRight(rows.length);
-  const specs = useColumnOrder();
+  const specs = useColumnOrder(loading);
   const footer = (
     <>
       {disclosure ? (
@@ -219,7 +224,7 @@ export function ExploreTable({
             <tbody>
               {loading ? (
                 <SkeletonRows
-                  count={rows.length || marketLimits.rankingPage}
+                  count={marketLimits.rankingPage}
                   columns={columns}
                   density={density}
                 />

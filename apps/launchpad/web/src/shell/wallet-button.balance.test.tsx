@@ -11,7 +11,7 @@ import { WagmiProvider } from 'wagmi';
 import { connect, disconnect } from 'wagmi/actions';
 import {
   createPublicClient, createTestClient, defineChain, encodeAbiParameters,
-  erc20Abi, http, keccak256, toHex, type Address,
+  encodeFunctionData, erc20Abi, http, keccak256, multicall3Abi, toHex, type Address,
 } from 'viem';
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { WalletRuntimeProvider } from '@/core/wallet-sdk/runtime';
@@ -180,11 +180,18 @@ async function pillShowsTheUsdlBalanceOfTheWallet() {
   expect(figure()).not.toBe('2.43');
   expect(requests.filter(url => /\/portfolio(?:[/?]|$)/.test(url))).toEqual([]);
   expect(calls).toHaveLength(1);
-  expect(calls[0]).toEqual({
-    to: USDL_ADDRESS.toLowerCase(),
-    data: `0x70a08231${NAVIGATION_ACCOUNT.slice(2).padStart(64, '0')}`,
-    block: 'latest',
+  const aggregate = encodeFunctionData({
+    abi: multicall3Abi,
+    functionName: 'aggregate3',
+    args: [[{
+      target: USDL_ADDRESS,
+      allowFailure: true,
+      callData: `0x70a08231${NAVIGATION_ACCOUNT.slice(2).padStart(64, '0')}`,
+    }]],
   });
+  expect(calls[0].to).toBeUndefined();
+  expect(calls[0].block).toBe('latest');
+  expect(calls[0].data).toContain(aggregate.slice(2));
 }
 
 async function pillSaysUsdlBalanceInTitleAndLabel() {

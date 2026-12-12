@@ -1,10 +1,4 @@
 import {
-  createContext,
-  createElement,
-  useContext,
-  type ReactNode,
-} from 'react';
-import {
   encodeFunctionData,
   decodeFunctionResult,
   decodeFunctionData,
@@ -15,13 +9,13 @@ import {
   keccak256,
   parseAbi,
   stringToHex,
-  zeroAddress,
   type Address,
   type Hash,
   type Hex,
   type PublicClient,
   type WalletClient,
 } from 'viem';
+import { implementationSlot, inspectTrade } from './trade-inspection';
 import { RECEIPT_LOOKUP_DEADLINE_MS } from './recovery';
 import {
   CORE_DEPLOYMENT,
@@ -34,6 +28,7 @@ import type {
 import {
   EvidenceIntegrityError,
   executableQuote,
+  simulationAllowed,
   raw,
   contextKey,
   encodeReviewedRouterCalldata,
@@ -121,8 +116,6 @@ export function opticalRejection(error: unknown): unknown {
   }
   return error;
 }
-const implementationSlot =
-  '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc' as const;
 export interface CodePin {
   address: Address;
   runtimeHash: Hash;
@@ -166,31 +159,7 @@ export const productionTradeDeployment: TradeDeployment = {
 export function swapRecordWriter(deployment: TradeDeployment): Address {
   return deployment.swapRecordWriter ?? deployment.emitter;
 }
-const TradeExecutionContext = createContext<TradeDeployment | undefined>(
-  undefined,
-);
-export function TradeExecutionProvider({
-  deployment,
-  children,
-}: {
-  deployment?: TradeDeployment;
-  children: ReactNode;
-}) {
-  return createElement(
-    TradeExecutionContext.Provider,
-    { value: deployment },
-    children,
-  );
-}
-export function useTradeExecutionDeployment() {
-  return useContext(TradeExecutionContext);
-}
-export function useRequiredTradeExecutionDeployment() {
-  const deployment = useTradeExecutionDeployment();
-  if (!deployment)
-    throw new Error('Attested trade execution authority unavailable');
-  return deployment;
-}
+export { TradeExecutionProvider, useTradeExecutionDeployment, useRequiredTradeExecutionDeployment } from './deployment-context';
 export interface TradeFeeAsset {
   address: Address;
   decimals: number;
@@ -233,6 +202,8 @@ export function transactionFingerprint(
     ),
   );
 }
+type PoolInfo = Awaited<ReturnType<typeof inspectTrade>>;
+const poolReads = new WeakMap<PublicClient, Map<string, Promise<PoolInfo>>>();
 const activeContextReads = new Map<string, number>();
 const allowanceReadsByClient = new WeakMap<
   PublicClient,
@@ -304,91 +275,21 @@ export class ChainTradeProvider {
     }));
   }
   async inspectPool(pool: Address, signal?: AbortSignal) {
-    const blockNumber = await this.publicClient.getBlockNumber();
-    const identity = [
-      { address: this.deployment.registry, abi: registryAbi, functionName: 'isRegisteredPool', args: [pool] },
-      { address: pool, abi: poolAbi, functionName: 'tokenAddress' },
-      { address: pool, abi: poolAbi, functionName: 'opticalAddress' },
-      { address: this.deployment.usdl, abi: erc20Abi, functionName: 'decimals' },
-    ] as const;
-    const individual = () => Promise.all([
-      this.publicClient.readContract({ ...identity[0], blockNumber }),
-      this.publicClient.readContract({ ...identity[1], blockNumber }),
-      this.publicClient.readContract({ ...identity[2], blockNumber }),
-      this.publicClient.readContract({ ...identity[3], blockNumber }),
-    ]);
-    const [[registered, token, optical, usdlDecimals]] = await Promise.all([
-      this.publicClient.multicall
-        ? this.publicClient.multicall({ contracts: identity, deployless: true, allowFailure: false, blockNumber }).catch(individual)
-        : individual(),
-      this.verify(blockNumber, signal),
-    ]);
-    const ownerPool = await this.publicClient.readContract({
-      address: this.deployment.registry,
-      abi: registryAbi,
-      functionName: 'getPoolByToken',
-      args: [token],
-      blockNumber,
-    });
-    if (!registered || !same(ownerPool, pool))
-      throw new Error('unregistered_pool_token');
-    const [decimals, tokenCode] = await Promise.all([
-      this.publicClient.readContract({
-        address: token,
-        abi: erc20Abi,
-        functionName: 'decimals',
-        blockNumber,
-      }),
-      this.publicClient.getCode({ address: token, blockNumber }),
-    ]);
     alive(signal);
-    if (!tokenCode || usdlDecimals !== 6 || decimals > 77)
-      throw new Error('invalid_asset_identity');
-    const restrictions: string[] = [];
-    if (same(optical, zeroAddress)) restrictions.push('No trading limits');
-    else {
-      const getters = [
-        ['cooldownSeconds', 'Cooldown (seconds)'],
-        ['maxWalletBps', 'Max wallet (bps)'],
-        ['maxBuyBps', 'Max buy at launch (bps)'],
-        ['protectionBlocks', 'Launch protection (blocks)'],
-        ['buyTaxBps', 'Buy tax (bps)'],
-        ['sellTaxBps', 'Sell tax (bps)'],
-      ] as const;
-      restrictions.push(...await Promise.all(getters.map(async ([getter, label]) => {
-        try {
-          const abi = parseAbi([`function ${getter}() view returns(uint256)`]);
-          const value = await this.publicClient.readContract({
-            address: optical,
-            abi,
-            functionName: getter,
-            blockNumber,
-          });
-          return `${label}: ${String(value)}`;
-        } catch {
-          return `${label}: unknown`;
-        }
-      })));
+    const key = JSON.stringify([this.deployment, pool.toLowerCase()]);
+    const cache = poolReads.get(this.publicClient) ?? new Map<string, Promise<PoolInfo>>();
+    poolReads.set(this.publicClient, cache);
+    let pending = cache.get(key);
+    if (!pending) {
+      // Shared across panel remounts. A cancelled amount must not cancel
+      // another consumer's identity read or poison the next attempt.
+      pending = inspectTrade(this.publicClient, this.deployment, pool);
+      cache.set(key, pending);
+      pending.catch(() => cache.delete(key));
     }
+    const info = await pending;
     alive(signal);
-    return {
-      token,
-      optical,
-      poolId: `0x${pool.slice(2).toLowerCase().padStart(64, '0')}` as Hash,
-      decimals,
-      usdlDecimals,
-      blockNumber,
-      opticalRevision:
-        optical === zeroAddress
-          ? 'none'
-          : keccak256(
-              (await this.publicClient.getCode({
-                address: optical,
-                blockNumber,
-              })) ?? '0x',
-            ),
-      restrictions,
-    };
+    return info;
   }
   private route(context: TradeContext) {
     contextKey(context);
@@ -433,24 +334,30 @@ export class ChainTradeProvider {
   ): Promise<QuoteEnvelope> {
     this.route(context);
     if (raw(context.inputRaw) === 0n) throw new Error('zero_quote_input');
-    const info = await this.inspectPool(getAddress(context.pool), signal);
+    alive(signal);
+    const pool = getAddress(context.pool);
+    const client = signal ? this.publicClient.scope({ signal }) : this.publicClient;
+    // Keep msg.sender intact. Sample the head concurrently for freshness
+    // checks. Only execution uses a pinned, single-block snapshot.
+    const [info, result, blockHeight] = await Promise.all([
+      this.inspectPool(pool, signal),
+      client.readContract({
+        address: this.deployment.quoter,
+        abi: quoterAbi,
+        functionName: 'quoteExactInput',
+        args: [pool, context.inputRaw, context.isBuy],
+        account: getAddress(context.sender),
+      }),
+      client.getBlockNumber({ cacheTime: 0 }),
+    ]).catch(error => {
+      alive(signal);
+      throw opticalRejection(error);
+    });
     if (
       !same(context.token, context.isBuy ? this.deployment.usdl : info.token) ||
       context.opticalRevision !== info.opticalRevision
     )
       throw new Error('quote_token_or_optical_mismatch');
-    const result = await this.publicClient
-      .readContract({
-        address: this.deployment.quoter,
-        abi: quoterAbi,
-        functionName: 'quoteExactInput',
-        args: [getAddress(context.pool), context.inputRaw, context.isBuy],
-        account: getAddress(context.sender),
-        blockNumber: info.blockNumber,
-      })
-      .catch((error) => {
-        throw opticalRejection(error);
-      });
     alive(signal);
     raw(result.amountOut);
     raw(result.feeAmount);
@@ -461,11 +368,11 @@ export class ChainTradeProvider {
     return {
       quoteId: keccak256(
         stringToHex(
-          `${contextKey(context)}:${info.blockNumber}:${result.amountOut}:${now}`,
+          `${contextKey(context)}:${blockHeight}:${result.amountOut}:${now}`,
         ),
       ),
       context: { ...context },
-      blockHeight: info.blockNumber,
+      blockHeight,
       quotedAt: now,
       expiresAt: now + 30000,
       outputRaw: result.amountOut,
@@ -489,6 +396,37 @@ export class ChainTradeProvider {
       deadline,
     );
   }
+  async checkOrder(
+    context: TradeContext,
+    minimum: bigint,
+    deadline: bigint,
+    signal?: AbortSignal,
+    approval?: { to: Address; data: Hex } | 'preview',
+  ) {
+    const data = this.swapData(context, minimum, deadline);
+    alive(signal);
+    const client = signal ? this.publicClient.scope({ signal }) : this.publicClient;
+    const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
+    alive(signal);
+    const pool = getAddress(context.pool);
+    const account = getAddress(context.sender);
+    const [info] = await Promise.all([
+      inspectTrade(client, this.deployment, pool, { context, blockNumber }),
+      client.call({ account, blockNumber, ...(approval && approval !== 'preview' ? approval : { to: this.deployment.router, data }) }),
+    ]).catch(error => {
+      alive(signal);
+      throw opticalRejection(error);
+    });
+    alive(signal);
+    if (info.opticalRevision !== context.opticalRevision ||
+        !same(context.token, context.isBuy ? this.deployment.usdl : info.token))
+      throw new Error('optical_or_asset_revision_changed');
+    if (info.output < minimum) throw new Error('minimum_output_changed');
+    if (info.balance < context.inputRaw) throw new Error('insufficient_balance');
+    if (approval !== 'preview' && (approval ? info.allowance >= context.inputRaw : info.allowance < context.inputRaw))
+      throw new Error('verified_allowance_required');
+    return info;
+  }
   async simulate(
     context: TradeContext,
     quote: QuoteEnvelope,
@@ -506,30 +444,14 @@ export class ChainTradeProvider {
     minimum: bigint,
     deadline: bigint,
     signal?: AbortSignal,
+    submitting = false,
   ): Promise<OpticalSimulation> {
     const reviewKey = contextKey(context);
     this.simulations.delete(reviewKey);
     if (!executableQuote(quote, context, Date.now()))
       throw new Error('stale_or_mismatched_quote');
-    const data = this.swapData(context, minimum, deadline);
-    const info = await this.inspectPool(getAddress(context.pool), signal);
+    const info = await this.checkOrder(context, minimum, deadline, signal, submitting ? undefined : 'preview');
     const blockHeight = info.blockNumber;
-    if (
-      info.opticalRevision !== context.opticalRevision ||
-      !same(context.token, context.isBuy ? this.deployment.usdl : info.token)
-    )
-      throw new Error('optical_or_asset_revision_changed');
-    await this.publicClient
-      .call({
-        account: getAddress(context.sender),
-        to: this.deployment.router,
-        data,
-        blockNumber: blockHeight,
-      })
-      .catch((error) => {
-        throw opticalRejection(error);
-      });
-    alive(signal);
     const now = Date.now();
     if (this.simulations.size >= 2)
       this.simulations.delete(this.simulations.keys().next().value!);
@@ -698,7 +620,18 @@ export class ChainTradeProvider {
     minimum: bigint,
     deadline: bigint,
     scope: AccountScope,
+    press?: { quote: QuoteEnvelope; assertCurrent: () => void },
   ) {
+    // The journey simulates here so the same press never repeats the RPCs.
+    // A standalone submission with an earlier preview must revalidate.
+    if (press) {
+      const proof = await this.contextRead(context, () =>
+        this.simulateActual(context, press.quote, minimum, deadline, scope.signal, true),
+      );
+      if (!simulationAllowed(context, proof, press.quote))
+        throw new Error('Simulation expired; review again');
+      press.assertCurrent();
+    }
     const reviewKey = contextKey(context),
       review = this.simulations.get(reviewKey);
     if (
@@ -713,27 +646,9 @@ export class ChainTradeProvider {
     const now = BigInt(Math.floor(Date.now() / 1000));
     if (deadline <= now || deadline > now + 600n)
       throw new Error('expired_execution_deadline');
-    const info = await this.inspectPool(getAddress(context.pool), scope.signal);
-    if (
-      info.opticalRevision !== context.opticalRevision ||
-      !same(context.token, context.isBuy ? this.deployment.usdl : info.token)
-    )
-      throw new Error('execution_context_changed');
-    if (
-      (await this.readAllowance(context, info.blockNumber)) < context.inputRaw
-    )
-      throw new Error('verified_allowance_required');
-    await this.publicClient
-      .call({
-        account: getAddress(context.sender),
-        to: this.deployment.router,
-        data,
-        blockNumber: info.blockNumber,
-      })
-      .catch((error) => {
-        throw opticalRejection(error);
-      });
+    if (!press) await this.checkOrder(context, minimum, deadline, scope.signal);
     await this.authorize(scope, context);
+    press?.assertCurrent();
     if (
       this.simulations.get(reviewKey) !== review ||
       Date.now() >= review.expiresAt ||

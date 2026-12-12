@@ -1,6 +1,6 @@
-import { chainTiming, receiptTiming } from '@/core/chain-timing';
+import { receiptTiming } from '@/core/chain-timing';
 import {
-  createPublicClient,
+  publicActions,
   decodeEventLog,
   defineChain,
   encodeFunctionData,
@@ -15,6 +15,7 @@ import {
   type TransactionReceipt,
   type WalletClient,
 } from 'viem';
+import { chainReadClient } from '@/core/chain-reads';
 import { LAUNCHPAD_ADDRESS } from '@/core/network/contracts';
 import { CHAINS_PRECOMPILE, VIRTUAL_CHAIN_ID_BASE, chainIdOf, walletNetwork } from '../create-chain/chain-domain';
 import { reviewedRouterAbi } from '../trading/transaction-controls/domain';
@@ -74,16 +75,13 @@ export async function ensureHomeChain(wallet: WalletClient, home: HomeChain): Pr
 }
 
 export function homeChainClient(home: HomeChain) {
-  return createPublicClient({
-    ...chainTiming,
-    chain: defineChain({
-      id: home.chainId,
-      name: home.walletNetwork?.chainName ?? 'Paxeer Network',
-      nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 },
-      rpcUrls: { default: { http: [home.rpcUrl] } },
-    }),
-    transport: http(home.rpcUrl, { batch: true, retryCount: 1 }),
+  const chain = defineChain({
+    id: home.chainId,
+    name: home.walletNetwork?.chainName ?? 'Paxeer Network',
+    nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 },
+    rpcUrls: { default: { http: [home.rpcUrl] } },
   });
+  return chainReadClient(chain, http(home.rpcUrl, { retryCount: 1 })).extend(publicActions);
 }
 
 export function marketWalletChain(home: HomeChain | null, chainId: number | undefined): boolean {

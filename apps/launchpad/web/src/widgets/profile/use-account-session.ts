@@ -4,7 +4,6 @@ import { useAccount } from 'wagmi';
 import { useQueryClient } from '@tanstack/react-query';
 import { getAddress } from 'viem';
 import { PaxeerWallet, connectorProvider } from '@/core/wallet-sdk/client';
-import { LOGIN_STATEMENTS, validateLoginChallenge } from '@/core/wallet-sdk/auth';
 import { accountEpoch, accountSession, registerAccountInvalidator, clearAccountSession, installAccountSession, loginChallenge, loginProof, signOutAccount, subscribeAccount } from './account-transport';
 const serverSnapshot = () => null;
 let activeAccountViews = 0;
@@ -53,7 +52,10 @@ export function useAccountSession() {
       const changed = () => clearAccountSession();
       provider.on('accountsChanged', changed); provider.on('chainChanged', changed); provider.on('disconnect', changed);
       try {
-        const challenge = await loginChallenge(account, abort.signal);
+        const [challenge, { LOGIN_STATEMENTS, validateLoginChallenge }] = await Promise.all([
+          loginChallenge(account, abort.signal),
+          import('@/core/wallet-sdk/auth'),
+        ]);
         validateLoginChallenge(challenge, window.location.origin, account, LOGIN_STATEMENTS);
         const kind = await signer.proofKind(account);
         const signature = await signer.signMessage(account, challenge.message);

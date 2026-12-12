@@ -48,9 +48,9 @@ export const phoneColumnSpecs: readonly ColumnSpec[] = Object.freeze(
   (['coin', 'mcap', 'change', 'graph', 'ath', 'age', 'volume', 'traders', 'txns', 'star'] as const).map(id => columnSpecs.find(spec => spec.id === id)!),
 );
 
-/** The table's column order for the viewport (the server renders the wide order). */
-export function useColumnOrder(): readonly ColumnSpec[] {
-  return useMediaQuery(tableColumnsWideQuery) ? columnSpecs : phoneColumnSpecs;
+/** Keep the first two columns stable on phones while hydrating the loading table. */
+export function useColumnOrder(loading = false): readonly ColumnSpec[] {
+  return useMediaQuery(tableColumnsWideQuery, !loading) ? columnSpecs : phoneColumnSpecs;
 }
 
 const periodWords: Record<ChangeWindow, string> = { '5m': '5 minutes', '1h': 'hour', '6h': '6 hours', '24h': '24 hours' };

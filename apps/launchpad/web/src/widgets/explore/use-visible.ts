@@ -25,11 +25,11 @@ function subscribeMedia(query: string, onChange: () => void): () => void {
   return () => media.removeEventListener('change', onChange);
 }
 
-/** Viewport media query; the server snapshot assumes the wide layout so the table markup is what hydrates. */
-export function useMediaQuery(query: string): boolean {
+/** Viewport media query; use a stable server snapshot until hydration. */
+export function useMediaQuery(query: string, serverMatches = true): boolean {
   return useSyncExternalStore(
     onChange => subscribeMedia(query, onChange),
     () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(query).matches : true),
-    () => true,
+    () => serverMatches,
   );
 }
