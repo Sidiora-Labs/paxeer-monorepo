@@ -70,6 +70,18 @@ function expectedBar(candle: Candle): Bar {
     decimals: source.decimals,
   });
 }
+/**
+ * The served bars as the feed hands them over: each bar after the first opens at the close of the
+ * bar before it, its high and low widened to hold that open. The peer serves no pool record, so the
+ * feed knows no starting value and the first bar keeps its own served open.
+ */
+function joined(bars: Bar[]): Bar[] {
+  return bars.map((bar, index) => {
+    if (index === 0) return bar;
+    const open = bars[index - 1].close;
+    return { ...bar, open, high: Math.max(bar.high, open), low: Math.min(bar.low, open) };
+  });
+}
 function history(feed: Feed, resolution: string, from: number, to: number) {
   return new Promise<{ bars: Bar[]; noData?: boolean }>((resolve, reject) => {
     feed.getBars(
@@ -346,13 +358,13 @@ async function marketCapHistoryStaysInsideTheServiceBound() {
   try {
     const short = Array.from({ length: 10 }, (_, index) => candleAt('1W', start + index * 7 * day));
     peer.setCandles(short);
-    expect((await history(feed, '1W', from, to)).bars).toEqual(short.map(expectedBar));
+    expect((await history(feed, '1W', from, to)).bars).toEqual(joined(short.map(expectedBar)));
     expect(peer.reads).toEqual([
       { resolution: '1W', from: start, to: start + 70 * day, status: 200 },
     ]);
     const long = [0, 364, 700, 793].map((offset) => candleAt('1W', start + offset * day));
     peer.setCandles(long);
-    expect((await history(feed, '1W', from, to)).bars).toEqual(long.map(expectedBar));
+    expect((await history(feed, '1W', from, to)).bars).toEqual(joined(long.map(expectedBar)));
     expect(peer.reads.slice(1)).toEqual([
       { resolution: '1W', from: start, to: start + 366 * day, status: 200 },
       { resolution: '1W', from: start + 366 * day, to: start + 732 * day, status: 200 },
@@ -479,7 +491,7 @@ async function marketCapHistoryValuesTheCandleSpanAtEveryInterval() {
       try {
         expect(
           (await history(feed, resolution, start - 100 * seconds, start + 100 * seconds)).bars
-        ).toEqual(candles.map(expectedBar));
+        ).toEqual(joined(candles.map(expectedBar)));
         expect(peer.reads.slice(before)).toEqual([
           { resolution, from: start, to: start + 3 * seconds, status: 200 },
         ]);
