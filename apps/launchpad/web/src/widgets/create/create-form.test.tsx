@@ -145,6 +145,15 @@ describe('create components render with token control edges', () => {
     expect(assertControlEdges(filled)).not.toMatch(BORDER);
   });
 
+  it('only mentions a first buy in the balance warning when one was selected', () => {
+    const error = fundingCopy.insufficient_usdl;
+    const summary = (amount: string) =>
+      html(<FeeSummary read={null} plan={null} firstBuyRaw={amount} error={error} />);
+    expect(summary('0')).toContain('Not enough USDL. You need the 1 USDL fee');
+    expect(summary('0')).not.toContain('first buy');
+    expect(summary('10000000')).toContain(error);
+  });
+
   it('shows the protocol fee and a network-derived gas line only after a funding read', () => {
     const before = html(<FeeSummary read={null} plan={null} firstBuyRaw="0" />);
     expect(before).toContain('1.00 USDL');

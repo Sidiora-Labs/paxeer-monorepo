@@ -19,7 +19,9 @@ export function parseAmount(displayText: string, decimals?: number, balance?: bi
   if (fraction.length > decimals) return fail('excess_precision');
   const parsedRaw = BigInt(whole + fraction.padEnd(decimals, '0'));
   if (parsedRaw > UINT256_MAX) return fail('uint256_overflow');
-  if (balance !== undefined && parsedRaw > balance) return fail('insufficient_balance');
+  // A valid amount can still be quoted when the wallet cannot spend it.
+  if (balance !== undefined && parsedRaw > balance)
+    return { ...result, parsedRaw, errorCode: 'insufficient_balance' };
   return { ...result, parsedRaw };
 }
 function requireThat(ok: unknown, message: string): asserts ok {

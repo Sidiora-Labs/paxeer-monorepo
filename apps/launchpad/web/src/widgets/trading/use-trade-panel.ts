@@ -74,7 +74,12 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
   useEffect(()=>{setPortfolioRevision(undefined);setPortfolioSnapshot(undefined);confirmedRevision.current=undefined;confirmedSnapshot.current=undefined;const identity=walletRuntime.identity;if(!identity||!address||!state.completion)return;const check=()=>{const portfolio=identity.portfolio;const receiptHeight=state.completion?.receipt.blockNumber;const healthy=identity.privateStreamState==='live'&&portfolio?.completeBatch&&portfolio.summary.wallet.toLowerCase()===address.toLowerCase()&&portfolio.summary.watermark.integrity==='healthy'&&(receiptHeight===undefined||BigInt(portfolio.summary.watermark.height)>=receiptHeight);const revision=healthy?portfolio?.summaryRevision:undefined;const snapshot=healthy?portfolio?.snapshotId:undefined;confirmedRevision.current=revision;confirmedSnapshot.current=snapshot;setPortfolioRevision(revision);setPortfolioSnapshot(snapshot);};check();return identity.subscribe(check);},[walletRuntime.identity,address,state.completion,sessionVersion]);
   useEffect(()=>{if(!toastData||!info)return;setToastData(previous=>previous?{...previous,balanceObservedAt:balanceTimestamp,newUsdlBalance:usdlBalance===null?null:formatUnits(usdlBalance,6),newTokenBalance:tokenBalance===null?null:formatUnits(tokenBalance,info.decimals)}:null);},[usdlBalance,tokenBalance,info,balanceTimestamp]);
   useEffect(()=>{const completed=state.completion;if(!completed)return;const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;let reads=0;const refreshHistory=async()=>{if(document.hidden||reads>=4)return;reads++;try{const response=await fetch(dataApiUrl(`/v2/pools/${completed.fill.pool}/trades?limit=100`),{signal:controller.signal});if(!response.ok)throw new Error('History temporarily unavailable');const history=decodeV2Contract('TradesResponse',await response.json());const aligned=tradeHistoryAligned(history,completed.receipt.blockNumber,completed.attempt.txHash);if(aligned){reads=4;emitBrowserObservation({kind:'history_aligned',txHash:completed.attempt.txHash,receiptHeight:completed.receipt.blockNumber.toString(),watermarkHeight:history.watermark!.height,integrity:history.watermark!.integrity,requestId:response.headers.get('x-request-id')??undefined});setToastData(previous=>previous?.txHash===completed.attempt.txHash?{...previous,historyUpdating:false}:previous);return;}}catch{if(controller.signal.aborted)return;}if(reads<4)timer=setTimeout(()=>void refreshHistory(),PAXEER_BLOCK_MS);};const resume=()=>{clearTimeout(timer);if(!document.hidden)void refreshHistory();};document.addEventListener('visibilitychange',resume);void refreshHistory();return()=>{document.removeEventListener('visibilitychange',resume);controller.abort();clearTimeout(timer);};},[state.completion]);
-  const inputDecimals=isBuy?info?.usdlDecimals:info?.decimals;const activeBalance=isBuy?usdlBalance:tokenBalance;const amountInput=parseAmount(amount,inputDecimals,activeBalance??undefined);const parsedAmount=amountInput.parsedRaw;const hasAmount=!amountInput.errorCode&&parsedAmount!==undefined&&parsedAmount>0n;
+  const inputDecimals = isBuy ? info?.usdlDecimals : info?.decimals;
+  const activeBalance = isBuy ? usdlBalance : tokenBalance;
+  const amountInput = parseAmount(amount, inputDecimals, activeBalance ?? undefined);
+  const parsedAmount = amountInput.parsedRaw;
+  const hasAmount = parsedAmount !== undefined && parsedAmount > 0n;
+  const funded = hasAmount && activeBalance !== null && parsedAmount <= activeBalance;
   const context=useMemo<TradeContext|undefined>(()=>address&&onMarketChain&&info&&hasAmount&&parsedAmount!==undefined&&deployment?{chainId:125,manifestRevision:deployment.revision,pool:poolAddress,token:isBuy?deployment.usdl:info.token,router:deployment.router,sender:address,recipient:address,inputRaw:parsedAmount,isBuy,opticalRevision:info.opticalRevision,opticalData:'0x'}:undefined,[address,onMarketChain,info,hasAmount,poolAddress,isBuy,parsedAmount,deployment]);
   useEffect(() => { journey?.setContext(context); }, [journey, context]);
   // Allowance is a hint for preparing the button. It depends on the asset
@@ -111,13 +116,13 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
   const [prepared,setPrepared]=useState<Awaited<ReturnType<TradeJourney['prepareOrder']>>>();
   useEffect(()=>{
     setPrepared(undefined);
-    if(!journey||!quote||allowance===null||home?.registryNumber!==0||document.hidden)return;
+    if(!funded||!journey||!quote||allowance===null||home?.registryNumber!==0||document.hidden)return;
     const controller=new AbortController();
     void journey.prepareOrder(quote,slippageBps,allowance,controller.signal).then(order=>{
       if(!controller.signal.aborted)setPrepared(order);
     }).catch(error=>{if(!controller.signal.aborted)setTransactionError(failureReason(error));});
     return ()=>controller.abort();
-  },[journey,quote,allowance,home,slippageBps]);
+  },[funded,journey,quote,allowance,home,slippageBps]);
   useEffect(()=>{
     if(!journey||!context||isPending)return;
     const wake = () => { if (!document.hidden && !journey.state.signing) journey.requote(); };
@@ -132,10 +137,10 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
   },[journey,context,isPending]);
   const homeOrder = useRef(context);
   homeOrder.current = context;
-  const preparing=!transactionError&&!!quote&&(allowance===null||(home?.registryNumber===0&&(prepared?.quote!==quote||prepared.bps!==slippageBps)));
+  const preparing=funded&&!transactionError&&!!quote&&(allowance===null||(home?.registryNumber===0&&(prepared?.quote!==quote||prepared.bps!==slippageBps)));
   const handleTrade=useCallback(async()=>{
     setTransactionError(null);
-    if(!journey||!context||!quote||activeBalance===null||!balancesFresh||isPending||preparing)return;
+    if(!funded||!journey||!context||!quote||!balancesFresh||isPending||preparing)return;
     try{
       const scope=session.capture();
       if(home?.registryNumber){
@@ -158,7 +163,7 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
       refreshAllowance(v => v + 1);
       if(needsApproval&&!prepared?.atomic)journey.requote();
     }
-  },[journey,context,quote,activeBalance,balancesFresh,isPending,preparing,session,home,walletClient,address,needsApproval,deployment,slippageBps,isBuy,info,prepared]);
+  },[journey,context,quote,funded,balancesFresh,isPending,preparing,session,home,walletClient,address,needsApproval,deployment,slippageBps,isBuy,info,prepared]);
   const setSlippageBps=useCallback((bps:number)=>{if(!Number.isInteger(bps)||bps<1||bps>5000)return;setSlippage(bps);try{localStorage.setItem('sidiora:slippage:125',String(bps));}catch{}},[]);
   useEffect(()=>{try{const saved=localStorage.getItem('sidiora:slippage:125');if(saved&&/^\d+$/.test(saved)){const value=Number(saved);if(Number.isInteger(value)&&value>=1&&value<=5000)setSlippage(value);}}catch{}},[]);
   const switchToPaxeer=useCallback(async()=>{if(switching)return;setSwitching(true);setSwitchError(null);try{if(home?.registryNumber){if(!walletClient)throw new Error('Connect wallet to trade.');await ensureHomeChain(walletClient,home);}else await switchChainAsync({chainId:125});}catch(error){setSwitchError(homeChainMessage(error));}finally{setSwitching(false);}},[switchChainAsync,switching,home,walletClient]);

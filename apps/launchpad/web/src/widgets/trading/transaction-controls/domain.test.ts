@@ -92,6 +92,15 @@ describe('synthetic domain fixtures (not receipt evidence)', () => {
     expect(parseAmount('', 6).parsedRaw).toBeUndefined();
     expect(parseAmount('1', 6, 0n).errorCode).toBe('insufficient_balance');
   });
+  it('retains a quote amount for an unfunded buy or sell without allowing spending', () => {
+    for (const decimals of [6, 18]) {
+      expect(parseAmount('10', decimals, 0n)).toMatchObject({
+        parsedRaw: 10n * 10n ** BigInt(decimals),
+        errorCode: 'insufficient_balance',
+      });
+      expect(parseAmount('-10', decimals, 0n).parsedRaw).toBeUndefined();
+    }
+  });
   it('discards late quote and binds recipient/route/optical context', async () => {
     const r = new QuoteRequest();
     let resolve!: (q: QuoteEnvelope) => void;

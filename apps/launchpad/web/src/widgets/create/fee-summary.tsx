@@ -37,6 +37,7 @@ export function FeeSummary({ read, plan, firstBuyRaw, stale = false, submitted =
   const gasLabel = read ? (read.gasStage === 'approval' ? 'Network fee (approval)' : 'Network fee') : 'Network fee';
   const gas = read ? `${formatTokenAmount(read.cost.gasEstimatePaxRaw, 18, { maxFraction: 6, compact: false })} PAX` : null;
   const firstBuy = firstBuyRaw !== '0' ? formatUsdl(firstBuyRaw) : null;
+  const balanceWarning = firstBuy ? INSUFFICIENT_USDL_COPY : 'Not enough USDL. You need the 1 USDL fee';
   const tone = plan?.state === 'signable' ? 'success' : plan?.state === 'approval_required' || plan?.state === 'balance_loading' ? 'muted' : plan ? 'danger' : 'muted';
   const StatusIcon = plan?.state === 'signable' ? CircleCheck : plan?.state === 'balance_loading' ? LoaderCircle : plan && plan.state !== 'approval_required' ? CircleAlert : Info;
 
@@ -52,12 +53,12 @@ export function FeeSummary({ read, plan, firstBuyRaw, stale = false, submitted =
       {error ? (
         <p role="alert" className="inline-flex items-start gap-1 text-xs text-danger">
           <CircleAlert aria-hidden="true" className="mt-0.5 size-icon-sm shrink-0" />
-          <span>{error}</span>
+          <span>{error === INSUFFICIENT_USDL_COPY ? balanceWarning : error}</span>
         </p>
       ) : plan ? (
         <p role="status" className={cn('inline-flex items-start gap-1 text-xs', tone === 'success' ? 'text-success' : tone === 'danger' ? 'text-danger' : 'text-text-muted')}>
           <StatusIcon aria-hidden="true" className={cn('mt-0.5 size-icon-sm shrink-0', plan.state === 'balance_loading' && 'animate-spin')} />
-          <span>{plan.state === 'approval_required' && read?.order?.atomic ? 'Ready to create' : fundingCopy[plan.state]}{stale ? '. Updates when you create' : ''}</span>
+          <span>{plan.state === 'insufficient_usdl' ? balanceWarning : plan.state === 'approval_required' && read?.order?.atomic ? 'Ready to create' : fundingCopy[plan.state]}{stale ? '. Updates when you create' : ''}</span>
         </p>
       ) : submitted ? null : (
         <p className="inline-flex items-start gap-1 text-xs text-text-faint">
