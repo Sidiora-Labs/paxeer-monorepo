@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { cache } from 'react';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
+import { shouldServeStreamingMetadata } from 'next/dist/server/lib/streaming-metadata';
 import { Operations, SdkClient } from '@kindle/sdk';
 import { QueryClient } from '@tanstack/react-query';
 import TokenModule, { type CoinInitialSnapshot } from '@/page-modules/token';
@@ -69,11 +71,26 @@ const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Pr
   }
 });
 
+/**
+ * True when the framework writes this metadata into the document head before the body: by user agent,
+ * for the crawlers it treats as HTML-limited (next.config names no `htmlLimitedBots`, so its default
+ * list). Those crawlers run no script, so for them notFound() here is the only not-found answer: the
+ * head carries the not-found title and noindex. The status stays as the root loading boundary sent it.
+ * Every other client, browsers included, gets the page as today: its not-found state, or the indexing
+ * state when the on-chain registry knows a coin the indexer has not reached yet.
+ */
+async function metadataPrecedesTheStream(): Promise<boolean> {
+  const userAgent = (await headers()).get('user-agent');
+  return !!userAgent && !shouldServeStreamingMetadata(userAgent, undefined);
+}
+
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { address } = await params;
   if (!COIN_ADDRESS.test(address)) return { title: FALLBACK_TITLE };
   const poolAddress = address.toLowerCase();
-  const { data } = await readPoolSnapshot(poolAddress, await referringUrl(poolAddress, searchParams));
+  const { data, failure } = await readPoolSnapshot(poolAddress, await referringUrl(poolAddress, searchParams));
+  // Pool detail and search both answer that no such coin exists; a read that failed is not that answer.
+  if (failure?.kind === 'not-found' && await metadataPrecedesTheStream()) notFound();
   const token = data?.token;
   if (!token) return { title: FALLBACK_TITLE };
   const tokenAddress = token.address ?? data.pool.tokenAddress;

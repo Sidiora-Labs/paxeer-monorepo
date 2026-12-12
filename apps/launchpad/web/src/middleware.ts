@@ -59,8 +59,41 @@ function buildCsp(): { policy: string; walletOrigins: string[] } {
   return { policy: directives.join('; '), walletOrigins };
 }
 
+/** An address segment of the coin, profile, token and token-details routes: `0x` and forty hex digits, either case. */
+const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+/** The bounty route's rule (app/bounties/[bountyId]/page.tsx): a UUID, either case, after percent-decoding. */
+const BOUNTY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Routes whose one dynamic segment names a thing by a pattern the URL alone can check. */
+const CHECKED_SEGMENTS: ReadonlyArray<readonly [RegExp, RegExp]> = [
+  [/^\/coin\/([^/]+)$/, ADDRESS],
+  [/^\/profile\/([^/]+)$/, ADDRESS],
+  [/^\/token\/([^/]+)$/, ADDRESS],
+  [/^\/tokens\/([^/]+)\/metadata$/, ADDRESS],
+  [/^\/bounties\/([^/]+)$/, BOUNTY_ID],
+];
+
+function decoded(value: string): string | null {
+  try { return decodeURIComponent(value); } catch { return null; }
+}
+
+/**
+ * True when the path names a coin, profile, token or bounty in a form that cannot exist. Decided
+ * from the URL alone, before the root loading boundary starts the stream: after that no file in
+ * the route can change the status any more.
+ */
+function malformedSegment(pathname: string): boolean {
+  for (const [route, valid] of CHECKED_SEGMENTS) {
+    const match = route.exec(pathname);
+    if (!match) continue;
+    const segment = decoded(match[1]);
+    return segment === null || !valid.test(segment);
+  }
+  return false;
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const malformed = malformedSegment(pathname);
   let destination: string | undefined;
   if (pathname === '/new') destination = '/explore?preset=new';
   const token = /^\/token\/(0x[0-9a-fA-F]{40})$/.exec(pathname);
@@ -82,9 +115,13 @@ export async function middleware(request: NextRequest) {
       missingCard = error instanceof PublicShareError && error.status === 404;
     }
   }
-  const response = destination
-    ? NextResponse.redirect(new URL(destination, request.url))
-    : NextResponse.next({ status: missingCard ? 404 : 200 });
+  // A malformed address or id answers the product's not-found page (app/not-found.tsx, built as
+  // /_not-found) with status 404: the middleware runs before the stream, so this status holds.
+  const response = malformed
+    ? NextResponse.rewrite(new URL('/_not-found', request.url), { status: 404 })
+    : destination
+      ? NextResponse.redirect(new URL(destination, request.url))
+      : NextResponse.next({ status: missingCard ? 404 : 200 });
 
   // Baseline security headers applied to EVERY route (incl. the charting
   // library branch below). HSTS forces TLS; nosniff blocks MIME-confusion
