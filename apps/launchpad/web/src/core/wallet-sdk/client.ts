@@ -1,3 +1,4 @@
+import { chainTiming } from '@/core/chain-timing';
 import { measureWalletOperation } from './measurement';
 import { getPaxeerRpcUrl } from '@/core/rpc';
 import { createPublicClient, createWalletClient, custom, defineChain, getAddress, http, type Address, type EIP1193Provider, type Hex } from 'viem';
@@ -19,7 +20,11 @@ export const paxeerWalletChain = defineChain({
 
 /** Public RPC reads do not authorize signing or imply wallet connection. */
 export function getPublicClient(rpcUrl: string = paxeerWalletChain.rpcUrls.default.http[0], signal?: AbortSignal) {
-  return createPublicClient({ chain: paxeerWalletChain, transport: http(rpcUrl, signal ? { fetchOptions: { signal }, retryCount: 0 } : undefined) });
+  return createPublicClient({
+    ...chainTiming,
+    chain: paxeerWalletChain,
+    transport: http(rpcUrl, { batch: true, retryCount: 0, fetchOptions: { signal } }),
+  });
 }
 
 export function getWalletClient(provider: EIP1193Provider) {

@@ -1,4 +1,5 @@
 'use client';
+import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { useState,useEffect,useMemo,useRef,useCallback } from 'react';
 import { useAccount,usePublicClient,useSwitchChain,useWalletClient } from 'wagmi';
 import { erc20Abi, formatUnits,getAddress } from 'viem';
@@ -51,7 +52,7 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
   useEffect(()=>{setInfo(null);},[provider,poolAddress]);
   useEffect(()=>{const controller=new AbortController();if(!provider||!/^0x[0-9a-fA-F]{40}$/.test(poolAddress))return;void provider.inspectPool(getAddress(poolAddress),controller.signal).then(value=>{if(!controller.signal.aborted)setInfo(value);}).catch(error=>{if(!controller.signal.aborted)setTransactionError(failureReason(error));});return()=>controller.abort();},[provider,poolAddress,refresh]);
   useEffect(()=>{setToastData(null);setAmount('');setTransactionError(null);setAllowance(null);},[address,poolAddress,sessionVersion]);
-  const balances=useLiveBalances({reader:balanceReader,usdl:provider?.deployment.usdl??null,token:info?.token??null,account:address??null,enabled:signedIn&&onMarketChain,scope:`${poolAddress}|${sessionVersion??''}`,intervalMs:4000});
+  const balances=useLiveBalances({reader:balanceReader,usdl:provider?.deployment.usdl??null,token:info?.token??null,account:address??null,enabled:signedIn&&onMarketChain,scope:`${poolAddress}|${sessionVersion??''}`,intervalMs:PAXEER_BLOCK_MS});
   const refreshBalances=balances.refresh;useEffect(()=>{if(refresh>0)refreshBalances();},[refresh,refreshBalances]);
   const usdlBalance=balances.usdl,tokenBalance=balances.token,balanceTimestamp=balances.observedAt,balanceError=balances.error;
   const {mint:mintPnlCard,reset:resetPnlMint,state:mintState,select:selectPnlFields,publish:publishPnlCard,refresh:refreshPnlCard,revoke:revokePnlCard}=useCardMinter();

@@ -1,4 +1,5 @@
 'use client';
+import { receiptTiming } from '@/core/chain-timing';
 import './rewards-presentation.css';
 import {useRef,useState,type ReactNode} from 'react';
 import {useAccount,usePublicClient} from 'wagmi';
@@ -134,8 +135,8 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
     assertAccount(scope);
     const hash=pending.hash!;
     setClaim({...current,kind:'pending',hash});
-    await publicClient.waitForTransactionReceipt({hash,confirmations:1,timeout:120000});
-    const result=await recovery.reconcile();
+    const receipt=await publicClient.waitForTransactionReceipt({...receiptTiming,hash,timeout:120000});
+    const result=await recovery.reconcile(undefined,receipt);
     assertAccount(scope);
     setClaim({...current,hash:result.record.hash,kind:result.outcome});
     void rewards.refetch();

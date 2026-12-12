@@ -1,3 +1,4 @@
+import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import {
   attemptState,
   EvidenceIntegrityError,
@@ -280,6 +281,7 @@ export class ReceiptRecoveryScheduler {
   }
 
   private async check(key: string, job: RecoveryJob): Promise<void> {
+    const started = Date.now();
     const controller = job.controller!;
     let receipt: ReceiptEvidence | undefined;
     let error: unknown;
@@ -331,10 +333,12 @@ export class ReceiptRecoveryScheduler {
         this.jobs.delete(key);
       else {
         const base = Math.min(10000, 500 * 2 ** Math.min(job.retries++, 5));
-        const delayMs = Math.max(
-          500,
-          Math.min(10000, Math.floor(base * (0.8 + Math.random() * 0.4))),
-        );
+        // A missing receipt is normal. Pace starts, including RPC time, and
+        // retain bounded backoff for outages and long-lived recovery jobs.
+        const delayMs =
+          !error && state !== 'delayed'
+            ? Math.max(0, PAXEER_BLOCK_MS - (Date.now() - started))
+            : Math.max(500, Math.min(10000, Math.floor(base * (0.8 + Math.random() * 0.4))));
         job.due = Date.now() + delayMs;
         this.observe?.({
           kind: 'retry_scheduled',
