@@ -28,7 +28,7 @@ import LiveStream from './live-stream';
 const TvChart = dynamic(() => import('./tv-chart'), { ssr: false, loading: PriceChartSkeleton });
 
 function PriceChartSkeleton() {
-  return <Skeleton variant="block" className="h-[calc(var(--sl-space)*164)] lg:h-[calc(var(--sl-space)*150)]" label="price chart" />;
+  return <Skeleton variant="block" className="h-[calc(var(--sl-space)*164)] lg:h-[calc(var(--sl-space)*123)]" label="price chart" />;
 }
 
 function TradePanelSkeleton() {

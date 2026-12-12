@@ -84,6 +84,14 @@ function compact(document, roots, base, indexName) {
     for (const key of ['anyOf', 'oneOf']) {
       if (schema[key] && only(key)) return { [key]: schema[key].map(lower) };
     }
+    // The same leaf tests occur with hundreds of different bounds. Keep the
+    // constants in the lazy plans and share the code for these exact shapes.
+    // Formats, unions of types and any unfamiliar keyword still go through Ajv.
+    if ((schema.type === 'string' && only('type', 'pattern', 'minLength', 'maxLength', 'enum')) ||
+        (schema.type === 'integer' && only('type', 'minimum', 'maximum', 'enum'))) {
+      ajv.validateSchema(schema, true);
+      return schema;
+    }
     if (schema.type === 'object' && schema.properties && typeof schema.additionalProperties === 'boolean' &&
         only('type', 'properties', 'required', 'additionalProperties')) {
       const properties = {};
