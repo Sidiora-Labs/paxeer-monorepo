@@ -18,6 +18,7 @@ import {
   type PrivateFixtureAuthorityProfileV1,
 } from '@/core/runtime-authority';
 import { TradeExecutionProvider } from '@/widgets/trading/transaction-controls/providers';
+import { chainReadClient } from '@/core/chain-reads';
 import { paxeer } from '@/core/wagmi-config';
 import { PRIVATE_FIXTURE_WAGMI_STORAGE_KEY } from '@/core/network/deployment';
 
@@ -36,9 +37,7 @@ export function createPrivateFixtureWagmiConfig(profile: PrivateFixtureAuthority
     ],
     connectors: [injected()],
     storage: createPrivateFixtureWagmiStorage(),
-    transports: {
-      125: http(profile.publicRPC, { batch: { batchSize: 1024, wait: 16 }, retryCount: 0 }),
-    },
+    client: ({ chain }) => chainReadClient(chain, http(profile.publicRPC, { retryCount: 0 })),
     ssr: true,
   });
 }

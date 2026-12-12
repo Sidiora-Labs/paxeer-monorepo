@@ -1,3 +1,4 @@
+import { chainReadClient } from '@/core/chain-reads';
 import { http, fallback, createConfig, createStorage, cookieStorage, type CreateConnectorFn } from 'wagmi';
 import { type Chain } from 'viem';
 import { injected, walletConnect } from 'wagmi/connectors';
@@ -67,13 +68,12 @@ function createConnectors(rpcUrl: string): CreateConnectorFn[] {
 export function createWagmiConfig() {
   const [primaryRpcUrl, fallbackRpcUrl] = getPaxeerRpcUrls();
   const primaryRpc = http(primaryRpcUrl, {
-    batch: { batchSize: 1024, wait: 16 },
-    retryCount: 2,
+    retryCount: 0,
   });
   const transports = fallbackRpcUrl
     ? fallback(
-        [primaryRpc, http(fallbackRpcUrl, { batch: true, retryCount: 1 })],
-        { rank: { interval: 60_000 } },
+        [primaryRpc, http(fallbackRpcUrl, { retryCount: 0 })],
+        { retryCount: 1, rank: { interval: 60_000 } },
       )
     : primaryRpc;
   return createConfig({
@@ -81,9 +81,7 @@ export function createWagmiConfig() {
     connectors: createConnectors(primaryRpcUrl),
     multiInjectedProviderDiscovery: true,
     storage: createStorage({ storage: cookieStorage }),
-    transports: {
-      [paxeer.id]: transports,
-    },
+    client: ({ chain }) => chainReadClient(chain, transports),
     ssr: true,
   });
 }

@@ -40,6 +40,13 @@ class WalletChainStore {
         let body = '';
         for await (const chunk of request) body += chunk;
         const input = JSON.parse(body) as { id: number; method: string; params: unknown[] };
+        // This store implements direct ERC20 reads only. Refuse deployless
+        // envelopes so the existing budgets still count actual token reads.
+        if (input.method === 'eth_call' && !(input.params[0] as { to?: Address }).to) {
+          response.setHeader('Content-Type', 'application/json');
+          response.end(JSON.stringify({ jsonrpc: '2.0', id: input.id, error: { code: -32602, message: 'missing to' } }));
+          return;
+        }
         this.requests.push({ method: input.method, params: input.params });
         for (const observer of this.observers) observer();
         const result = await this.read(input.method, input.params);
