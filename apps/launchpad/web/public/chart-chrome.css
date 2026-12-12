@@ -1,0 +1,76 @@
+/* The chart's own document. Colours arrive as custom properties read from the page's tokens
+   when the chart is ready and again on a scheme change (see tv-chart.tsx); nothing here adds
+   a colour. Served from the site root as /chart-chrome.css. */
+
+@font-face {
+  font-family: Manrope;
+  src: url('/fonts/manrope-regular.otf') format('opentype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Manrope;
+  src: url('/fonts/manrope-medium.otf') format('opentype');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: Manrope;
+  src: url('/fonts/manrope-semibold.otf') format('opentype');
+  font-weight: 600;
+  font-display: swap;
+}
+
+/* One surface: the card's. */
+html,
+body,
+.chart-page,
+.chart-container,
+.layout__area--center,
+.layout__area--right,
+div[class*='loading-screen'] {
+  background: var(--sl-chart-surface, var(--tv-color-pane-background)) !important;
+}
+
+/* The bar under the chart (ranges, go to date, clock, percent, log, auto): the card surface,
+   the card hairline above it (the library's own 1 px top edge, so its layout keeps its height),
+   the interval row's side padding, muted text and the chosen entry in primary text. */
+.chart-controls-bar {
+  background: var(--sl-chart-surface, var(--tv-color-platform-background)) !important;
+  border-top-color: var(--sl-chart-hairline, transparent) !important;
+  box-shadow: none !important;
+}
+.chart-controls-bar [class*='toolbar-'] {
+  padding-inline: 8px;
+  box-shadow: none !important;
+}
+.chart-controls-bar button {
+  color: var(--sl-chart-bar-text, inherit);
+}
+.chart-controls-bar button:hover,
+.chart-controls-bar button[class*='isActive'],
+.chart-controls-bar button[class*='selected'],
+.chart-controls-bar button[aria-pressed='true'],
+.chart-controls-bar button[aria-checked='true'],
+.chart-controls-bar button[aria-selected='true'] {
+  color: var(--sl-chart-bar-text-active, inherit) !important;
+}
+.chart-controls-bar [class*='slider-'] [class*='inner-'] {
+  background-color: transparent !important;
+}
+.chart-controls-bar [class*='separator-'] {
+  background: var(--sl-chart-hairline, transparent) !important;
+}
+
+/* The legend: muted titles; its values keep the candle colours the library gives them. */
+[data-name='legend-source-title'],
+[data-name='legend-source-description'],
+[data-name='legend-source-interval'] {
+  color: var(--sl-chart-legend-text, inherit) !important;
+}
+
+/* The pane separator and any pane border read as the card's hairline. */
+.chart-markup-table .pane-separator,
+div[class*='paneSeparator'] {
+  background: var(--sl-chart-hairline, transparent) !important;
+}

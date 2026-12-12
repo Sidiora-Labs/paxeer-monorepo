@@ -124,10 +124,24 @@
   --sl-percent-down: var(--sl-danger);
   --sl-percent-down-soft: var(--sl-danger-soft);
   --sl-percent-flat: var(--sl-text-muted);
-  --sl-candle-up: var(--sl-accent);
-  --sl-candle-down: var(--sl-danger);
+  /* Candles rise and fall in the same roles as the Change figures. */
+  --sl-candle-up: var(--sl-percent-up);
+  --sl-candle-down: var(--sl-percent-down);
   --sl-chart-grid: var(--sl-surface-3);
   --sl-chart-crosshair: var(--sl-text-faint);
+  /* The trading chart sits in a surface-1 card: pane, scales, the bar under it and its loading
+     screen paint the card's surface; the grid is the card hairline at low strength. */
+  --sl-chart-surface: var(--sl-surface-1);
+  --sl-chart-hairline: var(--sl-surface-3);
+  --sl-chart-grid-strength: 0.5;
+  --sl-chart-scale-text: var(--sl-text-faint);
+  --sl-chart-scale-size: var(--sl-text-num-sm);
+  --sl-chart-legend-text: var(--sl-text-muted);
+  --sl-chart-label: var(--sl-floating-layer-background);
+  --sl-chart-bar-text: var(--sl-text-muted);
+  --sl-chart-bar-text-active: var(--sl-text);
+  --sl-chart-bar-chosen: var(--sl-surface-3);
+  --sl-chart-bar-hover: var(--sl-surface-hover);
   --sl-track: var(--sl-surface-3);
   --sl-track-fill: var(--sl-accent);
   --sl-rank-1: var(--sl-warning);
