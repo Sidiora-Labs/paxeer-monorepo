@@ -65,7 +65,7 @@ function CreateLink({ className }: { className?: string }) {
  * deposit opens the deposit panel.
  */
 export default function WalletButton({ search }: { search?: ReactNode } = {}) {
-  const { session } = useAccountSession();
+  const { session, recovery } = useAccountSession();
   const { address, isConnected, isReconnecting, chainId, connector } = useAccount();
   const { openModal, open: signInWaiting } = useAuthModal();
   const pathname = usePathname();
@@ -85,8 +85,8 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
     await Promise.all([signOutAccount(), embedded && disconnectAsync({ connector })]);
   };
 
-  if (!session && isReconnecting && address) {
-    return <Skeleton className="h-10 w-20 rounded-sm" />;
+  if (!session && (recovery === 'pending' || (isReconnecting && address))) {
+    return <span role="status" aria-label="Restoring account" className="sl-skeleton block size-avatar-lg rounded-pill" />;
   }
 
   if (!session || !wallet) {

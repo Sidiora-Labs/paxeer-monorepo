@@ -60,21 +60,21 @@ function SignInDialog() {
   const { disconnectAsync } = useDisconnect();
   const { switchChainAsync } = useSwitchChain();
   const runtime = useWalletRuntime();
-  const { session, authenticate, authenticating, error: loginError } = useAccountSession();
+  const { recovery, session, authenticate, authenticating, error: loginError } = useAccountSession();
   const paxeer = usePaxeerOptional();
   const embedded = activeConnector?.id === PAXEER_CONNECTOR_ID;
   const embeddedAddress = embedded && accountStatus === 'connected' && chainId === 125 &&
     address && address.toLowerCase() === paxeer?.publicWallet?.address.toLowerCase() ? address : null;
   const attempted = useRef<string | null>(null);
 
-  // The launchpad still requires its own verified SIWE proof after a reload.
-  // Only a matching embedded session can sign that challenge without a prompt.
+  // Only a fresh embedded login needs a proof. Never sign over a pending or
+  // refused cookie refresh, even if the embedded SDK is still authenticated.
   useEffect(() => {
     if (!embedded) attempted.current = null;
-    if (window.location.pathname === '/auth/callback' || !embeddedAddress || session || authenticating || attempted.current === embeddedAddress) return;
+    if (recovery !== 'guest' || window.location.pathname === '/auth/callback' || !embeddedAddress || session || authenticating || attempted.current === embeddedAddress) return;
     attempted.current = embeddedAddress;
     void authenticate();
-  }, [authenticate, authenticating, embedded, embeddedAddress, session]);
+  }, [authenticate, authenticating, embedded, embeddedAddress, recovery, session]);
 
   useEffect(() => {
     if (embedded && loginError) openModal(loginError);

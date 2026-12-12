@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyn
 import { useAccount, useConnect } from 'wagmi';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { BrowserIdentitySession, LoginConsent } from './auth';
+import { AccountRecoveryProvider } from './account-restore';
 import { useAuthModal } from '@/shell/auth-modal-store';
 import { backendOrigins } from '@/core/backend-origins';
 import { connectorProvider, getPublicClient, isWalletProvider, PaxeerWallet } from './client';
@@ -117,7 +118,13 @@ export function WalletRuntimeProvider({ children, authority }: { children: React
     },
     clearSigningAccess() { sessions.disconnect(); identity?.invalidate(); setWallet(undefined); activeProvider.current = undefined; },
   };
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  return (
+    <Context.Provider value={value}>
+      <AccountRecoveryProvider sessions={sessions} signer={value.wallet} failed={!value.wallet && !!providerError}>
+        {children}
+      </AccountRecoveryProvider>
+    </Context.Provider>
+  );
 }
 export function useWalletRuntime() {
   const runtime = useContext(Context);

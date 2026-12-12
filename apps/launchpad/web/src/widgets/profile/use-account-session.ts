@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { AccountRecovery } from '@/core/wallet-sdk/account-restore';
 import { useAccount } from 'wagmi';
 import { useQueryClient } from '@tanstack/react-query';
 import { getAddress } from 'viem';
@@ -9,6 +10,7 @@ const serverSnapshot = () => null;
 let activeAccountViews = 0;
 export function useAccountSession() {
   const wallet = useAccount();
+  const recovery = useContext(AccountRecovery);
   useEffect(() => { activeAccountViews++; return () => { activeAccountViews--; if (activeAccountViews === 0) clearAccountSession(false); }; }, []);
   const queryClient = useQueryClient();
   registerAccountInvalidator(queryClient, () => {
@@ -20,11 +22,6 @@ export function useAccountSession() {
   const [error, setError] = useState<string | null>(null);
   const matches = !!snapshot && Date.parse(snapshot.session.accessExpiresAt) > Date.now() && !!wallet.address && wallet.isConnected && wallet.chainId === 125 && snapshot.session.wallet.toLowerCase() === wallet.address.toLowerCase();
   useEffect(() => { if (snapshot && !matches) clearAccountSession(); }, [snapshot, matches]);
-  useEffect(() => {
-    const clear = () => clearAccountSession();
-    window.addEventListener('pagehide', clear);
-    return () => window.removeEventListener('pagehide', clear);
-  }, []);
   useEffect(() => {
     if (!snapshot || !wallet.connector) return;
     let disposed = false;
@@ -72,5 +69,5 @@ export function useAccountSession() {
     }
     finally { clearTimeout(deadline); unsubscribe(); setAuthenticating(false); }
   }
-  return { session: matches ? snapshot : null, authenticating, error, authenticate, signOut: signOutAccount };
+  return { recovery, session: matches ? snapshot : null, authenticating, error, authenticate, signOut: signOutAccount };
 }
