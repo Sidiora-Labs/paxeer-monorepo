@@ -724,6 +724,19 @@ async function historicalValuationBars(
 ): Promise<Map<string, Bar>> {
   const result = new Map<string, Bar>();
   if (!candles.length) return result;
+  // TVChart supplies the pool token's verified issuance. Launch supply is fixed,
+  // so its value at every fill is known even before live stats or archive reads.
+  if (verifiedSupply) {
+    for (const candle of candles) {
+      if (candle.close.baseAsset.decimals !== verifiedSupply.decimals)
+        throw new Error('Historical supply decimals mismatch');
+      result.set(
+        `${candle.start}:${candle.revision}`,
+        canonicalCandleToDisplayBar(candle, 'mcap', verifiedSupply)
+      );
+    }
+    return result;
+  }
   const end =
     Date.parse(candles[candles.length - 1].start) / 1000 + resolutionToSeconds(resolution);
   for (
@@ -758,8 +771,8 @@ async function historicalValuationBars(
     };
     const data = record(await response.json());
     if (
-      !((data.s === 'ok' && data.valuationAvailable === true) ||
-        (verifiedSupply && data.s === 'unavailable' && data.valuationAvailable === false)) ||
+      data.s !== 'ok' ||
+      data.valuationAvailable !== true ||
       data.valuationBasis !== 'total_supply_valuation' ||
       typeof data.snapshotId !== 'string' ||
       data.snapshotId.length === 0 ||
@@ -773,19 +786,6 @@ async function historicalValuationBars(
     for (let index = 0; index < windowCandles.length; index++) {
       const candle = windowCandles[index];
       const valuation = record(data.valuations[index]);
-      // The archive can lack a supply read even for a verified launch token.
-      // Only use unchanged issuance for an explicitly missing historical read.
-      if (
-        data.valuationAvailable === false &&
-        valuation.available === false &&
-        valuation.reason === 'historical_supply_unavailable' &&
-        valuation.valuationBasis === 'total_supply_valuation' &&
-        data.t[index] === Date.parse(candle.start) / 1000 &&
-        verifiedSupply && verifiedSupply.decimals === candle.close.baseAsset.decimals
-      ) {
-        result.set(`${candle.start}:${candle.revision}`, canonicalCandleToDisplayBar(candle, 'mcap', verifiedSupply));
-        continue;
-      }
       if (
         data.t[index] !== Date.parse(candle.start) / 1000 ||
         valuation.available !== true ||
@@ -1567,7 +1567,7 @@ export function createReplayUdfDatafeed(
     if (!candles.length) return;
     if (valuationError !== undefined) throw valuationError;
     try {
-      const valued = candles.every(
+      const valued = !supply && candles.every(
         (candle) => candle.seriesModelVersion === 'development-positioned-candles-v1'
       )
         ? await historicalDevelopmentValuationBars(candles, signal)
@@ -1577,8 +1577,7 @@ export function createReplayUdfDatafeed(
             signal,
             snapshotId,
             authority?.valuationOrigin,
-            currentStats()?.supplyValuationQuality === 'verified' &&
-              currentStats()?.totalSupplyRaw === supply?.raw ? supply : undefined
+            supply
           );
       signal.throwIfAborted();
       if (disposed) return;
@@ -2406,8 +2405,27 @@ export function createReplayUdfDatafeed(
         sub.requests.add(controller);
       });
       void readHistory(resolution, period.from, period.to, controller)
-        .then((page) => {
+        .then(async (page) => {
           if (disposed || controller.signal.aborted) return;
+          // TradingView treats noData as the end of history. On a quiet pool its
+          // initial countBack window can be entirely newer than the last fill.
+          if (
+            mode === 'mcap' && supply && period.firstDataRequest && period.countBack &&
+            !page.items.length && period.from > 0
+          ) {
+            const { timeframe, seconds } = chartResolution(resolution);
+            const prior = knownBefore(timeframe, period.from * 1000) ??
+              await readPredecessor(
+                resolution, period.from, controller.signal, authority?.apiOrigin ?? globalThis.location?.origin
+              );
+            if (prior) {
+              // Include at least one trading day around the last candle for sparse intraday series.
+              const end = Date.parse(prior.start) / 1000 + seconds;
+              const span = Math.max(86_400, period.countBack * seconds);
+              page = await readHistory(resolution, Math.max(0, end - span), period.from, controller);
+            }
+            if (disposed || controller.signal.aborted) return;
+          }
           historyError = undefined;
           // Every bar opens at the close of the bar before it; the first one at the close of the
           // candle read with the page (or the coin's starting value), so no handed bar changes later.

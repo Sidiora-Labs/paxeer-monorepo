@@ -12,6 +12,7 @@ import {
 import { expect, test } from 'vitest';
 import {
   canonicalCandleToDisplayBar,
+  CHART_RESOLUTIONS,
   createReplayUdfDatafeed,
   registerChartReplayTransport,
   resolutionToWsTimeframe,
@@ -399,12 +400,12 @@ async function pageBoundaryKeepsContinuity() {
 }
 test(pageBoundaryKeepsContinuity, pageBoundaryKeepsContinuity);
 
-async function liveBarOpensAtThePreviousClose() {
+async function liveBarOpensAtThePreviousClose(mode: ChartMode) {
   await withPeer(async (peer) => {
     const release = bind(peer);
     peer.setCandles(sixSingleTrades);
     peer.setSnapshot(sixSingleTrades.at(-1)!);
-    const feed = feedFor(peer);
+    const feed = feedFor(peer, mode);
     const ticks: Bar[] = [];
     try {
       const bars = await history(feed, base - 10 * minute, base + 20 * minute);
@@ -416,26 +417,46 @@ async function liveBarOpensAtThePreviousClose() {
       peer.update(next);
       await until(() => ticks.at(-1)?.time === Date.parse(next.start));
       expect(ticks.at(-1)!.open).toBe(bars.at(-1)!.close);
-      expectJoined([bars.at(-1)!, ticks.at(-1)!], [sixSingleTrades.at(-1)!, next]);
+      expectJoined([bars.at(-1)!, ticks.at(-1)!], [sixSingleTrades.at(-1)!, next], mode);
       const opened = ticks.at(-1)!.open;
       const updated = candleAt(base + 18 * minute, [800_000, 600_000, 1_900_000, 1_000_000], String(BigInt(next.revision) + 1n));
       peer.update(updated);
-      await until(() => ticks.at(-1)?.close === served(updated).close);
+      await until(() => ticks.at(-1)?.close === served(updated, mode).close);
       expect(ticks.at(-1)!.open, 'an update keeps the open').toBe(opened);
-      expect(ticks.at(-1)!.high).toBe(served(updated).high);
-      expect(ticks.at(-1)!.low).toBe(served(updated).low);
+      expect(ticks.at(-1)!.high).toBe(served(updated, mode).high);
+      expect(ticks.at(-1)!.low).toBe(served(updated, mode).low);
       const after = candleAt(base + 25 * minute, [1_250_000]);
       peer.update(after);
       await until(() => ticks.at(-1)?.time === Date.parse(after.start));
-      expect(ticks.at(-1)!.open).toBe(served(updated).close);
-      expectJoined(ticks.slice(-1), [after]);
+      expect(ticks.at(-1)!.open).toBe(served(updated, mode).close);
+      expectJoined(ticks.slice(-1), [after], mode);
     } finally {
       feed.dispose();
       release();
     }
   });
 }
-test(liveBarOpensAtThePreviousClose, liveBarOpensAtThePreviousClose, 15000);
+test.each(['price', 'mcap'] as const)('live %s bars open at the previous close', liveBarOpensAtThePreviousClose, 15000);
+
+test('fixed supply keeps the series across all interval changes and back to 1m', async () => {
+  await withPeer(async (peer) => {
+    const feed = feedFor(peer, 'mcap');
+    try {
+      for (const resolution of [...Object.keys(CHART_RESOLUTIONS), '1']) {
+        const { timeframe, seconds } = CHART_RESOLUTIONS[resolution as keyof typeof CHART_RESOLUTIONS];
+        const rows = sixSingleTrades.map((candle, i) => ({
+          ...candle, interval: timeframe, start: new Date((base + i * seconds) * 1000).toISOString(),
+        }));
+        peer.setCandles(rows);
+        const bars = await new Promise<Bar[]>((resolve, reject) =>
+          feed.getBars({}, resolution, { from: base, to: base + rows.length * seconds }, resolve, reject));
+        expectJoined(bars, rows, 'mcap');
+      }
+    } finally {
+      feed.dispose();
+    }
+  });
+}, 15000);
 
 async function marketCapBarsAreContinuous() {
   await withPeer(async (peer) => {
