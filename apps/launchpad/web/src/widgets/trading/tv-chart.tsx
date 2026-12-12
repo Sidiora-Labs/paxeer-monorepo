@@ -729,6 +729,10 @@ export default function TvChart({
   }, [poolAddress, mode, feedSupply, retryGeneration, market]);
 
   useEffect(() => {
+    datafeedRef.current?.setSnapshotStats(snapshot.data?.stats ?? null);
+  }, [snapshot.data?.stats, poolAddress, mode, feedSupply, retryGeneration, market]);
+
+  useEffect(() => {
     if (!containerRef.current) return;
     const datafeed = datafeedRef.current;
     const constructor: { widget: ChartingLibraryWidgetConstructor } | undefined =
@@ -767,6 +771,7 @@ export default function TvChart({
       const widget = new constructor.widget({
         container: containerRef.current,
         datafeed: feed,
+        custom_formatters: { priceFormatterFactory: () => datafeed.priceFormatter },
         symbol: symbolRef.current || poolAddress,
         interval: startInterval as ResolutionString,
         library_path: TV_LIB_PATH,

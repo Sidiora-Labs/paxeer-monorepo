@@ -44,7 +44,7 @@ function RecentPairRow({ row, active, loadingPrice }: { row: RecentRow; active: 
           </span>
         )}
       <span data-numeric className={cn('truncate text-right text-xs tabular-nums', row.mcap === null ? 'text-text-faint' : 'text-text')}>
-        <span className="sr-only">Market cap </span>{formatCompactUsd(row.mcap)}
+        <span className="sr-only">Market cap </span>{formatCompactUsd(row.mcapRaw, { raw: true, compact: true })}
       </span>
       <IconButton label={`Remove ${row.symbol} from recently viewed`} icon={<Trash2 />} size="sm" className="relative z-10" onClick={() => removeRecentPool(row.poolAddress)} />
     </li>

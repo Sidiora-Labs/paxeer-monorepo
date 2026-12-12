@@ -147,7 +147,7 @@ function CoinCell({ row }: CoinCellProps) {
           <span data-coin-name="" title={row.name} className="block truncate text-base font-semibold text-text">
             <span className="sr-only">Rank {row.rank}, </span>
             {row.name}
-            <span className="sr-only">{row.mcap === null ? ', no market cap yet' : `, market cap ${formatCompactUsd(row.mcap)}`}</span>
+            <span className="sr-only">{row.mcap === null ? ', no market cap yet' : `, market cap ${formatCompactUsd(row.mcapRaw, { raw: true, compact: true })}`}</span>
           </span>
         </CoinIdentity>
       </Link>
@@ -190,7 +190,7 @@ export function ExploreRow({ row, columns, density, starred, onToggleStar, perio
       : <span className="inline-flex items-center"><GraphCell closes={sparkline.data?.closes ?? []} change={change} /><MarketReadNotice title="Price chart" failed={sparkline.isError} retained={sparkline.data !== undefined} error={sparkline.error} onRetry={() => { void sparkline.refetch(); }} /></span>,
     mcap: row.mcap === null
       ? <StatDash reason={row.mcapReason ?? 'No market cap yet'} subject="Market cap" />
-      : <span data-numeric title={row.circulatingMcapRaw ? `Circulating market cap ${formatCompactUsd(row.circulatingMcapRaw, { raw: true, compact: true })}` : undefined} className="text-base font-semibold tabular-nums text-text">{formatCompactUsd(row.mcap)}</span>,
+      : <span data-numeric title={row.circulatingMcapRaw ? `Circulating market cap ${formatCompactUsd(row.circulatingMcapRaw, { raw: true, compact: true })}` : undefined} className="text-base font-semibold tabular-nums text-text">{formatCompactUsd(row.mcapRaw, { raw: true, compact: true })}</span>,
     change: <StatChange change={change} variant="text" size="md" decimals={1} className="font-semibold" />,
     ath: <AthCell share={null} value={null} />,
     age: <AgeChip iso={row.createdAtMs} className="text-sm text-text-muted" />,

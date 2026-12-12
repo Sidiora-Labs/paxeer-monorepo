@@ -1,3 +1,4 @@
+import { chartFormatter, chartQuote } from './chart-quote';
 import { displayCoinText } from '@/utils/coin-text';
 import { launchpadGeometry, launchpadMarkColors } from '@/app/presentation-tokens';
 import { dataApiUrl } from '@/core/sdk-config';
@@ -626,7 +627,12 @@ export type ChartReplayBinding = {
   signal: AbortSignal;
 };
 export interface ChartMarketSource {
-  getSnapshot(): { firstStateReady: boolean; noTradesYet: boolean };
+  getSnapshot(): {
+    firstStateReady: boolean;
+    noTradesYet: boolean;
+    stats?: V2ContractTypes['PoolStats'] | null;
+    rows?: readonly V2ContractTypes['Trade'][];
+  };
   subscribe(listener: () => void): () => void;
 }
 let chartReplayBinding: ChartReplayBinding | undefined;
@@ -708,7 +714,8 @@ async function historicalValuationBars(
   resolution: string,
   signal: AbortSignal,
   snapshotId?: string,
-  valuationOrigin?: string
+  valuationOrigin?: string,
+  verifiedSupply?: CanonicalSupply
 ): Promise<Map<string, Bar>> {
   const result = new Map<string, Bar>();
   if (!candles.length) return result;
@@ -746,8 +753,8 @@ async function historicalValuationBars(
     };
     const data = record(await response.json());
     if (
-      data.s !== 'ok' ||
-      data.valuationAvailable !== true ||
+      !((data.s === 'ok' && data.valuationAvailable === true) ||
+        (verifiedSupply && data.s === 'unavailable' && data.valuationAvailable === false)) ||
       data.valuationBasis !== 'total_supply_valuation' ||
       typeof data.snapshotId !== 'string' ||
       data.snapshotId.length === 0 ||
@@ -761,6 +768,19 @@ async function historicalValuationBars(
     for (let index = 0; index < windowCandles.length; index++) {
       const candle = windowCandles[index];
       const valuation = record(data.valuations[index]);
+      // The archive can lack a supply read even for a verified launch token.
+      // Only use unchanged issuance for an explicitly missing historical read.
+      if (
+        data.valuationAvailable === false &&
+        valuation.available === false &&
+        valuation.reason === 'historical_supply_unavailable' &&
+        valuation.valuationBasis === 'total_supply_valuation' &&
+        data.t[index] === Date.parse(candle.start) / 1000 &&
+        verifiedSupply && verifiedSupply.decimals === candle.close.baseAsset.decimals
+      ) {
+        result.set(`${candle.start}:${candle.revision}`, canonicalCandleToDisplayBar(candle, 'mcap', verifiedSupply));
+        continue;
+      }
       if (
         data.t[index] !== Date.parse(candle.start) / 1000 ||
         valuation.available !== true ||
@@ -943,19 +963,22 @@ export function exactChartRatio(numerator: string, denominator: string): string 
   return remainder === 0n ? `${whole}.${decimals}` : `${numerator}/${denominator}`;
 }
 /** One price list row; with `open` (the close before it) the row opens there, as the chart draws it. */
-export function canonicalCandleTableRow(value: unknown, open?: ChartPriceRatio): ChartTableRow {
+export function canonicalCandleTableRow(value: unknown, open?: ChartPriceRatio, spotWad?: string | null): ChartTableRow {
   const candle = decodeV2Contract('Candle', value);
   canonicalCandleToDisplayBar(candle);
   const price = (value: ChartPriceRatio) => exactChartRatio(value.numerator, value.denominator);
   const opening = open ?? candle.open;
+  const close = spotWad ? { numerator: spotWad, denominator: '1000000000000000000' } : candle.close;
+  const high = ratioBelow(candle.high, opening) ? opening : candle.high;
+  const low = ratioBelow(opening, candle.low) ? opening : candle.low;
   return {
     start: candle.start,
     interval: candle.interval,
     revision: candle.revision,
     open: price(opening),
-    high: price(ratioBelow(candle.high, opening) ? opening : candle.high),
-    low: price(ratioBelow(opening, candle.low) ? opening : candle.low),
-    close: price(candle.close),
+    high: price(ratioBelow(high, close) ? close : high),
+    low: price(ratioBelow(close, low) ? close : low),
+    close: price(close),
     volumeUsdl: exactChartRatio(candle.volumeUsdlRaw, '1000000'),
     volumeTokenRaw: candle.volumeTokenRaw,
   };
@@ -1090,7 +1113,7 @@ export function createReplayUdfDatafeed(
   poolAddress: string,
   mode: ChartMode = 'price',
   onFreshness: (value: ChartFreshness) => void = () => {},
-  _supply?: CanonicalSupply,
+  supply?: CanonicalSupply,
   authority?: { apiOrigin: string; valuationOrigin: string },
   onView: (view: ChartAccessibleView) => void = () => {},
   onValuation: (state: ValuationState) => void = () => {},
@@ -1198,7 +1221,8 @@ export function createReplayUdfDatafeed(
               ? previous.close
               : starting && seriesFirst.get(candle.interval) === candle.start
                 ? starting.price
-                : undefined
+                : undefined,
+            markedStats(candle)?.spotPriceWad
           )
         );
       previous = candle;
@@ -1347,6 +1371,35 @@ export function createReplayUdfDatafeed(
       if (annotationRequest === controller) annotationRequest = undefined;
     }
   }
+  let snapshotStats: V2ContractTypes['PoolStats'] | null = null;
+  const currentStats = () => marketState?.stats ?? snapshotStats;
+  const currentQuote = () => chartQuote(currentStats(), mode);
+
+  // The stats watermark may be a later trade in another pool. Match the actual
+  // latest fill, never the last element of an arbitrary history page.
+  function markedStats(candle: CanonicalCandle) {
+    const stats = currentStats();
+    const source = candle.close.source;
+    const position = source.position;
+    if (!stats || !position || stats.poolAddress.toLowerCase() !== poolAddress.toLowerCase())
+      return null;
+    const latest = marketState?.rows?.[0];
+    if (latest ? latest.eventId !== source.sourceEventId :
+      historyWatermark?.height !== position.height || historyWatermark.blockHash !== position.blockHash)
+      return null;
+    if (BigInt(stats.watermark.height) < BigInt(position.height) ||
+        (stats.watermark.height === position.height && stats.watermark.blockHash !== position.blockHash))
+      return null;
+    return stats;
+  }
+
+  function markClose(candle: CanonicalCandle, bar: Bar): Bar {
+    const quote = chartQuote(markedStats(candle), mode);
+    if (!quote) return bar;
+    const close = quote.value;
+    return { ...bar, close, high: Math.max(bar.high, close), low: Math.min(bar.low, close) };
+  }
+
   const display = (candle: CanonicalCandle) =>
     mode === 'price'
       ? canonicalCandleToDisplayBar(candle, 'price')
@@ -1380,7 +1433,7 @@ export function createReplayUdfDatafeed(
   /** The bar handed to the chart for `candle`: it opens at the close of the candle before it. */
   function drawn(candle: CanonicalCandle): Bar | undefined {
     const bar = display(candle);
-    return bar && continuousBar(bar, openingValue(candle));
+    return bar && markClose(candle, continuousBar(bar, openingValue(candle)));
   }
   function readStartingReference(origin: string | undefined): Promise<void> {
     startingRead ??= (async () => {
@@ -1516,7 +1569,9 @@ export function createReplayUdfDatafeed(
             resolution,
             signal,
             snapshotId,
-            authority?.valuationOrigin
+            authority?.valuationOrigin,
+            currentStats()?.supplyValuationQuality === 'verified' &&
+              currentStats()?.totalSupplyRaw === supply?.raw ? supply : undefined
           );
       signal.throwIfAborted();
       if (disposed) return;
@@ -2182,12 +2237,24 @@ export function createReplayUdfDatafeed(
     }
   };
   let marketState = market?.getSnapshot();
+  function refreshQuote() {
+    for (const sub of subscriptions.values()) {
+      const interval = resolutionToWsTimeframe(sub.resolution);
+      const last = knownBefore(interval, Infinity);
+      if (!last || Date.parse(last.start) < sub.lastTime) continue;
+      const bar = drawn(last);
+      if (bar) emitBar(sub, bar, true);
+    }
+    if (visibleCandles.size) publishView();
+  }
   const releaseMarket = market?.subscribe(() => {
     const next = market.getSnapshot();
     const changed =
       next.firstStateReady !== marketState?.firstStateReady ||
       next.noTradesYet !== marketState?.noTradesYet;
+    const quoteChanged = next.stats !== marketState?.stats || next.rows?.[0] !== marketState?.rows?.[0];
     marketState = next;
+    if (quoteChanged) refreshQuote();
     if (changed) for (const sub of subscriptions.values()) void recover(sub, true);
   });
   const sessionChanged = () => {
@@ -2211,6 +2278,11 @@ export function createReplayUdfDatafeed(
   if (typeof window !== 'undefined') window.addEventListener('online', online);
   return {
     ...metadata,
+    priceFormatter: chartFormatter(mode, currentQuote),
+    setSnapshotStats(stats: V2ContractTypes['PoolStats'] | null) {
+      snapshotStats = stats;
+      if (!marketState?.stats) refreshQuote();
+    },
     onReady: (callback: (config: Record<string, unknown>) => void) =>
       metadata.onReady((config) => callback({ ...config, supports_marks: true })),
     getBars: (
@@ -2258,7 +2330,8 @@ export function createReplayUdfDatafeed(
             const bar = display(candle);
             if (!bar)
               throw new Error('Historical total supply valuation unavailable for candle revision');
-            bars.push(continuousBar(bar, previous ? previous.close : openingValue(candle)));
+            const continuous = continuousBar(bar, previous ? previous.close : openingValue(candle));
+            bars.push(markClose(candle, continuous));
             previous = bar;
           }
           for (const sub of owners)

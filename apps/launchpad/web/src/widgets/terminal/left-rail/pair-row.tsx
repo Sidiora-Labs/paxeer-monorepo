@@ -37,7 +37,7 @@ export function PairRow({ row, active, now }: PairRowProps) {
             className="min-w-0 [@media(max-width:834px)]:min-w-touch-target-min truncate text-sm font-semibold text-text after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-focus"
           >
             {row.name}
-            <span className="sr-only">{`, ${row.name}, market cap ${row.mcap === null ? 'not available yet' : formatCompactUsd(row.mcap)}`}</span>
+            <span className="sr-only">{`, ${row.name}, market cap ${row.mcap === null ? 'not available yet' : formatCompactUsd(row.mcapRaw, { raw: true, compact: true })}`}</span>
           </Link>
           <span aria-hidden="true" className="min-w-0 truncate text-xs text-text-muted" title={row.symbol}>{row.symbol}</span>
         </div>
@@ -67,7 +67,7 @@ export function PairRow({ row, active, now }: PairRowProps) {
         </div>
       </div>
       <div className="flex shrink-0 flex-col items-end justify-center gap-0.5">
-        <span data-numeric className={cn('text-sm font-bold tabular-nums', row.mcap === null ? 'text-text-faint' : 'text-text')}>{formatCompactUsd(row.mcap)}</span>
+        <span data-numeric className={cn('text-sm font-bold tabular-nums', row.mcap === null ? 'text-text-faint' : 'text-text')}>{formatCompactUsd(row.mcapRaw, { raw: true, compact: true })}</span>
         {change.reason === null
           ? <PercentPill value={change.value} decimals={1} />
           : (

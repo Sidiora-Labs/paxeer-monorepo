@@ -20,6 +20,7 @@ export interface RailPairRow {
   createdAtMs: number | null;
   holders: number | null;
   mcap: number | null;
+  mcapRaw?: string | null;
   change: WindowChange;
   socials: RailSocial[];
 }
@@ -35,6 +36,7 @@ export interface RecentRow {
   price: string | null;
   priceReason: string | null;
   mcap: number | null;
+  mcapRaw?: string | null;
 }
 
 const socialKinds: SocialKind[] = ['website', 'twitter', 'telegram', 'discord'];
@@ -65,6 +67,7 @@ export function toRailPairRow(row: ExploreRow, metadata: TokenMetadata | null, t
     createdAtMs: row.createdAtMs,
     holders: row.holders,
     mcap: row.mcap,
+    mcapRaw: row.mcapRaw,
     change: windowChange(row, timeframe),
     socials: railSocials(metadata, approvedOrigins),
   };
@@ -88,6 +91,7 @@ export function toRecentRow(row: ExploreRow, price: string | null, priceReason: 
     price: plain,
     priceReason: plain === null ? priceReason ?? 'The price is not available for this coin yet.' : null,
     mcap: row.mcap,
+    mcapRaw: row.mcapRaw,
   };
 }
 

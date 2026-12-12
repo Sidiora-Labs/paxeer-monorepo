@@ -1,3 +1,4 @@
+import { chartFormatter, chartQuote } from '../trading/chart-quote';
 import { JSDOM } from 'jsdom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { decodeV2Contract } from '@kindle/sdk';
@@ -8,7 +9,7 @@ import { v2Reads } from '@/core/test-fixtures/market-production/v2-reads';
 const detail = decodeV2Contract('PoolDetailResponse', v2Reads.responses.poolDetailReal.body).data;
 // A coin on the curve as the visitor saw it: the pool still holds almost every coin, so the circulating valuation is
 // close to the USDL in the pool while price x total supply is about $10K.
-const stats: PoolStats = { ...detail.stats, totalSupplyValuationUsdlRaw: '10010000000', circulatingMarketCapUsdlRaw: '3990000', realUsdlBalanceRaw: '3990000' };
+const stats: PoolStats = { ...detail.stats, spotPriceWad: '10010000000000', totalSupplyValuationUsdlRaw: '10010000000', circulatingMarketCapUsdlRaw: '3990000', realUsdlBalanceRaw: '3990000' };
 const snapshot: PoolSnapshot = {
   pool: { chainId: '125', poolAddress: detail.pool.poolAddress, tokenAddress: detail.pool.tokenAddress },
   token: detail.token,
@@ -46,6 +47,15 @@ function marketCapFiguresAgree() {
   expect(headline).toBe('$10.01K');
   // The figure the header calls market cap is the figure the pool card calls market cap.
   expect(row(card, 'Market cap')).toBe(headline);
+  const legend = (mode: 'price' | 'mcap') => {
+    const quote = chartQuote(stats, mode)!;
+    const formatter = chartFormatter(mode, () => quote);
+    return fragment(renderToStaticMarkup(<span>{formatter.format(quote.value)}</span>)).body.textContent;
+  };
+  expect(legend('mcap')).toBe(headline);
+  expect(legend('price')).toBe('$0.0₄1001');
+  expect(header.querySelector('[data-figure="price"] dd')?.textContent).toBe(legend('price'));
+  expect(row(card, 'Price')).toBe(legend('price'));
   // The circulating figure stays, and the card says what separates the two.
   expect(row(card, 'Circulating market cap')).toBe('$3.99');
   const note = card.querySelector('[data-market-cap-note]')?.textContent ?? '';

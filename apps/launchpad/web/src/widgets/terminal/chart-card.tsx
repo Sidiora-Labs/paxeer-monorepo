@@ -1,6 +1,7 @@
 'use client';
 import { launchpadGeometry, surfaceSpacing } from '@/app/presentation-tokens';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useOptionalTerminalLive } from './live-context';
 import TvChart from '@/widgets/trading/tv-chart';
 import { Maximize2, Minimize2 } from 'lucide-react';
 import PremiumErrorBoundary from '@/ui/common/error-boundary';
@@ -39,6 +40,7 @@ export default function TerminalChartCard({ poolAddress }: { poolAddress: string
   const [fullscreen, setFullscreen] = useState(false);
   const [viewportHeight, setViewportHeight] = useState<number | null>(null);
   const pool = snapshot.data?.pool.poolAddress ?? poolAddress;
+  const live = useOptionalTerminalLive(pool);
   const symbol = snapshot.data?.metadata?.displaySymbol ?? snapshot.data?.token?.symbol;
 
   useEffect(() => {
@@ -67,7 +69,7 @@ export default function TerminalChartCard({ poolAddress }: { poolAddress: string
         <PremiumErrorBoundary area="Terminal chart">
           <Suspense fallback={<Skeleton variant="block" height={surfaceSpacing(95)} label="price chart" />}>
             {pool ? (
-              <TvChart poolAddress={pool} symbol={symbol} height={height} />
+              <TvChart market={live?.session} poolAddress={pool} symbol={symbol} height={height} />
             ) : snapshot.isPending ? (
               <Skeleton variant="block" height={surfaceSpacing(95)} label="price chart" />
             ) : (

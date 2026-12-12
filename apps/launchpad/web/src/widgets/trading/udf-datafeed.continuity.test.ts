@@ -494,3 +494,46 @@ async function priceListShowsTheDrawnBars() {
   });
 }
 test(priceListShowsTheDrawnBars, priceListShowsTheDrawnBars);
+
+test('each fill marks only the latest close with the shared stats price and total valuation', async () => {
+  await withPeer(async (peer) => {
+    const position = candleTemplate.close.source.position!;
+    const trades = sixSingleTrades.map((candle, i) => {
+      const eventId = String(i + 1).padStart(64, '0');
+      return {
+        candle: { ...candle, close: { ...candle.close, source: { ...candle.close.source, sourceEventId: eventId } } },
+        trade: { ...tradesPage.data.items[0], eventId, position },
+      };
+    });
+    const candles: Candle[] = [];
+    for (const { candle, trade } of trades) {
+      candles.push(candle);
+      peer.setCandles(candles);
+      const spotPriceWad = BigInt(candle.close.numerator) * 11000000n;
+      const totalSupplyValuationUsdlRaw = spotPriceWad * BigInt(supply.raw) / 10n ** BigInt(12 + supply.decimals);
+      const stats = {
+        ...poolDetail.data.stats, poolAddress: pool,
+        watermark: { ...poolDetail.data.stats.watermark, height: position.height, blockHash: position.blockHash },
+        spotPriceWad: String(spotPriceWad), totalSupplyValuationUsdlRaw: String(totalSupplyValuationUsdlRaw),
+      };
+      const market = {
+        getSnapshot: () => ({ firstStateReady: true, noTradesYet: false, stats, rows: [trade] }),
+        subscribe: () => () => {},
+      };
+      for (const mode of ['price', 'mcap'] as const) {
+        const feed = createReplayUdfDatafeed(pool, mode, undefined, supply,
+          { apiOrigin: peer.origin, valuationOrigin: peer.origin }, undefined, undefined, undefined, market);
+        try {
+          const bars = await history(feed, base, base + 20 * minute);
+          const last = bars[bars.length - 1];
+          expect(last.close).toBe(mode === 'price' ? Number(spotPriceWad) / 1e18 : Number(totalSupplyValuationUsdlRaw) / 1e6);
+          expect(last.high).toBeGreaterThanOrEqual(last.close);
+          expect(last.low).toBeLessThanOrEqual(last.close);
+          expect(bars.slice(0, -1).map(bar => bar.close)).toEqual(candles.slice(0, -1).map(item => served(item, mode).close));
+        } finally {
+          feed.dispose();
+        }
+      }
+    }
+  });
+}, 30000);

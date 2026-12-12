@@ -4,7 +4,7 @@ import { AgeChip, KeyValueRow, ShortAddress, UnavailableState } from '@/ui/primi
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { safeExternalDestination } from '@/core/app-foundation/navigation';
 import { formatCompactUsd } from '@/utils/format';
-import { statsCirculatingMarketCap, statsMarketCap } from '@/core/market/pool-stats-display';
+import { formatSpotPrice, statsSpotPrice, statsCirculatingMarketCap, statsMarketCap } from '@/core/market/pool-stats-display';
 import type { PoolStats } from '@/core/market/use-stats-batch';
 
 function explorerAddress(address: string): string | null {
@@ -59,6 +59,7 @@ export default function PoolInfoCard({ poolAddress, liveStats, children }: { poo
         <PoolPair label="Total liquidity" loading={loading} value={stats ? formatCompactUsd(stats.realUsdlBalanceRaw, { raw: true, compact: true }) : null} />
       </dl>
       <dl data-pool-rows className="flex flex-col">
+        {stats ? <KeyValueRow className={rowClass} label="Price" value={formatSpotPrice(statsSpotPrice(stats).value)} /> : null}
         {stats ? <KeyValueRow className={rowClass} label="Circulating market cap" value={circulatingRow(stats)} /> : null}
         {stats?.indicativeTvlUsdlRaw ? <KeyValueRow className={rowClass} label="Total value locked" value={formatCompactUsd(stats.indicativeTvlUsdlRaw, { raw: true, compact: true })} /> : null}
         <KeyValueRow className={rowClass} label="Pool" loading={loading} value={data ? <ShortAddress address={data.pool.poolAddress} explorerHref={explorerAddress(data.pool.poolAddress)} className="text-text" /> : null} />
