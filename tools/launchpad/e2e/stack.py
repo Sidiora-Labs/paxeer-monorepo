@@ -233,12 +233,17 @@ topics = [
     "market.trades." + pool,
     "market.candles." + pool + ".1m",
     "market.stats." + pool,
+    *("market.rankings." + category for category in (
+        "trending", "breakout", "volume", "gainers", "losers", "movers", "unusual", "new",
+    )),
 ]
 a = read(v / "api-sockets.example.json")[0]
 b = read(v / "broker.example.json")
 cons = []
 for i, topic in enumerate(topics):
     c = dict(a, Subject=topic, Durable="probe_" + str(i))
+    if topic.startswith("market.rankings."):
+        c["Stream"] = next(s["name"] for s in b["streams"] if "market.rankings.*" in s["subjects"])
     cons.append(c)
     c = dict(c)
     c["FetchWait"] = c.pop("FetchWaitMS") * 1000000
