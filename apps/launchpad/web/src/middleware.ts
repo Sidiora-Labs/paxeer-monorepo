@@ -63,14 +63,33 @@ function buildCsp(): { policy: string; walletOrigins: string[] } {
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 /** The bounty route's rule (app/bounties/[bountyId]/page.tsx): a UUID, either case, after percent-decoding. */
 const BOUNTY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Routes whose one dynamic segment names a thing by a pattern the URL alone can check. */
-const CHECKED_SEGMENTS: ReadonlyArray<readonly [RegExp, RegExp]> = [
-  [/^\/coin\/([^/]+)$/, ADDRESS],
-  [/^\/profile\/([^/]+)$/, ADDRESS],
-  [/^\/token\/([^/]+)$/, ADDRESS],
-  [/^\/tokens\/([^/]+)\/metadata$/, ADDRESS],
-  [/^\/bounties\/([^/]+)$/, BOUNTY_ID],
+/**
+ * A route whose one dynamic segment names a thing by a pattern the URL alone can check. `pattern`
+ * is the path with `*` for that segment; `staticSegments` are the real pages beside the dynamic
+ * folder (app/<folder>/<segment>/), which the check never applies to.
+ */
+export type CheckedRoute = {
+  readonly pattern: string;
+  readonly valid: RegExp;
+  readonly staticSegments: readonly string[];
+};
+
+/** The checked routes. middleware.test.ts reads app/ and fails when a static sibling is missing here. */
+export const CHECKED_ROUTES: readonly CheckedRoute[] = [
+  { pattern: '/coin/*', valid: ADDRESS, staticSegments: [] },
+  { pattern: '/profile/*', valid: ADDRESS, staticSegments: [] },
+  { pattern: '/token/*', valid: ADDRESS, staticSegments: [] },
+  { pattern: '/tokens/*/metadata', valid: ADDRESS, staticSegments: [] },
+  // app/bounties/new: the create-bounty page.
+  { pattern: '/bounties/*', valid: BOUNTY_ID, staticSegments: ['new'] },
 ];
+
+const CHECKED_SEGMENTS = CHECKED_ROUTES.map(({ pattern, valid, staticSegments }) => ({
+  // Patterns hold only letters and slashes, so `*` is the one character with a meaning here.
+  route: new RegExp(`^${pattern.replace('*', '([^/]+)')}$`),
+  valid,
+  staticSegments: new Set(staticSegments),
+}));
 
 function decoded(value: string): string | null {
   try { return decodeURIComponent(value); } catch { return null; }
@@ -82,9 +101,10 @@ function decoded(value: string): string | null {
  * the route can change the status any more.
  */
 function malformedSegment(pathname: string): boolean {
-  for (const [route, valid] of CHECKED_SEGMENTS) {
+  for (const { route, valid, staticSegments } of CHECKED_SEGMENTS) {
     const match = route.exec(pathname);
     if (!match) continue;
+    if (staticSegments.has(match[1])) return false;
     const segment = decoded(match[1]);
     return segment === null || !valid.test(segment);
   }

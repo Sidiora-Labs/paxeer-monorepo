@@ -1,6 +1,10 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { NextRequest } from 'next/server';
 import { afterEach, expect, test, vi } from 'vitest';
-import { middleware } from './middleware';
+import * as middlewareModule from './middleware';
+
+const { middleware } = middlewareModule;
 
 const LOWER = '0x00000000000000000000000000000000000c0105';
 const MIXED = '0x00000000000000000000000000000000000C0105';
@@ -75,4 +79,48 @@ test('middlewareAnswers404ForMalformedAddress', async () => {
   expect(missingCard.headers.get('x-middleware-rewrite')).toBeNull();
   vi.stubGlobal('fetch', async () => { throw new TypeError('fetch failed'); });
   expectPassThrough(await call(card), card);
+});
+
+test('middlewarePassesTheCreateBountyPage', async () => {
+  const fetches = vi.fn(async () => new Response('{}', { status: 500 }));
+  vi.stubGlobal('fetch', fetches);
+  const response = await call('/bounties/new');
+  expectPassThrough(response, '/bounties/new');
+  expect(response.headers.get('Content-Security-Policy')).toContain("default-src 'self'");
+  expect(fetches).not.toHaveBeenCalled();
+});
+
+/** A checked route as the middleware declares it: `/<folder>/*<rest>`, `*` the checked segment, and its static siblings. */
+type CheckedRoute = { pattern: string; staticSegments: readonly string[] };
+
+test('middlewareKnowsEveryStaticSiblingOfACheckedRoute', async () => {
+  const fetches = vi.fn(async () => new Response('{}', { status: 500 }));
+  vi.stubGlobal('fetch', fetches);
+  const app = join(__dirname, 'app');
+  // The checked routes the 404 test exercises: `*` is the checked segment.
+  const patterns = ['/bounties/*', '/coin/*', '/profile/*', '/token/*', '/tokens/*/metadata'];
+  const found = new Map<string, string[]>();
+  for (const pattern of patterns) {
+    const [folder, rest] = pattern.slice(1).split('/*');
+    const dir = join(app, folder);
+    expect(existsSync(dir), dir).toBe(true);
+    // Real sub-folders beside the dynamic one (not in square brackets) that are pages at the checked depth.
+    const pages = readdirSync(dir, { withFileTypes: true })
+      .filter(entry => entry.isDirectory() && !entry.name.startsWith('['))
+      .filter(entry => ['page.tsx', 'page.ts', 'page.jsx', 'page.js'].some(file => existsSync(join(dir, entry.name, rest, file))))
+      .map(entry => entry.name)
+      .sort();
+    found.set(pattern, pages);
+    for (const page of pages) {
+      const path = pattern.replace('*', page);
+      expectPassThrough(await call(path), path);
+    }
+  }
+  // The middleware's own list names every checked route and exactly its static pages.
+  const routes = (middlewareModule as { CHECKED_ROUTES?: readonly CheckedRoute[] }).CHECKED_ROUTES ?? [];
+  expect(routes.map(route => route.pattern).sort(), 'the middleware lists its checked routes').toEqual(patterns);
+  for (const route of routes) expect([...route.staticSegments].sort(), route.pattern).toEqual(found.get(route.pattern));
+  // Today the create-bounty page is the one static sibling.
+  expect(routes.find(route => route.pattern === '/bounties/*')?.staticSegments).toEqual(['new']);
+  expect(fetches).not.toHaveBeenCalled();
 });
