@@ -920,24 +920,6 @@
     "sha256": "85490038657d00e048a8a4292a3c4648b4e081b65e740c4f0f533dc4c3241339"
   },
   {
-    "id": "internal/app/app.go:pnlJourneys.settleOnce:1",
-    "file": "services/launchpad/pnl-tracker/internal/app/app.go",
-    "function": "pnlJourneys.settleOnce",
-    "call": 1,
-    "role": "pnl_runtime",
-    "kind": "SELECT",
-    "tables": [
-      "pnl.l18_payout_attempts"
-    ],
-    "sequences": [],
-    "functions": [],
-    "columns": [
-      "award_id",
-      "state"
-    ],
-    "sha256": "8a2f4d0995366e08c7dbd353a3390a1c4993e0593afc9358173d1207fd2b9e8a"
-  },
-  {
     "id": "internal/app/reward_schema.go:checkRewardRequestSchema:1:l18_requests",
     "file": "services/launchpad/pnl-tracker/internal/app/reward_schema.go",
     "function": "checkRewardRequestSchema",
@@ -5188,11 +5170,9 @@
       "beneficiary",
       "eligible",
       "kind",
-      "payable",
-      "program",
-      "status"
+      "program"
     ],
-    "sha256": "38a661dbbade80af904fb188de073b6bab18ecc02a6a49f238326ace00e3ead6"
+    "sha256": "01575058e496e0c616cb92f30cd7eee3136c12488c8a693456f27627728ff91b"
   },
   {
     "id": "internal/production/l18/authority.go:Attribution.BindIssued:1",
@@ -7380,6 +7360,53 @@
       "block_number",
       "log_index"
     ],
-    "sha256": "8665c445d97b29e8567201389ed854006c0ffadb658588643234891d78a26037"
+    "sha256": "bd9df318880fbc09fe82cc58b3e7be649a9c55100f39ed956cfea406b5581401"
+  },
+  {
+    "id": "internal/production/l18/operator.go:SettlementService.ReconcilePage:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/operator.go",
+    "function": "SettlementService.ReconcilePage",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.l18_payout_attempts"
+    ],
+    "sequences": [],
+    "functions": [],
+    "columns": [
+      "award_id",
+      "state"
+    ],
+    "sha256": "548a9133d18be093908bab126fcd8c159822651a2d33a5543472940dae6c85ee"
+  },
+  {
+    "id": "internal/production/l18/operator.go:Ledger.summary:1",
+    "file": "services/launchpad/pnl-tracker/internal/production/l18/operator.go",
+    "function": "Ledger.summary",
+    "call": 1,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [
+      "pnl.l18_awards",
+      "pnl.l18_entries"
+    ],
+    "sequences": [],
+    "functions": [
+      "pg_catalog.array_agg",
+      "pg_catalog.sum"
+    ],
+    "columns": [
+      "asset",
+      "beneficiary",
+      "credit_account",
+      "identity",
+      "kind",
+      "payable",
+      "program",
+      "sequence",
+      "status"
+    ],
+    "sha256": "069650eb8680e991d33e98c2e809539209d31f0c55e0b05104071cb7e98ae7f0"
   }
 ]

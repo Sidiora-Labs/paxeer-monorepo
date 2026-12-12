@@ -909,6 +909,7 @@ func TestPortfolioReadStates(t *testing.T) {
 	router := chi.NewRouter()
 	router.Get("/v3/me/pnl/history", journey.intervalHTTP)
 	portfolio := journey.portfolio
+	portfolio.TransferHoldings = true
 	// The fixture admin connection has no default portfolio schema.
 	pc, err := pgxpool.ParseConfig(db.Runtimes["pnl_runtime"].DSN)
 	if err != nil {
@@ -941,7 +942,14 @@ func TestPortfolioReadStates(t *testing.T) {
 	if raw := get("/v3/me/portfolio", 200); json.Unmarshal(raw, &owner) != nil || owner.Page.Summary.Watermark.Integrity != "pending" || owner.Page.Summary.SnapshotID != "" || owner.Page.Positions == nil || len(owner.Page.Positions) != 0 {
 		t.Fatal(string(raw))
 	}
-	get("/v3/wallets/"+principal.Wallet+"/portfolio", 404)
+	public := "/v3/wallets/" + principal.Wallet + "/portfolio"
+	var visitor l17.PortfolioResponse
+	if raw := get(public, 200); json.Unmarshal(raw, &visitor) != nil || visitor.Page.Summary.Watermark.Integrity != "pending" || visitor.Page.Summary.SnapshotID != "" || visitor.Page.Positions == nil || len(visitor.Page.Positions) != 0 {
+		t.Fatal(string(raw))
+	}
+	t.Run("committed holdings", func(t *testing.T) {
+		checkCommittedHoldings(t, pool, portfolio.Repository, principal.Wallet, get)
+	})
 	const history = "/v3/me/pnl/history?from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z"
 	var pending inventory.IntervalSeries
 	if raw := get(history, 200); json.Unmarshal(raw, &pending) != nil || pending.Wallet != principal.Wallet || pending.Entries == nil || len(pending.Entries) != 0 || pending.SnapshotID != "" || pending.Watermark.Integrity != "pending" || pending.Watermark.ProjectionRevision != "0" {

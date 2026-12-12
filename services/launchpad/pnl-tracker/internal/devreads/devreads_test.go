@@ -400,7 +400,8 @@ func TestTransferHoldingsPricedAcrossPages(t *testing.T) {
  CREATE TABLE stats_transfer_holdings.tokens(token text PRIMARY KEY,coverage text,decimals int);
  CREATE TABLE stats_transfer_holdings.balances(token text,address text,balance numeric);
  INSERT INTO stats_transfer_holdings.tokens SELECT token_address,'complete',18 FROM indexer.pools;
- INSERT INTO stats.pool_stats(pool_address,token_address,price) SELECT pool_address,token_address,'2000000000000000000' FROM indexer.pools;`)
+ -- Two USDL per whole token in raw reserve WAD units: 2 * 10^6 * 10^18 / 10^18.
+ INSERT INTO stats.pool_stats(pool_address,token_address,price) SELECT pool_address,token_address,'2000000' FROM indexer.pools;`)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-
 	"time"
 
 	"github.com/google/uuid"
@@ -13,7 +12,8 @@ import (
 
 // livePortfolio joins the complete transfer ledger to the latest accounting
 // rows in one database view. Use the same indexed transfers as the live wallet replay.
-// Match ReserveLib.getPrice: floor(raw USDL reserves * WAD / raw token reserves).
+// Convert raw USDL/token reserves to a whole-token WAD using creation metadata.
+// Without verified decimals leave the pool mark unavailable.
 func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit int, now time.Time, visitor bool) (PortfolioResponse, error) {
 	start := time.Now()
 	var out PortfolioResponse
@@ -62,41 +62,41 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
  FROM indexer.indexer_token_transfers_v1
  WHERE chain_id=125 AND (to_address=$1 OR from_address=$1)
  GROUP BY token
- )
- SELECT token,basis.payload,coalesce(held.balance::text,''),coalesce(c.pool,''),
- coalesce(held.height::text,''),coalesce(held.block_hash,''),coalesce(price.wad,'')
+ ), positions AS MATERIALIZED (
+ SELECT token,basis.payload,held.balance,held.height,held.block_hash,c.pool,
+ (c.payload->'metadata'->>'decimals')::int AS decimals,
+ '0x'||repeat('0',24)||substr(c.pool,3) AS pool_key
  FROM basis FULL JOIN held USING(token)
  LEFT JOIN indexer.indexer_canonical_creations_v1 c USING(token)
+ WHERE basis.payload IS NOT NULL OR (c.pool IS NOT NULL AND held.balance>0)
+ )
+ SELECT token,payload,coalesce(balance::text,''),decimals,coalesce(pool,''),
+ coalesce(height::text,''),coalesce(block_hash,''),coalesce(price.wad,'')
+ FROM positions
  LEFT JOIN LATERAL (
- SELECT div((virtual_reserve::numeric+real_reserve::numeric)*1e18,nullif(token_reserve::numeric,0))::text wad
- FROM indexer.pool_state_snapshots_v1 WHERE pool_id='0x'||repeat('0',24)||substr(c.pool,3)
+ SELECT div((virtual_reserve::numeric+real_reserve::numeric)*power(10::numeric,12+decimals),
+            nullif(token_reserve::numeric,0))::text wad
+ FROM indexer.pool_state_snapshots_v1 WHERE pool_id=pool_key
  ORDER BY block_number DESC,log_index DESC LIMIT 1
  ) price ON true
- WHERE basis.payload IS NOT NULL OR (c.pool IS NOT NULL AND held.balance>0)
  ORDER BY token`, wallet, summary.SnapshotID)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
-	type input struct {
-		h Holding
-		p Position
-	}
-	var inputs []input
+	var holdings []Holding
+	var positions []Position
 	w := summary.Watermark
 	for rows.Next() {
-		var in input
+		var h Holding
+		var p Position
 		var raw []byte
 		var block, height string
-		if err = rows.Scan(&in.h.Token, &raw, &in.h.Balance, &in.h.Pool, &height, &block, &in.h.PriceWad); err != nil {
+		if err = rows.Scan(&h.Token, &raw, &h.Balance, &h.Decimals, &h.Pool, &height, &block, &h.PriceWad); err != nil {
 			return out, err
 		}
-		if in.h.Pool != "" {
-			decimals := LaunchTokenDecimals
-			in.h.Decimals = &decimals
-		}
 		if raw != nil {
-			if err = json.Unmarshal(raw, &in.p); err != nil {
+			if err = json.Unmarshal(raw, &p); err != nil {
 				return out, err
 			}
 		}
@@ -117,7 +117,8 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
 				w.ObservedAt = now.UTC().Format("2006-01-02T15:04:05.000Z")
 			}
 		}
-		inputs = append(inputs, in)
+		holdings = append(holdings, h)
+		positions = append(positions, p)
 	}
 	if err = rows.Err(); err != nil {
 		return out, err
@@ -131,24 +132,14 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
 		}
 		return out, ErrNoSnapshot
 	}
-	positions := make([]Position, 0, len(inputs))
-	for _, in := range inputs {
-		p, e := in.h.Apply(in.p, wallet, w)
-		if e != nil {
-			return out, e
-		}
-		positions = append(positions, p)
-	}
-	identity := make([]Position, len(positions))
-	copy(identity, positions)
-	for i := range identity {
-		identity[i].SourceWatermark.ObservedAt = ""
-		if m := identity[i].MarkPrice; m != nil && m.Source.Kind == "external_display" {
-			price := *m
-			price.Source.ObservedAt = ""
-			identity[i].MarkPrice = &price
-		}
-	}
+	// The persisted snapshot is immutable. Bind the cursor to it and all
+	// ordered live inputs, excluding only the request's observation time.
+	identity := struct {
+		Snapshot  string
+		Watermark Watermark
+		Holdings  []Holding
+	}{summary.SnapshotID, w, holdings}
+	identity.Watermark.ObservedAt = ""
 	raw, err := json.Marshal(identity)
 	if err != nil {
 		return out, err
@@ -158,7 +149,13 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
 	if summary.SnapshotID == "" {
 		summary.SnapshotID = id
 	}
-	summary, err = AggregateDisplay(wallet, summary.SnapshotID, w, positions)
+	for i, h := range holdings {
+		positions[i], err = h.overlay(positions[i], wallet, w, false)
+		if err != nil {
+			return out, err
+		}
+	}
+	summary, err = aggregate(wallet, summary.SnapshotID, w, positions, true, positions)
 	if err != nil {
 		return out, err
 	}
