@@ -143,14 +143,19 @@ export async function resolvePoolIdentity(input: string, deps: ResolverDeps, sig
   const direct = await fetchPoolDetail(candidate, deps, signal);
   const detail = direct.value;
   if (detail) return { identity: { chainId: '125', poolAddress: candidate, tokenAddress: marketAddress(detail.data.pool.tokenAddress) }, detail, resolvedBy: 'detail', detailUnavailable: null };
-  const byToken = await optional('IF_SEARCH', () => searchHit(candidate, 'token', deps, signal));
+  // Both searches are fallback probes. Keep direct hits free of search traffic
+  // and preserve token precedence even if the pool probe fails first.
+  const tokenProbe = optional('IF_SEARCH', () => searchHit(candidate, 'token', deps, signal));
+  const poolProbe = optional('IF_SEARCH', () => searchHit(candidate, 'pool', deps, signal));
+  void poolProbe.catch(() => undefined);
+  const byToken = await tokenProbe;
   if (byToken.value) {
     const pool = address(byToken.value.poolAddress) as string;
     const resolved = await fetchPoolDetail(pool, deps, signal);
     if (resolved.value && marketAddress(resolved.value.data.pool.tokenAddress) !== candidate) throw new Error('Pool identity disagreement');
     return { identity: { chainId: '125', poolAddress: pool, tokenAddress: candidate }, detail: resolved.value, resolvedBy: 'search', detailUnavailable: resolved.unavailable };
   }
-  const byPool = await optional('IF_SEARCH', () => searchHit(candidate, 'pool', deps, signal));
+  const byPool = await poolProbe;
   if (byPool.value) return { identity: { chainId: '125', poolAddress: candidate, tokenAddress: address(byPool.value.tokenAddress) as string }, detail: null, resolvedBy: 'search', detailUnavailable: direct.unavailable };
   const unavailable = direct.unavailable?.status !== 404 ? direct.unavailable : byToken.unavailable ?? byPool.unavailable;
   if (unavailable) throw new PoolUnavailableError(unavailable.operation, unavailable.status);
@@ -186,10 +191,10 @@ async function optionalMetadata(token: string, deps: ResolverDeps, signal?: Abor
  * facts (IF_POOL_DETAIL), stats (from the detail, else IF_STATS), metadata
  * (IF_METADATA_GET, else the detail token).
  */
-export async function resolvePoolSnapshot(input: string, deps: ResolverDeps, signal?: AbortSignal, onIdentity?: (pool: string) => void): Promise<PoolSnapshot> {
+export async function resolvePoolSnapshot(input: string, deps: ResolverDeps, signal?: AbortSignal, onIdentity?: (pool: string, token: string, detail: PoolDetailResponse | null) => void): Promise<PoolSnapshot> {
   const resolved = await resolvePoolIdentity(input, deps, signal);
   const { poolAddress: pool, tokenAddress: token } = resolved.identity;
-  onIdentity?.(pool);
+  onIdentity?.(pool, token, resolved.detail);
   const detail = resolved.detail;
   const [stats, metadata] = await Promise.all([
     detail

@@ -1,37 +1,12 @@
 'use client';
 import { useMarketQuery } from './use-market-query';
 import { type UseQueryResult } from '@tanstack/react-query';
-import type { OperationInput, V2ContractTypes } from '@kindle/sdk';
 import { queryKeys } from '@/core/query-keys';
 import { marketCachePolicy } from '@/core/cache-policy';
-import { marketAddress } from '@/page-modules/token/market-session';
 import { useOperations } from './operations';
 
-export type CandlesResponse = V2ContractTypes['CandlesResponse'];
-export type Candle = V2ContractTypes['Candle'];
-export type CandleInterval = OperationInput<'IF_CANDLES'>['query']['interval'];
-export interface CandleRange { from: Date | string | number; to: Date | string | number; limit?: number }
-
-export const maxCanonicalCandles = 2000;
-
-/** Canonical UTC millisecond bound the handler requires (accounting_v2.go:210-215). */
-export function canonicalBound(value: Date | string | number): string {
-  const date = value instanceof Date ? value : new Date(value);
-  if (!Number.isFinite(date.getTime()) || date.getTime() < 0) throw new RangeError('Invalid candle bound');
-  return date.toISOString();
-}
-
-export function validateCandles(response: CandlesResponse, pool: string, interval: CandleInterval): CandlesResponse {
-  if (response.quality === 'quarantined' || response.watermark?.integrity === 'quarantined') throw new Error('Candle integrity quarantined');
-  if (response.data.items.length > maxCanonicalCandles) throw new RangeError('Candle page exceeds contract bound');
-  const starts = new Set<string>();
-  for (const candle of response.data.items) {
-    if (marketAddress(candle.poolAddress) !== pool || candle.interval !== interval || candle.seriesModelVersion !== response.data.seriesModelVersion) throw new Error('Candle identity disagreement');
-    if (starts.has(candle.start)) throw new Error('Duplicate candle bucket');
-    starts.add(candle.start);
-  }
-  return response;
-}
+import { canonicalBound, validateCandles, type CandleInterval, type CandleRange, type CandlesResponse, maxCanonicalCandles } from './candle-reader';
+export * from './candle-reader';
 
 /** IF_CANDLES `GET /v2/pools/{p}/candles` (core/api/internal/rest/accounting_v2.go:33,47). */
 export function useCandles(poolAddress: string | null | undefined, interval: CandleInterval, range: CandleRange): UseQueryResult<CandlesResponse> {

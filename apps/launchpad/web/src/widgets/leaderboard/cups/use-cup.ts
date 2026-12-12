@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { queryKeys } from '@/core/query-keys';
 import { marketCachePolicy } from '@/core/cache-policy';
 import { useOperations } from '@/core/market/operations';
-import { loadable, type Loadable } from '@/core/market/unsupported';
+import { isUnsupported, loadable, type Loadable, type Unsupported } from '@/core/market/unsupported';
 import { cupOperations, cupStandingsLimit, fetchCupResults, fetchCupStandings, fetchCurrentCup, validateStandings, type Cup, type CupResults, type CupStanding, type CupStandingsPage } from './cups-contract';
 
 
@@ -14,12 +14,15 @@ import { cupOperations, cupStandingsLimit, fetchCupResults, fetchCupStandings, f
  */
 export function useCurrentCup(): Loadable<Cup | null> {
   const operations = useOperations();
-  const query = useQuery({
+  const query = useQuery<Cup | null | Unsupported>({
     queryKey: queryKeys.cupCurrent(),
     queryFn: ({ signal }) => fetchCurrentCup(operations, signal),
     ...marketCachePolicy.cups,
   });
-  return loadable(query, cupOperations.current);
+  const result = loadable(query, cupOperations.current);
+  if (result.state !== 'ready') return result;
+  if (isUnsupported(result.data)) return { ...result.data, retry: () => { void query.refetch(); } };
+  return { ...result, data: result.data };
 }
 
 export function useCupResults(cupId: string): Loadable<CupResults> {

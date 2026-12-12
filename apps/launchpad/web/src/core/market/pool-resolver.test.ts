@@ -83,7 +83,7 @@ describe('pool resolver over served v2 routes', () => {
     expect(resolved.resolvedBy).toBe('search');
     expect(resolved.identity).toEqual({ chainId: '125', poolAddress: pool, tokenAddress: token });
     expect(resolved.detail?.data.pool.poolAddress).toBe(pool);
-    expect(calls()).toEqual([`GET /v2/pools/${token}`, `GET /v2/search?q=${token}&type=token&limit=10`, `GET /v2/pools/${pool}`]);
+    expect(calls()).toEqual([`GET /v2/pools/${token}`, `GET /v2/search?q=${token}&type=token&limit=10`, `GET /v2/search?q=${token}&type=pool&limit=10`, `GET /v2/pools/${pool}`]);
   });
 
   it('fails with a 404-classified PoolNotFoundError when neither IF_POOL_DETAIL nor search knows the address', async () => {
@@ -114,7 +114,7 @@ describe('pool resolver over served v2 routes', () => {
     expect(resolved.resolvedBy).toBe('search');
     expect(resolved.detail).toEqual(recorded.poolDetailReal.body);
     expect(resolved.detailUnavailable).toBeNull();
-    expect(calls()).toEqual([`GET /v2/pools/${token}`, `GET /v2/search?q=${token}&type=token&limit=10`, `GET /v2/pools/${pool}`]);
+    expect(calls()).toEqual([`GET /v2/pools/${token}`, `GET /v2/search?q=${token}&type=token&limit=10`, `GET /v2/search?q=${token}&type=pool&limit=10`, `GET /v2/pools/${pool}`]);
   });
 
   it.each(['token', 'pool'])('keeps a detail 404 unavailable when the %s search is not served', async function poolSearchUnavailableAfterDetailNotFound(type) {

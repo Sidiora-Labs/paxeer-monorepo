@@ -2,12 +2,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { V2ContractTypes } from '@kindle/sdk';
-import type { ConnectedL17Position, ConnectedPortfolioV3Response } from '@kindle/sdk-v2';
+import type { ConnectedL17Position } from '@kindle/sdk-v2';
 import { queryKeys } from '@/core/query-keys';
 import { loadable, unsupported, type Loadable, type Unsupported } from '@/core/market/unsupported';
 import { pnlApiUrl } from '@/core/sdk-config';
 import { retryTransientOnly } from '@/core/transient-retry';
-import { normalizeAddress, rawInteger, uint256Revision } from './account-disclosure';
+import { rawInteger } from './account-disclosure';
+import { readPublicPortfolio } from './public-profile';
+export { readPublicPortfolio };
 import { AccountApiError, accountRequest, accountSession, readPortfolio, requireAccount, type TrackedPortfolio } from './account-transport';
 import { usePortfolioEvents } from './use-portfolio-events';
 import { usePrivateAccountQuery } from './use-private-account-query';
@@ -52,17 +54,6 @@ export function windowInterval(window: PortfolioWindow, now: number = Date.now()
 export const historyOperation = 'IF_PNL_HISTORY GET /v2/me/portfolio/history';
 export const publicPortfolioOperation = 'IF_CONNECTED_PUBLIC_PORTFOLIO_V3 GET /v3/wallets/{wallet}/portfolio';
 export const privatePortfolioOperation = 'IF_CONNECTED_PORTFOLIO_V3 GET /v3/me/portfolio';
-async function decodePublic<T>(response: Response): Promise<T> {
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const row = typeof body === 'object' && body !== null ? body as { code?: unknown; retryable?: unknown; retryAfterMs?: unknown } : {};
-    const code = typeof row.code === 'string' ? row.code : `HTTP_${response.status}`;
-    const retryAfterMs = typeof row.retryAfterMs === 'number' && Number.isFinite(row.retryAfterMs) && row.retryAfterMs >= 0 ? row.retryAfterMs : null;
-    throw new AccountApiError(response.status, code, [], typeof row.retryable === 'boolean' ? row.retryable : null, retryAfterMs);
-  }
-  return response.json() as Promise<T>;
-}
-
 /** Portfolio value series for the signed-in wallet; entries are validated to lie inside the requested window. */
 export async function readValueHistory(window: PortfolioWindow, now: number = Date.now()): Promise<PnlHistoryResponse> {
   const interval = windowInterval(window, now);
@@ -77,22 +68,6 @@ export async function readValueHistory(window: PortfolioWindow, now: number = Da
     if (!Number.isFinite(time) || time < from || time > to) throw new Error('History row is outside the selected window');
     rawInteger(row.pricedSubtotalUsdlRaw);
     if (row.completeValueUsdlRaw !== null) rawInteger(row.completeValueUsdlRaw);
-  }
-  return value;
-}
-
-/** Public portfolio projection for any wallet (no session). Same shape as the private read. */
-export async function readPublicPortfolio(wallet: string, cursor?: string, signal?: AbortSignal): Promise<TrackedPortfolio> {
-  const address = normalizeAddress(wallet);
-  const query = new URLSearchParams({ limit: '50' });
-  if (cursor) query.set('cursor', cursor);
-  const value = await decodePublic<ConnectedPortfolioV3Response>(await fetch(pnlApiUrl(`/v3/wallets/${address}/portfolio?${query}`), { signal, cache: 'no-store', credentials: 'omit' }));
-  if (value.data.summary.wallet.toLowerCase() !== address || value.data.positions.length > 50 || value.data.positions.some(row => row.wallet.toLowerCase() !== address || row.chainId !== '125')) throw new Error('Portfolio ownership or page bound mismatch');
-  uint256Revision(value.data.summary.watermark.projectionRevision);
-  for (const row of value.data.positions) {
-    normalizeAddress(row.tokenAddress);
-    for (const amount of [row.balanceRaw, row.knownRemainingCostUsdlRaw]) rawInteger(amount);
-    for (const amount of [row.remainingCostUsdlRaw, row.realizedPnlRaw, row.unrealizedPnlRaw]) if (amount !== null) rawInteger(amount, true);
   }
   return value;
 }
@@ -227,7 +202,7 @@ export function usePortfolio(wallet: string, isOwner?: boolean): PortfolioRead {
     queryFn: ({ signal }) => readPublicPortfolio(address, undefined, signal),
     enabled: !owner && /^0x[0-9a-f]{40}$/.test(address),
     ...retryTransientOnly,
-    staleTime: 0, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
+    staleTime: 10_000, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
   const publicData = usePortfolioEvents(!owner && /^0x[0-9a-f]{40}$/.test(address) ? address : undefined,
     undefined, publicQuery.data, publicQuery.refetch);

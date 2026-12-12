@@ -113,7 +113,7 @@ const chain = defineChain({ id: 125, name: 'Paxeer', nativeCurrency: { name: 'PA
 const wagmiConfig = createConfig({ chains: [chain], transports: { 125: http() }, ssr: true, multiInjectedProviderDiscovery: false });
 const props = { columnId: 'leaderboard', filter: '', density: 'comfortable' as const, view: 'list' as const };
 const callers: Caller[] = ['ticker', 'home', 'traders', 'profile'];
-const limits: Record<Caller, number> = { ticker: 20, home: 50, traders: 100, profile: 25 };
+const limits: Record<Caller, number> = { ticker: 100, home: 100, traders: 100, profile: 25 };
 const emptyCopy: Record<Caller, string> = {
   ticker: 'No top earners in the last 24h', home: 'No traders yet', traders: 'No traders yet', profile: 'No traders ranked yet',
 };
@@ -433,11 +433,11 @@ async function leaderboardCallersShareMatchingRequests() {
     <TradersBoard period="1d" />
     <LeaderboardPanel initialWindow="24h" limit={50} />
   </>);
-  await waitFor(() => held.size === 3);
-  expect(requests.map(request => request.limit).sort((a, b) => a - b)).toEqual([20, 50, 100]);
+  await waitFor(() => held.size === 2);
+  expect(requests.map(request => request.limit).sort((a, b) => a - b)).toEqual([50, 100]);
   release('rows');
   await waitFor(() => container.querySelectorAll(`a[href="/profile/${wallet}"]`).length === 4 && queryClient.isFetching() === 0);
-  expect(requests).toHaveLength(3);
+  expect(requests).toHaveLength(2);
 }
 
 async function leaderboardRequestKeysSeparateCategoryWindowAndLimit() {
@@ -476,7 +476,7 @@ async function leaderboardChangingWindowStartsItsOwnPendingState() {
 async function leaderboardTickerKeepsItsOtherFeeds() {
   answer = 'unavailable'; retryable = false;
   const { container, queryClient } = mount(<TickerStrip />);
-  await waitFor(() => queryClient.getQueryState(queryKeys.leaderboard('trader', '24h', 20))?.status === 'error');
+  await waitFor(() => queryClient.getQueryState(queryKeys.leaderboard('trader', '24h', 100))?.status === 'error');
   expect(container.querySelector('a[href^="/profile/"]')).toBeNull();
   expect(container.textContent).not.toMatch(/not available yet|DEPENDENCY_UNAVAILABLE|Loading/);
   expect(container.querySelectorAll('[role="radio"]')).toHaveLength(5);

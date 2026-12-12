@@ -28,6 +28,8 @@ export default function TokenModule({ poolAddress, initialSnapshot }: TokenModul
     const queryKey = queryKeys.poolSnapshot(poolAddress);
     if (initialSnapshot.data) {
       cache.setQueryData(queryKey, initialSnapshot.data, { updatedAt: initialSnapshot.updatedAt });
+      const canonical = initialSnapshot.data.pool.poolAddress;
+      if (canonical !== poolAddress) cache.setQueryData(queryKeys.poolSnapshot(canonical), initialSnapshot.data, { updatedAt: initialSnapshot.updatedAt });
       const metadata = initialSnapshot.data.metadata;
       if (metadata) cache.setQueryData(['metadata-v2', 125, initialSnapshot.data.pool.tokenAddress], metadata, { updatedAt: initialSnapshot.updatedAt });
     } else if (initialSnapshot.failure) {

@@ -1,11 +1,28 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient, type QueryClient, type QueryKey, type UseQueryOptions, type UseQueryResult } from '@tanstack/react-query';
 import { marketRetryPace } from '@/core/retry-pace';
 import { isNetworkClassError, retryHint } from '@/core/transient-retry';
 
+const subscribe = () => () => {};
+const mounted = () => false;
+const hydrating = () => true;
+const hydratedFamilies = new Set(['pool-snapshot', 'pool-price-snapshot', 'candles', 'leaderboard', 'feed', 'callouts', 'public-portfolio']);
+const hydratedOriginFamilies = new Set(['pool', 'pool-detail-listings', 'pool-listings', 'rankings', 'stats-batch', 'holders', 'trades-v2']);
+
 export function useMarketQuery<TQueryFnData = unknown, TError = Error, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey>(options: UseQueryOptions<TQueryFnData, TError, TData, TQueryKey>, client?: QueryClient): UseQueryResult<TData, TError> {
-  const query = useQuery(options, client);
+  // Slow JS startup can outlast the market stale window. Consume this document's
+  // public snapshot once, preserving invalidations, subsequent mounts and focus.
+  const initial = useSyncExternalStore(subscribe, mounted, hydrating);
+  const [root, family, originFamily] = options.queryKey;
+  const publicMarket = root === 'production-market' &&
+    (hydratedFamilies.has(String(family)) || hydratedOriginFamilies.has(String(originFamily)));
+  const query = useQuery({
+    ...options,
+    refetchOnMount: options.refetchOnMount ?? (entry =>
+      !publicMarket || entry.state.isInvalidated || entry.state.status !== 'success' ||
+      (!initial && entry.getObserversCount() <= 1)),
+  }, client);
   const cache = useQueryClient(client);
   const key = JSON.stringify(options.queryKey);
   const retainedError = useRef<{ key: string; error: TError } | null>(null);

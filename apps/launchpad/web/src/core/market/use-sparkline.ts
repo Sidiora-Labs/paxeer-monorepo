@@ -9,7 +9,8 @@ import { priceNumber } from '@/page-modules/token/market-presentation';
 import { useOperations } from './operations';
 import { validateCandles, type Candle, type CandlesResponse } from './use-candles';
 
-export const sparklineHours = 24;
+import { sparklineWindow, sparklineHours } from './candle-reader';
+export { sparklineWindow, sparklineHours };
 
 /** Small concurrency gate so a table of rows does not fan out unbounded candle requests. */
 class Gate {
@@ -24,13 +25,6 @@ class Gate {
   }
 }
 const gate = new Gate(4);
-
-/** Half-open window of the last 24 whole hours, aligned to the hour so every row shares one cache key per hour. */
-export function sparklineWindow(now: number = Date.now()): { from: string; to: string } {
-  const hour = 3_600_000;
-  const to = Math.ceil(now / hour) * hour;
-  return { from: new Date(to - sparklineHours * hour).toISOString(), to: new Date(to).toISOString() };
-}
 
 export interface Sparkline { closes: number[]; starts: string[]; generatedAt: string; coverage: 'complete' | 'partial' | 'empty' }
 

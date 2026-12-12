@@ -27,6 +27,5 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 
 export default async function ExplorePage({ searchParams }: Props) {
   const { preset } = await searchParams;
-  if (preset && preset !== 'trending') return <Explore />;
-  return <TrendingBoundary><Explore /></TrendingBoundary>;
+  return <TrendingBoundary explore={(Array.isArray(preset) ? preset[0] : preset) || 'trending'}><Explore /></TrendingBoundary>;
 }
