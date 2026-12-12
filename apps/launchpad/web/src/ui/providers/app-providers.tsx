@@ -17,7 +17,7 @@ import {
   useRuntimeAuthority,
   type PrivateFixtureAuthorityProfileV1,
 } from '@/core/runtime-authority';
-import { TradeExecutionProvider } from '@/widgets/trading/transaction-controls/providers';
+import { TradeExecutionProvider } from '@/widgets/trading/transaction-controls/deployment-context';
 import { paxeer } from '@/core/wagmi-config';
 import { PRIVATE_FIXTURE_WAGMI_STORAGE_KEY } from '@/core/network/deployment';
 

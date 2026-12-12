@@ -14,21 +14,13 @@ const operationsSource = readFileSync(resolve(root, 'src/operations.gen.ts'), 'u
 const operationsMatch = /export const operationDefinitions = (\{[\s\S]*\}) as const;\s*$/.exec(operationsSource);
 if (!operationsMatch) throw new Error('operations.gen.ts does not contain a JSON operation definition literal');
 const operations = JSON.parse(operationsMatch[1]);
-const identifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
-
 function instance() {
   const ajv = new Ajv2020({ strict: true, allErrors: true, validateFormats: true, allowUnionTypes: true, inlineRefs: false, code: { source: true, esm: true, formats: _`fullFormats` } });
   for (const [name, format] of Object.entries(fullFormats)) ajv.addFormat(name, format);
   return ajv;
 }
 
-function exportName(name) {
-  const safe = name.replace(/[^A-Za-z0-9_$]/g, '_');
-  if (!identifier.test(safe)) throw new Error(`Cannot derive an export name from ${name}`);
-  return safe;
-}
-
-function moduleCode(ajv, exports, indexes) {
+function moduleCode(ajv, exports) {
   let code = standaloneCode(ajv, exports);
   const imports = new Map([['fullFormats', 'import { fullFormats } from "ajv-formats/dist/formats.js";']]);
   // Ajv runtime helpers are CommonJS modules exporting `exports.default`. Node's native ESM
@@ -41,8 +33,7 @@ function moduleCode(ajv, exports, indexes) {
     return member ? `(typeof ${alias} === "function" ? ${alias} : ${alias}.default)` : alias;
   });
   if (/\brequire\s*\(/.test(code)) throw new Error('Generated validator code still contains require calls');
-  const indexCode = Object.entries(indexes).map(([name, entries]) => `export const ${name} = Object.freeze({${entries.map(([key, value]) => `${JSON.stringify(key)}: ${value}`).join(', ')}});`).join('\n');
-  return `${[...imports.values()].join('\n')}\n${code}\n${indexCode}\n`;
+  return `${[...imports.values()].join('\n')}\n${code}\n`;
 }
 
 function declaration(indexes) {
@@ -57,57 +48,87 @@ function emit(base, code, indexes) {
   return Buffer.byteLength(code);
 }
 
-function contractModule(document, key, base, indexName) {
+// Share traversal of records, arrays and unions. Ajv compiles each
+// distinct predicate once, including formats, Unicode and array uniqueness.
+function compact(document, roots, base, indexName) {
   const ajv = instance();
-  ajv.addSchema(document, key);
+  ajv.addSchema(document, 'urn:kindle:contracts');
+  const checks = new Map();
   const exports = {};
-  const entries = [];
-  for (const name of Object.keys(document.$defs)) {
-    const alias = exportName(name);
-    exports[alias] = `${key}#/$defs/${name}`;
-    entries.push([name, alias]);
+  function predicate(schema) {
+    const key = JSON.stringify(schema);
+    if (!checks.has(key)) {
+      const id = checks.size;
+      checks.set(key, id);
+      exports['check' + id] = 'urn:kindle:predicate:' + id;
+      // Maps can still reference a named contract inside additionalProperties.
+      const standalone = JSON.parse(key, (field, value) =>
+        field === '$ref' && value.startsWith('#/') ? 'urn:kindle:contracts' + value : value);
+      ajv.addSchema(standalone, exports['check' + id]);
+    }
+    return checks.get(key);
   }
-  const indexes = { [indexName]: entries };
-  return emit(base, moduleCode(ajv, exports, indexes), indexes);
+  const plans = Object.create(null);
+  function define(name, schema) {
+    if (Object.hasOwn(plans, name)) return;
+    plans[name] = null;
+    plans[name] = JSON.stringify(lower(schema));
+  }
+  function lower({ description, ...schema }) {
+    const only = (...keys) => Object.keys(schema).every(key => keys.includes(key));
+    if (schema.$ref && only('$ref') && schema.$ref.startsWith('#/$defs/')) {
+      const name = schema.$ref.slice(8);
+      define(name, document.$defs[name]);
+      return name;
+    }
+    for (const key of ['anyOf', 'oneOf']) {
+      if (schema[key] && only(key)) return { [key]: schema[key].map(lower) };
+    }
+    if (schema.type === 'object' && schema.properties && typeof schema.additionalProperties === 'boolean' &&
+        only('type', 'properties', 'required', 'additionalProperties')) {
+      const properties = {};
+      for (const [key, child] of Object.entries(schema.properties)) {
+        if (key === '__proto__' || /[~/]/.test(key)) throw new Error('Unsupported field ' + key);
+        properties[key] = lower(child);
+      }
+      return { properties, closed: !schema.additionalProperties, required: schema.required ?? [] };
+    }
+    if (schema.type === 'array' && schema.items && only('type', 'items', 'maxItems', 'minItems', 'uniqueItems')) {
+      const { items, ...constraints } = schema;
+      return { array: predicate(constraints), items: lower(items) };
+    }
+    return predicate(schema);
+  }
+  for (const [name, schema] of Object.entries(roots)) define(name, schema);
+  const runtime = readFileSync(resolve(root, 'scripts/validator-runtime.mjs'), 'utf8');
+  const code = moduleCode(ajv, exports) + runtime +
+    '\nexport const ' + indexName + ' = validatorIndex(' + JSON.stringify(plans) +
+    ', [' + Object.keys(exports).join(',') + '], ' + JSON.stringify(Object.keys(roots)) + ');\n';
+  return emit(base, code, { [indexName]: true });
 }
 
-function rebase(schema, key) {
-  if (Array.isArray(schema)) return schema.map(item => rebase(item, key));
-  if (schema && typeof schema === 'object') {
-    return Object.fromEntries(Object.entries(schema).map(([field, value]) => [field, field === '$ref' && typeof value === 'string' && value.startsWith('#/') ? `${key}${value}` : rebase(value, key)]));
-  }
-  return schema;
-}
-
-function operationModule() {
-  const key = 'urn:kindle:operation-v2';
-  const ajv = instance();
-  ajv.addSchema(v2Document, key);
-  const exports = {};
-  const entries = [];
+function operationSchemas() {
+  const roots = {};
   for (const [name, definition] of Object.entries(operations)) {
     for (const location of ['path', 'query']) {
       const parameters = definition.parameters.filter(parameter => parameter.in === location);
-      const schema = rebase({ type: 'object', additionalProperties: false, properties: Object.fromEntries(parameters.map(parameter => [parameter.name, parameter.schema])), required: parameters.filter(parameter => parameter.required).map(parameter => parameter.name) }, key);
-      const alias = exportName(`op_${name}_${location}`);
-      ajv.addSchema(schema, `urn:kindle:operation:${name}:${location}`);
-      exports[alias] = `urn:kindle:operation:${name}:${location}`;
-      entries.push([`${name}:${location}`, alias]);
+      roots[name + ':' + location] = {
+        type: 'object',
+        additionalProperties: false,
+        properties: Object.fromEntries(parameters.map(parameter => [parameter.name, parameter.schema])),
+        required: parameters.filter(parameter => parameter.required).map(parameter => parameter.name),
+      };
     }
     for (const parameter of definition.parameters.filter(parameter => parameter.in === 'header')) {
-      const alias = exportName(`op_${name}_header_${parameter.name}`);
-      ajv.addSchema(rebase(parameter.schema, key), `urn:kindle:operation:${name}:header:${parameter.name}`);
-      exports[alias] = `urn:kindle:operation:${name}:header:${parameter.name}`;
-      entries.push([`${name}:header:${parameter.name}`, alias]);
+      roots[name + ':header:' + parameter.name] = parameter.schema;
     }
   }
-  const indexes = { operationValidators: entries };
-  return emit('validators-operations.gen', moduleCode(ajv, exports, indexes), indexes);
+  return roots;
 }
 
 const sizes = {
-  v1: contractModule(v1Document, 'kindle-v1', 'validators-v1.gen', 'contractValidators'),
-  v2: contractModule(v2Document, 'kindle-v2', 'validators-v2.gen', 'v2ContractValidators'),
-  operations: operationModule(),
+  v1: compact(v1Document, v1Document.$defs, 'validators-v1.gen', 'contractValidators'),
+  v2: compact(v2Document, v2Document.$defs, 'validators-v2.gen', 'v2ContractValidators'),
+  operations: compact(v2Document, operationSchemas(), 'validators-operations.gen', 'operationValidators'),
 };
-process.stdout.write(`${JSON.stringify(sizes)}\n`);
+process.stdout.write(JSON.stringify(sizes) + '\n');

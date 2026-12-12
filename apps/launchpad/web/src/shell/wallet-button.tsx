@@ -17,9 +17,11 @@ import { getPaxeerRpcUrl } from '@/core/rpc';
 import { homeBalanceReader } from '@/widgets/trade/home-chain';
 import { useAuthModal } from './auth-modal-store';
 import SignInModal from './sign-in-modal';
-import WalletModal from './wallet-modal';
+import dynamic from 'next/dynamic';
 import { closeAccountMenu, openAccountMenu, useAccountMenu } from './account-menu-store';
 import { WalletMark } from './sign-in-wallet-row';
+
+const WalletModal = dynamic(() => import('./wallet-modal'), { loading: () => null });
 
 function useHeaderUsdlBalance(account: Address | null, epoch: number | undefined) {
   const key = account ? `${account.toLowerCase()}|${epoch}` : null;
@@ -111,7 +113,7 @@ function CreateLink({ className }: { className?: string }) {
  */
 export default function WalletButton({ search }: { search?: ReactNode } = {}) {
   const { session } = useAccountSession();
-  const { address, isConnected, chainId, connector } = useAccount();
+  const { address, isConnected, isReconnecting, chainId, connector } = useAccount();
   const { openModal, open: signInWaiting } = useAuthModal();
   const pathname = usePathname();
   const menu = useAccountMenu();
@@ -128,6 +130,10 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
   const logOut = async () => {
     await signOutAccount();
   };
+
+  if (!session && isReconnecting && address) {
+    return <Skeleton className="h-10 w-20 rounded-sm" />;
+  }
 
   if (!session || !wallet) {
     return (

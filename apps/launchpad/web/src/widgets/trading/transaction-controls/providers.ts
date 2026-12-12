@@ -1,10 +1,4 @@
 import {
-  createContext,
-  createElement,
-  useContext,
-  type ReactNode,
-} from 'react';
-import {
   encodeFunctionData,
   decodeFunctionResult,
   decodeFunctionData,
@@ -166,31 +160,7 @@ export const productionTradeDeployment: TradeDeployment = {
 export function swapRecordWriter(deployment: TradeDeployment): Address {
   return deployment.swapRecordWriter ?? deployment.emitter;
 }
-const TradeExecutionContext = createContext<TradeDeployment | undefined>(
-  undefined,
-);
-export function TradeExecutionProvider({
-  deployment,
-  children,
-}: {
-  deployment?: TradeDeployment;
-  children: ReactNode;
-}) {
-  return createElement(
-    TradeExecutionContext.Provider,
-    { value: deployment },
-    children,
-  );
-}
-export function useTradeExecutionDeployment() {
-  return useContext(TradeExecutionContext);
-}
-export function useRequiredTradeExecutionDeployment() {
-  const deployment = useTradeExecutionDeployment();
-  if (!deployment)
-    throw new Error('Attested trade execution authority unavailable');
-  return deployment;
-}
+export { TradeExecutionProvider, useTradeExecutionDeployment, useRequiredTradeExecutionDeployment } from './deployment-context';
 export interface TradeFeeAsset {
   address: Address;
   decimals: number;

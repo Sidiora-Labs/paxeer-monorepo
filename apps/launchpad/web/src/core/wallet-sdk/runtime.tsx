@@ -3,7 +3,8 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useAccount, useConnect } from 'wagmi';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { BrowserIdentitySession, type LoginConsent } from './auth';
+import type { BrowserIdentitySession, LoginConsent } from './auth';
+import { useAuthModal } from '@/shell/auth-modal-store';
 import { backendOrigins } from '@/core/backend-origins';
 import { connectorProvider, getPublicClient, isWalletProvider, PaxeerWallet } from './client';
 import { installWalletMeasurementCapture, measureWalletOperation } from './measurement';
@@ -41,33 +42,45 @@ export function WalletRuntimeProvider({ children, authority }: { children: React
   const [identity, setIdentity] = useState<BrowserIdentitySession>();
   const [providerError, setProviderError] = useState<string>();
   const activeProvider = useRef<unknown>(undefined);
-  useEffect(() => installWalletMeasurementCapture(window), []);
+  // Keep the account observer and cache barrier mounted across sign-in and navigation.
+  const { open } = useAuthModal();
+  const active = open || isConnected || isReconnecting;
+  useEffect(() => active ? installWalletMeasurementCapture(window) : undefined, [active]);
   useEffect(() => {
-    let service: BrowserIdentitySession | undefined;
-    try {
-      service = new BrowserIdentitySession(sessions, window.location.origin, backendOrigins().privateApi ?? window.location.origin, backendOrigins().privateStream ?? `wss://${window.location.host}`, async scope => {
-        const provider = activeProvider.current;
-        if (!isWalletProvider(provider)) throw new Error('Reconnect your wallet before restoring private access');
-        const currentWallet = new PaxeerWallet(provider);
-        const accounts = await currentWallet.getAccounts();
-        const actualChain = Number(await provider.request({ method: 'eth_chainId' }));
-        sessions.assertCurrent(scope, true);
-        if (accounts[0]?.toLowerCase() !== scope.account.toLowerCase() || actualChain !== 125) throw new Error('Wallet changed while the page was suspended; sign in again');
+    if (!active) return;
+    let disposed = false;
+    let dispose: (() => void) | undefined;
+    void import('./auth').then(({ BrowserIdentitySession }) => {
+      if (disposed) return;
+      let service: BrowserIdentitySession;
+      try {
+        service = new BrowserIdentitySession(sessions, window.location.origin, backendOrigins().privateApi ?? window.location.origin, backendOrigins().privateStream ?? `wss://${window.location.host}`, async scope => {
+          const provider = activeProvider.current;
+          if (!isWalletProvider(provider)) throw new Error('Reconnect your wallet before restoring private access');
+          const currentWallet = new PaxeerWallet(provider);
+          const accounts = await currentWallet.getAccounts();
+          const actualChain = Number(await provider.request({ method: 'eth_chainId' }));
+          sessions.assertCurrent(scope, true);
+          if (accounts[0]?.toLowerCase() !== scope.account.toLowerCase() || actualChain !== 125) throw new Error('Wallet changed while the page was suspended; sign in again');
+        });
+        setIdentity(service);
+      } catch (error) { setProviderError(reportUserFacingError(error, 'Sign-in did not work, try again', 'wallet-session')); return; }
+      const remember = service?.subscribe(() => {
+        const current = service?.current;
+        if (current) { try { localStorage.setItem('kindle:last-authenticated-wallet:v2', current.wallet); } catch { /* Wallet custody never depends on browser persistence. */ } }
+        else {
+          const account = sessions.current?.account;
+          void queryClient.cancelQueries({ predicate: query => isWalletPrivateQueryV2(query, account) });
+          queryClient.removeQueries({ predicate: query => isWalletPrivateQueryV2(query, account) });
+        }
       });
-      setIdentity(service);
-    } catch (error) { setProviderError(reportUserFacingError(error, 'Sign-in did not work, try again', 'wallet-session')); }
-    const remember = service?.subscribe(() => {
-      const current = service?.current;
-      if (current) { try { localStorage.setItem('kindle:last-authenticated-wallet:v2', current.wallet); } catch { /* Wallet custody never depends on browser persistence. */ } }
-      else {
-        const account = sessions.current?.account;
-        void queryClient.cancelQueries({ predicate: query => isWalletPrivateQueryV2(query, account) });
-        queryClient.removeQueries({ predicate: query => isWalletPrivateQueryV2(query, account) });
-      }
+      const timer = setInterval(() => { if (service?.current) void service.readSession().catch(() => { service?.invalidate(false); setProviderError('You were signed out, sign in again'); }); }, 30_000);
+      dispose = () => { clearInterval(timer); remember?.(); service?.dispose(); setIdentity(undefined); };
+    }).catch(error => {
+      if (!disposed) setProviderError(reportUserFacingError(error, 'Sign-in did not work, try again', 'wallet-session'));
     });
-    const timer = setInterval(() => { if (service?.current) void service.readSession().catch(() => { service?.invalidate(false); setProviderError('You were signed out, sign in again'); }); }, 30_000);
-    return () => { clearInterval(timer); remember?.(); service?.dispose(); setIdentity(undefined); };
-  }, [sessions, queryClient]);
+    return () => { disposed = true; dispose?.(); };
+  }, [active, sessions, queryClient]);
   useEffect(() => {
     let cancelled = false, detach: (() => void) | undefined;
     setWallet(undefined); activeProvider.current = undefined;
@@ -92,7 +105,7 @@ export function WalletRuntimeProvider({ children, authority }: { children: React
   }, [isConnected, isReconnecting, address, chainId, connector?.uid, sessions]);
   const configured = useMemo(() => {
     if (!authority) return { assets: emptyAssets, reason: 'Your wallet is still loading, try again in a moment' };
-    try { return { assets: approvedWalletAssets(authority), client: getPublicClient(authority.network.publicRPC, session ? sessions.capture().signal : undefined) }; }
+    try { return { assets: approvedWalletAssets(authority), client: session ? getPublicClient(authority.network.publicRPC, sessions.capture().signal) : undefined }; }
     catch (error) { return { assets: emptyAssets, reason: reportUserFacingError(error, 'Funding is not available yet, try again in a moment', 'wallet-assets') }; }
   }, [authority, session?.sessionEpoch, sessions]);
   const value: WalletRuntimeV2 = { sessions, session: selectedSession, wallet: selectedSession ? wallet : undefined, identity: selectedSession ? identity : undefined, authority, publicClient: selectedSession ? configured.client : undefined, assets: configured.assets, unavailableReason: providerError || configured.reason,

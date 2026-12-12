@@ -8,7 +8,7 @@ import { Sheet } from '@/ui/primitives';
 import { shortAddress } from '@/utils/format';
 import { useAuthModal } from './auth-modal-store';
 import { useWalletRuntime } from '@/core/wallet-sdk/runtime';
-import { LOGIN_STATEMENTS, WalletLogin, type LoginConsent } from '@/core/wallet-sdk/auth';
+import type { LoginConsent } from '@/core/wallet-sdk/auth';
 import { connectorProvider } from '@/core/wallet-sdk/client';
 import { BROWSER_WALLET_NAME, detectInjectedWallet, type InjectedPresence } from '@/core/wallet-sdk/injected-detection';
 import { measureWalletOperation } from '@/core/wallet-sdk/measurement';
@@ -184,7 +184,10 @@ function SignInDialog() {
     const unsubscribe = subscribeAccount(() => { if (accountEpoch() !== expectedEpoch) abort.abort(); });
     try {
       const account = getAddress(address);
-      const challenge = await loginChallenge(account, abort.signal);
+      const [challenge, { WalletLogin, LOGIN_STATEMENTS }] = await Promise.all([
+        loginChallenge(account, abort.signal),
+        import('@/core/wallet-sdk/auth'),
+      ]);
       const login = new WalletLogin(runtime.sessions, signer);
       const proof = await login.sign(challenge, window.location.origin, LOGIN_STATEMENTS, consent => new Promise<boolean>(resolve => { consentResolver.current = resolve; setReview(consent); }));
       const kind = await signer.proofKind(account);

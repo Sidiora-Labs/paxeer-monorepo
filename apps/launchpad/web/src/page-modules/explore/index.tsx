@@ -82,10 +82,11 @@ function ExplorePage() {
     );
   }
 
+  const loading = !rankingFailed && (data.loading || data.enrichmentPending || newestWaiting);
   const body = (
     <ExploreView
       rows={rankingFailed ? [] : data.rows}
-      loading={rankingFailed ? false : data.loading || data.enrichmentPending || newestWaiting}
+      loading={loading}
       hasMore={rankingFailed ? false : data.hasMore}
       loadingMore={rankingFailed ? false : data.loadingMore}
       moreError={rankingFailed ? null : data.moreError}
@@ -103,20 +104,20 @@ function ExplorePage() {
 
   return (
     <>
-      {!rankingFailed &&
+      {body}
+      {!loading && !rankingFailed &&
       [data.stats, data.listings, data.metadata].some(
         (source) => source.state === 'unsupported' || source.state === 'error',
       ) ? (
         <div className="flex flex-col gap-2">{notices}</div>
       ) : null}
-      {body}
     </>
   );
 }
 
 export default function ExploreModule() {
   return (
-    <div className="mx-auto flex w-full max-w-content-max-width flex-col gap-4 px-4 py-4 md:px-6">
+    <div className="mx-auto flex min-h-[calc(100dvh-var(--shell-top))] w-full max-w-content-max-width flex-col gap-4 px-4 py-4 md:px-6">
       <h1 className="mb-2 text-lg font-semibold text-text">Explore coins</h1>
       <Suspense fallback={<ExploreLoading />}>
         <ExplorePage />
