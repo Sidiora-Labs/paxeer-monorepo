@@ -121,8 +121,9 @@ export function CoinCard({
       onClick={onStar}
       aria-pressed={starred}
       aria-label={starred ? `Remove ${name} from watchlist` : `Add ${name} to watchlist`}
+      data-keeps-size
       className={cn(
-        'relative z-10 inline-flex size-control-height-sm shrink-0 items-center justify-center rounded-sm transition-colors duration-fast hover:bg-surface-hover',
+        'sl-hit-area relative z-10 inline-flex size-control-height-sm shrink-0 items-center justify-center rounded-sm transition-colors duration-fast hover:bg-surface-hover',
         starred ? 'text-accent' : 'text-text-faint hover:text-text'
       )}
     >

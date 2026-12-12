@@ -296,7 +296,7 @@ export function BalanceRow({ side, usdlBalance, tokenBalance, tokenDecimals, tok
         </span>
         {error && held !== null ? <span data-balance-stale="" className="text-warning">may be out of date</span> : null}
       </div>
-      <Button variant="link" size="sm" onClick={onMax} disabled={held === null}>Max</Button>
+      <Button variant="link" size="sm" data-keeps-size className="sl-hit-area" onClick={onMax} disabled={held === null}>Max</Button>
     </div>
   );
 }

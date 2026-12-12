@@ -81,7 +81,7 @@ export function FillsTable({ rows, token, filter, wallets, loading = false }: Fi
                   </td>
                   <td className="text-right">
                     {href
-                      ? <a href={href} target="_blank" rel="noopener noreferrer" title={row.position.transactionHash} className="inline-flex items-center gap-1 rounded-xs font-mono text-accent hover:underline">{row.position.transactionHash.slice(0, 8)}<ExternalLink aria-hidden="true" className="size-3" /><span className="sr-only">, opens the Paxeer explorer in a new tab</span></a>
+                      ? <a href={href} target="_blank" rel="noopener noreferrer" title={row.position.transactionHash} data-keeps-size className="sl-hit-area inline-flex items-center gap-1 rounded-xs font-mono text-accent hover:underline">{row.position.transactionHash.slice(0, 8)}<ExternalLink aria-hidden="true" className="size-3" /><span className="sr-only">, opens the Paxeer explorer in a new tab</span></a>
                       : <span className="font-mono text-text-muted" title={row.position.transactionHash}>{row.position.transactionHash.slice(0, 8)}</span>}
                   </td>
                 </tr>

@@ -204,7 +204,7 @@ function LiveStats({ stream }: { stream: CreatorStream }) {
 
 type CopyTarget = 'endpoint' | 'key';
 
-function CredentialPanel({ credential, onHide }: { credential: PrivateIngestKey; onHide: () => void }) {
+export function CredentialPanel({ credential, onHide }: { credential: PrivateIngestKey; onHide: () => void }) {
   const [revealed, setRevealed] = useState(false);
   const [copied, setCopied] = useState<CopyTarget | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
@@ -253,6 +253,8 @@ function CredentialPanel({ credential, onHide }: { credential: PrivateIngestKey;
               icon={revealed ? <EyeOff /> : <Eye />}
               size="sm"
               pressed={revealed}
+              data-keeps-size
+              className="sl-hit-area"
               onClick={() => setRevealed(value => !value)}
             />
           }
@@ -266,6 +268,7 @@ function CredentialPanel({ credential, onHide }: { credential: PrivateIngestKey;
   );
 }
 
+/** A credential line: its small buttons keep the line's height on phones and take a 44 px hit area instead. */
 function CredentialRow({ label, value, copied, onCopy, reveal }: { label: string; value: string; copied: boolean; onCopy: () => void; reveal?: ReactNode }) {
   return (
     <div className="flex min-h-10 items-center justify-between gap-3 py-1">
@@ -273,7 +276,7 @@ function CredentialRow({ label, value, copied, onCopy, reveal }: { label: string
       <dd className="flex min-w-0 items-center gap-1">
         <code className={cn('min-w-0 truncate text-sm text-text', mono)} title={value}>{value}</code>
         {reveal}
-        <IconButton label={copied ? `${label} copied` : `Copy ${label.toLowerCase()}`} icon={copied ? <Check /> : <Copy />} size="sm" onClick={onCopy} />
+        <IconButton label={copied ? `${label} copied` : `Copy ${label.toLowerCase()}`} icon={copied ? <Check /> : <Copy />} size="sm" data-keeps-size className="sl-hit-area" onClick={onCopy} />
       </dd>
     </div>
   );

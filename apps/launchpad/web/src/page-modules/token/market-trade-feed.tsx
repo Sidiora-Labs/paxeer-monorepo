@@ -92,7 +92,7 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous, expl
               <td data-numeric className="font-mono text-xs tabular-nums text-text-muted">{row.position.height}</td>
               <td className="text-right">
                 <span className="inline-flex flex-col items-end leading-tight">
-                  {href ? <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-xs font-mono text-xs text-accent hover:underline" title={row.position.transactionHash}>{shortAddress(row.position.transactionHash, 6, 4)}<ExternalLink aria-hidden="true" className="size-3" /><span className="sr-only">, opens in a new tab</span></a> : <span className="font-mono text-xs text-text-muted" title={row.position.transactionHash}>{shortAddress(row.position.transactionHash, 6, 4)}</span>}
+                  {href ? <a href={href} target="_blank" rel="noopener noreferrer" data-keeps-size className="sl-hit-area inline-flex items-center gap-1 rounded-xs font-mono text-xs text-accent hover:underline" title={row.position.transactionHash}>{shortAddress(row.position.transactionHash, 6, 4)}<ExternalLink aria-hidden="true" className="size-3" /><span className="sr-only">, opens in a new tab</span></a> : <span className="font-mono text-xs text-text-muted" title={row.position.transactionHash}>{shortAddress(row.position.transactionHash, 6, 4)}</span>}
                 </span>
               </td>
             </tr>;

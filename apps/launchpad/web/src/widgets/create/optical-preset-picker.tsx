@@ -92,14 +92,16 @@ function CopyAddressButton({ address }: { address: string }) {
       type="button"
       onClick={copy}
       aria-label={copied ? 'Address copied' : `Copy address ${shortAddress(address)}`}
-      className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-text-faint transition-colors hover:bg-surface-hover hover:text-text', copied && 'text-accent')}
+      // Keeps the address block's line on phones; the hit area gives it the 44 px touch target.
+      data-keeps-size
+      className={cn('sl-hit-area inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-text-faint transition-colors hover:bg-surface-hover hover:text-text', copied && 'text-accent')}
     >
       {copied ? <Check aria-hidden="true" className="size-icon-sm" /> : <Copy aria-hidden="true" className="size-icon-sm" />}
     </button>
   );
 }
 
-function RegisteredOpticalCard({ address, reason, selected, disabled, onSelect }: { address: string; reason: string | null; selected: boolean; disabled: boolean; onSelect: () => void }) {
+export function RegisteredOpticalCard({ address, reason, selected, disabled, onSelect }: { address: string; reason: string | null; selected: boolean; disabled: boolean; onSelect: () => void }) {
   const { data, isPending, error } = useReadOpticalRegistryGetOpticalMetadata({ optical: address as `0x${string}` });
   const meta = opticalMetadata(data);
   const loading = !meta && isPending;

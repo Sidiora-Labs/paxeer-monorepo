@@ -229,8 +229,10 @@ export function StarButton({
       aria-pressed={starred}
       aria-label={starred ? `Remove ${name} from watchlist` : `Add ${name} to watchlist`}
       onClick={onToggle}
+      // Keeps the row's text where it is on phones; the hit area gives it the 44 px touch target.
+      data-keeps-size
       className={cn(
-        'inline-flex size-control-height-sm shrink-0 items-center justify-center rounded-xs transition-colors duration-fast hover:bg-surface-hover',
+        'sl-hit-area inline-flex size-control-height-sm shrink-0 items-center justify-center rounded-xs transition-colors duration-fast hover:bg-surface-hover',
         starred ? 'text-accent' : 'text-text-muted hover:text-text'
       )}
     >
