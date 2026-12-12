@@ -1,4 +1,6 @@
 'use client';
+import { useState } from 'react';
+import { usePublicReadTime } from '@/core/market/public-hydration';
 import { useMarketQuery } from './use-market-query';
 import { type UseQueryResult } from '@tanstack/react-query';
 import type { Operations } from '@kindle/sdk';
@@ -9,7 +11,8 @@ import { priceNumber } from '@/page-modules/token/market-presentation';
 import { useOperations } from './operations';
 import { validateCandles, type Candle, type CandlesResponse } from './use-candles';
 
-export const sparklineHours = 24;
+import { sparklineWindow, sparklineHours } from './candle-reader';
+export { sparklineWindow, sparklineHours };
 
 /** Small concurrency gate so a table of rows does not fan out unbounded candle requests. */
 class Gate {
@@ -24,13 +27,6 @@ class Gate {
   }
 }
 const gate = new Gate(4);
-
-/** Half-open window of the last 24 whole hours, aligned to the hour so every row shares one cache key per hour. */
-export function sparklineWindow(now: number = Date.now()): { from: string; to: string } {
-  const hour = 3_600_000;
-  const to = Math.ceil(now / hour) * hour;
-  return { from: new Date(to - sparklineHours * hour).toISOString(), to: new Date(to).toISOString() };
-}
 
 export interface Sparkline { closes: number[]; starts: string[]; generatedAt: string; coverage: 'complete' | 'partial' | 'empty' }
 
@@ -57,7 +53,10 @@ export async function loadSparkline(operations: Operations, pool: string, window
 export function useSparkline(poolAddress: string | null | undefined): UseQueryResult<Sparkline> {
   const operations = useOperations();
   const pool = poolAddress && /^0x[0-9a-fA-F]{40}$/.test(poolAddress) ? poolAddress.toLowerCase() : null;
-  const window = sparklineWindow();
+  const readTime = usePublicReadTime();
+  const [mountedAt] = useState(Date.now);
+  const now = Date.now();
+  const window = sparklineWindow(now - mountedAt < marketCachePolicy.sparkline.staleTime ? readTime : now);
   return useMarketQuery({
     queryKey: queryKeys.candles(pool ?? '', '1h', window.from, window.to, sparklineHours),
     queryFn: ({ signal }) => gate.run(() => operations.call('IF_CANDLES', { path: { poolAddress: pool as string }, query: { interval: '1h', from: window.from, to: window.to, limit: sparklineHours } }, { signal })).then(response => validateCandles(response, pool as string, '1h')),

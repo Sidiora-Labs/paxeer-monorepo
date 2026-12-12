@@ -1,4 +1,5 @@
 'use client';
+import { usePublicReadTime } from '@/core/market/public-hydration';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ErrorState, NoticeBar, PercentPill, SegmentedControl, Skeleton, Tooltip, UnavailableState } from '@/ui/primitives';
 import type { PoolStats } from '@/core/market/use-stats-batch';
@@ -11,7 +12,8 @@ import { userFacingMessage } from '@/core/user-facing-error';
 const labels: Record<StatsWindow, string> = { '5m': '5M', '1h': '1H', '6h': '6H', '24h': '24H' };
 
 function useHalfMinuteClock(): number {
-  const [now, setNow] = useState(() => Date.now());
+  const readTime = usePublicReadTime();
+  const [now, setNow] = useState(() => readTime ?? Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);

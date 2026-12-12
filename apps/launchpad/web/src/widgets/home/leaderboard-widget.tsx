@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Trophy } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Avatar, EmptyState, ErrorState, UnavailableState } from '@/ui/primitives';
-import { useLeaderboard, type LeaderboardCategory, type LeaderboardWindow } from '@/core/market/use-leaderboard';
+import { leaderboardLimit, useLeaderboard, type LeaderboardCategory, type LeaderboardWindow } from '@/core/market/use-leaderboard';
 import { queryKeys } from '@/core/query-keys';
 import { useWalletIdentities } from '@/core/market/use-wallet-identities';
 import { shortAddress, formatCompactUsd } from '@/utils/format';
@@ -94,10 +94,11 @@ export function LeaderboardRow({ rank, wallet, name, avatarUrl, metric, partial 
 export function LeaderboardWidget({ filter }: WidgetProps) {
   const [category, setCategory] = useState<LeaderboardCategory>('trader');
   const [window, setWindow] = useState<LeaderboardWindow>('24h');
-  const board = useLeaderboard(category, window, 50);
+  const limit = category === 'trader' && window === '24h' ? leaderboardLimit : 50;
+  const board = useLeaderboard(category, window, limit);
   const client = useQueryClient();
-  const retry = () => { void client.invalidateQueries({ queryKey: queryKeys.leaderboard(category, window, 50) }); };
-  const entries = useMemo(() => (board.state === 'ready' ? board.data.data.snapshot.entries : []), [board]);
+  const retry = () => { void client.invalidateQueries({ queryKey: queryKeys.leaderboard(category, window, limit) }); };
+  const entries = useMemo(() => (board.state === 'ready' ? board.data.data.snapshot.entries.slice(0, 50) : []), [board]);
   const wallets = useMemo(() => entries.map(entry => entry.wallet), [entries]);
   const identities = useWalletIdentities(wallets);
   const needle = filter.trim().toLowerCase();

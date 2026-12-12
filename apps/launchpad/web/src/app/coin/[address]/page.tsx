@@ -4,6 +4,11 @@ import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { shouldServeStreamingMetadata } from 'next/dist/server/lib/streaming-metadata';
 import { Operations, SdkClient } from '@kindle/sdk';
+import { parseOperationStats } from '@/widgets/social/social-transport';
+import { fetchRisk } from '@/widgets/coin/risk-reader';
+import { publicReads, publicState, startFeed, startTrades, startCandles } from '../../public-reads';
+import { fetchTokenMetadata } from '@/core/clients/metadata';
+import { PublicHydration } from '@/core/market/public-hydration';
 import { QueryClient } from '@tanstack/react-query';
 import TokenModule, { type CoinInitialSnapshot } from '@/page-modules/token';
 import { snapshotFailure } from '@/page-modules/token/snapshot-failure';
@@ -54,6 +59,8 @@ async function referringUrl(poolAddress: string, searchParams: Promise<SearchPar
  * The pool snapshot read, once per request: the title and the page share it, so naming the coin
  * adds no request. Both get the same result; the page extends its own snapshot object, not this one.
  */
+const coinReads = cache(() => publicReads(backendConfiguration().origins!));
+
 const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Promise<Pick<CoinInitialSnapshot, 'data' | 'failure'>> => {
   const origins = backendConfiguration().origins;
   if (!origins) return { data: null, failure: null };
@@ -62,7 +69,36 @@ const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Pr
   try {
     const data = await queries.fetchQuery({
       queryKey: queryKeys.poolSnapshot(poolAddress),
-      queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations }, signal, pool => {
+      queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations }, signal, (pool, token, detail) => {
+        const reads = coinReads();
+        if (detail && detail.data.pool.quoteAssetDecimals === 6) reads.client.setQueryData(queryKeys.poolDetail(origins.data, pool), detail);
+        const gateway = new Operations(new SdkClient({ ...reads.market.config, apiOrigin: origins.gateway, mediaOrigin: origins.gateway }));
+        void reads.client.prefetchQuery({
+          queryKey: queryKeys.poolCallouts(pool, null),
+          queryFn: async () => {
+            const result = await gateway.call('IF_CALLOUT_LIST', { path: { poolAddress: pool }, query: { limit: 50 } }, { signal: AbortSignal.timeout(2500) });
+            if (result.quality === 'quarantined' || result.watermark?.integrity === 'quarantined' || result.data.items.some(item => item.poolAddress.toLowerCase() !== pool)) throw new Error('Callout identity disagreement or integrity quarantine');
+            return result;
+          },
+        });
+        if (detail) {
+          const wallet = detail.data.pool.creator.toLowerCase();
+          void reads.client.prefetchQuery({
+            queryKey: [...queryKeys.followStats(wallet), 'anonymous'],
+            queryFn: async () => parseOperationStats(await gateway.call('IF_FOLLOW_STATS', { path: { wallet } }, { signal: AbortSignal.timeout(2500) }), wallet),
+          });
+        }
+        startTrades(reads, pool);
+        const to = Math.ceil(reads.readTime / 60_000) * 60_000;
+        startCandles(reads, pool, '1h', { from: to - 86_400_000, to }, 40);
+        if (origins.stats) void reads.client.prefetchQuery({
+          queryKey: queryKeys.tokenRisk(pool),
+          queryFn: () => fetchRisk(pool, AbortSignal.timeout(2500)),
+        });
+        void reads.client.prefetchQuery({
+          queryKey: queryKeys.tokenMetadata(token),
+          queryFn: () => fetchTokenMetadata(token, AbortSignal.timeout(2500)),
+        });
         // Overlap these with metadata. The page awaits this same request-scoped promise.
         void readPanels(pool, referrer, true).catch(() => undefined);
       }),
@@ -113,13 +149,17 @@ export default async function CoinPage({ params, searchParams }: Props) {
   const origins = backendConfiguration().origins;
   // The root layout renders the backend configuration state.
   if (!origins) return null;
+  const reads = coinReads();
+  startFeed(reads);
   const referrer = await referringUrl(poolAddress, searchParams);
   const read = await readPoolSnapshot(poolAddress, referrer);
   const extras = read.data
     ? await readPanels(read.data.pool.poolAddress, referrer, true)
     : read.failure?.kind !== 'not-found' ? await readPanels(poolAddress, referrer, false) : {};
   const initialSnapshot = { ...read, ...extras, updatedAt: Date.now() };
-  return <TokenModule poolAddress={poolAddress} initialSnapshot={initialSnapshot} />;
+  return <PublicHydration readTime={reads.readTime} state={publicState(reads.client)}>
+    <TokenModule poolAddress={poolAddress} initialSnapshot={initialSnapshot} />
+  </PublicHydration>;
 }
 
 // Identity can be a token alias. Only start these reads once the canonical pool is known.

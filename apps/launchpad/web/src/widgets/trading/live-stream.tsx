@@ -59,7 +59,7 @@ export default function LiveStream({ poolAddress, initial }: { poolAddress: stri
         pending = false;
       }
     };
-    void refresh();
+    if (initialRows == null || accessToken || sessionWallet) void refresh();
     const timer = setInterval(() => void refresh(), poolPollMs);
     return () => { disposed = true; clearInterval(timer); };
   }, [poolAddress, accessToken, sessionWallet, initialRows, initialState, initialStream]);

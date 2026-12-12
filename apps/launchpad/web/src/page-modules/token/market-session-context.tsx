@@ -1,4 +1,5 @@
 'use client';
+import { readTrades } from '@/core/market/trades-reader';
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { SdkClient } from '@kindle/sdk';
@@ -144,11 +145,7 @@ export function useMarketLive(address: string, options: { enabled?: boolean; poo
 export function useMarketTrades(address: string, cursor: string | null = null) {
   const client = useMarketClient(); const pool = marketAddress(address);
   return useMarketQuery({ queryKey: queryKeys.trades(client.config.apiOrigin, pool, cursor),
-    queryFn: async ({ signal }) => {
-      const response = await client.requestV2(`/v2/pools/${pool}/trades?limit=100${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`, 'TradesResponse', { signal, idempotentRead: true });
-      if (response.quality === 'quarantined' || response.watermark?.integrity === 'quarantined' || response.data.items.some(row => marketAddress(row.poolAddress) !== pool)) throw new Error('Trade history identity disagreement or integrity quarantine');
-      return response;
-    },
+    queryFn: ({ signal }) => readTrades(client, pool, cursor, signal),
     ...marketCachePolicy.statsBatch,
   });
 }

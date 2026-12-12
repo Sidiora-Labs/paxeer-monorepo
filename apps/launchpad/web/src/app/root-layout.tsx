@@ -1,4 +1,8 @@
+import { compactRequest } from './public-viewport';
 import type { ReactNode } from 'react';
+import { PublicHydration } from '@/core/market/public-hydration';
+import { publicReads, publicState, startMetrics, startTraders } from './public-reads';
+import { getPaxeerRpcUrls } from '@/core/rpc';
 import { headers } from 'next/headers';
 import { colorModeScript, deploymentColorMode } from '@/core/app-foundation/color-mode';
 import { ColorModeSync } from '@/core/app-foundation/use-color-mode';
@@ -26,6 +30,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       </html>
     );
   }
+  const reads = publicReads(backendOrigins());
+  // The footer is a sibling of the page and can mount before its queries stream in.
+  startMetrics(reads);
+  if (!await compactRequest(768)) startTraders(reads);
   const [
     { cookieStorage, cookieToInitialState, createStorage },
     { createWagmiConfig },
@@ -43,7 +51,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     import('@/ui/shared/platform-rules-modal'),
     import('@/ui/shared/cookie-banner'),
   ]);
-  const { data, gateway } = backendOrigins();
+  const { data, gateway, metadata, pnl, stats, livestream } = backendOrigins();
+  const connections = new Set([data, gateway, metadata, pnl, stats, livestream, ...getPaxeerRpcUrls()]
+    .flatMap(base => base ? [new URL(base).origin] : []));
   const hdrs = await headers();
   const cookie = hdrs.get('cookie') ?? '';
   const config = createWagmiConfig();
@@ -53,8 +63,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="en" data-color-mode={defaultMode} data-color-mode-default={defaultMode} suppressHydrationWarning>
       <head>
-        <link rel="preconnect" href={data} crossOrigin="anonymous" />
-        {gateway !== data && <link rel="preconnect" href={gateway} crossOrigin="anonymous" />}
+        {[...connections].map(origin => <link key={origin} rel="preconnect" href={origin} crossOrigin="anonymous" />)}
         <script dangerouslySetInnerHTML={{ __html: colorModeScript(defaultMode) }} />
       </head>
       <body className="bg-canvas text-text">
@@ -62,9 +71,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <PlatformRulesModal />
         <CookieBanner />
         <AppProviders wagmiInitialState={wagmiInitialState} privateFixtureProfileInput={privateFixtureProfileInput}>
-          <AppShell>
-            {children}
-          </AppShell>
+          <PublicHydration state={publicState(reads.client)}>
+            <AppShell>{children}</AppShell>
+          </PublicHydration>
         </AppProviders>
       </body>
     </html>

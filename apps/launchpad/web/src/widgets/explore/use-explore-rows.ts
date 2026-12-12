@@ -174,7 +174,7 @@ const listSorts: ReadonlySet<string> = new Set<PoolListSort>(['new', 'volume', '
  */
 export function useExploreRows(category: RankingCategory, enabled = true): ExploreRowsState {
   const [cursor, setCursor] = useState<string | null>(null);
-  const [snapshot, setSnapshot] = useState<RankingsResponse | null>(null);
+  const [accumulated, setSnapshot] = useState<RankingsResponse | null>(null);
   const [conflict, setConflict] = useState<Error | null>(null);
   const snapshotRef = useRef<RankingsResponse | null>(null);
   const query = useRankings(category, cursor, undefined, enabled);
@@ -193,6 +193,9 @@ export function useExploreRows(category: RankingCategory, enabled = true): Explo
     }
   }, [query.data, query.dataUpdatedAt, cursor, category]);
 
+  const snapshot = cursor === null && query.data?.data.snapshot.category === category
+    ? query.data
+    : accumulated?.data.snapshot.category === category ? accumulated : null;
   const pools = useMemo(() => snapshot?.data.snapshot.items.map(item => item.poolAddress.toLowerCase()) ?? [], [snapshot]);
   const first = useMemo(() => chunk(pools, 0), [pools]);
   const second = useMemo(() => chunk(pools, marketLimits.rankingPage), [pools]);

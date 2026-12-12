@@ -1,6 +1,7 @@
 'use client';
 import { useMemo } from 'react';
-import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
+import { dehydrate, QueryClient } from '@tanstack/react-query';
+import { PublicHydration, usePublicReadTime } from '@/core/market/public-hydration';
 import type { PoolSnapshot } from '@/core/market/pool-resolver';
 import { queryKeys } from '@/core/query-keys';
 import type { HoldersPage } from '@/core/market/holders-reader';
@@ -22,12 +23,15 @@ interface TokenModuleProps { poolAddress: string; initialSnapshot?: CoinInitialS
 
 /** Coin page module; the layout resolves the pool or token address through usePoolSnapshot. */
 export default function TokenModule({ poolAddress, initialSnapshot }: TokenModuleProps) {
+  const readTime = usePublicReadTime();
   const state = useMemo(() => {
     if (!initialSnapshot) return undefined;
     const cache = new QueryClient();
     const queryKey = queryKeys.poolSnapshot(poolAddress);
     if (initialSnapshot.data) {
       cache.setQueryData(queryKey, initialSnapshot.data, { updatedAt: initialSnapshot.updatedAt });
+      const canonical = initialSnapshot.data.pool.poolAddress;
+      if (canonical !== poolAddress) cache.setQueryData(queryKeys.poolSnapshot(canonical), initialSnapshot.data, { updatedAt: initialSnapshot.updatedAt });
       const metadata = initialSnapshot.data.metadata;
       if (metadata) cache.setQueryData(['metadata-v2', 125, initialSnapshot.data.pool.tokenAddress], metadata, { updatedAt: initialSnapshot.updatedAt });
     } else if (initialSnapshot.failure) {
@@ -45,5 +49,6 @@ export default function TokenModule({ poolAddress, initialSnapshot }: TokenModul
     }
     return dehydrate(cache, { shouldDehydrateQuery: () => true });
   }, [poolAddress, initialSnapshot]);
-  return <HydrationBoundary state={state}><TokenMarketLayout poolAddress={poolAddress} initialStreams={initialSnapshot?.streams} initialRevenue={initialSnapshot?.revenue} /></HydrationBoundary>;
+  const layout = <TokenMarketLayout poolAddress={poolAddress} initialStreams={initialSnapshot?.streams} initialRevenue={initialSnapshot?.revenue} />;
+  return state ? <PublicHydration state={state} readTime={readTime}>{layout}</PublicHydration> : layout;
 }

@@ -1,9 +1,15 @@
+import { compactRequest } from '../../public-viewport';
+import { detailListing } from '@/core/market/listing-reader';
 import { notFound } from 'next/navigation';
-import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
-import { decodeV2Contract, Operations, SdkClient } from '@kindle/sdk';
+import { startRanking } from '../../trending-boundary';
+import { statsWindows, windowSpecs, windowRange } from '@/widgets/terminal/right-rail/window-range';
+import { publicReads, publicState, startTrades, startCandles } from '../../public-reads';
+import { fetchTokenMetadata } from '@/core/clients/metadata';
+import { PublicHydration } from '@/core/market/public-hydration';
+import { decodeV2Contract } from '@kindle/sdk';
 import { backendOrigins } from '@/core/backend-origins';
 import { marketCachePolicy } from '@/core/cache-policy';
-import { resolvePoolSnapshot, type PoolSnapshot } from '@/core/market/pool-resolver';
+import { resolvePoolSnapshot } from '@/core/market/pool-resolver';
 import { queryKeys } from '@/core/query-keys';
 import TerminalModule from '@/page-modules/terminal';
 import { parseTerminalSlug } from '@/widgets/terminal/sub-nav';
@@ -18,23 +24,50 @@ export default async function TerminalSlugPage({ params }: Props) {
   if (target.kind === 'invalid') notFound();
   if (target.kind === 'pool') {
     const origins = backendOrigins();
-    const market = new SdkClient({
-      apiOrigin: origins.data,
-      identityOrigin: origins.gateway,
-      mediaOrigin: origins.metadata,
-      streamOrigin: origins.stream,
-      approvedStreamOrigins: [origins.stream],
-      production: process.env.NODE_ENV === 'production',
-    });
-    const operations = new Operations(market);
-    const client = new QueryClient();
-    await client.prefetchQuery({
+    const reads = publicReads(origins);
+    const { market, client, operations } = reads;
+    // On phones the pair lists are mounted only when the visitor opens the sheet.
+    const compact = await compactRequest(1024);
+    const trending = !compact && startRanking(reads, 'trending');
+    const newest = !compact && startRanking(reads, 'new');
+    const snapshot = client.prefetchQuery({
       queryKey: queryKeys.poolSnapshot(target.pool),
-      queryFn: ({ signal }) => resolvePoolSnapshot(target.pool, { operations }, signal),
+      queryFn: async ({ signal }) => {
+        const data = await resolvePoolSnapshot(target.pool, { operations }, signal, (pool, token, detail) => {
+          if (detail && detail.data.pool.quoteAssetDecimals === 6) {
+            client.setQueryData(queryKeys.poolDetail(origins.data, pool), detail);
+            client.setQueryData(queryKeys.poolDetailListings(origins.data, [pool]), {
+              listings: { [pool]: detailListing(detail, pool) }, omissions: {},
+            });
+          }
+          startTrades(reads, pool);
+          const now = reads.readTime;
+          for (const window of statsWindows) {
+            const spec = windowSpecs[window];
+            startCandles(reads, pool, spec.interval, windowRange(window, now), spec.buckets + 1);
+          }
+          void client.prefetchQuery({
+            queryKey: queryKeys.tokenMetadata(token),
+            queryFn: () => fetchTokenMetadata(token, AbortSignal.timeout(2500)),
+          });
+        });
+        const { poolAddress, tokenAddress } = data.pool;
+        if (poolAddress !== target.pool) client.setQueryData(queryKeys.poolSnapshot(poolAddress), data);
+        if (data.metadata) client.setQueryData(['metadata-v2', 125, tokenAddress], data.metadata);
+        const q = data.token?.symbol?.trim();
+        if (q) void client.prefetchQuery({
+          queryKey: queryKeys.similarPools(origins.data, q),
+          queryFn: async () => {
+            const result = await operations.call('IF_SEARCH', { query: { q, type: 'pool', limit: 10 } }, { signal: AbortSignal.timeout(2500) });
+            if (result.quality === 'quarantined') throw new Error('Search integrity quarantined');
+            return result.data.items;
+          },
+        });
+        return data;
+      },
       ...marketCachePolicy.poolSnapshot,
     });
-    const resolved = client.getQueryData<PoolSnapshot>(queryKeys.poolSnapshot(target.pool));
-    if (resolved?.pool.poolAddress === target.pool) await client.prefetchQuery({
+    const price = client.prefetchQuery({
       queryKey: queryKeys.poolPriceSnapshot(target.pool),
       queryFn: async ({ signal }) => {
         const topic = `market.price.${target.pool}`;
@@ -46,7 +79,8 @@ export default async function TerminalSlugPage({ params }: Props) {
       },
       ...marketCachePolicy.poolSnapshot,
     });
-    return <HydrationBoundary state={dehydrate(client)}><TerminalModule slug={target.pool} /></HydrationBoundary>;
+    await Promise.all([snapshot, price, trending, newest]);
+    return <PublicHydration readTime={reads.readTime} state={publicState(client)}><TerminalModule slug={target.pool} /></PublicHydration>;
   }
   return <TerminalModule slug={target.view} />;
 }

@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
 import type { V2ContractTypes } from '@kindle/sdk';
 import { queryKeys } from '@/core/query-keys';
-import { validateLeaderboard } from '@/core/market/use-leaderboard';
+import { leaderboardLimit, validateLeaderboard } from '@/core/market/use-leaderboard';
 import type { ProfileView } from '@/core/market/use-profile';
 import TickerStrip from './ticker-strip';
 import { tickerModes } from './use-ticker';
@@ -62,7 +62,7 @@ function mount(count: number) {
     generatedAt: '2026-11-26T00:00:00Z', nextCursor: null, quality: 'complete',
     requestId: '0f0e2a8e-5b3c-4d8a-9a1e-2c6d7b8f9a01', revision: '1', watermark,
   };
-  queries.setQueryData(queryKeys.leaderboard('trader', '24h', 20), validateLeaderboard(board, 'trader', '24h', 20));
+  queries.setQueryData(queryKeys.leaderboard('trader', '24h', leaderboardLimit), validateLeaderboard(board, 'trader', '24h', leaderboardLimit));
   entries.forEach((_, index) => queries.setQueryData(queryKeys.walletIdentity(wallet(index)), profile(index)));
   const container = document.createElement('div');
   document.body.appendChild(container);

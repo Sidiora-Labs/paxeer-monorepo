@@ -24,7 +24,7 @@ test('profileTitleNamesTheBrandOnce', async () => {
   expect(byAddress).toBe(`0x1dae78...b154 | ${BRAND}`);
   expect(occurrences(byAddress, BRAND)).toBe(1);
 
-  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ data: { profile: { displayName: ' Ada ' } } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ data: { profile: { wallet: WALLET, displayName: ' Ada ' } } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
   const byName = await titleFor(WALLET);
   expect(byName).toBe(`Ada | ${BRAND}`);
   expect(occurrences(byName, BRAND)).toBe(1);
@@ -33,3 +33,16 @@ test('profileTitleNamesTheBrandOnce', async () => {
   expect(malformed).toBe(`Profile | ${BRAND}`);
   expect(occurrences(malformed, BRAND)).toBe(1);
 });
+
+test('a stalled anonymous portfolio does not hold the page or start a private read', async () => {
+  const paths: string[] = [];
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+    paths.push(new URL(input instanceof Request ? input.url : String(input)).pathname);
+    return new Promise<Response>(() => {});
+  });
+  const { default: ProfilePage } = await import('./page');
+  const page = await ProfilePage({ params: Promise.resolve({ walletAddress: WALLET }) });
+  expect(page).toBeTruthy();
+  expect(paths).toContain(`/v3/wallets/${WALLET}/portfolio`);
+  expect(paths.some(path => path.includes('/me/'))).toBe(false);
+}, 1000);
