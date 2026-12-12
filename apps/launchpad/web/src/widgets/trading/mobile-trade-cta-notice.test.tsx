@@ -2,10 +2,20 @@
 import React, { act } from 'react';
 import { readFileSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { V2ContractTypes } from '@kindle/sdk';
 import { applyBrowserSurface } from '@/core/app-foundation/browser-surface.test-support';
+
+// The private session fixture below does not connect a browser wallet.
+const wallet = vi.hoisted(() => ({ address: undefined as string | undefined }));
+vi.mock('wagmi', async importOriginal => {
+  const wagmi = await importOriginal<typeof import('wagmi')>();
+  return { ...wagmi, useAccount: () => {
+    const account = wagmi.useAccount();
+    return wallet.address ? { ...account, isConnected: true, address: wallet.address, chainId: 125 } : account;
+  } };
+});
 
 const joined = JSON.parse(readFileSync(process.env.JOINED_CONFIG_FILE!, 'utf8')) as {
   stream_application_origin: string;
@@ -44,6 +54,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  wallet.address = undefined;
   clearAccountSession(false);
   window.localStorage.clear();
   window.localStorage.setItem(RULES_AGREED_KEY, Date.now().toString());
@@ -117,6 +128,7 @@ async function signIn() {
     proof: { wallet: owner.address, signature, kind: 'eoa_eip191' },
     deviceLabel: 'Web browser',
   });
+  wallet.address = owner.address;
   installAccountSession(data.session, data.accessToken, accountEpoch());
 }
 
@@ -130,7 +142,7 @@ function expectTradeOffsets(cta: HTMLElement) {
 function signedOutTradeButtonClearsCookieNotice() {
   const container = mount(<MobileTradeDrawer poolAddress={pool} />);
   const cta = container.querySelector<HTMLElement>('[data-mobile-trade-cta="sign-in"]')!;
-  expect(cta.textContent).toBe('Sign in to trade');
+  expect(cta.textContent).toBe('Connect wallet to trade');
   expectTradeOffsets(cta);
 }
 test(signedOutTradeButtonClearsCookieNotice.name, signedOutTradeButtonClearsCookieNotice);

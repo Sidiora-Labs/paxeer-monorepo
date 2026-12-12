@@ -306,7 +306,7 @@ async function metadata_routes_connect_editor_and_viewer() {
       expect(tradePanel()!.closest('.lg\\:block')).not.toBeNull();
       const mobile = phoneAction()!;
       expect(mobile.className).toContain('lg:hidden');
-      expect(button(mobile, 'Sign in to trade').disabled).toBe(false);
+      expect(button(mobile, 'Connect wallet to trade').disabled).toBe(false);
     }
     outage = true;
     await act(async () => { await queries.invalidateQueries({ queryKey: ['metadata-v2', 125, tokenAddress] }); await queries.invalidateQueries({ queryKey: ['metadata-media-v2', 125, tokenAddress] }); });
@@ -319,7 +319,7 @@ async function metadata_routes_connect_editor_and_viewer() {
     expect(sell.disabled).toBe(false);
     await act(async () => sell.click());
     expect(trading.querySelector('[aria-label="Portion of holdings to sell"]')).not.toBeNull();
-    expect(button(phoneAction()!, 'Sign in to trade').disabled).toBe(false);
+    expect(button(phoneAction()!, 'Connect wallet to trade').disabled).toBe(false);
     expect(network.some(row => row.event === 'response' && row.status === 503 && row.url.endsWith('/metadata'))).toBe(true);
     outage = false;
     dom.reconfigure({ url: `${origin}/tokens/${tokenAddress}/metadata` });

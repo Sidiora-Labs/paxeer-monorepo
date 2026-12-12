@@ -15,6 +15,7 @@ import {
   type PublicClient,
   type WalletClient,
 } from 'viem';
+import { permitRouterAbi } from './permit';
 import { implementationSlot, inspectTrade } from './trade-inspection';
 import { RECEIPT_LOOKUP_DEADLINE_MS } from './recovery';
 import {
@@ -402,6 +403,7 @@ export class ChainTradeProvider {
     deadline: bigint,
     signal?: AbortSignal,
     approval?: { to: Address; data: Hex } | 'preview',
+    allowExisting = false,
   ) {
     const data = this.swapData(context, minimum, deadline);
     alive(signal);
@@ -423,7 +425,7 @@ export class ChainTradeProvider {
       throw new Error('optical_or_asset_revision_changed');
     if (info.output < minimum) throw new Error('minimum_output_changed');
     if (info.balance < context.inputRaw) throw new Error('insufficient_balance');
-    if (approval !== 'preview' && (approval ? info.allowance >= context.inputRaw : info.allowance < context.inputRaw))
+    if (!allowExisting && approval !== 'preview' && (approval ? info.allowance >= context.inputRaw : info.allowance < context.inputRaw))
       throw new Error('verified_allowance_required');
     return info;
   }
@@ -778,14 +780,14 @@ export class ChainTradeProvider {
       throw new EvidenceIntegrityError('swap_target_mismatch');
     let decoded;
     try {
-      decoded = decodeFunctionData({ abi: tradeRouterAbi, data: tx.input });
+      decoded = decodeFunctionData({ abi: [...tradeRouterAbi, permitRouterAbi[0]] as const, data: tx.input });
     } catch {
       throw new EvidenceIntegrityError('malformed_swap_calldata');
     }
     const [pool, input, minimum] = decoded.args;
     if (
       (attempt.action === 'buy' && decoded.functionName !== 'buy') ||
-      (attempt.action === 'sell' && decoded.functionName !== 'sell') ||
+      (attempt.action === 'sell' && decoded.functionName !== 'sell' && decoded.functionName !== 'sellWithPermit') ||
       !['buy', 'sell'].includes(attempt.action) ||
       tx.value !== 0n
     )

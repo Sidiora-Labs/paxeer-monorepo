@@ -1,5 +1,6 @@
 'use client';
 
+import { permissionText } from '@/widgets/trading/permit-preference';
 import { displayCoinText } from '@/utils/coin-text';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatUnits, parseUnits } from 'viem';
@@ -268,7 +269,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
               : t.approveConfirming
                 ? { kind: 'approving', assetSymbol: spendSymbol }
                 : t.isPending
-                  ? { kind: 'confirming' }
+                  ? { kind: t.prompt === 'permit' ? 'permit' : 'confirming' }
                     : quoteActionState({ ...t, side, tokenSymbol });
 
   const onAction = () => {
@@ -356,7 +357,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
           />
         ) : null}
 
-        {tradeReady && t.quote ? <OrderTerms quote={t.quote} decimals={t.tokenDecimals} symbol={tokenSymbol} slippage={t.slippageBps} needsApproval={t.needsApproval} atomic={t.atomic} sequential={t.sequential} /> : null}
+        {tradeReady && t.quote ? <OrderTerms quote={t.quote} decimals={t.tokenDecimals} symbol={tokenSymbol} slippage={t.slippageBps} needsApproval={t.needsApproval} permit={t.permit} atomic={t.atomic} sequential={t.sequential} /> : null}
 
         <div role="status" aria-live="polite" className="space-y-2 empty:hidden">
           {t.switchError ? <NoticeBar tone="danger" surface={1} wrap>{plainTradeError(t.switchError)}</NoticeBar> : null}
@@ -371,6 +372,12 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
 
         <TradeMainAction state={action} side={side} onClick={onAction} size={presentation === 'sheet' ? 'lg' : 'md'} />
 
+        {t.permit && t.needsApproval && (
+          <p className="text-xs text-text-muted" role="status">
+            {t.prompt === 'order' || t.permitReady ? 'Permit signed. Confirm the sale in your wallet.'
+              : permissionText(tokenSymbol, t.amount, t.exactPermits)}
+          </p>
+        )}
         <FeeLine feePercent={t.feePercent} slippageBps={t.slippageBps} />
 
         {/* With no trades in this browser, the way to recover one made elsewhere stays one quiet line. */}

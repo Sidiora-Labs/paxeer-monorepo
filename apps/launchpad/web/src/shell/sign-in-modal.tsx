@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { connectLogin } from './connect-login';
 import { getAddress } from 'viem';
 import { useAccount, useConnect, useDisconnect, useSwitchChain, type Connector } from 'wagmi';
 import { Button, NoticeBar } from '@/ui/primitives';
@@ -54,7 +55,7 @@ export default function SignInModal() {
 }
 
 function SignInDialog() {
-  const { open, reason, close, openModal } = useAuthModal();
+  const { open, reason, connectOnly, close, openModal } = useAuthModal();
   const { connectors, connectAsync, status: connectStatus } = useConnect();
   const { address, isConnected, chainId, connector: activeConnector, status: accountStatus } = useAccount();
   const { disconnectAsync } = useDisconnect();
@@ -95,9 +96,13 @@ function SignInDialog() {
   const consentResolver = useRef<((value: boolean) => void) | null>(null);
   const operation = useRef(false);
   const epoch = useRef(0);
+  const [combined, setCombined] = useState<Awaited<ReturnType<typeof connectLogin>>>();
+  const connecting = useRef<AbortController | null>(null);
 
   useEffect(() => {
     epoch.current++;
+    setCombined(undefined);
+    connecting.current?.abort();
     consentResolver.current?.(false); consentResolver.current = null; setReview(null);
     if (!open) return;
     setError(null); setShowMore(false);
@@ -123,7 +128,40 @@ function SignInDialog() {
     return () => { live = false; };
   }, [open, walletConnectors]);
 
-  useEffect(() => { if (open && session) close(); }, [open, session, close]);
+  useEffect(() => { if (open && (connectOnly ? isConnected && chainId === 125 : session)) close(); },
+    [open, session, close, connectOnly, isConnected, chainId]);
+
+  useEffect(() => {
+    if (!open || !combined?.signature || !runtime.wallet || !runtime.session || !address) return;
+    const proof = combined;
+    setCombined(undefined);
+    if (getAddress(address) !== proof.account || chainId !== 125) {
+      setError('Wallet changed. Sign in again.');
+      return;
+    }
+    const signer = runtime.wallet;
+    const scope = runtime.sessions.capture();
+    const expectedEpoch = accountEpoch();
+    const version = epoch.current;
+    operation.current = true;
+    setPending('sign');
+    void (async () => {
+      try {
+        const kind = await signer.proofKind(proof.account);
+        runtime.sessions.assertCurrent(scope, true);
+        const result = await loginProof(proof.challenge!.challengeId, proof.account, proof.signature!, kind, scope.signal);
+        runtime.sessions.assertCurrent(scope, true);
+        if (version !== epoch.current || getAddress(result.data.session.wallet) !== proof.account)
+          throw new Error('Wallet changed.');
+        installAccountSession(result.data.session, result.data.accessToken, expectedEpoch, signer);
+      } catch {
+        if (version === epoch.current) setError("Couldn't sign in. Try again");
+      } finally {
+        operation.current = false;
+        setPending(null);
+      }
+    })();
+  }, [open, combined, runtime, address, chainId]);
   useEffect(() => {
     const unsubscribe = runtime.sessions.subscribe(() => { consentResolver.current?.(false); consentResolver.current = null; setReview(null); });
     return unsubscribe;
@@ -153,8 +191,17 @@ function SignInDialog() {
     const version = epoch.current;
     setPending(connector.uid); setError(null);
     try {
-      await connectorProvider(connector);
-      const result = await measureWalletOperation('connector.connect', `connector:${connector.id}`, () => connectAsync({ connector }));
+      const provider = await connectorProvider(connector);
+      const controller = new AbortController();
+      connecting.current = controller;
+      const login = !connectOnly && connector.type === 'injected'
+        ? await connectLogin(provider, controller.signal)
+        : undefined;
+      if (version !== epoch.current) return;
+      // Bind the authorized account without opening wagmi's permission picker again.
+      const options = login ? { connector, isReconnecting: true } : { connector };
+      const result = await measureWalletOperation('connector.connect', `connector:${connector.id}`, () => connectAsync(options));
+      if (login?.signature && result.chainId === 125 && result.accounts[0] === login.account) setCombined(login);
       if (version !== epoch.current) return;
       rememberConnector(connector.id); setRecentId(connector.id);
       setError(result.chainId === 125 ? null : 'Your wallet is on another network. Switch to Paxeer to continue');
@@ -227,8 +274,8 @@ function SignInDialog() {
       trailing={<Button variant="ghost" size="sm" disabled={busy} onClick={() => { void changeWallet(); }}>Change</Button>} />
   ) : null;
 
-  const title = embedded ? 'Sign in with Paxeer' : step === 'sign' ? 'Sign in with your wallet' : step === 'network' ? 'Switch network' : 'Sign in';
-  const subtitle = embedded ? 'Paxeer signs a free login message for you.' : step === 'connect' ? (embeddedWalletConfigured ? 'Connect a wallet or continue with email' : 'Connect a wallet to sign in') : step === 'network' ? 'Your wallet is on another network' : 'Sign one free message to log in. It is not a transaction';
+  const title = connectOnly && step !== 'network' ? 'Connect wallet' : embedded ? 'Sign in with Paxeer' : step === 'sign' ? 'Sign in with your wallet' : step === 'network' ? 'Switch network' : 'Sign in';
+  const subtitle = connectOnly && step !== 'network' ? 'No sign-in message needed.' : embedded ? 'Paxeer signs a free login message for you.' : step === 'connect' ? (embeddedWalletConfigured ? 'Connect a wallet or continue with email' : 'Connect a wallet to sign in') : step === 'network' ? 'Your wallet is on another network' : 'Sign one free message to log in. It is not a transaction';
   // Nothing to press: no e-mail sign-in, and every wallet probe came back empty (no scan option either).
   const nothingToPress = step === 'connect' && !embeddedOffered && choices.length === 0;
   const walletNotReady = step === 'sign' && !runtime.wallet && Boolean(runtime.unavailableReason);
@@ -292,7 +339,7 @@ function SignInDialog() {
           </>
         ) : null}
 
-        {step === 'sign' ? (
+        {step === 'sign' && !connectOnly ? (
           <>
             {connectedRow}
             {review ? (

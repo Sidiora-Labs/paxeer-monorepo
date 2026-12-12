@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { openAuthModal } from '@/shell/auth-modal-store';
 import { SheetHandle } from '@/ui/primitives/sheet';
-import { useViewerWallet } from '@/widgets/social/use-follow';
+import { useAccount } from 'wagmi';
 import TradePanel from './trade-panel';
 import { tradeActionClass } from './trade-panel-parts';
 
@@ -11,10 +11,10 @@ interface MobileTradeDrawerProps {
   poolAddress: string;
 }
 
-/** The trade action stays above mobile navigation; authenticated viewers open the trade sheet. */
+/** The trade action stays above mobile navigation; connected wallets open the trade sheet. */
 export default function MobileTradeDrawer({ poolAddress }: MobileTradeDrawerProps) {
   const [open, setOpen] = useState(false);
-  const viewer = useViewerWallet();
+  const { isConnected: viewer } = useAccount();
   return (
     <MobileTradeSheet
       open={open}
@@ -28,7 +28,7 @@ export default function MobileTradeDrawer({ poolAddress }: MobileTradeDrawerProp
           aria-controls={viewer ? 'mobile-trade-drawer' : undefined}
           onClick={() => { if (viewer) setOpen(true); else openAuthModal('trade'); }}
         >
-          {viewer ? 'Trade' : 'Sign in to trade'}
+          {viewer ? 'Trade' : 'Connect wallet to trade'}
         </button>
       )}
     >

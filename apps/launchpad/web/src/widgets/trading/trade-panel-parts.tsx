@@ -279,7 +279,7 @@ interface BalanceRowProps {
   onMax: () => void;
 }
 
-/** Live balance of the signed-in wallet. Rendered only for an authenticated session (see trade-panel). */
+/** Public token balance of the connected wallet. */
 export function BalanceRow({ side, usdlBalance, tokenBalance, tokenDecimals, tokenSymbol, error, onMax }: BalanceRowProps) {
   const held = side === 'buy' ? usdlBalance : tokenBalance;
   const value = held === null
@@ -413,6 +413,7 @@ export type TradeActionState =
   | { kind: 'insufficient'; assetSymbol: string }
   | { kind: 'approving'; assetSymbol: string }
   | { kind: 'confirming' }
+  | { kind: 'permit' }
   | { kind: 'approve'; assetSymbol: string }
   | { kind: 'quote-pending' }
   | { kind: 'quote-refresh' }
@@ -455,12 +456,13 @@ export function TradeQuoteNotices({ priceMoved, staleQuoteCause, error, onRefres
 export function actionLabel(state: TradeActionState): string {
   switch (state.kind) {
     case 'connect': return 'Connect wallet to trade';
-    case 'sign-in': return 'Sign in to trade';
+    case 'sign-in': return 'Connect wallet to trade';
     case 'switch-network': return state.busy ? 'Switching...' : 'Switch to Paxeer';
     case 'deployment-unavailable': return "Trading isn't available yet";
     case 'enter-amount': return 'Enter an amount';
     case 'insufficient': return `Not enough ${state.assetSymbol}`;
     case 'approving': return 'Approving...';
+    case 'permit': return 'Sign permit in wallet';
     case 'confirming': return 'Confirming...';
     case 'approve': return `Approve ${state.assetSymbol}`;
     case 'quote-pending': return 'Getting price...';
@@ -471,7 +473,7 @@ export function actionLabel(state: TradeActionState): string {
 
 export function ActionButton({ state, side, onClick }: ActionButtonProps) {
   const label = actionLabel(state);
-  const loading = state.kind === 'approving' || state.kind === 'confirming' || (state.kind === 'switch-network' && state.busy);
+  const loading = state.kind === 'permit' || state.kind === 'approving' || state.kind === 'confirming' || (state.kind === 'switch-network' && state.busy);
   const disabled = state.kind === 'deployment-unavailable' || state.kind === 'enter-amount' || state.kind === 'insufficient' || state.kind === 'quote-pending' || loading;
   if (state.kind === 'insufficient') {
     return (
@@ -709,7 +711,7 @@ interface TradeMainActionProps {
  */
 export function TradeMainAction({ state, side, onClick, size = 'md' }: TradeMainActionProps) {
   const label = actionLabel(state);
-  const loading = state.kind === 'approving' || state.kind === 'confirming' || (state.kind === 'switch-network' && state.busy);
+  const loading = state.kind === 'permit' || state.kind === 'approving' || state.kind === 'confirming' || (state.kind === 'switch-network' && state.busy);
   const waiting = state.kind === 'deployment-unavailable' || state.kind === 'enter-amount' || state.kind === 'insufficient';
   const disabled = waiting || state.kind === 'quote-pending' || loading;
   return (
@@ -761,9 +763,9 @@ export function FeeLine({ feePercent, slippageBps }: { feePercent: number | null
   );
 }
 
-export function OrderTerms({quote, decimals, symbol, slippage, needsApproval, atomic, sequential}: {
+export function OrderTerms({quote, decimals, symbol, slippage, needsApproval, atomic, sequential, permit}: {
   quote: import('./transaction-controls/domain').QuoteEnvelope;
-  decimals: number; symbol: string; slippage: number; needsApproval: boolean; atomic?: boolean; sequential?: boolean;
+  decimals: number; symbol: string; slippage: number; needsApproval: boolean; atomic?: boolean; sequential?: boolean; permit?: boolean;
 }) {
   const {isBuy, inputRaw} = quote.context;
   const input = isBuy ? 'USDL' : symbol;
@@ -776,6 +778,6 @@ export function OrderTerms({quote, decimals, symbol, slippage, needsApproval, at
       <span>Fee {fee} {input}</span>
     </div>
     {slippage>500 || quote.impactBps>1000 ? <p className="text-warning">High price risk. Check the minimum before placing this trade.</p> : null}
-    {needsApproval ? <p>{sequential ? `Confirm once to allow unlimited ${input} spending and place this trade.` : atomic ? 'Includes approval for this amount.' : `First trade grants unlimited ${input} spending. The trade follows automatically after approval.`}</p> : null}
+    {needsApproval && !permit ? <p>{sequential ? `Confirm once to allow unlimited ${input} spending and place this trade.` : atomic ? 'Includes approval for this amount.' : `Approve unlimited ${input} spending once, then confirm the trade.`}</p> : null}
   </div>;
 }
