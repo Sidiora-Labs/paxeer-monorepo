@@ -70,7 +70,8 @@ export function RankRow({ rank, wallet, identity, metricSigned, metricLabel = 'P
         <div className="flex min-w-0 items-center gap-3">
           <Avatar src={identity?.avatarUrl ?? null} name={handle ?? short} size="lg" decorative />
           <div className="min-w-0 flex-1">
-            <Link prefetch={false} href={profileHref(address)} title={handle ?? short} className="flex min-w-0 flex-col items-start justify-center text-base font-semibold leading-[var(--sl-leading-base)] text-text after:absolute after:inset-0 after:content-['']">
+            {/* One link fills the row through its overlay; the name keeps its own line on a phone (data-keeps-size). */}
+            <Link prefetch={false} href={profileHref(address)} title={handle ?? short} data-keeps-size className="flex min-w-0 flex-col items-start justify-center gap-0.5 text-base font-semibold leading-[var(--sl-leading-base)] text-text after:absolute after:inset-0 after:content-['']">
               <span className="block max-w-full truncate">{handle ?? short}</span>
               {handle ? <span className="block max-w-full truncate text-xs font-normal text-text-muted">{short}</span> : null}
             </Link>

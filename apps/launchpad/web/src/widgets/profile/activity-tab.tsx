@@ -35,7 +35,8 @@ function ActivityTableHead() {
     <thead>
       <tr className="h-table-header-height text-xs font-semibold text-text-faint">
         <th scope="col" className="pl-3 pr-2 font-semibold">Coin</th>
-        <th scope="col" className="w-28 px-2 font-semibold">Action</th>
+        {/* Phones show one cell across coin, action and amount: the action column folds away and its name is read only. */}
+        <th scope="col" className="w-0 p-0 font-semibold sm:w-28 sm:px-2"><span className="sr-only sm:not-sr-only">Action</span></th>
         <th scope="col" className="px-2 text-right font-semibold">Amount</th>
         <th scope="col" className="hidden px-2 text-right font-semibold sm:table-cell">Time</th>
         <th scope="col" className="w-10 pl-1 pr-2"><span className="sr-only">Explorer link</span></th>
@@ -123,7 +124,7 @@ export function ActivityTab({ wallet, isOwner = false }: ActivityTabProps) {
             {Array.from({ length: 3 }, (_, index) => (
               <tr key={index} className="h-table-row-comfortable">
                 <td className="py-2 pl-3 pr-2"><div className="flex items-center gap-3"><Skeleton variant="block" className="size-avatar-lg shrink-0 rounded-coin" /><Skeleton className="min-w-0" /></div></td>
-                <td className="px-2 py-2"><Skeleton /></td>
+                <td className="p-0 sm:px-2 sm:py-2"><Skeleton className="hidden sm:block" /></td>
                 <td className="px-2 py-2"><Skeleton /></td>
                 <td className="hidden px-2 py-2 sm:table-cell"><Skeleton /></td>
                 <td className="pl-1 pr-2"><Skeleton variant="block" className="size-control-height-sm" /></td>

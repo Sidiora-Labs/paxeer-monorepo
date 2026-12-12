@@ -177,6 +177,11 @@ export default function PlatformMetricsFooter() {
   );
 }
 
+// The touch areas of neighbouring lines meet over the 8 px between them. They sit under every entry's text
+// (the nav isolates them and lets touches through to them), so a touch on an entry's text reaches that entry.
+const legalEntryClass =
+  'inline-flex items-center align-middle transition-colors duration-fast hover:text-text pointer-events-auto after:-z-10 max-md:my-1 max-md:me-3 max-md:last:me-0';
+
 const LEGAL_LINKS = [
   { label: 'Terms', href: '/docs/terms' },
   { label: 'Privacy', href: '/docs/privacy' },
@@ -187,7 +192,9 @@ const LEGAL_LINKS = [
 
 /**
  * Copyright, legal links and activity figures share a canvas row; on narrow
- * screens each group wraps so no label is cut off.
+ * screens each group wraps so no label is cut off. The legal entries wrap as
+ * one compact block, 8 px between its lines: each keeps the height of its
+ * text and takes a 44 px hit area that does not add to its line.
  * The footer sits at the viewport bottom on short pages.
  */
 export function ShellFooter() {
@@ -197,18 +204,21 @@ export function ShellFooter() {
         <p suppressHydrationWarning className="shrink-0 whitespace-nowrap">
           © {new Date().getFullYear()} Sidiora
         </p>
-        <nav aria-label="Legal" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        {/* Below md the entries run as one balanced block of text lines, 8 px apart (each entry's 4 px block margins);
+            the space under the block keeps the last line's touch area clear of the figures below. */}
+        <nav aria-label="Legal" className="pointer-events-none isolate min-w-0 text-balance max-md:mb-2 max-md:block max-md:whitespace-normal md:flex md:flex-wrap md:items-center md:gap-x-3 md:gap-y-1">
           {LEGAL_LINKS.map(({ label, href }) => (
             <Link
               prefetch={false}
               key={href}
               href={href}
-              className="inline-flex items-center transition-colors duration-fast hover:text-text"
+              data-keeps-size
+              className={`sl-hit-area ${legalEntryClass}`}
             >
               {label}
             </Link>
           ))}
-          <CookiePreferencesButton className="inline-flex items-center transition-colors duration-fast hover:text-text" />
+          <CookiePreferencesButton className={legalEntryClass} />
         </nav>
       </div>
       <div className="min-h-[1lh] min-w-0 max-w-full md:ml-auto">

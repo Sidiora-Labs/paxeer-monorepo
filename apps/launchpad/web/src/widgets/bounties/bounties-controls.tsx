@@ -3,6 +3,7 @@ import { useId } from 'react';
 import { Coins, LayoutGrid, List, Search, SlidersHorizontal } from 'lucide-react';
 import { SegmentedControl } from '@/ui/primitives';
 import { cn } from '@/lib/utils';
+import { edgeFadeAttributes, edgeFadeClass, useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { bountiesContract, type Bounty, type BountyValuation } from './bounties-contract';
 
 /**
@@ -81,11 +82,14 @@ export interface BountiesControlsProps {
 /**
  * One control row under the tabs: search at the left; the orders, the
  * filters button and the list and grid toggle at the right. On phones the
- * search takes the full width and the orders scroll sideways under it.
+ * search takes the full width and the orders, like the reward filter below
+ * them, scroll sideways under it.
  */
 export function BountiesControls({ value, onChange, className }: BountiesControlsProps) {
   const searchId = useId();
   const filtersId = useId();
+  const sortRow = useScrollEdges<HTMLDivElement>();
+  const filterRow = useScrollEdges<HTMLDivElement>(value.filtersOpen);
   const set = (patch: Partial<BountyListControls>) => onChange({ ...value, ...patch });
   const activeFilters = value.reward === 'all' ? 0 : 1;
   return (
@@ -105,7 +109,7 @@ export function BountiesControls({ value, onChange, className }: BountiesControl
             className="min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-text-faint"
           />
         </div>
-        <div className="-mx-4 flex min-w-0 items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:overflow-visible lg:px-0">
+        <div ref={sortRow.ref} {...edgeFadeAttributes(sortRow)} className={cn('-mx-4 flex min-w-0 items-center gap-2 overflow-x-auto scrollbar-none px-4 lg:mx-0 lg:overflow-visible lg:px-0', edgeFadeClass)}>
           <div role="group" aria-label="Sort bounties" className="flex shrink-0 items-center gap-2">
             {bountySortOptions.map(option => (
               <button
@@ -145,8 +149,9 @@ export function BountiesControls({ value, onChange, className }: BountiesControl
           />
         </div>
       </div>
-      <div id={filtersId} hidden={!value.filtersOpen} role="group" aria-label="Reward filter" className="flex min-w-0 flex-wrap items-center gap-2">
-        <Coins aria-hidden="true" className="size-icon-md text-text-muted" />
+      {/* One row like the orders: on phones it scrolls sideways under the page padding, the icon in the row. */}
+      <div ref={filterRow.ref} {...edgeFadeAttributes(filterRow)} id={filtersId} hidden={!value.filtersOpen} role="group" aria-label="Reward filter" className={cn('-mx-4 flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto scrollbar-none px-4 lg:mx-0 lg:overflow-visible lg:px-0', edgeFadeClass)}>
+        <Coins aria-hidden="true" className="size-icon-md shrink-0 text-text-muted" />
         {bountyRewardFilters.map(option => (
           <button
             key={option.id}

@@ -197,15 +197,21 @@ function expectTokens(container: HTMLElement, caller: Caller, state: ReadState, 
   expect(assertControlEdges(container.innerHTML)).not.toMatch(BORDER);
   expect(container.innerHTML).not.toMatch(/(?:color|background-color):\s*(?:#|rgb)/);
   if (caller === 'ticker') {
+    // The strip is one bordered 36 px band, a step lighter than the page, inset from the page edge.
     const frame = container.querySelector('section[aria-label="Market ticker"]')!;
-    expect(frame.className.split(/\s+/)).toEqual(expect.arrayContaining(['hidden', 'md:flex', 'min-h-ticker-height', 'min-[835px]:h-ticker-height', 'min-[835px]:flex-nowrap', 'gap-2', 'bg-canvas', 'px-3', 'sm:px-4']));
+    const band = frame.className.split(/\s+/);
+    expect(band).toEqual(expect.arrayContaining(['sl-ticker-band', 'hidden', 'md:flex', 'min-h-control-height-md', 'min-[835px]:h-control-height-md', 'flex-nowrap', 'gap-2', 'rounded-sm', 'bg-surface-1', 'mt-2', 'mx-3', 'sm:mx-4', 'px-2']));
+    expect(band).not.toContain('bg-canvas');
+    expect(tokens).toContain('--sl-control-height-md:');
+    expect(frame.querySelectorAll('[data-ticker-divider][aria-hidden="true"]')).toHaveLength(2);
+    expect(frame.querySelector('[data-ticker-state]')).not.toBeNull();
     expect(container.querySelectorAll('[role="radio"]')).toHaveLength(5);
   } else if (caller === 'home') {
     expect(container.firstElementChild?.className).toContain('min-h-0');
     expect(container.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe('Leaderboard');
     if (state === 'unavailable') {
       const notice = container.querySelector('[data-state="unavailable"]')!;
-      expect(notice.className.split(/\s+/)).toEqual(expect.arrayContaining(['bg-surface-2', 'text-text-muted', 'text-xs', 'min-h-6', 'flex-wrap', 'mx-2', 'my-1.5']));
+      expect(notice.className.split(/\s+/)).toEqual(expect.arrayContaining(['bg-surface-2', 'text-text-muted', 'text-xs', 'min-h-6', 'flex-wrap', 'mx-4', 'my-auto', 'self-center']));
     }
   } else {
     const frame = container.querySelector('section')!;

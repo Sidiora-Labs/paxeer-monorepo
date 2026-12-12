@@ -44,7 +44,7 @@ export default function TerminalTrendingView() {
         defaultSort={null}
         sortResetKey="terminal-trending"
         sourceLabel={showingNewest ? 'newest' : 'trending'}
-        leading={<h2 className="px-3 text-sm font-semibold text-text">Trending pairs</h2>}
+        leading={<h2 className="pl-[calc(var(--sl-space-3)+var(--sl-edge-width))] pr-3 text-sm font-semibold text-text">Trending pairs</h2>}
         caption={showingNewest ? 'Newest pairs' : 'Trending pairs'}
         empty={<EmptyState variant="panel" icon={TrendingUp} title="No coins trending yet" body="Rankings appear as soon as coins trade." action={<Button variant="secondary" size="sm" href="/create">Create coin</Button>} announce />}
       />

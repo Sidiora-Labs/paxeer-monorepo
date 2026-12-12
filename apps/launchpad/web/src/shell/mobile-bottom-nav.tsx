@@ -170,7 +170,8 @@ export default function MobileBottomNav() {
           onClose={close}
           aria-label="More"
           className="sl-sheet sl-floating !inset-x-0 !bottom-0 !top-auto !m-0 !w-full !max-w-none flex-col rounded-t-[var(--sl-radius-sheet)] md:hidden"
-          style={{ paddingBottom: 'env(safe-area-inset-bottom, 0rem)' }}
+          // The last row keeps 16 px from the sheet's bottom edge, or the home indicator's inset where larger.
+          style={{ paddingBottom: 'max(var(--sl-space-4), env(safe-area-inset-bottom, 0rem))' }}
         >
           <SheetHandle />
           <div className="flex shrink-0 items-center justify-between px-4 pt-1">
@@ -182,11 +183,12 @@ export default function MobileBottomNav() {
             </h2>
             <IconButton label="Close menu" icon={<X />} variant="ghost" size="md" onClick={close} />
           </div>
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-2 pb-3 pt-1">
+          {/* Row fills reach 8 px past the content, which starts 16 px in, as the title does. */}
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-2 pt-1">
             {groups.map((group) => (
               <section key={group.id} aria-label={group.label} className="flex flex-col">
                 {group.id === 'browse' ? null : (
-                  <h3 className="px-3 pb-1 text-2xs font-semibold uppercase text-text-faint">
+                  <h3 className="px-2 pb-1 text-sm font-semibold text-text-muted">
                     {group.label}
                   </h3>
                 )}
@@ -202,7 +204,7 @@ export default function MobileBottomNav() {
                           data-route-id={routeForPath(item.href)?.id}
                           onClick={close}
                           className={cn(
-                            'flex min-h-12 items-center py-2 gap-3 rounded-sm px-3 text-base font-semibold transition-colors duration-fast active:bg-surface-active',
+                            'flex min-h-12 items-center py-2 gap-3 rounded-sm px-2 text-base font-semibold transition-colors duration-fast active:bg-surface-active',
                             active ? 'bg-surface-2 text-text' : 'text-text-muted hover:bg-surface-hover hover:text-text'
                           )}
                         >
@@ -215,7 +217,7 @@ export default function MobileBottomNav() {
                 </ul>
               </section>
             ))}
-            <section aria-label="Colour mode" className="flex flex-col gap-2 px-3 pt-1">
+            <section aria-label="Colour mode" className="flex flex-col gap-2 px-2 pt-1">
               <h3 className="text-sm font-semibold text-text-muted">Colour mode</h3>
               <ColorModeControl />
             </section>

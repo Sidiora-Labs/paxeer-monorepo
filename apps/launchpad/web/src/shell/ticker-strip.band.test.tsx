@@ -136,10 +136,10 @@ function stripModesAreIconButtonsWithNames() {
       expect(classes(radio)).toEqual(expect.arrayContaining(['size-6', 'rounded-direction']));
       expect(classes(radio.querySelector('svg'))).toContain('size-icon-md');
       const chosen = radio.getAttribute('aria-checked') === 'true';
-      if (chosen) expect(classes(radio)).toEqual(expect.arrayContaining(['bg-surface-2', 'text-text']));
+      if (chosen) expect(classes(radio)).toEqual(expect.arrayContaining(['bg-surface-3', 'text-text']));
       else {
         expect(classes(radio)).toContain('text-text-muted');
-        expect(classes(radio)).not.toContain('bg-surface-2');
+        expect(classes(radio)).not.toContain('bg-surface-3');
       }
     }
   };
@@ -187,3 +187,37 @@ function stripEntriesHaveAvatarNameAmount() {
 test(stripIsOneBorderedBand.name, stripIsOneBorderedBand);
 test(stripModesAreIconButtonsWithNames.name, stripModesAreIconButtonsWithNames);
 test(stripEntriesHaveAvatarNameAmount.name, stripEntriesHaveAvatarNameAmount);
+
+/** The chosen mode is a square two steps lighter than the band, primary icon, hairline edge; the others are bare muted icons. */
+function stripChosenModeStandsOut() {
+  const { band } = mount(0);
+  expect(classes(band)).toContain('bg-surface-1');
+  const shellCss = readFileSync(join(process.cwd(), 'src/shell/shell.css'), 'utf8');
+  const rule = shellCss.match(/\.sl-ticker-mode-chosen\s*\{([^}]*)\}/);
+  // The hairline edge is a step lighter than the square it draws round.
+  expect(rule?.[1]).toMatch(/\bborder:\s*var\(--sl-edge-width\)\s+solid\s+var\(--sl-surface-(?:hover|active)\)\s*;/);
+  const radios = Array.from(band.querySelectorAll<HTMLButtonElement>('[role="radiogroup"][aria-label="Ticker mode"] [role="radio"]'));
+  expect(radios).toHaveLength(tickerModes.length);
+  for (const pick of radios) {
+    act(() => { pick.click(); });
+    for (const radio of radios) {
+      const own = classes(radio);
+      const resting = own.filter(name => !name.includes(':'));
+      // No word is added: the icon stays the only content.
+      expect(radio.textContent?.trim()).toBe('');
+      if (radio === pick) {
+        expect(radio.getAttribute('aria-checked')).toBe('true');
+        expect(own).toEqual(expect.arrayContaining(['bg-surface-3', 'text-text', 'sl-ticker-mode-chosen']));
+        expect(resting.filter(name => /^bg-/.test(name))).toEqual(['bg-surface-3']);
+        expect(own).not.toContain('text-text-muted');
+      } else {
+        expect(radio.getAttribute('aria-checked')).toBe('false');
+        expect(own).toContain('text-text-muted');
+        expect(own).not.toContain('sl-ticker-mode-chosen');
+        expect(resting.filter(name => /^(?:bg-|border)/.test(name))).toEqual([]);
+      }
+    }
+  }
+}
+
+test(stripChosenModeStandsOut.name, stripChosenModeStandsOut);

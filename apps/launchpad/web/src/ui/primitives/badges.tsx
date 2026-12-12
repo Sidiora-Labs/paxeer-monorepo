@@ -511,8 +511,9 @@ export function ShortAddress({
           type="button"
           onClick={handleCopy}
           aria-label={`Copy address ${short}`}
+          data-keeps-size
           className={cn(
-            'inline-flex size-5 shrink-0 items-center justify-center rounded-sm transition-colors hover:bg-surface-hover hover:text-text',
+            'sl-hit-area inline-flex size-5 shrink-0 items-center justify-center rounded-sm transition-colors hover:bg-surface-hover hover:text-text',
             copied && 'text-accent'
           )}
         >
@@ -533,7 +534,8 @@ export function ShortAddress({
           rel="noreferrer noopener"
           onClick={(event) => event.stopPropagation()}
           aria-label="View on Paxeer explorer, opens in new tab"
-          className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm transition-colors hover:bg-surface-hover hover:text-text"
+          data-keeps-size
+          className="sl-hit-area inline-flex size-5 shrink-0 items-center justify-center rounded-sm transition-colors hover:bg-surface-hover hover:text-text"
         >
           <ExternalLink aria-hidden="true" className="size-icon-sm" />
         </a>

@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import {
   useAccount,
   usePublicClient,
@@ -34,6 +35,7 @@ import {
 } from '@/core/app-foundation/navigation';
 import { useAuthModal } from '@/shell/auth-modal-store';
 import { Button, DisclosureRow, FormField, NoticeBar } from '@/ui/primitives';
+import { buttonClass } from '@/ui/primitives/button';
 import { formatTokenAmount, formatUsdl, shortAddress } from '@/utils/format';
 import { plainLaunchError, plainLaunchStatus } from './launch-copy';
 import {
@@ -183,6 +185,18 @@ function TxLink({
       <ExternalLink aria-hidden="true" className="size-icon-sm" />
       <span className="sr-only">, opens in a new tab</span>
     </a>
+  );
+}
+
+/**
+ * A text link at the end of a notice sentence. On phones it keeps its drawn height, so the notice keeps its
+ * line, and the hit area gives it the 44 px touch target.
+ */
+export function NoticeLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link prefetch={false} href={href} data-keeps-size className={buttonClass({ variant: 'link', size: 'sm', className: 'sl-hit-area' })}>
+      <span>{children}</span>
+    </Link>
   );
 }
 
@@ -1191,14 +1205,15 @@ export default function CreateWizard() {
           {/* The chain link sits under the title as a quiet text link, so it never shares a line with the preview heading beside it. */}
           <div className="flex flex-col items-start gap-1">
             <h1 className="text-md font-bold text-text">Create new coin</h1>
-            <Button
-              variant="link"
-              size="sm"
+            {/* Keeps its text line on phones; the hit area gives it the 44 px touch target. */}
+            <Link
+              prefetch={false}
               href="/create/chain"
-              className="min-h-6 py-0 font-medium text-text-muted hover:text-text"
+              data-keeps-size
+              className="sl-hit-area rounded-sm text-sm font-medium text-text-muted hover:text-text hover:underline"
             >
               Launch a chain and token
-            </Button>
+            </Link>
           </div>
 
           {draft ? (
@@ -1322,9 +1337,7 @@ export default function CreateWizard() {
                 {unavailableReason === 'Getting ready, one moment'
                   ? 'Getting ready. You can create in a moment.'
                   : unavailableReason ?? 'Reconnect your wallet to create'}
-                <Button variant="link" size="sm" href="/explore">
-                  Browse coins
-                </Button>
+                <NoticeLink href="/explore">Browse coins</NoticeLink>
               </NoticeBar>
             ) : null}
             <DisclosureRow

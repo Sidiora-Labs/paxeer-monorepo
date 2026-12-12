@@ -329,7 +329,27 @@ async function resultsViewUsesCoinsAndPeopleHeadings() {
   }
 }
 
+async function searchSheetUsesTheSharedHandle() {
+  configure([poolB], []);
+  const view = mount();
+  try {
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { SheetHandle } = await import('@/ui/primitives/sheet');
+    const shared = document.createElement('div');
+    shared.innerHTML = renderToStaticMarkup(<SheetHandle phoneOnly />);
+    // One handle, the one every other phone sheet draws (48 x 4, 12 px from the top edge, hidden from md up).
+    const handles = dialog()!.querySelectorAll<HTMLElement>('[data-slot="sheet-handle"]');
+    expect(handles).toHaveLength(1);
+    expect(handles[0].outerHTML).toBe(shared.firstElementChild!.outerHTML);
+    expect(handles[0].className.split(/\s+/)).toEqual(expect.arrayContaining(['h-1', 'w-12', 'mt-3', 'md:hidden']));
+    expect(dialog()!.firstElementChild).toBe(handles[0]);
+  } finally {
+    view.close();
+  }
+}
+
 test(paletteOpensOnTheFieldRowWithTheCloseButtonAtItsEnd.name, paletteOpensOnTheFieldRowWithTheCloseButtonAtItsEnd);
+test(searchSheetUsesTheSharedHandle.name, searchSheetUsesTheSharedHandle);
 test(idleViewShowsChipsCardsThenRecentlyViewed.name, idleViewShowsChipsCardsThenRecentlyViewed);
 test(trendingChipReadsNewestWhenTheFallbackShows.name, trendingChipReadsNewestWhenTheFallbackShows);
 test(topTradersChipListsTradersOrItsOwnEmptyState.name, topTradersChipListsTradersOrItsOwnEmptyState);

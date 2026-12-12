@@ -18,7 +18,7 @@ afterAll(close);
 
 function expectSwapHeading() {
   expectHeading(document.body, 'Swap');
-  expect(document.querySelector('h1')?.className).toBe('shrink-0 text-md font-bold text-text');
+  expect(document.querySelector('h1')?.className).toBe('shrink-0 text-lg font-semibold text-text');
 }
 
 function swap_without_an_account_and_while_loading_has_one_heading() {
@@ -30,7 +30,7 @@ function swap_without_an_account_and_while_loading_has_one_heading() {
   expect(amount?.getAttribute('inputmode')).toBe('decimal');
   expect(amount?.classList.contains('tabular-nums')).toBe(true);
   const connect = [...view.container.querySelectorAll('button')].find(button => button.textContent === 'Connect wallet');
-  expect(connect?.classList.contains('bg-surface-inverse')).toBe(true);
+  expect(connect?.classList.contains('bg-accent')).toBe(true);
   expect(view.container.querySelector('button[aria-label="Switch tokens"]')).not.toBeNull();
 }
 

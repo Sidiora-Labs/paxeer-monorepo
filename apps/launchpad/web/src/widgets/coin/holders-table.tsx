@@ -201,10 +201,10 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
       <table className="coin-holders-table w-full min-w-160 text-sm">
         <thead>
           <tr>
-            <SortHeader label="Rank / Holder" className="normal-case tracking-normal text-sm font-normal text-text-muted whitespace-nowrap" />
-            <SortHeader label="Held" align="right" className="normal-case tracking-normal text-sm font-normal text-text-muted whitespace-nowrap" sort={sort.key === 'held' ? sort.direction : null} onSort={() => cycle('held')} />
-            <SortHeader label="% supply" align="right" className="normal-case tracking-normal text-sm font-normal text-text-muted whitespace-nowrap" sort={sort.key === 'supply' ? sort.direction : null} onSort={() => cycle('supply')} />
-            <SortHeader label="Position" align="right" className="normal-case tracking-normal text-sm font-normal text-text-muted whitespace-nowrap" />
+            <SortHeader label="Rank / Holder" className="text-text-muted whitespace-nowrap" />
+            <SortHeader label="Held" align="right" className="text-text-muted whitespace-nowrap" sort={sort.key === 'held' ? sort.direction : null} onSort={() => cycle('held')} />
+            <SortHeader label="% supply" align="right" className="text-text-muted whitespace-nowrap" sort={sort.key === 'supply' ? sort.direction : null} onSort={() => cycle('supply')} />
+            <SortHeader label="Position" align="right" className="text-text-muted whitespace-nowrap" />
             <th scope="colgroup" colSpan={3} className="h-table-header-height bg-canvas px-3 text-right text-sm font-normal text-text-muted">
               <span className="inline-flex items-center justify-end gap-1">
                 <span><span className="whitespace-nowrap">Profit /</span>{' '}<span className="whitespace-nowrap">Avg entry /</span>{' '}<span className="whitespace-nowrap">Bought</span></span>

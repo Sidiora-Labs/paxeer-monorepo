@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -161,7 +162,7 @@ describe('coin page trade panel', () => {
   });
 
   test('quickAmountsCarryBoltAndSideTint', () => {
-    const buy = render(<QuickAmounts side="buy" amount="100" unit="USDL" onBuy={noop} sellBalance={null} tokenDecimals={0} onSell={noop} />);
+    const buy = render(<QuickAmounts amount="100" unit="USDL" onSelect={noop} />);
     const buyChips = Array.from(buy.querySelectorAll<HTMLButtonElement>('[data-trade-piece="quick"] button'));
     expect(buyChips.map(chip => chip.textContent)).toEqual(['25', '100', '250']);
     expect(buyChips.map(chip => chip.getAttribute('aria-label'))).toEqual(['25 USDL', '100 USDL', '250 USDL']);
@@ -169,10 +170,7 @@ describe('coin page trade panel', () => {
       expect(chip.querySelector('svg')).not.toBeNull();
       expect(classes(chip)).toEqual(expect.arrayContaining(['h-8', 'bg-accent-soft', 'text-accent']));
     }
-    const sell = render(<QuickAmounts side="sell" amount="" unit="EMBR" onBuy={noop} sellBalance={1000n} tokenDecimals={0} onSell={noop} />);
-    const sellChips = Array.from(sell.querySelectorAll<HTMLButtonElement>('[data-trade-piece="quick"] button'));
-    expect(sellChips.map(chip => chip.textContent)).toEqual(['25%', '50%', '75%']);
-    for (const chip of sellChips) expect(classes(chip)).toEqual(expect.arrayContaining(['bg-danger-soft', 'text-danger']));
+    // The sell side has no quick row: its percent chips are the shares row (sellShowsOneRowOfPercentChips).
     // No quick-amount setting exists yet, so no edit control is drawn.
     expect(buy.querySelector('[data-trade-piece="quick"] [aria-label*="Edit"]')).toBeNull();
   });
@@ -203,13 +201,14 @@ describe('coin page trade panel', () => {
   test('tradePanelSellSideSignedIn', () => {
     trade.current = fixture({ ...SIGNED_IN, isBuy: false, inputDecimals: 18 });
     const container = render(<TradePanel poolAddress="0x00000000000000000000000000000000000000b0" />);
-    expect(pieces(container)).toEqual(['pair', 'amount', 'shares', 'balance', 'action', 'fee', 'quick']);
+    expect(pieces(container)).toEqual(['pair', 'amount', 'shares', 'balance', 'action', 'fee']);
     const action = container.querySelector<HTMLButtonElement>('[data-trade-piece="action"]')!;
     expect(action.textContent).toBe('Enter an amount');
     expect(classes(action)).toEqual(expect.arrayContaining(['bg-danger', 'text-on-danger', 'opacity-60']));
     expect(Array.from(container.querySelectorAll<HTMLButtonElement>('[data-trade-piece="shares"] button')).every(chip => !chip.disabled)).toBe(true);
     expect(container.querySelector('[data-amount-field] [data-currency-sign]')).toBeNull();
-    expect(container.querySelector('[data-trade-piece="quick"]')?.textContent).toBe('25%50%75%');
+    expect(container.querySelector('[data-trade-piece="shares"]')?.textContent).toBe('25%50%75%100%');
+    expect(container.querySelector('[data-trade-piece="quick"]')).toBeNull();
   });
 
   test('recentTradesShowOnlyWithRows', () => {
@@ -310,5 +309,42 @@ describe('coin page trade panel', () => {
     expect(onClose).toHaveBeenCalledOnce();
     expect(classes(container.querySelector('[data-trade-piece="action"]'))).toContain('h-10');
     expect(classes(container.querySelector('form'))).not.toContain('bg-surface-1');
+  });
+
+  test('coinSideCardHoldsTheTradePanelWithoutACardOfItsOwn', () => {
+    // The coin page's side column is one card of sections: the panel mounts there as a section of that card.
+    const layout = readFileSync(`${__dirname}/token-market-layout.tsx`, 'utf8');
+    const main = layout.slice(layout.indexOf('export default function TokenMarketLayout'));
+    const sideTrade = main.slice(main.indexOf('const trading = ('), main.indexOf('const notice ='));
+    expect(sideTrade).toContain('coin-side-trade');
+    expect(sideTrade).toMatch(/<TradePanel poolAddress=\{marketPool\} presentation="section" \/>/);
+    const frame = (names: string[]) => names.filter(name => /^(?:[\w-]+:)*(?:border(?:-|$)|rounded|bg-|shadow)/.test(name));
+    trade.current = fixture();
+    const section = render(<TradePanel poolAddress="0x00000000000000000000000000000000000000b0" presentation="section" />);
+    const form = classes(section.querySelector('form'));
+    // No edge, radius or surface of its own; the padding of the card's other sections.
+    expect(frame(form)).toEqual([]);
+    expect(form).toContain('p-4');
+    // The rail keeps its card for every other place it stands alone.
+    const rail = render(<TradePanel poolAddress="0x00000000000000000000000000000000000000b0" />);
+    expect(classes(rail.querySelector('form'))).toEqual(expect.arrayContaining(['rounded-lg', 'border', 'bg-surface-1', 'p-3']));
+  });
+
+  test('sellShowsOneRowOfPercentChips', () => {
+    const percentChips = (container: HTMLElement) => Array.from(container.querySelectorAll<HTMLButtonElement>('form button')).filter(button => /^\d+%$/.test(button.textContent ?? ''));
+    trade.current = fixture({ ...SIGNED_IN, isBuy: false, inputDecimals: 18 });
+    const sell = render(<TradePanel poolAddress="0x00000000000000000000000000000000000000b0" />);
+    // One row of percent chips in the share chips' place, and no quick-amounts row.
+    expect(pieces(sell)).toEqual(['pair', 'amount', 'shares', 'balance', 'action', 'fee']);
+    const row = sell.querySelector<HTMLElement>('[data-trade-piece="shares"]')!;
+    expect(Array.from(row.querySelectorAll('button'), chip => chip.textContent)).toEqual(['25%', '50%', '75%', '100%']);
+    expect(classes(row)).toEqual(expect.arrayContaining(['grid', 'grid-cols-4']));
+    expect(percentChips(sell).map(chip => chip.textContent)).toEqual(['25%', '50%', '75%', '100%']);
+    // Buy keeps its share chips and its quick amounts.
+    trade.current = fixture({ ...SIGNED_IN });
+    const buy = render(<TradePanel poolAddress="0x00000000000000000000000000000000000000b0" />);
+    expect(pieces(buy)).toEqual(['pair', 'amount', 'shares', 'balance', 'action', 'fee', 'quick']);
+    expect(Array.from(buy.querySelectorAll('[data-trade-piece="shares"] button'), chip => chip.textContent)).toEqual(['25%', '50%', '100%']);
+    expect(buy.querySelector('[data-trade-piece="quick"]')?.textContent).toBe('25100250');
   });
 });

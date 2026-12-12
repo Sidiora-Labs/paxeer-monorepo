@@ -2,6 +2,7 @@
 import { useRef, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { edgeFadeAttributes, edgeFadeClass, useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { DropdownMenu } from '@/ui/primitives';
 
 /* ------------------------------------------------------------------ card */
@@ -101,6 +102,7 @@ export interface SectionChipsProps<T extends string> {
  */
 export function SectionChips<T extends string>({ tabs, active, onChange, label, idPrefix, className }: SectionChipsProps<T>) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const row = useScrollEdges<HTMLDivElement>(tabs.length);
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next: number | null = null;
     if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
@@ -118,7 +120,7 @@ export function SectionChips<T extends string>({ tabs, active, onChange, label, 
     refs.current[next]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
   return (
-    <div role="tablist" aria-label={label} className={cn('-m-1 flex min-w-0 items-center gap-2 overflow-x-auto p-1 [scrollbar-width:none]', className)}>
+    <div ref={row.ref} {...edgeFadeAttributes(row)} role="tablist" aria-label={label} className={cn('scrollbar-none -m-1 flex min-w-0 items-center gap-2 overflow-x-auto overflow-y-hidden p-1', edgeFadeClass, className)}>
       {tabs.map((tab, index) => {
         const selected = tab.id === active;
         return (

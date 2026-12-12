@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { Button, SegmentedControl, Toggle } from '@/ui/primitives';
 import type { ChangeWindow } from '@/core/market/pool-stats-display';
 import type { SortKey } from './sort';
+import { useMediaQuery } from './use-visible';
 
 export type ColumnId = 'coin' | 'graph' | 'mcap' | 'change' | 'ath' | 'age' | 'volume' | 'traders' | 'txns' | 'star';
 export type OptionalColumn = Exclude<ColumnId, 'coin' | 'mcap' | 'star'>;
@@ -38,6 +39,19 @@ export const columnSpecs: readonly ColumnSpec[] = Object.freeze([
   { id: 'txns', label: 'Trades', hint: 'Trades', period: true, align: 'right', width: surfaceSpacing(25), responsive: '' },
   { id: 'star', label: 'Watchlist', align: 'center', width: surfaceSpacing(11), responsive: '' },
 ]);
+
+/** From sm up the table keeps the `columnSpecs` order. */
+export const tableColumnsWideQuery = '(min-width: 640px)';
+
+/** Below sm the figures come straight after the coin and the 24h graph follows them, so a phone's first screen shows numbers. */
+export const phoneColumnSpecs: readonly ColumnSpec[] = Object.freeze(
+  (['coin', 'mcap', 'change', 'graph', 'ath', 'age', 'volume', 'traders', 'txns', 'star'] as const).map(id => columnSpecs.find(spec => spec.id === id)!),
+);
+
+/** The table's column order for the viewport (the server renders the wide order). */
+export function useColumnOrder(): readonly ColumnSpec[] {
+  return useMediaQuery(tableColumnsWideQuery) ? columnSpecs : phoneColumnSpecs;
+}
 
 const periodWords: Record<ChangeWindow, string> = { '5m': '5 minutes', '1h': 'hour', '6h': '6 hours', '24h': '24 hours' };
 

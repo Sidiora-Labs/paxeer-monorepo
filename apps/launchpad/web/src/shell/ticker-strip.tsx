@@ -160,8 +160,8 @@ function Marquee({ chips, mode }: { chips: TickerChip[]; mode: TickerModeConfig 
         data-ticker-entries=""
         className={cn(
           // The right end fades the last entry out (shell.css).
-          'sl-ticker-fade relative flex min-w-0 flex-1 items-center self-stretch motion-reduce:overflow-x-auto',
-          paused ? 'overflow-x-auto' : 'overflow-hidden'
+          'sl-ticker-fade scrollbar-none relative flex min-w-0 flex-1 items-center self-stretch motion-reduce:overflow-x-auto',
+          paused ? 'scrollbar-none overflow-x-auto' : 'overflow-hidden'
         )}
       >
         <p className="sr-only">
@@ -355,8 +355,9 @@ export default function TickerStrip() {
               onClick={() => select(entry.id)}
               onKeyDown={(event) => onKeyDown(event, index)}
               className={cn(
-                'flex size-6 shrink-0 items-center justify-center rounded-direction transition-colors duration-fast hover:bg-surface-hover hover:text-text',
-                selected ? 'bg-surface-2 text-text' : 'text-text-muted'
+                'flex size-6 shrink-0 items-center justify-center rounded-direction transition-colors duration-fast',
+                // The chosen mode: a square two steps lighter than the band with a hairline edge (shell.css); the others are bare muted icons.
+                selected ? 'sl-ticker-mode-chosen bg-surface-3 text-text' : 'text-text-muted hover:bg-surface-hover hover:text-text'
               )}
             >
               <Icon aria-hidden="true" className="size-icon-md shrink-0" />

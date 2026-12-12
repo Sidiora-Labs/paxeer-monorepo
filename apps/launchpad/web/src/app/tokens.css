@@ -239,8 +239,7 @@
   --sl-radius-coin: 22%;
   --sl-radius-sheet: 1.375rem;
   --sl-progress-height: 0.375rem;
-  --sl-floating-blur: 1rem;
-  --sl-floating-background: color-mix(in srgb, var(--sl-surface-2) 82%, transparent);
+  /* Floating layers (sheets, dialogs, menus, popovers, toasts) are opaque: nothing of the page shows through. */
   --sl-floating-layer-background: var(--sl-surface-2);
 
   /* shadow: floating layers only */
@@ -773,22 +772,16 @@
   .sl-badge-outline {
     border: var(--sl-edge-width) solid currentColor;
   }
+  /* A sheet, dialog, menu or popover: an opaque surface one step above the page with a hairline
+     edge; a modal one dims the page behind it with the dialog scrim. No backdrop blur. */
   .sl-floating,
   .sl-native-dialog.sl-floating {
-    background: var(--sl-surface-2);
+    background: var(--sl-floating-layer-background);
     border: var(--sl-edge-width) solid var(--sl-surface-3);
     box-shadow: var(--sl-shadow-pop);
+    backdrop-filter: none;
   }
-  @supports (backdrop-filter: blur(1rem)) {
-    :root {
-      --sl-floating-layer-background: var(--sl-floating-background);
-    }
-    .sl-floating,
-    .sl-native-dialog.sl-floating {
-      background: var(--sl-floating-background);
-      backdrop-filter: blur(var(--sl-floating-blur));
-    }
-  }
+  /* The rule now, kept for the edge layers that name it (cookie banner, trade and create actions). */
   .sl-floating-opaque {
     background: var(--sl-surface-2);
     backdrop-filter: none;
@@ -802,13 +795,18 @@
   .sl-sheet {
     animation: sl-sheet-in var(--sl-duration-slow) var(--sl-ease);
   }
+  /* A phone sheet sits on the screen's bottom edge over the bottom navigation (also on the
+     contained path, outside the top layer) and keeps its content clear of the home indicator. */
   @media (width < 48rem) {
     .sl-native-dialog.sl-sheet {
+      position: fixed;
       inset: auto 0 0;
+      z-index: var(--sl-z-modal);
       margin: 0;
       width: 100%;
       max-width: 100%;
       max-height: var(--sl-drawer-max-height);
+      padding-bottom: env(safe-area-inset-bottom, 0rem);
       border-radius: var(--sl-radius-sheet) var(--sl-radius-sheet) 0 0;
     }
   }
@@ -994,6 +992,11 @@
   }
 }
 
+/*
+ * Phone touch targets. Every listed control is at least 44 px in both directions, unless it carries
+ * `data-keeps-size`: a small control inside a line of text then keeps its drawn size and its line, and
+ * takes `.sl-hit-area` (below) for a 44 px touch area that does not take part in layout.
+ */
 @media (max-width: 834px) {
   :where(
     button,
@@ -1010,8 +1013,35 @@
     a[href]:not(p a),
     [tabindex='0']:not([data-keeps-size])
   ) {
-    min-block-size: var(--sl-touch-target-min);
-    min-inline-size: var(--sl-touch-target-min);
+    /* The opt-out for every entry above, kept at zero specificity like the list. */
+    &:where(:not([data-keeps-size])) {
+      min-block-size: var(--sl-touch-target-min);
+      min-inline-size: var(--sl-touch-target-min);
+    }
+  }
+}
+
+@layer components {
+  /*
+   * The other half of the opt-out: a transparent area of at least 44x44 px centred on the control.
+   * It is positioned, so the line and its neighbours do not move; touches on it reach the control,
+   * and the focus ring stays on the control's own box. Inside a horizontal scroll container the
+   * area ends at the control's inline end instead, so it can never widen what scrolls.
+   */
+  .sl-hit-area[data-keeps-size] {
+    position: relative;
+  }
+  .sl-hit-area[data-keeps-size]::after {
+    content: '';
+    position: absolute;
+    inset-block: min(0px, calc(50% - var(--sl-touch-target-min) / 2));
+    inset-inline: min(0px, calc(50% - var(--sl-touch-target-min) / 2));
+    background: transparent;
+  }
+  :where(.overflow-x-auto, .overflow-x-scroll, .overflow-auto, .overflow-scroll)
+    .sl-hit-area[data-keeps-size]::after {
+    inset-inline-start: min(0px, calc(100% - var(--sl-touch-target-min)));
+    inset-inline-end: 0;
   }
 }
 

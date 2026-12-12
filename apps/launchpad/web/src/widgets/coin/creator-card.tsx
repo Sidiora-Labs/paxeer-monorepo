@@ -16,7 +16,9 @@ export default function CreatorCard({ poolAddress }: { poolAddress: string }) {
   const creator = snapshot.data?.creator?.toLowerCase() ?? null;
   const identities = useWalletIdentities(creator ? [creator] : []);
   const identity = creator ? identities.identities[creator] : undefined;
-  const name = identity?.displayName?.trim() || (creator ? shortAddress(creator) : '');
+  const displayName = identity?.displayName?.trim() || null;
+  // Without a display name the short address is the name, shown once and never cut again.
+  const name = displayName ?? (creator ? shortAddress(creator) : '');
   const avatar = identity?.avatarUrl ?? null;
   const stats = snapshot.data?.stats ?? null;
   // PoolStats.creatorHoldingShareBps: the creator wallet's share of total supply (the creator holding).
@@ -34,8 +36,8 @@ export default function CreatorCard({ poolAddress }: { poolAddress: string }) {
             <Avatar src={avatar} name={name} size="lg" decorative loading={identity?.resolution === 'pending'} />
           </Link>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Link prefetch={false} href={`/profile/${creator}`} className="relative block min-h-0! text-sm font-semibold text-text hover:underline after:absolute after:left-1/2 after:top-1/2 after:h-full after:min-h-touch-target-min after:w-full after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"><span className="block truncate" title={name}>{name}</span></Link>
-            <ShortAddress address={creator} explorerHref={safeExternalDestination(`https://paxscan.paxeer.app/address/${creator}`)} className="flex-nowrap [&>span]:min-w-0 [&>span]:truncate" />
+            <Link prefetch={false} href={`/profile/${creator}`} className="relative block min-h-0! text-sm font-semibold text-text hover:underline after:absolute after:left-1/2 after:top-1/2 after:h-full after:min-h-touch-target-min after:w-full after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']">{displayName ? <span className="block truncate" title={name}>{name}</span> : <span className="block whitespace-nowrap" title={creator}>{name}</span>}</Link>
+            {displayName ? <ShortAddress address={creator} explorerHref={safeExternalDestination(`https://paxscan.paxeer.app/address/${creator}`)} className="flex-nowrap [&>span]:min-w-0 [&>span]:truncate" /> : null}
             {share ? (
               <span data-creator-share className="inline-flex items-center gap-1 text-xs text-text-faint">
                 Holds {share.value === null ? <StatDash reason={share.reason ?? 'Not available yet'} subject="Creator share" align="start" /> : <span data-numeric className="font-bold tabular-nums text-text-muted">{formatShare(share.value)}</span>} of supply

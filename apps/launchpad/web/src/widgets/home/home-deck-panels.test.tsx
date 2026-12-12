@@ -196,12 +196,13 @@ function coinRowIs56pxWithoutRulesAndPlainFigures() {
   expect(classes(row)).toEqual(expect.arrayContaining(['h-list-row', 'px-4', 'group']));
   expect(classes(row)).not.toContain('sl-hairline');
   expect(classes(row).some(name => name.startsWith('sl-row-wash'))).toBe(false);
-  const children = Array.from(row.children);
-  // Avatar (36 px, coin radius), the text block, the figures, the quiet star: in that order.
+  // The row's one link lies over it; then the avatar (36 px, coin radius), the text block, the figures, the quiet star.
+  const [link, ...children] = Array.from(row.children);
+  expect(link.getAttribute('href')).toBe(coin.href);
   expect(classes(children[0])).toContain('size-control-height-md');
   const [title, second] = Array.from(children[1].children);
-  expect(title.querySelector('a')?.textContent).toBe(coin.name);
-  expect(classes(title.querySelector('a'))).toEqual(expect.arrayContaining(['text-base', 'font-semibold']));
+  expect(title.querySelector('span')?.textContent).toBe(coin.name);
+  expect(classes(title.querySelector('span'))).toEqual(expect.arrayContaining(['text-base', 'font-semibold']));
   expect(title.querySelector('button[aria-label^="Copy address"]')).not.toBeNull();
   expect(classes(second)).toEqual(expect.arrayContaining(['text-sm', 'text-text-muted']));
   expect(second.textContent).toContain('LANTERN');
@@ -219,7 +220,7 @@ function coinRowIs56pxWithoutRulesAndPlainFigures() {
   expect(classes(star)).toEqual(expect.arrayContaining(['size-7', 'opacity-0', 'group-hover:opacity-100', 'focus-visible:opacity-100', 'pointer-coarse:opacity-100']));
   // A zero change is muted text; a starred coin keeps its star in view.
   const flat = render(<ol><TrendingRow row={{ ...coin, change: 0 }} starred onToggleStar={() => {}} /></ol>);
-  expect(classes(flat.querySelector('li')!.children[2].children[1])).toContain('text-percent-flat');
+  expect(classes(flat.querySelector('li')!.children[3].children[1])).toContain('text-percent-flat');
   expect(classes(flat.querySelector('button[aria-pressed="true"]'))).not.toContain('opacity-0');
 }
 
@@ -243,7 +244,8 @@ function leaderboardRowsAre56pxRankedPeople() {
   const row = doc.querySelector('li')!;
   expect(classes(row)).toEqual(expect.arrayContaining(['h-list-row', 'px-4']));
   expect(classes(row)).not.toContain('sl-hairline');
-  const [rank, avatar, text, metric] = Array.from(row.children);
+  const [link, rank, avatar, text, metric] = Array.from(row.children);
+  expect(link.getAttribute('href')).toBe(`/profile/${wallet}`);
   expect(rank.textContent).toBe('4');
   expect(classes(rank)).toEqual(expect.arrayContaining(['w-8', 'text-sm', 'text-text-muted']));
   expect(classes(avatar)).toContain('size-avatar-lg');

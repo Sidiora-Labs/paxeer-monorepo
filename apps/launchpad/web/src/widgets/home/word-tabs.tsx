@@ -1,5 +1,6 @@
 'use client';
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { edgeFadeAttributes, scrollEdges, useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { cn } from '@/lib/utils';
 import { tabIds } from '@/ui/primitives/controls';
 
@@ -20,6 +21,17 @@ export function nextWordIndex(key: string, index: number, count: number): number
   return null;
 }
 
+export { scrollEdges };
+
+/**
+ * Props for a tab row's scroller: it scrolls sideways by touch, wheel and keyboard focus without a
+ * scrollbar in any engine, and marks each edge with words past it for the soft fade in home.css.
+ */
+function useTabScroller<T extends HTMLElement>(count: number) {
+  const { ref, start, end } = useScrollEdges<T>(count);
+  return { ref, ...edgeFadeAttributes({ start, end }) };
+}
+
 /**
  * A panel's tab row: plain words 28 px apart (14 px semibold), the chosen word in the primary role
  * with a 2 px underline as wide as the word sitting on the row's hairline rule, the others muted.
@@ -35,6 +47,7 @@ export function WordTabs<T extends string>({ label, options, value, onChange, tr
   className?: string;
 }) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const scroller = useTabScroller<HTMLDivElement>(options.length);
 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const next = nextWordIndex(event.key, index, options.length);
@@ -46,7 +59,7 @@ export function WordTabs<T extends string>({ label, options, value, onChange, tr
 
   return (
     <div data-word-tabs="" className={cn('sl-hairline flex h-11 shrink-0 items-stretch gap-2 px-4', className)}>
-      <div role="radiogroup" aria-label={label} className="flex min-w-0 flex-1 items-stretch gap-7 overflow-x-auto @max-column-icon:gap-4">
+      <div {...scroller} role="radiogroup" aria-label={label} className="scrollbar-none flex min-w-0 flex-1 items-stretch gap-7 overflow-x-auto overflow-y-hidden @max-column-icon:gap-4">
         {options.map((option, index) => {
           const selected = option.value === value;
           return (
@@ -91,6 +104,7 @@ export function FeedWords<T extends string>({ label, tabs, active, onChange, idP
   trailing?: ReactNode;
 }) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const scroller = useTabScroller<HTMLDivElement>(tabs.length);
 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') return;
@@ -103,7 +117,7 @@ export function FeedWords<T extends string>({ label, tabs, active, onChange, idP
 
   return (
     <div data-feed-words="" className="flex min-h-control-height-lg shrink-0 items-center gap-2 px-4">
-      <div role="tablist" aria-label={label} className="flex min-w-0 flex-1 items-center gap-5 overflow-x-auto">
+      <div {...scroller} role="tablist" aria-label={label} className="scrollbar-none flex min-w-0 flex-1 items-center gap-5 overflow-x-auto overflow-y-hidden">
         {tabs.map((tab, index) => {
           const selected = tab.id === active;
           const ids = tabIds(idPrefix, tab.id);

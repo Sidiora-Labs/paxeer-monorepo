@@ -22,6 +22,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { edgeFadeAttributes, edgeFadeClass, useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { formatCount } from '@/utils/format';
 
 /* ---------------------------------------------------- SegmentedControl */
@@ -66,6 +67,7 @@ export function SegmentedControl<T extends string>({
   className,
 }: SegmentedControlProps<T>) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const edges = useScrollEdges<HTMLDivElement>(options.length);
 
   function move(from: number, delta: number) {
     const enabled = options.map((o, i) => (o.disabled ? -1 : i)).filter((i) => i >= 0);
@@ -99,10 +101,13 @@ export function SegmentedControl<T extends string>({
   const radius = shape === 'pill' ? 'rounded-pill' : 'rounded-sm';
   return (
     <div
+      ref={edges.ref}
+      {...edgeFadeAttributes(edges)}
       role="radiogroup"
       aria-label={label}
       className={cn(
-        'inline-flex min-w-0 max-w-full overflow-x-auto bg-surface-2 p-0.5',
+        'scrollbar-none inline-flex min-w-0 max-w-full overflow-x-auto overflow-y-hidden bg-surface-2 p-0.5',
+        edgeFadeClass,
         radius,
         fullWidth && 'flex w-full',
         className
@@ -193,6 +198,11 @@ export interface TabStripProps<T extends string> {
   trailing?: ReactNode;
   /** Shared id prefix so tabpanels can point at tabs: `${idPrefix}-tab-${id}` / `${idPrefix}-panel-${id}`. */
   idPrefix?: string;
+  /**
+   * Plain words 12 px apart from a 12 px inset, with no padding of their own, so a narrow column
+   * fits more of them before the row scrolls (the underline is as wide as the word).
+   */
+  words?: boolean;
   className?: string;
 }
 
@@ -209,11 +219,13 @@ export function TabStrip<T extends string>({
   manual = false,
   trailing,
   idPrefix,
+  words = false,
   className,
 }: TabStripProps<T>) {
   const generated = useId();
   const prefix = idPrefix ?? `tabs${generated}`;
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const edges = useScrollEdges<HTMLDivElement>(tabs.length);
 
   function focusIndex(index: number, activate: boolean) {
     const enabled = tabs.map((t, i) => (t.disabled ? -1 : i)).filter((i) => i >= 0);
@@ -245,11 +257,18 @@ export function TabStrip<T extends string>({
 
   return (
     <div className={cn('sl-hairline flex min-w-0 items-center gap-2', className)}>
+      {/* The row scrolls sideways without a scrollbar and fades the edge with tabs past it. Its 4 px of
+          room for the focus ring is pulled back at the top, bottom and start only: a negative margin
+          at the end would push it past its card, which then scrolls sideways itself. */}
       <div
+        ref={edges.ref}
+        {...edgeFadeAttributes(edges)}
         role="tablist"
         aria-label={label}
         className={cn(
-          '-m-1 flex min-w-0 flex-1 basis-40 items-end overflow-x-auto p-1',
+          'scrollbar-none -my-1 flex min-w-0 flex-1 basis-40 items-end overflow-x-auto overflow-y-hidden py-1 pe-1',
+          words ? 'gap-3 ps-3' : '-ms-1 ps-1',
+          edgeFadeClass,
           variant === 'filled' && 'gap-1'
         )}
       >
@@ -273,7 +292,8 @@ export function TabStrip<T extends string>({
               onClick={() => onChange(tab.id)}
               onKeyDown={(event) => onKeyDown(event, index)}
               className={cn(
-                'relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 font-medium transition-colors duration-base',
+                'relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-medium transition-colors duration-base',
+                words ? 'px-0' : 'px-3',
                 variant === 'underline'
                   ? 'min-h-control-height-md py-2 text-base'
                   : 'min-h-control-height-md border border-transparent px-[calc(var(--sl-space-3)-var(--sl-edge-width))] py-[calc(var(--sl-space-2)-var(--sl-edge-width))] rounded-sm text-sm',
@@ -300,7 +320,7 @@ export function TabStrip<T extends string>({
               {selected ? (
                 <span
                   aria-hidden="true"
-                  className="absolute inset-x-3 bottom-0 h-0.5 rounded-pill bg-text"
+                  className={cn('absolute bottom-0 h-0.5 rounded-pill bg-text', words ? 'inset-x-0' : 'inset-x-3')}
                 />
               ) : null}
             </button>

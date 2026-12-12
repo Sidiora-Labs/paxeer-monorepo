@@ -2,7 +2,8 @@
 import { displayCoinText } from '@/utils/coin-text';
 import './coin-market.css';
 import { surfaceSpacing } from '@/app/presentation-tokens';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { ArrowLeftRight, AtSign, Coins, Copy, Globe, Link as LinkIcon, MessageCircle, Send, Share2, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { AgeChip, Avatar, DropdownMenu, IconButton, ShortAddress, Skeleton, UnavailableState } from '@/ui/primitives';
@@ -91,25 +92,8 @@ function HeaderStat({ id, label, value, title, asOf = null }: HeaderFigure) {
 
 /** True while figures sit past the scroller's right edge: drives the edge fade, as on the explore table. */
 function useMoreToTheRight() {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [more, setMore] = useState(false);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const measure = () => setMore(element.scrollLeft + element.clientWidth < element.scrollWidth - 1);
-    measure();
-    element.addEventListener('scroll', measure, { passive: true });
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
-    observer?.observe(element);
-    if (element.firstElementChild) observer?.observe(element.firstElementChild);
-    window.addEventListener('resize', measure);
-    return () => {
-      element.removeEventListener('scroll', measure);
-      observer?.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, []);
-  return { ref, more };
+  const { ref, end } = useScrollEdges<HTMLDivElement>();
+  return { ref, more: end };
 }
 
 /**
@@ -123,7 +107,7 @@ function ValuationCluster({ headline, onToggle, value, reason, secondary, change
   const scroller = useMoreToTheRight();
   return (
     <div className="relative min-w-0 lg:max-w-full lg:shrink-0">
-      <div ref={scroller.ref} data-coin-header-row="value" className="coin-header-values relative flex min-w-0 items-end gap-6 overflow-x-auto overflow-y-hidden whitespace-nowrap lg:max-w-full lg:shrink-0">
+      <div ref={scroller.ref} data-coin-header-row="value" className="coin-header-values scrollbar-none relative flex min-w-0 items-end gap-6 overflow-x-auto overflow-y-hidden whitespace-nowrap lg:max-w-full lg:shrink-0">
         <div data-figure="market-cap" className="coin-header-headline flex shrink-0 items-end gap-2">
           <button
             type="button"

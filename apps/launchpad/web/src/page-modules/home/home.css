@@ -15,3 +15,21 @@
 .home-window-menu {
   border: var(--sl-edge-width) solid var(--sl-surface-3);
 }
+
+/* A tab row scrolls sideways without a scrollbar (`.scrollbar-none`); words past an edge fade out over
+   32 px there, on whatever surface sits behind the row. The edges are measured in `word-tabs.tsx`. */
+[data-tab-scroller][data-fade-end] {
+  mask-image: linear-gradient(to right, var(--sl-scrim) calc(100% - var(--sl-space-8)), transparent);
+}
+[data-tab-scroller][data-fade-start] {
+  mask-image: linear-gradient(to left, var(--sl-scrim) calc(100% - var(--sl-space-8)), transparent);
+}
+[data-tab-scroller][data-fade-start][data-fade-end] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    var(--sl-scrim) var(--sl-space-8),
+    var(--sl-scrim) calc(100% - var(--sl-space-8)),
+    transparent
+  );
+}

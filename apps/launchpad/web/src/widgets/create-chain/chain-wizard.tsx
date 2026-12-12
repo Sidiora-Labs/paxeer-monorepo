@@ -467,7 +467,7 @@ export default function ChainWizard() {
             </div>
           </section>
         </div>
-        <aside className="min-w-0 shrink-0 lg:sticky lg:top-4 lg:w-56 2xl:w-60">
+        <aside className="min-w-0 shrink-0 lg:sticky lg:top-[calc(var(--shell-top)+var(--sl-space-4))] lg:w-56 2xl:w-60">
           <ChainLaunchSummary name={name} tokenName={tokenName} tokenSymbol={tokenSymbol} tier={tier} feeStrategy={feeStrategy} params={params} marketFee={marketFee} />
         </aside>
       </div>

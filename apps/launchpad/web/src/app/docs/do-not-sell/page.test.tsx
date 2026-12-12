@@ -20,7 +20,12 @@ test('doNotSellSentenceIsOneFlexItem', () => {
   expect(button).not.toBeNull();
   const item = button!.closest('li')!;
   expect(item).not.toBeNull();
-  expect(item.closest('[class*="[&_li]:flex"]')).not.toBeNull();
+  // The list rows are running text, not flex rows: the section hangs each row's dash marker in its start
+  // padding, so the sentence and its control lay out as one line of prose in the one list item.
+  const section = item.closest('[class*="[&_li]:"]');
+  expect(section).not.toBeNull();
+  expect(section!.className).not.toMatch(/\[&_li\]:(inline-)?flex\b/);
+  expect(section!.className.split(/\s+/)).toEqual(expect.arrayContaining(['[&_li]:relative', '[&_li]:ps-4', '[&_li]:before:absolute']));
 
   // The text before the control, the control and the rest of the sentence share one flex item.
   const items = flexItems(item);
@@ -37,7 +42,8 @@ test('doNotSellSentenceIsOneFlexItem', () => {
 });
 
 test('doNotSellOtherListItemsAreUnchanged', () => {
-  const host = page();
+  // The document's own list items: the page also carries the documents' navigation beside the article.
+  const host = page().querySelector('article')!;
   const links = Array.from(host.querySelectorAll('li a'));
   expect(links.map(link => link.textContent?.trim())).toEqual(['https://t.me/Sidiorafunsupport', 'allaboutcookies.org']);
   for (const link of links) expect(link.className).toBe('inline-flex min-w-touch-target-min items-center text-accent underline');

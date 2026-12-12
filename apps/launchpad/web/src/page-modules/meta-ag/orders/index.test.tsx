@@ -20,4 +20,15 @@ describe('orders page', () => {
     expect(classes).toEqual(expect.arrayContaining(['inline-flex', 'items-center', 'text-accent', 'underline', 'min-h-touch-target-min']));
     expect(container.querySelector('button')).toBeNull();
   });
+
+  it('howItWorksReadsAtSecondaryTextSizeWithoutAGridAroundIt', () => {
+    const container = document.createElement('div');
+    container.innerHTML = renderToStaticMarkup(<MetaAgOrdersPage />);
+    const title = Array.from(container.querySelectorAll('h2')).find(node => node.textContent === 'How it works')!;
+    expect(title.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-base', 'font-semibold']));
+    const box = title.parentElement!;
+    expect(box.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-sm', 'text-text-muted']));
+    expect(box.className).not.toMatch(/text-2xs/);
+    expect(container.querySelector('.grid')).toBeNull();
+  });
 });

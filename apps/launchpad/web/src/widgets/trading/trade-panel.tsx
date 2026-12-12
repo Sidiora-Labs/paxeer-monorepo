@@ -42,8 +42,12 @@ import {
 
 interface TradePanelProps {
   poolAddress: string;
-  /** 'rail' is the desktop card; 'sheet' sits in the phone sheet, which draws the surface and the side padding. */
-  presentation?: 'rail' | 'sheet';
+  /**
+   * 'rail' is the desktop card; 'section' is a section of a card that draws the edge, corners and surface (the
+   * coin page's side card), so the panel keeps only the section padding; 'sheet' sits in the phone sheet, which
+   * draws the surface and the side padding.
+   */
+  presentation?: 'rail' | 'section' | 'sheet';
   /** Closes the phone sheet; drawn beside the settings control. */
   onClose?: () => void;
 }
@@ -290,7 +294,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
         aria-label="Trade"
         aria-busy={t.isPending || undefined}
         onSubmit={event => event.preventDefault()}
-        className={cn('space-y-2', presentation === 'rail' && 'rounded-lg border border-surface-2 bg-surface-1 p-3')}
+        className={cn('space-y-2', presentation === 'rail' && 'rounded-lg border border-surface-2 bg-surface-1 p-3', presentation === 'section' && 'p-4')}
       >
         <TradeSidePair
           side={side}
@@ -320,7 +324,9 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
             hint={hint}
           />
 
+          {/* Buy takes 25, 50 or 100 percent of the USDL balance; sell has its one row of percent chips here. */}
           <ShareChips
+            side={side}
             balance={tradeReady ? (t.isBuy ? t.usdlBalance : t.tokenBalance) : null}
             decimals={t.isBuy ? t.inputDecimals : t.tokenDecimals}
             amount={t.amount}
@@ -378,15 +384,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
         {/* With no trades in this browser, the way to recover one made elsewhere stays one quiet line. */}
         {tradeReady && !hasHistory ? <TransactionStatus journey={t.journey} state={t.journeyState} recoveryOnly /> : null}
 
-        <QuickAmounts
-          side={side}
-          amount={t.amount}
-          unit="USDL"
-          onBuy={onPreset}
-          sellBalance={tradeReady ? t.tokenBalance : null}
-          tokenDecimals={t.tokenDecimals}
-          onSell={onSellPct}
-        />
+        {t.isBuy ? <QuickAmounts amount={t.amount} unit="USDL" onSelect={onPreset} /> : null}
 
         {tradeReady && validAmount ? (
           <details className="group rounded-sm bg-surface-2 text-xs text-text-muted">

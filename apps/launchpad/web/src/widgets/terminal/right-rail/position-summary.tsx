@@ -84,6 +84,21 @@ function Tiles({ figures, loading }: { figures: PositionFigures; loading: boolea
   );
 }
 
+/**
+ * A status sentence with the text links that act on it. On phones the links keep their drawn height,
+ * so the sentence and its links stay together, and the hit area gives each the 44 px touch target.
+ */
+export function StatusWithLinks({ text, links }: { text: string; links: ReadonlyArray<{ label: string; onClick: () => void }> }) {
+  return (
+    <div className="flex flex-col items-center">
+      <p role="status" className="text-center text-2xs text-text-faint">{text}</p>
+      {links.map(link => (
+        <Button key={link.label} variant="link" size="sm" data-keeps-size className="sl-hit-area" onClick={link.onClick}>{link.label}</Button>
+      ))}
+    </div>
+  );
+}
+
 function OwnedSummary({ wallet, tokenAddress }: { wallet: string; tokenAddress: string | null }) {
   const portfolio = usePortfolio(wallet, true);
   const book = portfolio.loadable.state === 'ready' ? portfolio.loadable.data : null;
@@ -116,17 +131,10 @@ function OwnedSummaryPage({ wallet, tokenAddress, portfolio }: { wallet: string;
           <Button variant="link" size="sm" onClick={() => openAuthModal('terminal-position')}>{issue.kind === 'reauth' ? 'Sign in again to see your position' : 'Sign in to see your position'}</Button>
         </div>
       ) : issue ? (
-        <div className="flex flex-col items-center">
-          <p role="status" className="text-center text-2xs text-text-faint">{issue.title}. {issue.body}</p>
-          {pages.moreError ? <Button variant="link" size="sm" onClick={portfolio.refetch}>Refresh your portfolio</Button> : null}
-        </div>
+        <StatusWithLinks text={`${issue.title}. ${issue.body}`} links={pages.moreError ? [{ label: 'Refresh your portfolio', onClick: portfolio.refetch }] : []} />
       ) : null}
       {pages.moreError && !issue ? (
-        <div className="flex flex-col items-center">
-          <p role="status" className="text-center text-2xs text-text-faint">{reason}</p>
-          <Button variant="link" size="sm" onClick={pages.loadMore}>Try loading your position again</Button>
-          <Button variant="link" size="sm" onClick={portfolio.refetch}>Refresh your portfolio</Button>
-        </div>
+        <StatusWithLinks text={reason} links={[{ label: 'Try loading your position again', onClick: pages.loadMore }, { label: 'Refresh your portfolio', onClick: portfolio.refetch }]} />
       ) : null}
     </>
   );

@@ -229,8 +229,10 @@ export function StarButton({
       aria-pressed={starred}
       aria-label={starred ? `Remove ${name} from watchlist` : `Add ${name} to watchlist`}
       onClick={onToggle}
+      // Keeps the row's text where it is on phones; the hit area gives it the 44 px touch target.
+      data-keeps-size
       className={cn(
-        'inline-flex size-control-height-sm shrink-0 items-center justify-center rounded-xs transition-colors duration-fast hover:bg-surface-hover',
+        'sl-hit-area inline-flex size-control-height-sm shrink-0 items-center justify-center rounded-xs transition-colors duration-fast hover:bg-surface-hover',
         starred ? 'text-accent' : 'text-text-muted hover:text-text'
       )}
     >
@@ -656,24 +658,4 @@ export function resultToSelect(
     logo: row.images.logo,
     marketCap: marketCap ?? '0',
   };
-}
-
-export function RememberRecentViews({ remember, privateMode, onChange }: {
-  remember: boolean;
-  privateMode: boolean;
-  onChange: (remember: boolean) => void;
-}) {
-  return (
-    // The label row is the touch target; the box keeps its drawn size against the page's phone minimum.
-    <label className="flex min-h-control-height-sm max-[835px]:min-h-touch-target-min pointer-coarse:min-h-touch-target-min cursor-pointer items-center gap-2">
-      <input
-        type="checkbox"
-        checked={remember && !privateMode}
-        disabled={privateMode}
-        onChange={(event) => onChange(event.target.checked)}
-        className="size-icon-md min-h-0! min-w-0! shrink-0 accent-[var(--sl-accent)]"
-      />
-      Remember recent views on this device
-    </label>
-  );
 }

@@ -8,7 +8,8 @@ import { WagmiProvider, createConfig, http } from 'wagmi';
 import { injected } from 'wagmi/connectors';
 import { defineChain } from 'viem';
 import { WalletRuntimeProvider } from '@/core/wallet-sdk/runtime';
-import SignInModal, { NO_BROWSER_WALLET_NOTE, NO_BROWSER_WALLET_NOTE_WALLET_ONLY } from './sign-in-modal';
+import SignInModal, { NO_BROWSER_WALLET_NOTE } from './sign-in-modal';
+import { NO_WALLET_INSTRUCTION } from './sign-in-layout';
 import { embeddedWalletConfigured } from '@/core/wagmi-config';
 import { closeAuthModal, openAuthModal } from './auth-modal-store';
 
@@ -105,7 +106,7 @@ describe('SignInModal browser-wallet detection', () => {
     // This environment has no Supabase settings, so the embedded wallet is not
     // offered and the note must not point at it.
     expect(embeddedWalletConfigured).toBe(false);
-    expect(text).toContain(NO_BROWSER_WALLET_NOTE_WALLET_ONLY);
+    expect(text).toContain(NO_WALLET_INSTRUCTION);
     expect(text).not.toContain(NO_BROWSER_WALLET_NOTE);
     expect(walletButtons()).toHaveLength(0);
     expect(dialog()!.querySelectorAll('[role="alert"]')).toHaveLength(0);

@@ -59,8 +59,61 @@ function buildCsp(): { policy: string; walletOrigins: string[] } {
   return { policy: directives.join('; '), walletOrigins };
 }
 
+/** An address segment of the coin, profile, token and token-details routes: `0x` and forty hex digits, either case. */
+const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+/** The bounty route's rule (app/bounties/[bountyId]/page.tsx): a UUID, either case, after percent-decoding. */
+const BOUNTY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * A route whose one dynamic segment names a thing by a pattern the URL alone can check. `pattern`
+ * is the path with `*` for that segment; `staticSegments` are the real pages beside the dynamic
+ * folder (app/<folder>/<segment>/), which the check never applies to.
+ */
+export type CheckedRoute = {
+  readonly pattern: string;
+  readonly valid: RegExp;
+  readonly staticSegments: readonly string[];
+};
+
+/** The checked routes. middleware.test.ts reads app/ and fails when a static sibling is missing here. */
+export const CHECKED_ROUTES: readonly CheckedRoute[] = [
+  { pattern: '/coin/*', valid: ADDRESS, staticSegments: [] },
+  { pattern: '/profile/*', valid: ADDRESS, staticSegments: [] },
+  { pattern: '/token/*', valid: ADDRESS, staticSegments: [] },
+  { pattern: '/tokens/*/metadata', valid: ADDRESS, staticSegments: [] },
+  // app/bounties/new: the create-bounty page.
+  { pattern: '/bounties/*', valid: BOUNTY_ID, staticSegments: ['new'] },
+];
+
+const CHECKED_SEGMENTS = CHECKED_ROUTES.map(({ pattern, valid, staticSegments }) => ({
+  // Patterns hold only letters and slashes, so `*` is the one character with a meaning here.
+  route: new RegExp(`^${pattern.replace('*', '([^/]+)')}$`),
+  valid,
+  staticSegments: new Set(staticSegments),
+}));
+
+function decoded(value: string): string | null {
+  try { return decodeURIComponent(value); } catch { return null; }
+}
+
+/**
+ * True when the path names a coin, profile, token or bounty in a form that cannot exist. Decided
+ * from the URL alone, before the root loading boundary starts the stream: after that no file in
+ * the route can change the status any more.
+ */
+function malformedSegment(pathname: string): boolean {
+  for (const { route, valid, staticSegments } of CHECKED_SEGMENTS) {
+    const match = route.exec(pathname);
+    if (!match) continue;
+    if (staticSegments.has(match[1])) return false;
+    const segment = decoded(match[1]);
+    return segment === null || !valid.test(segment);
+  }
+  return false;
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const malformed = malformedSegment(pathname);
   let destination: string | undefined;
   if (pathname === '/new') destination = '/explore?preset=new';
   const token = /^\/token\/(0x[0-9a-fA-F]{40})$/.exec(pathname);
@@ -82,9 +135,13 @@ export async function middleware(request: NextRequest) {
       missingCard = error instanceof PublicShareError && error.status === 404;
     }
   }
-  const response = destination
-    ? NextResponse.redirect(new URL(destination, request.url))
-    : NextResponse.next({ status: missingCard ? 404 : 200 });
+  // A malformed address or id answers the product's not-found page (app/not-found.tsx, built as
+  // /_not-found) with status 404: the middleware runs before the stream, so this status holds.
+  const response = malformed
+    ? NextResponse.rewrite(new URL('/_not-found', request.url), { status: 404 })
+    : destination
+      ? NextResponse.redirect(new URL(destination, request.url))
+      : NextResponse.next({ status: missingCard ? 404 : 200 });
 
   // Baseline security headers applied to EVERY route (incl. the charting
   // library branch below). HSTS forces TLS; nosniff blocks MIME-confusion

@@ -119,6 +119,31 @@ function StripTile({ stat }: { stat: StripStat }) {
   );
 }
 
+/**
+ * The symbol and name line of the header with its small icon buttons. On phones the buttons keep their
+ * drawn size, so the line stays one text line, and the hit area gives each the 44 px touch target.
+ */
+export function StripTitleLine({ symbol, name, tokenAddress, starred, onToggleStar, onShare, onAlerts }: {
+  symbol: string;
+  name: string;
+  tokenAddress: string;
+  starred: boolean;
+  onToggleStar: () => void;
+  onShare: () => void;
+  onAlerts: () => void;
+}) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <h2 title={symbol} className="min-w-0 truncate text-sm font-semibold text-text">{symbol}</h2>
+      {name ? <span className="min-w-0 truncate text-xs text-text-muted" title={name}>{name}</span> : null}
+      <CopyAddress address={tokenAddress} variant="icon" />
+      <IconButton label={starred ? 'Remove from watchlist' : 'Add to watchlist'} pressed={starred} icon={<Star className={starred ? 'fill-current text-accent' : undefined} />} size="sm" data-keeps-size className="sl-hit-area size-6" onClick={onToggleStar} />
+      <IconButton label="Share coin link" icon={<Share2 />} size="sm" data-keeps-size className="sl-hit-area size-6" onClick={onShare} />
+      <IconButton label="Price alerts" icon={<Bell />} size="sm" data-keeps-size className="sl-hit-area size-6" onClick={onAlerts} />
+    </div>
+  );
+}
+
 /** Terminal coin identity strip: avatar, symbol, actions, socials and six pool stat tiles. */
 export default function TerminalTokenStrip({ poolAddress }: { poolAddress: string }) {
   const snapshot = usePoolSnapshot(poolAddress);
@@ -159,14 +184,15 @@ export default function TerminalTokenStrip({ poolAddress }: { poolAddress: strin
       <div className="flex min-w-0 flex-1 basis-64 items-center gap-2.5">
         <Avatar src={image.data?.images?.logo ?? null} name={symbol} size="lg" shape="square" decorative className="size-11" badge={stage ? <StageBadge stage={stage} size={launchpadGeometry.smallBadge} surface={1} /> : undefined} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <h2 title={symbol} className="min-w-0 truncate text-sm font-semibold text-text">{symbol}</h2>
-            {name ? <span className="min-w-0 truncate text-xs text-text-muted" title={name}>{name}</span> : null}
-            <CopyAddress address={data.pool.tokenAddress} variant="icon" />
-            <IconButton label={starred ? 'Remove from watchlist' : 'Add to watchlist'} pressed={starred} icon={<Star className={starred ? 'fill-current text-accent' : undefined} />} size="sm" className="size-6" onClick={() => watchlist.toggle(pool)} />
-            <IconButton label="Share coin link" icon={<Share2 />} size="sm" className="size-6" onClick={() => { void shareCurrentPage(`${symbol} on Sidiora`); }} />
-            <IconButton label="Price alerts" icon={<Bell />} size="sm" className="size-6" onClick={() => window.dispatchEvent(new CustomEvent(terminalOpenPanelEvent, { detail: 'alerts' }))} />
-          </div>
+          <StripTitleLine
+            symbol={symbol}
+            name={name}
+            tokenAddress={data.pool.tokenAddress}
+            starred={starred}
+            onToggleStar={() => watchlist.toggle(pool)}
+            onShare={() => { void shareCurrentPage(`${symbol} on Sidiora`); }}
+            onAlerts={() => window.dispatchEvent(new CustomEvent(terminalOpenPanelEvent, { detail: 'alerts' }))}
+          />
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <AgeChip iso={data.createdAt} now={live.now} className="text-text-muted" />
             {socials.length ? (

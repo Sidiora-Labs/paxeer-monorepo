@@ -5,6 +5,7 @@ import { Activity, ChartColumn, ChevronDown, Coins, Flame, Rocket, Sparkles, Zap
 import type { RankingCategory } from '@/core/market/use-rankings';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
+import { edgeFadeAttributes, edgeFadeClass, useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { DropdownMenu, type MenuItem } from '@/ui/primitives';
 import type { SortState } from './sort';
 import { useMediaQuery } from './use-visible';
@@ -82,13 +83,15 @@ export function PresetTabs({ active, className }: PresetTabsProps) {
   const activePreset = presets[activeIndex];
   /* From md to xl the More trigger carries the chosen preset's name when that preset is folded into it. */
   const folded = presetTier(activeIndex) === 'xl';
+  const row = useScrollEdges<HTMLElement>(viewport);
   const items: MenuItem[] = overflowPresets(viewport).map(preset => (
     { id: preset.id, label: preset.label, href: presetHref(preset), selected: preset.id === active }
   ));
 
   return (
-    <nav aria-label="Explore presets" className={cn('min-w-0 self-stretch overflow-x-auto md:overflow-visible', className)}>
-      <div className="inline-flex h-full flex-nowrap items-center gap-6">
+    <nav ref={row.ref} {...edgeFadeAttributes(row)} aria-label="Explore presets" className={cn('scrollbar-none min-w-0 self-stretch overflow-x-auto md:overflow-visible', edgeFadeClass, className)}>
+      {/* Capped at the row's width, so on a phone the chosen preset's name truncates in its menu chip instead of overflowing. */}
+      <div className="inline-flex h-full max-w-full flex-nowrap items-center gap-6 md:max-w-none">
         {/* Below md every preset lives in the menu, so the empty list takes no room in the row. */}
         <ul className="hidden h-full min-w-0 flex-nowrap items-stretch gap-6 md:flex">
           {presets.map((preset, index) => {

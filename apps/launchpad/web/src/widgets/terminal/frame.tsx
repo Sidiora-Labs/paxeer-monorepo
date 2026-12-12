@@ -281,7 +281,9 @@ export interface TerminalFrameProps {
  * settings), up to three columns (left / centre / right) that scroll
  * independently, and a status-bar slot pinned to the bottom. From lg up the
  * frame fills the viewport under the shell top stack; below lg the columns
- * stack and the page scrolls.
+ * stack and the page scrolls. Below md the frame fills the height between the
+ * top bar and the bottom navigation, and the status bar sticks to the top of
+ * the navigation.
  */
 export default function TerminalFrame({
   left,
@@ -381,7 +383,12 @@ export default function TerminalFrame({
     <div
       style={style}
       data-terminal-frame
-      className={cn(styles.frame, 'flex min-w-0 flex-col bg-canvas lg:h-[calc(100dvh-var(--terminal-top))] lg:overflow-hidden')}
+      className={cn(
+        styles.frame,
+        'flex min-w-0 flex-col bg-canvas lg:h-[calc(100dvh-var(--terminal-top))] lg:overflow-hidden',
+        // Phone: the content fills the height between the top bar and the bottom navigation.
+        'max-md:min-h-[calc(100dvh-var(--terminal-top)-var(--sl-bottom-nav-height)-env(safe-area-inset-bottom,0rem)-var(--sl-cookie-banner-height,0px))]',
+      )}
     >
       <header className="sl-hairline flex min-h-10 shrink-0 flex-wrap items-center gap-2 px-2">
         <h1 className="shrink-0 px-1 text-sm font-bold text-text">Terminal</h1>
@@ -474,7 +481,12 @@ export default function TerminalFrame({
           </>
         ) : null}
       </div>
-      {status ? <div className="shrink-0">{status}</div> : null}
+      {status ? (
+        // Phone: the bar stays directly above the bottom navigation while the page scrolls.
+        <div className="shrink-0 max-md:sticky max-md:bottom-[calc(var(--sl-bottom-nav-height)+env(safe-area-inset-bottom,0rem)+var(--sl-cookie-banner-height,0px))] max-md:z-[var(--sl-z-sticky)]">
+          {status}
+        </div>
+      ) : null}
     </div>
   );
 }

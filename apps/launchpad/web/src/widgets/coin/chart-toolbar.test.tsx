@@ -9,6 +9,12 @@ import type { ChartFreshness } from '@/widgets/trading/udf-datafeed';
 import { ChartToolbar, freshnessLabel, type ChartToolbarProps } from './chart-toolbar';
 import { ChartSplit } from './chart-split';
 import { CHART_DEFAULT_HEIGHT, CHART_MAX_HEIGHT, CHART_MIN_HEIGHT } from './use-chart-settings';
+import { dataAsOfTime } from '@/core/market/platform-metrics';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright';
 
 const closeBrowserSurface = applyBrowserSurface();
 afterAll(closeBrowserSurface);
@@ -22,6 +28,18 @@ const noop = () => {};
 
 function props(overrides: Partial<ChartToolbarProps> = {}): ChartToolbarProps {
   return { interval: '5', onIntervalChange: noop, mode: 'price', onModeChange: noop, mcapDisabledReason: null, markers: true, onMarkersChange: noop, markerActors: [], freshness: live, onRetry: noop, ...overrides };
+}
+
+/** The app's compiled styles for the classes in `markup`, plus the coin stylesheet the toolbar imports. */
+async function toolbarStyles(markup: string): Promise<string> {
+  const nodeEntry = createRequire(createRequire(import.meta.url).resolve('@tailwindcss/postcss')).resolve('@tailwindcss/node');
+  const { compile } = (await import(pathToFileURL(nodeEntry).href)) as {
+    compile(css: string, options: { base: string; onDependency(path: string): void }): Promise<{ build(candidates: string[]): string }>;
+  };
+  const appDirectory = join(process.cwd(), 'src/app');
+  const compiler = await compile(readFileSync(join(appDirectory, 'globals.css'), 'utf8'), { base: appDirectory, onDependency() {} });
+  const candidates = [...markup.matchAll(/class="([^"]+)"/g)].flatMap(match => match[1].replaceAll('&#x27;', "'").replaceAll('&amp;', '&').split(/\s+/));
+  return compiler.build(candidates) + readFileSync(join(process.cwd(), 'src/widgets/coin/coin-market.css'), 'utf8');
 }
 
 function mount(node: React.ReactElement): { root: Root; container: HTMLDivElement } {
@@ -163,7 +181,7 @@ describe('ChartToolbar', () => {
         expect(status.textContent).not.toContain('—');
       } else {
         expect(numeric?.textContent).toBe(`Last update at block ${lastSourceHeight}`);
-        expect(numeric?.className).toBe('hidden min-w-0 truncate tabular-nums sm:block');
+        expect(numeric?.className).toBe('hidden min-w-0 truncate tabular-nums xl:inline');
       }
     }
   });
@@ -218,6 +236,68 @@ describe('ChartToolbar', () => {
     expectRetryVisibility(view.querySelector('[role="status"]')!, true);
     expect(html).not.toContain('Waiting for trades');
   });
+
+  it('reads a stale pool as of its source time and keeps the ellipsis, the title and the short form', function staleStatusReadsAsOfAndKeepsTheShortBlockBelowXl() {
+    const sourceTime = '2026-10-12T15:00:00.000Z';
+    for (const connectionStatus of ['live', 'offline'] as const) {
+      const view = document.createElement('div');
+      view.innerHTML = renderToStaticMarkup(<ChartToolbar {...props({ freshness: { ...live, connectionStatus }, stale: true, staleSourceTime: sourceTime })} />);
+      const status = view.querySelector<HTMLElement>('[role="status"]')!;
+      // Not live on stale data: the label reads as of the pool's source time.
+      const label = status.querySelector('[data-freshness-label]')!;
+      expect(label.textContent).toBe(`Data as of ${dataAsOfTime(sourceTime)}`);
+      expect(label.querySelector('time')?.getAttribute('dateTime')).toBe(sourceTime);
+      expect(status.textContent).not.toMatch(/\bLive\b/);
+      expect(status.innerHTML).not.toMatch(/text-success|bg-success/);
+      expectRetryVisibility(status, connectionStatus === 'offline');
+      // The status still shrinks: the block line ends in an ellipsis, its full text in the title, a shorter form below xl.
+      expect(status.className.split(' ')).toEqual(expect.arrayContaining(['min-w-0', 'shrink!']));
+      expect(status.firstElementChild?.className.split(' ')).toContain('shrink-0');
+      const blocks = [...status.querySelectorAll<HTMLElement>('[data-numeric]')].map(node => ({ text: node.textContent, title: node.getAttribute('title'), className: node.className }));
+      expect(blocks).toEqual([
+        { text: 'Last update at block 4242', title: 'Last update at block 4242', className: 'hidden min-w-0 truncate tabular-nums xl:inline' },
+        { text: 'Block 4242', title: 'Last update at block 4242', className: 'hidden min-w-0 truncate tabular-nums sm:inline xl:hidden' },
+      ]);
+    }
+    // The same source time on current data: the chart stays live with both block forms.
+    const current = renderToStaticMarkup(<ChartToolbar {...props({ stale: false, staleSourceTime: sourceTime })} />);
+    expect(current).toContain('Live');
+    expect(current).not.toContain('Data as of');
+    expect(current).toContain('>Block 4242<');
+  });
+
+  it('fits a stale status into a tight column with the block line cut by an ellipsis', async function staleStatusTruncatesInATightColumn() {
+    const sourceTime = '2026-10-12T15:00:00.000Z';
+    const markup = renderToStaticMarkup(<ChartToolbar {...props({ freshness: { ...live, lastSourceHeight: '48161711' }, stale: true, staleSourceTime: sourceTime })} />);
+    const css = await toolbarStyles(markup);
+    const browser = await chromium.launch();
+    try {
+      for (const [viewport, column, text] of [[1440, 1100, 'Last update at block 48161711'], [1440, 640, 'Last update at block 48161711'], [1024, 640, 'Block 48161711']] as const) {
+        const page = await browser.newPage({ viewport: { width: viewport, height: 600 } });
+        await page.setContent(`<!doctype html><html><head><style>${css}</style></head><body><div style="width:${column}px">${markup}</div></body></html>`);
+        const seen = await page.evaluate(() => {
+          const toolbar = document.querySelector('[data-chart-toolbar]') as HTMLElement;
+          const status = toolbar.querySelector('[role="status"]') as HTMLElement;
+          const label = status.querySelector('[data-freshness-label]') as HTMLElement;
+          const shown = [...status.querySelectorAll<HTMLElement>('[data-numeric]')].filter(node => getComputedStyle(node).display !== 'none');
+          return {
+            label: label.textContent, labelClipped: label.scrollWidth > label.clientWidth,
+            shown: shown.map(node => ({ text: node.textContent, title: node.getAttribute('title'), overflow: getComputedStyle(node).textOverflow })),
+            toolbarScrolls: toolbar.scrollWidth > toolbar.clientWidth + 1,
+            statusInside: status.getBoundingClientRect().right <= toolbar.getBoundingClientRect().right + 0.5,
+          };
+        });
+        await page.close();
+        expect(seen.label).toBe(`Data as of ${dataAsOfTime(sourceTime)}`);
+        expect(seen.labelClipped).toBe(false);
+        expect(seen.shown).toEqual([{ text, title: 'Last update at block 48161711', overflow: 'ellipsis' }]);
+        expect(seen.toolbarScrolls).toBe(false);
+        expect(seen.statusInside).toBe(true);
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
 });
 
 describe('ChartSplit', () => {

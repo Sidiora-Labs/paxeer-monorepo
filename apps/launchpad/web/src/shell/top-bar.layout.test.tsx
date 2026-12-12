@@ -43,6 +43,7 @@ process.env.NEXT_PUBLIC_GATEWAY_URL = 'http://127.0.0.1:1';
 process.env.NEXT_PUBLIC_PNL_API_URL = 'http://127.0.0.1:1';
 
 const { default: TopBar } = await import('./top-bar');
+const { openSearchPalette, closeSearchPalette } = await import('./global-search');
 
 const originalFetch = globalThis.fetch;
 beforeAll(() => {
@@ -137,6 +138,60 @@ const clusterNames = (header: Element) =>
   [...header.querySelectorAll('[data-bar-actions] a, [data-bar-actions] button')]
     .filter((element) => !element.closest('dialog, [role="dialog"], [role="menu"]'))
     .map(named);
+
+const CUT = /(?:^|:)(?:truncate|text-ellipsis|text-clip|line-clamp-\d+|overflow-ellipsis)$/;
+
+/**
+ * The words the bar's search field draws: the trigger's own words are hidden by the field, and
+ * the field's word sits in their place, whole, at every width.
+ */
+function expectFieldWordsWhole(field: Element) {
+  const trigger = field.querySelector(':scope > button[aria-haspopup="dialog"]')!;
+  // The accessible name stays the full phrase with its shortcut.
+  expect(trigger.getAttribute('aria-label')).toMatch(/^Search coins and users \(.+\)$/);
+  // The trigger's long phrase is not drawn inside the bar; the field shows one word instead.
+  expect(trigger.querySelector(':scope > span')?.textContent).toBe('Search coins and users');
+  expect(classes(field)).toContain('[&>button>span]:hidden');
+  const words = field.querySelectorAll('[data-search-word]');
+  expect(words).toHaveLength(1);
+  const word = words[0];
+  expect(word.textContent).toBe('Search');
+  // Decorative (the trigger's name carries the phrase), never in the way of the pointer.
+  expect(word.getAttribute('aria-hidden')).toBe('true');
+  expect(classes(word)).toEqual(
+    expect.arrayContaining(['pointer-events-none', 'whitespace-nowrap', 'text-base', 'text-text-muted'])
+  );
+  expect(classes(word).filter((name) => /(?:^|:)hidden$/.test(name))).toEqual([]);
+  expect(word.closest('[data-search-chips]')).toBeNull();
+  expect(trigger.compareDocumentPosition(word) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // No truncation on the words: not on the field's rules for its trigger, nor on the word itself.
+  expect(classes(field).filter((name) => CUT.test(name))).toEqual([]);
+  expect(classes(word).filter((name) => CUT.test(name))).toEqual([]);
+}
+
+async function barSearchFieldShowsItsWordsWhole() {
+  // Signed out: the one field, filling the bar on a phone and 320 px wide from lg.
+  const signedOut = await renderBar(false);
+  expectFieldWordsWhole(signedOut.querySelector('[data-search-field]')!);
+  expect(classes(signedOut.querySelector('[data-search-field]'))).not.toContain('hidden');
+  // The palette's own field keeps its full placeholder.
+  await act(async () => openSearchPalette());
+  await frames();
+  const input = document.querySelector<HTMLInputElement>('[data-slot="search-palette"] input')!;
+  expect(input.getAttribute('placeholder')).toBe('Search coins and users');
+  await act(async () => closeSearchPalette());
+  for (const { root, queries } of mounted.splice(0)) {
+    await act(async () => root.unmount());
+    queries.clear();
+  }
+  clearNavigationSession();
+  document.body.innerHTML = '';
+  // Signed in: the desktop field reads the same.
+  const signedIn = await renderBar(true);
+  expectFieldWordsWhole(signedIn.querySelector('[data-search-field]')!);
+}
+
+it(barSearchFieldShowsItsWordsWhole.name, barSearchFieldShowsItsWordsWhole);
 
 describe('top bar, signed out', () => {
   it('search field carries the paste chip and the shortcut chip inside its right end', async () => {

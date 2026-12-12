@@ -1,8 +1,11 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { DOC_LINKS } from './doc-links';
 import './docs.css';
 
+/**
+ * The frame of /docs: the way back and the page. The index is the documentation's navigation, so the
+ * documents' navigation column belongs to the document pages (see doc-article.tsx), not to this frame.
+ */
 export default function DocsLayout({ children }: { children: ReactNode }) {
   return (
     <div className="sl-documents bg-canvas">
@@ -26,38 +29,7 @@ export default function DocsLayout({ children }: { children: ReactNode }) {
           </Link>
         </div>
 
-        <div className="flex flex-col lg:flex-row gap-8">
-          <aside className="lg:w-52 flex-shrink-0">
-            <nav
-              aria-label="Documentation"
-              className="lg:sticky lg:top-[calc(var(--shell-top)+var(--sl-space-4))]"
-            >
-              <p className="text-base text-text font-semibold mb-3 px-2">
-                <Link
-                  prefetch={false}
-                  href="/docs"
-                  className="inline-flex items-center hover:text-text"
-                >
-                  Documentation
-                </Link>
-              </p>
-              <div className="space-y-0.5">
-                {DOC_LINKS.map(({ label, href }) => (
-                  <Link
-                    prefetch={false}
-                    key={href}
-                    href={href}
-                    className="flex items-center text-xs font-medium text-text-muted hover:text-text py-1.5 px-2 rounded-pill hover:bg-surface-2 transition-colors duration-fast"
-                  >
-                    {label}
-                  </Link>
-                ))}
-              </div>
-            </nav>
-          </aside>
-
-          <div className="@container/legal flex-1 min-w-0">{children}</div>
-        </div>
+        {children}
       </div>
     </div>
   );

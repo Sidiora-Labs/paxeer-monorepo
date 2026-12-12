@@ -1,8 +1,9 @@
 import { JSDOM } from 'jsdom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { decodeV2Contract } from '@kindle/sdk';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { PoolSnapshot, PoolStats } from '@/core/market/pool-resolver';
+import { closeAuthModal } from '@/shell/auth-modal-store';
 import { v2Reads } from '@/core/test-fixtures/market-production/v2-reads';
 
 const detail = decodeV2Contract('PoolDetailResponse', v2Reads.responses.poolDetailReal.body).data;
@@ -16,6 +17,9 @@ const state = vi.hoisted(() => ({ panel: {} as Record<string, unknown>, snapshot
 vi.mock('./use-trade-panel', () => ({ useTradePanel: () => state.panel }));
 vi.mock('@/core/market/use-pool-snapshot', () => ({ usePoolSnapshot: () => ({ data: state.snapshot, isPending: false, isError: false }) }));
 vi.mock('@/hooks/market/use-token-metadata', () => ({ useTokenMetadata: () => ({ data: null }) }));
+
+// Imported once, before any test's clock starts: a cold import of the panel can take seconds on a loaded machine.
+const { default: TradePanel } = await import('./trade-panel');
 
 const snapshot: PoolSnapshot = {
   pool: { chainId: '125', poolAddress: detail.pool.poolAddress, tokenAddress: detail.pool.tokenAddress },
@@ -47,7 +51,6 @@ function panel(amount: string, overrides: Record<string, unknown> = {}): Record<
 async function render(amount: string, overrides: Record<string, unknown> = {}) {
   state.panel = panel(amount, overrides);
   state.snapshot = snapshot;
-  const { default: TradePanel } = await import('./trade-panel');
   const dom = new JSDOM(renderToStaticMarkup(<TradePanel poolAddress={detail.pool.poolAddress} />));
   const input = dom.window.document.querySelector('input');
   const hintId = input?.getAttribute('aria-describedby')?.split(' ').map(id => dom.window.document.getElementById(id)).find(node => node && node.getAttribute('role') !== 'alert');
@@ -65,7 +68,17 @@ function hintedTokensRaw(hint: string): bigint {
   return scaled / 10n ** BigInt(fraction.length);
 }
 
-beforeEach(() => { vi.resetModules(); });
+// The first render also loads what the renderer and the document parser load lazily; that happens here too, not
+// inside a test.
+beforeAll(async () => { await render('25'); });
+
+// The module graph is shared by every test, so what one test leaves behind is reset here: the panel and pool the
+// mocked hooks answer with, and the sign-in modal store, the one module-level store the panel writes to.
+beforeEach(() => {
+  state.panel = {};
+  state.snapshot = null;
+  closeAuthModal();
+});
 
 async function buyQuoteNeverExceedsAvailableSupply() {
   for (const amount of ['99999999999', '1000000', '25']) {

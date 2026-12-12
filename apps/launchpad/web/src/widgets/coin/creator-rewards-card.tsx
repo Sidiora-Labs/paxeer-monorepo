@@ -1,6 +1,8 @@
 'use client';
 import type { V2ContractTypes } from '@kindle/sdk';
-import { Button, EmptyState, KeyValueRow, Skeleton, UnavailableState } from '@/ui/primitives';
+import Link from 'next/link';
+import { EmptyState, KeyValueRow, Skeleton, UnavailableState } from '@/ui/primitives';
+import { buttonClass } from '@/ui/primitives/button';
 import { SignedOutState } from '@/ui/shared/signed-out-state';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { pnlApiUrl } from '@/core/sdk-config';
@@ -54,7 +56,10 @@ export default function CreatorRewardsCard({ poolAddress }: { poolAddress: strin
     <section data-coin-section="creator-rewards" aria-labelledby="creator-rewards-title" className="flex flex-col gap-2 p-4">
       <div className="flex items-center justify-between gap-2">
         <h2 id="creator-rewards-title" className="text-base font-semibold text-text">Your creator rewards</h2>
-        <Button variant="link" size="sm" href="/rewards">View rewards</Button>
+        {/* Keeps the heading's line on phones; the hit area gives it the 44 px touch target. */}
+        <Link prefetch={false} href="/rewards" data-keeps-size className={buttonClass({ variant: 'link', size: 'sm', className: 'sl-hit-area' })}>
+          <span>View rewards</span>
+        </Link>
       </div>
       {signedOut ? <SignedOutState variant="inline" title="Sign in to see your creator rewards" /> : null}
       {rewards.isPending && !signedOut ? <Skeleton variant="rows" rows={2} label="creator rewards" /> : null}

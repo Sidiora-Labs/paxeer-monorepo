@@ -3,7 +3,8 @@ import { surfaceSpacing } from '@/app/presentation-tokens';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { BadgeCheck, Flame, Users } from 'lucide-react';
-import { Avatar, Button, CountdownProgress, ErrorState, RankBadge, Skeleton, UnavailableState } from '@/ui/primitives';
+import { Avatar, CountdownProgress, ErrorState, RankBadge, Skeleton, UnavailableState } from '@/ui/primitives';
+import { buttonClass } from '@/ui/primitives/button';
 import { cn } from '@/lib/utils';
 import { formatCount, formatCompactUsd } from '@/utils/format';
 import { bountiesContract, type Bounty, type BountyValuation } from './bounties-contract';
@@ -26,12 +27,14 @@ function bountyHref(bounty: Bounty): string {
   return `/bounties/${encodeURIComponent(bounty.bountyId)}`;
 }
 
-/** Compact card label and its secondary destination. */
-function CardHeader({ id, icon, title, href, action }: { id: string; icon: ReactNode; title: string; href: string; action: string }) {
+/** Compact card label and its secondary destination; the link keeps the label's line on phones and takes a 44 px hit area. */
+export function CardHeader({ id, icon, title, href, action }: { id: string; icon: ReactNode; title: string; href: string; action: string }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <h2 id={id} className="inline-flex min-w-0 items-center gap-1.5 text-2xs font-semibold uppercase tracking-[var(--sl-tracking-label)] text-text-muted">{icon}<span className="truncate">{title}</span></h2>
-      <Button variant="link" size="sm" href={href} className="text-xs font-semibold text-text-muted hover:text-text">{action}</Button>
+      <Link prefetch={false} href={href} data-keeps-size className={buttonClass({ variant: 'link', size: 'sm', className: 'sl-hit-area text-xs font-semibold text-text-muted hover:text-text' })}>
+        <span>{action}</span>
+      </Link>
     </div>
   );
 }

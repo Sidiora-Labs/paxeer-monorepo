@@ -55,7 +55,7 @@ export default function McAthCard({ poolAddress, liveStats }: { poolAddress: str
       <h2 id="mc-ath-title" className="sr-only">{showAth ? 'Market cap vs ATH' : 'Market cap'}</h2>
       <dl className="flex flex-wrap items-center gap-3 text-xs">
         <div className="flex shrink-0 items-baseline gap-1">
-          <dt className="text-text-faint">MC</dt>
+          <dt className="text-text-muted">Market cap</dt>
           <dd data-numeric className={`text-sm font-bold tabular-nums ${mcap ? 'text-text' : 'text-text-faint'}`} aria-busy={loading || undefined}>
             {loading
               ? <span aria-hidden="true" className="sl-skeleton inline-block h-3.5 w-12 align-middle" />
@@ -73,7 +73,7 @@ export default function McAthCard({ poolAddress, liveStats }: { poolAddress: str
                 <div className="h-full rounded-pill bg-success" style={{ width: `${Math.max(2, share ?? 0)}%` }} />
               </div>}
           <div className="flex shrink-0 items-baseline gap-1">
-            <dt className="text-text-faint">ATH</dt>
+            <dt className="text-text-muted">All-time high</dt>
             <dd data-numeric aria-busy={athLoading || undefined} className="text-sm font-bold tabular-nums text-text">
               {athLoading ? <span aria-hidden="true" className="sl-skeleton inline-block h-3.5 w-12 align-middle" /> : athLabel}
             </dd>

@@ -4,6 +4,7 @@ import { Info, SlidersHorizontal } from 'lucide-react';
 import { AvatarStack, Button, DropdownMenu, humanErrorText, SegmentedControl, Tooltip } from '@/ui/primitives';
 import type { ChartFreshness, ChartMode } from '@/widgets/trading/udf-datafeed';
 import { cn } from '@/lib/utils';
+import { edgeFadeAttributes, edgeFadeClass, useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { dataAsOfTime } from '@/core/market/platform-metrics';
 import { CHART_INTERVALS, type ChartInterval } from './use-chart-settings';
 
@@ -64,10 +65,10 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
   const asOf = !waitingForTrades && freshness.connectionStatus !== 'closed' ? chartDataAsOf(stale, staleSourceTime) : null;
   const live = connected && asOf === null;
   const canRetry = !waitingForTrades && !connected && freshness.connectionStatus !== 'closed';
-  const block = freshness.lastSourceHeight !== null ? `Last update at block ${freshness.lastSourceHeight}` : null;
+  const row = useScrollEdges<HTMLDivElement>(segments.length);
 
   return (
-    <div data-chart-toolbar className={cn('coin-chart-toolbar relative flex min-h-11 min-w-0 flex-nowrap items-center gap-3 overflow-x-auto whitespace-nowrap bg-canvas px-3 py-2', className)}>
+    <div ref={row.ref} {...edgeFadeAttributes(row)} data-chart-toolbar className={cn('coin-chart-toolbar scrollbar-none relative flex min-h-11 min-w-0 flex-nowrap items-center gap-3 overflow-x-auto overflow-y-hidden whitespace-nowrap bg-canvas px-3 py-2', edgeFadeClass, className)}>
       <div className="flex shrink-0 flex-nowrap items-center gap-1">
         <SegmentedControl label="Candle interval" options={segments} value={interval} onChange={onIntervalChange} shape="sm" />
       </div>
@@ -103,7 +104,8 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
       />
       {markers && markerActors.length > 0 ? <AvatarStack items={markerActors.map(actor => ({ src: actor.avatarUrl, name: actor.name }))} size="xs" max={5} surface={1} label={`${markerActors.length} ${markerActors.length === 1 ? 'trader' : 'traders'} marked on the chart`} /> : null}
 
-      <div role="status" aria-live="polite" className="ml-auto flex min-w-0 items-center gap-2 text-xs text-text-faint">
+      {/* The status is the one part that may shrink: the block line ends in an ellipsis and keeps its full text in its title. */}
+      <div role="status" aria-live="polite" className="ml-auto flex min-w-0 shrink! items-center gap-2 text-xs text-text-faint">
         <span className={cn('inline-flex shrink-0 items-center gap-1.5', live && 'text-success')}>
           <span aria-hidden="true" className={cn('size-1.5 rounded-pill', live ? 'bg-success' : !waitingForTrades && freshness.connectionStatus === 'offline' ? 'bg-danger' : 'bg-text-faint')} />
           {waitingForTrades ? 'Waiting for trades' : asOf !== null ? (
@@ -112,9 +114,14 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
             <span data-freshness-label>{freshnessLabel(freshness.connectionStatus)}</span>
           )}
         </span>
-        {block !== null ? <span data-numeric title={block} className="hidden min-w-0 truncate tabular-nums sm:block">{block}</span> : null}
+        {freshness.lastSourceHeight !== null ? (
+          <>
+            <span data-numeric title={`Last update at block ${freshness.lastSourceHeight}`} className="hidden min-w-0 truncate tabular-nums xl:inline">Last update at block {freshness.lastSourceHeight}</span>
+            <span data-numeric title={`Last update at block ${freshness.lastSourceHeight}`} className="hidden min-w-0 truncate tabular-nums sm:inline xl:hidden">Block {freshness.lastSourceHeight}</span>
+          </>
+        ) : null}
         {!waitingForTrades && freshness.lagReason ? <span className="sr-only">{humanErrorText(freshness.lagReason, 'Live updates are paused')}</span> : null}
-        <Button variant="ghost" size="sm" className={cn('shrink-0', !canRetry && 'invisible')} onClick={onRetry} inert={!canRetry} aria-hidden={!canRetry}>Try again</Button>
+        <Button variant="ghost" size="sm" onClick={onRetry} inert={!canRetry} aria-hidden={!canRetry} className={cn('shrink-0', !canRetry && 'invisible')}>Try again</Button>
       </div>
     </div>
   );

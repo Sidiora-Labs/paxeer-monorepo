@@ -2,6 +2,8 @@
 import { useId, type ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import { Chip } from '@/ui/primitives';
+import { cn } from '@/lib/utils';
+import { edgeFadeAttributes, edgeFadeClass, useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 
 export type HolderFilter = 'all' | 'in-profit' | 'at-a-loss';
 export interface HolderSearch { query: string; filter: HolderFilter }
@@ -12,8 +14,9 @@ export interface HolderSearch { query: string; filter: HolderFilter }
  */
 export default function HoldersFilters({ value, onChange, chips }: { value: HolderSearch; onChange: (next: HolderSearch) => void; pnlReason?: string; chips?: ReactNode }) {
   const inputId = useId();
+  const row = useScrollEdges<HTMLDivElement>();
   return <div data-holders-filters className="flex min-w-0 flex-wrap items-center gap-2">
-    <div role="group" aria-label="Holder filters" className="flex min-w-0 items-center gap-2 overflow-x-auto">
+    <div ref={row.ref} {...edgeFadeAttributes(row)} role="group" aria-label="Holder filters" className={cn('scrollbar-none flex min-w-0 items-center gap-2 overflow-x-auto overflow-y-hidden', edgeFadeClass)}>
       <Chip pressed={value.filter === 'all'} onClick={() => onChange({ ...value, filter: 'all' })}>All</Chip>
       {chips}
     </div>

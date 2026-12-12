@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { compile } from 'tailwindcss';
 import { expect, test } from 'vitest';
-import { PaletteInput, RememberRecentViews } from './global-search-parts';
+import { PaletteInput } from './global-search-parts';
 
 /** The project's own stylesheet compiled for the given class names (as platform-rules-modal.review.test.tsx does). */
 async function compiledCss(classes: string[]) {
@@ -182,42 +182,4 @@ async function searchInputsAreSixteenPixelsOnAPhone() {
   expect(resolvePx(token('--sl-text-base'))).toBe(14);
 }
 
-async function rememberCheckboxIsNotInflated() {
-  const node = document.createElement('div');
-  node.innerHTML = renderToStaticMarkup(<RememberRecentViews remember privateMode={false} onChange={() => {}} />);
-  const checkbox = node.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-  const label = checkbox.closest('label')!;
-  const boxClasses = checkbox.className.split(/\s+/).filter(Boolean);
-  const labelClasses = label.className.split(/\s+/).filter(Boolean);
-  const all = rules(await compiledCss([...boxClasses, ...labelClasses]));
-  // The page's touch-target rule for phones that also reaches every input.
-  const touchRule = (rule: Rule) => /:where\([^)]*\binput:not/.test(rule.selector) && /min-block-size:\s*var\(--sl-touch-target-min\)/.test(rule.body);
-  expect(all.some(rule => !rule.layered && touchRule(rule))).toBe(true);
-  const target = resolvePx(token('--sl-touch-target-min'));
-  expect(target).toBe(44);
-  const icon = resolvePx(token('--sl-icon-md'));
-
-  for (const device of [phone, narrowMouse, touchEdge, desktop]) {
-    const where = JSON.stringify(device);
-    // The box keeps the icon size: no touch-target minimum reaches it.
-    for (const property of ['min-block-size', 'min-inline-size']) {
-      const value = computed(all, boxClasses, property, device, touchRule);
-      if (value !== null) expect(resolvePx(value), `${where} ${property}`).toBeLessThanOrEqual(icon);
-    }
-    for (const property of ['width', 'height']) {
-      const value = computed(all, boxClasses, property, device);
-      expect(value, `${where} ${property}`).not.toBeNull();
-      expect(resolvePx(value!), `${where} ${property}`).toBe(icon);
-    }
-  }
-  // The label row is the touch target where the page asks for one.
-  for (const device of [phone, narrowMouse, touchEdge]) {
-    const value = computed(all, labelClasses, 'min-height', device);
-    expect(value, JSON.stringify(device)).not.toBeNull();
-    expect(resolvePx(value!), JSON.stringify(device)).toBeGreaterThanOrEqual(target);
-  }
-  expect(label.contains(checkbox)).toBe(true);
-}
-
 test(searchInputsAreSixteenPixelsOnAPhone.name, searchInputsAreSixteenPixelsOnAPhone);
-test(rememberCheckboxIsNotInflated.name, rememberCheckboxIsNotInflated);

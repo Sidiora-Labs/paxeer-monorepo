@@ -89,13 +89,13 @@ function mount(creation: string | null = createdAt, client = new QueryClient()) 
 async function advance(milliseconds = 5) {
   await act(async () => { await vi.advanceTimersByTimeAsync(milliseconds); });
 }
-const athValue = (host: HTMLElement) => Array.from(host.querySelectorAll('dt')).find(node => node.textContent === 'ATH')?.nextElementSibling;
+const athValue = (host: HTMLElement) => Array.from(host.querySelectorAll('dt')).find(node => node.textContent === 'All-time high')?.nextElementSibling;
 
 async function theBarNamesBothValuationsAndTheirShare() {
   const { host } = mount();
   await advance();
   expect(read).toHaveBeenCalledExactlyOnceWith(pool, '1D', from, now / 1000, { signal: expect.any(AbortSignal) });
-  expect(host.textContent).toContain('MC$100K');
+  expect(host.textContent).toContain('Market cap$100K');
   expect(athValue(host)?.textContent).toBe('$200K');
   const bar = host.querySelector('[role="progressbar"]');
   expect(bar?.getAttribute('aria-label')).toBe('Market cap $100K, all-time high $200K; 50 percent of all-time high');
@@ -125,7 +125,7 @@ async function uncoveredPoolsShowMarketCapAlone() {
   for (const creation of [null, new Date(now - 365 * day * 1000).toISOString(), new Date(now - 400 * day * 1000).toISOString()]) {
     const { host } = mount(creation);
     await advance();
-    expect(host.textContent).toBe('Market capMC$100K');
+    expect(host.textContent).toBe('Market capMarket cap$100K');
     expect(host.querySelector('[role="progressbar"], .bg-track, [aria-busy], [role="status"]')).toBeNull();
     expect(athValue(host)).toBeUndefined();
   }
@@ -137,7 +137,7 @@ async function failedReadsShowMarketCapAlone() {
   read.mockResolvedValue({ status: 'unavailable', httpStatus: 503, code: 'DEPENDENCY_UNAVAILABLE', message: 'Candle history unavailable', retryable: false, retryAfterMs: null, requestId: null });
   const { host } = mount();
   await advance();
-  expect(host.textContent).toBe('Market capMC$100K');
+  expect(host.textContent).toBe('Market capMarket cap$100K');
   expect(host.querySelector('[role="progressbar"], .bg-track, [aria-busy], [role="status"]')).toBeNull();
   expect(athValue(host)).toBeUndefined();
   expect(read).toHaveBeenCalledTimes(1);
@@ -148,7 +148,7 @@ async function theFigureAndBarStayLoadingUntilTheReadSettles() {
   let resolveRead!: (outcome: CandleHistoryOutcome) => void;
   read.mockReturnValue(new Promise(resolve => { resolveRead = resolve; }));
   const { host } = mount();
-  expect(host.textContent).toContain('MC$100K');
+  expect(host.textContent).toContain('Market cap$100K');
   expect(athValue(host)?.getAttribute('aria-busy')).toBe('true');
   expect(athValue(host)?.querySelector('.sl-skeleton')).not.toBeNull();
   expect(host.querySelector('[aria-label="Loading all-time high"]')?.getAttribute('aria-busy')).toBe('true');
@@ -209,6 +209,23 @@ async function candleHistoryIsCachedPerPoolAndRefreshedOnceAMinute() {
   expect(read).toHaveBeenLastCalledWith(otherPool, '1D', from, Math.floor(Date.now() / 1000), { signal: expect.any(AbortSignal) });
 }
 test(candleHistoryIsCachedPerPoolAndRefreshedOnceAMinute.name, candleHistoryIsCachedPerPoolAndRefreshedOnceAMinute);
+
+async function athBarCaptionsAreSentenceCase() {
+  const { host } = mount();
+  await advance();
+  const captions = Array.from(host.querySelectorAll('dt'));
+  // The bar's end captions are words in sentence case: the 328 px section fits both.
+  expect(captions.map(node => node.textContent)).toEqual(['Market cap', 'All-time high']);
+  for (const caption of captions) {
+    const tokens = caption.className.split(/\s+/);
+    expect(tokens).toContain('text-text-muted');
+    expect(tokens.filter(token => /^(text-text-faint|uppercase|tracking-.*)$/.test(token))).toEqual([]);
+    // 12 px: the list sets text-xs and the caption keeps it.
+    expect(caption.closest('dl')?.className.split(/\s+/)).toContain('text-xs');
+    expect(tokens.filter(token => /^text-(2xs|sm|base|md|lg)$/.test(token))).toEqual([]);
+  }
+}
+test(athBarCaptionsAreSentenceCase.name, athBarCaptionsAreSentenceCase);
 
 function HistoryReader({ inView }: { inView: boolean }) {
   const history = useAllTimeHigh(pool, createdAt, inView);

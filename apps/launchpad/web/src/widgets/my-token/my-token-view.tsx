@@ -2,6 +2,7 @@
 
 import { displayCoinText } from '@/utils/coin-text';
 import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { useAccount, useReadContract } from 'wagmi';
 import { useQuery } from '@tanstack/react-query';
 import { isAddress, zeroAddress, type Address } from 'viem';
@@ -12,6 +13,7 @@ import { metadataApiUrl } from '@/core/sdk-config';
 import TxFeed from '@/widgets/trading/tx-feed';
 import HoldersPanel from '@/widgets/trading/holders-panel';
 import { Button, EmptyState, ErrorState, Skeleton } from '@/ui/primitives';
+import { buttonClass } from '@/ui/primitives/button';
 import { SignedOutState } from '@/ui/shared/signed-out-state';
 import { poolPath } from '@/core/app-foundation/navigation';
 
@@ -135,6 +137,8 @@ function CreatorPoolButton({
   );
 }
 
+const inlineLinkClass = buttonClass({ variant: 'link', size: 'sm', className: 'sl-hit-area' });
+
 export function CreatorPoolInfo({ creator, poolAddress }: {
   creator: Address;
   poolAddress: Address;
@@ -146,7 +150,8 @@ export function CreatorPoolInfo({ creator, poolAddress }: {
     <div className="rounded-lg bg-surface-2 p-4">
       <h3 className="text-sm font-semibold mb-2">Coin info</h3>
       {metadata.isError ? <p role="alert">Coin info unavailable</p> : null}
-      {metadata.isError ? <Button variant="link" size="sm" onClick={() => void metadata.retry()}>Try again</Button> : metadata.isPending ? <p role="status">Loading coin info...</p> : null}
+      {/* These text links keep their drawn height on phones, so the card keeps its lines; the hit area gives each the 44 px touch target. */}
+      {metadata.isError ? <Button variant="link" size="sm" data-keeps-size className="sl-hit-area" onClick={() => void metadata.retry()}>Try again</Button> : metadata.isPending ? <p role="status">Loading coin info...</p> : null}
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-2xs [&>span:nth-child(even)]:text-right [&>span:nth-child(even)]:tabular-nums">
         <span className="text-text-faint">Pool address</span>
         <span className="truncate">{poolAddress}</span>
@@ -157,8 +162,8 @@ export function CreatorPoolInfo({ creator, poolAddress }: {
         <span className="text-text-faint">Ticker</span>
         <span className="min-w-0 truncate" title={symbol}>{symbol}</span>
       </div>
-      <Button variant="link" size="sm" href={poolPath(125, poolAddress)}>View coin</Button>
-      {metadata.data ? <Button variant="link" size="sm" href={`/tokens/${metadata.data.tokenAddress}/metadata`}>Edit coin details</Button> : null}
+      <Link prefetch={false} href={poolPath(125, poolAddress)} data-keeps-size className={inlineLinkClass}><span>View coin</span></Link>
+      {metadata.data ? <Link prefetch={false} href={`/tokens/${metadata.data.tokenAddress}/metadata`} data-keeps-size className={inlineLinkClass}><span>Edit coin details</span></Link> : null}
     </div>
   );
 }

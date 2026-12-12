@@ -27,8 +27,10 @@ export function Sheet({ className, children, ...props }: ModalFrameProps) {
     <ModalFrame
       {...props}
       className={cn(
-        // Below md the frame's own width cap and corners would beat the phone sheet rule.
-        'sl-sheet sl-floating max-md:max-w-full max-md:rounded-t-[var(--sl-radius-sheet)] max-md:rounded-b-none',
+        // Below md the frame's own width cap and corners would beat the phone sheet rule, and so
+        // would a caller's position utility: a top-layer dialog that is not fixed is placed against
+        // the page, not the screen, and stops short of the screen's bottom edge.
+        'sl-sheet sl-floating max-md:fixed max-md:max-w-full max-md:rounded-t-[var(--sl-radius-sheet)] max-md:rounded-b-none',
         className
       )}
       handle={<SheetHandle phoneOnly />}

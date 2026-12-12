@@ -81,7 +81,7 @@ export function CoinCard({
         </span>
       </span>
       <span className="flex items-center gap-1 text-xs text-text-muted">
-        <PercentPill value={coin.change24h ?? null} variant="text" size="md" className="font-semibold" />
+        <PercentPill value={coin.change24h ?? null} variant="text" size="md" decimals={1} className="font-semibold" />
         <span>24h</span>
       </span>
       <MoneyValue
@@ -156,7 +156,7 @@ export function CardStrip({
       aria-label={label}
       aria-busy={busy || undefined}
       data-slot="card-strip"
-      className="-mx-4 flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 [scrollbar-width:none]"
+      className="scrollbar-none -mx-4 flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4"
     >
       {children}
     </div>

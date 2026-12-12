@@ -1,5 +1,26 @@
 import type { Metadata } from 'next';
 
-export const metadata: Metadata = { title: 'Explore coins' };
+interface Props { searchParams: Promise<{ preset?: string | string[] }> }
+
+/**
+ * The heading of each tab the address can name ("<tab> coins", as the table's caption reads), by preset id.
+ * The preset list lives in a client module, which server metadata cannot read: keep these in step with it.
+ */
+const tabHeadings: Readonly<Record<string, string>> = Object.freeze({
+  trending: 'Trending coins',
+  new: 'New coins',
+  movers: 'Movers coins',
+  volume: 'Volume coins',
+  breakout: 'Breakout coins',
+  unusual: 'Unusual coins',
+  mcap: 'Market cap coins',
+});
+
+/** Titled by the chosen tab when the address names one ("/new" lands on "New coins"), "Explore coins" otherwise. */
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const { preset } = await searchParams;
+  const named = Array.isArray(preset) ? preset[0] : preset;
+  return { title: named && Object.hasOwn(tabHeadings, named) ? tabHeadings[named] : 'Explore coins' };
+}
 
 export { default } from '@/page-modules/explore';

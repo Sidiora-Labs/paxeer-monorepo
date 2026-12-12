@@ -91,12 +91,14 @@ export function TrendingRow({ row, density = 'comfortable', starred = false, onT
       )}
       data-pool={row.poolAddress}
     >
+      {/* The row is the touch target: one link laid over it (under the copy and star controls), so the name stays plain text with its own line height. */}
+      <Link prefetch={false} href={row.href} title={row.name} className="absolute inset-0 z-[var(--sl-z-raised)]">
+        <span className="sr-only">{row.name}</span>
+      </Link>
       <Avatar src={row.image} name={row.name} size={compact ? 'md' : 'lg'} shape="square" decorative className={compact ? undefined : 'size-control-height-md'} badge={row.stage && !compact ? <StageBadge stage={row.stage} size={launchpadGeometry.smallBadge} surface={1} /> : undefined} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div data-row-text="" className="flex min-w-0 flex-1 flex-col max-lg:gap-0.5">
         <div className="flex min-w-0 items-center gap-1.5">
-          <Link prefetch={false} href={row.href} title={row.name} className="min-w-0 truncate text-base font-semibold text-text after:absolute after:inset-0 after:content-['']">
-            {row.name}
-          </Link>
+          <span title={row.name} className="min-w-0 truncate text-base font-semibold text-text">{row.name}</span>
           {row.tokenAddress ? <CopyAddress address={row.tokenAddress} variant="icon" className="relative z-10 shrink-0 text-text-muted" /> : null}
         </div>
         <div className="flex min-w-0 items-center gap-2 text-sm text-text-muted">
@@ -106,11 +108,11 @@ export function TrendingRow({ row, density = 'comfortable', starred = false, onT
             {row.price === null ? `Price: ${row.priceReason ?? 'No price yet'}` : `Price ${formatSpotPrice(row.price)}`}
           </span>
           {row.socials.length > 0 ? (
-            <span className="relative z-10 hidden items-center gap-1 md:inline-flex">
+            <span data-row-socials="" className="relative z-10 hidden items-center gap-1 md:inline-flex">
               {row.socials.map(({ kind, url }) => {
                 const { Icon, label } = socialIcon[kind];
                 return (
-                  <a key={kind} href={url} target="_blank" rel="noopener noreferrer" aria-label={`${row.name} ${label}`} className="inline-flex size-4 items-center justify-center rounded-xs text-text-muted hover:bg-surface-hover hover:text-text">
+                  <a key={kind} href={url} target="_blank" rel="noopener noreferrer" aria-label={`${row.name} ${label}`} data-keeps-size className="sl-hit-area inline-flex size-4 items-center justify-center rounded-xs text-text-muted hover:bg-surface-hover hover:text-text">
                     <Icon aria-hidden="true" className="size-3" />
                   </a>
                 );

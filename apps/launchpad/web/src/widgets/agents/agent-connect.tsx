@@ -12,9 +12,9 @@ export interface AgentConnectProps {
 }
 
 export function AgentConnectView({ agent, connection, copyState, onCopy }: AgentConnectProps & { copyState: AgentCopyState; onCopy: () => void }) {
-  return <Panel aria-labelledby="agent-connect-title" className="flex min-w-0 flex-col gap-3">
-    <h2 id="agent-connect-title" className="text-md font-semibold">Connect your agent</h2>
-    <a href={AGENT_INTERFACE_PATH} className="min-h-11 break-all py-2 text-sm underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">{AGENT_INTERFACE_PATH}</a>
+  return <Panel aria-labelledby="agent-connect-title" className="rounded-sm shadow-[inset_0_0_0_var(--sl-edge-width)_var(--sl-surface-3)] flex min-w-0 flex-col gap-3">
+    <h2 id="agent-connect-title" className="text-base font-semibold">Connect your agent</h2>
+    <a href={AGENT_INTERFACE_PATH} className="min-h-11 break-all py-2 text-sm underline">{AGENT_INTERFACE_PATH}</a>
     {!agent ? <EmptyState icon={Bot} title="Choose an agent to connect" body="Create or claim an agent, then select it in Your agents to see its connection instructions." /> : connection.status === 'unavailable' ? <EmptyState icon={Bot} title="Connection details unavailable" body="The application needs valid wallet gateway and data addresses. Reload after its configuration is available." action={<Button onClick={() => window.location.reload()}>Reload connection details</Button>} /> : <>
       <p className="break-all text-sm text-text-muted">Connect {agent.label}: {agent.did}</p>
       <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm text-text-muted">

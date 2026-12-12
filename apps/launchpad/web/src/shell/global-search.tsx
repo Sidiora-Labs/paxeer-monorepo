@@ -15,6 +15,7 @@ import { normalizeAddress } from '@/core/app-foundation/navigation';
 import { useStatsBatch, statsByPool } from '@/core/market/use-stats-batch';
 import { ModalDialog } from '@/core/app-foundation/modal-dialog';
 import { AgeChip, PercentPill } from '@/ui/primitives';
+import { SheetHandle } from '@/ui/primitives/sheet';
 import { useWatchlist } from '@/hooks/ui/use-watchlist';
 import { shortAddress } from '@/utils/format';
 import {
@@ -33,7 +34,6 @@ import {
   PaletteStatus,
   PersonRow,
   SearchTrigger,
-  TextAction,
   UsersGroupBody,
   WalletRow,
   hotToSelect,
@@ -55,6 +55,23 @@ import {
 } from './global-search-strip';
 import { createSingleMount } from './single-mount';
 import { marketCapRaw, statsChange } from '@/core/market/pool-stats-display';
+
+/**
+ * "Clear" of the recent list: a small text control in the section's heading line. On phones it keeps
+ * that line's height and takes a 44 px hit area instead of the 44 px minimum box.
+ */
+export function RecentClearAction({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-keeps-size
+      className="sl-hit-area shrink-0 rounded-xs text-sm font-medium text-text-muted hover:text-text"
+    >
+      Clear
+    </button>
+  );
+}
 
 // ── Palette open state (one dialog, many triggers) ───────────────────────────
 
@@ -370,11 +387,7 @@ function SearchPalette({
       data-slot="search-palette"
       className="sl-sheet sl-floating flex-col overflow-hidden max-md:h-[var(--sl-drawer-max-height)] md:mt-[calc(var(--sl-header-height)+var(--sl-space-1))] md:mb-auto md:max-h-[calc(100dvh-var(--sl-header-height)-var(--sl-space-12))] md:w-[calc(var(--sl-modal-width-md)+var(--sl-space-12)+var(--sl-space-8))] md:max-w-[calc(100%-var(--sl-space-6))] md:rounded-md"
     >
-      <span
-        aria-hidden="true"
-        data-slot="sheet-handle"
-        className="mx-auto mt-2 block h-1 w-8 shrink-0 rounded-pill bg-text-faint md:hidden"
-      />
+      <SheetHandle phoneOnly />
       <PaletteInput
         variant="row"
         value={query}
@@ -455,7 +468,7 @@ function SearchPalette({
             </div>
             <PaletteSection
               label="Recently viewed"
-              action={saving && shownRecent.length ? <TextAction onClick={clear}>Clear</TextAction> : null}
+              action={saving && shownRecent.length ? <RecentClearAction onClick={clear} /> : null}
             >
               {!saving ? (
                 <p data-slot="saving-off" className="px-2 text-sm text-text-muted">

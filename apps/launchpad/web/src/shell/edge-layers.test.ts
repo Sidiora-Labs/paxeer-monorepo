@@ -4,9 +4,7 @@ import { expect, test } from 'vitest';
 
 const css = readFileSync(join(process.cwd(), 'src/app/tokens.css'), 'utf8');
 const shellCss = readFileSync(join(process.cwd(), 'src/shell/shell.css'), 'utf8');
-const supportedFloating = css.match(
-  /@supports\s*\(backdrop-filter:\s*blur\(1rem\)\)\s*\{\s*:root\s*\{[^}]*\}\s*\.sl-floating,\s*\.sl-native-dialog\.sl-floating\s*\{[^}]*\}\s*\}/
-);
+const floatingRule = css.match(/\.sl-floating,\s*\.sl-native-dialog\.sl-floating\s*\{[^}]*\}/);
 
 function edgeLayerRuleIsOpaque() {
   const opaqueRules = [...css.matchAll(/\.sl-floating-opaque\s*\{([^}]*)\}/g)];
@@ -14,10 +12,8 @@ function edgeLayerRuleIsOpaque() {
   const opaque = opaqueRules[0];
   expect(opaque[1]).toMatch(/\bbackground:\s*var\(--sl-surface-2\)\s*;/);
   expect(opaque[1]).toMatch(/\bbackdrop-filter:\s*none\s*;/);
-  expect(supportedFloating).not.toBeNull();
-  expect(opaque.index).toBeGreaterThanOrEqual(
-    supportedFloating!.index! + supportedFloating![0].length
-  );
+  expect(floatingRule).not.toBeNull();
+  expect(opaque.index).toBeGreaterThanOrEqual(floatingRule!.index! + floatingRule![0].length);
 }
 
 function barOfDestinationsIsOpaque() {
@@ -48,18 +44,12 @@ function edgeLayersCarryBothClasses() {
 }
 
 function otherFloatingLayersStayAsTheyAre() {
-  expect(css).toMatch(
-    /--sl-floating-background:\s*color-mix\(in srgb, var\(--sl-surface-2\) 82%, transparent\)\s*;/
-  );
-  expect(supportedFloating).not.toBeNull();
-  expect(supportedFloating![0]).toMatch(
-    /--sl-floating-layer-background:\s*var\(--sl-floating-background\)\s*;/
-  );
-  expect(supportedFloating![0]).toMatch(
-    /\.sl-floating,\s*\.sl-native-dialog\.sl-floating\s*\{\s*background:\s*var\(--sl-floating-background\)\s*;\s*backdrop-filter:\s*blur\(var\(--sl-floating-blur\)\)\s*;/
-  );
-  expect(css).toMatch(
-    /\.sl-floating,\s*\.sl-native-dialog\.sl-floating\s*\{\s*background:\s*var\(--sl-surface-2\)\s*;\s*border:\s*var\(--sl-edge-width\) solid var\(--sl-surface-3\)\s*;\s*box-shadow:\s*var\(--sl-shadow-pop\)\s*;/
+  // Every floating layer is opaque now: no translucent mix, no blur, and the hairline and shadow stay.
+  expect(css).not.toMatch(/--sl-floating-background|--sl-floating-blur|backdrop-filter:\s*blur/);
+  expect(css).toMatch(/--sl-floating-layer-background:\s*var\(--sl-surface-2\)\s*;/);
+  expect(floatingRule).not.toBeNull();
+  expect(floatingRule![0]).toMatch(
+    /\{\s*background:\s*var\(--sl-floating-layer-background\)\s*;\s*border:\s*var\(--sl-edge-width\) solid var\(--sl-surface-3\)\s*;\s*box-shadow:\s*var\(--sl-shadow-pop\)\s*;\s*backdrop-filter:\s*none\s*;/
   );
   const source = readFileSync(join(process.cwd(), 'src/shell/mobile-bottom-nav.tsx'), 'utf8');
   const sheet = source.match(/<ModalDialog\b[^>]*aria-label="More"[^>]*>/);

@@ -25,6 +25,11 @@ const html = (node: React.ReactElement) => renderToStaticMarkup(node);
 const BORDER =
   /\b(border(?!-0\b|-none\b)(-[a-z0-9/\[\]-]+)?|divide-[a-z]|ring-(?!offset)[a-z0-9]|outline-(?!none|focus|2|offset)[a-z]+)\b/;
 const noop = () => {};
+/** Cards and the bordered menus take a hairline edge by design; the control-edge check covers everything else. */
+const withoutHairlines = (markup: string) =>
+  markup
+    .replaceAll('rounded-sm border border-surface-3 bg-surface-1', 'rounded-sm bg-surface-1')
+    .replace(/\bborder-surface-3\b/g, 'border-transparent');
 
 const poolA = '0x' + 'a1'.repeat(20);
 const poolB = '0x' + 'b2'.repeat(20);
@@ -80,13 +85,13 @@ describe('holder rewards components', () => {
       </HolderRewardsHeader>
     );
     expect(out).toContain('Holder rewards coins');
-    expect(out).toMatch(/<header class="[^"]*gap-5 p-4 sm:p-6/);
-    expect(out).toContain('text-lg');
+    expect(out).toMatch(/<header class="[^"]*flex-col gap-6/);
+    expect(out).toContain('text-xl');
     expect(out).not.toContain('text-[40px]');
     expect(out).not.toContain('text-[28px]');
     expect(out).not.toContain('bg-surface-1');
     expect(out).not.toMatch(/font-(extrabold|black)/);
-    expect(out).toMatch(/<h1 class="[^"]*font-bold/);
+    expect(out).toMatch(/<h1 class="[^"]*font-semibold/);
     expect(out).toContain('stats slot');
     expect(out).toContain('paid in USDL');
     const copy = /<p class="[^"]*">([^<]+)<\/p>/.exec(out)?.[1] ?? '';
@@ -107,24 +112,22 @@ describe('holder rewards components', () => {
     expect(ready).toContain('Valued in dollars');
     expect(ready).toContain('445,691');
     for (const markup of [ready, html(<StatsRow stats={{ state: 'loading' }} />), html(<StatsRow stats={unsupportedStats} />)]) {
-      expect(markup.match(/text-xl font-bold/g)).toHaveLength(3);
+      expect(markup.match(/text-xl font-semibold/g)).toHaveLength(3);
       expect(markup).not.toContain('bg-surface-2 px-5');
-      expect(markup).not.toContain('sm:text-');
       expect(markup).not.toContain('text-[36px]');
-      expect(markup.match(/font-bold tracking-tight tabular-nums/g)).toHaveLength(3);
-      expect(markup.match(/min-h-23\.5 sm:min-h-31\.5/g)).toHaveLength(3);
+      expect(markup.match(/font-semibold tracking-tight tabular-nums sm:text-2xl/g)).toHaveLength(3);
     }
     expect(ready.match(/class="shrink-0 text-(success|text)"/g)).toHaveLength(3);
     expect(ready.match(/ml-1\.5 shrink-0 whitespace-nowrap/g)).toHaveLength(1);
     expect(ready).toContain(
-      'grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3'
+      'grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3'
     );
     expect(ready).not.toContain('aria-label="No data"');
     expect(ready).not.toContain('not available yet');
     const loading = html(<StatsRow stats={{ state: 'loading' }} />);
     expect(loading.match(/aria-busy="true"/g)).toHaveLength(3);
     expect(loading.match(/sl-skeleton block h-\[1lh\]/g)).toHaveLength(3);
-    expect(loading).toContain('<dd aria-hidden="true" class="h-[var(--sl-leading-xs)]"></dd>');
+    expect(loading).not.toContain('Valued in dollars');
     expect(loading).not.toContain('USDL');
     const unavailable = html(<StatsRow stats={unsupportedStats} />);
     expect(unavailable.match(/<dt /g)).toHaveLength(3);
@@ -137,14 +140,14 @@ describe('holder rewards components', () => {
     expect(unavailable).not.toMatch(/\d{2,} USDL/);
     expect(unavailable).not.toMatch(/>\d[\d,]*</);
     expect(unavailable.match(/aria-label="Not available yet"/g)).toHaveLength(3);
-    expect(unavailable.match(/text-xl font-bold/g)).toHaveLength(3);
+    expect(unavailable.match(/text-xl font-semibold/g)).toHaveLength(3);
     expect(unavailable).not.toContain('Failed to fetch');
     expect(assertControlEdges(unavailable)).not.toMatch(BORDER);
     const failed = html(
       <StatsRow stats={{ state: 'error', error: new TypeError('Failed to fetch'), retry: noop }} />
     );
     expect(failed.match(/<dt /g)).toHaveLength(3);
-    expect(failed.match(/text-xl font-bold/g)).toHaveLength(3);
+    expect(failed.match(/text-xl font-semibold/g)).toHaveLength(3);
     expect(failed).not.toContain('Failed to fetch');
     expect(failed).toContain('Totals can&#x27;t load right now');
     expect(failed).toMatch(/Try again|Retry/);
@@ -203,13 +206,15 @@ describe('holder rewards components', () => {
   });
 
   it('r071SaysThereIsNothingToExportWhenNoCoinsAreShown', () => {
-    const none = html(<HolderRewardsScope shown={0} loaded={0} hasMore={false} />);
+    // The line shows only while more coins exist than are loaded.
+    expect(html(<HolderRewardsScope shown={0} loaded={0} hasMore={false} />)).toBe('');
+    const none = html(<HolderRewardsScope shown={0} loaded={0} hasMore />);
     expect(none).toContain('Showing 0 of 0 loaded coins.');
     expect(none).toContain('Nothing to export as CSV until coins show up here.');
     const filtered = html(<HolderRewardsScope shown={0} loaded={2} hasMore />);
     expect(filtered).toContain('Nothing to export as CSV until coins show up here.');
     expect(filtered).toContain('More coins are available; loading them may change the order.');
-    const some = html(<HolderRewardsScope shown={2} loaded={2} hasMore={false} />);
+    const some = html(<HolderRewardsScope shown={2} loaded={2} hasMore />);
     expect(some).toContain('Showing 2 of 2 loaded coins. Sorting, filters and CSV export apply only to loaded coins.');
     expect(some).not.toContain('Nothing to export');
   });
@@ -223,7 +228,7 @@ describe('holder rewards components', () => {
     expect(ready).not.toContain('bg-rank-1-soft');
     expect(ready).toContain(`href="/coin/${poolA}"`);
     expect(ready).toContain('Strategy changed');
-    expect(assertControlEdges(ready)).not.toMatch(BORDER);
+    expect(assertControlEdges(withoutHairlines(ready))).not.toMatch(BORDER);
     const loading = html(<TopPayingRail rows={[]} loading />);
     expect(loading).toContain('aria-busy="true"');
   });
@@ -244,7 +249,8 @@ describe('holder rewards components', () => {
     expect(out).toContain(`href="/coin/${poolA}"`);
     expect(out).toContain(`href="https://paxscan.paxeer.app/address/${tokenA}"`);
     expect(out).toContain('Copy address');
-    expect(out).toMatch(/>504,967<span[^>]*>USDL</);
+    expect(out).toContain('>504,967 USDL<');
+    expect(out).toContain('>$504,967<');
     expect(out).toContain('Pending airdrop 1.25 USDL');
     expect(out).toContain('>Holder rewards');
     expect(out).toContain('>Holders paid');
@@ -262,8 +268,9 @@ describe('holder rewards components', () => {
     expect(out).not.toContain('odd:bg-surface-2');
     expect(out).toContain('text-rank-1');
     expect(out).toContain('text-rank-2');
-    expect(assertControlEdges(out)).not.toMatch(BORDER);
-    expect(out).not.toMatch(/\$\s?\d/);
+    expect(assertControlEdges(withoutHairlines(out).replaceAll('last:border-b-0', ''))).not.toMatch(BORDER);
+    // The only dollar figures are the rewards valued in dollars; this fixture has no market caps.
+    expect(out.match(/\$\s?\d/g)).toHaveLength(2);
   });
 
   it('renders table loading and empty states without numbers', () => {
@@ -322,7 +329,7 @@ describe('holder rewards components', () => {
     expect(preview).toContain('<h3');
     expect(preview).not.toContain('<a ');
     expect(preview).toContain('$MINE');
-    expect(assertControlEdges(preview)).not.toMatch(BORDER);
+    expect(assertControlEdges(withoutHairlines(preview))).not.toMatch(BORDER);
     const ranked = html(
       <HolderRewardTokenCard
         rank={4}
@@ -338,11 +345,11 @@ describe('holder rewards components', () => {
       />
     );
     expect(ranked).not.toContain('bg-rank-1-soft');
-    expect(ranked).toMatch(/>226,147<span[^>]*>USDL</);
+    expect(ranked).toContain('>226,147 USDL<');
+    expect(ranked).toContain('>$226,147<');
     expect(ranked).toContain('$61K');
     expect(ranked).toContain('Holders paid');
     expect(ranked).toContain('875');
-    expect(ranked).toContain('min-h-47');
     expect(ranked).toContain('title="Rewards are paid in USDL"');
   });
 
@@ -366,7 +373,8 @@ describe('holder rewards components', () => {
     expect(out).toContain('Filters');
     expect(out).toContain('aria-label="Download as CSV"');
     expect(out).not.toMatch(/aria-label="Download as CSV"[^>]*disabled=""/);
-    expect(assertControlEdges(out)).not.toMatch(BORDER);
+    expect(out).toContain('aria-label="Paired with USDL"');
+    expect(assertControlEdges(withoutHairlines(out))).not.toMatch(BORDER);
     const disabled = html(
       <HolderRewardsControls
         order={defaultOrder}

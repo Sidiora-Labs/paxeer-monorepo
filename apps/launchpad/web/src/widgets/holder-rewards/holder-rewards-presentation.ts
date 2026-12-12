@@ -128,6 +128,11 @@ export function rewardsText(raw: string | null | undefined): string {
   return formatUsdl(raw, { fractionDigits: 0, minimumUnit: true });
 }
 
+/** Rewards valued in dollars: the served USDL total with the same digits and a dollar sign, as the totals show it. */
+export function rewardsValueText(raw: string | null | undefined): string {
+  return formatCompactUsd(raw, { raw: true, fractionDigits: 0 });
+}
+
 export function mcapText(raw: string | null | undefined): string {
   return formatCompactUsd(raw, { raw: true, compact: true });
 }

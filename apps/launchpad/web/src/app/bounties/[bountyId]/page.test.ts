@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { metadata as notFoundMetadata } from './not-found';
 
@@ -63,4 +64,67 @@ test('unknownBountyAnswers404', async () => {
   expect(await metadataOutcome(UNKNOWN)).toBe('page');
   vi.stubGlobal('fetch', answer(503, null));
   expect(await metadataOutcome(UNKNOWN)).toBe('page');
+});
+
+const KNOWN = '0b7c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4';
+const TEMPLATE = /template: '([^']+)'/.exec(readFileSync(new URL('../../layout.tsx', import.meta.url), 'utf8'))![1];
+
+function bountyRead(title: string, overrides: Record<string, unknown> = {}) {
+  return {
+    data: { bounty: { bountyId: KNOWN, title, description: 'Explain the fee strategy', creatorWallet: '0x1111111111111111111111111111111111111111', assetAddress: '0x2222222222222222222222222222222222222222', budgetRaw: '250000000', poolAddress: null, state: 'open' } },
+    generatedAt: '2026-12-11T00:00:00.000Z', nextCursor: null, quality: 'complete', requestId: '0f0e2a8e-5b3c-4d8a-9a1e-2c6d7b8f9a02', revision: null, watermark: null, ...overrides,
+  };
+}
+
+/** The document title a known id gets: the route's title in the root layout's template. */
+async function documentTitle(bountyId: string): Promise<string> {
+  const metadata = await route.generateMetadata({ params: Promise.resolve({ bountyId }) });
+  return TEMPLATE.replace('%s', String(metadata.title));
+}
+
+test('bountyTitleNamesTheBounty', async () => {
+  vi.stubGlobal('fetch', answer(200, bountyRead('Write a thread about the fee strategy')));
+  expect(await documentTitle(KNOWN)).toBe('Write a thread about the fee strategy | Sidiora Launch');
+  // The read the metadata already makes; nothing more.
+  expect(requests).toEqual([`${ORIGIN}/v2/bounties/${KNOWN}`]);
+
+  // A long title is cut to 60 characters on a word boundary, with an ellipsis.
+  const long = 'Record a walkthrough of the launch flow for first time creators on mobile and desktop';
+  vi.stubGlobal('fetch', answer(200, bountyRead(long)));
+  const cut = (await route.generateMetadata({ params: Promise.resolve({ bountyId: KNOWN }) })).title as string;
+  expect(cut).toBe('Record a walkthrough of the launch flow for first time…');
+  expect(cut.length).toBeLessThanOrEqual(60);
+  expect(long.startsWith(cut.slice(0, -1))).toBe(true);
+  expect(long[cut.length - 1]).toBe(' ');
+
+  // A single word longer than the limit is cut at the limit.
+  vi.stubGlobal('fetch', answer(200, bountyRead('x'.repeat(100))));
+  expect((await route.generateMetadata({ params: Promise.resolve({ bountyId: KNOWN }) })).title).toBe(`${'x'.repeat(59)}…`);
+
+  // Control and direction characters and runs of white space do not reach the tab.
+  vi.stubGlobal('fetch', answer(200, bountyRead('  Meme\u202E   contest\u0007 \n week 2 ')));
+  expect(await documentTitle(KNOWN)).toBe('Meme contest week 2 | Sidiora Launch');
+});
+
+test('bountyTitleSurvivesAFailedRead', async () => {
+  const outcomes: Array<[string, typeof fetch]> = [
+    ['not served', answer(404, null)],
+    ['unavailable', answer(503, null)],
+    ['failed', answer(500, { ...NOT_FOUND, code: 'UNEXPECTED_FAILURE', message: 'UNEXPECTED_FAILURE' })],
+    ['unreadable', answer(200, { data: null })],
+    ['quarantined', answer(200, bountyRead('Write a thread', { quality: 'quarantined' }))],
+    ['another bounty', answer(200, bountyRead('Write a thread', { data: { bounty: { ...bountyRead('').data.bounty, bountyId: UNKNOWN, title: 'Write a thread' } } }))],
+    ['blank title', answer(200, bountyRead(' \u202E '))],
+    ['unreachable', (async () => { throw new TypeError('fetch failed'); }) as typeof fetch],
+  ];
+  for (const [name, fetcher] of outcomes) {
+    vi.stubGlobal('fetch', fetcher);
+    expect(await documentTitle(KNOWN), name).toBe('Bounty | Sidiora Launch');
+  }
+
+  // A visitor with a session is not read for (drafts): the generic title, never "not found".
+  vi.stubGlobal('fetch', answer(200, bountyRead('Write a thread')));
+  requests = []; jar.names.add('__Host-kindle_refresh');
+  expect(await documentTitle(KNOWN)).toBe('Bounty | Sidiora Launch');
+  expect(requests).toHaveLength(0);
 });

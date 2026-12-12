@@ -7,15 +7,15 @@ import { formatCompactUsd } from '@/utils/format';
 import { sortSimilar, useSimilarTokens, type SimilarRow, type SimilarSort } from './similar-tokens';
 import { userFacingMessage } from '@/core/user-facing-error';
 
-const sortLabels: Record<SimilarSort, string> = { liq: 'LIQ', vol: 'VOL', mc: 'MC' };
+const sortLabels: Record<SimilarSort, string> = { liq: 'Liquidity', vol: 'Volume', mc: 'Market cap' };
 
-function Figure({ raw, unit, reason }: { raw: string | null; unit: string; reason: string }) {
+function Figure({ raw, unit, name, reason }: { raw: string | null; unit: string; name: string; reason: string }) {
   return (
     <span className="flex items-baseline justify-end gap-1 text-xs tabular-nums">
       {raw === null ? (
-        <Tooltip content={reason}><span tabIndex={0} className="font-bold text-text-faint" aria-label={`${unit} not available yet: ${reason}`}>-</span></Tooltip>
+        <Tooltip content={reason}><span tabIndex={0} className="font-bold text-text-faint" aria-label={`${name} not available yet: ${reason}`}>-</span></Tooltip>
       ) : <span className="font-bold text-text">{formatCompactUsd(raw, { raw: true, compact: true })}</span>}
-      <span className="w-6 text-2xs text-text-faint">{unit}</span>
+      <span data-figure-unit className="w-11 whitespace-nowrap text-2xs text-text-faint">{unit}</span>
     </span>
   );
 }
@@ -34,9 +34,9 @@ function Row({ row, liqReason }: { row: SimilarRow; liqReason: string }) {
           {row.createdAtMs !== null ? <AgeChip iso={row.createdAtMs} compact /> : <span className="text-2xs text-text-faint">—</span>}
         </span>
         <span className="flex shrink-0 flex-col gap-0.5">
-          <Figure raw={row.liquidityRaw} unit="Liq" reason={liqReason} />
-          <Figure raw={row.volumeRaw} unit="Vol" reason="Volume is not available yet" />
-          <Figure raw={row.mcapRaw} unit="MC" reason="Market cap is not available yet" />
+          <Figure raw={row.liquidityRaw} unit="Liq." name="Liquidity" reason={liqReason} />
+          <Figure raw={row.volumeRaw} unit="Vol." name="Volume" reason="Volume is not available yet" />
+          <Figure raw={row.mcapRaw} unit="Mkt cap" name="Market cap" reason="Market cap is not available yet" />
         </span>
       </Link>
     </li>
