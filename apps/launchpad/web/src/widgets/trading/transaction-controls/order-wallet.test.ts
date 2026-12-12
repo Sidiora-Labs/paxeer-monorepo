@@ -33,7 +33,7 @@ it.each([false, true])('stops after a slow approval without changing the minimum
   });
   const swapData = vi.fn(() => '0x1234');
   const provider = {
-    deployment: { spender, router }, publicClient: { call: vi.fn() },
+    deployment: { spender, router }, checkOrder: async () => ({ blockNumber: 10n }),
     walletClient: { request, account, chain }, readQuote: async () => quote, swapData,
     readAllowance: async () => { vi.setSystemTime(quote.expiresAt); return maxUint256; },
   } as unknown as ChainTradeProvider;
