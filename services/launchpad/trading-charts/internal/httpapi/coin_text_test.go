@@ -107,7 +107,7 @@ func TestCoinTextSymbolsFromCanonicalAndDevelopment(t *testing.T) {
 				resolver TokenMetadataResolver
 				handler  SymbolsHandler
 			}{
-				{"canonical", canonical, SymbolsHandler{Canonical: &canonical}},
+				{"canonical", &canonical, SymbolsHandler{Canonical: &canonical}},
 				{"development", development, SymbolsHandler{Development: development}},
 			} {
 				t.Run(source.name, func(t *testing.T) {

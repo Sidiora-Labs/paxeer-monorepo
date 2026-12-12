@@ -54,6 +54,8 @@ import (
 
 // App is a fully-wired, ready-to-run trading-charts service.
 type App struct {
+	metadataStop     context.CancelFunc
+	metadataDone     chan struct{}
 	accounting       *consumer.AccountingConsumer
 	transport        *natsdriver.Consumer
 	chartPublisher   *natsdriver.Publisher
@@ -162,6 +164,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 	var chartOutbox chartOutboxConfig
 	var transport *natsdriver.Consumer
 	var nc *nats.Conn
+	var metadata *httpapi.CanonicalPoolMetadataSource
 	var rpc *ethclient.Client
 	var rpcFallback *ethclient.Client
 	var devRPC *gethrpc.Client
@@ -270,7 +273,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 			return nil, e
 		}
 		secretChecks["verified_rpc"] = func(c context.Context) error {
-			return verifyArchiveAnchor(c, verifiedRPC, features.AnchorHeight, features.AnchorHash)
+			return verifyArchiveAnchor(c, rpc, features.AnchorHeight, features.AnchorHash)
 		}
 		transport, e = natsdriver.NewConsumer(ctx, nc, d.Consumer)
 		if e != nil {
@@ -315,7 +318,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if e != nil {
 			return nil, e
 		}
-		httpapi.RegisterProductionUDF(router, httpapi.SymbolsHandler{Canonical: &httpapi.CanonicalPoolMetadataSource{Pool: pool, Chain: &chainread.Reader{RPC: rpc}}, DisplayPrecision: features.DisplayPrecision}, httpapi.ProductionHistoryHandler{Logger: logger, Source: httpapi.CanonicalCandleClient{Endpoint: features.CanonicalAPIOrigin}, Supply: &httpapi.RPCSupplySource{Chain: &chainread.Reader{RPC: rpc}}, Cache: historyCache, Algorithm: features.CanonicalSeriesModel})
+		metadata = &httpapi.CanonicalPoolMetadataSource{Pool: pool, Chain: &chainread.Reader{RPC: rpc}, Redis: rdb}
+		httpapi.RegisterProductionUDF(router, httpapi.SymbolsHandler{Canonical: metadata, DisplayPrecision: features.DisplayPrecision}, httpapi.ProductionHistoryHandler{Logger: logger, Source: httpapi.CanonicalCandleClient{Endpoint: features.CanonicalAPIOrigin}, Supply: &httpapi.RPCSupplySource{Chain: &chainread.Reader{RPC: rpc}}, Cache: historyCache, Algorithm: features.CanonicalSeriesModel})
 		if e = httpapi.RegisterReplayGateway(router, features.ReplayGatewayOrigin); e != nil {
 			return nil, e
 		}
@@ -361,7 +365,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		return nil, err
 	}
 	secretOwned = true
-	return &App{secretStop: secretStop, tracker: tracker,
+	app := &App{secretStop: secretStop, tracker: tracker,
 		chartPublisher: chartPublisher, chartOutbox: chartOutbox,
 		accounting: accountingConsumer, sourceGate: sourceGate, transport: transport, nats: nc, rpc: rpc, rpcFallback: rpcFallback, devRPC: devRPC, verifiedRPC: verifiedRPC, exact: exactStore, features: features,
 		Router:   runtimeHandler(tracker, router, metrics),
@@ -369,7 +373,16 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		Consumer: swapConsumer,
 		pool:     pool,
 		redis:    rdb,
-	}, nil
+	}
+	if metadata != nil {
+		metadata.Lifecycle, app.metadataStop = context.WithCancel(ctx)
+		app.metadataDone = make(chan struct{})
+		go func() {
+			defer close(app.metadataDone)
+			metadata.Warm(metadata.Lifecycle)
+		}()
+	}
+	return app, nil
 }
 
 // sourceReadinessCheck names the readiness advisory that reports the
@@ -414,12 +427,23 @@ func archiveBlockTime(ctx context.Context, rpc *ethclient.Client, height int64, 
 	return block.Time, nil
 }
 
-func verifyArchiveAnchor(ctx context.Context, client *sharedchain.Client, height uint64, expected string) error {
-	pin, err := client.Pin(ctx, height)
+// Check the archive used for symbols directly. Pin would re-read the
+// anchor and probe its peer within a single 750 ms endpoint attempt.
+func verifyArchiveAnchor(ctx context.Context, client *ethclient.Client, height uint64, expected string) error {
+	ctx, cancel := context.WithTimeout(ctx, sharedhttp.ReadinessTimeout)
+	defer cancel()
+	id, err := client.ChainID(ctx)
 	if err != nil {
 		return err
 	}
-	if pin.Hash != common.HexToHash(expected) {
+	if !id.IsUint64() || id.Uint64() != 125 {
+		return errors.New("charts: archive chain mismatch")
+	}
+	block, err := (chainread.Reader{RPC: client}).Block(ctx, int64(height))
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(block.Hash, expected) {
 		return errors.New("charts: verified RPC anchor changed")
 	}
 	return nil
@@ -427,6 +451,10 @@ func verifyArchiveAnchor(ctx context.Context, client *sharedchain.Client, height
 
 // Close releases all resources.
 func (a *App) Close() {
+	if a.metadataStop != nil {
+		a.metadataStop()
+		<-a.metadataDone
+	}
 	if a.completenessStop != nil {
 		a.completenessStop()
 		<-a.completenessDone

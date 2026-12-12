@@ -161,7 +161,7 @@ CREATE TABLE indexer.indexer_canonical_creations_v1(pool text PRIMARY KEY,payloa
 	if _, err := pool.Exec(ctx, `UPDATE indexer.indexer_canonical_creations_v1 SET payload=$2 WHERE pool=$1`, devPool, payload); err != nil {
 		t.Fatal(err)
 	}
-	if token, err := (CanonicalPoolMetadataSource{Pool: nil, Chain: reader}).Resolve(ctx, devPool); token.Address != "" || err == nil || !strings.Contains(err.Error(), "authority unavailable") {
+	if token, err := (&CanonicalPoolMetadataSource{Pool: nil, Chain: reader}).Resolve(ctx, devPool); token.Address != "" || err == nil || !strings.Contains(err.Error(), "authority unavailable") {
 		t.Fatalf("metadata without owned source: %+v, %v", token, err)
 	}
 	if _, err := pool.Exec(ctx, `ALTER TABLE indexer.indexer_canonical_creations_v1 RENAME TO indexer_creations_unavailable`); err != nil {

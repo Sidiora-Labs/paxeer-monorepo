@@ -242,13 +242,13 @@ func TestProductionAppConnectsCanonicalProvidersAndServesRuntimeRoutes(t *testin
 	if application.accounting == nil || application.exact == nil || application.transport == nil || application.chartPublisher == nil || application.verifiedRPC == nil || application.rpcFallback == nil || application.features.AnchorHash != features.AnchorHash {
 		t.Fatalf("production provider wiring: %+v", application)
 	}
-	if err := verifyArchiveAnchor(ctx, application.verifiedRPC, features.AnchorHeight, features.AnchorHash); err != nil {
+	if err := verifyArchiveAnchor(ctx, application.rpc, features.AnchorHeight, features.AnchorHash); err != nil {
 		t.Fatalf("canonical runtime anchor: %v", err)
 	}
-	if err := verifyArchiveAnchor(ctx, application.verifiedRPC, features.AnchorHeight, "0x"+strings.Repeat("f", 64)); err == nil || !strings.Contains(err.Error(), "anchor changed") {
+	if err := verifyArchiveAnchor(ctx, application.rpc, features.AnchorHeight, "0x"+strings.Repeat("f", 64)); err == nil || !strings.Contains(err.Error(), "anchor changed") {
 		t.Fatalf("different runtime anchor: %v", err)
 	}
-	if err := verifyArchiveAnchor(ctx, application.verifiedRPC, features.AnchorHeight+100000, features.AnchorHash); err == nil {
+	if err := verifyArchiveAnchor(ctx, application.rpc, features.AnchorHeight+100000, features.AnchorHash); err == nil {
 		t.Fatal("unavailable runtime anchor was admitted")
 	}
 	for _, path := range []string{"/health/live", "/metrics"} {

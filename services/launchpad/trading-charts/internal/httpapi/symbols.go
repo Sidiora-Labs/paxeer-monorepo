@@ -14,15 +14,16 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/chainread"
 	interfaces "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v2"
-	"github.com/ethereum/go-ethereum"
-	"github.com/ethereum/go-ethereum/common"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 
 	sharedhttp "github.com/Sidiora-Technologies/KindleLaunch/shared/http"
 )
@@ -161,7 +162,11 @@ func (h SymbolsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		historyError(w, 422, "FIELD_INVALID", err.Error(), false)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	wait := 2 * time.Second
+	if h.Canonical != nil {
+		wait = 2500 * time.Millisecond
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), wait)
 	defer cancel()
 	var token interfaces.Token
 	quoteDecimals := interfaces.SafeInteger(6)
@@ -180,6 +185,11 @@ func (h SymbolsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil || ctx.Err() != nil {
+		if h.Canonical != nil {
+			w.Header().Set("Retry-After", "2")
+			sharedhttp.WriteJSON(w, 503, map[string]any{fieldCode: "DEPENDENCY_UNAVAILABLE", fieldMessage: "verified metadata unavailable", "requestId": uuid.NewString(), fieldRetryable: true, "retryAfterMs": 2000, "fieldErrors": []any{}, "details": nil})
+			return
+		}
 		slog.ErrorContext(ctx, "chart metadata resolution failed", "err", errors.Join(err, ctx.Err()))
 		historyError(w, 503, "DEPENDENCY_UNAVAILABLE", "verified metadata unavailable", true)
 		return
@@ -281,14 +291,30 @@ func normalizePoolMetadataJSON(raw []byte) ([]byte, error) {
 // block. Chain reads are bound to the node-reported block hash (chainread):
 // on Paxeer the indexer records CometBFT block hashes.
 type CanonicalPoolMetadataSource struct {
-	Pool  *pgxpool.Pool
-	Chain *chainread.Reader
+	Pool      *pgxpool.Pool
+	Chain     *chainread.Reader
+	Redis     *redis.Client
+	Lifecycle context.Context
+
+	mu      sync.Mutex
+	flights map[string]*metadataFlight
+	tokens  map[string]interfaces.Token
+	lastLog map[string]time.Time
 }
 
-func (s CanonicalPoolMetadataSource) Resolve(ctx context.Context, pool string) (interfaces.Token, error) {
+type creationFact struct {
+	Token      string                   `json:"token"`
+	Pool       string                   `json:"pool"`
+	Position   interfaces.ChainPosition `json:"position"`
+	Provenance struct {
+		Receipt string `json:"receiptSHA256"`
+		Header  string `json:"headerSHA256"`
+	} `json:"provenance"`
+}
+
+func (s *CanonicalPoolMetadataSource) resolve(ctx context.Context, pool string) (interfaces.Token, error) {
 	var token interfaces.Token
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
+
 	if s.Pool == nil || s.Chain == nil || !poolAddressPattern.MatchString(pool) {
 		return token, errors.New("canonical metadata authority unavailable")
 	}
@@ -300,15 +326,7 @@ func (s CanonicalPoolMetadataSource) Resolve(ctx context.Context, pool string) (
 	if err != nil {
 		return token, err
 	}
-	var fact struct {
-		Token      string                   `json:"token"`
-		Pool       string                   `json:"pool"`
-		Position   interfaces.ChainPosition `json:"position"`
-		Provenance struct {
-			Receipt string `json:"receiptSHA256"`
-			Header  string `json:"headerSHA256"`
-		} `json:"provenance"`
-	}
+	var fact creationFact
 	if len(raw) > 1024*1024 || json.Unmarshal(raw, &fact) != nil || !strings.EqualFold(fact.Pool, pool) || !poolAddressPattern.MatchString(fact.Token) || fact.Position.ChainId != "125" || len(fact.Provenance.Receipt) != 64 || len(fact.Provenance.Header) != 64 {
 		return token, errors.New("invalid canonical creation authority")
 	}
@@ -323,13 +341,14 @@ func (s CanonicalPoolMetadataSource) Resolve(ctx context.Context, pool string) (
 		return token, err
 	}
 	blockHash := strings.ToLower(fact.Position.BlockHash)
-	address := common.HexToAddress(fact.Token)
-	values, err := s.Chain.CallAt(ctx, int64(height), blockHash, []ethereum.CallMsg{{To: &address, Data: []byte{0x06, 0xfd, 0xde, 0x03}}, {To: &address, Data: []byte{0x95, 0xd8, 0x9b, 0x41}}, {To: &address, Data: []byte{0x31, 0x3c, 0xe5, 0x67}}, {To: &address, Data: []byte{0x18, 0x16, 0x0d, 0xdd}}})
+	return s.loadToken(ctx, pool, fact, int64(height), blockHash)
+}
+
+func decodeToken(pool string, fact creationFact, blockHash string, raw []byte) (interfaces.Token, error) {
+	var token interfaces.Token
+	values, err := metadataValues(raw)
 	if err != nil {
-		return token, fmt.Errorf("pinned token metadata unavailable: %w", err)
-	}
-	if len(values) != 4 || len(values[2]) != 32 || len(values[3]) != 32 {
-		return token, errors.New("pinned token metadata unavailable")
+		return token, err
 	}
 	name, err := decodeMetadataString(values[0])
 	if err != nil {
