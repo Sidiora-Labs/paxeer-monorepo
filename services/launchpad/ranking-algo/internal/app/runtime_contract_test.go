@@ -157,3 +157,25 @@ func TestVisibilityTransportFailuresAreRefused(t *testing.T) {
 		}
 	})
 }
+
+func TestPauseRefusalReadiness(t *testing.T) {
+	r := &nativeRankingRuntime{logger: slog.Default()}
+	now := time.Unix(100000, 0)
+	header := ranker.Header{Category: "new", CutoffTime: now.Unix() - 91}
+	if r.servable(header, now) {
+		t.Fatal("unrelated stale head")
+	}
+	r.reportRefresh(true, ranker.NewRefreshRefusal("evidence", "pause-unavailable", ranker.ErrUnavailable))
+	if !r.servable(header, now) {
+		t.Fatal("refused refresh withdrew retained list")
+	}
+	heavy := header
+	heavy.Category = "trending"
+	if r.servable(heavy, now) {
+		t.Fatal("refusal affected another run")
+	}
+	r.reportRefresh(true, nil)
+	if r.servable(header, now) {
+		t.Fatal("exception survived recovery")
+	}
+}

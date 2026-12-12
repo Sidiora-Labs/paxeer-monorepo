@@ -31,6 +31,8 @@ export function useRankings(category: RankingCategory, cursor: string | null = n
     queryFn: async ({ signal }) => {
       const response = await operations.call('IF_RANKINGS', cursor ? { path: { category }, query: { cursor } } : { path: { category } }, { signal });
       if (response.data.snapshot.category !== category) throw new Error('Ranking category disagreement');
+      // React Query retains this key during refetch. A validated empty page
+      // replaces it just like a nonempty page, including its own watermark.
       const page = appendRankingPage(null, response);
       const snapshot = page.data.snapshot;
       return snapshot.items.length > limit ? { ...page, data: { snapshot: { ...snapshot, items: [...snapshot.items].sort((a, b) => a.rank - b.rank).slice(0, limit), truncated: true } } } : page;

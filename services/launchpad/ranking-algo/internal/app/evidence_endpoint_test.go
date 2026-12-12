@@ -29,7 +29,7 @@ func rankingEvidencePeer(t *testing.T, pools map[string]bool) *httptest.Server {
 		observations := make(map[string]store.CanonicalPoolEvidence, len(pools))
 		for pool, paused := range pools {
 			value := paused
-			observations[pool] = store.CanonicalPoolEvidence{Paused: &value, PauseEvidence: strings.Repeat("a", 64)}
+			observations[pool] = store.CanonicalPoolEvidence{Paused: &value, ReadHeight: 200, PauseEvidence: strings.Repeat("a", 64)}
 		}
 		if err := json.NewEncoder(w).Encode(store.CanonicalRankingEvidence{Revision: strings.Repeat("d", 64), CutoffHeight: 200, CutoffTime: cutoff, BlockHash: "0x" + strings.Repeat("c8", 32), Pools: observations}); err != nil {
 			t.Error(err)

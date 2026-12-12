@@ -24,7 +24,13 @@ type CanonicalRankingEvidence struct {
 	BlockHash    string                           `json:"blockHash"`
 	Pools        map[string]CanonicalPoolEvidence `json:"pools"`
 }
+
+// At ~133 ms per block, 1800 blocks allow about four one-minute
+// reconciliations. Never refresh this age just because the cutoff moved.
+const maxPauseAgeBlocks = 1800
+
 type CanonicalPoolEvidence struct {
+	ReadHeight    uint64               `json:"readHeight"`
 	Paused        *bool                `json:"paused"`
 	PauseEvidence string               `json:"pauseEvidence"`
 	SelfVolume    *CanonicalSelfVolume `json:"selfVolume"`
@@ -109,8 +115,13 @@ func (r *HTTPCanonicalEvidence) Read(ctx context.Context, height uint64, cutoff 
 		if _, err = hex.DecodeString(pool[2:]); err != nil {
 			return out, ranker.ErrUnavailable
 		}
-		if evidence.Paused != nil && !evidenceDigest(evidence.PauseEvidence) {
-			return out, ranker.ErrUnavailable
+		if evidence.Paused != nil {
+			if !evidenceDigest(evidence.PauseEvidence) || evidence.ReadHeight == 0 || evidence.ReadHeight > height {
+				return out, ranker.ErrUnavailable
+			}
+			if height-evidence.ReadHeight > maxPauseAgeBlocks {
+				return out, ranker.NewRefreshRefusal("evidence", "pause-stale", ranker.ErrUnavailable)
+			}
 		}
 		if evidence.SelfVolume != nil {
 			if err = evidence.SelfVolume.validate(cutoff); err != nil {

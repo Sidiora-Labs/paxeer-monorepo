@@ -315,6 +315,7 @@ async function theFilterNarrowsTheNewestRows() {
     try {
       await waitFor(() => view.queryClient.isFetching() === 0 && paths.some(path => path.startsWith('/metadata/batch?')));
       if (filter === 'CHAROC') {
+        await waitFor(() => shownPools(view.container).length === 1);
         expect(shownPools(view.container)).toEqual([poolB]);
         expect(view.container.querySelector('ol')?.textContent).toContain('CHAROC');
         expect(occurrences(view.container, newestCoinsNotice)).toBe(1);
@@ -357,3 +358,32 @@ test(aFailureFormStaysUntilTheNewestListAnswers.name, aFailureFormStaysUntilTheN
 test(theOtherTabsAskForNoNewestList.name, theOtherTabsAskForNoNewestList);
 test(theFilterNarrowsTheNewestRows.name, theFilterNarrowsTheNewestRows);
 test(theLateNoticeFollowsTheListShown.name, theLateNoticeFollowsTheListShown);
+
+test('both ranking hooks hold rows only during a refetch and accept a true zero and removals', async () => {
+  const { useRanking } = await import('@/hooks/market/use-ranking');
+  const { useRankings } = await import('@/core/market/use-rankings');
+  function Lists() {
+    const projected = useRanking('new', 10, 0);
+    const page = useRankings('new');
+    return <>{[projected.data?.items, page.data?.data.snapshot.items].map((items, i) =>
+      <span key={i}>{items?.map(row => row.poolAddress).join(',') ?? 'loading'}</span>)}</>;
+  }
+  configure([], newestPools);
+  const view = mount(<Lists />);
+  const rows = () => [...view.container.querySelectorAll('span')].map(node => node.textContent);
+  try {
+    await waitFor(() => rows().every(value => value === newestPools.join(',')));
+    for (const next of [[], newestPools, [poolB]]) {
+      const previous = rows();
+      const count = paths.length;
+      newest = { status: 200, body: rankingPage('new', next) };
+      holdNewest();
+      const pending = view.queryClient.invalidateQueries();
+      await waitFor(() => paths.length >= count + 2);
+      expect(rows()).toEqual(previous);
+      await act(async () => { releaseNewest(); await pending; });
+      await waitFor(() => rows().every(value => value === next.join(',')));
+      expect(rows()).toEqual([next.join(','), next.join(',')]);
+    }
+  } finally { view.close(); }
+});

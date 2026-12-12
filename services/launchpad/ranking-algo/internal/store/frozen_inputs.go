@@ -247,6 +247,9 @@ func (r *CanonicalInputReader) ReadRankingUniverseTxDetailed(ctx context.Context
 	if r.Evidence != nil {
 		evidence, err = r.Evidence.Read(ctx, uint64(typed), cutoff.Unix(), blockHash)
 		if err != nil {
+			if _, _, ok := ranker.RefreshRefusalDetails(err); ok {
+				return in, err
+			}
 			return in, ranker.NewRefreshRefusal("evidence", "unavailable", err)
 		}
 	}

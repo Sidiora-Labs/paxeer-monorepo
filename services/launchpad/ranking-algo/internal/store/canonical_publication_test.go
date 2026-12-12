@@ -432,7 +432,7 @@ func TestCanonicalCanonicalPauseAndRecoveredEvidence(t *testing.T) {
 				}
 				pools := map[string]store.CanonicalPoolEvidence{}
 				if test.include {
-					pools[address] = store.CanonicalPoolEvidence{Paused: test.evidence, PauseEvidence: strings.Repeat("a", 64)}
+					pools[address] = store.CanonicalPoolEvidence{Paused: test.evidence, ReadHeight: 200, PauseEvidence: strings.Repeat("a", 64)}
 				}
 				_ = json.NewEncoder(w).Encode(store.CanonicalRankingEvidence{Revision: strings.Repeat("d", 64), CutoffHeight: 200, CutoffTime: cutoff.Unix(), BlockHash: fmt.Sprintf("0x%064x", 200), Pools: pools})
 			}))
@@ -506,7 +506,7 @@ func TestCanonicalCanonicalVolumeEvidence(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				evidence := store.CanonicalPoolEvidence{Paused: &unpaused, PauseEvidence: strings.Repeat("a", 64)}
+				evidence := store.CanonicalPoolEvidence{Paused: &unpaused, ReadHeight: 200, PauseEvidence: strings.Repeat("a", 64)}
 				if test.volume != "" {
 					evidence.SelfVolume = &store.CanonicalSelfVolume{Raw: test.volume, WindowStart: cutoff.Unix() - 86400, WindowEnd: cutoff.Unix(), Evidence: strings.Repeat("b", 64)}
 				}
@@ -591,7 +591,7 @@ func TestCanonicalRejectUnboundCanonicalEvidence(t *testing.T) {
 					w.WriteHeader(test.status)
 					return
 				}
-				response := store.CanonicalRankingEvidence{Revision: strings.Repeat("d", 64), CutoffHeight: 200, CutoffTime: cutoff.Unix(), BlockHash: fmt.Sprintf("0x%064x", 200), Pools: map[string]store.CanonicalPoolEvidence{address: {Paused: &unpaused, PauseEvidence: strings.Repeat("a", 64), SelfVolume: &store.CanonicalSelfVolume{Raw: "260000000", WindowStart: cutoff.Unix() - 86400, WindowEnd: cutoff.Unix(), Evidence: strings.Repeat("b", 64)}}}}
+				response := store.CanonicalRankingEvidence{Revision: strings.Repeat("d", 64), CutoffHeight: 200, CutoffTime: cutoff.Unix(), BlockHash: fmt.Sprintf("0x%064x", 200), Pools: map[string]store.CanonicalPoolEvidence{address: {Paused: &unpaused, ReadHeight: 200, PauseEvidence: strings.Repeat("a", 64), SelfVolume: &store.CanonicalSelfVolume{Raw: "260000000", WindowStart: cutoff.Unix() - 86400, WindowEnd: cutoff.Unix(), Evidence: strings.Repeat("b", 64)}}}}
 				test.mutate(&response)
 				_ = json.NewEncoder(w).Encode(response)
 			}))
@@ -620,7 +620,7 @@ func TestCanonicalPauseEvidenceRecovery(t *testing.T) {
 				pools := map[string]store.CanonicalPoolEvidence{}
 				if stage > 0 {
 					paused := stage == 1
-					pools[address] = store.CanonicalPoolEvidence{Paused: &paused, PauseEvidence: strings.Repeat("a", 64)}
+					pools[address] = store.CanonicalPoolEvidence{Paused: &paused, ReadHeight: 200, PauseEvidence: strings.Repeat("a", 64)}
 				}
 				_ = json.NewEncoder(w).Encode(store.CanonicalRankingEvidence{Revision: strings.Repeat("d", 64), CutoffHeight: 200, CutoffTime: cutoff.Unix(), BlockHash: fmt.Sprintf("0x%064x", 200), Pools: pools})
 			}))

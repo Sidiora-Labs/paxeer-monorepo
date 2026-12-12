@@ -577,6 +577,9 @@ func newNativeApp(ctx context.Context, cfg config.Config, logger *slog.Logger, p
 	if err != nil {
 		return nil, err
 	}
+	native.coordinator.ObserveSnapshot = func(category, runID string, eligible int, exclusions map[string]int) {
+		logger.Info("ranking snapshot committed", "category", category, "runId", runID, "eligible", eligible, "exclusions", exclusions)
+	}
 	native.redis = rdb
 	native.published = make(chan struct{}, 1)
 	native.cache, err = store.NewSnapshotCache(rdb, b.CacheNamespace)
@@ -632,6 +635,25 @@ func newNativeApp(ctx context.Context, cfg config.Config, logger *slog.Logger, p
 	owned = true
 	return &App{native: native, secretStop: secretStop, tracker: tracker, Router: runtimeHandler(tracker, ingress, metrics), cfg: cfg, pool: pool, redis: rdb}, nil
 }
+
+// An evidence refusal leaves the current public projection in service.
+// Keep the original age and all readiness fences other than freshness.
+func (r *nativeRankingRuntime) servable(h ranker.Header, now time.Time) bool {
+	if !h.Stale(now) {
+		return true
+	}
+	if h.CutoffTime > now.Unix() {
+		return false
+	}
+	kind := "all"
+	if h.Category == "new" {
+		kind = "new"
+	}
+	r.refreshMu.Lock()
+	defer r.refreshMu.Unlock()
+	return r.refreshStep[kind] == "evidence"
+}
+
 func (r *nativeRankingRuntime) ready(ctx context.Context) error {
 	for ref, old := range r.secrets {
 		value, err := r.provider.GetRequired(ctx, ref)
@@ -655,7 +677,7 @@ func (r *nativeRankingRuntime) ready(ctx context.Context) error {
 	now := time.Now().UTC()
 	for _, category := range append(ranker.HeavyCategoryNames(), "new") {
 		h, err := r.publication.Current(ctx, category)
-		if err != nil || h.Stale(now) || h.Provenance.ModerationRevision != visibility.Revision {
+		if err != nil || !r.servable(h, now) || h.Provenance.ModerationRevision != visibility.Revision {
 			return ranker.ErrUnavailable
 		}
 	}

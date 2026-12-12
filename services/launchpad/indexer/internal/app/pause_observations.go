@@ -30,11 +30,11 @@ import (
 )
 
 const (
-	pauseBaseCycle       = 60 * time.Second
-	pauseBaseTimeout     = 90 * time.Second
-	pauseReadTimeout     = 2 * time.Second
-	pauseReadConcurrency = 32
-	pauseRefreshTimeout  = 30 * time.Second
+	pauseBaseCycle   = 60 * time.Second
+	pauseBaseTimeout = 90 * time.Second
+	pauseReadTimeout = 2 * time.Second
+
+	pauseRefreshTimeout = 30 * time.Second
 )
 
 var (
@@ -62,7 +62,7 @@ type pauseBlock struct {
 }
 type pauseBase struct {
 	block pauseBlock
-	pools map[string]bool
+	pools map[string]pauseReading
 	built time.Time
 }
 type pauseSnapshot struct {
@@ -83,11 +83,13 @@ type pauseObservations struct {
 	epochs           []source.AddressEpoch
 	discoveredEpochs func() []receipt.RPCCodeEpoch
 	inventoryCovered bool
+	reconcile        sync.Mutex
 	mu               sync.Mutex
 	snapshot         atomic.Pointer[pauseSnapshot]
 }
 
 type pausePoolEvidence struct {
+	ReadHeight    int64  `json:"readHeight"`
 	Paused        bool   `json:"paused"`
 	PauseEvidence string `json:"pauseEvidence"`
 }
@@ -145,51 +147,6 @@ func readPausePools(ctx context.Context, tx pgx.Tx, height int64) ([]pausePool, 
 	}
 	sort.Slice(pools, func(i, j int) bool { return pools[i].address < pools[j].address })
 	return pools, rows.Err()
-}
-
-func (p *pauseObservations) buildBase(ctx context.Context, block pauseBlock, pools []pausePool) *pauseBase {
-	base := &pauseBase{block: block, pools: make(map[string]bool), built: time.Now()}
-	jobs := make(chan pausePool)
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	for range pauseReadConcurrency {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for pool := range jobs {
-				bounded, cancel := context.WithTimeout(ctx, pauseReadTimeout)
-				// EIP-1898 binds this read to the complete block, never to latest.
-				data, err := p.rpc.CallContractAtHash(bounded, ethereum.CallMsg{To: pauseAddressPointer(pool.address), Data: pauseSelector, Gas: 150000}, common.HexToHash(block.hash))
-				cancel()
-				if err != nil {
-					continue
-				}
-				value, err := pauseBool(data)
-				if err != nil {
-					continue
-				}
-				mu.Lock()
-				base.pools[pool.address] = value
-				mu.Unlock()
-			}
-		}()
-	}
-send:
-	for _, pool := range pools {
-		select {
-		case jobs <- pool:
-		case <-ctx.Done():
-			break send
-		}
-	}
-	close(jobs)
-	wg.Wait()
-	return base
-}
-
-func pauseAddressPointer(value string) *common.Address {
-	a := common.HexToAddress(value)
-	return &a
 }
 
 // rawCoverage requires the complete pool and beacon emitter ranges. Pool
@@ -276,6 +233,8 @@ func (p *pauseObservations) readEvents(ctx context.Context, tx pgx.Tx, from, to 
 }
 
 func (p *pauseObservations) refresh(parent context.Context) error {
+	p.reconcile.Lock()
+	defer p.reconcile.Unlock()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.refreshLocked(parent, true)
@@ -336,16 +295,14 @@ func (p *pauseObservations) refreshLocked(parent context.Context, rebuildBase bo
 	if p.discoveredEpochs != nil {
 		discovered = p.discoveredEpochs()
 	}
-	if base == nil || rebuildBase && time.Since(base.built) >= pauseBaseCycle || !p.rawCoverage(pools, discovered, base.block.height+1, head.height) {
+	covered := base != nil && p.rawCoverage(pools, discovered, base.block.height+1, head.height)
+	reconcile := rebuildBase && (!covered || time.Since(base.built) >= pauseBaseCycle)
+	if !covered {
 		if !rebuildBase {
 			return errPauseUnavailable
 		}
-		bounded, stop := context.WithTimeout(ctx, pauseBaseTimeout)
-		base = p.buildBase(bounded, head, pools)
-		stop()
-		if parent.Err() != nil {
-			return parent.Err()
-		}
+		// Without complete log coverage only a pinned read can advance the base.
+		base = &pauseBase{block: head}
 	}
 	baseHeight, headHeight := base.block.height, head.height
 	if baseHeight < 0 || headHeight < 0 || headHeight < baseHeight {
@@ -417,8 +374,86 @@ func (p *pauseObservations) refreshLocked(parent context.Context, rebuildBase bo
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
-	p.snapshot.Store(&pauseSnapshot{base: base, head: head, pools: pools, blocks: blocks, events: events})
+	snap := &pauseSnapshot{base: base, head: head, pools: pools, blocks: blocks, events: events}
+	if covered {
+		// Publish the complete log range before the slow reconciliation. A
+		// concurrent request may extend it while RPC is in progress.
+		p.snapshot.Store(snap)
+	}
+	if !reconcile {
+		return nil
+	}
+	boundedRead, stopRead := context.WithTimeout(ctx, pauseBaseTimeout)
+	p.mu.Unlock()
+	fresh := p.buildBase(boundedRead, head, pools)
+	p.mu.Lock()
+	stopRead()
+	if parent.Err() != nil {
+		return parent.Err()
+	}
+	if latest := p.snapshot.Load(); latest != nil && latest.head.height > head.height {
+		if latest.blocks[head.height] != head.hash {
+			return errPauseUnavailable
+		}
+		snap = latest
+	}
+	// Preserve any tail added during the reads, without mutating published maps.
+	rebased := &pauseSnapshot{base: fresh, head: snap.head, pools: snap.pools, blocks: make(map[int64]string)}
+	for h, hash := range snap.blocks {
+		if h >= head.height {
+			rebased.blocks[h] = hash
+		}
+	}
+	for _, event := range snap.events {
+		if event.BlockNumber > uint64(head.height) {
+			rebased.events = append(rebased.events, event)
+		}
+	}
+	p.snapshot.Store(rebased)
 	return nil
+}
+
+func (s *pauseSnapshot) states(height int64) (map[string]pauseReading, error) {
+	states := make(map[string]pauseReading, len(s.pools))
+	creations := make(map[string]pausePool, len(s.pools))
+	for _, pool := range s.pools {
+		if pool.height > height {
+			continue
+		}
+		creations[pool.address] = pool
+		if pool.height > s.base.block.height {
+			states[pool.address] = pauseReading{height: pool.height}
+		} else if value, ok := s.base.pools[pool.address]; ok {
+			states[pool.address] = value
+		}
+	}
+	for _, event := range s.events {
+		if event.BlockNumber > uint64(height) {
+			break
+		}
+		if event.Topics[0] == pauseUpgradeTopic {
+			return nil, errPauseUnavailable
+		}
+		pool := strings.ToLower(event.Address.Hex())
+		if _, known := creations[pool]; !known {
+			continue
+		}
+		creation := creations[pool]
+		creationHeight, creationTransaction := creation.height, creation.transaction
+		if creationHeight < 0 || creationTransaction < 0 {
+			return nil, errPauseUnavailable
+		}
+		// NFT receiver callbacks can pause before the factory announces creation.
+		if event.BlockNumber < uint64(creationHeight) || event.BlockNumber == uint64(creationHeight) && event.TxIndex < uint(creationTransaction) {
+			continue
+		}
+		value, err := pauseBool(event.Data)
+		if err != nil {
+			return nil, err
+		}
+		states[pool] = pauseReading{value, int64(event.BlockNumber)}
+	}
+	return states, nil
 }
 
 func (s *pauseSnapshot) evidence(height, cutoff int64, hash string) (pauseRankingEvidence, error) {
@@ -429,55 +464,21 @@ func (s *pauseSnapshot) evidence(height, cutoff int64, hash string) (pauseRankin
 	if s == nil || s.base == nil || height < s.base.block.height || height > s.head.height || s.blocks[height] != hash {
 		return out, errPauseUnavailable
 	}
-	states := make(map[string]bool, len(s.pools))
-	creations := make(map[string]pausePool, len(s.pools))
-	for _, pool := range s.pools {
-		if pool.height > height {
-			continue
-		}
-		creations[pool.address] = pool
-		if pool.height > s.base.block.height {
-			states[pool.address] = false
-		} else if value, ok := s.base.pools[pool.address]; ok {
-			states[pool.address] = value
-		}
-	}
-	for _, event := range s.events {
-		if event.BlockNumber > uint64(height) {
-			break
-		}
-		if event.Topics[0] == pauseUpgradeTopic {
-			return out, errPauseUnavailable
-		}
-		pool := strings.ToLower(event.Address.Hex())
-		if _, known := states[pool]; !known {
-			continue
-		}
-		creation := creations[pool]
-		creationHeight, creationTransaction := creation.height, creation.transaction
-		if creationHeight < 0 || creationTransaction < 0 {
-			return out, errPauseUnavailable
-		}
-		// NFT receiver callbacks can pause before the factory announces creation.
-		if event.BlockNumber < uint64(creationHeight) || event.BlockNumber == uint64(creationHeight) && event.TxIndex < uint(creationTransaction) {
-			continue
-		}
-		value, err := pauseBool(event.Data)
-		if err != nil {
-			return out, err
-		}
-		states[pool] = value
+	states, err := s.states(height)
+	if err != nil {
+		return out, err
 	}
 	revision := sha256.New()
 	checked.Write(fmt.Fprintf(revision, "launchpad.pause.revision.v1\n125\n%d\n%d\n%s\n", height, cutoff, hash))
 	// The inventory query supplies the canonical lexicographic order.
 	for _, pool := range s.pools {
-		state, ok := states[pool.address]
+		reading, ok := states[pool.address]
+		state := reading.paused
 		if !ok {
 			continue
 		}
 		digest := sha256.Sum256([]byte(fmt.Sprintf("launchpad.pause.v1\n125\n%s\n%s\n%t\n", pool.address, hash, state)))
-		out.Pools[pool.address] = pausePoolEvidence{Paused: state, PauseEvidence: hex.EncodeToString(digest[:])}
+		out.Pools[pool.address] = pausePoolEvidence{ReadHeight: reading.height, Paused: state, PauseEvidence: hex.EncodeToString(digest[:])}
 		checked.Write(fmt.Fprintf(revision, "%s\n%t\n", pool.address, state))
 	}
 	out.Revision = hex.EncodeToString(revision.Sum(nil))

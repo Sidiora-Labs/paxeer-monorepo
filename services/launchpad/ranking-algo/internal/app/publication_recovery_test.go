@@ -111,7 +111,7 @@ func publicationRecoveryNewFixture(t *testing.T) *publicationRecoveryFixture {
 	observations := map[string]store.CanonicalPoolEvidence{}
 	for address := range pools {
 		paused := false
-		observations[address] = store.CanonicalPoolEvidence{Paused: &paused, PauseEvidence: strings.Repeat("a", 64)}
+		observations[address] = store.CanonicalPoolEvidence{Paused: &paused, ReadHeight: 200, PauseEvidence: strings.Repeat("a", 64)}
 	}
 	evidence := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.URL.Path != "/internal/ranking-evidence" || request.URL.Query().Get("cutoffHeight") != "200" || request.URL.Query().Get("cutoffTime") != strconv.FormatInt(cutoff.Unix(), 10) || request.URL.Query().Get("blockHash") != "0x"+strings.Repeat("c8", 32) {

@@ -605,6 +605,12 @@ func TestProductionUniverseRejectsIncoherentProjection(t *testing.T) {
 func boolPointer(value bool) *bool { return &value }
 
 func newFixtureCanonicalEvidence(t *testing.T, cutoff time.Time, height uint64, hash string, pools map[string]CanonicalPoolEvidence) *HTTPCanonicalEvidence {
+	for address, observation := range pools {
+		if observation.ReadHeight == 0 {
+			observation.ReadHeight = height
+			pools[address] = observation
+		}
+	}
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.URL.Query().Get("cutoffHeight") != strconv.FormatUint(height, 10) || request.URL.Query().Get("cutoffTime") != strconv.FormatInt(cutoff.Unix(), 10) || request.URL.Query().Get("blockHash") != hash {

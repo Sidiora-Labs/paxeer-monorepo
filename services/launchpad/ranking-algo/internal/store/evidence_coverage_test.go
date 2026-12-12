@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/ranking-algo/internal/ranker"
 )
@@ -15,7 +16,7 @@ func TestCanonicalEvidenceRejectsChangedCutoffData(t *testing.T) {
 	const cutoff int64 = 100000
 	const height uint64 = 200
 	blockHash := "0x" + strings.Repeat("a", 64)
-	base := CanonicalRankingEvidence{Revision: strings.Repeat("b", 64), CutoffHeight: height, CutoffTime: cutoff, BlockHash: blockHash, Pools: map[string]CanonicalPoolEvidence{poolA: {Paused: boolPointer(false), PauseEvidence: strings.Repeat("c", 64)}}}
+	base := CanonicalRankingEvidence{Revision: strings.Repeat("b", 64), CutoffHeight: height, CutoffTime: cutoff, BlockHash: blockHash, Pools: map[string]CanonicalPoolEvidence{poolA: {Paused: boolPointer(false), ReadHeight: 200, PauseEvidence: strings.Repeat("c", 64)}}}
 	for _, tc := range []struct {
 		name   string
 		status int
@@ -29,7 +30,7 @@ func TestCanonicalEvidenceRejectsChangedCutoffData(t *testing.T) {
 			e.Pools = map[string]CanonicalPoolEvidence{"0x" + strings.Repeat("z", 40): {}}
 		}},
 		{"pause proof", http.StatusOK, func(e *CanonicalRankingEvidence) {
-			e.Pools[poolA] = CanonicalPoolEvidence{Paused: boolPointer(false), PauseEvidence: "bad"}
+			e.Pools[poolA] = CanonicalPoolEvidence{Paused: boolPointer(false), ReadHeight: 200, PauseEvidence: "bad"}
 		}},
 		{"self volume", http.StatusOK, func(e *CanonicalRankingEvidence) {
 			e.Pools[poolA] = CanonicalPoolEvidence{SelfVolume: &CanonicalSelfVolume{Raw: "1", WindowStart: 0, WindowEnd: cutoff, Evidence: strings.Repeat("d", 64)}}
@@ -76,5 +77,22 @@ func TestCanonicalEvidenceRejectsChangedCutoffData(t *testing.T) {
 	cancel()
 	if _, err := reader.Read(ctx, height, cutoff, blockHash); err == nil {
 		t.Fatal("canceled canonical evidence read accepted")
+	}
+}
+
+func TestPauseAgeBoundary(t *testing.T) {
+	const height = uint64(maxPauseAgeBlocks + 20)
+	const hash = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	cutoff := time.Unix(100000, 0)
+	for _, read := range []uint64{19, 20, height, height + 1} {
+		reader := newFixtureCanonicalEvidence(t, cutoff, height, hash, map[string]CanonicalPoolEvidence{poolA: {Paused: boolPointer(false), ReadHeight: read, PauseEvidence: strings.Repeat("a", 64)}})
+		_, err := reader.Read(t.Context(), height, cutoff.Unix(), hash)
+		if read == 19 {
+			if step, class, _ := ranker.RefreshRefusalDetails(err); step != "evidence" || class != "pause-stale" {
+				t.Fatal(err)
+			}
+		} else if (err != nil) != (read > height) {
+			t.Fatal(read, err)
+		}
 	}
 }

@@ -507,10 +507,12 @@ func TestPauseObservationCutoffs(t *testing.T) {
 				if len(call.Params) != 2 || !bytes.Contains(call.Params[1], []byte(`"blockHash"`)) || !bytes.Contains(call.Params[1], []byte(strings.ToLower(laterPause.BlockHash.Hex()))) {
 					t.Error("pause base read lacks the exact complete hash")
 				}
-				if bytes.Contains(bytes.ToLower(call.Params[0]), []byte(strings.ToLower(address.Hex()))) {
+				// Replace one embedded target with an empty account. Its
+				// missing result must not invalidate the rest of the envelope.
+				target := []byte(common.Bytes2Hex(address.Bytes()))
+				if bytes.Contains(call.Params[0], target) {
 					failureReads.Add(1)
-					http.Error(w, "pool read unavailable", http.StatusServiceUnavailable)
-					return
+					raw = bytes.Replace(raw, target, bytes.Repeat([]byte("0"), 40), 1)
 				}
 			}
 			r.Body = io.NopCloser(bytes.NewReader(raw))
@@ -533,8 +535,8 @@ func TestPauseObservationCutoffs(t *testing.T) {
 		assertPauseState(t, out, laterAddress, true)
 		before := reads.Load()
 		readPauseResponse(t, server, laterPause)
-		if before != reads.Load() || failureReads.Load() != 1 || before != 2 {
-			t.Fatal("request performed a chain read or the base did not read each pool once")
+		if before != reads.Load() || failureReads.Load() != 2 || before != 2 {
+			t.Fatal("request performed a chain read or the base did not retry the failed subcall")
 		}
 		c.observation.rpc = c.client
 	})

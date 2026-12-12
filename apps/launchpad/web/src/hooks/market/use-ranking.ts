@@ -50,7 +50,10 @@ export function useRanking(
     const snapshot = payload as RankingSnapshot;
     if (snapshot.category !== category) return;
     try {
-      qc.setQueryData(key, rankingList(snapshot, limit, offset));
+      const rows = rankingList(snapshot, limit, offset);
+      // A fetch started before this stream replacement must not restore removed rows.
+      void qc.cancelQueries({ queryKey: key, exact: true });
+      qc.setQueryData(key, rows);
     } catch {
       void qc.invalidateQueries({ queryKey: key });
     }

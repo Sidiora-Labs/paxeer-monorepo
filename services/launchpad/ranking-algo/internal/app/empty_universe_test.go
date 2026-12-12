@@ -311,7 +311,7 @@ func TestEmptyUniversePublicationReadinessAndFirstMarket(t *testing.T) {
 			return
 		}
 		paused := false
-		evidence := store.CanonicalRankingEvidence{Revision: strings.Repeat("d", 64), CutoffHeight: 201, CutoffTime: nextCutoff.Unix(), BlockHash: nextBlockHash, Pools: map[string]store.CanonicalPoolEvidence{firstMarket: {Paused: &paused, PauseEvidence: strings.Repeat("a", 64)}}}
+		evidence := store.CanonicalRankingEvidence{Revision: strings.Repeat("d", 64), CutoffHeight: 201, CutoffTime: nextCutoff.Unix(), BlockHash: nextBlockHash, Pools: map[string]store.CanonicalPoolEvidence{firstMarket: {Paused: &paused, ReadHeight: 200, PauseEvidence: strings.Repeat("a", 64)}}}
 		if err := json.NewEncoder(w).Encode(evidence); err != nil {
 			t.Error(err)
 		}

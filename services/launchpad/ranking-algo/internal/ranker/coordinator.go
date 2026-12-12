@@ -96,6 +96,7 @@ type CompletedSink interface {
 	Complete(context.Context, []Snapshot) error
 }
 type Coordinator struct {
+	ObserveSnapshot      func(category, runID string, eligible int, exclusions map[string]int)
 	ObserveOpenFillPools func(newOnly bool, pools int)
 	source               any
 	sink                 CompletedSink
@@ -169,10 +170,45 @@ func (c *Coordinator) Refresh(ctx context.Context, runID string, args ...any) ([
 	if err != nil {
 		return nil, err
 	}
+	if err = publicationReadiness(snapshots[0]); err != nil {
+		return nil, err
+	}
 	if err = c.sink.Complete(ctx, snapshots); err != nil {
 		return nil, NewRefreshRefusal("completion", "sink", err)
 	}
+	if c.ObserveSnapshot != nil {
+		for _, s := range snapshots {
+			counts := make(map[string]int)
+			for _, e := range s.excluded {
+				counts[e.Reason]++
+			}
+			c.ObserveSnapshot(s.category, s.RunID(), len(s.entries), counts)
+		}
+	}
 	return snapshots, nil
+}
+
+// The primary list (trending or new) represents the refresh. Movers can
+// legitimately be empty just because all eligible pools are in trending.
+// Keep scoring deterministic for replay, but never commit a loss of coverage
+// as a change in eligibility. Suppressed pools need no pause evidence.
+func publicationReadiness(s Snapshot) error {
+	for _, c := range s.input.Candidates {
+		if !c.Suppressed && c.NullableMetrics != nil && c.NullableMetrics.Paused == nil {
+			return NewRefreshRefusal("evidence", "pause-unavailable", ErrUnavailable)
+		}
+	}
+	if len(s.entries) == 0 {
+		for _, e := range s.excluded {
+			switch e.Reason {
+			case "source-stale":
+				return NewRefreshRefusal("source", "stale", ErrUnavailable)
+			case "moderation-stale":
+				return NewRefreshRefusal("visibility", "cutoff", ErrUnavailable)
+			}
+		}
+	}
+	return nil
 }
 
 func (c *Coordinator) freeze(ctx context.Context, runID string, cutoff *time.Time) (InputSnapshot, error) {
