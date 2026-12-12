@@ -142,6 +142,8 @@
   --sl-chart-bar-text-active: var(--sl-text);
   --sl-chart-bar-chosen: var(--sl-surface-3);
   --sl-chart-bar-hover: var(--sl-surface-hover);
+  /* Keyboard focus inside the chart's own document rings in the site's colour. */
+  --sl-chart-focus: var(--sl-focus);
   --sl-track: var(--sl-surface-3);
   --sl-track-fill: var(--sl-accent);
   --sl-rank-1: var(--sl-warning);

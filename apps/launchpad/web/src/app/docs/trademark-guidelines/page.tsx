@@ -39,7 +39,7 @@ export default function TrademarkGuidelinesPage() {
           <li>Is used in connection with any illegal, fraudulent, deceptive, or harmful activity;</li>
           <li>Incorporates the incipio Marks into your own product or company name, logo, domain name, social media handle, or username in a manner likely to cause confusion;</li>
           <li>Modifies, distorts, or creates derivative versions of any incipio Mark without prior written consent;</li>
-          <li>Uses the incipio Marks in any way that violates these guidelines, our Terms of Service, or Applicable Law.</li>
+          <li>Uses the incipio Marks in any way that violates these guidelines, our Terms of Use, or Applicable Law.</li>
         </ul>
       </DocSection>
 

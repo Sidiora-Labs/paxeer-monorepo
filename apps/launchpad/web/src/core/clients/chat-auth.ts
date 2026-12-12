@@ -2,8 +2,10 @@
 // Persisted in sessionStorage with expiration-based invalidation.
 //
 // BACKEND COMPATIBILITY NOTE:
-// The old message format was: "Sidiora Auth <wallet>"
-// The new format is: "Sidiora Auth\nWallet: <wallet>\nNonce: <nonce>\nExpires At: <iso>"
+// The old message format was: "<name> Auth <wallet>"
+// The new format is: "incipio Auth\nWallet: <wallet>\nNonce: <nonce>\nExpires At: <iso>"
+// No service verifies this message, and a stored one is only reused by this browser until it expires,
+// so the platform's name in it changes without a transition.
 // The backend MUST be updated to verify the new format. Until then, both the
 // old headers (x-wallet, x-signature, x-message) and new fields (nonce, expiresAt)
 // are sent so the backend can be migrated incrementally.
@@ -118,7 +120,7 @@ export async function ensureAuth(
     try {
       const nonce = generateNonce();
       const expiresAt = new Date(Date.now() + AUTH_TTL_MS).toISOString();
-      const msg = `Sidiora Auth\nWallet: ${wallet.toLowerCase()}\nNonce: ${nonce}\nExpires At: ${expiresAt}`;
+      const msg = `incipio Auth\nWallet: ${wallet.toLowerCase()}\nNonce: ${nonce}\nExpires At: ${expiresAt}`;
       const sig = await signMessageAsync({ message: msg });
       const stored: StoredAuth = {
         wallet,

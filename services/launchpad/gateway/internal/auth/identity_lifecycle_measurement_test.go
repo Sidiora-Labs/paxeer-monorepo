@@ -190,7 +190,7 @@ func TestLegacyMessageBinding(t *testing.T) {
 			case "wrong_domain":
 				message = strings.Replace(message, "kindle.test", "other.test", 1)
 			case "changed_purpose":
-				message = strings.Replace(message, "Sign in to Sidiora.", "Authorize a withdrawal.", 1)
+				message = strings.Replace(message, "Sign in to incipio.", "Authorize a withdrawal.", 1)
 			case "invalid_signature":
 				signer = other
 			case "changed_wallet":

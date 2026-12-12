@@ -19,9 +19,22 @@ PUBLIC_ROOTS = {
 }
 OPTIMIZED_ASSETS = {
     "apps/launchpad/web/public/shadcn.png": (128, 101),
-    "apps/launchpad/web/public/Kindle-Launch-logo-dark.png": (192, 192),
+    "apps/launchpad/web/public/brand/incipio-apple-touch-icon-180.png": (180, 180),
+    "apps/launchpad/web/public/brand/incipio-icon-192.png": (192, 192),
+    "apps/launchpad/web/public/brand/incipio-icon-32.png": (32, 32),
+    "apps/launchpad/web/public/brand/incipio-icon-512.png": (512, 512),
+    "apps/launchpad/web/public/brand/incipio-icon-maskable-512.png": (512, 512),
+    "apps/launchpad/web/public/brand/incipio-mark-28.png": (28, 28),
+    "apps/launchpad/web/public/brand/incipio-mark-56.png": (56, 56),
+    "apps/launchpad/web/public/brand/incipio-mark.png": (2000, 2000),
+    "apps/launchpad/web/public/brand/incipio-share-1200x630.png": (1200, 630),
+    "apps/launchpad/web/public/brand/incipio-wordmark-on-dark-140x56.png": (140, 56),
+    "apps/launchpad/web/public/brand/incipio-wordmark-on-dark-70x28.png": (70, 28),
+    "apps/launchpad/web/public/brand/incipio-wordmark-on-dark.png": (2000, 800),
+    "apps/launchpad/web/public/brand/incipio-wordmark-on-light-140x56.png": (140, 56),
+    "apps/launchpad/web/public/brand/incipio-wordmark-on-light-70x28.png": (70, 28),
+    "apps/launchpad/web/public/brand/incipio-wordmark-on-light.png": (2000, 800),
     "apps/launchpad/web/public/icons/logo.svg": (42, 42),
-    "apps/launchpad/web/src/app/icon.svg": (64, 64),
     "apps/wallet/public/PAXPORT.png": (1080, 1595),
     "apps/wallet/public/PAXPORT.svg": (256, 192),
     "apps/wallet/public/wallet.svg": (384, 288),
@@ -36,14 +49,6 @@ LARGE_ASSET_ALLOWLIST = {
     "apps/explorer/public/static/og_placeholder.png": (
         577_355,
         "Social preview image",
-    ),
-    "apps/launchpad/web/public/Kindle-Launch-logo-light.png": (
-        1_531_943,
-        "Existing light brand export",
-    ),
-    "apps/launchpad/web/public/Welcome_banner.png": (
-        1_643_539,
-        "Existing welcome artwork",
     ),
     "apps/launchpad/web/public/charting_library/bundles/library.f5eaeb6901219f861981.js": (
         2_801_934,

@@ -30,7 +30,7 @@ exports[`/docs document pages > docsWordingIsUnchanged > /docs/terms 1`] = `
 
 exports[`/docs document pages > docsWordingIsUnchanged > /docs/trademark-guidelines 1`] = `
 {
-  "length": 4551,
-  "sha256": "e1c154400d1156e593d2a6ee34c2194fe4eb875a8f253322f73105f0648b369b",
+  "length": 4547,
+  "sha256": "77041ac70bd8f9472bf914d6b4d35220d5d05e0d1ccfd37d4a1b54b0585fbcdd",
 }
 `;

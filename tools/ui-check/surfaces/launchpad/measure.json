@@ -1,5 +1,5 @@
 {
-  "name": "Sidiora Launchpad",
+  "name": "incipio",
   "directory": "../../../..",
   "build": "node tools/ui-check/surfaces/launchpad/build.mjs",
   "start": "node tools/ui-check/surfaces/launchpad/start.mjs",

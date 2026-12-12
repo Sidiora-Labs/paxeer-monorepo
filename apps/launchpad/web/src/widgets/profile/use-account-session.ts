@@ -4,7 +4,7 @@ import { useAccount } from 'wagmi';
 import { useQueryClient } from '@tanstack/react-query';
 import { getAddress } from 'viem';
 import { PaxeerWallet, connectorProvider } from '@/core/wallet-sdk/client';
-import { validateLoginChallenge } from '@/core/wallet-sdk/auth';
+import { LOGIN_STATEMENTS, validateLoginChallenge } from '@/core/wallet-sdk/auth';
 import { accountEpoch, accountSession, registerAccountInvalidator, clearAccountSession, installAccountSession, loginChallenge, loginProof, signOutAccount, subscribeAccount } from './account-transport';
 const serverSnapshot = () => null;
 let activeAccountViews = 0;
@@ -53,10 +53,10 @@ export function useAccountSession() {
       provider.on('accountsChanged', changed); provider.on('chainChanged', changed); provider.on('disconnect', changed);
       try {
         const challenge = await loginChallenge(account, abort.signal);
-        validateLoginChallenge(challenge, window.location.origin, account, 'Sign in to Sidiora.');
+        validateLoginChallenge(challenge, window.location.origin, account, LOGIN_STATEMENTS);
         const kind = await signer.proofKind(account);
         const signature = await signer.signMessage(account, challenge.message);
-        validateLoginChallenge(challenge, window.location.origin, account, 'Sign in to Sidiora.');
+        validateLoginChallenge(challenge, window.location.origin, account, LOGIN_STATEMENTS);
         if (abort.signal.aborted) throw new Error('Wallet changed during authentication');
         const response = await loginProof(challenge.challengeId, account, signature, kind, abort.signal);
         if (response.data.session.wallet.toLowerCase() !== account.toLowerCase()) throw new Error('Authentication wallet mismatch');
