@@ -65,6 +65,7 @@ type WsConfig struct {
 type RPCEndpointConfig struct {
 	JwtSecret              []byte // optional JWT secret
 	batchItemLimit         int
+	simulationLimit        int
 	batchResponseSizeLimit int
 	readLimit              int64
 	ipRateLimitRPS         float64
@@ -403,7 +404,7 @@ func (h *HTTPServer) EnableRPC(apis []rpc.API, config HTTPConfig) error {
 	}
 	h.HTTPConfig = config
 	h.apis = registeredAPIs(apis, config.Modules)
-	base := NewHTTPHandlerStack(wrapPxParamsHTTP(srv, newPxParamsGuard(h.apis, config.DenyList, ConnectionTypeHTTP)), config.CorsAllowedOrigins, config.Vhosts, config.JwtSecret)
+	base := NewHTTPHandlerStack(wrapPxParamsHTTP(parallelReads(srv, config.RPCEndpointConfig), newPxParamsGuard(h.apis, config.DenyList, ConnectionTypeHTTP)), config.CorsAllowedOrigins, config.Vhosts, config.JwtSecret)
 	limiter := newIPRateLimiter(config.ipRateLimitRPS, config.ipRateLimitBurst)
 	h.httpHandler.Store(&rpcHandler{
 		Handler: limiter.wrap(wrapPaxLegacyHTTP(base, config.PaxLegacyAllowlist)),

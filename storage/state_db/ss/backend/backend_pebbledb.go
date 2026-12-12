@@ -7,5 +7,5 @@ import (
 )
 
 func openPebbleDB(dbHome string, cfg config.StateStoreConfig) (types.StateStore, error) {
-	return mvcc.OpenDB(dbHome, cfg)
+	return mvcc.OpenHistoricalDB(dbHome, cfg)
 }

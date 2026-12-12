@@ -490,6 +490,7 @@ func newGigaBlockCache(ctx sdk.Context, keeper *gigaevmkeeper.Keeper) (*gigaBloc
 }
 
 type App struct {
+	rpcMetadata evmrpc.QueryMetadata
 	*baseapp.BaseApp
 
 	cdc               *codec.LegacyAmino
@@ -3780,6 +3781,14 @@ func (app *App) sequencedActivityIDs(txs [][]byte, typedTxs []sdk.Tx) [][32]byte
 	return ids
 }
 
+func (app *App) withRPCParams(ctx sdk.Context) sdk.Context {
+	h := ctx.BlockHeight()
+	if ss := app.GetStateStore(); ss != nil && (h < ss.GetEarliestVersion() || h > ss.GetLatestVersion()) {
+		return ctx.WithConsensusParams(app.GetConsensusParams(ctx))
+	}
+	return app.rpcMetadata.WithParams(ctx, app.GetConsensusParams)
+}
+
 func (app *App) RPCContextProvider(i int64) sdk.Context {
 	if i == PendingCtxHeight {
 		deadline := time.Now().Add(evmrpc.PendingOpenWait)
@@ -3800,14 +3809,14 @@ func (app *App) RPCContextProvider(i int64) sdk.Context {
 		// getContextForTx), so without this, ctx.ConsensusParams() returns
 		// nil from any RPC handler. rpc/block.go's gasLimit and
 		// rpc/info.go's gas-used-ratio rely on it.
-		ctx = ctx.WithConsensusParams(app.GetConsensusParams(ctx))
+		ctx = app.withRPCParams(ctx)
 		return ctx.WithIsEVM(true).WithTraceMode(true).WithIsCheckTx(false).WithClosestUpgradeName(LatestUpgrade)
 	}
 	ctx, err := app.CreateQueryContext(i, false)
 	if err != nil {
 		panic(err)
 	}
-	ctx = ctx.WithConsensusParams(app.GetConsensusParams(ctx))
+	ctx = app.withRPCParams(ctx)
 	closestUpgrade, upgradeHeight := app.UpgradeKeeper.GetClosestUpgrade(app.GetCheckCtx(), i)
 	if closestUpgrade == "" && upgradeHeight == 0 {
 		closestUpgrade = LatestUpgrade
@@ -3820,11 +3829,6 @@ func (app *App) RPCContextProvider(i int64) sdk.Context {
 // snapshots; falls back to RPCContextProvider on miss or unsupported backend.
 func (app *App) SnapshotAwareRPCContextProvider() evmrpc.TraceContextProvider {
 	store := app.EvmKeeper.TraceSnapshotStore()
-	if store == nil {
-		return evmrpc.TraceContextProvider(func(i int64) (sdk.Context, func()) {
-			return app.RPCContextProvider(i), func() {}
-		})
-	}
 	rs, ok := app.CommitMultiStore().(*storev2_rootmulti.Store)
 	if !ok {
 		return evmrpc.TraceContextProvider(func(i int64) (sdk.Context, func()) {
@@ -3836,6 +3840,23 @@ func (app *App) SnapshotAwareRPCContextProvider() evmrpc.TraceContextProvider {
 			return app.RPCContextProvider(i), func() {}
 		}
 		snap, release := store.Lease(i)
+		if snap == nil && i == app.LastBlockHeight() {
+			snap = rs.SnapshotSCStore()
+			if snap != nil {
+				release = func() {
+					if r, ok := snap.(interface{ ReleaseSnapshotRefs() error }); ok {
+						_ = r.ReleaseSnapshotRefs()
+					}
+				}
+				// flush can stage the next block before the version advances.
+				// Only use a copy whose every tree still has its committed root.
+				last, working := snap.LastCommitInfo(), snap.WorkingCommitInfo()
+				if snap.Version() != i || len(last.StoreInfos) == 0 || !reflect.DeepEqual(last.StoreInfos, working.StoreInfos) {
+					release()
+					snap = nil
+				}
+			}
+		}
 		if snap == nil {
 			return app.RPCContextProvider(i), func() {}
 		}
@@ -3854,7 +3875,7 @@ func (app *App) SnapshotAwareRPCContextProvider() evmrpc.TraceContextProvider {
 			WithBlockHeight(i).
 			WithClosestUpgradeName(closestUpgrade).
 			WithIsEVM(true).WithTraceMode(true).WithIsCheckTx(false)
-		ctx = ctx.WithConsensusParams(app.GetConsensusParams(ctx))
+		ctx = app.withRPCParams(ctx)
 		return ctx, release
 	})
 }

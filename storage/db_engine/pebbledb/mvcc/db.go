@@ -72,6 +72,7 @@ type Database struct {
 	// mode is detected on open and is immutable for the lifetime of the
 	// Database.
 	descending bool
+	prefixSeek bool
 
 	// Map of module to when each was last updated
 	// Used in pruning to skip over stores that have not been updated recently
@@ -100,7 +101,22 @@ type VersionedChangesets struct {
 }
 
 func OpenDB(dataDir string, config config.StateStoreConfig) (types.StateStore, error) {
-	cache := pebble.NewCache(1024 * 1024 * 32)
+	return openDatabase(dataDir, config, false)
+}
+
+// OpenHistoricalDB opts the versioned state backend into prefix lookups.
+// The receipt ledger also calls OpenDB and retains its original options.
+func OpenHistoricalDB(dataDir string, cfg config.StateStoreConfig) (types.StateStore, error) {
+	return openDatabase(dataDir, cfg, true)
+}
+
+func openDatabase(dataDir string, config config.StateStoreConfig, historical bool) (types.StateStore, error) {
+	// Index, filter and data blocks share Pebble's cache.
+	cacheSize, maxFiles := int64(32<<20), 0
+	if historical {
+		cacheSize, maxFiles = 128<<20, 4096
+	}
+	cache := pebble.NewCache(cacheSize)
 	defer cache.Unref()
 
 	// Select comparer based on config. Note: UseDefaultComparer is NOT backwards compatible
@@ -115,8 +131,9 @@ func OpenDB(dataDir string, config config.StateStoreConfig) (types.StateStore, e
 	}
 
 	opts := &pebble.Options{
-		Cache:    cache,
-		Comparer: comparer,
+		Cache:        cache,
+		MaxOpenFiles: maxFiles,
+		Comparer:     comparer,
 		// FormatMajorVersion is pinned to a specific version to prevent accidental
 		// breaking changes when updating the pebble dependency. Using FormatNewest
 		// would cause the on-disk format to silently upgrade when pebble is updated,
@@ -187,6 +204,7 @@ func OpenDB(dataDir string, config config.StateStoreConfig) (types.StateStore, e
 		earliestVersion: atomic.Int64{},
 		latestVersion:   atomic.Int64{},
 		descending:      descending,
+		prefixSeek:      historical && !config.UseDefaultComparer,
 		pendingChanges:  make(chan VersionedChangesets, config.AsyncWriteBuffer),
 	}
 	database.latestVersion.Store(latestVersion)
@@ -568,7 +586,7 @@ func (db *Database) getDescending(storeKey string, targetVersion int64, key []by
 		return nil, nil
 	}
 
-	prefixedVal, err := getMVCCSliceDescending(db.storage, storeKey, key, targetVersion)
+	prefixedVal, err := getMVCCSliceDescending(db.storage, storeKey, key, targetVersion, db.prefixSeek)
 	if err != nil {
 		if errors.Is(err, errorutils.ErrRecordNotFound) {
 			return nil, nil
@@ -761,12 +779,18 @@ func (db *Database) reverseIteratorDescending(storeKey string, version int64, st
 	return newPebbleDBIterator(itr, storePrefix(storeKey), start, end, version, db.GetEarliestVersion(), true, db.config.UseDefaultComparer, storeKey), nil
 }
 
-func getMVCCSliceDescending(db *pebble.DB, storeKey string, key []byte, version int64) (_ []byte, err error) {
+func getMVCCSliceDescending(db *pebble.DB, storeKey string, key []byte, version int64, prefixSeek bool) (_ []byte, err error) {
 	prefixedKey := prependStoreKey(storeKey, key)
-	itr, err := db.NewIter(&pebble.IterOptions{
-		LowerBound: MVCCEncodeDescending(prefixedKey, version),
-		UpperBound: iteratorUpperBoundForLogicalKeyDescending(prefixedKey),
-	})
+	// A logical point can live at any earlier version. The MVCC Split
+	// function excludes the timestamp, so a prefix seek can consult Bloom
+	// filters without losing older versions. The byte comparer cannot.
+	seek := MVCCEncodeDescending(prefixedKey, version)
+	opts := pebble.IterOptions{UseL6Filters: prefixSeek}
+	if !prefixSeek {
+		opts.LowerBound = seek
+		opts.UpperBound = iteratorUpperBoundForLogicalKeyDescending(prefixedKey)
+	}
+	itr, err := db.NewIter(&opts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create PebbleDB iterator: %w", err)
 	}
@@ -774,7 +798,16 @@ func getMVCCSliceDescending(db *pebble.DB, storeKey string, key []byte, version 
 		err = errorutils.Join(err, itr.Close())
 	}()
 
-	if !itr.First() {
+	var found bool
+	if prefixSeek {
+		found = itr.SeekPrefixGE(seek)
+	} else {
+		found = itr.First()
+	}
+	if !found {
+		if err := itr.Error(); prefixSeek && err != nil {
+			return nil, err
+		}
 		return nil, errorutils.ErrRecordNotFound
 	}
 	return decodeMVCCEntryDescending(itr.Key(), itr.Value(), prefixedKey, version)
