@@ -341,11 +341,6 @@
   },
   {
     "file": "services/launchpad/pnl-tracker/internal/production/l18/ledger.go",
-    "function": "Ledger.Fund",
-    "reason": "This standalone storage operation has no caller among the connected pnl routes, workers and startup paths."
-  },
-  {
-    "file": "services/launchpad/pnl-tracker/internal/production/l18/ledger.go",
     "function": "Ledger.Hold",
     "reason": "This standalone storage operation has no caller among the connected pnl routes, workers and startup paths."
   },
@@ -372,11 +367,6 @@
   {
     "file": "services/launchpad/pnl-tracker/internal/production/l18/settlement.go",
     "function": "Ledger.ReviewHold",
-    "reason": "This standalone storage operation has no caller among the connected pnl routes, workers and startup paths."
-  },
-  {
-    "file": "services/launchpad/pnl-tracker/internal/production/l18/settlement.go",
-    "function": "SettlementService.RegisterIntent",
     "reason": "This standalone storage operation has no caller among the connected pnl routes, workers and startup paths."
   },
   {

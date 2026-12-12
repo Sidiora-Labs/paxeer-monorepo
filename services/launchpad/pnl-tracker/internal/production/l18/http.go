@@ -92,7 +92,7 @@ func (h HTTP) Rewards(w http.ResponseWriter, r *http.Request) {
 		writeJourneyError(w, ErrInvalid)
 		return
 	}
-	page, e := h.Service.Rewards(r.Context(), actor, q.Get("programId"), q.Get("cursor"), limit)
+	page, e := h.Service.rewards(r.Context(), actor, q.Get("programId"), q.Get("cursor"), limit, q.Has("summary"))
 	if e != nil {
 		logRewardTimeout(ctx, progress, e)
 		writeJourneyError(w, e)
@@ -102,6 +102,13 @@ func (h HTTP) Rewards(w http.ResponseWriter, r *http.Request) {
 	raw, e := json.Marshal(response)
 	if e == nil {
 		e = iface.ValidateJSON("RewardsResponse", raw)
+	}
+	if e == nil && len(page.CreatorMarkets) > 0 {
+		raw, e = json.Marshal(struct {
+			iface.RewardsResponse
+			CreatorMarkets map[string]CreatorMarket  `json:"creatorMarkets"`
+			RecentClaims   map[string][]CreatorClaim `json:"recentClaims,omitempty"`
+		}{response, page.CreatorMarkets, page.RecentClaims})
 	}
 	// Only the opt-in dashboard adds the aggregate to the validated page.
 	if e == nil && q.Has("summary") {

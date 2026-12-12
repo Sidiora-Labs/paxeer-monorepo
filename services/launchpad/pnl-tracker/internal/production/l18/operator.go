@@ -10,7 +10,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -28,10 +30,11 @@ type OperatorBatch struct {
 }
 
 type OperatorFeed struct {
-	path    string
-	actor   Actor
-	applied [32]byte
-	service *SettlementService
+	path     string
+	actor    Actor
+	applied  [32]byte
+	previous os.FileInfo
+	service  *SettlementService
 }
 
 func (s *SettlementService) OperatorFeed(path, operator, retryOperator string) (*OperatorFeed, error) {
@@ -46,11 +49,13 @@ func (f *OperatorFeed) RunOnce(ctx context.Context) (err error) {
 	defer func() {
 		if err != nil {
 			f.applied = [32]byte{}
+			f.previous = nil
 			f.service.ledger.admitted.Store(nil)
 		}
 	}()
 
-	file, e := os.Open(f.path)
+	// A FIFO must never block settlement of earlier attempts.
+	file, e := os.OpenFile(f.path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if e != nil {
 		return e
 	}
@@ -63,44 +68,77 @@ func (f *OperatorFeed) RunOnce(ctx context.Context) (err error) {
 		return ErrUnauthorized
 	}
 	const limit = 1 << 20
+	if info.Size() > limit {
+		return ErrInvalid
+	}
+	if last := f.previous; last != nil && os.SameFile(last, info) && last.Size() == info.Size() && last.ModTime() == info.ModTime() && f.applied != ([32]byte{}) {
+		return nil
+	}
 	raw, e := io.ReadAll(io.LimitReader(file, limit+1))
 	if e != nil {
 		return e
 	}
+	f.previous = info
 	digest := sha256.Sum256(raw)
 	if digest == f.applied {
 		return nil
 	}
-	var batch OperatorBatch
+	var batch *OperatorBatch
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
-	if len(raw) > limit || d.Decode(&batch) != nil || d.Decode(new(any)) != io.EOF || len(batch.Funding)+len(batch.Intents) > 64 {
+	if len(raw) > limit || !utf8.Valid(raw) || d.Decode(&batch) != nil || batch == nil || d.Decode(new(any)) != io.EOF || len(batch.Funding)+len(batch.Intents) > 64 {
 		return ErrInvalid
 	}
-	var result error
-	for i, v := range batch.Funding {
-		if e = f.service.ledger.Fund(ctx, v); e != nil {
-			result = errors.Join(result, fmt.Errorf("funding %d: %w", i, e))
+	// Verify proofs before taking locks. Commit the whole file together so
+	// an invalid later record can never leave a prepared payout behind.
+	active := make(map[string]bool)
+	verified := make(map[Funding]bool, len(batch.Funding))
+	for i := range batch.Funding {
+		proof := &batch.Funding[i]
+		if e = f.service.ledger.verifyFunding(ctx, proof); e != nil {
+			return fmt.Errorf("funding %d: %w", i, e)
+		}
+		program, err := f.service.authority.Program(proof.Program, proof.Version)
+		if err != nil {
+			return err
+		}
+		verified[*proof] = true
+		active[proof.Program] = true
+		if program.CashbackBPS > 0 && program.CashbackStartHeight != "" {
+			active[""] = true
 		}
 	}
 	for i, v := range batch.Intents {
-		if e = f.service.RegisterIntent(ctx, f.actor, v.Request, v.Award, v.TxHash, v.Reason); e != nil {
-			result = errors.Join(result, fmt.Errorf("intent %d: %w", i, e))
+		if e = validateIntent(f.actor, v.Request, v.Award, v.TxHash, v.Reason); e != nil {
+			return fmt.Errorf("intent %d: %w", i, e)
 		}
 	}
-	if result == nil {
-		active := make(map[string]bool)
-		for _, proof := range batch.Funding {
-			active[proof.Program] = true
-			program, _ := f.service.authority.Program(proof.Program, proof.Version)
-			if program.CashbackBPS > 0 && program.CashbackStartHeight != "" {
-				active[""] = true // The cashback dashboard combines campaigns.
-			}
-		}
-		f.service.ledger.admitted.Store(&active)
-		f.applied = digest
+	tx, e := f.service.ledger.begin(ctx)
+	if e != nil {
+		return e
 	}
-	return result
+	defer tx.Rollback(ctx)
+	// Keep the transaction private to this pass. Readers share only the admission pointer.
+	ledger := *f.service.ledger
+	ledger.batch = &payoutBatch{tx: tx, verified: verified}
+	service := *f.service
+	service.ledger = &ledger
+	for i, v := range batch.Funding {
+		if e = ledger.Fund(ctx, v); e != nil {
+			return fmt.Errorf("funding %d: %w", i, e)
+		}
+	}
+	for i, v := range batch.Intents {
+		if e = service.RegisterIntent(ctx, f.actor, v.Request, v.Award, v.TxHash, v.Reason); e != nil {
+			return fmt.Errorf("intent %d: %w", i, e)
+		}
+	}
+	if e = tx.Commit(ctx); e != nil {
+		return e
+	}
+	f.service.ledger.admitted.Store(&active)
+	f.applied = digest
+	return nil
 }
 
 // ReconcilePage rotates past unresolved attempts so one missing receipt cannot
@@ -111,11 +149,20 @@ func (s *SettlementService) ReconcilePage(ctx context.Context, after string) (st
 		return after, e
 	}
 	defer tx.Rollback(ctx)
-	rows, e := tx.Query(ctx, `SELECT DISTINCT award_id FROM l18_payout_attempts WHERE state IN ('prepared','pending_investigation') AND award_id>$1 ORDER BY award_id LIMIT 32`, after)
+	// Fetch the immutable evidence for a bounded page in one guarded read.
+	// The attempt primary key orders the cursor, including on a deep page.
+	rows, e := tx.Query(ctx, `SELECT page.award_id,a.program,a.version,p.beneficiary,p.raw::text,p.tx_hash,p.state,p.attempt
+ FROM (SELECT DISTINCT award_id FROM l18_payout_attempts
+       WHERE state IN ('prepared','pending_investigation') AND award_id>$1
+       ORDER BY award_id LIMIT 32) page
+ JOIN l18_awards a ON a.identity=page.award_id
+ CROSS JOIN LATERAL (SELECT beneficiary,raw,tx_hash,state,attempt FROM l18_payout_attempts
+       WHERE award_id=page.award_id ORDER BY attempt DESC LIMIT 1) p
+ ORDER BY page.award_id`, after)
 	if e != nil {
 		return after, e
 	}
-	ids, e := pgx.CollectRows(rows, pgx.RowTo[string])
+	attempts, e := pgx.CollectRows(rows, pgx.RowToStructByPos[payoutAttempt])
 	if e != nil {
 		return after, e
 	}
@@ -123,19 +170,21 @@ func (s *SettlementService) ReconcilePage(ctx context.Context, after string) (st
 		return after, e
 	}
 	var result error
-	for _, id := range ids {
+	for _, a := range attempts {
 		if ctx.Err() != nil {
 			return after, ctx.Err()
 		}
 		bounded, cancel := context.WithTimeout(ctx, 3*time.Second)
-		state, err := s.Reconcile(bounded, id)
+		worker := *s
+		worker.prefetched = &a
+		state, err := worker.Reconcile(bounded, a.ID)
 		cancel()
-		after = id
+		after = a.ID
 		if err != nil && !(state == statusPendingInvestigation && errors.Is(err, ErrUnavailable)) {
-			result = errors.Join(result, fmt.Errorf("reconcile %s: %w", id, err))
+			result = errors.Join(result, fmt.Errorf("reconcile %s: %w", a.ID, err))
 		}
 	}
-	if len(ids) < 32 {
+	if len(attempts) < 32 {
 		after = ""
 	}
 	return after, result

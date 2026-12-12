@@ -124,7 +124,7 @@ function reward_card_of_another_asset_keeps_the_raw_form() {
 
   const zero = renderToString(<RewardCard reward={{ ...otherReward, claimableRaw: '0' }} headingLevel={2} claimBlocked={false} onClaim={onClaim} />);
   expect(bodyText(zero)).toContain('Nothing to claim');
-  expect(zero).toMatch(/<button\b[^>]*disabled=""[^>]*><span\b[^>]*>Claim<\/span><\/button>/);
+  expect(zero).not.toContain('<button');
   expect(claims).toEqual([]);
 }
 test(reward_card_of_another_asset_keeps_the_raw_form.name, reward_card_of_another_asset_keeps_the_raw_form);
@@ -144,6 +144,24 @@ test('automatic payouts separate the latest payment, review and waiting amounts 
   expect(words).toMatch(/automatically.*Waiting for payout\s+0.135 USDL.*In review\s+0.000001 USDL.*Paid out\s+2.000001 USDL.*Last payout\s+1.000001 USDL/);
   expect(html).not.toMatch(/<button|<a /);
   const paused = renderToString(<PayoutDetails summary={{ ...summary, lastPaidRaw: null, settlement: { available: false } }} />);
-  expect(paused).toContain('Payouts are paused');
+  expect(paused).toContain('Payouts are not open yet');
   expect(paused).toContain('No payout yet');
+});
+
+test('operator and empty creator rows offer no claim action', () => {
+  for (const row of [{ ...reward, claimableRaw: '0' }, { ...reward, programId: 'cashback' }, { ...reward, programId: 'referral' }]) {
+    expect(renderToString(<RewardCard reward={row} headingLevel={2} claimBlocked={false} onClaim={() => undefined} />)).not.toContain('<button');
+  }
+});
+
+test('recent claims sit outside the amounts row with newest transaction first', () => {
+  const first = '0x' + 'a'.repeat(64);
+  const last = '0x' + 'b'.repeat(64);
+  const html = renderToString(<RewardCard reward={reward} headingLevel={2} claimBlocked={false} onClaim={() => undefined}
+    payments={[{transactionHash:first,amountRaw:'1'}, {transactionHash:last,amountRaw:'175500'}]} />);
+  expect(html).toContain('</article><details');
+  expect(html).toContain('0.1755 USDL');
+  expect(html).toContain('0.000001 USDL');
+  expect(html.indexOf('/tx/'+last)).toBeGreaterThan(0);
+  expect(html.indexOf('/tx/'+first)).toBeGreaterThan(html.indexOf('/tx/'+last));
 });

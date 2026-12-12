@@ -34,14 +34,26 @@ type JourneyService struct {
 	releaseDigest, interfaceDigest string
 	sourceStream                   string
 }
+type CreatorClaim struct {
+	TransactionHash string `json:"transactionHash"`
+	AmountRaw       string `json:"amountRaw"`
+}
+
+type CreatorMarket struct {
+	Pool  string `json:"pool"`
+	Token string `json:"token"`
+}
+
 type RewardPage struct {
-	Summary    *PayoutSummary
-	Items      []iface.Reward
-	NextCursor *string
-	Block      Checkpoint
+	CreatorMarkets map[string]CreatorMarket
+	RecentClaims   map[string][]CreatorClaim
+	Summary        *PayoutSummary
+	Items          []iface.Reward
+	NextCursor     *string
+	Block          Checkpoint
 }
 type marketSource struct {
-	NFTID, Pool, Creator                 string
+	NFTID, Pool, Creator, Token          string
 	Height                               uint64
 	BlockHash, TxHash, TxIndex, LogIndex string
 }
@@ -267,7 +279,7 @@ func (s *JourneyService) Preview(ctx context.Context, actor Actor, id string) (F
 // claimedHistory reads the admitted canonical raw-log interface. Completeness is
 // bound to the same source stream and checkpoint as the creation inventory;
 // RPC log windows cannot establish complete history as the chain grows.
-func (s *JourneyService) claimedHistory(ctx context.Context, m marketSource, who string, b Checkpoint) (string, error) {
+func (s *JourneyService) claimedHistory(ctx context.Context, m marketSource, who string, b Checkpoint, recent *[]CreatorClaim) (string, error) {
 	if b.Number < m.Height || s.sourceStream == "" {
 		return "", ErrUnavailable
 	}
@@ -279,7 +291,7 @@ func (s *JourneyService) claimedHistory(ctx context.Context, m marketSource, who
 	total := new(big.Int)
 	var height, transactionIndex, logIndex int64 = -1, -1, -1
 	for {
-		rows, err := tx.Query(ctx, `SELECT l.height,l.transaction_index,l.log_index,l.data,l.topics
+		rows, err := tx.Query(ctx, `SELECT l.height,l.transaction_index,l.log_index,l.data,l.topics,l.transaction_hash
    FROM indexer.indexer_raw_logs_v1 l
    JOIN indexer.indexer_block_completeness_v1 b ON b.chain_id=l.chain_id AND b.stream_id=$1
     AND b.height=l.height AND b.block_hash=l.block_hash AND b.fetch_complete AND b.required_decode_complete
@@ -295,12 +307,13 @@ func (s *JourneyService) claimedHistory(ctx context.Context, m marketSource, who
 		count := 0
 		for rows.Next() {
 			var data, topics []byte
-			if e = rows.Scan(&height, &transactionIndex, &logIndex, &data, &topics); e != nil {
+			var txHash string
+			if e = rows.Scan(&height, &transactionIndex, &logIndex, &data, &topics, &txHash); e != nil {
 				rows.Close()
 				return "", e
 			}
 			var decodedTopics []string
-			if json.Unmarshal(topics, &decodedTopics) != nil || len(decodedTopics) != 3 || len(data) != 32 {
+			if !hash.MatchString(txHash) || json.Unmarshal(topics, &decodedTopics) != nil || len(decodedTopics) != 3 || len(data) != 32 {
 				rows.Close()
 				return "", ErrConflict
 			}
@@ -309,7 +322,16 @@ func (s *JourneyService) claimedHistory(ctx context.Context, m marketSource, who
 				rows.Close()
 				return "", ErrConflict
 			}
-			total.Add(total, values[0].(*big.Int))
+			raw := values[0].(*big.Int)
+			total.Add(total, raw)
+			// The canonical scan is ascending. Retain only the last five payments per NFT.
+			if recent != nil {
+				if len(*recent) == 5 {
+					copy(*recent, (*recent)[1:])
+					*recent = (*recent)[:4]
+				}
+				*recent = append(*recent, CreatorClaim{TransactionHash: txHash, AmountRaw: raw.String()})
+			}
 			count++
 		}
 		e = rows.Err()
@@ -412,7 +434,7 @@ func (s *JourneyService) verifiedCursor(token, who, program string) (rewardCurso
 // source of these rows: the page reads no node and names no chain position.
 // Only a funded award that is not yet paid is claimable, and a paid award
 // counts as claimed; an unfunded award has earned nothing payable yet.
-func (s *JourneyService) cashbackRewards(ctx context.Context, who, cursor string, limit int) (RewardPage, error) {
+func (s *JourneyService) cashbackRewards(ctx context.Context, who, cursor string, limit int, includeSummary bool) (RewardPage, error) {
 	out := RewardPage{Items: []iface.Reward{}}
 	after := ""
 	if cursor != "" {
@@ -463,11 +485,13 @@ func (s *JourneyService) cashbackRewards(ctx context.Context, who, cursor string
 	if e != nil {
 		return out, e
 	}
-	summary, e := s.ledger.summary(ctx, tx, who, cashbackProgram, "")
-	if e != nil {
-		return out, e
+	if includeSummary {
+		summary, e := s.ledger.summary(ctx, tx, who, cashbackProgram, "")
+		if e != nil {
+			return out, e
+		}
+		out.Summary = &summary
 	}
-	out.Summary = &summary
 	if e = tx.Commit(ctx); e != nil {
 		return out, e
 	}
@@ -484,7 +508,7 @@ func (s *JourneyService) rewardCandidates(ctx context.Context, who string, b Che
 		return nil, e
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	rows, e := tx.Query(ctx, `SELECT c.nft_id::text,c.pool,c.creator,c.height,c.block_hash,c.transaction_hash,c.transaction_index::text,c.log_index::text
+	rows, e := tx.Query(ctx, `SELECT c.nft_id::text,c.pool,c.creator,c.height,c.block_hash,c.transaction_hash,c.transaction_index::text,c.log_index::text,c.token
    FROM indexer.indexer_canonical_creations_v1 c
    WHERE c.nft_id>$1::numeric AND c.height<=$2 AND (
     EXISTS (SELECT 1 FROM indexer.indexer_raw_logs_v1 l
@@ -506,7 +530,7 @@ func (s *JourneyService) rewardCandidates(ctx context.Context, who string, b Che
 	batch := []marketSource{}
 	for rows.Next() {
 		var m marketSource
-		if e = rows.Scan(&m.NFTID, &m.Pool, &m.Creator, &m.Height, &m.BlockHash, &m.TxHash, &m.TxIndex, &m.LogIndex); e != nil {
+		if e = rows.Scan(&m.NFTID, &m.Pool, &m.Creator, &m.Height, &m.BlockHash, &m.TxHash, &m.TxIndex, &m.LogIndex, &m.Token); e != nil {
 			rows.Close()
 			return nil, e
 		}
@@ -523,6 +547,10 @@ func (s *JourneyService) rewardCandidates(ctx context.Context, who string, b Che
 	return batch, nil
 }
 func (s *JourneyService) Rewards(ctx context.Context, actor Actor, program, cursor string, limit int) (RewardPage, error) {
+	return s.rewards(ctx, actor, program, cursor, limit, false)
+}
+
+func (s *JourneyService) rewards(ctx context.Context, actor Actor, program, cursor string, limit int, includeSummary bool) (RewardPage, error) {
 	out := RewardPage{Items: []iface.Reward{}}
 	who, e := wallet(actor.Wallet)
 	if e != nil {
@@ -532,7 +560,7 @@ func (s *JourneyService) Rewards(ctx context.Context, actor Actor, program, curs
 		return out, ErrInvalid
 	}
 	if program == cashbackProgram {
-		return s.cashbackRewards(ctx, who, cursor, limit)
+		return s.cashbackRewards(ctx, who, cursor, limit, includeSummary)
 	}
 	rewardStage(ctx, 0, "checkpoint")
 	b, e := s.sourceCheckpoint(ctx)
@@ -560,6 +588,7 @@ func (s *JourneyService) Rewards(ctx context.Context, actor Actor, program, curs
 	// Read wallet candidates in bounded pages, but page the wallet's rewards.
 	// Unrelated markets need no live contract read and cannot consume a page slot.
 	type relevantMarket struct {
+		recent  []CreatorClaim
 		source  marketSource
 		claimed string
 		owner   string
@@ -578,12 +607,13 @@ func (s *JourneyService) Rewards(ctx context.Context, actor Actor, program, curs
 			if err != nil {
 				return out, err
 			}
-			claimed, err := s.claimedHistory(ctx, m, who, b)
+			var recent []CreatorClaim
+			claimed, err := s.claimedHistory(ctx, m, who, b, &recent)
 			if err != nil {
 				return out, err
 			}
 			if owner == who || claimed != "0" {
-				sources = append(sources, relevantMarket{m, claimed, owner})
+				sources = append(sources, relevantMarket{recent, m, claimed, owner})
 				rewardStage(ctx, min(len(sources), limit), "store")
 			}
 			if len(sources) > limit {
@@ -606,11 +636,19 @@ func (s *JourneyService) Rewards(ctx context.Context, actor Actor, program, curs
 	if e != nil {
 		return out, e
 	}
+	out.CreatorMarkets = make(map[string]CreatorMarket, len(sources))
 	for i, relevant := range sources {
 		m := relevant.source
 		p := previews[i]
 		if p.Pool != m.Pool || p.Owner != relevant.owner {
 			return out, ErrConflict
+		}
+		out.CreatorMarkets["creator:"+m.NFTID] = CreatorMarket{Pool: m.Pool, Token: m.Token}
+		if len(relevant.recent) > 0 {
+			if out.RecentClaims == nil {
+				out.RecentClaims = make(map[string][]CreatorClaim)
+			}
+			out.RecentClaims["creator:"+m.NFTID] = relevant.recent
 		}
 		claimed := relevant.claimed
 		claimableRaw := "0"
