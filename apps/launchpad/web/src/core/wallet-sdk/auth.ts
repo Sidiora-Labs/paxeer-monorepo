@@ -1,5 +1,6 @@
 import { measureWalletOperation } from './measurement';
 import { getAddress, type Address, type Hex } from 'viem';
+import { notifyPortfolio } from '@/core/market/live-fill';
 import { decodeV2Contract, SdkClient, HttpError, SnapshotStreamV2, browserStreamTransportV2, type StreamStateV2, type V2ContractTypes } from '@kindle/sdk';
 import { parseSiweMessage } from 'viem/siwe';
 import { WalletSessionController, type AccountScope } from './session';
@@ -285,7 +286,7 @@ export class BrowserIdentitySession {
         if (change.operation === 'upsert' && (!change.position || change.position.wallet.toLowerCase() !== wallet || change.positionId !== change.position.positionId)) throw new Error('Foreign private portfolio position');
         if (change.operation === 'delete' && change.position !== null) throw new Error('Invalid private portfolio deletion');
       }
-      this.privatePortfolio = Object.freeze(portfolio); this.notify();
+      this.privatePortfolio = Object.freeze(portfolio); this.notify(); notifyPortfolio(portfolio);
     };
     const feed = new SnapshotStreamV2({
       transport: { snapshot: (topics, signal) => authorize(() => transport.snapshot(topics, signal)), ticket: (topics, signal) => authorize(() => { if (!transport.ticket) throw new Error('Private stream ticket authority unavailable'); return transport.ticket(topics, signal); }), connect: input => authorize(() => transport.connect(input)) },

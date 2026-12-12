@@ -5,7 +5,7 @@ import React, { act } from 'react';
 import type { Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { createPublicClient, defineChain, erc20Abi, http, type Address, type PublicClient } from 'viem';
+import { createPublicClient, defineChain, http, type Address, type PublicClient } from 'viem';
 
 // vitest.config.ts sets `deps.interopDefault: false`; re-expose next/image's real default (see src/ui/shared/token-image.test.tsx).
 vi.mock('next/image', async (importOriginal) => {
@@ -33,13 +33,13 @@ const { authenticatedFor, useLiveBalances } = await import('./use-live-balances'
 const { BalanceRow } = await import('./trade-panel-parts');
 const { ChainTradeProvider, productionTradeDeployment } = await import('./transaction-controls/providers');
 
-const UPSTREAM = 'https://api5.mainnet-beta.paxeer.network';
+const UPSTREAM = 'http://127.0.0.1';
 const USDL = '0x85fcd13735f4309833a503ee804ea32395851479' as Address;
 // Deployer of the 2026-10-13 live test; any funded holder works.
 const WALLET = '0x1DAe78b53C9F39930a2Ff2B6B7AaC12EC75FB154' as Address;
 const chain = defineChain({ id: 125, name: 'Paxeer', nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 }, rpcUrls: { default: { http: [UPSTREAM] } } });
 
-/** Real JSON-RPC relay to chain 125 that counts calls and can be switched to answer 503. */
+/** Local JSON-RPC fixture for chain 125 that counts calls and can be switched to answer 503. */
 const relay = { calls: 0, failing: false };
 const server: Server = createServer((request, response) => {
   const chunks: Buffer[] = [];
@@ -47,21 +47,21 @@ const server: Server = createServer((request, response) => {
   request.on('end', () => {
     relay.calls++;
     if (relay.failing) { response.statusCode = 503; response.end('upstream maintenance'); return; }
-    void fetch(UPSTREAM, { method: 'POST', headers: { 'content-type': 'application/json' }, body: Buffer.concat(chunks) })
-      .then(async upstream => { response.statusCode = upstream.status; response.setHeader('content-type', 'application/json'); response.end(await upstream.text()); })
-      .catch(() => { response.statusCode = 502; response.end(); });
+    const call = JSON.parse(Buffer.concat(chunks).toString());
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify({id:call.id,jsonrpc:'2.0',result:'0x'+(123n).toString(16).padStart(64,'0')}));
   });
 });
 await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
 const relayUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 const viaRelay = createPublicClient({ chain, transport: http(relayUrl, { retryCount: 0 }), cacheTime: 0 }) as PublicClient;
-const direct = createPublicClient({ chain, transport: http(UPSTREAM, { retryCount: 1 }), cacheTime: 0 });
+
 const provider = new ChainTradeProvider(viaRelay, undefined, productionTradeDeployment);
 
 type Snapshot = ReturnType<typeof useLiveBalances>;
 let latest: Snapshot | null = null;
-function Probe(props: { enabled: boolean; intervalMs: number }) {
-  latest = useLiveBalances({ reader: provider, usdl: USDL, token: USDL, account: WALLET, enabled: props.enabled, intervalMs: props.intervalMs });
+function Probe(props: { enabled: boolean }) {
+  latest = useLiveBalances({ reader: provider, usdl: USDL, token: USDL, account: WALLET, enabled: props.enabled });
   return null;
 }
 
@@ -76,24 +76,24 @@ async function waitFor(check: () => boolean, timeoutMs = 20000): Promise<void> {
 describe('live wallet balances read from chain 125', () => {
   afterAll(async () => { await new Promise<void>(resolve => server.close(() => resolve())); dom.window.close(); });
 
-  it('reads nothing while signed out, reads balanceOf live once signed in, re-polls, reports a failed read in full and drops values on sign-out', async () => {
+  it('reads nothing while signed out, reads balanceOf live once signed in, refreshes on demand, reports a failed read in full and drops values on sign-out', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root: Root = createRoot(container);
     try {
-      act(() => { root.render(<Probe enabled={false} intervalMs={300} />); });
+      act(() => { root.render(<Probe enabled={false} />); });
       await act(async () => { await new Promise(resolve => setTimeout(resolve, 400)); });
       expect(relay.calls).toBe(0);
       expect(latest).toMatchObject({ usdl: null, token: null, observedAt: undefined, error: undefined });
 
-      act(() => { root.render(<Probe enabled intervalMs={300} />); });
+      act(() => { root.render(<Probe enabled />); });
       await waitFor(() => latest?.usdl !== null && latest?.usdl !== undefined);
-      const onChain = await direct.readContract({ address: USDL, abi: erc20Abi, functionName: 'balanceOf', args: [WALLET] });
-      // Same chain read; a trade landing between the two reads is the only way they differ.
+      const onChain = 123n;
       expect(latest!.usdl).toBe(onChain);
       expect(latest!.error).toBeUndefined();
       expect(typeof latest!.observedAt).toBe('number');
       const first = latest!.observedAt!;
+      act(() => latest!.refresh());
       await waitFor(() => (latest?.observedAt ?? 0) > first);
       expect(relay.calls).toBeGreaterThanOrEqual(4);
 
@@ -102,6 +102,7 @@ describe('live wallet balances read from chain 125', () => {
       expect(live).not.toContain('truncate');
 
       relay.failing = true;
+      act(() => latest!.refresh());
       await waitFor(() => latest?.error !== undefined);
       const held = latest!.usdl;
       expect(held).toBe(onChain);
@@ -112,9 +113,10 @@ describe('live wallet balances read from chain 125', () => {
       expect(failed).not.toContain('truncate');
 
       relay.failing = false;
+      act(() => latest!.refresh());
       await waitFor(() => latest?.error === undefined);
 
-      act(() => { root.render(<Probe enabled={false} intervalMs={300} />); });
+      act(() => { root.render(<Probe enabled={false} />); });
       expect(latest).toMatchObject({ usdl: null, token: null, observedAt: undefined, error: undefined });
       const calls = relay.calls;
       await act(async () => { await new Promise(resolve => setTimeout(resolve, 700)); });

@@ -53,7 +53,7 @@ export function useOptimisticReceipt(txHash:`0x${string}`|undefined,confirm?:Str
       canonical=receipt;return receipt;
     });scheduler.current=recovery;
     const register=async()=>{
-      if(registering||registered||signal.signal.aborted)return;
+      if(document.hidden||registering||registered||signal.signal.aborted)return;
       registering=true;
       try{
         const transaction=await publicClient.getTransaction({hash:txHash});if(signal.signal.aborted)return;
@@ -63,7 +63,8 @@ export function useOptimisticReceipt(txHash:`0x${string}`|undefined,confirm?:Str
       }catch(error){if(signal.signal.aborted)return;setResult({hash:txHash,error});timer=setTimeout(()=>void register(),tries++<5?PAXEER_BLOCK_MS:10000);}finally{registering=false;}
     };
     const retry=()=>{if(registered)recovery.wake(txHash);else{clearTimeout(timer);void register();}};retryRegistration.current=retry;
-    void register();return()=>{if(retryRegistration.current===retry)retryRegistration.current=undefined;signal.abort();clearTimeout(timer);recovery.close();if(scheduler.current===recovery)scheduler.current=undefined;};
+    document.addEventListener('visibilitychange',register);
+    void register();return()=>{document.removeEventListener('visibilitychange',register);if(retryRegistration.current===retry)retryRegistration.current=undefined;signal.abort();clearTimeout(timer);recovery.close();if(scheduler.current===recovery)scheduler.current=undefined;};
   },[txHash,publicClient]);
   const topics=confirmTopics(confirm);
   const hint=(payload:unknown)=>{const hash=tradeTxHash(payload);if(txHash&&hash?.toLowerCase()===txHash.toLowerCase())scheduler.current?.wake(txHash);};

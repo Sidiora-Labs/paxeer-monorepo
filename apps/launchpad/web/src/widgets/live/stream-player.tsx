@@ -33,7 +33,7 @@ export type StreamPlayerProps = StreamPlayerBaseProps & (
 );
 
 const terminal: ReadonlySet<StreamPlayerState> = new Set(['ended', 'blocked', 'failed', 'unavailable']);
-const streamPollMs = 5000;
+const streamPollMs = 30_000;
 const heartbeatMs = viewerHeartbeatMs;
 const maxRetries = 4;
 
@@ -74,6 +74,7 @@ function usePolledStream(streamId: string | undefined, accessToken: string | und
     let disposed = false;
     let pending = false;
     const refresh = async () => {
+      if (document.hidden) return;
       if (pending) return;
       pending = true;
       try {

@@ -7,7 +7,7 @@ import { LiveBadge } from '@/widgets/live/live-badge';
 import { ViewerCountChip } from '@/widgets/live/viewer-count-chip';
 
 type DirectoryState = 'loading' | 'unavailable' | 'empty' | 'ready';
-const poolPollMs = 3000;
+const poolPollMs = 60_000;
 
 /** Coin-page livestream: resolves the pool's current stream and hands it to the shared StreamPlayer. */
 export default function LiveStream({ poolAddress, initial }: { poolAddress: string; initial?: InitialPoolStreams }) {
@@ -35,7 +35,7 @@ export default function LiveStream({ poolAddress, initial }: { poolAddress: stri
     }
     initialOwner.current = owner;
     const refresh = async () => {
-      if (pending) return;
+      if (pending || document.hidden) return;
       pending = true;
       try {
         const rows = await getPoolStreams(poolAddress, false);

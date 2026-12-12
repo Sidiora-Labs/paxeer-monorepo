@@ -47,3 +47,26 @@ export function receiptPortfolio(book: ConnectedPortfolioV3Response, { row, pric
       knownRealizedSubtotalUsdlRaw: String(BigInt(summary.knownRealizedSubtotalUsdlRaw) + realized) },
   } };
 }
+
+/** Reprice only the matching asset and preserve incomplete accounting. */
+export function markPortfolio(book: ConnectedPortfolioV3Response, price: LiveFill['price']) {
+  const { positions, summary } = book.data;
+  const token = price.baseAsset.address?.toLowerCase();
+  const decimals = price.baseAsset.decimals;
+  const row = positions.find(p => p.tokenAddress.toLowerCase() === token);
+  const old = row?.markPrice;
+  if (!row || !old || decimals == null || old.baseAsset.decimals !== decimals ||
+      !price.quoteAsset.address || price.quoteAsset.address.toLowerCase() !== old.quoteAsset.address?.toLowerCase() ||
+      row.pricingQuality === 'stale' || price.source.kind === 'gross_execution' ||
+      Date.parse(old.source.observedAt) > Date.parse(price.source.observedAt)) return book;
+  const quantity = BigInt(row.balanceRaw);
+  const value = (mark: { numerator: string; denominator: string }) => quantity * BigInt(mark.numerator) * 1000000n /
+    (BigInt(mark.denominator) * 10n ** BigInt(decimals));
+  const delta = value(price) - value(old);
+  const add = (amount: string | null) => amount === null ? null : String(BigInt(amount) + delta);
+  return { ...book, data: { ...book.data,
+    positions: positions.map(p => p !== row ? p : { ...p, markPrice: price, unrealizedPnlRaw: add(p.unrealizedPnlRaw) }),
+    summary: { ...summary, pricedSubtotalUsdlRaw: add(summary.pricedSubtotalUsdlRaw)!,
+      completeValueUsdlRaw: add(summary.completeValueUsdlRaw) },
+  } };
+}

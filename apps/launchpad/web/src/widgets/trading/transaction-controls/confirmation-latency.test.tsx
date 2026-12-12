@@ -10,7 +10,7 @@ import { ChainTradeProvider, tradeRouterAbi, transactionFingerprint } from './pr
 import { TradeJourney } from './runtime';
 import { TransactionStatus } from './transaction-status';
 
-test('a wallet hash reaches confirmed in the trade panel within one second', async () => {
+test.each(['direct', 'batch', 'wrapped'])('a %s wallet hash reaches confirmed in the trade panel within one second', async mode => {
   vi.useFakeTimers();
   const start = Date.now();
   const address = (n: number): Address => toHex(n, { size: 20 });
@@ -67,12 +67,24 @@ test('a wallet hash reaches confirmed in the trade panel within one second', asy
     revision: 'fake', router, registry, emitter, quoter, spender: router, usdl: token,
     pins: [router, registry, emitter, quoter].map(address => ({ address, runtimeHash: keccak256('0x6001') })),
   });
+  const status = vi.fn().mockResolvedValue({ id: 'pending', status: 200, atomic: true, chainId: '0x7d',
+    receipts: [{ status: '0x1', transactionHash: hash }] });
+  if (mode !== 'direct') {
+    Object.assign(provider, { walletClient: { request: status, account: { address: account }, chain: { id: 125 } } });
+    const key = 'sidiora:pending:1:125:' + account;
+    if (mode === 'batch') {
+      localStorage.setItem(key + ':batch', JSON.stringify({ id: 'pending', action: 'buy', call: { to: router, data: input } }));
+    } else {
+      localStorage.setItem(key, JSON.stringify([{ version: 1, intentId: 'wrapped', from: account, chainId: 125,
+        txHash: hash, submittedAt: start, action: 'buy', actionFingerprint: transactionFingerprint(router, input), innerCall: input }]));
+    }
+  }
   const journey = new TradeJourney(provider, account, localStorage);
   const panel = () => renderToStaticMarkup(<TransactionStatus journey={journey} state={journey.state} />);
   try {
     // Enter exactly where submit receives the wallet's hash, without signing.
-    const registered = journey['register'](hash, 'buy', transactionFingerprint(router, input));
-    expect(panel()).toContain('sent');
+    const registered = mode === 'direct' ? journey['register'](hash, 'buy', transactionFingerprint(router, input)) : undefined;
+    expect(panel()).toContain(mode === 'batch' ? 'Checking wallet batch' : 'sent');
     let confirmedAt = Infinity;
     journey.subscribe(() => {
       if (panel().includes('confirmed')) confirmedAt = Math.min(confirmedAt, Date.now() - start);
@@ -84,6 +96,8 @@ test('a wallet hash reaches confirmed in the trade panel within one second', asy
     expect(confirmedAt).toBeLessThan(1000);
     expect(batches.flat().filter(method => method === 'eth_getTransactionReceipt')).toHaveLength(2);
     expect(batches.length).toBeLessThanOrEqual(6);
+    expect(status.mock.calls.map(([call]) => call.method)).toEqual(mode === 'batch' ? ['wallet_getCallsStatus'] : []);
+    if (mode !== 'direct') expect(batches.flat()).not.toContain('eth_getTransactionByHash');
   } finally {
     journey.close();
     localStorage.clear();

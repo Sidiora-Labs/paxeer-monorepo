@@ -426,7 +426,8 @@ interface ActionButtonProps {
 export function quoteActionState({ quoteUnavailable, quoteRequesting, balancesFresh, side, tokenSymbol }: {
   quoteUnavailable: boolean; quoteRequesting: boolean; balancesFresh: boolean; side: TradeSide; tokenSymbol: string;
 }): TradeActionState {
-  if (quoteRequesting || !balancesFresh) return { kind: 'quote-pending' };
+  if (quoteRequesting) return { kind: 'quote-pending' };
+  if (!balancesFresh) return { kind: 'quote-refresh' };
   if (quoteUnavailable) return { kind: 'quote-refresh' };
   return { kind: 'ready', side, tokenSymbol };
 }
@@ -436,7 +437,7 @@ export function TradeQuoteNotices({ priceMoved, staleQuoteCause, error, onRefres
 }) {
   return (
     <>
-      {priceMoved ? (
+      {priceMoved || staleQuoteCause === 'aged' ? (
         <NoticeBar tone="warning" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={onRefresh}>Refresh</Button>}>
           {staleQuoteCause === 'aged' ? 'The price is out of date. Refresh to see the current price.' : 'The price moved. Refresh to see the new price.'}
         </NoticeBar>

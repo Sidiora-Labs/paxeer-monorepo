@@ -67,3 +67,28 @@ it('requires an exact atomic approval and never retries an ambiguous batch', asy
     expect.objectContaining({ from: sender, chainId: '0x7d', calls, atomicRequired: true }),
   ] }, { retryCount: 0 });
 });
+
+it('backs off and stops checking a pending batch without resubmitting', async () => {
+  vi.useFakeTimers();
+  const request = vi.fn().mockResolvedValueOnce({ id: 'pending' }).mockResolvedValue({ status: 100 });
+  const wallet = { chain, account, request } as unknown as WalletClient;
+  const done = expect(sendAtomic(wallet, sender, [approvalCall(token, spender)])).rejects.toThrow(/pending/);
+  await vi.advanceTimersByTimeAsync(440);
+  expect(request).toHaveBeenCalledTimes(3);
+  await vi.advanceTimersByTimeAsync(879);
+  expect(request).toHaveBeenCalledTimes(3);
+  await vi.advanceTimersByTimeAsync(60000);
+  await done;
+  expect(request).toHaveBeenCalledTimes(7);
+  expect(request.mock.calls.filter(([call]) => call.method === 'wallet_sendCalls')).toHaveLength(1);
+});
+
+it('bounds an unresponsive wallet status lookup', async () => {
+  vi.useFakeTimers();
+  const request = vi.fn().mockResolvedValueOnce({ id: 'pending' }).mockReturnValue(new Promise(() => {}));
+  const wallet = { chain, account, request } as unknown as WalletClient;
+  const done = expect(sendAtomic(wallet, sender, [approvalCall(token, spender)])).rejects.toThrow(/pending/);
+  await vi.advanceTimersByTimeAsync(5000);
+  await done;
+  expect(request).toHaveBeenCalledTimes(2);
+});

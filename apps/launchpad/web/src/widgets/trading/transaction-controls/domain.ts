@@ -221,6 +221,7 @@ export function tradeLimits(
   });
 }
 export interface TxAttempt {
+  innerCall?: `0x${string}`;
   intentId: string;
   chainId: 125;
   from: string;
@@ -405,6 +406,8 @@ export function serializePending(
       record.nonce === undefined || (Number.isSafeInteger(record.nonce) && record.nonce >= 0),
       'invalid_pending_nonce'
     );
+    if (record.innerCall !== undefined)
+      requireThat(['buy','sell'].includes(record.action) && /^0x(?:[0-9a-f]{2}){4,4096}$/i.test(record.innerCall), 'invalid_inner_call');
     if (record.replacementHash !== undefined) hash(record.replacementHash);
   }
   return JSON.stringify(
@@ -436,6 +439,7 @@ export function serializePending(
           nonce: a.nonce,
           action: a.action,
           actionFingerprint: a.actionFingerprint,
+          innerCall: a.innerCall,
           replacementHash: a.replacementHash,
         };
       })

@@ -64,7 +64,7 @@ export interface LiveDirectory {
 export const liveDirectoryMaxPages = 5;
 /** Rows per `/v2/streams/live` page (media/livestream accepts 1 to 100). */
 export const liveDirectoryPageSize = 100;
-const liveDirectoryRefreshMs = 10_000;
+const liveDirectoryRefreshMs = 30_000;
 const featuredCount = 6;
 const statsBatchLimit = 50;
 const empty: LiveDirectoryEntry[] = [];

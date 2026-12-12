@@ -247,7 +247,7 @@ async function slowBalanceRpcSettlesAcrossRefreshIdentityAndVisibility() {
   const provider = new ChainTradeProvider(client, undefined, productionTradeDeployment);
   let latest: LiveBalances | undefined;
   function Surface({ account, scope = 'pool-a' }: { account: Address; scope?: string }) {
-    latest = useLiveBalances({ reader: provider, usdl, token, account, enabled: true, scope, intervalMs: 4000 });
+    latest = useLiveBalances({ reader: provider, usdl, token, account, enabled: true, scope });
     return createElement('output', null, latest.usdl?.toString() ?? 'waiting');
   }
   const container = document.createElement('div'); document.body.appendChild(container);

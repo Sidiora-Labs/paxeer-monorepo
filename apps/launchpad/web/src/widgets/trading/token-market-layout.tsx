@@ -156,7 +156,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const { refetch } = snapshot;
   useEffect(() => {
     if (!indexing) return;
-    const timer = setInterval(() => { void refetch(); }, INDEXING_RECHECK_MS);
+    const timer = setInterval(() => { if (!document.hidden) void refetch(); }, INDEXING_RECHECK_MS);
     return () => clearInterval(timer);
   }, [indexing, refetch]);
   /**

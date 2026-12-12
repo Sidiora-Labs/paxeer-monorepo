@@ -120,3 +120,34 @@ export function projectStats(stats: Stats, { row, price, spotWad }: LiveFill): S
     priceChangeBps5m: change(stats.priceChangeBps5m), priceChangeBps1h: change(stats.priceChangeBps1h),
     priceChangeBps6h: change(stats.priceChangeBps6h), priceChangeBps24h: change(stats.priceChangeBps24h) };
 }
+
+// Piggyback on topics already admitted to the shared stream. No extra socket or snapshot.
+const prices = new Set<(price: LiveFill['price']) => void>();
+const trades = new Set<(trade: Trade) => void>();
+export function onStreamPrice(listener: (price: LiveFill['price']) => void) {
+  prices.add(listener);
+  return () => { prices.delete(listener); };
+}
+export function onStreamTrade(listener: (trade: Trade) => void) {
+  trades.add(listener);
+  return () => { trades.delete(listener); };
+}
+export function observeMarketPayload(topic: string, payload: unknown) {
+  if (!payload || typeof payload !== 'object') return;
+  if (topic.startsWith('market.price.') && 'baseAsset' in payload) {
+    for (const listener of prices) listener(payload as LiveFill['price']);
+  }
+  if (topic.startsWith('market.trades.') && 'position' in payload) {
+    for (const listener of trades) listener(payload as Trade);
+  }
+}
+
+type PortfolioUpdate = V2ContractTypes['PortfolioUpdate'];
+const portfolioListeners = new Set<(update: PortfolioUpdate) => void>();
+export function onPortfolioUpdate(listener: (update: PortfolioUpdate) => void) {
+  portfolioListeners.add(listener);
+  return () => { portfolioListeners.delete(listener); };
+}
+export function notifyPortfolio(update: PortfolioUpdate) {
+  for (const listener of portfolioListeners) listener(update);
+}

@@ -62,7 +62,7 @@ function agedPriceIsNamedAged() {
     const aged = currentTradeQuote(state, { ...context }, quote.expiresAt);
     expect(aged.quote).toBeUndefined();
     expect(aged.staleQuote).toBe(quote);
-    expect(aged.priceMoved).toBe(true);
+    expect(aged.priceMoved).toBe(false);
     expect(aged.staleQuoteCause).toBe('aged');
     inspectNotices(aged, 'The price is out of date. Refresh to see the current price.');
   }
@@ -72,14 +72,11 @@ test(agedPriceIsNamedAged.name, agedPriceIsNamedAged);
 function movedPriceKeepsItsNotice() {
   for (const now of [quote.expiresAt - 1, quote.expiresAt]) {
     for (const changed of [{ ...context, inputRaw: context.inputRaw + 1n }, { ...context, opticalRevision: 'updated' }, undefined]) {
-      const moved = currentTradeQuote({ quote }, changed, now);
-      expect(moved.quote).toBeUndefined();
-      expect(moved.staleQuote).toBe(quote);
-      expect(moved.priceMoved).toBe(true);
-      expect(moved.staleQuoteCause).toBe('moved');
-      inspectNotices(moved, 'The price moved. Refresh to see the new price.');
+      const cleared = currentTradeQuote({ quote }, changed, now);
+      expect(cleared.staleQuote).toBeUndefined();
+      expect(cleared.priceMoved).toBe(false);
     }
-    const refused = currentTradeQuote({ staleQuote: quote, staleQuoteReason: 'simulation' }, context, now);
+    const refused = currentTradeQuote({ staleQuote: quote, staleQuoteReason: 'movement' }, context, now);
     expect(refused.quote).toBeUndefined();
     expect(refused.staleQuote).toBe(quote);
     expect(refused.priceMoved).toBe(true);

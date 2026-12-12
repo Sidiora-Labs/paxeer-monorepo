@@ -96,8 +96,10 @@ beforeAll(async () => {
     request.on('data', chunk => chunks.push(Buffer.from(chunk)));
     request.on('end', () => {
       const body = Buffer.concat(chunks).toString();
-      const rpc = JSON.parse(body) as { method: string; params: [{ to: string; data: string }, string] };
-      if (rpc.method === 'eth_call') calls.push({ ...rpc.params[0], block: rpc.params[1] });
+      const payload = JSON.parse(body);
+      for (const rpc of Array.isArray(payload) ? payload : [payload]) {
+        if (rpc.method === 'eth_call') calls.push({ ...rpc.params[0], block: rpc.params[1] });
+      }
       const forward = () => {
         if (failing) { response.destroy(); return; }
         void originalFetch(rpcUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
@@ -241,11 +243,12 @@ async function balanceBelongsOnlyToTheCurrentSession() {
   expect(container.textContent).not.toContain('40.00');
 }
 
-async function balancePollsOnlyWhileVisible() {
+async function balanceRefreshesOnlyWhileVisible() {
   const { figure } = await renderHeader();
   await settle(() => figure() === '36.36');
   await setBalance(37_000_000n);
-  await settle(() => figure() === '37.00', 17_000);
+  await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  await settle(() => figure() === '37.00');
   expect(calls).toHaveLength(2);
   await act(async () => visibility('hidden'));
   await setBalance(38_000_000n);
@@ -261,4 +264,4 @@ test(pillShowsTheUsdlBalanceOfTheWallet.name, pillShowsTheUsdlBalanceOfTheWallet
 test(pillSaysUsdlBalanceInTitleAndLabel.name, pillSaysUsdlBalanceInTitleAndLabel);
 test(pillShowsADashWhenTheReadFails.name, pillShowsADashWhenTheReadFails, 30_000);
 test(balanceBelongsOnlyToTheCurrentSession.name, balanceBelongsOnlyToTheCurrentSession);
-test(balancePollsOnlyWhileVisible.name, balancePollsOnlyWhileVisible, 40_000);
+test(balanceRefreshesOnlyWhileVisible.name, balanceRefreshesOnlyWhileVisible, 40_000);

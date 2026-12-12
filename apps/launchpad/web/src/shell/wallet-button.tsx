@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useMemo, type ReactNode } from 'react';
 import Link from 'next/link';
 import type { Address } from 'viem';
 import { usePathname } from 'next/navigation';
@@ -22,75 +22,16 @@ import WalletModal from './wallet-modal';
 import { closeAccountMenu, openAccountMenu, useAccountMenu } from './account-menu-store';
 import { WalletMark } from './sign-in-wallet-row';
 
-import { onReceipt } from '@/core/market/live-fill';
+import { useLiveBalances } from '@/widgets/trading/use-live-balances';
 
 function useHeaderUsdlBalance(account: Address | null, epoch: number | undefined) {
-  const key = account ? `${account.toLowerCase()}|${epoch}` : null;
-  const [state, setState] = useState<{
-    key: string;
-    balance: bigint | null;
-    failed: boolean;
-  } | null>(null);
-
-  useEffect(() => {
-    if (!account || !key) {
-      setState(null);
-      return;
-    }
-    const reader = homeBalanceReader({
-      registryNumber: 0,
-      chainId: 125,
-      rpcUrl: getPaxeerRpcUrl(),
-      walletNetwork: null,
-    });
-    let live = true;
-    let pending = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let controller: AbortController | undefined;
-    const visible = () => document.visibilityState !== 'hidden';
-    const poll = async () => {
-      if (!live || pending || !visible()) return;
-      clearTimeout(timer);
-      pending = true;
-      controller = new AbortController();
-      try {
-        const balance = await reader.readBalance(USDL_ADDRESS, account, undefined, controller.signal);
-        if (live && !controller.signal.aborted) setState({ key, balance, failed: false });
-      } catch {
-        if (live && !controller.signal.aborted) setState({ key, balance: null, failed: true });
-      } finally {
-        pending = false;
-        controller = undefined;
-        if (live && visible()) timer = setTimeout(() => void poll(), 1000);
-      }
-    };
-    const release = onReceipt(({ row, price }) => {
-      if (row.sender.toLowerCase() !== account.toLowerCase() || price.quoteAsset.address?.toLowerCase() !== USDL_ADDRESS.toLowerCase()) return;
-      controller?.abort();
-      setState(previous => {
-        if (previous?.key !== key || previous.balance === null) return previous;
-        const balance = previous.balance + (row.side === 'buy' ? -1n : 1n) * BigInt(row.usdlAmountRaw);
-        return { ...previous, balance: balance < 0n ? null : balance };
-      });
-    });
-    const onVisibility = () => {
-      if (visible()) void poll();
-      else clearTimeout(timer);
-    };
-    window.addEventListener('incipio:fees-claimed', onVisibility);
-    document.addEventListener('visibilitychange', onVisibility);
-    void poll();
-    return () => {
-      live = false;
-      release();
-      clearTimeout(timer);
-      controller?.abort();
-      window.removeEventListener('incipio:fees-claimed', onVisibility);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [account, key]);
-
-  return key !== null && state?.key === key ? state : null;
+  const reader = useMemo(() => account ? homeBalanceReader({
+    registryNumber: 0, chainId: 125, rpcUrl: getPaxeerRpcUrl(), walletNetwork: null,
+  }) : null, [account]);
+  const { usdl, error } = useLiveBalances({
+    reader, account, usdl: USDL_ADDRESS, token: null, enabled: !!account, header: true, scope: String(epoch),
+  });
+  return usdl === null && !error ? null : { balance: error ? null : usdl, failed: !!error };
 }
 
 /** Round icon button in the bar: 36 px on a phone, 40 px from md, one step lighter than the bar. */
@@ -135,7 +76,7 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
 
   const wallet = session?.session.wallet ?? null;
   const profile = useProfile(wallet);
-  const balance = useHeaderUsdlBalance(session && address ? address : null, session?.epoch);
+  const balance = useHeaderUsdlBalance(session && address && wallet?.toLowerCase() === address.toLowerCase() ? address : null, session?.epoch);
 
   const { disconnectAsync } = useDisconnect();
   const embedded = connector?.id === PAXEER_CONNECTOR_ID;

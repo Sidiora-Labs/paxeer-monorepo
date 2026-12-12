@@ -1,3 +1,4 @@
+import { observeMarketPayload } from '@/core/market/live-fill';
 /**
  * Public market data stream: core/api `GET /v2/snapshots` + WS `/v2/stream`
  * (api-sockets role). One shared, reference-counted connection per SdkClient
@@ -137,6 +138,7 @@ export class CanonicalDataStream {
         this.snapshots.set(event.topic, { topic: event.topic, payload: event.payload, sequence: event.sequence, revision: event.revision, watermark: event.watermark });
       },
       onEvent: event => {
+        observeMarketPayload(event.topic, event.payload);
         const generation = this.generation;
         const fanout = (value: V2StreamEvent) => { if (generation !== this.generation) return; for (const member of [...this.members.values()]) if (generation === this.generation && [...this.members.values()].includes(member) && !this.unready.has(member) && member.topics.includes(value.topic)) { try { member.onEvent(structuredClone(value)); } catch (error) { report(member, error); } } };
         if (/^(?:market\.(?:candles|price|stats)\.|private\.portfolio\.)/.test(event.topic)) {

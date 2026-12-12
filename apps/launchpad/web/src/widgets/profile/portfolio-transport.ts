@@ -9,6 +9,7 @@ import { pnlApiUrl } from '@/core/sdk-config';
 import { retryTransientOnly } from '@/core/transient-retry';
 import { normalizeAddress, rawInteger, uint256Revision } from './account-disclosure';
 import { AccountApiError, accountRequest, accountSession, readPortfolio, requireAccount, type TrackedPortfolio } from './account-transport';
+import { usePortfolioEvents } from './use-portfolio-events';
 import { usePrivateAccountQuery } from './use-private-account-query';
 
 export type PortfolioWindow = '1D' | '1W' | '1M';
@@ -226,15 +227,17 @@ export function usePortfolio(wallet: string, isOwner?: boolean): PortfolioRead {
     queryFn: ({ signal }) => readPublicPortfolio(address, undefined, signal),
     enabled: !owner && /^0x[0-9a-f]{40}$/.test(address),
     ...retryTransientOnly,
-    staleTime: 0, refetchInterval: 1000,
+    staleTime: 0, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
+  const publicData = usePortfolioEvents(!owner && /^0x[0-9a-f]{40}$/.test(address) ? address : undefined,
+    undefined, publicQuery.data, publicQuery.refetch);
   if (owner) {
     const refetch = () => { void privateQuery.refetch(); };
     // The page says this is the owner's view but no session for this wallet is installed: that is a sign-in prompt, not a load.
     if (!privateQuery.owner) return { loadable: { state: 'error', error: new AccountApiError(401, 'AUTH_REQUIRED'), retry: refetch }, source: 'private', owner: true, refetch };
     return { loadable: loadable({ status: privateQuery.status, data: privateQuery.data, error: privateQuery.error, refetch: privateQuery.refetch }, privatePortfolioOperation), source: 'private', owner: true, refetch };
   }
-  return { loadable: loadable(publicQuery, publicPortfolioOperation), source: 'public', owner: false, refetch: () => { void publicQuery.refetch(); } };
+  return { loadable: loadable({ ...publicQuery, data: publicData }, publicPortfolioOperation), source: 'public', owner: false, refetch: () => { void publicQuery.refetch(); } };
 }
 
 export const noPublicHistory: Unsupported = unsupported(historyOperation, null, 'Only the owner of this wallet can see its value history.');

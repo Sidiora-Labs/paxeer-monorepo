@@ -187,6 +187,7 @@ export class ReceiptRecoveryScheduler {
     private readonly observe?: (observation: RecoveryObservation) => void,
   ) {
     schedulers.add(this);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.visibility);
   }
 
   watch(
@@ -249,11 +250,17 @@ export class ReceiptRecoveryScheduler {
     this.jobs.clear();
     this.quarantine.clear();
     schedulers.delete(this);
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.visibility);
   }
+
+  private visibility = () => {
+    for (const job of this.jobs.values()) job.due = Date.now();
+    this.pump();
+  };
 
   private pump(): void {
     clearTimeout(this.timer);
-    if (this.closed) return;
+    if (this.closed || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
     const now = Date.now();
     for (const [key, job] of this.jobs) {
       if (activeReaders >= 4) return;

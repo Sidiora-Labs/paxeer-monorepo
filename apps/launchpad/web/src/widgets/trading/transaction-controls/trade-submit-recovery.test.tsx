@@ -227,7 +227,7 @@ async function walletRefusalPreservesTradeAndExpiredQuoteRequestsOnePrice() {
     expect(button('Place trade').disabled).toBe(false);
 
     const fresh = journey.state.quote!;
-    expect(currentTradeQuote({ quote: fresh }, { ...context, inputRaw: context.inputRaw + 1n }, Date.now()).priceMoved).toBe(true);
+    expect(currentTradeQuote({ quote: fresh }, { ...context, inputRaw: context.inputRaw + 1n }, Date.now()).priceMoved).toBe(false);
     holdSimulation = true;
     await act(async () => { button('Place trade').click(); });
     await until(() => !!heldSimulation);
@@ -235,7 +235,7 @@ async function walletRefusalPreservesTradeAndExpiredQuoteRequestsOnePrice() {
     await act(async () => { heldSimulation!(); heldSimulation = undefined; await settled; });
     expect((await settled as Error).message).toBe('Simulation expired; review again');
     expect(journey.state).toMatchObject({ quoteStatus: 'stale', staleQuoteReason: 'simulation' });
-    expect(host.textContent).toContain('The price moved. Refresh to see the new price.');
+    expect(host.textContent).not.toContain('The price moved. Refresh to see the new price.');
     expect(button('Refresh price').disabled).toBe(false);
 
     await act(async () => { button('Refresh price').click(); });
@@ -243,14 +243,14 @@ async function walletRefusalPreservesTradeAndExpiredQuoteRequestsOnePrice() {
     await approve(0n);
     await act(async () => { button('Place trade').click(); await settled; });
     expect(journey.state).toMatchObject({ quoteStatus: 'stale', staleQuoteReason: 'simulation' });
-    expect(host.textContent).toContain('The price moved. Refresh to see the new price.');
+    expect(host.textContent).not.toContain('The price moved. Refresh to see the new price.');
     expect(button('Refresh price').disabled).toBe(false);
     expect(walletPrompts).toBe(3);
     expect(await client.getTransactionCount({ address: account })).toBe(nonce + 1);
     expect(journey.state.attempts).toHaveLength(0);
     balancesFresh = false;
     await act(async () => { root.render(<Surface />); });
-    expect(button('Getting price...').disabled).toBe(true);
+    expect(button('Refresh price').disabled).toBe(false);
     balancesFresh = true;
     await act(async () => { root.render(<Surface />); });
     expect(button('Getting price...')).toBeUndefined();

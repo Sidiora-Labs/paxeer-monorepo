@@ -1,4 +1,4 @@
-import { approvalCall, sendAtomic, sendOrder, supportsAtomic } from "./order-wallet";
+import { BatchFailed, checkAtomic, loadBatch, type BatchRecord, approvalCall, sendAtomic, sendOrder, supportsAtomic } from "./order-wallet";
 import { getAddress, maxUint256, encodeFunctionData, erc20Abi, type Hash } from 'viem';
 import type { AccountScope } from '@/core/wallet-sdk/session';
 import { isWalletRefusal } from '../trade-copy';
@@ -31,6 +31,10 @@ import {
   type ActualFill,
 } from './providers';
 
+function priceChanged(error: unknown) {
+  return /slippage exceeded|insufficient.output|below.minimum|price moved/i.test(failureReason(error));
+}
+
 const signingAccounts = new Set<string>();
 const unresolvedAccounts = new Map<string, Set<string>>();
 
@@ -55,7 +59,8 @@ export type JourneyObservation = {
 export interface JourneyState {
   quote?: QuoteEnvelope;
   staleQuote?: QuoteEnvelope;
-  staleQuoteReason?: 'simulation' | 'submission';
+  staleQuoteReason?: 'simulation' | 'submission' | 'movement';
+  batch?: 'checking' | 'pending';
   quoteStatus?: 'idle' | 'requesting' | 'executable' | 'stale' | 'unavailable';
   quoteError?: string;
   signing: boolean;
@@ -102,6 +107,15 @@ export class TradeJourney {
       provider.readReceipt(attempt, signal)
     );
     const restored = this.store.load();
+    if (this.provider.walletClient && this.provider.deployment) {
+      try {
+        const batch = loadBatch(storage, this.batchKey, this.provider.deployment.router);
+        if (batch) {
+          this.patch({ batch: 'pending' });
+          void this.resumeBatch();
+        }
+      } catch { this.patch({ storageError: 'Corrupt batch storage' }); }
+    }
     if (restored.corrupt)
       this.patch({
         storageError:
@@ -121,6 +135,37 @@ export class TradeJourney {
             )
         );
     }
+  }
+  private get batchKey() { return this.store.key + ':batch'; }
+  async resumeBatch() {
+    if (this.closed || this.state.batch !== 'pending' || !this.provider.walletClient) return;
+    this.patch({ batch: 'checking' });
+    try {
+      const batch = loadBatch(this.storage, this.batchKey, this.provider.deployment.router);
+      if (!batch || batch.action === 'swap') throw new Error('Missing batch');
+      const hash = await checkAtomic(this.provider.walletClient, getAddress(this.account), batch.id, this.closing.signal);
+      if (this.closed) return;
+      const fingerprint = transactionFingerprint(batch.call.to, batch.call.data);
+      const existing = this.updates.get(hash.toLowerCase());
+      if (existing && existing.attempt.actionFingerprint !== fingerprint) throw new Error('Order mismatch');
+      if (!existing) {
+        this.provider.atomicCalls.set(hash, batch.call.data);
+        await this.register(hash, batch.action, fingerprint);
+      }
+      this.finishBatch();
+    } catch (error) {
+      if (error instanceof BatchFailed) {
+        this.finishBatch();
+        this.patch({ quoteError: error.message });
+      } else this.patch({ batch: 'pending' });
+    }
+  }
+  private finishBatch() {
+    if (!this.state.storageError) {
+      try { this.storage.removeItem(this.batchKey); }
+      catch { this.patch({ storageError: 'Unable to clear batch storage.' }); }
+    }
+    this.patch({ batch: undefined });
   }
   subscribe(listener: () => void) {
     this.listeners.add(listener);
@@ -199,6 +244,7 @@ export class TradeJourney {
   }
   private assertNoUnresolved() {
     if (
+      this.state.batch || this.storage.getItem(this.batchKey) ||
       signingAccounts.has(this.account.toLowerCase()) ||
       (unresolvedAccounts.get(this.account.toLowerCase())?.size ?? 0) > 0 ||
       [...this.updates.values()].some(
@@ -230,6 +276,7 @@ export class TradeJourney {
       submittedAt: Date.now(),
       action,
       actionFingerprint: fingerprint,
+      innerCall: this.provider.atomicCalls?.get(hash),
     };
     if (this.closed) {
       const owner = this.account.toLowerCase(),
@@ -426,7 +473,12 @@ export class TradeJourney {
     if (needsApproval) {
       await this.provider.publicClient.call({ account, ...approval });
     } else {
-      const proof = await this.provider.simulate(context, quote, minimum, deadline, signal);
+      const proof = await this.provider.simulate(context, quote, minimum, deadline, signal).catch(error => {
+        if (!signal.aborted && this.state.quote === quote && priceChanged(error)) {
+          this.patch({ quote: undefined, staleQuote: quote, staleQuoteReason: 'movement', quoteStatus: 'stale' });
+        }
+        throw error;
+      });
       if (!simulationAllowed(context, proof, quote)) throw new Error('Refresh the order price.');
     }
     signal.throwIfAborted();
@@ -443,7 +495,18 @@ export class TradeJourney {
       try {
         let hash: Hash;
         if (atomic) {
-          hash = await sendAtomic(wallet, account, [approval, trade]);
+          try {
+            hash = await sendAtomic(wallet, account, [approval, trade], id => {
+              const batch: BatchRecord = { id, action: context.isBuy ? 'buy' : 'sell', call: trade };
+              this.patch({ batch: 'checking' });
+              try { this.storage.setItem(this.batchKey, JSON.stringify(batch)); }
+              catch { this.patch({ storageError: 'Batch sent. Local recovery storage unavailable. Check wallet activity.' }); }
+            });
+          } catch (error) {
+            if (error instanceof BatchFailed) this.finishBatch();
+            else if (this.state.batch) this.patch({ batch: 'pending' });
+            throw error;
+          }
           this.provider.atomicCalls.set(hash, trade.data);
         } else {
           if (needsApproval) {
@@ -461,7 +524,9 @@ export class TradeJourney {
           }
           hash = await sendOrder(wallet, account, trade);
         }
-        return await this.register(hash, context.isBuy ? 'buy' : 'sell', transactionFingerprint(router, trade.data));
+        const attempt = await this.register(hash, context.isBuy ? 'buy' : 'sell', transactionFingerprint(router, trade.data));
+        if (atomic) this.finishBatch();
+        return attempt;
       } finally {
         signingAccounts.delete(this.account.toLowerCase());
         this.patch({ signing: false });
@@ -593,7 +658,7 @@ export class TradeJourney {
         this.patch({
           quote: undefined,
           staleQuote: quote,
-          staleQuoteReason: 'simulation',
+          staleQuoteReason: priceChanged(error) ? 'movement' : 'simulation',
           quoteStatus: 'stale',
           quoteError: `${failureReason(error)}. Refresh quote before signing.`,
         });

@@ -48,7 +48,7 @@ const marketRetryPolicy = {
  * resync-on-visible for live streams.
  */
 export const cachePolicy = {
-  REALTIME: { staleTime: 5_000, gcTime: 60_000, refetchInterval: 10_000 },
+  REALTIME: { staleTime: 5_000, gcTime: 60_000, refetchInterval: 30_000 },
   FAST: { staleTime: 10_000, gcTime: 120_000, refetchInterval: 30_000 },
   STANDARD: { staleTime: 30_000, gcTime: 5 * 60_000 },
   SLOW: { staleTime: 5 * 60_000, gcTime: 30 * 60_000 },

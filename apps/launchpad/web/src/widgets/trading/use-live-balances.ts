@@ -1,30 +1,21 @@
 'use client';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { onReceipt } from '@/core/market/live-fill';
 import type { Address } from 'viem';
+import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
+import { onReceipt, onStreamTrade } from '@/core/market/live-fill';
 import { failureReason } from './transaction-controls/runtime';
 
-/** The one chain read the panel needs: ERC-20 `balanceOf` at the latest block (ChainTradeProvider.readBalance). */
 export interface BalanceReader { readBalance(token: Address, account: Address, blockNumber?: bigint, signal?: AbortSignal): Promise<bigint> }
 
-/**
- * A wallet balance may be read and shown only for an authenticated account
- * session (the header's sign-in) of exactly the connected wallet. A connected
- * or auto-reconnected wallet without that session is signed out.
- */
 export function authenticatedFor(walletSelected: boolean, connected: string | null | undefined, sessionWallet: string | null | undefined): boolean {
   return walletSelected && !!connected && !!sessionWallet && connected.toLowerCase() === sessionWallet.toLowerCase();
 }
 
-/** Re-read cadence while signed in; stays inside the 10s freshness gate trade execution enforces. */
-export const BALANCE_POLL_MS = 1000;
-
 export interface LiveBalances {
   usdl: bigint | null;
   token: bigint | null;
-  /** Time of the last successful chain read. */
   observedAt: number | undefined;
-  /** Full reason of the most recent failed read; cleared by the next successful read. */
   error: string | undefined;
   refresh(): void;
 }
@@ -34,81 +25,125 @@ export interface LiveBalanceArgs {
   usdl: Address | null;
   token: Address | null;
   account: Address | null;
-  /** Only an authenticated session for `account` may read; otherwise nothing is held or shown. */
   enabled: boolean;
-  /** Changes whenever previously read values must be discarded (pool, session epoch). */
   scope?: string;
-  intervalMs?: number;
+  header?: boolean;
 }
 
-/**
- * Live USDL and token balances of the signed-in wallet, read straight from
- * chain 125 and re-read every BALANCE_POLL_MS while the page is visible. When
- * the session ends or the account changes, held values are dropped at once.
- */
-export function useLiveBalances({ reader, usdl, token, account, enabled, scope = '', intervalMs = BALANCE_POLL_MS }: LiveBalanceArgs): LiveBalances {
-  const empty = { usdl: null, token: null, observedAt: undefined, error: undefined };
-  const [state, setState] = useState<Omit<LiveBalances, 'refresh'> & { key?: string; reader?: BalanceReader | null }>(empty);
+const empty = { usdl: null, token: null, observedAt: undefined, error: undefined };
+type Reading = Omit<LiveBalances, 'refresh'>;
+
+// The header and panel can observe the same receipt. Share only simultaneous,
+// immutable block reads on chain 125, never cache a latest balance.
+const pinned = new Map<string, Promise<bigint>>();
+function readPinned(reader: BalanceReader, asset: Address, owner: Address, height: bigint) {
+  const key = [asset, owner, height].join('|').toLowerCase();
+  const pending = pinned.get(key);
+  if (pending) return pending;
+  const read = reader.readBalance(asset, owner, height).finally(() => pinned.delete(key));
+  pinned.set(key, read);
+  return read;
+}
+
+export function useLiveBalances({ reader, usdl, token, account, enabled, scope = '', header = false }: LiveBalanceArgs): LiveBalances {
+  const [state, setState] = useState<Reading & { key?: string; reader?: BalanceReader }>(empty);
   const refreshRef = useRef<() => void>(() => {});
-  const active = enabled && !!reader && !!usdl && !!token && !!account;
-  const key = active ? `${account!.toLowerCase()}|${usdl!.toLowerCase()}|${token!.toLowerCase()}|${scope}` : '';
+  const key = enabled && account && usdl && (token || header) ? [account, usdl, token, scope].join('|').toLowerCase() : '';
 
   useEffect(() => {
     setState(empty);
-    if (!active) return;
-    let live = true;
-    let pending = false;
+    if (!key || !reader || !account || !usdl) return;
+    let held: Reading = empty;
+    const commit = (next: Reading) => {
+      held = next;
+      setState({ ...next, key, reader });
+    };
     let timer: ReturnType<typeof setTimeout> | undefined;
     let controller: AbortController | undefined;
-    const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
-    const poll = async () => {
-      if (!live || pending || !visible()) return;
+    let proof: { height: bigint; expected: Reading; tries: number } | undefined;
+    const stop = () => {
       clearTimeout(timer);
-      pending = true;
+      controller?.abort();
+      controller = undefined;
+    };
+    const visible = () => document.visibilityState !== 'hidden';
+    const refresh = async () => {
+      if (controller || !visible()) return;
+      clearTimeout(timer);
       controller = new AbortController();
+      const { signal } = controller;
+      const check = proof;
+      const read = (asset: Address) => check
+        ? readPinned(reader, asset, account, check.height)
+        : reader.readBalance(asset, account, undefined, signal);
       try {
-        const results = await Promise.allSettled([reader!.readBalance(usdl!, account!, undefined, controller.signal), reader!.readBalance(token!, account!, undefined, controller.signal)]);
-        if (!live || controller.signal.aborted) return;
-        const [usdlResult, tokenResult] = results;
-        if (usdlResult.status === 'rejected') throw usdlResult.reason;
-        if (tokenResult.status === 'rejected') throw tokenResult.reason;
-        setState({ key, reader, usdl: usdlResult.value, token: tokenResult.value, observedAt: Date.now(), error: undefined });
+        const results = await Promise.allSettled([read(usdl), token ? read(token) : null]);
+        if (signal.aborted) return;
+        const [quote, base] = results;
+        if (quote.status === 'rejected') throw quote.reason;
+        if (base.status === 'rejected') throw base.reason;
+        const expected = check?.expected;
+        if (expected && ((expected.usdl !== null && quote.value !== expected.usdl) ||
+            (expected.token !== null && base.value !== expected.token))) {
+          // Never qualify an unconfirmed projection for the next order.
+          if (check.tries < 3) return;
+          throw new Error('Balance does not match the confirmed trade. Refresh balances.');
+        }
+        proof = undefined;
+        commit({ usdl: quote.value, token: base.value, observedAt: Date.now(), error: undefined });
       } catch (error) {
-        if (live && !controller.signal.aborted) setState(previous => ({ ...previous, key, reader, error: failureReason(error) }));
+        if (signal.aborted || (check && check.tries < 3)) return;
+        proof = undefined;
+        commit({ ...held, error: failureReason(error) });
       } finally {
-        pending = false;
-        controller = undefined;
-        if (live && intervalMs > 0 && visible()) timer = setTimeout(() => void poll(), intervalMs);
+        if (!signal.aborted) {
+          controller = undefined;
+          if (proof && visible()) {
+            proof.tries++;
+            timer = setTimeout(refresh, PAXEER_BLOCK_MS);
+          }
+        }
       }
     };
-    const onVisible = () => {
-      if (visible()) void poll();
-      else { clearTimeout(timer); }
+    const wake = () => {
+      if (!visible()) stop();
+      else if (!proof || !controller) void refresh();
     };
+    const confirmed = new Set<string>();
     const release = onReceipt(({ row, price }) => {
-      if (row.sender.toLowerCase() !== account!.toLowerCase() || price.quoteAsset.address?.toLowerCase() !== usdl!.toLowerCase()) return;
-      controller?.abort();
+      if (row.sender.toLowerCase() !== account.toLowerCase() || price.quoteAsset.address?.toLowerCase() !== usdl.toLowerCase()) return;
+      stop();
+      confirmed.add(row.position.transactionHash.toLowerCase());
+      if (confirmed.size > 100) confirmed.delete(confirmed.values().next().value!);
       const sign = row.side === 'buy' ? 1n : -1n;
-      setState(previous => {
-        if (previous.key !== key || previous.usdl === null || previous.token === null) return previous;
-        const quote = previous.usdl - sign * BigInt(row.usdlAmountRaw);
-        const base = previous.token + (price.baseAsset.address?.toLowerCase() === token!.toLowerCase() ? sign * BigInt(row.tokenAmountRaw) : 0n);
-        return { ...previous, usdl: quote < 0n ? null : quote, token: base < 0n ? null : base, observedAt: undefined };
-      });
+      const quote = held.usdl === null ? null : held.usdl - sign * BigInt(row.usdlAmountRaw);
+      const base = held.token === null ? null : held.token + (price.baseAsset.address?.toLowerCase() === token?.toLowerCase() ? sign * BigInt(row.tokenAmountRaw) : 0n);
+      commit({ usdl: quote !== null && quote < 0n ? null : quote, token: base !== null && base < 0n ? null : base, observedAt: undefined, error: undefined });
+      proof = { height: BigInt(row.position.height), expected: held, tries: 0 };
+      void refresh();
     });
-    refreshRef.current = () => { void poll(); };
-    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
-    void poll();
+    const stream = onStreamTrade(row => {
+      if (row.sender.toLowerCase() !== account.toLowerCase() || confirmed.has(row.position.transactionHash.toLowerCase())) return;
+      if (!proof) void refresh();
+    });
+    refreshRef.current = wake;
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('focus', wake);
+    window.addEventListener('online', wake);
+    window.addEventListener('incipio:fees-claimed', wake);
+    wake();
     return () => {
-      live = false;
+      stop();
       release();
-      clearTimeout(timer);
-      controller?.abort();
+      stream();
       refreshRef.current = () => {};
-      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('focus', wake);
+      window.removeEventListener('online', wake);
+      window.removeEventListener('incipio:fees-claimed', wake);
     };
-  }, [active, key, reader, intervalMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, reader, account, token, usdl]);
 
   const refresh = useCallback(() => refreshRef.current(), []);
-  return active && state.key === key && state.reader === reader ? { ...state, refresh } : { ...empty, refresh };
+  return key && state.key === key && state.reader === reader ? { ...state, refresh } : { ...empty, refresh };
 }

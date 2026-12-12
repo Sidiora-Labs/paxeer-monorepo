@@ -50,6 +50,14 @@ export function TransactionStatus({ journey, state, recoveryOnly = false }: {
   const [replacement, setReplacement] = useState('');
   const [error, setError] = useState('');
 
+  if (state.batch) return (
+    <div role="status" className="space-y-2 text-sm text-text-muted">
+      {state.batch === 'checking' ? 'Checking wallet batch...' : <>
+        <p>Batch still pending. Check wallet activity before placing another order.</p>
+        <Button size="sm" variant="secondary" onClick={() => void journey?.resumeBatch()}>Check status</Button>
+      </>}
+    </div>
+  );
   if (recoveryOnly) {
     return (
       <details data-trade-recovery="" className="text-sm text-text-muted">

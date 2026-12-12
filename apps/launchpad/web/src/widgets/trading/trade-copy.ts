@@ -40,7 +40,7 @@ const rules: ReadonlyArray<readonly [RegExp, string]> = [
   [/timed out|timeout|outcome (remains )?unknown/i, 'Taking longer than usual. Check again in a moment'],
   [/approval reverted|allowance/i, "Approval didn't go through. Try again"],
   [/reverted/i, "Your trade didn't go through. Try again"],
-  [/quote|simulation|review again|context changed|stale|expired|wallet changed/i, 'The price moved. Refresh and try again'],
+  [/quote|simulation|review again|context changed|stale|expired|wallet changed/i, 'Refresh the price and try again'],
   [/deployment|authority|provider unavailable|attested/i, "Trading isn't available right now. Try again soon"],
   [/corrupt|storage|persistence|integrity|history/i, "Your recent trades couldn't be saved on this device"],
   [/balance/i, "Your balance can't load right now"],

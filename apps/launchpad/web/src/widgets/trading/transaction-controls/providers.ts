@@ -807,7 +807,7 @@ export class ChainTradeProvider {
       throw new EvidenceIntegrityError('receipt_chain_mismatch');
     alive(signal);
     if (!receipt) return undefined;
-    const inner = this.atomicCalls.get(hash);
+    const inner = attempt.innerCall ?? this.atomicCalls.get(hash);
     const [canonical, tx] = await Promise.all([
       client.getBlock({ blockNumber: receipt.blockNumber }),
       inner

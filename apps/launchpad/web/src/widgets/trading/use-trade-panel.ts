@@ -26,13 +26,14 @@ export const LAUNCHPAD_DEFAULT_DECIMALS=6;
 export interface UseTradePanelArgs{poolAddress:string}
 export function currentTradeQuote(state: Pick<JourneyState, 'quote' | 'staleQuote' | 'staleQuoteReason'>, context: TradeContext | undefined, now: number) {
   const quote = context && state.quote && executableQuote(state.quote, context, now) ? state.quote : undefined;
-  const staleQuote = state.staleQuote ?? (state.quote && !quote ? state.quote : undefined);
-  const priceMoved = !!staleQuote && !quote && (
-    now >= staleQuote.expiresAt || !context || contextKey(staleQuote.context) !== contextKey(context) || state.staleQuoteReason === 'simulation'
-  );
-  const staleQuoteCause: 'aged' | 'moved' | undefined = priceMoved
-    ? (!context || contextKey(staleQuote!.context) !== contextKey(context) || state.staleQuoteReason === 'simulation' ? 'moved' : 'aged')
+  const previous = state.quote ?? state.staleQuote;
+  const sameOrder = context && previous && contextKey(previous.context) === contextKey(context);
+  const staleQuoteCause = !quote && sameOrder
+    ? state.staleQuoteReason === 'movement' ? 'moved' as const
+      : now >= previous.expiresAt ? 'aged' as const : undefined
     : undefined;
+  const staleQuote = staleQuoteCause ? previous : undefined;
+  const priceMoved = staleQuoteCause === 'moved';
   return { quote, staleQuote, priceMoved, staleQuoteCause };
 }
 export function useTradePanel({poolAddress}:UseTradePanelArgs){
@@ -53,7 +54,7 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
   useEffect(()=>{setInfo(null);},[provider,poolAddress]);
   useEffect(()=>{const controller=new AbortController();if(!provider||!/^0x[0-9a-fA-F]{40}$/.test(poolAddress))return;void provider.inspectPool(getAddress(poolAddress),controller.signal).then(value=>{if(!controller.signal.aborted)setInfo(value);}).catch(error=>{if(!controller.signal.aborted)setTransactionError(failureReason(error));});return()=>controller.abort();},[provider,poolAddress,refresh]);
   useEffect(()=>{setToastData(null);setAmount('');setTransactionError(null);setAllowance(null);},[address,poolAddress,sessionVersion]);
-  const balances=useLiveBalances({reader:balanceReader,usdl:provider?.deployment.usdl??null,token:info?.token??null,account:address??null,enabled:signedIn&&onMarketChain,scope:`${poolAddress}|${sessionVersion??''}`,intervalMs:PAXEER_BLOCK_MS});
+  const balances=useLiveBalances({reader:balanceReader,usdl:provider?.deployment.usdl??null,token:info?.token??null,account:address??null,enabled:signedIn&&onMarketChain,scope:`${poolAddress}|${sessionVersion??''}`});
   const refreshBalances=balances.refresh;useEffect(()=>{if(refresh>0)refreshBalances();},[refresh,refreshBalances]);
   const usdlBalance=balances.usdl,tokenBalance=balances.token,balanceTimestamp=balances.observedAt,balanceError=balances.error;
   const {mint:mintPnlCard,reset:resetPnlMint,state:mintState,select:selectPnlFields,publish:publishPnlCard,refresh:refreshPnlCard,revoke:revokePnlCard}=useCardMinter();
@@ -61,9 +62,8 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
   const handleSharePnl=useCallback(()=>{if(!address||!confirmedRevision.current||!confirmedSnapshot.current){setTransactionError('A confirmed portfolio snapshot revision is required before sharing.');return;}void mintPnlCard({ownerAddress:address,poolAddress,snapshotId:confirmedSnapshot.current});},[address,poolAddress,mintPnlCard]);
   useEffect(()=>{confirmedRevision.current=undefined;if(!provider||!address||!onMarketChain||!walletRuntime.session||typeof window==='undefined'){setJourney(null);return;}let current:TradeJourney;try{current=new TradeJourney(provider,address,window.localStorage,(attempt,receipt,fill)=>{
     emitBrowserObservation({kind:'invalidate_batch',txHash:attempt.txHash,receiptHeight:receipt.blockNumber.toString()});
-    void queryClient.invalidateQueries({predicate:query=>JSON.stringify(query.queryKey).toLowerCase().includes(address.toLowerCase())||/portfolio|trades|allowance|balance/.test(JSON.stringify(query.queryKey))}).catch(error=>setTransactionError(`Confirmed transaction; derived refresh unavailable: ${failureReason(error)}`));
+    if(!document.hidden && attempt.action!=='approve')void queryClient.invalidateQueries({predicate:query=>query.queryKey[0]!=='private-account' && /trades|allowance/.test(JSON.stringify(query.queryKey))}).catch(error=>setTransactionError(`Confirmed transaction; derived refresh unavailable: ${failureReason(error)}`));
     if(attempt.action==='approve'){trackEvent('approval_confirmed',{txHash:attempt.txHash});return;}
-    setRefresh(v=>v+1);
     if(!fill)return;
     publishReceipt(address,attempt.txHash,provider.deployment.usdl,fill);
     trackEvent('trade_confirmed',{txHash:attempt.txHash,action:attempt.action});emitBrowserObservation({kind:'trade_confirmed',txHash:attempt.txHash,receiptHeight:receipt.blockNumber.toString()});
@@ -73,18 +73,24 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
   const [portfolioRevision,setPortfolioRevision]=useState<string>();const [portfolioSnapshot,setPortfolioSnapshot]=useState<string>();
   useEffect(()=>{setPortfolioRevision(undefined);setPortfolioSnapshot(undefined);confirmedRevision.current=undefined;confirmedSnapshot.current=undefined;const identity=walletRuntime.identity;if(!identity||!address||!state.completion)return;const check=()=>{const portfolio=identity.portfolio;const receiptHeight=state.completion?.receipt.blockNumber;const healthy=identity.privateStreamState==='live'&&portfolio?.completeBatch&&portfolio.summary.wallet.toLowerCase()===address.toLowerCase()&&portfolio.summary.watermark.integrity==='healthy'&&(receiptHeight===undefined||BigInt(portfolio.summary.watermark.height)>=receiptHeight);const revision=healthy?portfolio?.summaryRevision:undefined;const snapshot=healthy?portfolio?.snapshotId:undefined;confirmedRevision.current=revision;confirmedSnapshot.current=snapshot;setPortfolioRevision(revision);setPortfolioSnapshot(snapshot);};check();return identity.subscribe(check);},[walletRuntime.identity,address,state.completion,sessionVersion]);
   useEffect(()=>{if(!toastData||!info)return;setToastData(previous=>previous?{...previous,balanceObservedAt:balanceTimestamp,newUsdlBalance:usdlBalance===null?null:formatUnits(usdlBalance,6),newTokenBalance:tokenBalance===null?null:formatUnits(tokenBalance,info.decimals)}:null);},[usdlBalance,tokenBalance,info,balanceTimestamp]);
-  useEffect(()=>{const completed=state.completion;if(!completed)return;const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;let reads=0;const refreshHistory=async()=>{if(document.hidden)return;try{const response=await fetch(dataApiUrl(`/v2/pools/${completed.fill.pool}/trades?limit=100`),{signal:controller.signal});if(!response.ok)throw new Error('History temporarily unavailable');const history=decodeV2Contract('TradesResponse',await response.json());const aligned=tradeHistoryAligned(history,completed.receipt.blockNumber,completed.attempt.txHash);if(aligned){emitBrowserObservation({kind:'history_aligned',txHash:completed.attempt.txHash,receiptHeight:completed.receipt.blockNumber.toString(),watermarkHeight:history.watermark!.height,integrity:history.watermark!.integrity,requestId:response.headers.get('x-request-id')??undefined});setToastData(previous=>previous?.txHash===completed.attempt.txHash?{...previous,historyUpdating:false}:previous);return;}}catch{if(controller.signal.aborted)return;}if(++reads<20)timer=setTimeout(()=>void refreshHistory(),1000);};const resume=()=>{clearTimeout(timer);if(!document.hidden)void refreshHistory();};document.addEventListener('visibilitychange',resume);void refreshHistory();return()=>{document.removeEventListener('visibilitychange',resume);controller.abort();clearTimeout(timer);};},[state.completion]);
+  useEffect(()=>{const completed=state.completion;if(!completed)return;const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;let reads=0;const refreshHistory=async()=>{if(document.hidden||reads>=4)return;reads++;try{const response=await fetch(dataApiUrl(`/v2/pools/${completed.fill.pool}/trades?limit=100`),{signal:controller.signal});if(!response.ok)throw new Error('History temporarily unavailable');const history=decodeV2Contract('TradesResponse',await response.json());const aligned=tradeHistoryAligned(history,completed.receipt.blockNumber,completed.attempt.txHash);if(aligned){reads=4;emitBrowserObservation({kind:'history_aligned',txHash:completed.attempt.txHash,receiptHeight:completed.receipt.blockNumber.toString(),watermarkHeight:history.watermark!.height,integrity:history.watermark!.integrity,requestId:response.headers.get('x-request-id')??undefined});setToastData(previous=>previous?.txHash===completed.attempt.txHash?{...previous,historyUpdating:false}:previous);return;}}catch{if(controller.signal.aborted)return;}if(reads<4)timer=setTimeout(()=>void refreshHistory(),PAXEER_BLOCK_MS);};const resume=()=>{clearTimeout(timer);if(!document.hidden)void refreshHistory();};document.addEventListener('visibilitychange',resume);void refreshHistory();return()=>{document.removeEventListener('visibilitychange',resume);controller.abort();clearTimeout(timer);};},[state.completion]);
   const inputDecimals=isBuy?info?.usdlDecimals:info?.decimals;const activeBalance=isBuy?usdlBalance:tokenBalance;const amountInput=parseAmount(amount,inputDecimals,activeBalance??undefined);const parsedAmount=amountInput.parsedRaw;const hasAmount=!amountInput.errorCode&&parsedAmount!==undefined&&parsedAmount>0n;
   const context=useMemo<TradeContext|undefined>(()=>address&&onMarketChain&&info&&hasAmount&&parsedAmount!==undefined&&deployment?{chainId:125,manifestRevision:deployment.revision,pool:poolAddress,token:isBuy?deployment.usdl:info.token,router:deployment.router,sender:address,recipient:address,inputRaw:parsedAmount,isBuy,opticalRevision:info.opticalRevision,opticalData:'0x'}:undefined,[address,onMarketChain,info,hasAmount,poolAddress,isBuy,parsedAmount,deployment]);
   useEffect(()=>{journey?.setContext(context);setAllowance(null);if(!provider||!context||!home)return;let active=true;const read=home.registryNumber===0?provider.readAllowance(context):homeChainClient(home).readContract({address:getAddress(context.token),abi:erc20Abi,functionName:'allowance',args:[getAddress(context.sender),deployment!.spender]});void read.then(value=>{if(active)setAllowance(value);}).catch(error=>{if(active)setTransactionError(homeChainMessage(error));});return()=>{active=false;};},[journey,provider,context,home,refresh,deployment,state.quote]);
   useEffect(()=>{const last=state.attempts.filter(update=>update.attempt.action==='approve').sort((a,b)=>b.attempt.submittedAt-a.attempt.submittedAt)[0];if(last?.state==='confirmed_reverted')setAllowance(null);},[state.attempts]);
   const {quote,staleQuote,priceMoved,staleQuoteCause}=currentTradeQuote(state,context,clock);
-  const needsApproval=hasAmount&&(allowance!==null&&parsedAmount!==undefined&&allowance<parsedAmount);const unresolved=state.attempts.some(attempt=>!attempt.receipt&&!['cancelled','replaced','changed_action'].includes(attempt.state));const isPending=state.signing||unresolved||homePending;
+  const needsApproval=hasAmount&&(allowance!==null&&parsedAmount!==undefined&&allowance<parsedAmount);const unresolved=!!state.batch||state.attempts.some(attempt=>!attempt.receipt&&!['cancelled','replaced','changed_action'].includes(attempt.state));const isPending=state.signing||unresolved||homePending;
   const balancesFresh=balanceTimestamp!==undefined&&!balanceError&&clock-balanceTimestamp<=10000;
+  // Refresh on intent, including an amount that exceeds a previously read balance.
+  const lastRead = useRef(balanceTimestamp);
+  lastRead.current = balanceTimestamp;
+  useEffect(() => {
+    if (amount && lastRead.current !== undefined && Date.now() - lastRead.current > 9000) refreshBalances();
+  }, [amount, isBuy, refreshBalances]);
   const [prepared,setPrepared]=useState<Awaited<ReturnType<TradeJourney['prepareOrder']>>>();
   useEffect(()=>{
     setPrepared(undefined);
-    if(!journey||!quote||allowance===null||home?.registryNumber!==0)return;
+    if(!journey||!quote||allowance===null||home?.registryNumber!==0||document.hidden)return;
     const controller=new AbortController();
     void journey.prepareOrder(quote,slippageBps,allowance,controller.signal).then(order=>{
       if(!controller.signal.aborted)setPrepared(order);
@@ -93,12 +99,19 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
   },[journey,quote,allowance,home,slippageBps]);
   useEffect(()=>{
     if(!journey||!context||isPending)return;
-    const timer=setTimeout(()=>{if(!journey.state.signing)journey.requote();},8000);
-    return ()=>clearTimeout(timer);
-  },[journey,context,isPending,state.quote]);
+    const wake = () => { if (!document.hidden && !journey.state.signing) journey.requote(); };
+    window.addEventListener('focus', wake);
+    window.addEventListener('online', wake);
+    document.addEventListener('visibilitychange', wake);
+    return () => {
+      window.removeEventListener('focus', wake);
+      window.removeEventListener('online', wake);
+      document.removeEventListener('visibilitychange', wake);
+    };
+  },[journey,context,isPending]);
   const homeOrder = useRef(context);
   homeOrder.current = context;
-  const preparing=!!quote&&(allowance===null||(home?.registryNumber===0&&(prepared?.quote!==quote||prepared.bps!==slippageBps)));
+  const preparing=!transactionError&&!!quote&&(allowance===null||(home?.registryNumber===0&&(prepared?.quote!==quote||prepared.bps!==slippageBps)));
   const handleTrade=useCallback(async()=>{
     setTransactionError(null);
     if(!journey||!context||!quote||activeBalance===null||!balancesFresh||isPending||preparing)return;
@@ -131,5 +144,5 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
   const handleSellPct=(pct:number)=>{if(tokenBalance!==null&&info&&Number.isInteger(pct)&&pct>=0&&pct<=100)setAmount(formatUnits(tokenBalance*BigInt(pct)/100n,info.decimals));};
   const handleMax=()=>{if(activeBalance!==null&&inputDecimals!==undefined)setAmount(formatUnits(activeBalance,inputDecimals));};
   const estOutput=quote&&info?formatUnits(quote.outputRaw,isBuy?info.decimals:6):null;let minOut:string|undefined;try{if(quote)minOut=minimumOutput(quote.outputRaw,slippageBps).toString();}catch{}
-  return {poolInspectionPending:!!provider&&!info&&!transactionError,balanceTimestamp,balanceError,balancesFresh,staleQuote,priceMoved,staleQuoteCause,quoteRequesting:preparing||state.quoteStatus==='requesting',retryQuote:()=>{setTransactionError(null);journey?.requote();setRefresh(v=>v+1);},refreshBalances:balances.refresh,deployment,isBuy,amount,setAmount,switchMode:(buy:boolean)=>{setIsBuy(buy);setAmount('');},tokenName:'Token',tokenAddress:info?.token??null,slippageBps,setSlippageBps,atomic:prepared?.atomic,address,isConnected:isConnected&&onMarketChain&&!!deployment,walletConnected:isConnected,signedIn,wrongNetwork:isConnected&&!!home&&!onMarketChain,deploymentUnavailable:!deployment||!home,switchToPaxeer,switching,switchError,usdlBalance,tokenBalance,usdlBalFmt:usdlBalance===null?null:formatUnits(usdlBalance,6),tokenBalFmt:tokenBalance===null||!info?null:formatUnits(tokenBalance,info.decimals),usdlDecimals:6,tokenDecimals:info?.decimals??0,inputDecimals:inputDecimals??0,hasAmount,parsedAmount,amountError:amountInput.errorCode,quote,estOutput,feeAmt:quote?.feeComponents.map(String).join(', ')??null,priceImpact:quote?quote.impactBps/100:null,feePercent:null,poolStats:null,needsApproval,approveConfirming:(state.signing||homePending)&&needsApproval,approvalError:state.integrityError||state.storageError||(!deployment?'Attested trading deployment unavailable':undefined)||transactionError||state.quoteError,insufficientBalance:amountInput.errorCode==='insufficient_balance',quoteUnavailable:hasAmount&&(preparing||!quote||activeBalance===null||!balancesFresh||!minOut),isPending,buyPending:isPending&&isBuy,sellPending:isPending&&!isBuy,handleTrade,handleSellPct,handleMax,handleSharePnl,toastData,setToastData,mintState,resetPnlMint,selectPnlFields,publishPnlCard,refreshPnlCard,revokePnlCard,pnlSnapshotId:portfolioSnapshot,canShare:!!portfolioRevision&&!!portfolioSnapshot,journey,journeyState:state,minOut,restrictions:info?.restrictions??['Trading limits unknown'],quoteAge:quote?Math.floor((clock-quote.quotedAt)/1000):null};
+  return {poolInspectionPending:!!provider&&!info&&!transactionError,balanceTimestamp,balanceError,balancesFresh,staleQuote,priceMoved,staleQuoteCause,quoteRequesting:preparing||state.quoteStatus==='requesting',retryQuote:()=>{setTransactionError(null);journey?.requote();refreshBalances();},refreshBalances:balances.refresh,deployment,isBuy,amount,setAmount,switchMode:(buy:boolean)=>{setIsBuy(buy);setAmount('');},tokenName:'Token',tokenAddress:info?.token??null,slippageBps,setSlippageBps,atomic:prepared?.atomic,address,isConnected:isConnected&&onMarketChain&&!!deployment,walletConnected:isConnected,signedIn,wrongNetwork:isConnected&&!!home&&!onMarketChain,deploymentUnavailable:!deployment||!home,switchToPaxeer,switching,switchError,usdlBalance,tokenBalance,usdlBalFmt:usdlBalance===null?null:formatUnits(usdlBalance,6),tokenBalFmt:tokenBalance===null||!info?null:formatUnits(tokenBalance,info.decimals),usdlDecimals:6,tokenDecimals:info?.decimals??0,inputDecimals:inputDecimals??0,hasAmount,parsedAmount,amountError:amountInput.errorCode,quote,estOutput,feeAmt:quote?.feeComponents.map(String).join(', ')??null,priceImpact:quote?quote.impactBps/100:null,feePercent:null,poolStats:null,needsApproval,approveConfirming:(state.signing||homePending)&&needsApproval,approvalError:state.integrityError||state.storageError||(!deployment?'Attested trading deployment unavailable':undefined)||transactionError||state.quoteError,insufficientBalance:amountInput.errorCode==='insufficient_balance',quoteUnavailable:hasAmount&&(preparing||(!prepared&&home?.registryNumber===0)||!quote||activeBalance===null||!balancesFresh||!minOut),isPending,buyPending:isPending&&isBuy,sellPending:isPending&&!isBuy,handleTrade,handleSellPct,handleMax,handleSharePnl,toastData,setToastData,mintState,resetPnlMint,selectPnlFields,publishPnlCard,refreshPnlCard,revokePnlCard,pnlSnapshotId:portfolioSnapshot,canShare:!!portfolioRevision&&!!portfolioSnapshot,journey,journeyState:state,minOut,restrictions:info?.restrictions??['Trading limits unknown'],quoteAge:quote?Math.floor((clock-quote.quotedAt)/1000):null};
 }

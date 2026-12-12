@@ -32,7 +32,7 @@ export const PAXEER_CHAIN_ID = 125;
 export const TITLE_MAX = 120;
 const OPERATION_POLL_MS = 3000;
 const ROTATION_POLL_MS = 3000;
-const LIVE_POLL_MS = 10000;
+const LIVE_POLL_MS = 30_000;
 const evmAddress = /^0x[0-9a-fA-F]{40}$/;
 const stepOrder: readonly TimelineStepId[] = ['requested', 'provisioning', 'ready', 'live', 'ended'];
 const stepLabel: Record<TimelineStepId, string> = { requested: 'Requested', provisioning: 'Setting up', ready: 'Ready', live: 'Live', ended: 'Ended' };
@@ -265,7 +265,7 @@ export function useCreatorStream(poolAddress: string): CreatorStream {
       }
     };
     void refresh();
-    const timer = setInterval(() => void refresh(), LIVE_POLL_MS);
+    const timer = setInterval(() => { if (!document.hidden) void refresh(); }, LIVE_POLL_MS);
     return () => { canceled = true; clearInterval(timer); };
   }, [streamId, status, session]);
 
