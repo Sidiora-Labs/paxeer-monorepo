@@ -40,12 +40,7 @@ import type {
   AgentVerificationResult, AgentProvisionResult, AgentRequestHeaders,
 } from "./agents";
 
-export type OAuthProvider =
-  | "google"
-  | "apple"
-  | "twitter"
-  | "github"
-  | "discord";
+export type OAuthProvider = "google" | "github";
 
 export class PaxeerWallet {
   readonly supabase: SupabaseClient;
@@ -62,10 +57,18 @@ export class PaxeerWallet {
     this.apiUrl = config.apiUrl.replace(/\/$/, "");
     this.fetchImpl = config.fetch ?? globalThis.fetch.bind(globalThis);
     this.supabase = createClient(config.supabaseUrl, config.supabaseAnonKey, {
+      global: {
+        fetch: (input, options) => fetch(input, {
+          ...options,
+          signal: options?.signal
+            ? AbortSignal.any([options.signal, AbortSignal.timeout(10000)])
+            : AbortSignal.timeout(10000),
+        }),
+      },
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: true,
+        detectSessionInUrl: typeof window !== "undefined" && window.location.pathname === "/auth/callback",
       },
     });
   }
@@ -85,6 +88,10 @@ export class PaxeerWallet {
       .then((r) => ({ error: r.error }));
   }
 
+  verifyEmailCode(email: string, token: string) {
+    return this.supabase.auth.verifyOtp({ email, token, type: "email" });
+  }
+
   /** Begin OAuth sign-in. Browser will redirect to the provider. */
   async signInWithOAuth(
     provider: OAuthProvider,
@@ -98,7 +105,7 @@ export class PaxeerWallet {
   }
 
   signOut(): Promise<void> {
-    return this.supabase.auth.signOut().then(() => undefined);
+    return this.supabase.auth.signOut({ scope: "local" }).then(() => undefined);
   }
 
   async getSession(): Promise<Session | null> {
@@ -127,7 +134,34 @@ export class PaxeerWallet {
    * Get the current user's wallet. Auto-provisions on first call.
    * Throws if the user is not signed in.
    */
-  async getWallet(
+  private lookup?: { binding: SigningSession; result: ReturnType<PaxeerWallet["loadWallet"]> };
+
+  async getWallet(expected?: SigningSession) {
+    if (!expected) return this.loadWallet();
+    expected.assertCurrent();
+    // Never share a pending lookup across sign-out and re-entry, even
+    // if the auth service happens to return the same token.
+    try {
+      this.lookup?.binding.assertCurrent();
+    } catch {
+      this.lookup = undefined;
+    }
+    if (!this.lookup || this.lookup.binding.accessToken !== expected.accessToken ||
+        this.lookup.binding.userId !== expected.userId) {
+      const result = this.loadWallet(expected);
+      this.lookup = { binding: expected, result };
+    }
+    const lookup = this.lookup;
+    try {
+      const value = await lookup.result;
+      expected.assertCurrent();
+      return value;
+    } finally {
+      if (this.lookup === lookup) this.lookup = undefined;
+    }
+  }
+
+  private async loadWallet(
     expected?: SigningSession,
   ): Promise<{ wallet: PublicWallet; chain: ChainInfo }> {
     const me = await this.callJson<{ wallet: PublicWallet; chain: ChainInfo }>(
@@ -324,6 +358,7 @@ export class PaxeerWallet {
   ): Promise<T> {
     const res = await this.fetchImpl(`${this.apiUrl}${path}`, {
       method,
+      signal: AbortSignal.timeout(12000),
       headers: {
         ...headers,
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),

@@ -5,7 +5,8 @@ import Link from 'next/link';
 import type { Address } from 'viem';
 import { usePathname } from 'next/navigation';
 import { ArrowDownToLine, Plus, Star, TriangleAlert } from 'lucide-react';
-import { useAccount } from 'wagmi';
+import { useAccount, useDisconnect } from 'wagmi';
+import { PAXEER_CONNECTOR_ID } from '@/core/wallet-sdk/embedded_sdk/embedded';
 import { Avatar, Button, Skeleton } from '@/ui/primitives';
 import { cn } from '@/lib/utils';
 import { formatUsdl, shortAddress } from '@/utils/format';
@@ -124,9 +125,10 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
   const profile = useProfile(wallet);
   const balance = useHeaderUsdlBalance(session && address ? address : null, session?.epoch);
 
-  /** Ends the application session only; the wallet connection stays so the user can sign in again or keep trading. */
+  const { disconnectAsync } = useDisconnect();
+  const embedded = connector?.id === PAXEER_CONNECTOR_ID;
   const logOut = async () => {
-    await signOutAccount();
+    await Promise.all([signOutAccount(), embedded && disconnectAsync({ connector })]);
   };
 
   if (!session || !wallet) {
@@ -182,7 +184,7 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
         data-numeric
       >
         <span data-balance-label="" className="text-xs font-medium text-text-muted">
-          Balance
+          {embedded ? shortAddress(wallet) : 'Balance'}
         </span>
         <span
           data-balance-value=""

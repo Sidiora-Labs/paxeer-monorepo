@@ -15,27 +15,32 @@ export const PAXEER_RETURN_KEY = 'paxeer:return';
 
 const OAUTH_PROVIDERS: ReadonlyArray<{ id: SignInProvider; label: string }> = [
   { id: 'google', label: 'Google' },
-  { id: 'apple', label: 'Apple' },
-  { id: 'twitter', label: 'X' },
   { id: 'github', label: 'GitHub' },
-  { id: 'discord', label: 'Discord' },
 ];
 
 /** Remember where the user was so /auth/callback can return them after the OAuth round-trip. */
 export function rememberReturnPath(): void {
   try {
     const path = `${window.location.pathname}${window.location.search}`;
-    window.sessionStorage.setItem(PAXEER_RETURN_KEY, path.startsWith('/auth/') ? '/' : path);
+    if (path.startsWith('/auth/')) return;
+    window.sessionStorage.setItem(PAXEER_RETURN_KEY, path);
+    // Mail clients commonly open links in a separate tab.
+    window.localStorage.setItem(PAXEER_RETURN_KEY, path);
   } catch {
     /* storage unavailable: callback falls back to "/" */
   }
 }
 
+let callbackTarget: string | undefined;
 export function readReturnPath(): string {
+  if (callbackTarget) return callbackTarget;
   try {
-    const stored = window.sessionStorage.getItem(PAXEER_RETURN_KEY);
+    const stored = window.sessionStorage.getItem(PAXEER_RETURN_KEY) ?? window.localStorage.getItem(PAXEER_RETURN_KEY);
     window.sessionStorage.removeItem(PAXEER_RETURN_KEY);
-    return stored && stored.startsWith('/') && !stored.startsWith('//') ? stored : '/';
+    window.localStorage.removeItem(PAXEER_RETURN_KEY);
+    if (!stored?.startsWith('/') || stored.startsWith('//') || stored.includes('\\')) return '/';
+    const target = new URL(stored, window.location.origin);
+    return callbackTarget = target.origin === window.location.origin && !target.pathname.startsWith('/auth/') ? stored : '/';
   } catch {
     return '/';
   }
@@ -115,6 +120,7 @@ export default function EmbeddedSignIn({ disabled = false }: EmbeddedSignInProps
   const paxeer = usePaxeerOptional();
   const emailId = useId();
   const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
   const [sent, setSent] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [redirecting, setRedirecting] = useState<SignInProvider | null>(null);
@@ -137,8 +143,7 @@ export default function EmbeddedSignIn({ disabled = false }: EmbeddedSignInProps
     const result = await paxeer.signInWithEmail(trimmed);
     if (result.ok) setSent(true);
     else {
-      if (result.error) console.error('[sign-in] email link failed:', result.error);
-      setLocalError("Couldn't send the email. Try again");
+      setLocalError(result.error ?? "Couldn't send the email. Try again.");
     }
   };
 
@@ -156,20 +161,23 @@ export default function EmbeddedSignIn({ disabled = false }: EmbeddedSignInProps
     }
   };
 
-  if (paxeer.isAuthenticated) {
+  if (paxeer.session || paxeer.isAuthenticated) {
     return (
       <section
         aria-label="Embedded wallet"
         className="flex flex-col gap-2 rounded-sm border border-surface-3 p-4"
       >
         <p className="text-sm text-text">
-          Signed in as {paxeer.user?.email ?? 'your Paxeer account'}.
+          Paxeer account {paxeer.user?.email ?? 'your Paxeer account'}.
         </p>
-        <p className="text-xs text-text-muted">
-          {auto.connecting ? 'Connecting your wallet...' : 'Your wallet is ready. Sign in below'}
-        </p>
+        {paxeer.authError ? (
+          <>
+            <p role="alert" className="text-sm text-danger">{paxeer.authError}</p>
+            <Button variant="secondary" onClick={paxeer.refresh} disabled={busy}>Try again</Button>
+          </>
+        ) : !auto.error && <p role="status" className="text-xs text-text-muted">Connecting your wallet...</p>}
         {auto.error ? (
-          <NoticeBar tone="danger" surface={2}>
+          <NoticeBar tone="danger" surface={2} wrap>
             {auto.error}
             <Button variant="ghost" size="sm" disabled={busy} onClick={auto.retry}>Try connecting again</Button>
           </NoticeBar>
@@ -213,14 +221,26 @@ export default function EmbeddedSignIn({ disabled = false }: EmbeddedSignInProps
       <h3 className="sr-only">Continue with email or a social account</h3>
       <div className="flex flex-col gap-2" role="group" aria-label="Social sign-in">
         {firstProvider ? providerButton(firstProvider, true) : null}
-        <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-col gap-2">
           {otherProviders.map((provider) => providerButton(provider, false))}
         </div>
       </div>
       {sent ? (
-        <NoticeBar tone="success" surface={2}>
-          Check {email.trim()} for a sign-in link. Opening it finishes sign-in on this device.
-        </NoticeBar>
+        <form className="flex flex-col gap-2" onSubmit={event => {
+          event.preventDefault();
+          if (!busy && code.trim()) void paxeer.verifyEmailCode(email.trim(), code.trim());
+        }}>
+          <p role="status" className="break-words text-sm text-text">
+            Check {email.trim()}. Open the sign-in link in this browser or enter the code from the email.
+          </p>
+          <input aria-label="Email code" autoComplete="one-time-code" inputMode="numeric"
+            className="sl-field min-h-10 rounded-sm px-3 text-base" placeholder="Email code"
+            value={code} onChange={event => setCode(event.target.value)} disabled={busy} />
+          <Button type="submit" variant="primary" disabled={busy || !code.trim()}>Verify code</Button>
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => { setSent(false); setCode(''); }}>
+            Change email or request a new one
+          </Button>
+        </form>
       ) : (
         <form
           aria-label="Email sign-in"
@@ -273,9 +293,9 @@ export default function EmbeddedSignIn({ disabled = false }: EmbeddedSignInProps
           ) : null}
         </form>
       )}
-      <p className="text-xs text-text-faint">We make a wallet for you, no extension needed</p>
+      <p className="text-xs text-text-faint">Paxeer Wallet signs you in without an extension.</p>
       {paxeer.authError && !localError ? (
-        <NoticeBar tone="danger" surface={2}>
+        <NoticeBar tone="danger" surface={2} wrap>
           {paxeer.authError}
         </NoticeBar>
       ) : null}

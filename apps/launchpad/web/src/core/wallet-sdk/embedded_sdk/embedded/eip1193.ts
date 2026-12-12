@@ -484,8 +484,17 @@ export function createPaxeerEIP1193Provider(
 
   // Invalidate synchronously, before consumers observe a replacement principal.
   const unsubAuth = wallet.onAuthStateChange(
-    (_event, session: Session | null) => {
+    (event, session: Session | null) => {
       if (destroyed) return;
+      // A token rotation does not change the selected account. Fence old
+      // signing requests without telling wagmi the user disconnected.
+      if (session && cachedIdentity?.userId === session.user.id) {
+        if (cachedIdentity.accessToken === session.access_token) return;
+        if (event === "TOKEN_REFRESHED") {
+          cachedIdentity = { ...cachedIdentity, accessToken: session.access_token, epoch: ++principalEpoch };
+          return;
+        }
+      }
       const epoch = ++principalEpoch;
       const before = cachedIdentity;
       cachedIdentity = null;

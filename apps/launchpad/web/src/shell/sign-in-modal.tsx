@@ -18,7 +18,7 @@ import { walletConnectConfigured } from '@/core/wagmi-config';
 import SignInWalletRow, { MoreWalletsRow, WalletMark } from './sign-in-wallet-row';
 import { orderWalletChoices, readRecentConnectorId, rememberConnector } from './wallet-choices';
 import EmbeddedSignIn from './embedded-sign-in';
-import { PAXEER_CONNECTOR_ID } from '@/core/wallet-sdk/embedded_sdk/embedded';
+import { usePaxeerOptional, PAXEER_CONNECTOR_ID } from '@/core/wallet-sdk/embedded_sdk/embedded';
 import { embeddedWalletConfigured } from '@/core/wagmi-config';
 import { createSingleMount } from './single-mount';
 import { NoWalletCard, SIGN_IN_FRAME_CLASS, SignInHeader, SignInRule } from './sign-in-layout';
@@ -54,13 +54,31 @@ export default function SignInModal() {
 }
 
 function SignInDialog() {
-  const { open, reason, close } = useAuthModal();
+  const { open, reason, close, openModal } = useAuthModal();
   const { connectors, connectAsync, status: connectStatus } = useConnect();
   const { address, isConnected, chainId, connector: activeConnector, status: accountStatus } = useAccount();
   const { disconnectAsync } = useDisconnect();
   const { switchChainAsync } = useSwitchChain();
   const runtime = useWalletRuntime();
-  const { session } = useAccountSession();
+  const { session, authenticate, authenticating, error: loginError } = useAccountSession();
+  const paxeer = usePaxeerOptional();
+  const embedded = activeConnector?.id === PAXEER_CONNECTOR_ID;
+  const embeddedAddress = embedded && accountStatus === 'connected' && chainId === 125 &&
+    address && address.toLowerCase() === paxeer?.publicWallet?.address.toLowerCase() ? address : null;
+  const attempted = useRef<string | null>(null);
+
+  // The launchpad still requires its own verified SIWE proof after a reload.
+  // Only a matching embedded session can sign that challenge without a prompt.
+  useEffect(() => {
+    if (!embedded) attempted.current = null;
+    if (window.location.pathname === '/auth/callback' || !embeddedAddress || session || authenticating || attempted.current === embeddedAddress) return;
+    attempted.current = embeddedAddress;
+    void authenticate();
+  }, [authenticate, authenticating, embedded, embeddedAddress, session]);
+
+  useEffect(() => {
+    if (embedded && loginError) openModal(loginError);
+  }, [embedded, loginError, openModal]);
   const moreId = useId();
 
   const [recentId, setRecentId] = useState<string | null>(null);
@@ -124,7 +142,7 @@ function SignInDialog() {
   const probing = (connector: Connector) => connector.type === 'injected' && injectedPresence[connector.uid]?.present !== true;
   const primary = choices.slice(0, PRIMARY_ROWS);
   const extra = choices.slice(PRIMARY_ROWS);
-  const busy = pending !== null || connectStatus === 'pending' || accountStatus === 'connecting' || accountStatus === 'reconnecting';
+  const busy = authenticating || pending !== null || connectStatus === 'pending' || accountStatus === 'connecting' || accountStatus === 'reconnecting';
   const step: Step = !isConnected || !address ? 'connect' : chainId !== 125 ? 'network' : 'sign';
 
   const guardedClose = useCallback(() => { if (!operation.current) close(); }, [close]);
@@ -206,8 +224,8 @@ function SignInDialog() {
       trailing={<Button variant="ghost" size="sm" disabled={busy} onClick={() => { void changeWallet(); }}>Change</Button>} />
   ) : null;
 
-  const title = step === 'sign' ? 'Sign in with your wallet' : step === 'network' ? 'Switch network' : 'Sign in';
-  const subtitle = step === 'connect' ? (embeddedWalletConfigured ? 'Connect a wallet or continue with email' : 'Connect a wallet to sign in') : step === 'network' ? 'Your wallet is on another network' : 'Sign one free message to log in. It is not a transaction';
+  const title = embedded ? 'Sign in with Paxeer' : step === 'sign' ? 'Sign in with your wallet' : step === 'network' ? 'Switch network' : 'Sign in';
+  const subtitle = embedded ? 'Paxeer signs a free login message for you.' : step === 'connect' ? (embeddedWalletConfigured ? 'Connect a wallet or continue with email' : 'Connect a wallet to sign in') : step === 'network' ? 'Your wallet is on another network' : 'Sign one free message to log in. It is not a transaction';
   // Nothing to press: no e-mail sign-in, and every wallet probe came back empty (no scan option either).
   const nothingToPress = step === 'connect' && !embeddedOffered && choices.length === 0;
   const walletNotReady = step === 'sign' && !runtime.wallet && Boolean(runtime.unavailableReason);
@@ -260,7 +278,7 @@ function SignInDialog() {
                 {choices.length === 0 && !noBrowserWallet ? <p role="status" className="text-sm text-text-muted">{embeddedWalletConfigured ? 'No browser wallet found. Continue with email above' : "No wallet found in this browser. Install one or open this page in your wallet's browser"}</p> : null}
               </>
             )}
-            {!walletConnectConfigured ? <p data-slot="sign-in-mobile-note" className="text-center text-xs text-text-faint">Mobile wallets are not supported yet. Use a browser wallet</p> : null}
+            {!embeddedOffered && !walletConnectConfigured ? <p data-slot="sign-in-mobile-note" className="text-center text-xs text-text-faint">Mobile wallets are not supported yet. Use a browser wallet</p> : null}
           </>
         ) : null}
 
@@ -284,7 +302,7 @@ function SignInDialog() {
                 </div>
               </div>
             ) : (
-              <Button data-slot="sign-in-main-action" variant="primary" size="md" fullWidth className={MAIN_ACTION} loading={pending === 'sign'} disabled={busy} onClick={() => { void signIn(); }}
+              <Button data-slot="sign-in-main-action" variant="primary" size="md" fullWidth className={MAIN_ACTION} loading={pending === 'sign'} disabled={busy} onClick={() => { void (embedded ? authenticate() : signIn()); }}
                 icon={activeConnector ? <WalletMark icon={activeConnector.icon} name={displayName(activeConnector)} size="sm" /> : undefined}>
                 Sign in with {activeConnector ? displayName(activeConnector) : 'wallet'}
               </Button>
@@ -292,7 +310,7 @@ function SignInDialog() {
           </>
         ) : null}
 
-        {busy && !review ? <p role="status" className="text-center text-xs text-text-muted">Waiting for your wallet</p> : null}
+        {busy && !review ? <p role="status" className="text-center text-xs text-text-muted">{embedded ? 'Signing in...' : 'Waiting for your wallet'}</p> : null}
       </div>
     </Sheet>
   );

@@ -43,6 +43,7 @@ export function useAccountSession() {
     if (authenticating) return;
     setError(null); setAuthenticating(true);
     clearAccountSession(); const expectedEpoch = accountEpoch(); const abort = new AbortController();
+    const deadline = setTimeout(() => abort.abort(), 15000);
     const unsubscribe = subscribeAccount(() => { if (accountEpoch() !== expectedEpoch) abort.abort(); });
     try {
       if (!wallet.isConnected || !wallet.address || wallet.chainId !== 125 || !wallet.connector) throw new Error('Connect your wallet on Paxeer first');
@@ -67,7 +68,7 @@ export function useAccountSession() {
       if (text !== 'Connect your wallet on Paxeer first') console.error('[account] sign-in failed', failure);
       setError(text === 'Connect your wallet on Paxeer first' ? text : /reject|denied|cancel/i.test(text) ? 'Sign-in cancelled' : "Couldn't sign in, try again");
     }
-    finally { unsubscribe(); setAuthenticating(false); }
+    finally { clearTimeout(deadline); unsubscribe(); setAuthenticating(false); }
   }
   return { session: matches ? snapshot : null, authenticating, error, authenticate, signOut: signOutAccount };
 }

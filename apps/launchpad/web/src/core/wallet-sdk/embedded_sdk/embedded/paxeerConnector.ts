@@ -78,6 +78,8 @@ export function paxeerEmbeddedConnector(params: PaxeerConnectorParams) {
       // doesn't unify with a non-generic implementation; we cast the whole
       // connector object with `as never` at the boundary below to satisfy it.
       async connect(parameters?: { chainId?: number; isReconnecting?: boolean }) {
+        if (parameters?.chainId !== undefined && parameters.chainId !== chainId)
+          throw new Error("Switch to Paxeer and try again.");
         const p = ensureProvider();
 
         // Wire provider events through wagmi's emitter.
@@ -86,15 +88,7 @@ export function paxeerEmbeddedConnector(params: PaxeerConnectorParams) {
         p.on("disconnect", onDisconnect);
 
         const accounts = (await p.request({ method: "eth_accounts" })) as readonly `0x${string}`[];
-        if (accounts.length === 0) {
-          // Caller hit Connect without signing in — bubble a clear error.
-          if (!parameters?.isReconnecting) {
-            throw new Error(
-              "Sign in to the Paxeer Embedded Wallet first. Choose Email / Google / X / GitHub from the connect modal.",
-            );
-          }
-          return { accounts: [] as readonly `0x${string}`[], chainId };
-        }
+        if (!accounts.length) throw new Error("Sign in to Paxeer and try again.");
         return { accounts, chainId };
       },
 

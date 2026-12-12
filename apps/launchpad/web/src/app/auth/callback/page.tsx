@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { LogIn, TriangleAlert } from 'lucide-react';
 import { Button, EmptyState, Skeleton } from '@/ui/primitives';
-import { useRouter } from 'next/navigation';
 import { useAccount } from 'wagmi';
 import { openAuthModal } from '@/shell/auth-modal-store';
 import { readReturnPath, useEmbeddedAutoConnect } from '@/shell/embedded-sign-in';
@@ -35,12 +34,10 @@ function returnedSignInError(fragment: string): string | null {
  * Landing page for Paxeer Embedded Wallet redirects (magic link and OAuth).
  * Supabase consumes the URL fragment and installs the session; this page
  * waits for the wallet record, connects wagmi to the embedded connector,
- * returns the user to where they started and reopens the sign-in dialog at
- * the signature step. An error the redirect returned, or email sign-in not
+ * returns the user to where they started. An error the redirect returned, or email sign-in not
  * being set up here, ends on a page that offers wallet sign-in instead.
  */
 export default function AuthCallbackPage() {
-  const router = useRouter();
   const paxeer = usePaxeerOptional();
   const { isConnected, connector, address } = useAccount();
   const auto = useEmbeddedAutoConnect(Boolean(paxeer?.wallet));
@@ -51,23 +48,28 @@ export default function AuthCallbackPage() {
   const status = authCallbackState({ configured: Boolean(paxeer?.wallet), authenticated: Boolean(paxeer?.isAuthenticated), connected: isConnected, connectorId: connector?.id, address, walletAddress: paxeer?.publicWallet?.address, authError: paxeer?.authError ?? null, connectionError: auto.error, timedOut }, PAXEER_CONNECTOR_ID);
 
   useEffect(() => {
-    setReturnedError(returnedSignInError(window.location.hash));
-    const timer = window.setTimeout(() => setTimedOut(true), 20_000);
+    const params = new URLSearchParams(window.location.hash.slice(1) || window.location.search);
+    const error = returnedSignInError(params.toString());
+    setReturnedError(error && paxeer?.wallet
+      ? params.get('error_code') === 'otp_expired' || error === 'Link expired'
+        ? 'Link expired. Request a new email and open the latest link.'
+        : 'Sign-in was interrupted. Please try again.'
+      : error);
+    const timer = window.setTimeout(() => setTimedOut(true), 12_000);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [paxeer?.wallet]);
 
   useEffect(() => {
     if (finished.current || returnedError !== null || status !== 'ready') return;
     finished.current = true;
     const target = readReturnPath();
-    router.replace(target);
-    openAuthModal('Sign one message to finish signing in');
-  }, [status, returnedError, router]);
+    window.location.replace(target);
+  }, [status, returnedError]);
 
   const unavailable = !paxeer || !paxeer.wallet;
   const failed = status === 'failed';
   const actions = {
-    action: <Button variant="primary" onClick={() => openAuthModal()}>Sign in with a wallet</Button>,
+    action: <Button variant="primary" onClick={() => openAuthModal()}>{paxeer?.wallet ? 'Try signing in again' : 'Sign in with a wallet'}</Button>,
     secondaryAction: <Button variant="secondary" href="/">Go home</Button>,
   };
 
@@ -79,7 +81,7 @@ export default function AuthCallbackPage() {
   } else if (unavailable) {
     ending = <EmptyState icon={LogIn} headingLevel={1} title="Email sign-in" body="Email sign-in is not available yet. Sign in with a wallet instead" {...actions} />;
   } else if (failed) {
-    ending = <EmptyState icon={TriangleAlert} headingLevel={1} title="Couldn't sign you in" body="Couldn't finish signing in. Request a new link and try again" {...actions} />;
+    ending = <EmptyState icon={TriangleAlert} headingLevel={1} title="Couldn't sign you in" body={paxeer?.authError || auto.error || "Couldn't finish signing in. Request a new link and try again."} {...actions} />;
   }
 
   return (

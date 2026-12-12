@@ -23,7 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Session, User } from "@supabase/supabase-js";
-import { PaxeerWallet, type OAuthProvider, type PublicWallet } from "./sdk";
+import { PaxeerWalletError, PaxeerWallet, type OAuthProvider, type PublicWallet } from "./sdk";
 import {
   getAuthRedirectUrl,
   getPaxeerWallet,
@@ -55,6 +55,7 @@ interface PaxeerContextValue {
   authBusy: boolean;
   authError: string | null;
   signInWithEmail: (email: string) => Promise<{ ok: boolean; error?: string }>;
+  verifyEmailCode: (email: string, token: string) => Promise<boolean>;
   signInWithOAuth: (provider: SignInProvider) => Promise<void>;
   signOut: () => Promise<void>;
   /** Force-refresh the cached wallet record (after a tx, etc.). */
@@ -153,6 +154,9 @@ export function PaxeerProvider({ children }: PaxeerProviderProps) {
           },
         });
         if (!isCurrent()) return;
+        if (!r?.wallet?.address || r.wallet.chain_id !== 125 || r.chain?.id !== 125) {
+          throw new PaxeerWalletError("Wallet unavailable", "NOT_READY", 404);
+        }
         setWalletRecord({
           wallet: r.wallet,
           userId: session.user.id,
@@ -162,8 +166,13 @@ export function PaxeerProvider({ children }: PaxeerProviderProps) {
       } catch (err) {
         if (isCurrent()) {
           setWalletRecord(null);
+          const status = err instanceof PaxeerWalletError ? err.status : undefined;
           setAuthError(
-            reportUserFacingError(err, SIGN_IN_FAILED, "embedded-session"),
+            status === 401 || status === 403
+              ? "Paxeer refused wallet access. Sign in again."
+              : status === 404 || status === 409
+                ? "Your wallet is still being created. Try again in a moment."
+                : "Could not reach your wallet. Check your connection and try again.",
           );
         }
       } finally {
@@ -186,21 +195,39 @@ export function PaxeerProvider({ children }: PaxeerProviderProps) {
           getAuthRedirectUrl(),
         );
         if (error) {
-          const message = reportUserFacingError(
-            error,
-            "Could not send the sign-in link, check your email and try again",
-            "email-sign-in",
-          );
+          const message = error.name === "AuthRetryableFetchError"
+            ? "Could not reach sign-in. Check your connection and try again."
+            : "Could not send the email. Check your address and try again.";
           setAuthError(message);
           return { ok: false, error: message };
         }
         return { ok: true };
+      } catch {
+        return { ok: false, error: "Check your connection and try again." };
       } finally {
         setAuthBusy(false);
       }
     },
     [wallet],
   );
+
+  const verifyEmailCode = useCallback(async (email: string, token: string) => {
+    if (!wallet) return false;
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      const { data, error } = await wallet.verifyEmailCode(email, token);
+      if (data.session) return true;
+      setAuthError(error?.name === "AuthRetryableFetchError"
+        ? "Check your connection and try again."
+        : "The code is incorrect or expired. Try again or request a new email.");
+    } catch {
+      setAuthError("Check your connection and try again.");
+    } finally {
+      setAuthBusy(false);
+    }
+    return false;
+  }, [wallet]);
 
   const signInWithOAuth = useCallback(
     async (provider: SignInProvider): Promise<void> => {
@@ -235,7 +262,7 @@ export function PaxeerProvider({ children }: PaxeerProviderProps) {
     }
   }, [wallet, replaceSession]);
 
-  const refresh = useCallback(() => setRefreshTick((t) => t + 1), []);
+  const refresh = useCallback(() => { setAuthError(null); setRefreshTick((t) => t + 1); }, []);
 
   const value = useMemo<PaxeerContextValue>(
     () => ({
@@ -248,6 +275,7 @@ export function PaxeerProvider({ children }: PaxeerProviderProps) {
       authBusy,
       authError,
       signInWithEmail,
+      verifyEmailCode,
       signInWithOAuth,
       signOut,
       refresh,
@@ -261,6 +289,7 @@ export function PaxeerProvider({ children }: PaxeerProviderProps) {
       authBusy,
       authError,
       signInWithEmail,
+      verifyEmailCode,
       signInWithOAuth,
       signOut,
       refresh,

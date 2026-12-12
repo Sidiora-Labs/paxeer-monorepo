@@ -287,7 +287,7 @@ export function checkedWalletParentOrigin(value: string): string {
  * The CSP connect-src host list: every origin the browser can contact, exactly
  * when a client would use it. Backend REST hosts are listed in their http(s)
  * form; the hosts the bundle opens sockets on (market stream, gateway chat
- * socket, private stream, Supabase realtime) also in their ws(s) form.
+ * socket, private stream) also in their ws(s) form.
  * Same-origin traffic (identity, snapshots, UDF charts, the private stream
  * rewrites) is covered by 'self'. When the backend configuration has a
  * problem no backend host is listed: the page renders the configuration
@@ -333,7 +333,6 @@ export function browserConnectOrigins(): string[] {
     if (wallet) {
       add(wallet.apiUrl);
       add(wallet.supabaseUrl);
-      add(wsFormOf(originOf(wallet.supabaseUrl)));
     }
   } catch (error) {
     if (!(error instanceof BackendOriginError)) throw error;

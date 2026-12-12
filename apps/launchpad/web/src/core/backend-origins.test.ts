@@ -84,7 +84,7 @@ async function clientOrigins(): Promise<string[]> {
     resolved.stream, resolved.privateApi, resolved.privateStream,
     origins.livestreamApiBase(), origins.explorerApiBase(), ...getPaxeerRpcUrls(), paxeerWalletChain.rpcUrls.default.http[0],
     // Embedded wallet REST + Supabase auth (https) and realtime (wss).
-    wallet?.apiUrl, wallet?.supabaseUrl, wallet && wallet.supabaseUrl.replace(/^http/, 'ws'),
+    wallet?.apiUrl, wallet?.supabaseUrl,
     ...(origins.walletConnectProjectId() ? origins.WALLETCONNECT_ORIGINS : []),
   ];
   return [...new Set(urls.filter((url): url is string => !!url).map(url => new URL(url).origin))].sort();
@@ -228,7 +228,6 @@ async function middlewareConfigurationErrorsRemainRenderable() {
       'https://rpc3.example.test',
       'wss://api-production-e4bd.up.railway.app',
       'wss://gateway-production-800c.up.railway.app',
-      'wss://project.supabase.example.test',
       ...origins.WALLETCONNECT_ORIGINS,
     ].sort());
     const { getPaxeerRpcUrl, paxeer, createWagmiConfig } = await import('@/core/wagmi-config');
@@ -304,7 +303,7 @@ describe('backend origin resolver and CSP', () => {
     expect(origins).toEqual(expect.arrayContaining([
       'https://data.example.test', 'wss://gw.example.test', 'https://stats.example.test', 'https://live.example.test', 'wss://sockets.example.test',
       'https://web.example.test', 'wss://web.example.test', 'https://rpc.example.test', 'https://rpc2.example.test', 'https://explorer.example.test',
-      'https://wallet.example.test', 'https://project.supabase.example.test', 'wss://project.supabase.example.test', 'wss://relay.walletconnect.org',
+      'https://wallet.example.test', 'https://project.supabase.example.test', 'wss://relay.walletconnect.org',
     ]));
     expect(origins.join(' ')).not.toMatch(/railway\.app|kindlelaunch|paxscan|paxportwallet|paxeer\.network/);
     const connect = await servedConnectSrc();
