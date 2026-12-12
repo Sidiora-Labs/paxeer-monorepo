@@ -1,0 +1,102 @@
+[
+  {
+    "file": "src/shell/wallet-button.balance.test.tsx",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/app/api/flow-server-routes.test.ts",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/core/market/feed-retry.test.ts",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/core/wallet-sdk/funding.integration.test.ts",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/hooks/tx/use-optimistic-receipt.integration.test.tsx",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/chat/flow-community.test.ts",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/create-chain/flow-chain-launch.test.ts",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/profile/flow-profile.test.ts",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/profile/headings.test.tsx",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/rewards/flow-rewards.test.ts",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/rewards/headings.test.tsx",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/swap/headings.test.tsx",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/explore/flow-discovery.test.ts",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/agents/agent-connect.test.tsx",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/agents/agents-page.test.tsx",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/create-chain/chain-launch-recovery.test.ts",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/create/creation-journey.integration.test.tsx",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/profile/replies-tab.test.tsx",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/mobile-trade-cta-notice.test.tsx",
+    "test": "[setup or collection]",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/transaction-controls/swap-record-writer.test.ts",
+    "test": "[setup or collection]",
+    "class": "services"
+  }
+]

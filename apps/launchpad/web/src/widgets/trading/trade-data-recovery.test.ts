@@ -122,10 +122,13 @@ async function candleWindowPaginatesPansCorrectsAndRecovers() {
     if (!url.pathname.endsWith('/candles')) { response.writeHead(503); response.end('{}'); return; }
     pages++;
     const from = Date.parse(url.searchParams.get('from')!), to = Date.parse(url.searchParams.get('to')!);
-    const matching = [...store.values()].filter(candle => Date.parse(candle.start) >= from && Date.parse(candle.start) < to);
+    // Index the half-open range directly instead of parsing 7,500 dates per page.
+    const begin = Math.max(0, Math.ceil((from - start) / 60000));
+    const end = Math.min(store.size, Math.ceil((to - start) / 60000));
     const offset = Number(url.searchParams.get('cursor') ?? 0), limit = Number(url.searchParams.get('limit'));
-    const items = matching.slice(offset, offset + limit).map(candle => stale ? { ...candle, revision: '2', volumeUsdlRaw: recordedPage.data.items[0].volumeUsdlRaw } : candle);
-    const page = decodeV2Contract('CandlesResponse', { ...recordedPage, revision: stale ? '2' : revision, data: { ...recordedPage.data, items }, nextCursor: offset + limit < matching.length ? String(offset + limit) : null });
+    const count = Math.max(0, Math.min(limit, end - begin - offset));
+    const items = Array.from({ length: count }, (_, i) => store.get(begin + offset + i)!).map(candle => stale ? { ...candle, revision: '2', volumeUsdlRaw: recordedPage.data.items[0].volumeUsdlRaw } : candle);
+    const page = decodeV2Contract('CandlesResponse', { ...recordedPage, revision: stale ? '2' : revision, data: { ...recordedPage.data, items }, nextCursor: begin + offset + limit < end ? String(offset + limit) : null });
     response.end(JSON.stringify(page));
   });
   const origin = await listen(server);

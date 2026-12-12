@@ -4,6 +4,8 @@
  * must render "Coin not found" and issue no market subscription or poll for that pool, before or
  * after the 404. Runs the real TokenMarketLayout against a real local HTTP origin.
  */
+import { deploylessReads } from '@/core/test-fixtures/deployless-reads';
+import type { Hex } from 'viem';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import React, { act } from 'react';
@@ -54,10 +56,12 @@ const server = createServer((request, response) => {
     let body = '';
     request.on('data', chunk => { body += chunk; });
     request.on('end', () => {
-      const answer = (call: { id: number; method: string }) => call.method === 'eth_call'
-        ? { jsonrpc: '2.0', id: call.id, result: '0x' + '0'.repeat(64 * 6) }
+      type Call = { id: number; method: string; params: [{ data: Hex; to?: string }] };
+      const emptyEntry = (): Hex => `0x${'0'.repeat(64 * 6)}`;
+      const answer = (call: Call) => call.method === 'eth_call'
+        ? { jsonrpc: '2.0', id: call.id, result: call.params[0].to ? emptyEntry() : deploylessReads(call.params[0].data, emptyEntry) }
         : { jsonrpc: '2.0', id: call.id, error: { code: -32601, message: 'not served' } };
-      const parsed = JSON.parse(body) as { id: number; method: string } | { id: number; method: string }[];
+      const parsed = JSON.parse(body) as Call | Call[];
       reply(200, Array.isArray(parsed) ? parsed.map(answer) : answer(parsed));
     });
     return;

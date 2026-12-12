@@ -1,0 +1,441 @@
+[
+  {
+    "file": "src/core/retry-pace.test.ts",
+    "test": "chartHistoryAndPollShareBoundedReadsAndResumeOnSuccess",
+    "class": "test",
+    "repaired": true,
+    "joined": "passed"
+  },
+  {
+    "file": "src/core/retry-pace.test.ts",
+    "test": "chartConfirmedTradeAnnotationsKeepTheirRetryPace",
+    "class": "test",
+    "repaired": true,
+    "joined": "passed"
+  },
+  {
+    "file": "src/app/agents/interface.test.ts",
+    "test": "agentInterfaceDocumentMatchesTheKit",
+    "class": "services",
+    "joined": "passed"
+  },
+  {
+    "file": "src/app/agents/interface.test.ts",
+    "test": "agentInterfaceHttpMethodsAndCookiesStayPublic",
+    "class": "services",
+    "joined": "passed"
+  },
+  {
+    "file": "src/core/network/chain-dispatch.integration.test.tsx",
+    "test": "actual approval hook rejects actual chain1 with zero transaction dispatch",
+    "class": "services"
+  },
+  {
+    "file": "src/core/network/chain-dispatch.integration.test.tsx",
+    "test": "swapApprovalAndAllowanceUseDeploymentSpender",
+    "class": "services"
+  },
+  {
+    "file": "src/core/realtime/topic-snapshot.test.tsx",
+    "test": "topicNotStartedWaitsForHintThenStartsEachStream",
+    "class": "test",
+    "repaired": true
+  },
+  {
+    "file": "src/core/wallet-sdk/client.integration.test.ts",
+    "test": "real EIP-1193 account authorization, signature and transfer on isolated chain 125",
+    "class": "services"
+  },
+  {
+    "file": "src/core/wallet-sdk/client.integration.test.ts",
+    "test": "wrong actual fixture chain is rejected before signing",
+    "class": "services"
+  },
+  {
+    "file": "src/core/wallet-sdk/client.integration.test.ts",
+    "test": "account change before signing rejects the stale selection without dispatch",
+    "class": "services"
+  },
+  {
+    "file": "src/core/wallet-sdk/client.integration.test.ts",
+    "test": "chain change during awaited account lookup blocks sign and send dispatch",
+    "class": "services"
+  },
+  {
+    "file": "src/core/wallet-sdk/runtime.integration.test.tsx",
+    "test": "actual activated USDL code and six decimals bind to the committed canonical head",
+    "class": "services"
+  },
+  {
+    "file": "src/core/wallet-sdk/runtime.integration.test.tsx",
+    "test": "actual recipient-specific USDL transfer verifies receipt and committed balance before spendable display",
+    "class": "services"
+  },
+  {
+    "file": "src/core/wallet-sdk/runtime.integration.test.tsx",
+    "test": "an actual backend-issued challenge rejects a foreign application origin or selected account before signing",
+    "class": "services"
+  },
+  {
+    "file": "src/hooks/chat/conversation-read-markers.test.ts",
+    "test": "chat_qualification_paths_bind_actual_checkout",
+    "class": "test"
+  },
+  {
+    "file": "src/hooks/chat/conversation-read-markers.test.ts",
+    "test": "chat_qualification_paths_reject_drift_and_escape",
+    "class": "test"
+  },
+  {
+    "file": "src/page-modules/create/flow-creation.test.ts",
+    "test": "metadataReadFailureOffersRetryAndWayBack",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/create/flow-creation.test.ts",
+    "test": "metadataReadsHonorCancellation",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/create/flow-creation.test.ts",
+    "test": "creationAuthorityFailureKeepsDraftAndWayBack",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/create/flow-creation.test.ts",
+    "test": "creatorHistoryPagingEndsAtEmptyPage",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/live/connected-live.test.tsx",
+    "test": "live_enrichment_reports_partial_coin_detail_failures_from_joined_services",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/token/flow-token-trade.test.ts",
+    "test": "swapTokenRowsUseServedPricesAndPropagateStatisticsOutages",
+    "class": "test"
+  },
+  {
+    "file": "src/page-modules/token/flow-token-trade.test.ts",
+    "test": "swapTokenMetadataCancellationEndsTheRead",
+    "class": "test"
+  },
+  {
+    "file": "src/page-modules/token/flow-token-trade.test.ts",
+    "test": "swapAmountUsesChainDecimalsAndRejectsUnrepresentableInput",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/token/flow-token-trade.test.ts",
+    "test": "marketBalancesUseTheirRpcAndRequireTheWalletHomeChain",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/token/flow-token-trade.test.ts",
+    "test": "expiredCoinQuoteShowsRefreshAndReadFailureEndsThePreview",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/token/flow-token-trade.test.ts",
+    "test": "joinedTokenReadsResolveTheIndexedCoinAndSwapInventory",
+    "class": "services"
+  },
+  {
+    "file": "src/page-modules/token/market-production-wire.test.ts",
+    "test": "production core/api market wire through the web parsers canonical candle readers accept the production page (quality \"partial\")",
+    "class": "test",
+    "repaired": true
+  },
+  {
+    "file": "src/widgets/coin/coin-layout.browser.test.ts",
+    "test": "coinFirstTradeAndPhoneComposition",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/explore/default-preset.test.tsx",
+    "test": "emptyPresetsExplainTheirListsAndOfferTheNextAction",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/explore/explore-wire.render.test.tsx",
+    "test": "explore rows from the recorded 2.2.0 v2 reads renders market cap, traders, transactions and the window-change reasons in the table",
+    "class": "test",
+    "repaired": true
+  },
+  {
+    "file": "src/widgets/create/creation-purchase-preflight.test.ts",
+    "test": "firstBuyIsSentUnderPublicClientLatency",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/create/creation-purchase-preflight.test.ts",
+    "test": "changingReservesCannotLowerSubmittedMinimum",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/create/creation-purchase-preflight.test.ts",
+    "test": "openReviewRequotesAndKeepsConsentOnlyWhenNoWorse",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/create/creation-purchase-recovery.test.ts",
+    "test": "controllerJourneyUsesRuntimeAuthorityAndCanonicalApprovals",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/create/creation-purchase-recovery.test.ts",
+    "test": "purchaseRecoveryPersistsHashAcrossInterruptedReconciliation",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/create/creation-purchase-recovery.test.ts",
+    "test": "purchaseRecoveryRejectsHostileTransactionAndScope",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/create/creation-purchase-recovery.test.ts",
+    "test": "purchaseHashPersistenceFailureKeepsRestartFence",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/create/creation-purchase-recovery.test.ts",
+    "test": "purchaseRecoveryControlReopensAndVerifies",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/create/native-creation-approval.test.ts",
+    "test": "nativeClientSpenderCreationAndFirstBuy",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/home/home-panel-state.test.tsx",
+    "test": "column header layout gives the visually hidden grip hint a positioned ancestor inside the column",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/home/home-panel-state.test.tsx",
+    "test": "column tab rows never clip a control Trending: ranking words on a rule and ONE window menu with every change window, driving the same statistics window",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/home/home-panel-state.test.tsx",
+    "test": "column tab rows never clip a control Trending: ranking words and the window menu share one line from 1280 and the words scroll beside a pinned menu below",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/home/home-panel-state.test.tsx",
+    "test": "column tab rows never clip a control Screener: the risk legend button is the info icon with an accessible label, not a bare letter",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/home/home-panel-state.test.tsx",
+    "test": "dashboard board fills the width with its columns and makes overflow usable sizes every column slot from the board, shows a surface-2 scroll rail only on overflow, and pages by one column",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/home/home-panel-state.test.tsx",
+    "test": "home below lg starts with coins renders the feed, not the board or a widget switcher, at 768 and 390; the board from 1024",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/home/home-panel-state.test.tsx",
+    "test": "home below lg starts with coins homeDiscoveryTabsKeepReadFailuresAndKeyboardNavigation",
+    "class": "test"
+  },
+  {
+    "file": "src/widgets/meta-ag/connected-journeys.test.tsx",
+    "test": "advanced deployment and funded lifecycle use real chain125 contracts",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/meta-ag/oracle-publication.test.ts",
+    "test": "oraclePublicationsRecoverAfterCanonicalReorganization",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/candle-merge-across-day.test.ts",
+    "test": "historyAndTopicKeepFeedDrawingNewerRevisionsAcrossDay",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/candle-merge-content.test.ts",
+    "test": "historyAndTopicKeepFeedDrawingNewerRevisions",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-datafeed-reconnect.test.ts",
+    "test": "chartReturnsToLiveAfterACloseFromTheFarSide",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-datafeed-reconnect.test.ts",
+    "test": "chartKeepsTryingPastFiveFailedStarts",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-datafeed-reconnect.test.ts",
+    "test": "chartStartsAgainWhenThePageIsVisibleAgain",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-datafeed-recovery.test.ts",
+    "test": "real joined canonical chart recovery replays three missed actual commits, rejects a genuinely signed expired cursor and converges to authoritative history",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-datafeed-recovery.test.ts",
+    "test": "real joined canonical chart recovery cancels delayed history on pool replacement and preserves values through realtime then HTTP failure",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-datafeed-recovery.test.ts",
+    "test": "real joined chart adversarial revisions and confirmed annotations retains revision five when an older genuine snapshot arrives after newer history and reconciles markers",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-datafeed-recovery.test.ts",
+    "test": "actual browser chart fallback interactions keyboard and touch inspect exact canonical values while the vendor script is unavailable",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-liveness.test.ts",
+    "test": "idleCandleRemainsLiveWithHeartbeats",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-liveness.test.ts",
+    "test": "candleDeliveryRenewsLivenessWithoutHeartbeats",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-liveness.test.ts",
+    "test": "heartbeatWaitsForReplayCheckpoint",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-liveness.test.ts",
+    "test": "missingFramesReconnectAndReachCheckpoint",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-liveness.test.ts",
+    "test": "invalidCandleWatermarksRequireRecovery",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-liveness.test.ts",
+    "test": "hiddenChartSuspendsLivenessAndReleasesTimers",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-liveness.test.ts",
+    "test": "successfulPollRestoresPausedUpdates",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-trade-reads.test.ts",
+    "test": "chartReadsTradesOnceWhileNothingChanges",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/chart-trade-reads.test.ts",
+    "test": "chartPublishesOnlyChangedViews",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/coin-not-found-traffic.test.tsx",
+    "test": "coin page for an unknown address against a real origin renders \"Coin not found\" and never polls /v2/snapshots or anything else once the 404 verdict is in",
+    "class": "test",
+    "repaired": true
+  },
+  {
+    "file": "src/widgets/trading/token-market-layout.chart-staleness.test.tsx",
+    "test": "coin page chart staleness coinPagePassesSnapshotStalenessToChart",
+    "class": "test",
+    "repaired": true
+  },
+  {
+    "file": "src/widgets/trading/trade-data-recovery.test.ts",
+    "test": "candleWindowPaginatesPansCorrectsAndRecovers",
+    "class": "test",
+    "repaired": true
+  },
+  {
+    "file": "src/widgets/trading/udf-datafeed.hidden-headers.test.ts",
+    "test": "markersLoadWhenTheBrowserHidesAnswerHeaders",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/udf-datafeed.hidden-headers.test.ts",
+    "test": "markersRejectAnotherSchemaOncePerChartContext",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/udf-datafeed.hidden-headers.test.ts",
+    "test": "candlesLoadWhenTheBrowserHidesAnswerHeaders",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/udf-datafeed.hidden-headers.test.ts",
+    "test": "candlesRejectAnotherSchemaWithoutRepeatingTheRead",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/udf-datafeed.hidden-headers.test.ts",
+    "test": "candleStatsDecodeHistoryWithoutASchemaHeader",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/udf-datafeed.hidden-headers.test.ts",
+    "test": "candleStatsRejectAnExplicitlyIncompatibleSchema",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/terminal/right-rail/position-pagination-storage.test.ts",
+    "test": "positionPaginationFindsPageTwoAndStops",
+    "class": "product"
+  },
+  {
+    "file": "src/widgets/terminal/right-rail/position-pagination-storage.test.ts",
+    "test": "positionPaginationStopsOnPageOne",
+    "class": "product"
+  },
+  {
+    "file": "src/widgets/trading/transaction-controls/receipt-recovery-native-runner.test.ts",
+    "test": "closedRecoveryReopensPersistedAttemptsWithoutLeakingReaders",
+    "class": "test",
+    "repaired": true
+  },
+  {
+    "file": "src/widgets/trading/transaction-controls/receipt-recovery-native-runner.test.ts",
+    "test": "everyReceiptAndReplacementProvenanceReadCancelsItsTransport",
+    "class": "test",
+    "repaired": true
+  },
+  {
+    "file": "src/widgets/trading/transaction-controls/surface-authority.test.ts",
+    "test": "chainTradeProviderAcceptsSurfaceRuntime",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/transaction-controls/surface-authority.test.ts",
+    "test": "chainTradeProviderRejectsProxyCodeAtSurfaceRole",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/transaction-controls/trade-journey.integration.test.tsx",
+    "test": "funded real chain125 quote, zero-reset approvals, receipt recovery, actual swap completion and changed-action cancellation",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/transaction-controls/trade-journey.integration.test.tsx",
+    "test": "tradeUsesDeploymentSpenderAndRouterTargets",
+    "class": "services"
+  },
+  {
+    "file": "src/widgets/trading/transaction-controls/trade-submit-recovery.test.tsx",
+    "test": "walletRefusalPreservesTradeAndExpiredQuoteRequestsOnePrice",
+    "class": "services"
+  }
+]

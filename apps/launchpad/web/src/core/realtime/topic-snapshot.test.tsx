@@ -81,7 +81,10 @@ async function snapshotOrigin() {
       return;
     }
     if (url.pathname === `/v2/pools/${pool}/candles`) {
-      json(response, 200, { ...candleResponse, data: { ...candleResponse.data, items: ready ? [candle] : [] } });
+      const from = Date.parse(url.searchParams.get('from') ?? '');
+      const to = Date.parse(url.searchParams.get('to') ?? '');
+      const items = ready && from <= Date.parse(candle.start) && Date.parse(candle.start) < to ? [candle] : [];
+      json(response, 200, { ...candleResponse, data: { ...candleResponse.data, items } });
       return;
     }
     if (url.pathname === `/v2/pools/${pool}/trades`) { json(response, 200, wire.tradesFirstPage.body); return; }

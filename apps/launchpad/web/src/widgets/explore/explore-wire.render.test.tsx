@@ -95,7 +95,11 @@ describe('explore rows from the recorded 2.2.0 v2 reads', () => {
     // The frozen pre-2.2.0 example row has no window fields, so its cells say the field is not served.
     const legacy = cells(view.container, example);
     expect(legacy.traders.textContent).toBe('—');
-    expect(view.container.textContent).not.toMatch(/not available yet/);
+    // Chart fallbacks are expected because this replay serves no candles.
+    for (const stats of [row, legacy]) {
+      for (const cell of [stats.traders, stats.txns, stats.mcap, stats.change])
+        expect(cell.textContent).not.toMatch(/not available yet/);
+    }
     view.unmount();
     // The period chips switch the one set of period columns: the chosen window's change or its reason.
     for (const period of ['1h', '6h'] as const) {

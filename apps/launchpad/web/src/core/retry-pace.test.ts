@@ -56,7 +56,16 @@ const countingFetch: typeof fetch = async input => {
   requests.push({ path: url.pathname + url.search, at: Date.now() });
   if (url.pathname.endsWith('/trades') || url.pathname.endsWith('/candles')) {
     if (networkFailure) throw new TypeError('Failed to fetch');
-    return (succeeds || candlesSucceed && url.pathname.endsWith('/candles')) ? json(url.pathname.endsWith('/trades') ? tradesPage : url.pathname.includes(pool) && url.searchParams.get('interval') === '1m' ? candlePage : { ...candlePage, data: { ...candlePage.data, items: [] } }) : json(errorEnvelope(true), 503);
+    const candles = url.pathname.endsWith('/candles');
+    if (!succeeds && !(candlesSucceed && candles)) return json(errorEnvelope(true), 503);
+    if (!candles) return json(tradesPage);
+    const from = Date.parse(url.searchParams.get('from') ?? '');
+    const to = Date.parse(url.searchParams.get('to') ?? '');
+    const items = candlePage.data.items.filter(candle =>
+      url.pathname === `/v2/pools/${candle.poolAddress}/candles` &&
+      url.searchParams.get('interval') === candle.interval &&
+      from <= Date.parse(candle.start) && Date.parse(candle.start) < to);
+    return json({ ...candlePage, data: { ...candlePage.data, items } });
   }
   if (url.pathname === '/v2/search') {
     if (url.searchParams.get('type') === 'profile') return json(errorEnvelope(false), 412);
