@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -76,6 +77,24 @@ func TestPoolStatsInterface22FieldsRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Pin the public document and the side breakdown to the same two
+	// committed fills. A third, just outside the window, only contributes fees.
+	end, _ := time.Parse(time.RFC3339, "2026-10-13T07:12:37Z")
+	commit := func(sequence int, side, amount string, stamp int64) {
+		t.Helper()
+		if sequence > 1 {
+			insertQualifiedFill(t, pg, realPoolV22, sequence, 100)
+		}
+		if _, err := pg.Exec(ctx, `UPDATE stats.accounting_market_commits SET fill=fill ||
+			jsonb_build_object('blockTimestampSeconds',$1::text,'side',$2::text,'usdlAmountRaw',$3::text)
+			WHERE pool=$4 AND sequence=$5`, fmt.Sprint(stamp), side, amount, realPoolV22, sequence); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit(1, "buy", "5000000", end.Unix()-86401)
+	commit(2, "buy", "100000000", end.Unix()-86400)
+	started := time.Now()
+	commit(3, "sell", "47278912", end.Unix()-1)
 	appendStats("real_stats_1", "1", realPoolStatsV22)
 	admission, err := rest.NewAdmission(100, 100, 50*time.Millisecond)
 	if err != nil {
@@ -99,12 +118,39 @@ func TestPoolStatsInterface22FieldsRoundTrip(t *testing.T) {
 			Stats json.RawMessage `json:"stats"`
 		} `json:"data"`
 	}
+	// A newer commit in the same second must not leak into the older frame.
+	commit(4, "buy", "999999", end.Unix()-1)
+	if _, err := pg.Exec(ctx, `UPDATE stats.accounting_market_commits
+		SET fill=jsonb_set(fill,'{position,height}','"33963750"')
+		WHERE pool=$1 AND sequence=4`, realPoolV22); err != nil {
+		t.Fatal(err)
+	}
+	activity := getV2(t, srv.URL+"/v2/pools/"+realPoolV22+"/activity")
+	var breakdown store.PoolActivity
+	if activity.status != 200 || json.Unmarshal(activity.body, &breakdown) != nil ||
+		breakdown.Windows["24h"] != (store.WindowActivity{Buys: "1", Sells: "1", BuyRaw: "100000000", SellRaw: "47278912"}) ||
+		breakdown.UsdlFees != "6000" || breakdown.TokenFees != "3000" {
+		t.Fatalf("activity HTTP %d %s", activity.status, activity.body)
+	}
+	for _, window := range []string{"5m", "1h", "6h"} {
+		if breakdown.Windows[window] != (store.WindowActivity{Buys: "0", Sells: "1", BuyRaw: "0", SellRaw: "47278912"}) {
+			t.Fatal(window, breakdown)
+		}
+	}
 	got := getV2(t, srv.URL+"/v2/pools/"+realPoolV22+"/stats")
 	assertV2Success(t, got, "StatsResponse")
 	if json.Unmarshal(got.body, &single) != nil {
 		t.Fatal(string(got.body))
 	}
 	same(single.Data.Stats, realPoolStatsV22)
+	var frame struct {
+		WindowEnd           string
+		SourceUpperPosition json.RawMessage
+	}
+	if err := json.Unmarshal(single.Data.Stats, &frame); err != nil || breakdown.Pool != realPoolV22 || breakdown.End != frame.WindowEnd {
+		t.Fatalf("activity frame mismatch: %+v %v", breakdown, err)
+	}
+	same(breakdown.Upper, string(frame.SourceUpperPosition))
 
 	got = getV2(t, srv.URL+"/v2/pools/"+realPoolV22)
 	assertV2Success(t, got, "PoolDetailResponse")
@@ -144,6 +190,7 @@ func TestPoolStatsInterface22FieldsRoundTrip(t *testing.T) {
 	revise := func(doc, revision string) string {
 		return strings.Replace(doc, `"projectionRevision":"1"`, `"projectionRevision":"`+revision+`"`, 1)
 	}
+	t.Logf("commit, publish and read activity, stats, detail and batch in %v", time.Since(started))
 	appendStats("real_stats_2", "2", revise(realPoolStatsV22, "2"))
 	assertV2Success(t, getV2(t, srv.URL+"/v2/pools/"+realPoolV22+"/stats"), "StatsResponse")
 	appendStats("real_stats_3", "3", revise(strings.Replace(realPoolStatsV22, `"txCount24h":"2"`, `"txCount24h":"3"`, 1), "3"))

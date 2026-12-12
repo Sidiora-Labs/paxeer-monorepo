@@ -162,6 +162,7 @@ export const ROUTE_STATUS = Object.freeze({
   IF_ORDER_LIST: 'development',
   IF_PLATFORM: 'served',
   IF_PNL_HISTORY: 'served',
+  IF_POOL_ACTIVITY: 'served',
   IF_POOL_DETAIL: 'served',
   IF_POOL_LIST: 'served',
   IF_PORTFOLIO: 'served',

@@ -161,6 +161,7 @@ export interface OperationTypes {
 "IF_ORDER_LIST":{input:{query?:{"status"?:"active"|"filled"|"cancelled"|"failed"|"expired";"cursor"?:string;"limit"?:number}};response:V2ContractTypes["OrderListResponse"]};
 "IF_PLATFORM":{input:{query:{"window":"24h"|"7d"|"30d"}};response:V2ContractTypes["PlatformResponse"]};
 "IF_PNL_HISTORY":{input:{query:{"from":string;"to":string;"interval":"1h"|"1d";"limit"?:number}};response:V2ContractTypes["PnlHistoryResponse"]};
+"IF_POOL_ACTIVITY":{input:{path:{"poolAddress":string}};response:V2ContractTypes["PoolActivityResponse"]};
 "IF_POOL_DETAIL":{input:{path:{"poolAddress":string}};response:V2ContractTypes["PoolDetailResponse"]};
 "IF_POOL_LIST":{input:{query:{"sort":"new"|"volume"|"trending";"cursor"?:string;"limit"?:number}};response:V2ContractTypes["PoolListResponse"]};
 "IF_PORTFOLIO":{input:{query?:{"cursor"?:string;"limit"?:number}};response:V2ContractTypes["PortfolioResponse"]};
@@ -5172,6 +5173,34 @@ export const operationDefinitions = {
     "path": "/v2/me/portfolio/history",
     "public": false,
     "response": "PnlHistoryResponse",
+    "service": "api",
+    "timeoutMs": 1000,
+    "wireMajor": 2
+  },
+  "IF_POOL_ACTIVITY": {
+    "authenticated": false,
+    "binaryBody": false,
+    "binaryResponse": false,
+    "body": null,
+    "cookieSession": false,
+    "emptyResponse": false,
+    "idempotencyKey": false,
+    "idempotentRead": true,
+    "method": "GET",
+    "parameters": [
+      {
+        "in": "path",
+        "name": "poolAddress",
+        "required": true,
+        "schema": {
+          "pattern": "^0x[0-9a-fA-F]{40}$",
+          "type": "string"
+        }
+      }
+    ],
+    "path": "/v2/pools/{poolAddress}/activity",
+    "public": true,
+    "response": "PoolActivityResponse",
     "service": "api",
     "timeoutMs": 1000,
     "wireMajor": 2

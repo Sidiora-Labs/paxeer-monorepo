@@ -1,4 +1,5 @@
 'use client';
+import { marketTopics } from '@/core/realtime/data-stream';
 import { useRefetchOnAnyEvent } from '@/hooks/market/use-stream-refetch';
 import { useMarketQuery } from './use-market-query';
 import { type UseQueryResult } from '@tanstack/react-query';
@@ -55,7 +56,7 @@ export function useStatsBatch(addresses: readonly string[]): UseQueryResult<Stat
   const pools = [...new Set(addresses.map(marketAddress))].sort();
   if (pools.length > marketLimits.rankingPage) throw new RangeError('Stats batch exceeds 50 pools');
   const queryKey = queryKeys.statsBatch(client.config.apiOrigin, pools);
-  useRefetchOnAnyEvent({ queryKeys: [queryKey], enabled: pools.length > 0 });
+  useRefetchOnAnyEvent({ queryKeys: [queryKey], topics: pools.map(marketTopics.stats), throttleMs: 150, enabled: pools.length > 0 });
   return useMarketQuery({
     queryKey,
     queryFn: ({ signal }) => fetchStatsBatch(operations, pools, signal),

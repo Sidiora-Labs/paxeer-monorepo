@@ -131,8 +131,8 @@ func TestFrozenV2OperationLooksUpCatalog(t *testing.T) {
 		}
 		return nil
 	})
-	if err != nil || count != 24 {
-		t.Fatalf("walk = %v, %d catalog operations, want 24", err, count)
+	if err != nil || count != 25 {
+		t.Fatalf("walk = %v, %d catalog operations, want 25", err, count)
 	}
 	if authenticated != 2 {
 		t.Fatalf("mounted authenticated operations = %d, want 2", authenticated)

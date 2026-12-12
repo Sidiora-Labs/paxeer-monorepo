@@ -475,6 +475,7 @@ func (s *AccountingReadModel) Candles(ctx context.Context, r AccountingPageReque
 		return AccountingPage{}, err
 	}
 	out, vector, err := s.snapshot(ctx, tx, r)
+	// Empty and untraded pages have no stored bar to identify the series.
 	out.SeriesModelVersion = candlewire.SeriesModelVersion
 	if err != nil {
 		return out, err
@@ -536,6 +537,11 @@ func (s *AccountingReadModel) Candles(ctx context.Context, r AccountingPageReque
 		if err != nil {
 			return out, ErrDataIntegrity
 		}
+		// History can still be on the previous model during a rolling deploy.
+		if len(out.Items) > 0 && item.SeriesModelVersion != out.SeriesModelVersion {
+			return AccountingPage{}, ErrDataIntegrity
+		}
+		out.SeriesModelVersion = item.SeriesModelVersion
 		item.SnapshotId = out.SnapshotID
 		raw, err := json.Marshal(item)
 		if err != nil {

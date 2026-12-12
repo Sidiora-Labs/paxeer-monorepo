@@ -106,7 +106,7 @@ export default function TerminalRightRail({ poolAddress }: { poolAddress: string
         </MobileTradeSheet>
       )}
 
-      <WindowStatsCard poolAddress={pool} fills={live.state.rows} stats={stats} />
+      <WindowStatsCard stats={stats} />
 
       <AccordionCard id="security" title="Coin info and safety">
         <StatsAuditPanel poolAddress={pool} liveStats={stats} />

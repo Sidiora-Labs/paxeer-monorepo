@@ -115,3 +115,62 @@ func TestCandleIdentityMaximumPageByteBound(t *testing.T) {
 	}
 	t.Logf("2000 stored bars exceed the 256 KiB page bound; rejection took %s", elapsed)
 }
+
+func TestCandlePageSeriesModel(t *testing.T) {
+	model, db := productionAccountingFixture(t)
+	insertProductionFill(t, db, 1, "")
+	ctx := t.Context()
+	mark := candleIdentityRecords(t)[0].StoredBar
+	// The fixture trades one token for one USDL. Legacy bars use that
+	// execution price and have no reserve marks on their price sources.
+	var legacy map[string]any
+	if err := json.Unmarshal(mark, &legacy); err != nil {
+		t.Fatal(err)
+	}
+	legacy["algorithmVersion"] = "qualified-exact-v2"
+	for _, field := range []string{"open", "high", "low", "close"} {
+		delete(legacy[field+"Source"].(map[string]any), "mark")
+		legacy[field] = map[string]string{"numerator": "1", "denominator": "1"}
+	}
+	exact, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, want    string
+		first, second json.RawMessage
+	}{
+		{"StagingExactV2", "qualified-exact-v2", exact, exact},
+		{"RebuiltMarkV3", "qualified-mark-v3", mark, mark},
+		{"MixedHistory", "", exact, mark},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := db.Exec(ctx, `DELETE FROM candles.chart_exact`); err != nil {
+				t.Fatal(err)
+			}
+			for i, bar := range []json.RawMessage{tc.first, tc.second} {
+				start := int64(1699999980 + i*60)
+				if _, err := db.Exec(ctx, `INSERT INTO candles.chart_exact VALUES ('125',$1,'1m',$2,
+					jsonb_set(jsonb_set($3::jsonb,'{start}',to_jsonb($2::bigint)),'{intervalEnd}',to_jsonb($2::bigint+60)))`, productionAddress, start, bar); err != nil {
+					t.Fatal(err)
+				}
+			}
+			page, err := model.Candles(ctx, store.AccountingPageRequest{Pool: productionAddress, Interval: "1m", From: 1699999800000, To: 1700000400000, Limit: 10})
+			if tc.want == "" {
+				if !errors.Is(err, store.ErrDataIntegrity) || len(page.Items) != 0 {
+					t.Fatalf("mixed page returned %d items, err=%v", len(page.Items), err)
+				}
+				return
+			}
+			if err != nil || page.SeriesModelVersion != tc.want || len(page.Items) != 2 {
+				t.Fatalf("model=%q items=%d err=%v", page.SeriesModelVersion, len(page.Items), err)
+			}
+			for _, raw := range page.Items {
+				var item candlewire.Candle
+				if err := json.Unmarshal(raw, &item); err != nil || item.SeriesModelVersion != tc.want {
+					t.Fatalf("item model=%q err=%v", item.SeriesModelVersion, err)
+				}
+			}
+		})
+	}
+}
