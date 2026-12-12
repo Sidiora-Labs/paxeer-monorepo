@@ -59,53 +59,64 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
   const activeSecondary = secondary.find(option => option.value === interval);
   const segments = [...primary, ...(activeSecondary ? [activeSecondary] : [])].map(option => ({ value: option.value, label: option.label, ariaLabel: option.description }));
   const mcapDisabled = mcapDisabledReason !== null;
-  const connected = !waitingForFirstTrade && freshness.connectionStatus === 'live';
-  const waitingForTrades = waitingForFirstTrade || (noTrades && (freshness.connectionStatus === 'connecting' || freshness.connectionStatus === 'snapshotting' || freshness.connectionStatus === 'replaying'));
-  // Only the service says the data is not current: a stale pool envelope shows the chain time it stands at.
-  const asOf = !waitingForTrades && freshness.connectionStatus !== 'closed' ? chartDataAsOf(stale, staleSourceTime) : null;
-  const live = connected && asOf === null;
-  const canRetry = !waitingForTrades && !connected && freshness.connectionStatus !== 'closed';
+  // Only the service says the data is not current: a stale pool envelope shows the chain time it stands at,
+  // also while the feed waits for trades (the candle history was refused as late, so none arrived).
+  const asOf = freshness.connectionStatus !== 'closed' ? chartDataAsOf(stale, staleSourceTime) : null;
+  const syncing = freshness.connectionStatus === 'connecting' || freshness.connectionStatus === 'snapshotting' || freshness.connectionStatus === 'replaying';
+  // "Waiting for trades" is for a coin with no trade yet on a current source.
+  const waitingForTrades = asOf === null && (waitingForFirstTrade || (noTrades && syncing));
+  const streamLive = freshness.connectionStatus === 'live';
+  const live = !waitingForTrades && streamLive && asOf === null;
+  // The retry follows the connection: offered while the stream is not live, unless the chart is closed or waits for a first trade.
+  const canRetry = !waitingForTrades && !streamLive && freshness.connectionStatus !== 'closed';
   const row = useScrollEdges<HTMLDivElement>(segments.length);
 
   return (
-    <div ref={row.ref} {...edgeFadeAttributes(row)} data-chart-toolbar className={cn('coin-chart-toolbar scrollbar-none relative flex min-h-11 min-w-0 flex-nowrap items-center gap-3 overflow-x-auto overflow-y-hidden whitespace-nowrap bg-canvas px-3 py-2', edgeFadeClass, className)}>
-      <div className="flex shrink-0 flex-nowrap items-center gap-1">
-        <SegmentedControl label="Candle interval" options={segments} value={interval} onChange={onIntervalChange} shape="sm" />
-      </div>
+    // The controls scroll sideways when they alone do not fit; the status sits beside them and moves to a
+    // line of its own when it does not fit there, so the row itself never scrolls and nothing in it is cut.
+    <div data-chart-toolbar className={cn('coin-chart-toolbar relative flex min-h-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-canvas px-3 py-2', className)}>
+      <div ref={row.ref} {...edgeFadeAttributes(row)} data-chart-controls className={cn('scrollbar-none flex min-w-0 shrink! flex-nowrap items-center gap-3 overflow-x-auto overflow-y-hidden whitespace-nowrap *:shrink-0', edgeFadeClass)}>
+        <div className="flex shrink-0 flex-nowrap items-center gap-1">
+          <SegmentedControl label="Candle interval" options={segments} value={interval} onChange={onIntervalChange} shape="sm" />
+        </div>
 
-      <div className="flex shrink-0 flex-nowrap items-center gap-1">
-        <SegmentedControl<ChartMode>
-          label="Chart value"
-          options={[{ value: 'price', label: 'Price' }, { value: 'mcap', label: 'MCap', disabled: mcapDisabled }]}
-          value={mode}
-          onChange={onModeChange}
-          shape="sm"
+        <div className="flex shrink-0 flex-nowrap items-center gap-1">
+          <SegmentedControl<ChartMode>
+            label="Chart value"
+            options={[{ value: 'price', label: 'Price' }, { value: 'mcap', label: 'MCap', disabled: mcapDisabled }]}
+            value={mode}
+            onChange={onModeChange}
+            shape="sm"
+          />
+          {mcapDisabled ? (
+            <Tooltip content={mcapDisabledReason}>
+              <span tabIndex={0} role="img" aria-label={`Market cap not available yet: ${mcapDisabledReason}`} className="inline-flex size-control-height-sm items-center justify-center rounded-sm text-text-faint hover:text-text">
+                <Info aria-hidden="true" className="size-icon-sm" />
+              </span>
+            </Tooltip>
+          ) : null}
+        </div>
+
+        <DropdownMenu
+          label="Chart options"
+          trigger={<SlidersHorizontal aria-hidden="true" className="size-icon-md" />}
+          size="sm"
+          align="end"
+          className="shrink-0"
+          items={[
+            ...secondary.map(option => ({ id: option.value, group: 'More intervals', label: `${option.label} (${option.description})`, selected: option.value === interval, onSelect: () => onIntervalChange(option.value) })),
+            { id: 'markers', group: 'Trade markers', label: markers ? 'Hide trade markers' : 'Show trade markers', selected: markers, onSelect: () => onMarkersChange(!markers) },
+            { id: 'currency', group: 'Currency', label: 'USDL', selected: true },
+          ]}
         />
-        {mcapDisabled ? (
-          <Tooltip content={mcapDisabledReason}>
-            <span tabIndex={0} role="img" aria-label={`Market cap not available yet: ${mcapDisabledReason}`} className="inline-flex size-control-height-sm items-center justify-center rounded-sm text-text-faint hover:text-text">
-              <Info aria-hidden="true" className="size-icon-sm" />
-            </span>
-          </Tooltip>
-        ) : null}
+        {markers && markerActors.length > 0 ? <AvatarStack items={markerActors.map(actor => ({ src: actor.avatarUrl, name: actor.name }))} size="xs" max={5} surface={1} label={`${markerActors.length} ${markerActors.length === 1 ? 'trader' : 'traders'} marked on the chart`} /> : null}
       </div>
 
-      <DropdownMenu
-        label="Chart options"
-        trigger={<SlidersHorizontal aria-hidden="true" className="size-icon-md" />}
-        size="sm"
-        align="end"
-        className="shrink-0"
-        items={[
-          ...secondary.map(option => ({ id: option.value, group: 'More intervals', label: `${option.label} (${option.description})`, selected: option.value === interval, onSelect: () => onIntervalChange(option.value) })),
-          { id: 'markers', group: 'Trade markers', label: markers ? 'Hide trade markers' : 'Show trade markers', selected: markers, onSelect: () => onMarkersChange(!markers) },
-          { id: 'currency', group: 'Currency', label: 'USDL', selected: true },
-        ]}
-      />
-      {markers && markerActors.length > 0 ? <AvatarStack items={markerActors.map(actor => ({ src: actor.avatarUrl, name: actor.name }))} size="xs" max={5} surface={1} label={`${markerActors.length} ${markerActors.length === 1 ? 'trader' : 'traders'} marked on the chart`} /> : null}
-
-      {/* The status is the one part that may shrink: the block line ends in an ellipsis and keeps its full text in its title. */}
-      <div role="status" aria-live="polite" className="ml-auto flex min-w-0 shrink! items-center gap-2 text-xs text-text-faint">
+      {/*
+        The status takes the room its label and retry need (its block line counts for nothing) and grows into
+        what the controls leave: the block line ends in an ellipsis and keeps its full text in its title.
+      */}
+      <div role="status" aria-live="polite" className="flex min-w-0 shrink! grow basis-[min-content] flex-nowrap items-center justify-end gap-2 whitespace-nowrap text-xs text-text-faint">
         <span className={cn('inline-flex shrink-0 items-center gap-1.5', live && 'text-success')}>
           <span aria-hidden="true" className={cn('size-1.5 rounded-pill', live ? 'bg-success' : !waitingForTrades && freshness.connectionStatus === 'offline' ? 'bg-danger' : 'bg-text-faint')} />
           {waitingForTrades ? 'Waiting for trades' : asOf !== null ? (
@@ -115,13 +126,14 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
           )}
         </span>
         {freshness.lastSourceHeight !== null ? (
-          <>
+          <span className="hidden w-0 min-w-0 max-w-fit grow sm:flex">
             <span data-numeric title={`Last update at block ${freshness.lastSourceHeight}`} className="hidden min-w-0 truncate tabular-nums xl:inline">Last update at block {freshness.lastSourceHeight}</span>
             <span data-numeric title={`Last update at block ${freshness.lastSourceHeight}`} className="hidden min-w-0 truncate tabular-nums sm:inline xl:hidden">Block {freshness.lastSourceHeight}</span>
-          </>
+          </span>
         ) : null}
         {!waitingForTrades && freshness.lagReason ? <span className="sr-only">{humanErrorText(freshness.lagReason, 'Live updates are paused')}</span> : null}
-        <Button variant="ghost" size="sm" onClick={onRetry} inert={!canRetry} aria-hidden={!canRetry} className={cn('shrink-0', !canRetry && 'invisible')}>Try again</Button>
+        {/* Not offered, the retry keeps its element but takes no room; offered, it keeps its full label. */}
+        <Button variant="ghost" size="sm" onClick={onRetry} inert={!canRetry} aria-hidden={!canRetry} className={cn('max-w-none shrink-0', !canRetry && 'invisible hidden')}>Try again</Button>
       </div>
     </div>
   );

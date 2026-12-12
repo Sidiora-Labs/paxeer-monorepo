@@ -54,21 +54,25 @@ async function coinFirstTradeAndPhoneComposition() {
           const header = document.querySelector<HTMLElement>('[data-coin-header="ready"]')!;
           const toolbar = document.querySelector<HTMLElement>('[data-chart-toolbar]')!;
           const rows = [...header.children].map(element => element.getBoundingClientRect());
-          const toolbarRows = [...toolbar.children].filter(element => getComputedStyle(element).display !== 'none').map(element => element.getBoundingClientRect());
+          const controls = toolbar.querySelector<HTMLElement>('[data-chart-controls]')!;
+          const controlRows = [...controls.children].filter(element => getComputedStyle(element).display !== 'none').map(element => element.getBoundingClientRect());
+          const toolbarStatus = toolbar.querySelector<HTMLElement>('[role="status"]')!;
           const canvas = document.querySelector<HTMLElement>('[data-chart-canvas]')!;
           const empty = document.querySelector<HTMLElement>('[data-chart-empty]')!;
           return {
             rows: rows.length,
             identityAboveValue: rows[0].bottom <= rows[1].top,
             headerRowsDoNotWrap: rows.every(row => row.width <= header.clientWidth),
-            singleToolbarRow: toolbarRows.every(row => row.top < toolbarRows[0].bottom && row.bottom > toolbarRows[0].top),
-            toolbarScrolls: toolbar.scrollWidth > toolbar.clientWidth && getComputedStyle(toolbar).overflowX === 'auto',
+            singleControlRow: controlRows.every(row => row.top < controlRows[0].bottom && row.bottom > controlRows[0].top),
+            controlsScroll: controls.scrollWidth > controls.clientWidth && getComputedStyle(controls).overflowX === 'auto',
+            toolbarFits: toolbar.scrollWidth <= toolbar.clientWidth,
+            statusBelowControls: toolbarStatus.getBoundingClientRect().top >= controls.getBoundingClientRect().bottom,
             libraryHidden: getComputedStyle(canvas).visibility === 'hidden' && [...canvas.querySelectorAll('iframe')].every(frame => getComputedStyle(frame).visibility === 'hidden'),
             canvasInert: canvas.hasAttribute('inert') && canvas.getAttribute('aria-hidden') === 'true',
             emptyText: empty.textContent,
             chartText: document.querySelector<HTMLElement>('section[aria-label="Price chart"]')!.innerText,
             retryCount: [...document.querySelectorAll('section[aria-label="Price chart"] button')].filter(button => button.textContent === 'Try again').length,
-            retryHidden: [...document.querySelectorAll('section[aria-label="Price chart"] button')].filter(button => button.textContent === 'Try again').every(button => getComputedStyle(button).visibility === 'hidden' && button.hasAttribute('inert') && button.getAttribute('aria-hidden') === 'true'),
+            retryHidden: [...document.querySelectorAll('section[aria-label="Price chart"] button')].filter(button => button.textContent === 'Try again').every(button => getComputedStyle(button).display === 'none' && button.hasAttribute('inert') && button.getAttribute('aria-hidden') === 'true'),
             chartWarning: document.querySelector('section[aria-label="Price chart"] [role="alert"], section[aria-label="Price chart"] .lucide-circle-alert') !== null,
             neutralChip: document.querySelector('[data-freshness-chip="waiting"]')!.textContent,
             directionChip: header.querySelector('[data-change]') !== null,
@@ -78,8 +82,11 @@ async function coinFirstTradeAndPhoneComposition() {
         expect(composition.rows).toBe(2);
         expect(composition.identityAboveValue).toBe(true);
         expect(composition.headerRowsDoNotWrap).toBe(true);
-        expect(composition.singleToolbarRow).toBe(true);
-        expect(composition.toolbarScrolls).toBe(true);
+        // The chart controls keep one line that scrolls sideways; the status takes a line of its own below them.
+        expect(composition.singleControlRow).toBe(true);
+        expect(composition.controlsScroll).toBe(true);
+        expect(composition.toolbarFits).toBe(true);
+        expect(composition.statusBelowControls).toBe(true);
         expect(composition.libraryHidden).toBe(true);
         expect(composition.canvasInert).toBe(true);
         expect(composition.emptyText).toContain('No trades yet');

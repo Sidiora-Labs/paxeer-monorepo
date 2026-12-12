@@ -50,10 +50,12 @@ function chartToolbarStaleIsNotLive() {
   expectNotLive(status({ stale: true, staleSourceTime: weeks }), weeks);
   // A connected stream over a stale source has nothing to retry.
   expect(status({ stale: true, staleSourceTime: sourceTime }).querySelector('button')?.classList.contains('invisible')).toBe(true);
+  expect(status({ stale: true, staleSourceTime: sourceTime }).querySelector('button')?.classList.contains('hidden')).toBe(true);
   // A stale source over a broken stream still offers the retry beside its source time.
   const offline = status({ freshness: { ...connected(), connectionStatus: 'offline' }, stale: true, staleSourceTime: sourceTime });
   expectNotLive(offline, sourceTime);
   expect(offline.querySelector('button')?.classList.contains('invisible')).toBe(false);
+  expect(offline.querySelector('button')?.classList.contains('hidden')).toBe(false);
 }
 
 function chartToolbarQuietCoinStaysLive() {
@@ -73,8 +75,11 @@ function chartToolbarStaleWithoutSourceTimeKeepsStatus() {
   expect(status({ freshness: { ...connected(2 * HOUR), connectionStatus: 'degraded' }, stale: true }).querySelector('[data-freshness-label]')?.textContent).toBe('May be out of date');
   // A closed chart says so, stale or not.
   expect(status({ freshness: { ...connected(2 * HOUR), connectionStatus: 'closed' }, stale: true, staleSourceTime: at(HOUR) }).textContent).toContain('Chart closed');
-  // Waiting for the first trade keeps its own label.
-  expect(status({ waitingForFirstTrade: true, stale: true, staleSourceTime: at(HOUR) }).textContent).toContain('Waiting for trades');
+  // Waiting for the first trade keeps its own label while no source time is known.
+  expect(status({ waitingForFirstTrade: true, stale: true }).textContent).toContain('Waiting for trades');
+  // A late source with a known time says when the data is from, also while the feed waits for trades.
+  const waiting = at(HOUR);
+  expectNotLive(status({ waitingForFirstTrade: true, stale: true, staleSourceTime: waiting }), waiting);
 }
 
 function chartToolbarBlockNumberEllipsizes() {

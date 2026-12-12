@@ -55,6 +55,8 @@ function expectRetryVisibility(status: Element, visible: boolean) {
   const retry = status.querySelector('button');
   expect(retry?.textContent).toBe('Try again');
   expect(retry?.classList.contains('invisible')).toBe(!visible);
+  // Not offered, the retry takes no room in the row.
+  expect(retry?.classList.contains('hidden')).toBe(!visible);
   expect(retry?.hasAttribute('inert')).toBe(!visible);
   expect(retry?.getAttribute('aria-hidden')).toBe(String(!visible));
 }
