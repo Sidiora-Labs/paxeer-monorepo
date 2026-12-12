@@ -175,11 +175,13 @@ const LEGAL_LINKS = [
  * screens each group wraps so no label is cut off. The legal entries wrap as
  * one compact block, 8 px between its lines: each keeps the height of its
  * text and takes a 44 px hit area that does not add to its line.
- * The footer sits at the viewport bottom on short pages.
+ * The footer sits at the viewport bottom on short pages. From md up its entries share one row lower
+ * than their 44 px hit areas, so the row clips those areas at its own edges: an area hanging below
+ * the row would make a page whose content fits the window scroll by the overhang.
  */
 export function ShellFooter() {
   return (
-    <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-canvas px-3 py-3 text-2xs text-text-faint sm:px-4 md:flex-nowrap lg:px-6">
+    <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-canvas px-3 py-3 text-2xs text-text-faint sm:px-4 md:flex-nowrap md:overflow-y-clip lg:px-6">
       <div className="flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-1 whitespace-nowrap md:w-auto">
         <p suppressHydrationWarning className="shrink-0 whitespace-nowrap">
           © {new Date().getFullYear()} Sidiora
