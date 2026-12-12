@@ -82,8 +82,9 @@ test('unknownCoinIsNotFoundForMetadata', async () => {
   expect(resolver.resolvePoolSnapshot).toHaveBeenCalledTimes(WAITING_CRAWLERS.length);
 
   // A client the metadata streams to (a browser; Googlebot in this framework version) gets the page,
-  // which shows the not-found state, or the indexing state when the on-chain registry knows the coin.
-  for (const ua of [BROWSER, GOOGLEBOT, '']) expect(await metadataOutcome(POOL, ua), ua).toBe('Coin market');
+  // titled "Coin not found": it shows the not-found state, or the indexing state when the on-chain
+  // registry knows the coin.
+  for (const ua of [BROWSER, GOOGLEBOT, '']) expect(await metadataOutcome(POOL, ua), ua).toBe('Coin not found');
 
   // A known coin is titled for every client.
   resolver.resolvePoolSnapshot.mockResolvedValue(snapshot({ name: 'Moon Cat', symbol: 'MCAT' }));
@@ -115,3 +116,21 @@ test('failedReadIsNotANotFound', async () => {
   resolver.resolvePoolSnapshot.mockResolvedValue(snapshot(null));
   expect(await metadataOutcome(POOL, crawler)).toBe('Coin market');
 }, 120_000);
+
+test('unknownCoinIsTitledNotFound', async () => {
+  // The page's own read says no such coin exists: a client the metadata streams to (a browser) gets
+  // "Coin not found" in its tab, as the page says; crawlers that wait for the head still get notFound().
+  resolver.resolvePoolSnapshot.mockRejectedValue(new PoolNotFoundError(POOL));
+  for (const ua of [BROWSER, GOOGLEBOT, '']) {
+    request.userAgent = ua;
+    expect(await titleFor(POOL), ua).toBe('Coin not found | Sidiora Launch');
+  }
+  for (const ua of WAITING_CRAWLERS) expect(await metadataOutcome(POOL, ua), ua).toBe('404');
+
+  // A failed read keeps the generic title.
+  for (const failure of [new PoolUnavailableError('IF_POOL_DETAIL', 503), new TypeError('fetch failed')]) {
+    resolver.resolvePoolSnapshot.mockRejectedValue(failure);
+    request.userAgent = BROWSER;
+    expect(await titleFor(POOL), String(failure)).toBe('Coin market | Sidiora Launch');
+  }
+});

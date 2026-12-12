@@ -27,6 +27,8 @@ type SearchParams = Record<string, string | string[] | undefined>;
 const COIN_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 /** The title when the coin cannot be read. */
 const FALLBACK_TITLE = 'Coin market';
+/** The title when the page's read answers that no such coin exists, as the page then says. */
+const NOT_FOUND_TITLE = 'Coin not found';
 
 /** The page's clients; the referrer carries the coin URL the visitor opened, query included. */
 function coinClients(origins: NonNullable<ReturnType<typeof backendConfiguration>['origins']>, referrer: string) {
@@ -76,8 +78,9 @@ const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Pr
  * for the crawlers it treats as HTML-limited (next.config names no `htmlLimitedBots`, so its default
  * list). Those crawlers run no script, so for them notFound() here is the only not-found answer: the
  * head carries the not-found title and noindex. The status stays as the root loading boundary sent it.
- * Every other client, browsers included, gets the page as today: its not-found state, or the indexing
- * state when the on-chain registry knows a coin the indexer has not reached yet.
+ * Every other client, browsers included, gets the page titled "Coin not found" (streamed metadata):
+ * its not-found state, or the indexing state when the on-chain registry knows a coin the indexer has
+ * not reached yet.
  */
 async function metadataPrecedesTheStream(): Promise<boolean> {
   const userAgent = (await headers()).get('user-agent');
@@ -90,7 +93,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const poolAddress = address.toLowerCase();
   const { data, failure } = await readPoolSnapshot(poolAddress, await referringUrl(poolAddress, searchParams));
   // Pool detail and search both answer that no such coin exists; a read that failed is not that answer.
-  if (failure?.kind === 'not-found' && await metadataPrecedesTheStream()) notFound();
+  if (failure?.kind === 'not-found') {
+    if (await metadataPrecedesTheStream()) notFound();
+    return { title: NOT_FOUND_TITLE };
+  }
   const token = data?.token;
   if (!token) return { title: FALLBACK_TITLE };
   const tokenAddress = token.address ?? data.pool.tokenAddress;
