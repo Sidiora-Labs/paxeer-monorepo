@@ -412,7 +412,7 @@ func (s *JourneyService) verifiedCursor(token, who, program string) (rewardCurso
 // source of these rows: the page reads no node and names no chain position.
 // Only a funded award that is not yet paid is claimable, and a paid award
 // counts as claimed; an unfunded award has earned nothing payable yet.
-func (s *JourneyService) cashbackRewards(ctx context.Context, who, cursor string, limit int) (RewardPage, error) {
+func (s *JourneyService) cashbackRewards(ctx context.Context, who, cursor string, limit int, includeSummary bool) (RewardPage, error) {
 	out := RewardPage{Items: []iface.Reward{}}
 	after := ""
 	if cursor != "" {
@@ -463,11 +463,13 @@ func (s *JourneyService) cashbackRewards(ctx context.Context, who, cursor string
 	if e != nil {
 		return out, e
 	}
-	summary, e := s.ledger.summary(ctx, tx, who, cashbackProgram, "")
-	if e != nil {
-		return out, e
+	if includeSummary {
+		summary, e := s.ledger.summary(ctx, tx, who, cashbackProgram, "")
+		if e != nil {
+			return out, e
+		}
+		out.Summary = &summary
 	}
-	out.Summary = &summary
 	if e = tx.Commit(ctx); e != nil {
 		return out, e
 	}
@@ -523,6 +525,10 @@ func (s *JourneyService) rewardCandidates(ctx context.Context, who string, b Che
 	return batch, nil
 }
 func (s *JourneyService) Rewards(ctx context.Context, actor Actor, program, cursor string, limit int) (RewardPage, error) {
+	return s.rewards(ctx, actor, program, cursor, limit, false)
+}
+
+func (s *JourneyService) rewards(ctx context.Context, actor Actor, program, cursor string, limit int, includeSummary bool) (RewardPage, error) {
 	out := RewardPage{Items: []iface.Reward{}}
 	who, e := wallet(actor.Wallet)
 	if e != nil {
@@ -532,7 +538,7 @@ func (s *JourneyService) Rewards(ctx context.Context, actor Actor, program, curs
 		return out, ErrInvalid
 	}
 	if program == cashbackProgram {
-		return s.cashbackRewards(ctx, who, cursor, limit)
+		return s.cashbackRewards(ctx, who, cursor, limit, includeSummary)
 	}
 	rewardStage(ctx, 0, "checkpoint")
 	b, e := s.sourceCheckpoint(ctx)

@@ -92,7 +92,7 @@ func (h HTTP) Rewards(w http.ResponseWriter, r *http.Request) {
 		writeJourneyError(w, ErrInvalid)
 		return
 	}
-	page, e := h.Service.Rewards(r.Context(), actor, q.Get("programId"), q.Get("cursor"), limit)
+	page, e := h.Service.rewards(r.Context(), actor, q.Get("programId"), q.Get("cursor"), limit, q.Has("summary"))
 	if e != nil {
 		logRewardTimeout(ctx, progress, e)
 		writeJourneyError(w, e)

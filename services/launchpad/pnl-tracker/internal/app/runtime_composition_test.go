@@ -251,6 +251,23 @@ func (f journeyCompositionFixture) expireSourceLease(t *testing.T) {
 	}
 }
 
+func TestSettlementWithoutOperatorFeed(t *testing.T) {
+	t.Setenv("PNL_REWARD_BATCH_FILE", "")
+	t.Setenv("PNL_REWARD_OPERATOR", "unused-invalid")
+	f := newJourneyCompositionFixture(t)
+	j, err := newPnLJourneys(f.ctx, f.cfg, f.pool, nil, f.primary, f.nc, f.baseline, f.consumer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(j.second.Close)
+	if j.operator != nil || j.rewards == nil || j.settlement == nil {
+		t.Fatal("unexpected reward configuration")
+	}
+	if err = j.settleOnce(f.ctx); err != nil || j.settlementCursor != "" {
+		t.Fatalf("idle settlement cursor=%q err=%v", j.settlementCursor, err)
+	}
+}
+
 func TestJourneyCompositionBindsActualRuntimeComponents(t *testing.T) {
 	var requestLog bytes.Buffer
 	previousLogger := slog.Default()

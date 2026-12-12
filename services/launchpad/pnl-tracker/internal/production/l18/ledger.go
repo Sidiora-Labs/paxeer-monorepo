@@ -59,7 +59,13 @@ type Liability struct {
 	HoldReason          string `json:"holdReason,omitempty"`
 	AppealStatus        string `json:"appealStatus"`
 }
+type payoutBatch struct {
+	tx       pgx.Tx
+	verified map[Funding]bool
+}
+
 type Ledger struct {
+	batch           *payoutBatch // Only set on a short-lived copy owned by RunOnce.
 	admitted        *atomic.Pointer[map[string]bool]
 	pool            *pgxpool.Pool
 	schema, service string
@@ -138,7 +144,24 @@ func validDay(s string) bool {
 	v, e := time.Parse("2006-01-02", s)
 	return e == nil && v.Format("2006-01-02") == s
 }
-func (l *Ledger) Fund(ctx context.Context, f Funding) error {
+
+// payoutWrite joins the guarded batch or owns a standalone transaction.
+func (l *Ledger) payoutWrite(ctx context.Context, write func(pgx.Tx) error) error {
+	if l.batch != nil {
+		return write(l.batch.tx)
+	}
+	tx, err := l.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err = write(tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (l *Ledger) verifyFunding(ctx context.Context, f *Funding) error {
 	if !identifier.MatchString(f.Program) || !identifier.MatchString(f.Version) || !identifier.MatchString(f.Adapter) || !hash.MatchString(f.Proof) || !validDay(f.Day) {
 		return ErrInvalid
 	}
@@ -157,29 +180,32 @@ func (l *Ledger) Fund(ctx context.Context, f Funding) error {
 	if l.authority == nil {
 		return ErrUnavailable
 	}
-	if e = l.authority.VerifyFunding(ctx, f); e != nil {
-		return e
+	return l.authority.VerifyFunding(ctx, *f)
+}
+
+func (l *Ledger) Fund(ctx context.Context, f Funding) error {
+	if l.batch == nil || !l.batch.verified[f] {
+		if err := l.verifyFunding(ctx, &f); err != nil {
+			return err
+		}
 	}
-	tx, e := l.begin(ctx)
-	if e != nil {
-		return e
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	duplicate, e := inbox(ctx, tx, "fund:"+f.Proof, f)
-	if e != nil {
-		return e
-	}
-	if duplicate {
-		return tx.Commit(ctx)
-	}
-	_, e = tx.Exec(ctx, `INSERT INTO l18_funding(program,version,day,asset,treasury,adapter,proof,funded,daily_cap,beneficiary_cap) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, f.Program, f.Version, f.Day, f.Asset, f.Treasury, f.Adapter, f.Proof, f.FundedRaw, f.DailyCapRaw, f.BeneficiaryCapRaw)
-	if e != nil {
-		return e
-	}
-	if e = emit(ctx, tx, "fund:"+f.Proof, "reward.funding", f); e != nil {
-		return e
-	}
-	return tx.Commit(ctx)
+	return l.payoutWrite(ctx, func(tx pgx.Tx) error {
+		duplicate, e := inbox(ctx, tx, "fund:"+f.Proof, f)
+		if e != nil {
+			return e
+		}
+		if duplicate {
+			return nil
+		}
+		_, e = tx.Exec(ctx, `INSERT INTO l18_funding(program,version,day,asset,treasury,adapter,proof,funded,daily_cap,beneficiary_cap) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, f.Program, f.Version, f.Day, f.Asset, f.Treasury, f.Adapter, f.Proof, f.FundedRaw, f.DailyCapRaw, f.BeneficiaryCapRaw)
+		if e != nil {
+			return e
+		}
+		if e = emit(ctx, tx, "fund:"+f.Proof, "reward.funding", f); e != nil {
+			return e
+		}
+		return nil
+	})
 }
 func (l *Ledger) Accrue(ctx context.Context, a Award) (Liability, error) {
 	if !identifier.MatchString(a.Identity) || !identifier.MatchString(a.Program) || !identifier.MatchString(a.Version) || !validDay(a.Day) || !canonicalEvent.MatchString(a.Provenance) || (a.Kind != sourceReferral && a.Kind != "cashback") {

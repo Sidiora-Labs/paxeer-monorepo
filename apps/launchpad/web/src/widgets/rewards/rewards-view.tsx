@@ -32,7 +32,7 @@ export function RewardProgramList({env,headingLevel=3}:{env?:string;headingLevel
 /** The main action's fill: accent with dark text in every state, the same fill at reduced strength while it waits. */
 export const rewardActionClass='h-10 min-h-10 rounded-sm px-4 font-semibold disabled:bg-accent disabled:text-on-accent disabled:opacity-60 aria-disabled:bg-accent aria-disabled:text-on-accent aria-disabled:opacity-60';
 export function RewardAmountsTable({claimable,claimed,open=false,caption="Reward amounts in the coin's smallest unit"}:{claimable:string;claimed:string;open?:boolean;caption?:string}) {
- return <table className="min-w-0 text-right"><caption className="sr-only">{caption}</caption><thead className="sr-only"><tr><th scope="col">Claimable</th><th scope="col">Claimed</th></tr></thead><tbody><tr className="flex flex-col items-end"><td data-numeric data-reward-claimable className={cn('max-w-40 truncate whitespace-nowrap text-base font-semibold tabular-nums',open?'text-success':'text-text')}>{claimable}</td><td data-numeric className="max-w-40 truncate whitespace-nowrap text-sm tabular-nums text-text-muted"><span aria-hidden="true">Claimed </span>{claimed}</td></tr></tbody></table>;
+ return <table className="col-span-2 min-w-0 text-right max-sm:justify-self-end"><caption className="sr-only">{caption}</caption><thead className="sr-only"><tr><th scope="col">Claimable</th><th scope="col">Claimed</th></tr></thead><tbody><tr className="flex flex-col items-end"><td data-numeric data-reward-claimable className={cn('max-w-40 truncate whitespace-nowrap text-base font-semibold tabular-nums',open?'text-success':'text-text')}>{claimable}</td><td data-numeric className="max-w-40 truncate whitespace-nowrap text-sm tabular-nums text-text-muted"><span aria-hidden="true">Claimed </span>{claimed}</td></tr></tbody></table>;
 }
 
 /** Totals of the USDL rewards on the page as label-over-figure pairs; nothing when the page holds none. */
@@ -76,9 +76,9 @@ export function RewardCard({reward:row,headingLevel,claimBlocked,onClaim}:Reward
  const claimable=BigInt(row.claimableRaw);
  const amounts=rewardAmountWords(row.assetAddress,row.claimableRaw,row.claimedRaw);
  const title=rewardProgramTitle(row.programId);
- return <article data-reward-id={row.rewardId} className="flex min-h-list-row min-w-0 items-center gap-3 rounded-sm px-2 py-1.5 transition-colors duration-fast hover:bg-surface-2">
+ return <article data-reward-id={row.rewardId} className="grid grid-cols-[auto_minmax(0,1fr)_auto] sm:flex min-h-list-row min-w-0 items-center gap-3 rounded-sm px-2 py-1.5 transition-colors duration-fast hover:bg-surface-2">
   <span data-reward-avatar className="inline-flex size-9 shrink-0"><Avatar src={null} name={title} size="lg" shape="square" decorative className="size-9"/></span>
-  <div className="flex min-w-0 flex-1 flex-col">
+  <div className="col-span-2 flex min-w-0 flex-1 flex-col">
    <Heading className="truncate text-base font-semibold text-text">{title}</Heading>
    <div data-reward-line className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-text-muted">
     <dl className="flex min-w-0 items-center gap-1">{amounts.usdl?<><dt>Paid in</dt><dd><span>USDL</span></dd></>:<><dt>Coin</dt><dd><span className="font-mono text-xs" title={row.assetAddress} aria-label={row.assetAddress}>{shortAddress(row.assetAddress)}</span></dd></>}</dl>

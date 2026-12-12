@@ -50,11 +50,12 @@ function rewardListIsOneCardWithAHeadRow() {
 }
 test(rewardListIsOneCardWithAHeadRow.name, rewardListIsOneCardWithAHeadRow);
 
-function rewardRowIs56pxWithAnAccentClaim() {
+function rewardRowStacksOnMobileWithAnAccentClaim() {
   const row = host(renderToString(<view.RewardCard reward={usdl} headingLevel={2} claimBlocked={false} onClaim={() => undefined} />));
   const article = row.querySelector('[data-reward-id]')!;
-  expect(classes(article)).toEqual(expect.arrayContaining(['flex', 'min-h-list-row', 'items-center']));
+  expect(classes(article)).toEqual(expect.arrayContaining(['grid', 'sm:flex', 'min-h-list-row', 'items-center']));
   expect(classes(article)).not.toContain('sl-hairline');
+  expect(classes(article.querySelector('table'))).toEqual(expect.arrayContaining(['col-span-2', 'max-sm:justify-self-end']));
   expect(classes(article.querySelector('[data-reward-avatar]'))).toContain('size-9');
   expect(classes(article.querySelector('h2'))).toEqual(expect.arrayContaining(['text-base', 'font-semibold']));
   expect(classes(article.querySelector('[data-reward-line]'))).toEqual(expect.arrayContaining(['text-sm', 'text-text-muted']));
@@ -78,7 +79,7 @@ function rewardRowIs56pxWithAnAccentClaim() {
   const zero = host(renderToString(<view.RewardCard reward={empty} headingLevel={2} claimBlocked={false} onClaim={() => undefined} />));
   expect(classes(zero.querySelector('[data-reward-claimable]'))).not.toContain('text-success');
 }
-test(rewardRowIs56pxWithAnAccentClaim.name, rewardRowIs56pxWithAnAccentClaim);
+test(rewardRowStacksOnMobileWithAnAccentClaim.name, rewardRowStacksOnMobileWithAnAccentClaim);
 
 function rewardsEmptyIsOneCentredMutedLine() {
   const Empty = components.RewardsEmpty;
