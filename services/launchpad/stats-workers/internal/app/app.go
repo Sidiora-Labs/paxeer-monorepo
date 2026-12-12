@@ -392,6 +392,34 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		if e != nil {
 			return nil, e
 		}
+		// Redis carries only an invalidation. Never feed its payload into a projector.
+		legacyWake := make(chan struct{}, 1)
+		fast := make(chan marketChange, 128)
+		accountingConsumer.OnCommit = func(pool, token string) {
+			select {
+			case fast <- marketChange{pool, token}:
+			default:
+			} // recovery sweeps cover overflow
+			select {
+			case legacyWake <- struct{}{}:
+			default:
+			}
+		}
+		jobs = append(jobs, statsRuntimeJob{name: "committed market refresh", run: func(ctx context.Context) error {
+			return refreshCommitted(ctx, fast, func(ctx context.Context, change marketChange) error {
+				cursor := statsHolderCursor{target: change.token}
+				holderErr := catchUpStatsHolders(ctx, pool, holders, d.SourceStream, sourceGate, d.Phase2.HolderTokenBatch, d.Phase2.HolderTransferBatch, &cursor)
+				// Missing holder coverage leaves valuation unavailable, never estimated.
+				statsErr := publicStats.RefreshPool(ctx, change.pool)
+				return errors.Join(holderErr, statsErr)
+			}, func(ctx context.Context) {
+				bounded, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+				defer cancel()
+				if err := rdb.Publish(bounded, "launchpad:market:committed:v1", "refresh").Err(); err != nil {
+					logger.Warn("ranking wake failed", slog.Any("error", err))
+				}
+			})
+		}})
 		runtimeHealth.set("public market stats", errors.New("public market stats awaiting initial refresh"))
 		jobs = append(jobs, statsRuntimeJob{name: "public market stats", run: func(ctx context.Context) error {
 			return retryStatsJob(ctx, time.Duration(cfg.PublicStatsIntervalMS)*time.Millisecond, runtimeHealth, "public market stats", func(ctx context.Context) error {
@@ -407,7 +435,7 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		legacy := &consumer.CanonicalLegacyBridge{Pool: pool, ProjectionSchema: d.Schema, SourceSchema: valueIndexer, SourceStream: d.SourceStream, ProjectionVersion: d.ProjectionVersion, Market: marketConsumer, Swap: swapConsumer, Holder: holderTracker, Batch: cfg.LegacyBridgeBatch, SourceGate: sourceGate}
 		runtimeHealth.set("legacy read model", errors.New("legacy read model awaiting canonical replay"))
 		jobs = append(jobs, statsRuntimeJob{name: "canonical legacy read model", run: func(ctx context.Context) error {
-			return retryStatsJob(ctx, time.Duration(cfg.LegacyBridgeIntervalMS)*time.Millisecond, runtimeHealth, "legacy read model", func(ctx context.Context) error {
+			return retryStatsJobOn(ctx, legacyWake, time.Duration(cfg.LegacyBridgeIntervalMS)*time.Millisecond, runtimeHealth, "legacy read model", func(ctx context.Context) error {
 				_, err := legacy.RunOnce(ctx)
 				return err
 			})
@@ -948,6 +976,9 @@ func periodicStatsJob(ctx context.Context, interval time.Duration, logger *slog.
 }
 
 func retryStatsJob(ctx context.Context, interval time.Duration, health *statsRuntimeHealth, name string, run func(context.Context) error) error {
+	return retryStatsJobOn(ctx, nil, interval, health, name, run)
+}
+func retryStatsJobOn(ctx context.Context, wake <-chan struct{}, interval time.Duration, health *statsRuntimeHealth, name string, run func(context.Context) error) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -968,6 +999,8 @@ func retryStatsJob(ctx context.Context, interval time.Duration, health *statsRun
 		case <-ctx.Done():
 			timer.Stop()
 			return ctx.Err()
+		case <-wake:
+			timer.Stop()
 		case <-timer.C:
 		}
 	}
@@ -1084,6 +1117,7 @@ type holderRefreshState struct {
 }
 
 type statsHolderCursor struct {
+	target    string
 	after     string
 	refreshed map[string]holderRefreshState
 }
@@ -1106,7 +1140,7 @@ func catchUpStatsHolders(ctx context.Context, pool *pgxpool.Pool, repository *ho
 			return fmt.Errorf("%w: %w", consumer.ErrAccountingSourceUnavailable, err)
 		}
 	}
-	rows, err := pool.Query(ctx, `SELECT k.token FROM indexer.indexer_canonical_creations_v1 k JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=125 AND c.stream_id=$1 AND c.height=k.height AND c.block_hash=k.block_hash WHERE k.token>$2 AND k.height<=$3 AND c.fetch_complete AND c.required_decode_complete AND k.payload->'metadata' IS NOT NULL AND k.payload->'metadata'<>'null'::jsonb ORDER BY k.token LIMIT $4`, stream, cursor.after, typed, tokenLimit)
+	rows, err := pool.Query(ctx, `SELECT k.token FROM indexer.indexer_canonical_creations_v1 k JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=125 AND c.stream_id=$1 AND c.height=k.height AND c.block_hash=k.block_hash WHERE k.token>$2 AND ($5::text='' OR k.token=$5) AND k.height<=$3 AND c.fetch_complete AND c.required_decode_complete AND k.payload->'metadata' IS NOT NULL AND k.payload->'metadata'<>'null'::jsonb ORDER BY k.token LIMIT $4`, stream, cursor.after, typed, tokenLimit, cursor.target)
 	if err != nil {
 		return err
 	}
@@ -1164,6 +1198,9 @@ func catchUpStatsHolders(ctx context.Context, pool *pgxpool.Pool, repository *ho
 		}
 		cursor.after = token
 	}
+	if cursor.target != "" {
+		return nil
+	}
 	if _, err = repository.DeleteExpiredSnapshots(ctx, 100); err != nil {
 		return err
 	}
@@ -1200,5 +1237,24 @@ func loggedStatsCheck(logger *slog.Logger, name string, check sharedhttp.Check) 
 			logger.ErrorContext(ctx, "statistics readiness check failed", "check", name, "error", err)
 		}
 		return err
+	}
+}
+
+type marketChange struct{ pool, token string }
+
+func refreshCommitted(ctx context.Context, changes <-chan marketChange, refresh func(context.Context, marketChange) error, notify func(context.Context)) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case change := <-changes:
+			bounded, cancel := context.WithTimeout(ctx, 20*time.Second)
+			err := refresh(bounded, change)
+			cancel()
+			if err != nil {
+				slog.WarnContext(ctx, "committed market refresh deferred to recovery", slog.Any("error", err))
+			}
+			notify(ctx)
+		}
 	}
 }

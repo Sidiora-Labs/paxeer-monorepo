@@ -305,6 +305,10 @@ func (s Snapshot) Metadata() InputSnapshot {
 }
 
 func (c *Coordinator) Run(ctx context.Context, newOnly bool, report func(error)) error {
+	return c.RunOn(ctx, newOnly, report, nil)
+}
+
+func (c *Coordinator) RunOn(ctx context.Context, newOnly bool, report func(error), wake <-chan struct{}) error {
 	if c == nil || report == nil {
 		return ErrUnavailable
 	}
@@ -323,6 +327,7 @@ func (c *Coordinator) Run(ctx context.Context, newOnly bool, report func(error))
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-wake:
 		case <-ticker.C:
 		}
 	}

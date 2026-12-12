@@ -326,10 +326,10 @@ func (t *CheckpointTracker) Token() (string, error) {
 }
 
 type LiveQueue struct {
-	must      [][]byte
-	states    map[string][][]byte
-	order     []string
-	emitted   map[string]time.Time
+	must   [][]byte
+	states map[string][][]byte
+	order  []string
+
 	latest    map[string]string
 	revisions map[string]string
 	bytes     int
@@ -337,7 +337,7 @@ type LiveQueue struct {
 }
 
 func NewLiveQueue() *LiveQueue {
-	return &LiveQueue{states: make(map[string][][]byte), emitted: make(map[string]time.Time), latest: make(map[string]string), revisions: make(map[string]string)}
+	return &LiveQueue{states: make(map[string][][]byte), latest: make(map[string]string), revisions: make(map[string]string)}
 }
 func (q *LiveQueue) BindMetrics(l *Lifecycle) { q.metrics = l }
 func (q *LiveQueue) Close() {
@@ -351,7 +351,7 @@ func (q *LiveQueue) Close() {
 	clear(q.states)
 	q.order = nil
 	q.bytes = 0
-	clear(q.emitted)
+
 	clear(q.latest)
 	clear(q.revisions)
 }
@@ -488,31 +488,22 @@ func (q *LiveQueue) Add(raw []byte) error {
 	}
 	return nil
 }
-func (q *LiveQueue) Drain(now time.Time) [][]byte {
+func (q *LiveQueue) Drain(_ time.Time) [][]byte {
 	out := q.must
 	q.must = nil
 	for _, raw := range out {
 		q.bytes -= len(raw)
 	}
-	keep := q.order[:0]
+	// Add has already coalesced replaceable state. Preserve every distinct
+	// bucket in sequence order, including adjacent candles in one pull.
 	for _, topic := range q.order {
-		pending := q.states[topic]
-		if now.Sub(q.emitted[topic]) < 500*time.Millisecond {
-			keep = append(keep, topic)
-			continue
+		for _, raw := range q.states[topic] {
+			out = append(out, raw)
+			q.bytes -= len(raw)
 		}
-		raw := pending[0]
-		out = append(out, raw)
-		q.bytes -= len(raw)
-		if len(pending) == 1 {
-			delete(q.states, topic)
-		} else {
-			q.states[topic] = pending[1:]
-			keep = append(keep, topic)
-		}
-		q.emitted[topic] = now
+		delete(q.states, topic)
 	}
-	q.order = keep
+	q.order = q.order[:0]
 	if q.metrics != nil {
 		q.metrics.queueFrames.Add(-int64(len(out)))
 		for _, raw := range out {

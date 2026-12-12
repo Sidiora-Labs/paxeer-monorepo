@@ -34,7 +34,7 @@
     "lease_duration_ms": 30000,
     "publish_timeout_ms": 5000,
     "retry_delay_ms": 2000,
-    "idle_interval_ms": 250,
+    "idle_interval_ms": 50,
     "max_lag_ms": 120000,
     "concurrency": 1,
     "events_per_second": 500,

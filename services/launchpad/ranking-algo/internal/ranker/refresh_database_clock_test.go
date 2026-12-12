@@ -34,7 +34,7 @@ func (s *databaseClockRefreshSink) Complete(_ context.Context, snapshots []Snaps
 	return nil
 }
 
-func TestRefreshUsesDatabaseClock(t *testing.T) {
+func refreshInput() InputSnapshot {
 	in := fixture(0)
 	in.CutoffTimeUTC = 100000
 	in.Provenance = &Provenance{
@@ -43,7 +43,11 @@ func TestRefreshUsesDatabaseClock(t *testing.T) {
 		StatsRevision:  "stats:1000", ModerationRevision: "moderation", ActivityRevision: "activity:1000",
 		WindowStart: 100000 - 86400, WindowEnd: 100000,
 	}
-	source := &databaseClockRefreshSource{input: in}
+	return in
+}
+
+func TestRefreshUsesDatabaseClock(t *testing.T) {
+	source := &databaseClockRefreshSource{input: refreshInput()}
 	sink := &databaseClockRefreshSink{}
 	coordinator, err := NewCoordinator(source, sink)
 	if err != nil {
@@ -54,5 +58,31 @@ func TestRefreshUsesDatabaseClock(t *testing.T) {
 	}
 	if !source.called || source.usedLegacy || sink.completed != len(HeavyCategoryNames()) {
 		t.Fatalf("database-clock refresh used legacy=%t called=%t completed=%d", source.usedLegacy, source.called, sink.completed)
+	}
+}
+
+func TestCommittedMarketWakesRanking(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	wake := make(chan struct{}, 1)
+	wake <- struct{}{}
+	calls := 0
+	sink := &databaseClockRefreshSink{}
+	c, err := NewCoordinator(&databaseClockRefreshSource{input: refreshInput()}, sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c.RunOn(ctx, false, func(err error) {
+		if err != nil || sink.completed != len(HeavyCategoryNames()) {
+			t.Fatalf("published %d categories, err %v", sink.completed, err)
+		}
+		sink.completed = 0
+		calls++
+		if calls == 2 {
+			cancel()
+		}
+	}, wake)
+	if calls != 2 {
+		t.Fatalf("refresh calls %d", calls)
 	}
 }

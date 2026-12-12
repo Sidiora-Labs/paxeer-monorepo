@@ -33,7 +33,7 @@ func priceWire(t *testing.T, sequence string) []byte {
 	return raw
 }
 
-func TestLiveQueueCoalescesCoverageAtTwoHertz(t *testing.T) {
+func TestLiveQueueCoalescesCoverageWithoutDelay(t *testing.T) {
 	q := NewLiveQueue()
 	now := time.Unix(1800000000, 0)
 	if err := q.Add(priceWire(t, "1")); err != nil {
@@ -48,10 +48,7 @@ func TestLiveQueueCoalescesCoverageAtTwoHertz(t *testing.T) {
 	if err := q.Add(priceWire(t, "3")); err != nil {
 		t.Fatal(err)
 	}
-	if got := q.Drain(now.Add(499 * time.Millisecond)); len(got) != 0 {
-		t.Fatal("state emitted above2Hz")
-	}
-	got := q.Drain(now.Add(500 * time.Millisecond))
+	got := q.Drain(now)
 	if len(got) != 1 {
 		t.Fatal(len(got))
 	}

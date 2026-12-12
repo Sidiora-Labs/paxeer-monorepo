@@ -89,7 +89,8 @@ const (
 
 // App is a fully-wired, ready-to-run pnl service.
 type App struct {
-	journeys *pnlJourneys
+	journeys      *pnlJourneys
+	inventoryWake chan struct{}
 
 	fixtureAckBarrier string
 	baseline          *inventory.BaselineAuthority
@@ -404,7 +405,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		return nil, err
 	}
 	secretOwned = true
-	return &App{secretStop: secretStop, readinessStop: readinessStop, tracker: tracker, journeys: journeys,
+	return &App{inventoryWake: make(chan struct{}, 1), secretStop: secretStop, readinessStop: readinessStop, tracker: tracker, journeys: journeys,
 		fixtureAckBarrier: cfg.FixtureCommitAckBarrier, baseline: baselineAuthority, baselineAhead: baselineAhead, archiveRPC: archiveRPC, accounting: accountingConsumer, transport: transport, nats: nc, rpc: rpc,
 		Router:      runtimeHandler(tracker, handler, metrics),
 		logger:      logger,
@@ -547,9 +548,15 @@ func (a *App) backgroundJobPause(ctx context.Context, job string, delay time.Dur
 			return true
 		}
 	}
+	var wake <-chan struct{}
+	if job == transferJob && delay == time.Second {
+		wake = a.inventoryWake
+	}
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {
+	case <-wake:
+		return true
 	case <-ctx.Done():
 		return false
 	case <-timer.C:
@@ -703,9 +710,26 @@ type inventoryRuntimeDocument struct {
 	Consumer          natsdriver.ConsumerConfig `json:"consumer"`
 }
 
+const transferJob = "live canonical wallet transfers"
+
+func (a *App) inventoryCommitted() {
+	select {
+	case a.inventoryWake <- struct{}{}:
+	default:
+	}
+}
 func (a *App) runAccounting(ctx context.Context) error {
 	if a.fixtureAckBarrier == "" {
-		return a.accounting.Run(ctx, a.transport)
+		if a.journeys == nil {
+			return a.accounting.Run(ctx, a.transport)
+		}
+		return a.transport.Run(ctx, func(ctx context.Context, message *natsdriver.Message) error {
+			err := a.accounting.PrepareAndConsume(ctx, message.Subject, message.Wire, message)
+			if err == nil {
+				a.inventoryCommitted()
+			}
+			return err
+		})
 	}
 	return a.transport.Run(ctx, func(ctx context.Context, message *natsdriver.Message) error {
 		return a.accounting.PrepareAndConsume(ctx, message.Subject, message.Wire, fixtureCommitAck{Message: message, Path: a.fixtureAckBarrier})
@@ -994,7 +1018,7 @@ func (a *App) startJourneyJobs(ctx context.Context) {
 		{"portfolio exports", time.Second, a.journeys.exports.RunOnce},
 		{"portfolio export cleanup", time.Minute, a.journeys.exports.CleanupOnce},
 		{"portfolio cards", time.Second, a.journeys.cards.RunOnce},
-		{"live canonical wallet transfers", time.Second, a.journeys.rebuildOnce},
+		{transferJob, time.Second, a.journeys.rebuildOnce},
 		{"selected portfolio share render", time.Second, a.journeys.shareWorker.RunOnce},
 		{"selected portfolio share expiry", time.Second, a.journeys.shareWorker.ExpireOnce},
 		{"reward settlement", 10 * time.Second, a.journeys.settleOnce},

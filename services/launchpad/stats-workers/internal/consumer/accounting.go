@@ -293,6 +293,7 @@ func NewSourceVerifiedAccountingConsumer(config SourceVerifiedAccountingConfig) 
 }
 
 type SourceVerifiedAccountingConsumer struct {
+	OnCommit  func(pool, token string)
 	Progress  *consumerhealth.State
 	bootstrap *statsBootstrapper
 	consumer  *AccountingConsumer
@@ -475,5 +476,16 @@ func (c *SourceVerifiedAccountingConsumer) ConsumeBatch(ctx context.Context, mes
 			return c.consumer.repository.FreezePoolsTx(ctx, tx, pools, accounting.Digest(delivery.Hash(inputs[0].Wire)))
 		},
 	}
-	return c.consumer.store.ConsumeOrderedBatch(ctx, c.consumer.consumerID, c.consumer.generation, inputs, hooks)
+	err := c.consumer.store.ConsumeOrderedBatch(ctx, c.consumer.consumerID, c.consumer.generation, inputs, hooks)
+	if err == nil && c.OnCommit != nil {
+		last := ""
+		for _, v := range items {
+			f := v.publication.Fill
+			if f.PoolAddress != last {
+				c.OnCommit(f.PoolAddress, f.Token.Address)
+				last = f.PoolAddress
+			}
+		}
+	}
+	return err
 }

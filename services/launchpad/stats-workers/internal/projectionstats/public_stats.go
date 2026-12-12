@@ -100,7 +100,7 @@ func (p *PublicStatsProjector) RefreshOnce(ctx context.Context, now time.Time) (
 		if err := ctx.Err(); err != nil {
 			return out, err
 		}
-		page, err := p.refreshPage(ctx, after, now)
+		page, err := p.refreshPage(ctx, after, now, "")
 		if err != nil {
 			return out, err
 		}
@@ -138,7 +138,17 @@ func (p *PublicStatsProjector) table(schema, name string) string {
 	return pgx.Identifier{schema, name}.Sanitize()
 }
 
-func (p *PublicStatsProjector) refreshPage(ctx context.Context, after string, now time.Time) (publicStatsPage, error) {
+// RefreshPool uses the same source fences, savepoint and append checks as
+// recovery, without scanning unrelated pools or moving the sweep cursor.
+func (p *PublicStatsProjector) RefreshPool(ctx context.Context, pool string) error {
+	if !address.MatchString(pool) {
+		return ErrInvalid
+	}
+	page, err := p.refreshPage(ctx, "", time.Now(), pool)
+	return errors.Join(err, page.failure)
+}
+
+func (p *PublicStatsProjector) refreshPage(ctx context.Context, after string, now time.Time, target string) (publicStatsPage, error) {
 	var page publicStatsPage
 	tx, err := p.reads.repository.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
@@ -165,7 +175,7 @@ func (p *PublicStatsProjector) refreshPage(ctx context.Context, after string, no
 	if err = tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&observedAt); err != nil {
 		return page, err
 	}
-	rows, err := tx.Query(ctx, "SELECT pool,token,lower(creator),block_timestamp FROM "+p.reads.source("indexer_canonical_creations_v1")+" WHERE height<=$1 AND pool>$2 ORDER BY pool LIMIT $3", anchor.Height, after, p.batch+1)
+	rows, err := tx.Query(ctx, "SELECT pool,token,lower(creator),block_timestamp FROM "+p.reads.source("indexer_canonical_creations_v1")+" WHERE height<=$1 AND pool>$2 AND ($4::text='' OR pool=$4) ORDER BY pool LIMIT $3", anchor.Height, after, p.batch+1, target)
 	if err != nil {
 		return page, err
 	}

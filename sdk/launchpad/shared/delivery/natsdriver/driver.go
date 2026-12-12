@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -88,6 +89,7 @@ type Consumer struct {
 	cancel    context.CancelFunc
 	fetch     chan struct{}
 	closeOnce sync.Once
+	backlog   bool // protected by the fetch slot
 }
 
 func NewConsumer(ctx context.Context, nc *nats.Conn, cfg ConsumerConfig) (*Consumer, error) {
@@ -149,6 +151,12 @@ func (m *Message) Ack(ctx context.Context) error {
 	return m.msg.DoubleAck(bounded)
 }
 
+// Live projections block for one event at the tail. While behind, pull only
+// already available messages, up to the reviewed durable batch limit.
+func liveSubject(subject string) bool {
+	return subject == "accounting.market.v1" || subject == "accounting.inventory.v1" || strings.HasPrefix(subject, "market.")
+}
+
 func (c *Consumer) Fetch(ctx context.Context) ([]*Message, error) {
 	if c == nil || c.consumer == nil || ctx == nil {
 		return nil, errors.New("natsdriver: invalid consumer")
@@ -185,7 +193,18 @@ func (c *Consumer) Fetch(ctx context.Context) ([]*Message, error) {
 	defer stop()
 	defer cancel()
 	var err error
-	batch, err = c.consumer.Fetch(c.config.Batch, jetstream.FetchMaxWait(c.config.FetchWait))
+	size := c.config.Batch
+	if liveSubject(c.config.Subject) && size > 1 {
+		if c.backlog {
+			c.backlog = false
+			batch, err = c.consumer.FetchNoWait(size)
+		} else {
+			size = 1
+		}
+	}
+	if batch == nil && err == nil {
+		batch, err = c.consumer.Fetch(size, jetstream.FetchMaxWait(c.config.FetchWait))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -208,6 +227,7 @@ func (c *Consumer) Fetch(ctx context.Context) ([]*Message, error) {
 			invalid = errors.Join(invalid, metaErr)
 			continue
 		}
+		c.backlog = metadata.NumPending > 0
 		body := msg.Data()
 		eventID := msg.Headers().Get("Nats-Msg-Id")
 		if metadata.Stream != c.config.Stream || metadata.Sequence.Stream == 0 || metadata.Sequence.Stream > 1<<63-1 || msg.Subject() != c.config.Subject || !identifier.MatchString(eventID) || len(body) == 0 || len(body) > delivery.MaxEnvelopeBytes {

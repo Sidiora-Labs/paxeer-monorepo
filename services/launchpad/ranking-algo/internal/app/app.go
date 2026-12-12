@@ -355,6 +355,8 @@ type nativeRankingRuntime struct {
 	serverTLS                   *tls.Config
 	visibility                  *rankingVisibilityClient
 	reader                      *store.CanonicalInputReader
+	redis                       *goredis.Client
+	published                   chan struct{}
 	coordinator                 *ranker.Coordinator
 	publication                 *store.PublicationStore
 	cache                       *store.SnapshotCache
@@ -575,6 +577,8 @@ func newNativeApp(ctx context.Context, cfg config.Config, logger *slog.Logger, p
 	if err != nil {
 		return nil, err
 	}
+	native.redis = rdb
+	native.published = make(chan struct{}, 1)
 	native.cache, err = store.NewSnapshotCache(rdb, b.CacheNamespace)
 	if err != nil {
 		return nil, err
@@ -666,12 +670,41 @@ func (r *nativeRankingRuntime) ready(ctx context.Context) error {
 }
 func (r *nativeRankingRuntime) run(parent context.Context) {
 	r.workers.Add(3)
+	wake := make(chan struct{}, 1)
+	if r.redis != nil {
+		sub := r.redis.Subscribe(r.ctx, "launchpad:market:committed:v1")
+		r.workers.Add(1)
+		go func() {
+			defer r.workers.Done()
+			defer sub.Close()
+			messages := sub.Channel()
+			for {
+				select {
+				case <-r.ctx.Done():
+					return
+				case _, ok := <-messages:
+					if !ok {
+						return
+					}
+					signalRefresh(wake)
+				}
+			}
+		}()
+	}
 	for _, newOnly := range []bool{false, true} {
 		go func(newOnly bool) {
 			defer r.workers.Done()
-			_ = r.coordinator.Run(r.ctx, newOnly, func(err error) {
+			var updates <-chan struct{}
+			// The new category is driven by creations, not trades.
+			if !newOnly {
+				updates = wake
+			}
+			_ = r.coordinator.RunOn(r.ctx, newOnly, func(err error) {
+				if err == nil {
+					signalRefresh(r.published)
+				}
 				r.reportRefresh(newOnly, err)
-			})
+			}, updates)
 		}(newOnly)
 	}
 	go func() {
@@ -732,15 +765,25 @@ func (r *nativeRankingRuntime) publishRound() {
 	}
 }
 
+func signalRefresh(wake chan struct{}) {
+	select {
+	case wake <- struct{}{}:
+	default:
+	}
+}
 func (r *nativeRankingRuntime) runPublication() {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	r.publishRound()
-	for tick := 1; ; tick++ {
+	tick := 0
+	for {
 		select {
 		case <-r.ctx.Done():
 			return
+		case <-r.published:
+			r.publishRound()
 		case <-ticker.C:
+			tick++
 			if tick%60 == 0 {
 				r.prune()
 			}
