@@ -129,7 +129,9 @@ func NewConsumer(ctx context.Context, nc *nats.Conn, cfg ConsumerConfig) (*Consu
 	}
 	//nolint:gosec // Consumer owns cancellation for its lifecycle.
 	lifecycle, cancel := context.WithCancel(context.Background())
-	return &Consumer{consumer: consumer, config: cfg, ctx: lifecycle, cancel: cancel, fetch: make(chan struct{}, 1)}, nil
+	// A newly attached durable may already have queued work. Use the
+	// metadata we just read so the first pull can drain it without waiting.
+	return &Consumer{consumer: consumer, config: cfg, ctx: lifecycle, cancel: cancel, fetch: make(chan struct{}, 1), backlog: info.NumPending > 0}, nil
 }
 
 type Message struct {
@@ -188,13 +190,23 @@ func (c *Consumer) Fetch(ctx context.Context) ([]*Message, error) {
 	if c.ctx.Err() != nil {
 		return nil, ErrClosed
 	}
-	bounded, cancel := context.WithTimeout(ctx, c.config.FetchWait)
+	// For live pulls JetStream owns expiry. A local timer starts before
+	// the server receives the request and can discard its last delivery
+	// in the cancellation drain, stranding it until AckWait.
+	live := liveSubject(c.config.Subject)
+	var bounded context.Context
+	var cancel context.CancelFunc
+	if live {
+		bounded, cancel = context.WithCancel(ctx)
+	} else {
+		bounded, cancel = context.WithTimeout(ctx, c.config.FetchWait)
+	}
 	stop := context.AfterFunc(c.ctx, cancel)
 	defer stop()
 	defer cancel()
 	var err error
 	size := c.config.Batch
-	if liveSubject(c.config.Subject) && size > 1 {
+	if live && size > 1 {
 		if c.backlog {
 			c.backlog = false
 			batch, err = c.consumer.FetchNoWait(size)
@@ -250,6 +262,18 @@ func (c *Consumer) Fetch(ctx context.Context) ([]*Message, error) {
 		return messages, errors.Join(invalid, terminal)
 	}
 	return messages, nil
+}
+
+// RetrySequenceAhead releases a rolled-back successor without blocking
+// the rest of the pull. Reserve the final durable attempt for recovery.
+func (c *Consumer) RetrySequenceAhead(m *Message) error {
+	if c == nil || m == nil || m.msg == nil || m.Stream != c.config.Stream || m.Subject != c.config.Subject || m.Deliveries == 0 {
+		return delivery.ErrIntegrity
+	}
+	if m.Deliveries >= 8 || m.Deliveries >= uint64(c.config.MaxDeliver-1) {
+		return delivery.ErrSequenceAhead
+	}
+	return m.msg.NakWithDelay(100 * time.Millisecond)
 }
 
 func (c *Consumer) Run(ctx context.Context, consume func(context.Context, *Message) error) error {

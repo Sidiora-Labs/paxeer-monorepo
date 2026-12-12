@@ -116,6 +116,9 @@ func TestPartitionPublicationRejectsInconsistentStoredState(t *testing.T) {
 			if got == nil {
 				t.Fatal("inconsistent consumer position admitted")
 			}
+			if errors.Is(got, ErrSequenceAhead) != (mode == "sequence gap") {
+				t.Fatalf("unexpected retry classification for %s: %v", mode, got)
+			}
 		})
 	}
 	if _, err := partitions.AppendTx(ctx, nil, input); err == nil {
