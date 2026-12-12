@@ -36,9 +36,9 @@ function ActivityTableHead() {
       <tr className="h-table-header-height text-xs font-semibold text-text-faint">
         <th scope="col" className="pl-3 pr-2 font-semibold">Coin</th>
         {/* Phones show one cell across coin, action and amount: the action column folds away and its name is read only. */}
-        <th scope="col" className="w-0 p-0 font-semibold sm:w-28 sm:px-2"><span className="sr-only sm:not-sr-only">Action</span></th>
+        <th scope="col" className="w-0 p-0 font-semibold @[40rem]:sm:w-28 @[40rem]:sm:px-2"><span className="sr-only @[40rem]:sm:not-sr-only">Action</span></th>
         <th scope="col" className="px-2 text-right font-semibold">Amount</th>
-        <th scope="col" className="hidden px-2 text-right font-semibold sm:table-cell">Time</th>
+        <th scope="col" className="hidden px-2 text-right font-semibold @[40rem]:sm:table-cell">Time</th>
         <th scope="col" className="w-10 pl-1 pr-2"><span className="sr-only">Explorer link</span></th>
       </tr>
     </thead>
@@ -116,17 +116,17 @@ export function ActivityTab({ wallet, isOwner = false }: ActivityTabProps) {
   let body: ReactNode;
   if (activity.state === 'loading') {
     body = (
-      <div aria-busy="true" className="overflow-x-auto">
+      <div aria-busy="true" className="@container overflow-x-auto">
         <span className="sr-only">Loading activity</span>
-        <table className="w-full table-fixed text-left sm:table-auto">
+        <table className="w-full table-fixed text-left @[40rem]:sm:table-auto">
           <ActivityTableHead />
           <tbody aria-hidden="true">
             {Array.from({ length: 3 }, (_, index) => (
               <tr key={index} className="h-table-row-comfortable">
                 <td className="py-2 pl-3 pr-2"><div className="flex items-center gap-3"><Skeleton variant="block" className="size-avatar-lg shrink-0 rounded-coin" /><Skeleton className="min-w-0" /></div></td>
-                <td className="p-0 sm:px-2 sm:py-2"><Skeleton className="hidden sm:block" /></td>
+                <td className="p-0 @[40rem]:sm:px-2 @[40rem]:sm:py-2"><Skeleton className="hidden @[40rem]:sm:block" /></td>
                 <td className="px-2 py-2"><Skeleton /></td>
-                <td className="hidden px-2 py-2 sm:table-cell"><Skeleton /></td>
+                <td className="hidden px-2 py-2 @[40rem]:sm:table-cell"><Skeleton /></td>
                 <td className="pl-1 pr-2"><Skeleton variant="block" className="size-control-height-sm" /></td>
               </tr>
             ))}
@@ -148,12 +148,12 @@ export function ActivityTab({ wallet, isOwner = false }: ActivityTabProps) {
   } else {
     body = (
       <>
-        <div className="overflow-x-auto">
-          <table className="w-full table-fixed text-left sm:table-auto">
+        <div className="@container overflow-x-auto">
+          <table className="w-full table-fixed text-left @[40rem]:sm:table-auto">
             <caption className="sr-only">Wallet activity, newest first</caption>
             <ActivityTableHead />
             <tbody>
-              {visible.map(event => <ActivityRow key={event.id} event={event} identity={identityOf(event)} now={now} />)}
+              {visible.map(event => <ActivityRow wallet={wallet} key={event.id} event={event} identity={identityOf(event)} now={now} />)}
               {visible.length === 0 ? (
                 <EmptyState
                   variant="table"
@@ -178,8 +178,8 @@ export function ActivityTab({ wallet, isOwner = false }: ActivityTabProps) {
   return (
     <section aria-label="Activity" className="flex flex-col gap-3">
       {toolbar}
-      <NoticeBar tone="neutral" wrap>{tradesUnavailableNotice}</NoticeBar>
-      <div className="min-w-0 rounded-lg bg-surface-1 p-1">{body}</div>
+      <NoticeBar tone="neutral" wrap>{tradesUnavailableNotice} Open Receipt on a pool token transfer to check for a matching swap.</NoticeBar>
+      <div className="@container min-w-0 rounded-lg bg-surface-1 p-1">{body}</div>
     </section>
   );
 }

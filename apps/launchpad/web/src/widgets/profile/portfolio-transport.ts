@@ -127,7 +127,8 @@ export interface PartialSum { raw: bigint; partial: boolean; counted: number }
 export function sumUnrealized(positions: readonly PortfolioPosition[], morePages = false): PartialSum {
   let raw = 0n, counted = 0, partial = morePages;
   for (const position of positions) {
-    if (position.unrealizedPnlRaw === null) { if (isOpenPosition(position)) partial = true; continue; }
+    if (!isOpenPosition(position)) continue;
+    if (position.unrealizedPnlRaw === null) { partial = true; continue; }
     raw += BigInt(position.unrealizedPnlRaw); counted++;
   }
   return { raw, partial, counted };
@@ -245,7 +246,7 @@ export interface PositionPages { positions: PortfolioPosition[]; hasMore: boolea
  * the same read the first page used; the accumulation resets whenever the
  * first page's snapshot changes.
  */
-export function usePositionPages(first: TrackedPortfolio | null, wallet: string, owner: boolean): PositionPages {
+export function usePositionPages(first: TrackedPortfolio | null, wallet: string, owner: boolean, allPages = false): PositionPages {
   const client = useQueryClient();
   const snapshot = first?.data.summary.snapshotId ?? null;
   const account = accountSession();
@@ -289,7 +290,7 @@ export function usePositionPages(first: TrackedPortfolio | null, wallet: string,
     });
   }, [next, first, owner, wallet, key, account, client, snapshot]);
   useEffect(() => {
-    if (next && !loadingMore && !moreError) loadMore();
-  }, [next, loadingMore, moreError, loadMore]);
+    if (allPages && next && !loadingMore && !moreError) loadMore();
+  }, [allPages, next, loadingMore, moreError, loadMore]);
   return { positions: useMemo(() => pages.flatMap(page => page.data.positions), [pages]), hasMore: !!next, loadingMore, moreError, loadMore };
 }

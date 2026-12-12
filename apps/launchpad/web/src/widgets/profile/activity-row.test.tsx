@@ -65,7 +65,7 @@ function activityRowsMatchPositionRows() {
   }
 
   const phone = row.querySelector('[data-activity-phone]')!;
-  const wide = Array.from(row.querySelectorAll('td')).filter(cell => cell !== phone && classes(cell).includes('sm:table-cell'));
+  const wide = Array.from(row.querySelectorAll('td')).filter(cell => cell !== phone && classes(cell).includes('@[40rem]:sm:table-cell'));
   expect(wide).toHaveLength(4);
   const [coinCell, actionCell, amountCell, timeCell] = wide;
 
@@ -103,4 +103,18 @@ function activityRowsMatchPositionRows() {
 
 describe('activity row', () => {
   it(activityRowsMatchPositionRows.name, activityRowsMatchPositionRows);
+});
+
+it('matches only the wallet token leg at the emitting pool and keeps the sell fee in input units', async () => {
+  const { encodeAbiParameters, encodeEventTopics, padHex, parseAbi } = await import('viem');
+  const { matchingSwap } = await import('./activity-receipt');
+  const { CORE_DEPLOYMENT } = await import('@/core/network/deployment');
+  const abi = parseAbi(['event Swap(bytes32 indexed poolId,address indexed sender,bool isBuy,uint256 amountIn,uint256 amountOut,uint256 fee,uint256 price,uint256 timestamp,uint256 blockNumber)']);
+  const topics = encodeEventTopics({ abi, eventName: 'Swap', args: { poolId: padHex(pool), sender: token } });
+  const data = encodeAbiParameters(abi[0].inputs.slice(2), [false, 100n, 80n, 2n, 1n, 123n, 1n]);
+  const logs = [{ address: CORE_DEPLOYMENT.eventEmitter, topics, data }] as unknown as import('viem').Log[];
+  expect(matchingSwap(logs, token, pool, -100n)).toEqual({ isBuy: false, tokens: 100n, usdl: 80n, fee: 2n, timestamp: 123n });
+  expect(matchingSwap(logs, token, pool, 100n)).toBeNull();
+  expect(matchingSwap(logs, token, token, -100n)).toBeNull();
+  expect(matchingSwap([], token, pool, -100n)).toBeNull();
 });

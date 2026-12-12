@@ -167,6 +167,8 @@ describe('wallet profile agrees with what the wallet holds and has sold', () => 
     await waitFor(() => view.container.textContent?.includes('Test coin') ?? false);
     const row = view.container.querySelector('li')!;
     expect(row.textContent).toContain('466.05M');
+    expect(row.querySelector('details')?.textContent).toContain('Balance466049858.609121');
+    expect(row.querySelector('details')?.textContent).toContain('Price$0.00004724051421845');
     expect(row.textContent).toContain('$0.00004724 per coin');
     expect(row.textContent).toContain('$22,016.43');
     unmount(view);

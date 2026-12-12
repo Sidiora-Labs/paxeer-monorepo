@@ -45,7 +45,7 @@ async function tableDocument(): Promise<string> {
   const root = createRoot(container);
   act(() => root.render(<ActivityTab wallet={wallet} />));
   mounted = { root, container };
-  const markup = container.querySelector('table')!.outerHTML;
+  const markup = container.querySelector('table')!.parentElement!.outerHTML;
   const nodeEntry = createRequire(createRequire(import.meta.url).resolve('@tailwindcss/postcss')).resolve('@tailwindcss/node');
   const { compile } = (await import(pathToFileURL(nodeEntry).href)) as {
     compile(css: string, options: { base: string; onDependency(path: string): void }): Promise<{ build(candidates: string[]): string }>;
@@ -107,7 +107,7 @@ test('phoneActivityHeaderMatchesItsRows', async () => {
     expect(phone.actionVisible).toBe(false);
     expect(phone.actionHeaderWidth).toBeLessThanOrEqual(1);
 
-    // From sm up the three headers are visible as before.
+    // In wide panels the three headers are visible as before.
     const wide = await measure(1024);
     expect(wide.actionVisible).toBe(true);
     expect(wide.action.left).toBeGreaterThan(wide.coin.right);

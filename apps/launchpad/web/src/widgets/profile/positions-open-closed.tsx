@@ -15,6 +15,7 @@ import { isSignedOutError } from '@/core/market/unsupported';
 import { SignedOutState } from '@/ui/shared/signed-out-state';
 import { MaskedAmount } from './balance-visibility';
 import { isOpenPosition, portfolioIssue, positionValueRaw, usePortfolio, usePositionPages, type PortfolioPosition } from './portfolio-transport';
+import { PoolStatus } from './portfolio-chain';
 import { PortfolioIssueState } from './portfolio-issue-state';
 import { CollectedPlaceholder, useProfileIssue } from './profile-issues';
 
@@ -64,6 +65,40 @@ function PositionResult({ raw, label }: { raw: bigint | null; label: string }) {
   );
 }
 
+function PositionDetails({ position, decimals }: { position: PortfolioPosition; decimals: number | null }) {
+  const balance = BigInt(position.balanceRaw);
+  const cost = position.remainingCostUsdlRaw;
+  const average = balance && cost !== null && decimals !== null
+    ? BigInt(cost) * 10n ** BigInt(decimals + 12) / balance : null;
+  const mark = position.markPrice;
+  const price = mark && position.pricingQuality === 'priced' && mark.baseAsset.decimals !== null && BigInt(mark.denominator) > 0n
+    ? BigInt(mark.numerator) * 10n ** 18n / BigInt(mark.denominator) : null;
+  const money = (raw: string | bigint | null) => raw === null ? '—' : '$' + formatUnitsExact(BigInt(raw), 6);
+  const figures = [
+    ['Balance', decimals === null ? '—' : formatUnitsExact(balance, decimals)],
+    ['Price', price === null ? '—' : '$' + formatUnitsExact(price, 18)],
+    ['Value', money(positionValueRaw(position))],
+    ['Cost basis', money(cost)],
+    ['Average entry', average === null ? '—' : '$' + formatUnitsExact(average, 18)],
+    ['Realized', money(position.realizedPnlRaw)],
+    ['Unrealized', money(position.unrealizedPnlRaw)],
+  ];
+  return (
+    <details className="mx-3 mb-2 text-xs text-text-muted">
+      <summary className="cursor-pointer py-1">Position details</summary>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 py-2">
+        {figures.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt>{label}</dt>
+            <dd className="break-all text-right tabular-nums text-text"><MaskedAmount>{value}</MaskedAmount></dd>
+          </div>
+        ))}
+      </dl>
+      {cost === null ? <p>Some coins have no known cost. Known cost only: <MaskedAmount>{money(position.knownRemainingCostUsdlRaw)}</MaskedAmount>.</p> : null}
+    </details>
+  );
+}
+
 function PositionRow({ position, identity, poolAddress, mode, owner }: { position: PortfolioPosition; identity: TokenIdentity; poolAddress: string | null; mode: 'open' | 'closed'; owner: boolean }) {
   const mark = position.markPrice;
   const decimals = mark ? mark.baseAsset.decimals : identity.decimals;
@@ -90,7 +125,7 @@ function PositionRow({ position, identity, poolAddress, mode, owner }: { positio
             {mode === 'closed' ? <span className="min-w-0 truncate"><span className="sr-only">Basis </span>{position.realizedBasisQuality}</span> : null}
           </span>
           {price && mode === 'open' ? <span className="whitespace-nowrap text-xs tabular-nums text-text-muted">{price} per coin</span> : null}
-          {mode === 'open' && owner ? <span className="text-xs font-medium text-text-muted">Sell</span> : null}
+          {mode === 'open' && pool && /^0x[0-9a-f]{40}$/i.test(pool) ? <PoolStatus pool={pool} owner={owner} /> : null}
         </span>
         <span className="flex min-w-0 max-w-full flex-col items-end gap-0.5 text-right">
           <span className="sr-only">Position value </span>
@@ -100,6 +135,7 @@ function PositionRow({ position, identity, poolAddress, mode, owner }: { positio
           {mode === 'closed' && resultRaw === null ? <span className="text-xs text-text-muted"><span className="sr-only">Known realized </span><Amount raw={knownRealized} signed className="text-xs font-medium" /></span> : null}
         </span>
       </Link>
+      <PositionDetails position={position} decimals={decimals} />
     </li>
   );
 }
@@ -146,7 +182,7 @@ export function positionsEmptyCopy(mode: 'open' | 'closed', owner: boolean): { t
 export function PositionsOpenClosed({ wallet, mode, isOwner, className }: PositionsOpenClosedProps) {
   const portfolio = usePortfolio(wallet, isOwner);
   const first = portfolio.loadable.state === 'ready' ? portfolio.loadable.data : null;
-  const pages = usePositionPages(first, wallet, portfolio.owner);
+  const pages = usePositionPages(first, wallet, portfolio.owner, true);
   const rows = useMemo(() => pages.positions.filter(position => (mode === 'open' ? isOpenPosition(position) : !isOpenPosition(position))), [pages.positions, mode]);
   const tokens = useMemo(() => rows.map(row => row.tokenAddress.toLowerCase()), [rows]);
   const metadata = useTokenMetadataBatch(tokens);

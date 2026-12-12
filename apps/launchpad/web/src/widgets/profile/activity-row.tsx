@@ -8,6 +8,7 @@ import { poolPath } from '@/core/app-foundation/navigation';
 import { explorerTransactionUrl } from '@/core/clients/explorer-api';
 import { Avatar, Tooltip } from '@/ui/primitives';
 import { formatCompactUsd, formatTokenAmount, formatUsdl, relativeAge } from '@/utils/format';
+import { ActivityReceipt } from './activity-receipt';
 import { ActionBadge } from './action-badge';
 import type { ActivityEvent, ActivityValue } from './activity-transport';
 import { MaskedAmount } from './balance-visibility';
@@ -37,7 +38,7 @@ function absoluteTime(ms: number): string {
   return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export function ActivityRow({ event, identity, now }: { event: ActivityEvent; identity: ActivityTokenIdentity; now: number }) {
+export function ActivityRow({ event, identity, now, wallet }: { wallet?: string; event: ActivityEvent; identity: ActivityTokenIdentity; now: number }) {
   const known = !!identity.name;
   const title = displayCoinText(identity.name, event.tokenAddress);
   const subtitle = displayCoinText(identity.symbol, event.tokenAddress);
@@ -66,8 +67,10 @@ export function ActivityRow({ event, identity, now }: { event: ActivityEvent; id
   // The link keeps the name's line box (the small-screen touch-target minimum is moved off the box) and
   // takes its touch area from a centred pseudo-element, so name and symbol sit together as in unlinked rows.
   const phoneLinkClass = "relative block min-h-0! rounded-sm after:absolute after:left-1/2 after:top-1/2 after:h-full after:min-h-touch-target-min after:w-full after:min-w-touch-target-min after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']";
+  const receipt = wallet && identity.poolAddress && identity.decimals !== null && event.amountRaw !== 0n
+    ? <ActivityReceipt event={event} wallet={wallet} pool={identity.poolAddress} decimals={identity.decimals} /> : null;
   const phone = (
-    <td colSpan={3} data-activity-phone className="py-2 pl-3 pr-2 sm:hidden">
+    <td colSpan={3} data-activity-phone className="py-2 pl-3 pr-2 @[40rem]:sm:hidden">
       <span className="flex min-w-0 items-start gap-3">
         <Avatar src={identity.logo} name={subtitle} size="lg" shape="square" decorative />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -87,6 +90,7 @@ export function ActivityRow({ event, identity, now }: { event: ActivityEvent; id
             <ActionBadge kind={event.kind} />
             {time}
           </span>
+          {receipt}
         </span>
       </span>
     </td>
@@ -95,23 +99,24 @@ export function ActivityRow({ event, identity, now }: { event: ActivityEvent; id
   return (
     <tr className="group h-table-row-comfortable transition-colors duration-fast hover:bg-surface-hover">
       {phone}
-      <td className="hidden max-w-0 py-2 pl-3 pr-2 sm:table-cell sm:w-[var(--sl-activity-identity-width)]">
+      <td className="hidden max-w-0 py-2 pl-3 pr-2 @[40rem]:sm:table-cell @[40rem]:sm:w-[var(--sl-activity-identity-width)]">
         {identity.poolAddress ? (
           <Link prefetch={false} href={poolPath(125, identity.poolAddress)} className="flex min-w-0 items-center gap-3 rounded-sm">{coin}</Link>
         ) : (
           <span className="flex min-w-0 items-center gap-3">{coin}</span>
         )}
       </td>
-      <td className="hidden px-2 py-2 sm:table-cell">
+      <td className="hidden px-2 py-2 @[40rem]:sm:table-cell">
         <ActionBadge kind={event.kind} />
+        {receipt}
       </td>
-      <td className="hidden px-2 py-2 text-right sm:table-cell">
+      <td className="hidden px-2 py-2 text-right @[40rem]:sm:table-cell">
         <MaskedAmount className={cn('block min-w-0 max-w-48 truncate text-num-md font-semibold tabular-nums', amountTone)}>
           <span title={amountText}>{amountText}</span>
         </MaskedAmount>
         <MaskedAmount className="block whitespace-nowrap text-sm text-text-muted tabular-nums">{activityValueText(event.value)}</MaskedAmount>
       </td>
-      <td className="hidden px-2 py-2 text-right sm:table-cell">{time}</td>
+      <td className="hidden px-2 py-2 text-right @[40rem]:sm:table-cell">{time}</td>
       <td className="w-10 py-2 pl-1 pr-2 text-right">
         {explorer ? (
           <a

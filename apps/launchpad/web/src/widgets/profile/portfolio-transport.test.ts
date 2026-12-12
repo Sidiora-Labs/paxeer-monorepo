@@ -171,3 +171,48 @@ describe('pnl-tracker reads against a real HTTP origin', () => {
     expect(transport.noPublicHistory).toMatchObject({ state: 'unsupported', status: null, operation: transport.historyOperation });
   });
 });
+
+describe('receipt accounting', () => {
+  async function project(side: 'buy' | 'sell', units: string) {
+    const { receiptPortfolio } = await import('./receipt-portfolio');
+    const old = position(tokenA, '10', null, {
+      knownQuantityRaw: '6', unknownQuantityRaw: '4', knownRemainingCostUsdlRaw: '31',
+      remainingCostUsdlRaw: null, basisQuality: 'partial',
+    });
+    const fill = {
+      row: { sender: wallet, side, tokenAmountRaw: units, usdlAmountRaw: '20', position: { height: '4201' } },
+      price: { numerator: '2', denominator: '1', baseAsset: { address: tokenA, decimals: 6 },
+        source: { observedAt: '2026-10-12T15:00:01.000Z' } },
+    } as Parameters<typeof receiptPortfolio>[1];
+    return receiptPortfolio(portfolio(wallet, [old]), fill).data;
+  }
+
+  it('allocates only known proceeds after a transfer and floors units before cost', async () => {
+    const { positions: [row], summary } = await project('sell', '4');
+    expect(row).toMatchObject({
+      balanceRaw: '6', knownQuantityRaw: '4', unknownQuantityRaw: '2', knownRemainingCostUsdlRaw: '21',
+      knownRealizedSubtotalUsdlRaw: '0', realizedPnlRaw: null, unrealizedPnlRaw: null,
+      basisCoverage: { numerator: '4', denominator: '6' },
+    });
+    expect(summary.realizedPnlRaw).toBeNull();
+    expect(summary.watermark.height).toBe('4200');
+  });
+
+  it('retains past realized profit when buying more with partial basis', async () => {
+    const { positions: [row], summary } = await project('buy', '2');
+    expect(row.realizedPnlRaw).toBe('0');
+    expect(summary.realizedPnlRaw).toBe('-2500000');
+    expect(row.remainingCostUsdlRaw).toBeNull();
+  });
+
+  it('clears the remaining basis but withholds unknown realized profit on a full exit', async () => {
+    const { positions: [row] } = await project('sell', '10');
+    expect(row).toMatchObject({ knownQuantityRaw: '0', unknownQuantityRaw: '0',
+      remainingCostUsdlRaw: '0', realizedPnlRaw: null, knownRealizedSubtotalUsdlRaw: '-19' });
+  });
+
+  it('excludes closed rows from unrealized coverage even when priced', () => {
+    expect(transport.sumUnrealized([position(tokenA, '0', '0'), position(tokenB, '1', null)]))
+      .toEqual({ raw: 0n, partial: true, counted: 0 });
+  });
+});

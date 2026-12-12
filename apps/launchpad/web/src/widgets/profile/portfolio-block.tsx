@@ -11,6 +11,7 @@ import { isSignedOutError } from '@/core/market/unsupported';
 import { SignedOutState } from '@/ui/shared/signed-out-state';
 import { MaskedAmount } from './balance-visibility';
 import { isPortfolioPending } from './account-transport';
+import { PortfolioUnavailable } from './portfolio-chain';
 import { PortfolioChart } from './portfolio-chart';
 import { portfolioIssue, portfolioWindows, seriesPoints, usePortfolio, useValueHistory, windowDelta, type PortfolioWindow } from './portfolio-transport';
 import { PortfolioIssueState } from './portfolio-issue-state';
@@ -61,6 +62,10 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
   const historyIssue = owner ? portfolioIssue(history, true) : null;
   const summary = portfolio.loadable.state === 'ready' ? portfolio.loadable.data.data.summary : null;
   const pending = portfolio.loadable.state === 'ready' && isPortfolioPending(portfolio.loadable.data);
+  const book = portfolio.loadable.state === 'ready' ? portfolio.loadable.data : null;
+  const receipt = book?.receiptAsOf;
+  const asOf = !pending && summary?.positionCount ? receipt ?? summary.watermark : null;
+  const stale = portfolio.loadable.state === 'ready' && !!portfolio.loadable.stale;
   const valueRaw = summary && !pending ? summary.completeValueUsdlRaw ?? summary.pricedSubtotalUsdlRaw : null;
   const partialValue = !pending && !!summary && summary.unpricedAssetCount > 0 && summary.completeValueUsdlRaw === null;
   const decimals = portfolio.loadable.state === 'ready' ? portfolio.loadable.data.decimals : 6;
@@ -114,7 +119,7 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
                 </MaskedAmount>
                 <span className="text-xs text-text-faint">{range}</span>
               </>
-            ) : history.state === 'ready' ? (
+            ) : history.state === 'ready' && summary ? (
               <span className="text-xs text-text-faint">No change yet</span>
             ) : null}
           </div>
@@ -139,6 +144,13 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
           />
         </div>
       </div>
+      {asOf && Number.isFinite(Date.parse(asOf.observedAt)) ? (
+        <p className="text-xs tabular-nums text-text-muted">
+          As of <time dateTime={asOf.observedAt}>{new Date(asOf.observedAt).toISOString().slice(0, 19).replace('T', ' ')} UTC</time> · Block {asOf.height}
+        </p>
+      ) : null}
+      {stale || valueFailed || (portfolio.loadable.state === 'unsupported' && (portfolio.loadable.status ?? 500) >= 500)
+        ? <PortfolioUnavailable wallet={wallet} stale={stale} /> : null}
       <div data-portfolio-balance className="flex flex-wrap items-center gap-2">
         <Chip variant="token" size="md" icon={<CircleDollarSign />} className="hover:bg-surface-2 hover:text-text-muted">
           <span className="sr-only">Quoted in </span>{quote}

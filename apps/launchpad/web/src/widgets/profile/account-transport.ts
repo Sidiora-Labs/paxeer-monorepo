@@ -275,7 +275,10 @@ export function savePreferences(body:ConnectedExtendedPreferencesBody) { return 
 export interface SourceWatermark {chainId:string;height:string;blockHash:string;projectionRevision:string;observedAt:string;integrity:string}
 export interface TrackedPosition {positionId:string;chainId:string;wallet:string;tokenAddress:string;balanceRaw:string;knownQuantityRaw:string;unknownQuantityRaw:string;knownRemainingCostUsdlRaw:string;remainingCostUsdlRaw:string|null;realizedPnlRaw:string|null;knownRealizedSubtotalUsdlRaw:string;unrealizedPnlRaw:string|null;basisQuality:string;realizedBasisQuality:string;pricingQuality:string;markPrice:{baseAsset:{decimals:number|null};source:{observedAt:string}}|null;sourceWatermark:SourceWatermark}
 export interface TrackedSummary {wallet:string;pricedSubtotalUsdlRaw:string;completeValueUsdlRaw:string|null;realizedPnlRaw:string|null;knownRealizedSubtotalUsdlRaw:string;basisQuality:string;pricingQuality:string;unpricedAssetCount:number;positionCount:number;snapshotId:string;watermark:SourceWatermark}
-export type TrackedPortfolio = ConnectedPortfolioV3Response;
+export type TrackedPortfolio = ConnectedPortfolioV3Response & {
+  /** Display-only receipt time. Never advance the server reconciliation watermark. */
+  receiptAsOf?: { height: string; observedAt: string };
+};
 /** Quality pnl-tracker reports while an enrolled owner's first snapshot is still being built. */
 export const PORTFOLIO_PENDING = 'pending';
 /** True for the owner's 200 answer before the first snapshot exists: both qualities pending and no positions. */

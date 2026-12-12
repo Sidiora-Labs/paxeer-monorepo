@@ -14,35 +14,42 @@ export function receiptPortfolio(book: ConnectedPortfolioV3Response, { row, pric
   const paid = BigInt(row.usdlAmountRaw);
   const buy = row.side === 'buy';
   const balance = before + (buy ? quantity : -quantity);
-  if (balance < 0n || (!old && book.data.next)) return book;
+  if (quantity <= 0n || balance < 0n || (!old && book.data.next)) return book;
   const basis = BigInt(old?.knownRemainingCostUsdlRaw ?? 0);
-  const removed = buy ? 0n : basis * quantity / before;
+  // Match l16.Dispose: allocate whole known units first, then cost and proceeds.
+  const priorKnown = BigInt(old?.knownQuantityRaw ?? old?.balanceRaw ?? 0);
+  const soldKnown = buy ? 0n : quantity * priorKnown / before;
+  const knownUnits = priorKnown + (buy ? quantity : -soldKnown);
+  const unknownUnits = balance - knownUnits;
+  const removed = priorKnown ? basis * soldKnown / priorKnown : 0n;
   const cost = basis + (buy ? paid : -removed);
-  const realized = buy ? 0n : paid - removed;
+  const realized = buy ? 0n : paid * soldKnown / quantity - removed;
   const known = BigInt(old?.knownRealizedSubtotalUsdlRaw ?? 0) + realized;
-  const complete = !old || old.remainingCostUsdlRaw !== null;
+  const complete = unknownUnits === 0n;
+  const incompleteSale = !buy && soldKnown < quantity;
   const value = markValueRaw(balance, price);
   if (value === null) return book;
   const previousValue = markValueRaw(before, old?.markPrice ?? null) ?? 0n;
   const delta = value - previousValue;
   const position = {
     ...old, wallet: row.sender, tokenAddress: token, chainId: '125', positionId: old?.positionId ?? row.eventId,
-    balanceRaw: String(balance), markPrice: price, pricingQuality: 'receipt',
-    knownQuantityRaw: String(complete ? balance : BigInt(old!.knownQuantityRaw) + (buy ? quantity : 0n)),
-    unknownQuantityRaw: old?.unknownQuantityRaw ?? '0',
-    basisQuality: old?.basisQuality ?? 'complete', realizedBasisQuality: old?.realizedBasisQuality ?? 'complete',
-    basisCoverage: old?.basisCoverage ?? { numerator: '1', denominator: '1' },
+    balanceRaw: String(balance), markPrice: price, pricingQuality: 'priced',
+    knownQuantityRaw: String(knownUnits), unknownQuantityRaw: String(unknownUnits),
+    basisQuality: complete ? 'complete' : knownUnits ? 'partial' : 'unknown',
+    realizedBasisQuality: incompleteSale ? 'partial' : old?.realizedBasisQuality ?? 'complete',
+    basisCoverage: balance ? { numerator: String(knownUnits), denominator: String(balance) } : { numerator: '1', denominator: '1' },
     sourceWatermark: old?.sourceWatermark ?? summary.watermark,
     knownRemainingCostUsdlRaw: String(cost), remainingCostUsdlRaw: complete ? String(cost) : null,
-    knownRealizedSubtotalUsdlRaw: String(known), realizedPnlRaw: complete && old?.realizedPnlRaw !== null ? String(known) : null,
+    knownRealizedSubtotalUsdlRaw: String(known), realizedPnlRaw: !incompleteSale && old?.realizedPnlRaw !== null ? String(known) : null,
     unrealizedPnlRaw: complete ? String(value - cost) : null,
   };
-  return { ...book, data: { ...book.data,
+  return { ...book, receiptAsOf: { height: row.position.height, observedAt: price.source.observedAt },
+    data: { ...book.data,
     positions: [position, ...positions.filter(p => p !== old)],
     summary: { ...summary, positionCount: summary.positionCount + (old ? 0 : 1),
       completeValueUsdlRaw: summary.completeValueUsdlRaw === null ? null : String(BigInt(summary.completeValueUsdlRaw) + delta),
       pricedSubtotalUsdlRaw: String(BigInt(summary.pricedSubtotalUsdlRaw) + delta),
-      realizedPnlRaw: complete && summary.realizedPnlRaw !== null ? String(BigInt(summary.realizedPnlRaw) + realized) : null,
+      realizedPnlRaw: !incompleteSale && summary.realizedPnlRaw !== null ? String(BigInt(summary.realizedPnlRaw) + realized) : null,
       knownRealizedSubtotalUsdlRaw: String(BigInt(summary.knownRealizedSubtotalUsdlRaw) + realized) },
   } };
 }

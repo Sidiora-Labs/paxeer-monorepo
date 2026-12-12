@@ -80,7 +80,7 @@ export function TopTrades({ wallet, isOwner, limit = 5, className }: TopTradesPr
   const portfolio = usePortfolio(wallet, isOwner);
   const first = portfolio.loadable.state === 'ready' ? portfolio.loadable.data : null;
   const page = first?.data;
-  const pages = usePositionPages(first, wallet, portfolio.owner);
+  const pages = usePositionPages(first, wallet, portfolio.owner, true);
   const trades = useMemo(() => (page ? topTrades(pages.positions, limit) : []), [page, pages.positions, limit]);
   const empty = topTradesEmptyCopy(pages.positions, page?.summary.realizedPnlRaw ?? null, pages.hasMore);
   const tokens = useMemo(() => trades.map(trade => trade.position.tokenAddress.toLowerCase()), [trades]);

@@ -1,5 +1,7 @@
 'use client';
 
+import { poolPath } from '@/core/app-foundation/navigation';
+import { shortAddress } from '@/utils/format';
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronRight, Trophy, UserX } from 'lucide-react';
@@ -102,6 +104,20 @@ export default function ProfileView({ walletAddress, blocks }: ProfileViewProps)
       stats={<ProfileStats wallet={wallet} createdAt={data.profile?.createdAt ?? null} />}
       extra={(
         <div data-profile-stack className="flex w-full flex-col gap-3 self-stretch pt-1 text-left">
+          {data.profile?.creatorPools?.length ? (
+            <details className="rounded-sm bg-surface-2 px-3 py-2 text-sm">
+              <summary className="cursor-pointer font-semibold">Created coins ({data.profile.creatorPools.length})</summary>
+              <ul className="mt-1">
+                {data.profile.creatorPools.map(({ poolAddress, tokenAddress }) => (
+                  <li key={poolAddress}>
+                    <Link prefetch={false} href={poolPath(125, poolAddress)} className="block py-2 hover:underline" title={tokenAddress}>
+                      {shortAddress(tokenAddress, 6, 4)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
           <WalletsExpander wallet={wallet} isOwner={owner} className="rounded-sm bg-surface-2 px-1" />
           {centerExtra ? <div data-profile-stack-item="pnl" className="[&>section]:p-0">{centerExtra}</div> : null}
           <Link
