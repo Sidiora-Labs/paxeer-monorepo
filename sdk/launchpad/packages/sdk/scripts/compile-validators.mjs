@@ -40,17 +40,17 @@ function declaration(indexes) {
   return `import type { ValidateFunction } from 'ajv/dist/2020.js';\n${Object.keys(indexes).map(name => `export declare const ${name}: Readonly<Record<string, ValidateFunction>>;`).join('\n')}\n`;
 }
 
-function emit(base, code, indexes) {
+function emit(base, code, indexes, extraTypes = "") {
   mkdirSync(resolve(root, 'dist'), { recursive: true });
   writeFileSync(resolve(root, 'dist', `${base}.js`), code);
-  writeFileSync(resolve(root, 'dist', `${base}.d.ts`), declaration(indexes));
-  writeFileSync(resolve(root, 'src', `${base}.d.ts`), declaration(indexes));
+  writeFileSync(resolve(root, 'dist', `${base}.d.ts`), declaration(indexes) + extraTypes);
+  writeFileSync(resolve(root, 'src', `${base}.d.ts`), declaration(indexes) + extraTypes);
   return Buffer.byteLength(code);
 }
 
 // Share traversal of records, arrays and unions. Ajv compiles each
 // distinct predicate once, including formats, Unicode and array uniqueness.
-function compact(document, roots, base, indexName) {
+function compact(document, roots, base, indexName, definitions) {
   const ajv = instance();
   ajv.addSchema(document, 'urn:kindle:contracts');
   const checks = new Map();
@@ -84,6 +84,14 @@ function compact(document, roots, base, indexName) {
     for (const key of ['anyOf', 'oneOf']) {
       if (schema[key] && only(key)) return { [key]: schema[key].map(lower) };
     }
+    // The same leaf tests occur with hundreds of different bounds. Keep the
+    // constants in the lazy plans and share the code for these exact shapes.
+    // Formats, unions of types and any unfamiliar keyword still go through Ajv.
+    if ((schema.type === 'string' && only('type', 'pattern', 'minLength', 'maxLength', 'enum')) ||
+        (schema.type === 'integer' && only('type', 'minimum', 'maximum', 'enum'))) {
+      ajv.validateSchema(schema, true);
+      return schema;
+    }
     if (schema.type === 'object' && schema.properties && typeof schema.additionalProperties === 'boolean' &&
         only('type', 'properties', 'required', 'additionalProperties')) {
       const properties = {};
@@ -104,7 +112,10 @@ function compact(document, roots, base, indexName) {
   const code = moduleCode(ajv, exports) + runtime +
     '\nexport const ' + indexName + ' = validatorIndex(' + JSON.stringify(plans) +
     ', [' + Object.keys(exports).join(',') + '], ' + JSON.stringify(Object.keys(roots)) + ');\n';
-  return emit(base, code, { [indexName]: true });
+  if (!definitions) return emit(base, code, { [indexName]: true });
+  return emit(base, code + 'export const operationDefinitions = ' + JSON.stringify(definitions) + ';\n',
+    { [indexName]: true },
+    "export declare const operationDefinitions: Partial<typeof import('./operations.gen.js').operationDefinitions>;\n");
 }
 
 function operationSchemas() {
@@ -132,3 +143,18 @@ const sizes = {
   operations: compact(v2Document, operationSchemas(), 'validators-operations.gen', 'operationValidators'),
 };
 process.stdout.write(JSON.stringify(sizes) + '\n');
+
+// Keep the common read path synchronous. Every other operation loads the
+// complete catalog before it can validate inputs or start a request.
+const market = new Set([
+  'IF_RANKINGS', 'IF_POOL_LIST', 'IF_POOL_DETAIL', 'IF_STATS', 'IF_STATS_BATCH',
+  'IF_PLATFORM', 'IF_METADATA_GET', 'IF_TRADES', 'IF_HOLDERS', 'IF_CANDLES',
+  'IF_TOPIC_SNAPSHOT_READ', 'IF_CALLOUT_LIST', 'IF_LEADERBOARDS',
+  // The leaderboard resolves the current cup on its first render in development.
+  'IF_CUP_CURRENT',
+]);
+const selectMarket = entries => Object.fromEntries(Object.entries(entries)
+  .filter(([name]) => market.has(name.split(':')[0])));
+const definitions = selectMarket(operations);
+if (Object.keys(definitions).length !== market.size) throw new Error('Unknown market operation');
+compact(v2Document, selectMarket(operationSchemas()), 'validators-market.gen', 'operationValidators', definitions);

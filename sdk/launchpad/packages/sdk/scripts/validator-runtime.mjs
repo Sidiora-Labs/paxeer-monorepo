@@ -1,6 +1,7 @@
 // Embedded in each standalone module. Parse only the definitions a value visits.
 export function validatorIndex(plans, checks, names) {
   const cache = new Map();
+  const patterns = new Map();
   function plan(name) {
     if (!cache.has(name)) cache.set(name, JSON.parse(plans[name]));
     return cache.get(name);
@@ -19,6 +20,35 @@ export function validatorIndex(plans, checks, names) {
     }
     const fail = (keyword, params, message) =>
       errors.push({ instancePath: path, schemaPath: schema + '/' + keyword, keyword, params, message });
+    if (node.type) {
+      // Match Ajv allErrors order, including bounds on fractional numbers.
+      const integer = node.type === 'integer';
+      if (integer ? !Number.isInteger(value) : typeof value !== 'string') {
+        fail('type', { type: node.type }, 'must be ' + node.type);
+      }
+      if (node.enum && !node.enum.includes(value)) {
+        fail('enum', { allowedValues: node.enum }, 'must be equal to one of the allowed values');
+      }
+      if (integer) {
+        if (!Number.isFinite(value)) return;
+        if (value > node.maximum) fail('maximum', { comparison: '<=', limit: node.maximum }, 'must be <= ' + node.maximum);
+        if (value < node.minimum) fail('minimum', { comparison: '>=', limit: node.minimum }, 'must be >= ' + node.minimum);
+        return;
+      }
+      if (typeof value !== 'string') return;
+      if (node.maxLength !== undefined || node.minLength !== undefined) {
+        // JSON Schema counts Unicode code points, including unpaired surrogates.
+        let length = 0;
+        for (let i = 0; i < value.length; length++) i += value.codePointAt(i) > 0xffff ? 2 : 1;
+        if (length > node.maxLength) fail('maxLength', { limit: node.maxLength }, 'must NOT have more than ' + node.maxLength + ' characters');
+        if (length < node.minLength) fail('minLength', { limit: node.minLength }, 'must NOT have fewer than ' + node.minLength + ' characters');
+      }
+      if (node.pattern !== undefined) {
+        if (!patterns.has(node.pattern)) patterns.set(node.pattern, new RegExp(node.pattern, 'u'));
+        if (!patterns.get(node.pattern).test(value)) fail('pattern', { pattern: node.pattern }, 'must match pattern "' + node.pattern + '"');
+      }
+      return;
+    }
     if (node.properties) {
       if (value === null || typeof value !== 'object' || Array.isArray(value)) {
         fail('type', { type: 'object' }, 'must be object');

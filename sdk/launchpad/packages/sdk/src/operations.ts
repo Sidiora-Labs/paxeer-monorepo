@@ -1,5 +1,5 @@
-import { operationValidators } from './validators-operations.gen.js';
-import { operationDefinitions, type OperationTypes } from './operations.gen.js';
+import * as market from './validators-market.gen.js';
+import type { OperationTypes } from './operations.gen.js';
 import { SdkClient, decodeV2Contract, CapabilityUnavailableError, type RequestOptions, type V2ContractTypes } from './transport.js';
 import { PublicSnapshotRequests, snapshotRequestKey } from './shared-snapshot.js';
 import { routeStatus } from './served-routes.js';
@@ -7,7 +7,14 @@ import { ROUTE_CORRECTIONS } from './route-corrections.js';
 export type OperationName = keyof OperationTypes;
 export type OperationInput<N extends OperationName> = OperationTypes[N]['input'];
 export type OperationResponse<N extends OperationName> = OperationTypes[N]['response'];
-function operationValidator(key: string) {
+async function fullCatalog() {
+  const [{ operationDefinitions }, { operationValidators }] = await Promise.all([
+    import('./operations.gen.js'), import('./validators-operations.gen.js'),
+  ]);
+  return { operationDefinitions, operationValidators };
+}
+
+function operationValidator(operationValidators: typeof market.operationValidators, key: string) {
   const validator = Object.hasOwn(operationValidators, key) ? operationValidators[key] : undefined;
   if (!validator) throw new Error(`Missing compiled operation validator ${key}`);
   return validator;
@@ -39,7 +46,8 @@ export class Operations {
   constructor(readonly client: SdkClient) {}
   async call<N extends OperationName>(name: N, input: OperationInput<N>, options: Pick<RequestOptions, 'signal'|'headers'|'requestId'|'timeoutMs'> = {}): Promise<OperationResponse<N>> {
     if (routeStatus(name) === 'development' && this.client.config.production) throw new CapabilityUnavailableError(`Operation ${name} is development-only`);
-    const definition: Definition = operationDefinitions[name];
+    const catalog = Object.hasOwn(market.operationDefinitions, name) ? market : await fullCatalog();
+    const definition: Definition = catalog.operationDefinitions[name]!;
     if (!definition.response && !definition.emptyResponse && !definition.binaryResponse) throw new CapabilityUnavailableError('Operation requires its dedicated streaming transport');
     if (routeStatus(name) === 'unrouted') throw new CapabilityUnavailableError(`Operation ${name} has no served route`);
     if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new TypeError(`Invalid ${name} input`);
@@ -48,7 +56,7 @@ export class Operations {
     const query = new URLSearchParams();
     for (const location of ['path','query'] as const) {
       const parameters = definition.parameters.filter(p => p.in === location);
-      if (!operationValidator(`${name}:${location}`)(supplied[location] ?? {})) throw new TypeError(`Invalid ${name} ${location}`);
+      if (!operationValidator(catalog.operationValidators, `${name}:${location}`)(supplied[location] ?? {})) throw new TypeError(`Invalid ${name} ${location}`);
       for (const parameter of parameters) {
         const value = supplied[location]?.[parameter.name];
         if (value === undefined || value === null) continue;
@@ -62,7 +70,7 @@ export class Operations {
     for (const parameter of definition.parameters.filter(p => p.in === 'header' && !['origin','x-csrf-token'].includes(p.name.toLowerCase()))) {
       const value = suppliedHeaders.get(parameter.name);
       if (value === null) { if (parameter.required) throw new TypeError(`Missing ${name} operation header ${parameter.name}`); continue; }
-      if (!operationValidator(`${name}:header:${parameter.name}`)(value)) throw new TypeError(`Invalid ${name} operation header ${parameter.name}`);
+      if (!operationValidator(catalog.operationValidators, `${name}:header:${parameter.name}`)(value)) throw new TypeError(`Invalid ${name} operation header ${parameter.name}`);
     }
     if (definition.body) decodeV2Contract(definition.body as keyof V2ContractTypes, supplied.body);
     else if (supplied.body !== undefined && !definition.binaryBody) throw new TypeError('Undocumented operation body');

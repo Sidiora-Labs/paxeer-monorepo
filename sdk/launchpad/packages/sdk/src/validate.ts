@@ -5,9 +5,7 @@ import type { ChainsResponse, ChainDetailResponse, ChainRevenueResponse } from '
 
 // Unknown is the untrusted-input boundary, never a generated DTO fallback.
 // Validators are compiled ahead of time so no code generation happens under a browser content security policy.
-export function errorsText(errors: ReadonlyArray<ErrorObject> | null | undefined): string {
-  return (errors ?? []).map(error => `data${error.instancePath} ${error.message ?? error.keyword}`).join(', ');
-}
+export { errorsText } from './validation-errors.js';
 export class ContractValidationError extends Error {
   constructor(readonly contract: string, readonly violations: ReadonlyArray<ErrorObject>) {
     super(`Invalid contract ${contract}: ${violations.map(e => `${e.instancePath} ${e.message ?? e.keyword}`).join('; ')}`);
