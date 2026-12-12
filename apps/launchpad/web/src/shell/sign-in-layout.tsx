@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { Wallet } from 'lucide-react';
-import { launchpadGeometry } from '@/app/presentation-tokens';
+import { BrandMark } from './brand-logo';
 
 /**
  * The frame's own title row (close button plus the visually hidden heading
@@ -29,13 +29,7 @@ export function SignInHeader({ title, subtitle }: { title: ReactNode; subtitle: 
   return (
     <div data-slot="sign-in-header" className="flex flex-col items-center pb-2 text-center max-md:pt-1">
       <span data-slot="sign-in-mark" className="flex size-12 shrink-0 items-center justify-center rounded-sm bg-accent-soft">
-        <img
-          src="/Kindle-Launch-logo-dark.png"
-          alt=""
-          width={launchpadGeometry.images.brand}
-          height={launchpadGeometry.images.brand}
-          className="size-7"
-        />
+        <BrandMark alt="" />
       </span>
       <p data-slot="sign-in-title" aria-hidden="true" className="mt-4 text-center text-lg font-bold text-text">
         {title}

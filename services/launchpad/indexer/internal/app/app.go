@@ -286,7 +286,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if err != nil {
 			return nil, err
 		}
-		runtimeRPC, runtimeRPCClose, err = receipt.NewBoundedRPCClientWithArchive(ctx, cfg.RPCURL, cfg.HistoricalRPCURL, receipt.ArchiveOptions{Concurrency: archiveTuning.Concurrency, AttemptTimeout: archiveTuning.AttemptTimeout})
+		runtimeRPC, runtimeRPCClose, err = receipt.NewBoundedRPCClientWithArchive(ctx, cfg.RPCURL, cfg.HistoricalRPCURL, receipt.ArchiveOptions{Concurrency: archiveTuning.Concurrency, AttemptTimeout: archiveTuning.AttemptTimeout, ThrottleBudget: archiveTuning.ThrottleBudget})
 		if err != nil {
 			return nil, err
 		}

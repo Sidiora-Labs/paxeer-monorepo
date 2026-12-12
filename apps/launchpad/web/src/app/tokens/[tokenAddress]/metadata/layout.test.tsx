@@ -14,6 +14,6 @@ test('coinDetailsHasItsTitle', async () => {
   expect(source).not.toMatch(/fetch|Operations|SdkClient|await/);
 
   const { default: Layout, metadata } = await import('./layout');
-  expect(TEMPLATE.replace('%s', String(metadata.title))).toBe('Coin details | Sidiora Launch');
+  expect(TEMPLATE.replace('%s', String(metadata.title))).toBe('Coin details | incipio');
   expect(renderToStaticMarkup(<Layout><p>Coin details</p></Layout>)).toBe('<p>Coin details</p>');
 });

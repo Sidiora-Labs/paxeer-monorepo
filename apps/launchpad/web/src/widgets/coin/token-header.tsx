@@ -19,6 +19,7 @@ import { safeSocialUrl } from '@/widgets/trading/token-description';
 import { formatCount, formatPrice, formatTokenAmount, shortAddress, formatCompactUsd } from '@/utils/format';
 import { dataAsOfLabel, dataAsOfTime } from '@/core/market/platform-metrics';
 import { useMarketCapAllTimeHigh } from './mc-ath-card';
+import { PRODUCT_NAME } from '@/core/brand';
 
 type Headline = 'mcap' | 'price';
 
@@ -166,10 +167,10 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
           <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-text" title={poolAddress}><span className="sr-only">Coin </span>{shortAddress(poolAddress)}</h1>
           <span className="hidden md:inline-flex"><ShortAddress address={poolAddress} explorerHref={explorerHref(poolAddress)} onCopied={() => toast.success('Address copied')} /></span>
           <IconButton label={starredByUrl ? 'Remove from watchlist' : 'Add to watchlist'} pressed={starredByUrl} icon={<Star className={starredByUrl ? 'fill-current text-accent' : undefined} />} size="sm" onClick={() => watchlist.toggle(poolAddress)} />
-          <IconButton label="Share coin link" icon={<Share2 />} size="sm" onClick={() => { void shareCurrentPage('Coin on Sidiora'); }} />
+          <IconButton label="Share coin link" icon={<Share2 />} size="sm" onClick={() => { void shareCurrentPage(`Coin on ${PRODUCT_NAME}`); }} />
           <DropdownMenu label="Coin address" size="sm" items={[
             { id: 'address', label: 'View pool address', href: explorerHref(poolAddress) ?? undefined },
-            { id: 'share', label: 'Share coin link', icon: <Share2 />, onSelect: () => { void shareCurrentPage('Coin on Sidiora'); } },
+            { id: 'share', label: 'Share coin link', icon: <Share2 />, onSelect: () => { void shareCurrentPage(`Coin on ${PRODUCT_NAME}`); } },
           ]} />
         </div>
         <ValuationCluster headline={headline} onToggle={() => setHeadline(current => (current === 'mcap' ? 'price' : 'mcap'))} value={null} reason={null} change={null} figures={[]} notice={<div className="flex shrink-0 items-center gap-2">{notice}<UnavailableState variant="chip" wrap title="This coin" plural="auto" operation="IF_POOL_DETAIL" status={typeof status === 'number' ? status : null} onRetry={() => { void snapshot.refetch(); }} /></div>} />
@@ -218,9 +219,9 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
             <h1 title={name} className="min-w-0 truncate text-md font-semibold text-text">{name}</h1>
             <span data-coin-header-actions className="coin-header-actions inline-flex shrink-0 items-center gap-1">
               <IconButton label={starred ? 'Remove from watchlist' : 'Add to watchlist'} pressed={starred} icon={<Star className={starred ? 'fill-current text-accent' : undefined} />} size="sm" onClick={() => watchlist.toggle(pool)} />
-              <IconButton label="Share coin link" icon={<Share2 />} size="sm" onClick={() => { void shareCurrentPage(`${symbol} on Sidiora`); }} />
+              <IconButton label="Share coin link" icon={<Share2 />} size="sm" onClick={() => { void shareCurrentPage(`${symbol} on ${PRODUCT_NAME}`); }} />
               <ReportMenu subject={{ targetType: 'token', targetId: data.pool.tokenAddress, label: symbol }} size="sm" items={[
-                { id: 'share', label: 'Share coin link', icon: <Share2 />, onSelect: () => { void shareCurrentPage(`${symbol} on Sidiora`); } },
+                { id: 'share', label: 'Share coin link', icon: <Share2 />, onSelect: () => { void shareCurrentPage(`${symbol} on ${PRODUCT_NAME}`); } },
                 { id: 'copy-address', label: 'Copy coin address', icon: <Copy />, onSelect: () => { void navigator.clipboard.writeText(data.pool.tokenAddress).then(() => toast.success('Address copied')).catch(() => toast.error("Couldn't copy address, try again")); } },
                 ...(explorerHref(data.pool.tokenAddress) ? [{ id: 'explorer', label: 'View coin address', icon: <LinkIcon />, href: explorerHref(data.pool.tokenAddress)! }] : []),
                 ...socials.map(link => { const Icon = socialIcon(link.label, link.url); return { id: link.url, label: link.label, icon: <Icon />, href: link.href! }; }),

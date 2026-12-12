@@ -96,9 +96,8 @@ async function launchpadDocumentAnswersAnotherOrigin() {
 async function launchpadSiteTextNamesTheDocument() {
   const text = await readFile(resolve(process.cwd(), 'public/llms.txt'), 'utf8');
   const lines = text.trimEnd().split(/\r?\n/);
-  const layout = await readFile(resolve(process.cwd(), 'src/app/layout.tsx'), 'utf8');
-  const productName = /title: \{ default: '([^']+)'/.exec(layout)?.[1];
-  expect(productName).toBeDefined();
+  // The product's name as the brand module writes it; the root layout's default title reads it too.
+  const { PRODUCT_NAME: productName } = await import('@/core/brand');
   expect(lines[0]).toBe(productName);
   expect(lines).toContain('An agent acts for an owner within limits that the owner sets.');
   expect(lines).toContain('/agents');

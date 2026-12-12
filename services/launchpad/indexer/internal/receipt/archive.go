@@ -43,6 +43,9 @@ type ArchiveOptions struct {
 	Concurrency int
 	// AttemptTimeout bounds one archive request attempt (0: default 8s).
 	AttemptTimeout time.Duration
+	// ThrottleBudget bounds the time one request waits on rate-limit
+	// refusals of either leg (0: DefaultThrottleBudget).
+	ThrottleBudget time.Duration
 }
 
 // BatchRead is the immutable block and receipt material used by a recovery
@@ -70,6 +73,9 @@ func (a *RPCQualification) ReadBatch(ctx context.Context, from, to uint64) ([]Ba
 	if err != nil {
 		return nil, err
 	}
+	if err = a.rereadUnlinked(ctx, from, pinned); err != nil {
+		return nil, err
+	}
 	out := make([]BatchRead, len(pinned))
 	for i, item := range pinned {
 		if item.skipped || item.block.Header == nil {
@@ -83,6 +89,40 @@ func (a *RPCQualification) ReadBatch(ctx context.Context, from, to uint64) ([]Ba
 	return out, nil
 }
 
+// linkageRereads bounds how often a range's unlinked neighbours are read again.
+const linkageRereads = 2
+
+// rereadUnlinked handles two views of the chain answering behind one address:
+// a block whose parent is not the block read below it is read again together
+// with that block, a bounded number of times, until the pair binds. A pair
+// that still does not bind is left as read, so the caller's linkage check
+// fails the range exactly as before.
+func (a *RPCQualification) rereadUnlinked(ctx context.Context, from uint64, pinned []pinnedHeight) error {
+	for round := 0; round < linkageRereads; round++ {
+		broken := -1
+		for i := 1; i < len(pinned); i++ {
+			if pinned[i].block.Header != nil && pinned[i-1].block.Header != nil && pinned[i].block.Header.ParentHash != pinned[i-1].block.Hash {
+				broken = i
+				break
+			}
+		}
+		if broken < 0 {
+			return nil
+		}
+		for _, i := range []int{broken - 1, broken} {
+			height := from + uint64(i) //nolint:gosec // nonnegative range index
+			read, cancel := context.WithTimeout(ctx, a.options.Timeout)
+			block, receipts, skipped, err := a.pinnedBlockAtHeight(read, height, nil)
+			cancel()
+			if err != nil {
+				return err
+			}
+			pinned[i] = pinnedHeight{header: block.Header, block: block, receipts: receipts, skipped: skipped}
+		}
+	}
+	return nil
+}
+
 func (o ArchiveOptions) normalized() (ArchiveOptions, error) {
 	if o.Concurrency == 0 {
 		o.Concurrency = DefaultArchiveConcurrency
@@ -90,7 +130,10 @@ func (o ArchiveOptions) normalized() (ArchiveOptions, error) {
 	if o.AttemptTimeout == 0 {
 		o.AttemptTimeout = DefaultArchiveAttempt
 	}
-	if o.Concurrency < 1 || o.Concurrency > MaxArchiveConcurrency || o.AttemptTimeout < 500*time.Millisecond || o.AttemptTimeout > 45*time.Second {
+	if o.ThrottleBudget == 0 {
+		o.ThrottleBudget = DefaultThrottleBudget
+	}
+	if o.Concurrency < 1 || o.Concurrency > MaxArchiveConcurrency || o.AttemptTimeout < 500*time.Millisecond || o.AttemptTimeout > 45*time.Second || o.ThrottleBudget < MinThrottleBudget || o.ThrottleBudget > MaxThrottleBudget {
 		return o, ErrQualification
 	}
 	return o, nil

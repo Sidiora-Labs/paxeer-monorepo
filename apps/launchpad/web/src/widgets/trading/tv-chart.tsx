@@ -139,59 +139,136 @@ const initialView: ChartAccessibleView = {
 const subscribeWithoutMarket = () => () => {};
 const noMarketTrades = () => false;
 
-type Palette = Partial<
+/** The chart's roles, read from the page's tokens (see `--sl-chart-*` in tokens.css). */
+export type ChartPalette = Partial<
   Record<
-    | 'canvas'
     | 'surface'
-    | 'text'
-    | 'textFaint'
+    | 'hairline'
     | 'grid'
+    | 'scaleText'
+    | 'legendText'
     | 'crosshair'
+    | 'label'
+    | 'barText'
+    | 'barTextActive'
+    | 'barChosen'
+    | 'barHover'
     | 'up'
     | 'down'
-    | 'volumeUp'
-    | 'volumeDown'
     | 'accent'
     | 'onAccent',
     string
   >
->;
+> & { scaleSize?: number; fontFamily?: string };
 
-/** The library renders inside its own iframe, so the role tokens are read once from the host document and handed over as values. */
-function readPalette(): Palette {
+/** No line: grid columns and scale edges are switched off by painting them clear. */
+export const CHART_CLEAR = 'rgba(0, 0, 0, 0)';
+
+/** The library's own chrome (bottom bar, legend, font); served from `public/` at the site root. */
+export const CHART_CHROME_STYLESHEET = '/chart-chrome.css';
+
+/** Studies a chart must never open with: the library's volume default and anything saved before. */
+const NO_DEFAULT_STUDIES = [
+  'create_volume_indicator_by_default',
+  'create_volume_indicator_by_default_once',
+  'volume_force_overlay',
+  'use_localstorage_for_settings',
+  'save_chart_properties_to_local_storage',
+  'study_templates',
+] as const;
+
+/** A resolved colour at a given strength, as the `rgba()` the library reads. */
+export function chartColorAt(color: string | undefined, strength: number): string | undefined {
+  if (!color) return undefined;
+  const srgb = /^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?\)$/.exec(color);
+  const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(color);
+  const channels = srgb
+    ? srgb.slice(1, 4).map((value) => Math.round(Number(value) * 255))
+    : rgb
+      ? rgb.slice(1, 4).map((value) => Math.round(Number(value)))
+      : null;
+  if (!channels) return color;
+  const alphaText = (srgb ?? rgb)![4];
+  const alpha =
+    alphaText === undefined
+      ? 1
+      : alphaText.endsWith('%')
+        ? Number(alphaText.slice(0, -1)) / 100
+        : Number(alphaText);
+  const value = Math.round(alpha * strength * 1000) / 1000;
+  return `rgba(${channels.join(', ')}, ${value})`;
+}
+
+function rootValue(name: `--sl-${string}`): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+/** The library renders inside its own iframe, so the role tokens are read from the host document (at mount and on a scheme change) and handed over as values. */
+export function readChartPalette(): ChartPalette {
   if (typeof document === 'undefined') return {};
   const token = surfaceColor;
+  const strength = Number.parseFloat(rootValue('--sl-chart-grid-strength'));
+  const scaleSize = Number.parseFloat(rootValue('--sl-chart-scale-size'));
+  const siteFont = rootValue('--sl-font-sans');
+  const hairline = token('--sl-chart-hairline');
   return {
-    canvas: token('--sl-canvas'),
-    surface: token('--sl-surface-1'),
-    text: token('--sl-text-muted'),
-    textFaint: token('--sl-text-faint'),
-    grid: token('--sl-chart-grid'),
+    surface: token('--sl-chart-surface'),
+    hairline,
+    grid: chartColorAt(hairline, Number.isFinite(strength) ? strength : 1),
+    scaleText: token('--sl-chart-scale-text'),
+    legendText: token('--sl-chart-legend-text'),
     crosshair: token('--sl-chart-crosshair'),
+    label: token('--sl-chart-label'),
+    barText: token('--sl-chart-bar-text'),
+    barTextActive: token('--sl-chart-bar-text-active'),
+    barChosen: token('--sl-chart-bar-chosen'),
+    barHover: token('--sl-chart-bar-hover'),
     up: token('--sl-candle-up'),
     down: token('--sl-candle-down'),
-    volumeUp: token('--sl-volume-up'),
-    volumeDown: token('--sl-volume-down'),
     accent: token('--sl-accent'),
     onAccent: token('--sl-on-accent'),
+    scaleSize: Number.isFinite(scaleSize) ? scaleSize : undefined,
+    // The site's family is loaded under a generated name the chart's own document does not have;
+    // the chart stylesheet declares the family by its own name in front of the site's stack.
+    fontFamily: !siteFont ? undefined : /^['"]?Manrope['"]?\s*,/.test(siteFont) ? siteFont : `Manrope, ${siteFont}`,
   };
 }
 
-function widgetOverrides(palette: Palette): ChartingLibraryWidgetOptions['overrides'] {
-  const overrides: Record<string, string | boolean> = {
+/** Chart properties: one surface, a quiet grid, candles in the Change roles, no volume anywhere. */
+export function widgetOverrides(palette: ChartPalette): ChartingLibraryWidgetOptions['overrides'] {
+  const overrides: Record<string, string | number | boolean> = {
     'paneProperties.backgroundType': 'solid',
+    'paneProperties.vertGridProperties.color': CHART_CLEAR,
     'paneProperties.legendProperties.showSeriesOHLC': true,
     'paneProperties.legendProperties.showBarChange': true,
-    'paneProperties.legendProperties.showVolume': true,
+    'paneProperties.legendProperties.showVolume': false,
+    'paneProperties.legendProperties.showBackground': false,
+    'paneProperties.crossHairProperties.style': 2,
+    'paneProperties.crossHairProperties.width': 1,
+    'scalesProperties.lineColor': CHART_CLEAR,
+    // The line between the price pane and the time scale is the pane separator.
+    'paneProperties.separatorColor': CHART_CLEAR,
+    'mainSeriesProperties.style': 1,
+    'mainSeriesProperties.candleStyle.drawWick': true,
+    'mainSeriesProperties.candleStyle.drawBorder': true,
+    'mainSeriesProperties.candleStyle.barColorsOnPrevClose': false,
+    'mainSeriesProperties.showPriceLine': true,
+    'mainSeriesProperties.priceLineWidth': 1,
+    // Empty: the last-price line and its label take the last candle's colour.
+    'mainSeriesProperties.priceLineColor': '',
   };
-  if (palette.canvas) overrides['paneProperties.background'] = palette.canvas;
-  if (palette.grid) {
-    overrides['paneProperties.vertGridProperties.color'] = palette.grid;
-    overrides['paneProperties.horzGridProperties.color'] = palette.grid;
+  if (palette.surface) {
+    overrides['paneProperties.background'] = palette.surface;
+    overrides['scalesProperties.backgroundColor'] = palette.surface;
   }
+  if (palette.grid) overrides['paneProperties.horzGridProperties.color'] = palette.grid;
   if (palette.crosshair) overrides['paneProperties.crossHairProperties.color'] = palette.crosshair;
-  if (palette.textFaint) overrides['scalesProperties.textColor'] = palette.textFaint;
-  if (palette.grid) overrides['scalesProperties.lineColor'] = palette.grid;
+  if (palette.label) {
+    overrides['scalesProperties.crosshairLabelBgColorDark'] = palette.label;
+    overrides['scalesProperties.crosshairLabelBgColorLight'] = palette.label;
+  }
+  if (palette.scaleText) overrides['scalesProperties.textColor'] = palette.scaleText;
+  if (palette.scaleSize) overrides['scalesProperties.fontSize'] = palette.scaleSize;
   if (palette.up) {
     overrides['mainSeriesProperties.candleStyle.upColor'] = palette.up;
     overrides['mainSeriesProperties.candleStyle.wickUpColor'] = palette.up;
@@ -205,11 +282,79 @@ function widgetOverrides(palette: Palette): ChartingLibraryWidgetOptions['overri
   return overrides as ChartingLibraryWidgetOptions['overrides'];
 }
 
-function studiesOverrides(palette: Palette): ChartingLibraryWidgetOptions['studies_overrides'] {
-  const overrides: Record<string, string | boolean> = { 'volume.show ma': false };
-  if (palette.volumeDown) overrides['volume.volume.color.0'] = palette.volumeDown;
-  if (palette.volumeUp) overrides['volume.volume.color.1'] = palette.volumeUp;
-  return overrides;
+/** No study is created by the chart; a study the person adds later keeps the library's defaults except the volume average. */
+export function studiesOverrides(_palette: ChartPalette): ChartingLibraryWidgetOptions['studies_overrides'] {
+  return { 'volume.show ma': false };
+}
+
+/** Custom properties of the chart's own document: the library's colour roles and the roles the chart stylesheet reads. */
+export function chartCssProperties(palette: ChartPalette): Record<string, string> {
+  const properties: Record<string, string> = {};
+  for (const [property, role] of Object.entries(launchpadChartRoles)) {
+    const color = surfaceColor(role);
+    if (color) properties[property] = color;
+  }
+  const roles: Record<string, string | undefined> = {
+    '--tv-color-pane-background': palette.surface,
+    '--tv-color-platform-background': palette.surface,
+    '--tv-color-toolbar-divider-background': palette.surface,
+    '--tv-color-toolbar-button-text': palette.barText,
+    '--tv-color-toolbar-button-text-hover': palette.barTextActive,
+    '--tv-color-toolbar-button-text-active': palette.barTextActive,
+    '--tv-color-toolbar-button-text-active-hover': palette.barTextActive,
+    '--tv-color-toolbar-button-text-clicked': palette.barTextActive,
+    '--tv-color-toolbar-button-background-hover': palette.barHover,
+    '--tv-color-toolbar-button-background-secondary-hover': palette.barHover,
+    '--tv-color-toolbar-button-background-clicked': palette.barChosen,
+    '--tv-color-toolbar-toggle-button-background-active': palette.barChosen,
+    '--tv-color-toolbar-toggle-button-background-active-hover': palette.barChosen,
+    '--sl-chart-surface': palette.surface,
+    '--sl-chart-hairline': palette.hairline,
+    '--sl-chart-legend-text': palette.legendText,
+    '--sl-chart-bar-text': palette.barText,
+    '--sl-chart-bar-text-active': palette.barTextActive,
+    '--sl-chart-bar-chosen': palette.barChosen,
+  };
+  for (const [property, color] of Object.entries(roles)) if (color) properties[property] = color;
+  return properties;
+}
+
+/** Every look-related option handed to the library's widget. */
+export function chartWidgetLook(palette: ChartPalette) {
+  return {
+    custom_font_family: palette.fontFamily,
+    custom_css_url: CHART_CHROME_STYLESHEET,
+    toolbar_bg: palette.surface,
+    loading_screen: { backgroundColor: palette.surface, foregroundColor: palette.accent },
+    overrides: widgetOverrides(palette),
+    studies_overrides: studiesOverrides(palette),
+    disabled_features: [
+      'header_widget',
+      'header_symbol_search',
+      'symbol_search_hot_key',
+      'header_compare',
+      'header_indicators',
+      'header_screenshot',
+      'header_undo_redo',
+      'display_market_status',
+      ...NO_DEFAULT_STUDIES,
+    ],
+    enabled_features: [
+      'iframe_loading_same_origin',
+      'move_logo_to_main_pane',
+      'hide_left_toolbar_by_default',
+      'timeframes_toolbar',
+      'go_to_date',
+      'timezone_menu',
+      'two_character_bar_marks_labels',
+    ],
+  } satisfies Partial<ChartingLibraryWidgetOptions>;
+}
+
+/** Paint the chart's own document with the page's roles. */
+function applyChartCss(widget: IChartingLibraryWidget, palette: ChartPalette) {
+  for (const [property, color] of Object.entries(chartCssProperties(palette)))
+    widget.setCSSCustomProperty(property, color);
 }
 
 /** Stable key so a refetched token record with the same supply does not rebuild the widget. */
@@ -518,7 +663,8 @@ export default function TvChart({
       container.focus();
     };
     try {
-      const palette = readPalette();
+      const palette = readChartPalette();
+      const look = chartWidgetLook(palette);
       const feed: IBasicDataFeed = datafeed;
       const widget = new constructor.widget({
         container: containerRef.current,
@@ -530,36 +676,10 @@ export default function TvChart({
         fullscreen: false,
         autosize: true,
         theme: getColorScheme(),
-        custom_font_family: getComputedStyle(document.documentElement)
-          .getPropertyValue('--sl-font-sans')
-          .trim(),
         time_frames: TIME_FRAMES,
-        toolbar_bg: palette.canvas,
-        loading_screen: { backgroundColor: palette.canvas, foregroundColor: palette.accent },
-        overrides: widgetOverrides(palette),
-        studies_overrides: studiesOverrides(palette),
-        disabled_features: [
-          'header_widget',
-          'header_symbol_search',
-          'symbol_search_hot_key',
-          'header_compare',
-          'header_indicators',
-          'header_screenshot',
-          'header_undo_redo',
-          'volume_force_overlay',
-          'display_market_status',
-          'use_localstorage_for_settings',
-        ],
-        enabled_features: [
-          'iframe_loading_same_origin',
-          'move_logo_to_main_pane',
-          'hide_left_toolbar_by_default',
-          'timeframes_toolbar',
-          'go_to_date',
-          'timezone_menu',
-          'two_character_bar_marks_labels',
-          'create_volume_indicator_by_default',
-        ],
+        ...look,
+        disabled_features: [...look.disabled_features],
+        enabled_features: [...look.enabled_features],
       });
       widgetRef.current = widget;
       widget.onChartReady(() => {
@@ -571,10 +691,7 @@ export default function TvChart({
         frame?.contentDocument?.addEventListener('focusin', syncFrameFocus);
         frame?.contentDocument?.addEventListener('focusout', syncFrameFocus);
         frame?.contentWindow?.addEventListener('keydown', leaveChart, true);
-        for (const [property, role] of Object.entries(launchpadChartRoles)) {
-          const color = surfaceColor(role);
-          if (color) widget.setCSSCustomProperty(property, color);
-        }
+        applyChartCss(widget, palette);
         const chart = widget.activeChart();
         const viewport = viewportRef.current;
         if (viewport?.pool === poolAddress)
@@ -666,13 +783,10 @@ export default function TvChart({
       .changeTheme(scheme)
       .then(() => {
         if (!current || widgetRef.current !== widget) return;
-        const palette = readPalette();
+        const palette = readChartPalette();
         widget.applyOverrides(widgetOverrides(palette) ?? {});
         widget.applyStudiesOverrides(studiesOverrides(palette) ?? {});
-        for (const [property, role] of Object.entries(launchpadChartRoles)) {
-          const color = surfaceColor(role);
-          if (color) widget.setCSSCustomProperty(property, color);
-        }
+        applyChartCss(widget, palette);
       })
       .catch((reason: unknown) => {
         if (current)
@@ -711,7 +825,7 @@ export default function TvChart({
   }, [interval, mode, loaded, accessibleGeneration]);
 
   useEffect(() => {
-    const palette = readPalette();
+    const palette = readChartPalette();
     const markPalette: ChartMarkPalette | undefined =
       palette.up && palette.down && palette.onAccent
         ? { buy: palette.up, sell: palette.down, label: palette.onAccent }
@@ -760,7 +874,8 @@ export default function TvChart({
   return (
     <section
       aria-label="Price chart"
-      className="flex w-full max-w-full flex-col overflow-hidden bg-canvas"
+      data-chart-surface
+      className="flex w-full max-w-full flex-col overflow-hidden bg-surface-1"
     >
       <ChartToolbar
         interval={interval}
@@ -777,6 +892,7 @@ export default function TvChart({
         noTrades={noTrades}
         waitingForFirstTrade={noTradesYet}
         onRetry={() => retryRef.current?.()}
+        className="bg-surface-1"
       />
       <ChartSplit
         height={height}
@@ -818,7 +934,7 @@ export default function TvChart({
         !valuationBlocked ? (
           <div
             role="status"
-            className="absolute inset-0 flex items-center justify-center bg-canvas text-sm text-text-faint"
+            className="absolute inset-0 flex items-center justify-center bg-surface-1 text-sm text-text-faint"
           >
             Loading chart...
           </div>
@@ -826,7 +942,7 @@ export default function TvChart({
         {noTrades ? (
           <div
             data-chart-empty
-            className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-canvas"
+            className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-surface-1"
           >
             <EmptyState
               icon={CandlestickChart}
@@ -906,7 +1022,7 @@ export default function TvChart({
           </div>
         ) : null}
       </ChartSplit>
-      <div className="flex flex-col gap-2 bg-canvas px-3 py-2">
+      <div className="flex flex-col gap-2 bg-surface-1 px-3 py-2">
         <Button
           variant="ghost"
           size="sm"

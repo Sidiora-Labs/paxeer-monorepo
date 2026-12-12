@@ -84,7 +84,7 @@ async function documentTitle(bountyId: string): Promise<string> {
 
 test('bountyTitleNamesTheBounty', async () => {
   vi.stubGlobal('fetch', answer(200, bountyRead('Write a thread about the fee strategy')));
-  expect(await documentTitle(KNOWN)).toBe('Write a thread about the fee strategy | Sidiora Launch');
+  expect(await documentTitle(KNOWN)).toBe('Write a thread about the fee strategy | incipio');
   // The read the metadata already makes; nothing more.
   expect(requests).toEqual([`${ORIGIN}/v2/bounties/${KNOWN}`]);
 
@@ -103,7 +103,7 @@ test('bountyTitleNamesTheBounty', async () => {
 
   // Control and direction characters and runs of white space do not reach the tab.
   vi.stubGlobal('fetch', answer(200, bountyRead('  Meme\u202E   contest\u0007 \n week 2 ')));
-  expect(await documentTitle(KNOWN)).toBe('Meme contest week 2 | Sidiora Launch');
+  expect(await documentTitle(KNOWN)).toBe('Meme contest week 2 | incipio');
 });
 
 test('bountyTitleSurvivesAFailedRead', async () => {
@@ -119,12 +119,12 @@ test('bountyTitleSurvivesAFailedRead', async () => {
   ];
   for (const [name, fetcher] of outcomes) {
     vi.stubGlobal('fetch', fetcher);
-    expect(await documentTitle(KNOWN), name).toBe('Bounty | Sidiora Launch');
+    expect(await documentTitle(KNOWN), name).toBe('Bounty | incipio');
   }
 
   // A visitor with a session is not read for (drafts): the generic title, never "not found".
   vi.stubGlobal('fetch', answer(200, bountyRead('Write a thread')));
   requests = []; jar.names.add('__Host-kindle_refresh');
-  expect(await documentTitle(KNOWN)).toBe('Bounty | Sidiora Launch');
+  expect(await documentTitle(KNOWN)).toBe('Bounty | incipio');
   expect(requests).toHaveLength(0);
 });

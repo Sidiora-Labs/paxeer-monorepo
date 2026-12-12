@@ -45,6 +45,12 @@ export interface CoinCardProps {
   /** Surface the card sits on; the card takes the next step. */
   surface?: 'canvas' | 'surface-1';
   loading?: boolean;
+  /**
+   * How the card draws a figure it does not have: the age after the ticker (no creation time) and the change at the
+   * end of the market cap row (no change figure). `placeholder` draws a dash; `omit` leaves the element out of the
+   * markup. A figure that exists is drawn the same either way; the market cap value keeps its own dash.
+   */
+  emptyFigures?: 'placeholder' | 'omit';
   className?: string;
 }
 
@@ -70,6 +76,7 @@ export function CoinCard({
   variant = 'grid',
   surface = 'canvas',
   loading = false,
+  emptyFigures = 'placeholder',
   className,
 }: CoinCardProps) {
   const name = displayCoinText(rawName, tokenAddress);
@@ -80,6 +87,9 @@ export function CoinCard({
       ? null
       : formatCompactUsd(mcapRaw, { raw: true, decimals: mcapDecimals, compact: true });
   const parentSurface = surface === 'canvas' ? 1 : 2;
+  const omitEmpty = emptyFigures === 'omit';
+  const showAge = !(omitEmpty && (createdAt === null || createdAt === undefined || createdAt === ''));
+  const showChange = !(omitEmpty && (percentChange === null || percentChange === undefined || !Number.isFinite(percentChange)));
 
   function onStar(event: MouseEvent<HTMLButtonElement>) {
     event.preventDefault();
@@ -174,7 +184,7 @@ export function CoinCard({
             <span className="truncate font-medium" title={symbol}>
               ${symbol}
             </span>
-            <AgeChip iso={createdAt} className="shrink-0 whitespace-nowrap" />
+            {showAge ? <AgeChip iso={createdAt} className="shrink-0 whitespace-nowrap" /> : null}
           </div>
           {footerStats && footerStats.length > 0 ? (
             <dl className="mt-1 flex flex-wrap gap-x-3 text-xs">
@@ -207,7 +217,7 @@ export function CoinCard({
           >
             {mcap ? `${mcap} MC` : '—'}
           </span>
-          <PercentPill value={percentChange} variant="text" decimals={LIST_CHANGE_DECIMALS} />
+          {showChange ? <PercentPill value={percentChange} variant="text" decimals={LIST_CHANGE_DECIMALS} /> : null}
         </div>
         {star}
       </article>
@@ -237,7 +247,7 @@ export function CoinCard({
             <span className="truncate font-medium" title={symbol}>
               ${symbol}
             </span>
-            <AgeChip iso={createdAt} className="shrink-0 whitespace-nowrap" />
+            {showAge ? <AgeChip iso={createdAt} className="shrink-0 whitespace-nowrap" /> : null}
           </div>
         </div>
         {rank !== undefined ? <RankBadge rank={rank} /> : null}
@@ -266,7 +276,7 @@ export function CoinCard({
               decorative
             />
           ) : null}
-          <PercentPill value={percentChange} arrow decimals={LIST_CHANGE_DECIMALS} />
+          {showChange ? <PercentPill value={percentChange} arrow decimals={LIST_CHANGE_DECIMALS} /> : null}
         </div>
       </div>
       {progress !== undefined ? <ProgressLine label="Curve progress" value={progress} /> : null}

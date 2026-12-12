@@ -7,7 +7,7 @@ const TEMPLATE = /template: '([^']+)'/.exec(readFileSync(new URL('./layout.tsx',
 
 test('notFoundTitleNamesThePage', () => {
   expect(metadata.title).toBe('Page not found');
-  expect(TEMPLATE.replace('%s', String(metadata.title))).toBe('Page not found | Sidiora Launch');
+  expect(TEMPLATE.replace('%s', String(metadata.title))).toBe('Page not found | incipio');
 
   const markup = renderToStaticMarkup(<NotFound />);
   expect(markup.match(/<h1[^>]*>([^<]*)<\/h1>/)?.[1]).toBe('Page not found');

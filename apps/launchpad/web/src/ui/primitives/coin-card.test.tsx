@@ -103,3 +103,49 @@ test('coinCardChangeUsesTheListPrecision', () => {
     }
   }
 });
+
+/** What follows the ticker in its row: the age, or its placeholder. */
+function afterTicker(doc: Document) {
+  const ticker = [...doc.querySelectorAll('span')].find(span => span.textContent === '$PAXE');
+  expect(ticker).toBeTruthy();
+  return [...ticker!.parentElement!.children].filter(element => element !== ticker);
+}
+
+const emptyFigures = { mcapRaw: null, percentChange: null, createdAt: null } as const;
+const realFigures = { mcapRaw: '143000000000', percentChange: 12.345, createdAt: 1_700_000_000 } as const;
+
+test('coinCardOmitsEmptyFiguresWhenAsked', () => {
+  // Both variants draw the age after the ticker and the change at the end of the market cap row.
+  for (const variant of ['grid', 'screener'] as const) {
+    const empty = cardDoc({ variant, ...emptyFigures, emptyFigures: 'omit' });
+    expect(afterTicker(empty)).toEqual([]);
+    expect(empty.querySelector('[aria-label="No change yet"]')).toBeNull();
+    expect(empty.body.innerHTML).toContain('$PAXE');
+    // The market cap value keeps its own dash.
+    expect([...empty.querySelectorAll('span[data-numeric]')].map(value => value.textContent)).toEqual(['—']);
+
+    const real = cardDoc({ variant, ...realFigures, emptyFigures: 'omit' });
+    const age = afterTicker(real);
+    expect(age).toHaveLength(1);
+    expect(age[0].tagName).toBe('TIME');
+    expect(age[0].textContent).not.toBe('—');
+    expect(real.querySelector('[aria-label="No change yet"]')).toBeNull();
+    expect(real.body.textContent).toContain('+12.3%');
+    // A figure that exists is drawn as without the option.
+    expect(real.body.innerHTML).toBe(cardDoc({ variant, ...realFigures }).body.innerHTML);
+  }
+});
+
+test('coinCardKeepsPlaceholdersByDefault', () => {
+  for (const variant of ['grid', 'screener'] as const) {
+    for (const doc of [cardDoc({ variant, ...emptyFigures }), cardDoc({ variant, ...emptyFigures, emptyFigures: 'placeholder' })]) {
+      const age = afterTicker(doc);
+      expect(age).toHaveLength(1);
+      expect(age[0].tagName).toBe('SPAN');
+      expect(age[0].textContent).toBe('—');
+      expect(doc.querySelectorAll('[aria-label="No change yet"]')).toHaveLength(1);
+    }
+    expect(cardDoc({ variant, ...emptyFigures, emptyFigures: 'placeholder' }).body.innerHTML)
+      .toBe(cardDoc({ variant, ...emptyFigures }).body.innerHTML);
+  }
+});

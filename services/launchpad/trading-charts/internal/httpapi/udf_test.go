@@ -144,3 +144,29 @@ func TestUDFHistoryRejectsNonNumericStoredValue(t *testing.T) {
 		t.Fatalf("corrupt response: %d %+v", rec.Code, body)
 	}
 }
+
+// Test_udfConfigNamesTheVenueIncipio: the configuration document names the
+// venue by the product name while the exchange value clients exchange stays.
+func Test_udfConfigNamesTheVenueIncipio(t *testing.T) {
+	rec := httptest.NewRecorder()
+	udfConfig(rec, httptest.NewRequest(http.MethodGet, "/v2/udf/config", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	var body struct {
+		Exchanges []map[string]string `json:"exchanges"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode config: %v (body=%s)", err, rec.Body.String())
+	}
+	if len(body.Exchanges) != 1 {
+		t.Fatalf("exchanges = %+v, want one entry", body.Exchanges)
+	}
+	got := body.Exchanges[0]
+	if got["name"] != "incipio" || got["desc"] != "incipio" {
+		t.Errorf("exchange name/desc = %q/%q, want incipio/incipio", got["name"], got["desc"])
+	}
+	if got["value"] != exchangeSidiora {
+		t.Errorf("exchange value = %q, want the unchanged identifier %q", got["value"], exchangeSidiora)
+	}
+}

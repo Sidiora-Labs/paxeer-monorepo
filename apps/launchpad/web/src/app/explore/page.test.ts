@@ -17,14 +17,14 @@ async function titleFor(searchParams: Record<string, string | string[] | undefin
 
 test('exploreTitleFollowsTheChosenTab', async () => {
   // /new lands on the New tab, whose heading is "New coins".
-  expect(await titleFor({ preset: 'new' })).toBe('New coins | Sidiora Launch');
-  expect(await titleFor({ preset: ['new', 'movers'] })).toBe('New coins | Sidiora Launch');
+  expect(await titleFor({ preset: 'new' })).toBe('New coins | incipio');
+  expect(await titleFor({ preset: ['new', 'movers'] })).toBe('New coins | incipio');
   // No tab, or one that does not exist, keeps the screen's own title.
-  expect(await titleFor({})).toBe('Explore coins | Sidiora Launch');
-  expect(await titleFor({ preset: 'nothing-like-this' })).toBe('Explore coins | Sidiora Launch');
-  expect(await titleFor({ preset: '' })).toBe('Explore coins | Sidiora Launch');
+  expect(await titleFor({})).toBe('Explore coins | incipio');
+  expect(await titleFor({ preset: 'nothing-like-this' })).toBe('Explore coins | incipio');
+  expect(await titleFor({ preset: '' })).toBe('Explore coins | incipio');
   // Every named tab reads as its heading on the screen ("<label> coins").
   for (const preset of presets) {
-    expect(await titleFor({ preset: preset.id })).toBe(`${preset.label} coins | Sidiora Launch`);
+    expect(await titleFor({ preset: preset.id })).toBe(`${preset.label} coins | incipio`);
   }
 });

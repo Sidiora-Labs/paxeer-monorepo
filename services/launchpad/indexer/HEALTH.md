@@ -55,3 +55,31 @@ rebuilds the base every 60 seconds. Complete configured emitter coverage uses
 stored raw logs; other ranges use one topic-filtered chain log query. Beacon
 upgrade events hold affected cutoffs unavailable until the base is rebuilt.
 Requests use cached states and one database cutoff check, without per-pool RPC.
+
+## Catching up under a node's rate limit
+
+Public nodes limit requests per client and refuse the excess with HTTP 429
+(JSON-RPC -32005 "rate limit exceeded"). The receipt authority's node client
+asks a refused request again on its own, after the node's `Retry-After` when
+it sends one and otherwise after an exponential backoff with jitter (100 ms
+doubling to 2 s). One request waits on refusals for at most
+`INDEXER_RPC_THROTTLE_BUDGET_MS` (default 20000); a node that keeps refusing
+past that gets its refusal passed on and the batch fails as before. While
+refusals arrive, the client halves the requests it keeps in flight to that
+node (at most once per 250 ms) and regains one slot per window of successful
+answers, so it settles below the limit instead of running into it again.
+
+An answer that is not data for its request (an error page in place of a
+JSON-RPC body, a block of another height or hash, receipts naming another
+block) is asked again up to three times. When the blocks of a range do not
+link (a block whose parent is not the block read below it, as when two views
+of the chain answer behind one address), the pair is read again, at most
+twice, before the range is checked. Answers that still do not bind fail the
+batch exactly as before; nothing is committed that the canonical checks have
+not verified.
+
+While a range commits, the processor writes at most one `info` line every ten
+seconds, `canonical range committed`, with `from`, `to`, `blocks`, `ms` (wall
+time since the previous line), `requests` (node requests sent), `retries`,
+`rateLimited` (refusals received), `inconsistentAnswers` and `failedBatches`
+for that interval. The ingest rate is `blocks / ms * 1000`.

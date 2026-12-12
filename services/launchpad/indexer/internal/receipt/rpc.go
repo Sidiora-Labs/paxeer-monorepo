@@ -205,6 +205,12 @@ type boundedRPCTransport struct {
 	archivedMu sync.Mutex
 	floor      uint64
 	hashes     map[string]bool
+	// primaryLimit and archiveLimit lower the requests in flight to a node
+	// while it refuses for rate (see throttle.go); nil leaves only the fixed
+	// bounds above. throttleBudget bounds the time one request waits on
+	// refusals (0: DefaultThrottleBudget).
+	primaryLimit, archiveLimit *adaptiveLimit
+	throttleBudget             time.Duration
 }
 
 var earliestAvailable = regexp.MustCompile(`earliest available is ([0-9]+)`)
@@ -322,37 +328,90 @@ func (t *boundedRPCTransport) RoundTrip(request *http.Request) (*http.Response, 
 	default:
 		return nil, ErrQualification
 	}
+	budget := t.throttleBudget
+	if budget <= 0 {
+		budget = DefaultThrottleBudget
+	}
+	giveUp := time.Now().Add(budget)
+	rereads := 0
+	for attempt := 0; ; attempt++ {
+		response, encoded, err := t.pass(request, call.Method, call.Params, limit, timeout)
+		if err != nil {
+			return nil, err
+		}
+		if throttledAnswer(response, encoded) {
+			// A refusal for rate says nothing about the chain: ask again
+			// for this request alone while the budget lasts.
+			transportThrottled.Add(1)
+			wait := throttleDelay(response, attempt)
+			if time.Now().Add(wait).Before(giveUp) && t.lifetime.Err() == nil && waitFor(request.Context(), wait) {
+				transportRetries.Add(1)
+				continue
+			}
+		} else if rereads < inconsistentRereads && inconsistentAnswer(response, call.Method, call.Params, encoded) {
+			// Not data for this request: ask again (bounded); a persisting
+			// answer is passed on and verified like any other.
+			transportInconsistent.Add(1)
+			rereads++
+			if t.lifetime.Err() == nil && waitFor(request.Context(), inconsistentDelay<<(rereads-1)) {
+				transportRetries.Add(1)
+				continue
+			}
+		}
+		response.Body = io.NopCloser(bytes.NewReader(encoded))
+		lenEncodedInt64, conversionErr := checked.Convert[int64](len(encoded))
+		if conversionErr != nil {
+			return nil, conversionErr
+		}
+		response.ContentLength = lenEncodedInt64
+		return response, nil
+	}
+}
+
+// pass sends the call once to the primary (or straight to the archive for
+// reads provably below the primary's floor) and to the archive when the
+// primary answers that the data has been pruned.
+func (t *boundedRPCTransport) pass(request *http.Request, method string, params []json.RawMessage, limit int, timeout time.Duration) (*http.Response, []byte, error) {
 	read, cancel := context.WithTimeout(request.Context(), timeout)
 	defer cancel()
 	stop := context.AfterFunc(t.lifetime, cancel)
 	defer stop()
-	if err = t.lifetime.Err(); err != nil {
-		return nil, err
+	if err := t.lifetime.Err(); err != nil {
+		return nil, nil, err
 	}
-	if err = read.Err(); err != nil {
-		return nil, err
+	if err := read.Err(); err != nil {
+		return nil, nil, err
 	}
-	direct := t.historical != nil && t.archived(call.Method, call.Params)
+	direct := t.historical != nil && t.archived(method, params)
 	var response *http.Response
 	var encoded []byte
+	var err error
 	if !direct {
+		if err = t.primaryLimit.acquire(read); err != nil {
+			return nil, nil, err
+		}
 		select {
 		case t.calls <- struct{}{}:
 		case <-read.Done():
-			return nil, read.Err()
+			t.primaryLimit.release(false)
+			return nil, nil, read.Err()
 		}
 		if err = read.Err(); err == nil {
-			response, encoded, err = t.exchange(read, request.Clone(read), limit)
+			primary := request.Clone(read)
+			if primary.Body, err = request.GetBody(); err == nil {
+				response, encoded, err = t.exchange(read, primary, limit)
+			}
 		}
 		<-t.calls
+		t.primaryLimit.release(err == nil && throttledAnswer(response, encoded))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if !direct && t.historical != nil {
 		t.learnFloor(encoded)
 	}
-	if direct || t.historical != nil && historicalRetry(call.Method, encoded) {
+	if direct || t.historical != nil && historicalRetry(method, encoded) {
 		// The archive is slower than the primary; it gets its own bounded
 		// window (three times the method's primary window) and its own
 		// concurrency bound.
@@ -361,17 +420,11 @@ func (t *boundedRPCTransport) RoundTrip(request *http.Request) (*http.Response, 
 		stopArchive := context.AfterFunc(t.lifetime, archiveCancel)
 		defer stopArchive()
 		if response, encoded, err = t.archiveExchange(archiveRead, request, limit); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		t.learn(call.Method, encoded)
+		t.learn(method, encoded)
 	}
-	response.Body = io.NopCloser(bytes.NewReader(encoded))
-	lenEncodedInt64, conversionErr := checked.Convert[int64](len(encoded))
-	if conversionErr != nil {
-		return nil, conversionErr
-	}
-	response.ContentLength = lenEncodedInt64
-	return response, nil
+	return response, encoded, nil
 }
 
 // archiveExchange sends the call to the archive under its concurrency bound.
@@ -383,15 +436,22 @@ func (t *boundedRPCTransport) archiveExchange(window context.Context, request *h
 	if calls == nil {
 		calls = t.calls
 	}
+	if err := t.archiveLimit.acquire(window); err != nil {
+		return nil, nil, err
+	}
 	select {
 	case calls <- struct{}{}:
 	case <-window.Done():
+		t.archiveLimit.release(false)
 		return nil, nil, window.Err()
 	}
-	defer func() { <-calls }()
 	var response *http.Response
 	var encoded []byte
 	var err error
+	defer func() {
+		<-calls
+		t.archiveLimit.release(err == nil && throttledAnswer(response, encoded))
+	}()
 	for attempt := 0; ; attempt++ {
 		read, cancel := window, context.CancelFunc(func() {})
 		if t.archiveAttempt > 0 {
@@ -437,6 +497,7 @@ func (t *boundedRPCTransport) exchangeVia(read context.Context, upstream *http.T
 	if upstream == nil {
 		upstream = t.upstream
 	}
+	transportRequests.Add(1)
 	response, err := upstream.RoundTrip(request)
 	if err != nil {
 		return nil, nil, err
@@ -532,7 +593,7 @@ func NewBoundedRPCClientWithArchive(ctx context.Context, endpoint string, histor
 		// The archive window of a bundle read is three times its 15 s
 		// primary window.
 		Timeout:       45 * time.Second,
-		Transport:     &boundedRPCTransport{upstream: transport, calls: make(chan struct{}, 16), lifetime: lifetime, historical: archive, archive: archiveTransport, archiveCalls: make(chan struct{}, archiveOptions.Concurrency), archiveAttempt: archiveOptions.AttemptTimeout},
+		Transport:     &boundedRPCTransport{upstream: transport, calls: make(chan struct{}, 16), lifetime: lifetime, historical: archive, archive: archiveTransport, archiveCalls: make(chan struct{}, archiveOptions.Concurrency), archiveAttempt: archiveOptions.AttemptTimeout, primaryLimit: newNodeLimit("primary "+endpoint, 16), archiveLimit: newNodeLimit("archive "+historical, archiveOptions.Concurrency), throttleBudget: archiveOptions.ThrottleBudget},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return ErrQualification },
 	}
 	connection, err := rpc.DialOptions(ctx, endpoint, rpc.WithHTTPClient(httpClient))

@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { generateMetadata } from './page';
 
 const WALLET = '0x1dae78aa00000000000000000000000000c0b154';
-const BRAND = 'Sidiora Launch';
+const BRAND = 'incipio';
 /** The root layout's title template, read from its source (the layout loads fonts and cannot be imported here). */
 const TEMPLATE = /template: '([^']+)'/.exec(readFileSync(new URL('../../layout.tsx', import.meta.url), 'utf8'))![1];
 const documentTitle = (title: unknown) => TEMPLATE.replace('%s', String(title));

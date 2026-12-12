@@ -215,6 +215,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 	}
 	defer finishPass()
 	snapshotsStarted := false
+	progress := newCommitProgress()
 	for {
 		finishPass()
 		if err := ctx.Err(); err != nil {
@@ -312,6 +313,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 		}
 		if err := p.ProcessBatch(ctx, from, to); err != nil {
 			p.deps.Logger.Error("block processing error, retrying", slog.Int64("height", from), slog.Int64("from", from), slog.Int64("to", to), slog.String("err", err.Error()))
+			progress.failedBatch()
 			if errors.Is(err, store.ErrFenced) {
 				p.clearCanonicalLease()
 			}
@@ -332,6 +334,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 		}
 		size = min(p.deps.BatchSize, size*2)
 		last = to
+		progress.committed(p.deps.Logger, from, to)
 	}
 }
 

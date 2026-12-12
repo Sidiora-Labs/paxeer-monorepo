@@ -104,6 +104,18 @@ beforeAll(async () => {
         response.end(JSON.stringify(api.body));
         return;
       }
+      // The feed reads the candle before a recorded page: the recording holds no earlier candle.
+      if (url.pathname === new URL(core.candles.path, 'http://fixture.invalid').pathname) {
+        response.writeHead(core.candles.status, core.candles.headers);
+        response.end(
+          JSON.stringify({
+            ...(core.candles.body as Record<string, unknown>),
+            data: { ...(core.candles.body as { data: object }).data, items: [] },
+            nextCursor: null,
+          })
+        );
+        return;
+      }
       response.writeHead(404, { 'Content-Type': 'application/json' });
       response.end('{}');
     };
@@ -171,7 +183,7 @@ describe('core/trading-charts v2 UDF documents through the chart datafeed', () =
         ticker: pool,
         description: 'LiveTest549002',
         type: 'token',
-        exchange: 'sidiora',
+        exchange: 'incipio',
         timezone: 'Etc/UTC',
         pricescale: 100000000,
         minmov: 1,
@@ -223,6 +235,24 @@ describe('core/trading-charts v2 UDF documents through the chart datafeed', () =
     expect(() =>
       chartLibraryConfig({ ...JSON.parse(charts.config.bodyBytes), supports_time: false })
     ).toThrow();
+  });
+
+  it('chartLegendNamesTheVenueIncipio', () => {
+    const served = JSON.parse(charts.symbols.bodyBytes) as Record<string, unknown>;
+    expect(served.exchange).toBe('sidiora');
+    const renamed = { ...served, exchange: 'incipio', listed_exchange: 'incipio' };
+    for (const document of [served, renamed])
+      for (const mode of ['price', 'mcap'] as const)
+        expect(chartSymbolInfo(document, pool, mode)).toMatchObject({
+          exchange: 'incipio',
+          listed_exchange: 'incipio',
+        });
+    // The served exchange fields are still checked as strictly as before.
+    for (const key of ['exchange', 'listed_exchange'])
+      for (const bad of [undefined, '', 7, 'x'.repeat(65)])
+        expect(() => chartSymbolInfo({ ...served, [key]: bad }, pool, 'price')).toThrow(
+          `Invalid chart symbol ${key}`
+        );
   });
 
   it('charts market cap from the production total-supply valuation history', async () => {

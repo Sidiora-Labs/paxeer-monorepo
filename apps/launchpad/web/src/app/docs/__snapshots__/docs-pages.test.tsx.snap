@@ -3,34 +3,34 @@
 exports[`/docs document pages > docsWordingIsUnchanged > /docs/dmca 1`] = `
 {
   "length": 4518,
-  "sha256": "e27957b6f3645eb0f7cfce6589efafc326b716ceaf3a9261ec7f8e9f0db6b73c",
+  "sha256": "352263b5ccfdd9aa39edd987e42e511d77354dfb71fb8cdcd783c546f767664d",
 }
 `;
 
 exports[`/docs document pages > docsWordingIsUnchanged > /docs/do-not-sell 1`] = `
 {
   "length": 4080,
-  "sha256": "02a4fa91aa3fe2fc0670a032852c70d5df9328b9d7e4ae05893cee3ede403b55",
+  "sha256": "9539cc5b1ec292c9d466997cc1ad134ce0085da9b0a78f7a0a58ef6a1c790244",
 }
 `;
 
 exports[`/docs document pages > docsWordingIsUnchanged > /docs/privacy 1`] = `
 {
   "length": 12133,
-  "sha256": "4388710525c6078eed93bab613118d840fd9b66729f3e58ffa1f3ef21f215801",
+  "sha256": "5fa58afde6da5c2339e298f6f98971ed87448791ad6918a27a3f9aec9dbf9e09",
 }
 `;
 
 exports[`/docs document pages > docsWordingIsUnchanged > /docs/terms 1`] = `
 {
-  "length": 69408,
-  "sha256": "740d316559a2d88d95e962e86d49e911ca4f92b56a2161961db4427bce3c4ee9",
+  "length": 69443,
+  "sha256": "99558291e084ff31e5ed3658d9d38230f61873c5abe32c973a626ebab9b7c9a0",
 }
 `;
 
 exports[`/docs document pages > docsWordingIsUnchanged > /docs/trademark-guidelines 1`] = `
 {
-  "length": 4549,
-  "sha256": "6b3d401badc64492751ff5c0b23861f5801b19151fb17cc4b7b8ff667ea484cf",
+  "length": 4551,
+  "sha256": "e1c154400d1156e593d2a6ee34c2194fe4eb875a8f253322f73105f0648b369b",
 }
 `;

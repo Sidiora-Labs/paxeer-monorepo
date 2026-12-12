@@ -9,13 +9,13 @@ export default function DMCAPage() {
       <h1>DMCA Guidelines</h1>
       <p className="updated">Last Updated: 02 May 2026</p>
 
-      <p>Sidiora respects the intellectual property rights of others and expects users of the Sidiora Platform and Sidiora Services to do the same. In accordance with the Digital Millennium Copyright Act (&ldquo;DMCA&rdquo;) and other applicable intellectual property laws, we will respond to properly submitted notices of alleged copyright infringement that comply with the requirements set out below.</p>
+      <p>Sidiora respects the intellectual property rights of others and expects users of the incipio Platform and incipio Services to do the same. In accordance with the Digital Millennium Copyright Act (&ldquo;DMCA&rdquo;) and other applicable intellectual property laws, we will respond to properly submitted notices of alleged copyright infringement that comply with the requirements set out below.</p>
 
       <DocSection title="Reporting Copyright Infringement">
-        <p>If you believe that content accessible on or through the Sidiora Platform infringes your copyright, you may submit a DMCA takedown notice (&ldquo;Notice&rdquo;) to our designated agent. Your Notice must include all of the following information:</p>
+        <p>If you believe that content accessible on or through the incipio Platform infringes your copyright, you may submit a DMCA takedown notice (&ldquo;Notice&rdquo;) to our designated agent. Your Notice must include all of the following information:</p>
         <ul>
           <li><strong>Identification of the copyrighted work:</strong> A description of the copyrighted work you believe has been infringed, or, if multiple works on a single site are covered by a single notification, a representative list of such works;</li>
-          <li><strong>Identification of the infringing material:</strong> A description of the material you claim is infringing and sufficient information to allow us to locate it on the Sidiora Platform (e.g., a URL or specific page reference);</li>
+          <li><strong>Identification of the infringing material:</strong> A description of the material you claim is infringing and sufficient information to allow us to locate it on the incipio Platform (e.g., a URL or specific page reference);</li>
           <li><strong>Your contact information:</strong> Your name, address, telephone number, and email address;</li>
           <li><strong>Good faith statement:</strong> A statement that you have a good faith belief that use of the material in the manner complained of is not authorised by the copyright owner, its agent, or the law;</li>
           <li><strong>Accuracy statement:</strong> A statement that the information in the notification is accurate, and under penalty of perjury, that you are authorised to act on behalf of the copyright owner; and</li>
@@ -53,11 +53,11 @@ export default function DMCAPage() {
       </DocSection>
 
       <DocSection title="Repeat Infringers">
-        <p>In accordance with the DMCA and other applicable law, Sidiora has adopted a policy of terminating, in appropriate circumstances, the access of users who are deemed to be repeat infringers. We may also, at our sole discretion, limit access to the Sidiora Platform and/or terminate access of any user who infringes any intellectual property rights of others, whether or not there is any repeat infringement.</p>
+        <p>In accordance with the DMCA and other applicable law, Sidiora has adopted a policy of terminating, in appropriate circumstances, the access of users who are deemed to be repeat infringers. We may also, at our sole discretion, limit access to the incipio Platform and/or terminate access of any user who infringes any intellectual property rights of others, whether or not there is any repeat infringement.</p>
       </DocSection>
 
       <DocSection title="Limitations">
-        <p>Please note that the Sidiora Platform enables users to interact with public blockchains. Certain content created or recorded on-chain (such as token names, metadata stored on-chain, or transaction records) may not be removable due to the immutable nature of public distributed ledger technology. We will work with you to the extent technically and legally feasible, but we cannot guarantee the removal of on-chain content.</p>
+        <p>Please note that the incipio Platform enables users to interact with public blockchains. Certain content created or recorded on-chain (such as token names, metadata stored on-chain, or transaction records) may not be removable due to the immutable nature of public distributed ledger technology. We will work with you to the extent technically and legally feasible, but we cannot guarantee the removal of on-chain content.</p>
         <p>These DMCA Guidelines apply only to copyright claims. If you have concerns about other forms of intellectual property infringement (e.g., trademark infringement), please refer to our Trademark Guidelines or contact our Support team directly.</p>
       </DocSection>
     </DocArticle>

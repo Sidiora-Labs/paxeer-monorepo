@@ -1,9 +1,7 @@
 'use client';
-import { launchpadGeometry } from '@/app/presentation-tokens';
 
 import { useCallback, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { useAccount } from 'wagmi';
 import { ChevronsRight, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
@@ -16,6 +14,8 @@ import { Tooltip } from '@/ui/primitives';
 import { cn } from '@/lib/utils';
 import { createItem, isNavItemEligible, navItems, type NavItem } from './nav-config';
 import RailColorMode from './rail-color-mode';
+import { BrandMark, BrandWordmark } from './brand-logo';
+import { PRODUCT_NAME } from '@/core/brand';
 
 const RAIL_KEY = 'sidiora-rail-expanded';
 const railListeners = new Set<() => void>();
@@ -235,17 +235,10 @@ export default function SidebarNav() {
           <Link
             prefetch={false}
             href="/"
-            aria-label="Sidiora Launch home"
-            className="flex items-center gap-2 rounded-sm p-0.5"
+            aria-label={`${PRODUCT_NAME} home`}
+            className="flex items-center rounded-sm p-0.5"
           >
-            <Image
-              src="/Kindle-Launch-logo-dark.png"
-              alt=""
-              width={launchpadGeometry.images.brand}
-              height={launchpadGeometry.images.brand}
-              className="size-7"
-            />
-            {expanded ? <span className="text-base font-semibold text-text">Sidiora</span> : null}
+            {expanded ? <BrandWordmark /> : <BrandMark />}
           </Link>
           {expanded ? null : (
             <button

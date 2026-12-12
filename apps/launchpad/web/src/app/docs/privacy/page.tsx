@@ -9,10 +9,10 @@ export default function PrivacyPage() {
       <h1>Privacy Notice</h1>
       <p className="updated">Last Updated: 22 October 2024</p>
 
-      <p>This &ldquo;Privacy Notice&rdquo; describes the privacy practices of Sidiora and Sidiora Affiliates (collectively, &ldquo;Sidiora&rdquo;, &ldquo;our&rdquo;, &ldquo;us&rdquo; or &ldquo;we&rdquo;), in connection with the Sites and the Sidiora Platform (collectively, &ldquo;Services&rdquo;). This Privacy Notice also explains the rights and choices available to individuals with respect to their information.</p>
-      <p>Please read this Privacy Notice carefully to understand our policies and practices regarding your information. If you do not agree with our policies and practices, please do not use the Sidiora Platform. By accessing or using the Sidiora Platform, you acknowledge and agree to the terms of this Privacy Notice.</p>
-      <p>We may update this Privacy Notice based upon evolving laws, regulations and industry standards, or as we may make changes to the Sidiora Platform. If we make changes that materially alter your privacy rights, we will take appropriate measures to inform you. If you disagree with the changes, you should discontinue your access and use of the Sidiora Platform.</p>
-      <p>Our Site and the Sidiora Platform are not directed to, and we do not knowingly collect Personal Data from, anyone under the age of 18. If a parent or guardian becomes aware that their child has provided us with information, they should contact us. We will delete such information as soon as reasonably practicable.</p>
+      <p>This &ldquo;Privacy Notice&rdquo; describes the privacy practices of Sidiora and Sidiora Affiliates (collectively, &ldquo;Sidiora&rdquo;, &ldquo;our&rdquo;, &ldquo;us&rdquo; or &ldquo;we&rdquo;), in connection with the Sites and the incipio Platform (collectively, &ldquo;Services&rdquo;). This Privacy Notice also explains the rights and choices available to individuals with respect to their information.</p>
+      <p>Please read this Privacy Notice carefully to understand our policies and practices regarding your information. If you do not agree with our policies and practices, please do not use the incipio Platform. By accessing or using the incipio Platform, you acknowledge and agree to the terms of this Privacy Notice.</p>
+      <p>We may update this Privacy Notice based upon evolving laws, regulations and industry standards, or as we may make changes to the incipio Platform. If we make changes that materially alter your privacy rights, we will take appropriate measures to inform you. If you disagree with the changes, you should discontinue your access and use of the incipio Platform.</p>
+      <p>Our Site and the incipio Platform are not directed to, and we do not knowingly collect Personal Data from, anyone under the age of 18. If a parent or guardian becomes aware that their child has provided us with information, they should contact us. We will delete such information as soon as reasonably practicable.</p>
 
       <DocSection title="Personal Data Controller">
         <p>The term &ldquo;Personal Data&rdquo; describes information that can be associated with a specific person and can identify that person. Personal Data does not include information that has been aggregated or anonymized. Any reference to &ldquo;Personal Data&rdquo; in this Privacy Notice includes without limitation &ldquo;Personal Data&rdquo; as defined by the Data Protection Act 2018.</p>
@@ -23,23 +23,23 @@ export default function PrivacyPage() {
         <p>The types of Personal Data that we may collect from you or through third parties will depend on our interactions with you and may include:</p>
         <ul>
           <li>Financial information such as your wallet addresses;</li>
-          <li>Transaction information such as the wallet addresses of senders and recipients of Digital Assets, activities on the Sidiora Platform, your inquiries and our responses;</li>
-          <li>Usage Data which can include your IP address, your country of origin, the features of the browser or operating system utilised by you, how you use the Sidiora Platform, among other identifiers;</li>
+          <li>Transaction information such as the wallet addresses of senders and recipients of Digital Assets, activities on the incipio Platform, your inquiries and our responses;</li>
+          <li>Usage Data which can include your IP address, your country of origin, the features of the browser or operating system utilised by you, how you use the incipio Platform, among other identifiers;</li>
           <li>Other personal data or commercial and/or identification information that we, in our sole discretion, may deem necessary to comply with applicable anti-money laundering laws and regulations.</li>
         </ul>
         <p>We may also collect Personal Data about you from third parties and other sources such as publicly available sources of information.</p>
-        <p>Unless specified otherwise, all Personal Data requested by us is mandatory and failure to provide this Personal Data may make it impossible for you to access or use the Sidiora Platform.</p>
+        <p>Unless specified otherwise, all Personal Data requested by us is mandatory and failure to provide this Personal Data may make it impossible for you to access or use the incipio Platform.</p>
       </DocSection>
 
       <DocSection title="Information We Automatically Collect">
-        <p>When you visit the Sidiora Platform, we may automatically collect certain information about your device, including information about your web browser, IP address and/or domain name, IMEI or other device information, your login information, browser type and version, timezone setting, browser plug-in types and versions, operating systems and platforms, location information, and cookies installed on your device. Additionally, as you browse the Site, we may collect information about the individual web pages or services that you view, what websites or search terms referred you to the Site, and information about how you interact with the Site.</p>
+        <p>When you visit the incipio Platform, we may automatically collect certain information about your device, including information about your web browser, IP address and/or domain name, IMEI or other device information, your login information, browser type and version, timezone setting, browser plug-in types and versions, operating systems and platforms, location information, and cookies installed on your device. Additionally, as you browse the Site, we may collect information about the individual web pages or services that you view, what websites or search terms referred you to the Site, and information about how you interact with the Site.</p>
       </DocSection>
 
       <DocSection title="Cookies & Similar Technologies">
         <p>We use cookies (small, often encrypted, text files that are stored on your computer or mobile device) and similar technologies (&ldquo;Cookies&rdquo;) to provide you with certain functions on our Site and help collect data.</p>
 
         <h3>How We Use Cookies</h3>
-        <p>We use Cookies to track how you use the Sidiora Platform by providing usage statistics. Cookies are also used to deliver our information and allow account authentication based upon your browsing history and previous visits to the Site.</p>
+        <p>We use Cookies to track how you use the incipio Platform by providing usage statistics. Cookies are also used to deliver our information and allow account authentication based upon your browsing history and previous visits to the Site.</p>
         <p>For the avoidance of doubt, we do not combine or link data or information gathered from Cookies with third party data for targeted advertising or advertising measurement purposes or sharing data collected about a particular end-user or device with a data broker.</p>
 
         <h3>Types of Cookies</h3>
@@ -74,11 +74,11 @@ export default function PrivacyPage() {
       <DocSection title="How We Use Personal Data">
         <p>Data we collect about you is collected to:</p>
         <ul>
-          <li>Provide the Site and Sidiora Platform and customer support you request;</li>
+          <li>Provide the Site and incipio Platform and customer support you request;</li>
           <li>Process transactions and send notices about your transactions;</li>
           <li>Detect any malicious or fraudulent activity;</li>
           <li>Enable us to monitor and analyse your behaviour (&ldquo;Analytics&rdquo;);</li>
-          <li>Beta test certain features or the Sidiora Platform;</li>
+          <li>Beta test certain features or the incipio Platform;</li>
           <li>Contact you;</li>
           <li>Allow us to register you as a user and authenticate your credentials;</li>
           <li>Comply with legal obligations and respond to enforcement requests;</li>
@@ -88,7 +88,7 @@ export default function PrivacyPage() {
       </DocSection>
 
       <DocSection title="How We Share Personal Data">
-        <p>We may share your Personal Data with our service providers and vendors to assist us in providing you with the Sidiora Platform. We do not share your Personal Data with third parties without your consent, except as described in this Privacy Notice or as otherwise required or permitted by applicable law.</p>
+        <p>We may share your Personal Data with our service providers and vendors to assist us in providing you with the incipio Platform. We do not share your Personal Data with third parties without your consent, except as described in this Privacy Notice or as otherwise required or permitted by applicable law.</p>
         <p>We may share your Personal Data with third party companies and individuals that provide services on our behalf. These third parties may use your Personal Data only as directed or authorised by us and are prohibited from using or disclosing your information for any other purpose.</p>
         <p>We may sell, transfer or otherwise share some or all of our business or assets, including your Personal Data, in connection with a business transaction such as a merger, consolidation, acquisition, reorganisation or sale of assets, or in the event of bankruptcy or dissolution.</p>
       </DocSection>
@@ -103,15 +103,15 @@ export default function PrivacyPage() {
       </DocSection>
 
       <DocSection title="Links to Third-Party Sites">
-        <p>The Sidiora Platform may contain links to other websites, mobile applications, and other online services operated by third parties. We do not control third party websites, mobile applications or online services, and we are not responsible for their actions. We encourage you to read the privacy policies of the other websites and services you use.</p>
+        <p>The incipio Platform may contain links to other websites, mobile applications, and other online services operated by third parties. We do not control third party websites, mobile applications or online services, and we are not responsible for their actions. We encourage you to read the privacy policies of the other websites and services you use.</p>
       </DocSection>
 
       <DocSection title="Data Security">
-        <p>The security of your Personal Data is important to us. We employ a number of administrative, technical, and physical safeguards designed to protect the Personal Data we collect. Unfortunately, the transmission of information via the internet is not completely secure. Although we do our best to protect your Personal Data, we cannot guarantee the security of Personal Data transmitted to the Sidiora Platform. Any transmission of Personal Data is at your own risk.</p>
+        <p>The security of your Personal Data is important to us. We employ a number of administrative, technical, and physical safeguards designed to protect the Personal Data we collect. Unfortunately, the transmission of information via the internet is not completely secure. Although we do our best to protect your Personal Data, we cannot guarantee the security of Personal Data transmitted to the incipio Platform. Any transmission of Personal Data is at your own risk.</p>
       </DocSection>
 
       <DocSection title="Overseas Disclosure and Your Privacy Rights">
-        <p>Sidiora is a company with operations throughout the world. As a result, Personal Data may be transferred outside the country in which you reside. Any such transfer shall take place under applicable law and will be protected through international data transfer agreements where necessary. By using the Sidiora Platform you understand that your Personal Data may be processed in the United States and outside of the EEA and the UK.</p>
+        <p>Sidiora is a company with operations throughout the world. As a result, Personal Data may be transferred outside the country in which you reside. Any such transfer shall take place under applicable law and will be protected through international data transfer agreements where necessary. By using the incipio Platform you understand that your Personal Data may be processed in the United States and outside of the EEA and the UK.</p>
         <p>Residents of the EEA and the UK are granted certain rights over their Personal Data, which include:</p>
         <ul>
           <li>The right to obtain confirmation of the Personal Data we process;</li>

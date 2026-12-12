@@ -6,13 +6,14 @@ import { ShortAddress } from '@/ui/primitives';
 import { CORE_DEPLOYMENT } from '@/core/network/deployment';
 import { safeExternalDestination } from '@/core/app-foundation/navigation';
 import { InfoTip } from './info-tip';
+import { PRODUCT_NAME } from '@/core/brand';
 
 export const QUOTE_PAIR_LABEL = 'Paired with USDL';
 
 export function QuotePairIndicator({ className }: { className?: string }) {
   const usdl = CORE_DEPLOYMENT.usdl;
   const explorer = safeExternalDestination(`https://paxscan.paxeer.app/address/${usdl}`);
-  const detail = 'Every coin on Sidiora trades against USDL, so there is nothing to pick here.';
+  const detail = `Every coin on ${PRODUCT_NAME} trades against USDL, so there is nothing to pick here.`;
   return (
     <div className={cn('flex flex-col gap-2', className)}>
       <p className="flex flex-wrap items-center gap-1 text-sm font-bold text-text">

@@ -9,7 +9,7 @@ test('authCallbackHasItsTitle', async () => {
   expect(existsSync(LAYOUT)).toBe(true);
   const layout = (await import(/* @vite-ignore */ LAYOUT.href)) as { metadata?: { title?: unknown }; default?: (props: { children: string }) => unknown };
   expect(layout.metadata?.title).toBe('Email sign-in');
-  expect(TEMPLATE.replace('%s', String(layout.metadata?.title))).toBe('Email sign-in | Sidiora Launch');
+  expect(TEMPLATE.replace('%s', String(layout.metadata?.title))).toBe('Email sign-in | incipio');
   // The layout adds nothing around the page.
   expect(layout.default?.({ children: 'page' })).toBe('page');
 });

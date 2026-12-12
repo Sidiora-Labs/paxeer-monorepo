@@ -43,12 +43,12 @@ const cta = () =>
   );
 
 describe('platform rules modal', () => {
-  it('renders a composed Sidiora header in markup and no legacy Kindle image', () => {
+  it('renders a composed incipio header in markup and no legacy Kindle image', () => {
     mount(<PlatformRulesModal />);
     const dialog = dialogOf()!;
     const banner = dialog.querySelector('[data-slot="dialog-banner"]')!;
     expect(banner.textContent).toContain('Launch, earn, enjoy');
-    expect(banner.textContent).toContain('Sidiora');
+    expect(banner.textContent).toContain('incipio');
     expect(banner.className).toContain('bg-surface-2');
     expect(dialog.className).toContain('bg-surface-1');
     expect(dialog.querySelector('img')).toBeNull();

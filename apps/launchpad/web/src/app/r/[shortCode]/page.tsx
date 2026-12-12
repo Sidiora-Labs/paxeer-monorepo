@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
+import { PRODUCT_NAME } from '@/core/brand';
 
 interface PageProps {
   params: Promise<{ shortCode: string }>;
@@ -12,13 +13,13 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
   const { cardId } = await searchParams;
   if (cardId) {
     return {
-      title: 'PnL card — Sidiora',
-      description: 'See this trade on Sidiora, the Paxeer Network launchpad.',
+      title: 'PnL card',
+      description: `See this trade on ${PRODUCT_NAME}, the Paxeer Network launchpad.`,
     };
   }
   return {
-    title: 'Join Sidiora',
-    description: 'Trade on Sidiora, the Paxeer Network launchpad.',
+    title: { absolute: `Join ${PRODUCT_NAME}` },
+    description: `Trade on ${PRODUCT_NAME}, the Paxeer Network launchpad.`,
   };
 }
 

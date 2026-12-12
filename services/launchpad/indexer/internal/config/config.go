@@ -125,6 +125,9 @@ type Config struct {
 	HistoricalConcurrency      int `env:"INDEXER_HISTORICAL_CONCURRENCY" envDefault:"48"`
 	HistoricalReadahead        int `env:"INDEXER_HISTORICAL_READAHEAD" envDefault:"256"`
 	HistoricalAttemptTimeoutMS int `env:"INDEXER_HISTORICAL_ATTEMPT_TIMEOUT_MS" envDefault:"8000"`
+	// The longest one receipt-authority request waits on rate-limit refusals
+	// (HTTP 429 / JSON-RPC -32005) before the refusal fails its read.
+	RPCThrottleBudgetMS int `env:"INDEXER_RPC_THROTTLE_BUDGET_MS" envDefault:"20000"`
 
 	// rpc-getlogs configuration.
 	RPCURLs                      []string `env:"RPC_URLS" envSeparator:","`
@@ -171,6 +174,7 @@ func Load() (Config, error) {
 type ArchiveTuning struct {
 	Concurrency, Readahead int
 	AttemptTimeout         time.Duration
+	ThrottleBudget         time.Duration
 }
 
 // CanonicalReadTimeout is the bounded read budget used by live ingestion and
@@ -201,7 +205,13 @@ func (c *Config) ArchiveTuning() (ArchiveTuning, error) {
 	if c.HistoricalAttemptTimeoutMS < 500 || c.HistoricalAttemptTimeoutMS > 15000 {
 		return ArchiveTuning{}, errors.New("config: INDEXER_HISTORICAL_ATTEMPT_TIMEOUT_MS must be 500..15000")
 	}
-	t := ArchiveTuning{Concurrency: c.HistoricalConcurrency, Readahead: c.HistoricalReadahead, AttemptTimeout: time.Duration(c.HistoricalAttemptTimeoutMS) * time.Millisecond}
+	if c.RPCThrottleBudgetMS == 0 {
+		c.RPCThrottleBudgetMS = 20000
+	}
+	if c.RPCThrottleBudgetMS < 1000 || c.RPCThrottleBudgetMS > 120000 {
+		return ArchiveTuning{}, errors.New("config: INDEXER_RPC_THROTTLE_BUDGET_MS must be 1000..120000")
+	}
+	t := ArchiveTuning{Concurrency: c.HistoricalConcurrency, Readahead: c.HistoricalReadahead, AttemptTimeout: time.Duration(c.HistoricalAttemptTimeoutMS) * time.Millisecond, ThrottleBudget: time.Duration(c.RPCThrottleBudgetMS) * time.Millisecond}
 	if t.Readahead == 0 {
 		t.Readahead = -1
 	}

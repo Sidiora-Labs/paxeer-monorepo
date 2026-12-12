@@ -86,8 +86,12 @@ const server = createServer((request, response) => {
       return;
     }
     if (tradedMarket) {
+      // The recorded candles, inside the requested half-open window (the feed also reads the candle before a page).
+      const query = new URL(url, 'http://localhost').searchParams;
+      const from = Date.parse(query.get('from') ?? ''), to = Date.parse(query.get('to') ?? '');
+      const items = recorded.candles.body.data.items.filter((item: { start: string }) => Date.parse(item.start) >= from && Date.parse(item.start) < to);
       response.writeHead(200, { 'Content-Type': 'application/json', 'X-Schema-Version': '2' });
-      response.end(JSON.stringify(recorded.candles.body));
+      response.end(JSON.stringify({ ...recorded.candles.body, data: { ...recorded.candles.body.data, items } }));
       return;
     }
     if (holdCandles) { held.push(response); return; }
