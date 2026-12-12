@@ -48,19 +48,17 @@ func canonicalAsset(a accounting.Asset) interfaces.AssetRef {
 	return interfaces.AssetRef{Kind: "erc20", ChainId: &chain, Address: &address, Decimals: &decimals}
 }
 func canonicalPrice(price Rational, source QualifiedPriceSource, bar SeriesCandle, fill accounting.FillV1) (interfaces.Price, error) {
-	if accounting.ValidateFillV1(fill) != nil || qualifiedSource(fill) != source || fill.PoolAddress != bar.PoolAddress || fill.Token != bar.Token || fill.Settlement != bar.Settlement {
+	expected := qualifiedSource(fill)
+	expected.Mark = source.Mark
+	if source.Mark == nil || accounting.ValidateFillV1(fill) != nil || expected != source || fill.PoolAddress != bar.PoolAddress || fill.Token != bar.Token || fill.Settlement != bar.Settlement {
 		return interfaces.Price{}, ErrInvalidFill
 	}
 	folded, err := QualifiedFill(fill)
 	if err != nil {
 		return interfaces.Price{}, err
 	}
-	actual, err := folded.Price()
-	if err != nil {
-		return interfaces.Price{}, err
-	}
-	cmp, err := actual.Compare(price)
-	if err != nil || cmp != 0 {
+	actual, err := source.Mark.Price()
+	if err != nil || price.Numerator != actual.Num().String() || price.Denominator != actual.Denom().String() {
 		return interfaces.Price{}, ErrInvalidFill
 	}
 	observed, err := sourceTimestamp(folded.BlockTimestamp)
@@ -69,12 +67,12 @@ func canonicalPrice(price Rational, source QualifiedPriceSource, bar SeriesCandl
 	}
 	position := canonicalPosition(source.Position)
 	identity := source.SourceFillID
-	receipt := fill.Provenance.ReceiptSHA256
-	return interfaces.Price{Numerator: interfaces.PriceComponent(price.Numerator), Denominator: interfaces.PositivePriceComponent(price.Denominator), BaseAsset: canonicalAsset(bar.Token), QuoteAsset: canonicalAsset(bar.Settlement), Source: interfaces.PriceSource{Kind: "gross_execution", AmountBasis: "paid_input", SourceEventId: &identity, Position: &position, ObservedAt: observed, SourceReference: &receipt}}, nil
+	receipt := source.Mark.Reference(fill.Provenance.ReceiptSHA256)
+	return interfaces.Price{Numerator: interfaces.PriceComponent(price.Numerator), Denominator: interfaces.PositivePriceComponent(price.Denominator), BaseAsset: canonicalAsset(bar.Token), QuoteAsset: canonicalAsset(bar.Settlement), Source: interfaces.PriceSource{Kind: "post_swap_spot", AmountBasis: "effective_reserves", SourceEventId: &identity, Position: &position, ObservedAt: observed, SourceReference: &receipt}}, nil
 }
 func CanonicalCandle(bar SeriesCandle, sources map[string]accounting.FillV1) (CanonicalSeriesCandle, error) {
 	var out CanonicalSeriesCandle
-	if bar.AlgorithmVersion != SeriesAlgorithm || bar.Synthetic || bar.Provenance != provenanceActualTrade || bar.Trades == 0 || bar.Revision == 0 || bar.DisplayRevision == 0 || bar.ActorSemantics != canonicalActorSemantics || !equalOrder(bar.OpenSource.Position, bar.FirstPosition) || !equalOrder(bar.CloseSource.Position, bar.LastPosition) {
+	if bar.AlgorithmVersion != SeriesAlgorithm || bar.Synthetic || bar.Provenance != provenanceActualTrade || bar.Trades == 0 || bar.Revision == 0 || bar.DisplayRevision == 0 || bar.ActorSemantics != canonicalActorSemantics || !equalOrder(bar.first(), bar.FirstPosition) || !equalOrder(bar.CloseSource.Position, bar.LastPosition) {
 		return out, ErrInvalidFill
 	}
 	duration, err := IntervalSeconds(bar.Interval)
@@ -121,7 +119,7 @@ func CanonicalCandle(bar SeriesCandle, sources map[string]accounting.FillV1) (Ca
 	hash[6] = (hash[6] & 0x0f) | 0x50
 	hash[8] = (hash[8] & 0x3f) | 0x80
 	snapshot := fmt.Sprintf("%x-%x-%x-%x-%x", hash[:4], hash[4:6], hash[6:8], hash[8:10], hash[10:16])
-	out = CanonicalSeriesCandle{Candle: interfaces.Candle{PoolAddress: bar.PoolAddress, Interval: bar.Interval, Start: start, Open: mapped[0], High: mapped[1], Low: mapped[2], Close: mapped[3], VolumeUsdlRaw: interfaces.AggregateUInt(bar.VolumeUsdlRaw), VolumeTokenRaw: interfaces.AggregateUInt(bar.VolumeTokenRaw), BuyVolumeUsdlRaw: interfaces.AggregateUInt(bar.BuyVolumeUsdlRaw), SellVolumeUsdlRaw: interfaces.AggregateUInt(bar.SellVolumeUsdlRaw), Trades: interfaces.PositiveUInt256(strconv.FormatUint(bar.Trades, 10)), Revision: interfaces.PositiveUInt256(revision), Coverage: coverage, FirstPosition: canonicalPosition(bar.OpenSource.Position), LastPosition: canonicalPosition(bar.CloseSource.Position), SeriesModelVersion: bar.AlgorithmVersion, SnapshotId: snapshot, UniqueTraderCount: &unique}, AlgorithmVersion: bar.AlgorithmVersion, SourceWatermarkHeight: strconv.FormatUint(bar.SourceWatermarkHeight, 10), IntervalEnd: end, CompletenessStatus: bar.CompletenessStatus, Provenance: bar.Provenance, DisplayRevision: strconv.FormatUint(bar.DisplayRevision, 10), CorrectionReason: bar.CorrectionReason, UnknownActorTradeCount: strconv.FormatUint(bar.UnknownActorTradeCount, 10), ActorSemantics: bar.ActorSemantics}
+	out = CanonicalSeriesCandle{Candle: interfaces.Candle{PoolAddress: bar.PoolAddress, Interval: bar.Interval, Start: start, Open: mapped[0], High: mapped[1], Low: mapped[2], Close: mapped[3], VolumeUsdlRaw: interfaces.AggregateUInt(bar.VolumeUsdlRaw), VolumeTokenRaw: interfaces.AggregateUInt(bar.VolumeTokenRaw), BuyVolumeUsdlRaw: interfaces.AggregateUInt(bar.BuyVolumeUsdlRaw), SellVolumeUsdlRaw: interfaces.AggregateUInt(bar.SellVolumeUsdlRaw), Trades: interfaces.PositiveUInt256(strconv.FormatUint(bar.Trades, 10)), Revision: interfaces.PositiveUInt256(revision), Coverage: coverage, FirstPosition: canonicalPosition(bar.first()), LastPosition: canonicalPosition(bar.CloseSource.Position), SeriesModelVersion: bar.AlgorithmVersion, SnapshotId: snapshot, UniqueTraderCount: &unique}, AlgorithmVersion: bar.AlgorithmVersion, SourceWatermarkHeight: strconv.FormatUint(bar.SourceWatermarkHeight, 10), IntervalEnd: end, CompletenessStatus: bar.CompletenessStatus, Provenance: bar.Provenance, DisplayRevision: strconv.FormatUint(bar.DisplayRevision, 10), CorrectionReason: bar.CorrectionReason, UnknownActorTradeCount: strconv.FormatUint(bar.UnknownActorTradeCount, 10), ActorSemantics: bar.ActorSemantics}
 	payload, err := json.Marshal(out)
 	if err != nil {
 		return out, err

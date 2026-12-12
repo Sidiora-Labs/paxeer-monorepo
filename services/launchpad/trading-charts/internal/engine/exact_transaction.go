@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/mark"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
@@ -137,6 +138,7 @@ func ProcessExactFillTx(ctx context.Context, tx pgx.Tx, st *store.ExactStore, f 
 }
 
 type QualifiedPriceSource struct {
+	Mark          *mark.Point               `json:"mark,omitempty"`
 	SourceFillID  string                    `json:"sourceFillId"`
 	Position      accounting.SourcePosition `json:"position"`
 	ActualEmitter string                    `json:"actualEmitter"`
@@ -144,14 +146,15 @@ type QualifiedPriceSource struct {
 }
 type QualifiedCandle struct {
 	ExactCandle
-	Token                  accounting.Asset     `json:"token"`
-	Settlement             accounting.Asset     `json:"settlement"`
-	OpenSource             QualifiedPriceSource `json:"openSource"`
-	HighSource             QualifiedPriceSource `json:"highSource"`
-	LowSource              QualifiedPriceSource `json:"lowSource"`
-	CloseSource            QualifiedPriceSource `json:"closeSource"`
-	UnknownActorTradeCount uint64               `json:"unknownActorTradeCount"`
-	ActorSemantics         string               `json:"actorSemantics"`
+	FirstFill              *accounting.SourcePosition `json:"firstFill,omitempty"`
+	Token                  accounting.Asset           `json:"token"`
+	Settlement             accounting.Asset           `json:"settlement"`
+	OpenSource             QualifiedPriceSource       `json:"openSource"`
+	HighSource             QualifiedPriceSource       `json:"highSource"`
+	LowSource              QualifiedPriceSource       `json:"lowSource"`
+	CloseSource            QualifiedPriceSource       `json:"closeSource"`
+	UnknownActorTradeCount uint64                     `json:"unknownActorTradeCount"`
+	ActorSemantics         string                     `json:"actorSemantics"`
 }
 
 func QualifiedFill(f accounting.FillV1) (Fill, error) {
@@ -195,11 +198,17 @@ func FoldQualified(c *QualifiedCandle, source accounting.FillV1, interval string
 	if err != nil {
 		return QualifiedCandle{}, err
 	}
+	price, err := f.Price()
+	if err != nil {
+		return QualifiedCandle{}, err
+	}
+	return foldPrice(c, source, f, interval, newTrader, qualifiedSource(source), price)
+}
+func foldPrice(c *QualifiedCandle, source accounting.FillV1, f Fill, interval string, newTrader bool, incoming QualifiedPriceSource, price Rational) (QualifiedCandle, error) {
 	var old *ExactCandle
-	incoming := qualifiedSource(source)
 	out := QualifiedCandle{Token: source.Token, Settlement: source.Settlement, OpenSource: incoming, HighSource: incoming, LowSource: incoming, CloseSource: incoming}
 	if c != nil {
-		if c.Token != source.Token || c.Settlement != source.Settlement || !equalOrder(c.OpenSource.Position, c.FirstPosition) || !equalOrder(c.CloseSource.Position, c.LastPosition) {
+		if c.Token != source.Token || c.Settlement != source.Settlement || !equalOrder(c.first(), c.FirstPosition) || !equalOrder(c.CloseSource.Position, c.LastPosition) {
 			return out, ErrInvalidFill
 		}
 		for _, s := range []QualifiedPriceSource{c.OpenSource, c.HighSource, c.LowSource, c.CloseSource} {
@@ -223,10 +232,7 @@ func FoldQualified(c *QualifiedCandle, source accounting.FillV1, interval string
 		if order > 0 {
 			out.CloseSource = incoming
 		}
-		price, err := f.Price()
-		if err != nil {
-			return out, err
-		}
+
 		compared, err := price.Compare(c.High)
 		if err != nil {
 			return out, err
@@ -242,7 +248,7 @@ func FoldQualified(c *QualifiedCandle, source accounting.FillV1, interval string
 			out.LowSource = incoming
 		}
 	}
-	next, err := FoldExact(old, f, interval, newTrader)
+	next, err := foldExactPrice(old, f, interval, newTrader, price)
 	if err != nil {
 		return out, err
 	}
@@ -280,6 +286,10 @@ func applyQualified(ctx context.Context, tx pgx.Tx, st *store.ExactStore, source
 	digest := sha256.Sum256(body)
 	claim := store.Claim{ChainID: f.ChainID, Pool: f.PoolAddress, Emitter: f.EmittingContract, CodeEpoch: f.CodeEpoch, TxHash: f.TransactionHash, LogIndex: strconv.FormatUint(f.Position.LogIndex, 10), Epoch: ownerEpoch, Digest: digest[:], Fill: body}
 	return st.TransactionTx(ctx, tx, claim, func(tx pgx.Tx, q string) error {
+		pt, err := mark.Read(ctx, tx, source)
+		if err != nil {
+			return err
+		}
 		var displayRevision uint64
 		if checkpoint != nil {
 			copy := *checkpoint
@@ -304,7 +314,7 @@ func applyQualified(ctx context.Context, tx pgx.Tx, st *store.ExactStore, source
 				return err
 			}
 			var previous []byte
-			err = tx.QueryRow(ctx, `SELECT snapshot FROM `+q+`.chart_exact WHERE chain_id=$1 AND pool=$2 AND interval=$3 AND start=$4`, f.ChainID, f.PoolAddress, interval, start).Scan(&previous)
+			err = tx.QueryRow(ctx, `SELECT snapshot FROM `+q+`.chart_exact WHERE chain_id=$1 AND pool=$2 AND interval=$3 ORDER BY start DESC LIMIT 1`, f.ChainID, f.PoolAddress, interval).Scan(&previous)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
@@ -323,7 +333,7 @@ func applyQualified(ctx context.Context, tx pgx.Tx, st *store.ExactStore, source
 				}
 				newTrader = tag.RowsAffected() == 1
 			}
-			next, err := FoldQualified(old, source, interval, newTrader)
+			next, err := foldMark(old, source, f, interval, newTrader, pt)
 			if err != nil {
 				return err
 			}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/mark"
 	"io"
 	"log/slog"
 	"net"
@@ -300,7 +301,7 @@ func webhookDeliveryCandleFrames(t *testing.T) [][]byte {
 	frames := [][]byte{}
 	for i, fill := range fills[:2] {
 		sources[fill.SourceFillID] = fill
-		next, err := engine.FoldQualified(bar, fill, "1m", i == 0)
+		next, err := engine.FoldMark(bar, fill, "1m", i == 0, mark.Point{Wad: "10000000000000", Supply: "1000000000000000", Value: "10000000000"})
 		if err != nil {
 			t.Fatal(err)
 		}

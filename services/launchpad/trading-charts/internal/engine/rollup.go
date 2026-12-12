@@ -79,6 +79,7 @@ func RollupQualified(children []QualifiedCandle, actors []string, interval strin
 			}
 		}
 		if child.FirstPosition.Compare(out.FirstPosition) < 0 {
+			out.FirstFill = child.FirstFill
 			out.FirstPosition = child.FirstPosition
 			out.Open = child.Open
 			out.OpenSource = child.OpenSource
@@ -146,7 +147,10 @@ func EconomicDigest(c QualifiedCandle) (string, error) {
 		USDL, Token, Buy, Sell  string
 		Trades, Unique, Unknown uint64
 	}{c.PoolAddress, c.Interval, c.Start, c.Open, c.High, c.Low, c.Close, c.FirstPosition, c.LastPosition, c.VolumeUsdlRaw, c.VolumeTokenRaw, c.BuyVolumeUsdlRaw, c.SellVolumeUsdlRaw, c.Trades, c.UniqueTraders, c.UnknownActorTradeCount}
-	raw, err := json.Marshal(value)
+	raw, err := json.Marshal(struct {
+		Economics any
+		Points    [4]QualifiedPriceSource
+	}{value, [4]QualifiedPriceSource{c.OpenSource, c.HighSource, c.LowSource, c.CloseSource}})
 	if err != nil {
 		return "", err
 	}

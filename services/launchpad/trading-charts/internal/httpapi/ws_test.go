@@ -705,7 +705,7 @@ func testAdmittedCandleApplicationStream(t *testing.T, frames [][]byte, retained
 	defer cancelReopened()
 	conn = open(reopened.URL, *checkpoint.Cursor)
 	resumed, err := interfaces.DecodeCandleEvent(read(conn))
-	if err != nil || resumed.Revision != "2" || resumed.Sequence != "2" || resumed.Payload.Trades != "2" || resumed.Payload.VolumeUsdlRaw != "2000003" || resumed.Payload.Close.Numerator != "500001" || resumed.Payload.Close.Denominator != "500000" || resumed.Payload.Close.Source.SourceEventId == nil || *resumed.Payload.Close.Source.SourceEventId != *latest.Payload.Close.Source.SourceEventId {
+	if err != nil || resumed.Revision != "2" || resumed.Sequence != "2" || resumed.Payload.Trades != "2" || resumed.Payload.VolumeUsdlRaw != "2000003" || resumed.Payload.Close.Numerator != "1" || resumed.Payload.Close.Denominator != "100000" || resumed.Payload.Close.Source.SourceEventId == nil || *resumed.Payload.Close.Source.SourceEventId != *latest.Payload.Close.Source.SourceEventId {
 		t.Fatal("canonical producer state did not resume", resumed, err)
 	}
 	next, err := interfaces.DecodeStreamControl(read(conn))

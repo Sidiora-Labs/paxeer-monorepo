@@ -11,7 +11,7 @@ import (
 
 func TestCanonicalCandleRejectsInconsistentSourceAndBounds(t *testing.T) {
 	source := seriesSource(0, 1704067260, "")
-	folded, err := FoldQualified(nil, source, "1m", false)
+	folded, err := fixtureFold(nil, source, "1m", false)
 	if err != nil {
 		t.Fatal(err)
 	}

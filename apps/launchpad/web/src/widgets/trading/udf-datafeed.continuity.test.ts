@@ -134,7 +134,7 @@ async function chartsPeer(options: { poolRecord?: boolean } = {}) {
       json(
         decodeV2Contract('CandlesResponse', {
           ...candlePage,
-          data: { ...candlePage.data, items: matching.slice(offset, offset + limit) },
+          data: { ...candlePage.data, seriesModelVersion: candles[0]?.seriesModelVersion ?? candlePage.data.seriesModelVersion, items: matching.slice(offset, offset + limit) },
           nextCursor: offset + limit < matching.length ? String(offset + limit) : null,
         })
       );
@@ -495,7 +495,7 @@ async function priceListShowsTheDrawnBars() {
 }
 test(priceListShowsTheDrawnBars, priceListShowsTheDrawnBars);
 
-test('each fill marks only the latest close with the shared stats price and total valuation', async () => {
+test('a divergent stats update cannot overwrite the candle close', async () => {
   await withPeer(async (peer) => {
     const position = candleTemplate.close.source.position!;
     const trades = sixSingleTrades.map((candle, i) => {
@@ -526,7 +526,7 @@ test('each fill marks only the latest close with the shared stats price and tota
         try {
           const bars = await history(feed, base, base + 20 * minute);
           const last = bars[bars.length - 1];
-          expect(last.close).toBe(mode === 'price' ? Number(spotPriceWad) / 1e18 : Number(totalSupplyValuationUsdlRaw) / 1e6);
+          expect(last.close).toBe(served(candle, mode).close);
           expect(last.high).toBeGreaterThanOrEqual(last.close);
           expect(last.low).toBeLessThanOrEqual(last.close);
           expect(bars.slice(0, -1).map(bar => bar.close)).toEqual(candles.slice(0, -1).map(item => served(item, mode).close));
@@ -537,3 +537,33 @@ test('each fill marks only the latest close with the shared stats price and tota
     }
   });
 }, 30000);
+
+
+test('Go mark wire passes through both modes with no continuity or stats repair', async () => {
+  const records = JSON.parse(readFileSync(new URL(
+    '../../../../../../services/launchpad/trading-charts/candlewire/testdata/candle_identity.json',
+    import.meta.url
+  ), 'utf8'));
+  const items = process.env.CHART_WIRE_FIXTURE
+    ? JSON.parse(readFileSync(process.env.CHART_WIRE_FIXTURE, 'utf8')).items
+    : [records[0].publicCandle];
+  const candles = items.map((item: Candle) => decodeV2Contract('Candle', {
+    ...item, poolAddress: pool, snapshotId: candlePage.data.snapshotId,
+  })) as Candle[];
+  await withPeer(async peer => {
+    peer.setCandles(candles);
+    for (const mode of ['price', 'mcap'] as const) {
+      const feed = feedFor(peer, mode);
+      try {
+        const bars = await history(feed, Date.parse(candles[0].start) / 1000,
+          Date.parse(candles[candles.length - 1].start) / 1000 + 60);
+        expectJoined(bars, candles, mode);
+        expect(bars).toEqual(candles.map(candle => served(candle, mode)));
+        const final = candles.length === 1 ? [0.000012345678901234, 12345.678901] : [0.000010098226981692, 10098.226981];
+        expect(bars.at(-1)?.close).toBe(final[mode === 'price' ? 0 : 1]);
+      } finally {
+        feed.dispose();
+      }
+    }
+  });
+});

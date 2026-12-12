@@ -287,11 +287,11 @@ func TestExactFeeBasisAndLargeVolumes(t *testing.T) {
 func TestFaultCanonicalCandleReceiptReference(t *testing.T) {
 	first := seriesSource(1, 1700000000, "")
 	last := seriesSource(2, 1700000001, "")
-	bar, err := FoldQualified(nil, last, "1m", false)
+	bar, err := fixtureFold(nil, last, "1m", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bar, err = FoldQualified(&bar, first, "1m", false)
+	bar, err = fixtureFold(&bar, first, "1m", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestFaultCanonicalCandleReceiptReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mapped.Open.Source.SourceReference == nil || *mapped.Open.Source.SourceReference != first.Provenance.ReceiptSHA256 || mapped.Close.Source.SourceReference == nil || *mapped.Close.Source.SourceReference != last.Provenance.ReceiptSHA256 {
+	if mapped.Open.Source.SourceReference == nil || *mapped.Open.Source.SourceReference != bar.OpenSource.Mark.Reference(first.Provenance.ReceiptSHA256) || mapped.Close.Source.SourceReference == nil || *mapped.Close.Source.SourceReference != bar.CloseSource.Mark.Reference(last.Provenance.ReceiptSHA256) {
 		t.Fatal("canonical price lost exact receipt source reference", mapped)
 	}
 	invalid := last

@@ -245,6 +245,9 @@ func FoldExact(c *ExactCandle, f Fill, interval string, newTrader bool) (ExactCa
 	if e != nil {
 		return ExactCandle{}, e
 	}
+	return foldExactPrice(c, f, interval, newTrader, p)
+}
+func foldExactPrice(c *ExactCandle, f Fill, interval string, newTrader bool, p Rational) (ExactCandle, error) {
 	start, e := BucketStart(f.BlockTimestamp, interval)
 	if e != nil {
 		return ExactCandle{}, e

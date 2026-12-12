@@ -14,6 +14,7 @@ import (
 	"time"
 
 	chartcleanup "github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/cleanup"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/mark"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/jackc/pgx/v5"
@@ -22,7 +23,7 @@ import (
 var ErrWatermarkRegression = errors.New("source_watermark_regression")
 var ErrNoData = errors.New("no_data")
 
-const SeriesAlgorithm = "qualified-exact-v2"
+const SeriesAlgorithm = mark.Algorithm
 
 type SeriesCheckpoint struct {
 	Height    uint64
@@ -311,7 +312,34 @@ func ReconstructArchive(ctx context.Context, st *store.ExactStore, reader store.
 	if lastManifest.ToHeight < 0 {
 		return report, ErrInvalidFill
 	}
-	projection, err := buildReconstructionProjection(fills, from, to, SeriesCheckpoint{Height: uint64(lastManifest.ToHeight), Timestamp: lastTime}, timeNowUTC())
+	points := map[string]mark.Point{}
+	sourceTx, err := st.Pool.Begin(ctx)
+	if err != nil {
+		return report, err
+	}
+	defer chartcleanup.Rollback(ctx, sourceTx)
+	for _, fill := range fills {
+		point, e := mark.Read(ctx, sourceTx, fill)
+		if e != nil {
+			return report, e
+		}
+		points[fill.SourceFillID] = point
+	}
+	var seed []byte
+	err = sourceTx.QueryRow(ctx, "SELECT snapshot FROM "+st.Schema+".chart_exact WHERE chain_id='125' AND pool=$1 AND interval='1m' AND start<$2 ORDER BY start DESC LIMIT 1", pool, from).Scan(&seed)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return report, err
+	}
+	if err = sourceTx.Commit(ctx); err != nil {
+		return report, err
+	}
+	var previous QualifiedCandle
+	if len(seed) > 0 {
+		if err = json.Unmarshal(seed, &previous); err != nil {
+			return report, err
+		}
+	}
+	projection, err := projectMarks(fills, from, to, SeriesCheckpoint{Height: uint64(lastManifest.ToHeight), Timestamp: lastTime}, timeNowUTC(), points, previous)
 	if err != nil {
 		return report, err
 	}
@@ -565,7 +593,7 @@ func MeasurementActual(bar SeriesCandle) (MeasurementBar, error) {
 	if bar.Synthetic || bar.Trades == 0 || bar.Provenance != provenanceActualTrade || bar.AlgorithmVersion != SeriesAlgorithm {
 		return MeasurementBar{}, ErrInvalidFill
 	}
-	return MeasurementBar{Pool: bar.PoolAddress, Interval: bar.Interval, Start: bar.Start, Open: bar.Open, High: bar.High, Low: bar.Low, Close: bar.Close, VolumeUsdlRaw: bar.VolumeUsdlRaw, VolumeTokenRaw: bar.VolumeTokenRaw, BuyVolumeUsdlRaw: bar.BuyVolumeUsdlRaw, SellVolumeUsdlRaw: bar.SellVolumeUsdlRaw, Trades: bar.Trades, UniqueTraders: bar.UniqueTraders, UnknownActors: bar.UnknownActorTradeCount, First: bar.OpenSource.Position, Last: bar.CloseSource.Position}, nil
+	return MeasurementBar{Pool: bar.PoolAddress, Interval: bar.Interval, Start: bar.Start, Open: bar.Open, High: bar.High, Low: bar.Low, Close: bar.Close, VolumeUsdlRaw: bar.VolumeUsdlRaw, VolumeTokenRaw: bar.VolumeTokenRaw, BuyVolumeUsdlRaw: bar.BuyVolumeUsdlRaw, SellVolumeUsdlRaw: bar.SellVolumeUsdlRaw, Trades: bar.Trades, UniqueTraders: bar.UniqueTraders, UnknownActors: bar.UnknownActorTradeCount, First: bar.first(), Last: bar.CloseSource.Position}, nil
 }
 func MeasurementDigest(bars []MeasurementBar) (string, error) {
 	rows := append([]MeasurementBar(nil), bars...)

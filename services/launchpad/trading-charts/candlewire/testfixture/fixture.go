@@ -3,6 +3,8 @@ package testfixture
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/mark"
+	"math/big"
 	"strings"
 	"time"
 
@@ -17,7 +19,11 @@ type Record struct {
 }
 
 func StoredBar(fill accounting.FillV1, interval string, checkpoint engine.SeriesCheckpoint, now time.Time) ([]byte, error) {
-	folded, err := engine.FoldQualified(nil, fill, interval, false)
+	point, err := mark.New(big.NewInt(12345678901234), "1000000000000000")
+	if err != nil {
+		return nil, err
+	}
+	folded, err := engine.FoldMark(nil, fill, interval, false, point)
 	if err != nil {
 		return nil, err
 	}
@@ -63,4 +69,19 @@ func Records() ([]Record, error) {
 		out = append(out, Record{StoredBar: raw, Fills: fills, PublicCandle: public})
 	}
 	return out, nil
+}
+
+// SwapSeries lets cross-service tests feed the same ABI logs to both readers.
+type SwapSeries struct{ Last *engine.QualifiedCandle }
+
+func (s *SwapSeries) Add(f accounting.FillV1, topics, data []byte, supply string) (engine.QualifiedCandle, error) {
+	pt, err := (mark.Evidence{Emitter: f.ActualEmitter, Hash: f.Position.BlockHash, Topics: topics, Data: data, Supply: supply, Decimals: fmt.Sprint(f.Token.Decimals)}).Point(f)
+	if err != nil {
+		return engine.QualifiedCandle{}, err
+	}
+	bar, err := engine.FoldMark(s.Last, f, "1m", false, pt)
+	if err == nil {
+		s.Last = &bar
+	}
+	return bar, err
 }

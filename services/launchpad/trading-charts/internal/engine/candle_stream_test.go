@@ -11,11 +11,11 @@ import (
 func TestCanonicalCandleRetainsQualifiedSourceAndEntityRevision(t *testing.T) {
 	first := seriesSource(1, 1700000000, "")
 	last := seriesSource(2, 1700000001, "")
-	bar, err := FoldQualified(nil, last, "1m", false)
+	bar, err := fixtureFold(nil, last, "1m", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bar, err = FoldQualified(&bar, first, "1m", false)
+	bar, err = fixtureFold(&bar, first, "1m", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestCanonicalCandleRetainsQualifiedSourceAndEntityRevision(t *testing.T) {
 }
 func TestCanonicalCandlePartialAndSparseContract(t *testing.T) {
 	source := seriesSource(1, 1700000000, "")
-	bar, err := FoldQualified(nil, source, "1m", false)
+	bar, err := fixtureFold(nil, source, "1m", false)
 	if err != nil {
 		t.Fatal(err)
 	}

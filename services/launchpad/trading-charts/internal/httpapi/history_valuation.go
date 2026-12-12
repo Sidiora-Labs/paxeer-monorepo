@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/mark"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -194,17 +195,6 @@ func valuationHistory(ctx context.Context, page CanonicalCandlePage, supply *RPC
 	valuations := []any{}
 	available := true
 	valuationValues := make([][]float64, 4)
-	supplies := map[string]SupplySnapshot{}
-	supplyFailures := map[string]bool{}
-	// Supply enrichment is optional: it shares one budget that ends before the
-	// caller's deadline, so slow supply reads mark valuation unavailable instead
-	// of consuming the time the price response and revision check still need.
-	enrichDeadline := time.Now().Add(1500 * time.Millisecond)
-	if deadline, ok := ctx.Deadline(); ok && deadline.Add(-time.Second).Before(enrichDeadline) {
-		enrichDeadline = deadline.Add(-time.Second)
-	}
-	enrich, cancelEnrich := context.WithDeadline(ctx, enrichDeadline)
-	defer cancelEnrich()
 	for _, bar := range page.Items {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -231,33 +221,21 @@ func valuationHistory(ctx context.Context, page CanonicalCandlePage, supply *RPC
 				return nil, e
 			}
 			values[i] = append(values[i], v)
-			if supply == nil || p.Source.Position == nil || p.BaseAsset.Address == nil {
+			if p.Source.Kind != "post_swap_spot" || p.Source.AmountBasis != "effective_reserves" || p.Source.SourceReference == nil || p.Source.Position == nil || p.BaseAsset.Address == nil || p.BaseAsset.Decimals == nil {
 				barAvailable = false
 				continue
 			}
-			supplyKey := strings.ToLower(*p.BaseAsset.Address) + ":" + p.Source.Position.BlockHash
-			snapshot, found := supplies[supplyKey]
-			if !found && !supplyFailures[supplyKey] {
-				snapshot, e = supply.At(enrich, *p.BaseAsset.Address, *p.Source.Position)
-				if e == nil {
-					supplies[supplyKey] = snapshot
-				} else {
-					supplyFailures[supplyKey] = true
-				}
-			}
-			if supplyFailures[supplyKey] {
-				barAvailable = false
-				continue
-			}
-			value, e := totalSupplyValuation(p, snapshot)
+			point, e := mark.Parse(*p.Source.SourceReference, rational)
 			if e != nil {
-				barAvailable = false
-				continue
+				return nil, e
 			}
-			valued[i], e = vendorRational(value)
+			pos := p.Source.Position
+			digest := sha256.Sum256([]byte(*p.Source.SourceReference))
+			snapshot := SupplySnapshot{Token: *p.BaseAsset.Address, Decimals: int(*p.BaseAsset.Decimals), TotalSupplyRaw: point.Supply, SourceBlock: string(pos.Height), SourceHash: pos.BlockHash, Revision: hex.EncodeToString(digest[:]), Alignment: "canonical_block_end"}
+			raw, _ := new(big.Int).SetString(point.Value, 10)
+			valued[i], e = vendorRational(new(big.Rat).SetFrac(raw, big.NewInt(1000000)))
 			if e != nil {
-				barAvailable = false
-				continue
+				return nil, e
 			}
 			provenance = append(provenance, snapshot)
 		}

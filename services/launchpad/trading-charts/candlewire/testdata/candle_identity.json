@@ -5,20 +5,20 @@
       "interval": "1m",
       "start": 1699999980,
       "open": {
-        "numerator": "1",
-        "denominator": "1"
+        "numerator": "6172839450617",
+        "denominator": "500000000000000000"
       },
       "high": {
-        "numerator": "1",
-        "denominator": "1"
+        "numerator": "6172839450617",
+        "denominator": "500000000000000000"
       },
       "low": {
-        "numerator": "1",
-        "denominator": "1"
+        "numerator": "6172839450617",
+        "denominator": "500000000000000000"
       },
       "close": {
-        "numerator": "1",
-        "denominator": "1"
+        "numerator": "6172839450617",
+        "denominator": "500000000000000000"
       },
       "firstPosition": {
         "height": 110,
@@ -46,6 +46,11 @@
         "decimals": 6
       },
       "openSource": {
+        "mark": {
+          "wad": "12345678901234",
+          "supply": "1000000000000000",
+          "value": "12345678901"
+        },
         "sourceFillId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
         "position": {
           "chainId": "125",
@@ -66,6 +71,11 @@
         }
       },
       "highSource": {
+        "mark": {
+          "wad": "12345678901234",
+          "supply": "1000000000000000",
+          "value": "12345678901"
+        },
         "sourceFillId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
         "position": {
           "chainId": "125",
@@ -86,6 +96,11 @@
         }
       },
       "lowSource": {
+        "mark": {
+          "wad": "12345678901234",
+          "supply": "1000000000000000",
+          "value": "12345678901"
+        },
         "sourceFillId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
         "position": {
           "chainId": "125",
@@ -106,6 +121,11 @@
         }
       },
       "closeSource": {
+        "mark": {
+          "wad": "12345678901234",
+          "supply": "1000000000000000",
+          "value": "12345678901"
+        },
         "sourceFillId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
         "position": {
           "chainId": "125",
@@ -127,7 +147,7 @@
       },
       "unknownActorTradeCount": 1,
       "actorSemantics": "canonical_swap_actor_v1",
-      "algorithmVersion": "qualified-exact-v2",
+      "algorithmVersion": "qualified-mark-v3",
       "sourceWatermarkHeight": 110,
       "sourceWatermarkTimestamp": 1700000600,
       "intervalEnd": 1700000040,
@@ -207,8 +227,8 @@
           "decimals": 18,
           "kind": "erc20"
         },
-        "denominator": "1",
-        "numerator": "1",
+        "denominator": "500000000000000000",
+        "numerator": "6172839450617",
         "quoteAsset": {
           "address": "0x4444444444444444444444444444444444444444",
           "chainId": "125",
@@ -217,8 +237,8 @@
           "kind": "erc20"
         },
         "source": {
-          "amountBasis": "paid_input",
-          "kind": "gross_execution",
+          "amountBasis": "effective_reserves",
+          "kind": "post_swap_spot",
           "observedAt": "2023-11-14T22:13:20.000Z",
           "position": {
             "blockHash": "0x00000000000000000000000000000000000000000000000000000000b10c006e",
@@ -230,7 +250,7 @@
           },
           "providerId": null,
           "sourceEventId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
-          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc:38d7ea4c68000:2dfdc1c35"
         }
       },
       "coverage": "complete",
@@ -250,8 +270,8 @@
           "decimals": 18,
           "kind": "erc20"
         },
-        "denominator": "1",
-        "numerator": "1",
+        "denominator": "500000000000000000",
+        "numerator": "6172839450617",
         "quoteAsset": {
           "address": "0x4444444444444444444444444444444444444444",
           "chainId": "125",
@@ -260,8 +280,8 @@
           "kind": "erc20"
         },
         "source": {
-          "amountBasis": "paid_input",
-          "kind": "gross_execution",
+          "amountBasis": "effective_reserves",
+          "kind": "post_swap_spot",
           "observedAt": "2023-11-14T22:13:20.000Z",
           "position": {
             "blockHash": "0x00000000000000000000000000000000000000000000000000000000b10c006e",
@@ -273,7 +293,7 @@
           },
           "providerId": null,
           "sourceEventId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
-          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc:38d7ea4c68000:2dfdc1c35"
         }
       },
       "interval": "1m",
@@ -296,8 +316,8 @@
           "decimals": 18,
           "kind": "erc20"
         },
-        "denominator": "1",
-        "numerator": "1",
+        "denominator": "500000000000000000",
+        "numerator": "6172839450617",
         "quoteAsset": {
           "address": "0x4444444444444444444444444444444444444444",
           "chainId": "125",
@@ -306,8 +326,8 @@
           "kind": "erc20"
         },
         "source": {
-          "amountBasis": "paid_input",
-          "kind": "gross_execution",
+          "amountBasis": "effective_reserves",
+          "kind": "post_swap_spot",
           "observedAt": "2023-11-14T22:13:20.000Z",
           "position": {
             "blockHash": "0x00000000000000000000000000000000000000000000000000000000b10c006e",
@@ -319,7 +339,7 @@
           },
           "providerId": null,
           "sourceEventId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
-          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc:38d7ea4c68000:2dfdc1c35"
         }
       },
       "open": {
@@ -330,8 +350,8 @@
           "decimals": 18,
           "kind": "erc20"
         },
-        "denominator": "1",
-        "numerator": "1",
+        "denominator": "500000000000000000",
+        "numerator": "6172839450617",
         "quoteAsset": {
           "address": "0x4444444444444444444444444444444444444444",
           "chainId": "125",
@@ -340,8 +360,8 @@
           "kind": "erc20"
         },
         "source": {
-          "amountBasis": "paid_input",
-          "kind": "gross_execution",
+          "amountBasis": "effective_reserves",
+          "kind": "post_swap_spot",
           "observedAt": "2023-11-14T22:13:20.000Z",
           "position": {
             "blockHash": "0x00000000000000000000000000000000000000000000000000000000b10c006e",
@@ -353,21 +373,21 @@
           },
           "providerId": null,
           "sourceEventId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
-          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc:38d7ea4c68000:2dfdc1c35"
         }
       },
       "poolAddress": "0x1111111111111111111111111111111111111111",
       "revision": "1",
       "sellVolumeUsdlRaw": "0",
-      "seriesModelVersion": "qualified-exact-v2",
-      "snapshotId": "12a6a5a7-2c69-55f2-9270-836558106252",
+      "seriesModelVersion": "qualified-mark-v3",
+      "snapshotId": "9ced96d5-d39b-5b9c-8e70-d155317ea8bd",
       "start": "2023-11-14T22:13:00.000Z",
       "synthetic": false,
       "trades": "1",
       "uniqueTraderCount": "0",
       "volumeTokenRaw": "1000000000000000000",
       "volumeUsdlRaw": "1000000",
-      "algorithmVersion": "qualified-exact-v2",
+      "algorithmVersion": "qualified-mark-v3",
       "sourceWatermarkHeight": "110",
       "intervalEnd": "2023-11-14T22:14:00.000Z",
       "completenessStatus": "complete_through_watermark",
@@ -384,20 +404,20 @@
       "interval": "5m",
       "start": 1699999800,
       "open": {
-        "numerator": "1",
-        "denominator": "1"
+        "numerator": "6172839450617",
+        "denominator": "500000000000000000"
       },
       "high": {
-        "numerator": "1",
-        "denominator": "1"
+        "numerator": "6172839450617",
+        "denominator": "500000000000000000"
       },
       "low": {
-        "numerator": "1",
-        "denominator": "1"
+        "numerator": "6172839450617",
+        "denominator": "500000000000000000"
       },
       "close": {
-        "numerator": "1",
-        "denominator": "1"
+        "numerator": "6172839450617",
+        "denominator": "500000000000000000"
       },
       "firstPosition": {
         "height": 110,
@@ -425,6 +445,11 @@
         "decimals": 6
       },
       "openSource": {
+        "mark": {
+          "wad": "12345678901234",
+          "supply": "1000000000000000",
+          "value": "12345678901"
+        },
         "sourceFillId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
         "position": {
           "chainId": "125",
@@ -445,6 +470,11 @@
         }
       },
       "highSource": {
+        "mark": {
+          "wad": "12345678901234",
+          "supply": "1000000000000000",
+          "value": "12345678901"
+        },
         "sourceFillId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
         "position": {
           "chainId": "125",
@@ -465,6 +495,11 @@
         }
       },
       "lowSource": {
+        "mark": {
+          "wad": "12345678901234",
+          "supply": "1000000000000000",
+          "value": "12345678901"
+        },
         "sourceFillId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
         "position": {
           "chainId": "125",
@@ -485,6 +520,11 @@
         }
       },
       "closeSource": {
+        "mark": {
+          "wad": "12345678901234",
+          "supply": "1000000000000000",
+          "value": "12345678901"
+        },
         "sourceFillId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
         "position": {
           "chainId": "125",
@@ -506,7 +546,7 @@
       },
       "unknownActorTradeCount": 1,
       "actorSemantics": "canonical_swap_actor_v1",
-      "algorithmVersion": "qualified-exact-v2",
+      "algorithmVersion": "qualified-mark-v3",
       "sourceWatermarkHeight": 110,
       "sourceWatermarkTimestamp": 1700000600,
       "intervalEnd": 1700000100,
@@ -585,8 +625,8 @@
           "decimals": 18,
           "kind": "erc20"
         },
-        "denominator": "1",
-        "numerator": "1",
+        "denominator": "500000000000000000",
+        "numerator": "6172839450617",
         "quoteAsset": {
           "address": "0x4444444444444444444444444444444444444444",
           "chainId": "125",
@@ -595,8 +635,8 @@
           "kind": "erc20"
         },
         "source": {
-          "amountBasis": "paid_input",
-          "kind": "gross_execution",
+          "amountBasis": "effective_reserves",
+          "kind": "post_swap_spot",
           "observedAt": "2023-11-14T22:13:20.000Z",
           "position": {
             "blockHash": "0x00000000000000000000000000000000000000000000000000000000b10c006e",
@@ -608,7 +648,7 @@
           },
           "providerId": null,
           "sourceEventId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
-          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc:38d7ea4c68000:2dfdc1c35"
         }
       },
       "coverage": "partial",
@@ -628,8 +668,8 @@
           "decimals": 18,
           "kind": "erc20"
         },
-        "denominator": "1",
-        "numerator": "1",
+        "denominator": "500000000000000000",
+        "numerator": "6172839450617",
         "quoteAsset": {
           "address": "0x4444444444444444444444444444444444444444",
           "chainId": "125",
@@ -638,8 +678,8 @@
           "kind": "erc20"
         },
         "source": {
-          "amountBasis": "paid_input",
-          "kind": "gross_execution",
+          "amountBasis": "effective_reserves",
+          "kind": "post_swap_spot",
           "observedAt": "2023-11-14T22:13:20.000Z",
           "position": {
             "blockHash": "0x00000000000000000000000000000000000000000000000000000000b10c006e",
@@ -651,7 +691,7 @@
           },
           "providerId": null,
           "sourceEventId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
-          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc:38d7ea4c68000:2dfdc1c35"
         }
       },
       "interval": "5m",
@@ -674,8 +714,8 @@
           "decimals": 18,
           "kind": "erc20"
         },
-        "denominator": "1",
-        "numerator": "1",
+        "denominator": "500000000000000000",
+        "numerator": "6172839450617",
         "quoteAsset": {
           "address": "0x4444444444444444444444444444444444444444",
           "chainId": "125",
@@ -684,8 +724,8 @@
           "kind": "erc20"
         },
         "source": {
-          "amountBasis": "paid_input",
-          "kind": "gross_execution",
+          "amountBasis": "effective_reserves",
+          "kind": "post_swap_spot",
           "observedAt": "2023-11-14T22:13:20.000Z",
           "position": {
             "blockHash": "0x00000000000000000000000000000000000000000000000000000000b10c006e",
@@ -697,7 +737,7 @@
           },
           "providerId": null,
           "sourceEventId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
-          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc:38d7ea4c68000:2dfdc1c35"
         }
       },
       "open": {
@@ -708,8 +748,8 @@
           "decimals": 18,
           "kind": "erc20"
         },
-        "denominator": "1",
-        "numerator": "1",
+        "denominator": "500000000000000000",
+        "numerator": "6172839450617",
         "quoteAsset": {
           "address": "0x4444444444444444444444444444444444444444",
           "chainId": "125",
@@ -718,8 +758,8 @@
           "kind": "erc20"
         },
         "source": {
-          "amountBasis": "paid_input",
-          "kind": "gross_execution",
+          "amountBasis": "effective_reserves",
+          "kind": "post_swap_spot",
           "observedAt": "2023-11-14T22:13:20.000Z",
           "position": {
             "blockHash": "0x00000000000000000000000000000000000000000000000000000000b10c006e",
@@ -731,21 +771,21 @@
           },
           "providerId": null,
           "sourceEventId": "acd290f8fd48b17c5dcc548db13e9566977165b83f1af4b01ba247c8a8fca475",
-          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          "sourceReference": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc:38d7ea4c68000:2dfdc1c35"
         }
       },
       "poolAddress": "0x1111111111111111111111111111111111111111",
       "revision": "1",
       "sellVolumeUsdlRaw": "0",
-      "seriesModelVersion": "qualified-exact-v2",
-      "snapshotId": "68769574-7bc7-5920-b2a3-cf85169257a5",
+      "seriesModelVersion": "qualified-mark-v3",
+      "snapshotId": "3a6e6f2d-c7e1-5d00-82f7-a32adb4e6e85",
       "start": "2023-11-14T22:10:00.000Z",
       "synthetic": false,
       "trades": "1",
       "uniqueTraderCount": "0",
       "volumeTokenRaw": "1000000000000000000",
       "volumeUsdlRaw": "1000000",
-      "algorithmVersion": "qualified-exact-v2",
+      "algorithmVersion": "qualified-mark-v3",
       "sourceWatermarkHeight": "110",
       "intervalEnd": "2023-11-14T22:15:00.000Z",
       "completenessStatus": "live_interval",

@@ -99,18 +99,31 @@ function displayRatio(numerator: string, denominator: string, supply?: Canonical
   return value;
 }
 
+const isMark = (candle: CanonicalCandle) => candle.seriesModelVersion === 'qualified-mark-v3';
+
+function markValuation(price: CanonicalCandle['close']): number {
+  const ref = price.source.sourceReference;
+  if (!ref || !/^[0-9a-f]{64}:[0-9a-f]{1,64}:[0-9a-f]{1,114}$/.test(ref))
+    throw new Error('Missing mark valuation');
+  const [, supply, value] = ref.split(':');
+  const raw = BigInt('0x' + value);
+  if (raw !== BigInt(price.numerator) * BigInt('0x' + supply) / BigInt(price.denominator))
+    throw new Error('Inconsistent mark valuation');
+  return displayRatio(raw.toString(), '1000000');
+}
+
 export function canonicalCandleToDisplayBar(
   value: unknown,
   mode: ChartMode = 'price',
   supply?: CanonicalSupply
 ): Bar {
   const candle = decodeV2Contract('Candle', value);
-  if (mode === 'mcap' && !supply)
+  if (mode === 'mcap' && !isMark(candle) && !supply)
     throw new Error('Market cap unavailable without verified token supply');
   const time = Date.parse(candle.start);
   if (!Number.isSafeInteger(time) || time < 0) throw new Error('Invalid canonical candle time');
   const convert = (price: CanonicalCandle['open']) =>
-    displayRatio(price.numerator, price.denominator, mode === 'mcap' ? supply : undefined);
+    mode === 'mcap' && isMark(candle) ? markValuation(price) : displayRatio(price.numerator, price.denominator, mode === 'mcap' ? supply : undefined);
   const base = candle.open.baseAsset,
     quote = candle.open.quoteAsset;
   if (
@@ -133,8 +146,8 @@ export function canonicalCandleToDisplayBar(
       price.quoteAsset.address?.toLowerCase() !== quote.address.toLowerCase() ||
       price.quoteAsset.chainId !== quote.chainId ||
       price.quoteAsset.decimals !== 6 ||
-      price.source.kind !== (development ? 'post_swap_spot' : 'gross_execution') ||
-      price.source.amountBasis !== (development ? 'effective_reserves' : 'paid_input') ||
+      price.source.kind !== (development || isMark(candle) ? 'post_swap_spot' : 'gross_execution') ||
+      price.source.amountBasis !== (development || isMark(candle) ? 'effective_reserves' : 'paid_input') ||
       price.source.position === null ||
       price.source.sourceEventId === null ||
       (!development && price.source.sourceReference === null)
@@ -714,8 +727,7 @@ async function historicalValuationBars(
   resolution: string,
   signal: AbortSignal,
   snapshotId?: string,
-  valuationOrigin?: string,
-  verifiedSupply?: CanonicalSupply
+  valuationOrigin?: string
 ): Promise<Map<string, Bar>> {
   const result = new Map<string, Bar>();
   if (!candles.length) return result;
@@ -753,8 +765,8 @@ async function historicalValuationBars(
     };
     const data = record(await response.json());
     if (
-      !((data.s === 'ok' && data.valuationAvailable === true) ||
-        (verifiedSupply && data.s === 'unavailable' && data.valuationAvailable === false)) ||
+      data.s !== 'ok' ||
+      data.valuationAvailable !== true ||
       data.valuationBasis !== 'total_supply_valuation' ||
       typeof data.snapshotId !== 'string' ||
       data.snapshotId.length === 0 ||
@@ -768,19 +780,6 @@ async function historicalValuationBars(
     for (let index = 0; index < windowCandles.length; index++) {
       const candle = windowCandles[index];
       const valuation = record(data.valuations[index]);
-      // The archive can lack a supply read even for a verified launch token.
-      // Only use unchanged issuance for an explicitly missing historical read.
-      if (
-        data.valuationAvailable === false &&
-        valuation.available === false &&
-        valuation.reason === 'historical_supply_unavailable' &&
-        valuation.valuationBasis === 'total_supply_valuation' &&
-        data.t[index] === Date.parse(candle.start) / 1000 &&
-        verifiedSupply && verifiedSupply.decimals === candle.close.baseAsset.decimals
-      ) {
-        result.set(`${candle.start}:${candle.revision}`, canonicalCandleToDisplayBar(candle, 'mcap', verifiedSupply));
-        continue;
-      }
       if (
         data.t[index] !== Date.parse(candle.start) / 1000 ||
         valuation.available !== true ||
@@ -963,12 +962,11 @@ export function exactChartRatio(numerator: string, denominator: string): string 
   return remainder === 0n ? `${whole}.${decimals}` : `${numerator}/${denominator}`;
 }
 /** One price list row; with `open` (the close before it) the row opens there, as the chart draws it. */
-export function canonicalCandleTableRow(value: unknown, open?: ChartPriceRatio, spotWad?: string | null): ChartTableRow {
+export function canonicalCandleTableRow(value: unknown, open?: ChartPriceRatio): ChartTableRow {
   const candle = decodeV2Contract('Candle', value);
   canonicalCandleToDisplayBar(candle);
   const price = (value: ChartPriceRatio) => exactChartRatio(value.numerator, value.denominator);
-  const opening = open ?? candle.open;
-  const close = spotWad ? { numerator: spotWad, denominator: '1000000000000000000' } : candle.close;
+  const opening = isMark(candle) ? candle.open : open ?? candle.open;
   const high = ratioBelow(candle.high, opening) ? opening : candle.high;
   const low = ratioBelow(opening, candle.low) ? opening : candle.low;
   return {
@@ -976,9 +974,9 @@ export function canonicalCandleTableRow(value: unknown, open?: ChartPriceRatio, 
     interval: candle.interval,
     revision: candle.revision,
     open: price(opening),
-    high: price(ratioBelow(high, close) ? close : high),
-    low: price(ratioBelow(close, low) ? close : low),
-    close: price(close),
+    high: price(high),
+    low: price(low),
+    close: price(candle.close),
     volumeUsdl: exactChartRatio(candle.volumeUsdlRaw, '1000000'),
     volumeTokenRaw: candle.volumeTokenRaw,
   };
@@ -1221,8 +1219,7 @@ export function createReplayUdfDatafeed(
               ? previous.close
               : starting && seriesFirst.get(candle.interval) === candle.start
                 ? starting.price
-                : undefined,
-            markedStats(candle)?.spotPriceWad
+                : undefined
           )
         );
       previous = candle;
@@ -1375,31 +1372,6 @@ export function createReplayUdfDatafeed(
   const currentStats = () => marketState?.stats ?? snapshotStats;
   const currentQuote = () => chartQuote(currentStats(), mode);
 
-  // The stats watermark may be a later trade in another pool. Match the actual
-  // latest fill, never the last element of an arbitrary history page.
-  function markedStats(candle: CanonicalCandle) {
-    const stats = currentStats();
-    const source = candle.close.source;
-    const position = source.position;
-    if (!stats || !position || stats.poolAddress.toLowerCase() !== poolAddress.toLowerCase())
-      return null;
-    const latest = marketState?.rows?.[0];
-    if (latest ? latest.eventId !== source.sourceEventId :
-      historyWatermark?.height !== position.height || historyWatermark.blockHash !== position.blockHash)
-      return null;
-    if (BigInt(stats.watermark.height) < BigInt(position.height) ||
-        (stats.watermark.height === position.height && stats.watermark.blockHash !== position.blockHash))
-      return null;
-    return stats;
-  }
-
-  function markClose(candle: CanonicalCandle, bar: Bar): Bar {
-    const quote = chartQuote(markedStats(candle), mode);
-    if (!quote) return bar;
-    const close = quote.value;
-    return { ...bar, close, high: Math.max(bar.high, close), low: Math.min(bar.low, close) };
-  }
-
   const display = (candle: CanonicalCandle) =>
     mode === 'price'
       ? canonicalCandleToDisplayBar(candle, 'price')
@@ -1433,7 +1405,7 @@ export function createReplayUdfDatafeed(
   /** The bar handed to the chart for `candle`: it opens at the close of the candle before it. */
   function drawn(candle: CanonicalCandle): Bar | undefined {
     const bar = display(candle);
-    return bar && markClose(candle, continuousBar(bar, openingValue(candle)));
+    return bar && (isMark(candle) ? bar : continuousBar(bar, openingValue(candle)));
   }
   function readStartingReference(origin: string | undefined): Promise<void> {
     startingRead ??= (async () => {
@@ -1560,19 +1532,14 @@ export function createReplayUdfDatafeed(
     if (!candles.length) return;
     if (valuationError !== undefined) throw valuationError;
     try {
-      const valued = candles.every(
-        (candle) => candle.seriesModelVersion === 'development-positioned-candles-v1'
-      )
-        ? await historicalDevelopmentValuationBars(candles, signal)
-        : await historicalValuationBars(
-            candles,
-            resolution,
-            signal,
-            snapshotId,
-            authority?.valuationOrigin,
-            currentStats()?.supplyValuationQuality === 'verified' &&
-              currentStats()?.totalSupplyRaw === supply?.raw ? supply : undefined
-          );
+      const valued = candles.every(isMark)
+        ? new Map(candles.map(candle => [
+            `${candle.start}:${candle.revision}`,
+            canonicalCandleToDisplayBar(candle, 'mcap'),
+          ]))
+        : candles.every(candle => candle.seriesModelVersion === 'development-positioned-candles-v1')
+          ? await historicalDevelopmentValuationBars(candles, signal)
+          : await historicalValuationBars(candles, resolution, signal, snapshotId, authority?.valuationOrigin);
       signal.throwIfAborted();
       if (disposed) return;
       if (valuations.size + valued.size > CHART_WINDOW_CANDLES) valuations.clear();
@@ -1808,7 +1775,8 @@ export function createReplayUdfDatafeed(
         // candle with the page. A live read that already knows an earlier candle needs no read.
         const first = items[0];
         let predecessor: CanonicalCandle | null | undefined;
-        if (seriesFirst.get(first.interval) === first.start) predecessor = null;
+        if (isMark(first)) predecessor = undefined;
+        else if (seriesFirst.get(first.interval) === first.start) predecessor = null;
         else if (!live || !knownBefore(first.interval, Date.parse(first.start))) {
           predecessor = await readPredecessor(
             resolution,
@@ -2330,8 +2298,7 @@ export function createReplayUdfDatafeed(
             const bar = display(candle);
             if (!bar)
               throw new Error('Historical total supply valuation unavailable for candle revision');
-            const continuous = continuousBar(bar, previous ? previous.close : openingValue(candle));
-            bars.push(markClose(candle, continuous));
+            bars.push(isMark(candle) ? bar : continuousBar(bar, previous ? previous.close : openingValue(candle)));
             previous = bar;
           }
           for (const sub of owners)

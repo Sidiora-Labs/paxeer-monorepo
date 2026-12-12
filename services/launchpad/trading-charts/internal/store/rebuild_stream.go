@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"math/big"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/mark"
 	"strconv"
 	"time"
 
@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// These are the persisted qualified-exact-v2 fields, in their producer's wire
+// These are the persisted qualified-mark-v3 fields, in their producer's wire
 // order. Hashing the typed snapshot preserves the canonical snapshot identity.
 type rebuildOrder struct {
 	Height           uint64 `json:"height"`
@@ -27,45 +27,47 @@ type rebuildPrice struct {
 	Denominator string `json:"denominator"`
 }
 type rebuildPriceSource struct {
+	Mark          *mark.Point               `json:"mark,omitempty"`
 	SourceFillID  string                    `json:"sourceFillId"`
 	Position      accounting.SourcePosition `json:"position"`
 	ActualEmitter string                    `json:"actualEmitter"`
 	Provenance    accounting.Provenance     `json:"provenance"`
 }
 type rebuildSnapshot struct {
-	PoolAddress              string             `json:"poolAddress"`
-	Interval                 string             `json:"interval"`
-	Start                    int64              `json:"start"`
-	Open                     rebuildPrice       `json:"open"`
-	High                     rebuildPrice       `json:"high"`
-	Low                      rebuildPrice       `json:"low"`
-	Close                    rebuildPrice       `json:"close"`
-	FirstPosition            rebuildOrder       `json:"firstPosition"`
-	LastPosition             rebuildOrder       `json:"lastPosition"`
-	VolumeUsdlRaw            string             `json:"volumeUsdlRaw"`
-	VolumeTokenRaw           string             `json:"volumeTokenRaw"`
-	BuyVolumeUsdlRaw         string             `json:"buyVolumeUsdlRaw"`
-	SellVolumeUsdlRaw        string             `json:"sellVolumeUsdlRaw"`
-	Trades                   uint64             `json:"trades"`
-	Revision                 uint64             `json:"revision"`
-	UniqueTraders            uint64             `json:"uniqueTraderCount"`
-	Token                    accounting.Asset   `json:"token"`
-	Settlement               accounting.Asset   `json:"settlement"`
-	OpenSource               rebuildPriceSource `json:"openSource"`
-	HighSource               rebuildPriceSource `json:"highSource"`
-	LowSource                rebuildPriceSource `json:"lowSource"`
-	CloseSource              rebuildPriceSource `json:"closeSource"`
-	UnknownActorTradeCount   uint64             `json:"unknownActorTradeCount"`
-	ActorSemantics           string             `json:"actorSemantics"`
-	AlgorithmVersion         string             `json:"algorithmVersion"`
-	SourceWatermarkHeight    uint64             `json:"sourceWatermarkHeight"`
-	SourceWatermarkTimestamp int64              `json:"sourceWatermarkTimestamp"`
-	IntervalEnd              int64              `json:"intervalEnd"`
-	CompletenessStatus       string             `json:"completenessStatus"`
-	Synthetic                bool               `json:"synthetic"`
-	Provenance               string             `json:"provenance"`
-	DisplayRevision          uint64             `json:"displayRevision"`
-	CorrectionReason         string             `json:"correctionReason,omitempty"`
+	PoolAddress              string                     `json:"poolAddress"`
+	Interval                 string                     `json:"interval"`
+	Start                    int64                      `json:"start"`
+	Open                     rebuildPrice               `json:"open"`
+	High                     rebuildPrice               `json:"high"`
+	Low                      rebuildPrice               `json:"low"`
+	Close                    rebuildPrice               `json:"close"`
+	FirstPosition            rebuildOrder               `json:"firstPosition"`
+	LastPosition             rebuildOrder               `json:"lastPosition"`
+	VolumeUsdlRaw            string                     `json:"volumeUsdlRaw"`
+	VolumeTokenRaw           string                     `json:"volumeTokenRaw"`
+	BuyVolumeUsdlRaw         string                     `json:"buyVolumeUsdlRaw"`
+	SellVolumeUsdlRaw        string                     `json:"sellVolumeUsdlRaw"`
+	Trades                   uint64                     `json:"trades"`
+	Revision                 uint64                     `json:"revision"`
+	UniqueTraders            uint64                     `json:"uniqueTraderCount"`
+	FirstFill                *accounting.SourcePosition `json:"firstFill,omitempty"`
+	Token                    accounting.Asset           `json:"token"`
+	Settlement               accounting.Asset           `json:"settlement"`
+	OpenSource               rebuildPriceSource         `json:"openSource"`
+	HighSource               rebuildPriceSource         `json:"highSource"`
+	LowSource                rebuildPriceSource         `json:"lowSource"`
+	CloseSource              rebuildPriceSource         `json:"closeSource"`
+	UnknownActorTradeCount   uint64                     `json:"unknownActorTradeCount"`
+	ActorSemantics           string                     `json:"actorSemantics"`
+	AlgorithmVersion         string                     `json:"algorithmVersion"`
+	SourceWatermarkHeight    uint64                     `json:"sourceWatermarkHeight"`
+	SourceWatermarkTimestamp int64                      `json:"sourceWatermarkTimestamp"`
+	IntervalEnd              int64                      `json:"intervalEnd"`
+	CompletenessStatus       string                     `json:"completenessStatus"`
+	Synthetic                bool                       `json:"synthetic"`
+	Provenance               string                     `json:"provenance"`
+	DisplayRevision          uint64                     `json:"displayRevision"`
+	CorrectionReason         string                     `json:"correctionReason,omitempty"`
 }
 
 func rebuildTimestamp(seconds int64) (string, error) {
@@ -88,7 +90,11 @@ func rebuildOrderMatches(p accounting.SourcePosition, o rebuildOrder) bool {
 func rebuildCanonicalPayload(ctx context.Context, tx pgx.Tx, schema string, bar rebuildSnapshot) ([]byte, error) {
 	durations := map[string]int64{"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400, "1w": 604800}
 	duration := durations[bar.Interval]
-	if bar.AlgorithmVersion != "qualified-exact-v2" || bar.Synthetic || bar.Provenance != "actual_trade" || bar.Trades == 0 || bar.Revision == 0 || bar.DisplayRevision == 0 || bar.ActorSemantics != "canonical_swap_actor_v1" || duration == 0 || bar.IntervalEnd-bar.Start != duration || !rebuildOrderMatches(bar.OpenSource.Position, bar.FirstPosition) || !rebuildOrderMatches(bar.CloseSource.Position, bar.LastPosition) {
+	first := bar.OpenSource.Position
+	if bar.FirstFill != nil {
+		first = *bar.FirstFill
+	}
+	if bar.AlgorithmVersion != mark.Algorithm || bar.Synthetic || bar.Provenance != "actual_trade" || bar.Trades == 0 || bar.Revision == 0 || bar.DisplayRevision == 0 || bar.ActorSemantics != "canonical_swap_actor_v1" || duration == 0 || bar.IntervalEnd-bar.Start != duration || !rebuildOrderMatches(first, bar.FirstPosition) || !rebuildOrderMatches(bar.CloseSource.Position, bar.LastPosition) {
 		return nil, ErrIntegrity
 	}
 	start, err := rebuildTimestamp(bar.Start)
@@ -124,17 +130,14 @@ func rebuildCanonicalPayload(ctx context.Context, tx pgx.Tx, schema string, bar 
 		if fill.SourceFillID != ref.SourceFillID || fill.Position != ref.Position || fill.ActualEmitter != ref.ActualEmitter || fill.Provenance != ref.Provenance || fill.PoolAddress != bar.PoolAddress || fill.Token != bar.Token || fill.Settlement != bar.Settlement {
 			return nil, ErrIntegrity
 		}
-		n, ok := new(big.Int).SetString(fill.USDLAmountRaw, 10)
-		if !ok {
+		point, err := mark.Read(ctx, tx, fill)
+		if err != nil || ref.Mark == nil || point != *ref.Mark {
 			return nil, ErrIntegrity
 		}
-		d, ok := new(big.Int).SetString(fill.TokenAmountRaw, 10)
-		if !ok || d.Sign() <= 0 {
-			return nil, ErrIntegrity
+		price, err := point.Price()
+		if err != nil {
+			return nil, err
 		}
-		n.Mul(n, new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(fill.Token.Decimals)), nil))
-		d.Mul(d, big.NewInt(1000000))
-		price := new(big.Rat).SetFrac(n, d)
 		if prices[i].Numerator != price.Num().String() || prices[i].Denominator != price.Denom().String() {
 			return nil, ErrIntegrity
 		}
@@ -146,8 +149,8 @@ func rebuildCanonicalPayload(ctx context.Context, tx pgx.Tx, schema string, bar 
 		if err != nil {
 			return nil, err
 		}
-		position, identity, receipt := rebuildPosition(ref.Position), ref.SourceFillID, fill.Provenance.ReceiptSHA256
-		mapped[i] = interfaces.Price{Numerator: interfaces.PriceComponent(prices[i].Numerator), Denominator: interfaces.PositivePriceComponent(prices[i].Denominator), BaseAsset: rebuildAsset(bar.Token), QuoteAsset: rebuildAsset(bar.Settlement), Source: interfaces.PriceSource{Kind: "gross_execution", AmountBasis: "paid_input", SourceEventId: &identity, Position: &position, ObservedAt: observed, SourceReference: &receipt}}
+		position, identity, receipt := rebuildPosition(ref.Position), ref.SourceFillID, point.Reference(fill.Provenance.ReceiptSHA256)
+		mapped[i] = interfaces.Price{Numerator: interfaces.PriceComponent(prices[i].Numerator), Denominator: interfaces.PositivePriceComponent(prices[i].Denominator), BaseAsset: rebuildAsset(bar.Token), QuoteAsset: rebuildAsset(bar.Settlement), Source: interfaces.PriceSource{Kind: "post_swap_spot", AmountBasis: "effective_reserves", SourceEventId: &identity, Position: &position, ObservedAt: observed, SourceReference: &receipt}}
 	}
 	raw, err := json.Marshal(bar)
 	if err != nil {
@@ -158,7 +161,7 @@ func rebuildCanonicalPayload(ctx context.Context, tx pgx.Tx, schema string, bar 
 	hash[8] = (hash[8] & 0x3f) | 0x80
 	snapshot := fmt.Sprintf("%x-%x-%x-%x-%x", hash[:4], hash[4:6], hash[6:8], hash[8:10], hash[10:16])
 	unique := interfaces.UInt256(strconv.FormatUint(bar.UniqueTraders, 10))
-	candle := interfaces.Candle{PoolAddress: bar.PoolAddress, Interval: bar.Interval, Start: start, Open: mapped[0], High: mapped[1], Low: mapped[2], Close: mapped[3], VolumeUsdlRaw: interfaces.AggregateUInt(bar.VolumeUsdlRaw), VolumeTokenRaw: interfaces.AggregateUInt(bar.VolumeTokenRaw), BuyVolumeUsdlRaw: interfaces.AggregateUInt(bar.BuyVolumeUsdlRaw), SellVolumeUsdlRaw: interfaces.AggregateUInt(bar.SellVolumeUsdlRaw), Trades: interfaces.PositiveUInt256(strconv.FormatUint(bar.Trades, 10)), Revision: interfaces.PositiveUInt256(strconv.FormatUint(bar.Revision, 10)), Coverage: coverage, FirstPosition: rebuildPosition(bar.OpenSource.Position), LastPosition: rebuildPosition(bar.CloseSource.Position), SeriesModelVersion: bar.AlgorithmVersion, SnapshotId: snapshot, UniqueTraderCount: &unique}
+	candle := interfaces.Candle{PoolAddress: bar.PoolAddress, Interval: bar.Interval, Start: start, Open: mapped[0], High: mapped[1], Low: mapped[2], Close: mapped[3], VolumeUsdlRaw: interfaces.AggregateUInt(bar.VolumeUsdlRaw), VolumeTokenRaw: interfaces.AggregateUInt(bar.VolumeTokenRaw), BuyVolumeUsdlRaw: interfaces.AggregateUInt(bar.BuyVolumeUsdlRaw), SellVolumeUsdlRaw: interfaces.AggregateUInt(bar.SellVolumeUsdlRaw), Trades: interfaces.PositiveUInt256(strconv.FormatUint(bar.Trades, 10)), Revision: interfaces.PositiveUInt256(strconv.FormatUint(bar.Revision, 10)), Coverage: coverage, FirstPosition: rebuildPosition(first), LastPosition: rebuildPosition(bar.CloseSource.Position), SeriesModelVersion: bar.AlgorithmVersion, SnapshotId: snapshot, UniqueTraderCount: &unique}
 	payload, err := json.Marshal(candle)
 	if err != nil {
 		return nil, err
