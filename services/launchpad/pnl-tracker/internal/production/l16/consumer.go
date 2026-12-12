@@ -312,6 +312,8 @@ func (c *AccountingConsumer) consumeOrdered(ctx context.Context, subject string,
 					return err
 				}
 			}
+			// The stream proof joins the use row. Stage it before projection
+			// and fence the whole transaction in Advance.
 			if concrete, ok := c.authority.(*BaselineAuthority); ok {
 				if err := concrete.persistFreshUseTx(ctx, tx, baselineProof); err != nil {
 					return err
@@ -330,7 +332,14 @@ func (c *AccountingConsumer) consumeOrdered(ctx context.Context, subject string,
 			return nil
 		},
 		Advance: func(ctx context.Context, tx pgx.Tx, envelope delivery.Envelope, g delivery.GuardedPosition) error {
-			return c.partitions.AdvanceTx(ctx, tx, g)
+			if err := c.partitions.AdvanceTx(ctx, tx, g); err != nil {
+				return err
+			}
+			// Duplicates skip Effect but still require the observed fence.
+			if concrete, ok := c.authority.(*BaselineAuthority); ok {
+				return concrete.fenceSourceLease(ctx, tx, baselineProof.sourceOwner, baselineProof.sourceEpoch)
+			}
+			return nil
 		},
 	})
 }

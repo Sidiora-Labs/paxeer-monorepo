@@ -239,7 +239,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if e != nil {
 			return nil, e
 		}
-		baselineAhead, e = inventory.NewBaselineAhead(authority, archiveAuthority, 32)
+		baselineAhead, e = inventory.NewBaselineAhead(authority, archiveAuthority, inventory.MaxBaselinePairs)
 		if e != nil {
 			return nil, e
 		}
@@ -504,6 +504,8 @@ func (a *App) startBackgroundJobs(ctx context.Context) {
 	})
 }
 
+const baselineJob = "inventory baseline ahead"
+
 // loop runs fn every interval until ctx is cancelled, logging (not
 // propagating) errors so a transient failure never kills the loop. Each
 // consecutive failed pass doubles the wait before the next one, up to
@@ -517,6 +519,9 @@ func (a *App) loop(ctx context.Context, interval time.Duration, name string, fn 
 	var lastError time.Time
 	delay := interval
 	for {
+		if name == baselineJob && a.baselineAhead != nil {
+			delay = a.baselineAhead.NextDelay()
+		}
 		if ctx.Err() != nil || !a.backgroundJobPause(ctx, name, delay) || ctx.Err() != nil {
 			return
 		}
@@ -635,7 +640,7 @@ func runConfigured(parent context.Context, cfg config.Config, logger *slog.Logge
 				return
 			}
 			defer release()
-			app.loop(ctx, 250*time.Millisecond, "inventory baseline ahead", app.baselineAhead.Drain)
+			app.loop(ctx, 250*time.Millisecond, baselineJob, app.baselineAhead.Drain)
 		}()
 	}
 	if !app.startAccountingJobs(ctx, runtimeErr, cancel, inventory.NewInventoryCatchUp(app.accounting)) {

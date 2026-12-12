@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -116,11 +118,18 @@ func (a *BaselineAuthority) observeSourceLease(ctx context.Context, tx pgx.Tx) (
 	return owner, epoch, err
 }
 
+// Only take the share lock at the commit boundary. PostgreSQL 17+ also
+// limits the entire remaining transaction, including client idle time.
+// Keep this below the indexer's 100ms interactive lock timeout.
 func (a *BaselineAuthority) sourceLease(ctx context.Context, tx pgx.Tx) (string, int64, error) {
+	if _, err := tx.Exec(ctx, "SELECT set_config('lock_timeout','5ms',true),set_config('statement_timeout','40ms',true),set_config('transaction_timeout','75ms',true)"); err != nil {
+		return "", 0, err
+	}
 	var owner string
 	var epoch int64
 	err := tx.QueryRow(ctx, `SELECT owner_instance,fence_token FROM indexer.lock_ingest_lease_v1($1)`, a.sourceStream).Scan(&owner, &epoch)
-	if errors.Is(err, pgx.ErrNoRows) {
+	var pgErr *pgconn.PgError
+	if errors.Is(err, pgx.ErrNoRows) || errors.As(err, &pgErr) && (pgErr.Code == "55P03" || pgErr.Code == "57014" || pgErr.Code == "25P04") {
 		return "", 0, delivery.ErrLease
 	}
 	return owner, epoch, err
@@ -215,6 +224,71 @@ func (a *BaselineAuthority) verifiedMovements(ctx context.Context, tx pgx.Tx, to
 	if err != nil {
 		return nil, "", "", err
 	}
+	moves, err := a.indexedMovements(ctx, tx, token, start, end)
+	if err != nil {
+		return nil, "", "", err
+	}
+	return a.verifyNodeMovements(ctx, token, nodeStart, end, blocks, moves)
+}
+
+func (a *BaselineAuthority) indexedMovements(ctx context.Context, tx pgx.Tx, token string, start, end int64) ([]movement, error) {
+	known := map[string]movement{}
+	result := make([]movement, 0)
+	rows, err := tx.Query(ctx, `SELECT t.transaction_hash,t.log_index,t.height,t.transaction_index,t.block_hash,t.from_address,t.to_address,t.amount_raw,r.emitter,r.topics,r.data,c.block_hash FROM indexer.indexer_token_transfers_v1 t JOIN indexer.indexer_raw_logs_v1 r ON r.chain_id=t.chain_id AND r.transaction_hash=t.transaction_hash AND r.log_index=t.log_index JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=t.chain_id AND c.stream_id=$4 AND c.height=t.height WHERE t.chain_id=125 AND t.token=$1 AND t.height BETWEEN $2 AND $3 ORDER BY t.height,t.transaction_index,t.log_index`, token, start, end, a.sourceStream)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var m movement
+		var logIndex, txIndex int64
+		var emitter, blockHash string
+		var topicsRaw, data []byte
+		if err = rows.Scan(&m.TransactionHash, &logIndex, &m.Height, &txIndex, &m.BlockHash, &m.From, &m.To, &m.Amount, &emitter, &topicsRaw, &data, &blockHash); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if m.Height < 0 || logIndex < 0 || logIndex > 1<<32-1 || txIndex < 0 || txIndex > 1<<32-1 || emitter != token {
+			rows.Close()
+			return nil, delivery.ErrIntegrity
+		}
+		m.LogIndex = uint32(logIndex)
+		m.TransactionIndex = uint32(txIndex)
+		var topics []string
+		if err = json.Unmarshal(topicsRaw, &topics); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if len(topics) != 3 {
+			rows.Close()
+			return nil, delivery.ErrIntegrity
+		}
+		reconstructed := types.Log{Address: common.HexToAddress(emitter), Topics: []common.Hash{common.HexToHash(topics[0]), common.HexToHash(topics[1]), common.HexToHash(topics[2])}, Data: data, BlockNumber: uint64(m.Height), TxHash: common.HexToHash(m.TransactionHash), TxIndex: uint(m.TransactionIndex), BlockHash: common.HexToHash(m.BlockHash), Index: uint(m.LogIndex)}
+		decoded, decodeErr := decodeTransfer(reconstructed)
+		if decodeErr != nil || decoded != m || blockHash != m.BlockHash {
+			rows.Close()
+			return nil, delivery.ErrIntegrity
+		}
+		key := m.TransactionHash + ":" + strconv.FormatUint(uint64(m.LogIndex), 10)
+		if _, exists := known[key]; exists {
+			rows.Close()
+			return nil, delivery.ErrIntegrity
+		}
+		known[key] = m
+		if len(known) > 100000 {
+			rows.Close()
+			return nil, ErrBaselineUnavailable
+		}
+		result = append(result, m)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func (a *BaselineAuthority) verifyNodeMovements(ctx context.Context, token string, nodeStart, end int64, blocks map[int64]string, result []movement) ([]movement, string, string, error) {
 	chain, err := a.rpc.ChainID(ctx)
 	if err != nil {
 		return nil, "", "", err
@@ -236,76 +310,18 @@ func (a *BaselineAuthority) verifiedMovements(ctx context.Context, tx pgx.Tx, to
 	if len(logs) > 100000 {
 		return nil, "", "", ErrBaselineUnavailable
 	}
-	known := map[string]movement{}
-	result := make([]movement, 0)
-	rows, err := tx.Query(ctx, `SELECT t.transaction_hash,t.log_index,t.height,t.transaction_index,t.block_hash,t.from_address,t.to_address,t.amount_raw,r.emitter,r.topics,r.data,c.block_hash FROM indexer.indexer_token_transfers_v1 t JOIN indexer.indexer_raw_logs_v1 r ON r.chain_id=t.chain_id AND r.transaction_hash=t.transaction_hash AND r.log_index=t.log_index JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=t.chain_id AND c.stream_id=$4 AND c.height=t.height WHERE t.chain_id=125 AND t.token=$1 AND t.height BETWEEN $2 AND $3 ORDER BY t.height,t.transaction_index,t.log_index`, token, start, end, a.sourceStream)
-	if err != nil {
-		return nil, "", "", err
+	offset := 0
+	for offset < len(result) && result[offset].Height < nodeStart {
+		offset++
 	}
-	for rows.Next() {
-		var m movement
-		var logIndex, txIndex int64
-		var emitter, blockHash string
-		var topicsRaw, data []byte
-		if err = rows.Scan(&m.TransactionHash, &logIndex, &m.Height, &txIndex, &m.BlockHash, &m.From, &m.To, &m.Amount, &emitter, &topicsRaw, &data, &blockHash); err != nil {
-			rows.Close()
-			return nil, "", "", err
-		}
-		if m.Height < 0 || logIndex < 0 || logIndex > 1<<32-1 || txIndex < 0 || txIndex > 1<<32-1 || emitter != token {
-			rows.Close()
-			return nil, "", "", delivery.ErrIntegrity
-		}
-		m.LogIndex = uint32(logIndex)
-		m.TransactionIndex = uint32(txIndex)
-		var topics []string
-		if err = json.Unmarshal(topicsRaw, &topics); err != nil {
-			rows.Close()
-			return nil, "", "", err
-		}
-		if len(topics) != 3 {
-			rows.Close()
-			return nil, "", "", delivery.ErrIntegrity
-		}
-		reconstructed := types.Log{Address: common.HexToAddress(emitter), Topics: []common.Hash{common.HexToHash(topics[0]), common.HexToHash(topics[1]), common.HexToHash(topics[2])}, Data: data, BlockNumber: uint64(m.Height), TxHash: common.HexToHash(m.TransactionHash), TxIndex: uint(m.TransactionIndex), BlockHash: common.HexToHash(m.BlockHash), Index: uint(m.LogIndex)}
-		decoded, decodeErr := decodeTransfer(reconstructed)
-		if decodeErr != nil || decoded != m || blockHash != m.BlockHash {
-			rows.Close()
-			return nil, "", "", delivery.ErrIntegrity
-		}
-		key := m.TransactionHash + ":" + strconv.FormatUint(uint64(m.LogIndex), 10)
-		if _, exists := known[key]; exists {
-			rows.Close()
-			return nil, "", "", delivery.ErrIntegrity
-		}
-		known[key] = m
-		if len(known) > 100000 {
-			rows.Close()
-			return nil, "", "", ErrBaselineUnavailable
-		}
-		if m.Height < nodeStart {
-			result = append(result, m)
-		}
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return nil, "", "", err
-	}
-	if len(known)-len(result) != len(logs) {
+	if len(result)-offset != len(logs) {
 		return nil, "", "", delivery.ErrGap
 	}
-	seen := map[string]bool{}
-	for _, log := range logs {
+	for i, log := range logs {
 		m, decodeErr := decodeTransfer(log)
-		if decodeErr != nil || strings.ToLower(log.Address.Hex()) != token || m.Height < nodeStart || m.Height > end || blocks[m.Height] != m.BlockHash {
+		if decodeErr != nil || strings.ToLower(log.Address.Hex()) != token || m.Height < nodeStart || m.Height > end || blocks[m.Height] != m.BlockHash || result[offset+i] != m {
 			return nil, "", "", delivery.ErrIntegrity
 		}
-		key := m.TransactionHash + ":" + strconv.FormatUint(uint64(m.LogIndex), 10)
-		if seen[key] || known[key] != m {
-			return nil, "", "", delivery.ErrIntegrity
-		}
-		seen[key] = true
-		result = append(result, m)
 	}
 	for i := 1; i < len(result); i++ {
 		x, y := result[i-1], result[i]
@@ -393,6 +409,31 @@ func factoryCreationSupply(movements []movement, creationTx, factory, pool strin
 	return supply, nil
 }
 
+type creationFacts struct {
+	height                      int64
+	blockHash, pool, creationTx string
+	movements                   []movement
+}
+
+// Re-read the exact same single-block proof under the final fence. Neither
+// this function nor its callees may use the node.
+func (a *BaselineAuthority) creationFacts(ctx context.Context, tx pgx.Tx, token string) (creationFacts, error) {
+	var f creationFacts
+	err := tx.QueryRow(ctx, `SELECT height,block_hash,pool,transaction_hash FROM indexer.indexer_canonical_creations_v1 WHERE token=$1`, token).Scan(&f.height, &f.blockHash, &f.pool, &f.creationTx)
+	if err != nil {
+		return f, err
+	}
+	blocks, err := a.coverage(ctx, tx, f.height, f.height)
+	if err != nil {
+		return f, err
+	}
+	if blocks[f.height] != f.blockHash {
+		return f, delivery.ErrIntegrity
+	}
+	f.movements, err = a.indexedMovements(ctx, tx, token, f.height, f.height)
+	return f, err
+}
+
 func (a *BaselineAuthority) Capture(ctx context.Context, wallet, token string) (accounting.Digest, error) {
 	if !address.MatchString(wallet) || !address.MatchString(token) || wallet == "0x"+strings.Repeat("0", 40) || token == "0x"+strings.Repeat("0", 40) {
 		return "", ErrBaselineUnavailable
@@ -409,21 +450,22 @@ func (a *BaselineAuthority) Capture(ctx context.Context, wallet, token string) (
 			return "", err
 		}
 	}
-	var height int64
-	var blockHash, pool, creationTx string
-	if err = tx.QueryRow(bounded, `SELECT height,block_hash,pool,transaction_hash FROM indexer.indexer_canonical_creations_v1 WHERE token=$1`, token).Scan(&height, &blockHash, &pool, &creationTx); err != nil {
-		return "", err
-	}
-	owner, epoch, err := a.sourceLease(bounded, tx)
+	owner, epoch, err := a.observeSourceLease(bounded, tx)
 	if err != nil {
 		return "", err
 	}
-	movements, movementDigest, checkpointHash, err := a.verifiedMovements(bounded, tx, token, height, height)
+	facts, err := a.creationFacts(bounded, tx, token)
 	if err != nil {
 		return "", err
 	}
-	if checkpointHash != blockHash {
-		return "", delivery.ErrIntegrity
+	if err = tx.Commit(bounded); err != nil {
+		return "", err
+	}
+
+	height, blockHash, pool, creationTx := facts.height, facts.blockHash, facts.pool, facts.creationTx
+	movements, movementDigest, _, err := a.verifyNodeMovements(bounded, token, height, height, map[int64]string{height: blockHash}, facts.movements)
+	if err != nil {
+		return "", err
 	}
 	for _, m := range movements {
 		if m.From == wallet || m.To == wallet {
@@ -468,17 +510,42 @@ func (a *BaselineAuthority) Capture(ctx context.Context, wallet, token string) (
 		return "", err
 	}
 	digest := accounting.Digest(delivery.Hash(raw))
-	if _, err = tx.Exec(bounded, "INSERT INTO "+a.table("inventory_l16_baselines")+`(baseline_digest,consumer_id,projection_generation,partition,wallet,token,creation_height,creation_block_hash,source_stream,source_owner,source_epoch,movement_digest,observed_balance_raw,attestation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'0',$13) ON CONFLICT DO NOTHING`, string(digest), a.consumerID, a.generation, att.Partition, wallet, token, height, blockHash, a.sourceStream, owner, epoch, movementDigest, raw); err != nil {
+	final, cancelFinal := context.WithTimeout(bounded, 75*time.Millisecond)
+	defer cancelFinal()
+	tx, err = a.pool.Begin(final)
+	if err != nil {
+		return "", err
+	}
+	defer inventoryRollback(tx)
+	if a.epochGuard != nil {
+		if err = a.epochGuard(final, tx); err != nil {
+			return "", err
+		}
+	}
+	if err = a.fenceSourceLease(final, tx, owner, epoch); err != nil {
+		return "", err
+	}
+	current, err := a.creationFacts(final, tx, token)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", delivery.ErrGap
+	}
+	if err != nil {
+		return "", err
+	}
+	if current.height != height || current.blockHash != blockHash || current.pool != pool || current.creationTx != creationTx || !slices.Equal(current.movements, movements) {
+		return "", delivery.ErrGap
+	}
+	if _, err = tx.Exec(final, "INSERT INTO "+a.table("inventory_l16_baselines")+`(baseline_digest,consumer_id,projection_generation,partition,wallet,token,creation_height,creation_block_hash,source_stream,source_owner,source_epoch,movement_digest,observed_balance_raw,attestation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'0',$13) ON CONFLICT DO NOTHING`, string(digest), a.consumerID, a.generation, att.Partition, wallet, token, height, blockHash, a.sourceStream, owner, epoch, movementDigest, raw); err != nil {
 		return "", err
 	}
 	var stored []byte
-	if err = tx.QueryRow(bounded, "SELECT attestation FROM "+a.table("inventory_l16_baselines")+" WHERE baseline_digest=$1", string(digest)).Scan(&stored); err != nil {
+	if err = tx.QueryRow(final, "SELECT attestation FROM "+a.table("inventory_l16_baselines")+" WHERE baseline_digest=$1", string(digest)).Scan(&stored); err != nil {
 		return "", err
 	}
 	if !bytes.Equal(stored, raw) {
 		return "", delivery.ErrIntegrity
 	}
-	finalOwner, finalEpoch, err := a.sourceLease(bounded, tx)
+	finalOwner, finalEpoch, err := a.observeSourceLease(final, tx)
 	if err != nil {
 		return "", err
 	}
@@ -486,18 +553,18 @@ func (a *BaselineAuthority) Capture(ctx context.Context, wallet, token string) (
 		return "", delivery.ErrLease
 	}
 	if a.epochGuard != nil {
-		if err = a.epochGuard(bounded, tx); err != nil {
+		if err = a.epochGuard(final, tx); err != nil {
 			return "", err
 		}
 	}
-	return digest, tx.Commit(bounded)
+	return digest, tx.Commit(final)
 }
 
 func (a *BaselineAuthority) readBaseline(ctx context.Context, tx pgx.Tx, partition string) (baselineAttestation, string, error) {
 	var att baselineAttestation
 	var raw []byte
 	var digest string
-	owner, epoch, err := a.sourceLease(ctx, tx)
+	owner, epoch, err := a.observeSourceLease(ctx, tx)
 	if err != nil {
 		return att, "", err
 	}
@@ -533,7 +600,7 @@ const maxNamedBaselines = 256
 // and stream, and all rows must attest the same wallet, token, pool and
 // creation block: they differ only in the lease they were issued under.
 func (a *BaselineAuthority) readNamedBaselines(ctx context.Context, tx pgx.Tx, partition string) ([]issuedBaseline, string, int64, error) {
-	owner, epoch, err := a.sourceLease(ctx, tx)
+	owner, epoch, err := a.observeSourceLease(ctx, tx)
 	if err != nil {
 		return nil, "", 0, err
 	}
@@ -599,14 +666,14 @@ func (a *BaselineAuthority) VerifyBootstrapTx(ctx context.Context, tx pgx.Tx, in
 	if tx == nil || in.Lease.Key.ConsumerID != a.consumerID || in.Lease.Key.ProjectionGeneration != a.generation || in.Lease.Key.PartitionKind != sourceInventory || in.Lease.Owner != a.owner || in.NextSequence != "1" || in.PreviousEffectIdentity != "" {
 		return delivery.ErrIntegrity
 	}
-	_, digest, err := a.readBaseline(ctx, tx, in.Lease.Key.PartitionKey)
+	att, digest, err := a.readBaseline(ctx, tx, in.Lease.Key.PartitionKey)
 	if err != nil {
 		return err
 	}
 	if digest != string(in.CheckpointDigest) {
 		return delivery.ErrIntegrity
 	}
-	return nil
+	return a.fenceSourceLease(ctx, tx, att.SourceOwner, att.SourceEpoch)
 }
 
 type qualifiedBaselineUse struct {
@@ -773,18 +840,12 @@ func (a *BaselineAuthority) qualifyFreshTx(ctx context.Context, tx pgx.Tx, gener
 		return err
 	}
 	digest := delivery.Hash(raw)
+	// The consumer fences the actual effect after its projection work.
 	if qualified != nil {
 		*qualified = qualifiedBaselineUse{issuer: a, tx: tx, value: use, raw: append([]byte(nil), raw...), digest: digest, sourceOwner: leaseOwner, sourceEpoch: leaseEpoch}
+		return nil
 	}
-	// The source lease the named baselines were read under must still hold.
-	finalOwner, finalEpoch, err := a.sourceLease(bounded, tx)
-	if err != nil {
-		return err
-	}
-	if finalOwner != leaseOwner || finalEpoch != leaseEpoch {
-		return delivery.ErrLease
-	}
-	return nil
+	return a.fenceSourceLease(bounded, tx, leaseOwner, leaseEpoch)
 }
 
 func (a *BaselineAuthority) persistFreshUseTx(ctx context.Context, tx pgx.Tx, q qualifiedBaselineUse) error {
@@ -795,20 +856,13 @@ func (a *BaselineAuthority) persistFreshUseTx(ctx context.Context, tx pgx.Tx, q 
 	if err := json.Unmarshal(q.raw, &decoded); err != nil || decoded != q.value {
 		return delivery.ErrIntegrity
 	}
-	owner, epoch, err := a.sourceLease(ctx, tx)
-	if err != nil {
-		return err
-	}
-	if owner != q.sourceOwner || epoch != q.sourceEpoch {
-		return delivery.ErrLease
-	}
 	u := q.value
-	if _, err = tx.Exec(ctx, "INSERT INTO "+a.table("inventory_l16_baseline_uses")+`(projection_generation,partition,effect_identity,owner_epoch,baseline_digest,checkpoint_height,checkpoint_hash,movement_digest,replayed_balance_raw,attestation_digest,attestation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`, u.Generation, u.Partition, u.EffectIdentity, u.OwnerEpoch, u.BaselineDigest, u.CheckpointHeight, u.CheckpointHash, u.MovementDigest, u.ReplayedBalanceRaw, q.digest, q.raw); err != nil {
+	if _, err := tx.Exec(ctx, "INSERT INTO "+a.table("inventory_l16_baseline_uses")+`(projection_generation,partition,effect_identity,owner_epoch,baseline_digest,checkpoint_height,checkpoint_hash,movement_digest,replayed_balance_raw,attestation_digest,attestation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`, u.Generation, u.Partition, u.EffectIdentity, u.OwnerEpoch, u.BaselineDigest, u.CheckpointHeight, u.CheckpointHash, u.MovementDigest, u.ReplayedBalanceRaw, q.digest, q.raw); err != nil {
 		return err
 	}
 	var old []byte
 	var oldDigest string
-	if err = tx.QueryRow(ctx, "SELECT attestation,attestation_digest FROM "+a.table("inventory_l16_baseline_uses")+` WHERE projection_generation=$1 AND partition=$2 AND effect_identity=$3 AND owner_epoch=$4`, u.Generation, u.Partition, u.EffectIdentity, u.OwnerEpoch).Scan(&old, &oldDigest); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT attestation,attestation_digest FROM "+a.table("inventory_l16_baseline_uses")+` WHERE projection_generation=$1 AND partition=$2 AND effect_identity=$3 AND owner_epoch=$4`, u.Generation, u.Partition, u.EffectIdentity, u.OwnerEpoch).Scan(&old, &oldDigest); err != nil {
 		return err
 	}
 	if !bytes.Equal(old, q.raw) || oldDigest != q.digest {

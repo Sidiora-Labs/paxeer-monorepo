@@ -181,6 +181,7 @@ func TestBaselineAheadDistinguishesRefusalAndArchiveRecovery(t *testing.T) {
 	for _, mode := range []string{"archive recovery", "source gap", "invalid supply", "integrity disagreement", "both unavailable"} {
 		t.Run(mode, func(t *testing.T) {
 			service, pool := recordedRebuildService(t, ctx)
+			inventoryCommittedHead(t, ctx, pool)
 			primary, archive := *service.authority, *service.authority
 			archive.rpc = service.second
 			origin := coordinatorReplayRecordedRPC(t)

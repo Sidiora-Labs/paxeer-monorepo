@@ -1038,6 +1038,21 @@
     "tables": [],
     "sequences": [],
     "functions": [
+      "pg_catalog.set_config"
+    ],
+    "columns": [],
+    "sha256": "34d924e86b57fe5064ff351b1f94e6bc382630814f36dfd4e34020689e88a3a2"
+  },
+  {
+    "id": "internal/production/l16/baseline.go:BaselineAuthority.sourceLease:2",
+    "file": "services/launchpad/pnl-tracker/internal/production/l16/baseline.go",
+    "function": "BaselineAuthority.sourceLease",
+    "call": 2,
+    "role": "pnl_runtime",
+    "kind": "SELECT",
+    "tables": [],
+    "sequences": [],
+    "functions": [
       "indexer.lock_ingest_lease_v1"
     ],
     "columns": [
@@ -1122,9 +1137,9 @@
     "sha256": "8c48866597edd9e8294347476747875650554d51e05032adace92aae9e5cbecf"
   },
   {
-    "id": "internal/production/l16/baseline.go:BaselineAuthority.verifiedMovements:1",
+    "id": "internal/production/l16/baseline.go:BaselineAuthority.indexedMovements:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/baseline.go",
-    "function": "BaselineAuthority.verifiedMovements",
+    "function": "BaselineAuthority.indexedMovements",
     "call": 1,
     "role": "pnl_runtime",
     "kind": "SELECT",
@@ -1160,9 +1175,9 @@
     "sha256": "8bb79a1cdae29b6b28ca4adeee600f56f7f06048baa5ee906dcc023c779447bb"
   },
   {
-    "id": "internal/production/l16/baseline.go:BaselineAuthority.Capture:1",
+    "id": "internal/production/l16/baseline.go:BaselineAuthority.creationFacts:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/baseline.go",
-    "function": "BaselineAuthority.Capture",
+    "function": "BaselineAuthority.creationFacts",
     "call": 1,
     "role": "pnl_runtime",
     "kind": "SELECT",
@@ -1181,10 +1196,10 @@
     "sha256": "0a328dcf80777719ea1ef83272e32efda30353d7617325f6e5785c45ae97b36a"
   },
   {
-    "id": "internal/production/l16/baseline.go:BaselineAuthority.Capture:2",
+    "id": "internal/production/l16/baseline.go:BaselineAuthority.Capture:1",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/baseline.go",
     "function": "BaselineAuthority.Capture",
-    "call": 2,
+    "call": 1,
     "role": "pnl_runtime",
     "kind": "INSERT",
     "tables": [
@@ -1211,10 +1226,10 @@
     "sha256": "feabf42edd31f2bffac4b34f6774326134097168b131a2aab92e3404f03a0b2d"
   },
   {
-    "id": "internal/production/l16/baseline.go:BaselineAuthority.Capture:3",
+    "id": "internal/production/l16/baseline.go:BaselineAuthority.Capture:2",
     "file": "services/launchpad/pnl-tracker/internal/production/l16/baseline.go",
     "function": "BaselineAuthority.Capture",
-    "call": 3,
+    "call": 2,
     "role": "pnl_runtime",
     "kind": "SELECT",
     "tables": [

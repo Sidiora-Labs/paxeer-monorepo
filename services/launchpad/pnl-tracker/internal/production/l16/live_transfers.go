@@ -64,7 +64,7 @@ func (s *Service) liveRebuildTx(ctx context.Context, tx pgx.Tx, wallet, token st
 	if _, err = tx.Exec(bounded, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, partition); err != nil {
 		return snapshot, err
 	}
-	owner, epoch, err := a.sourceLease(bounded, tx)
+	owner, epoch, err := a.observeSourceLease(bounded, tx)
 	if err != nil {
 		return snapshot, err
 	}
@@ -293,6 +293,9 @@ func (s *Service) liveRebuildTx(ctx context.Context, tx pgx.Tx, wallet, token st
 		if _, err = tx.Exec(bounded, `INSERT INTO `+a.table("inventory_l16_quarantine_v2")+` (generation,partition,height,block_hash,reason,payload) VALUES ($1,$2,$3,$4,'dual_node_or_inventory_parity',$5) ON CONFLICT DO NOTHING`, a.generation, partition, end, endHash, payload); err != nil {
 			return snapshot, err
 		}
+		if err = a.fenceSourceLease(bounded, tx, owner, epoch); err != nil {
+			return snapshot, err
+		}
 		return snapshot, ErrParity
 	}
 	endHeader, err := a.rpc.HeaderByHash(bounded, common.HexToHash(endHash))
@@ -346,17 +349,13 @@ func (s *Service) liveRebuildTx(ctx context.Context, tx pgx.Tx, wallet, token st
 	}
 	input, _ := json.Marshal(records)
 	snapshot.InputDigest = delivery.Hash(input)
-	finalOwner, finalEpoch, err := a.sourceLease(bounded, tx)
-	if err != nil {
-		return snapshot, err
-	}
-	if finalOwner != owner || finalEpoch != epoch {
-		return snapshot, delivery.ErrLease
-	}
 	if err = s.livePersistReplayTx(bounded, tx, snapshot, records); err != nil {
 		return snapshot, err
 	}
 	if err = a.epochGuard(bounded, tx); err != nil {
+		return snapshot, err
+	}
+	if err = a.fenceSourceLease(bounded, tx, owner, epoch); err != nil {
 		return snapshot, err
 	}
 	return snapshot, nil
