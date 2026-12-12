@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { JSDOM } from 'jsdom';
 import { pathToFileURL } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -183,3 +184,25 @@ async function createPreviewShowsNoPlaceholderDashes() {
 }
 
 test(createPreviewShowsNoPlaceholderDashes.name, createPreviewShowsNoPlaceholderDashes, 60_000);
+
+test('createPreviewOmitsEmptyFiguresInMarkup', () => {
+  const doc = new JSDOM(
+    renderToStaticMarkup(
+      <CoinPreviewCard name="Science Inu" symbol="SCINU" description="A coin for science." image={null} strategy={3} socialLinks={[]} />,
+    ),
+  ).window.document;
+  // The coin does not exist yet: its age and change are not in the markup at all, not merely hidden.
+  expect(doc.querySelector('[aria-label="No change yet"]')).toBeNull();
+  const ticker = [...doc.querySelectorAll('article span')].find(span => span.textContent === '$SCINU');
+  expect(ticker).toBeTruthy();
+  expect([...ticker!.parentElement!.children].filter(element => element !== ticker)).toEqual([]);
+  expect(doc.querySelector('article time')).toBeNull();
+  // The only dash left is the market cap value.
+  const dashes = [...doc.querySelectorAll('article *')].filter(element => element.children.length === 0 && element.textContent?.trim() === '—');
+  expect(dashes).toHaveLength(1);
+  expect(dashes[0].previousElementSibling?.textContent).toBe('Market cap');
+  // The preview does not reach into the card's markup to hide them.
+  const source = readFileSync(join(process.cwd(), 'src/widgets/create/coin-preview-card.tsx'), 'utf8');
+  expect(source).not.toContain('[&_span.whitespace-nowrap]:hidden');
+  expect(source).not.toContain("[&_[aria-label='No_change_yet']]:hidden");
+});
