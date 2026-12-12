@@ -12,7 +12,7 @@ import { AgeChip, ProgressBar, Sparkline } from '@/ui/primitives';
 import type { ChangeWindow, StatValue } from '@/core/market/pool-stats-display';
 import { StatChange, StatDash } from '@/ui/shared/stat-value';
 import { formatCompactUsd, formatCount } from '@/utils/format';
-import { columnSpecs, densityRowClass, type ColumnId, type ColumnVisibility, type Density, type OptionalColumn } from './column-settings';
+import { columnSpecs, densityRowClass, useColumnOrder, type ColumnId, type ColumnVisibility, type Density, type OptionalColumn } from './column-settings';
 import type { ExploreRow as ExploreRowData } from './use-explore-rows';
 import { useVisible } from './use-visible';
 import { CoinIdentity } from './coin-identity';
@@ -181,6 +181,7 @@ export function ExploreRow({ row, columns, density, starred, onToggleStar, perio
   const visible = useVisible(ref);
   const sparkline = useSparkline(visible && columns.graph ? row.poolAddress : null);
   const change = row.changes[period];
+  const specs = useColumnOrder();
 
   const cells: Partial<Record<ColumnId, ReactNode>> = {
     coin: <CoinCell row={row} />,
@@ -201,7 +202,7 @@ export function ExploreRow({ row, columns, density, starred, onToggleStar, perio
 
   return (
     <tr ref={ref} className={cn('relative border-b border-surface-3 transition-colors duration-fast last:border-b-0 hover:bg-surface-hover', densityRowClass[density])}>
-      {columnSpecs.map(spec => {
+      {specs.map(spec => {
         if (spec.id in columns && !columns[spec.id as OptionalColumn]) return null;
         return (
           <td

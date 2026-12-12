@@ -9,8 +9,8 @@ import {
   columnHint,
   columnLabel,
   columnSortKey,
-  columnSpecs,
   densityRowClass,
+  useColumnOrder,
   type ColumnVisibility,
   type Density,
   type OptionalColumn,
@@ -81,6 +81,7 @@ function SkeletonRows({
   columns: ColumnVisibility;
   density: Density;
 }) {
+  const specs = useColumnOrder();
   return (
     <>
       {Array.from({ length: count }).map((_, index) => (
@@ -92,7 +93,7 @@ function SkeletonRows({
             'border-b border-surface-3 last:border-b-0',
           )}
         >
-          {columnSpecs.map((spec) => {
+          {specs.map((spec) => {
             if (spec.id in columns && !columns[spec.id as OptionalColumn]) return null;
             return (
               <td key={spec.id} className={cn('px-3 align-middle', spec.responsive, spec.id === 'coin' && stickyCoinCell)}>
@@ -143,6 +144,7 @@ export function ExploreTable({
   notice,
 }: ExploreTableProps) {
   const scroller = useMoreToTheRight(rows.length);
+  const specs = useColumnOrder();
   const footer = (
     <>
       {disclosure ? (
@@ -178,7 +180,7 @@ export function ExploreTable({
             <caption className="sr-only">{caption}</caption>
             <thead>
               <tr className="border-b border-surface-3">
-                {columnSpecs.map((spec) => {
+                {specs.map((spec) => {
                   if (spec.id in columns && !columns[spec.id as OptionalColumn]) return null;
                   const text = columnLabel(spec, period);
                   const hint = columnHint(spec, period);

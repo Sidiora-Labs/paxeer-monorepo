@@ -162,7 +162,7 @@ describe('ChartToolbar', () => {
         expect(status.textContent).not.toContain('—');
       } else {
         expect(numeric?.textContent).toBe(`Last update at block ${lastSourceHeight}`);
-        expect(numeric?.className).toBe('hidden tabular-nums sm:inline');
+        expect(numeric?.className).toBe('hidden min-w-0 truncate tabular-nums xl:inline');
       }
     }
   });

@@ -11,3 +11,8 @@
 .sl-ticker-fade {
   mask-image: linear-gradient(to right, var(--sl-scrim) calc(100% - var(--sl-space-8)), transparent);
 }
+
+/* The chosen ticker mode's square carries a hairline edge one step lighter than its fill. */
+.sl-ticker-mode-chosen {
+  border: var(--sl-edge-width) solid var(--sl-surface-active);
+}
