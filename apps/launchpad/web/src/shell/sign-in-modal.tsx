@@ -254,7 +254,7 @@ function SignInDialog() {
               ) : null}
             </div>
             {nothingToPress ? (
-              <NoWalletCard explanation={noBrowserWallet ? noBrowserWalletNote(embeddedOffered) : "Install one or open this page in your wallet's browser"} />
+              <NoWalletCard />
             ) : (
               <>
                 {noBrowserWallet ? <p role="note" data-slot="sign-in-wallet-note" className="text-sm text-text-muted">{noBrowserWalletNote(embeddedOffered)}</p> : null}

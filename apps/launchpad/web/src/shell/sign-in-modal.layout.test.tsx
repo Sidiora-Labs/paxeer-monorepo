@@ -7,7 +7,8 @@ import { WagmiProvider, createConfig, http } from 'wagmi';
 import { injected } from 'wagmi/connectors';
 import { defineChain } from 'viem';
 import { WalletRuntimeProvider } from '@/core/wallet-sdk/runtime';
-import SignInModal, { NO_BROWSER_WALLET_NOTE_WALLET_ONLY } from './sign-in-modal';
+import SignInModal from './sign-in-modal';
+import { NO_WALLET_INSTRUCTION } from './sign-in-layout';
 import { closeAuthModal, openAuthModal } from './auth-modal-store';
 
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
@@ -99,7 +100,7 @@ describe('sign-in dialog layout', () => {
     expect(before(close, header!)).toBe(true);
   });
 
-  it('nothing to press: one card with the no-wallet title, the explanation and a get-a-wallet row; the mobile note under it', async () => {
+  it('nothing to press: one card with the no-wallet title and the one-line instruction, no link; the mobile note under it', async () => {
     mountOpen();
     await settle();
     const card = slot('sign-in-empty');
@@ -108,15 +109,8 @@ describe('sign-in dialog layout', () => {
     expect(card!.className).toContain('rounded-sm');
     expect(card!.querySelector('svg')).not.toBeNull();
     expect(card!.querySelector('[data-slot="sign-in-empty-title"]')?.textContent).toBe('No wallet found in this browser');
-    expect(card!.textContent).toContain(NO_BROWSER_WALLET_NOTE_WALLET_ONLY);
-    const links = Array.from(card!.querySelectorAll<HTMLAnchorElement>('a[data-slot="sign-in-get-wallet"]'));
-    expect(links.length).toBeGreaterThan(0);
-    for (const link of links) {
-      expect(link.target).toBe('_blank');
-      expect(link.rel.split(' ')).toEqual(expect.arrayContaining(['noopener', 'noreferrer']));
-      expect(link.className).toContain('w-full');
-    }
-    expect(links[0]!.textContent).toContain('How to get a wallet');
+    expect(card!.textContent).toContain(NO_WALLET_INSTRUCTION);
+    expect(card!.querySelectorAll('a')).toHaveLength(0);
     const mobile = slot('sign-in-mobile-note')!;
     expect(mobile.textContent).toBe('Mobile wallets are not supported yet. Use a browser wallet');
     expect(mobile.className).toContain('text-xs');

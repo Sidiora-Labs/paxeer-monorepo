@@ -358,6 +358,83 @@ describe('ChartPriceList', () => {
     expect(unknown).not.toContain('398481149474');
   }
   it(priceListCoinVolumeUsesTokenDecimals.name, priceListCoinVolumeUsesTokenDecimals);
+
+  /** One confirmed fill marked on the 5-minute chart: 14,580 coins (6 decimals) for 147.278912 USDL. */
+  const marker: ChartAccessibleView['markers'][number] = {
+    id: 'fill-1',
+    time: Date.parse('2026-12-11T14:06:31.000Z') / 1000,
+    candleStart: '2026-12-11T14:05:00.000Z',
+    interval: '5m',
+    side: 'buy',
+    tokenAmountRaw: '14580000000',
+    usdlAmountRaw: '147278912',
+    executionPrice: '0.0101',
+    transactionHash: '0xf5f9ed1136e71f03ffd44ae7f80ee192998b80fccd96ad3f75824fa9ef3c2845',
+    actor: '0x0f92fdd087c96dd3413ef98646b94d0d986192fa',
+    actorBasis: 'sender',
+  };
+  function renderView(current: ChartAccessibleView, props: { decimals?: number | null; symbol?: string | null } = {}) {
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(<ChartPriceList view={current} timeframe="5m" {...props} />);
+    return host;
+  }
+  const statusText = (host: HTMLElement) => Array.from(host.querySelectorAll('[role="status"]')).map(node => node.textContent ?? '');
+
+  function priceListSaysWhenNoTradesAreMarked() {
+    for (const annotationState of ['complete', 'partial'] as const) {
+      const host = renderView({ ...view, markers: [], annotationState }, { decimals: 6 });
+      // No marked trades: no empty table, one muted line in its place.
+      expect(host.querySelector('[aria-label="Trades on the chart"]'), annotationState).toBeNull();
+      expect(host.textContent, annotationState).not.toContain('Trades shown on the chart');
+      const empty = host.querySelector<HTMLElement>('[data-slot="price-list-no-marks"]');
+      expect(empty, annotationState).not.toBeNull();
+      expect(empty!.textContent).toBe('No trades are marked on the chart');
+      expect(empty!.className.split(/\s+/)).toContain('text-text-muted');
+      // The status line does not claim missing marks when there are none to miss.
+      expect(statusText(host).join(' '), annotationState).not.toMatch(/Some trades are not marked/);
+    }
+    // Marks on another timeframe are not marks of this one.
+    const elsewhere = renderView({ ...view, markers: [{ ...marker, interval: '1h' }], annotationState: 'partial' });
+    expect(elsewhere.querySelector('[data-slot="price-list-no-marks"]')).not.toBeNull();
+    expect(statusText(elsewhere).join(' ')).not.toMatch(/Some trades are not marked/);
+    // Marks exist and some are missing: the status says so, and the table lists the marked ones.
+    const partial = renderView({ ...view, markers: [marker], annotationState: 'partial' }, { decimals: 6 });
+    expect(statusText(partial)).toContain('Some trades are not marked on the chart.');
+    expect(partial.querySelectorAll('[aria-label="Trades on the chart"] tbody tr')).toHaveLength(1);
+    expect(partial.querySelector('[data-slot="price-list-no-marks"]')).toBeNull();
+    // Every mark there: up to date.
+    const complete = renderView({ ...view, markers: [marker], annotationState: 'complete' }, { decimals: 6 });
+    expect(statusText(complete)).toContain('Trade markers are up to date.');
+    // Still loading: says so, and claims no empty list yet.
+    const loading = renderView({ ...view, markers: [], annotationState: 'unavailable' });
+    expect(statusText(loading).join(' ')).toMatch(/still loading/);
+    expect(loading.querySelector('[data-slot="price-list-no-marks"]')).toBeNull();
+  }
+  it(priceListSaysWhenNoTradesAreMarked.name, priceListSaysWhenNoTradesAreMarked);
+
+  function priceListTradeAmountsAreFormatted() {
+    const trades = (host: HTMLElement) => {
+      const table = host.querySelector('[aria-label="Trades on the chart"] table')!;
+      const headers = Array.from(table.querySelectorAll('thead th')).map(node => node.textContent ?? '');
+      const values = Array.from(table.querySelectorAll('tbody tr')[0].children).map(node => node.textContent ?? '');
+      return Object.fromEntries(headers.map((header, index) => [header, values[index]]));
+    };
+    const cells = trades(renderView({ ...view, markers: [marker], annotationState: 'complete' }, { decimals: 6, symbol: 'PUMP' }));
+    for (const header of Object.keys(cells)) expect(header).not.toMatch(/raw/i);
+    expect(Object.keys(cells)).toEqual(expect.arrayContaining(['Amount', 'USDL']));
+    // The trade feed's own formatters, with units.
+    expect(cells.Amount).toBe('14.58K PUMP');
+    expect(cells.USDL).toBe('147.28 USDL');
+    for (const text of Object.values(cells)) {
+      expect(text).not.toContain('14580000000');
+      expect(text).not.toContain('147278912');
+    }
+    // Without verified decimals the list makes no coin amount claim; the USDL amount stays.
+    const unknown = trades(renderView({ ...view, markers: [marker], annotationState: 'complete' }, { decimals: null, symbol: 'PUMP' }));
+    expect(unknown.Amount).toBe('—');
+    expect(unknown.USDL).toBe('147.28 USDL');
+  }
+  it(priceListTradeAmountsAreFormatted.name, priceListTradeAmountsAreFormatted);
 });
 
 afterAll(closeBrowserSurface);

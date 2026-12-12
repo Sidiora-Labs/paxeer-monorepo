@@ -24,7 +24,7 @@ import { formatSpotPrice } from '@/core/market/pool-stats-display';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { useMarketTrades } from '@/page-modules/token/market-session-context';
 import { useWalletIdentities } from '@/core/market/use-wallet-identities';
-import { shortAddress, formatCompactUsd, formatTokenAmount } from '@/utils/format';
+import { shortAddress, formatCompactUsd, formatTokenAmount, formatUsdl } from '@/utils/format';
 import { ChartToolbar, type ChartMarkerActor } from '@/widgets/coin/chart-toolbar';
 import { ChartSplit } from '@/widgets/coin/chart-split';
 import {
@@ -914,6 +914,7 @@ export default function TvChart({
             view={view}
             timeframe={timeframe}
             decimals={token?.decimalsQuality === 'verified' ? token.decimals : null}
+            symbol={displayCoinText(symbol ?? token?.symbol, null)}
           />
         ) : null}
       </div>
@@ -961,31 +962,44 @@ function priceListCoins(raw: string, decimals: number | null): string {
   return decimals === null || !/^\d+$/.test(raw) ? '—' : formatTokenAmount(raw, decimals);
 }
 
+/** A marked trade's coin amount as the trade feed shows it, with the coin's symbol; no amount without verified decimals. */
+function priceListTradeCoins(raw: string, decimals: number | null, symbol: string | null): string {
+  const amount = priceListCoins(raw, decimals);
+  return amount === '—' || !symbol ? amount : `${amount} ${symbol}`;
+}
+
 /**
  * The list under the chart: candle prices and the trades marked on the chart, for every visible bar.
  * `decimals` is the coin's verified decimals from the pool snapshot; null when not verified.
+ * `symbol` is the coin's display symbol, the unit of the marked trades' coin amounts.
  */
 export function ChartPriceList({
   view,
   timeframe,
   decimals = null,
+  symbol = null,
 }: {
   view: ChartAccessibleView;
   timeframe: string;
   decimals?: number | null;
+  symbol?: string | null;
 }) {
+  const marked = view.markers.filter((marker) => marker.interval === timeframe);
+  const loading = view.annotationState === 'unavailable';
+  // "Some trades are not marked" needs marks on this timeframe and a read that left some out.
+  const status = loading
+    ? 'Trade markers are still loading.'
+    : marked.length === 0
+      ? null
+      : view.annotationState === 'partial'
+        ? 'Some trades are not marked on the chart.'
+        : 'Trade markers are up to date.';
   return (
     <div
       id="canonical-chart-table"
       className="flex flex-col gap-3 rounded-md bg-surface-2 p-3 text-xs text-text-muted"
     >
-      <p role="status">
-        {view.annotationState === 'complete'
-          ? 'Trade markers are up to date.'
-          : view.annotationState === 'partial'
-            ? 'Some trades are not marked on the chart.'
-            : 'Trade markers are still loading.'}
-      </p>
+      {status ? <p role="status">{status}</p> : null}
       <div
         tabIndex={0}
         role="region"
@@ -1051,38 +1065,41 @@ export function ChartPriceList({
         </table>
       </div>
       {view.rows.length === 0 ? <p>No trades in this range yet</p> : null}
-      <div
-        tabIndex={0}
-        role="region"
-        aria-label="Trades on the chart"
-        className="overflow-x-auto"
-      >
-        <table className="w-full text-left">
-          <caption className="pb-2 text-left text-text-faint">
-            Trades shown on the chart
-          </caption>
-          <thead>
-            <tr>
-              {[
-                'Date',
-                'Type',
-                'Amount (raw)',
-                'USDL (raw)',
-                'Price',
-                'Transaction',
-                'Account',
-                'Source',
-              ].map((label) => (
-                <th key={label} scope="col" className="whitespace-nowrap p-2 font-bold text-text-faint">
-                  {label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {view.markers
-              .filter((marker) => marker.interval === timeframe)
-              .map((marker) => (
+      {loading ? null : marked.length === 0 ? (
+        <p role="status" data-slot="price-list-no-marks" className="text-text-muted">
+          No trades are marked on the chart
+        </p>
+      ) : (
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Trades on the chart"
+          className="overflow-x-auto"
+        >
+          <table className="w-full text-left">
+            <caption className="pb-2 text-left text-text-faint">
+              Trades shown on the chart
+            </caption>
+            <thead>
+              <tr>
+                {[
+                  'Date',
+                  'Type',
+                  'Amount',
+                  'USDL',
+                  'Price',
+                  'Transaction',
+                  'Account',
+                  'Source',
+                ].map((label) => (
+                  <th key={label} scope="col" className="whitespace-nowrap p-2 font-bold text-text-faint">
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {marked.map((marker) => (
                 <tr key={marker.id} className="odd:bg-surface-3">
                   <td className="whitespace-nowrap p-2">
                     <time dateTime={new Date(marker.time * 1000).toISOString()}>{priceListTime(marker.time * 1000, true)}</time>
@@ -1101,14 +1118,21 @@ export function ChartPriceList({
                       data-numeric
                       className="whitespace-nowrap p-2 text-right font-mono tabular-nums"
                     >
-                      {index === 3 ? priceListPrice(value) : value}
+                      {index === 1
+                        ? priceListTradeCoins(value, decimals, symbol)
+                        : index === 2
+                          ? formatUsdl(value)
+                          : index === 3
+                            ? priceListPrice(value)
+                            : value}
                     </td>
                   ))}
                 </tr>
               ))}
-          </tbody>
-        </table>
-      </div>
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
