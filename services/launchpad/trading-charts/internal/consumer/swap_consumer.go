@@ -352,7 +352,16 @@ func (c *AccountingConsumer) Run(ctx context.Context, driver *natsdriver.Consume
 	if driver == nil {
 		return errors.New("charts: real broker driver required")
 	}
-	return driver.Run(ctx, c.Consume)
+	return driver.Run(ctx, func(ctx context.Context, message *natsdriver.Message) error {
+		err := c.Consume(ctx, message)
+		// Only retry a clean sequence gap. Joined failures (including
+		// attempt bookkeeping), integrity errors and missing checkpoints
+		// must still reach the supervisor.
+		if err == delivery.ErrSequenceAhead {
+			return driver.RetrySequenceAhead(message)
+		}
+		return err
+	})
 }
 
 var ErrAccountingSourceUnavailable = errors.New("charts: canonical source unavailable or bootstrap proof incomplete")

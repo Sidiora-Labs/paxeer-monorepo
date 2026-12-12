@@ -79,3 +79,26 @@ func TestLivePullDrainsBacklogOnAttach(t *testing.T) {
 		t.Fatalf("first pull returned %d messages, err %v", len(batch), err)
 	}
 }
+
+type delayedPull struct{ jetstream.Consumer }
+
+func (delayedPull) Fetch(_ int, _ ...jetstream.FetchOpt) (jetstream.MessageBatch, error) {
+	ch := make(oneEvent, 1)
+	// The server accepted the event before expiry, but its reply spent
+	// longer in transit than the remaining pull window.
+	time.AfterFunc(30*time.Millisecond, func() {
+		ch <- marketEvent{subject: "accounting.market.v1"}
+		close(ch)
+	})
+	return ch, nil
+}
+
+func TestLivePullKeepsReplyInFlightAtExpiry(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	c := Consumer{ctx: ctx, consumer: delayedPull{}, fetch: make(chan struct{}, 1), config: ConsumerConfig{Stream: "live", Subject: "accounting.market.v1", Batch: 16, FetchWait: 10 * time.Millisecond}}
+	messages, err := c.Fetch(ctx)
+	if err != nil || len(messages) != 1 || messages[0].Sequence != 1 {
+		t.Fatalf("in-flight delivery lost: messages=%d err=%v", len(messages), err)
+	}
+}

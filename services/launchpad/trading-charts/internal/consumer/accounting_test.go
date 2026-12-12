@@ -1094,3 +1094,79 @@ func TestFaultUnavailableActorAndRetentionGuard(t *testing.T) {
 		t.Fatal("retention failed without durable recoverability incident", count, incidents, err)
 	}
 }
+
+func TestChartConsumesSuccessorBeforeAckWait(t *testing.T) {
+	ctx, pool, st := faultFixture(t, "ahead")
+	broker := newFaultBroker(t)
+	pub, reader := faultProvision(t, ctx, broker.start(), accounting.MarketSubject, "ahead")
+	policy := delivery.Policy{Subjects: map[string]bool{accounting.MarketSubject: true}, EventTypes: map[string]bool{accounting.MarketSubject: true}}
+	deliveries, err := delivery.NewStore(pool, st.Schema, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	partitions, err := delivery.NewPartitionStore(pool, st.Schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := delivery.ConsumerKey{ConsumerID: "charts", ProjectionGeneration: "live", PartitionKind: "market", PartitionKey: "125:" + faultFill(0).PoolAddress}
+	lease, err := partitions.Acquire(ctx, key, "owner", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	input := delivery.BootstrapInput{Lease: lease, CheckpointDigest: accounting.Digest(delivery.Hash([]byte("fixture"))), NextSequence: "1"}
+	if err = partitions.BootstrapTx(ctx, tx, input, func(context.Context, pgx.Tx, delivery.BootstrapInput) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	var events []delivery.Envelope
+	for i := 0; i < 2; i++ {
+		fill := faultFill(i)
+		digest, err := accounting.FillDigest(fill)
+		if err != nil {
+			t.Fatal(err)
+		}
+		position, err := partitions.AppendTx(ctx, tx, delivery.AppendInput{ProjectionVersion: "market-v1", PartitionKind: key.PartitionKind, PartitionKey: key.PartitionKey, SourceEventID: fill.SourceFillID, SourceOrder: fill.Position, PayloadDigest: digest, EffectIdentity: accounting.EffectIdentity(fill.SourceFillID, "market", "market-v1", "", "market", key.PartitionKey)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		publication, err := accounting.NewMarketPublication(fill, []accounting.PartitionPosition{position})
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload, err := json.Marshal(publication)
+		if err != nil {
+			t.Fatal(err)
+		}
+		events = append(events, delivery.Envelope{EventID: publication.PublicationID, EventType: accounting.MarketSubject, SchemaVersion: 1, ChainID: 125, SourceOrder: delivery.SourceOrder{Height: fill.Position.Height, TransactionIndex: fill.Position.TransactionIndex, LogIndex: fill.Position.LogIndex}, EmittedAt: time.Now().UTC(), TraceID: "ahead", PayloadHash: delivery.Hash(payload), Payload: payload})
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{1, 0} {
+		wire, err := events[i].Encode(policy, accounting.MarketSubject)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = pub.Publish(ctx, accounting.MarketSubject, events[i].EventID, wire); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := NewAccountingConsumer(AccountingConfig{Deliveries: deliveries, Partitions: partitions, Exact: st, ConsumerID: key.ConsumerID, Generation: key.ProjectionGeneration, ProjectionVersion: "market-v1", Lease: func(context.Context, accounting.FillV1) (delivery.PartitionLease, error) { return lease, nil }, Authorize: func(context.Context, pgx.Tx, accounting.FillV1) error { return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The fixture durable uses a one second AckWait.
+	bounded, cancel := context.WithTimeout(ctx, 900*time.Millisecond)
+	defer cancel()
+	if err = c.Run(bounded, reader); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	var next, count int
+	if err = pool.QueryRow(ctx, "SELECT next_sequence,(SELECT count(*) FROM "+st.Schema+".chart_inbox) FROM "+st.Schema+".delivery_partition_offsets").Scan(&next, &count); err != nil || next != 3 || count != 2 {
+		t.Fatalf("next=%d applied=%d err=%v", next, count, err)
+	}
+}

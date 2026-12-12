@@ -22,6 +22,9 @@ import (
 var partitionSQL string
 
 var ErrGap = errors.New("delivery: predecessor or checkpoint unavailable")
+
+// ErrSequenceAhead is the only gap that a later delivery can fill.
+var ErrSequenceAhead = fmt.Errorf("%w: sequence ahead of offset", ErrGap)
 var partitionDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 var partitionAddress = regexp.MustCompile(`^0x[0-9a-f]{40}$`)
 
@@ -265,7 +268,7 @@ func (s *PartitionStore) CheckAndLockTx(ctx context.Context, tx pgx.Tx, l Partit
 		return g, err
 	}
 	if seq > next {
-		return g, ErrGap
+		return g, ErrSequenceAhead
 	}
 	if seq == next {
 		if p.PreviousEffectIdentity != predecessor {
