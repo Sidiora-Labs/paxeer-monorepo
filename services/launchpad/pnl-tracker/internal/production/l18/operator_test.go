@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -44,8 +45,8 @@ func (n operatorNode) transfer(hash, from, to string, raw int) {
 	n.receipts[hash] = map[string]any{"status": "0x1", "transactionHash": hash, "blockNumber": "0x1", "blockHash": n.block, "logs": []any{map[string]any{
 		"address": USDL, "topics": []string{crypto.Keccak256Hash([]byte("Transfer(address,address,uint256)")).Hex(), addressTopic(from), addressTopic(to)}, "data": fmt.Sprintf("0x%064x", raw), "logIndex": "0x0"}}}
 }
-func TestOperatorCashbackAndReferral(t *testing.T) {
-	ctx := context.Background()
+func operatorFixture(t *testing.T) (cashbackProgramFixture, operatorNode, *SettlementService, *OperatorFeed) {
+	t.Helper()
 	fixture := newCashbackProgramFixture(t)
 	l := fixture.ledger
 	node := operatorNode{"0x" + strings.Repeat("1", 64), map[string]any{}}
@@ -63,6 +64,19 @@ func TestOperatorCashbackAndReferral(t *testing.T) {
 	}
 	path := filepath.Join(t.TempDir(), "batch.json")
 	feed, e := service.OperatorFeed(path, actorA, "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	return fixture, node, service, feed
+}
+func TestOperatorCashbackAndReferral(t *testing.T) {
+	ctx := context.Background()
+	fixture, node, service, feed := operatorFixture(t)
+	path := feed.path
+	l := fixture.ledger
+	auth := service.authority
+	fund := funding()
+	p, e := auth.Program(fund.Program, fund.Version)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -139,5 +153,171 @@ func TestOperatorCashbackAndReferral(t *testing.T) {
 	summary, e := l.summary(ctx, tx, actorB, "referral", p.ID)
 	if e != nil || summary.PaidRaw != "135000" || !summary.Settlement.Available {
 		t.Fatal(summary, e)
+	}
+}
+
+// Seed already prepared attempts without thousands of unrelated funding RPCs.
+func seedAttempts(t *testing.T, f cashbackProgramFixture, count int) {
+	t.Helper()
+	ctx := context.Background()
+	_, err := f.admin.Exec(ctx, `INSERT INTO pnl.l18_awards(identity,program,version,day,beneficiary,asset,kind,eligible,payable,status,provenance)
+ SELECT 'cashback:'||lpad(i::text,6,'0'),'campaign','v1','2026-10-10',$1,$2,'cashback',1,1,'funded',i::text FROM generate_series(1,$3::int) i`, actorB, USDL, count)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.admin.Exec(ctx, `INSERT INTO pnl.l18_payout_attempts(award_id,attempt,tx_hash,state,raw,beneficiary,actor,reason)
+ SELECT identity,1,'0x'||lpad(to_hex(provenance::int),64,'0'),'prepared',payable,beneficiary,$1,'test' FROM pnl.l18_awards`, actorA)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOperatorRotation(t *testing.T) {
+	f, node, s, _ := operatorFixture(t)
+	seedAttempts(t, f, 200)
+	for i := 1; i <= 200; i++ {
+		raw := 1
+		if i == 1 {
+			raw = 2
+		}
+		node.transfer(fmt.Sprintf("0x%064x", i), actorC, actorB, raw)
+	}
+	cursor := ""
+	for page := 0; page < 8; page++ {
+		next, err := s.ReconcilePage(context.Background(), cursor)
+		if (err != nil) != (page == 0 || page == 7) {
+			t.Fatalf("page %d after %q: %v", page, cursor, err)
+		}
+		cursor = next
+	}
+	if got := query(t, f.ledger, "SELECT count(*)::text FROM l18_awards WHERE status='paid'"); got != "199" {
+		t.Fatal(got)
+	}
+	if got := query(t, f.ledger, "SELECT count(*)::text FROM l18_entries WHERE credit_account LIKE 'settled:%'"); got != "199" {
+		t.Fatal(got)
+	}
+}
+
+func TestOperatorRejectsWholeBatchAndResumes(t *testing.T) {
+	ctx := context.Background()
+	f, node, s, feed := operatorFixture(t)
+	seedAttempts(t, f, 2)
+	if _, err := f.admin.Exec(ctx, "DELETE FROM pnl.l18_payout_attempts WHERE award_id='cashback:000002'"); err != nil {
+		t.Fatal(err)
+	}
+	path := feed.path
+	hash := fmt.Sprintf("0x%064x", 2)
+	intent := fmt.Sprintf(`{"award":"cashback:000002","request":%q,"reason":"pay","txHash":%q}`, uuid.NewString(), hash)
+	good := `{"intents":[` + intent + `]}`
+	replace := func(content string, mode os.FileMode) {
+		if err := os.WriteFile(path+".next", []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path+".next", mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(path+".next", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reject := func() {
+		t.Helper()
+		if err := feed.RunOnce(ctx); err == nil {
+			t.Fatal("accepted invalid feed")
+		}
+		if got := query(t, f.ledger, "SELECT string_agg(award_id,',') FROM l18_payout_attempts"); got != "cashback:000001" {
+			t.Fatal(got)
+		}
+	}
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	reject()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// A blocking open would otherwise hang the worker indefinitely.
+	unblock := time.AfterFunc(2*time.Second, func() {
+		file, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+		if err == nil {
+			file.Close()
+		}
+	})
+	reject()
+	if !unblock.Stop() {
+		t.Fatal("blocked on FIFO")
+	}
+	for _, mode := range []os.FileMode{0620, 0602} {
+		replace(good, mode)
+		reject()
+	}
+	for _, raw := range []string{
+		good + strings.Repeat(" ", (1<<20)+1-len(good)),
+		`{"intents":[` + strings.Repeat(intent+",", 64) + intent + `]}`,
+		good + "{}", "null", "{", `{"unknown":1}`,
+		`{"intents":[` + intent + `,{}]}`,
+		`{"intents":[` + intent + "," + strings.Replace(intent, "000002", "000003", 1) + `]}`,
+	} {
+		replace(raw, 0600)
+		reject()
+	}
+	// A bad feed must not prevent settlement of work already in the database.
+	node.transfer(fmt.Sprintf("0x%064x", 1), actorC, actorB, 1)
+	if _, err := s.ReconcilePage(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	replace(good, 0600)
+	if err := feed.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := feed.RunOnce(canceled); err != nil {
+		t.Fatal("unchanged file reached database", err)
+	}
+	replace(good+" ", 0600)
+	if err := feed.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := query(t, f.ledger, "SELECT count(*)::text FROM l18_payout_attempts WHERE state='prepared'"); got != "1" {
+		t.Fatal(got)
+	}
+
+	// Reconstruct the service and its feed using only durable attempt state.
+	restarted, err := NewSettlementService(f.ledger, s.authority)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replay, err := restarted.OperatorFeed(path, actorA, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = replay.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		to  string
+		raw int
+	}{{"", 0}, {actorA, 1}, {actorB, 2}, {actorB, 1}, {actorB, 1}} {
+		if tc.to != "" {
+			node.transfer(hash, actorC, tc.to, tc.raw)
+		}
+		_, err = restarted.ReconcilePage(ctx, "")
+		want := "0"
+		if tc.to == actorB && tc.raw == 1 {
+			want = "1"
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := query(t, f.ledger, "SELECT count(*)::text FROM l18_entries WHERE identity='cashback:000002' AND credit_account LIKE 'settled:%'"); got != want {
+			t.Fatalf("%+v got %s", tc, got)
+		}
+	}
+	if got := query(t, f.ledger, "SELECT count(*)::text FROM l18_payout_attempts"); got != "2" {
+		t.Fatal(got)
 	}
 }

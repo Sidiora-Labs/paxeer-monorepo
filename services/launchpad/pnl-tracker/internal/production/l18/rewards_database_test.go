@@ -405,8 +405,8 @@ func (d *rewardHistoryDatabase) query(sql string, args []string) (rewardHistoryR
 		}
 	}
 	viewChecks := map[string][]string{
-		"indexer.indexer_canonical_creations_v1": rewardHistoryColumns("nft_id,pool,creator,height,block_hash,transaction_hash,transaction_index,log_index"),
-		"indexer.indexer_raw_logs_v1":            rewardHistoryColumns("chain_id,emitter,topics,height,transaction_index,log_index,block_hash,data"),
+		"indexer.indexer_canonical_creations_v1": rewardHistoryColumns("token,nft_id,pool,creator,height,block_hash,transaction_hash,transaction_index,log_index"),
+		"indexer.indexer_raw_logs_v1":            rewardHistoryColumns("chain_id,emitter,topics,height,transaction_index,log_index,block_hash,data,transaction_hash"),
 		"indexer.indexer_block_completeness_v1":  rewardHistoryColumns("chain_id,stream_id,height,block_hash,fetch_complete,required_decode_complete"),
 		"indexer.indexer_ingest_watermarks_v1":   rewardHistoryColumns("chain_id,stream_id,raw_complete_height,typed_complete_height"),
 	}
@@ -443,7 +443,7 @@ func (d *rewardHistoryDatabase) query(sql string, args []string) (rewardHistoryR
 			b, _ := new(big.Int).SetString(markets[j].ID, 10)
 			return a.Cmp(b) < 0
 		})
-		result := rewardHistoryRows([]uint32{25, 25, 25, 20, 25, 25, 25, 25})
+		result := rewardHistoryRows([]uint32{25, 25, 25, 20, 25, 25, 25, 25, 25})
 		for _, m := range markets {
 			id, _ := new(big.Int).SetString(m.ID, 10)
 			if id.Cmp(after) <= 0 || m.Height > height {
@@ -461,7 +461,7 @@ func (d *rewardHistoryDatabase) query(sql string, args []string) (rewardHistoryR
 				}
 			}
 			if candidate {
-				result.rows = append(result.rows, rewardHistoryMarketRow(m))
+				result.rows = append(result.rows, append(rewardHistoryMarketRow(m), fmt.Sprintf("0x%040x", id)))
 				if len(result.rows) == 100 {
 					break
 				}
@@ -506,7 +506,7 @@ func (d *rewardHistoryDatabase) query(sql string, args []string) (rewardHistoryR
 			a, b := claims[i], claims[j]
 			return a.Height < b.Height || a.Height == b.Height && (a.TxIndex < b.TxIndex || a.TxIndex == b.TxIndex && a.LogIndex < b.LogIndex)
 		})
-		result := rewardHistoryRows([]uint32{20, 20, 20, 17, 3802})
+		result := rewardHistoryRows([]uint32{20, 20, 20, 17, 3802, 25})
 		for _, x := range claims {
 			if x.Height < from || x.Height > to || x.BlockHash != rewardHistoryHash(x.Height) || addressTopic(x.Pool) != args[3] || addressTopic(x.Wallet) != args[4] {
 				continue
@@ -515,7 +515,7 @@ func (d *rewardHistoryDatabase) query(sql string, args []string) (rewardHistoryR
 				continue
 			}
 			topics, _ := json.Marshal([]string{accumulator.Events["FeesClaimed"].ID.Hex(), addressTopic(x.Pool), addressTopic(x.Wallet)})
-			result.rows = append(result.rows, []string{strconv.FormatUint(x.Height, 10), strconv.FormatInt(x.TxIndex, 10), strconv.FormatInt(x.LogIndex, 10), `\x` + strings.TrimPrefix(x.Data, "0x"), string(topics)})
+			result.rows = append(result.rows, []string{strconv.FormatUint(x.Height, 10), strconv.FormatInt(x.TxIndex, 10), strconv.FormatInt(x.LogIndex, 10), `\x` + strings.TrimPrefix(x.Data, "0x"), string(topics), rewardHistoryHash(x.Height + uint64(x.TxIndex) + 1)})
 			if len(result.rows) == 500 {
 				break
 			}
@@ -700,14 +700,14 @@ func rewardHistorySignature(sql string) (params, fields []uint32) {
 		fields = []uint32{25, 16, 16}
 	case strings.HasPrefix(sql, "SELECT c.nft_id::text,c.pool,c.creator,c.height,"):
 		params = []uint32{1700, 20, 25, 25, 25, 25, 25, 25}
-		fields = []uint32{25, 25, 25, 20, 25, 25, 25, 25}
+		fields = []uint32{25, 25, 25, 20, 25, 25, 25, 25, 25}
 	case strings.Contains(sql, "FROM indexer.indexer_raw_logs_v1"):
 		if strings.Contains(sql, "SELECT l.topics->>2") {
 			params = []uint32{25, 25, 25, 25, 20}
 			fields = []uint32{25}
 		} else {
 			params = []uint32{25, 25, 25, 25, 25, 20, 20, 20, 20, 20}
-			fields = []uint32{20, 20, 20, 17, 3802}
+			fields = []uint32{20, 20, 20, 17, 3802, 25}
 		}
 	case strings.Contains(sql, "FROM indexer.indexer_canonical_creations_v1"):
 		fields = []uint32{25, 25, 25, 20, 25, 25, 25, 25}

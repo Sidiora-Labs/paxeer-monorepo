@@ -65,6 +65,8 @@ func TestRewardCandidatesWalletHistoryAndCursor(t *testing.T) {
 		}
 	}
 	market, err := f.journey.market(ctx, "1")
+	// Only the reward page projects the token for coin metadata.
+	market.Token = fmt.Sprintf("0x%040x", 1)
 	if err != nil || candidates[0] != market {
 		t.Fatalf("candidate source=%+v market=%+v: %v", candidates[0], market, err)
 	}
