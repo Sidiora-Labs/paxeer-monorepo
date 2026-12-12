@@ -1,0 +1,33 @@
+import type { ReactNode } from 'react';
+import { Operations, SdkClient } from '@kindle/sdk';
+import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
+import { backendConfiguration } from '@/core/backend-origins';
+import { queryKeys } from '@/core/query-keys';
+import { appendRankingPage, marketLimits } from '@/page-modules/token/market-session';
+
+/** Stream the pending public query alongside the shell. Never share a user's query cache. */
+export function TrendingBoundary({ children }: { children: ReactNode }) {
+  const { origins } = backendConfiguration();
+  if (!origins) return children;
+  const operations = new Operations(new SdkClient({
+    apiOrigin: origins.data,
+    identityOrigin: origins.gateway,
+    mediaOrigin: origins.metadata,
+    streamOrigin: origins.stream,
+    approvedStreamOrigins: [origins.stream],
+    production: process.env.NODE_ENV === 'production',
+  }, (input, init) => fetch(input, { ...init, cache: 'no-store' })));
+  const client = new QueryClient();
+  void client.prefetchQuery({
+    queryKey: queryKeys.rankings(origins.data, 'trending', null, marketLimits.rankingPage),
+    queryFn: async () => {
+      const response = await operations.call('IF_RANKINGS', { path: { category: 'trending' } },
+        { signal: AbortSignal.timeout(2500) });
+      if (response.data.snapshot.category !== 'trending') throw new Error('Ranking category disagreement');
+      return appendRankingPage(null, response);
+    },
+    retry: false,
+  });
+  const state = dehydrate(client, { shouldDehydrateQuery: query => query.state.status !== 'error' });
+  return <HydrationBoundary state={state}>{children}</HydrationBoundary>;
+}

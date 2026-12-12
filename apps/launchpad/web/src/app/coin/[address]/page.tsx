@@ -62,7 +62,10 @@ const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Pr
   try {
     const data = await queries.fetchQuery({
       queryKey: queryKeys.poolSnapshot(poolAddress),
-      queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations }, signal),
+      queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations }, signal, pool => {
+        // Overlap these with metadata. The page awaits this same request-scoped promise.
+        void readPanels(pool, referrer, true).catch(() => undefined);
+      }),
       ...marketCachePolicy.poolSnapshot,
     });
     return { data, failure: null };
@@ -111,41 +114,47 @@ export default async function CoinPage({ params, searchParams }: Props) {
   // The root layout renders the backend configuration state.
   if (!origins) return null;
   const referrer = await referringUrl(poolAddress, searchParams);
-  const { fetcher, client } = coinClients(origins, referrer);
   const read = await readPoolSnapshot(poolAddress, referrer);
-  const initialSnapshot: CoinInitialSnapshot = { data: read.data, failure: read.failure, updatedAt: Date.now() };
-  if (initialSnapshot.failure?.kind !== 'not-found') {
-    const data = initialSnapshot.data;
-    const resolvedPool = data?.pool.poolAddress ?? poolAddress;
-    const root = homeChainClient({ registryNumber: 0, chainId: 125, rpcUrl: getPaxeerRpcUrl(), walletNetwork: null });
-    const statsOrigin = origins.stats;
-    await Promise.all([
-      readChainRevenue(root, resolvedPool as Address, undefined).then(
-        revenue => { initialSnapshot.revenue = { poolAddress: resolvedPool, data: revenue, error: '' }; },
-        error => { initialSnapshot.revenue = { poolAddress: resolvedPool, data: null, error: userFacingMessage(error, 'Revenue epochs could not be loaded.') }; },
-      ),
-      ...(data ? [
-        getPoolStreams(resolvedPool).then(
-          streams => { initialSnapshot.streams = { poolAddress: resolvedPool, streams }; },
-          () => { initialSnapshot.streams = { poolAddress: resolvedPool, streams: null }; },
-        ),
-        ...(statsOrigin ? [(async () => {
-          const statsClient = new SdkClient({ ...client.config, apiOrigin: statsOrigin }, fetcher);
-          const queries = new QueryClient();
-          try {
-            const holders = await queries.fetchQuery({
-              queryKey: queryKeys.holders(statsOrigin, resolvedPool, null),
-              queryFn: ({ signal }) => readHoldersPage(resolvedPool, null, signal, statsClient, fetcher),
-              ...marketCachePolicy.holders,
-            });
-            initialSnapshot.holders = { origin: statsOrigin, data: holders, failure: null };
-          } catch (error) {
-            initialSnapshot.holders = { origin: statsOrigin, data: null, failure: snapshotFailure(error) };
-          } finally { queries.clear(); }
-        })()] : []),
-      ] : []),
-    ]);
-    initialSnapshot.updatedAt = Date.now();
-  }
+  const extras = read.data
+    ? await readPanels(read.data.pool.poolAddress, referrer, true)
+    : read.failure?.kind !== 'not-found' ? await readPanels(poolAddress, referrer, false) : {};
+  const initialSnapshot = { ...read, ...extras, updatedAt: Date.now() };
   return <TokenModule poolAddress={poolAddress} initialSnapshot={initialSnapshot} />;
 }
+
+// Identity can be a token alias. Only start these reads once the canonical pool is known.
+const readPanels = cache(async (resolvedPool: string, referrer: string, known: boolean) => {
+  const origins = backendConfiguration().origins;
+  if (!origins) return {};
+  const { fetcher, client } = coinClients(origins, referrer);
+  const initialSnapshot: Pick<CoinInitialSnapshot, 'holders' | 'streams' | 'revenue'> = {};
+  const root = homeChainClient({ registryNumber: 0, chainId: 125, rpcUrl: getPaxeerRpcUrl(), walletNetwork: null });
+  const statsOrigin = origins.stats;
+  await Promise.all([
+    readChainRevenue(root, resolvedPool as Address, undefined).then(
+      revenue => { initialSnapshot.revenue = { poolAddress: resolvedPool, data: revenue, error: '' }; },
+      error => { initialSnapshot.revenue = { poolAddress: resolvedPool, data: null, error: userFacingMessage(error, 'Revenue epochs could not be loaded.') }; },
+    ),
+    ...(known ? [
+      getPoolStreams(resolvedPool).then(
+        streams => { initialSnapshot.streams = { poolAddress: resolvedPool, streams }; },
+        () => { initialSnapshot.streams = { poolAddress: resolvedPool, streams: null }; },
+      ),
+      ...(statsOrigin ? [(async () => {
+        const statsClient = new SdkClient({ ...client.config, apiOrigin: statsOrigin }, fetcher);
+        const queries = new QueryClient();
+        try {
+          const holders = await queries.fetchQuery({
+            queryKey: queryKeys.holders(statsOrigin, resolvedPool, null),
+            queryFn: ({ signal }) => readHoldersPage(resolvedPool, null, signal, statsClient, fetcher),
+            ...marketCachePolicy.holders,
+          });
+          initialSnapshot.holders = { origin: statsOrigin, data: holders, failure: null };
+        } catch (error) {
+          initialSnapshot.holders = { origin: statsOrigin, data: null, failure: snapshotFailure(error) };
+        } finally { queries.clear(); }
+      })()] : []),
+    ] : []),
+  ]);
+  return initialSnapshot;
+});

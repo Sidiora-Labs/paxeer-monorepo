@@ -193,7 +193,7 @@ function SearchPalette({
     setSearchPersistenceConsent(remember, privateMode);
   }, [remember, privateMode]);
 
-  const { coins: hotCoins, loading: hotLoading, showingNewest } = useHotCoins(8, { newestWhenEmpty: true });
+  const { coins: hotCoins, loading: hotLoading, showingNewest } = useHotCoins(8, { newestWhenEmpty: true, enabled: open && query.trim().length < 2 });
   const {
     coins,
     users,

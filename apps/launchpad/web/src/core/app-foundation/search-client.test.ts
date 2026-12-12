@@ -1,8 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { CapabilityUnavailableError, HttpError, type V2ContractTypes } from '@kindle/sdk';
+import { CapabilityUnavailableError, HttpError, type SdkClient, type V2ContractTypes } from '@kindle/sdk';
 import { metadataApiUrl } from '@/core/sdk-config';
 import recording from '@/widgets/my-token/creator-metadata.recording.json';
-import { USER_SEARCH_OPERATION, checkedSearchMatches, checkedSearchMetadata, normalizedSearch, resolveSearchEntities, userSearchFailure } from './search-client';
+import { USER_SEARCH_OPERATION, checkedSearchMatches, checkedSearchMetadata, normalizedSearch, searchEntities, resolveSearchEntities, userSearchFailure } from './search-client';
+
+it('starts both public searches before either responds and cancels both on abort', async () => {
+  const controller = new AbortController();
+  const reads: string[] = [];
+  const client = {
+    requestV2(path: string, _schema: string, { signal }: { signal: AbortSignal }) {
+      reads.push(new URL(path, 'https://example.org').searchParams.get('type')!);
+      return new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    },
+  } as unknown as SdkClient;
+  const search = searchEntities('Launch', controller.signal, client);
+  expect(reads).toEqual(['pool', 'token']);
+  controller.abort();
+  await expect(search).rejects.toBe(controller.signal.reason);
+});
 
 describe('normalizedSearch', () => {
   it('lowercases a complete address and trims surrounding whitespace', () => {

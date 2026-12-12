@@ -9,9 +9,9 @@ import './globals.css';
 
 const manrope = localFont({
   src: [
-    { path: '../../public/fonts/manrope-medium.otf', weight: '500', style: 'normal' },
-    { path: '../../public/fonts/manrope-semibold.otf', weight: '600', style: 'normal' },
-    { path: '../../public/fonts/manrope-bold.otf', weight: '700', style: 'normal' },
+    { path: '../../public/fonts/manrope-medium.woff2', weight: '500', style: 'normal' },
+    { path: '../../public/fonts/manrope-semibold.woff2', weight: '600', style: 'normal' },
+    { path: '../../public/fonts/manrope-bold.woff2', weight: '700', style: 'normal' },
   ],
   variable: '--sl-font-sans',
   display: 'swap',

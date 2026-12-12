@@ -13,6 +13,7 @@ function BrandImg({ image, alt, className }: { image: BrandImage; alt: string; c
       width={image.width}
       height={image.height}
       decoding="async"
+      fetchPriority={image === BRAND_LOGOS.mark ? 'high' : 'auto'}
       className={className}
     />
   );

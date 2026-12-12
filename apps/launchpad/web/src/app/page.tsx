@@ -1,1 +1,6 @@
-export { default } from '@/page-modules/home';
+import Home from '@/page-modules/home';
+import { TrendingBoundary } from './trending-boundary';
+
+export default function HomePage() {
+  return <TrendingBoundary><Home /></TrendingBoundary>;
+}

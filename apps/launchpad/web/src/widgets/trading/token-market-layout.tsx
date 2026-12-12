@@ -25,7 +25,7 @@ import type { InitialPoolStreams } from '@/core/clients/livestream-api';
 import type { InitialChainRevenue } from '@/widgets/holder-rewards/chain-revenue-reader';
 import TradePanel from './trade-panel';
 import LiveStream from './live-stream';
-import TvChart from './tv-chart';
+const TvChart = dynamic(() => import('./tv-chart'), { ssr: false, loading: PriceChartSkeleton });
 
 function PriceChartSkeleton() {
   return <Skeleton variant="block" className="h-[calc(var(--sl-space)*164)] lg:h-[calc(var(--sl-space)*150)]" label="price chart" />;

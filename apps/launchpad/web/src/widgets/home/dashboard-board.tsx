@@ -105,13 +105,22 @@ export function useBoardOverflow(
           : next
       );
     };
+    let frame: number | undefined;
+    const schedule = () => {
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        measure();
+      });
+    };
     measure();
-    element.addEventListener('scroll', measure, { passive: true });
+    element.addEventListener('scroll', schedule, { passive: true });
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     observer?.observe(element);
     window.addEventListener('resize', measure);
     return () => {
-      element.removeEventListener('scroll', measure);
+      element.removeEventListener('scroll', schedule);
+      if (frame !== undefined) cancelAnimationFrame(frame);
       observer?.disconnect();
       window.removeEventListener('resize', measure);
     };

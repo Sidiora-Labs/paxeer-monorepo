@@ -1,3 +1,5 @@
+import Explore from '@/page-modules/explore';
+import { TrendingBoundary } from '../trending-boundary';
 import type { Metadata } from 'next';
 
 interface Props { searchParams: Promise<{ preset?: string | string[] }> }
@@ -23,4 +25,8 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   return { title: named && Object.hasOwn(tabHeadings, named) ? tabHeadings[named] : 'Explore coins' };
 }
 
-export { default } from '@/page-modules/explore';
+export default async function ExplorePage({ searchParams }: Props) {
+  const { preset } = await searchParams;
+  if (preset && preset !== 'trending') return <Explore />;
+  return <TrendingBoundary><Explore /></TrendingBoundary>;
+}

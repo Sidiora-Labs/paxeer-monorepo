@@ -122,13 +122,14 @@ export async function searchEntities(query: string, signal: AbortSignal, client:
   const q = normalizedSearch(query);
   if (q.length < 2) return [];
   if (/^0x/i.test(q) && !/^0x[0-9a-f]{40}$/.test(q)) throw new TypeError('Enter a complete 40-digit address.');
-  const matches: V2ContractTypes['SearchResult'][] = [];
-  for (const type of ['pool', 'token'] as const) {
-    signal.throwIfAborted();
+  signal.throwIfAborted();
+  // Keep pool-first precedence even if the token response arrives first.
+  const groups = await Promise.all((['pool', 'token'] as const).map(async type => {
     const result = await client.requestV2(`/v2/search?${searchParams(q, type)}`, 'SearchResponse', { signal });
     signal.throwIfAborted();
-    matches.push(...checkedSearchMatches(q, type, result));
-  }
+    return checkedSearchMatches(q, type, result);
+  }));
+  const matches = groups.flat();
   const tokens = [...new Set(matches.flatMap(row => row.tokenAddress ? [normalizeAddress(row.tokenAddress)] : []))];
   const metadata = await searchMetadataBatch(tokens, signal);
   signal.throwIfAborted();

@@ -93,15 +93,15 @@ export function clearRecentStorage() {
  */
 export function useHotCoins(
   limit = 8,
-  { newestWhenEmpty = false }: { newestWhenEmpty?: boolean } = {},
+  { newestWhenEmpty = false, enabled = true }: { newestWhenEmpty?: boolean; enabled?: boolean } = {},
 ): { coins: HotCoin[]; loading: boolean; showingNewest: boolean } {
-  const trending = useRanking('trending', limit, 0);
-  const needsNewest = newestWhenEmpty && trending.isSuccess && (trending.data?.items.length ?? 0) === 0;
+  const trending = useRanking('trending', limit, 0, { enabled });
+  const needsNewest = enabled && newestWhenEmpty && trending.isSuccess && (trending.data?.items.length ?? 0) === 0;
   const newest = useRanking('new', limit, 0, { enabled: needsNewest });
   const showingNewest = needsNewest && newest.isSuccess && (newest.data?.items.length ?? 0) > 0;
   const source = showingNewest ? newest.data : trending.data;
 
-  const items = useMemo(() => source?.items ?? [], [source]);
+  const items = useMemo(() => enabled ? source?.items ?? [] : [], [enabled, source]);
   const pools = useMemo(
     () => items.map((i) => i.poolAddress.toLowerCase()),
     [items],

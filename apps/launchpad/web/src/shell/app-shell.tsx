@@ -2,7 +2,7 @@
 
 import { type ReactNode, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import NotFound from '@/app/not-found';
 import { clearPrivateFoundationCache } from '@/core/app-foundation/private-cache';
 import { routeForPath, safeExternalDestination } from '@/core/app-foundation/navigation';
@@ -23,6 +23,13 @@ import './shell.css';
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  // Prefetch only on intent. The board can contain hundreds of coin links.
+  const warmCoin = (event: React.SyntheticEvent) => {
+    const link = event.target instanceof Element ? event.target.closest('a') : null;
+    const href = link?.getAttribute('href');
+    if (href && /^\/coin\/0x[0-9a-f]{40}$/i.test(href)) router.prefetch(href);
+  };
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const queryClient = useQueryClient();
@@ -193,6 +200,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
           id="main-content"
           tabIndex={-1}
           data-shell-main=""
+          onMouseOver={warmCoin}
+          onTouchStart={warmCoin}
+          onFocus={warmCoin}
           className={cn(
             'flex min-h-dvh min-w-0 flex-1 flex-col pt-[var(--shell-top)] pb-[calc(var(--sl-bottom-nav-height)+env(safe-area-inset-bottom,0rem)+var(--sl-cookie-banner-height,0px))] md:pb-[var(--sl-cookie-banner-height,0px)]',
             route?.id === 'discovery' && 'h-dvh flex-none'

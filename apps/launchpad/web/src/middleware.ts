@@ -155,6 +155,13 @@ export async function middleware(request: NextRequest) {
 
   response.headers.set('Permissions-Policy', 'clipboard-write=(self), clipboard-read=(self), unload=(self)');
 
+  // Only fingerprinted chunks survive version changes. Revalidate the loader and frame.
+  if (/^\/charting_library\/bundles\/[\w.-]+\.[a-f0-9]{20}\.(js|css)$/.test(pathname)) {
+    response.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  } else if (/^\/brand\/incipio-mark-\d+\.png$/.test(pathname)) {
+    response.headers.set('Cache-Control', 'public, max-age=86400');
+  }
+
   // The embedded chart receives the content policy required for its assets.
   if (pathname.startsWith('/charting_library')) {
     response.headers.set(

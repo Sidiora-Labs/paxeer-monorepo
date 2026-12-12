@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import { colorModeScript, deploymentColorMode } from '@/core/app-foundation/color-mode';
 import { ColorModeSync } from '@/core/app-foundation/use-color-mode';
 import { BackendConfigurationError } from '@/ui/shared/backend-configuration-error';
-import { backendConfigurationProblems } from '@/core/backend-origins';
+import { backendConfigurationProblems, backendOrigins } from '@/core/backend-origins';
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const defaultMode = deploymentColorMode();
@@ -43,6 +43,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     import('@/ui/shared/platform-rules-modal'),
     import('@/ui/shared/cookie-banner'),
   ]);
+  const { data, gateway } = backendOrigins();
   const hdrs = await headers();
   const cookie = hdrs.get('cookie') ?? '';
   const config = createWagmiConfig();
@@ -52,6 +53,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="en" data-color-mode={defaultMode} data-color-mode-default={defaultMode} suppressHydrationWarning>
       <head>
+        <link rel="preconnect" href={data} crossOrigin="anonymous" />
+        {gateway !== data && <link rel="preconnect" href={gateway} crossOrigin="anonymous" />}
         <script dangerouslySetInnerHTML={{ __html: colorModeScript(defaultMode) }} />
       </head>
       <body className="bg-canvas text-text">
