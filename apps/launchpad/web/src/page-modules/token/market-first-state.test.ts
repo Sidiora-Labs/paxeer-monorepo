@@ -52,7 +52,11 @@ const server = createServer((request, response) => {
   response.setHeader('X-Schema-Version', '2');
   if (path.startsWith(`/v2/pools/${pool}/candles`)) {
     httpReads.push({ path, at: Date.now(), status: 200 });
-    response.end(JSON.stringify(candleAvailable ? wire.candles.body : { ...wire.candles.body, watermark: null, revision: null, nextCursor: null, data: { ...wire.candles.body.data, items: [] } }));
+    const range = new URL(path, origin).searchParams;
+    const start = Date.parse(candle.start);
+    // The preceding history page ends exactly at the first candle's start.
+    const inRange = Date.parse(range.get('from') ?? '') <= start && start < Date.parse(range.get('to') ?? '');
+    response.end(JSON.stringify(candleAvailable && inRange ? wire.candles.body : { ...wire.candles.body, watermark: null, revision: null, nextCursor: null, data: { ...wire.candles.body.data, items: [] } }));
   } else if (path.startsWith(`/v2/pools/${pool}/trades`)) {
     httpReads.push({ path, at: Date.now(), status: 200 });
     response.end(JSON.stringify(candleAvailable ? wire.trades.body : { ...wire.trades.body, watermark: null, revision: null, nextCursor: null, data: { items: [] } }));
@@ -320,9 +324,15 @@ async function marketFirstStateRendersStatsSpotPriceAndNeutralEmptyViews() {
   const config = createConfig({ chains: [paxeer], transports: { 125: http(origin) }, ssr: true });
   const container = document.createElement('div'); document.body.append(container);
   const root = createRoot(container);
+  function renderMarket(session: MarketSession) {
+    const market = { client: client(), children: React.createElement(FirstMarketView, { session }) };
+    root.render(React.createElement(WagmiProvider, { config },
+      React.createElement(QueryClientProvider, { client: queries },
+        React.createElement(MarketClientProvider, market))));
+  }
   try {
     await session.start(); transport.live();
-    await act(async () => root.render(React.createElement(WagmiProvider, { config }, React.createElement(QueryClientProvider, { client: queries }, React.createElement(MarketClientProvider, { client: client(), children: React.createElement(FirstMarketView, { session }) })))));
+    await act(async () => renderMarket(session));
     await act(async () => waitFor(() => httpReads.some(read => read.path.includes('/candles'))));
     expect(container.querySelector('[aria-label="Market statistics"]')?.textContent).toContain('Volume · 24h$0');
     expect(container.querySelector('[aria-label="Trade history"]')?.textContent).toContain('No trades yet');
@@ -342,7 +352,7 @@ async function marketFirstStateRendersStatsSpotPriceAndNeutralEmptyViews() {
     const noPriceSession = new MarketSession(client(), pool, noPriceTransport.transport);
     try {
       await noPriceSession.start(); noPriceTransport.live();
-      await act(async () => root.render(React.createElement(WagmiProvider, { config }, React.createElement(QueryClientProvider, { client: queries }, React.createElement(MarketClientProvider, { client: client(), children: React.createElement(FirstMarketView, { session: noPriceSession }) })))));
+      await act(async () => renderMarket(noPriceSession));
       expect(container.querySelector('[data-headline="price"]')?.textContent).toBe('—');
       expect(container.querySelector('button[aria-label^="Price"]')?.getAttribute('title')).toBe(noTradePriceReason);
       expect(container.textContent).not.toMatch(/Syncing/);
