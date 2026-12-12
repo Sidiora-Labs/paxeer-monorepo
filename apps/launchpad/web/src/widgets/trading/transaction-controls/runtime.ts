@@ -296,18 +296,7 @@ export class TradeJourney {
         storageError: `Signed transaction ${hash} retained in this session; local persistence unavailable: ${failureReason(error)}`,
       });
     }
-    if (this.provider.atomicCalls?.has(hash)) return attempt;
-    try {
-      const tx = await this.provider.publicClient.getTransaction({ hash });
-      attempt.nonce = tx.nonce;
-      this.store.save(attempt);
-      const previous = this.updates.get(hash.toLowerCase());
-      if (previous)
-        this.updates.set(hash.toLowerCase(), {
-          ...previous,
-          attempt: Object.freeze({ ...attempt }),
-        });
-    } catch {}
+    // Recovery fetches the nonce on demand when inspecting a replacement.
     return attempt;
   }
   private watch(attempt: PendingAttemptRecord) {
@@ -555,6 +544,9 @@ export class TradeJourney {
           hash = await sendOrder(wallet, account, trade);
           if (permit) forgetPermit(permit, value);
         }
+        const pools = this.provider.submittedPools;
+        if (pools.size >= 200) pools.delete(pools.keys().next().value!);
+        pools.set(hash, getAddress(context.pool));
         const attempt = await this.register(hash, context.isBuy ? 'buy' : 'sell', transactionFingerprint(router, trade.data));
         if (mode) this.finishBatch();
         return attempt;

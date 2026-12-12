@@ -88,6 +88,26 @@ it('starts inspection and sender quote together, then only quotes the changed am
   expect(calls[2].call.data).not.toBe(calls[1].call.data);
 });
 
+it('reuses a recent matching head once and still simulates the exact order', async () => {
+  const { provider, methods, calls } = record();
+  await provider.readQuote(context);
+  methods.length = calls.length = 0;
+  await provider.checkOrder(context, 19n, 9999999999n);
+  expect(methods).not.toContain('eth_blockNumber');
+  expect(calls.map(c => c.block)).toEqual(['0x2a', '0x2a']);
+  expect(calls[1].call.to?.toLowerCase()).toBe(deployment.router.toLowerCase());
+  await provider.checkOrder(context, 19n, 9999999999n);
+  expect(methods.filter(m => m === 'eth_blockNumber')).toHaveLength(1);
+});
+
+it('does not reuse the quote head across an amount change', async () => {
+  const { provider, methods } = record();
+  await provider.readQuote(context);
+  methods.length = 0;
+  await provider.checkOrder({ ...context, inputRaw: 9n }, 19n, 9999999999n);
+  expect(methods).toContain('eth_blockNumber');
+});
+
 it('sends one fresh aggregate and one direct simulation at the same block', async () => {
   const { provider, calls, peak } = record();
   await provider.inspectPool(pool);

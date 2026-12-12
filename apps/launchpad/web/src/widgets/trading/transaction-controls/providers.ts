@@ -212,6 +212,9 @@ const allowanceReadsByClient = new WeakMap<
   Map<string, Promise<bigint>>
 >();
 export class ChainTradeProvider {
+  // A quote samples the head alongside its sender-sensitive price. Only
+  // reuse that height within two nominal 300 ms blocks of starting the read.
+  private sampled?: { key: string; height: bigint; started: number };
   private readonly activeContextReads = activeContextReads;
   private readonly allowanceReads: Map<string, Promise<bigint>>;
   readonly fills = new Map<string, ActualFill>();
@@ -341,6 +344,7 @@ export class ChainTradeProvider {
     const client = signal ? this.publicClient.scope({ signal }) : this.publicClient;
     // Keep msg.sender intact. Sample the head concurrently for freshness
     // checks. Only execution uses a pinned, single-block snapshot.
+    const started = performance.now();
     const [info, result, blockHeight] = await Promise.all([
       this.inspectPool(pool, signal),
       client.readContract({
@@ -367,6 +371,7 @@ export class ChainTradeProvider {
     const now = Date.now();
     const impact = Number(result.priceImpactBps);
     if (!Number.isSafeInteger(impact)) throw new Error('impact_overflow');
+    this.sampled = { key: contextKey(context), height: blockHeight, started };
     return {
       quoteId: keccak256(
         stringToHex(
@@ -409,7 +414,12 @@ export class ChainTradeProvider {
     const data = this.swapData(context, minimum, deadline);
     alive(signal);
     const client = signal ? this.publicClient.scope({ signal }) : this.publicClient;
-    const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
+    const sample = this.sampled;
+    this.sampled = undefined;
+    const blockNumber = sample && sample.key === contextKey(context) &&
+      performance.now() - sample.started <= 600
+      ? sample.height
+      : await client.getBlockNumber({ cacheTime: 0 });
     alive(signal);
     const pool = getAddress(context.pool);
     const account = getAddress(context.sender);
@@ -698,6 +708,9 @@ export class ChainTradeProvider {
   // A smart wallet wraps the call. Verify the inner intent against canonical
   // Swap logs instead of treating the bundler as the trader.
   readonly atomicCalls = new Map<Hash, Hex>();
+  // A live submission already knows the reviewed pool. Use it only to
+  // schedule the proof. The mined transaction must independently match.
+  readonly submittedPools = new Map<Hash, Address>();
   async readReceipt(
     attempt: TxAttempt,
     signal?: AbortSignal,
@@ -726,13 +739,16 @@ export class ChainTradeProvider {
     alive(signal);
     if (!receipt) return undefined;
     const inner = attempt.innerCall ?? this.atomicCalls.get(hash);
-    const [canonical, tx] = await Promise.all([
+    const expectedPool = receipt.status === 'success' && this.submittedPools.get(hash);
+    const [canonical, tx, inspected] = await Promise.all([
       client.getBlock({ blockNumber: receipt.blockNumber }),
       inner
         ? { to: this.deployment.router, from: attempt.from, input: inner, value: 0n,
             hash, nonce: undefined }
         : client.getTransaction({ hash }),
-      receipt.status === 'success' && this.verifyPins(client, receipt.blockNumber),
+      expectedPool
+        ? inspectTrade(client, this.deployment, expectedPool, { blockNumber: receipt.blockNumber })
+        : receipt.status === 'success' && this.verifyPins(client, receipt.blockNumber),
     ]);
     if (
       canonical.hash !== receipt.blockHash ||
@@ -793,7 +809,9 @@ export class ChainTradeProvider {
       tx.value !== 0n
     )
       throw new EvidenceIntegrityError('swap_expected_action_mismatch');
-    const [registered, token] = await Promise.all([
+    if (expectedPool && !same(expectedPool, pool))
+      throw new EvidenceIntegrityError('receipt_action_mismatch');
+    const [registered, token] = inspected ? [true, inspected.token] : await Promise.all([
       client.readContract({
         address: this.deployment.registry,
         abi: registryAbi,
@@ -846,7 +864,7 @@ export class ChainTradeProvider {
     }
     if (fill.poolId !== poolId || !same(fill.sender, tx.from))
       throw new EvidenceIntegrityError('swap_pool_or_sender_conflict');
-    const tokenDecimals = await client.readContract({
+    const tokenDecimals = inspected ? inspected.decimals : await client.readContract({
       address: token,
       abi: erc20Abi,
       functionName: 'decimals',

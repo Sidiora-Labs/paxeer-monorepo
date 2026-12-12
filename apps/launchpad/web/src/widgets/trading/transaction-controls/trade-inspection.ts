@@ -22,14 +22,14 @@ export async function inspectTrade(
   client: PublicClient,
   deployment: TradeDeployment,
   pool: Address,
-  order?: { context: TradeContext; blockNumber: bigint },
+  order?: { context?: TradeContext; blockNumber: bigint },
 ) {
   const { registry, usdl, pins, quoter, spender } = deployment;
   const proxies = pins.filter(pin => pin.implementation);
   const targets = [...pins.map(pin => pin.address), ...proxies.map(pin => pin.implementation!)];
   const data = concatHex([inspectionCode, encodeAbiParameters(inputs, [
     registry, pool, usdl, targets, quoter, deployment.callerPayment ? zeroAddress : spender,
-    order?.context.inputRaw ?? 0n, order?.context.isBuy ?? false,
+    order?.context?.inputRaw ?? 0n, order?.context?.isBuy ?? false,
   ])]);
   // EXTCODEHASH covers runtime and implementation code. The EVM cannot
   // SLOAD another contract's ERC-1967 slot, so read it at the same height.
@@ -42,7 +42,7 @@ export async function inspectTrade(
     client.request({
       method: 'eth_call',
       params: [
-        { data, ...(order && { from: getAddress(order.context.sender) }) },
+        { data, ...(order?.context && { from: getAddress(order.context.sender) }) },
         order ? numberToHex(order.blockNumber) : 'latest',
       ],
     }, { retryCount: 0, dedupe: false }),

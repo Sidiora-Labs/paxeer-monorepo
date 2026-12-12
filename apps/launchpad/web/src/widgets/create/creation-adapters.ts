@@ -2,7 +2,7 @@ import { launchData, previewBuy, simulateLaunch, verifyLaunchBuy, type LaunchBuy
 import type { LaunchAttempt } from './creation-storage';
 import { receiptTiming } from '@/core/chain-timing';
 import { BatchFailed, approvalCall, checkAtomic, sendOrder, batchMode, sendAtomic } from '../trading/transaction-controls/order-wallet';
-import { maxUint256, decodeEventLog, decodeFunctionData, encodeFunctionData, parseAbi, type Address, type Hex, type PublicClient, type WalletClient } from 'viem';
+import { maxUint256, decodeEventLog, decodeFunctionData, encodeFunctionData, parseAbi, type Address, type Hex, type PublicClient, type TransactionReceipt, type WalletClient } from 'viem';
 import { address, hash, raw, resolveCreation, verifyCost, type Deployment, type Receipt } from './creation-domain';
 import { validateCreationDraft, type CreationDraftV2 } from './creation-storage';
 import { KnownCapabilityAdmissionError, type ApprovalHeadWait, type CreationAdmissionStage, type CreationCapabilityAdmission } from './cap-admission';
@@ -68,13 +68,17 @@ export class ChainCreationAdapter {
   return {...value,creator:address(value.creator)};
  }
  async assertWallet(expected:AccountScope) {
-  const accounts=await this.wallet.getAddresses();if(await this.wallet.getChainId()!==125||!accounts.some(value=>address(value)===address(expected.creator)))throw new Error('Wallet account or chain changed. Review again.');this.scope(expected);
+  const [accounts,chainId]=await Promise.all([this.wallet.getAddresses(),this.wallet.getChainId()]);if(chainId!==125||!accounts.some(value=>address(value)===address(expected.creator)))throw new Error('Wallet account or chain changed. Review again.');this.scope(expected);
  }
  async assertChain(signal?:AbortSignal) {
-  signal?.throwIfAborted(); await this.trade.verify(await this.client.getBlockNumber(),signal); if(await this.client.getChainId()!==125 || await this.wallet.getChainId()!==125)throw new Error('Switch to chain 125.');
+  signal?.throwIfAborted();
+  const [block,chainId,walletChain]=await Promise.all([
+   this.client.getBlock({blockTag:'latest'}),this.client.getChainId(),this.wallet.getChainId(),
+  ]);
+  if(chainId!==125 || walletChain!==125)throw new Error('Switch to chain 125.');
   const d=this.deployment;
   for(const value of [d.usdlSpender,d.router,d.factory,d.usdl,d.protocolConfig,d.poolRegistry,d.quoter,d.opticalRegistry])address(value);
-  const block=await this.client.getBlock({blockTag:'latest'});if(block.number===null||!block.hash)throw new Error('Deployment block is unavailable.');
+  if(block.number===null||!block.hash)throw new Error('Deployment block is unavailable.');
   const at={blockNumber:block.number};
   const [factory,registry,config,usdl,factoryUsdl,factoryConfig,factoryRegistry,treasury,configUsdl]=await Promise.all([
    this.client.readContract({address:d.router as Address,abi:routerAbi,functionName:'factory',...at}),
@@ -85,7 +89,8 @@ export class ChainCreationAdapter {
    this.client.readContract({address:d.factory as Address,abi:factoryAbi,functionName:'protocolConfig',...at}),
    this.client.readContract({address:d.factory as Address,abi:factoryAbi,functionName:'poolRegistry',...at}),
    this.client.readContract({address:d.factory as Address,abi:factoryAbi,functionName:'treasury',...at}),
-   this.client.readContract({address:d.protocolConfig as Address,abi:configAbi,functionName:'usdlAddress',...at})]);
+   this.client.readContract({address:d.protocolConfig as Address,abi:configAbi,functionName:'usdlAddress',...at}),
+   this.trade.verify(block.number,signal)]);
   if(address(factory)!==address(d.factory)||address(registry)!==address(d.poolRegistry)||address(config)!==address(d.protocolConfig)||address(usdl)!==address(d.usdl)||address(factoryUsdl)!==address(d.usdl)||address(configUsdl)!==address(d.usdl)||address(factoryConfig)!==address(d.protocolConfig)||address(factoryRegistry)!==address(d.poolRegistry))throw new Error('Verified deployment wiring changed. Creation is blocked.');
   address(treasury);
   if((await this.client.getBlock({blockNumber:block.number})).hash!==block.hash)throw new Error('Deployment block was reorganized.');
@@ -207,13 +212,14 @@ export class ChainCreationAdapter {
        : sendOrder(this.wallet, account, approval ?? call);
    };
  }
- async resolve(txHash:string,creator:string,signal?:AbortSignal,expectedDraft?:CreationDraftV2,attempt?:LaunchAttempt) {
-  await this.assertChain(signal);const tx=hash(txHash) as Hex;
-  const receipt=await this.client.getTransactionReceipt({hash:tx});
+ async resolve(txHash:string,creator:string,signal?:AbortSignal,expectedDraft?:CreationDraftV2,attempt?:LaunchAttempt,mined?:TransactionReceipt) {
+  const tx=hash(txHash) as Hex;
+  const receipt=mined ?? await this.client.getTransactionReceipt({hash:tx});
   const batch = attempt?.batchId && !attempt.sequential;
   const [canonical,transaction]=await Promise.all([
    this.client.getBlock({blockNumber:receipt.blockNumber}),
    batch ? undefined : this.client.getTransaction({hash:tx}),
+   this.assertChain(signal),
   ]);
   if(canonical.hash!==receipt.blockHash || receipt.transactionHash.toLowerCase()!==tx)throw new Error('Creation receipt is not canonical.');
   // A smart account may wrap the router call in an EntryPoint transaction.
@@ -247,7 +253,7 @@ export class ChainCreationAdapter {
   }
   const data:Receipt={chainId:125,transactionHash:receipt.transactionHash,status:receipt.status,events,blockHeight:String(receipt.blockNumber),blockHash:receipt.blockHash};
   const resolved = await resolveCreation(data,{hash:tx,creator,factory:this.deployment.factory},async(pool,block)=>{
-   const before=await this.client.getBlock({blockNumber:raw(block.height)});if(before.hash!==block.hash)throw new Error('Registry block was reorganized.');
+   // The canonical block above already brackets the registry read.
    const entry=await this.client.readContract({address:this.deployment.poolRegistry as Address,abi:registryAbi,functionName:'getPoolMetadata',args:[pool as Address],blockNumber:raw(block.height)});
    const after=await this.client.getBlock({blockNumber:raw(block.height)});if(after.hash!==block.hash)throw new Error('Registry block was reorganized.');
    return {token:entry.token,creator:entry.creator,blockHeight:block.height,blockHash:block.hash};

@@ -673,7 +673,7 @@ export class CreationController {
       });
       let resolved;
       try {
-        await this.chain.client.waitForTransactionReceipt({
+        const mined = await this.chain.client.waitForTransactionReceipt({
           hash: attempt.createTxHash as `0x${string}`,
           timeout: 30000,
           ...receiptTiming,
@@ -684,6 +684,7 @@ export class CreationController {
           undefined,
           attempt.draft,
           attempt,
+          mined,
         );
       } catch (error) {
         if (error instanceof Error && error.message === 'creation_reverted') {
