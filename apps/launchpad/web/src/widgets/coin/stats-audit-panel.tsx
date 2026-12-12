@@ -140,12 +140,12 @@ function CheckIcon({ verdict }: { verdict: Verdict }) {
   return <CircleQuestionMark aria-hidden="true" className="size-icon-sm text-text-faint" />;
 }
 
-/** Small help mark after an audit label: the check's explanation on hover and focus. */
+/** Small help mark after an audit label: the check's explanation on hover and focus. It keeps its 16 px size on a phone (the label keeps its line) and takes the shared 44 px hit area. */
 function HelpMark({ label }: { label: string }) {
   const text = auditHelp[label] ?? label;
   return (
     <Tooltip content={text} align="start">
-      <button type="button" aria-label={`About ${label.toLowerCase()}`} className="inline-flex size-4 items-center justify-center rounded-xs text-text-faint transition-colors hover:text-text"><CircleHelp aria-hidden="true" className="size-3" /></button>
+      <button type="button" aria-label={`About ${label.toLowerCase()}`} data-keeps-size className="sl-hit-area inline-flex size-4 items-center justify-center rounded-xs text-text-faint transition-colors hover:text-text"><CircleHelp aria-hidden="true" className="size-3" /></button>
     </Tooltip>
   );
 }
@@ -342,17 +342,22 @@ function StatsBody({ poolAddress, window: selected, now, liveStats }: { poolAddr
   );
 }
 
-/** The selected window's price change beside the period chips, as coloured text. */
+/**
+ * The selected window's price change beside the period chips, as coloured text. Where nothing serves a change (no
+ * statistics row and no trades in the window) it is left out; a change the statistics withhold keeps its reason.
+ */
 function WindowChange({ poolAddress, window: selected, now, liveStats }: { poolAddress: string; window: Window; now: number; liveStats: PoolStats | null }) {
   const { snapshot, series, agg } = useWindowFigures(poolAddress, selected, now);
   const stats = liveStats ?? snapshot.data?.stats ?? null;
   const loading = snapshot.isPending || series?.state === 'loading';
   const change = windowChange(stats, selected, agg);
+  const pending = loading && change === null;
+  if (!pending && change === null) return null;
   return (
     <span className="inline-flex items-center gap-1.5 text-xs">
       <span className="sr-only">Price change</span>
-      <span aria-busy={(loading && change === null) || undefined}>
-        {loading && change === null ? <span aria-hidden="true" className="sl-skeleton inline-block h-4 w-12 align-middle" /> : change === null ? <span aria-label="No data" className="font-semibold text-text-faint">—</span> : <StatChange change={change} variant="text" size="sm" align="end" decimals={2} />}
+      <span aria-busy={pending || undefined}>
+        {pending || change === null ? <span aria-hidden="true" className="sl-skeleton inline-block h-4 w-12 align-middle" /> : <StatChange change={change} variant="text" size="sm" align="end" decimals={2} />}
       </span>
     </span>
   );

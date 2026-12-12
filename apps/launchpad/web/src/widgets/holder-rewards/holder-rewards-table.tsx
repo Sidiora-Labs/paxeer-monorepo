@@ -1,7 +1,8 @@
 'use client';
 
 import { displayCoinText } from '@/utils/coin-text';
-import { ArrowDown, ArrowUp, ArrowUpDown, HandCoins, ListFilter } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, HandCoins, ListFilter } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Unsupported } from '@/core/market/unsupported';
 import { Button, EmptyState, LoadMore, Tooltip } from '@/ui/primitives';
@@ -35,12 +36,16 @@ export interface HolderRewardsTableProps {
 }
 
 const columns: ReadonlyArray<{ key: HolderRewardsSortKey; label: string; width: string }> = [
-  { key: 'rewards', label: 'Holder rewards', width: 'w-40' },
+  { key: 'rewards', label: 'Holder rewards', width: 'w-40 max-sm:w-32' },
   { key: 'mcap', label: 'Market cap', width: 'w-32' },
   { key: 'holders', label: 'Holders paid', width: 'w-32' },
 ];
 
-/** Below md the rank and coin columns stay put while the figures scroll sideways under them. */
+/**
+ * Below md the rank and coin columns stay put while the figures scroll sideways under them. Below sm the table is
+ * the scroller's width plus the two last columns (16rem), so the rewards column sits whole right after the coin.
+ */
+const tableWidth = 'min-w-170 max-sm:min-w-[calc(100%+16rem)]';
 const fixedRank = 'max-md:sticky max-md:left-0 max-md:z-[1] max-md:bg-surface-1';
 const fixedCoin = 'max-md:sticky max-md:left-10 max-md:z-[1] max-md:bg-surface-1';
 const fixedRowCell = 'max-md:transition-colors max-md:group-hover:bg-surface-hover max-md:group-focus-within:bg-surface-hover';
@@ -50,8 +55,8 @@ function ColumnHead({ label, sr, sort, onSort, className }: { label: string; sr?
   const Icon = sort === 'asc' ? ArrowUp : sort === 'desc' ? ArrowDown : ArrowUpDown;
   return (
     <th scope="col" aria-sort={sort === 'asc' ? 'ascending' : sort === 'desc' ? 'descending' : undefined} className={cn('h-8 px-3 text-sm font-normal', sort ? 'text-text' : 'text-text-muted', className)}>
-      <button type="button" onClick={onSort} className="relative ml-auto flex h-full items-center justify-end gap-1 rounded-xs transition-colors hover:text-text focus-visible:bg-surface-3 focus-visible:underline">
-        <span>{label}{sr ? <span className="sr-only"> {sr}</span> : null}</span>
+      <button type="button" onClick={onSort} data-keeps-size className="sl-hit-area relative ml-auto flex h-full items-center justify-end gap-1 rounded-xs transition-colors hover:text-text focus-visible:bg-surface-3 focus-visible:underline">
+        <span className="whitespace-nowrap">{label}{sr ? <span className="sr-only"> {sr}</span> : null}</span>
         <Icon aria-hidden="true" className={cn('size-3', sort ? 'text-text' : 'opacity-0 group-hover/head:opacity-60')} />
         <span className="sr-only">{sort === 'asc' ? ', sorted ascending' : sort === 'desc' ? ', sorted descending' : ', sortable'}</span>
       </button>
@@ -63,6 +68,28 @@ function AirdropLine({ airdrop }: { airdrop: AirdropHover }) {
   if (airdrop.status === 'pending') return <span role="status" className="text-2xs text-text-faint">Loading pending airdrop...</span>;
   if (airdrop.status === 'error') return <span role="status" className="text-2xs text-text-faint" >Pending airdrop not available yet</span>;
   return <span role="status" data-numeric className="text-2xs tabular-nums text-text-muted">Pending airdrop {airdropText(airdrop.balance)}</span>;
+}
+
+/** True while columns sit past the scroller's right edge: drives the edge fade, as on the explore table. */
+function useMoreToTheRight(rowCount: number) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const measure = () => setMore(element.scrollLeft + element.clientWidth < element.scrollWidth - 1);
+    measure();
+    element.addEventListener('scroll', measure, { passive: true });
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(element);
+    window.addEventListener('resize', measure);
+    return () => {
+      element.removeEventListener('scroll', measure);
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [rowCount]);
+  return { ref, more };
 }
 
 function RowsSkeleton() {
@@ -105,11 +132,15 @@ export default function HolderRewardsTable({
   className,
 }: HolderRewardsTableProps) {
   const empty = !loading && rows.length === 0 && !filtered;
+  // With no rows the card holds the state panel alone: no head row and no table width to scroll.
+  const blank = !loading && rows.length === 0;
+  const scroller = useMoreToTheRight(blank ? 0 : rows.length || 1);
   return (
     <div aria-busy={loading || loadingMore || undefined} className={cn('flex min-w-0 flex-col gap-3', className)}>
-      <div data-holder-rewards-table-card className={cn(holderRewardsCardClass, 'overflow-hidden')}>
-      <div className="relative min-w-0 max-w-full overflow-x-auto">
-      <table className="w-full min-w-170 table-fixed">
+      <div data-holder-rewards-table-card className={cn(holderRewardsCardClass, 'relative overflow-hidden')}>
+      {blank ? null : (
+      <div ref={scroller.ref} className="relative min-w-0 max-w-full overflow-x-auto">
+      <table className={cn('w-full table-fixed', tableWidth)}>
         <caption className="sr-only">Holder rewards coins ranked by {order.key === 'age' ? 'creation time' : order.key === 'mcap' ? 'market cap' : order.key === 'holders' ? 'holders paid' : 'rewards distributed'}, {order.direction === 'desc' ? 'highest first' : 'lowest first'}</caption>
         <thead>
           <tr className="group/head sl-hairline">
@@ -129,25 +160,6 @@ export default function HolderRewardsTable({
         </thead>
         <tbody onMouseLeave={onHoverPool ? () => onHoverPool(null) : undefined}>
           {loading && rows.length === 0 ? <RowsSkeleton /> : null}
-          {empty ? (
-            <EmptyState
-              variant="table"
-              colSpan={5}
-              icon={HandCoins}
-              title="No holder rewards paid yet"
-              body="Coins that pay holders show up here after their first payout"
-              action={<Button variant="secondary" size="sm" href={launchHolderRewardsHref}>Launch one</Button>}
-            />
-          ) : null}
-          {filtered ? (
-            <EmptyState
-              variant="table"
-              colSpan={5}
-              icon={ListFilter}
-              title="No coins match these filters"
-              body="Clear a filter or load more coins"
-            />
-          ) : null}
           {rows.map((rawRow, index) => {
             const row = { ...rawRow, name: displayCoinText(rawRow.name, rawRow.tokenAddress), symbol: displayCoinText(rawRow.symbol, rawRow.tokenAddress) };
             const distributed = usdlAmountParts(row.pool.distributedRaw);
@@ -201,6 +213,33 @@ export default function HolderRewardsTable({
         </tbody>
       </table>
       </div>
+      )}
+      {/* Edge cue: more columns past the right edge fade out under a chevron; it goes once the last column is in view. */}
+      {blank ? null : (
+        <div
+          aria-hidden="true"
+          data-scroll-cue=""
+          hidden={!scroller.more}
+          className="pointer-events-none absolute inset-y-0 right-0 flex w-10 items-start justify-end bg-linear-to-l from-surface-1 to-transparent pt-2.5 text-text-muted"
+        >
+          <ChevronRight className="size-icon-sm" />
+        </div>
+      )}
+      {empty ? (
+        <EmptyState
+          icon={HandCoins}
+          title="No holder rewards paid yet"
+          body="Coins that pay holders show up here after their first payout"
+          action={<Button variant="secondary" size="sm" href={launchHolderRewardsHref}>Launch one</Button>}
+        />
+      ) : null}
+      {filtered ? (
+        <EmptyState
+          icon={ListFilter}
+          title="No coins match these filters"
+          body="Clear a filter or load more coins"
+        />
+      ) : null}
       </div>
       {rows.length > 0 || hasMore ? (
         <>

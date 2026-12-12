@@ -43,12 +43,10 @@ export interface CoinIdentityProps {
 }
 
 /**
- * Below 835 px the app gives every link and button a 44 px touch target. The controls in this cell keep that
- * target but give back 12 px above and below, so the two text lines keep the 56 px row of the reference.
- */
-const touchTargetBleed = 'max-[834px]:-my-3';
-
-/**
+ * Below 835 px the app gives every link and button a 44 px touch target. The controls in this cell keep their drawn
+ * size instead (`data-keeps-size`), so the two text lines keep the 56 px row of the reference: the name link's
+ * overlay covers the row, and the copy control and the link icons take the shared 44 px hit area.
+ *
  * The coin cell shared by the top-paying card, the table and the grid cards: a 40 px coin avatar, the name over
  * the ticker with a copy control, and one line with the age, the paired coin and the coin's links.
  */
@@ -66,21 +64,23 @@ export function CoinIdentity({ name, symbol, image, tokenAddress, href, createdA
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 items-baseline gap-1.5">
           {href ? (
-            <Link prefetch={false} href={href} className={cn("flex min-w-0 shrink items-center text-base font-semibold text-text after:absolute after:inset-0 after:content-['']", touchTargetBleed, overlayClassName)}>
+            <Link prefetch={false} href={href} data-keeps-size className={cn("flex min-w-0 shrink items-center text-base font-semibold text-text after:absolute after:inset-0 after:content-['']", overlayClassName)}>
               {title}
             </Link>
           ) : (
             <h3 className="flex min-w-0 shrink items-center text-base font-semibold text-text">{title}</h3>
           )}
           {ticker ? <span className="min-w-0 shrink-[2] truncate text-sm text-text-muted max-sm:hidden" title={ticker}>{ticker}</span> : null}
-          {tokenAddress ? <CopyAddress address={tokenAddress} variant="icon" className={cn('relative z-10 shrink-0 self-center', touchTargetBleed)} /> : null}
+          {tokenAddress ? <CopyAddress address={tokenAddress} variant="icon" className="z-10 shrink-0 self-center" /> : null}
         </div>
-        <div className="flex min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap text-sm text-text-muted">
+        {/* Clipped sideways only, so the link icons' touch areas reach above and below the line. */}
+        <div className="flex min-w-0 items-center gap-x-2 overflow-x-clip whitespace-nowrap text-sm text-text-muted">
           <AgeChip iso={createdAt} className="text-sm text-text-muted" />
           <UsdlBadge />
-          <TokenLinkIcons links={links} tokenAddress={tokenAddress} className={touchTargetBleed} />
-          {!strategyActive ? <StatusBadge status="neutral">Strategy changed</StatusBadge> : null}
+          <TokenLinkIcons links={links} tokenAddress={tokenAddress} />
         </div>
+        {/* The status sits on its own line under the name and wraps inside the column rather than past its edge. */}
+        {!strategyActive ? <div className="flex min-w-0"><StatusBadge status="neutral" className="h-auto min-h-5 max-w-full shrink whitespace-normal py-0.5">Strategy changed</StatusBadge></div> : null}
       </div>
     </div>
   );

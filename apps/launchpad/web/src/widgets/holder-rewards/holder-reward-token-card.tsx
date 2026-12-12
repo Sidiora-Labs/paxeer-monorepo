@@ -50,7 +50,7 @@ export function UsdlBadge({ size = 'sm', className }: { size?: 'sm' | 'md'; clas
 export function TokenLinkIcons({ links, tokenAddress, className }: { links: SocialLink[]; tokenAddress: string | null; className?: string }) {
   if (links.length === 0 && !tokenAddress) return null;
   return (
-    <span className={cn('relative z-10 inline-flex items-center gap-0.5', className)}>
+    <span className={cn('relative z-10 inline-flex shrink-0 items-center gap-0.5', className)}>
       {links.map(link => {
         const meta = socialMeta[link.kind];
         return (
@@ -61,7 +61,8 @@ export function TokenLinkIcons({ links, tokenAddress, className }: { links: Soci
             rel="noreferrer noopener"
             onClick={stop}
             aria-label={`${meta.label}, opens in new tab`}
-            className="inline-flex size-5 items-center justify-center rounded-xs text-text-faint transition-colors hover:bg-surface-hover hover:text-text"
+            data-keeps-size
+            className="sl-hit-area inline-flex size-5 items-center justify-center rounded-xs text-text-faint transition-colors hover:bg-surface-hover hover:text-text"
           >
             <meta.Icon aria-hidden="true" className="size-icon-sm" />
           </a>
@@ -74,7 +75,8 @@ export function TokenLinkIcons({ links, tokenAddress, className }: { links: Soci
           rel="noreferrer noopener"
           onClick={stop}
           aria-label="View on explorer, opens in new tab"
-          className="inline-flex size-5 items-center justify-center rounded-xs text-text-faint transition-colors hover:bg-surface-hover hover:text-text"
+          data-keeps-size
+          className="sl-hit-area inline-flex size-5 items-center justify-center rounded-xs text-text-faint transition-colors hover:bg-surface-hover hover:text-text"
         >
           <ExternalLink aria-hidden="true" className="size-icon-sm" />
         </a>
