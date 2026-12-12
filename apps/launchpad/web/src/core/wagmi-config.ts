@@ -4,6 +4,7 @@ import { injected, walletConnect } from 'wagmi/connectors';
 import { getPaxeerRpcUrl, getPaxeerRpcUrls } from '@/core/rpc';
 import { walletConnectProjectId } from '@/core/backend-origins';
 import { getPaxeerWallet, paxeerEmbeddedConnector } from '@/core/wallet-sdk/embedded_sdk/embedded';
+import { BRAND_ICONS, PRODUCT_NAME } from '@/core/brand';
 
 export { getPaxeerRpcUrl };
 
@@ -27,10 +28,10 @@ export const paxeer = {
 } as const satisfies Chain;
 
 export const appMetadata = {
-  name: 'Sidiora',
+  name: PRODUCT_NAME,
   description: 'Token launchpad on Paxeer Network',
   url: CANONICAL_ORIGIN,
-  icons: [`${CANONICAL_ORIGIN}/icon-512.png`],
+  icons: [`${CANONICAL_ORIGIN}${BRAND_ICONS.app512}`],
 } as const;
 
 /** Set only when a WalletConnect project id is configured for this deployment. */

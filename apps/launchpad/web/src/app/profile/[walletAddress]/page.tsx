@@ -2,11 +2,12 @@ import type { Metadata } from 'next';
 import { gatewayUrl } from '@/core/sdk-config';
 import { shortAddress } from '@/utils/format';
 import ProfileWalletModule from '@/page-modules/profile/wallet';
+import { PRODUCT_NAME } from '@/core/brand';
 
 interface Props { params: Promise<{ walletAddress: string }>; }
 
 /** In descriptions only: the root layout's title template adds the brand to every title. */
-const APP_NAME = 'Sidiora Launch';
+const APP_NAME = PRODUCT_NAME;
 const isWallet = (value: string) => /^0x[a-fA-F0-9]{40}$/.test(value);
 
 async function publishedDisplayName(wallet: string): Promise<string | null> {

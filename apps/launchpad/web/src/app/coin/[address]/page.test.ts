@@ -33,23 +33,23 @@ beforeEach(() => { resolver.resolvePoolSnapshot.mockReset(); request.userAgent =
 
 test('coinTitleNamesTheCoin', async () => {
   resolver.resolvePoolSnapshot.mockResolvedValue(snapshot({ name: 'Moon Cat', symbol: 'MCAT' }));
-  expect(await titleFor(POOL.toUpperCase().replace('0X', '0x'))).toBe('Moon Cat (MCAT) | Sidiora Launch');
+  expect(await titleFor(POOL.toUpperCase().replace('0X', '0x'))).toBe('Moon Cat (MCAT) | incipio');
   expect(resolver.resolvePoolSnapshot).toHaveBeenCalledTimes(1);
   expect(resolver.resolvePoolSnapshot.mock.calls[0][0]).toBe(POOL);
 
   // Text controls in coin names do not reach the document title.
   resolver.resolvePoolSnapshot.mockResolvedValue(snapshot({ name: 'Moon\u202E Cat', symbol: 'MC\u0007AT' }));
-  expect(await titleFor(POOL)).toBe('Moon Cat (MCAT) | Sidiora Launch');
+  expect(await titleFor(POOL)).toBe('Moon Cat (MCAT) | incipio');
 
   // A coin that cannot be read keeps the present title.
   resolver.resolvePoolSnapshot.mockRejectedValue(new Error('unreachable'));
-  expect(await titleFor(POOL)).toBe('Coin market | Sidiora Launch');
+  expect(await titleFor(POOL)).toBe('Coin market | incipio');
   resolver.resolvePoolSnapshot.mockResolvedValue(snapshot(null));
-  expect(await titleFor(POOL)).toBe('Coin market | Sidiora Launch');
+  expect(await titleFor(POOL)).toBe('Coin market | incipio');
 
   // A malformed address reads nothing.
   resolver.resolvePoolSnapshot.mockClear();
-  expect(await titleFor('not-a-coin')).toBe('Coin market | Sidiora Launch');
+  expect(await titleFor('not-a-coin')).toBe('Coin market | incipio');
   expect(resolver.resolvePoolSnapshot).not.toHaveBeenCalled();
 });
 
@@ -123,7 +123,7 @@ test('unknownCoinIsTitledNotFound', async () => {
   resolver.resolvePoolSnapshot.mockRejectedValue(new PoolNotFoundError(POOL));
   for (const ua of [BROWSER, GOOGLEBOT, '']) {
     request.userAgent = ua;
-    expect(await titleFor(POOL), ua).toBe('Coin not found | Sidiora Launch');
+    expect(await titleFor(POOL), ua).toBe('Coin not found | incipio');
   }
   for (const ua of WAITING_CRAWLERS) expect(await metadataOutcome(POOL, ua), ua).toBe('404');
 
@@ -131,6 +131,6 @@ test('unknownCoinIsTitledNotFound', async () => {
   for (const failure of [new PoolUnavailableError('IF_POOL_DETAIL', 503), new TypeError('fetch failed')]) {
     resolver.resolvePoolSnapshot.mockRejectedValue(failure);
     request.userAgent = BROWSER;
-    expect(await titleFor(POOL), String(failure)).toBe('Coin market | Sidiora Launch');
+    expect(await titleFor(POOL), String(failure)).toBe('Coin market | incipio');
   }
 });

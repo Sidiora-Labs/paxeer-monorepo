@@ -1,6 +1,7 @@
 import { TriangleAlert } from 'lucide-react';
 import { plainCopy } from '@/core/user-facing-error';
 import type { BackendOriginError } from '@/core/backend-origins';
+import { PRODUCT_NAME } from '@/core/brand';
 
 /**
  * Full-page state the root layout renders instead of the app when the
@@ -25,7 +26,7 @@ export function BackendConfigurationError({
         <TriangleAlert className="size-6" aria-hidden="true" />
       </div>
       <div className="space-y-2 text-center">
-        <h1 className="text-xl font-bold text-text">Sidiora can't load right now</h1>
+        <h1 className="text-xl font-bold text-text">{`${PRODUCT_NAME} can't load right now`}</h1>
         <p className="max-w-sm text-sm text-text-muted">{plainCopy.configuration}</p>
         <p className="max-w-sm text-sm text-text-muted">Your funds and data are not affected.</p>
       </div>

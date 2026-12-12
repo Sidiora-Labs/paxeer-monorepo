@@ -9,6 +9,7 @@ import { safeExternalDestination } from '@/core/app-foundation/navigation';
 import { InfoTip } from './info-tip';
 import { STRATEGY_MUTABILITY_NOTE, feeStrategies } from './strategy-picker';
 import type { FeeStrategy } from './use-create-prefill';
+import { PRODUCT_NAME } from '@/core/brand';
 
 /** A 13 px label above a choice the creator makes. */
 export function ChoiceLabel({ id, children }: { id: string; children: ReactNode }) {
@@ -51,7 +52,7 @@ export function OptionCard({ checked, icon: Icon, label, title, disabled = false
   );
 }
 
-export const PAIR_NOTE = 'Every coin on Sidiora trades against USDL, so there is nothing to pick here.';
+export const PAIR_NOTE = `Every coin on ${PRODUCT_NAME} trades against USDL, so there is nothing to pick here.`;
 
 /** The pairs the form offers, as option cards; today there is one, shown chosen. */
 export function PairOptions({ id }: { id: string }) {

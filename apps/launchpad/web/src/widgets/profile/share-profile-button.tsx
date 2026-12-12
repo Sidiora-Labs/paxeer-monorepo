@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Check, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { IconButton } from '@/ui/primitives';
+import { PRODUCT_NAME } from '@/core/brand';
 
 export interface ShareProfileButtonProps {
   wallet: string;
@@ -22,7 +23,7 @@ export default function ShareProfileButton({ wallet, displayName, size = 'md', c
 
   async function share() {
     const url = profileUrl(wallet, window.location.origin);
-    const title = displayName ? `${displayName} on Sidiora Launch` : 'Profile on Sidiora Launch';
+    const title = displayName ? `${displayName} on ${PRODUCT_NAME}` : `Profile on ${PRODUCT_NAME}`;
     if (typeof navigator.share === 'function') {
       try {
         await navigator.share({ title, url });

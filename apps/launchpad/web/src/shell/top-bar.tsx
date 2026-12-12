@@ -1,9 +1,7 @@
 'use client';
-import { launchpadGeometry } from '@/app/presentation-tokens';
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { ChevronLeft } from 'lucide-react';
 import ErrorBoundary from '@/ui/common/error-boundary';
@@ -14,6 +12,8 @@ import GlobalSearch from './global-search';
 import { useShortcutLabel } from './global-search-parts';
 import WalletButton from './wallet-button';
 import PasteAddress from './paste-address';
+import { BrandMark } from './brand-logo';
+import { PRODUCT_NAME } from '@/core/brand';
 
 const DEPTH_KEY = 'sidioraShellDepth';
 
@@ -101,16 +101,10 @@ export default function TopBar() {
       <Link
         prefetch={false}
         href="/"
-        aria-label="Sidiora Launch home"
+        aria-label={`${PRODUCT_NAME} home`}
         className="flex shrink-0 items-center min-h-touch-target-min min-w-touch-target-min justify-center rounded-sm p-1 md:hidden"
       >
-        <Image
-          src="/Kindle-Launch-logo-dark.png"
-          alt=""
-          width={launchpadGeometry.images.brand}
-          height={launchpadGeometry.images.brand}
-          className="size-7"
-        />
+        <BrandMark />
       </Link>
       {atHome && !canGoBack ? null : (
         <IconButton

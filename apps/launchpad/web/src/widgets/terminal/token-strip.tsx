@@ -21,6 +21,7 @@ import { stageFor } from '@/widgets/explore/use-explore-rows';
 import { formatPrice, formatTokenAmount, formatCompactUsd } from '@/utils/format';
 import { useTerminalLive } from './live-context';
 import { terminalOpenPanelEvent, terminalResetColumnsEvent } from './status-bar/model';
+import { PRODUCT_NAME } from '@/core/brand';
 
 export interface StripStat {
   key: 'ath' | 'price' | 'liquidity' | 'supply' | 'fees' | 'curve';
@@ -190,7 +191,7 @@ export default function TerminalTokenStrip({ poolAddress }: { poolAddress: strin
             tokenAddress={data.pool.tokenAddress}
             starred={starred}
             onToggleStar={() => watchlist.toggle(pool)}
-            onShare={() => { void shareCurrentPage(`${symbol} on Sidiora`); }}
+            onShare={() => { void shareCurrentPage(`${symbol} on ${PRODUCT_NAME}`); }}
             onAlerts={() => window.dispatchEvent(new CustomEvent(terminalOpenPanelEvent, { detail: 'alerts' }))}
           />
           <div className="flex min-w-0 flex-wrap items-center gap-2">

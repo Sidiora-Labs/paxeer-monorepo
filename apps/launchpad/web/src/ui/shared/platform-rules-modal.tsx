@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ModalDialog } from '@/core/app-foundation/modal-dialog';
+import { COMPANY_NAME, PRODUCT_NAME } from '@/core/brand';
 
 /** localStorage key recording that the visitor accepted the platform rules. */
 export const RULES_AGREED_KEY = 'sidiora_rules_agreed_v1';
@@ -53,7 +54,7 @@ const RULES: { text: React.ReactNode }[] = [
   {
     text: (
       <>
-        User-generated tokens are <strong className="text-text">not endorsed</strong> by Sidiora.
+        User-generated tokens are <strong className="text-text">not endorsed</strong> by {COMPANY_NAME}.
         Always do your own research before buying, selling, or holding any Digital Asset.
       </>
     ),
@@ -190,7 +191,7 @@ export default function PlatformRulesModal() {
             Launch, earn, <span className="text-accent">enjoy</span>
           </p>
           <p className="mt-1 text-2xl font-bold leading-[var(--sl-leading-none)] tracking-tight text-text">
-            Sidiora
+            {PRODUCT_NAME}
           </p>
         </header>
 

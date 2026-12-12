@@ -3,6 +3,7 @@ import { Children, cloneElement, isValidElement, type ReactNode } from 'react';
 import localFont from 'next/font/local';
 import { launchpadCanvasColors } from './presentation-tokens';
 import { deploymentColorMode } from '@/core/app-foundation/color-mode';
+import { BRAND_ICONS, PRODUCT_DESCRIPTION, PRODUCT_NAME, type TITLE_TEMPLATE } from '@/core/brand';
 import renderRootLayout from './root-layout';
 import './globals.css';
 
@@ -19,12 +20,20 @@ const manrope = localFont({
 });
 
 export const metadata: Metadata = {
-  title: { default: 'Sidiora Launch', template: '%s | Sidiora Launch' },
-  description: 'Launch and trade coins on Paxeer',
+  // The template is written out because route title tests read it from this file; the type keeps it
+  // equal to the brand module's.
+  title: { default: PRODUCT_NAME, template: '%s | incipio' satisfies typeof TITLE_TEMPLATE },
+  description: PRODUCT_DESCRIPTION,
+  applicationName: PRODUCT_NAME,
+  openGraph: {
+    siteName: PRODUCT_NAME,
+    type: 'website',
+    images: [{ url: BRAND_ICONS.share, width: 1200, height: 630, alt: PRODUCT_NAME }],
+  },
+  // `/favicon.ico` comes from src/app/favicon.ico by the app router's file convention.
   icons: {
-    icon: '/Kindle-Launch-logo-dark.png',
-    shortcut: '/Kindle-Launch-logo-dark.png',
-    apple: '/Kindle-Launch-logo-dark.png',
+    icon: [{ url: BRAND_ICONS.favicon32, type: 'image/png', sizes: '32x32' }],
+    apple: [{ url: BRAND_ICONS.appleTouch, sizes: '180x180' }],
   },
   manifest: '/manifest.json',
   other: { 'color-scheme': deploymentColorMode() === 'device' ? 'light dark' : deploymentColorMode() },

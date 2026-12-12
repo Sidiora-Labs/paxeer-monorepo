@@ -4,7 +4,7 @@ This directory holds Sidiora's Next.js web application and React Native mobile a
 
 ## Layout
 
-- [web/](web/) — Next.js routes, application components, wallet integration, static assets and web tests.
+- [web/](web/) — Next.js routes, application components, wallet integration, static assets and web tests. The web product is called `incipio` (all lower case, as its wordmark writes it); its name, the company name, the tab title template and the logo and icon files are defined once in [brand.ts](web/src/core/brand.ts), and the delivered logo originals live in [public/brand/](web/public/brand/).
 - [mobile/](mobile/) — React Native screens, native session and wallet integration, Android and iOS projects, and mobile tests.
 - [patches/](patches/) — The Metro patch used to read image dimensions from file contents.
 - [qualification/](qualification/) — Accessibility, responsive layout, browser and native application test harnesses.

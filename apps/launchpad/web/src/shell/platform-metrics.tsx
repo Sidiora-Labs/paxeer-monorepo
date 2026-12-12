@@ -13,6 +13,7 @@ import { useRefetchOnAnyEvent } from '@/hooks/market/use-stream-refetch';
 import { UnavailableState } from '@/ui/primitives';
 import { CookiePreferencesButton } from '@/ui/shared/cookie-banner';
 import { formatCount, formatCompactUsd } from '@/utils/format';
+import { COMPANY_NAME } from '@/core/brand';
 
 const OPERATION = 'IF_PLATFORM';
 
@@ -184,7 +185,7 @@ export function ShellFooter() {
     <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-canvas px-3 py-3 text-2xs text-text-faint sm:px-4 md:flex-nowrap md:overflow-y-clip lg:px-6">
       <div className="flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-1 whitespace-nowrap md:w-auto">
         <p suppressHydrationWarning className="shrink-0 whitespace-nowrap">
-          © {new Date().getFullYear()} Sidiora
+          © {new Date().getFullYear()} {COMPANY_NAME}
         </p>
         {/* Below md the entries run as one balanced block of text lines, 8 px apart (each entry's 4 px block margins);
             the space under the block keeps the last line's touch area clear of the figures below. */}

@@ -125,7 +125,7 @@ describe('navigation rail', () => {
 
   it('keeps the logo and expansion control in the compact rail header', async () => {
     const container = await render(<SidebarNav />);
-    const logo = container.querySelector('a[aria-label="Sidiora Launch home"]')!;
+    const logo = container.querySelector('a[aria-label="incipio home"]')!;
     const expand = container.querySelector('button[aria-label="Expand navigation"]')!;
     expect(expand.parentElement).toBe(logo.parentElement);
     expect(classes(logo.parentElement)).toEqual(
@@ -237,7 +237,7 @@ describe('top bar anatomy', () => {
 
   it('touch: logo below md, the field fills the bar signed out, create from md only', async () => {
     const container = await render(<TopBar />);
-    expect(classes(container.querySelector('a[aria-label="Sidiora Launch home"]'))).toContain(
+    expect(classes(container.querySelector('a[aria-label="incipio home"]'))).toContain(
       'md:hidden'
     );
     const field = container.querySelector('[data-search-field]')!;

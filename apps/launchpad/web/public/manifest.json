@@ -1,14 +1,14 @@
 {
-  "name": "Sidiora",
-  "short_name": "Sidiora",
+  "name": "incipio",
+  "short_name": "incipio",
   "description": "Trade, launch, and discover tokens on Paxeer Network",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#000000",
   "theme_color": "#44E8C8",
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/brand/incipio-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/brand/incipio-icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/brand/incipio-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

@@ -5,6 +5,7 @@ import PnlCardLanding from '@/widgets/pnl/pnl-card-landing';
 import { PnlCardState } from '@/widgets/pnl/pnl-card-state';
 import { PublicShareError, readPublicShare } from '@/widgets/pnl/share-transport';
 import { checkedPublicShare } from '@/widgets/pnl/share-disclosure';
+import { PRODUCT_NAME, TITLE_TEMPLATE } from '@/core/brand';
 
 interface PageProps { params: Promise<{ cardId: string }> }
 export const dynamic = 'force-dynamic';
@@ -17,13 +18,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   try {
     const share = await readCard(cardId);
     return {
-      title: 'PnL card — Sidiora',
-      description: 'Trading results shared on Sidiora',
+      title: 'PnL card',
+      description: `Trading results shared on ${PRODUCT_NAME}`,
       robots: { index: false, follow: false },
-      openGraph: { title: 'PnL card — Sidiora', images: [{ url: `/api/og/pnl/${share.id}`, width: 1200, height: 630 }] },
+      openGraph: { title: TITLE_TEMPLATE.replace('%s', 'PnL card'), siteName: PRODUCT_NAME, images: [{ url: `/api/og/pnl/${share.id}`, width: 1200, height: 630 }] },
     };
   } catch {
-    return { title: 'Card not found — Sidiora', robots: { index: false, follow: false } };
+    return { title: 'Card not found', robots: { index: false, follow: false } };
   }
 }
 
