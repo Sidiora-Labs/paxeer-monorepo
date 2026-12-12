@@ -43,7 +43,12 @@ func exchangeVersionSwitch(perps, legacy vm.PrecompiledContract, live bool) puti
 // is live it serves the second-generation launchpad and keeps the first for the
 // heights below the v6.12.0 plan; before, it serves the first alone.
 func launchpadVersionSwitch(g2, g1 vm.PrecompiledContract, live bool) putils.VersionedPrecompiles {
-	return v6120VersionSwitch(g2, g1, live)
+	versions := v6120VersionSwitch(g2, g1, live)
+	if live {
+		// G2 selects the payment path by done height, including during replay.
+		versions[CallerPaymentUpgrade] = g2
+	}
+	return versions
 }
 
 func v6120VersionSwitch(next, legacy vm.PrecompiledContract, live bool) putils.VersionedPrecompiles {
