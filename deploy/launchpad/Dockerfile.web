@@ -7,6 +7,7 @@ COPY services/launchpad/security/control/cap-admission.ts /src/services/launchpa
 COPY services/wallet/gateway/src/auth/did.ts /src/services/wallet/gateway/src/auth/did.ts
 COPY apps/launchpad/ /src/apps/launchpad/
 COPY sdk/launchpad/packages/ /src/sdk/launchpad/packages/
+COPY sdk/launchpad/shared/config/capabilities/frozen.json /src/sdk/launchpad/shared/config/capabilities/frozen.json
 COPY apps/perps/apps/web/public/static/charting_library/charting_library.d.ts /src/apps/perps/apps/web/public/static/charting_library/charting_library.d.ts
 COPY precompiles/launchpad/abi/ /src/precompiles/launchpad/abi/
 RUN pnpm install --frozen-lockfile
