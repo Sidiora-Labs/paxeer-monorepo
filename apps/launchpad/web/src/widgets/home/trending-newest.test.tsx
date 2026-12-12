@@ -357,3 +357,24 @@ test(aFailureFormStaysUntilTheNewestListAnswers.name, aFailureFormStaysUntilTheN
 test(theOtherTabsAskForNoNewestList.name, theOtherTabsAskForNoNewestList);
 test(theFilterNarrowsTheNewestRows.name, theFilterNarrowsTheNewestRows);
 test(theLateNoticeFollowsTheListShown.name, theLateNoticeFollowsTheListShown);
+
+test('a zero refresh keeps every row until the next nonempty ranking', async () => {
+  configure(newestPools, []);
+  const view = mount(<TrendingWidget {...props} />);
+  try {
+    await waitFor(() => shownPools(view.container).length === 2 && view.queryClient.isFetching() === 0);
+    const record = recordPanels(view.container);
+    try {
+      configure([], []);
+      await act(async () => { await view.queryClient.refetchQueries({ type: 'active' }); });
+      expect(paths).toContain('/v2/rankings/trending');
+      expect(paths).not.toContain('/v2/rankings/new');
+      expect(shownPools(view.container)).toEqual(newestPools);
+      configure([poolB], []);
+      await act(async () => { await view.queryClient.refetchQueries({ type: 'active' }); });
+      await waitFor(() => shownPools(view.container).length === 1);
+      expect(shownPools(view.container)).toEqual([poolB]);
+      expect(record.seen.every(panel => panel.rows && !panel.skeleton && !panel.empty)).toBe(true);
+    } finally { record.stop(); }
+  } finally { view.close(); }
+});

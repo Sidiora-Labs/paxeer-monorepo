@@ -2,7 +2,7 @@
 import { useRefetchOnAnyEvent } from '@/hooks/market/use-stream-refetch';
 import { marketTopics, isRankingCategory } from '@/core/realtime/data-stream';
 import { useMarketQuery } from './use-market-query';
-import { type UseQueryResult } from '@tanstack/react-query';
+import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import type { OperationInput, V2ContractTypes } from '@kindle/sdk';
 import { queryKeys } from '@/core/query-keys';
 import { marketCachePolicy } from '@/core/cache-policy';
@@ -23,6 +23,7 @@ export type RankingCategory = OperationInput<'IF_RANKINGS'>['path']['category'];
 export function useRankings(category: RankingCategory, cursor: string | null = null, limit: number = marketLimits.rankingPage, enabled = true): UseQueryResult<RankingsResponse> {
   const client = useMarketClient();
   const operations = useOperations();
+  const cache = useQueryClient();
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > marketLimits.rankingPage) throw new RangeError('Invalid ranking page bound');
   const queryKey = queryKeys.rankings(client.config.apiOrigin, category, cursor, limit);
   useRefetchOnAnyEvent({ queryKeys: [queryKey], enabled: enabled && !cursor, topics: isRankingCategory(category) ? [marketTopics.rankings(category)] : undefined });
@@ -33,6 +34,12 @@ export function useRankings(category: RankingCategory, cursor: string | null = n
       if (response.data.snapshot.category !== category) throw new Error('Ranking category disagreement');
       const page = appendRankingPage(null, response);
       const snapshot = page.data.snapshot;
+      // Retain the whole validated first page, including its own watermark.
+      // Never attach a new empty revision or cursor to old rows.
+      if (cursor === null && snapshot.replace && snapshot.totalEligible === '0' && snapshot.items.length === 0) {
+        const previous = cache.getQueryData<RankingsResponse>(queryKey);
+        if (previous?.data.snapshot.items.length && previous.data.snapshot.modelVersion === snapshot.modelVersion) return previous;
+      }
       return snapshot.items.length > limit ? { ...page, data: { snapshot: { ...snapshot, items: [...snapshot.items].sort((a, b) => a.rank - b.rank).slice(0, limit), truncated: true } } } : page;
     },
     ...marketCachePolicy.rankings,

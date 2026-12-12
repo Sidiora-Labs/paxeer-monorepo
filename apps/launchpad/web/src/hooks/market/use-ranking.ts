@@ -46,17 +46,26 @@ export function useRanking(
   const qc = useQueryClient();
   const key = queryKeys.ranking(category, limit, offset);
 
+  const project = useCallback((snapshot: RankingSnapshot) => {
+    const next = rankingList(snapshot, limit, offset);
+    if (offset === 0 && snapshot.replace && snapshot.totalEligible === '0' && !snapshot.items.length) {
+      const previous = qc.getQueryData<RankingsResponse>(queryKeys.ranking(category, limit, offset));
+      if (previous?.items.length) return previous;
+    }
+    return next;
+  }, [qc, category, limit, offset]);
+
   const install = useCallback((payload: unknown) => {
     const snapshot = payload as RankingSnapshot;
     if (snapshot.category !== category) return;
     try {
-      qc.setQueryData(key, rankingList(snapshot, limit, offset));
+      qc.setQueryData(key, project(snapshot));
     } catch {
       void qc.invalidateQueries({ queryKey: key });
     }
     // key is derived from category/limit/offset.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [qc, category, limit, offset]);
+  }, [qc, category, limit, offset, project]);
 
   useMarketTopics(enabled ? [marketTopics.rankings(category as Parameters<typeof marketTopics.rankings>[0])] : [], {
     enabled,
@@ -70,7 +79,7 @@ export function useRanking(
       if (!isRankingCategory(category)) return null;
       const response = appendRankingPage(null, await operations.call('IF_RANKINGS', { path: { category } }, { signal }));
       if (response.data.snapshot.category !== category) throw new UserFacingError('Rankings are not loading right now, try again', new Error('Ranking category disagreement'));
-      return rankingList(response.data.snapshot, limit, offset);
+      return project(response.data.snapshot);
     },
     enabled,
     staleTime: 10_000,

@@ -577,6 +577,9 @@ func newNativeApp(ctx context.Context, cfg config.Config, logger *slog.Logger, p
 	if err != nil {
 		return nil, err
 	}
+	native.coordinator.ObserveSnapshot = func(category, runID string, eligible int, exclusions map[string]int) {
+		logger.Info("ranking snapshot committed", "category", category, "runId", runID, "eligible", eligible, "exclusions", exclusions)
+	}
 	native.redis = rdb
 	native.published = make(chan struct{}, 1)
 	native.cache, err = store.NewSnapshotCache(rdb, b.CacheNamespace)

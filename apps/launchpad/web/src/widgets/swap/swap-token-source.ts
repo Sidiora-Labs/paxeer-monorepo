@@ -1,8 +1,9 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import type { Operations, V2ContractTypes } from '@kindle/sdk';
 import { displayCoinText } from '@/utils/coin-text';
-import { metadataApiUrl } from '@/core/sdk-config';
+import { dataApiUrl, metadataApiUrl } from '@/core/sdk-config';
 import { fetchStatsBatch, type PoolStats } from '@/core/market/use-stats-batch';
 import { statsSpotPrice, statsMarketCap } from '@/core/market/pool-stats-display';
 import { marketLimits } from '@/page-modules/token/market-session';
@@ -249,6 +250,8 @@ const initialList: ListState = { tokens: [], cursor: null, done: false, phase: '
  * that failed again and never the pages already held.
  */
 export function useSwapTokenList(operations: Operations, names: SwapNames) {
+  const cache = useContext(QueryClientContext);
+  const origin = cache ? dataApiUrl('') : null;
   const [state, setState] = useState<ListState>(initialList);
   const latest = useRef(state);
   latest.current = state;
@@ -262,6 +265,7 @@ export function useSwapTokenList(operations: Operations, names: SwapNames) {
     loadSwapTokenPage(operations, cursor, controller.signal, names)
       .then(page => {
         if (controller.signal.aborted) return;
+        if (!cursor && page.tokens.length) cache?.setQueryData(['market', origin, 'swap', 'new'], page.tokens);
         setState(current => {
           const held = new Set(current.tokens.map(token => token.poolAddress));
           const added = page.tokens.filter(token => !held.has(token.poolAddress));
@@ -273,7 +277,7 @@ export function useSwapTokenList(operations: Operations, names: SwapNames) {
         setState(current => ({ ...current, phase: 'idle', error: reportUserFacingError(error, "Couldn't load coins, try again", 'swap tokens') }));
       })
       .finally(() => { if (reading.current === controller) reading.current = null; });
-  }, [operations, names]);
+  }, [operations, names, cache, origin]);
 
   useEffect(() => {
     setState(initialList);
@@ -296,9 +300,14 @@ export function useSwapTokenList(operations: Operations, names: SwapNames) {
     read(current.cursor);
   }, [read]);
 
+  // The picker remounts on navigation. Keep its last first page visible
+  // during that read and on an empty result, without reusing a stale cursor.
+  const retained = !state.error && !state.tokens.length && !state.cursor
+    ? cache?.getQueryData<TokenInfo[]>(['market', origin, 'swap', 'new'])
+    : undefined;
   return {
-    tokens: state.tokens,
-    loading: state.phase === 'first',
+    tokens: retained ?? state.tokens,
+    loading: state.phase === 'first' && !retained,
     loadingMore: state.phase === 'more',
     hasMore: !state.done,
     error: state.error,
