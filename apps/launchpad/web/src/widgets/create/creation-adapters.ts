@@ -256,8 +256,9 @@ export class ChainCreationAdapter {
         const tx=await sendOrder(this.wallet,account,approval);
         await this.approvalProof(tx,String(maxUint256),expected);
         this.scope(expected);
-        if(quote.deadline<Date.now()+125000)throw new Error('Refresh purchase price.');
       }catch(error){throw new KnownPurchaseNotSubmittedError('USDL approval did not complete. No buy sent.',error);}
+      if(quote.expiresAt<=Date.now()||quote.deadline<Date.now()+125000)
+        throw new KnownPurchaseNotSubmittedError('Approval confirmed. Refresh the purchase price. No buy sent.',undefined);
     }
     return await sendOrder(this.wallet,account,trade);
   }catch(error){throw purchaseSubmissionError(error);}

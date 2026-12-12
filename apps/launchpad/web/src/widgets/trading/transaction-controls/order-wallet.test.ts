@@ -1,0 +1,69 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { decodeFunctionData, erc20Abi, maxUint256, type Address, type Hex, type WalletClient } from 'viem';
+import { approvalCall, sendAtomic } from './order-wallet';
+import { TradeJourney } from './runtime';
+import type { ChainTradeProvider } from './providers';
+import type { TradeContext } from './domain';
+
+const sender = '0x1111111111111111111111111111111111111111';
+const token = '0x2222222222222222222222222222222222222222';
+const spender = '0x3333333333333333333333333333333333333333';
+const router = '0x4444444444444444444444444444444444444444';
+const hash = '0x' + 'ab'.repeat(32);
+const chain = { id: 125 };
+const account = { address: sender };
+
+afterEach(() => { vi.useRealTimers(); });
+
+it.each([false, true])('stops after a slow approval without changing the minimum (buy %s)', async isBuy => {
+  vi.useFakeTimers();
+  const context: TradeContext = {
+    sender, token, router, recipient: sender, pool: router, isBuy, inputRaw: 123456n,
+    chainId: 125, manifestRevision: 'v1', opticalRevision: '1', opticalData: '0x',
+  };
+  const quote = {
+    context, quotedAt: Date.now(), expiresAt: Date.now() + 30000, quoteId: '1',
+    outputRaw: 10001n, blockHeight: 10n, feeComponents: [1n], impactBps: 1,
+  };
+  const sends: { to: Address; data: Hex }[] = [];
+  const request = vi.fn(({ method, params }) => {
+    if (method === 'wallet_getCapabilities') return {};
+    sends.push(params[0]);
+    return hash;
+  });
+  const swapData = vi.fn(() => '0x1234');
+  const provider = {
+    deployment: { spender, router }, publicClient: { call: vi.fn() },
+    walletClient: { request, account, chain }, readQuote: async () => quote, swapData,
+    readAllowance: async () => { vi.setSystemTime(quote.expiresAt); return maxUint256; },
+  } as unknown as ChainTradeProvider;
+  const journey = new TradeJourney(provider, sender, { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() });
+  try {
+    journey.setContext(context);
+    await vi.advanceTimersByTimeAsync(300);
+    const signal = new AbortController().signal;
+    const order = await journey.prepareOrder(journey.state.quote!, 100, 0n, signal);
+    expect(swapData).toHaveBeenCalledWith(context, 9900n, expect.any(BigInt));
+    // Isolate wallet dispatch from the receipt scheduler.
+    Object.assign(journey, { register: async () => ({}), wait: async () => ({ blockNumber: 11n }) });
+    await expect(order.submit({ account: sender, signal, chainId: 125, sessionEpoch: 1 })).rejects.toThrow(/Refresh/);
+    expect(sends).toHaveLength(1);
+    expect(sends[0].to).toBe(token);
+    expect(decodeFunctionData({ abi: erc20Abi, data: sends[0].data }).args).toEqual([spender, maxUint256]);
+  } finally {
+    journey.close();
+  }
+});
+
+it('requires an exact atomic approval and never retries an ambiguous batch', async () => {
+  const request = vi.fn().mockRejectedValue(new Error('lost reply'));
+  const wallet = { chain, account, request } as unknown as WalletClient;
+  const approval = approvalCall(token, spender, 123456n);
+  expect(decodeFunctionData({ abi: erc20Abi, data: approval.data }).args).toEqual([spender, 123456n]);
+  const calls = [approval, { to: router, data: '0x1234' } as const];
+  await expect(sendAtomic(wallet, sender, calls)).rejects.toThrow('lost reply');
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith({ method: 'wallet_sendCalls', params: [
+    expect.objectContaining({ from: sender, chainId: '0x7d', calls, atomicRequired: true }),
+  ] }, { retryCount: 0 });
+});

@@ -455,7 +455,8 @@ export class TradeJourney {
             signal.throwIfAborted();
             if (verified !== maxUint256) throw new Error('Approval was not confirmed.');
             // Keep the original minimum across approval. Never silently reprice.
-            if (deadline < BigInt(Math.floor(Date.now() / 1000) + 125))
+            if (this.state.quote !== quote || !executableQuote(quote, context, Date.now()) ||
+                deadline < BigInt(Math.floor(Date.now() / 1000) + 125))
               throw new Error('Refresh the order price.');
           }
           hash = await sendOrder(wallet, account, trade);

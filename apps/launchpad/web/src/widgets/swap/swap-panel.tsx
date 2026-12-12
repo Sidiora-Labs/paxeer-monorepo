@@ -543,7 +543,7 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
         const next = latest.current;
         if (!mounted.current || !next.isConnected || next.address !== address || next.tokenIn !== tokenIn || next.tokenOut !== tokenOut ||
             next.amountIn !== amountIn || next.slippageBps !== slippageBps || next.chainId !== chainId ||
-            deadline < BigInt(Math.floor(Date.now()/1000) + 125)) throw new Error('Order changed. Refresh the price.');
+            Date.now() - quoteUpdatedAt >= 30000 || deadline < BigInt(Math.floor(Date.now()/1000) + 125)) throw new Error('Order changed. Refresh the price.');
       }
       const hash = await sendOrder(wallet, address, trade, chainId);
       if (!home?.registryNumber) {
