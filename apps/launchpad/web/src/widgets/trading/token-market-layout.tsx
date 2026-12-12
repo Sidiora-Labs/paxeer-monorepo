@@ -25,7 +25,9 @@ import type { InitialPoolStreams } from '@/core/clients/livestream-api';
 import type { InitialChainRevenue } from '@/widgets/holder-rewards/chain-revenue-reader';
 import TradePanel from './trade-panel';
 import LiveStream from './live-stream';
-const TvChart = dynamic(() => import('./tv-chart'), { ssr: false, loading: PriceChartSkeleton });
+// Let React stream the opening candles before hydration. The vendor widget
+// itself is still created only in a browser effect.
+const TvChart = dynamic(() => import('./tv-chart'), { loading: PriceChartSkeleton });
 
 function PriceChartSkeleton() {
   return <Skeleton variant="block" className="h-[calc(var(--sl-space)*164)] lg:h-[calc(var(--sl-space)*150)]" label="price chart" />;
@@ -134,7 +136,7 @@ export function CoinIndexing({ poolAddress, trading }: { poolAddress: string; tr
 }
 
 /** Coin page: hot callouts column, main column (header, chart, tabs) and the right rail; stacks to a single column with the trade drawer on small screens. */
-export default function TokenMarketLayout({ poolAddress, initialStreams, initialRevenue, registry = readPoolRegistry }: { poolAddress: string; initialStreams?: InitialPoolStreams; initialRevenue?: InitialChainRevenue; registry?: PoolRegistryReader }) {
+export default function TokenMarketLayout({ poolAddress, initialChart, initialStreams, initialRevenue, registry = readPoolRegistry }: { poolAddress: string; initialChart?: import('@/page-modules/token').CoinInitialSnapshot['chart']; initialStreams?: InitialPoolStreams; initialRevenue?: InitialChainRevenue; registry?: PoolRegistryReader }) {
   const snapshot = usePoolSnapshot(poolAddress);
   const data = snapshot.data ?? null;
   const pool = data?.pool.poolAddress ?? null;
@@ -235,7 +237,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
             <PremiumErrorBoundary area="Token header"><TokenHeader poolAddress={poolAddress} liveStats={liveStats} livePrice={price} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} /></PremiumErrorBoundary>
             <PremiumErrorBoundary area="TvChart">
               <Suspense fallback={<PriceChartSkeleton />}>
-                {marketPool ? <TvChart poolAddress={marketPool} symbol={data?.token?.symbol} market={live.session} stale={chartStale} staleSourceTime={chartSourceTime} /> : <PriceChartSkeleton />}
+                {marketPool ? <TvChart initialChart={initialChart} poolAddress={marketPool} symbol={data?.token?.symbol} market={live.session} stale={chartStale} staleSourceTime={chartSourceTime} /> : <PriceChartSkeleton />}
               </Suspense>
             </PremiumErrorBoundary>
           </div>

@@ -5,7 +5,7 @@ import { launchpadChartRoles } from '@/app/presentation-tokens';
 import { surfaceColor } from '@/core/app-foundation/surface-color';
 import { getColorScheme } from '@/core/app-foundation/color-mode';
 import { useColorMode } from '@/core/app-foundation/use-color-mode';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type {
   ChartingLibraryWidgetConstructor,
   ChartingLibraryWidgetOptions,
@@ -41,6 +41,12 @@ import { browserStreamTransportV2 } from '@kindle/sdk';
 import { useMarketClient } from '@/core/market/client';
 import {
   createReplayUdfDatafeed,
+  canonicalCandleToDisplayBar,
+  candleStats,
+  chartStartingReference,
+  displayRatio,
+  withChartQuote,
+  continuousBar,
   registerChartReplayTransport,
   type CanonicalSupply,
   type ChartMode,
@@ -49,6 +55,7 @@ import {
   type ChartMarkPalette,
   type ChartMarkPresentation,
   type ChartMarketSource,
+  type ChartOpening,
   type ValuationState,
   resolutionToSeconds,
   resolutionToWsTimeframe,
@@ -59,6 +66,7 @@ export interface TvChartProps {
   poolAddress: string;
   symbol?: string;
   market?: ChartMarketSource;
+  initialChart?: ChartOpening['cache']['initial'];
   /** Controlled chart height; when omitted the persisted height from chart settings is used. */
   height?: number;
   onHeightChange?: (height: number) => void;
@@ -99,6 +107,7 @@ function prepareChartFrames(container: HTMLElement): () => void {
   };
 }
 
+const OPENING_BARS = 80;
 const TV_LIB_URL = '/charting_library/charting_library.standalone.js';
 const TV_LIB_PATH = '/charting_library/';
 
@@ -473,6 +482,7 @@ export default function TvChart({
   poolAddress,
   symbol,
   market,
+  initialChart,
   height: heightProp,
   onHeightChange,
   stale = false,
@@ -508,9 +518,14 @@ export default function TvChart({
   const [freshness, setFreshness] = useState<ChartFreshness>(initialFreshness);
   const [view, setView] = useState<ChartAccessibleView>(initialView);
   const [valuation, setValuation] = useState<ValuationState | null>(null);
-  const [tableOpen, setTableOpen] = useState(false);
+  const [tableOpen, setTableOpen] = useState<boolean | null>(null);
   const [answer, setAnswer] = useState<FeedAnswer>('waiting');
+  const [painted, setPainted] = useState<string | null>(null);
   const [emptyCandles, setEmptyCandles] = useState(false);
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const opening = useMemo<ChartOpening['cache']>(() => ({
+    initial: retryGeneration === 0 ? initialChart : undefined,
+  }), [initialChart, retryGeneration]);
 
   // Live candles ride the public v2 stream core/api serves: GET /v2/snapshots on
   // the api origin, WS /v2/stream on the stream origin (market topics need no
@@ -568,6 +583,7 @@ export default function TvChart({
           : 'Market cap chart is not available for this coin yet';
   const mode: ChartMode = settings.mode === 'mcap' && verifiedSupply ? 'mcap' : 'price';
   const feedSupply = mode === 'mcap' ? verifiedSupply : undefined;
+  const paintReady = painted === `${poolAddress}:${mode}:${interval}:${retryGeneration}`;
 
   const actorKey = [...new Set(view.markers.map((marker) => marker.actor.toLowerCase()))]
     .sort()
@@ -596,9 +612,17 @@ export default function TvChart({
   );
   const setIntervalValue = useCallback(
     (next: ChartInterval) => {
+      if (next !== intervalRef.current) {
+        // The widget may still report its previous resolution while a change
+        // is pending. Restart that in-flight feed so it cannot win the race.
+        if (!paintReady || !chartReadyRef.current) setRetryGeneration((value) => value + 1);
+        setAnswer('waiting');
+        setEmptyCandles(false);
+        setHistoryFailed(false);
+      }
       update({ interval: next });
     },
-    [update]
+    [paintReady, update]
   );
 
   useEffect(() => {
@@ -644,6 +668,13 @@ export default function TvChart({
     };
   }, [retryGeneration]);
 
+  // Each interval gets its own deadline, even after a successful first load.
+  useEffect(() => {
+    if (answer !== 'waiting' && (answer !== 'answered' || paintReady || emptyCandles || historyFailed || error)) return;
+    const timer = setTimeout(() => setAnswer('stalled'), CHART_ANSWER_BUDGET_MS);
+    return () => clearTimeout(timer);
+  }, [answer, interval, mode, retryGeneration, paintReady, emptyCandles, historyFailed, error]);
+
   useEffect(() => {
     if (!containerRef.current) return;
 
@@ -651,13 +682,10 @@ export default function TvChart({
     const startInterval = intervalRef.current;
     setView(initialView);
     setValuation(null);
-    if (mode === 'mcap') setFreshness(initialFreshness);
+    setFreshness(initialFreshness);
+    setHistoryFailed(false);
     setAnswer('waiting');
     setEmptyCandles(false);
-    // Bounded wait for the first history answer (success or a reported failure); see CHART_ANSWER_BUDGET_MS.
-    const stallTimer = setTimeout(() => {
-      if (active) setAnswer((value) => (value === 'waiting' ? 'stalled' : value));
-    }, CHART_ANSWER_BUDGET_MS);
     const datafeed = createReplayUdfDatafeed(
       poolAddress,
       mode,
@@ -684,7 +712,16 @@ export default function TvChart({
           if (reason) setAnswer('answered');
         }
       },
-      market
+      market,
+      {
+        cache: opening,
+        status(resolution, state) {
+          if (!active || resolution !== intervalRef.current) return;
+          setAnswer(state === 'loading' ? 'waiting' : 'answered');
+          setEmptyCandles(state === 'empty');
+          setHistoryFailed(state === 'failed');
+        },
+      }
     );
     datafeedRef.current = datafeed;
     datafeed.setMarkPresentation(presentationRef.current);
@@ -703,30 +740,20 @@ export default function TvChart({
     datafeed.getBars(
       {},
       startInterval,
-      { from: Math.floor(range.from), to: Math.ceil(range.to) },
-      (bars) => {
-        if (!active) return;
-        setEmptyCandles(bars.length === 0);
-        setAnswer('answered');
-        startAccessibleStream();
-      },
-      (reason) => {
-        if (!active) return;
-        setAnswer('answered');
-        setFreshness((value) => ({ ...value, connectionStatus: 'degraded', lagReason: reason }));
-        startAccessibleStream();
-      }
+      { from: Math.floor(range.from), to: Math.ceil(range.to), firstDataRequest: true },
+      startAccessibleStream,
+      () => {}
     );
     retryRef.current = datafeed.retry;
     return () => {
       active = false;
-      clearTimeout(stallTimer);
+
       retryRef.current = null;
       datafeedRef.current = null;
       accessibleIntervalRef.current = null;
       datafeed.dispose();
     };
-  }, [poolAddress, mode, feedSupply, retryGeneration, market]);
+  }, [poolAddress, mode, feedSupply, retryGeneration, market, opening]);
 
   useEffect(() => {
     datafeedRef.current?.setSnapshotStats(snapshot.data?.stats ?? null);
@@ -743,6 +770,7 @@ export default function TvChart({
     datafeed.unsubscribeBars('accessible-chart');
     accessibleIntervalRef.current = null;
     chartReadyRef.current = false;
+    setPainted(null);
     setError(null);
 
     const container = containerRef.current;
@@ -796,6 +824,34 @@ export default function TvChart({
         frame?.contentWindow?.addEventListener('keydown', leaveChart, true);
         applyChartCss(widget, palette);
         const chart = widget.activeChart();
+        // The list can finish while the iframe is still blank. Give the
+        // library a paint after fitting its time scale before revealing it.
+        const reveal = () => {
+          const resolution = String(chart.resolution());
+          const current = () => active && widgetRef.current === widget && intervalRef.current === resolution;
+          if (!current()) return;
+          // The price labels take space from the time scale on the next
+          // layout. Refit on width changes while the preview still covers it.
+          const fitPreview = (previousWidth = 0, remaining = 4) => {
+            if (!current()) return;
+            const preview = container.parentElement?.querySelector('[data-opening-candles]');
+            const count = preview?.querySelectorAll('rect').length ?? 0;
+            if (count && remaining) {
+              const scale = chart.getTimeScale();
+              const width = scale.width();
+              if (width !== previousWidth) {
+                const fit = width / (count + SPARSE_RIGHT_OFFSET);
+                scale.setBarSpacing(count === OPENING_BARS ? fit : Math.min(fit, SPARSE_BAR_SPACING));
+                scale.setRightOffset(SPARSE_RIGHT_OFFSET);
+                requestAnimationFrame(() => fitPreview(width, remaining - 1));
+                return;
+              }
+            }
+            setPainted(`${poolAddress}:${mode}:${resolution}:${retryGeneration}`);
+          };
+          requestAnimationFrame(() => requestAnimationFrame(() => fitPreview()));
+        };
+        chart.dataReady(reveal);
         // The legend's room follows the pane's real height and the card's width.
         const fitMargins = () => {
           if (!active || widgetRef.current !== widget) return;
@@ -824,7 +880,10 @@ export default function TvChart({
           );
         };
         // A history load (the first, or the new interval's); live bars and later zooms never re-open it.
-        chart.onDataLoaded().subscribe(null, openSeries);
+        chart.onDataLoaded().subscribe(null, () => {
+          openSeries();
+          reveal();
+        });
         if (viewport?.pool !== poolAddress) chart.dataReady(openSeries);
         if (viewport?.pool === poolAddress)
           chart.dataReady(() => {
@@ -907,7 +966,7 @@ export default function TvChart({
       container.removeAttribute('data-chart-focus');
       restoreContainer();
     };
-  }, [loaded, poolAddress, mode, feedSupply, retryGeneration, update]);
+  }, [loaded, poolAddress, mode, feedSupply, retryGeneration, update, market, opening]);
 
   useEffect(() => {
     const widget = widgetRef.current;
@@ -991,16 +1050,18 @@ export default function TvChart({
   // and no candle has arrived. That is an empty chart, not a failure.
   const firstTrades = useMarketTrades(poolAddress);
   const noTrades =
-    (noTradesYet ||
-      emptyCandles ||
-      (firstTrades.data !== undefined &&
-        firstTrades.data.data.items.length === 0 &&
-        firstTrades.data.nextCursor === null)) &&
-    view.rows.length === 0;
+    answer === 'answered' && emptyCandles && !historyFailed && !error &&
+    view.rows.length === 0 && !firstTrades.data?.data.items.length &&
+    (noTradesYet || firstTrades.data?.nextCursor === null) &&
+    !Number(snapshot.data?.stats?.txCount24h);
+  const failed = historyFailed || !!error || (emptyCandles && !noTrades && !firstTrades.isPending && !view.rows.length);
+  const showPrices = tableOpen ?? failed;
+  const pending = answer === 'waiting' || (answer === 'answered' && !emptyCandles && !paintReady) ||
+    (emptyCandles && !noTrades && !firstTrades.data && firstTrades.isPending);
   const valuationBlocked = mode === 'mcap' && valuation !== null && valuation.state !== 'ready';
   const openingQuote = usePoolDetailListings(noTrades && snapshot.data ? [poolAddress] : []);
   const openingPrice = openingQuote.data?.[poolAddress.toLowerCase()]?.spotPrice ?? null;
-  const stalled = answer === 'stalled' && !error && !noTrades && !valuationBlocked;
+  const stalled = answer === 'stalled' && !failed && !noTrades && !valuationBlocked;
   const retryChart = useCallback(() => {
     setError(null);
     setLoaded(false);
@@ -1023,10 +1084,11 @@ export default function TvChart({
         onMarkersChange={(next) => update({ markers: next })}
         markerActors={markerActors}
         freshness={freshness}
+        loading={!failed && !noTrades && (pending || !loaded)}
         stale={stale}
         staleSourceTime={staleSourceTime}
         noTrades={noTrades}
-        waitingForFirstTrade={noTradesYet}
+        waitingForFirstTrade={noTrades}
         onRetry={() => retryRef.current?.()}
         className="bg-surface-1"
       />
@@ -1049,22 +1111,22 @@ export default function TvChart({
             }
           }}
           inert={
-            !loaded || answer === 'waiting' || !!error || stalled || noTrades || valuationBlocked
+            !loaded || pending || failed || stalled || noTrades || valuationBlocked
           }
           aria-hidden={
-            !loaded || answer === 'waiting' || !!error || stalled || noTrades || valuationBlocked
+            !loaded || pending || failed || stalled || noTrades || valuationBlocked
           }
           data-chart-canvas
           style={{
             visibility:
-              !loaded || answer === 'waiting' || !!error || stalled || noTrades || valuationBlocked
+              !loaded || pending || failed || stalled || noTrades || valuationBlocked
                 ? 'hidden'
                 : 'visible',
           }}
           className="absolute inset-0 h-full w-full outline-none after:pointer-events-none after:absolute after:inset-0 after:z-20 after:content-[''] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus data-[chart-focus]:after:outline-2 data-[chart-focus]:after:-outline-offset-2 data-[chart-focus]:after:outline-focus"
         />
-        {(!loaded || answer === 'waiting') &&
-        !error &&
+        {(!loaded || pending) &&
+        !failed &&
         !stalled &&
         !noTrades &&
         !valuationBlocked ? (
@@ -1072,7 +1134,11 @@ export default function TvChart({
             role="status"
             className="absolute inset-0 flex items-center justify-center bg-surface-1 text-sm text-text-faint"
           >
-            Loading chart...
+            {initialChart?.pool === poolAddress && interval === '5' && mode === 'price' && !retryGeneration ? (
+              <Suspense fallback="Loading chart...">
+                <OpeningCandles initial={initialChart} market={market} />
+              </Suspense>
+            ) : 'Loading chart...'}
           </div>
         ) : null}
         {noTrades ? (
@@ -1117,7 +1183,7 @@ export default function TvChart({
             />
           </div>
         ) : null}
-        {error && !noTrades ? (
+        {failed && !noTrades && !valuationBlocked ? (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-surface-1 p-4 text-center">
             <ErrorState
               variant="chip"
@@ -1162,14 +1228,14 @@ export default function TvChart({
         <Button
           variant="ghost"
           size="sm"
-          aria-expanded={tableOpen || !!error}
+          aria-expanded={showPrices}
           aria-controls="canonical-chart-table"
-          onClick={() => setTableOpen((value) => !value)}
+          onClick={() => setTableOpen(!showPrices)}
           className="self-start"
         >
-          {tableOpen || !!error ? 'Hide price list' : 'Show price list'}
+          {showPrices ? 'Hide price list' : 'Show price list'}
         </Button>
-        {tableOpen || !!error ? (
+        {showPrices ? (
           <ChartPriceList
             view={view}
             timeframe={timeframe}
@@ -1179,6 +1245,63 @@ export default function TvChart({
         ) : null}
       </div>
     </section>
+  );
+}
+
+// Stream the opening prices independently of the interactive library. A
+// paginated prefix could be years old, so leave that case to the datafeed.
+function OpeningCandles({ initial, market }: {
+  initial: NonNullable<TvChartProps['initialChart']>;
+  market?: ChartMarketSource;
+}) {
+  const page = use(initial.page);
+  if (!page || page.nextCursor || page.quality === 'quarantined' || page.quality === 'stale' ||
+      !page.watermark || page.watermark.integrity === 'quarantined' || !page.data.items.length) return <>Loading chart...</>;
+
+  let previous: number | undefined;
+  let last = -1;
+  const bars = [];
+  try {
+    const state = market?.getSnapshot();
+    const stats = state?.stats ?? initial.detail?.data.stats ?? null;
+    if (page.data.items.length <= OPENING_BARS && initial.detail) {
+      const price = chartStartingReference(initial.detail, initial.pool)?.price;
+      if (price) previous = displayRatio(price.numerator, price.denominator);
+    }
+    for (const candle of page.data.items.slice(-OPENING_BARS - 1)) {
+      if (candle.poolAddress.toLowerCase() !== initial.pool || candle.interval !== '5m' ||
+          candle.snapshotId !== page.data.snapshotId || candle.seriesModelVersion !== page.data.seriesModelVersion)
+        return <>Loading chart...</>;
+      const bar = withChartQuote(
+        continuousBar(canonicalCandleToDisplayBar(candle), previous),
+        candleStats(candle, initial.pool, page.watermark, stats, state),
+        'price'
+      );
+      if (bar.time <= last || bar.time >= initial.to * 1000) return <>Loading chart...</>;
+      previous = bar.close;
+      last = bar.time;
+      bars.push(bar);
+    }
+  } catch {
+    return <>Loading chart...</>;
+  }
+  const visible = bars.slice(-OPENING_BARS);
+  const low = Math.min(...visible.map(bar => bar.low));
+  const high = Math.max(...visible.map(bar => bar.high));
+  const y = (price: number) => high === low ? 150 : 275 - (price - low) / (high - low) * 250;
+  return (
+    <svg viewBox="0 0 680 300" preserveAspectRatio="none" role="img" aria-label="Five-minute price candles"
+      data-opening-candles data-close={previous} className="h-full w-full">
+      {visible.map(({ time, open, close, high, low }, index) => {
+        const x = 650 - (visible.length - 1 - index) * 8;
+        return (
+          <g key={time} color={close >= open ? 'var(--sl-candle-up)' : 'var(--sl-candle-down)'}>
+            <line x1={x} x2={x} y1={y(high)} y2={y(low)} stroke="currentColor" />
+            <rect x={x - 2.5} y={y(Math.max(open, close))} width={5} height={Math.max(1, Math.abs(y(open) - y(close)))} fill="currentColor" />
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 

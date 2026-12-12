@@ -43,7 +43,7 @@ export type PoolRegistryReader = (pool: string, signal?: AbortSignal) => Promise
  * The resolver reads v2 routes through `operations`. `registry`, when given, is asked only after
  * pool detail and search both miss, to tell a coin the indexer has not reached from no coin.
  */
-export interface ResolverDeps { operations: Operations; registry?: PoolRegistryReader }
+export interface ResolverDeps { operations: Operations; registry?: PoolRegistryReader; onChartPool?: (pool: string) => void }
 
 export class PoolNotFoundError extends Error {
   readonly code = 'POOL_NOT_FOUND';
@@ -133,17 +133,38 @@ export interface ResolvedIdentity { identity: PoolIdentity; detail: PoolDetailRe
 
 /**
  * Resolve a `/coin/[address]` input, which may be a pool or a token address,
- * to its pool identity using served v2 routes only: IF_POOL_DETAIL first
+ * to its pool identity using served v2 routes only. Chart requests check
+ * aliases first so history can start with detail. Other callers use IF_POOL_DETAIL first
  * (pool input), then IF_SEARCH by token and by pool. A pool whose detail is
  * not served yet (503 before its stats projection exists) still resolves
  * through search, with the detail marked unavailable.
  */
 export async function resolvePoolIdentity(input: string, deps: ResolverDeps, signal?: AbortSignal): Promise<ResolvedIdentity> {
   const candidate = marketAddress(input);
+  // A coin URL may be a token alias. Resolve it before issuing pool-only reads.
+  const alias = deps.onChartPool
+    ? await optional('IF_SEARCH', () => searchHit(candidate, 'token', deps, signal)).catch(error => {
+        // A search outage must not break direct pool links. Preserve the
+        // original error if direct detail also misses.
+        if (signal?.aborted) throw error;
+        return { value: null, unavailable: null, error };
+      })
+    : null;
+  if (alias?.value) {
+    const pool = address(alias.value.poolAddress) as string;
+    deps.onChartPool?.(pool);
+    const resolved = await fetchPoolDetail(pool, deps, signal);
+    if (resolved.value && marketAddress(resolved.value.data.pool.tokenAddress) !== candidate) throw new Error('Pool identity disagreement');
+    return { identity: { chainId: '125', poolAddress: pool, tokenAddress: candidate }, detail: resolved.value, resolvedBy: 'search', detailUnavailable: resolved.unavailable };
+  }
+  const needsConfirmation = alias && (alias.unavailable || 'error' in alias);
+  if (!needsConfirmation) deps.onChartPool?.(candidate);
   const direct = await fetchPoolDetail(candidate, deps, signal);
   const detail = direct.value;
+  if (needsConfirmation && detail) deps.onChartPool?.(candidate);
   if (detail) return { identity: { chainId: '125', poolAddress: candidate, tokenAddress: marketAddress(detail.data.pool.tokenAddress) }, detail, resolvedBy: 'detail', detailUnavailable: null };
-  const byToken = await optional('IF_SEARCH', () => searchHit(candidate, 'token', deps, signal));
+  if (alias && 'error' in alias) throw alias.error;
+  const byToken = alias ?? await optional('IF_SEARCH', () => searchHit(candidate, 'token', deps, signal));
   if (byToken.value) {
     const pool = address(byToken.value.poolAddress) as string;
     const resolved = await fetchPoolDetail(pool, deps, signal);
@@ -151,6 +172,7 @@ export async function resolvePoolIdentity(input: string, deps: ResolverDeps, sig
     return { identity: { chainId: '125', poolAddress: pool, tokenAddress: candidate }, detail: resolved.value, resolvedBy: 'search', detailUnavailable: resolved.unavailable };
   }
   const byPool = await optional('IF_SEARCH', () => searchHit(candidate, 'pool', deps, signal));
+  if (alias?.unavailable && byPool.value) deps.onChartPool?.(candidate);
   if (byPool.value) return { identity: { chainId: '125', poolAddress: candidate, tokenAddress: address(byPool.value.tokenAddress) as string }, detail: null, resolvedBy: 'search', detailUnavailable: direct.unavailable };
   const unavailable = direct.unavailable?.status !== 404 ? direct.unavailable : byToken.unavailable ?? byPool.unavailable;
   if (unavailable) throw new PoolUnavailableError(unavailable.operation, unavailable.status);
@@ -186,10 +208,10 @@ async function optionalMetadata(token: string, deps: ResolverDeps, signal?: Abor
  * facts (IF_POOL_DETAIL), stats (from the detail, else IF_STATS), metadata
  * (IF_METADATA_GET, else the detail token).
  */
-export async function resolvePoolSnapshot(input: string, deps: ResolverDeps, signal?: AbortSignal, onIdentity?: (pool: string) => void): Promise<PoolSnapshot> {
+export async function resolvePoolSnapshot(input: string, deps: ResolverDeps, signal?: AbortSignal, onIdentity?: (pool: string, detail: PoolDetailResponse | null) => void): Promise<PoolSnapshot> {
   const resolved = await resolvePoolIdentity(input, deps, signal);
   const { poolAddress: pool, tokenAddress: token } = resolved.identity;
-  onIdentity?.(pool);
+  onIdentity?.(pool, resolved.detail);
   const detail = resolved.detail;
   const [stats, metadata] = await Promise.all([
     detail

@@ -219,8 +219,8 @@ describe('TvChart degraded canvas', () => {
     const view = mount();
     await waitFor(() => snapshotReads === 1 && tradeReads > 0 && view.textContent?.includes('Loading chart') === true);
     const status = view.querySelector('section[aria-label="Price chart"] [role="status"]')!;
-    expect(status.textContent).toContain('Syncing...');
-    expect(status.querySelector('button')?.textContent).toBe('Try again');
+    expect(status.textContent).toContain('Loading...');
+    expect(status.querySelector('button')?.getAttribute('aria-hidden')).toBe('true');
     expect(status.querySelector('[data-numeric]')).toBeNull();
     expect(status.textContent).not.toMatch(/Last update at block|—/);
     expect(view.textContent).not.toContain('Waiting for trades');
@@ -252,6 +252,8 @@ describe('TvChart degraded canvas', () => {
     await tick(CHART_ANSWER_BUDGET_MS - 1_000);
     expect(card()).not.toBeNull();
     expect(card()!.textContent).toContain('Loading chart');
+    expect(card()!.textContent).not.toMatch(/No trades yet|Syncing|No data here/);
+    expect(card()!.querySelector('[data-chart-canvas]')?.getAttribute('aria-hidden')).toBe('true');
     expect(card()!.querySelector('[data-state="unavailable"]')).toBeNull();
 
     // Past the budget with no answer: the chip on surface-1, inside the same card frame.
@@ -281,6 +283,8 @@ describe('TvChart degraded canvas', () => {
     holdCandles = false;
     for (const response of held.splice(0)) answerOutage(response);
     await waitFor(() => card()!.querySelector('[data-state="unavailable"]') === null);
+    expect(card()!.textContent).toContain("Chart can't load right now");
+    expect(card()!.textContent).not.toContain('No trades yet');
   }, 30_000);
 
   it('renders a chart initialisation failure through humanErrorText, never the raw transport text', async () => {

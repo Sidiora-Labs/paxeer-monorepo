@@ -62,7 +62,7 @@ export function classifyChartWatermark(
   return 'advance';
 }
 
-function displayRatio(numerator: string, denominator: string, supply?: CanonicalSupply): number {
+export function displayRatio(numerator: string, denominator: string, supply?: CanonicalSupply): number {
   if (
     !/^(0|[1-9][0-9]*)$/.test(numerator) ||
     !/^[1-9][0-9]*$/.test(denominator) ||
@@ -1109,6 +1109,46 @@ export function tradingViewChartMark(
   return mark;
 }
 
+// The stats watermark may be a later trade in another pool. Match the actual
+// latest fill, never the last element of an arbitrary history page.
+export function candleStats(
+  candle: CanonicalCandle,
+  poolAddress: string,
+  historyWatermark: V2ContractTypes['Watermark'] | null,
+  stats: V2ContractTypes['PoolStats'] | null,
+  marketState?: ReturnType<ChartMarketSource['getSnapshot']>
+) {
+  const source = candle.close.source;
+  const position = source.position;
+  if (!stats || !position || stats.poolAddress.toLowerCase() !== poolAddress.toLowerCase())
+    return null;
+  const latest = marketState?.rows?.[0];
+  if (latest ? latest.eventId !== source.sourceEventId :
+    historyWatermark?.height !== position.height || historyWatermark.blockHash !== position.blockHash)
+    return null;
+  if (latest && marketState?.fill?.row.position.transactionHash === position.transactionHash &&
+      marketState.fill.row.position.logIndex === position.logIndex) return stats;
+  if (BigInt(stats.watermark.height) < BigInt(position.height) ||
+      (stats.watermark.height === position.height && stats.watermark.blockHash !== position.blockHash))
+    return null;
+  return stats;
+}
+
+export function withChartQuote(bar: Bar, stats: V2ContractTypes['PoolStats'] | null, mode: ChartMode): Bar {
+  const quote = chartQuote(stats, mode);
+  if (!quote) return bar;
+  const close = quote.value;
+  return { ...bar, close, high: Math.max(bar.high, close), low: Math.min(bar.low, close) };
+}
+
+export type ChartOpening = {
+  cache: {
+    initial?: import('@/page-modules/token').CoinInitialSnapshot['chart'];
+    current?: { pool: string; resolution: string; to: number; page: Promise<V2ContractTypes['CandlesResponse'] | null>; signal?: AbortSignal };
+  };
+  status: (resolution: string, state: 'loading' | 'empty' | 'ready' | 'failed') => void;
+};
+
 /**
  * `authority.apiOrigin` is core/api (canonical candles, trades); `authority.valuationOrigin`
  * is core/trading-charts, which serves every CHART_UDF_ROUTES document. Without it both
@@ -1123,7 +1163,8 @@ export function createReplayUdfDatafeed(
   onView: (view: ChartAccessibleView) => void = () => {},
   onValuation: (state: ValuationState) => void = () => {},
   onMetadataError: (reason: string | null) => void = () => {},
-  market?: ChartMarketSource
+  market?: ChartMarketSource,
+  opening?: ChartOpening
 ) {
   let metadataError: string | null = null;
   let lastFreshness: ChartFreshness = {
@@ -1165,7 +1206,10 @@ export function createReplayUdfDatafeed(
   const seriesFirst = new Map<string, string>();
   const lifetime = new AbortController();
   let startingRead: Promise<void> | undefined;
-  let starting: ChartStartingReference | null = null;
+  const initial = opening?.cache.initial;
+  let reference = initial?.pool === poolAddress && initial.detail
+    ? chartStartingReference(initial.detail, poolAddress)
+    : null;
   const viewMerge = new CanonicalCandleRevisionMerge((key) => {
     const candle = visibleCandles.get(key);
     visibleCandles.delete(key);
@@ -1224,8 +1268,8 @@ export function createReplayUdfDatafeed(
             candle,
             previous
               ? previous.close
-              : starting && seriesFirst.get(candle.interval) === candle.start
-                ? starting.price
+              : reference && seriesFirst.get(candle.interval) === candle.start
+                ? reference.price
                 : undefined,
             markedStats(candle)?.spotPriceWad
           )
@@ -1380,31 +1424,11 @@ export function createReplayUdfDatafeed(
   const currentStats = () => marketState?.stats ?? snapshotStats;
   const currentQuote = () => chartQuote(currentStats(), mode);
 
-  // The stats watermark may be a later trade in another pool. Match the actual
-  // latest fill, never the last element of an arbitrary history page.
-  function markedStats(candle: CanonicalCandle) {
-    const stats = currentStats();
-    const source = candle.close.source;
-    const position = source.position;
-    if (!stats || !position || stats.poolAddress.toLowerCase() !== poolAddress.toLowerCase())
-      return null;
-    const latest = marketState?.rows?.[0];
-    if (latest ? latest.eventId !== source.sourceEventId :
-      historyWatermark?.height !== position.height || historyWatermark.blockHash !== position.blockHash)
-      return null;
-    if (latest && marketState?.fill?.row.position.transactionHash === position.transactionHash &&
-        marketState.fill.row.position.logIndex === position.logIndex) return stats;
-    if (BigInt(stats.watermark.height) < BigInt(position.height) ||
-        (stats.watermark.height === position.height && stats.watermark.blockHash !== position.blockHash))
-      return null;
-    return stats;
-  }
+  const markedStats = (candle: CanonicalCandle) =>
+    candleStats(candle, poolAddress, historyWatermark, currentStats(), marketState);
 
   function markClose(candle: CanonicalCandle, bar: Bar): Bar {
-    const quote = chartQuote(markedStats(candle), mode);
-    if (!quote) return bar;
-    const close = quote.value;
-    return { ...bar, close, high: Math.max(bar.high, close), low: Math.min(bar.low, close) };
+    return withChartQuote(bar, markedStats(candle), mode);
   }
 
   const display = (candle: CanonicalCandle) =>
@@ -1429,10 +1453,10 @@ export function createReplayUdfDatafeed(
   function openingValue(candle: CanonicalCandle): number | undefined {
     const previous = knownBefore(candle.interval, Date.parse(candle.start));
     if (previous) return display(previous)?.close;
-    if (!starting || seriesFirst.get(candle.interval) !== candle.start) return undefined;
-    const reference = mode === 'mcap' ? starting.valuation : starting.price;
+    if (!reference || seriesFirst.get(candle.interval) !== candle.start) return undefined;
+    const ratio = mode === 'mcap' ? reference.valuation : reference.price;
     try {
-      return displayRatio(reference.numerator, reference.denominator);
+      return displayRatio(ratio.numerator, ratio.denominator);
     } catch {
       return undefined;
     }
@@ -1454,9 +1478,9 @@ export function createReplayUdfDatafeed(
           headers: { Accept: 'application/json', 'X-Schema-Version': '2' },
         });
         if (!response.ok) return;
-        starting = chartStartingReference(await response.json(), poolAddress);
+        reference = chartStartingReference(await response.json(), poolAddress);
       } catch {
-        starting = null;
+        reference = null;
       }
     })();
     return startingRead;
@@ -1521,7 +1545,7 @@ export function createReplayUdfDatafeed(
   function selectResolution(resolution: string) {
     chartResolution(resolution);
     setMarkerInterval(resolution);
-    if (mode !== 'mcap' || valuationResolution === resolutionToWsTimeframe(resolution)) return;
+    if ((!opening && mode !== 'mcap') || valuationResolution === resolutionToWsTimeframe(resolution)) return;
     const changed = valuationResolution !== undefined;
     valuationResolution = resolutionToWsTimeframe(resolution);
     if (!changed) return;
@@ -1548,7 +1572,7 @@ export function createReplayUdfDatafeed(
     annotationRetryTimer = undefined;
     annotationState = 'unavailable';
     annotationReason = 'Confirmed fill annotations have not loaded';
-    onValuation({ state: 'ready' });
+    if (mode === 'mcap') onValuation({ state: 'ready' });
     emitFreshness({
       sourceObservedAt: null,
       lastReceivedAt: null,
@@ -1756,7 +1780,8 @@ export function createReplayUdfDatafeed(
     to: number,
     controller: AbortController,
     limit = 50,
-    live = false
+    live = false,
+    initial?: V2ContractTypes['CandlesResponse']
   ) {
     const items: CanonicalCandle[] = [];
     const origin =
@@ -1767,12 +1792,12 @@ export function createReplayUdfDatafeed(
     let projectionRevision: string | null | undefined;
     const seen = new Set<string>();
     for (let pageNumber = 0; pageNumber < 100; pageNumber++) {
-      const page = await fetchCanonicalCandlePage(
+      const page = (pageNumber === 0 && initial) || await fetchCanonicalCandlePage(
         poolAddress,
         resolution,
         new Date(from * 1000).toISOString(),
         new Date(to * 1000).toISOString(),
-        Math.min(limit, 50),
+        limit,
         cursor,
         controller.signal,
         origin
@@ -1819,7 +1844,7 @@ export function createReplayUdfDatafeed(
         // candle with the page. A live read that already knows an earlier candle needs no read.
         const first = items[0];
         let predecessor: CanonicalCandle | null | undefined;
-        if (seriesFirst.get(first.interval) === first.start) predecessor = null;
+        if (from === 0 || seriesFirst.get(first.interval) === first.start) predecessor = null;
         else if (!live || !knownBefore(first.interval, Date.parse(first.start))) {
           predecessor = await readPredecessor(
             resolution,
@@ -1829,7 +1854,7 @@ export function createReplayUdfDatafeed(
           );
           controller.signal.throwIfAborted();
         }
-        if (predecessor === null) {
+        if (predecessor === null && !reference) {
           await readStartingReference(origin);
           controller.signal.throwIfAborted();
         }
@@ -1864,6 +1889,62 @@ export function createReplayUdfDatafeed(
       cursor = page.nextCursor;
     }
     throw new Error('History pagination capacity exceeded');
+  }
+  // The price list starts before the vendor library. Hand its exact same
+  // opening read to the widget, including a negative or failed result.
+  let firstRead: { resolution: string; result: ReturnType<typeof readHistory> } | undefined;
+  async function openSeries(resolution: string, controller: AbortController, shared: ChartOpening['cache']) {
+    const initial = shared.initial;
+    if (!shared.current && initial?.pool === poolAddress && resolution === '5') {
+      shared.current = { ...initial, resolution };
+    }
+    if (shared.current?.pool !== poolAddress || shared.current.resolution !== resolution || shared.current.signal?.aborted) {
+      const to = Math.floor(Date.now() / 1000) + 1;
+      const page = fetchCanonicalCandlePage(poolAddress, resolution, new Date(0).toISOString(),
+        new Date(to * 1000).toISOString(), 350, undefined, controller.signal,
+        authority?.apiOrigin ?? window.location.origin);
+      shared.current = { pool: poolAddress, resolution, to, page, signal: controller.signal };
+    }
+    const { to, page } = shared.current;
+    const response = await Promise.resolve(page).catch(reason => {
+      if (shared.current?.page === page) shared.current = undefined;
+      throw reason;
+    });
+    controller.signal.throwIfAborted();
+    if (!response) throw new Error('Opening candle history unavailable');
+    if (response.quality === 'quarantined' || response.quality === 'stale' ||
+        response.watermark?.integrity === 'quarantined') throw new Error('Opening history unavailable');
+    const interval = resolutionToWsTimeframe(resolution);
+    for (const candle of response.data.items) {
+      if (candle.poolAddress.toLowerCase() !== poolAddress || candle.interval !== interval ||
+          candle.snapshotId !== response.data.snapshotId || candle.seriesModelVersion !== response.data.seriesModelVersion ||
+          Date.parse(candle.start) >= to * 1000) throw new Error('Opening candle identity mismatch');
+    }
+    // The origin is oldest-first. Never present a truncated prefix as the latest bars.
+    if (response.nextCursor) {
+      const from = Math.max(0, to - 350 * resolutionToSeconds(resolution));
+      const recent = await readHistory(resolution, from, to, controller, 351);
+      if (recent.items.length || !from) return recent;
+      return readEarlierWindow(resolution, from, 350, controller);
+    }
+    return readHistory(resolution, 0, to, controller, 350, false, response);
+  }
+  // An empty recent window is not the end of a quiet pool's history.
+  async function readEarlierWindow(
+    resolution: string,
+    before: number,
+    count: number,
+    controller: AbortController
+  ) {
+    const { timeframe, seconds } = chartResolution(resolution);
+    const prior = knownBefore(timeframe, before * 1000) ??
+      await readPredecessor(
+        resolution, before, controller.signal, authority?.apiOrigin ?? globalThis.location?.origin
+      );
+    if (!prior) return { items: [], watermark: null };
+    const end = Date.parse(prior.start) / 1000 + seconds;
+    const span = Math.max(86_400, count * seconds);
+    return readHistory(resolution, Math.max(0, end - span), before, controller);
   }
   async function readLiveHistory(sub: ReplayChartSubscription, controller: AbortController) {
     let now = Math.floor(Date.now() / 1000);
@@ -2404,26 +2485,25 @@ export function createReplayUdfDatafeed(
         sub.loading++;
         sub.requests.add(controller);
       });
-      void readHistory(resolution, period.from, period.to, controller)
+      const first = opening && period.firstDataRequest;
+      if (first && firstRead?.resolution !== resolution) {
+        opening.status(resolution, 'loading');
+        firstRead = { resolution, result: openSeries(resolution, controller, opening.cache) };
+      }
+      const earliest = seriesFirst.get(resolutionToWsTimeframe(resolution));
+      const read = first && firstRead ? firstRead.result
+        : earliest && period.to * 1000 <= Date.parse(earliest) ? Promise.resolve({ items: [] })
+        : readHistory(resolution, period.from, period.to, controller);
+      void read
         .then(async (page) => {
           if (disposed || controller.signal.aborted) return;
           // TradingView treats noData as the end of history. On a quiet pool its
           // initial countBack window can be entirely newer than the last fill.
           if (
-            mode === 'mcap' && supply && period.firstDataRequest && period.countBack &&
+            !first && mode === 'mcap' && supply && period.firstDataRequest && period.countBack &&
             !page.items.length && period.from > 0
           ) {
-            const { timeframe, seconds } = chartResolution(resolution);
-            const prior = knownBefore(timeframe, period.from * 1000) ??
-              await readPredecessor(
-                resolution, period.from, controller.signal, authority?.apiOrigin ?? globalThis.location?.origin
-              );
-            if (prior) {
-              // Include at least one trading day around the last candle for sparse intraday series.
-              const end = Date.parse(prior.start) / 1000 + seconds;
-              const span = Math.max(86_400, period.countBack * seconds);
-              page = await readHistory(resolution, Math.max(0, end - span), period.from, controller);
-            }
+            page = await readEarlierWindow(resolution, period.from, period.countBack, controller);
             if (disposed || controller.signal.aborted) return;
           }
           historyError = undefined;
@@ -2436,17 +2516,19 @@ export function createReplayUdfDatafeed(
             if (!bar)
               throw new Error('Historical total supply valuation unavailable for candle revision');
             const continuous = continuousBar(bar, previous ? previous.close : openingValue(candle));
-            bars.push(markClose(candle, continuous));
-            previous = bar;
+            previous = markClose(candle, continuous);
+            bars.push(previous);
           }
           for (const sub of owners)
             if (current(sub)) {
               for (const candle of page.items) applyCandle(sub, candle, false);
             }
+          if (first) opening.status(resolution, bars.length ? 'ready' : 'empty');
           result(bars, { noData: bars.length === 0 });
         })
         .catch((reason) => {
           if (!disposed && !controller.signal.aborted) {
+            if (first) opening.status(resolution, 'failed');
             historyError = reason;
             error(reportUserFacingError(reason, "Chart can't load right now", 'chart history'));
           }

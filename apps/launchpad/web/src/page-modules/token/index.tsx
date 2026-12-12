@@ -14,6 +14,12 @@ export interface CoinInitialSnapshot {
   data: PoolSnapshot | null;
   failure: CoinSnapshotFailure | null;
   updatedAt: number;
+  chart?: {
+    pool: string;
+    to: number;
+    page: Promise<import('@kindle/sdk').V2ContractTypes['CandlesResponse'] | null>;
+    detail?: import('@kindle/sdk').V2ContractTypes['PoolDetailResponse'];
+  };
   holders?: { origin: string; data: HoldersPage | null; failure: CoinSnapshotFailure | null };
   streams?: InitialPoolStreams;
   revenue?: InitialChainRevenue;
@@ -45,5 +51,5 @@ export default function TokenModule({ poolAddress, initialSnapshot }: TokenModul
     }
     return dehydrate(cache, { shouldDehydrateQuery: () => true });
   }, [poolAddress, initialSnapshot]);
-  return <HydrationBoundary state={state}><TokenMarketLayout poolAddress={poolAddress} initialStreams={initialSnapshot?.streams} initialRevenue={initialSnapshot?.revenue} /></HydrationBoundary>;
+  return <HydrationBoundary state={state}><TokenMarketLayout poolAddress={poolAddress} initialChart={initialSnapshot?.chart} initialStreams={initialSnapshot?.streams} initialRevenue={initialSnapshot?.revenue} /></HydrationBoundary>;
 }
