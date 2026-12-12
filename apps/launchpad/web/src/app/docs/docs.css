@@ -78,6 +78,14 @@
   overflow-wrap: anywhere;
 }
 
+/* Links in the running text and the lists are plain inline links on every width: no phone minimum box,
+   so a list line keeps the height of its text. */
+.sl-documents .prose-legal :is(p, li) a[href] {
+  display: inline;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
 /* Tables: rows separated by hairlines, no outer box and no filled header. */
 .sl-documents .prose-legal table {
   inline-size: 100%;

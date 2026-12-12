@@ -34,7 +34,6 @@ import {
   PaletteStatus,
   PersonRow,
   SearchTrigger,
-  TextAction,
   UsersGroupBody,
   WalletRow,
   hotToSelect,
@@ -56,6 +55,23 @@ import {
 } from './global-search-strip';
 import { createSingleMount } from './single-mount';
 import { marketCapRaw, statsChange } from '@/core/market/pool-stats-display';
+
+/**
+ * "Clear" of the recent list: a small text control in the section's heading line. On phones it keeps
+ * that line's height and takes a 44 px hit area instead of the 44 px minimum box.
+ */
+export function RecentClearAction({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-keeps-size
+      className="sl-hit-area shrink-0 rounded-xs text-sm font-medium text-text-muted hover:text-text"
+    >
+      Clear
+    </button>
+  );
+}
 
 // ── Palette open state (one dialog, many triggers) ───────────────────────────
 
@@ -452,7 +468,7 @@ function SearchPalette({
             </div>
             <PaletteSection
               label="Recently viewed"
-              action={saving && shownRecent.length ? <TextAction onClick={clear}>Clear</TextAction> : null}
+              action={saving && shownRecent.length ? <RecentClearAction onClick={clear} /> : null}
             >
               {!saving ? (
                 <p data-slot="saving-off" className="px-2 text-sm text-text-muted">

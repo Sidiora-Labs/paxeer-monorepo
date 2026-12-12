@@ -48,12 +48,15 @@ function DocsNav({ current }: { current: DocHref }) {
   );
 }
 
-/** A titled part of a document. Its type and spacing come from docs.css; the list rows keep their dash marker. */
+/**
+ * A titled part of a document. Its type and spacing come from docs.css. A list row hangs its dash marker
+ * in the row's start padding, so the row's text, links and controls run as one line of prose.
+ */
 export function DocSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
       <h2>{title}</h2>
-      <div className="[&_ul]:pl-0 [&_li]:flex [&_li]:items-start [&_li]:gap-2 [&_li]:before:content-['–'] [&_li]:before:text-text-faint [&_li]:before:shrink-0 [&_strong]:text-text">
+      <div className="[&_ul]:pl-0 [&_li]:relative [&_li]:ps-4 [&_li]:before:absolute [&_li]:before:start-0 [&_li]:before:content-['–'] [&_li]:before:text-text-faint [&_strong]:text-text">
         {children}
       </div>
     </section>

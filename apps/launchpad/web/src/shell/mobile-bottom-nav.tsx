@@ -170,7 +170,8 @@ export default function MobileBottomNav() {
           onClose={close}
           aria-label="More"
           className="sl-sheet sl-floating !inset-x-0 !bottom-0 !top-auto !m-0 !w-full !max-w-none flex-col rounded-t-[var(--sl-radius-sheet)] md:hidden"
-          style={{ paddingBottom: 'env(safe-area-inset-bottom, 0rem)' }}
+          // The last row keeps 16 px from the sheet's bottom edge, or the home indicator's inset where larger.
+          style={{ paddingBottom: 'max(var(--sl-space-4), env(safe-area-inset-bottom, 0rem))' }}
         >
           <SheetHandle />
           <div className="flex shrink-0 items-center justify-between px-4 pt-1">
@@ -183,7 +184,7 @@ export default function MobileBottomNav() {
             <IconButton label="Close menu" icon={<X />} variant="ghost" size="md" onClick={close} />
           </div>
           {/* Row fills reach 8 px past the content, which starts 16 px in, as the title does. */}
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-2 pb-3 pt-1">
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-2 pt-1">
             {groups.map((group) => (
               <section key={group.id} aria-label={group.label} className="flex flex-col">
                 {group.id === 'browse' ? null : (

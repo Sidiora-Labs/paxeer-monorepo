@@ -38,14 +38,18 @@ export function openCookiePreferences() {
   window.dispatchEvent(new Event(COOKIE_PREFERENCES_EVENT));
 }
 
-/** The persistent "Cookie preferences" entry: the footer and the cookie policy render it. */
+/**
+ * The persistent "Cookie preferences" entry: the footer and the cookie policy render it. It sits in a
+ * line of text in both, so on phones it keeps that line and takes a 44 px hit area instead.
+ */
 export function CookiePreferencesButton({ className }: { className?: string }) {
   return (
     <button
       type="button"
       data-cookie-preferences=""
       onClick={openCookiePreferences}
-      className={className}
+      data-keeps-size
+      className={className ? `sl-hit-area ${className}` : 'sl-hit-area'}
     >
       Cookie preferences
     </button>

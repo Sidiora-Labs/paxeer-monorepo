@@ -88,7 +88,8 @@ export function PresetTabs({ active, className }: PresetTabsProps) {
 
   return (
     <nav aria-label="Explore presets" className={cn('min-w-0 self-stretch overflow-x-auto md:overflow-visible', className)}>
-      <div className="inline-flex h-full flex-nowrap items-center gap-6">
+      {/* Capped at the row's width, so on a phone the chosen preset's name truncates in its menu chip instead of overflowing. */}
+      <div className="inline-flex h-full max-w-full flex-nowrap items-center gap-6 md:max-w-none">
         {/* Below md every preset lives in the menu, so the empty list takes no room in the row. */}
         <ul className="hidden h-full min-w-0 flex-nowrap items-stretch gap-6 md:flex">
           {presets.map((preset, index) => {

@@ -1,5 +1,8 @@
 'use client';
+import { useEffect, useState } from 'react';
+import { cn } from '@/lib/utils';
 import { UnderlineTabs, type TabItem } from '@/ui/primitives';
+import { tabIds } from '@/ui/primitives/controls';
 import type { BountyListState } from './bounties-contract';
 
 export type BountyTab = BountyListState | 'mine';
@@ -49,10 +52,48 @@ export interface BountiesTabsProps {
   className?: string;
 }
 
+/** Soft 32 px fades over the tab row's edges that have tabs past them (the row itself scrolls sideways). */
+const fadeClass = {
+  end: '[&>[role=tablist][data-fade-end]]:[mask-image:linear-gradient(to_right,var(--sl-scrim)_calc(100%-var(--sl-space-8)),transparent)]',
+  start: '[&>[role=tablist][data-fade-start]]:[mask-image:linear-gradient(to_left,var(--sl-scrim)_calc(100%-var(--sl-space-8)),transparent)]',
+  both: '[&>[role=tablist][data-fade-start][data-fade-end]]:[mask-image:linear-gradient(to_right,transparent,var(--sl-scrim)_var(--sl-space-8),var(--sl-scrim)_calc(100%-var(--sl-space-8)),transparent)]',
+};
+
+/**
+ * Marks the tab row's edges that have tabs past them (`data-fade-start`, `data-fade-end` on the tablist),
+ * kept current on scroll and resize, so a phone shows that "Mine" and the others are off screen.
+ */
+function useTabRowEdges() {
+  const [edges, setEdges] = useState({ start: false, end: false });
+  useEffect(() => {
+    const list = document.getElementById(tabIds(bountiesTabPrefix, bountyTabs[0]).tab)?.parentElement;
+    if (!list) return;
+    const measure = () => {
+      const next = { start: list.scrollLeft > 1, end: list.scrollLeft + list.clientWidth < list.scrollWidth - 1 };
+      list.toggleAttribute('data-fade-start', next.start);
+      list.toggleAttribute('data-fade-end', next.end);
+      setEdges(current => (current.start === next.start && current.end === next.end ? current : next));
+    };
+    measure();
+    list.addEventListener('scroll', measure, { passive: true });
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(list);
+    window.addEventListener('resize', measure);
+    return () => {
+      list.removeEventListener('scroll', measure);
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+  return edges;
+}
+
 export function BountiesTabs({ active, onChange, counts = {}, mineLocked = false, className }: BountiesTabsProps) {
+  const edges = useTabRowEdges();
   const tabs: TabItem<BountyTab>[] = bountyTabs.map(id => {
     const locked = id === 'mine' && mineLocked;
     return { id, label: bountyTabCopy[id].label, count: counts[id], locked, activateOnFocus: !locked };
   });
-  return <UnderlineTabs tabs={tabs} active={active} onChange={onChange} label="Bounty lists" idPrefix={bountiesTabPrefix} className={className} />;
+  const fade = edges.start && edges.end ? fadeClass.both : edges.end ? fadeClass.end : edges.start ? fadeClass.start : null;
+  return <UnderlineTabs tabs={tabs} active={active} onChange={onChange} label="Bounty lists" idPrefix={bountiesTabPrefix} className={cn(fade, className)} />;
 }

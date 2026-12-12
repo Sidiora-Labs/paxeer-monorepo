@@ -210,7 +210,7 @@ export function HeroCarousel({ entries, creatorLabel, className }: HeroCarouselP
       </div>
 
       {count > 1 ? (
-        <div data-live-hero-dots="" className="flex items-center justify-center gap-1" aria-label="Choose a featured stream" role="group">
+        <div data-live-hero-dots="" className="flex items-center justify-center" aria-label="Choose a featured stream" role="group">
           {entries.map((entry, slide) => (
             <button
               key={entry.stream.id}
@@ -219,7 +219,10 @@ export function HeroCarousel({ entries, creatorLabel, className }: HeroCarouselP
               aria-label={`Show stream ${slide + 1} of ${count}: ${entry.stream.title}`}
               aria-current={slide === index ? 'true' : undefined}
               onClick={() => goTo(slide)}
-              className="flex h-6 items-center rounded-xs px-1"
+              // The dots tile the row 12 px apart edge to edge at every width: on phones each tile is 44 px
+              // tall and as wide as its dot plus the gap, so neighbouring touch areas meet and never overlap.
+              data-keeps-size
+              className="flex h-6 items-center justify-center rounded-xs px-1.5 max-[834px]:h-11"
             >
               <span
                 aria-hidden="true"

@@ -81,7 +81,8 @@ export interface BountiesControlsProps {
 /**
  * One control row under the tabs: search at the left; the orders, the
  * filters button and the list and grid toggle at the right. On phones the
- * search takes the full width and the orders scroll sideways under it.
+ * search takes the full width and the orders, like the reward filter below
+ * them, scroll sideways under it.
  */
 export function BountiesControls({ value, onChange, className }: BountiesControlsProps) {
   const searchId = useId();
@@ -145,8 +146,9 @@ export function BountiesControls({ value, onChange, className }: BountiesControl
           />
         </div>
       </div>
-      <div id={filtersId} hidden={!value.filtersOpen} role="group" aria-label="Reward filter" className="flex min-w-0 flex-wrap items-center gap-2">
-        <Coins aria-hidden="true" className="size-icon-md text-text-muted" />
+      {/* One row like the orders: on phones it scrolls sideways under the page padding, the icon in the row. */}
+      <div id={filtersId} hidden={!value.filtersOpen} role="group" aria-label="Reward filter" className="-mx-4 flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:overflow-visible lg:px-0">
+        <Coins aria-hidden="true" className="size-icon-md shrink-0 text-text-muted" />
         {bountyRewardFilters.map(option => (
           <button
             key={option.id}

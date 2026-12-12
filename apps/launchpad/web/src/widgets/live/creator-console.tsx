@@ -108,6 +108,9 @@ export function CreatorConsoleView({ poolAddress, stream, className }: CreatorCo
           <Button
             type="submit"
             variant={operation ? 'secondary' : 'primary'}
+            // Keeps the "Your stream" line on phones; the hit area gives it the 44 px touch target.
+            data-keeps-size
+            className="sl-hit-area"
             loading={pending === submitAction}
             disabled={pending !== null || stream.discovering || stream.title.trim().length === 0 || !canEdit}
           >
