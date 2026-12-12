@@ -1,4 +1,5 @@
 import type { ConnectedPortfolioV3Response } from '@kindle/sdk-v2';
+import { markValueRaw } from './mark-value';
 import type { LiveFill } from '@/core/market/live-fill';
 
 /** Keep the authenticated snapshot and its watermark intact. Project only the display copy. */
@@ -20,11 +21,9 @@ export function receiptPortfolio(book: ConnectedPortfolioV3Response, { row, pric
   const realized = buy ? 0n : paid - removed;
   const known = BigInt(old?.knownRealizedSubtotalUsdlRaw ?? 0) + realized;
   const complete = !old || old.remainingCostUsdlRaw !== null;
-  const value = balance * BigInt(price.numerator) * 1000000n /
-    (BigInt(price.denominator) * 10n ** BigInt(price.baseAsset.decimals!));
-  const previous = old?.markPrice;
-  const previousValue = previous && previous.baseAsset.decimals !== null
-    ? before * BigInt(previous.numerator) * 1000000n / (BigInt(previous.denominator) * 10n ** BigInt(previous.baseAsset.decimals)) : 0n;
+  const value = markValueRaw(balance, price);
+  if (value === null) return book;
+  const previousValue = markValueRaw(before, old?.markPrice ?? null) ?? 0n;
   const delta = value - previousValue;
   const position = {
     ...old, wallet: row.sender, tokenAddress: token, chainId: '125', positionId: old?.positionId ?? row.eventId,

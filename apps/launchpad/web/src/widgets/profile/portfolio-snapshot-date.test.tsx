@@ -73,7 +73,6 @@ const { injected } = await import('wagmi/connectors');
 const { createWalletClient, defineChain } = await import('viem');
 const { BalanceVisibilityProvider } = await import('./balance-visibility');
 const { PortfolioBlock } = await import('./portfolio-block');
-const { snapshotDateLine } = await import('./portfolio-transport');
 const { accountEpoch, clearAccountSession, installAccountSession } = await import('./account-transport');
 
 const rpcUrl = `http://127.0.0.1:${rpcPort}`;
@@ -134,27 +133,18 @@ async function waitForValue(container: HTMLElement) {
   }
 }
 
-async function visitorHoldingsCarryTheirSnapshotDate() {
-  const now = Date.parse('2026-01-02T01:07:00.000Z');
-  expect(snapshotDateLine('2026-01-01T00:07:00.000Z', now)).toBe('As of 1 Jan 2026, 00:07 UTC');
-  expect(snapshotDateLine('2026-01-01T02:07:00.000+02:00', now)).toBe('As of 1 Jan 2026, 00:07 UTC');
+async function visitorValueOmitsOldWalletActivityDate() {
   observedAt = oldObservedAt;
   const view = mount(false);
   try {
     await waitForValue(view.container);
-    const date = view.container.querySelector('p.text-xs.text-text-faint');
-    expect(date?.textContent).toBe(snapshotDateLine(oldObservedAt, Date.now()));
-    expect(date?.tagName).toBe('P');
-    expect(date?.previousElementSibling?.textContent).toContain('1,843.41');
+    expect(view.container.textContent).toContain('1,843.41');
+    expect(view.container.textContent).not.toContain('As of');
     expect(paths.some(path => path.startsWith(`/v3/wallets/${wallet}/portfolio`))).toBe(true);
   } finally { unmount(view); }
 }
 
 async function visitorHoldingsWithinADayCarryNoDate() {
-  const now = Date.parse('2026-01-02T01:07:00.000Z');
-  for (const value of [new Date(now - 23 * 3_600_000).toISOString(), new Date(now - 24 * 3_600_000).toISOString(), new Date(now + 3_600_000).toISOString(), 'no date']) {
-    expect(snapshotDateLine(value, now)).toBeUndefined();
-  }
   observedAt = recentObservedAt;
   const visitor = mount(false);
   try {
@@ -182,5 +172,5 @@ async function visitorHoldingsWithinADayCarryNoDate() {
   } finally { unmount(owner); }
 }
 
-test(visitorHoldingsCarryTheirSnapshotDate, visitorHoldingsCarryTheirSnapshotDate);
+test(visitorValueOmitsOldWalletActivityDate, visitorValueOmitsOldWalletActivityDate);
 test(visitorHoldingsWithinADayCarryNoDate, visitorHoldingsWithinADayCarryNoDate);

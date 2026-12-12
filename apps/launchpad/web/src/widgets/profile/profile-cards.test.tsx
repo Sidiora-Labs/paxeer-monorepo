@@ -2,6 +2,7 @@
 import React, { act } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createRoot, type Root } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const fixture = vi.hoisted(() => ({
   owner: false,
@@ -55,7 +56,8 @@ function mount(node: React.ReactElement): HTMLDivElement {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
-  act(() => root.render(node));
+  const client = new QueryClient();
+  act(() => root.render(<QueryClientProvider client={client}>{node}</QueryClientProvider>));
   mounted = { root, container };
   return container;
 }
@@ -97,11 +99,9 @@ describe('money card', () => {
     expect(visitorControls.querySelector('button[aria-label="Collapse portfolio chart"]')).not.toBeNull();
   });
 
-  it('portfolioBlockAsOfDateInFinePrint', () => {
+  it('portfolioBlockFormatsValueWithoutActivityDate', () => {
     const container = mount(<PortfolioBlock wallet={wallet} isOwner={false} />);
-    const asOf = Array.from(container.querySelectorAll('p')).find(node => node.textContent?.startsWith('As of'))!;
-    expect(asOf).toBeDefined();
-    expect(tokens(asOf)).toEqual(expect.arrayContaining(['text-xs', 'text-text-faint']));
+    expect(container.textContent).not.toContain('As of');
     const fraction = Array.from(container.querySelectorAll('span')).find(node => node.textContent === '.41')!;
     expect(tokens(fraction)).toEqual(expect.arrayContaining(['text-text-muted']));
     expect(tokens(fraction.previousElementSibling)).toEqual(expect.arrayContaining(['font-bold']));

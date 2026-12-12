@@ -9,6 +9,7 @@ import { pnlApiUrl } from '@/core/sdk-config';
 import { retryTransientOnly } from '@/core/transient-retry';
 import { normalizeAddress, rawInteger, uint256Revision } from './account-disclosure';
 import { AccountApiError, accountRequest, accountSession, readPortfolio, requireAccount, type TrackedPortfolio } from './account-transport';
+import { markValueRaw } from './mark-value';
 import { usePortfolioEvents } from './use-portfolio-events';
 import { usePrivateAccountQuery } from './use-private-account-query';
 
@@ -21,16 +22,6 @@ export type PortfolioPosition = ConnectedL17Position;
 export const USDL_DECIMALS = 6;
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
-
-export function snapshotDateLine(observedAt: string, now: number): string | undefined {
-  const timestamp = Date.parse(observedAt);
-  if (!Number.isFinite(timestamp) || !Number.isFinite(now) || now - timestamp <= DAY) return undefined;
-  const date = new Date(timestamp);
-  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][date.getUTCMonth()];
-  const hour = String(date.getUTCHours()).padStart(2, '0');
-  const minute = String(date.getUTCMinutes()).padStart(2, '0');
-  return `As of ${date.getUTCDate()} ${month} ${date.getUTCFullYear()}, ${hour}:${minute} UTC`;
-}
 
 export interface HistoryInterval { from: string; to: string; interval: '1h' | '1d' }
 
@@ -147,11 +138,8 @@ export function sumUnrealized(positions: readonly PortfolioPosition[], morePages
  * is reduced quote units per whole base token (mirrors l17 domain.go).
  */
 export function positionValueRaw(position: PortfolioPosition): bigint | null {
-  const price = position.markPrice;
-  if (!price || position.pricingQuality === 'stale' || price.baseAsset.decimals === null) return null;
-  const denominator = BigInt(price.denominator);
-  if (denominator === 0n) return null;
-  return (BigInt(position.balanceRaw) * BigInt(price.numerator) * 10n ** BigInt(USDL_DECIMALS)) / (denominator * 10n ** BigInt(price.baseAsset.decimals));
+  if (position.pricingQuality === 'stale') return null;
+  return markValueRaw(BigInt(position.balanceRaw), position.markPrice);
 }
 
 export interface TopTrade { position: PortfolioPosition; realizedRaw: bigint }

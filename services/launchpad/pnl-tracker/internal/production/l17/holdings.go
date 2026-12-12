@@ -5,11 +5,16 @@ import (
 	"strings"
 )
 
+// LaunchTokenDecimals is fixed by SidioraERC20.decimals on chain 125.
+const LaunchTokenDecimals = 6
+
+const rawReserveBasis = "raw_quote_per_raw_base"
+
 // Holding overlays the transfer ledger on the trade basis, never adding a
 // transfer to an already counted buy. A complete ledger omits zero balances.
 type Holding struct {
 	Token, Pool, Balance, PriceWad string
-	Decimals                       int
+	Decimals                       *int
 }
 
 func (h Holding) Apply(p Position, wallet string, w Watermark) (Position, error) {
@@ -46,12 +51,23 @@ func (h Holding) Apply(p Position, wallet string, w Watermark) (Position, error)
 		if e != nil {
 			return p, e
 		}
-		ratio := new(big.Rat).SetFrac(n, big.NewInt(1e18))
+		// Swap logs and stats quote raw USDL per raw token, scaled by WAD.
+		// Convert to whole units only when we know the token scale.
 		quoteDecimals := 6
+		ratio := new(big.Rat).SetFrac(n, big.NewInt(1e18))
+		basis := rawReserveBasis
+		if h.Decimals != nil {
+			if *h.Decimals < 0 || *h.Decimals > 255 {
+				return p, ErrInvalid
+			}
+			scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(*h.Decimals)), nil)
+			ratio.Mul(ratio, new(big.Rat).SetFrac(scale, big.NewInt(1_000_000)))
+			basis = "provider_display"
+		}
 		p.MarkPrice = &Price{Numerator: ratio.Num().String(), Denominator: ratio.Denom().String(),
-			BaseAsset:  AssetRef{Kind: tokenERC20, ChainID: ptr("125"), Address: ptr(h.Token), Decimals: &h.Decimals},
+			BaseAsset:  AssetRef{Kind: tokenERC20, ChainID: ptr("125"), Address: ptr(h.Token), Decimals: h.Decimals},
 			QuoteAsset: AssetRef{Kind: tokenERC20, ChainID: ptr("125"), Address: ptr(strings.ToLower("0x85FcD13735F4309833A503EE804ea32395851479")), CurrencyCode: ptr(symbolUSDL), Decimals: &quoteDecimals},
-			Source:     PriceSource{Kind: "external_display", AmountBasis: "provider_display", ProviderID: ptr("launchpad.stats"), SourceReference: ptr("pool:" + h.Pool), ObservedAt: w.ObservedAt}}
+			Source:     PriceSource{Kind: "external_display", AmountBasis: basis, ProviderID: ptr("launchpad.stats"), SourceReference: ptr("pool:" + h.Pool), ObservedAt: w.ObservedAt}}
 		p.PricingQuality = "priced"
 	} else if p.MarkPrice == nil {
 		p.PricingQuality = "unpriced"

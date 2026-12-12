@@ -104,7 +104,7 @@ export default function PositionsTab({ walletAddress, canShare, defaultOpen = fa
               <KeyValueRow label="Realized" value={<MaskedAmount>{formatCompactUsd(summary.realizedPnlRaw, { raw: true, fractionDigits: 6, group: false })}</MaskedAmount>} />
               <KeyValueRow label="Known realized" value={<MaskedAmount>{formatCompactUsd(summary.knownRealizedSubtotalUsdlRaw, { raw: true, fractionDigits: 6, group: false })}</MaskedAmount>} />
               <KeyValueRow label="Missing prices" value={`${summary.unpricedAssetCount} ${summary.unpricedAssetCount === 1 ? 'coin' : 'coins'}`} />
-              <KeyValueRow label="Last updated" value={summary.watermark.observedAt} />
+              <KeyValueRow label="Wallet snapshot" value={summary.watermark.observedAt} />
               <KeyValueRow label="Refreshed" value={`${Math.max(0, Math.floor((Date.now() - portfolio.dataUpdatedAt) / 1000))}s ago${portfolio.isRefetchError ? ", couldn't refresh" : ''}`} />
             </dl>
           ) : null}
@@ -168,10 +168,10 @@ function PositionFigures({ row, errors, className }: { row: TrackedPortfolio['da
       className={cn('flex flex-col gap-1 rounded-md bg-surface-3 p-3 text-xs text-text-muted', className)}
     >
       <h4 className="break-all font-mono-sl text-xs font-bold text-text">{row.tokenAddress}</h4>
-      <p>Holding: <MaskedAmount>{decimals !== null && decimals !== undefined && decimals <= 36 ? exactAmount(row.balanceRaw, decimals, 'tokens') : row.balanceRaw}</MaskedAmount></p>
+      <p>Holding: <MaskedAmount>{decimals !== null && decimals !== undefined && decimals <= 36 ? exactAmount(row.balanceRaw, decimals, 'tokens') : 'not available yet'}</MaskedAmount></p>
       <p>Known cost: <MaskedAmount>{formatCompactUsd(row.knownRemainingCostUsdlRaw, { raw: true, fractionDigits: 6, group: false })}</MaskedAmount>, total cost: <MaskedAmount>{formatCompactUsd(row.remainingCostUsdlRaw, { raw: true, fractionDigits: 6, group: false })}</MaskedAmount></p>
       <p>Realized: <MaskedAmount>{formatCompactUsd(row.realizedPnlRaw, { raw: true, fractionDigits: 6, group: false })}</MaskedAmount>, unrealized: <MaskedAmount>{formatCompactUsd(row.unrealizedPnlRaw, { raw: true, fractionDigits: 6, group: false })}</MaskedAmount></p>
-      <p>History {row.basisQuality} · prices {row.pricingQuality} · price time {row.markPrice?.source.observedAt ?? 'not available yet'}</p>
+      <p>History {row.basisQuality} · prices {row.pricingQuality} · price time {row.markPrice?.source.kind === 'post_swap_spot' ? row.markPrice.source.observedAt : 'not available yet'}</p>
       {errors?.length ? <p role="alert" className="text-danger">Some figures for this coin couldn't load</p> : null}
     </article>
   );

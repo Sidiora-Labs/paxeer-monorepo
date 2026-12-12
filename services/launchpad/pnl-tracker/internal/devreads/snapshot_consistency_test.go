@@ -114,9 +114,26 @@ func snapshotConsistencySelect(tables snapshotConsistencyTables, sql string) ([]
 	var columns []string
 	switch {
 	case strings.Contains(sql, "SELECT to_regclass("):
-		return []string{"canonical", "stats", "legacy"}, [][]string{{"f", "f", "f"}}, nil
+		flags := []string{"f", "f", "f"}
+		for i, name := range []string{"canonical", "stats", "legacy"} {
+			if tables["sources"][name] != nil {
+				flags[i] = "t"
+			}
+		}
+		return []string{"canonical", "stats", "legacy"}, [][]string{flags}, nil
 	case strings.Contains(sql, "WITH held AS"):
-		return []string{"token", "pool", "balance", "decimals", "price"}, nil, nil
+		// Model the nullable decimal projection, including the trade-only
+		// branch when canonical coverage is incomplete.
+		decimals, balance := "null", ""
+		if strings.Contains(sql, "18 decimals") || strings.Contains(sql, "NULL,18") {
+			decimals = "18"
+		}
+		if strings.Contains(sql, "stats_transfer_holdings.tokens") && tables["sources"]["canonical"]["coverage"] == "complete" {
+			decimals, balance = "6", "466049858609121"
+		} else if strings.Contains(sql, "stats.pool_holders") {
+			balance = "466049858609121"
+		}
+		return []string{"token", "pool", "balance", "decimals", "price"}, [][]string{{tokenA, poolA, balance, decimals, "47240514218450"}}, nil
 	case strings.Contains(sql, "SELECT pg_advisory_xact_lock("):
 		return []string{"lock"}, [][]string{{""}}, nil
 	case strings.Contains(sql, "SELECT last_processed_block FROM indexer.cursors"):
@@ -255,7 +272,7 @@ func (d *snapshotConsistencyDB) serve(conn net.Conn) {
 			} else {
 				tag, queryErr = snapshotConsistencyWrite(tables, sql)
 			}
-		case strings.HasPrefix(sql, "SELECT "):
+		case strings.HasPrefix(sql, "SELECT "), strings.HasPrefix(sql, "WITH held AS"):
 			d.reads = append(d.reads, snapshotConsistencyRead{sql, transaction, repeatable && readOnly && view != nil})
 			columns, rows, queryErr = snapshotConsistencySelect(tables, sql)
 			tag = fmt.Sprintf("SELECT %d", len(rows))
@@ -279,7 +296,7 @@ func (d *snapshotConsistencyDB) serve(conn net.Conn) {
 				for i, col := range columns {
 					oid := uint32(25)
 					switch col {
-					case "block_number", "block_timestamp", "last_processed_block", "trade_count", "first_buy_ts", "last_trade_ts":
+					case "decimals", "block_number", "block_timestamp", "last_processed_block", "trade_count", "first_buy_ts", "last_trade_ts":
 						oid = 20
 					case "is_buy", "canonical", "stats", "legacy":
 						oid = 16
@@ -571,6 +588,39 @@ func TestSnapshotConcurrentFoldStaysWithinHistoryWatermark(t *testing.T) {
 				mustContract(t, "PnlHistoryResponse", again, &history)
 				if history.Watermark != after.Watermark || len(history.Data.Items) != 2 || history.Data.Items[1].Realized != "3000000" {
 					t.Fatalf("next value history omitted committed fold: %+v", history)
+				}
+			}
+		})
+	}
+}
+
+func TestLaunchPortfolioSources(t *testing.T) {
+	for _, source := range []string{"canonical", "stats", "legacy"} {
+		t.Run(source, func(t *testing.T) {
+			for _, coverage := range []string{"complete", "incomplete"} {
+				if source != "canonical" && coverage == "incomplete" {
+					continue
+				}
+				db, pool := snapshotConsistencyPeer(t)
+				db.tables["sources"] = map[string]map[string]string{"stats": {}, source: {"coverage": coverage}}
+				snapshotConsistencyExec(t, pool, `INSERT INTO indexer.pools (pool_address, token_address) VALUES ($1,$2)`, poolA, tokenA)
+				snapshotConsistencyExec(t, pool, `INSERT INTO indexer.cursors (chain_id, last_processed_block) VALUES (125, 10)`)
+				if source != "legacy" {
+					snapshotConsistencyExec(t, pool, `INSERT INTO pnl.user_positions (user_address,pool_address,total_usdl_spent,total_usdl_received,realized_pnl_usdl,current_holdings,trade_count) VALUES ($1,$2,10000000,0,0,466049858609121,1)`, trader, poolA)
+				}
+				router := chi.NewRouter()
+				devreads.Register(router, devreads.Deps{Reader: devreads.Reader{Pool: pool, Chain: snapshotConsistencyChain(t)}, Identity: auth.HTTPIdentityAuthority{Endpoint: identityGateway(t), ServiceToken: serviceToken, AllowPlainHTTP: true}, CursorSecret: "fixture"})
+				for path, bearer := range map[string]string{"/v3/wallets/" + trader + "/portfolio": "", "/v3/me/portfolio": traderBearer} {
+					var body l17.PortfolioResponse
+					mustContract(t, "ConnectedPortfolioV3Response", get(t, router, path, bearer), &body)
+					if len(body.Page.Positions) != 1 {
+						t.Fatalf("%s: %+v", path, body.Page)
+					}
+					row := body.Page.Positions[0]
+					m := row.MarkPrice
+					if m == nil || m.BaseAsset.Decimals == nil || *m.BaseAsset.Decimals != 6 || m.Numerator != "944810284369" || m.Denominator != "20000000000000000" || row.BalanceRaw != "466049858609121" || body.Page.Summary.PricedSubtotalUsdlRaw != "22016434972" {
+						t.Errorf("%s coverage %s: mark %+v, balance %s, value %s", path, coverage, m, row.BalanceRaw, body.Page.Summary.PricedSubtotalUsdlRaw)
+					}
 				}
 			}
 		})

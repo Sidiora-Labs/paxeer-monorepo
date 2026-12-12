@@ -6,7 +6,8 @@ import Link from 'next/link';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Avatar, ErrorState, LoadMore, Skeleton, UnavailableState } from '@/ui/primitives';
-import { formatPrice, formatTokenAmount, shortAddress, formatCompactUsd } from '@/utils/format';
+import { formatPriceFromDecimalString, formatUnitsExact } from '@/utils/units';
+import { formatTokenAmount, shortAddress, formatCompactUsd } from '@/utils/format';
 import { useTokenMetadataBatch } from '@/hooks/market/use-token-metadata';
 import type { TokenMetadata } from '@/widgets/home/types';
 import { poolPath } from '@/core/app-foundation/navigation';
@@ -65,11 +66,11 @@ function PositionResult({ raw, label }: { raw: bigint | null; label: string }) {
 
 function PositionRow({ position, identity, poolAddress, mode, owner }: { position: PortfolioPosition; identity: TokenIdentity; poolAddress: string | null; mode: 'open' | 'closed'; owner: boolean }) {
   const mark = position.markPrice;
-  const decimals = mark?.baseAsset.decimals ?? identity.decimals;
+  const decimals = mark ? mark.baseAsset.decimals : identity.decimals;
   const reference = mark?.source.sourceReference;
   const pool = poolAddress ?? (reference?.startsWith('pool:') ? reference.slice(5) : null);
-  const price = mark && position.pricingQuality === 'priced' && BigInt(mark.denominator) > 0n
-    ? formatPrice(((BigInt(mark.numerator) * 10n ** 18n) / BigInt(mark.denominator)).toString()) : null;
+  const price = mark && decimals !== null && position.pricingQuality === 'priced' && BigInt(mark.denominator) > 0n
+    ? formatPriceFromDecimalString(formatUnitsExact(BigInt(mark.numerator) * 10n ** 18n / BigInt(mark.denominator), 18), 4) : null;
   const valueRaw = positionValueRaw(position);
   const result = mode === 'open' ? position.unrealizedPnlRaw : position.realizedPnlRaw;
   const resultRaw = result === null ? null : BigInt(result);
@@ -83,9 +84,12 @@ function PositionRow({ position, identity, poolAddress, mode, owner }: { positio
           <span className="truncate text-base font-semibold text-text" title={identity.name}>{identity.name}</span>
           <span className="flex min-w-0 items-baseline gap-2 text-sm text-text-muted">
             <span className="min-w-0 truncate" title={position.tokenAddress}>{identity.symbol ?? (identity.known ? shortAddress(position.tokenAddress, 6, 4) : null)}</span>
-            {mode === 'open' ? <MaskedAmount className="min-w-0 truncate tabular-nums"><span className="sr-only">Quantity </span>{decimals !== null ? formatTokenAmount(position.balanceRaw, decimals) : `${position.balanceRaw} raw`}</MaskedAmount> : <span className="min-w-0 truncate"><span className="sr-only">Basis </span>{position.realizedBasisQuality}</span>}
+            {mode === 'open' && decimals !== null ? (
+              <MaskedAmount className="min-w-0 truncate tabular-nums"><span className="sr-only">Quantity </span>{formatTokenAmount(position.balanceRaw, decimals)}</MaskedAmount>
+            ) : null}
+            {mode === 'closed' ? <span className="min-w-0 truncate"><span className="sr-only">Basis </span>{position.realizedBasisQuality}</span> : null}
           </span>
-          {price && mode === 'open' ? <span className="text-xs tabular-nums text-text-muted">{price} per coin</span> : null}
+          {price && mode === 'open' ? <span className="whitespace-nowrap text-xs tabular-nums text-text-muted">{price} per coin</span> : null}
           {mode === 'open' && owner ? <span className="text-xs font-medium text-text-muted">Sell</span> : null}
         </span>
         <span className="flex min-w-0 max-w-full flex-col items-end gap-0.5 text-right">

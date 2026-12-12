@@ -84,7 +84,7 @@ const SUBSCRIPT_DIGITS = ['\u2080', '\u2081', '\u2082', '\u2083', '\u2084', '\u2
  * subscript-zero notation for sub-cent values. Operates purely on the decimal
  * string so tiny prices keep full significant-digit precision (no float).
  */
-export function formatPriceFromDecimalString(dec: string): string {
+export function formatPriceFromDecimalString(dec: string, maxPlainZeros = 3): string {
   const neg = dec.startsWith('-');
   const body = neg ? dec.slice(1) : dec;
   const [intStr = '0', fracStr = ''] = body.split('.');
@@ -107,7 +107,7 @@ export function formatPriceFromDecimalString(dec: string): string {
   }
   const sig = fracStr.slice(zeros, zeros + 4).replace(/0+$/, '');
   if (!sig) return formatCompactUsd('0.00', { numeral: true });
-  if (zeros <= 3) return formatCompactUsd(`${prefix}0.${'0'.repeat(zeros)}${sig}`, { numeral: true });
+  if (zeros <= maxPlainZeros) return formatCompactUsd(`${prefix}0.${'0'.repeat(zeros)}${sig}`, { numeral: true });
   const sub = String(zeros)
     .split('')
     .map((d) => SUBSCRIPT_DIGITS[Number(d)] ?? d)

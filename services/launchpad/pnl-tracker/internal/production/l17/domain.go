@@ -221,8 +221,9 @@ func derive(p Position, display bool) (Position, *big.Int, error) {
 		return p, nil, ErrInvalid
 	}
 	m := p.MarkPrice
+	rawReserve := display && m.Source.Kind == "external_display" && m.Source.AmountBasis == rawReserveBasis && m.BaseAsset.Decimals == nil
 	if display && m.Source.Kind == "external_display" {
-		if m.Source.AmountBasis != "provider_display" || m.Source.ProviderID == nil || *m.Source.ProviderID != "launchpad.stats" || m.Source.Position != nil || m.Source.SourceEventID != nil || m.Source.SourceReference == nil {
+		if (!rawReserve && m.Source.AmountBasis != "provider_display") || m.Source.ProviderID == nil || *m.Source.ProviderID != "launchpad.stats" || m.Source.Position != nil || m.Source.SourceEventID != nil || m.Source.SourceReference == nil {
 			return p, nil, ErrInvalid
 		}
 	} else {
@@ -261,7 +262,7 @@ func derive(p Position, display bool) (Position, *big.Int, error) {
 	if e != nil || d.Sign() == 0 {
 		return p, nil, ErrInvalid
 	}
-	if m.BaseAsset.Decimals == nil || *m.BaseAsset.Decimals < 0 || *m.BaseAsset.Decimals > 255 {
+	if !rawReserve && (m.BaseAsset.Decimals == nil || *m.BaseAsset.Decimals < 0 || *m.BaseAsset.Decimals > 255) {
 		return p, nil, ErrInvalid
 	}
 	if m.QuoteAsset.Kind != tokenERC20 || m.QuoteAsset.ChainID == nil || *m.QuoteAsset.ChainID != "125" || m.QuoteAsset.Address == nil || !strings.EqualFold(*m.QuoteAsset.Address, "0x85FcD13735F4309833A503EE804ea32395851479") {
@@ -279,10 +280,14 @@ func derive(p Position, display bool) (Position, *big.Int, error) {
 	if p.PricingQuality == statusStale {
 		return p, nil, nil
 	}
-	// Frozen IF_PRICE is reduced human quote units per WHOLE base token.
-	// Supplied decimal metadata must originate in L25 verified asset registry.
-	scaledNumerator := new(big.Int).Mul(new(big.Int).Mul(b, n), big.NewInt(1000000))
-	scaledDenominator := new(big.Int).Mul(d, new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(*m.BaseAsset.Decimals)), nil))
+	// IF_PRICE uses whole units. An explicitly raw display ratio already
+	// yields raw USDL when multiplied by balance, even without token metadata.
+	scaledNumerator := new(big.Int).Mul(b, n)
+	scaledDenominator := d
+	if !rawReserve {
+		scaledNumerator.Mul(scaledNumerator, big.NewInt(1_000_000))
+		scaledDenominator = new(big.Int).Mul(d, new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(*m.BaseAsset.Decimals)), nil))
+	}
 	v := new(big.Int).Quo(scaledNumerator, scaledDenominator)
 	if len(v.String()) > 156 {
 		return p, nil, ErrInvalid

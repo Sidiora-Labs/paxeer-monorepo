@@ -13,7 +13,7 @@ import (
 
 // livePortfolio joins the complete transfer ledger to the latest accounting
 // rows in one database view. Use the same indexed transfers as the live wallet replay.
-// USDL has six decimals and launch tokens have eighteen.
+// Match ReserveLib.getPrice: floor(raw USDL reserves * WAD / raw token reserves).
 func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit int, now time.Time, visitor bool) (PortfolioResponse, error) {
 	start := time.Now()
 	var out PortfolioResponse
@@ -63,12 +63,12 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
  WHERE chain_id=125 AND (to_address=$1 OR from_address=$1)
  GROUP BY token
  )
- SELECT token,basis.payload,coalesce(held.balance::text,''),18,coalesce(c.pool,''),
+ SELECT token,basis.payload,coalesce(held.balance::text,''),coalesce(c.pool,''),
  coalesce(held.height::text,''),coalesce(held.block_hash,''),coalesce(price.wad,'')
  FROM basis FULL JOIN held USING(token)
  LEFT JOIN indexer.indexer_canonical_creations_v1 c USING(token)
  LEFT JOIN LATERAL (
- SELECT trunc((virtual_reserve::numeric+real_reserve::numeric)*1e30/nullif(token_reserve::numeric,0))::text wad
+ SELECT div((virtual_reserve::numeric+real_reserve::numeric)*1e18,nullif(token_reserve::numeric,0))::text wad
  FROM indexer.pool_state_snapshots_v1 WHERE pool_id='0x'||repeat('0',24)||substr(c.pool,3)
  ORDER BY block_number DESC,log_index DESC LIMIT 1
  ) price ON true
@@ -88,8 +88,12 @@ func (s Service) livePortfolio(ctx context.Context, wallet, token string, limit 
 		var in input
 		var raw []byte
 		var block, height string
-		if err = rows.Scan(&in.h.Token, &raw, &in.h.Balance, &in.h.Decimals, &in.h.Pool, &height, &block, &in.h.PriceWad); err != nil {
+		if err = rows.Scan(&in.h.Token, &raw, &in.h.Balance, &in.h.Pool, &height, &block, &in.h.PriceWad); err != nil {
 			return out, err
+		}
+		if in.h.Pool != "" {
+			decimals := LaunchTokenDecimals
+			in.h.Decimals = &decimals
 		}
 		if raw != nil {
 			if err = json.Unmarshal(raw, &in.p); err != nil {

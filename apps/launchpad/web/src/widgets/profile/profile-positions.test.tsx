@@ -70,7 +70,22 @@ function profile(wallet: string, pools: { poolAddress: string; tokenAddress: str
   return { data: { profile: { wallet, displayName: null, bio: '', avatarAssetId: null, bannerAssetId: null, website: null, socials: {}, revision: '1', creatorPools: pools.map(pool => ({ ...pool, createdAt: '2026-12-01T00:00:00.000Z' })) } } };
 }
 
+const holder = '0x' + '36'.repeat(20);
+const missingScale = '0x' + '37'.repeat(20);
 const pnl = await serve(url => {
+  for (const wallet of [holder, missingScale]) {
+    if (!url.startsWith(`/v3/wallets/${wallet}/portfolio`)) continue;
+    const row = position(wallet, tokenC, '466049858609121', '0', null);
+    row.pricingQuality = 'priced';
+    row.markPrice = {
+      numerator: '944810284369', denominator: '20000000000000000',
+      baseAsset: { kind: 'erc20', chainId: '125', address: tokenC, currencyCode: null, decimals: wallet === holder ? 6 : null },
+      quoteAsset: { kind: 'erc20', chainId: '125', address: '0x85fcd13735f4309833a503ee804ea32395851479', currencyCode: 'USDL', decimals: 6 },
+      source: { kind: 'external_display', providerId: 'launchpad.stats', sourceReference: `pool:${poolC}`, sourceEventId: null, position: null,
+        observedAt: watermark.observedAt, amountBasis: wallet === holder ? 'provider_display' : 'raw_quote_per_raw_base' },
+    };
+    return { status: 200, body: portfolio(wallet, [row], '0') };
+  }
   // Holdings arrive with the portfolio even when the wallet has never traded.
   if (url.startsWith(`/v3/wallets/${creator}/portfolio`)) return { status: 200, body: portfolio(creator, [position(creator, tokenC, '398480000000000000000000', '0', null)], '0') };
   if (url.startsWith(`/v3/wallets/${unknownCreator}/portfolio`)) return { status: 200, body: portfolio(unknownCreator, [], '0') };
@@ -147,6 +162,24 @@ async function waitFor(check: () => boolean, timeoutMs = 4000): Promise<void> {
 }
 
 describe('wallet profile agrees with what the wallet holds and has sold', () => {
+  it('shows the whole-coin quantity and price with the same USDL value', async () => {
+    const view = mount(<PositionsOpenClosed wallet={holder} mode="open" isOwner={false} />);
+    await waitFor(() => view.container.textContent?.includes('Test coin') ?? false);
+    const row = view.container.querySelector('li')!;
+    expect(row.textContent).toContain('466.05M');
+    expect(row.textContent).toContain('$0.00004724 per coin');
+    expect(row.textContent).toContain('$22,016.43');
+    unmount(view);
+  });
+
+  it('keeps the raw reserve valuation without borrowing guessed decimals from metadata', async () => {
+    const view = mount(<PositionsOpenClosed wallet={missingScale} mode="open" isOwner={false} />);
+    await waitFor(() => view.container.textContent?.includes('Test coin') ?? false);
+    expect(view.container.textContent).toContain('$22,016.43');
+    expect(view.container.textContent).not.toMatch(/per coin|Quantity|466049858609121/);
+    unmount(view);
+  });
+
   it('profileOpenPositionsIncludeHeldBalance', async () => {
     const held = mount(<PositionsOpenClosed wallet={creator} mode="open" isOwner={false} />);
     await waitFor(() => held.container.textContent?.includes('Test coin') ?? false);

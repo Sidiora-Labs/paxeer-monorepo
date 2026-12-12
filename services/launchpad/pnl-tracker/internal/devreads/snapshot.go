@@ -291,14 +291,14 @@ func loadHoldings(ctx context.Context, tx pgx.Tx, wallet string, states map[stri
 	for token := range states {
 		tokens = append(tokens, token)
 	}
-	source := `SELECT unnest($2::text[]) token,NULL::text balance,18 decimals WHERE $1::text<>''`
+	source := `SELECT unnest($2::text[]) token,NULL::text balance,NULL::int decimals WHERE $1::text<>''`
 	if canonical {
 		source = `SELECT t.token,coalesce(b.balance,0)::text balance,t.decimals
  FROM stats_transfer_holdings.tokens t LEFT JOIN stats_transfer_holdings.balances b ON b.token=t.token AND b.address=$1
  WHERE t.coverage='complete' AND (b.balance>0 OR t.token=ANY($2::text[]))
- UNION ALL SELECT u.token,NULL,18 FROM unnest($2::text[]) u(token) WHERE NOT EXISTS(SELECT 1 FROM stats_transfer_holdings.tokens t WHERE t.token=u.token AND t.coverage='complete')`
+ UNION ALL SELECT u.token,NULL,NULL FROM unnest($2::text[]) u(token) WHERE NOT EXISTS(SELECT 1 FROM stats_transfer_holdings.tokens t WHERE t.token=u.token AND t.coverage='complete')`
 	} else if legacy {
-		source = `SELECT lower(i.token_address) token,h.balance,18 decimals FROM stats.pool_holders h JOIN indexer.pools i USING(pool_address)
+		source = `SELECT lower(i.token_address) token,h.balance,NULL::int decimals FROM stats.pool_holders h JOIN indexer.pools i USING(pool_address)
  WHERE h.holder_address=$1 AND h.balance::numeric>0 AND NOT lower(i.token_address)=ANY($2::text[])
  UNION ALL ` + source
 	}
@@ -318,6 +318,12 @@ func loadHoldings(ctx context.Context, tx pgx.Tx, wallet string, states map[stri
 		var h l17.Holding
 		if err = rows.Scan(&h.Token, &h.Pool, &h.Balance, &h.Decimals, &h.PriceWad); err != nil {
 			return nil, err
+		}
+		// Only a match in the launchpad pool registry establishes the
+		// SidioraERC20 contract scale for rows without transfer metadata.
+		if h.Decimals == nil && h.Pool != "" {
+			decimals := l17.LaunchTokenDecimals
+			h.Decimals = &decimals
 		}
 		if out[h.Token].PriceWad != "" {
 			continue
