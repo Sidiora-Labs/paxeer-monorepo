@@ -82,6 +82,14 @@ div[class*='loading-screen'] {
   --priceScaleModeButtons-text-activated: var(--sl-chart-bar-text-active, currentColor) !important;
 }
 
+/* The library's floating navigation buttons over the price pane (zoom in, zoom out, scroll,
+   reset view): switched off in the widget options (control_bar); hidden here as well, should the
+   library draw them anyway. */
+.control-bar-wrapper,
+.control-bar {
+  display: none !important;
+}
+
 /* The library's own dialogs and menus (the date picker behind "Go to", its buttons, links and
    chosen day): the site's accent with dark text where the library would use its brand colour,
    the chosen-toggle surface for its tinted states, and the site's focus colour for highlights. */

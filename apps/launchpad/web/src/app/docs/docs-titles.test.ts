@@ -16,7 +16,7 @@ function titleTemplate(): string {
 
 const DOCUMENTS: ReadonlyArray<{ title: string; load: () => Promise<{ metadata: Metadata }> }> = [
   { title: 'Documentation', load: () => import('./page') },
-  { title: 'Terms of Service', load: () => import('./terms/page') },
+  { title: 'Terms of Use', load: () => import('./terms/page') },
   { title: 'Privacy Policy', load: () => import('./privacy/page') },
   { title: 'DMCA Guidelines', load: () => import('./dmca/page') },
   { title: 'Trademark Guidelines', load: () => import('./trademark-guidelines/page') },

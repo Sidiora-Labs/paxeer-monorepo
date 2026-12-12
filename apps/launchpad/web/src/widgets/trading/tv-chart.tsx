@@ -421,6 +421,10 @@ export function chartWidgetLook(palette: ChartPalette, margins?: ChartPaneMargin
       'header_screenshot',
       'header_undo_redo',
       'display_market_status',
+      // The floating zoom, scroll and reset-view buttons over the price pane: not part of the card.
+      // Pinch, wheel and drag still zoom and scroll; a double click or double tap on the time scale
+      // restores the default view, and the ranges in the bar under the chart set a view of their own.
+      'control_bar',
       ...NO_DEFAULT_STUDIES,
     ],
     enabled_features: [

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { DocArticle, DocSection, DocTable } from '../doc-article';
 
-export const metadata: Metadata = { title: 'Terms of Service' };
+export const metadata: Metadata = { title: 'Terms of Use' };
 
 export default function TermsPage() {
   return (

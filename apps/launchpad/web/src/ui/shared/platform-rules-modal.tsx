@@ -96,7 +96,7 @@ const RULES: { text: React.ReactNode }[] = [
     text: (
       <>
         By continuing, you confirm you have read and accept our{' '}
-        <PolicyLink href="/docs/terms">Terms of Service</PolicyLink> and{' '}
+        <PolicyLink href="/docs/terms">Terms of Use</PolicyLink> and{' '}
         <PolicyLink href="/docs/privacy">Privacy Policy</PolicyLink>.
       </>
     ),

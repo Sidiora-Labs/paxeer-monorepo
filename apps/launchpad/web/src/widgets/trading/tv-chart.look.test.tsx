@@ -491,4 +491,43 @@ describe('TvChart look', () => {
     expect(long.timeScale.rightOffset).toBe(10);
   }
   it(sparseSeriesOpensAtAReadableWidth.name, sparseSeriesOpensAtAReadableWidth, 30_000);
+
+  /**
+   * The library's floating navigation buttons (zoom in, zoom out, scroll, reset view) belong to its
+   * "control_bar" feature; once the view differs from the library's default they float over the
+   * price pane (always on a phone, on hover at desktop widths). They are switched off at every width,
+   * and the chart stylesheet hides their container should the library show them anyway.
+   */
+  async function chartShowsNoFloatingNavigationButtons() {
+    for (const width of [390, 1440]) {
+      const { widget } = await mountChart({ width });
+      expect(widget.options.disabled_features, String(width)).toContain('control_bar');
+      expect(widget.options.enabled_features ?? [], String(width)).not.toContain('control_bar');
+      // The bar under the chart keeps its time ranges: the way back to a default view.
+      expect(widget.options.enabled_features, String(width)).toContain('timeframes_toolbar');
+      act(() => root!.unmount());
+      root = undefined;
+    }
+    const sheet = readFileSync(join(process.cwd(), 'public/chart-chrome.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const hidden = (selector: string) => {
+      for (const match of sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        const selectors = match[1].split(',').map(part => part.trim());
+        if (selectors.includes(selector) && /display:\s*none\s*!important/.test(match[2])) return true;
+      }
+      return false;
+    };
+    expect(hidden('.control-bar-wrapper')).toBe(true);
+    expect(hidden('.control-bar')).toBe(true);
+  }
+  it(chartShowsNoFloatingNavigationButtons.name, chartShowsNoFloatingNavigationButtons, 30_000);
+
+  /** The sparse-series rule keeps every assertion with the floating navigation buttons off. */
+  async function sparseSeriesStillOpensAtAReadableWidth() {
+    const { widget } = await mountChart({ bars: 6 });
+    expect(widget.options.disabled_features).toContain('control_bar');
+    act(() => root!.unmount());
+    root = undefined;
+    await sparseSeriesOpensAtAReadableWidth();
+  }
+  it(sparseSeriesStillOpensAtAReadableWidth.name, sparseSeriesStillOpensAtAReadableWidth, 30_000);
 });
