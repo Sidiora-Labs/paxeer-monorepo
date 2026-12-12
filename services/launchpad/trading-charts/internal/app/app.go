@@ -314,12 +314,12 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		})
 	})
 	if cfg.NodeEnv == nodeEnvironmentProduction {
-		historyCache, e := httpapi.NewHistoryCache(rdb, httpapi.PostgresHistoryRevision{Pool: pool, Schema: "candles"}, features.MaxHistoryOrigins)
+		historyCache, e := httpapi.NewHistoryCache(rdb, httpapi.PostgresHistoryRevision{Pool: pool, Schema: "candles", VerifyPool: true}, features.MaxHistoryOrigins)
 		if e != nil {
 			return nil, e
 		}
 		metadata = &httpapi.CanonicalPoolMetadataSource{Pool: pool, Chain: &chainread.Reader{RPC: rpc}, Redis: rdb}
-		httpapi.RegisterProductionUDF(router, httpapi.SymbolsHandler{Canonical: metadata, DisplayPrecision: features.DisplayPrecision}, httpapi.ProductionHistoryHandler{Logger: logger, Source: httpapi.CanonicalCandleClient{Endpoint: features.CanonicalAPIOrigin}, Supply: &httpapi.RPCSupplySource{Chain: &chainread.Reader{RPC: rpc}}, Cache: historyCache, Algorithm: features.CanonicalSeriesModel})
+		httpapi.RegisterProductionUDF(router, httpapi.SymbolsHandler{Canonical: metadata, DisplayPrecision: features.DisplayPrecision}, httpapi.ProductionHistoryHandler{Logger: logger, Source: httpapi.CanonicalCandleClient{Endpoint: features.CanonicalAPIOrigin}, Cache: historyCache, Algorithm: features.CanonicalSeriesModel})
 		if e = httpapi.RegisterReplayGateway(router, features.ReplayGatewayOrigin); e != nil {
 			return nil, e
 		}

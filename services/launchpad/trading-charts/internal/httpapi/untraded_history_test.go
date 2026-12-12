@@ -269,6 +269,12 @@ func TestUntradedHistoryDependencyFailures(t *testing.T) {
 			for _, mode := range []string{modePrice, modeTotalSupplyValuation} {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, query+"&mode="+mode, nil))
+				if tc.status == http.StatusNotFound {
+					if rec.Code != 404 || !strings.Contains(rec.Body.String(), `"retryable":false`) || rec.Header().Get("Retry-After") != "" {
+						t.Fatalf("unknown pool: %d %s", rec.Code, rec.Body.String())
+					}
+					continue
+				}
 				if rec.Code != http.StatusServiceUnavailable || strings.Contains(rec.Body.String(), "no_data") || !strings.Contains(rec.Body.String(), `"retryable":true`) || !strings.Contains(rec.Body.String(), "DEPENDENCY_UNAVAILABLE") {
 					t.Fatal(rec.Code, rec.Body.String())
 				}

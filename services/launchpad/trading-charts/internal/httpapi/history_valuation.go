@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -69,15 +70,21 @@ func (c CanonicalCandleClient) Read(ctx context.Context, r HistoryRequest) (Cano
 			return out, errors.New("canonical history changed during pagination")
 		}
 		out.Complete = out.Complete && response.Quality == "complete"
-		for _, bar := range response.Data.Items {
+		prior := len(out.Items)
+		if prior == 0 {
+			out.Items = response.Data.Items
+		} else {
+			out.Items = append(out.Items, response.Data.Items...)
+		}
+		for i := prior; i < len(out.Items); i++ {
+			bar := &out.Items[i]
 			start, e := time.Parse("2006-01-02T15:04:05.000Z", bar.Start)
 			if e != nil || start.Unix() < r.From || start.Unix() >= r.To || strings.ToLower(bar.PoolAddress) != r.Symbol || bar.Interval != r.Timeframe || bar.SnapshotId != out.SnapshotID || bar.SeriesModelVersion != out.Algorithm {
 				return out, errors.New("canonical candle scope mismatch")
 			}
-			if len(out.Items) > 0 && out.Items[len(out.Items)-1].Start >= bar.Start {
+			if i > 0 && out.Items[i-1].Start >= bar.Start {
 				return out, errors.New("canonical history order mismatch")
 			}
-			out.Items = append(out.Items, bar)
 		}
 		if len(out.Items) > MaxHistoryBars {
 			return out, errors.New("canonical history exceeds vendor bound")
@@ -136,8 +143,7 @@ func (s RPCSupplySource) At(ctx context.Context, token string, position interfac
 		return result, errors.New("unverified historical decimals")
 	}
 	total := new(big.Int).SetBytes(values[0]).String()
-	digest := sha256.Sum256([]byte(strings.ToLower(token) + ":" + blockHash + ":" + total + ":" + decimals.String()))
-	return SupplySnapshot{Token: strings.ToLower(token), Decimals: int(decimals.Int64()), TotalSupplyRaw: total, SourceBlock: strconv.FormatUint(height, 10), SourceHash: blockHash, Revision: hex.EncodeToString(digest[:]), Alignment: "canonical_block_end"}, nil
+	return SupplySnapshot{Token: strings.ToLower(token), Decimals: int(decimals.Int64()), TotalSupplyRaw: total, SourceBlock: strconv.FormatUint(height, 10), SourceHash: blockHash, Revision: supplyRevision(token, blockHash, total, int(decimals.Int64())), Alignment: "canonical_block_end"}, nil
 }
 func exactPrice(p interfaces.Price) (*big.Rat, error) {
 	if len(p.Numerator) > 512 || len(p.Denominator) > 512 {
@@ -175,9 +181,39 @@ func vendorRational(value *big.Rat) (float64, error) {
 	if v == 0 && value.Sign() != 0 {
 		return 0, errors.New("vendor price underflow")
 	}
-	return displayNumber(strconv.FormatFloat(v, 'g', -1, 64))
+	if math.IsInf(v, 0) || math.IsNaN(v) {
+		return 0, errors.New("unrepresentable display value")
+	}
+	return v, nil
 }
-func valuationHistory(ctx context.Context, page CanonicalCandlePage, supply *RPCSupplySource, mode string) ([]byte, error) {
+func sameField[T comparable](a, b *T) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+
+// Sparse bars often share the same fill across OHLC. Compare every input
+// to the rational conversion, supply binding and mark verification.
+func sameValuation(a, b *interfaces.Price) bool {
+	return a.Numerator == b.Numerator && a.Denominator == b.Denominator &&
+		a.Source.Kind == b.Source.Kind && a.Source.AmountBasis == b.Source.AmountBasis &&
+		sameField(a.Source.Position, b.Source.Position) && sameField(a.Source.SourceReference, b.Source.SourceReference) &&
+		sameField(a.BaseAsset.Address, b.BaseAsset.Address) && sameField(a.BaseAsset.Decimals, b.BaseAsset.Decimals)
+}
+
+func valuationHistory(ctx context.Context, page CanonicalCandlePage, supply supplyReader, mode string) ([]byte, error) {
+	return encodeHistory(ctx, page, supply, mode, nil)
+}
+
+type candleValuation struct {
+	Available bool             `json:"available"`
+	Close     float64          `json:"c"`
+	High      float64          `json:"h"`
+	Low       float64          `json:"l"`
+	Open      float64          `json:"o"`
+	Supply    []SupplySnapshot `json:"supply"`
+	Basis     string           `json:"valuationBasis"`
+}
+
+func encodeHistory(ctx context.Context, page CanonicalCandlePage, supply supplyReader, mode string, projection *historyBody) ([]byte, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -187,12 +223,12 @@ func valuationHistory(ctx context.Context, page CanonicalCandlePage, supply *RPC
 	if len(page.Items) > MaxHistoryBars {
 		return nil, errors.New("unbounded valuation history")
 	}
-	times := []int64{}
+	times := make([]int64, 0, len(page.Items))
 	values := make([][]float64, 5)
 	for i := range values {
-		values[i] = []float64{}
+		values[i] = make([]float64, 0, len(page.Items))
 	}
-	valuations := []any{}
+	valuations := make([]any, 0, len(page.Items))
 	available := true
 	valuationValues := make([][]float64, 4)
 	supplies := map[string]SupplySnapshot{}
@@ -219,10 +255,16 @@ func valuationHistory(ctx context.Context, page CanonicalCandlePage, supply *RPC
 		}
 		times = append(times, start.Unix())
 		prices := []interfaces.Price{bar.Open, bar.High, bar.Low, bar.Close}
-		provenance := []SupplySnapshot{}
+		provenance := make([]SupplySnapshot, 0, 4)
 		valued := make([]float64, 4)
 		barAvailable := true
 		for i, p := range prices {
+			if i > 0 && barAvailable && sameValuation(&prices[i-1], &p) {
+				values[i] = append(values[i], values[i-1][len(times)-1])
+				valued[i] = valued[i-1]
+				provenance = append(provenance, provenance[i-1])
+				continue
+			}
 			rational, e := exactPrice(p)
 			if e != nil {
 				return nil, e
@@ -296,7 +338,7 @@ func valuationHistory(ctx context.Context, page CanonicalCandlePage, supply *RPC
 			available = false
 			valuations = append(valuations, map[string]any{fieldAvailable: false, fieldValuationBasis: modeTotalSupplyValuation, fieldReason: "historical_supply_unavailable"})
 		} else {
-			valuations = append(valuations, map[string]any{fieldAvailable: true, fieldValuationBasis: modeTotalSupplyValuation, "o": valued[0], "h": valued[1], "l": valued[2], "c": valued[3], "supply": provenance})
+			valuations = append(valuations, candleValuation{Available: true, Basis: modeTotalSupplyValuation, Open: valued[0], High: valued[1], Low: valued[2], Close: valued[3], Supply: provenance})
 			for i := 0; i < 4; i++ {
 				valuationValues[i] = append(valuationValues[i], valued[i])
 			}
@@ -318,6 +360,24 @@ func valuationHistory(ctx context.Context, page CanonicalCandlePage, supply *RPC
 		delete(body, "h")
 		delete(body, "l")
 		delete(body, "c")
+	}
+	if projection != nil {
+		// The cache validates only these fields. Keep the uncommon unavailable
+		// shape on the shared JSON reader so its priceHistory checks stay identical.
+		if body["s"] == statusUnavailable {
+			raw, err := json.Marshal(body)
+			if err != nil {
+				return nil, err
+			}
+			return raw, json.Unmarshal(raw, projection)
+		}
+		projection.Status = body["s"].(string)
+		projection.Mode = mode
+		projection.Algorithm = page.Algorithm
+		projection.Snapshot = page.SnapshotID
+		projection.Watermark, _ = json.Marshal(page.Watermark)
+		projection.Times = times
+		projection.Open, projection.High, projection.Low, projection.Close, projection.Volume = body["o"].([]float64), body["h"].([]float64), body["l"].([]float64), body["c"].([]float64), values[4]
 	}
 	return json.Marshal(body)
 }

@@ -112,13 +112,37 @@ func boundedChartJSON(ctx context.Context, client *http.Client, endpoint string,
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("chart upstream unavailable: HTTP %d", response.StatusCode)
 	}
-	raw, err := io.ReadAll(io.LimitReader(response.Body, 16*1024*1024+1))
-	if err != nil {
+	const maxPage = 16 << 20
+	// Read into the same immutable string backing decoded candle fields.
+	var buf strings.Builder
+	if response.ContentLength > 0 && response.ContentLength <= maxPage {
+		buf.Grow(int(response.ContentLength))
+	}
+	// Chunked pages carry no size hint. Once a page is large, grow
+	// geometrically instead of copying the accumulated page at every 25%.
+	limited := io.LimitReader(response.Body, maxPage+1)
+	if response.ContentLength < 0 && schema == "CandlesResponse" {
+		for _, n := range []int64{128 << 10, 2 << 20, 10 << 20} {
+			buf.Grow(int(n) - buf.Len())
+			_, err = io.CopyN(&buf, limited, n-int64(buf.Len()))
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				return fmt.Errorf("chart upstream read failed: %w", err)
+			}
+		}
+	}
+	if _, err = io.Copy(&buf, limited); err != nil {
 		return fmt.Errorf("chart upstream read failed: %w", err)
 	}
-	if len(raw) > 16*1024*1024 {
+	if buf.Len() > maxPage {
 		return errors.New("chart upstream response too large")
 	}
+	if page, ok := dst.(*interfaces.CandlesResponse); ok && schema == "CandlesResponse" && canonicalPage(buf.String(), page) {
+		return nil
+	}
+	raw := []byte(buf.String())
 	if schema == "PoolDetailResponse" {
 		raw, err = normalizePoolMetadataJSON(raw)
 		if err != nil {
