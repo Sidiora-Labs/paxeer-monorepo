@@ -1,4 +1,5 @@
 'use client';
+import { shareStatsBatch } from './stream-list';
 import { useMemo, useRef } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useRefetchOnAnyEvent } from '@/hooks/market/use-stream-refetch';
@@ -62,6 +63,7 @@ export function useWatchlistRows(): WatchlistRows {
       queryKey: queryKeys.statsBatch(client.config.apiOrigin, chunk),
       queryFn: ({ signal }: { signal: AbortSignal }) => fetchStatsBatch(operations, chunk, signal),
       ...marketCachePolicy.watchlistRows,
+      structuralSharing: shareStatsBatch,
     })),
   });
   const listings = usePoolListings(pools);

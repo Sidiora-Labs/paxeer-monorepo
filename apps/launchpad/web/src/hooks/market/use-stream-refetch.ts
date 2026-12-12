@@ -162,7 +162,7 @@ export function useRefetchOnAnyEvent(opts: RefetchOnAnyEventOptions): void {
     for (const k of keysRef.current) {
       if (!document.hidden) void qc.invalidateQueries({ queryKey: k, exact: true }, { cancelRefetch: false });
     }
-  }, batch ? 4_000 : throttleMs);
+  }, batch && opts.throttleMs === undefined ? 4_000 : throttleMs);
   const installed = useRef(false);
   const identity = wanted.join(',');
   useEffect(() => { installed.current = false; }, [identity, enabled]);
@@ -175,7 +175,7 @@ export function useRefetchOnAnyEvent(opts: RefetchOnAnyEventOptions): void {
       installed.current = true;
     },
     onEvent: frame => {
-      if (!key || !installListFrame(qc, key, frame)) invalidate();
+      if (!key || !frame || !installListFrame(qc, key, frame)) invalidate();
     },
   });
 }

@@ -1,4 +1,5 @@
 'use client';
+import { shareRankings } from './stream-list';
 import { useRefetchOnAnyEvent } from '@/hooks/market/use-stream-refetch';
 import { marketTopics, isRankingCategory } from '@/core/realtime/data-stream';
 import { useMarketQuery } from './use-market-query';
@@ -38,6 +39,7 @@ export function useRankings(category: RankingCategory, cursor: string | null = n
       return snapshot.items.length > limit ? { ...page, data: { snapshot: { ...snapshot, items: [...snapshot.items].sort((a, b) => a.rank - b.rank).slice(0, limit), truncated: true } } } : page;
     },
     ...marketCachePolicy.rankings,
+    structuralSharing: shareRankings,
     enabled,
   });
 }

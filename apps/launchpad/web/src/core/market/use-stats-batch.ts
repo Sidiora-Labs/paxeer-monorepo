@@ -1,4 +1,5 @@
 'use client';
+import { shareStatsBatch } from './stream-list';
 import { marketTopics } from '@/core/realtime/data-stream';
 import { useRefetchOnAnyEvent } from '@/hooks/market/use-stream-refetch';
 import { useMarketQuery } from './use-market-query';
@@ -62,5 +63,6 @@ export function useStatsBatch(addresses: readonly string[]): UseQueryResult<Stat
     queryFn: ({ signal }) => fetchStatsBatch(operations, pools, signal),
     enabled: pools.length > 0,
     ...marketCachePolicy.statsBatch,
+    structuralSharing: shareStatsBatch,
   });
 }
