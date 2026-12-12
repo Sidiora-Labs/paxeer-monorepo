@@ -216,7 +216,7 @@ func (p PrecompileExecutor) launchChain(c *call) ([]byte, error) {
 		return nil, err
 	}
 	nonce := p.keeper.FactoryNonce(c.ctx, c.caller)
-	ctx, market, record, err := p.keeper.LaunchChain(c.ctx, nested, c.evm, c.caller,
+	ctx, market, record, err := p.keeper.LaunchChain(c.ctx, p.orderCaller(c, nested), c.evm, c.caller,
 		c.args[0].(string), c.args[1].(string), types.FeeStrategy(c.args[2].(uint8)), c.args[3].(common.Address),
 		c.args[4].(string), c.args[5].(uint64), c.args[6].(uint64), c.args[7].(uint16), coin.Amount)
 	if err != nil {
