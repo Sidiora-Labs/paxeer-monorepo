@@ -1,8 +1,7 @@
-import { chainReadClient } from '@/core/chain-reads';
-import { http, fallback, createConfig, createStorage, cookieStorage, type CreateConnectorFn } from 'wagmi';
-import { type Chain } from 'viem';
+import { paxeer, readConfig } from './read-config';
+import { createConfig, createStorage, cookieStorage, type CreateConnectorFn } from 'wagmi';
 import { injected, walletConnect } from 'wagmi/connectors';
-import { getPaxeerRpcUrl, getPaxeerRpcUrls } from '@/core/rpc';
+import { getPaxeerRpcUrl } from '@/core/rpc';
 import { walletConnectProjectId } from '@/core/backend-origins';
 import { getPaxeerWallet, paxeerEmbeddedConnector } from '@/core/wallet-sdk/embedded_sdk/embedded';
 import { BRAND_ICONS, PRODUCT_NAME } from '@/core/brand';
@@ -12,21 +11,7 @@ export { getPaxeerRpcUrl };
 /** Origin this deployment is served from; used for wallet pairing metadata. */
 export const CANONICAL_ORIGIN = (process.env.NEXT_PUBLIC_CANONICAL_ORIGIN || 'https://sidiora.fun').replace(/\/+$/, '');
 
-export const paxeer = {
-  id: 125,
-  name: 'Paxeer Network',
-  nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 },
-  rpcUrls: {
-    default: {
-      get http() {
-        return [getPaxeerRpcUrl()] as const;
-      },
-    },
-  },
-  blockExplorers: {
-    default: { name: 'Paxscan', url: 'https://paxscan.paxeer.app' },
-  },
-} as const satisfies Chain;
+export { paxeer };
 
 export const appMetadata = {
   name: PRODUCT_NAME,
@@ -66,23 +51,12 @@ function createConnectors(rpcUrl: string): CreateConnectorFn[] {
 
 /** Builds a fresh wagmi config. Callers should use {@link getWagmiConfig}. */
 export function createWagmiConfig() {
-  const [primaryRpcUrl, fallbackRpcUrl] = getPaxeerRpcUrls();
-  const primaryRpc = http(primaryRpcUrl, {
-    retryCount: 0,
-  });
-  const transports = fallbackRpcUrl
-    ? fallback(
-        [primaryRpc, http(fallbackRpcUrl, { retryCount: 0 })],
-        { retryCount: 1 },
-      )
-    : primaryRpc;
+  const primaryRpcUrl = getPaxeerRpcUrl();
   return createConfig({
-    chains: [paxeer],
+    ...readConfig(),
     connectors: createConnectors(primaryRpcUrl),
     multiInjectedProviderDiscovery: true,
     storage: createStorage({ storage: cookieStorage }),
-    client: ({ chain }) => chainReadClient(chain, transports),
-    ssr: true,
   });
 }
 

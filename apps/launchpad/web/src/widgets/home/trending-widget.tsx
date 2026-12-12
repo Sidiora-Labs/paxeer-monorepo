@@ -1,5 +1,6 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useVisible } from '@/widgets/explore/use-visible';
+import { useRef, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Flame, Info } from 'lucide-react';
 import { Button, EmptyState, ErrorState, LoadMore, NoticeBar, UnavailableState, type SegmentOption, type SelectOption } from '@/ui/primitives';
@@ -133,10 +134,12 @@ export function TrendingColumn({ filter, density, category, setCategory, explore
   const panel = usePanelState(explore.loading || newestWaiting, explore.ranking, category);
   const watchlist = useWatchlist();
   const metadata = readyRecord(explore.metadata);
+  const tail = useRef<HTMLLIElement>(null);
   const rows = useMemo(
     () => explore.rows.filter(row => matchesFilter(row, filter)).map(row => toTrendingRow(row, timeframe, trendingMetadata(row, metadata))),
     [explore.rows, filter, timeframe, metadata],
   );
+  const showTail = useVisible(tail, '100px', panel.state === 'ready' && rows.length > 12);
   const quality = explore.snapshot?.quality ?? null;
   // A stale ranking reads as of its source block's chain time.
   const watermark = explore.snapshot?.watermark ?? explore.snapshot?.data.snapshot.watermark ?? null;
@@ -184,9 +187,16 @@ export function TrendingColumn({ filter, density, category, setCategory, explore
           <>
             {explore.stats.state === 'unsupported' ? <UnavailableState variant="chip" plural="auto" surface={1} wrap className={columnNoticeClass} title="Live stats" operation={explore.stats.operation} status={explore.stats.status} notServed={explore.stats.notServed} onRetry={explore.retrySources} /> : null}
             <ol className="flex flex-col">
-              {rows.map(row => (
+              {(showTail ? rows : rows.slice(0, 12)).map(row => (
                 <TrendingRow key={row.poolAddress} row={row} density={density} starred={watchlist.check(row.poolAddress)} onToggleStar={() => watchlist.toggle(row.poolAddress)} />
               ))}
+              {!showTail && rows.length > 12 && (
+                <li
+                  ref={tail}
+                  aria-hidden="true"
+                  style={{ height: `calc(${rows.length - 12} * var(--sl-${density === 'compact' ? 'table' : 'list'}-row))` }}
+                />
+              )}
             </ol>
             <LoadMore onLoadMore={explore.loadMore} hasMore={explore.hasMore} loading={explore.loadingMore} error={explore.moreError !== null} auto={false} className="px-4 py-2" />
           </>

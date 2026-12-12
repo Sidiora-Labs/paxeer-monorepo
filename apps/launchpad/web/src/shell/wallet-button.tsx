@@ -5,10 +5,10 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type { Address } from 'viem';
 import { usePathname } from 'next/navigation';
-import { ArrowDownToLine, Plus, Star, TriangleAlert } from 'lucide-react';
+import { ArrowDownToLine, Star } from 'lucide-react';
 import { useAccount, useDisconnect } from 'wagmi';
 import { PAXEER_CONNECTOR_ID } from '@/core/wallet-sdk/embedded_sdk/embedded';
-import { Avatar, Button, Skeleton } from '@/ui/primitives';
+import { Avatar, Skeleton } from '@/ui/primitives';
 import { cn } from '@/lib/utils';
 import { formatUsdl, shortAddress } from '@/utils/format';
 import { useProfile } from '@/core/market/use-profile';
@@ -17,8 +17,7 @@ import { useAccountSession } from '@/widgets/profile/use-account-session';
 import { USDL_ADDRESS } from '@/core/network/contracts';
 import { getPaxeerRpcUrl } from '@/core/rpc';
 import { homeBalanceReader } from '@/widgets/trade/home-chain';
-import { useAuthModal } from './auth-modal-store';
-import SignInModal from './sign-in-modal';
+import { CreateLink, GuestActions, roundButton } from './guest-actions';
 import { closeAccountMenu, openAccountMenu, useAccountMenu } from './account-menu-store';
 import { WalletMark } from './sign-in-wallet-row';
 import { useLiveBalances } from '@/widgets/trading/use-live-balances';
@@ -35,24 +34,6 @@ function useHeaderUsdlBalance(account: Address | null, epoch: number | undefined
   return usdl === null && !error ? null : { balance: error ? null : usdl, failed: !!error };
 }
 
-/** Round icon button in the bar: 36 px on a phone, 40 px from md, one step lighter than the bar. */
-const roundButton =
-  'inline-flex size-9 shrink-0 items-center justify-center rounded-pill bg-surface-2 text-text transition-colors duration-fast hover:bg-surface-hover active:bg-surface-active md:size-10 [&_svg]:size-icon-lg';
-
-function CreateLink({ className }: { className?: string }) {
-  return (
-    <Link
-      prefetch={false}
-      href="/create"
-      aria-label="Create coin"
-      title="Create coin"
-      className={cn(roundButton, 'hidden md:inline-flex', className)}
-    >
-      <Plus aria-hidden="true" />
-    </Link>
-  );
-}
-
 /**
  * Header account cluster, at the bar's right.
  * Guest: a quiet round create (from md), then sign in, the accent main action. Sign in keeps
@@ -65,9 +46,8 @@ function CreateLink({ className }: { className?: string }) {
  * deposit opens the deposit panel.
  */
 export default function WalletButton({ search }: { search?: ReactNode } = {}) {
-  const { session, recovery } = useAccountSession();
-  const { address, isConnected, isReconnecting, chainId, connector } = useAccount();
-  const { openModal, open: signInWaiting } = useAuthModal();
+  const { session } = useAccountSession();
+  const { address, chainId, connector } = useAccount();
   const pathname = usePathname();
   const menu = useAccountMenu();
   const avatarRef = useRef<HTMLButtonElement | null>(null);
@@ -85,39 +65,7 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
     await Promise.all([signOutAccount(), embedded && disconnectAsync({ connector })]);
   };
 
-  if (!session && (recovery === 'pending' || (isReconnecting && address))) {
-    return <span role="status" aria-label="Restoring account" className="sl-skeleton block size-avatar-lg rounded-pill" />;
-  }
-
-  if (!session || !wallet) {
-    return (
-      <div className="inline-flex max-w-full items-center gap-2">
-        <CreateLink />
-        {isConnected && chainId !== 125 ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            className="py-0"
-            icon={<TriangleAlert className="text-warning" />}
-            onClick={() =>
-              openModal('Your wallet is on another network. Switch to Paxeer to continue')
-            }
-          >
-            Wrong network
-          </Button>
-        ) : null}
-        <Button
-          variant="primary"
-          className="h-10 min-h-10 rounded-sm px-4 py-0 text-base disabled:bg-accent disabled:text-on-accent disabled:opacity-60 aria-disabled:bg-accent aria-disabled:text-on-accent data-waiting:opacity-60"
-          data-waiting={signInWaiting ? '' : undefined}
-          onClick={() => openModal()}
-        >
-          Sign in
-        </Button>
-        <SignInModal />
-      </div>
-    );
-  }
+  if (!session || !wallet) return <GuestActions />;
 
   const balanceFigure = balance?.balance !== null && balance?.balance !== undefined
     ? formatUsdl(balance.balance, { compact: true, unit: false })
@@ -220,7 +168,6 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
         onLogOut={logOut}
         anchorRef={avatarRef}
       />
-      <SignInModal />
     </div>
   );
 }

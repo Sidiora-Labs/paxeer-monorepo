@@ -4,7 +4,7 @@ import { AccountRecovery } from '@/core/wallet-sdk/account-restore';
 import { useAccount } from 'wagmi';
 import { useQueryClient } from '@tanstack/react-query';
 import { getAddress } from 'viem';
-import { PaxeerWallet, connectorProvider } from '@/core/wallet-sdk/client';
+import { connectorProvider } from '@/core/wallet-sdk/client';
 import { accountEpoch, accountSession, registerAccountInvalidator, clearAccountSession, installAccountSession, loginChallenge, loginProof, signOutAccount, subscribeAccount } from './account-transport';
 const serverSnapshot = () => null;
 let activeAccountViews = 0;
@@ -45,6 +45,7 @@ export function useAccountSession() {
       if (!wallet.isConnected || !wallet.address || wallet.chainId !== 125 || !wallet.connector) throw new Error('Connect your wallet on Paxeer first');
       const account = getAddress(wallet.address);
       const provider = await connectorProvider(wallet.connector);
+      const { PaxeerWallet } = await import('@/core/wallet-sdk/client');
       const signer = new PaxeerWallet(provider);
       const changed = () => clearAccountSession();
       provider.on('accountsChanged', changed); provider.on('chainChanged', changed); provider.on('disconnect', changed);

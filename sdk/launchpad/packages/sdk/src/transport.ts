@@ -1,4 +1,4 @@
-import { decodeContract, errorsText } from './validate.js';
+import { errorsText } from './validation-errors.js';
 import type { ContractTypes } from './types.gen.js';
 import type { ContractTypes as GeneratedV2ContractTypes, PoolDetailData as GeneratedPoolDetailData, PoolDetailResponse as GeneratedPoolDetailResponse } from './types-v2.gen.js';
 import { v2ContractValidators } from './validators-v2.gen.js';
@@ -242,6 +242,7 @@ export class SdkClient {
     options: RequestOptions = {},
   ): Promise<ContractTypes[N]> {
     const value = await this.boundedRequest(path, options, 1);
+    const { decodeContract } = await import('./validate.js');
     return decodeContract(response, value === undefined ? null : value);
   }
   async requestV2<N extends keyof V2ContractTypes>(
@@ -509,7 +510,7 @@ export class SdkClient {
         );
         try {
           const decoded = major === 1
-            ? decodeContract('Error', JSON.parse(text) as unknown)
+            ? (await import('./validate.js')).decodeContract('Error', JSON.parse(text) as unknown)
             : decodeV2Contract('Error', JSON.parse(text) as unknown);
           envelope = {
             code: decoded.code,

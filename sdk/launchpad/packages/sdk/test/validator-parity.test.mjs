@@ -91,3 +91,15 @@ test('operation path, query and header validators agree with the original schema
     }
   }
 });
+
+test('market input validators and definitions agree with the full catalog', async () => {
+  const market = await import('../dist/validators-market.gen.js');
+  for (const [name, definition] of Object.entries(market.operationDefinitions)) {
+    assert.deepEqual(definition, operationDefinitions[name]);
+    for (const key of Object.keys(operationValidators).filter(key => key.startsWith(name + ':'))) {
+      for (const sample of vectors) {
+        assert.equal(market.operationValidators[key](sample), operationValidators[key](sample), key);
+      }
+    }
+  }
+});

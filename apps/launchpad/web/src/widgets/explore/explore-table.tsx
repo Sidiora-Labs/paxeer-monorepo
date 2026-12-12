@@ -1,5 +1,6 @@
 'use client';
-import { type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { useVisible } from './use-visible';
 import { ChevronRight, Info } from 'lucide-react';
 import { useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { cn } from '@/lib/utils';
@@ -86,7 +87,7 @@ function SkeletonRows({
           ) : specs.map((spec) => {
             if (spec.id in columns && !columns[spec.id as OptionalColumn]) return null;
             return (
-              <td key={spec.id} className={cn('px-3 align-middle', spec.responsive, spec.id === 'coin' && stickyCoinCell)}>
+              <td key={spec.id + spec.responsive} className={cn('px-3 align-middle', spec.responsive, spec.id === 'coin' && stickyCoinCell)}>
                 {spec.id === 'coin' ? (
                   <span className="flex min-h-[calc(var(--sl-leading-sm)+var(--sl-leading-xs))] [@media(max-width:834px)]:min-h-[calc(var(--sl-touch-target-min)+var(--sl-leading-xs))] w-40 items-center gap-3 md:w-60 xl:w-auto xl:min-w-60">
                     <span className="sl-skeleton size-control-height-md shrink-0 rounded-coin" />
@@ -135,6 +136,10 @@ export function ExploreTable({
 }: ExploreTableProps) {
   const scroller = useMoreToTheRight(rows.length);
   const specs = useColumnOrder(loading);
+  // Keep the reserve until the user approaches it. A deferred render still
+  // created every query observer during the initial round of live updates.
+  const tail = useRef<HTMLTableRowElement>(null);
+  const showTail = useVisible(tail, '100px', !loading && rows.length > 12);
   const footer = (
     <>
       {disclosure ? (
@@ -199,7 +204,7 @@ export function ExploreTable({
                     );
                   return (
                     <SortHeader
-                      key={spec.id}
+                      key={spec.id + spec.responsive}
                       label={label}
                       align={spec.align}
                       width={spec.width === 'auto' ? undefined : spec.width}
@@ -229,7 +234,11 @@ export function ExploreTable({
                   density={density}
                 />
               ) : rows.length === 0 ? null : (
-                rows.map((row) => (
+                rows.map((row, index) => !showTail && index >= 12 ? (
+                  <tr ref={index === 12 ? tail : undefined} key={row.poolAddress} aria-hidden="true" className={cn(densityRowClass[density], "border-b border-surface-3 last:border-b-0")}>
+                    <td colSpan={specs.length} className="px-3"><div className="[@media(max-width:834px)]:min-h-[calc(var(--sl-touch-target-min)+var(--sl-leading-xs))]" /></td>
+                  </tr>
+                ) : (
                   <ExploreRow
                     key={row.poolAddress}
                     row={row}

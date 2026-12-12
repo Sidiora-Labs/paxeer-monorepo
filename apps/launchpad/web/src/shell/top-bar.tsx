@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ChevronLeft } from 'lucide-react';
@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils';
 import { useAccountSession } from '@/widgets/profile/use-account-session';
 import GlobalSearch from './global-search';
 import { useShortcutLabel } from './global-search-parts';
-import WalletButton from './wallet-button';
+import { WalletEntry } from '@/ui/providers/web3-provider';
+import { GuestActions } from './guest-actions';
 import PasteAddress from './paste-address';
 import { BrandMark } from './brand-logo';
 import { PRODUCT_NAME } from '@/core/brand';
@@ -87,6 +88,7 @@ export default function TopBar() {
   const router = useRouter();
   const canGoBack = useInAppHistory(pathname);
   const atHome = pathname === '/';
+  const entry = useContext(WalletEntry);
   const { session } = useAccountSession();
   const signedIn = !!session?.session.wallet;
   const shortcut = useShortcutLabel();
@@ -146,15 +148,18 @@ export default function TopBar() {
       <div className={cn('flex-1', !signedIn && 'hidden lg:block')} />
       <div data-bar-actions="" className="flex min-w-0 shrink-0 items-center">
         <ErrorBoundary area="widget">
-          <WalletButton
-            search={
-              <div data-search-icon="" className={cn('shrink-0 lg:hidden', searchIcon)}>
-                <ErrorBoundary area="global-search">
-                  <GlobalSearch compact />
-                </ErrorBoundary>
-              </div>
-            }
-          />
+          {signedIn && entry ? (
+            <entry.WalletButton
+              search={
+                <div data-search-icon="" className={cn('shrink-0 lg:hidden', searchIcon)}>
+                  <ErrorBoundary area="global-search">
+                    <GlobalSearch compact />
+                  </ErrorBoundary>
+                </div>
+              }
+            />
+          ) : <GuestActions pending={!entry} />}
+          {entry && <entry.AccountDialog />}
         </ErrorBoundary>
       </div>
     </header>

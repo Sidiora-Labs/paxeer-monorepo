@@ -5,7 +5,7 @@
 // injected connector sees the bridged provider as window.ethereum.
 import '@/core/iframe-bridge-init';
 import { useMemo, type ReactNode } from 'react';
-import { cookieStorage, createConfig, createStorage, http, WagmiProvider, type State } from 'wagmi';
+import { cookieStorage, createConfig, createStorage, http, type State } from 'wagmi';
 import { injected } from 'wagmi/connectors';
 import QueryProvider, { PrincipalCacheBarrier } from './query-provider';
 import Web3Provider from './web3-provider';
@@ -19,7 +19,7 @@ import {
 } from '@/core/runtime-authority';
 import { chainReadClient } from '@/core/chain-reads';
 import { TradeExecutionProvider } from '@/widgets/trading/transaction-controls/deployment-context';
-import { paxeer } from '@/core/wagmi-config';
+import { paxeer } from '@/core/read-config';
 import { PRIVATE_FIXTURE_WAGMI_STORAGE_KEY } from '@/core/network/deployment';
 
 export function createPrivateFixtureWagmiStorage() {
@@ -53,9 +53,9 @@ function PrivateFixtureWeb3Provider({
 }) {
   const config = useMemo(() => createPrivateFixtureWagmiConfig(profile), [profile]);
   return (
-    <WagmiProvider config={config} initialState={initialState}>
+    <Web3Provider fixture={config} initialState={initialState}>
       {children}
-    </WagmiProvider>
+    </Web3Provider>
   );
 }
 

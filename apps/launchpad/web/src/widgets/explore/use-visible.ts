@@ -2,10 +2,10 @@
 import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
 
 /** True once the element has entered the viewport (plus margin); stays true afterwards so cached data is never dropped. */
-export function useVisible<T extends Element>(ref: RefObject<T | null>, rootMargin = '200px'): boolean {
+export function useVisible<T extends Element>(ref: RefObject<T | null>, rootMargin = '200px', enabled = true): boolean {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
-    if (visible) return;
+    if (visible || !enabled) return;
     const node = ref.current;
     if (!node) return;
     if (typeof IntersectionObserver === 'undefined') { setVisible(true); return; }
@@ -14,7 +14,7 @@ export function useVisible<T extends Element>(ref: RefObject<T | null>, rootMarg
     }, { rootMargin });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [ref, rootMargin, visible]);
+  }, [ref, rootMargin, visible, enabled]);
   return visible;
 }
 

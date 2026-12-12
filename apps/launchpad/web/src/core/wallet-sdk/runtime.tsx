@@ -1,13 +1,13 @@
 'use client';
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { useAccount, useConnect } from 'wagmi';
+import { useAccount, useConnectors } from 'wagmi';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { BrowserIdentitySession, LoginConsent } from './auth';
 import { AccountRecoveryProvider } from './account-restore';
 import { useAuthModal } from '@/shell/auth-modal-store';
 import { backendOrigins } from '@/core/backend-origins';
-import { connectorProvider, getPublicClient, isWalletProvider, PaxeerWallet } from './client';
+import { connectorProvider, getPublicClient, isWalletProvider, type PaxeerWallet } from './client';
 import { installWalletMeasurementCapture, measureWalletOperation } from './measurement';
 import { WalletSessionController, type WalletSession } from './session';
 import { approvedWalletAssets, isWalletPrivateQueryV2, type WalletNetworkAuthorityV2 } from './backend';
@@ -32,7 +32,7 @@ export function clearWalletSessionQueries(queryClient: QueryClient, previous?: R
 export function WalletRuntimeProvider({ children, authority }: { children: ReactNode; authority?: WalletNetworkAuthorityV2 }) {
   const queryClient = useQueryClient();
   const { isConnected, isReconnecting, address, connector, chainId } = useAccount();
-  const { connectors } = useConnect();
+  const connectors = useConnectors();
   const [sessions] = useState(() => new WalletSessionController((previous, invalidated = []) => {
     clearWalletSessionQueries(queryClient, previous, invalidated);
   }));
@@ -58,6 +58,7 @@ export function WalletRuntimeProvider({ children, authority }: { children: React
         service = new BrowserIdentitySession(sessions, window.location.origin, backendOrigins().privateApi ?? window.location.origin, backendOrigins().privateStream ?? `wss://${window.location.host}`, async scope => {
           const provider = activeProvider.current;
           if (!isWalletProvider(provider)) throw new Error('Reconnect your wallet before restoring private access');
+          const { PaxeerWallet } = await import('./client');
           const currentWallet = new PaxeerWallet(provider);
           const accounts = await currentWallet.getAccounts();
           const actualChain = Number(await provider.request({ method: 'eth_chainId' }));
@@ -90,6 +91,7 @@ export function WalletRuntimeProvider({ children, authority }: { children: React
     const selectedAddress = address, selectedChain = chainId;
     const initializationEpoch = sessions.sessionEpoch, cancellationEpoch = sessions.cancellationEpoch;
     void measureWalletOperation('connector.initialize', `connector:${connector.id}`, () => connectorProvider(connector)).then(async provider => {
+      const { PaxeerWallet } = await import('./client');
       if (cancelled) return;
       if (!isWalletProvider(provider)) throw new Error('The selected connector has no compatible wallet provider');
       detach = sessions.bind(provider);

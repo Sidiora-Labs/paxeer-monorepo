@@ -1,6 +1,6 @@
 'use client';
 import { surfaceSpacing } from '@/app/presentation-tokens';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { Button, SegmentedControl, Toggle } from '@/ui/primitives';
 import type { ChangeWindow } from '@/core/market/pool-stats-display';
 import type { SortKey } from './sort';
@@ -48,9 +48,22 @@ export const phoneColumnSpecs: readonly ColumnSpec[] = Object.freeze(
   (['coin', 'mcap', 'change', 'graph', 'ath', 'age', 'volume', 'traders', 'txns', 'star'] as const).map(id => columnSpecs.find(spec => spec.id === id)!),
 );
 
-/** Keep the first two columns stable on phones while hydrating the loading table. */
+// Loading HTML has no viewport information. Let CSS choose the graph slot
+// before hydration so desktop never paints the phone order (or vice versa).
+const subscribeHydration = () => () => {};
+const loadingColumns: readonly ColumnSpec[] = [
+  columnSpecs[0],
+  { ...columnSpecs[1], responsive: 'hidden sm:table-cell' },
+  phoneColumnSpecs[1],
+  phoneColumnSpecs[2],
+  { ...columnSpecs[1], responsive: 'sm:hidden' },
+  ...columnSpecs.slice(4),
+];
+
 export function useColumnOrder(loading = false): readonly ColumnSpec[] {
-  return useMediaQuery(tableColumnsWideQuery, !loading) ? columnSpecs : phoneColumnSpecs;
+  const wide = useMediaQuery(tableColumnsWideQuery, true);
+  const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
+  return loading && !hydrated ? loadingColumns : wide ? columnSpecs : phoneColumnSpecs;
 }
 
 const periodWords: Record<ChangeWindow, string> = { '5m': '5 minutes', '1h': 'hour', '6h': '6 hours', '24h': '24 hours' };

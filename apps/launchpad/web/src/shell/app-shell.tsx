@@ -30,8 +30,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
     const href = link?.getAttribute('href');
     if (href && /^\/coin\/0x[0-9a-f]{40}$/i.test(href)) router.prefetch(href);
   };
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
   const queryClient = useQueryClient();
   const [privateEpoch, setPrivateEpoch] = useState(0);
   const [linkBlocked, setLinkBlocked] = useState(false);
@@ -39,15 +37,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { expanded: railExpanded } = useRailState();
   const shellRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    shellRef.current?.setAttribute('data-shell-ready', '');
+  }, []);
 
   useLayoutEffect(() => {
     const element = topRef.current;
     if (!element) return;
-    const update = () => {
-      const height = element.offsetHeight;
+    const update = ([entry]: ResizeObserverEntry[]) => {
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? element.offsetHeight;
       shellRef.current?.style.setProperty('--shell-top', `${height}px`);
     };
-    update();
     const observer = new ResizeObserver(update);
     observer.observe(element);
     return () => observer.disconnect();
@@ -166,7 +166,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
           }
         });
       }}
-      data-shell-ready={ready ? '' : undefined}
       data-shell-pathname={pathname}
       data-shell-route-id={route?.id || 'unknown'}
       className={cn('foundation-shell min-w-0 max-w-full bg-canvas text-text', SHELL_TOP_VARS)}

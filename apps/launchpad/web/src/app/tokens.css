@@ -282,7 +282,7 @@
   --sl-rail-layout-width: 56px;
   --sl-rail-layout-expanded-width: 232px;
   --sl-bottom-nav-layout-height: 56px;
-  --sl-ticker-height: 32px;
+  --sl-ticker-height: calc(var(--sl-control-height-md) + 2 * var(--sl-shell-layout-space));
   --sl-shell-top-total: 6.75rem;
   --sl-right-rail-width: 20rem;
   --sl-right-rail-width-wide: 22.5rem;
