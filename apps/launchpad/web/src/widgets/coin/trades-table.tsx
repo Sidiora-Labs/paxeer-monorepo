@@ -1,5 +1,4 @@
 'use client';
-import TabUnavailable from './tab-unavailable';
 import { useEffect, useState } from 'react';
 import { ErrorState, LoadMore, Skeleton } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
@@ -29,9 +28,5 @@ function TradesLive({ pool, token, live }: { pool: TradeFeedPool; token: TradeFe
 
 export default function TradesTable({ poolAddress, live }: { poolAddress: string; live: MarketLive }) {
   const snapshot = usePoolSnapshot(poolAddress);
-  if (snapshot.isPending) return <Skeleton variant="rows" rows={6} label="trades" />;
-  if (snapshot.isError) return <TabUnavailable title="Trades" error={snapshot.error} onRetry={() => { void snapshot.refetch(); }} />;
-  const token = snapshot.data.token;
-  if (!token) return <ErrorState title="Trades can't load right now" message="Something went wrong, try again" onRetry={() => { void snapshot.refetch(); }} />;
-  return <TradesLive pool={snapshot.data.pool} token={token} live={live} />;
+  return <TradesLive pool={snapshot.data?.pool ?? { poolAddress, chainId: '125' }} token={snapshot.data?.token ?? null} live={live} />;
 }

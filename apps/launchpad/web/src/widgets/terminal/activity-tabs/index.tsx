@@ -3,11 +3,11 @@ import { displayCoinText } from '@/utils/coin-text';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useAccount } from 'wagmi';
 import { Megaphone, Zap } from 'lucide-react';
-import { Chip, EmptyState, ErrorState, Skeleton, TabStrip, Toggle, Tooltip, UnavailableState, type TabItem } from '@/ui/primitives';
+import { Chip, EmptyState, ErrorState, Skeleton, TabStrip, Toggle, Tooltip, type TabItem } from '@/ui/primitives';
 import { cn } from '@/lib/utils';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { priceNumber } from '@/page-modules/token/market-presentation';
-import HoldersTable from '@/widgets/coin/holders-table';
+import HoldersTable, { HolderStatsContext } from '@/widgets/coin/holders-table';
 import { HotCalloutsPanel } from '@/widgets/social/hot-callouts-panel';
 import { useTerminalLive } from '../live-context';
 import { fillFilterOptions, type FillFilter, type FillFilterWallets } from './fills';
@@ -92,13 +92,13 @@ export default function TerminalActivityTabs({ poolAddress }: { poolAddress: str
   function panel() {
     if (tab === 'top-traders') return <EmptyState title="Top traders are coming soon" body="Traders will appear here when rankings are available." />;
     if (tab === 'dev-tokens') return <EmptyState title="Other coins by this creator are coming soon" body="Creator coins will appear here when available." />;
-    if (tab === 'holders') return <div className="p-2"><HoldersTable poolAddress={pool} price={priceNumber(live.state.price)} /></div>;
+    if (tab === 'holders') return <div className="p-2"><HolderStatsContext.Provider value={live.state.stats}><HoldersTable poolAddress={pool} price={priceNumber(live.state.price)} /></HolderStatsContext.Provider></div>;
     if (tab === 'orders') return <OrdersPanel poolAddress={pool} />;
     if (tab === 'positions' && !accountSession) return <SignedOutPositions />;
+    if (tab === 'trades') return <TradesPanel poolAddress={pool} token={token} live={live} filter={activeFilter} wallets={wallets} />;
     if (snapshot.isPending) return <Skeleton variant="rows" rows={5} label={tab} />;
     if (snapshot.isError) return <ErrorState variant="inline" title="This coin can't load right now" message={userFacingMessage(snapshot.error)} onRetry={() => { void snapshot.refetch(); }} />;
-    if (tab === 'positions') return tokenAddress ? <PositionsPanel tokenAddress={tokenAddress} token={token} symbol={symbol} /> : null;
-    return <TradesPanel poolAddress={pool} token={token} live={live} filter={activeFilter} wallets={wallets} />;
+    return tokenAddress ? <PositionsPanel tokenAddress={tokenAddress} token={token} symbol={symbol} /> : null;
   }
 
   return (

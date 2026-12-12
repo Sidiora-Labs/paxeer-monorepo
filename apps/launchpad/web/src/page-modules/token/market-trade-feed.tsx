@@ -7,7 +7,7 @@ import { Chip, EmptyState, SortHeader } from '@/ui/primitives';
 import { formatTokenAmount, formatUsdl, shortAddress } from '@/utils/format';
 import { exactRatio, orderedTrades, type Pool, type Token, type Trade, type Watermark } from './market-presentation';
 
-export type TradeFeedPool = Pick<Pool, 'chainId' | 'poolAddress' | 'tokenAddress'>;
+export type TradeFeedPool = Pick<Pool, 'chainId' | 'poolAddress'> & Partial<Pick<Pool, 'tokenAddress'>>;
 export type TradeFeedToken = Pick<Token, 'address' | 'decimals' | 'decimalsQuality'>;
 type SideFilter = 'all' | 'buy' | 'sell';
 const sideFilters: ReadonlyArray<{ value: SideFilter; label: string }> = [{ value: 'all', label: 'All' }, { value: 'buy', label: 'Buys' }, { value: 'sell', label: 'Sells' }];
@@ -48,14 +48,14 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous, expl
     }
     previous.current = identities;
   }, [identityKey]);
-  if (!pool || !token || !rows) return <section aria-label="Trade history"><EmptyState icon={ArrowLeftRight} title="Loading trades..." body="Trades show up here in a moment." /></section>;
-  if (pool.tokenAddress.toLowerCase() !== token.address.toLowerCase() || rows.some(row => row.poolAddress.toLowerCase() !== pool.poolAddress.toLowerCase() || row.position.chainId !== pool.chainId)) return <section aria-label="Trade history" role="alert" className="p-4 text-sm text-danger">Trades can&apos;t load right now. Try again in a moment.</section>;
+  if (!pool || !rows) return <section aria-label="Trade history"><EmptyState icon={ArrowLeftRight} title="Loading trades..." body="Trades show up here in a moment." /></section>;
+  if ((token && pool.tokenAddress?.toLowerCase() !== token.address.toLowerCase()) || rows.some(row => row.poolAddress.toLowerCase() !== pool.poolAddress.toLowerCase() || row.position.chainId !== pool.chainId)) return <section aria-label="Trade history" role="alert" className="p-4 text-sm text-danger">Trades can&apos;t load right now. Try again in a moment.</section>;
   if (watermark?.integrity === 'quarantined') return <section aria-label="Trade history" role="alert" className="p-4 text-sm text-danger">Trades can&apos;t load right now. Try again in a moment.</section>;
   const origin = explorerOriginFrom(explorerOrigin);
   const ordered = orderedTrades(rows);
   const matching = ordered.filter(row => filter === 'all' || row.side === filter);
   const visible = matching.slice(start, start + 100);
-  const decimals = token.decimalsQuality === 'verified' ? token.decimals : null;
+  const decimals = token?.decimalsQuality === 'verified' ? token.decimals : null;
   const reset = () => { setStart(0); setNewItems(0); if (scroller.current) scroller.current.scrollTop = 0; };
   if (ordered.length === 0) return <section data-market-list="fills" data-market-history-size={0} aria-label="Trade history"><EmptyState icon={ArrowLeftRight} title="No trades yet" body="Trades appear here as soon as someone buys or sells this coin." /></section>;
   return <section data-market-list="fills" data-market-history-size={ordered.length} data-market-filter={filter} aria-label="Trade history" className="flex min-w-0 max-w-full flex-col gap-3 text-text">

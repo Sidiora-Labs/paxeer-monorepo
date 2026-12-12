@@ -1,8 +1,7 @@
 'use client';
-import TabUnavailable from './tab-unavailable';
 import { useEffect, useMemo, useState } from 'react';
 import { Megaphone } from 'lucide-react';
-import { EmptyState, ErrorState, Skeleton, TabStrip, UnavailableState } from '@/ui/primitives';
+import { EmptyState, ErrorState, TabStrip, UnavailableState } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { usePoolCallouts } from '@/core/market/use-feed';
 import { CalloutCard, CalloutCardSkeleton } from '@/widgets/social/callout-card';
@@ -51,9 +50,9 @@ export default function CoinTabs({ poolAddress, live, price = null, ariaLabel = 
     url.searchParams.set('tab', next);
     window.history.replaceState(window.history.state, '', url);
   }
-  const stats = snapshot.data?.stats ?? null;
+  const stats = live.state.stats ?? snapshot.data?.stats ?? null;
   const holderCount = stats?.holderCount !== null && stats?.holderCount !== undefined ? Number(stats.holderCount) : null;
-  const pool = snapshot.data?.pool.poolAddress ?? null;
+  const pool = snapshot.data?.pool.poolAddress ?? poolAddress;
   const tabs = [
     { id: 'holders' as const, label: 'Holders', count: holderCount !== null && Number.isSafeInteger(holderCount) ? holderCount : undefined },
     { id: 'trades' as const, label: 'Trades' },
@@ -66,7 +65,7 @@ export default function CoinTabs({ poolAddress, live, price = null, ariaLabel = 
       {tab === 'holders' ? <HolderStatsContext.Provider value={live.state.stats}><HoldersTable poolAddress={poolAddress} price={price} /></HolderStatsContext.Provider> : null}
       {tab === 'trades' ? <TradesTable poolAddress={poolAddress} live={live} /> : null}
       {tab === 'about' ? <AboutTab poolAddress={poolAddress} /> : null}
-      {tab === 'callouts' ? (pool ? <CalloutsTab pool={pool} /> : snapshot.isError ? <TabUnavailable title="Callouts for this coin" error={snapshot.error} onRetry={() => { void snapshot.refetch(); }} /> : <Skeleton variant="rows" rows={4} label="callouts" />) : null}
+      {tab === 'callouts' ? <CalloutsTab pool={pool} /> : null}
     </div>
   </section>;
 }

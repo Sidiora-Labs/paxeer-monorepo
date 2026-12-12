@@ -1,0 +1,60 @@
+import { QueryClient } from '@tanstack/react-query';
+import { decodeV2Contract, HttpError } from '@kindle/sdk';
+import { expect, test } from 'vitest';
+import { marketRetryPolicy } from '@/core/cache-policy';
+import { queryKeys } from '@/core/query-keys';
+import { ResourceRetryPace } from '@/core/retry-pace';
+import { v2Reads } from '@/core/test-fixtures/market-production/v2-reads';
+import { installListFrame } from './stream-list';
+
+test('committed stats replace the requested pool without regressing or accepting quarantine', () => {
+  const cache = new QueryClient();
+  const response = decodeV2Contract('StatsBatchResponse', v2Reads.responses.statsBatchReal.body);
+  const row = response.data.items[0];
+  const key = queryKeys.statsBatch('api', [row.poolAddress]);
+  cache.setQueryData(key, response);
+  const watermark = { ...row.watermark, height: '33963750' };
+  const payload = { ...row, volume24hRaw: '987654321', watermark };
+  const frame = { topic: 'market.stats.' + row.poolAddress, revision: '2', sequence: '2', watermark, payload };
+  expect(installListFrame(cache, key, { ...frame, topic: 'market.stats.' + v2Reads.pools.unknown })).toBe(false);
+  expect(installListFrame(cache, key, { ...frame, watermark: { ...watermark, integrity: 'quarantined' } })).toBe(false);
+  expect(cache.getQueryData(key)).toBe(response);
+  expect(installListFrame(cache, key, frame)).toBe(true);
+  installListFrame(cache, key, { ...frame, payload: row, watermark: row.watermark });
+  expect(cache.getQueryData<typeof response>(key)?.data.items[0]).toEqual(payload);
+  cache.clear();
+});
+
+test('a ranking replacement respects the category and first page bound', () => {
+  const cache = new QueryClient();
+  const response = decodeV2Contract('RankingsResponse', v2Reads.responses.rankingsTrending.body);
+  const key = queryKeys.rankings('api', 'trending', null, 1);
+  cache.setQueryData(key, response);
+  const payload = { ...response.data.snapshot, snapshotId: '7b6f2b4e-3c1d-4e2f-9a8b-1c2d3e4f5a6b' };
+  const frame = { topic: 'market.rankings.trending', revision: '2', sequence: '2', watermark: payload.watermark, payload };
+  expect(installListFrame(cache, key, { ...frame, topic: 'market.rankings.new' })).toBe(false);
+  expect(installListFrame(cache, key, frame)).toBe(true);
+  const installed = cache.getQueryData<typeof response>(key)!.data.snapshot;
+  expect(installed.snapshotId).toBe(payload.snapshotId);
+  expect(installed.items.length).toBeLessThanOrEqual(1);
+  cache.clear();
+});
+
+test('a rate limit survives focus and invalidation until the full server delay', async () => {
+  let now = 0;
+  const pace = new ResourceRetryPace(() => now);
+  const error = new HttpError(429, { code: 'RATE_LIMITED', message: 'Rate limited', retryAfterMs: 60000, retryable: true, requestId: '', fieldErrors: [], details: null });
+  let calls = 0;
+  const read = () => pace.read('rankings', async () => { if (++calls === 1) throw error; return 'recovered'; });
+  await expect(read()).rejects.toBe(error);
+  expect(marketRetryPolicy.retry(6, error)).toBe(true);
+  expect(marketRetryPolicy.retryDelay(0, error)).toBe(60000);
+  now = 59000;
+  pace.resume();
+  pace.retryNow(error);
+  await expect(read()).rejects.toBe(error);
+  expect(calls).toBe(1);
+  now = 60000;
+  await expect(read()).resolves.toBe('recovered');
+  pace.clear();
+});

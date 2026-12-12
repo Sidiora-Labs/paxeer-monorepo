@@ -1,6 +1,5 @@
 'use client';
 import './coin-market.css';
-import TabUnavailable from './tab-unavailable';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CircleHelp, SearchX, Users } from 'lucide-react';
@@ -119,7 +118,7 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
   const [pages, setPages] = useState<Record<string, HoldersPage>>({});
   const [sort, setSort] = useState(defaultSort);
   const [search, setSearch] = useState<HolderSearch>({ query: '', filter: 'all' });
-  const first = useHolders(pool);
+  const first = useHolders(pool, null, liveStats?.watermark.projectionRevision);
   const holders = useHolders(pool, cursor);
   useEffect(() => { setCursor(null); setPages({}); setSort(defaultSort); setSearch({ query: '', filter: 'all' }); }, [pool]);
   const pageKey = cursor ?? 'first';
@@ -155,12 +154,13 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
       chain.push(page);
       key = page.nextCursor;
     }
+    if (firstPage && firstPageChange?.resetCursor) return [firstPage];
     if (chain.length === 0 && firstPage) chain.push(firstPage);
     return chain;
-  }, [pages, firstPage]);
+  }, [pages, firstPage, firstPageChange]);
   const token = snapshot.data?.token ?? null;
-  const stats = snapshot.data?.stats ?? null;
-  const livePrice = holderValuationPrice(liveStats ?? stats, price);
+  const stats = liveStats ?? snapshot.data?.stats ?? null;
+  const livePrice = holderValuationPrice(stats, price);
   const top10 = stats ? statsShare(stats, 'top10') : null;
   const devShare = stats ? statsShare(stats, 'creator') : null;
   const creator = snapshot.data?.creator?.toLowerCase() ?? null;
@@ -173,7 +173,7 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
   const hasMore = last?.nextCursor !== null && last?.nextCursor !== undefined && loaded.length > 0;
   const decimals = token?.decimalsQuality === 'verified' ? token.decimals : null;
   const coverage = last?.response?.data.coverage ?? null;
-  const total = snapshot.data?.stats?.holderCount !== null && snapshot.data?.stats?.holderCount !== undefined ? Number(snapshot.data.stats.holderCount) : null;
+  const total = stats?.holderCount !== null && stats?.holderCount !== undefined ? Number(stats.holderCount) : null;
   const count = total !== null && Number.isSafeInteger(total) ? total : coverage === 'complete' && !hasMore ? rows.length : null;
 
   function cycle(key: SortKey) {
@@ -196,6 +196,7 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
       {devShare ? <ShareChip label="Creator" spoken="Creator holds" share={devShare} /> : null}
     </>} />
     {canonical ? <UnavailableState variant="inline" title="The full holder list" operation={canonical.operation} status={canonical.status} notServed={canonical.notServed} /> : null}
+    {count !== null && !hasMore && rows.length !== count && coverage === 'complete' ? <NoticeBar tone="warning" announce>Showing {rows.length} of {count} holders while balances catch up.</NoticeBar> : null}
     {coverage && coverage !== 'complete' ? <NoticeBar tone="warning" announce>Some holders may be missing from this list.</NoticeBar> : null}
     <div role="region" aria-label="Token holders table" tabIndex={0} className="@container/holders relative min-w-0 max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-focus">
       <table className="coin-holders-table w-full min-w-160 text-sm">
@@ -252,8 +253,5 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
 }
 
 export default function HoldersTable({ poolAddress, price = null }: { poolAddress: string; price?: number | null }) {
-  const snapshot = usePoolSnapshot(poolAddress);
-  if (snapshot.isPending) return <Skeleton variant="rows" rows={6} label="holders" />;
-  if (snapshot.isError) return <TabUnavailable title="Holders" error={snapshot.error} onRetry={() => { void snapshot.refetch(); }} />;
-  return <HoldersBody pool={snapshot.data.pool.poolAddress} price={price} />;
+  return <HoldersBody key={poolAddress} pool={poolAddress} price={price} />;
 }

@@ -89,6 +89,10 @@ export function upcomingPlatformFields(data: PlatformData): UpcomingPlatformFiel
  */
 export async function fetchPlatformMetricsV2(operations: Operations, signal?: AbortSignal, window: PlatformWindow = PLATFORM_WINDOW): Promise<PlatformMetricsV2> {
   const response = await operations.call('IF_PLATFORM', { query: { window } }, { signal });
+  return platformMetricsFromResponse(response, window);
+}
+
+export function platformMetricsFromResponse(response: V2ContractTypes['PlatformResponse'], window: PlatformWindow = PLATFORM_WINDOW): PlatformMetricsV2 {
   if (response.quality === 'quarantined' || response.watermark?.integrity === 'quarantined') throw new Error('Platform metrics integrity quarantined');
   const { volumeUsdlRaw, pools, activeWallets } = response.data;
   return { window, volumeUsdlRaw, pools, activeWallets, ...upcomingPlatformFields(response.data), generatedAt: response.generatedAt, quality: response.quality, sourceObservedAt: response.watermark?.observedAt ?? null };

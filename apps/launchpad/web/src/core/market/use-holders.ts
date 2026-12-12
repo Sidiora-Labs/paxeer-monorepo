@@ -1,4 +1,6 @@
 'use client';
+import { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useMarketQuery } from './use-market-query';
 import type { SdkClient } from '@kindle/sdk';
 import { queryKeys } from '@/core/query-keys';
@@ -19,9 +21,16 @@ export async function loadHoldersPage(poolAddress: string, cursor: string | null
  * share rows. Unsupported (`holdersHostUnset`) when no stats host is
  * configured, and when the stats host answers neither read.
  */
-export function useHolders(poolAddress: string | null | undefined, cursor: string | null = null): Loadable<HoldersPage> {
+export function useHolders(poolAddress: string | null | undefined, cursor: string | null = null, liveRevision?: string): Loadable<HoldersPage> {
   const statsClient = browserStatsClient();
   const pool = poolAddress && /^0x[0-9a-fA-F]{40}$/.test(poolAddress) ? poolAddress.toLowerCase() : null;
+  const cache = useQueryClient();
+  const origin = statsClient?.config.apiOrigin;
+  useEffect(() => {
+    if (!origin || !pool || !liveRevision) return;
+    // An inactive (or server seeded) first page may predate this live fill.
+    void cache.invalidateQueries({ queryKey: queryKeys.holders(origin, pool, null), exact: true }, { cancelRefetch: false });
+  }, [cache, origin, pool, liveRevision]);
   const query = useMarketQuery({
     queryKey: queryKeys.holders(statsClient?.config.apiOrigin ?? '', pool ?? '', cursor),
     queryFn: ({ signal }) => loadHoldersPage(pool as string, cursor, signal, statsClient),

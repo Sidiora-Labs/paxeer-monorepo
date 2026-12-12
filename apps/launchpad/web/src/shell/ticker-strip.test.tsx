@@ -199,17 +199,14 @@ describe('shell reads against a real HTTP origin that answers a transient failur
     expect(hits(LEADERBOARD)).toBe(2);
   });
 
-  it('gives up after the bounded number of attempts and only then leaves the loading state', async () => {
+  it('recovers after more than four rate limits without flashing an error', async () => {
     const quick: Answer = { status: 429, body: envelope('RATE_LIMITED', true, 5) };
-    served.script.set(LEADERBOARD, [quick]);
+    served.script.set(LEADERBOARD, [quick, quick, quick, quick, quick, ok]);
     const { container, seen } = mount(<TickerStrip />);
-    await waitFor(() => container.textContent?.includes("Couldn't load top earners.") === true, 16_000);
-    // 1 attempt + 4 transient retries; 429 is never retried inside the SDK transport.
-    expect(hits(LEADERBOARD)).toBe(5);
-    const firstError = seen.findIndex(text => ERROR_COPY.test(text));
-    expect(seen.slice(0, firstError).every(text => text.includes('Loading top earners'))).toBe(true);
+    await waitFor(() => container.textContent?.includes('No top earners in the last 24h') === true, 16_000);
+    expect(seen.filter(text => ERROR_COPY.test(text))).toEqual([]);
     await settle(200);
-    expect(hits(LEADERBOARD)).toBe(5);
+    expect(hits(LEADERBOARD)).toBe(6);
   }, 20_000);
 
   it('renders a single ranked trader as exactly one pill, never repeated to fill the strip', async () => {

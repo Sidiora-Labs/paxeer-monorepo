@@ -2,6 +2,12 @@ import type { QueryClient } from '@tanstack/react-query';
 import { isTransientError, retryHint, transientRetryBudgetMs, transientRetryCapMs } from './transient-retry';
 import { dataApiUrl } from './sdk-config';
 
+export function rateLimitDelay(error: unknown): number | null {
+  if ((error as { status?: unknown } | null)?.status !== 429) return null;
+  const hint = retryHint(error);
+  return hint.transient ? Math.max(1000, hint.delayMs ?? 60_000) : null;
+}
+
 const retryPaceHoldMs = 2;
 
 interface ResourcePace {
@@ -35,11 +41,11 @@ export class ResourceRetryPace {
 
   retryNow(error: unknown): void {
     const state = this.state(error);
-    if (state && !this.references.has(state.key)) state.immediate = true;
+    if (state && rateLimitDelay(error) === null && !this.references.has(state.key)) state.immediate = true;
   }
 
   resume(): void {
-    for (const state of this.resources.values()) state.immediate = true;
+    for (const state of this.resources.values()) if (rateLimitDelay(state.error) === null) state.immediate = true;
   }
 
   async read<T>(key: string, load: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal, paceKey = key): Promise<T> {
@@ -97,7 +103,7 @@ export class ResourceRetryPace {
             const serverDelay = Math.min(transientRetryCapMs, retryHint(error).delayMs ?? 1000);
             const delay = pace.failures < 5 ? Math.min(transientRetryCapMs, serverDelay * 2 ** (pace.failures - 1))
               : Math.min(60_000, 15_000 * 2 ** (pace.failures - 4));
-            pace.next = now + Math.max(delay, serverDelay);
+            pace.next = now + (rateLimitDelay(error) ?? Math.max(delay, serverDelay));
             this.resources.set(paceKey, pace);
             if (typeof error === 'object' && error !== null) this.errors.set(error, pace);
           } else this.resources.delete(paceKey);

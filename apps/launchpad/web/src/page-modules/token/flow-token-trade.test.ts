@@ -182,12 +182,13 @@ async function failedPoolReadEndsChatLoadingWithRecovery() {
   try {
     await expect(query.fetchQuery({ queryKey: queryKeys.poolSnapshot(pool), queryFn: ({ signal }) => resolvePoolSnapshot(pool, { operations: new Operations(client) }, signal) })).rejects.toThrow();
     view = await mount(createElement(AboutTab, { poolAddress: pool }), client, query);
-    expect(view.host.querySelector('[data-tab-unavailable="Chat"]')).not.toBeNull();
+    expect(view.host.querySelector('[data-tab-unavailable="Chat"]')).toBeNull();
+    expect(view.host.querySelector('section[aria-label="Coin chat"]')).not.toBeNull();
     expect(view.host.textContent).not.toContain('Chat opens once');
     const before = relay.requests.length;
     relay.disconnect(null);
     relay.hold('/v2/pools/');
-    await act(async () => view!.host.querySelector<HTMLButtonElement>('[data-tab-unavailable="Chat"] button')!.click());
+    await act(async () => view!.host.querySelector<HTMLButtonElement>('[data-tab-unavailable="Coin details"] button')!.click());
     await until(() => relay.requests.length > before);
     expect(query.getQueryState(queryKeys.poolSnapshot(pool))?.fetchStatus).toBe('fetching');
   } finally { await view?.close(); query.clear(); await relay.close(); await replay.close(); }
