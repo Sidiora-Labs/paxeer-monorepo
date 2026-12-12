@@ -25,7 +25,7 @@ export default function DocsLayout({ children }: { children: ReactNode }) {
                 strokeLinejoin="round"
               />
             </svg>
-            Back to Sidiora
+            Back to incipio
           </Link>
         </div>
 

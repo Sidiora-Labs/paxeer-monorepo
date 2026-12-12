@@ -75,11 +75,11 @@ export default function DoNotSellPage() {
             </a>{' '}
             for more information on managing cookies.</li>
         </ul>
-        <p>Please be aware that opting out of certain cookies may affect the functionality of the Sidiora Platform.</p>
+        <p>Please be aware that opting out of certain cookies may affect the functionality of the incipio Platform.</p>
       </DocSection>
 
       <DocSection title="Blockchain Data">
-        <p>Please note that certain data associated with your use of the Sidiora Platform may be recorded on public blockchains. This on-chain data (such as wallet addresses and transaction history) is inherently public and immutable. We are not able to delete or modify on-chain records, and this data does not fall within the scope of your CCPA/CPRA opt-out rights as it is not data that we &ldquo;sell&rdquo; or &ldquo;share&rdquo; — it is broadcast to a public network by the nature of blockchain technology.</p>
+        <p>Please note that certain data associated with your use of the incipio Platform may be recorded on public blockchains. This on-chain data (such as wallet addresses and transaction history) is inherently public and immutable. We are not able to delete or modify on-chain records, and this data does not fall within the scope of your CCPA/CPRA opt-out rights as it is not data that we &ldquo;sell&rdquo; or &ldquo;share&rdquo; — it is broadcast to a public network by the nature of blockchain technology.</p>
       </DocSection>
 
       <DocSection title="Additional Information">

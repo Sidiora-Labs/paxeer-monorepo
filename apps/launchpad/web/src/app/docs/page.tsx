@@ -21,7 +21,7 @@ export default function DocsIndexPage() {
       <div data-docs-heading-row="" className="sl-hairline pb-3">
         <h1 className="text-base font-semibold text-text">Documentation</h1>
       </div>
-      <p data-docs-intro="" className="mt-5 text-base text-text">Policies and guidelines for using Sidiora</p>
+      <p data-docs-intro="" className="mt-5 text-base text-text">Policies and guidelines for using incipio</p>
 
       <section data-docs-group="" aria-labelledby="docs-group-terms" className="mt-10">
         <div data-docs-heading-row="" className="sl-hairline pb-3">
