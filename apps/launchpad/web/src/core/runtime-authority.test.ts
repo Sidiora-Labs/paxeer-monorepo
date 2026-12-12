@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { createHash } from 'node:crypto';
+import { loadRuntimeAuthority } from './runtime-authority';
+import { authorityEnvelope } from './runtime-authority.test-support';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -137,4 +140,27 @@ test('authority_keeps_its_identity_while_the_content_is_unchanged', async () => 
   await advance(500);
   expect(latest().authority).not.toBe(first);
   expect(latest().authority!.revision.deploymentVersion).toBe('authority-lifetime-v2');
+});
+
+test('requires both the released deployment and the active Go catalogue digest', async () => {
+  const version = 'paxeer125-v7.1.0';
+  const digest = '634e7b092df7a0c1ee255d35f96ce306e4075502d25b2b32881507585c61edf3';
+  for (const [deploymentVersion, capabilitySha256, expected] of [
+    [version, digest, true],
+    [version, 'a'.repeat(64), false],
+    ['paxeer125-v6.12.0', digest, false],
+    ['paxeer125-v7.1.1', digest, false],
+  ] as const) {
+    const envelope = await authorityEnvelope({ deploymentVersion });
+    const revision = envelope.serialExport.revision;
+    revision.capabilitySha256 = capabilitySha256;
+    revision.revisionSha256 = createHash('sha256').update(JSON.stringify({ ...revision, revisionSha256: '' })).digest('hex');
+    vi.stubGlobal('fetch', async () => Response.json(envelope));
+    const load = () => loadRuntimeAuthority(new AbortController().signal);
+    expect((await load()).tradeDeployment.callerPayment === true).toBe(expected);
+    envelope.attestation.manifestHash = 'c'.repeat(64);
+    await expect(load()).rejects.toThrow(/activation/);
+    envelope.serialExport.network.chainId = 1;
+    await expect(load()).rejects.toThrow(/version/);
+  }
 });

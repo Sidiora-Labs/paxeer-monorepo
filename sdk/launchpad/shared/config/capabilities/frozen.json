@@ -304,12 +304,38 @@
           "state": "absent"
         }
       ]
+    },
+    {
+      "id": "caller_payment",
+      "state": "blocked",
+      "requiredForRelease": false,
+      "prerequisites": [
+        {
+          "id": "v7.1.0",
+          "kind": "deployment",
+          "state": "blocked"
+        }
+      ],
+      "routerSignatures": [
+        "buy(address,uint256,uint256,uint256)",
+        "sell(address,uint256,uint256,uint256)",
+        "swapTokenForToken(address,address,uint256,uint256,uint256)",
+        "createMarket(string,string,uint8,address)"
+      ]
     }
   ],
   "released": [
     {
       "id": "core_market",
       "deploymentVersion": "paxeer125-v6.12.0"
+    },
+    {
+      "id": "core_market",
+      "deploymentVersion": "paxeer125-v7.1.0"
+    },
+    {
+      "id": "caller_payment",
+      "deploymentVersion": "paxeer125-v7.1.0"
     }
   ]
 }

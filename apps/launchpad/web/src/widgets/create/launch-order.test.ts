@@ -32,6 +32,7 @@ test('approval covers both pulls, including a fee-only prior allowance', () => {
     expect(creationFunding(read)).toEqual({
       state: 'approval_required', approvalTargetRaw: atomic ? '11000000' : String(maxUint256),
     });
+    expect(creationFunding({ ...read, callerPayment: true }).state).toBe('signable');
     read.balances.allowance = '11000000';
     expect(creationFunding(read).state).toBe('signable');
     read.balances.usdl = '10999999';

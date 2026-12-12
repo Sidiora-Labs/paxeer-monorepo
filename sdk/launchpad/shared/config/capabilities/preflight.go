@@ -454,7 +454,7 @@ func preflightIdentity(m deployment.Manifest, reviewedPoolRuntime, serialInterfa
 	catalog, _ := json.Marshal(struct {
 		Catalog     Catalog `json:"catalog"`
 		PoolRuntime string  `json:"poolRuntime"`
-	}{Frozen(), common.BytesToHash(runtimeBytes).Hex()})
+	}{catalogFor(m), common.BytesToHash(runtimeBytes).Hex()})
 	support, _ := json.Marshal(ContractSupport())
 	capHash, supportHash := sha256.Sum256(catalog), sha256.Sum256(support)
 	revision, err := deployment.NewRevision(m, hex.EncodeToString(capHash[:]), hex.EncodeToString(supportHash[:]), serialInterfaceSHA256)

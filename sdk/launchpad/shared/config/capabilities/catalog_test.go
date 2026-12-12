@@ -44,11 +44,11 @@ func TestFrozenIDsAndPrerequisitesMatchBaseline(t *testing.T) {
 		t.Fatal(e)
 	}
 	x, _ := json.Marshal(original.Capabilities)
-	y, _ := json.Marshal(c.Capabilities)
+	y, _ := json.Marshal(catalogFor(deployment.Current()).Capabilities)
 	if string(x) != string(y) {
 		t.Fatal("frozen ID/prerequisite drift")
 	}
-	if len(c.Capabilities) != 14 {
+	if len(c.Capabilities) != 15 {
 		t.Fatalf("capability count: %d", len(c.Capabilities))
 	}
 	listed := map[string]bool{}
@@ -65,7 +65,7 @@ func TestFrozenIDsAndPrerequisitesMatchBaseline(t *testing.T) {
 			t.Fatalf("unqualified capability %s enabled", entry.ID)
 		}
 	}
-	if len(c.Released) != 1 || c.Released[0] != (Release{ID: valueCoreMarket, DeploymentVersion: "paxeer125-v6.12.0"}) {
+	if len(c.Released) != 3 || c.Released[0] != (Release{ID: valueCoreMarket, DeploymentVersion: "paxeer125-v6.12.0"}) {
 		t.Fatalf("committed releases: %+v", c.Released)
 	}
 	seen := map[Release]bool{}
@@ -226,5 +226,34 @@ func TestSettlementRevocationDisablesOnlyAffectedFamilies(t *testing.T) {
 				t.Fatalf("unrelated NFT family blocked: %+v %v", nft, e)
 			}
 		})
+	}
+}
+
+func TestCallerPaymentRelease(t *testing.T) {
+	m := deployment.Current()
+	const version = "paxeer125-v7.1.0"
+	if Released(CallerPayment, m.DeploymentVersion) || Released(CallerPayment, "") || Released(CallerPayment, "paxeer125-v7.1.1") || !Released(CallerPayment, version) || !Released(valueCoreMarket, version) {
+		t.Fatal("incorrect order release")
+	}
+	m.DeploymentVersion = version
+	for _, status := range []string{"eligible", "active"} {
+		m.Status = status
+		rev, err := NewPreflightRevision(m, "0xbddb7d6cdac7937bd7cd40a0876b7430bcae1f26275a62d8c75208685e3e7ed0", strings.Repeat("a", 64))
+		if err != nil || (rev.CapabilitySHA256 == "634e7b092df7a0c1ee255d35f96ce306e4075502d25b2b32881507585c61edf3") != (status == "active") {
+			t.Fatal(status, rev, err)
+		}
+		found := false
+		for _, entry := range catalogFor(m).Capabilities {
+			if entry.ID != CallerPayment {
+				continue
+			}
+			found = true
+			if strings.Join(entry.RouterSignatures, " ") != "buy(address,uint256,uint256,uint256) sell(address,uint256,uint256,uint256) swapTokenForToken(address,address,uint256,uint256,uint256) createMarket(string,string,uint8,address)" {
+				t.Fatal(entry.RouterSignatures)
+			}
+		}
+		if found != (status == "active") {
+			t.Fatal(status)
+		}
 	}
 }

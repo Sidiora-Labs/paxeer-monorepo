@@ -4,6 +4,7 @@ import { createContext, createElement, lazy, Suspense, useContext, useEffect, us
 import { getAddress, type Address, type Hash } from 'viem';
 import type { PublicNetworkConfigurationV1, WalletNetworkAuthorityV2 } from './wallet-sdk/backend';
 import type { TradeDeployment, CodePin } from '../widgets/trading/transaction-controls/providers';
+import catalog from '../../../../../sdk/launchpad/shared/config/capabilities/frozen.json';
 import { CORE_DEPLOYMENT } from './network/deployment';
 import { reportUserFacingError } from './user-facing-error';
 
@@ -226,9 +227,28 @@ function FundingQRCode(props: { value: string; label: string }) {
   return createElement(Suspense, { fallback: createElement('p', { role: 'status' }, 'Preparing funding QR code…') }, createElement(QRCode, props));
 }
 
+// preflightIdentity commits the complete release list and the reviewed
+// BeaconProxy runtime together. A matching router alone proves neither.
+const poolRuntime = '0xbddb7d6cdac7937bd7cd40a0876b7430bcae1f26275a62d8c75208685e3e7ed0';
+async function attestsCallerPayment({ serialExport: { revision } }: AuthorityEnvelope) {
+  const released = (id: string) => catalog.released.some(entry =>
+    entry.id === id && entry.deploymentVersion === revision.deploymentVersion);
+  if (!released('caller_payment') || !released('core_market')) return false;
+  const signatures = catalog.capabilities.find(entry => entry.id === 'caller_payment')?.routerSignatures;
+  if (!signatures || ![
+    'buy(address,uint256,uint256,uint256)',
+    'sell(address,uint256,uint256,uint256)',
+    'swapTokenForToken(address,address,uint256,uint256,uint256)',
+    'createMarket(string,string,uint8,address)',
+  ].every(signature => signatures.includes(signature))) return false;
+  return revision.capabilitySha256 === await sha({ catalog, poolRuntime });
+}
+
 export async function loadRuntimeAuthority(signal: AbortSignal, privateFixtureProfile?: PrivateFixtureAuthorityProfileV1): Promise<RuntimeAuthority> {
   const fixture = privateFixtureProfile === undefined ? undefined : parsePrivateFixtureAuthorityProfileV1(privateFixtureProfile);
   const initial = await readAuthority(signal, fixture), { revision, network } = initial.serialExport;
+  const callerPayment = await attestsCallerPayment(initial);
+  signal.throwIfAborted();
   const pins: CodePin[] = ['Router', 'Quoter', 'PoolRegistry', 'EventEmitter'].map(role => {
     const identity = initial.attestation.identities[role]!;
     return { address: getAddress(identity.address), runtimeHash: identity.runtimeHash, ...(identity.implementationAddress ? { implementation: getAddress(identity.implementationAddress), implementationHash: identity.implementationHash! } : {}) };
@@ -241,7 +261,7 @@ export async function loadRuntimeAuthority(signal: AbortSignal, privateFixturePr
       return { number: BigInt(fresh.committedHead.number), hash: fresh.committedHead.hash };
     },
   };
-  return { revision: Object.freeze(revision), expiresAt: Math.min(Date.parse(initial.attestation.observedAt), Date.parse(initial.attestation.blockTime)) + 60_000, network: wallet, tradeDeployment: Object.freeze({ revision: revision.revisionSha256, router: getAddress(network.addresses.Router!), spender: fixture ? getAddress(network.addresses.Router!) : CORE_DEPLOYMENT.launchpadPrecompile, quoter: getAddress(network.addresses.Quoter!), registry: getAddress(network.addresses.PoolRegistry!), emitter: getAddress(network.addresses.EventEmitter!), swapRecordWriter: fixture ? getAddress(network.addresses.EventEmitter!) : CORE_DEPLOYMENT.launchpadPrecompile, usdl: getAddress(network.addresses.USDL!), pins: Object.freeze(pins.map(pin => Object.freeze(pin))) }),
+  return { revision: Object.freeze(revision), expiresAt: Math.min(Date.parse(initial.attestation.observedAt), Date.parse(initial.attestation.blockTime)) + 60_000, network: wallet, tradeDeployment: Object.freeze({ ...(callerPayment && { callerPayment }), revision: revision.revisionSha256, router: getAddress(network.addresses.Router!), spender: fixture ? getAddress(network.addresses.Router!) : CORE_DEPLOYMENT.launchpadPrecompile, quoter: getAddress(network.addresses.Quoter!), registry: getAddress(network.addresses.PoolRegistry!), emitter: getAddress(network.addresses.EventEmitter!), swapRecordWriter: fixture ? getAddress(network.addresses.EventEmitter!) : CORE_DEPLOYMENT.launchpadPrecompile, usdl: getAddress(network.addresses.USDL!), pins: Object.freeze(pins.map(pin => Object.freeze(pin))) }),
     async preflight(family, request, requestSignal) {
       if (fixture) assertFixtureOrigin(fixture);
       const paths = { creation: 'create', plain_quote: 'quote', trading: 'trade', nft_fees: 'claim' } as const;
@@ -306,7 +326,7 @@ export function RuntimeAuthorityProvider({ children, privateFixtureProfile, priv
         if (controller.signal.aborted) return;
         failed = true;
         const reason = reportUserFacingError(error, 'Not connecting right now, try again in a moment', 'network');
-        if (!current || !isTransientAuthorityFailure(error)) {
+        if (!current || current.tradeDeployment.callerPayment || !isTransientAuthorityFailure(error)) {
           current = undefined;
           setState({ unavailableReason: reason, readFailed: true });
         } else {

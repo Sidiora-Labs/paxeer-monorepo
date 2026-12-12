@@ -9,11 +9,14 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/config/deployment"
 	"github.com/ethereum/go-ethereum/common"
 )
+
+//go:generate python3 generate.py
 
 //go:embed frozen.json
 var frozenJSON []byte
@@ -59,6 +62,7 @@ type Entry struct {
 	State              string         `json:"state"`
 	RequiredForRelease bool           `json:"requiredForRelease"`
 	Prerequisites      []Prerequisite `json:"prerequisites"`
+	RouterSignatures   []string       `json:"routerSignatures,omitempty"`
 }
 type Release struct {
 	ID                string `json:"id"`
@@ -76,6 +80,20 @@ func Frozen() Catalog {
 	if e := json.Unmarshal(frozenJSON, &c); e != nil {
 		panic(e)
 	}
+	return c
+}
+
+const CallerPayment = "caller_payment"
+
+// Preserve the old revision for deployments without active caller payment.
+// An eligible or staged manifest must not attest the release.
+func catalogFor(m deployment.Manifest) Catalog {
+	c := Frozen()
+	if m.ChainID == 125 && m.Status == "active" && Released(CallerPayment, m.DeploymentVersion) {
+		return c
+	}
+	c.Capabilities = slices.DeleteFunc(c.Capabilities, func(e Entry) bool { return e.ID == CallerPayment })
+	c.Released = slices.DeleteFunc(c.Released, func(r Release) bool { return Released(CallerPayment, r.DeploymentVersion) })
 	return c
 }
 

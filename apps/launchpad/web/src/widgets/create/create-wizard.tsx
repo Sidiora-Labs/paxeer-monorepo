@@ -1436,7 +1436,7 @@ export default function CreateWizard() {
             ) : null}
             {showProgress ? (
               <LaunchProgress
-                steps={buildSteps()}
+                steps={buildSteps().slice(authority?.tradeDeployment.callerPayment ? 1 : 0)}
                 message={error && error === state.message ? '' : plainLaunchStatus(state.message)}
                 busy={state.busy}
               />

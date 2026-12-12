@@ -87,10 +87,11 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
   // Allowance is a hint for preparing the button. It depends on the asset
   // and wallet, never the amount. Execution checks it again at the press.
   const inputToken = isBuy ? deployment?.usdl : info?.token;
+  const callerPayment = deployment?.callerPayment === true && home?.registryNumber === 0;
   const [allowanceRevision, refreshAllowance] = useState(0);
   useEffect(() => {
     setAllowance(null);
-    if (!provider || !deployment || !address || !inputToken || !home || !onMarketChain || !walletReady) return;
+    if (callerPayment || !provider || !deployment || !address || !inputToken || !home || !onMarketChain || !walletReady) return;
     const client = home.registryNumber === 0 ? provider.publicClient : homeChainClient(home);
     let active = true;
     void client.readContract({
@@ -102,12 +103,12 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
       if (active) setTransactionError(homeChainMessage(error));
     });
     return () => { active = false; };
-  }, [provider, deployment, address, inputToken, home, onMarketChain, walletReady, refresh, allowanceRevision]);
+  }, [callerPayment, provider, deployment, address, inputToken, home, onMarketChain, walletReady, refresh, allowanceRevision]);
   useEffect(()=>{const last=state.attempts.filter(update=>update.attempt.action==='approve').sort((a,b)=>b.attempt.submittedAt-a.attempt.submittedAt)[0];if(last?.state==='confirmed_reverted')setAllowance(null);},[state.attempts]);
   // The last timer tick can predate a just-arrived quote by up to 500 ms.
   const quoteNow = Date.now();
   const {quote,staleQuote,priceMoved,staleQuoteCause}=currentTradeQuote(state,context,quoteNow);
-  const needsApproval=hasAmount&&(allowance!==null&&parsedAmount!==undefined&&allowance<parsedAmount);const unresolved=!!state.batch||state.attempts.some(attempt=>!attempt.receipt&&!['cancelled','replaced','changed_action'].includes(attempt.state));const isPending=state.signing||unresolved||homePending;
+  const needsApproval=!callerPayment&&hasAmount&&(allowance!==null&&parsedAmount!==undefined&&allowance<parsedAmount);const unresolved=!!state.batch||state.attempts.some(attempt=>!attempt.receipt&&!['cancelled','replaced','changed_action'].includes(attempt.state));const isPending=state.signing||unresolved||homePending;
   const balancesFresh=balanceTimestamp!==undefined&&!balanceError&&clock-balanceTimestamp<=10000;
   // Refresh on intent, including an amount that exceeds a previously read balance.
   const lastRead = useRef(balanceTimestamp);
@@ -118,13 +119,13 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
   const [prepared,setPrepared]=useState<Awaited<ReturnType<TradeJourney['prepareOrder']>>>();
   useEffect(()=>{
     setPrepared(undefined);
-    if(!funded||!journey||!quote||allowance===null||home?.registryNumber!==0||document.hidden)return;
+    if(!funded||!journey||!quote||(!callerPayment&&allowance===null)||home?.registryNumber!==0||document.hidden)return;
     const controller=new AbortController();
-    void journey.prepareOrder(quote,slippageBps,allowance,controller.signal,exactPermits).then(order=>{
+    void journey.prepareOrder(quote,slippageBps,allowance ?? 0n,controller.signal,exactPermits).then(order=>{
       if(!controller.signal.aborted)setPrepared(order);
     }).catch(error=>{if(!controller.signal.aborted)setTransactionError(failureReason(error));});
     return ()=>controller.abort();
-  },[funded,journey,quote,allowance,home,slippageBps,exactPermits]);
+  },[funded,journey,quote,allowance,callerPayment,home,slippageBps,exactPermits]);
   useEffect(()=>{
     if(!journey||!context||isPending)return;
     const wake = () => { if (!document.hidden && !journey.state.signing) journey.requote(); };
@@ -139,7 +140,7 @@ export function useTradePanel({poolAddress}:UseTradePanelArgs){
   },[journey,context,isPending]);
   const homeOrder = useRef(context);
   homeOrder.current = context;
-  const preparing=funded&&!transactionError&&!!quote&&(allowance===null||(home?.registryNumber===0&&(prepared?.quote!==quote||prepared.bps!==slippageBps)));
+  const preparing=funded&&!transactionError&&!!quote&&((!callerPayment&&allowance===null)||(home?.registryNumber===0&&(prepared?.quote!==quote||prepared.bps!==slippageBps)));
   const handleTrade=useCallback(async()=>{
     setTransactionError(null);
     if(!funded||!journey||!context||!quote||!balancesFresh||isPending||preparing)return;

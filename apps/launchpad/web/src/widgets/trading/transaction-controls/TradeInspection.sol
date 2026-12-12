@@ -72,7 +72,7 @@ contract TradeInspection {
         }
         if (amount != 0) {
             Asset input = buy ? usdl : r.token;
-            r.allowance = input.allowance(msg.sender, spender);
+            if (spender != address(0)) r.allowance = input.allowance(msg.sender, spender);
             r.balance = input.balanceOf(msg.sender);
             (r.output,,) = quoter.quoteExactInput(pool, amount, buy);
         }

@@ -66,13 +66,13 @@ export function useWriteErc20Approve() {
   return { ...result, write };
 }
 
-export function useReadErc20Allowance(args: { token: `0x${string}`; owner: `0x${string}`; spender: `0x${string}` }) {
+export function useReadErc20Allowance(args: { token: `0x${string}`; owner: `0x${string}`; spender: `0x${string}` }, enabled = true) {
   return useReadContract({
     address: args.token,
     abi: ERC20_ABI,
     functionName: 'allowance',
     args: [args.owner, args.spender],
-    query: { staleTime: 0 },
+    query: { staleTime: 0, enabled },
   });
 }
 

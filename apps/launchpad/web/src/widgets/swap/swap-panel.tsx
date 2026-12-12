@@ -1,4 +1,5 @@
 'use client';
+import { useTradeExecutionDeployment } from '../trading/transaction-controls/deployment-context';
 import { receiptTiming } from '@/core/chain-timing';
 import { launchpadGeometry } from '@/app/presentation-tokens';
 
@@ -696,6 +697,8 @@ function SwapReceiptRecovery({ recovery }: { recovery: ReturnType<typeof useOpti
   </div>;
 }
 
+function skipAllowance() {}
+
 export default function SwapPanel() {
   const { address, isConnected, chainId } = useAccount();
   const [actionError, setActionError] = useState<string | null>(null);
@@ -746,7 +749,13 @@ export default function SwapPanel() {
   }, [isConnected, tokenIn, tokenOut, balIn, balOut, tokenInDec, tokenOutDec]);
 
   // ── Allowance ─────────────────────────────────────────────────
-  const { data: allowanceRaw, error: allowanceError, refetch: refetchAllowance } = useReadErc20Allowance(swapAllowanceRequest(tokenInAddr, userAddr));
+  const deployment = useTradeExecutionDeployment();
+  const callerPayment = chainId === 125 && deployment?.callerPayment === true &&
+    deployment.router.toLowerCase() === ROUTER_ADDRESS.toLowerCase();
+  const allowanceQuery = useReadErc20Allowance(swapAllowanceRequest(tokenInAddr, userAddr), !callerPayment);
+  const allowanceRaw = allowanceQuery.data;
+  const allowanceError = !callerPayment && allowanceQuery.error;
+  const refetchAllowance = callerPayment ? skipAllowance : allowanceQuery.refetch;
   const allowance = allowanceRaw !== undefined && allowanceRaw !== null ? BigInt(String(allowanceRaw)) : null;
 
   // ── Quote ─────────────────────────────────────────────────────
@@ -760,7 +769,8 @@ export default function SwapPanel() {
   const amountPending = !!amountCode && PENDING_AMOUNT_CODES.has(amountCode);
   // A quote is a read: signed out it still prices the amount, and the action stays "Connect wallet".
   const canQuote = !!tokenIn && !!tokenOut && hasAmount && tokenOutDec !== undefined && tokenIn.tokenAddress !== tokenOut.tokenAddress;
-  const needsApproval = hasAmount && allowance !== null && allowance < parsedAmountIn;
+  const allowancePending = !callerPayment && allowance === null;
+  const needsApproval = !callerPayment && hasAmount && allowance !== null && allowance < parsedAmountIn;
   const { recovered, retryPending, quote, estimate, minAmountOut, quoteLoading, quoteError, refreshQuote, requestSwap, permit, exactPermits, permitReady, signingPermit, atomic, sequential, checking, approvalHash,
     home, homeLoading, switchToHome, retryHome, homeTxHash, homeReceipt, homeApprovalReceipt, homeError, homeRecovery, retryHomeReceipt, isPending: swapPending, txHash: swapTxHash } = useSwapQuoteExecution({
     tokenIn: tokenInAddr, tokenOut: tokenOutAddr, amountIn: parsedAmountIn,
@@ -817,7 +827,7 @@ export default function SwapPanel() {
     try {
       if (!home || homeLoading) return;
       if (chainId !== home.chainId) { await switchToHome(); return; }
-      if (!canQuote || isPending || insufficientBalance || allowance === null || balIn === null || allowanceError || balInError || tokenInDecError || tokenOutDecError) return;
+      if (!canQuote || isPending || insufficientBalance || allowancePending || balIn === null || allowanceError || balInError || tokenInDecError || tokenOutDecError) return;
       await requestSwap();
     } catch (error) { setActionError(plainTradeError(homeChainMessage(error))); }
     finally { actionInFlight.current = false; }
@@ -848,14 +858,14 @@ export default function SwapPanel() {
     if (signingPermit) return 'Sign permit in wallet';
     if (approveConfirming) return `Approving...`;
     if (swapPending || swapRecovery.isPending) return 'Confirming...';
-    if (allowance === null || balIn === null) return 'Loading balance and allowance...';
+    if (allowancePending || balIn === null) return callerPayment ? 'Loading balance...' : 'Loading balance and allowance...';
     if (checking) return 'Checking wallet...';
     if (quoteLoading) return 'Getting price...';
     return 'Swap';
   })();
 
   const buttonDisabled = isConnected && (!home || homeLoading || (chainId !== home.chainId ? swapPending :
-    !canQuote || !hasAmount || isPending || insufficientBalance || allowance === null || balIn === null || !!allowanceError || !!balInError || !!tokenInDecError || !!tokenOutDecError || (quoteUnavailable || checking)));
+    !canQuote || !hasAmount || isPending || insufficientBalance || allowancePending || balIn === null || !!allowanceError || !!balInError || !!tokenInDecError || !!tokenOutDecError || (quoteUnavailable || checking)));
 
   const readError = (tokenIn && (tokenInDecError || balInError || allowanceError)) || (tokenOut && (tokenOutDecError || balOutError));
   const retryReads = () => {

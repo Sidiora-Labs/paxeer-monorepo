@@ -124,6 +124,7 @@ export interface CodePin {
   implementationHash?: Hash;
 }
 export interface TradeDeployment {
+  readonly callerPayment?: boolean;
   revision: string;
   router: Address;
   spender: Address;
@@ -425,7 +426,7 @@ export class ChainTradeProvider {
       throw new Error('optical_or_asset_revision_changed');
     if (info.output < minimum) throw new Error('minimum_output_changed');
     if (info.balance < context.inputRaw) throw new Error('insufficient_balance');
-    if (!allowExisting && approval !== 'preview' && (approval ? info.allowance >= context.inputRaw : info.allowance < context.inputRaw))
+    if (!this.deployment.callerPayment && !allowExisting && approval !== 'preview' && (approval ? info.allowance >= context.inputRaw : info.allowance < context.inputRaw))
       throw new Error('verified_allowance_required');
     return info;
   }

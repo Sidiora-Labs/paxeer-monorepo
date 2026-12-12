@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { TradeExecutionProvider } from './transaction-controls/deployment-context';
+import { productionTradeDeployment } from './transaction-controls/providers';
 import React, { act } from 'react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -41,6 +43,7 @@ function tradeSettingsPopoverKeepsItsEdge() {
 
   const dialog = document.body.querySelector('dialog[role="dialog"]');
   expect(dialog).not.toBeNull();
+  expect(dialog!.querySelector('input[role="switch"]')).not.toBeNull();
   const tokens = (dialog!.getAttribute('class') ?? '').split(/\s+/);
   // The floating layer draws the 1 px hairline; nothing on the popover takes it away.
   expect(tokens).toContain('sl-floating');
@@ -55,4 +58,21 @@ function tradeSettingsPopoverKeepsItsEdge() {
 
 describe('trade settings popover', () => {
   it(tradeSettingsPopoverKeepsItsEdge.name, tradeSettingsPopoverKeepsItsEdge);
+});
+
+it('omits the permit switch and approved contract for caller payment', () => {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  mounted = { root, container };
+  act(() => root.render(
+    <TradeExecutionProvider deployment={{ ...productionTradeDeployment, callerPayment: true }}>
+      <TradeSettingsPopover slippageBps={100} onSlippageChange={() => undefined} spender={productionTradeDeployment.spender} />
+    </TradeExecutionProvider>,
+  ));
+  act(() => container.querySelector('button')!.click());
+  const dialog = document.body.querySelector('dialog')!;
+  expect(dialog.textContent).toContain('Network fee');
+  expect(dialog.textContent).not.toMatch(/permit|approved contract/i);
+  expect(dialog.querySelector('[role="switch"]')).toBeNull();
 });

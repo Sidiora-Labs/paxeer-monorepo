@@ -149,3 +149,16 @@ it('aborts the previous HTTP quote and ignores its late answer', async () => {
     journey.close();
   }
 });
+
+it('skips allowance in caller-paid inspection and still checks the balance and output', async () => {
+  const { provider, fixture, calls } = record();
+  const direct = new ChainTradeProvider(provider.publicClient, undefined, { ...deployment, callerPayment: true });
+  fixture.response = encodeAbiParameters(inspectionResult, [{ ...good, allowance: 0n }]);
+  await direct.checkOrder(context, 19n, 9999999999n);
+  const init = calls.find(({ call }) => !call.to)!.call.data.slice(inspectionCode.length);
+  expect(init.slice(5 * 64, 6 * 64)).toBe('0'.repeat(64));
+  await expect(provider.checkOrder(context, 19n, 9999999999n)).rejects.toThrow('verified_allowance_required');
+  await expect(direct.checkOrder(context, 21n, 9999999999n)).rejects.toThrow('minimum_output_changed');
+  fixture.response = encodeAbiParameters(inspectionResult, [{ ...good, balance: 9n }]);
+  await expect(direct.checkOrder(context, 19n, 9999999999n)).rejects.toThrow('insufficient_balance');
+});

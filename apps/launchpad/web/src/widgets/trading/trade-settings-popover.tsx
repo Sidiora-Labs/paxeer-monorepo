@@ -5,7 +5,8 @@ import { Settings2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { usePopoverPosition } from '@/ui/primitives/use-popover';
 import { surfaceToken } from '@/core/app-foundation/surface-token';
-import { Button, IconButton, SegmentedControl } from '@/ui/primitives';
+import { useTradeExecutionDeployment } from './transaction-controls/deployment-context';
+import { Button, IconButton, SegmentedControl, Toggle } from '@/ui/primitives';
 import { safeFixed, shortAddress } from '@/utils/format';
 import { parseAmount } from '@/widgets/trading/transaction-controls/domain';
 import { setExactPermits, useExactPermits } from './permit-preference';
@@ -35,6 +36,7 @@ export function formatSlippage(bps: number): string {
 }
 
 export function TradeSettingsPopover({ slippageBps, onSlippageChange, deadlineSeconds, spender, size = 'sm', triggerVariant = 'raised', className }: TradeSettingsPopoverProps) {
+  const callerPayment = useTradeExecutionDeployment()?.callerPayment;
   const exact = useExactPermits();
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState('');
@@ -158,12 +160,12 @@ export function TradeSettingsPopover({ slippageBps, onSlippageChange, deadlineSe
             {highSlippage ? <p role="status" className="rounded-sm bg-warning-soft px-2 py-1.5 text-xs text-warning">High slippage. You&apos;ll be asked to confirm before each trade.</p> : null}
           </div>
 
-          <label className="mt-3 flex items-start gap-2 text-xs">
-            <input type="checkbox" checked={exact} onChange={event => setExactPermits(event.target.checked)} />
+          {!callerPayment && <label className="mt-3 flex items-center gap-2 text-xs">
+            <Toggle size="sm" checked={exact} onChange={setExactPermits} />
             <span>Sign permits for the exact amount only
               <span className="block text-text-muted">Ask each time. Existing permissions stay active.</span>
             </span>
-          </label>
+          </label>}
           <dl className="mt-3 space-y-1.5 rounded-sm bg-surface-2 p-2 text-xs">
             {deadlineSeconds !== undefined ? (
               <div className="flex items-center justify-between gap-3">
@@ -175,7 +177,7 @@ export function TradeSettingsPopover({ slippageBps, onSlippageChange, deadlineSe
               <dt className="text-text-muted">Network fee</dt>
               <dd className="text-text">Set in your wallet</dd>
             </div>
-            {spender ? (
+            {!callerPayment && spender ? (
               <div className="flex items-center justify-between gap-3">
                 <dt className="text-text-muted">Approved contract</dt>
                 <dd className="font-mono-sl text-text" title={spender}>{shortAddress(spender)}</dd>

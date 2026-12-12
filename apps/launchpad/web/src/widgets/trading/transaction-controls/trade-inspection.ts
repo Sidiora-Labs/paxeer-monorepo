@@ -28,7 +28,7 @@ export async function inspectTrade(
   const proxies = pins.filter(pin => pin.implementation);
   const targets = [...pins.map(pin => pin.address), ...proxies.map(pin => pin.implementation!)];
   const data = concatHex([inspectionCode, encodeAbiParameters(inputs, [
-    registry, pool, usdl, targets, quoter, spender,
+    registry, pool, usdl, targets, quoter, deployment.callerPayment ? zeroAddress : spender,
     order?.context.inputRaw ?? 0n, order?.context.isBuy ?? false,
   ])]);
   // EXTCODEHASH covers runtime and implementation code. The EVM cannot
