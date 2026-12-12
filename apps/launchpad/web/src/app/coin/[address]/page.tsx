@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { cache } from 'react';
+import { preload } from 'react-dom';
+import { CHART_UDF_ROUTES } from '@/core/charts-udf';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { shouldServeStreamingMetadata } from 'next/dist/server/lib/streaming-metadata';
@@ -54,21 +56,35 @@ async function referringUrl(poolAddress: string, searchParams: Promise<SearchPar
  * The pool snapshot read, once per request: the title and the page share it, so naming the coin
  * adds no request. Both get the same result; the page extends its own snapshot object, not this one.
  */
-const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Promise<Pick<CoinInitialSnapshot, 'data' | 'failure'>> => {
+const readPoolSnapshot = cache(async (poolAddress: string, referrer: string): Promise<Pick<CoinInitialSnapshot, 'data' | 'failure' | 'chart'>> => {
   const origins = backendConfiguration().origins;
   if (!origins) return { data: null, failure: null };
   const operations = new Operations(coinClients(origins, referrer).client);
   const queries = new QueryClient();
+  let chart: CoinInitialSnapshot['chart'];
+  const onChartPool = (pool: string) => {
+    // Same-origin fetch hints let the widget reuse these responses without
+    // waiting for its config callback to start downloading the symbol.
+    preload(CHART_UDF_ROUTES.config, { as: 'fetch', crossOrigin: 'anonymous' });
+    preload(`${CHART_UDF_ROUTES.symbols}?symbol=${pool}`, { as: 'fetch', crossOrigin: 'anonymous' });
+    // Start alongside pool detail and stream the promise through the server boundary.
+    const to = Math.floor(Date.now() / 1000) + 1;
+    const page = operations.call('IF_CANDLES', {
+      path: { poolAddress: pool },
+      query: { interval: '5m', from: new Date(0).toISOString(), to: new Date(to * 1000).toISOString(), limit: 350 },
+    }).catch(() => null);
+    chart = { pool, to, page };
+  };
   try {
     const data = await queries.fetchQuery({
       queryKey: queryKeys.poolSnapshot(poolAddress),
-      queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations }, signal, pool => {
+      queryFn: ({ signal }) => resolvePoolSnapshot(poolAddress, { operations, onChartPool }, signal, pool => {
         // Overlap these with metadata. The page awaits this same request-scoped promise.
         void readPanels(pool, referrer, true).catch(() => undefined);
       }),
       ...marketCachePolicy.poolSnapshot,
     });
-    return { data, failure: null };
+    return { data, failure: null, chart };
   } catch (error) {
     return { data: null, failure: snapshotFailure(error) };
   } finally {
@@ -113,13 +129,14 @@ export default async function CoinPage({ params, searchParams }: Props) {
   const origins = backendConfiguration().origins;
   // The root layout renders the backend configuration state.
   if (!origins) return null;
+  preload('/charting_library/charting_library.standalone.js', { as: 'script' });
   const referrer = await referringUrl(poolAddress, searchParams);
   const read = await readPoolSnapshot(poolAddress, referrer);
   const extras = read.data
     ? await readPanels(read.data.pool.poolAddress, referrer, true)
     : read.failure?.kind !== 'not-found' ? await readPanels(poolAddress, referrer, false) : {};
   const initialSnapshot = { ...read, ...extras, updatedAt: Date.now() };
-  return <TokenModule poolAddress={poolAddress} initialSnapshot={initialSnapshot} />;
+  return <TokenModule poolAddress={read.data?.pool.poolAddress ?? poolAddress} initialSnapshot={initialSnapshot} />;
 }
 
 // Identity can be a token alias. Only start these reads once the canonical pool is known.

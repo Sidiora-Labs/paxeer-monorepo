@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/engine"
 	interfaces "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -29,8 +30,9 @@ import (
 const historyPrivateCachePolicy = "private, no-cache"
 
 type PostgresHistoryRevision struct {
-	Pool   *pgxpool.Pool
-	Schema string
+	Pool       *pgxpool.Pool
+	Schema     string
+	VerifyPool bool
 }
 
 func (s PostgresHistoryRevision) Read(ctx context.Context, r HistoryRequest) (string, error) {
@@ -41,6 +43,17 @@ func (s PostgresHistoryRevision) Read(ctx context.Context, r HistoryRequest) (st
 	defer cancel()
 	if s.Pool == nil || !chartSchemaPattern.MatchString(s.Schema) {
 		return "", errors.New("revision authority unavailable")
+	}
+	// The canonical candles endpoint reports both unindexed addresses and
+	// genuine dependency outages as 503. Use the symbol registry to tell them apart.
+	if s.VerifyPool {
+		var known bool
+		if err := s.Pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM indexer.indexer_canonical_creations_v1 WHERE pool=$1)", r.Symbol).Scan(&known); err != nil {
+			return "", err
+		}
+		if !known {
+			return "", ErrUnknownPool
+		}
 	}
 	rows, err := s.Pool.Query(ctx, "SELECT start::text,snapshot->>'revision' FROM "+pgx.Identifier{s.Schema, "chart_exact_v1"}.Sanitize()+" WHERE chain_id='125' AND pool=$1 AND interval=$2 AND start>=$3 AND start<$4 ORDER BY start LIMIT 5001", r.Symbol, r.Timeframe, r.From, r.To)
 	if err != nil {
@@ -98,7 +111,17 @@ type chartCacheValue struct {
 }
 
 func historyRequestKey(r HistoryRequest, mode, algorithm, endpoint string, permit *HistoricalCachePermit) string {
-	filter, _ := json.Marshal([]any{"chart-history-v3", "125", r, mode, algorithm, endpoint, permit})
+	// For [from,to), ceiling both bounds selects exactly the same bucket
+	// starts. Preserve the original request for origin and revision reads.
+	ceil := func(t int64) int64 {
+		start, err := engine.BucketStart(t, r.Timeframe)
+		if err != nil || start == t {
+			return t
+		}
+		return start + intervalSeconds[r.Timeframe]
+	}
+	r.From, r.To = ceil(r.From), ceil(r.To)
+	filter, _ := json.Marshal([]any{"chart-history-v5", "125", r, mode, algorithm, endpoint, permit})
 	filterHash := sha256.Sum256(filter)
 	return hex.EncodeToString(filterHash[:])
 }
@@ -260,7 +283,7 @@ func (c *HistoryCache) run(ctx context.Context, key string, load func(context.Co
 		return value, flight.err
 	}
 }
-func (c *HistoryCache) read(ctx context.Context, r HistoryRequest, mode, algorithm string, permit *HistoricalCachePermit, source CanonicalCandleClient, supply *RPCSupplySource) (chartCacheValue, error) {
+func (c *HistoryCache) read(ctx context.Context, r HistoryRequest, mode, algorithm string, permit *HistoricalCachePermit, source CanonicalCandleClient, _ *RPCSupplySource) (chartCacheValue, error) {
 	if err := validateHistoryRequest(r); err != nil {
 		return chartCacheValue{}, err
 	}
@@ -345,7 +368,11 @@ func (c *HistoryCache) read(ctx context.Context, r HistoryRequest, mode, algorit
 		if page.Algorithm != algorithm {
 			return chartCacheValue{}, errors.New("history algorithm scope mismatch")
 		}
-		body, err := valuationHistory(ctx, page, supply, mode)
+		var facts supplyReader
+		if mode == modeTotalSupplyValuation && algorithm == engine.LegacySeriesAlgorithm && len(page.Items) != 0 {
+			facts = c.Revision.issuance(ctx, r.Symbol)
+		}
+		body, err := valuationHistory(ctx, page, facts, mode)
 		if err != nil {
 			return chartCacheValue{}, err
 		}
@@ -358,7 +385,10 @@ func (c *HistoryCache) read(ctx context.Context, r HistoryRequest, mode, algorit
 		}
 		watermark, _ := json.Marshal(page.Watermark)
 		policy := historyPrivateCachePolicy
-		ttl := 500 * time.Millisecond
+		ttl := 60 * time.Second
+		if page.Watermark == nil {
+			ttl = 500 * time.Millisecond
+		}
 		if page.Watermark != nil && page.Complete && permit != nil && permit.Complete && permit.RevisionDigest == version && permit.InvalidationEvidenceID != "" && permit.MaxAge >= time.Second && permit.MaxAge <= 60*time.Second {
 			ttl = permit.MaxAge
 			policy = "public, max-age=" + strconv.FormatInt(int64(ttl/time.Second), 10) + ", must-revalidate"
@@ -436,6 +466,10 @@ func (h ProductionHistoryHandler) ServeHTTP(w http.ResponseWriter, req *http.Req
 	ctx, cancel := context.WithTimeout(req.Context(), 3500*time.Millisecond)
 	defer cancel()
 	value, err := h.Cache.read(ctx, r, mode, h.Algorithm, h.HistoricalPermit, h.Source, h.Supply)
+	if errors.Is(err, ErrUnknownPool) {
+		historyError(w, 404, "NOT_FOUND", "unknown pool", false)
+		return
+	}
 	if err != nil || ctx.Err() != nil {
 		logger.ErrorContext(ctx, "chart history read failed", "err", errors.Join(err, ctx.Err()))
 		historyError(w, 503, "DEPENDENCY_UNAVAILABLE", "canonical history unavailable", true)
