@@ -10,6 +10,7 @@ import type {
   ChartingLibraryWidgetConstructor,
   ChartingLibraryWidgetOptions,
   IBasicDataFeed,
+  IChartWidgetApi,
   IChartingLibraryWidget,
   ResolutionString,
   TimeFrameItem,
@@ -31,6 +32,7 @@ import {
   CHART_DEFAULT_HEIGHT,
   CHART_MAX_HEIGHT,
   CHART_MIN_HEIGHT,
+  clampChartHeight,
   isChartInterval,
   useChartSettings,
   type ChartInterval,
@@ -149,6 +151,7 @@ export type ChartPalette = Partial<
     | 'barTextActive'
     | 'barChosen'
     | 'barHover'
+    | 'focus'
     | 'up'
     | 'down'
     | 'accent'
@@ -219,6 +222,7 @@ export function readChartPalette(): ChartPalette {
     barTextActive: token('--sl-chart-bar-text-active'),
     barChosen: token('--sl-chart-bar-chosen'),
     barHover: token('--sl-chart-bar-hover'),
+    focus: token('--sl-chart-focus'),
     up: token('--sl-candle-up'),
     down: token('--sl-candle-down'),
     accent: token('--sl-accent'),
@@ -310,19 +314,103 @@ export function chartCssProperties(palette: ChartPalette): Record<string, string
     '--sl-chart-bar-text': palette.barText,
     '--sl-chart-bar-text-active': palette.barTextActive,
     '--sl-chart-bar-chosen': palette.barChosen,
+    '--sl-chart-bar-hover': palette.barHover,
+    '--sl-chart-focus': palette.focus,
+    '--sl-chart-accent': palette.accent,
+    '--sl-chart-on-accent': palette.onAccent,
   };
   for (const [property, color] of Object.entries(roles)) if (color) properties[property] = color;
   return properties;
 }
 
+/**
+ * The library's geometry around the price pane, measured on the library in the chart card: the bar
+ * under the chart and the time scale take 69 px of the chart's height; the legend's text starts
+ * 7 px below the pane's top and a line is 19 px; below about 800 px of width the close, the change
+ * and the percentage wrap onto a second line; the last-price label is a 20 px pill on the close.
+ */
+const CHART_CHROME_PX = 69;
+const LEGEND_TOP_PX = 7;
+const LEGEND_LINE_PX = 19;
+const LEGEND_ONE_LINE_MIN_WIDTH = 800;
+const LAST_PRICE_LABEL_HALF_PX = 10;
+const LEGEND_GAP_PX = 4;
+/** Room under the lowest candle: clear of the time scale and of the library's logo, which sits
+ *  in the pane's lower left corner from 13 to 46 px above the time scale. */
+const CHART_BOTTOM_CLEARANCE_PX = 50;
+
+/** The price pane's auto-scale margins, in percent of the pane's height. */
+export interface ChartPaneMargins {
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Pane margins (the library's `paneProperties.topMargin` / `bottomMargin`) that keep the highest
+ * candle and the last-price label below the legend's last line at every width, and the lowest
+ * candle clear of the time scale. A width that is not known yet counts as narrow (two lines).
+ */
+export function chartPaneMargins(paneHeight: number, width: number): ChartPaneMargins {
+  const lines = width >= LEGEND_ONE_LINE_MIN_WIDTH ? 1 : 2;
+  const top = LEGEND_TOP_PX + lines * LEGEND_LINE_PX + LEGEND_GAP_PX + LAST_PRICE_LABEL_HALF_PX;
+  const pane = Math.max(paneHeight, 1);
+  return {
+    top: Math.min(Math.ceil((top / pane) * 100), 40),
+    bottom: Math.min(Math.ceil((CHART_BOTTOM_CLEARANCE_PX / pane) * 100), 20),
+  };
+}
+
+/** The pane's height the library will draw at a given chart height, before it reports its own. */
+export function estimatedPaneHeight(chartHeight: number): number {
+  return clampChartHeight(chartHeight) - CHART_CHROME_PX;
+}
+
+function paneMarginOverrides(margins: ChartPaneMargins): Record<string, number> {
+  return {
+    'paneProperties.topMargin': margins.top,
+    'paneProperties.bottomMargin': margins.bottom,
+  };
+}
+
+/** Below this many loaded bars a series opens at a readable width instead of the library's thin default. */
+export const SPARSE_SERIES_BARS = 40;
+/** Bar width (px) and right offset (bars) a sparse series opens with. */
+export const SPARSE_BAR_SPACING = 12;
+export const SPARSE_RIGHT_OFFSET = 3;
+
+/**
+ * Open a sparse series at a readable width, anchored at the right with a few bars of room; a series
+ * with many bars keeps the library's opening view. `current` is asked again once the loaded bars are
+ * counted, so a chart that has gone in the meantime is left alone. Returns whether the view changed.
+ */
+export async function openSparseSeries(
+  chart: Pick<IChartWidgetApi, 'exportData' | 'getTimeScale'>,
+  current: () => boolean = () => true
+): Promise<boolean> {
+  const loaded = await chart.exportData({
+    includeTime: true,
+    includeSeries: true,
+    includedStudies: [],
+  });
+  const bars = loaded.data.length;
+  if (!current() || bars === 0 || bars >= SPARSE_SERIES_BARS) return false;
+  const scale = chart.getTimeScale();
+  scale.setBarSpacing(SPARSE_BAR_SPACING);
+  scale.setRightOffset(SPARSE_RIGHT_OFFSET);
+  return true;
+}
+
 /** Every look-related option handed to the library's widget. */
-export function chartWidgetLook(palette: ChartPalette) {
+export function chartWidgetLook(palette: ChartPalette, margins?: ChartPaneMargins) {
   return {
     custom_font_family: palette.fontFamily,
     custom_css_url: CHART_CHROME_STYLESHEET,
     toolbar_bg: palette.surface,
     loading_screen: { backgroundColor: palette.surface, foregroundColor: palette.accent },
-    overrides: widgetOverrides(palette),
+    overrides: {
+      ...widgetOverrides(palette),
+      ...(margins ? paneMarginOverrides(margins) : {}),
+    } as ChartingLibraryWidgetOptions['overrides'],
     studies_overrides: studiesOverrides(palette),
     disabled_features: [
       'header_widget',
@@ -397,6 +485,9 @@ export default function TvChart({
   const accessibleIntervalRef = useRef<ChartInterval | null>(null);
   const valuationContextRef = useRef('');
   const presentationRef = useRef<ChartMarkPresentation>({ enabled: true });
+  const heightRef = useRef<number>(CHART_DEFAULT_HEIGHT);
+  /** A series still to be opened by the sparse rule: the first paint and every interval change. */
+  const sparsePendingRef = useRef(false);
 
   const { scheme } = useColorMode();
 
@@ -442,6 +533,7 @@ export default function TvChart({
   const interval = settings.interval;
   intervalRef.current = interval;
   const height = heightProp ?? settings.height;
+  heightRef.current = height;
 
   const snapshot = usePoolSnapshot(poolAddress);
   const token = snapshot.data?.token ?? null;
@@ -656,9 +748,11 @@ export default function TvChart({
       event.stopPropagation();
       container.focus();
     };
+    let margins = chartPaneMargins(estimatedPaneHeight(heightRef.current), container.clientWidth);
+    let resize: ResizeObserver | null = null;
     try {
       const palette = readChartPalette();
-      const look = chartWidgetLook(palette);
+      const look = chartWidgetLook(palette, margins);
       const feed: IBasicDataFeed = datafeed;
       const widget = new constructor.widget({
         container: containerRef.current,
@@ -687,7 +781,36 @@ export default function TvChart({
         frame?.contentWindow?.addEventListener('keydown', leaveChart, true);
         applyChartCss(widget, palette);
         const chart = widget.activeChart();
+        // The legend's room follows the pane's real height and the card's width.
+        const fitMargins = () => {
+          if (!active || widgetRef.current !== widget) return;
+          const paneHeight = chart.getPanes()[0]?.getHeight();
+          const next = chartPaneMargins(
+            paneHeight && paneHeight > 0 ? paneHeight : estimatedPaneHeight(heightRef.current),
+            container.clientWidth
+          );
+          if (next.top === margins.top && next.bottom === margins.bottom) return;
+          margins = next;
+          widget.applyOverrides(paneMarginOverrides(next));
+        };
+        fitMargins();
+        if (typeof ResizeObserver !== 'undefined') {
+          resize = new ResizeObserver(() => requestAnimationFrame(fitMargins));
+          resize.observe(container);
+        }
         const viewport = viewportRef.current;
+        // A restored view is the person's own; otherwise the first series opens by the sparse rule.
+        sparsePendingRef.current = viewport?.pool !== poolAddress;
+        const openSeries = () => {
+          if (!sparsePendingRef.current || !active || widgetRef.current !== widget) return;
+          sparsePendingRef.current = false;
+          void openSparseSeries(chart, () => active && widgetRef.current === widget).catch(
+            () => {}
+          );
+        };
+        // A history load (the first, or the new interval's); live bars and later zooms never re-open it.
+        chart.onDataLoaded().subscribe(null, openSeries);
+        if (viewport?.pool !== poolAddress) chart.dataReady(openSeries);
         if (viewport?.pool === poolAddress)
           chart.dataReady(() => {
             const restore = (remaining: number, rightOffset = 0) => {
@@ -726,6 +849,7 @@ export default function TvChart({
         chart.onIntervalChanged().subscribe(null, (next) => {
           if (!active) return;
           const resolution = String(next);
+          sparsePendingRef.current = true;
           if (isChartInterval(resolution) && resolution !== intervalRef.current) {
             intervalRef.current = resolution;
             update({ interval: resolution });
@@ -741,6 +865,7 @@ export default function TvChart({
 
     return () => {
       active = false;
+      resize?.disconnect();
       if (widgetRef.current && chartReadyRef.current) {
         try {
           const current = widgetRef.current.activeChart().getVisibleRange();
@@ -803,8 +928,10 @@ export default function TvChart({
     const widget = widgetRef.current;
     if (widget && chartReadyRef.current) {
       const chart = widget.activeChart();
-      if (String(chart.resolution()) !== interval)
+      if (String(chart.resolution()) !== interval) {
+        sparsePendingRef.current = true;
         void chart.setResolution(interval as ResolutionString);
+      }
       return;
     }
     const datafeed = datafeedRef.current;

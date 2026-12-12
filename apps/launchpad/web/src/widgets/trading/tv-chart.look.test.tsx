@@ -96,6 +96,7 @@ const { MarketClientProvider } = await import('@/page-modules/token/market-sessi
 const { surfaceColor } = await import('@/core/app-foundation/surface-color');
 const { setColorMode } = await import('@/core/app-foundation/color-mode');
 const { default: TvChart } = await import('./tv-chart');
+const { CHART_DEFAULT_HEIGHT, CHART_MAX_HEIGHT, CHART_MIN_HEIGHT, defaultChartSettings, updateChartSettings } = await import('@/widgets/coin/use-chart-settings');
 
 const pool = '0xce20da50f92d21d8bee497910c782e9aa25b6263';
 const stream = 'ws://127.0.0.1:1';
@@ -110,13 +111,41 @@ type Options = Record<string, unknown> & {
   custom_css_url?: string;
 };
 
-/** A stand-in for the library: it records what the chart hands over and reports the studies it was asked to create. */
+/**
+ * The library's own geometry, measured on the real library (v28.3, public/charting_library) in the
+ * chart card with six candles: the price pane is 311 px tall at the default chart height (380 px; the
+ * bar under the chart and the time scale take the rest), the legend's text starts 7 px below the
+ * pane's top and ends 25 px below it on one line (from about 800 px of width) and 44 px below it
+ * on two lines (the close, the change and the percentage wrap under the title on a phone), and
+ * the last-price label is a 20 px pill centred on the last close.
+ */
+const LIBRARY_PANE_AT_DEFAULT_HEIGHT = 311;
+const LIBRARY_CHROME_HEIGHT = 380 - LIBRARY_PANE_AT_DEFAULT_HEIGHT;
+const LEGEND_BOTTOM: Record<number, number> = { 1440: 25, 390: 44 };
+const LAST_PRICE_LABEL_HALF = 10;
+/** The library's logo in the pane's lower left corner reaches 46 px above the time scale; the lowest candle stays under none of it. */
+const BOTTOM_CLEARANCE = 47;
+
+/**
+ * A stand-in for the library: it records what the chart hands over and reports the studies it was
+ * asked to create. Its time scale starts at the library's own opening view (6 px bars, 10 bars of
+ * right offset) and its price pane is as tall as the library draws it in the default chart height.
+ */
 class RecordingWidget {
   static last: RecordingWidget | null = null;
+  /** Bars the next widget's loaded history holds. */
+  static bars = 6;
   readonly options: Options;
   readonly css = new Map<string, string>();
   readonly applied: Record<string, unknown>[] = [];
   readonly studies: string[] = [];
+  /** The price pane's height the next widget reports. */
+  static paneHeight = LIBRARY_PANE_AT_DEFAULT_HEIGHT;
+  bars = RecordingWidget.bars;
+  paneHeight = RecordingWidget.paneHeight;
+  readonly timeScale = { barSpacing: 6, rightOffset: 10, spacingSets: 0, offsetSets: 0 };
+  readonly dataLoaded: (() => void)[] = [];
+  readonly intervalChanged: ((interval: string) => void)[] = [];
   private ready: (() => void)[] = [];
   constructor(options: Options) {
     this.options = options;
@@ -130,14 +159,31 @@ class RecordingWidget {
   applyOverrides(overrides: Record<string, unknown>) { this.applied.push(overrides); }
   applyStudiesOverrides() {}
   remove() {}
+  /** The series finished a history load (a first load, an interval change, or the library's own reload). */
+  loadData() { for (const callback of [...this.dataLoaded]) callback(); }
+  /** The person changes the interval in the chart. */
+  changeInterval(interval: string) { for (const callback of [...this.intervalChanged]) callback(interval); }
   activeChart() {
     const studies = this.studies;
     const subscription = { subscribe() {}, unsubscribe() {} };
+    const watch = <T,>(list: T[]) => ({ subscribe: (_owner: unknown, callback: T) => { list.push(callback); }, unsubscribe: (_owner: unknown, callback: T) => { list.splice(list.indexOf(callback) >>> 0, 1); } });
+    const scale = this.timeScale;
     return {
       getAllStudies: () => studies.map((name, index) => ({ id: String(index), name })),
       createStudy: (name: string) => { studies.push(name); return Promise.resolve(String(studies.length)); },
-      dataReady: () => true,
-      onIntervalChanged: () => subscription,
+      dataReady: (callback?: () => void) => { callback?.(); return true; },
+      onDataLoaded: () => watch(this.dataLoaded),
+      onIntervalChanged: () => watch(this.intervalChanged as unknown[]),
+      exportData: () => Promise.resolve({ schema: [], data: Array.from({ length: this.bars }, (_, index) => new Float64Array([index])), displayedData: [] }),
+      getPanes: () => [{ getHeight: () => this.paneHeight }],
+      getTimeScale: () => ({
+        barSpacing: () => scale.barSpacing,
+        rightOffset: () => scale.rightOffset,
+        setBarSpacing: (value: number) => { scale.barSpacing = value; scale.spacingSets++; },
+        setRightOffset: (value: number) => { scale.rightOffset = value; scale.offsetSets++; },
+        width: () => 1297,
+      }),
+      subscription,
       resolution: () => '5',
       setResolution: () => Promise.resolve(),
       refreshMarks() {},
@@ -150,10 +196,15 @@ class RecordingWidget {
 
 let root: Root | undefined;
 let host: HTMLDivElement | undefined;
+/** The width the chart's container lays out at (the DOM here does no layout). */
+let chartWidth = 1440;
+Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return chartWidth; } });
 
-async function mountChart() {
+async function mountChart({ width = 1440, bars = 6 }: { width?: number; bars?: number } = {}) {
   (window as { TradingView?: unknown }).TradingView = { widget: RecordingWidget };
   RecordingWidget.last = null;
+  RecordingWidget.bars = bars;
+  chartWidth = width;
   const client = new SdkClient({ apiOrigin: origin, identityOrigin: origin, mediaOrigin: origin, streamOrigin: stream, approvedStreamOrigins: [stream], production: false });
   host = document.createElement('div');
   host.className = 'bg-surface-1';
@@ -176,6 +227,8 @@ afterEach(() => {
   host = undefined;
   delete (window as { TradingView?: unknown }).TradingView;
   setColorMode('dark');
+  updateChartSettings(defaultChartSettings);
+  RecordingWidget.paneHeight = LIBRARY_PANE_AT_DEFAULT_HEIGHT;
 });
 afterAll(async () => { server.close(); await closeBrowserSurface(); });
 
@@ -308,4 +361,134 @@ describe('TvChart look', () => {
     expect(widget.css.get('--tv-color-pane-background')).not.toBe(darkSurface);
   }
   it(lastPriceAndCrosshairFollowTheTokens.name, lastPriceAndCrosshairFollowTheTokens, 30_000);
+
+  /**
+   * The tree's browser test of the real library runs only against joined services, so the render
+   * cannot run here: the pane margins handed to the library are checked against the library's
+   * measured geometry instead. With auto scaling the highest candle's top sits the top margin below
+   * the pane's top, and the last-price label (centred on a close no higher than that) at most half a
+   * label above it; both must stay below the legend's last line. The margins do not depend on the
+   * price or market-cap mode: the legend keeps the same lines in both.
+   */
+  async function candlesStayBelowTheLegend() {
+    const effective = (widget: RecordingWidget, key: string) => {
+      let value = widget.options.overrides[key];
+      for (const applied of widget.applied) if (key in applied) value = applied[key];
+      return Number(value);
+    };
+    for (const height of [CHART_DEFAULT_HEIGHT, CHART_MIN_HEIGHT, CHART_MAX_HEIGHT]) {
+      updateChartSettings({ height });
+      const pane = height - LIBRARY_CHROME_HEIGHT;
+      for (const width of [1440, 390]) {
+        const label = `${width} px wide, ${height} px tall`;
+        RecordingWidget.paneHeight = pane;
+        const { widget } = await mountChart({ width });
+        // The first paint (before the chart is ready) and every later fit keep the room.
+        for (const top of [Number(widget.options.overrides['paneProperties.topMargin']), effective(widget, 'paneProperties.topMargin')]) {
+          expect(top, label).toBeGreaterThan(0);
+          const highestCandleTop = (top / 100) * pane;
+          expect(highestCandleTop, label).toBeGreaterThan(LEGEND_BOTTOM[width]);
+          expect(highestCandleTop - LAST_PRICE_LABEL_HALF, label).toBeGreaterThan(LEGEND_BOTTOM[width]);
+        }
+        for (const bottom of [Number(widget.options.overrides['paneProperties.bottomMargin']), effective(widget, 'paneProperties.bottomMargin')])
+          expect((bottom / 100) * pane, label).toBeGreaterThanOrEqual(BOTTOM_CLEARANCE);
+        // Room for the legend, not a squashed series: the candles keep most of the pane.
+        expect(effective(widget, 'paneProperties.topMargin') + effective(widget, 'paneProperties.bottomMargin'), label).toBeLessThanOrEqual(45);
+        act(() => root!.unmount());
+        root = undefined;
+      }
+    }
+    RecordingWidget.paneHeight = LIBRARY_PANE_AT_DEFAULT_HEIGHT;
+  }
+  it(candlesStayBelowTheLegend.name, candlesStayBelowTheLegend, 60_000);
+
+  async function chartHasNoLibraryBlue() {
+    const LIBRARY_BLUE = /#2962ff|#1e53e5|rgba?\(\s*41,\s*98,\s*255|rgba?\(\s*30,\s*83,\s*229/i;
+    for (const width of [1440, 390]) {
+      for (const scheme of ['dark', 'light'] as const) {
+        setColorMode(scheme);
+        const { widget } = await mountChart({ width });
+        const { datafeed: _feed, container: _container, ...options } = widget.options;
+        const handed = JSON.stringify({ options, applied: widget.applied, css: [...widget.css] });
+        expect(handed, `${width} ${scheme}`).not.toMatch(LIBRARY_BLUE);
+        // The focus ring and the hover surface inside the chart's own document are the page's roles.
+        expect(widget.css.get('--sl-chart-focus'), scheme).toBe(role('--sl-focus'));
+        expect(widget.css.get('--sl-chart-bar-hover'), scheme).toBe(role('--sl-surface-hover'));
+        expect(widget.css.get('--tv-color-toolbar-button-background-hover'), scheme).toBe(role('--sl-surface-hover'));
+        expect(widget.css.get('--tv-color-toolbar-button-background-clicked'), scheme).toBe(role('--sl-surface-3'));
+        // Every chart role the stylesheet reads reaches the chart's document.
+        const sheet = readFileSync(join(process.cwd(), 'public/chart-chrome.css'), 'utf8');
+        for (const name of new Set(sheet.match(/--sl-chart-[a-z-]+/g) ?? [])) expect(widget.css.has(name), `${name} ${scheme}`).toBe(true);
+        act(() => root!.unmount());
+        root = undefined;
+      }
+    }
+    const sheet = readFileSync(join(process.cwd(), 'public/chart-chrome.css'), 'utf8');
+    // No colour literal anywhere in the stylesheet.
+    expect(sheet).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|\bblue\b/i);
+    // The price scale's "A" and "L" buttons are hidden: the bar under the chart offers log and auto at every width.
+    expect(sheet).toMatch(/\.price-axis__modeButtons[^{]*\{[^}]*display:\s*none\s*!important/);
+    // Should the library show them anyway, every one of their colours is a chart role: the card
+    // surface, the hairline, muted text, and the chosen one in primary text on the chosen-toggle surface.
+    const buttons = /\[class\*='priceScaleModeButtons-'\][^{]*\{([^}]*)\}/.exec(sheet)?.[1] ?? '';
+    const expected: Record<string, string> = {
+      color: 'bar-text', background: 'surface', border: 'hairline',
+      'background-hover': 'bar-hover', 'border-hover': 'hairline',
+      'background-active': 'bar-chosen', 'border-active': 'hairline',
+      'background-activated': 'bar-chosen', 'background-activated-hover': 'bar-chosen', 'text-activated': 'bar-text-active',
+    };
+    for (const [name, chartRole] of Object.entries(expected))
+      expect(buttons, name).toMatch(new RegExp(`--priceScaleModeButtons-${name}:\\s*var\\(--sl-chart-${chartRole}\\b[^;]*!important`));
+    // Keyboard focus anywhere in the chart's document (the bar's ranges, the scale buttons) rings in the site's colour.
+    expect(sheet).toMatch(/outline-color:\s*var\(--sl-chart-focus\b[^;]*!important/);
+    expect(role('--sl-chart-focus')).toBe(role('--sl-focus'));
+    // The library's dialogs (the date picker behind "Go to") take the site's accent and dark text, not the library's brand colour.
+    for (const name of ['brand', 'btn-brand-primary-default-bg', 'btn-brand-primary-hover-bg', 'btn-brand-primary-active-bg', 'link-primary-default'])
+      expect(sheet, name).toMatch(new RegExp(`--themed-color-${name}:\\s*var\\(--sl-chart-accent\\b[^;]*!important`));
+    expect(sheet).toMatch(/--themed-color-btn-brand-primary-default-content:\s*var\(--sl-chart-on-accent\b[^;]*!important/);
+  }
+  it(chartHasNoLibraryBlue.name, chartHasNoLibraryBlue, 60_000);
+
+  async function sparseSeriesOpensAtAReadableWidth() {
+    const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    const readable = (widget: RecordingWidget) => {
+      expect(widget.timeScale.barSpacing).toBeGreaterThanOrEqual(10);
+      expect(widget.timeScale.barSpacing).toBeLessThanOrEqual(14);
+      expect(widget.timeScale.rightOffset).toBeGreaterThanOrEqual(2);
+      expect(widget.timeScale.rightOffset).toBeLessThanOrEqual(5);
+    };
+    // Six bars: a readable width, a right offset of a few bars, anchored at the right.
+    const { widget } = await mountChart({ bars: 6 });
+    await settle();
+    readable(widget);
+    // The person zooms out and scrolls back; the next live bar and the library's own reloads keep that.
+    widget.timeScale.barSpacing = 4;
+    widget.timeScale.rightOffset = 20;
+    const sets = widget.timeScale.spacingSets + widget.timeScale.offsetSets;
+    widget.bars = 7;
+    act(() => widget.loadData());
+    await settle();
+    act(() => widget.loadData());
+    await settle();
+    expect(widget.timeScale.barSpacing).toBe(4);
+    expect(widget.timeScale.rightOffset).toBe(20);
+    expect(widget.timeScale.spacingSets + widget.timeScale.offsetSets).toBe(sets);
+    // An interval change applies the rule again for the new series.
+    widget.bars = 9;
+    act(() => widget.changeInterval('15'));
+    act(() => widget.loadData());
+    await settle();
+    readable(widget);
+    act(() => root!.unmount());
+    root = undefined;
+    // 500 bars: the library's opening view, untouched.
+    const long = (await mountChart({ bars: 500 })).widget;
+    await settle();
+    act(() => long.loadData());
+    await settle();
+    expect(long.timeScale.spacingSets + long.timeScale.offsetSets).toBe(0);
+    expect(long.timeScale.barSpacing).toBe(6);
+    expect(long.timeScale.rightOffset).toBe(10);
+  }
+  it(sparseSeriesOpensAtAReadableWidth.name, sparseSeriesOpensAtAReadableWidth, 30_000);
 });

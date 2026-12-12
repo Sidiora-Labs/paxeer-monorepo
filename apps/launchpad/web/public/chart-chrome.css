@@ -62,6 +62,84 @@ div[class*='loading-screen'] {
   background: var(--sl-chart-hairline, transparent) !important;
 }
 
+/* The price scale's "A" (auto) and "L" (log) buttons: hidden, because the bar under the chart
+   offers the same two switches (log, auto) at every width the card takes. Should the library show
+   them anyway, they take the chart roles: the card surface, the hairline, muted text, and the
+   chosen one in primary text on the chosen-toggle surface. */
+.price-axis__modeButtons {
+  display: none !important;
+}
+[class*='priceScaleModeButtons-'] {
+  --priceScaleModeButtons-color: var(--sl-chart-bar-text, currentColor) !important;
+  --priceScaleModeButtons-background: var(--sl-chart-surface, transparent) !important;
+  --priceScaleModeButtons-border: var(--sl-chart-hairline, transparent) !important;
+  --priceScaleModeButtons-background-hover: var(--sl-chart-bar-hover, transparent) !important;
+  --priceScaleModeButtons-border-hover: var(--sl-chart-hairline, transparent) !important;
+  --priceScaleModeButtons-background-active: var(--sl-chart-bar-chosen, transparent) !important;
+  --priceScaleModeButtons-border-active: var(--sl-chart-hairline, transparent) !important;
+  --priceScaleModeButtons-background-activated: var(--sl-chart-bar-chosen, transparent) !important;
+  --priceScaleModeButtons-background-activated-hover: var(--sl-chart-bar-chosen, transparent) !important;
+  --priceScaleModeButtons-text-activated: var(--sl-chart-bar-text-active, currentColor) !important;
+}
+
+/* The library's own dialogs and menus (the date picker behind "Go to", its buttons, links and
+   chosen day): the site's accent with dark text where the library would use its brand colour,
+   the chosen-toggle surface for its tinted states, and the site's focus colour for highlights. */
+:root {
+  --themed-color-brand: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-brand-hover: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-brand-active: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-btn-brand-primary-default-bg: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-btn-brand-primary-default-border: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-btn-brand-primary-hover-bg: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-btn-brand-primary-hover-border: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-btn-brand-primary-active-bg: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-btn-brand-primary-active-border: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-btn-brand-secondary-default-border: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-btn-brand-secondary-default-content: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-btn-brand-secondary-hover-bg: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-btn-brand-secondary-hover-border: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-btn-brand-secondary-active-bg: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-btn-brand-secondary-active-border: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-link-primary-default: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-link-primary-hover: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-link-primary-active: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-container-fill-primary-accent: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-container-fill-primary-accent-semi-bold: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-container-fill-primary-accent-bold: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-text-btn-content-brand: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-text-btn-content-hover-brand: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-text-btn-content-active-brand: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-text-btn-content-checked-brand: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-button-content-primary-accent-light-default: var(--sl-chart-accent, currentColor) !important;
+  --themed-color-btn-brand-primary-default-content: var(--sl-chart-on-accent, currentColor) !important;
+  --themed-color-btn-brand-primary-hover-content: var(--sl-chart-on-accent, currentColor) !important;
+  --themed-color-btn-brand-primary-active-content: var(--sl-chart-on-accent, currentColor) !important;
+  --themed-color-btn-brand-secondary-hover-content: var(--sl-chart-on-accent, currentColor) !important;
+  --themed-color-btn-brand-secondary-active-content: var(--sl-chart-on-accent, currentColor) !important;
+  --themed-color-calendar-accent-color: var(--sl-chart-on-accent, currentColor) !important;
+  --themed-color-btn-brand-secondary-default-bg: transparent !important;
+  --themed-color-text-btn-bg-hover-brand: var(--sl-chart-bar-chosen, transparent) !important;
+  --themed-color-text-btn-bg-active-brand: var(--sl-chart-bar-chosen, transparent) !important;
+  --themed-color-text-btn-bg-checked-brand: var(--sl-chart-bar-chosen, transparent) !important;
+  --themed-color-button-fill-border-primary-accent-light-default: var(--sl-chart-bar-chosen, transparent) !important;
+  --themed-color-control-highlight-intent-primary: var(--sl-chart-focus, currentColor) !important;
+  --themed-color-checkbox-focused: var(--sl-chart-focus, currentColor) !important;
+  --ui-lib-nav-button-color-outline: var(--sl-chart-focus, currentColor) !important;
+}
+[class*='lightButton-']::after,
+[class*='underline-tab-']::after {
+  border-color: var(--sl-chart-focus, currentColor) !important;
+}
+
+/* Keyboard focus anywhere in the chart's document (the bar's entries, the scale buttons, menus)
+   rings in the site's focus colour. */
+*,
+*::before,
+*::after {
+  outline-color: var(--sl-chart-focus, currentColor) !important;
+}
+
 /* The legend: muted titles; its values keep the candle colours the library gives them. */
 [data-name='legend-source-title'],
 [data-name='legend-source-description'],
