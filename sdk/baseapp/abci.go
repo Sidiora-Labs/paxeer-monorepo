@@ -56,9 +56,9 @@ func (app *BaseApp) InitChain(ctx context.Context, req *abci.RequestInitChain) (
 	// done after the deliver state and context have been set as it's persisted
 	// to state.
 	if req.ConsensusParams != nil {
-		app.StoreConsensusParams(app.deliverState.ctx, req.ConsensusParams)
-		app.StoreConsensusParams(app.processProposalState.ctx, req.ConsensusParams)
-		app.StoreConsensusParams(app.checkState.ctx, req.ConsensusParams)
+		app.StoreConsensusParams(app.deliverState.Context(), req.ConsensusParams)
+		app.StoreConsensusParams(app.processProposalState.Context(), req.ConsensusParams)
+		app.StoreConsensusParams(app.GetCheckCtx(), req.ConsensusParams)
 	}
 
 	app.SetDeliverStateToCommit()
@@ -67,8 +67,8 @@ func (app *BaseApp) InitChain(ctx context.Context, req *abci.RequestInitChain) (
 		return nil, nil
 	}
 
-	resp := app.initChainer(app.deliverState.ctx, *req)
-	app.initChainer(app.processProposalState.ctx, *req)
+	resp := app.initChainer(app.deliverState.Context(), *req)
+	app.initChainer(app.processProposalState.Context(), *req)
 
 	// In the case of a new chain, AppHash will be the hash of an empty string.
 	// During an upgrade, it'll be the hash of the last committed block.
@@ -270,14 +270,14 @@ func (app *BaseApp) Commit(ctx context.Context) (res *abci.ResponseCommit, err e
 	if app.stateToCommit == nil {
 		panic("no state to commit")
 	}
-	header := app.stateToCommit.ctx.BlockHeader()
+	header := app.stateToCommit.Context().BlockHeader()
 	retainHeight, err := app.GetBlockRetentionHeight(header.Height)
 	if err != nil {
 		return nil, fmt.Errorf("getting block retention height: %w", err)
 	}
 
 	if app.preCommitHandler != nil {
-		if err := app.preCommitHandler(app.stateToCommit.ctx); err != nil {
+		if err := app.preCommitHandler(app.stateToCommit.Context()); err != nil {
 			panic(fmt.Errorf("error when executing commit handler: %s", err))
 		}
 	}
@@ -709,7 +709,7 @@ func (app *BaseApp) CreateQueryContext(height int64, prove bool) (sdk.Context, e
 			)
 	}
 
-	checkStateCtx := app.checkState.Context()
+	checkStateCtx := app.GetCheckCtx()
 	// branch the commit-multistore for safety
 	ctx := sdk.NewContext(
 		cacheMS, checkStateCtx.BlockHeader(), true,
@@ -772,7 +772,7 @@ func (app *BaseApp) GetBlockRetentionHeight(commitHeight int64) (int64, error) {
 	if commitState == nil {
 		commitState = app.deliverState
 	}
-	cp := app.GetConsensusParams(commitState.ctx)
+	cp := app.GetConsensusParams(commitState.Context())
 	if cp != nil && cp.Evidence != nil && cp.Evidence.MaxAgeNumBlocks > 0 {
 		retentionHeight = commitHeight - cp.Evidence.MaxAgeNumBlocks
 	}
@@ -824,7 +824,8 @@ func (app *BaseApp) GetBlockRetentionHeight(commitHeight int64) (int64, error) {
 }
 
 func (app *BaseApp) Simulate(txBytes []byte) (sdk.GasInfo, *sdk.Result, error) {
-	ctx := app.checkState.ctx.WithTxBytes(txBytes).WithConsensusParams(app.GetConsensusParams(app.checkState.ctx))
+	ctx := app.GetCheckCtx()
+	ctx = ctx.WithTxBytes(txBytes).WithConsensusParams(app.GetConsensusParams(ctx))
 	ctx, _ = ctx.CacheContext()
 	tx, err := app.txDecoder(txBytes)
 	if err != nil {
@@ -995,7 +996,7 @@ func (app *BaseApp) ProcessProposal(ctx context.Context, req *abci.RequestProces
 	if app.processProposalState == nil {
 		app.setProcessProposalState(*req.Header)
 	} else {
-		// In the first block, app.processProposalState.ctx will already be initialized
+		// In the first block, app.processProposalState.Context() will already be initialized
 		// by InitChain. Context is now updated with Header information.
 		app.setProcessProposalHeader(*req.Header)
 	}
@@ -1011,7 +1012,7 @@ func (app *BaseApp) ProcessProposal(ctx context.Context, req *abci.RequestProces
 	var cleanMS sdk.CacheMultiStore
 	if app.deliverState != nil {
 		// Block 1: deliverState has InitChain genesis writes not yet committed
-		cleanMS = app.deliverState.ms.CacheMultiStore()
+		cleanMS = app.deliverState.MultiStore().CacheMultiStore()
 	} else {
 		// Blocks 2+: committed root store has everything
 		cleanMS = app.cms.CacheMultiStore()
@@ -1033,12 +1034,12 @@ func (app *BaseApp) ProcessProposal(ctx context.Context, req *abci.RequestProces
 	}()
 
 	if app.processProposalHandler != nil {
-		resp, err = app.processProposalHandler(app.processProposalState.ctx, req)
+		resp, err = app.processProposalHandler(app.processProposalState.Context(), req)
 		if err != nil {
 			return nil, err
 		}
 
-		if cp := app.GetConsensusParams(app.processProposalState.ctx); cp != nil {
+		if cp := app.GetConsensusParams(app.processProposalState.Context()); cp != nil {
 			resp.ConsensusParamUpdates = cp
 		}
 
@@ -1067,7 +1068,7 @@ func (app *BaseApp) FinalizeBlock(ctx context.Context, req *abci.RequestFinalize
 	if app.deliverState == nil {
 		app.setDeliverState(*req.Header)
 	} else {
-		// In the first block, app.deliverState.ctx will already be initialized
+		// In the first block, app.deliverState.Context() will already be initialized
 		// by InitChain. Context is now updated with Header information.
 		app.setDeliverStateHeader(*req.Header)
 	}
@@ -1076,14 +1077,12 @@ func (app *BaseApp) FinalizeBlock(ctx context.Context, req *abci.RequestFinalize
 
 	app.prepareDeliverState(req.Hash)
 
-	// we also set block gas meter to checkState in case the application needs to
-	// verify gas consumption during (Re)CheckTx
-	if app.checkState != nil {
-		app.checkState.SetContext(app.checkState.ctx.WithHeaderHash(req.Hash))
+	if check := app.getState(runTxModeCheck); check != nil {
+		check.setHeaderHash(req.Hash)
 	}
 
 	if app.finalizeBlocker != nil {
-		res, err := app.finalizeBlocker(app.deliverState.ctx, req)
+		res, err := app.finalizeBlocker(app.deliverState.Context(), req)
 		if err != nil {
 			return nil, err
 		}
