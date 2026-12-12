@@ -1,15 +1,19 @@
 import { retryTransientOnly } from './transient-retry';
-import { marketRetryPace } from './retry-pace';
+import { marketRetryPace, rateLimitDelay } from './retry-pace';
 
 type RetryQuery = { state: { error: unknown; fetchFailureReason: unknown } };
-const marketRetryPolicy = {
+export const marketRetryPolicy = {
   ...retryTransientOnly,
   retry: (failureCount: number, error: Error) => {
+    if (rateLimitDelay(error) !== null) return true;
     const pace = marketRetryPace.state(error);
     return (!pace || pace.failures < 5 && marketRetryPace.waiting(error) > 0) && retryTransientOnly.retry(failureCount, error);
   },
-  retryDelay: (failureCount: number, error: Error) => Math.max(retryTransientOnly.retryDelay(failureCount, error), marketRetryPace.delay(error) || 0),
-  refetchInterval: (query: RetryQuery) => marketRetryPace.delay(query.state.error ?? query.state.fetchFailureReason),
+  retryDelay: (failureCount: number, error: Error) => rateLimitDelay(error) ?? Math.max(retryTransientOnly.retryDelay(failureCount, error), marketRetryPace.delay(error) || 0),
+  refetchInterval: (query: RetryQuery) => {
+    const error = query.state.error ?? query.state.fetchFailureReason;
+    return rateLimitDelay(error) === null && marketRetryPace.delay(error);
+  },
   refetchOnWindowFocus: (query: RetryQuery) => {
     const error = query.state.error ?? query.state.fetchFailureReason;
     marketRetryPace.retryNow(error);

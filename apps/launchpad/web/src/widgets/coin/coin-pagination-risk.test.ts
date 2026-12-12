@@ -198,6 +198,8 @@ async function holder_pool_badge_preserves_creator_links_and_wallet_rows() {
   const liveStats = { ...detail.data.stats, spotPriceWad: '2000000000000000000' };
   const view = mount(createElement(HolderStatsContext.Provider, { value: liveStats }, createElement(HoldersTable, { poolAddress: pool, price: 3 })));
   await waitFor(() => view.container.querySelectorAll('tbody tr').length === 3);
+  // Wallet rows can render before the separate creator and token read.
+  await waitFor(() => view.container.querySelector('[data-dev-badge]') !== null);
   const rows = [...view.container.querySelectorAll('tbody tr')];
   const poolRow = rows[0]!;
   const creatorRow = rows[1]!;
@@ -235,7 +237,7 @@ test(holder_pool_badge_preserves_creator_links_and_wallet_rows, holder_pool_badg
 
 async function holder_page_refresh_replaces_balances_and_cursor_chain() {
   const view = mount(createElement(HoldersTable, { poolAddress: pool }));
-  await waitFor(() => holderRow(view, holder) !== null);
+  await waitFor(() => holderRow(view, holder)?.querySelectorAll('td')[1]?.textContent === '1');
   expect(holderRow(view, holder)?.querySelectorAll('td')[1]?.textContent).toBe('1');
   click(view, 'Load more holders');
   await waitFor(() => holderRow(view, oldHolder) !== null);

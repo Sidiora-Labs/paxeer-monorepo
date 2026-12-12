@@ -147,41 +147,6 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
   const logo = image.data?.images?.logo ?? null;
   const allTimeHigh = useMarketCapAllTimeHigh(poolAddress, liveStats, true);
 
-  if (snapshot.isPending) {
-    return (
-      <header data-coin-header="loading" aria-busy="true" className="grid min-h-18 gap-3 p-3">
-        <Skeleton variant="block" width={surfaceSpacing(16)} height={surfaceSpacing(16)} label="coin image" />
-        <div className="flex min-w-0 flex-1 flex-col gap-2 [&>*]:max-w-full"><Skeleton variant="text" width={surfaceSpacing(40)} /><Skeleton variant="text" width={surfaceSpacing(60)} /></div>
-      </header>
-    );
-  }
-  if (snapshot.isError || !data) {
-    // The snapshot failed but the URL already names the pool: keep the header frame (identity row,
-    // address menu, watch/share, valuation row) and degrade only the values to dashes.
-    const status = (snapshot.error as { status?: unknown } | null)?.status;
-    const starredByUrl = watchlist.check(poolAddress);
-    return (
-      <header data-coin-header="degraded" aria-label="Coin header" className={headerClass}>
-        <div data-coin-header-row="identity" className="coin-header-identity flex min-w-0 items-center gap-3">
-          <span aria-hidden="true" className="flex size-avatar-lg shrink-0 items-center justify-center rounded-md bg-surface-3 text-text-faint"><Coins className="size-6" /></span>
-          <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-text" title={poolAddress}><span className="sr-only">Coin </span>{shortAddress(poolAddress)}</h1>
-          <span className="hidden md:inline-flex"><ShortAddress address={poolAddress} explorerHref={explorerHref(poolAddress)} onCopied={() => toast.success('Address copied')} /></span>
-          <IconButton label={starredByUrl ? 'Remove from watchlist' : 'Add to watchlist'} pressed={starredByUrl} icon={<Star className={starredByUrl ? 'fill-current text-accent' : undefined} />} size="sm" onClick={() => watchlist.toggle(poolAddress)} />
-          <IconButton label="Share coin link" icon={<Share2 />} size="sm" onClick={() => { void shareCurrentPage(`Coin on ${PRODUCT_NAME}`); }} />
-          <DropdownMenu label="Coin address" size="sm" items={[
-            { id: 'address', label: 'View pool address', href: explorerHref(poolAddress) ?? undefined },
-            { id: 'share', label: 'Share coin link', icon: <Share2 />, onSelect: () => { void shareCurrentPage(`Coin on ${PRODUCT_NAME}`); } },
-          ]} />
-        </div>
-        <ValuationCluster headline={headline} onToggle={() => setHeadline(current => (current === 'mcap' ? 'price' : 'mcap'))} value={null} reason={null} change={null} figures={[]} notice={<div className="flex shrink-0 items-center gap-2">{notice}<UnavailableState variant="chip" wrap title="This coin" plural="auto" operation="IF_POOL_DETAIL" status={typeof status === 'number' ? status : null} onRetry={() => { void snapshot.refetch(); }} /></div>} />
-      </header>
-    );
-  }
-
-  const symbol = displayCoinText(data.metadata?.displaySymbol ?? token?.symbol, data.pool.tokenAddress);
-  const name = displayCoinText(data.metadata?.displayName ?? token?.name, data.pool.tokenAddress);
-  const pool = data.pool.poolAddress;
-  const starred = watchlist.check(pool);
   // The headline uses total supply; the circulating valuation is available on hover.
   const mcapStat = statsMarketCap(stats);
   const circulating = statsCirculatingMarketCap(stats).value;
@@ -191,9 +156,8 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
   const volume24h = stats ? formatCompactUsd(stats.volume24hRaw, { raw: true, compact: true }) : null;
   const holders = stats?.holderCount !== null && stats?.holderCount !== undefined ? formatCount(stats.holderCount) : null;
   const devShare = stats ? statsShare(stats, 'creator') : null;
-  const socials = (data.metadata?.socialLinks ?? []).map(link => ({ ...link, href: socialHref(link.url) })).filter(link => link.href !== null);
   // While the canonical source is behind, the 24h figures read as of the chain time the stats stand at.
-  const asOfSource = data.quality === 'stale' ? stats?.watermark.observedAt ?? data.watermark?.observedAt ?? null : null;
+  const asOfSource = data?.quality === 'stale' ? stats?.watermark.observedAt ?? data.watermark?.observedAt ?? null : null;
   const asOf = dataAsOfTime(asOfSource) !== null ? asOfSource : null;
   const supply = token?.supplyQuality === 'verified' && token.decimalsQuality === 'verified' && token.decimals !== null && token.totalSupplyRaw ? formatTokenAmount(token.totalSupplyRaw, token.decimals) : null;
   const volumeFigure: HeaderFigure | null = volume24h !== null ? { id: 'volume-24h', label: 'Volume 24h', value: volume24h, asOf } : null;
@@ -210,6 +174,42 @@ export default function TokenHeader({ poolAddress, liveStats, livePrice, now, no
   const headlineValue = headline === 'mcap' ? mcap : price.value;
   const headlineReason = headline === 'mcap' ? mcapStat.reason : price.reason;
 
+  if (snapshot.isPending && !stats) {
+    return (
+      <header data-coin-header="loading" aria-busy="true" className="grid min-h-18 gap-3 p-3">
+        <Skeleton variant="block" width={surfaceSpacing(16)} height={surfaceSpacing(16)} label="coin image" />
+        <div className="flex min-w-0 flex-1 flex-col gap-2 [&>*]:max-w-full"><Skeleton variant="text" width={surfaceSpacing(40)} /><Skeleton variant="text" width={surfaceSpacing(60)} /></div>
+      </header>
+    );
+  }
+  if (!data) {
+    // The snapshot failed but the URL already names the pool: keep the header frame (identity row,
+    // address menu, watch/share, valuation row) and show any verified live figures.
+    const status = (snapshot.error as { status?: unknown } | null)?.status;
+    const starredByUrl = watchlist.check(poolAddress);
+    return (
+      <header data-coin-header="degraded" aria-label="Coin header" className={headerClass}>
+        <div data-coin-header-row="identity" className="coin-header-identity flex min-w-0 items-center gap-3">
+          <span aria-hidden="true" className="flex size-avatar-lg shrink-0 items-center justify-center rounded-md bg-surface-3 text-text-faint"><Coins className="size-6" /></span>
+          <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-text" title={poolAddress}><span className="sr-only">Coin </span>{shortAddress(poolAddress)}</h1>
+          <span className="hidden md:inline-flex"><ShortAddress address={poolAddress} explorerHref={explorerHref(poolAddress)} onCopied={() => toast.success('Address copied')} /></span>
+          <IconButton label={starredByUrl ? 'Remove from watchlist' : 'Add to watchlist'} pressed={starredByUrl} icon={<Star className={starredByUrl ? 'fill-current text-accent' : undefined} />} size="sm" onClick={() => watchlist.toggle(poolAddress)} />
+          <IconButton label="Share coin link" icon={<Share2 />} size="sm" onClick={() => { void shareCurrentPage(`Coin on ${PRODUCT_NAME}`); }} />
+          <DropdownMenu label="Coin address" size="sm" items={[
+            { id: 'address', label: 'View pool address', href: explorerHref(poolAddress) ?? undefined },
+            { id: 'share', label: 'Share coin link', icon: <Share2 />, onSelect: () => { void shareCurrentPage(`Coin on ${PRODUCT_NAME}`); } },
+          ]} />
+        </div>
+        <ValuationCluster headline={headline} onToggle={() => setHeadline(current => (current === 'mcap' ? 'price' : 'mcap'))} value={headlineValue} reason={headlineReason} change={noTradesYet ? null : change24h} figures={figures} asOf={asOf} notice={<div className="flex shrink-0 items-center gap-2">{notice}<UnavailableState variant="chip" wrap title="This coin" plural="auto" operation="IF_POOL_DETAIL" status={typeof status === 'number' ? status : null} onRetry={() => { void snapshot.refetch(); }} /></div>} />
+      </header>
+    );
+  }
+
+  const symbol = displayCoinText(data.metadata?.displaySymbol ?? token?.symbol, data.pool.tokenAddress);
+  const name = displayCoinText(data.metadata?.displayName ?? token?.name, data.pool.tokenAddress);
+  const pool = data.pool.poolAddress;
+  const starred = watchlist.check(pool);
+  const socials = (data.metadata?.socialLinks ?? []).map(link => ({ ...link, href: socialHref(link.url) })).filter(link => link.href !== null);
   return (
     <header data-coin-header="ready" aria-label={`${symbol} header`} className={headerClass}>
       <div data-coin-header-row="identity" className="coin-header-identity flex min-w-0 items-center gap-3 lg:max-w-full lg:shrink-0">

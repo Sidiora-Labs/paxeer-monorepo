@@ -1,15 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import type { ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query-keys';
 import { useOperations } from '@/core/market/operations';
 import { dataAsOfLabel, dataAsOfTime, fetchPlatformMetricsV2, platformAsOf, type PlatformMetricsV2 } from '@/core/market/platform-metrics';
 import { toUnsupported } from '@/core/market/unsupported';
-import { isTransientError, retryTransientOnly } from '@/core/transient-retry';
+import { marketRetryPolicy } from '@/core/cache-policy';
+import { isTransientError } from '@/core/transient-retry';
 import { technicalDetail } from '@/core/user-facing-error';
-import { useRefetchOnAnyEvent } from '@/hooks/market/use-stream-refetch';
+import { followPlatformCommits } from '@/core/market/platform-commits';
+import { useMarketClient } from '@/core/market/client';
 import { UnavailableState } from '@/ui/primitives';
 import { CookiePreferencesButton } from '@/ui/shared/cookie-banner';
 import { formatCount, formatCompactUsd } from '@/utils/format';
@@ -68,9 +70,14 @@ export default function PlatformMetricsFooter() {
     queryKey: queryKeys.platformStats(),
     queryFn: ({ signal }) => fetchPlatformMetricsV2(operations, signal),
     staleTime: 30_000,
-    ...retryTransientOnly,
+    ...marketRetryPolicy,
   });
-  useRefetchOnAnyEvent({ queryKeys: [queryKeys.platformStats()] });
+  const cache = useQueryClient();
+  const origin = useMarketClient().config.apiOrigin;
+  useEffect(() => followPlatformCommits(origin, operations, data => {
+    cache.setQueryData<PlatformMetricsV2>(queryKeys.platformStats(), current =>
+      current && Date.parse(current.generatedAt) > Date.parse(data.generatedAt) ? current : data);
+  }), [cache, operations, origin]);
 
   // A refetch whose transient retries ran out keeps the last-good figures.
   const data = query.data;
