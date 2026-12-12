@@ -1,0 +1,36 @@
+package app
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/db/production/coordinatortest"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/testpki"
+	"os"
+	"testing"
+	"time"
+)
+
+func TestRig(t *testing.T) {
+	check := func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	db := coordinatortest.Bootstrap(t, os.Getenv("TRACEPG"), "api_rest_runtime", "api_sockets_runtime", "ranking_runtime", "stats_runtime", "candles_runtime", "pnl_runtime", "indexer_runtime")
+	dir := os.Getenv("DIR")
+	cred, cert, key, sign, pin := composedStatsCredentials(t)
+	check(os.WriteFile(dir+"/cred", []byte(cred), 0600))
+	check(os.WriteFile(dir+"/cert", []byte(cert), 0600))
+	pki := testpki.New(t)
+	client := pki.Leaf("api", "api.test")
+	peer := pki.Leaf("identity", "identity.test")
+	info := map[string]any{
+		"DB":    map[string]any{"Name": db.Name, "Runtimes": db.Runtimes},
+		"stats": map[string]string{"IDENTITY_MTLS_CLIENT_KEY_PEM": key, "IDENTITY_ASSERTION_SIGNING_KEY": sign, "IDENTITY_MTLS_PEER_CERT_SHA256": pin},
+		"api":   map[string]string{"IDENTITY_CA_FILE": pki.CAFile, "IDENTITY_CLIENT_CERT_FILE": client.CertFile, "IDENTITY_CLIENT_KEY_FILE": client.KeyFile, "IDENTITY_PEER_CERT_SHA256": peer.SHA256, "IDENTITY_SIGNING_KEY": base64.RawStdEncoding.EncodeToString(testpki.Ed25519(t).Private)},
+	}
+	raw, err := json.Marshal(info)
+	check(err)
+	check(os.WriteFile(dir+"/info", raw, 0600))
+	time.Sleep(time.Hour)
+}

@@ -1,0 +1,59 @@
+package app
+
+import (
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/ranking-algo/internal/config"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestPeers(t *testing.T) {
+	dir := t.TempDir()
+	pki := newPKI(t)
+	server := pki.issue(t, rankingDNS, x509.ExtKeyUsageServerAuth)
+	client := pki.issue(t, rankingDNS, x509.ExtKeyUsageClientAuth)
+	gateway := pki.issue(t, gatewayDNS, x509.ExtKeyUsageClientAuth)
+	_ = pki.issue(t, "observer.railway.internal", x509.ExtKeyUsageClientAuth)
+	social := pki.issue(t, visibilityDNS, x509.ExtKeyUsageServerAuth)
+
+	peer, authority := publicationRecoveryVisibilityPeer(t, pki, social, client, map[string]bool{os.Getenv("POOL"): true})
+	authority.Store(true)
+	caBundle := pki.caPEM
+	clientCert, clientKey := client.certPEM, client.keyPEM
+	endpoint := peer.URL + "/internal/v2/social/ranking-visibility"
+	peerDNS, peerPin := visibilityDNS, social.pin()
+
+	files := map[string][]byte{"ca.pem": caBundle, "client.pem": clientCert, "server.pem": server.certPEM}
+	pins := map[string]string{}
+	for name, raw := range files {
+		pins[name] = writeBound(t, filepath.Join(dir, name), raw)
+	}
+	cursor := make([]byte, 32)
+	if _, err := rand.Read(cursor); err != nil {
+		t.Fatal(err)
+	}
+	binding := config.RankingRuntimeBinding{
+		Version: 2, RankingSchema: "ranking", StatsSchema: "stats", SourceSchema: "indexer",
+		SourceStream: sourceStream, ProjectionVersion: projection,
+		CacheNamespace: "snapshots", CursorKeyReference: "TEST_RANKING_CURSOR_KEY",
+		RecoverySchema: "recovery", RecoveryEpoch: 1, RecoveryRegion: "fixture-loopback",
+		EvidenceEndpoint:   "http://127.0.0.1:18409/internal/ranking-evidence",
+		VisibilityEndpoint: endpoint, VisibilityDNS: peerDNS, VisibilityCertSHA256: peerPin,
+		GatewayDNS: gatewayDNS, GatewayCertSHA256: gateway.pin(),
+		CAFile: filepath.Join(dir, "ca.pem"), CASHA256: pins["ca.pem"],
+		ClientCertFile: filepath.Join(dir, "client.pem"), ClientCertSHA256: pins["client.pem"], ClientKeyReference: "TEST_RANKING_CLIENT_KEY_PEM",
+		ServerCertFile: filepath.Join(dir, "server.pem"), ServerCertSHA256: pins["server.pem"], ServerKeyReference: "TEST_RANKING_SERVER_KEY_PEM",
+		MaxAttempts: 10, MaximumReads: 16,
+	}
+
+	data, _ := json.Marshal([]any{binding, map[string]string{"TEST_RANKING_CLIENT_KEY_PEM": string(clientKey), "TEST_RANKING_SERVER_KEY_PEM": string(server.keyPEM), "TEST_RANKING_CURSOR_KEY": base64.RawURLEncoding.EncodeToString(cursor)}})
+	if err := os.WriteFile(os.Getenv("PEERS"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Hour)
+}
