@@ -259,7 +259,10 @@ export default function MyTokenView() {
   const { address } = useAccount();
   return (
     <div className="p-6 text-text space-y-4">
-      <h1 className="text-md font-semibold">My coins</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-md font-semibold">My coins</h1>
+        {address && <Button variant="secondary" size="sm" href="/rewards">Creator fees</Button>}
+      </div>
       {address ? (
         <CreatorPools key={address.toLowerCase()} creator={address} />
       ) : (

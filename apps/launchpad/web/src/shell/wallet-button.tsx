@@ -65,12 +65,14 @@ function useHeaderUsdlBalance(account: Address | null, epoch: number | undefined
       if (visible()) void poll();
       else clearTimeout(timer);
     };
+    window.addEventListener('incipio:fees-claimed', onVisibility);
     document.addEventListener('visibilitychange', onVisibility);
     void poll();
     return () => {
       live = false;
       clearTimeout(timer);
       controller?.abort();
+      window.removeEventListener('incipio:fees-claimed', onVisibility);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [account, key]);

@@ -318,3 +318,9 @@ test(reward_claim_recovery_rejects_uncommitted_or_mismatched_receipts.name, rewa
 test(reward_claim_recovery_preserves_record_when_account_changes_during_receipt_read.name, reward_claim_recovery_preserves_record_when_account_changes_during_receipt_read);
 test(reward_claim_recovery_reopens_reverted_transaction_without_rebroadcast.name, reward_claim_recovery_reopens_reverted_transaction_without_rebroadcast);
 test(reward_claim_recovery_requires_durable_storage_before_wallet_invocation.name, reward_claim_recovery_requires_durable_storage_before_wallet_invocation);
+
+test('rejects preparation for a different NFT before reserving a send', async () => {
+  const active = new RewardClaimRecovery(localStorage, scope, () => context, fixture.client);
+  await expect(active.broadcast('creator:2', fixture.prepared, fixture.provider)).rejects.toThrow('Reward identity mismatch');
+  expect(active.restore()).toBeNull();
+});

@@ -1070,6 +1070,11 @@ func (s *Service) IntervalHistory(ctx context.Context, wallet string, from, to t
 	var raw []byte
 	var observed, start time.Time
 	e = tx.QueryRow(bounded, `SELECT snapshot_id::text,start_at,end_at,release_digest,input_digest,watermark FROM inventory_l16_wallet_ranges_v3 WHERE wallet=$1 AND generation=$2 ORDER BY end_at DESC,snapshot_id DESC LIMIT 1`, wallet, s.authority.generation).Scan(&out.SnapshotID, &start, &observed, &out.ReleaseDigest, &out.InputDigest, &raw)
+	if errors.Is(e, pgx.ErrNoRows) {
+		// Only a missing range is pending. Never invent a snapshot for export.
+		out.Watermark = l17.PendingPortfolio(wallet, time.Now().UTC()).Page.Summary.Watermark
+		return out, nil
+	}
 	if e != nil {
 		return out, e
 	}

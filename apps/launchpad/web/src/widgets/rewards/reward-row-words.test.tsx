@@ -128,3 +128,10 @@ function reward_card_of_another_asset_keeps_the_raw_form() {
   expect(claims).toEqual([]);
 }
 test(reward_card_of_another_asset_keeps_the_raw_form.name, reward_card_of_another_asset_keeps_the_raw_form);
+
+test('cashback ledger distinguishes funded and paid amounts without offering a creator claim', async () => {
+  const { CashbackAward } = await import('./cashback-ledger');
+  const html = renderToString(<CashbackAward row={{ ...reward, programId: 'cashback', rewardId: 'cashback:abc', claimedRaw: '2000000', earnedRaw: '2135000' }} />);
+  expect(bodyText(html)).toMatch(/Funded\s+0.135 USDL.*Paid\s+2 USDL/);
+  expect(html).not.toContain('<button');
+});

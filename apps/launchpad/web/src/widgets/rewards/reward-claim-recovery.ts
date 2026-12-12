@@ -58,7 +58,8 @@ export class RewardClaimRecovery {
     if (!router) throw new Error('Fee settlement authority unavailable');
     if (record) {
       if (record.chainId !== 125 || normalizeAddress(record.owner) !== normalizeAddress(this.scope.session.wallet) || record.authorityRevision !== authority.revision.revisionSha256) throw new Error('Saved reward claim authority changed');
-      validatedRewardClaim(record.prepared.data.transactionRequest, this.scope.session.wallet, router);
+      const { nftId } = validatedRewardClaim(record.prepared.data.transactionRequest, this.scope.session.wallet, router);
+      if (record.rewardId !== `creator:${nftId}`) throw new Error('Reward identity mismatch');
     }
     return authority;
   }

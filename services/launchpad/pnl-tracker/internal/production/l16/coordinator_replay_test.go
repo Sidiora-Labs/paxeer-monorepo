@@ -908,6 +908,10 @@ func TestCoordinatorReplayWalletRangeSchemaMigrated(t *testing.T) {
 	if !from.Before(to) {
 		t.Fatal("recorded market must include a complete hourly prefix")
 	}
+	empty, err := service.IntervalHistory(ctx, "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1", from, to, "1h", 24)
+	if err != nil || empty.Entries == nil || len(empty.Entries) != 0 || empty.SnapshotID != "" || empty.Watermark.Integrity != "pending" {
+		t.Fatal("missing wallet range must return pending history", empty, err)
+	}
 	series, err := service.IntervalHistory(ctx, realMarketCreator, from, to, "1h", 24)
 	if err != nil || series.SnapshotID != summary.SnapshotID || series.Watermark != summary.Watermark || len(series.Entries) != int(to.Sub(from)/time.Hour) || series.InputDigest != snapshot.InputDigest {
 		t.Fatalf("interval consumer cannot read coordinator-migrated producer evidence: %+v %v", series, err)

@@ -10,6 +10,7 @@ import { openAccountMenu } from '@/shell/account-menu-store';
 import { isSignedOutError } from '@/core/market/unsupported';
 import { SignedOutState } from '@/ui/shared/signed-out-state';
 import { MaskedAmount } from './balance-visibility';
+import { isPortfolioPending } from './account-transport';
 import { PortfolioChart } from './portfolio-chart';
 import { portfolioIssue, portfolioWindows, seriesPoints, snapshotDateLine, usePortfolio, useValueHistory, windowDelta, type PortfolioWindow } from './portfolio-transport';
 import { PortfolioIssueState } from './portfolio-issue-state';
@@ -59,8 +60,9 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
   const issue = portfolioIssue(portfolio.loadable, owner);
   const historyIssue = owner ? portfolioIssue(history, true) : null;
   const summary = portfolio.loadable.state === 'ready' ? portfolio.loadable.data.data.summary : null;
-  const valueRaw = summary ? summary.completeValueUsdlRaw ?? summary.pricedSubtotalUsdlRaw : null;
-  const partialValue = !!summary && summary.completeValueUsdlRaw === null;
+  const pending = portfolio.loadable.state === 'ready' && isPortfolioPending(portfolio.loadable.data);
+  const valueRaw = summary && !pending ? summary.completeValueUsdlRaw ?? summary.pricedSubtotalUsdlRaw : null;
+  const partialValue = !pending && !!summary && summary.unpricedAssetCount > 0 && summary.completeValueUsdlRaw === null;
   const decimals = portfolio.loadable.state === 'ready' ? portfolio.loadable.data.decimals : 6;
   const quote = portfolio.loadable.state === 'ready' ? portfolio.loadable.data.quoteAsset : 'USDL';
   const amount = valueRaw !== null ? splitAmount(formatCompactUsd(valueRaw, { raw: true, decimals})) : null;
@@ -82,6 +84,8 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
           <h2 id="portfolio-value-title" className="text-xs font-medium text-text-muted">Portfolio value</h2>
           {portfolio.loadable.state === 'loading' ? (
             <Skeleton width={surfaceSpacing(45)} height={surfaceSpacing(10)} label="Loading portfolio value" className="max-w-full" />
+          ) : pending ? (
+            <p className="text-sm text-text-muted">No portfolio value yet</p>
           ) : amount ? (
             <p data-numeric className="flex items-baseline tabular-nums text-text">
               <MaskedAmount className="inline-flex items-baseline">

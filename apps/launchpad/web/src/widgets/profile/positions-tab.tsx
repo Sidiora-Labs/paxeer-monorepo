@@ -36,12 +36,13 @@ export default function PositionsTab({ walletAddress, canShare, defaultOpen = fa
   const [job, setJob] = useState<{ scope: string; job: ExportJob } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const portfolio = usePrivateAccountQuery(portfolioQuery.name, () => readPortfolio(cursor), cursor ? [cursor] : portfolioQuery.selection, walletAddress);
-  const history = usePrivateAccountQuery('history', () => readInterval(interval), [interval.from, interval.to, interval.interval], walletAddress);
+  const building = portfolio.data ? isPortfolioPending(portfolio.data) : false;
+  const history = usePrivateAccountQuery('history', () => readInterval(interval), [interval.from, interval.to, interval.interval], walletAddress, !building);
   const scope = portfolio.session?.session.sessionId;
   const exportJob = job && job.scope === scope ? job.job : null;
 
   async function exportSelected() {
-    if (!history.data || !scope) return;
+    if (!history.data?.snapshotId || !scope) return;
     try {
       const snapshot = history.data.snapshotId;
       if (exportMutation.current?.snapshot !== snapshot) exportMutation.current = { snapshot, id: crypto.randomUUID() };
@@ -77,7 +78,6 @@ export default function PositionsTab({ walletAddress, canShare, defaultOpen = fa
   }
 
   if (!portfolio.owner) return <p className="px-1 py-2 text-sm text-text-muted">Sign in with this wallet to see your PnL details.</p>;
-  const building = portfolio.data ? isPortfolioPending(portfolio.data) : false;
   const value = building ? undefined : portfolio.data;
   const summary = value?.data.summary;
 
@@ -124,7 +124,7 @@ export default function PositionsTab({ walletAddress, canShare, defaultOpen = fa
           </div>
         ) : null}
 
-        <section aria-labelledby={`${id}-utc`} className="flex flex-col gap-3 rounded-md bg-surface-3 p-3">
+        {!building && <section aria-labelledby={`${id}-utc`} className="flex flex-col gap-3 rounded-md bg-surface-3 p-3">
           <h3 id={`${id}-utc`} className="text-sm font-bold text-text">Date range (UTC)</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormField id={`${id}-from`} label="From (UTC)" surface="surface-2" inputProps={{ type: 'date', value: interval.from.slice(0, 10), onChange: event => setInterval({ ...interval, from: `${event.target.value}T00:00:00.000Z` }) }} />
@@ -135,14 +135,14 @@ export default function PositionsTab({ walletAddress, canShare, defaultOpen = fa
           {history.error ? <><p role="alert" className="text-sm text-danger">{humanError(history.error)}</p><Button variant="secondary" size="sm" onClick={() => { void history.refetch(); }}>Retry history</Button></> : null}
           {history.data ? <NetWorthChart series={history.data} /> : null}
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="sm" disabled={!history.data} onClick={() => void exportSelected()}>Export CSV</Button>
+            <Button variant="secondary" size="sm" disabled={!history.data?.snapshotId} onClick={() => void exportSelected()}>Export CSV</Button>
             {exportJob ? (
               <ExportStatus job={exportJob} onRefresh={refreshExport} onDownload={download} />
             ) : null}
             {canShare && value && summary ? <ShareCardButton ownerAddress={walletAddress} poolAddress={value.data.positions[0]?.tokenAddress ?? walletAddress} snapshotId={summary.snapshotId} /> : null}
           </div>
           {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
-        </section>
+        </section>}
       </section>
     </DisclosureRow>
   );

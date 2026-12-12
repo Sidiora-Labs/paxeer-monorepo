@@ -195,6 +195,11 @@ func (h HTTP) request(w http.ResponseWriter, r *http.Request) (*ProductionServic
 		referralError(w, l18.ErrUnauthorized)
 		return nil, l18.Actor{}, false
 	}
+	// An authenticated dashboard without a configured campaign is empty.
+	// Writes and explicit campaign lookups still require a real service.
+	if r.Method == http.MethodGet && len(h.Services) == 0 && r.URL.RawQuery == "" {
+		return nil, actor, true
+	}
 	service, e := h.service(r)
 	if e != nil {
 		referralError(w, e)
@@ -212,6 +217,10 @@ func (h HTTP) Dashboard(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(ctx)
 	service, actor, ok := h.request(w, r)
 	if !ok {
+		return
+	}
+	if service == nil {
+		_ = json.NewEncoder(w).Encode(l18.ReferralDashboard{Asset: l18.USDL, EligibleRaw: "0", FundedRaw: "0", PendingReviewRaw: "0", PaidRaw: "0", Settlement: l18.RewardSettlementCapability()})
 		return
 	}
 	out, e := service.attribution.Dashboard(ctx, actor.Wallet)

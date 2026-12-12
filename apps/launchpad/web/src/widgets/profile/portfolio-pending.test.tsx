@@ -88,6 +88,8 @@ class TestBrowserWallet {
 const chain = defineChain({ id: 125, name: 'Paxeer', nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 }, rpcUrls: { default: { http: ['http://127.0.0.1:1'] } } });
 const wagmiConfig = createConfig({ chains: [chain], connectors: [injected()], transports: { 125: http('http://127.0.0.1:1', { retryCount: 0, timeout: 500 }) }, ssr: false, multiInjectedProviderDiscovery: false });
 
+const { PortfolioBlock } = await import('./portfolio-block');
+
 function HoldingsTicker() {
   const feed = useHoldingsTicker();
   return <p data-testid="holdings">{feed.state === 'ready' ? feed.emptyText ?? `${feed.chips.length} coins` : feed.state}</p>;
@@ -120,6 +122,7 @@ describe('pending portfolio shared by the four readers', () => {
         <WagmiProvider config={wagmiConfig}>
           <QueryClientProvider client={queryClient}>
             <BalanceVisibilityProvider>
+              <section data-reader="value"><PortfolioBlock wallet={me} isOwner /></section>
               <section data-reader="panel"><PnlPanel /></section>
               <section data-reader="balances"><BalancesCluster /></section>
               <section data-reader="positions"><PositionsTab walletAddress={me} canShare={false} defaultOpen /></section>
@@ -135,7 +138,10 @@ describe('pending portfolio shared by the four readers', () => {
     // Let any late reader settle before counting.
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
     expect(portfolioReads).toEqual(['/v3/me/portfolio?limit=50']);
+    expect(reader('value')).toContain('No portfolio value yet');
+    expect(reader('value')).not.toContain('0 coins have no price');
     expect(reader('positions')).not.toContain('No trades yet');
+    expect(reader('positions')).not.toContain('Export CSV');
     expect(reader('panel')).not.toMatch(/not available|NOT_FOUND|404/);
     expect(reader('ticker')).not.toContain('No coins held yet');
     act(() => root.unmount());

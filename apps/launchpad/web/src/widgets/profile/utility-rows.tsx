@@ -65,7 +65,7 @@ function cashbackTotals(items: readonly Reward[]): CashbackTotal[] {
 }
 
 function cashbackAmount(total: CashbackTotal): string {
-  return total.assetAddress === USDL ? formatUsdl(total.claimableRaw) : `${total.claimableRaw.toString()} raw units of ${shortAddress(total.assetAddress)}`;
+  return total.assetAddress === USDL ? formatUsdl(total.claimableRaw, { fractionDigits: 6, trimFraction: true }) : `${total.claimableRaw.toString()} raw units of ${shortAddress(total.assetAddress)}`;
 }
 
 function CashbackRow({ wallet }: { wallet: string }) {
@@ -86,7 +86,7 @@ function CashbackRow({ wallet }: { wallet: string }) {
   }
   const state = loadable({ status: query.status, data: query.data, error: query.error, refetch: query.refetch }, cashbackOperation);
   if (state.state === 'loading') {
-    return <UtilityRow icon={icon} title={title} caption={<Skeleton width={surfaceSpacing(40)} height={surfaceSpacing(3)} label="cashback balance" />} action={<Button size="sm" variant="primary" disabled>Claim</Button>} />;
+    return <UtilityRow icon={icon} title={title} caption={<Skeleton width={surfaceSpacing(40)} height={surfaceSpacing(3)} label="cashback balance" />} action={null} />;
   }
   if (state.state === 'unsupported') {
     return <UtilityRow icon={icon} title={title} caption={<UnavailableState variant="inline" title="Cashback" operation={state.operation} status={state.status} notServed={state.notServed} error={state.error} className="text-xs" />} action={<Button size="sm" variant="secondary" onClick={() => { void query.refetch(); }}>Try again</Button>} />;
@@ -106,15 +106,15 @@ function CashbackRow({ wallet }: { wallet: string }) {
   }
   const totals = cashbackTotals(state.data.data.items);
   if (totals.length === 0) {
-    return <UtilityRow icon={icon} title={title} caption="No cashback yet. Cashback from your trades shows up here." action={<Button size="sm" variant="primary" disabled>Claim</Button>} />;
+    return <UtilityRow icon={icon} title={title} caption="No cashback yet. Cashback from your trades shows up here." action={null} />;
   }
-  const claimable = totals.some(total => total.claimableRaw > 0n);
+
   return (
     <UtilityRow
       icon={icon}
       title={title}
-      caption={<>Claimable {totals.map((total, index) => <MaskedAmount key={total.assetAddress} className="font-bold text-text tabular-nums">{index > 0 ? ', ' : ''}{cashbackAmount(total)}</MaskedAmount>)}{state.data.nextCursor ? ' (first 50)' : ''}</>}
-      action={<Button size="sm" variant="primary" disabled={!claimable} href={claimable ? `/profile/${wallet.toLowerCase()}?tab=rewards` : undefined}>Claim</Button>}
+      caption={<>Funded {totals.map((total, index) => <MaskedAmount key={total.assetAddress} className="font-bold text-text tabular-nums">{index > 0 ? ', ' : ''}{cashbackAmount(total)}</MaskedAmount>)}{state.data.nextCursor ? ' (first 50)' : ''}</>}
+      action={<Button size="sm" variant="primary" href={`/profile/${wallet.toLowerCase()}?tab=rewards`}>View</Button>}
     />
   );
 }
