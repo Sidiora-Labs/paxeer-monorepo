@@ -226,6 +226,11 @@
   },
   {
     "file": "services/launchpad/pnl-tracker/internal/devreads/snapshot.go",
+    "function": "loadHoldings",
+    "reason": "The connected runtime consumes accounting publications and serves production portfolio and reward routes; this operation belongs to development reads, legacy mutation routes or standalone callers."
+  },
+  {
+    "file": "services/launchpad/pnl-tracker/internal/devreads/snapshot.go",
     "function": "loadPositions",
     "reason": "The connected runtime consumes accounting publications and serves production portfolio and reward routes; this operation belongs to development reads, legacy mutation routes or standalone callers."
   },

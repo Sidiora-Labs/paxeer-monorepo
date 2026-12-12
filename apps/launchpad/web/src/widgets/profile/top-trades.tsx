@@ -8,7 +8,7 @@ import { shortAddress, formatCompactUsd } from '@/utils/format';
 import { useTokenMetadataBatch } from '@/hooks/market/use-token-metadata';
 import { MaskedAmount } from './balance-visibility';
 import { coinHref, tokenIdentity } from './positions-open-closed';
-import { isOpenPosition, portfolioIssue, topTrades, usePortfolio, type PortfolioPosition, type TopTrade } from './portfolio-transport';
+import { isOpenPosition, portfolioIssue, topTrades, usePortfolio, usePositionPages, type PortfolioPosition, type TopTrade } from './portfolio-transport';
 import { PortfolioIssueState } from './portfolio-issue-state';
 import { useProfileIssue } from './profile-issues';
 
@@ -78,9 +78,11 @@ function TradeRow({ trade, name, symbol, logo, poolAddress }: { trade: TopTrade;
  */
 export function TopTrades({ wallet, isOwner, limit = 5, className }: TopTradesProps) {
   const portfolio = usePortfolio(wallet, isOwner);
-  const page = portfolio.loadable.state === 'ready' ? portfolio.loadable.data.data : null;
-  const trades = useMemo(() => (page ? topTrades(page.positions, limit) : []), [page, limit]);
-  const empty = topTradesEmptyCopy(page?.positions ?? [], page?.summary.realizedPnlRaw ?? null, !!page?.next);
+  const first = portfolio.loadable.state === 'ready' ? portfolio.loadable.data : null;
+  const page = first?.data;
+  const pages = usePositionPages(first, wallet, portfolio.owner);
+  const trades = useMemo(() => (page ? topTrades(pages.positions, limit) : []), [page, pages.positions, limit]);
+  const empty = topTradesEmptyCopy(pages.positions, page?.summary.realizedPnlRaw ?? null, pages.hasMore);
   const tokens = useMemo(() => trades.map(trade => trade.position.tokenAddress.toLowerCase()), [trades]);
   const metadata = useTokenMetadataBatch(tokens);
   const state = portfolio.loadable;
@@ -122,7 +124,7 @@ export function TopTrades({ wallet, isOwner, limit = 5, className }: TopTradesPr
                   return <TradeRow key={trade.position.positionId} trade={trade} name={identity.name} symbol={identity.symbol} logo={identity.logo} poolAddress={meta?.pool_address ?? null} />;
                 })}
               </ol>
-              {page?.next ? <p className="px-3 text-xs text-text-faint">Based on the first {page.positions.length} of {page.summary.positionCount} positions.</p> : null}
+              {page && pages.hasMore ? <p className="px-3 text-xs text-text-faint">Based on the first {pages.positions.length} of {page.summary.positionCount} positions.</p> : null}
             </>
           )}
         </div>

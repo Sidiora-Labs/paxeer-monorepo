@@ -140,6 +140,13 @@ func validateWatermark(w Watermark) error {
 	return nil
 }
 func Derive(p Position) (Position, *big.Int, error) {
+	return derive(p, false)
+}
+
+// DeriveDisplay also accepts stats prices for read-only views. Accounting,
+// exports and committed snapshots still require chain-backed marks.
+func DeriveDisplay(p Position) (Position, *big.Int, error) { return derive(p, true) }
+func derive(p Position, display bool) (Position, *big.Int, error) {
 	if e := validateWatermark(p.SourceWatermark); e != nil {
 		return p, nil, e
 	}
@@ -214,26 +221,32 @@ func Derive(p Position) (Position, *big.Int, error) {
 		return p, nil, ErrInvalid
 	}
 	m := p.MarkPrice
-	if m.Source.Kind != "post_swap_spot" || m.Source.AmountBasis != "effective_reserves" || m.Source.SourceEventID == nil || *m.Source.SourceEventID == "" || m.Source.Position == nil || m.Source.Position.ChainID != "125" {
-		return p, nil, ErrInvalid
-	}
-	cp := m.Source.Position
-	if _, e := uint256(cp.Height); e != nil {
-		return p, nil, e
-	}
-	sourceHeight, _ := uint256(cp.Height)
-	snapshotHeight, _ := uint256(p.SourceWatermark.Height)
-	if sourceHeight.Cmp(snapshotHeight) > 0 || (sourceHeight.Cmp(snapshotHeight) == 0 && !strings.EqualFold(cp.BlockHash, p.SourceWatermark.BlockHash)) {
-		return p, nil, ErrInvalid
-	}
-	if _, e := uint256(cp.TransactionIndex); e != nil {
-		return p, nil, e
-	}
-	if _, e := uint256(cp.LogIndex); e != nil {
-		return p, nil, e
-	}
-	if !regexp.MustCompile(`^0x[0-9a-fA-F]{64}$`).MatchString(cp.BlockHash) || !regexp.MustCompile(`^0x[0-9a-fA-F]{64}$`).MatchString(cp.TransactionHash) {
-		return p, nil, ErrInvalid
+	if display && m.Source.Kind == "external_display" {
+		if m.Source.AmountBasis != "provider_display" || m.Source.ProviderID == nil || *m.Source.ProviderID != "launchpad.stats" || m.Source.Position != nil || m.Source.SourceEventID != nil || m.Source.SourceReference == nil {
+			return p, nil, ErrInvalid
+		}
+	} else {
+		if m.Source.Kind != "post_swap_spot" || m.Source.AmountBasis != "effective_reserves" || m.Source.SourceEventID == nil || *m.Source.SourceEventID == "" || m.Source.Position == nil || m.Source.Position.ChainID != "125" {
+			return p, nil, ErrInvalid
+		}
+		cp := m.Source.Position
+		if _, e := uint256(cp.Height); e != nil {
+			return p, nil, e
+		}
+		sourceHeight, _ := uint256(cp.Height)
+		snapshotHeight, _ := uint256(p.SourceWatermark.Height)
+		if sourceHeight.Cmp(snapshotHeight) > 0 || (sourceHeight.Cmp(snapshotHeight) == 0 && !strings.EqualFold(cp.BlockHash, p.SourceWatermark.BlockHash)) {
+			return p, nil, ErrInvalid
+		}
+		if _, e := uint256(cp.TransactionIndex); e != nil {
+			return p, nil, e
+		}
+		if _, e := uint256(cp.LogIndex); e != nil {
+			return p, nil, e
+		}
+		if !regexp.MustCompile(`^0x[0-9a-fA-F]{64}$`).MatchString(cp.BlockHash) || !regexp.MustCompile(`^0x[0-9a-fA-F]{64}$`).MatchString(cp.TransactionHash) {
+			return p, nil, ErrInvalid
+		}
 	}
 	priceObserved, e := time.Parse("2006-01-02T15:04:05.000Z", m.Source.ObservedAt)
 	snapshotObserved, _ := time.Parse("2006-01-02T15:04:05.000Z", p.SourceWatermark.ObservedAt)
@@ -282,6 +295,12 @@ func Derive(p Position) (Position, *big.Int, error) {
 
 // Aggregate is for projection-time work, never request-time whole-wallet scans.
 func Aggregate(wallet, snapshot string, w Watermark, positions []Position) (Summary, error) {
+	return aggregate(wallet, snapshot, w, positions, false)
+}
+func AggregateDisplay(wallet, snapshot string, w Watermark, positions []Position) (Summary, error) {
+	return aggregate(wallet, snapshot, w, positions, true)
+}
+func aggregate(wallet, snapshot string, w Watermark, positions []Position, display bool) (Summary, error) {
 	if e := validateWatermark(w); e != nil {
 		return Summary{}, e
 	}
@@ -297,7 +316,7 @@ func Aggregate(wallet, snapshot string, w Watermark, positions []Position) (Summ
 	seen := map[string]bool{}
 	blocks := map[string]string{w.Height: strings.ToLower(w.BlockHash)}
 	for _, input := range positions {
-		p, value, e := Derive(input)
+		p, value, e := derive(input, display)
 		if e != nil {
 			return s, e
 		}
@@ -313,7 +332,7 @@ func Aggregate(wallet, snapshot string, w Watermark, positions []Position) (Summ
 			return s, ErrConflict
 		}
 		blocks[p.SourceWatermark.Height] = block
-		if p.MarkPrice != nil {
+		if p.MarkPrice != nil && p.MarkPrice.Source.Position != nil {
 			proof := p.MarkPrice.Source.Position
 			block := strings.ToLower(proof.BlockHash)
 			if previous, exists := blocks[proof.Height]; exists && previous != block {

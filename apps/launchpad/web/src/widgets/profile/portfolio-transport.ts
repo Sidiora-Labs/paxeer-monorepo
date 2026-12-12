@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { V2ContractTypes } from '@kindle/sdk';
 import type { ConnectedL17Position, ConnectedPortfolioV3Response } from '@kindle/sdk-v2';
 import { queryKeys } from '@/core/query-keys';
@@ -255,9 +255,10 @@ export interface PositionPages { positions: PortfolioPosition[]; hasMore: boolea
  * first page's snapshot changes.
  */
 export function usePositionPages(first: TrackedPortfolio | null, wallet: string, owner: boolean): PositionPages {
+  const client = useQueryClient();
   const snapshot = first?.data.summary.snapshotId ?? null;
   const account = accountSession();
-  const key = `${wallet.toLowerCase()}:${owner}:${owner ? `${account?.session.sessionId}:${account?.epoch}` : ''}:${snapshot}`;
+  const key = `${wallet.toLowerCase()}:${owner}:${owner ? `${account?.session.sessionId}:${account?.epoch}` : ''}:${snapshot}:${first?.data.next ?? ''}`;
   const current = useRef(key);
   current.current = key;
   const flight = useRef<object | null>(null);
@@ -276,18 +277,28 @@ export function usePositionPages(first: TrackedPortfolio | null, wallet: string,
     const request = {};
     flight.current = request;
     setLoadingMore(true); setMoreError(null);
-    void Promise.resolve().then(() => {
-      if (owner) { requireAccount(wallet); return readPortfolio(next); }
-      return readPublicPortfolio(wallet, next);
+    void client.fetchQuery({
+      queryKey: owner
+        ? ['private-account', account?.session.sessionId, wallet.toLowerCase(), '125', String(account?.epoch), 'portfolio-page', snapshot, next]
+        : queryKeys.publicPortfolio(wallet.toLowerCase(), next),
+      queryFn: ({ signal }) => {
+        if (owner) { requireAccount(wallet); return readPortfolio(next); }
+        return readPublicPortfolio(wallet, next, signal);
+      },
+      staleTime: Infinity,
+      retry: false,
     }).then(page => {
       if (current.current !== key || flight.current !== request) return;
-      if (page.data.summary.snapshotId !== first.data.summary.snapshotId) throw new Error('Your positions changed. Refresh to see more');
+      if (page.data.next === next || page.data.summary.snapshotId !== first.data.summary.snapshotId) throw new Error('Your positions changed. Refresh to see more');
       setExtra(previous => ({ key, pages: previous.key === key ? [...previous.pages, page] : [page] }));
     }).catch((error: unknown) => {
       if (current.current === key && flight.current === request) setMoreError(error instanceof Error ? error : new Error("Couldn't load more positions"));
     }).finally(() => {
       if (current.current === key && flight.current === request) { flight.current = null; setLoadingMore(false); }
     });
-  }, [next, first, owner, wallet, key]);
+  }, [next, first, owner, wallet, key, account, client, snapshot]);
+  useEffect(() => {
+    if (next && !loadingMore && !moreError) loadMore();
+  }, [next, loadingMore, moreError, loadMore]);
   return { positions: useMemo(() => pages.flatMap(page => page.data.positions), [pages]), hasMore: !!next, loadingMore, moreError, loadMore };
 }

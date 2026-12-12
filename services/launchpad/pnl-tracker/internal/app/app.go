@@ -486,6 +486,7 @@ func (a *App) Close() {
 // startBackgroundJobs launches the reconciler loop, draining backlog each tick
 // until ctx is cancelled.
 func (a *App) startBackgroundJobs(ctx context.Context) {
+	go a.watchMarketCommits(ctx)
 	go a.loop(ctx, a.reconcileIn, "pnl reconciler", func(c context.Context) error {
 		// Drain until a tick yields nothing, so a backlog catches up promptly.
 		for {
@@ -553,7 +554,7 @@ func (a *App) backgroundJobPause(ctx context.Context, job string, delay time.Dur
 		}
 	}
 	var wake <-chan struct{}
-	if job == transferJob && delay == time.Second {
+	if (job == transferJob && delay == time.Second) || (job == "pnl reconciler" && delay == a.reconcileIn) {
 		wake = a.inventoryWake
 	}
 	timer := time.NewTimer(delay)
@@ -625,6 +626,7 @@ func runConfigured(parent context.Context, cfg config.Config, logger *slog.Logge
 	runtimeErr := make(chan error, 2)
 	if app.journeys != nil {
 		app.startJourneyJobs(ctx)
+		go app.watchMarketCommits(ctx)
 	}
 	if app.baselineAhead != nil {
 		go func() {
@@ -715,6 +717,28 @@ type inventoryRuntimeDocument struct {
 }
 
 const transferJob = "live canonical wallet transfers"
+
+// A market commit is a hint only. Coalesce bursts and keep the timer for
+// missed messages and Redis outages. The two runtimes have separate consumers.
+func (a *App) watchMarketCommits(ctx context.Context) {
+	if a.redis == nil {
+		return
+	}
+	sub := a.redis.Subscribe(ctx, "launchpad:market:committed:v1")
+	defer sub.Close()
+	messages := sub.Channel()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case _, ok := <-messages:
+			if !ok {
+				return
+			}
+			a.inventoryCommitted()
+		}
+	}
+}
 
 func (a *App) inventoryCommitted() {
 	select {
@@ -932,7 +956,7 @@ func newPnLJourneys(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	if err != nil {
 		return nil, err
 	}
-	portfolio := l17.Service{Repository: repository, Authority: identity, Cache: &l17.RevisionCache{Client: rdb, TTL: 5 * time.Second}, CursorKey: key, ExportsDir: d.ExportsDirectory}
+	portfolio := l17.Service{TransferHoldings: true, Repository: repository, Authority: identity, Cache: &l17.RevisionCache{Client: rdb, TTL: 5 * time.Second}, CursorKey: key, ExportsDir: d.ExportsDirectory}
 	creator, err := l18.NewIndexedCreator(ctx, rpc.Client(), pool, runtime.SourceStream, time.Now, d.RewardManifestDigest, d.RewardRuntimeHashes)
 	if err != nil {
 		return nil, err

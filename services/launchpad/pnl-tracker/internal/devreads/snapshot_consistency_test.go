@@ -113,6 +113,10 @@ func snapshotConsistencySelect(tables snapshotConsistencyTables, sql string) ([]
 	var table string
 	var columns []string
 	switch {
+	case strings.Contains(sql, "SELECT to_regclass("):
+		return []string{"canonical", "stats", "legacy"}, [][]string{{"f", "f", "f"}}, nil
+	case strings.Contains(sql, "WITH held AS"):
+		return []string{"token", "pool", "balance", "decimals", "price"}, nil, nil
 	case strings.Contains(sql, "SELECT pg_advisory_xact_lock("):
 		return []string{"lock"}, [][]string{{""}}, nil
 	case strings.Contains(sql, "SELECT last_processed_block FROM indexer.cursors"):
@@ -277,7 +281,7 @@ func (d *snapshotConsistencyDB) serve(conn net.Conn) {
 					switch col {
 					case "block_number", "block_timestamp", "last_processed_block", "trade_count", "first_buy_ts", "last_trade_ts":
 						oid = 20
-					case "is_buy":
+					case "is_buy", "canonical", "stats", "legacy":
 						oid = 16
 					}
 					fields[i] = pgproto3.FieldDescription{Name: []byte(col), DataTypeOID: oid, DataTypeSize: -1, TypeModifier: -1}

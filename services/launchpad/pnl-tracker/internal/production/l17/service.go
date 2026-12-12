@@ -17,8 +17,8 @@ import (
 var ErrUnavailable = errors.New("portfolio dependency unavailable")
 
 // ErrNoSnapshot reports that no portfolio snapshot has been committed for the
-// wallet yet. It still matches pgx.ErrNoRows, so visitors and the v2 owner
-// route keep answering NOT_FOUND; the v3 owner route answers it with a pending
+// wallet yet. It still matches pgx.ErrNoRows, so the v2
+// routes keep answering NOT_FOUND; the v3 route answers it with a pending
 // portfolio instead.
 var ErrNoSnapshot = fmt.Errorf("portfolio snapshot not built yet: %w", pgx.ErrNoRows)
 
@@ -30,12 +30,13 @@ var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89a
 func validUUID(s string) bool { return uuidPattern.MatchString(s) }
 
 type Service struct {
-	Repository Repository
-	Authority  auth.RequestIdentityAuthority
-	Cache      *RevisionCache
-	CursorKey  []byte
-	ExportsDir string
-	Display    *DisplayProvider
+	TransferHoldings bool
+	Repository       Repository
+	Authority        auth.RequestIdentityAuthority
+	Cache            *RevisionCache
+	CursorKey        []byte
+	ExportsDir       string
+	Display          *DisplayProvider
 }
 
 type PortfolioResponse struct {
@@ -178,7 +179,15 @@ func (s Service) portfolio(ctx context.Context, wallet, token string, limit int,
 			return out, e
 		}
 	}
-	out = PortfolioResponse{Page: page, Errors: map[string][]string{}, QuoteAsset: symbolUSDL, Decimals: 6, Algorithm: Algorithm, OriginDuration: originDuration}
+	out = s.pageResponse(ctx, page, now, originDuration)
+	if s.Cache != nil {
+		_ = s.Cache.SetUntil(ctx, key, out, now, time.Unix(cursor.Expires, 0))
+	}
+	return out, nil
+}
+
+func (s Service) pageResponse(ctx context.Context, page Page, now time.Time, originDuration time.Duration) PortfolioResponse {
+	out := PortfolioResponse{Page: page, Errors: map[string][]string{}, QuoteAsset: symbolUSDL, Decimals: 6, Algorithm: Algorithm, OriginDuration: originDuration}
 	for _, p := range page.Positions {
 		var errs []string
 		if p.BasisQuality != statusComplete {
@@ -198,13 +207,10 @@ func (s Service) portfolio(ctx context.Context, wallet, token string, limit int,
 		display := s.Display.Convert(ctx, *page.Summary.CompleteValueUsdlRaw, now)
 		out.Display = &display
 	}
-	if s.Cache != nil {
-		_ = s.Cache.SetUntil(ctx, key, out, now, time.Unix(cursor.Expires, 0))
-	}
-	return out, nil
+	return out
 }
 
-// PendingPortfolio is the owner's answer while the first snapshot is still
+// PendingPortfolio is the v3 answer while the first snapshot is still
 // being built: no positions, zero subtotals, unknown values and both qualities
 // "pending". The empty snapshot id and zero projection revision bind no
 // cursor, so the caller reads again instead of paging.
@@ -266,8 +272,12 @@ func (s Service) portfolioV3HTTP(w http.ResponseWriter, r *http.Request, wallet 
 		}
 	}
 	now := time.Now().UTC()
-	result, e := s.portfolio(r.Context(), wallet, query.Get("cursor"), limit, now, visitor)
-	if e != nil && !visitor && query.Get("cursor") == "" && errors.Is(e, ErrNoSnapshot) {
+	read := s.portfolio
+	if s.TransferHoldings {
+		read = s.livePortfolio
+	}
+	result, e := read(r.Context(), wallet, query.Get("cursor"), limit, now, visitor)
+	if e != nil && query.Get("cursor") == "" && errors.Is(e, ErrNoSnapshot) {
 		result, e = PendingPortfolio(wallet, now), nil
 	}
 	if e != nil {

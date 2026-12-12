@@ -6,7 +6,7 @@ import { plainCopy, technicalDetail } from '@/core/user-facing-error';
 import { type StatTone, humanError } from '@/ui/primitives';
 import { formatCompactUsd } from '@/utils/format';
 import { MaskedAmount } from './balance-visibility';
-import { portfolioIssue, sumUnrealized, usePortfolio } from './portfolio-transport';
+import { portfolioIssue, sumUnrealized, usePortfolio, usePositionPages } from './portfolio-transport';
 import { PortfolioIssueState } from './portfolio-issue-state';
 import { useProfileIssue } from './profile-issues';
 
@@ -44,9 +44,11 @@ function PnlRow({ label, value, tone, loading }: { label: string; value: ReactNo
  */
 export function PnlSummary({ wallet, isOwner, className }: PnlSummaryProps) {
   const portfolio = usePortfolio(wallet, isOwner);
-  const page = portfolio.loadable.state === 'ready' ? portfolio.loadable.data.data : null;
+  const first = portfolio.loadable.state === 'ready' ? portfolio.loadable.data : null;
+  const page = first?.data;
+  const pages = usePositionPages(first, wallet, portfolio.owner);
   const realizedRaw = page?.summary.realizedPnlRaw !== undefined && page?.summary.realizedPnlRaw !== null ? BigInt(page.summary.realizedPnlRaw) : null;
-  const unrealized = useMemo(() => (page ? sumUnrealized(page.positions, !!page.next) : null), [page]);
+  const unrealized = useMemo(() => (page ? sumUnrealized(pages.positions, pages.hasMore) : null), [page, pages.positions, pages.hasMore]);
   const issue = portfolioIssue(portfolio.loadable, portfolio.owner);
 
   const portfolioLoading = portfolio.loadable.state === 'loading';
@@ -79,7 +81,7 @@ export function PnlSummary({ wallet, isOwner, className }: PnlSummaryProps) {
         <ul className="mt-2 flex flex-col gap-0.5 px-2 pb-1 text-xs text-text-faint">
           {showNote ? <li title={portfolioDetail ?? undefined} data-operation={portfolioDetail ?? undefined}>{portfolio.loadable.state === 'error' ? "Can't load PnL right now." : 'PnL is not available yet.'}</li> : null}
           {page && page.summary.realizedPnlRaw === null ? <li>Realized PnL shows once your full trade history is in.</li> : null}
-          {unrealized?.partial ? <li>Unrealized covers {unrealized.counted} of {page?.positions.length ?? 0} positions; some prices are missing.</li> : null}
+          {unrealized?.partial ? <li>Unrealized covers {unrealized.counted} of {pages.positions.length} positions with available prices and cost basis.</li> : null}
         </ul>
       ) : null}
       </div>

@@ -137,6 +137,12 @@ func TestPublicPortfolioPastExpiry(t *testing.T) {
 		}
 		missing := httptest.NewRecorder()
 		router.ServeHTTP(missing, httptest.NewRequest(http.MethodGet, "/"+version+"/wallets/"+token+"/portfolio", nil))
+		if version == "v3" {
+			if missing.Code != http.StatusOK {
+				t.Fatal(missing.Body.String())
+			}
+			continue
+		}
 		var failure struct {
 			Code string `json:"code"`
 		}

@@ -80,6 +80,13 @@ func (r Reader) snapshot(ctx context.Context, wallet string, withTrades bool) (S
 	if err != nil {
 		return Snapshot{}, nil, err
 	}
+	var holdings map[string]l17.Holding
+	if !withTrades {
+		holdings, err = loadHoldings(ctx, tx, wallet, states)
+		if err != nil {
+			return Snapshot{}, nil, err
+		}
+	}
 	cursor, err := indexerCursor(ctx, tx)
 	if err != nil {
 		return Snapshot{}, nil, err
@@ -113,6 +120,12 @@ func (r Reader) snapshot(ctx context.Context, wallet string, withTrades bool) (S
 		if err != nil {
 			return Snapshot{}, nil, fmt.Errorf("devreads: project %s: %w", token, err)
 		}
+		if h, ok := holdings[token]; ok {
+			position, err = h.Apply(position, wallet, watermark)
+			if err != nil {
+				return Snapshot{}, nil, err
+			}
+		}
 		out.Positions = append(out.Positions, position)
 	}
 	identity, err := json.Marshal(struct {
@@ -124,7 +137,7 @@ func (r Reader) snapshot(ctx context.Context, wallet string, withTrades bool) (S
 		return Snapshot{}, nil, err
 	}
 	out.ID = uuid.NewSHA1(snapshotNamespace, identity).String()
-	out.Summary, err = l17.Aggregate(wallet, out.ID, watermark, out.Positions)
+	out.Summary, err = l17.AggregateDisplay(wallet, out.ID, watermark, out.Positions)
 	if err != nil {
 		return Snapshot{}, nil, err
 	}
@@ -260,4 +273,59 @@ func (r Reader) watermark(ctx context.Context, cursor, maxBlock, trades int64) (
 		ObservedAt:         block.Timestamp.UTC().Format(observedLayout),
 		Integrity:          "healthy",
 	}, nil
+}
+
+// Read all balances in the trade snapshot's transaction. Older development
+// databases may have only the swap projection. Never combine its deltas with
+// canonical transfer balances, including the implicit zero after a full send.
+func loadHoldings(ctx context.Context, tx pgx.Tx, wallet string, states map[string]*tokenState) (map[string]l17.Holding, error) {
+	var canonical, stats, legacy bool
+	err := tx.QueryRow(ctx, `SELECT to_regclass('stats_transfer_holdings.balances') IS NOT NULL, to_regclass('stats.pool_stats') IS NOT NULL, to_regclass('stats.pool_holders') IS NOT NULL`).Scan(&canonical, &stats, &legacy)
+	if err != nil {
+		return nil, err
+	}
+	if !canonical && !stats && !legacy {
+		return nil, nil
+	}
+	tokens := make([]string, 0, len(states))
+	for token := range states {
+		tokens = append(tokens, token)
+	}
+	source := `SELECT unnest($2::text[]) token,NULL::text balance,18 decimals WHERE $1::text<>''`
+	if canonical {
+		source = `SELECT t.token,coalesce(b.balance,0)::text balance,t.decimals
+ FROM stats_transfer_holdings.tokens t LEFT JOIN stats_transfer_holdings.balances b ON b.token=t.token AND b.address=$1
+ WHERE t.coverage='complete' AND (b.balance>0 OR t.token=ANY($2::text[]))
+ UNION ALL SELECT u.token,NULL,18 FROM unnest($2::text[]) u(token) WHERE NOT EXISTS(SELECT 1 FROM stats_transfer_holdings.tokens t WHERE t.token=u.token AND t.coverage='complete')`
+	} else if legacy {
+		source = `SELECT lower(i.token_address) token,h.balance,18 decimals FROM stats.pool_holders h JOIN indexer.pools i USING(pool_address)
+ WHERE h.holder_address=$1 AND h.balance::numeric>0 AND NOT lower(i.token_address)=ANY($2::text[])
+ UNION ALL ` + source
+	}
+	price, join := "''", ""
+	if stats {
+		price = "coalesce(nullif(s.price,'0'),'')"
+		join = " LEFT JOIN stats.pool_stats s ON s.pool_address=i.pool_address"
+	}
+	rows, err := tx.Query(ctx, `WITH held AS (`+source+`) SELECT h.token,coalesce(i.pool_address,''),coalesce(h.balance,''),h.decimals,`+price+`
+ FROM held h LEFT JOIN indexer.pools i ON i.token_address=h.token`+join+` ORDER BY h.token,i.pool_address`, wallet, tokens)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]l17.Holding{}
+	for rows.Next() {
+		var h l17.Holding
+		if err = rows.Scan(&h.Token, &h.Pool, &h.Balance, &h.Decimals, &h.PriceWad); err != nil {
+			return nil, err
+		}
+		if out[h.Token].PriceWad != "" {
+			continue
+		}
+		out[h.Token] = h
+		if states[h.Token] == nil {
+			states[h.Token] = &tokenState{new(big.Int), new(big.Int), new(big.Int)}
+		}
+	}
+	return out, rows.Err()
 }

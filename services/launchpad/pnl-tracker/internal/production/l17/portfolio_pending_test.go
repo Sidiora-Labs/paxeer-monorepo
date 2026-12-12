@@ -9,8 +9,8 @@ import (
 )
 
 // An enrolled owner whose first snapshot is still being built reads a pending
-// portfolio (200, empty positions), not NOT_FOUND. Visitors still get
-// NOT_FOUND for a wallet without a snapshot, and the first committed snapshot
+// portfolio (200, empty positions), not NOT_FOUND. Visitors also get
+// a pending answer for a wallet without a snapshot, and the first committed snapshot
 // replaces the pending answer.
 func TestPortfolioPendingForEnrolledOwnerWithoutSnapshot(t *testing.T) {
 	repository := phase2Repository(t)
@@ -64,14 +64,12 @@ func TestPortfolioPendingForEnrolledOwnerWithoutSnapshot(t *testing.T) {
 		t.Fatal("pending watermark", watermark, err)
 	}
 
-	// A visitor has no enrollment: a wallet without a snapshot is still absent.
+	// Public reads use the same pending envelope without enrollment.
 	visitor := httptest.NewRecorder()
 	router.ServeHTTP(visitor, httptest.NewRequest(http.MethodGet, "/v3/wallets/"+principal.Wallet+"/portfolio", nil))
-	var failure struct {
-		Code string `json:"code"`
-	}
-	if err := json.Unmarshal(visitor.Body.Bytes(), &failure); err != nil || visitor.Code != http.StatusNotFound || failure.Code != "NOT_FOUND" {
-		t.Fatal("visitor without snapshot", visitor.Code, visitor.Body.String(), err)
+	var pending PortfolioResponse
+	if err := json.Unmarshal(visitor.Body.Bytes(), &pending); err != nil || visitor.Code != http.StatusOK || pending.Page.Summary.PricingQuality != "pending" || pending.Page.Positions == nil {
+		t.Fatal(visitor.Code, visitor.Body.String(), err)
 	}
 
 	// The first committed snapshot replaces the pending answer at once.

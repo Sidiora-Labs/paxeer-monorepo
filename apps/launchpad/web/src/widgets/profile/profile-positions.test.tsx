@@ -71,8 +71,8 @@ function profile(wallet: string, pools: { poolAddress: string; tokenAddress: str
 }
 
 const pnl = await serve(url => {
-  // The trade-built snapshot: the creator never traded, so the creation allocation is not a position.
-  if (url.startsWith(`/v3/wallets/${creator}/portfolio`)) return { status: 200, body: portfolio(creator, [], '0') };
+  // Holdings arrive with the portfolio even when the wallet has never traded.
+  if (url.startsWith(`/v3/wallets/${creator}/portfolio`)) return { status: 200, body: portfolio(creator, [position(creator, tokenC, '398480000000000000000000', '0', null)], '0') };
   if (url.startsWith(`/v3/wallets/${unknownCreator}/portfolio`)) return { status: 200, body: portfolio(unknownCreator, [], '0') };
   // Bought, then sold part of it: still holds coins, with a realized loss of $0.14.
   if (url.startsWith(`/v3/wallets/${seller}/portfolio`)) return { status: 200, body: portfolio(seller, [position(seller, tokenS, '900000000000000000000', '-140000', '0')], '-140000') };
@@ -153,14 +153,14 @@ describe('wallet profile agrees with what the wallet holds and has sold', () => 
     const rows = held.container.querySelectorAll('ul[aria-label="Open positions"] > li');
     expect(rows).toHaveLength(1);
     expect(rows[0].textContent).toContain('398.48K');
-    expect(rows[0].textContent).toContain('Creator allocation');
+    expect(stats.paths).toHaveLength(0);
     expect(held.container.textContent).not.toContain('does not hold any coins');
     unmount(held);
 
     // The held balance cannot be read: the empty text must not claim the wallet holds nothing.
     const unknown = mount(<PositionsOpenClosed wallet={unknownCreator} mode="open" isOwner={false} />);
     await waitFor(() => unknown.container.querySelector('[data-profile-empty]') !== null, 6000);
-    expect(unknown.container.textContent).toBe('This wallet has no open positions from trades.');
+    expect(unknown.container.textContent).toBe('This wallet has no open positions.');
     expect(unknown.container.textContent).not.toMatch(/does not hold any coins|holds no coins/);
     unmount(unknown);
   });

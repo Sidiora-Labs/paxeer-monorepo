@@ -80,7 +80,7 @@ function tab(name: Tab, isOwner: boolean): React.ReactElement {
 
 /** One sentence per tab and role; the owner's ends with a quiet link that does what the old button did. */
 const expected: Record<Tab, { owner: string; visitor: string; ownerLink: string | null }> = {
-  open: { owner: 'No open positions yet, browse coins.', visitor: 'This wallet has no open positions from trades.', ownerLink: '/explore' },
+  open: { owner: 'No open positions yet, browse coins.', visitor: 'This wallet has no open positions.', ownerLink: '/explore' },
   closed: { owner: 'No closed positions yet.', visitor: "This wallet hasn't closed a position yet.", ownerLink: null },
   replies: { owner: 'No replies yet, browse coins.', visitor: "This wallet hasn't replied to any coins yet.", ownerLink: '/explore' },
   activity: { owner: 'No activity yet, browse coins.', visitor: "This wallet hasn't moved any coins yet.", ownerLink: '/explore' },

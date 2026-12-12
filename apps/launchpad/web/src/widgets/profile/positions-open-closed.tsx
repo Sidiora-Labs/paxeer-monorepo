@@ -3,15 +3,10 @@
 import { displayCoinText } from '@/utils/coin-text';
 import { useMemo } from 'react';
 import Link from 'next/link';
-import { useQueries, useQuery } from '@tanstack/react-query';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
-import { queryKeys } from '@/core/query-keys';
-import { marketCachePolicy } from '@/core/cache-policy';
-import { browserStatsClient } from '@/core/market/client';
-import { loadHoldersPage, type HoldersPage } from '@/core/market/use-holders';
 import { cn } from '@/lib/utils';
 import { Avatar, ErrorState, LoadMore, Skeleton, UnavailableState } from '@/ui/primitives';
-import { formatTokenAmount, shortAddress, formatCompactUsd } from '@/utils/format';
+import { formatPrice, formatTokenAmount, shortAddress, formatCompactUsd } from '@/utils/format';
 import { useTokenMetadataBatch } from '@/hooks/market/use-token-metadata';
 import type { TokenMetadata } from '@/widgets/home/types';
 import { poolPath } from '@/core/app-foundation/navigation';
@@ -21,8 +16,6 @@ import { MaskedAmount } from './balance-visibility';
 import { isOpenPosition, portfolioIssue, positionValueRaw, usePortfolio, usePositionPages, type PortfolioPosition } from './portfolio-transport';
 import { PortfolioIssueState } from './portfolio-issue-state';
 import { CollectedPlaceholder, useProfileIssue } from './profile-issues';
-import { AccountApiError, extendedProfile } from './account-transport';
-import { toProfileIdentity, type ProfileIdentity } from './use-profile-data';
 
 export interface PositionsOpenClosedProps {
   wallet: string;
@@ -71,7 +64,12 @@ function PositionResult({ raw, label }: { raw: bigint | null; label: string }) {
 }
 
 function PositionRow({ position, identity, poolAddress, mode, owner }: { position: PortfolioPosition; identity: TokenIdentity; poolAddress: string | null; mode: 'open' | 'closed'; owner: boolean }) {
-  const decimals = identity.decimals ?? position.markPrice?.baseAsset.decimals ?? null;
+  const mark = position.markPrice;
+  const decimals = mark?.baseAsset.decimals ?? identity.decimals;
+  const reference = mark?.source.sourceReference;
+  const pool = poolAddress ?? (reference?.startsWith('pool:') ? reference.slice(5) : null);
+  const price = mark && position.pricingQuality === 'priced' && BigInt(mark.denominator) > 0n
+    ? formatPrice(((BigInt(mark.numerator) * 10n ** 18n) / BigInt(mark.denominator)).toString()) : null;
   const valueRaw = positionValueRaw(position);
   const result = mode === 'open' ? position.unrealizedPnlRaw : position.realizedPnlRaw;
   const resultRaw = result === null ? null : BigInt(result);
@@ -79,14 +77,15 @@ function PositionRow({ position, identity, poolAddress, mode, owner }: { positio
   const dust = valueRaw !== null && valueRaw > 0n && valueRaw < 10_000n;
   return (
     <li>
-      <Link prefetch={false} href={coinHref(position.tokenAddress, poolAddress)} className={cn('flex min-h-list-row min-w-0 items-center gap-3 rounded-sm px-3 py-1.5 transition-colors duration-fast hover:bg-surface-1', resultRaw !== null && resultRaw > 0n && 'sl-row-wash-up', resultRaw !== null && resultRaw < 0n && 'sl-row-wash-down')}>
+      <Link prefetch={false} href={coinHref(position.tokenAddress, pool)} className={cn('flex min-h-list-row min-w-0 items-center gap-3 rounded-sm px-3 py-1.5 transition-colors duration-fast hover:bg-surface-1', resultRaw !== null && resultRaw > 0n && 'sl-row-wash-up', resultRaw !== null && resultRaw < 0n && 'sl-row-wash-down')}>
         <Avatar src={identity.logo} name={identity.symbol ?? identity.name} size="lg" shape="square" decorative />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-base font-semibold text-text" title={identity.name}>{identity.name}</span>
           <span className="flex min-w-0 items-baseline gap-2 text-sm text-text-muted">
-            <span className="min-w-0 truncate" title={position.tokenAddress}>{identity.symbol ?? shortAddress(position.tokenAddress, 6, 4)}</span>
+            <span className="min-w-0 truncate" title={position.tokenAddress}>{identity.symbol ?? (identity.known ? shortAddress(position.tokenAddress, 6, 4) : null)}</span>
             {mode === 'open' ? <MaskedAmount className="min-w-0 truncate tabular-nums"><span className="sr-only">Quantity </span>{decimals !== null ? formatTokenAmount(position.balanceRaw, decimals) : `${position.balanceRaw} raw`}</MaskedAmount> : <span className="min-w-0 truncate"><span className="sr-only">Basis </span>{position.realizedBasisQuality}</span>}
           </span>
+          {price && mode === 'open' ? <span className="text-xs tabular-nums text-text-muted">{price} per coin</span> : null}
           {mode === 'open' && owner ? <span className="text-xs font-medium text-text-muted">Sell</span> : null}
         </span>
         <span className="flex min-w-0 max-w-full flex-col items-end gap-0.5 text-right">
@@ -94,83 +93,7 @@ function PositionRow({ position, identity, poolAddress, mode, owner }: { positio
           <Amount raw={valueRaw} className={cn(dust && 'text-text-faint')} />
           {valueRaw === null ? <span className="text-2xs text-text-faint">no price yet</span> : null}
           <PositionResult raw={resultRaw} label={mode === 'open' ? 'Unrealized' : 'Realized'} />
-          {mode === 'closed' ? <span className="text-xs text-text-muted"><span className="sr-only">Known realized </span><Amount raw={knownRealized} signed className="text-xs font-medium" /></span> : null}
-        </span>
-      </Link>
-    </li>
-  );
-}
-
-/** A coin the wallet holds outside its trade-built positions: its creation allocation, read from the coin's holder list. */
-export interface HeldBalance { tokenAddress: string; poolAddress: string; balanceRaw: string }
-
-const MAX_CREATED_COINS = 10;
-
-/** The wallet's balance on one holder page: the transfer-coverage row first, else the share row. */
-export function holderBalance(page: HoldersPage, wallet: string): string | null {
-  const address = wallet.toLowerCase();
-  const row = page.rows.find(entry => entry.wallet.toLowerCase() === address);
-  const balance = row?.balanceRaw ?? page.legacyShare?.[address]?.balance ?? null;
-  return balance !== null && /^[1-9][0-9]*$/.test(balance) ? balance : null;
-}
-
-/**
- * Balances of the coins this wallet created (published profile `creatorPools`)
- * that the trade-built portfolio snapshot does not list as open. The snapshot
- * is built from trades, so a creation allocation the wallet never bought is
- * not in it; the coin's holder list on the stats host does carry it.
- */
-function useCreatedCoinBalances(wallet: string, enabled: boolean): HeldBalance[] {
-  const address = wallet.toLowerCase();
-  const profile = useQuery<ProfileIdentity | null>({
-    queryKey: queryKeys.userProfile(address),
-    queryFn: async ({ signal }) => {
-      try {
-        return toProfileIdentity((await extendedProfile(address, signal)).data.profile);
-      } catch (error) {
-        if (error instanceof AccountApiError && error.status === 404) return null;
-        throw error;
-      }
-    },
-    retry: false,
-    enabled: enabled && /^0x[0-9a-f]{40}$/.test(address),
-    staleTime: 30_000,
-  });
-  const statsClient = browserStatsClient();
-  const pools = useMemo(() => (profile.data?.creatorPools ?? [])
-    .filter(pool => /^0x[0-9a-fA-F]{40}$/.test(pool.poolAddress) && /^0x[0-9a-fA-F]{40}$/.test(pool.tokenAddress))
-    .slice(0, MAX_CREATED_COINS), [profile.data]);
-  const holders = useQueries({
-    queries: pools.map(pool => ({
-      queryKey: queryKeys.holders(statsClient?.config.apiOrigin ?? '', pool.poolAddress.toLowerCase(), null),
-      queryFn: ({ signal }: { signal: AbortSignal }) => loadHoldersPage(pool.poolAddress.toLowerCase(), null, signal, statsClient),
-      enabled: enabled && statsClient !== null,
-      ...marketCachePolicy.holders,
-      retryOnMount: false,
-    })),
-  });
-  return pools.flatMap((pool, index) => {
-    const page = holders[index]?.data;
-    const balanceRaw = page ? holderBalance(page, address) : null;
-    return balanceRaw ? [{ tokenAddress: pool.tokenAddress.toLowerCase(), poolAddress: pool.poolAddress.toLowerCase(), balanceRaw }] : [];
-  });
-}
-
-function HeldBalanceRow({ held, identity }: { held: HeldBalance; identity: TokenIdentity }) {
-  return (
-    <li>
-      <Link prefetch={false} href={coinHref(held.tokenAddress, held.poolAddress)} className="flex min-h-list-row min-w-0 items-center gap-3 rounded-sm px-3 py-1.5 transition-colors duration-fast hover:bg-surface-1">
-        <Avatar src={identity.logo} name={identity.symbol ?? identity.name} size="lg" shape="square" decorative />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-base font-semibold text-text" title={identity.name}>{identity.name}</span>
-          <span className="flex min-w-0 items-baseline gap-2 text-sm text-text-muted">
-            <span className="min-w-0 truncate" title={held.tokenAddress}>{identity.symbol ?? shortAddress(held.tokenAddress, 6, 4)}</span>
-            <MaskedAmount className="min-w-0 truncate tabular-nums"><span className="sr-only">Quantity </span>{identity.decimals !== null ? formatTokenAmount(held.balanceRaw, identity.decimals) : `${held.balanceRaw} raw`}</MaskedAmount>
-          </span>
-        </span>
-        <span className="flex min-w-0 max-w-full flex-col items-end gap-0.5 text-right">
-          <span className="text-sm font-medium text-text-muted">Creator allocation</span>
-          <span className="text-2xs text-text-faint">not in portfolio value</span>
+          {mode === 'closed' && resultRaw === null ? <span className="text-xs text-text-muted"><span className="sr-only">Known realized </span><Amount raw={knownRealized} signed className="text-xs font-medium" /></span> : null}
         </span>
       </Link>
     </li>
@@ -199,10 +122,9 @@ export function ProfileEmptyLine({ text, action, spacing = 'tab' }: { text: stri
 /** Empty-tab line: the owner gets a next step, a visitor gets a neutral sentence about the wallet. */
 export function positionsEmptyCopy(mode: 'open' | 'closed', owner: boolean): { text: string; action: ProfileEmptyAction | null } {
   if (mode === 'open') {
-    // Positions are built from trades: coins the wallet got without a trade (a creation allocation) may be missing, so never claim it holds nothing.
     return owner
       ? { text: 'No open positions yet', action: { href: '/explore', label: 'browse coins' } }
-      : { text: 'This wallet has no open positions from trades', action: null };
+      : { text: 'This wallet has no open positions', action: null };
   }
   return owner
     ? { text: 'No closed positions yet', action: null }
@@ -215,18 +137,14 @@ export function positionsEmptyCopy(mode: 'open' | 'closed', owner: boolean): { t
  * owner, GET /v3/wallets/{wallet}/portfolio for everyone else), token
  * identity from the metadata batch. The snapshot carries no trade count or
  * close time, so closed rows show the realized figures it does carry. The
- * snapshot is built from trades, so the Open tab adds the balance of each coin
- * the wallet created from that coin's holder list when the snapshot omits it.
+ * service includes transfers and allocations in the same snapshot.
  */
 export function PositionsOpenClosed({ wallet, mode, isOwner, className }: PositionsOpenClosedProps) {
   const portfolio = usePortfolio(wallet, isOwner);
   const first = portfolio.loadable.state === 'ready' ? portfolio.loadable.data : null;
   const pages = usePositionPages(first, wallet, portfolio.owner);
   const rows = useMemo(() => pages.positions.filter(position => (mode === 'open' ? isOpenPosition(position) : !isOpenPosition(position))), [pages.positions, mode]);
-  const createdBalances = useCreatedCoinBalances(wallet, mode === 'open' && portfolio.loadable.state === 'ready');
-  // Held coins the snapshot does not list as open; only once every page is loaded, so a later page cannot list the same coin again.
-  const held = useMemo(() => (mode !== 'open' || pages.hasMore ? [] : createdBalances.filter(balance => !rows.some(row => row.tokenAddress.toLowerCase() === balance.tokenAddress))), [mode, pages.hasMore, createdBalances, rows]);
-  const tokens = useMemo(() => [...rows.map(row => row.tokenAddress.toLowerCase()), ...held.map(balance => balance.tokenAddress)], [rows, held]);
+  const tokens = useMemo(() => rows.map(row => row.tokenAddress.toLowerCase()), [rows]);
   const metadata = useTokenMetadataBatch(tokens);
   const issue = portfolioIssue(portfolio.loadable, portfolio.owner);
   const failed = !issue && portfolio.loadable.state === 'error' && !(portfolio.owner && isSignedOutError(portfolio.loadable.error));
@@ -244,7 +162,7 @@ export function PositionsOpenClosed({ wallet, mode, isOwner, className }: Positi
     return <ErrorState title="Can't load positions right now" message="Check your connection and try again" onRetry={portfolio.loadable.retry} className={className} />;
   }
 
-  if (rows.length === 0 && held.length === 0 && !pages.hasMore) {
+  if (rows.length === 0 && !pages.hasMore) {
     const copy = positionsEmptyCopy(mode, isOwner ?? portfolio.owner);
     return <div className={className}><ProfileEmptyLine text={copy.text} action={copy.action} /></div>;
   }
@@ -254,9 +172,6 @@ export function PositionsOpenClosed({ wallet, mode, isOwner, className }: Positi
       <ul aria-label={mode === 'open' ? 'Open positions' : 'Closed positions'} className="flex flex-col">
         {rows.map(position => (
           <PositionRow key={position.positionId} position={position} mode={mode} owner={portfolio.owner} identity={tokenIdentity(position.tokenAddress, metadata.data?.[position.tokenAddress.toLowerCase()])} poolAddress={metadata.data?.[position.tokenAddress.toLowerCase()]?.pool_address ?? null} />
-        ))}
-        {held.map(balance => (
-          <HeldBalanceRow key={`held:${balance.tokenAddress}`} held={balance} identity={tokenIdentity(balance.tokenAddress, metadata.data?.[balance.tokenAddress])} />
         ))}
       </ul>
       {metadata.isError ? <p className="px-3 text-xs text-text-faint">Some coin names can't load right now.</p> : null}

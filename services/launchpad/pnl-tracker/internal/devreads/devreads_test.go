@@ -391,3 +391,40 @@ func TestChainUnavailableIsRetryable(t *testing.T) {
 		t.Fatalf("dead RPC: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestTransferHoldingsPricedAcrossPages(t *testing.T) {
+	f := setup(t, false)
+	ctx := context.Background()
+	internaltest.EnsureStatsSchema(t, f.pool)
+	_, err := f.pool.Exec(ctx, `CREATE SCHEMA stats_transfer_holdings;
+ CREATE TABLE stats_transfer_holdings.tokens(token text PRIMARY KEY,coverage text,decimals int);
+ CREATE TABLE stats_transfer_holdings.balances(token text,address text,balance numeric);
+ INSERT INTO stats_transfer_holdings.tokens SELECT token_address,'complete',18 FROM indexer.pools;
+ INSERT INTO stats.pool_stats(pool_address,token_address,price) SELECT pool_address,token_address,'2000000000000000000' FROM indexer.pools;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.pool.Exec(ctx, `INSERT INTO stats_transfer_holdings.balances SELECT token,$1,3000000000000000000 FROM stats_transfer_holdings.tokens`, trader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.fold(t, "buy-1", poolA, true, "1000000", "1000000000000000000", 4, 123)
+	path := "/v3/wallets/" + trader + "/portfolio?limit=1"
+	var first, second portfolioBody
+	mustContract(t, "ConnectedPortfolioV3Response", get(t, f.router, path, ""), &first)
+	if first.Data.Next == "" || first.Data.Summary.PositionCount != 2 || first.Data.Summary.CompleteValueUsdlRaw == nil || *first.Data.Summary.CompleteValueUsdlRaw != "12000000" {
+		t.Fatalf("%+v", first)
+	}
+	mustContract(t, "ConnectedPortfolioV3Response", get(t, f.router, path+"&cursor="+url.QueryEscape(first.Data.Next), ""), &second)
+	if second.Data.Next != "" || second.Data.Positions[0].TokenAddress != tokenB || second.Data.Positions[0].RemainingCostUsdlRaw != nil || first.Data.Positions[0].BalanceRaw != "3000000000000000000" {
+		t.Fatalf("%+v %+v", first, second)
+	}
+	_, err = f.pool.Exec(ctx, `DELETE FROM stats_transfer_holdings.balances WHERE token=$1`, tokenA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContract(t, "ConnectedPortfolioV3Response", get(t, f.router, path, ""), &first)
+	if first.Data.Positions[0].BalanceRaw != "0" || *first.Data.Summary.CompleteValueUsdlRaw != "6000000" {
+		t.Fatalf("%+v", first)
+	}
+}
