@@ -1114,6 +1114,14 @@ export function tradingViewChartMark(
  * is core/trading-charts, which serves every CHART_UDF_ROUTES document. Without it both
  * resolve through the page origin's rewrites.
  */
+export type ChartOpening = {
+  cache: {
+    initial?: import('@/page-modules/token').CoinInitialSnapshot['chart'];
+    current?: { pool: string; resolution: string; to: number; page: Promise<V2ContractTypes['CandlesResponse'] | null> };
+  };
+  status: (resolution: string, state: 'loading' | 'empty' | 'ready' | 'failed') => void;
+};
+
 export function createReplayUdfDatafeed(
   poolAddress: string,
   mode: ChartMode = 'price',
@@ -1123,7 +1131,8 @@ export function createReplayUdfDatafeed(
   onView: (view: ChartAccessibleView) => void = () => {},
   onValuation: (state: ValuationState) => void = () => {},
   onMetadataError: (reason: string | null) => void = () => {},
-  market?: ChartMarketSource
+  market?: ChartMarketSource,
+  opening?: ChartOpening
 ) {
   let metadataError: string | null = null;
   let lastFreshness: ChartFreshness = {
@@ -1757,7 +1766,8 @@ export function createReplayUdfDatafeed(
     to: number,
     controller: AbortController,
     limit = 50,
-    live = false
+    live = false,
+    initial?: V2ContractTypes['CandlesResponse']
   ) {
     const items: CanonicalCandle[] = [];
     const origin =
@@ -1768,12 +1778,12 @@ export function createReplayUdfDatafeed(
     let projectionRevision: string | null | undefined;
     const seen = new Set<string>();
     for (let pageNumber = 0; pageNumber < 100; pageNumber++) {
-      const page = await fetchCanonicalCandlePage(
+      const page = (pageNumber === 0 && initial) || await fetchCanonicalCandlePage(
         poolAddress,
         resolution,
         new Date(from * 1000).toISOString(),
         new Date(to * 1000).toISOString(),
-        Math.min(limit, 50),
+        limit,
         cursor,
         controller.signal,
         origin
@@ -1820,7 +1830,7 @@ export function createReplayUdfDatafeed(
         // candle with the page. A live read that already knows an earlier candle needs no read.
         const first = items[0];
         let predecessor: CanonicalCandle | null | undefined;
-        if (seriesFirst.get(first.interval) === first.start) predecessor = null;
+        if (from === 0 || seriesFirst.get(first.interval) === first.start) predecessor = null;
         else if (!live || !knownBefore(first.interval, Date.parse(first.start))) {
           predecessor = await readPredecessor(
             resolution,
@@ -1865,6 +1875,43 @@ export function createReplayUdfDatafeed(
       cursor = page.nextCursor;
     }
     throw new Error('History pagination capacity exceeded');
+  }
+  // The price list starts before the vendor library. Hand its exact same
+  // opening read to the widget, including a negative or failed result.
+  let firstRead: { resolution: string; result: ReturnType<typeof readHistory> } | undefined;
+  async function openSeries(resolution: string, controller: AbortController, shared: ChartOpening['cache']) {
+    const initial = shared.initial;
+    if (!shared.current && initial?.pool === poolAddress && resolution === '5') {
+      shared.current = { ...initial, resolution };
+    }
+    if (shared.current?.pool !== poolAddress || shared.current.resolution !== resolution) {
+      const to = Math.floor(Date.now() / 1000) + 1;
+      const page = fetchCanonicalCandlePage(poolAddress, resolution, new Date(0).toISOString(),
+        new Date(to * 1000).toISOString(), 350, undefined, controller.signal,
+        authority?.apiOrigin ?? window.location.origin);
+      shared.current = { pool: poolAddress, resolution, to, page };
+    }
+    const { to, page } = shared.current;
+    const response = await Promise.resolve(page).catch(reason => {
+      if (shared.current?.page === page) shared.current = undefined;
+      throw reason;
+    });
+    controller.signal.throwIfAborted();
+    if (!response) throw new Error('Opening candle history unavailable');
+    if (response.quality === 'quarantined' || response.quality === 'stale' ||
+        response.watermark?.integrity === 'quarantined') throw new Error('Opening history unavailable');
+    const interval = resolutionToWsTimeframe(resolution);
+    for (const candle of response.data.items) {
+      if (candle.poolAddress.toLowerCase() !== poolAddress || candle.interval !== interval ||
+          candle.snapshotId !== response.data.snapshotId || candle.seriesModelVersion !== response.data.seriesModelVersion ||
+          Date.parse(candle.start) >= to * 1000) throw new Error('Opening candle identity mismatch');
+    }
+    // The origin is oldest-first. Never present a truncated prefix as the latest bars.
+    if (response.nextCursor) {
+      const from = Math.max(0, to - 350 * resolutionToSeconds(resolution));
+      return readHistory(resolution, from, to, controller, 351);
+    }
+    return readHistory(resolution, 0, to, controller, 350, false, response);
   }
   async function readLiveHistory(sub: ReplayChartSubscription, controller: AbortController) {
     let now = Math.floor(Date.now() / 1000);
@@ -2405,7 +2452,16 @@ export function createReplayUdfDatafeed(
         sub.loading++;
         sub.requests.add(controller);
       });
-      void readHistory(resolution, period.from, period.to, controller)
+      const first = opening && period.firstDataRequest;
+      if (first && firstRead?.resolution !== resolution) {
+        opening.status(resolution, 'loading');
+        firstRead = { resolution, result: openSeries(resolution, controller, opening.cache) };
+      }
+      const earliest = seriesFirst.get(resolutionToWsTimeframe(resolution));
+      const read = first && firstRead ? firstRead.result
+        : earliest && period.to * 1000 <= Date.parse(earliest) ? Promise.resolve({ items: [] })
+        : readHistory(resolution, period.from, period.to, controller);
+      void read
         .then((page) => {
           if (disposed || controller.signal.aborted) return;
           historyError = undefined;
@@ -2425,10 +2481,12 @@ export function createReplayUdfDatafeed(
             if (current(sub)) {
               for (const candle of page.items) applyCandle(sub, candle, false);
             }
+          if (first) opening.status(resolution, bars.length ? 'ready' : 'empty');
           result(bars, { noData: bars.length === 0 });
         })
         .catch((reason) => {
           if (!disposed && !controller.signal.aborted) {
+            if (first) opening.status(resolution, 'failed');
             historyError = reason;
             error(reportUserFacingError(reason, "Chart can't load right now", 'chart history'));
           }

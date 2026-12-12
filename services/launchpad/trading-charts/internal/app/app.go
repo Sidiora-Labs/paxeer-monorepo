@@ -243,7 +243,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 				return archiveBlockTime(c, rpc, height, expected)
 			}}
 		}
-		accountingConsumer, e = consumer.NewSourceVerifiedAccountingConsumer(consumer.SourceVerifiedAccountingConfig{Pool: pool, Deliveries: durable, Partitions: partitions, Exact: exact, ConsumerID: d.ConsumerID, Generation: d.Generation, ProjectionVersion: d.ProjectionVersion, Owner: d.Owner, SourceStream: d.SourceStream, SourcePartitionSchema: "indexer", RPC: rpc, RPCFallback: rpcFallback, Logger: logger, ProofTimeout: min(5*time.Second, d.Consumer.AckWait/2), MaxReplayBlocks: d.MaxReplayBlocks, MaxReplayFills: d.MaxReplayFills, SeriesV2: true, StreamWriter: &delivery.StreamWriter{Schema: "api_stream"}})
+		supply := httpapi.RPCSupplySource{Chain: &chainread.Reader{RPC: rpc}}
+		accountingConsumer, e = consumer.NewSourceVerifiedAccountingConsumer(consumer.SourceVerifiedAccountingConfig{RecordSupply: func(ctx context.Context, fill accounting.FillV1) error { return supply.RecordSupply(ctx, rdb, fill) }, Pool: pool, Deliveries: durable, Partitions: partitions, Exact: exact, ConsumerID: d.ConsumerID, Generation: d.Generation, ProjectionVersion: d.ProjectionVersion, Owner: d.Owner, SourceStream: d.SourceStream, SourcePartitionSchema: "indexer", RPC: rpc, RPCFallback: rpcFallback, Logger: logger, ProofTimeout: min(5*time.Second, d.Consumer.AckWait/2), MaxReplayBlocks: d.MaxReplayBlocks, MaxReplayFills: d.MaxReplayFills, SeriesV2: true, StreamWriter: &delivery.StreamWriter{Schema: "api_stream"}})
 		if e != nil {
 			return nil, e
 		}
@@ -314,11 +315,11 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		})
 	})
 	if cfg.NodeEnv == nodeEnvironmentProduction {
-		historyCache, e := httpapi.NewHistoryCache(rdb, httpapi.PostgresHistoryRevision{Pool: pool, Schema: "candles"}, features.MaxHistoryOrigins)
+		historyCache, e := httpapi.NewHistoryCache(rdb, httpapi.PostgresHistoryRevision{Pool: pool, Schema: "candles", VerifyPool: true}, features.MaxHistoryOrigins)
 		if e != nil {
 			return nil, e
 		}
-		httpapi.RegisterProductionUDF(router, httpapi.SymbolsHandler{Canonical: &httpapi.CanonicalPoolMetadataSource{Pool: pool, Chain: &chainread.Reader{RPC: rpc}}, DisplayPrecision: features.DisplayPrecision}, httpapi.ProductionHistoryHandler{Logger: logger, Source: httpapi.CanonicalCandleClient{Endpoint: features.CanonicalAPIOrigin}, Supply: &httpapi.RPCSupplySource{Chain: &chainread.Reader{RPC: rpc}}, Cache: historyCache, Algorithm: features.CanonicalSeriesModel})
+		httpapi.RegisterProductionUDF(router, httpapi.SymbolsHandler{Canonical: &httpapi.CanonicalPoolMetadataSource{Pool: pool, Chain: &chainread.Reader{RPC: rpc}}, DisplayPrecision: features.DisplayPrecision}, httpapi.ProductionHistoryHandler{Logger: logger, Source: httpapi.CanonicalCandleClient{Endpoint: features.CanonicalAPIOrigin}, Cache: historyCache, Algorithm: features.CanonicalSeriesModel})
 		if e = httpapi.RegisterReplayGateway(router, features.ReplayGatewayOrigin); e != nil {
 			return nil, e
 		}

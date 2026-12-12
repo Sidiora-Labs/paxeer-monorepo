@@ -358,6 +358,7 @@ func (c *AccountingConsumer) Run(ctx context.Context, driver *natsdriver.Consume
 var ErrAccountingSourceUnavailable = errors.New("charts: canonical source unavailable or bootstrap proof incomplete")
 
 type SourceVerifiedAccountingConfig struct {
+	RecordSupply                                                                          func(context.Context, accounting.FillV1) error
 	Pool                                                                                  *pgxpool.Pool
 	Deliveries                                                                            *delivery.Store
 	Partitions                                                                            *delivery.PartitionStore
@@ -494,7 +495,13 @@ func NewSourceVerifiedAccountingConsumer(config SourceVerifiedAccountingConfig) 
 	var checkpoint func(context.Context, pgx.Tx, accounting.PublicationV1) (engine.SeriesCheckpoint, error)
 	if config.SeriesV2 {
 		checkpoint = func(ctx context.Context, tx pgx.Tx, publication accounting.PublicationV1) (engine.SeriesCheckpoint, error) {
-			return authority(tx).checkpoint(ctx, publication)
+			checkpoint, err := authority(tx).checkpoint(ctx, publication)
+			if err == nil && config.RecordSupply != nil {
+				if e := config.RecordSupply(ctx, *publication.Fill); e != nil && config.Logger != nil {
+					config.Logger.WarnContext(ctx, "historical supply unavailable", "height", publication.Fill.Position.Height, "err", e)
+				}
+			}
+			return checkpoint, err
 		}
 	}
 	c, err := NewAccountingConsumer(AccountingConfig{Deliveries: config.Deliveries, Partitions: config.Partitions, Exact: config.Exact, ConsumerID: config.ConsumerID, Generation: config.Generation, ProjectionVersion: config.ProjectionVersion, Lease: lease, Authorize: authorize, AuthorizePublication: authorizePublication, SeriesCheckpoint: checkpoint, StreamWriter: config.StreamWriter, SourceStream: config.SourceStream})
