@@ -212,7 +212,7 @@ func committedCandleRead(t *testing.T, nc *nats.Conn, want int) {
 				t.Fatal(err)
 			}
 			expected := "candle_" + accounting.HashTuple("chart-outbox-v2", "125", bar.PoolAddress, bar.Interval, strconv.FormatInt(bar.Start, 10), strconv.FormatUint(bar.Revision, 10))
-			if message.EventID != expected || seen[expected] || bar.Revision != 1 || bar.Trades != 1 || bar.VolumeUsdlRaw != "5000000000" || bar.CloseSource.SourceFillID != committedCandleSource().SourceFillID || bar.AlgorithmVersion != engine.SeriesAlgorithm {
+			if message.EventID != expected || seen[expected] || bar.Revision != 1 || bar.Trades != 1 || bar.VolumeUsdlRaw != "5000000000" || bar.CloseSource.SourceFillID != committedCandleSource().SourceFillID || bar.AlgorithmVersion != engine.LegacySeriesAlgorithm {
 				t.Fatalf("unexpected committed snapshot: id=%s bar=%+v", message.EventID, bar)
 			}
 			seen[expected] = true

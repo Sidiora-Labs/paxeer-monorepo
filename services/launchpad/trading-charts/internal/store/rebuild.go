@@ -362,10 +362,17 @@ func (s *ExactStore) PromoteRebuild(ctx context.Context, id string) (uint64, err
 	if _, err = tx.Exec(ctx, `INSERT INTO `+s.Schema+`.chart_traders SELECT '125',$2,interval,start,actor FROM `+s.Schema+`.chart_rebuild_traders WHERE run_id=$1`, id, pool); err != nil {
 		return 0, err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO `+s.Schema+`.chart_inbox(chain_id,emitter,code_epoch,tx_hash,log_index,pool,digest,fill,algorithm) SELECT '125',payload->>'actualEmitter',payload->'provenance'->>'emitterCodeEpoch',payload->'position'->>'transactionHash',(payload->'position'->>'logIndex')::numeric,$2,decode(digest,'hex'),payload,'qualified-exact-v2' FROM `+s.Schema+`.chart_rebuild_fills WHERE run_id=$1 ON CONFLICT DO NOTHING`, id, pool); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO `+s.Schema+`.chart_inbox(chain_id,emitter,code_epoch,tx_hash,log_index,pool,digest,fill,algorithm) SELECT '125',payload->>'actualEmitter',payload->'provenance'->>'emitterCodeEpoch',payload->'position'->>'transactionHash',(payload->'position'->>'logIndex')::numeric,$2,decode(digest,'hex'),payload,COALESCE((SELECT snapshot->>'algorithmVersion' FROM `+s.Schema+`.chart_rebuild_candles WHERE run_id=$1 LIMIT 1),'qualified-exact-v2') FROM `+s.Schema+`.chart_rebuild_fills WHERE run_id=$1 ON CONFLICT DO NOTHING`, id, pool); err != nil {
 		return 0, err
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO `+s.Schema+`.chart_outbox(chain_id,pool,interval,start,revision,payload) SELECT '125',$2,interval,start,(snapshot->>'revision')::numeric,snapshot FROM `+s.Schema+`.chart_rebuild_candles WHERE run_id=$1`, id, pool); err != nil {
+		return 0, err
+	}
+	// Queue verification against the new minute revisions in the same transaction.
+	if _, err = tx.Exec(ctx, `INSERT INTO `+s.Schema+`.chart_rollup_pending
+ SELECT '125',$2,interval,start,$3 FROM `+s.Schema+`.chart_rebuild_candles
+ WHERE run_id=$1 AND interval<>'1m' AND snapshot->>'algorithmVersion'='qualified-mark-v3'
+ ON CONFLICT(chain_id,pool,interval,start) DO UPDATE SET child_revision=EXCLUDED.child_revision`, id, pool, revision); err != nil {
 		return 0, err
 	}
 	if err = s.appendRebuildStreamsTx(ctx, tx, id, pool, manifest, output, epoch); err != nil {

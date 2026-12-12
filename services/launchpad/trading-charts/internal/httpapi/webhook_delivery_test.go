@@ -17,16 +17,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	goredis "github.com/redis/go-redis/v9"
-
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/engine"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/internaltest"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/mark"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/constants"
 	interfaces "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v2"
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	goredis "github.com/redis/go-redis/v9"
 )
 
 // The retry fixture injects a real PostgreSQL serialization failure into the
@@ -300,7 +300,7 @@ func webhookDeliveryCandleFrames(t *testing.T) [][]byte {
 	frames := [][]byte{}
 	for i, fill := range fills[:2] {
 		sources[fill.SourceFillID] = fill
-		next, err := engine.FoldQualified(bar, fill, "1m", i == 0)
+		next, err := engine.FoldMark(bar, fill, "1m", i == 0, mark.Point{Wad: "10000000000000", Supply: "1000000000000000", Value: "10000000000"})
 		if err != nil {
 			t.Fatal(err)
 		}

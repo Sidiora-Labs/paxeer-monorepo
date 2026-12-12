@@ -49,7 +49,7 @@ const (
 
 // EventEmitter topic0 values (keccak256 of the canonical event signatures).
 const (
-	swapEventTopic        = "0xa234ab85728295548823d8a26077ecc77aa5815f9ed8f4c5e6fd390ac851d4cc" // Swap(bytes32,address,bool,uint256,uint256,uint256,uint256,uint256,uint256)
+	swapEventTopic        = accounting.SwapTopic                                                 // Swap(bytes32,address,bool,uint256,uint256,uint256,uint256,uint256,uint256)
 	poolStateUpdatedTopic = "0x8155a4b38a877d212b271811786986f8f7d78074c82fce4526c58defcc6d7ebd" // PoolStateUpdated(bytes32,uint256,uint256,uint256,uint256,uint256,uint256)
 )
 
@@ -464,27 +464,14 @@ func (p *PublicStatsProjector) swapPriceTx(ctx context.Context, tx pgx.Tx, fill 
 	if err != nil {
 		return e, err
 	}
-	var topics []string
-	if json.Unmarshal(topicsRaw, &topics) != nil || len(topics) != 3 || strings.ToLower(topics[0]) != swapEventTopic || strings.ToLower(topics[1]) != poolTopic(fill.PoolAddress) || strings.ToLower(emitter) != fill.ActualEmitter || strings.ToLower(blockHash) != fill.Position.BlockHash {
-		return e, ErrIntegrity
-	}
-	words, err := abiWords(data, 7)
+	e.price, err = accounting.SwapMark(fill, blockTimestamp, emitter, blockHash, topicsRaw, data)
 	if err != nil {
-		return e, err
-	}
-	isBuy := words[0].Sign() != 0
-	output := fill.USDLAmountRaw
-	if isBuy {
-		output = fill.TokenAmountRaw
-	}
-	if words[0].Cmp(big.NewInt(1)) > 0 || isBuy != (fill.Side == valueBuy) || words[1].String() != fill.PaidInputRaw || words[2].String() != output || words[3].String() != fill.FeeRaw || !words[5].IsInt64() || words[5].Int64() != blockTimestamp || words[6].String() != fill.Position.Height {
 		return e, ErrIntegrity
 	}
 	if e.height, e.transactionIndex, e.logIndex, err = positionInts(fill.Position.Height, fill.Position.TransactionIndex, fill.Position.LogIndex); err != nil {
 		return e, err
 	}
 	e.timestamp = blockTimestamp
-	e.price = words[4]
 	return e, nil
 }
 
@@ -940,8 +927,7 @@ func shareBps(part, whole *big.Int) (*int64, error) {
 // wadValue is floor(amount*priceWad/10^18): the USDL raw value of a raw token
 // amount at a pool getPrice() mark.
 func wadValue(amount, priceWad *big.Int) *string {
-	v := new(big.Int).Mul(amount, priceWad)
-	v.Quo(v, publicWad)
+	v := accounting.WadValue(amount, priceWad)
 	s := v.String()
 	return &s
 }

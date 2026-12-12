@@ -79,6 +79,7 @@ func RollupQualified(children []QualifiedCandle, actors []string, interval strin
 			}
 		}
 		if child.FirstPosition.Compare(out.FirstPosition) < 0 {
+			out.FirstFill = child.FirstFill
 			out.FirstPosition = child.FirstPosition
 			out.Open = child.Open
 			out.OpenSource = child.OpenSource
@@ -146,7 +147,10 @@ func EconomicDigest(c QualifiedCandle) (string, error) {
 		USDL, Token, Buy, Sell  string
 		Trades, Unique, Unknown uint64
 	}{c.PoolAddress, c.Interval, c.Start, c.Open, c.High, c.Low, c.Close, c.FirstPosition, c.LastPosition, c.VolumeUsdlRaw, c.VolumeTokenRaw, c.BuyVolumeUsdlRaw, c.SellVolumeUsdlRaw, c.Trades, c.UniqueTraders, c.UnknownActorTradeCount}
-	raw, err := json.Marshal(value)
+	raw, err := json.Marshal(struct {
+		Economics any
+		Points    [4]QualifiedPriceSource
+	}{value, [4]QualifiedPriceSource{c.OpenSource, c.HighSource, c.LowSource, c.CloseSource}})
 	if err != nil {
 		return "", err
 	}
@@ -249,7 +253,7 @@ func RecomputeRollups(ctx context.Context, st *store.ExactStore, limit int) (int
 			if err = tx.QueryRow(ctx, `SELECT watermark_height,watermark_timestamp,has_gaps,revision FROM `+st.Schema+`.chart_series_clock WHERE chain_id='125' AND pool=$1`, pool).Scan(&checkpoint.Height, &checkpoint.Timestamp, &checkpoint.HasGaps, &revision); err != nil {
 				return err
 			}
-			if _, err = tx.Exec(ctx, `INSERT INTO `+st.Schema+`.chart_rollup_lineage VALUES('125',$1,$2,$3,$4,$5,$6) ON CONFLICT(chain_id,pool,interval,start) DO UPDATE SET child_digest=EXCLUDED.child_digest,source_watermark=EXCLUDED.source_watermark,algorithm=EXCLUDED.algorithm`, pool, interval, start, digest, checkpoint.Height, SeriesAlgorithm); err != nil {
+			if _, err = tx.Exec(ctx, `INSERT INTO `+st.Schema+`.chart_rollup_lineage VALUES('125',$1,$2,$3,$4,$5,$6) ON CONFLICT(chain_id,pool,interval,start) DO UPDATE SET child_digest=EXCLUDED.child_digest,source_watermark=EXCLUDED.source_watermark,algorithm=EXCLUDED.algorithm`, pool, interval, start, digest, checkpoint.Height, rolled.algorithm()); err != nil {
 				return err
 			}
 			_, err = tx.Exec(ctx, `DELETE FROM `+st.Schema+`.chart_rollup_pending WHERE chain_id='125' AND pool=$1 AND interval=$2 AND start=$3 AND child_revision=$4`, pool, interval, start, childRevision)

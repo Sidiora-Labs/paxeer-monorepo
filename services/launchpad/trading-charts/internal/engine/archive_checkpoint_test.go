@@ -201,7 +201,7 @@ func TestArchiveReconstructionRetainedParitySurvivesRestart(t *testing.T) {
 	}
 	for i, row := range snapshots {
 		bar := consumed[i]
-		if bar.Synthetic || bar.AlgorithmVersion != SeriesAlgorithm || bar.CorrectionReason != "archive_reconstruction" || bar.Interval != row.Interval || bar.Start != row.Start || bar.SourceWatermarkHeight != 103 || bar.CompletenessStatus != "complete_through_watermark" {
+		if bar.Synthetic || bar.AlgorithmVersion != LegacySeriesAlgorithm || bar.CorrectionReason != "archive_reconstruction" || bar.Interval != row.Interval || bar.Start != row.Start || bar.SourceWatermarkHeight != 103 || bar.CompletenessStatus != "complete_through_watermark" {
 			t.Fatal("invalid consumer snapshot", bar)
 		}
 		counts[bar.Interval]++

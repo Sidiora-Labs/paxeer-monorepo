@@ -91,6 +91,7 @@ func TestValuationHistoryChecksCandleBoundsAndSupplyAvailability(t *testing.T) {
 	if wire, err := valuationHistory(ctx, page, nil, modePrice); !errors.Is(err, context.Canceled) || len(wire) != 0 {
 		t.Fatalf("cancelled valuation: %s, %v", wire, err)
 	}
+	page.Items[0].Open.Source.SourceReference = nil // Incomplete evidence must never trigger a node lookup.
 	wire, err := valuationHistory(context.Background(), page, nil, modeTotalSupplyValuation)
 	if err != nil {
 		t.Fatal(err)

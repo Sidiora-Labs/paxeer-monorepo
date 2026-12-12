@@ -14,6 +14,7 @@ import (
 	"time"
 
 	chartcleanup "github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/cleanup"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/mark"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/jackc/pgx/v5"
@@ -22,7 +23,24 @@ import (
 var ErrWatermarkRegression = errors.New("source_watermark_regression")
 var ErrNoData = errors.New("no_data")
 
-const SeriesAlgorithm = "qualified-exact-v2"
+const SeriesAlgorithm = mark.Algorithm
+const LegacySeriesAlgorithm = mark.Legacy
+
+type modelKey struct{}
+
+// WithSeriesModel scopes the service's configured model to its consumer and archive jobs.
+func WithSeriesModel(ctx context.Context, model string) context.Context {
+	return context.WithValue(ctx, modelKey{}, model)
+}
+
+func useMarks(ctx context.Context) bool { return ctx.Value(modelKey{}) == mark.Algorithm }
+
+func (c QualifiedCandle) algorithm() string {
+	if c.CloseSource.Mark != nil {
+		return mark.Algorithm
+	}
+	return mark.Legacy
+}
 
 type SeriesCheckpoint struct {
 	Height    uint64
@@ -79,7 +97,7 @@ func DescribeSeries(c QualifiedCandle, checkpoint SeriesCheckpoint, now time.Tim
 	if err != nil || c.Trades == 0 || c.Start > int64(^uint64(0)>>1)-duration {
 		return SeriesCandle{}, ErrInvalidFill
 	}
-	state := SeriesCandle{QualifiedCandle: c, AlgorithmVersion: SeriesAlgorithm, SourceWatermarkHeight: checkpoint.Height, SourceWatermarkTimestamp: checkpoint.Timestamp, IntervalEnd: c.Start + duration, Provenance: provenanceActualTrade}
+	state := SeriesCandle{QualifiedCandle: c, AlgorithmVersion: c.algorithm(), SourceWatermarkHeight: checkpoint.Height, SourceWatermarkTimestamp: checkpoint.Timestamp, IntervalEnd: c.Start + duration, Provenance: provenanceActualTrade}
 	switch {
 	case checkpoint.HasGaps:
 		state.CompletenessStatus = "backfill_incomplete"
@@ -211,7 +229,7 @@ func projectionDigest(bars []QualifiedCandle) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 func ReconstructArchive(ctx context.Context, st *store.ExactStore, reader store.ArchiveReader, id, pool string, from, to int64, manifests []store.ArchiveManifest) (ReconstructionReport, error) {
-	report := ReconstructionReport{RunID: id, RequestedFrom: from, RequestedTo: to, AlgorithmVersion: SeriesAlgorithm, ManifestDigests: []string{}}
+	report := ReconstructionReport{RunID: id, RequestedFrom: from, RequestedTo: to, AlgorithmVersion: mark.Legacy, ManifestDigests: []string{}}
 	if st == nil || reader.Exact != st || reader.BlockTime == nil || from < 0 || to <= from || len(manifests) == 0 || len(manifests) > 10000 || to-from > 366*24*3600 {
 		return report, ErrInvalidFill
 	}
@@ -311,7 +329,38 @@ func ReconstructArchive(ctx context.Context, st *store.ExactStore, reader store.
 	if lastManifest.ToHeight < 0 {
 		return report, ErrInvalidFill
 	}
-	projection, err := buildReconstructionProjection(fills, from, to, SeriesCheckpoint{Height: uint64(lastManifest.ToHeight), Timestamp: lastTime}, timeNowUTC())
+	var points map[string]mark.Point
+	var previous QualifiedCandle
+	if useMarks(ctx) {
+		report.AlgorithmVersion = mark.Algorithm
+		points = map[string]mark.Point{}
+		sourceTx, err := st.Pool.Begin(ctx)
+		if err != nil {
+			return report, err
+		}
+		defer chartcleanup.Rollback(ctx, sourceTx)
+		for _, fill := range fills {
+			point, e := mark.Read(ctx, sourceTx, fill)
+			if e != nil {
+				return report, e
+			}
+			points[fill.SourceFillID] = point
+		}
+		var seed []byte
+		err = sourceTx.QueryRow(ctx, "SELECT snapshot FROM "+st.Schema+".chart_exact WHERE chain_id='125' AND pool=$1 AND interval='1m' AND start<$2 ORDER BY start DESC LIMIT 1", pool, from).Scan(&seed)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return report, err
+		}
+		if err = sourceTx.Commit(ctx); err != nil {
+			return report, err
+		}
+		if len(seed) > 0 {
+			if err = json.Unmarshal(seed, &previous); err != nil {
+				return report, err
+			}
+		}
+	}
+	projection, err := projectMarks(fills, from, to, SeriesCheckpoint{Height: uint64(lastManifest.ToHeight), Timestamp: lastTime}, timeNowUTC(), points, previous)
 	if err != nil {
 		return report, err
 	}
@@ -380,7 +429,7 @@ func decodeSeriesSnapshots(raw []json.RawMessage) ([]SeriesCandle, error) {
 		if err := json.Unmarshal(value, &bar); err != nil {
 			return nil, err
 		}
-		if bar.AlgorithmVersion != SeriesAlgorithm || bar.Synthetic || bar.Trades == 0 {
+		if bar.AlgorithmVersion != bar.algorithm() || bar.Synthetic || bar.Trades == 0 {
 			return nil, ErrInvalidFill
 		}
 		bars = append(bars, bar)
@@ -562,10 +611,10 @@ func (r *MeasurementReference) Bars() []MeasurementBar {
 	return out
 }
 func MeasurementActual(bar SeriesCandle) (MeasurementBar, error) {
-	if bar.Synthetic || bar.Trades == 0 || bar.Provenance != provenanceActualTrade || bar.AlgorithmVersion != SeriesAlgorithm {
+	if bar.Synthetic || bar.Trades == 0 || bar.Provenance != provenanceActualTrade || bar.AlgorithmVersion != bar.algorithm() {
 		return MeasurementBar{}, ErrInvalidFill
 	}
-	return MeasurementBar{Pool: bar.PoolAddress, Interval: bar.Interval, Start: bar.Start, Open: bar.Open, High: bar.High, Low: bar.Low, Close: bar.Close, VolumeUsdlRaw: bar.VolumeUsdlRaw, VolumeTokenRaw: bar.VolumeTokenRaw, BuyVolumeUsdlRaw: bar.BuyVolumeUsdlRaw, SellVolumeUsdlRaw: bar.SellVolumeUsdlRaw, Trades: bar.Trades, UniqueTraders: bar.UniqueTraders, UnknownActors: bar.UnknownActorTradeCount, First: bar.OpenSource.Position, Last: bar.CloseSource.Position}, nil
+	return MeasurementBar{Pool: bar.PoolAddress, Interval: bar.Interval, Start: bar.Start, Open: bar.Open, High: bar.High, Low: bar.Low, Close: bar.Close, VolumeUsdlRaw: bar.VolumeUsdlRaw, VolumeTokenRaw: bar.VolumeTokenRaw, BuyVolumeUsdlRaw: bar.BuyVolumeUsdlRaw, SellVolumeUsdlRaw: bar.SellVolumeUsdlRaw, Trades: bar.Trades, UniqueTraders: bar.UniqueTraders, UnknownActors: bar.UnknownActorTradeCount, First: bar.first(), Last: bar.CloseSource.Position}, nil
 }
 func MeasurementDigest(bars []MeasurementBar) (string, error) {
 	rows := append([]MeasurementBar(nil), bars...)

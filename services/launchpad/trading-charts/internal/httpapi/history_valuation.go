@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/chainread"
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/mark"
 	interfaces "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v2"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
@@ -231,33 +232,54 @@ func valuationHistory(ctx context.Context, page CanonicalCandlePage, supply *RPC
 				return nil, e
 			}
 			values[i] = append(values[i], v)
-			if supply == nil || p.Source.Position == nil || p.BaseAsset.Address == nil {
-				barAvailable = false
-				continue
-			}
-			supplyKey := strings.ToLower(*p.BaseAsset.Address) + ":" + p.Source.Position.BlockHash
-			snapshot, found := supplies[supplyKey]
-			if !found && !supplyFailures[supplyKey] {
-				snapshot, e = supply.At(enrich, *p.BaseAsset.Address, *p.Source.Position)
-				if e == nil {
-					supplies[supplyKey] = snapshot
-				} else {
-					supplyFailures[supplyKey] = true
+			if p.Source.Kind != "post_swap_spot" {
+				if supply == nil || p.Source.Position == nil || p.BaseAsset.Address == nil {
+					barAvailable = false
+					continue
 				}
+				supplyKey := strings.ToLower(*p.BaseAsset.Address) + ":" + p.Source.Position.BlockHash
+				snapshot, found := supplies[supplyKey]
+				if !found && !supplyFailures[supplyKey] {
+					snapshot, e = supply.At(enrich, *p.BaseAsset.Address, *p.Source.Position)
+					if e == nil {
+						supplies[supplyKey] = snapshot
+					} else {
+						supplyFailures[supplyKey] = true
+					}
+				}
+				if supplyFailures[supplyKey] {
+					barAvailable = false
+					continue
+				}
+				value, e := totalSupplyValuation(p, snapshot)
+				if e != nil {
+					barAvailable = false
+					continue
+				}
+				valued[i], e = vendorRational(value)
+				if e != nil {
+					barAvailable = false
+					continue
+				}
+
+				provenance = append(provenance, snapshot)
+				continue
 			}
-			if supplyFailures[supplyKey] {
+			if p.Source.AmountBasis != "effective_reserves" || p.Source.SourceReference == nil || p.Source.Position == nil || p.BaseAsset.Address == nil || p.BaseAsset.Decimals == nil {
 				barAvailable = false
 				continue
 			}
-			value, e := totalSupplyValuation(p, snapshot)
+			point, e := mark.Parse(*p.Source.SourceReference, rational)
 			if e != nil {
-				barAvailable = false
-				continue
+				return nil, e
 			}
-			valued[i], e = vendorRational(value)
+			pos := p.Source.Position
+			digest := sha256.Sum256([]byte(*p.Source.SourceReference))
+			snapshot := SupplySnapshot{Token: *p.BaseAsset.Address, Decimals: int(*p.BaseAsset.Decimals), TotalSupplyRaw: point.Supply, SourceBlock: string(pos.Height), SourceHash: pos.BlockHash, Revision: hex.EncodeToString(digest[:]), Alignment: "canonical_block_end"}
+			raw, _ := new(big.Int).SetString(point.Value, 10)
+			valued[i], e = vendorRational(new(big.Rat).SetFrac(raw, big.NewInt(1000000)))
 			if e != nil {
-				barAvailable = false
-				continue
+				return nil, e
 			}
 			provenance = append(provenance, snapshot)
 		}

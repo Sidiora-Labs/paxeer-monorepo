@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/mark"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 )
@@ -18,6 +19,23 @@ type reconstructionProjection struct {
 }
 
 func buildReconstructionProjection(fills []accounting.FillV1, from, to int64, checkpoint SeriesCheckpoint, now time.Time) (reconstructionProjection, error) {
+	return projectMarks(fills, from, to, checkpoint, now, nil, QualifiedCandle{})
+}
+func projectMarks(fills []accounting.FillV1, from, to int64, checkpoint SeriesCheckpoint, now time.Time, evidence map[string]mark.Point, seed QualifiedCandle) (reconstructionProjection, error) {
+	last := map[string]QualifiedCandle{}
+	if seed.Trades > 0 {
+		for _, interval := range ExactIntervals {
+			prev := seed
+			prev.Interval = interval
+			prev.Start, _ = BucketStart(seed.Start, interval)
+			last[interval] = prev
+		}
+	}
+	if evidence != nil {
+		sort.Slice(fills, func(i, j int) bool {
+			return ChainOrderFromSource(fills[i].Position).Compare(ChainOrderFromSource(fills[j].Position)) < 0
+		})
+	}
 	if from < 0 || to <= from || len(fills) > 100000 {
 		return reconstructionProjection{}, ErrInvalidFill
 	}
@@ -51,7 +69,16 @@ func buildReconstructionProjection(fills []accounting.FillV1, from, to int64, ch
 				newTrader = !members[key][copied.Sender]
 				members[key][copied.Sender] = true
 			}
-			next, err := FoldQualified(old, fill, interval, newTrader)
+			var next QualifiedCandle
+			if evidence == nil {
+				next, err = FoldQualified(old, fill, interval, newTrader)
+			} else {
+				if prior, ok := last[interval]; ok {
+					old = &prior
+				}
+				next, err = foldMark(old, fill, copied, interval, newTrader, evidence[fill.SourceFillID])
+				last[interval] = next
+			}
 			if err != nil {
 				return reconstructionProjection{}, err
 			}
@@ -88,19 +115,26 @@ func buildReconstructionProjection(fills []accounting.FillV1, from, to int64, ch
 			traders = append(traders, store.StagedTrader{Interval: bar.Interval, Start: bar.Start, Actor: actor})
 		}
 	}
+	byParent := map[string][]QualifiedCandle{}
+	for _, child := range actual {
+		if child.Interval != "1m" {
+			continue
+		}
+		for _, interval := range ExactIntervals[1:] {
+			start, _ := BucketStart(child.Start, interval)
+			key := interval + ":" + strconv.FormatInt(start, 10)
+			byParent[key] = append(byParent[key], child)
+		}
+	}
 	for _, parent := range actual {
 		if parent.Interval == "1m" {
 			continue
 		}
-		duration, _ := IntervalSeconds(parent.Interval)
-		children := []QualifiedCandle{}
+		children := byParent[parent.Interval+":"+strconv.FormatInt(parent.Start, 10)]
 		actors := []string{}
-		for key, child := range buckets {
-			if child.Interval == "1m" && child.Start >= parent.Start && child.Start < parent.Start+duration {
-				children = append(children, child)
-				for actor := range members[key] {
-					actors = append(actors, actor)
-				}
+		for _, child := range children {
+			for actor := range members["1m:"+strconv.FormatInt(child.Start, 10)] {
+				actors = append(actors, actor)
 			}
 		}
 		rolled, _, err := RollupQualified(children, actors, parent.Interval, parent.Start)

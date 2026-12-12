@@ -20,31 +20,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
-	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
-	sharedchain "github.com/Sidiora-Technologies/KindleLaunch/shared/chain"
-	"github.com/Sidiora-Technologies/KindleLaunch/shared/chain/profile"
-	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
-	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
-	"github.com/Sidiora-Technologies/KindleLaunch/shared/queue"
-	"github.com/Sidiora-Technologies/KindleLaunch/shared/storage"
-	"github.com/Sidiora-Technologies/KindleLaunch/shared/telemetry"
-	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/ethclient"
-	gethrpc "github.com/ethereum/go-ethereum/rpc"
-	"github.com/go-chi/chi/v5"
-	chimiddleware "github.com/go-chi/chi/v5/middleware"
-	"github.com/nats-io/nats.go"
-
-	"github.com/jackc/pgx/v5/pgxpool"
-	goredis "github.com/redis/go-redis/v9"
-
-	shareddb "github.com/Sidiora-Technologies/KindleLaunch/shared/db"
-	sharedhttp "github.com/Sidiora-Technologies/KindleLaunch/shared/http"
-	sharedlog "github.com/Sidiora-Technologies/KindleLaunch/shared/log"
-	sharedprocess "github.com/Sidiora-Technologies/KindleLaunch/shared/process"
-	sharedredis "github.com/Sidiora-Technologies/KindleLaunch/shared/redis"
-
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/chainread"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/config"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/consumer"
@@ -53,6 +28,28 @@ import (
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/httpapi"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/migrate"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/internal/store"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/canonicalsource"
+	sharedchain "github.com/Sidiora-Technologies/KindleLaunch/shared/chain"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/chain/profile"
+	shareddb "github.com/Sidiora-Technologies/KindleLaunch/shared/db"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/delivery/natsdriver"
+	sharedhttp "github.com/Sidiora-Technologies/KindleLaunch/shared/http"
+	sharedlog "github.com/Sidiora-Technologies/KindleLaunch/shared/log"
+	sharedprocess "github.com/Sidiora-Technologies/KindleLaunch/shared/process"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/queue"
+	sharedredis "github.com/Sidiora-Technologies/KindleLaunch/shared/redis"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/storage"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/telemetry"
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/ethclient"
+	gethrpc "github.com/ethereum/go-ethereum/rpc"
+	"github.com/go-chi/chi/v5"
+	chimiddleware "github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go"
+	goredis "github.com/redis/go-redis/v9"
 )
 
 // App is a fully-wired, ready-to-run trading-charts service.
@@ -322,7 +319,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		if e = httpapi.RegisterReplayGateway(router, features.ReplayGatewayOrigin); e != nil {
 			return nil, e
 		}
-		registerSeriesRuntime(router, exactStore, archive, cfg.OperatorToken)
+		registerSeriesRuntime(router, exactStore, archive, cfg.OperatorToken, features.CanonicalSeriesModel)
 	}
 	if cfg.NodeEnv != nodeEnvironmentProduction {
 		// Versioned UDF over the development stores: history from
@@ -528,7 +525,7 @@ func Run(parent context.Context) error {
 			}
 			defer release()
 			runAccountingConsumer(ctx, func(ctx context.Context) error {
-				return app.accounting.Run(ctx, app.transport)
+				return app.accounting.Run(engine.WithSeriesModel(ctx, app.features.CanonicalSeriesModel), app.transport)
 			}, failRuntime, logger, waitAccountingConsumer, accountingSystemClock())
 		}()
 	} else if err := app.Consumer.Start(ctx); err != nil {
@@ -746,7 +743,11 @@ func (a *App) startChartOutbox(parent context.Context, logger *slog.Logger) erro
 	return nil
 }
 
-func registerSeriesRuntime(router chi.Router, exact *store.ExactStore, archive *store.ArchiveReader, operatorToken string) {
+func registerSeriesRuntime(router chi.Router, exact *store.ExactStore, archive *store.ArchiveReader, operatorToken string, models ...string) {
+	model := engine.LegacySeriesAlgorithm
+	if len(models) > 0 {
+		model = models[0]
+	}
 	addressPattern := regexp.MustCompile(`^0x[0-9a-f]{40}$`)
 	router.Get("/v2/series/{pool}/candles", func(w http.ResponseWriter, r *http.Request) {
 		if len(r.URL.RawQuery) > 16384 {
@@ -783,7 +784,7 @@ func registerSeriesRuntime(router chi.Router, exact *store.ExactStore, archive *
 			return
 		}
 		w.Header().Set("Cache-Control", "private, no-cache")
-		sharedhttp.WriteJSON(w, 200, map[string]any{"schemaVersion": 2, "algorithmVersion": engine.SeriesAlgorithm, "items": bars, "noData": len(bars) == 0})
+		sharedhttp.WriteJSON(w, 200, map[string]any{"schemaVersion": 2, "algorithmVersion": model, "items": bars, "noData": len(bars) == 0})
 	})
 	router.Post("/internal/v2/charts/retention:apply", func(w http.ResponseWriter, r *http.Request) {
 		if archive == nil || operatorToken == "" {
@@ -855,7 +856,7 @@ func registerSeriesRuntime(router chi.Router, exact *store.ExactStore, archive *
 		}
 		bounded, cancel := context.WithTimeout(r.Context(), 4*time.Minute)
 		defer cancel()
-		report, err := engine.ReconstructArchive(bounded, exact, *archive, request.RunID, request.Pool, request.From, request.To, request.Manifests)
+		report, err := engine.ReconstructArchive(engine.WithSeriesModel(bounded, model), exact, *archive, request.RunID, request.Pool, request.From, request.To, request.Manifests)
 		if err != nil {
 			slog.ErrorContext(bounded, "chart archive reconstruction failed", "err", err)
 			http.Error(w, "archive reconstruction failed", http.StatusServiceUnavailable)
