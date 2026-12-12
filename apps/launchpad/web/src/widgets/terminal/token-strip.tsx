@@ -9,6 +9,8 @@ import { AtSign, Bell, Globe, Link as LinkIcon, MessageCircle, Send, Settings, S
 import { toast } from 'sonner';
 import { AgeChip, Avatar, DropdownMenu, IconButton, Skeleton, StageBadge, StatTile, Tooltip, UnavailableState } from '@/ui/primitives';
 import CopyAddress from '@/ui/shared/copy-address';
+import { useMarketCapAllTimeHigh } from '@/widgets/coin/mc-ath-card';
+import { usePoolActivity } from '@/core/market/use-pool-activity';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import type { PoolStats, Token } from '@/core/market/pool-resolver';
 import { formatSpotPrice, statsSpotPrice } from '@/core/market/pool-stats-display';
@@ -38,10 +40,12 @@ export interface StripStatInput {
   stats: PoolStats | null;
   token: Token | null;
   livePrice: number | null;
+  ath?: string | null;
+  fees?: string | null;
 }
 
 /** Maps the served pool reads onto the six strip tiles; anything the backend does not serve stays null with the reason. */
-export function tokenStripStats({ stats, token, livePrice }: StripStatInput): StripStat[] {
+export function tokenStripStats({ stats, token, livePrice, ath = null, fees = null }: StripStatInput): StripStat[] {
   const spot = statsSpotPrice(stats);
   const price = spot.value !== null ? formatSpotPrice(spot.value) : livePrice !== null && Number.isFinite(livePrice) ? formatPrice(livePrice) : null;
   const priceReason = price !== null ? null : 'No price yet. A price shows up after the first trade.';
@@ -59,13 +63,18 @@ export function tokenStripStats({ stats, token, livePrice }: StripStatInput): St
     supplyReason = token.supplyQuality === 'verified' ? null : 'Supply may not be final yet';
   }
 
+  const total = BigInt(stats?.totalSupplyRaw ?? 0);
+  const outside = BigInt(stats?.circulatingSupplyRaw ?? -1);
+  const curve = stats?.circulationModel === 'supply_minus_pool_reserve_v1' && total > 0n && outside >= 0n && outside <= total
+    ? (Number(outside * 10000n / total) / 100).toFixed(2) + '%' : null;
+
   return [
-    { key: 'ath', label: 'All time high', value: null, reason: 'All-time high is not available yet' },
+    { key: 'ath', label: 'All time high', value: ath, reason: ath ? 'Highest market cap' : 'All-time high is not available yet' },
     { key: 'price', label: 'Price', value: price, reason: priceReason },
     { key: 'liquidity', label: 'Liquidity', value: liquidity, reason: liquidityReason },
     { key: 'supply', label: 'Supply', value: supply, reason: supplyReason },
-    { key: 'fees', label: 'Total fees paid', value: null, reason: 'Total fees paid is not available yet' },
-    { key: 'curve', label: 'Bonding curve', value: null, reason: 'Bonding curve progress is not available yet' },
+    { key: 'fees', label: 'Total fees paid', value: fees, reason: fees ? 'Lifetime fees in USDL and tokens' : 'Total fees paid is not available yet' },
+    { key: 'curve', label: 'Circulating share', value: curve, reason: curve ? 'Share of total supply outside the bonding curve reserve' : 'Circulating share is not available yet' },
   ];
 }
 
@@ -150,6 +159,9 @@ export default function TerminalTokenStrip({ poolAddress }: { poolAddress: strin
   const snapshot = usePoolSnapshot(poolAddress);
   const data = snapshot.data ?? null;
   const live = useTerminalLive(poolAddress);
+  const current = live.state.stats ?? data?.stats ?? null;
+  const { athLabel } = useMarketCapAllTimeHigh(poolAddress, current, true);
+  const { data: activity } = usePoolActivity(current);
   const initialPrice = useQueryClient().getQueryData<V2ContractTypes['Price'] | null>(queryKeys.poolPriceSnapshot(poolAddress));
   const watchlist = useWatchlist();
   const image = useTokenMetadata(data?.pool.tokenAddress ?? null);
@@ -178,7 +190,11 @@ export default function TerminalTokenStrip({ poolAddress }: { poolAddress: strin
   const createdMs = data.createdAt ? Date.parse(data.createdAt) : NaN;
   const stage = stageFor(Number.isFinite(createdMs) ? live.now - createdMs : null);
   const socials = (data.metadata?.socialLinks ?? []).map(link => ({ ...link, href: socialHref(link.url) })).filter(link => link.href !== null);
-  const stats = tokenStripStats({ stats: live.state.stats ?? data.stats, token: data.token, livePrice: priceNumber(live.state.price ?? initialPrice ?? null) });
+  const fees = activity && data.token?.decimalsQuality === 'verified' && data.token.decimals !== null
+    ? formatCompactUsd(activity.usdlFeesRaw, { raw: true, compact: true }) +
+      (activity.tokenFeesRaw === '0' ? '' : ' + ' + formatTokenAmount(activity.tokenFeesRaw, data.token.decimals) + ' ' + symbol)
+    : null;
+  const stats = tokenStripStats({ stats: current, ath: athLabel, fees, token: data.token, livePrice: priceNumber(live.state.price ?? initialPrice ?? null) });
 
   return (
     <header aria-label={`${symbol} summary`} className="flex min-h-13 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-none bg-surface-1 px-3 py-1">

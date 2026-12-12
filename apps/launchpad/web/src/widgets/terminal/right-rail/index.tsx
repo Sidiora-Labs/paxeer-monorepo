@@ -59,7 +59,7 @@ export default function TerminalRightRail({ poolAddress }: { poolAddress: string
         {tradeOpen ? <QuickTradeCard poolAddress={pool} preset={presets[active]} onSlippageChange={bps => { updatePreset(active, { slippageBps: bps }); }} /> : null}
       </section>
 
-      <WindowStatsCard poolAddress={pool} fills={live.state.rows} stats={stats} />
+      <WindowStatsCard stats={stats} />
 
       <AccordionCard id="security" title="Coin info and safety">
         <StatsAuditPanel poolAddress={pool} liveStats={stats} />

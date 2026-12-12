@@ -1,32 +1,25 @@
 'use client';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CircleCheck, CircleHelp, CircleQuestionMark, CircleX } from 'lucide-react';
-import { KeyValueRow, PairedBar, PairedBarPlaceholder, SegmentedControl, Skeleton, Tooltip, UnavailableState } from '@/ui/primitives';
+import { PairedBar, PairedBarPlaceholder, SegmentedControl, Skeleton, Tooltip, UnavailableState } from '@/ui/primitives';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import type { PoolStats } from '@/core/market/pool-resolver';
-import { useCandles, type Candle, type CandleInterval } from '@/core/market/use-candles';
+import { usePoolActivity, windowActivity } from '@/core/market/use-pool-activity';
 import { countNumber } from '@/core/market/market-units';
 import { formatShare, statsChange, statsShare, type StatValue } from '@/core/market/pool-stats-display';
 import { StatChange } from '@/ui/shared/stat-value';
 import { riskFactorLabel } from './risk-factor-labels';
-import { loadable, toUnsupported, unsupported } from '@/core/market/unsupported';
+import { toUnsupported, unsupported } from '@/core/market/unsupported';
 import { queryKeys } from '@/core/query-keys';
 import { statsApiOrigin, statsApiUrl } from '@/core/sdk-config';
-import { priceNumber } from '@/page-modules/token/market-presentation';
+
 import { formatCount, relativeAge, formatCompactUsd } from '@/utils/format';
 import { userFacingMessage } from '@/core/user-facing-error';
 
-type Window = '5m' | '1h' | '24h';
+type Window = '5m' | '1h' | '6h' | '24h';
+const windowOptions = (['5m', '1h', '6h', '24h'] as const).map(value => ({ value, label: value }));
 
-const windows: Record<Window, { interval: CandleInterval; ms: number; limit: number }> = {
-  '5m': { interval: '1m', ms: 5 * 60_000, limit: 10 },
-  '1h': { interval: '5m', ms: 60 * 60_000, limit: 20 },
-  '24h': { interval: '1h', ms: 24 * 60 * 60_000, limit: 40 },
-};
-const windowOptions = (Object.keys(windows) as Window[]).map(value => ({ value, label: value }));
-
-/** Minute-aligned clock so candle query bounds stay stable between renders. */
 function useMinuteClock(): number {
   const [minute, setMinute] = useState(() => Math.ceil(Date.now() / 60_000) * 60_000);
   useEffect(() => {
@@ -35,23 +28,6 @@ function useMinuteClock(): number {
     return () => window.clearInterval(timer);
   }, []);
   return minute;
-}
-
-interface Aggregate { buyVolume: bigint; sellVolume: bigint; volume: bigint; trades: bigint; priceChangePct: number | null }
-
-function aggregate(candles: readonly Candle[]): Aggregate {
-  let buyVolume = 0n, sellVolume = 0n, volume = 0n, trades = 0n;
-  for (const candle of candles) {
-    buyVolume += BigInt(candle.buyVolumeUsdlRaw);
-    sellVolume += BigInt(candle.sellVolumeUsdlRaw);
-    volume += BigInt(candle.volumeUsdlRaw);
-    trades += BigInt(candle.trades);
-  }
-  const ordered = [...candles].sort((a, b) => a.start.localeCompare(b.start));
-  const first = ordered[0], last = ordered[ordered.length - 1];
-  const open = first ? priceNumber(first.open) : null, close = last ? priceNumber(last.close) : null;
-  const priceChangePct = open && close !== null && open > 0 ? ((close - open) / open) * 100 : null;
-  return { buyVolume, sellVolume, volume, trades, priceChangePct };
 }
 
 function usdlUnits(raw: bigint): number { return Number(raw) / 1e6; }
@@ -280,39 +256,20 @@ function StatsPair({ label, value, loading, tone = 'text-text', rule }: { label:
   );
 }
 
-function windowChange(stats: PoolStats | null, selected: Window, agg: Aggregate | null): StatValue<number> | null {
-  // The v2 window change (value only on a complete baseline, else its reason); the candle aggregate only without a stats row.
-  if (stats) return statsChange(stats, selected);
-  return agg?.priceChangePct !== null && agg?.priceChangePct !== undefined ? { value: agg.priceChangePct, reason: null } : null;
-}
-
-function useWindowFigures(poolAddress: string, selected: Window, now: number) {
+function StatsBody({ poolAddress, window: selected, liveStats }: { poolAddress: string; window: Window; liveStats: PoolStats | null }) {
   const snapshot = usePoolSnapshot(poolAddress);
-  const spec = windows[selected];
-  const pool = snapshot.data?.pool.poolAddress ?? null;
-  const candles = useCandles(pool, spec.interval, { from: now - spec.ms, to: now, limit: spec.limit });
-  // Candles are keyed by the resolved pool: with no pool once resolution settled, the query never runs.
-  const series = !pool && !snapshot.isPending ? null : loadable(candles, 'IF_CANDLES');
-  const agg = useMemo(() => (series?.state === 'ready' ? aggregate(series.data.data.items) : null), [series]);
-  return { snapshot, series, agg };
-}
-
-function StatsBody({ poolAddress, window: selected, now, liveStats }: { poolAddress: string; window: Window; now: number; liveStats: PoolStats | null }) {
-  const { snapshot, series, agg } = useWindowFigures(poolAddress, selected, now);
   const stats = liveStats ?? snapshot.data?.stats ?? null;
-  const seriesLoading = series?.state === 'loading';
-  const loading = snapshot.isPending || seriesLoading;
+  const activity = usePoolActivity(stats);
+  const totals = windowActivity(stats, activity.data, selected);
+  const loading = !stats && snapshot.isPending;
   const traders = selected === '24h' && stats ? countNumber(stats.uniqueTraders24h) : null;
   const txns = selected === '24h' && stats ? countNumber(stats.txCount24h) : null;
-  const volumeRaw = selected === '24h' && stats ? BigInt(stats.volume24hRaw) : agg ? agg.volume : null;
-  const buys = selected === '24h' && stats ? countNumber(stats.buys24h) : null;
-  const sells = selected === '24h' && stats ? countNumber(stats.sells24h) : null;
-  const net = agg ? agg.buyVolume - agg.sellVolume : null;
+  const { volume: volumeRaw, net } = totals;
+  const buys = countNumber(totals.buys), sells = countNumber(totals.sells);
   const counted = buys !== null && sells !== null && buys + sells > 0 ? buys + sells : null;
 
   return (
     <div className="@container flex flex-col gap-3">
-      {series?.state === 'ready' && series.stale ? <p role="status" className="text-xs text-text-faint">Prices may be out of date</p> : null}
       {/* Two columns in the side card; four in a row only where the section is wide enough for whole labels. */}
       <dl data-stats-pairs className="grid grid-cols-2 gap-3 @sm:grid-cols-4">
         <StatsPair label="Volume" loading={loading} value={volumeRaw === null ? null : formatCompactUsd(volumeRaw, { raw: true, compact: true })} />
@@ -323,14 +280,13 @@ function StatsBody({ poolAddress, window: selected, now, liveStats }: { poolAddr
       <div className="flex flex-col gap-3">
         {buys !== null && sells !== null ? <PairedBar left={buys} right={sells} leftLabel="Buys" rightLabel="Sells" /> : (
           <div className="flex flex-col gap-1">
-            {agg ? <dl><KeyValueRow className="min-h-8 py-0.5" label="Trades" value={formatCount(agg.trades)} /></dl> : null}
             {selected === '24h' && snapshot.isPending && !stats ? <PairedBarPlaceholder leftLabel="buys" rightLabel="sells" title="Buy and sell counts for 24h" operation="IF_POOL_STATS" loading /> : null}
           </div>
         )}
-        {agg ? <PairedBar left={usdlUnits(agg.buyVolume)} right={usdlUnits(agg.sellVolume)} leftLabel="Buy vol" rightLabel="Sell vol" format={formatUnits} /> : null}
-        {!agg && series?.state !== 'error' ? <PairedBarPlaceholder leftLabel="buy vol" rightLabel="sell vol" title="Buy and sell volume" operation={series?.state === 'unsupported' ? series.operation : 'IF_CANDLES'} loading={loading} /> : null}
-        {series?.state === 'unsupported' && series.retry ? <UnavailableState variant="inline" title="Buy and sell volume" operation={series.operation} status={series.status} notServed={series.notServed} error={series.error} onRetry={series.retry} /> : null}
-        {series?.state === 'error' ? <p role="alert" className="text-xs text-danger">Buy and sell volume can&apos;t load right now. {userFacingMessage(series.error)} <button type="button" onClick={series.retry} className="font-semibold underline">Try again</button></p> : null}
+        {totals.buy !== null && totals.sell !== null ? <PairedBar left={usdlUnits(totals.buy)} right={usdlUnits(totals.sell)} leftLabel="Buy vol" rightLabel="Sell vol" format={formatUnits} /> : <dl className="flex justify-between text-xs text-text-muted">
+          <div className="flex gap-2"><dt>Buy vol</dt><dd>—</dd></div>
+          <div className="flex gap-2"><dt>Sell vol</dt><dd>—</dd></div>
+        </dl>}
         {traders !== null || txns !== null ? (
           <dl className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-baseline gap-1.5"><dt className="text-text-muted">Traders</dt><dd data-numeric className="text-sm font-semibold tabular-nums text-text">{traders === null ? '—' : formatCount(traders)}</dd></div>
@@ -342,23 +298,13 @@ function StatsBody({ poolAddress, window: selected, now, liveStats }: { poolAddr
   );
 }
 
-/**
- * The selected window's price change beside the period chips, as coloured text. Where nothing serves a change (no
- * statistics row and no trades in the window) it is left out; a change the statistics withhold keeps its reason.
- */
-function WindowChange({ poolAddress, window: selected, now, liveStats }: { poolAddress: string; window: Window; now: number; liveStats: PoolStats | null }) {
-  const { snapshot, series, agg } = useWindowFigures(poolAddress, selected, now);
-  const stats = liveStats ?? snapshot.data?.stats ?? null;
-  const loading = snapshot.isPending || series?.state === 'loading';
-  const change = windowChange(stats, selected, agg);
-  const pending = loading && change === null;
-  if (!pending && change === null) return null;
+function WindowChange({ poolAddress, window: selected, liveStats }: { poolAddress: string; window: Window; liveStats: PoolStats | null }) {
+  const snapshot = usePoolSnapshot(poolAddress);
+  const change = statsChange(liveStats ?? snapshot.data?.stats, selected);
   return (
     <span className="inline-flex items-center gap-1.5 text-xs">
       <span className="sr-only">Price change</span>
-      <span aria-busy={pending || undefined}>
-        {pending || change === null ? <span aria-hidden="true" className="sl-skeleton inline-block h-4 w-12 align-middle" /> : <StatChange change={change} variant="text" size="sm" align="end" decimals={2} />}
-      </span>
+      <StatChange change={change} variant="text" size="sm" align="end" decimals={2} />
     </span>
   );
 }
@@ -379,11 +325,11 @@ export default function StatsAuditPanel({ poolAddress, liveStats }: { poolAddres
         <div className="flex min-w-0 items-center justify-between gap-2">
           <h2 id="coin-stats-title" className={sectionTitleClass}>Stats</h2>
           <div className="flex shrink-0 items-center gap-2">
-            <WindowChange poolAddress={poolAddress} window={range} now={now} liveStats={liveStats} />
+            <WindowChange poolAddress={poolAddress} window={range} liveStats={liveStats} />
             <SegmentedControl<Window> options={windowOptions} value={range} onChange={setRange} label="Stats window" size="sm" />
           </div>
         </div>
-        <StatsBody poolAddress={poolAddress} window={range} now={now} liveStats={liveStats} />
+        <StatsBody poolAddress={poolAddress} window={range} liveStats={liveStats} />
       </section>
       <section data-coin-section="audit" aria-labelledby="coin-audit-title" className={sectionClass}>
         <h2 id="coin-audit-title" className={sectionTitleClass}>Audit</h2>

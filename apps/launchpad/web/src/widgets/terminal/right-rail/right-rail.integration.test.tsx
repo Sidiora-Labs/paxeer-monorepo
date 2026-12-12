@@ -183,24 +183,24 @@ describe('right rail against a real HTTP origin', () => {
     unmount(view.root, view.container, view.queryClient);
   });
 
-  it('derives the 24H window from served candles and states fill coverage', async () => {
-    const view = mount(market.origin, <WindowStatsCard poolAddress={current} fills={[]} stats={null} />);
-    await waitFor(() => /Net vol/.test(view.container.textContent ?? '') && /5\.00/.test(view.container.textContent ?? ''));
+  it('uses the published mark change and totals without candle reads', async () => {
+    const row = { ...stats(current, '1000000', '7000000', '10000000'), priceChangeBps24h: '1659' };
+    const view = mount(market.origin, <WindowStatsCard stats={row} />);
+    await waitFor(() => /Net vol/.test(view.container.textContent ?? ''));
     const text = view.container.textContent ?? '';
     expect(text).toContain('7.00');
-    expect(text).toContain('+$3.00');
-    expect(text).toContain('Buy and sell counts are still loading for this window.');
-    expect(text).toContain('+25');
-    expect(market.paths.filter(path => path.includes('/candles?')).length).toBeGreaterThanOrEqual(4);
+    expect(text).toContain('+16.59');
+    expect(text).not.toContain('Still updating');
+    expect(market.paths.filter(path => path.includes('/candles?'))).toHaveLength(0);
     expect(BORDER.test(assertControlEdges(view.container.innerHTML))).toBe(false);
     unmount(view.root, view.container, view.queryClient);
   });
 
-  it('shows dashes when candles are not served, keeping the operation out of the visible text', async () => {
-    const view = mount(unserved.origin, <WindowStatsCard poolAddress={current} fills={[]} stats={null} />);
-    await waitFor(() => /not available yet/.test(view.container.textContent ?? ''));
-        expect(view.container.textContent).not.toContain('IF_CANDLES');
-    expect(view.container.querySelectorAll('[aria-label^="Not available"]').length).toBe(4);
+  it('shows dashes without a projection', async () => {
+    const view = mount(unserved.origin, <WindowStatsCard stats={null} />);
+    await waitFor(() => /Net vol/.test(view.container.textContent ?? ''));
+    expect(view.container.textContent).not.toContain('0.0%');
+    expect(view.container.textContent).toContain('—');
     unmount(view.root, view.container, view.queryClient);
   });
 });

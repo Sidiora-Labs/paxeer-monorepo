@@ -962,32 +962,23 @@ func (p *PublicStatsProjector) windowChange(ctx context.Context, tx pgx.Tx, anch
 		}
 		baseline = latestOf(baseline, &e)
 	}
-	switch {
-	case current == nil:
-		// No price-moving event since creation: the price is unchanged.
-		zero := "0"
-		if created >= start {
-			return &zero, valueInsufficientHistory, nil
-		}
-		return &zero, valueComplete, nil
-	case baseline != nil:
-		change, ok := priceChangeBps(baseline.price, current.price)
-		if !ok {
-			return change, valueUnavailable, nil
-		}
-		return change, valueComplete, nil
-	case opening != nil:
-		change, ok := priceChangeBps(opening, current.price)
-		if !ok {
-			return change, valueUnavailable, nil
-		}
-		if created >= start {
-			return change, valueInsufficientHistory, nil
-		}
-		return change, valueComplete, nil
-	default:
+	// The creation reserve ratio is the first mark even when the pool
+	// has not existed for the whole window. Never infer a mark from a fill amount.
+	base, mark := opening, opening
+	if baseline != nil {
+		base = baseline.price
+	}
+	if current != nil {
+		mark = current.price
+	}
+	if base == nil || mark == nil {
 		return nil, valueInsufficientHistory, nil
 	}
+	change, ok := priceChangeBps(base, mark)
+	if !ok {
+		return nil, valueUnavailable, nil
+	}
+	return change, valueComplete, nil
 }
 
 func (p *PublicStatsProjector) poolStatsTx(ctx context.Context, tx pgx.Tx, anchor publicAnchor, emitters []string, pool, token, creator string, created, end int64) (PublicPoolStats, *committedFill, error) {

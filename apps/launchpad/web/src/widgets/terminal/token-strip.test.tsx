@@ -74,7 +74,7 @@ describe('tokenStripStats', () => {
     expect(tiles.liquidity).toMatchObject({ label: 'Liquidity', value: '$6.42K', reason: null });
     expect(tiles.supply).toMatchObject({ label: 'Supply', value: '1B', reason: null });
     expect(tiles.price).toMatchObject({ value: '$0.0₅3124', reason: null });
-    expect(tokenStripStats({ stats, token, livePrice: null }).map(stat => stat.label)).toEqual(['All time high', 'Price', 'Liquidity', 'Supply', 'Total fees paid', 'Bonding curve']);
+    expect(tokenStripStats({ stats, token, livePrice: null }).map(stat => stat.label)).toEqual(['All time high', 'Price', 'Liquidity', 'Supply', 'Total fees paid', 'Circulating share']);
   });
 
   it('keeps every unserved stat empty with a plain reason and no operation ids', () => {
@@ -85,7 +85,7 @@ describe('tokenStripStats', () => {
     expect(tiles.fees.reason).toBe('Total fees paid is not available yet');
     for (const tile of Object.values(tiles)) expect(tile.reason ?? '').not.toMatch(/IF_|GET \/|\{p\}/);
     expect(tiles.curve.value).toBeNull();
-    expect(tiles.curve.reason).toMatch(/Bonding curve/);
+    expect(tiles.curve.reason).toMatch(/Circulating share/);
   });
 
   it('uses the stats spot price, falls back to the quote and dashes the price when neither is served', () => {
