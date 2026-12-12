@@ -395,6 +395,7 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		}
 		// Redis carries only an invalidation. Never feed its payload into a projector.
 		legacyWake := make(chan struct{}, 1)
+		platformWake := make(chan struct{}, 1)
 		fast := make(chan marketChange, 128)
 		recovery := make(chan struct{}, 1)
 		var retryPending atomic.Bool
@@ -460,7 +461,15 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		runtimeHealth.set("legacy read model", errors.New("legacy read model awaiting canonical replay"))
 		jobs = append(jobs, statsRuntimeJob{name: "canonical legacy read model", run: func(ctx context.Context) error {
 			return retryStatsJobOn(ctx, legacyWake, time.Duration(cfg.LegacyBridgeIntervalMS)*time.Millisecond, runtimeHealth, "legacy read model", func(ctx context.Context) error {
-				_, err := legacy.RunOnce(ctx)
+				applied, err := legacy.RunOnce(ctx)
+				// PlatformMetrics reads the legacy tables. Wake only after the
+				// writes commit, coalescing bursts behind one outstanding refresh.
+				if applied > 0 {
+					select {
+					case platformWake <- struct{}{}:
+					default:
+					}
+				}
 				return err
 			})
 		}})
@@ -480,7 +489,7 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 			})
 		}})
 		jobs = append(jobs, statsRuntimeJob{name: "platform precompute", run: func(ctx context.Context) error {
-			return periodicStatsJob(ctx, platformPrecomputeInterval, logger, "platform precompute", func(c context.Context) error {
+			return platformMetricsJob(ctx, platformWake, logger, func(c context.Context) error {
 				if err := httpapi.PrecomputePlatformMetricsAt(c, st, rdb, platformSource); err != nil {
 					return err
 				}
@@ -976,6 +985,32 @@ func (h *statsRuntimeHealth) check(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// One writer for both event-driven updates and idle window expiry.
+// A temporarily lagging source should recover before the next idle sweep.
+func platformMetricsJob(ctx context.Context, wake <-chan struct{}, logger *slog.Logger, refresh func(context.Context) error) error {
+	timer := time.NewTimer(0)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-wake:
+		case <-timer.C:
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		delay := platformPrecomputeInterval
+		if err := refresh(ctx); err != nil {
+			if !errors.Is(err, projectionstats.ErrSourceNotCurrent) {
+				logger.Error("platform precompute failed", slog.Any("err", err))
+			}
+			delay = time.Second
+		}
+		timer.Reset(delay)
+	}
 }
 
 // periodicStatsJob runs fn on a ticker until ctx ends. Failures are logged and

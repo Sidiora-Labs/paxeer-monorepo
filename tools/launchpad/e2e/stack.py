@@ -233,6 +233,9 @@ topics = [
     "market.trades." + pool,
     "market.candles." + pool + ".1m",
     "market.stats." + pool,
+    *("market.rankings." + category for category in (
+        "trending", "breakout", "volume", "gainers", "losers", "movers", "unusual", "new",
+    )),
 ]
 a = read(v / "api-sockets.example.json")[0]
 b = read(v / "broker.example.json")

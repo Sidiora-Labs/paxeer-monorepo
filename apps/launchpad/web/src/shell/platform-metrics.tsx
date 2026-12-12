@@ -7,7 +7,8 @@ import { queryKeys } from '@/core/query-keys';
 import { useOperations } from '@/core/market/operations';
 import { dataAsOfLabel, dataAsOfTime, fetchPlatformMetricsV2, platformAsOf, type PlatformMetricsV2 } from '@/core/market/platform-metrics';
 import { toUnsupported } from '@/core/market/unsupported';
-import { isTransientError, retryTransientOnly } from '@/core/transient-retry';
+import { marketRetryPolicy } from '@/core/cache-policy';
+import { isTransientError } from '@/core/transient-retry';
 import { technicalDetail } from '@/core/user-facing-error';
 import { useRefetchOnAnyEvent } from '@/hooks/market/use-stream-refetch';
 import { UnavailableState } from '@/ui/primitives';
@@ -68,9 +69,9 @@ export default function PlatformMetricsFooter() {
     queryKey: queryKeys.platformStats(),
     queryFn: ({ signal }) => fetchPlatformMetricsV2(operations, signal),
     staleTime: 30_000,
-    ...retryTransientOnly,
+    ...marketRetryPolicy,
   });
-  useRefetchOnAnyEvent({ queryKeys: [queryKeys.platformStats()] });
+  useRefetchOnAnyEvent({ queryKeys: [queryKeys.platformStats()], throttleMs: 3_000 });
 
   // A refetch whose transient retries ran out keeps the last-good figures.
   const data = query.data;

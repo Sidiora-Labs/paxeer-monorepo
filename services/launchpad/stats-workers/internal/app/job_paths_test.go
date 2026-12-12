@@ -85,3 +85,22 @@ func TestRuntimeMaintenanceAndReadObservation(t *testing.T) {
 		}
 	}
 }
+
+func TestPlatformMetricsWakeDuringRefresh(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	wake := make(chan struct{}, 1)
+	calls := 0
+	err := platformMetricsJob(ctx, wake, slog.Default(), func(context.Context) error {
+		calls++
+		if calls == 1 {
+			wake <- struct{}{}
+		} else {
+			cancel()
+		}
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) || calls != 2 {
+		t.Fatalf("platform refresh calls=%d err=%v", calls, err)
+	}
+}

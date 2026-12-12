@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient, type QueryClient, type QueryKey, type UseQueryOptions, type UseQueryResult } from '@tanstack/react-query';
-import { marketRetryPace } from '@/core/retry-pace';
+import { marketRetryPace, rateLimitDelay } from '@/core/retry-pace';
 import { isNetworkClassError, retryHint } from '@/core/transient-retry';
 
 export function useMarketQuery<TQueryFnData = unknown, TError = Error, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey>(options: UseQueryOptions<TQueryFnData, TError, TData, TQueryKey>, client?: QueryClient): UseQueryResult<TData, TError> {
@@ -27,13 +27,14 @@ export function useMarketQuery<TQueryFnData = unknown, TError = Error, TData = T
   };
   useEffect(() => {
     const visible = () => {
-      if (document.visibilityState === 'visible' && options.enabled !== false && error) {
+      if (document.visibilityState === 'visible' && options.enabled !== false && error && rateLimitDelay(error) === null) {
         void refetch({ cancelRefetch: false });
       }
     };
     document.addEventListener('visibilitychange', visible);
     return () => document.removeEventListener('visibilitychange', visible);
   }, [error, options.enabled, query.refetch]);
+  if (rateLimitDelay(error) !== null) return { ...query, refetch };
   const shortServerRetry = retryHint(error).owner === 'network' && !isNetworkClassError(error);
   if (query.data === undefined && error && marketRetryPace.state(error) && !shortServerRetry) {
     const pending = waiting > 0 || query.isPending && query.isFetching;

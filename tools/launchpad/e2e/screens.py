@@ -1,6 +1,7 @@
 """Join sampled visible values to orders, excluding unchanged rounded digits."""
 
 import csv, json, re, statistics, sys
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -49,8 +50,9 @@ def expected(i):
     )
 
 
-def parse(label, text):
-    t = " ".join(text.split())
+def parse(label, sample):
+    t = " ".join(sample["text"].split())
+    footer = " ".join(sample.get("footer", "").split())
 
     def get(pattern):
         match = re.search(pattern, t, re.I)
@@ -60,7 +62,10 @@ def parse(label, text):
         buys=get(r"Buys (\d+) Sells"),
         sells=get(r"Sells (\d+) Net volume"),
         price=get(r"Price (\$[0-9.\u2080-\u2089]+)"),
-        cap=get(r"market cap (\$[0-9.]+K)"),
+        cap=get(r"market cap (\$[0-9.]+K)") if label == "coin" else sample.get("cap"),
+        footerVolume=match.group(1) if (match := re.search(r"24h volume (\$[\d.]+)", footer, re.I)) else None,
+        footerCount=match.group(1) if (match := re.search(r"24h trades (\d+)", footer, re.I)) else None,
+        fills=sample.get("fills"),
         volume=get(r"Volume 24h (\$[\d.]+)"),
         count=get(r"Txns (\d+)"),
         statVolume=get(r"Stats .*?Volume (\$[\d.]+)"),
@@ -84,6 +89,7 @@ for i, t in enumerate(orders, 1):
                     size=t["size"],
                     n=t["n"],
                     block=t["block"],
+                    screen=event.get("screen"),
                     path=event["path"],
                     status=event["status"],
                     start_ms=event["start"] - start if "start" in event else None,
@@ -91,9 +97,11 @@ for i, t in enumerate(orders, 1):
                 )
             )
     if i not in stats:
+        print("missing stats", t["size"], i, "block", t["block"])
         continue
     want = expected(i)
     want["statVolume"] = want["volume"]
+    want.update(footerVolume=want["volume"], footerCount=want["count"], fills=want["count"])
     row = dict(size=t["size"], n=t["n"], block=t["block"], **want)
     observed = {}
     if any("candles" in r for r in readings):
@@ -127,8 +135,9 @@ for i, t in enumerate(orders, 1):
                     break
         observed["chart_close_end"] = close(coin[-1]) if coin else None
     for label, fields in [
-        ("coin", list(want)),
-        ("home", ["price", "cap"]),
+        ("coin", [k for k in want if not k.startswith("footer")]),
+        ("home", ["price", "cap", "footerVolume", "footerCount"]),
+        ("explore", ["cap"]),
         ("terminal", ["cap"]),
     ]:
         samples = [
@@ -137,11 +146,11 @@ for i, t in enumerate(orders, 1):
             if r.get("label") == label and r["size"] == t["size"] and r["ms"] < end
         ]
         samples.sort(key=lambda r: r["ms"])
-        final = parse(label, samples[-1]["text"]) if samples else {}
+        final = parse(label, samples[-1]) if samples else {}
         for k in fields:
             observed[label + "_" + k + "_end"] = final.get(k)
         prior = [r for r in samples if r["ms"] < start]
-        before = parse(label, prior[-1]["text"]) if prior else {}
+        before = parse(label, prior[-1]) if prior else {}
         for k in fields:
             field = label + "_" + k
             row[field] = (
@@ -150,12 +159,30 @@ for i, t in enumerate(orders, 1):
             if row[field] == "same":
                 continue
             for r in samples:
-                if r["ms"] >= start and parse(label, r["text"])[k] == want[k]:
+                if r["ms"] >= start and parse(label, r)[k] == want[k]:
                     row[field] = r["ms"] - start
                     break
     row.update(observed)
     rows.append(row)
     last = want
+print("429 by path", dict(Counter(r["path"] for r in readings if r.get("status") == 429)))
+for kind, start in [("idle", next((r["ms"] for r in readings if r.get("window") == "idle"), None)),
+                    ("active", orders[0]["ms"] if orders else None)]:
+    if start is None:
+        continue
+    window = [r for r in readings if start <= r.get("start", r["ms"]) < start + 60000]
+    print(kind, "swaps", sum("order" in r for r in window), "API reads",
+          dict(Counter(r.get("screen") for r in window if r.get("api", r.get("port") == "18401"))))
+holders = [r for r in readings if r.get("holders") and r.get("tab")]
+print("holder samples", len(holders), "mismatches", sum(
+    re.sub(r"\D", "", r["tab"]) != re.sub(r"\D", "", r["holders"]) for r in holders))
+for size in ("desktop", "phone"):
+    balances = [r for r in holders if r["size"] == size and "balances" in r]
+    if balances:
+        r = balances[-1]
+        print(size, "header", r["holders"], "tab", r["tab"], "rows", r["balances"])
+    else:
+        print(size, "missing holder rows")
 if requests:
     with (out / "requests.csv").open("w") as file:
         w = csv.DictWriter(file, fieldnames=list(requests[0]))

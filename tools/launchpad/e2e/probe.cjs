@@ -93,6 +93,7 @@ async function run() {
         ignoreHTTPSErrors: true,
       })
       await wallet(context, traders[0], router, quote, result)
+      const labels = new Map()
       await context.route('**/*', async (route) => {
         const u = new URL(route.request().url())
         if (
@@ -114,8 +115,14 @@ async function run() {
           .fetch({ url: u.href, maxRedirects: 0, timeout: 45000 })
           .catch(() => null)
         if (!response) return route.abort()
-        if (u.pathname.startsWith('/v2/'))
-          record({ size, start, path: u.pathname, status: response.status() })
+        if (u.pathname.startsWith('/v2/')) {
+          const screen = labels.get(route.request().frame().page())
+          const platform = u.pathname === '/v2/platform/metrics' && response.ok()
+            ? (await response.json()).data : undefined
+          const api = u.port === '18401' || (u.port === process.env.LPW_PORT &&
+            (u.pathname.startsWith('/v2/pools/') || u.pathname === '/v2/network/authority' || u.pathname === '/v2/snapshots'))
+          record({ size, screen, start, api, port: u.port, path: u.pathname, status: response.status(), platform })
+        }
         await route.fulfill({
           response,
           headers: {
@@ -130,13 +137,24 @@ async function run() {
           const path = new URL(ws.url()).pathname
           record({ size, ws: path, action: 'open' })
           ws.on('close', () => record({ size, ws: path, action: 'close' }))
-          ws.on('framereceived', () =>
-            record({ size, ws: path, action: 'received' }),
-          )
+          ws.on('framereceived', ({ payload }) => {
+            let frame
+            try {
+              frame = JSON.parse(String(payload))
+            } catch {
+              return
+            }
+            record({
+              size, screen: labels.get(p), ws: path, action: 'received',
+              topic: frame.topic, sequence: frame.sequence,
+              height: frame.watermark?.height,
+            })
+          })
         }),
       )
       const page = await context.newPage()
       async function visit(target, label, path) {
+        labels.set(target, label)
         await target.goto(base + path, {
           waitUntil: 'domcontentloaded',
           timeout: 60000,
@@ -155,22 +173,30 @@ async function run() {
             .first()
             .click({ timeout: 4000 })
             .catch(() => {})
-          if (size === 'desktop')
-            await target
-              .getByText('Trades', { exact: true })
-              .first()
-              .click({ timeout: 4000 })
-              .catch(() => {})
+          await target
+            .getByRole('tab', { name: /^Trades/ })
+            .first()
+            .click({ timeout: 4000 })
+            .catch(() => {})
         }
         await target.exposeFunction('sample', (data) =>
           record({ size, label, ...data }),
         )
-        await target.evaluate(() => {
+        await target.evaluate((pool) => {
           let prev = ''
           setInterval(() => {
             const text = document.body.innerText
-            if (text !== prev) {
-              prev = text
+            const list = document.querySelector(`[data-pool="${pool}"], tr:has([data-coin-name])`)
+            const cap = list?.querySelector('[data-numeric].font-bold, [data-numeric].font-semibold')?.innerText.match(/\$[0-9.,]+[KM]?/)?.[0]
+            const footer = document.querySelector('[aria-label="Platform activity"]')?.innerText
+            const holders = document.querySelector('[data-figure="holders"] dd')?.innerText
+            const tab = document.getElementById('coin-tabs-tab-holders')?.innerText
+            const fills = document.querySelector('[data-market-history-size]')?.getAttribute('data-market-history-size')
+            // The bonding curve has no profile link, but is a balance row.
+            const balances = document.querySelector('.coin-holders-table')?.querySelectorAll('[data-holder-rank]').length
+            const fingerprint = [text, holders, tab, fills, balances].join('|')
+            if (fingerprint !== prev) {
+              prev = fingerprint
               const candles = Array.from(
                 document.querySelectorAll(
                   '#canonical-chart-table [aria-label="Prices and volume"] table tbody tr',
@@ -180,16 +206,18 @@ async function run() {
                 open: row.cells[1]?.innerText,
                 close: row.cells[4]?.innerText,
               }))
-              window.sample({ ms: Date.now(), text, candles })
+              window.sample({ ms: Date.now(), text, candles, cap, footer, holders, tab, fills, balances })
             }
           }, 50)
-        })
+        }, result.pool.toLowerCase())
       }
       await visit(page, 'coin', '/coin/' + result.pool.toLowerCase())
       const terminal = await context.newPage()
       await visit(terminal, 'terminal', '/terminal')
       const home = await context.newPage()
       await visit(home, 'home', '/')
+      const explore = await context.newPage()
+      await visit(explore, 'explore', '/explore')
       await page.bringToFront()
       await sleep(2500)
       async function shot(target, label, phase) {
@@ -225,7 +253,11 @@ async function run() {
         await shot(pair, 'pair', 'trade')
         return pair
       }
-      const sheet = size === 'phone' ? await pairView() : null
+      if (size === 'desktop') {
+        record({ size, window: 'idle' })
+        await sleep(60000)
+        record({ size, window: 'idle-end' })
+      }
       let n = 0
       await require('./diagnostic.cjs')(
         { traders, router, quote, result },
@@ -239,11 +271,14 @@ async function run() {
           }
         },
       )
-      await shot(terminal, 'terminal', 'later')
-      await shot(home, 'home', 'later')
+      await shot(terminal, 'terminal', 'end')
+      await shot(home, 'home', 'end')
+      await shot(explore, 'explore', 'end')
       await shot(page, 'coin', 'end')
-      if (sheet) await shot(sheet, 'pair', 'end')
-      else if (size === 'desktop') await pairView()
+      await page.getByRole('tab', { name: /^Holders/ }).first().click({ timeout: 3000 }).catch(() => {})
+      await sleep(1500)
+      await shot(page, 'coin', 'holders')
+      await pairView()
       if (size === 'desktop') {
         await page
           .getByText('Connect wallet to trade', { exact: true })

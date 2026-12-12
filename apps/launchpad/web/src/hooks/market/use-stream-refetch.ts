@@ -19,6 +19,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { installListFrame } from '@/core/market/stream-list';
 import { useQueryClient } from '@tanstack/react-query';
 import type { QueryKey } from '@tanstack/react-query';
 import { useMarketTopics } from '@/core/realtime/use-data-stream';
@@ -150,10 +151,33 @@ export function useRefetchOnAnyEvent(opts: RefetchOnAnyEventOptions): void {
   useEffect(() => {
     keysRef.current = keys;
   });
+  const key = keys.length === 1 ? keys[0] : undefined;
+  // Reserve space for rankings and the active market on the shared
+  // 20-topic connection. Larger batches keep the ranking-driven read.
+  const batch = key?.[0] === 'production-market' && key[2] === 'stats-batch';
+  const pools = batch ? key.slice(3) as string[] : [];
+  const streamRows = pools.length > 0 && pools.length <= 5;
+  const wanted = streamRows ? pools.map(marketTopics.stats) : topics;
   const invalidate = useThrottledCallback(() => {
-    for (const key of keysRef.current) if (!document.hidden) void qc.invalidateQueries({ queryKey: key }, { cancelRefetch: false });
-  }, throttleMs);
-  useTopicTrigger(topics, invalidate, enabled);
+    for (const k of keysRef.current) {
+      if (!document.hidden) void qc.invalidateQueries({ queryKey: k, exact: true }, { cancelRefetch: false });
+    }
+  }, batch ? 4_000 : throttleMs);
+  const installed = useRef(false);
+  const identity = wanted.join(',');
+  useEffect(() => { installed.current = false; }, [identity, enabled]);
+  useMarketTopics(wanted, {
+    enabled,
+    onSnapshot: snapshot => {
+      const updated = key && snapshot.topics.length === wanted.length &&
+        snapshot.topics.every(frame => installListFrame(qc, key, frame));
+      if (!updated && installed.current) invalidate();
+      installed.current = true;
+    },
+    onEvent: frame => {
+      if (!key || !installListFrame(qc, key, frame)) invalidate();
+    },
+  });
 }
 
 export interface ReloadOnAnyEventOptions {
