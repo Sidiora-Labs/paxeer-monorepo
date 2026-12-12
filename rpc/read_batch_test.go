@@ -13,6 +13,7 @@ import (
 
 	tmproto "github.com/Sidiora-Labs/Paxeer-X-Network/consensus/proto/tendermint/types"
 	sdk "github.com/Sidiora-Labs/Paxeer-X-Network/sdk/types"
+	"github.com/ethereum/go-ethereum/rpc"
 	"github.com/stretchr/testify/require"
 )
 
@@ -87,4 +88,43 @@ func TestQueryMetadataIsolation(t *testing.T) {
 	ctx := sdk.NewContext(nil, tmproto.Header{Height: 2}, true)
 	require.Equal(t, int64(2), cache.WithParams(ctx, load).ConsensusParams().Block.MaxGas)
 	require.Equal(t, int32(2), calls.Load())
+}
+
+type batchProbe struct{}
+
+func (batchProbe) Call(s string) string { return s }
+func (batchProbe) Other() int           { return 42 }
+
+func TestBatchWireParity(t *testing.T) {
+	srv := rpc.NewServer()
+	defer srv.Stop()
+	require.NoError(t, srv.RegisterName("eth", batchProbe{}))
+	run := func(h http.Handler, body string) string {
+		r := httptest.NewRequest("POST", "/", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return fmt.Sprintf("%d %s", w.Code, w.Body.String())
+	}
+	const first = `{"jsonrpc":"2.0","method":"eth_call","id":7,"params":["ab"]}`
+	const second = `{"jsonrpc":"2.0","method":"eth_call","id":"x","params":["cd"]}`
+	for _, limit := range []int{0, 3, 4, 7, 8, 9} {
+		cfg := RPCEndpointConfig{simulationLimit: 3, batchItemLimit: 4, batchResponseSizeLimit: limit}
+		srv.SetBatchLimits(4, limit)
+		parallel := parallelReads(srv, cfg)
+		for _, last := range []string{first, second, second + "," + first, second + "," + first + "," + second,
+			`{"jsonrpc":"2.0","method":"eth_other","id":1}`,
+			`{"jsonrpc":"2.0","method":"eth_call","id":null}`,
+			`{"jsonrpc":"2.0","method":"eth_call","id":[0]}`,
+			`{"jsonrpc":"2.0","method":"eth_call","id":false,"params":1}`,
+			`{"jsonrpc":"2.0","method":"eth_call"}`, "null", "{", "7"} {
+			body := "[" + first + "," + second + "," + last + "]"
+			require.Equal(t, run(srv, body), run(parallel, body), "limit=%d %s", limit, body)
+		}
+	}
+	l := newIPRateLimiter(.001, 2)
+	defer l.stop()
+	limited := l.wrap(parallelReads(srv, RPCEndpointConfig{}))
+	require.Contains(t, run(limited, "["+first+","+second+"]"), "200 ")
+	require.Contains(t, run(limited, first), "429 ")
 }

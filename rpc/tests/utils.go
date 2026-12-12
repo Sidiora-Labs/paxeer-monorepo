@@ -61,11 +61,15 @@ func (ts TestServer) SetupBlocks(blocks [][][]byte, initializer ...func(sdk.Cont
 }
 
 func finalizeFixtureBlock(a *app.App, c *MockClient, txs [][]byte, initializer ...func(sdk.Context, *app.App)) *abci.ResponseFinalizeBlock {
+	return finalizeFixtureAt(time.Now().UTC(), a, c, txs, initializer...)
+}
+
+func finalizeFixtureAt(at time.Time, a *app.App, c *MockClient, txs [][]byte, initializer ...func(sdk.Context, *app.App)) *abci.ResponseFinalizeBlock {
 	height := int64(len(c.blocks) + 1)
 	validator := tmtypes.NewValidator(ed25519.TestSecretKey([]byte("rpc-test-validator")).Public(), 1)
 	block := tmtypes.MakeBlock(height, paxutils.Map(txs, func(tx []byte) tmtypes.Tx { return tmtypes.Tx(bytes.Clone(tx)) }), &tmtypes.Commit{Height: height - 1}, nil)
 	block.ChainID = a.ChainID
-	block.Time = time.Now().UTC()
+	block.Time = at
 	block.ProposerAddress = validator.Address
 	block.ValidatorsHash = tmtypes.NewValidatorSet([]*tmtypes.Validator{validator}).Hash()
 	block.NextValidatorsHash = bytes.Clone(block.ValidatorsHash)

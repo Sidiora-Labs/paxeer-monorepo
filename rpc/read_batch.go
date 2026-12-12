@@ -93,6 +93,17 @@ func parallelReads(next http.Handler, cfg RPCEndpointConfig) http.Handler {
 			}
 		}
 		w.Header().Set("Content-Type", "application/json")
+		// Geth marshals a size-limit error directly, without the newline
+		// appended by the normal streaming encoder.
+		if cfg.batchResponseSizeLimit > 0 && size > cfg.batchResponseSizeLimit {
+			data, err := json.Marshal(answers)
+			if err != nil {
+				http.Error(w, "invalid RPC response", 500)
+				return
+			}
+			_, _ = w.Write(data)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(answers)
 	})
 }

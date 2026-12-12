@@ -3840,23 +3840,8 @@ func (app *App) SnapshotAwareRPCContextProvider() evmrpc.TraceContextProvider {
 			return app.RPCContextProvider(i), func() {}
 		}
 		snap, release := store.Lease(i)
-		if snap == nil && i == app.LastBlockHeight() {
-			snap = rs.SnapshotSCStore()
-			if snap != nil {
-				release = func() {
-					if r, ok := snap.(interface{ ReleaseSnapshotRefs() error }); ok {
-						_ = r.ReleaseSnapshotRefs()
-					}
-				}
-				// flush can stage the next block before the version advances.
-				// Only use a copy whose every tree still has its committed root.
-				last, working := snap.LastCommitInfo(), snap.WorkingCommitInfo()
-				if snap.Version() != i || len(last.StoreInfos) == 0 || !reflect.DeepEqual(last.StoreInfos, working.StoreInfos) {
-					release()
-					snap = nil
-				}
-			}
-		}
+		// Only lease published snapshots. A copy made during flush can share
+		// mutable nodes with the next block, even while checking its roots.
 		if snap == nil {
 			return app.RPCContextProvider(i), func() {}
 		}

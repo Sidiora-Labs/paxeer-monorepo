@@ -80,7 +80,26 @@ type rpcHandler struct {
 
 func (l *ipRateLimiter) wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !l.allow(r) {
+		// Charge the envelope before reading it, then reserve the rest of
+		// the batch before either serial or parallel dispatch.
+		allowed := l.allow(r)
+		if allowed && l != nil && r.Body != nil && r.ContentLength <= paxLegacyHTTPMaxBody {
+			original := r.Body
+			defer original.Close()
+			body, err := io.ReadAll(io.LimitReader(original, paxLegacyHTTPMaxBody+1))
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), original))
+			if trimmed := bytes.TrimSpace(body); len(trimmed) > 0 && trimmed[0] == '[' {
+				var batch []json.RawMessage
+				if json.NewDecoder(bytes.NewReader(body)).Decode(&batch) == nil && len(batch) > 1 {
+					allowed = l.allowN(r, len(batch)-1)
+				}
+			}
+		}
+		if !allowed {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusTooManyRequests)
 			_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":null,"error":{"code":-32005,"message":"rate limit exceeded"}}`)
