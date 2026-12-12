@@ -4,7 +4,10 @@ import {generatePrivateKey,privateKeyToAccount} from 'viem/accounts'
 import {inspectionResult} from '@/widgets/trading/transaction-controls/trade-inspection'
 import {CORE_DEPLOYMENT as d, CORE_TRADE_EXECUTION_ROLES as roles} from '@/core/network/deployment'
 const key=privateKeyToAccount(generatePrivateKey())
-export const address=key.address
+// Keep only the public address across a simulated pending launch reload.
+const launch=new URLSearchParams(location.search).has('launch')
+export const address=launch && sessionStorage.getItem(location.search) || key.address
+if(launch)sessionStorage.setItem(location.search,address)
 export const pool='0xfa2b0306ede61336115b7d396f5f97ed31203797'
 const token='0x'+'11'.repeat(20)
 const other='0x'+'22'.repeat(20)
@@ -29,7 +32,7 @@ window.ethereum={async request({method,params:args}){
  }
  throw new Error(method)
 }}
-const wallet=createWalletClient({account:address,chain:{id:125},transport:custom(window.ethereum)})
+const wallet=createWalletClient({account:address,chain:{id:125},transport:custom({request:req=>window.ethereum.request(req)})})
 const scope={account:address,chainId:125,signal:new AbortController().signal}
 const sessions={capture:()=>scope,assertCurrent:()=>{}}
 export const useWalletRuntime=()=>({sessions,session:{sessionEpoch:1}})
@@ -92,3 +95,7 @@ export function install(Provider){
 export {client,wallet,token}
 client.getBlock=async()=>({number:12n,hash:'0x'+'aa'.repeat(32)})
 client.getTransactionReceipt=async({hash})=>({status:'success',blockNumber:12n,blockHash:'0x'+'aa'.repeat(32),transactionHash:hash})
+
+export const useAuthModal=()=>({})
+export const useSignMessage=()=>({})
+export const useReadOpticalRegistryGetAllOpticals=()=>({data:[]})

@@ -1,3 +1,4 @@
+import type { LaunchBuy } from './launch-order';
 import { address, hash, hasUnsafeText, raw, validateDraft, type Draft, type Cost } from './creation-domain';
 import { validateStagedMediaDescriptor, type StagedMediaDescriptor } from './media-validation';
 
@@ -7,6 +8,9 @@ export interface LaunchAttempt {
  intentId: string; creator: string; chainId: 125; draftId: string; reviewedSnapshot: string;
  draft: CreationDraftV2; cost: Cost; deploymentRevision: string; createdAt: number;
  state: 'signing_locked' | 'outcome_unknown' | 'submitted' | 'resolved' | 'reverted';
+ launchBuy?: LaunchBuy;
+ batchId?: string;
+ approvalHash?: string;
  createTxHash?: string; poolAddress?: string; tokenAddress?: string;
  metadataStatus: 'metadata_pending' | 'published'; metadataContentHash?: string;
  metadataPublicationBody?:string;metadataEnqueuedAt?:number;metadataLastError?:string;metadataAssetId?:string;metadataUploadId?:string;metadataUploadHash?:string;metadataOperationId?: string; metadataRevision?: string; metadataPatch?: string; metadataAttemptCount: number;
@@ -44,6 +48,16 @@ export function checkedAttempt(value: LaunchAttempt, creator: string, fresh = fa
  if(snapshot.intentId!==value.intentId||JSON.stringify(snapshot.draft)!==JSON.stringify(value.draft)||snapshot.cost.manifestRevision!==value.deploymentRevision||snapshot.optical.registryRevision!==value.deploymentRevision||snapshot.optical.presetId!==value.draft.opticalSelection||snapshot.optical.opticalAddress!=='0x0000000000000000000000000000000000000000'||snapshot.optical.initializationData!=='0x'||value.cost.manifestRevision!==value.deploymentRevision||value.cost.optionalInitialBuyRaw!==value.draft.firstBuyRaw||snapshot.cost.optionalInitialBuyRaw!==value.draft.firstBuyRaw)throw new Error('Saved reviewed creation identity changed.');
  for(const cost of [snapshot.cost,value.cost]){if(cost.protocolFeeRaw!=='1000000')throw new Error('Saved creation fee changed.');address(cost.protocolFeeAssetRef);address(cost.approvalSpender);address(cost.factory);raw(cost.gasEstimatePaxRaw);}
  if(snapshot.cost.protocolFeeAssetRef!==value.cost.protocolFeeAssetRef||snapshot.cost.approvalSpender!==value.cost.approvalSpender||snapshot.cost.factory!==value.cost.factory)throw new Error('Saved creation deployment changed.');
+ if(value.approvalHash) hash(value.approvalHash);
+ if(value.batchId !== undefined && (typeof value.batchId !== 'string' || !value.batchId || value.batchId.length > 4096))
+   throw new Error('Invalid saved batch.');
+ if(value.launchBuy) {
+   const {pool,token,deadline,output}=value.launchBuy;
+   address(pool); address(token);
+   if(!Number.isSafeInteger(deadline)||deadline<=0||!raw(output)||!raw(value.draft.firstBuyRaw)||
+     value.state==='resolved'&&(value.poolAddress!==pool||value.tokenAddress!==token||value.purchaseState!=='confirmed'||value.purchaseTxHash!==value.createTxHash))
+     throw new Error('Invalid saved launch purchase.');
+ }
  if (value.createTxHash) hash(value.createTxHash);
  if (['submitted','resolved','reverted'].includes(value.state) && !value.createTxHash) throw new Error('Saved launch hash is missing.');
  if (value.state === 'resolved') { address(value.poolAddress!); address(value.tokenAddress!); }
@@ -53,7 +67,7 @@ export function checkedAttempt(value: LaunchAttempt, creator: string, fresh = fa
   const purchase=JSON.parse(value.purchaseReview) as {pool:string;creator:string;chainId:number;amountInRaw:string;amountOutRaw:string;minOutRaw:string;slippageBps:number;deadline:number;deploymentRevision:string;accountEpoch:number;blockHash:string;blockHeight:string};
   if(address(purchase.pool)!==address(value.poolAddress!)||address(purchase.creator)!==address(value.creator)||purchase.chainId!==125||purchase.amountInRaw!==value.draft.firstBuyRaw||purchase.deploymentRevision!==value.deploymentRevision||!Number.isInteger(purchase.slippageBps)||purchase.slippageBps<1||purchase.slippageBps>5000||!Number.isSafeInteger(purchase.deadline)||!Number.isSafeInteger(purchase.accountEpoch)||purchase.accountEpoch<0||raw(purchase.minOutRaw)!==raw(purchase.amountOutRaw)*BigInt(10000-purchase.slippageBps)/10000n||raw(purchase.minOutRaw)===0n)throw new Error('Saved purchase identity or protection changed.');hash(purchase.blockHash);raw(purchase.blockHeight);
  }
- if(['submitted','confirmed','failed'].includes(value.purchaseState)&&(!value.purchaseTxHash||!value.purchaseReview))throw new Error('Saved purchase correlation is missing.');
+ if(!value.launchBuy&&['submitted','confirmed','failed'].includes(value.purchaseState)&&(!value.purchaseTxHash||!value.purchaseReview))throw new Error('Saved purchase correlation is missing.');
  if(value.metadataStatus==='published'&&(!value.metadataRevision||!value.metadataOperationId||!value.metadataContentHash||!value.metadataPublicationBody))throw new Error('Saved metadata publication correlation is missing.');
  if(value.deliberateNew!==undefined&&typeof value.deliberateNew!=='boolean')throw new Error('Invalid saved recovery decision.');
  if (value.metadataContentHash) hash(value.metadataContentHash);
@@ -163,7 +177,10 @@ export class CreationStorage {
    request.onsuccess=()=>{try{
     const prior=request.result?.value as LaunchAttempt|undefined;
     if(!prior)checkedAttempt(attempt,this.creator,true);
-    if(prior){checkedAttempt(prior,this.creator);if(prior.reviewedSnapshot!==attempt.reviewedSnapshot||JSON.stringify(prior.draft)!==JSON.stringify(attempt.draft)||prior.draftId!==attempt.draftId||prior.deploymentRevision!==attempt.deploymentRevision||prior.createdAt!==attempt.createdAt||prior.createTxHash&&prior.createTxHash!==attempt.createTxHash||prior.purchaseTxHash&&prior.purchaseTxHash!==attempt.purchaseTxHash||prior.state==='resolved'&&(attempt.state!=='resolved'||prior.poolAddress!==attempt.poolAddress||prior.tokenAddress!==attempt.tokenAddress)||prior.metadataContentHash&&prior.metadataContentHash!==attempt.metadataContentHash||prior.metadataPatch&&prior.metadataPatch!==attempt.metadataPatch||prior.metadataPublicationBody&&prior.metadataPublicationBody!==attempt.metadataPublicationBody||prior.metadataStatus==='published'&&attempt.metadataStatus!=='published'||prior.metadataRevision&&prior.metadataRevision!==attempt.metadataRevision||prior.metadataOperationId&&prior.metadataOperationId!==attempt.metadataOperationId||attempt.metadataAttemptCount<prior.metadataAttemptCount)throw new Error('Saved launch identity or signing fence changed.');}
+    if(prior){checkedAttempt(prior,this.creator);if(prior.batchId&&prior.batchId!==attempt.batchId||
+      prior.approvalHash&&prior.approvalHash!==attempt.approvalHash||
+      JSON.stringify(prior.launchBuy)!==JSON.stringify(attempt.launchBuy)||
+      prior.reviewedSnapshot!==attempt.reviewedSnapshot||JSON.stringify(prior.draft)!==JSON.stringify(attempt.draft)||prior.draftId!==attempt.draftId||prior.deploymentRevision!==attempt.deploymentRevision||prior.createdAt!==attempt.createdAt||prior.createTxHash&&prior.createTxHash!==attempt.createTxHash||prior.purchaseTxHash&&prior.purchaseTxHash!==attempt.purchaseTxHash||prior.state==='resolved'&&(attempt.state!=='resolved'||prior.poolAddress!==attempt.poolAddress||prior.tokenAddress!==attempt.tokenAddress)||prior.metadataContentHash&&prior.metadataContentHash!==attempt.metadataContentHash||prior.metadataPatch&&prior.metadataPatch!==attempt.metadataPatch||prior.metadataPublicationBody&&prior.metadataPublicationBody!==attempt.metadataPublicationBody||prior.metadataStatus==='published'&&attempt.metadataStatus!=='published'||prior.metadataRevision&&prior.metadataRevision!==attempt.metadataRevision||prior.metadataOperationId&&prior.metadataOperationId!==attempt.metadataOperationId||attempt.metadataAttemptCount<prior.metadataAttemptCount)throw new Error('Saved launch identity or signing fence changed.');}
     store.put({key:this.key(attempt.intentId),value:attempt});
    }catch(error){reject(error);tx.abort();}};
    tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error??new Error('Launch recovery could not be saved.'));tx.onerror=()=>reject(tx.error);

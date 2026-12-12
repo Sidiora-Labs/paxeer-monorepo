@@ -1,3 +1,4 @@
+import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import type { RuntimeAuthority } from '@/core/runtime-authority';
 import type { AccountScope, LaunchDeployment } from './creation-adapters';
 import type { CreationDraftV2 } from './creation-storage';
@@ -92,7 +93,7 @@ export function runtimeApprovalHeadWait(
           await headOperation(
             stopped,
             () => new Promise<void>((resolve) => {
-              pause = setTimeout(resolve, 2000);
+              pause = setTimeout(resolve, PAXEER_BLOCK_MS);
             }),
           );
         } finally {

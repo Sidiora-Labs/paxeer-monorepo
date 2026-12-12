@@ -61,6 +61,7 @@ import {
 import { CreateFormFields, firstBuyAmountProblem } from './create-form-fields';
 import { PurchaseRecoveryControl } from './purchase-recovery-control';
 import { CoinPreviewCard } from './coin-preview-card';
+import { buyMinimum } from './launch-order';
 import { FeeSummary, fundingCopy } from './fee-summary';
 import { LaunchProgress, type LaunchStep } from './launch-progress';
 import { deriveLaunchSteps, fundingPlanForSummary } from './launch-steps';
@@ -534,6 +535,8 @@ export default function CreateWizard() {
   );
   const edit = useCallback(
     <K extends keyof CreationDraftV2>(key: K, value: CreationDraftV2[K]) => {
+      autoReviewed.current = false;
+      setLastRead(null);
       controller?.invalidate();
       setFundingError(null);
       setTouched((current) =>
@@ -634,7 +637,7 @@ export default function CreateWizard() {
       return;
     autoReviewed.current = true;
     controller
-      .reviewDraft(draft)
+      .reviewDraft(draft, true)
       .catch((cause) =>
         setFundingError(
           plainLaunchError(cause, "Fees can't load right now. Try again"),
@@ -719,16 +722,25 @@ export default function CreateWizard() {
 
   async function launch() {
     if (!controller || !draft) return;
-    let current = await controller.reviewDraft(draft);
-    let funding = creationFunding(current.read);
-    if (funding.state === 'approval_required') {
-      await controller.approve();
-      current = await controller.reviewDraft(draft);
-      funding = creationFunding(current.read);
-    }
-    if (funding.state !== 'signable')
+    const current = reviewed && Date.now() - reviewed.reviewedAt < 5000
+      ? reviewed : await controller.reviewDraft(draft, true);
+    const funding = creationFunding(current.read);
+    if (!['approval_required', 'signable'].includes(funding.state))
       throw new Error(fundingCopy[funding.state]);
-    const submitted = await controller.create();
+    // A capability or allowance change must not silently upgrade a single
+    // confirmation to a permanent allowance.
+    if (funding.state === 'approval_required' && !current.read.order?.atomic &&
+        (plan?.state !== 'approval_required' || read?.order?.atomic)) {
+      throw new Error('Review the updated USDL approval before creating.');
+    }
+    let submitted = await controller.create();
+    if (submitted.approvalHash) {
+      if (controller.state.approvalStage !== 'confirmed') return;
+      const refreshed = await controller.reviewDraft(draft, true);
+      if (creationFunding(refreshed.read).state !== 'signable')
+        throw new Error('Approval confirmed. Try creating again in a moment.');
+      submitted = await controller.create();
+    }
     launchedHere.current = true;
     await controller.resume(submitted.intentId);
   }
@@ -739,7 +751,13 @@ export default function CreateWizard() {
     disabled?: boolean;
     reason?: string;
   } | null {
-    if (attempt && !attempt.deliberateNew) return null;
+    if (attempt && !attempt.deliberateNew) {
+      if (attempt.state === 'resolved' && state.resolutionVerified) return null;
+      if (attempt.state === 'reverted') return {label: 'Creation failed', disabled: true};
+      const pending = state.phase === 'approving' ? 'Approving USDL...' :
+        state.phase === 'signing' ? 'Confirm in your wallet' : 'Creating coin...';
+      return state.busy ? {label: pending, disabled: true} : null;
+    }
     if (!address)
       return {
         label: 'Connect wallet to create',
@@ -793,9 +811,9 @@ export default function CreateWizard() {
         reason: fundingCopy[plan.state],
       };
     return {
-      label: 'Create coin',
+      label: state.busy ? 'Checking costs...' : 'Create coin',
       onClick: () => void perform(launch),
-      disabled: state.busy,
+      disabled: state.busy || !historyLoaded || !read || !!fundingError,
     };
   }
 
@@ -813,12 +831,39 @@ export default function CreateWizard() {
       metadataSettled,
     });
     const steps: LaunchStep[] = [...descriptions];
+    steps[0] = { ...steps[0], label: 'USDL allowance' };
+    if (attempt?.batchId && attempt.state !== 'resolved') {
+      steps[0] = { ...steps[0], status: 'pending', detail: 'Included in launch' };
+    }
+    if (state.phase === 'approving') {
+      steps[0] = { ...steps[0], status: 'active', detail: state.approvalStage === 'submitted' ? 'Confirming...' : 'Confirm in your wallet' };
+      if (attempt?.approvalHash) {
+        steps[0].body = (
+          <div className="flex items-center gap-3">
+            <TxLink hash={attempt.approvalHash} label="View approval" />
+            {!state.busy ? (
+              <Button variant="secondary" size="sm"
+                onClick={() => void perform(() => controller!.resume(attempt.intentId))}>
+                Check again
+              </Button>
+            ) : null}
+          </div>
+        );
+      }
+      steps[1] = { ...steps[1], status: 'pending', detail: undefined };
+      return steps;
+    }
     if (!attempt) return steps;
     const [, createStep, imageStep, metadataStep, buyStep] = descriptions;
     const a = attempt;
     steps[1] = {
       ...createStep,
-      body: createStep.showRecoveryForm ? (
+      body: a.batchId && !a.createTxHash ? (
+        <Button variant="secondary" size="sm" disabled={state.busy}
+          onClick={() => void perform(() => controller!.resume(a.intentId))}>
+          Check batch
+        </Button>
+      ) : createStep.showRecoveryForm ? (
         <>
           <p className="text-xs text-text-muted">
             We couldn&apos;t tell if your wallet sent this. Check your
@@ -1173,7 +1218,7 @@ export default function CreateWizard() {
       socialLinks={draft?.socialLinks ?? []}
     />
   );
-  const showProgress = Boolean(attempt || reviewed || lastRead || state.busy);
+  const showProgress = Boolean(attempt || reviewed || lastRead || state.busy || state.approvalStage);
 
   return (
     <div data-create-text className="@container/create mx-auto w-full max-w-content-narrow-max-width px-4 py-4 pb-[var(--sl-create-action-clearance)] md:pb-4 lg:px-6">
@@ -1246,7 +1291,9 @@ export default function CreateWizard() {
                 label="Buy your coin first (USDL)"
                 optional
                 error={visibleErrors.firstBuyRaw ?? null}
-                helper="Be the first buyer. Happens right after your coin is created"
+                helper={attempt && !attempt.launchBuy && attempt.draft.firstBuyRaw !== '0'
+                  ? 'This saved launch has a separate first buy.'
+                  : 'Your coin and first buy go through together. If either fails, both are cancelled.'}
                 inputProps={{
                   value: firstBuy,
                   inputMode: 'decimal',
@@ -1276,9 +1323,15 @@ export default function CreateWizard() {
                 }}
               />
             ) : null}
+            {read?.order?.buy && draft && !attempt ? (
+              <p className="text-xs text-text-muted">
+                Minimum received at 1% slippage: {formatUnits(buyMinimum(read.order.buy), 6)} {displayCoinText(draft.symbol, undefined)}
+              </p>
+            ) : null}
             <FeeSummary
               read={read}
               plan={plan}
+              submitted={!!attempt}
               firstBuyRaw={draft?.firstBuyRaw ?? '0'}
               stale={!reviewed && !!lastRead}
               error={fundingError}
@@ -1291,7 +1344,7 @@ export default function CreateWizard() {
                     onClick={() =>
                       void perform(async () => {
                         setFundingError(null);
-                        await controller!.reviewDraft(draft!);
+                        await controller!.reviewDraft(draft!, true);
                       })
                     }
                   >
@@ -1352,15 +1405,29 @@ export default function CreateWizard() {
                     {action.reason}
                   </p>
                 ) : null}
-                {draft ? (
-                  <p className="hidden text-xs text-text-faint md:block">
-                    {rewardsLine[draft.feeStrategy] ??
-                      `Creator rewards go to ${feeStrategyLabel(draft.feeStrategy).toLowerCase()}`}
-                    . Creating costs 1 USDL, and your wallet may ask you to
-                    confirm twice.
+                {draft && !attempt ? (
+                  <p className="text-xs text-text-muted">
+                    <span className="hidden md:inline">
+                      {rewardsLine[draft.feeStrategy] ??
+                        `Creator rewards go to ${feeStrategyLabel(draft.feeStrategy).toLowerCase()}`}. Creating costs 1 USDL.{' '}
+                    </span>
+                    {plan?.state === 'approval_required'
+                      ? read?.order?.atomic
+                        ? 'One confirmation includes USDL approval for this launch.'
+                        : 'First time only: your wallet approves USDL, then creates the coin.'
+                      : plan?.state === 'signable' ? 'Confirm once in your wallet.' : null}
                   </p>
                 ) : null}
+                {error && !attempt ? <p role="alert" className="text-xs text-danger">{error}</p> : null}
               </div>
+            ) : null}
+            {attempt?.state === 'resolved' && state.resolutionVerified && attempt.poolAddress && !launchSettled ? (
+              <NoticeBar tone={attempt.purchaseState === 'failed' ? 'warning' : 'success'} announce wrap>
+                {attempt.purchaseState === 'failed'
+                  ? 'Your coin is live, but your first buy failed.'
+                  : attempt.purchaseState === 'confirmed' ? 'Coin created and first buy confirmed.' : 'Your coin is live.'}{' '}
+                <NoticeLink href={poolPath(125, attempt.poolAddress)}>View coin</NoticeLink>
+              </NoticeBar>
             ) : null}
             {showProgress ? (
               <LaunchProgress
@@ -1388,7 +1455,7 @@ export default function CreateWizard() {
                 Anyone can buy it now. Share it to get your first buyers!
               </NoticeBar>
             ) : null}
-            {error ? (
+            {error && (attempt || !action) ? (
               <p role="alert" className="text-sm text-danger">
                 {error}
               </p>

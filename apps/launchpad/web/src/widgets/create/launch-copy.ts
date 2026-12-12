@@ -31,6 +31,10 @@ function isCapabilityError(cause: unknown): boolean {
 
 /** Status lines the controller sets while a launch moves forward. '' hides the line. */
 const statusCopy: Record<string, string> = {
+  'creation_reverted': 'Creation failed. No coin was created and no first buy was made.',
+  'Confirm unlimited USDL approval.': 'Approve unlimited USDL spending in your wallet',
+  'Review the updated USDL approval before creating.': 'Review the updated USDL approval before creating.',
+  'First purchase proof unavailable. Check the original transaction.': 'Checking your first buy. Check this transaction again before trying anything else.',
   'Launch parameters changed. Review them again.': '',
   'Wallet connection changed.': '',
   'Invalid first purchase amount.': '',

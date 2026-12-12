@@ -1,3 +1,5 @@
+import { maxUint256 } from 'viem';
+import { BatchFailed } from '../trading/transaction-controls/order-wallet';
 import { receiptTiming } from '@/core/chain-timing';
 import { fetchMetadataV2, type MetadataV2Patch } from '@/core/clients/metadata';
 import { metadataApiUrl } from '@/core/sdk-config';
@@ -12,6 +14,7 @@ import {
   ChainCreationAdapter,
   KnownPurchaseNotSubmittedError,
   creationFunding,
+  purchaseSubmissionError,
   type AccountScope,
   type FirstPurchaseQuote,
   type FundingRead,
@@ -323,7 +326,7 @@ export class CreationController {
       this.set({ busy: false });
     }
   }
-  async reviewDraft(draft: CreationDraftV2) {
+  async reviewDraft(draft: CreationDraftV2, order = false) {
     return this.single(async () => {
       this.invalidate();
       this.set({ fieldErrors: undefined, approvalStage: undefined });
@@ -345,7 +348,7 @@ export class CreationController {
         );
       const currentEpoch = this.epoch;
       const copy = JSON.parse(JSON.stringify(draft)) as CreationDraftV2;
-      const read = await this.chain.readFunding(copy, scope);
+      const read = await this.chain.readFunding(copy, scope, undefined, order);
       this.chain.scope(scope);
       if (currentEpoch !== this.epoch)
         throw new Error(
@@ -480,15 +483,19 @@ export class CreationController {
         if (!reviewed) throw new Error('Review this launch before creating.');
         const epoch = this.epoch;
         this.assertReviewed(reviewed, epoch);
-        const fresh = await this.chain.readFunding(
+        const order = reviewed.read.order;
+        const fresh = order ? reviewed.read : await this.chain.readFunding(
           reviewed.draft,
           reviewed.scope,
         );
         this.assertReviewed(reviewed, epoch);
         const plan = creationFunding(fresh);
-        if (plan.state !== 'signable') throw new Error(plan.state);
+        const approving = plan.state === 'approval_required' && order && !order.atomic;
+        if (plan.state !== 'signable' && !(order && plan.state === 'approval_required'))
+          throw new Error(plan.state);
         const attempt: LaunchAttempt = {
           intentId: reviewed.intentId,
+          launchBuy: order?.buy,
           creator: reviewed.scope.creator,
           chainId: 125,
           draftId: reviewed.draft.draftId,
@@ -505,17 +512,20 @@ export class CreationController {
               ? 'review_required'
               : 'not_requested',
         };
-        await this.chain.admitCreation(reviewed.draft, reviewed.scope);
+        const send = order ? await this.chain.prepareOrder(reviewed.draft, reviewed.scope, fresh) : undefined;
+        if (!send) await this.chain.admitCreation(reviewed.draft, reviewed.scope);
         this.assertReviewed(reviewed, epoch);
         await this.storage.admit(attempt);
         this.set({
-          phase: 'signing',
+          phase: approving ? 'approving' : 'signing',
+          approvalStage: approving ? 'wallet_requested' : undefined,
           attempt,
           resolutionVerified: false,
           publicationVerified: false,
-          message: 'Confirm one createMarket transaction in your wallet.',
+          message: approving ? 'Confirm unlimited USDL approval.' : 'Confirm one createMarket transaction in your wallet.',
         });
         let tx: string;
+        let saving: Promise<void> | undefined;
         try {
           try {
             this.assertReviewed(reviewed, epoch);
@@ -528,23 +538,32 @@ export class CreationController {
             );
           }
           tx = hash(
-            await this.chain.sendCreation(
+            send ? await send(id => {
+              attempt.batchId = id;
+              this.set({ attempt, phase: 'submitted', message: 'Checking the saved transaction. No new transaction will be sent.' });
+              saving = this.storage.put(attempt);
+              // The final hash write also includes the batch ID.
+              void saving.catch(() => {});
+            }) : await this.chain.sendCreation(
               reviewed.draft,
               reviewed.scope,
               reviewed.reviewedAt + 30000,
             ),
           );
         } catch (error) {
-          if (error instanceof KnownCapabilityAdmissionError) {
+          await saving?.catch(() => {});
+          if (error instanceof KnownCapabilityAdmissionError || error instanceof BatchFailed ||
+              (!attempt.batchId && purchaseSubmissionError(error) instanceof KnownPurchaseNotSubmittedError)) {
             await this.storage.releaseUnsent(attempt);
             this.set({
               attempt: undefined,
               phase: 'review',
-              message: error.message,
+              approvalStage: undefined,
+              message: error instanceof Error ? error.message : 'Wallet rejected creation. No transaction was submitted.',
             });
             throw error;
           }
-          attempt.state = 'outcome_unknown';
+          if (!attempt.batchId) attempt.state = 'outcome_unknown';
           await this.storage.put(attempt);
           this.set({
             attempt,
@@ -553,6 +572,13 @@ export class CreationController {
               'Submission outcome is unknown. Recover this attempt before starting another.',
           });
           throw error;
+        }
+        await saving?.catch(() => {});
+        if (approving) {
+          attempt.approvalHash = tx;
+          await this.storage.put(attempt);
+          await this.finishApproval(attempt, reviewed.scope);
+          return attempt;
         }
         attempt.createTxHash = tx;
         attempt.state = 'submitted';
@@ -579,6 +605,17 @@ export class CreationController {
       }),
     );
   }
+  private async finishApproval(attempt: LaunchAttempt, scope: AccountScope) {
+    this.set({ attempt, phase: 'approving', approvalStage: 'submitted',
+      message: 'Approval submitted: ' + attempt.approvalHash });
+    const proof = await this.chain.approvalProof(attempt.approvalHash!, String(maxUint256), scope);
+    await this.chain.waitForApprovalHead(proof.receipt.blockNumber);
+    this.chain.scope(scope);
+    // Only an approval was sent. A reload checks it but never initiates creation.
+    await this.storage.releaseUnsent(attempt);
+    this.set({ attempt: undefined, approvalStage: 'confirmed' });
+    this.invalidate('Approval confirmed. Review the fresh creation gas and launch details before creating.');
+  }
   async resume(intentId: string) {
     return this.single(async () => {
       const attempt = (await this.storage.history()).find(
@@ -590,6 +627,24 @@ export class CreationController {
         attempt.deploymentRevision !== this.chain.deployment.revision
       )
         throw new Error('Recover using the original creator and deployment.');
+      if (attempt.approvalHash) {
+        await this.storage.exclusively(() => this.finishApproval(attempt, this.chain.scope()));
+        return attempt;
+      }
+      if (attempt.batchId && !attempt.createTxHash) {
+        this.set({attempt, phase: 'submitted', message: 'Checking the saved transaction. No new transaction will be sent.'});
+        try {
+          attempt.createTxHash = hash(await this.chain.checkBatch(attempt.batchId, this.chain.scope()));
+        } catch (error) {
+          if (error instanceof BatchFailed && attempt.state === 'signing_locked') {
+            await this.storage.releaseUnsent(attempt);
+            this.set({attempt: undefined, phase: 'draft'});
+          }
+          throw error;
+        }
+        attempt.state = 'submitted';
+        await this.storage.put(attempt);
+      }
       if (!attempt.createTxHash) {
         this.set({
           attempt,
@@ -626,6 +681,7 @@ export class CreationController {
           attempt.creator,
           undefined,
           attempt.draft,
+          attempt,
         );
       } catch (error) {
         if (error instanceof Error && error.message === 'creation_reverted') {
@@ -647,6 +703,10 @@ export class CreationController {
       attempt.state = 'resolved';
       attempt.poolAddress = resolved.poolAddress;
       attempt.tokenAddress = resolved.tokenAddress;
+      if (attempt.launchBuy) {
+        attempt.purchaseState = 'confirmed';
+        attempt.purchaseTxHash = attempt.createTxHash;
+      }
       await this.storage.put(attempt);
       this.set({
         attempt,
@@ -691,6 +751,7 @@ export class CreationController {
       attempt.creator,
       undefined,
       attempt.draft,
+      attempt,
     );
     this.chain.scope(scope);
     if (resolved.state !== 'resolved')
@@ -734,6 +795,7 @@ export class CreationController {
           attempt.creator,
           undefined,
           attempt.draft,
+          attempt,
         );
         if (
           resolution.state !== 'resolved' ||
@@ -1067,6 +1129,7 @@ export class CreationController {
       attempt.creator,
       account.signal,
       attempt.draft,
+      attempt,
     );
     if (
       resolved.state !== 'resolved' ||
@@ -1126,6 +1189,7 @@ export class CreationController {
           attempt.creator,
           undefined,
           attempt.draft,
+          attempt,
         );
         if (
           resolved.state !== 'resolved' ||
@@ -1383,6 +1447,7 @@ export class CreationController {
         attempt.creator,
         undefined,
         attempt.draft,
+        attempt,
       );
       if (
         resolution.state !== 'resolved' ||
@@ -1602,6 +1667,7 @@ export class CreationController {
       attempt.creator,
       undefined,
       attempt.draft,
+      attempt,
     );
     this.chain.scope(scope);
     if (
@@ -1664,6 +1730,7 @@ export class CreationController {
           attempt.creator,
           undefined,
           attempt.draft,
+          attempt,
         );
         this.chain.scope(scope);
         if (

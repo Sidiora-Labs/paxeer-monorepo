@@ -1,6 +1,7 @@
+import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { EventEmitter, once } from 'node:events';
 import { expect, test } from 'vitest';
-import type { PublicClient, WalletClient } from 'viem';
+import { maxUint256, type PublicClient, type WalletClient } from 'viem';
 import {
   ApprovalHeadWaitError,
   KnownCapabilityAdmissionError,
@@ -76,7 +77,7 @@ async function approvalHeadReturnsImmediately() {
   }
 }
 
-async function approvalHeadPollsAfterTwoSeconds() {
+async function approvalHeadPollsAfterBlock() {
   const fixture = await creationWireFixture();
   const abort = new AbortController();
   try {
@@ -90,8 +91,10 @@ async function approvalHeadPollsAfterTwoSeconds() {
     await fixture.adapter.approvalProof(tx, '1000000', fixture.scope);
     expect(fixture.peer.height).toBe(2n);
     await waiting;
-    expect(reads).toHaveLength(2);
-    expect(reads[1].started - reads[0].finished!).toBeGreaterThanOrEqual(2000);
+    expect(reads.length).toBeGreaterThanOrEqual(2);
+    const delay = reads[1].started - reads[0].finished!;
+    expect(delay).toBeGreaterThanOrEqual(PAXEER_BLOCK_MS - 1);
+    expect(delay).toBeLessThan(2000);
     expect(reached).toBe(true);
   } finally {
     abort.abort();
@@ -112,8 +115,10 @@ async function approvalHeadContinuesAfterReadError() {
     expect(reads[0].error).toBeInstanceOf(Error);
     fixture.peer.blocks.set(1n, block);
     await waiting;
-    expect(reads).toHaveLength(2);
-    expect(reads[1].started - reads[0].finished!).toBeGreaterThanOrEqual(2000);
+    expect(reads.length).toBeGreaterThanOrEqual(2);
+    const delay = reads[1].started - reads[0].finished!;
+    expect(delay).toBeGreaterThanOrEqual(PAXEER_BLOCK_MS - 1);
+    expect(delay).toBeLessThan(2000);
     expect(reads[1].error).toBeUndefined();
   } finally {
     abort.abort();
@@ -283,7 +288,7 @@ async function approvalHeadPurchaseReportsApprovalInEitherCase() {
       expect(plainLaunchStatus(controller.state.message)).toBe('Approved. Get a quote to buy');
       expect(fixture.peer.transactions.size).toBe(3);
       fixture.peer.height = receiptBlock!;
-      expect(await fixture.adapter.purchaseAllowance(owner)).toBe(draft.firstBuyRaw);
+      expect(await fixture.adapter.purchaseAllowance(owner)).toBe(String(maxUint256));
     } finally {
       controller.dispose();
       await fixture.close();
@@ -292,7 +297,7 @@ async function approvalHeadPurchaseReportsApprovalInEitherCase() {
 }
 
 test('approval head returns immediately at or above the receipt block', approvalHeadReturnsImmediately);
-test('approval head polls no sooner than two seconds after a read', approvalHeadPollsAfterTwoSeconds);
+test('approval head polls once per block after a read', approvalHeadPollsAfterBlock);
 test('approval head continues after a read error', approvalHeadContinuesAfterReadError);
 test('approval head expires after sixty seconds with the last read error', { timeout: 90000 }, approvalHeadExpiresWithLastReadError);
 test('approval head aborts immediately', approvalHeadAbortsImmediately);
