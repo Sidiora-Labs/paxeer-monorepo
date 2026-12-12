@@ -195,7 +195,7 @@ function HolderCountRow({ served, fromRisk }: { served: number | null; fromRisk:
       label="Holders"
       verdict={count >= 10 ? 'pass' : 'fail'}
       wide={differs}
-      value={<><CheckIcon verdict={count >= 10 ? 'pass' : 'fail'} /><span data-holder-count>{formatCount(count)}</span>{differs ? <span className="text-xs font-normal text-text-faint"> · Risk score counted {formatCount(fromRisk)} {fromRisk === 1 ? 'wallet' : 'wallets'} that bought through the curve</span> : null}</>}
+      value={<><CheckIcon verdict={count >= 10 ? 'pass' : 'fail'} /><span data-holder-count>{formatCount(count)}</span>{differs ? <span data-holder-note className="block basis-full text-sm font-normal text-text-muted">Risk score counted {formatCount(fromRisk)} {fromRisk === 1 ? 'wallet' : 'wallets'} that bought through the curve</span> : null}</>}
     />
   );
 }

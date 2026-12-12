@@ -23,6 +23,15 @@ export interface CoinPreviewCardProps {
   heading?: boolean;
 }
 
+/**
+ * The description shows in full. The coin does not exist yet, so the card's age (the placeholder after the ticker)
+ * and its change (the placeholder at the end of the market cap row) are left out; the footnote explains the market cap.
+ */
+const previewCardClass = [
+  '[&_.line-clamp-2]:line-clamp-none [&_.line-clamp-2]:[overflow-wrap:anywhere]',
+  "[&_span.whitespace-nowrap]:hidden [&_[aria-label='No_change_yet']]:hidden",
+].join(' ');
+
 function hostLabel(link: string): string {
   try {
     return new URL(link).hostname.replace(/^www\./, '');
@@ -55,7 +64,7 @@ export function CoinPreviewCard({ creator = 'Your wallet', name, symbol, descrip
             href="/create"
             creator={creator}
             description={description.trim()}
-            className="[&_.line-clamp-2]:line-clamp-none [&_.line-clamp-2]:[overflow-wrap:anywhere]"
+            className={previewCardClass}
             surface="canvas"
             footerStats={[
               { label: 'Rewards to', value: feeStrategyLabel(strategy) },

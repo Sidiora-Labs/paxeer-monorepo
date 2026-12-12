@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
@@ -486,6 +488,21 @@ async function chain_wizard_summary_follows_the_names_size_and_rewards() {
   expect(button('Launch chain and token').compareDocumentPosition(button('Back')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 }
 
+/** Below the fixed top bar and the strip beneath it: the summary column sticks with the shell's top offset, as the create screen's preview column does. */
+async function chainPreviewSticksBelowTheBars() {
+  mockReads();
+  await mount();
+  const column = container.querySelector('[aria-labelledby="chain-summary-title"]')!.closest('aside')!;
+  const classes = column.className.split(/\s+/);
+  expect(classes).toContain('lg:sticky');
+  const createSource = readFileSync(join(process.cwd(), 'src/widgets/create/create-wizard.tsx'), 'utf8');
+  const createColumn = [...createSource.matchAll(/<aside className="([^"]*)"/g)].map(match => match[1].split(/\s+/)).find(list => list.includes('lg:sticky'));
+  const createTop = createColumn?.filter(name => name.startsWith('lg:top-')) ?? [];
+  expect(createTop).toHaveLength(1);
+  expect(createTop[0]).toContain('var(--shell-top)');
+  expect(classes.filter(name => name.startsWith('lg:top-'))).toEqual(createTop);
+}
+
 async function chain_launch_summary_renders_existing_state_without_requests() {
   const fetchRequests = vi.spyOn(globalThis, 'fetch');
   const reads = vi.spyOn(client, 'readContract');
@@ -513,6 +530,7 @@ test(chain_wizard_counters_count_utf8_bytes_and_keep_the_bounds.name, chain_wiza
 test(chain_wizard_marks_current_completed_and_pending_steps.name, chain_wizard_marks_current_completed_and_pending_steps);
 test(chain_wizard_summary_follows_the_names_size_and_rewards.name, chain_wizard_summary_follows_the_names_size_and_rewards);
 test(chain_launch_summary_renders_existing_state_without_requests.name, chain_launch_summary_renders_existing_state_without_requests);
+test(chainPreviewSticksBelowTheBars.name, chainPreviewSticksBelowTheBars);
 test(chain_wizard_walks_three_steps_and_shows_the_live_chain.name, chain_wizard_walks_three_steps_and_shows_the_live_chain);
 test(chain_wizard_restores_drafts_and_ignores_stale_name_checks.name, chain_wizard_restores_drafts_and_ignores_stale_name_checks);
 test(chain_wizard_recovers_timeout_across_remount_and_browser_reload.name, chain_wizard_recovers_timeout_across_remount_and_browser_reload);

@@ -198,6 +198,27 @@ async function auditHolderCountAgreesOrExplains() {
 }
 test(auditHolderCountAgreesOrExplains, auditHolderCountAgreesOrExplains);
 
+async function auditHoldersNoteNeverStartsWithASeparator() {
+  // The holders tab counts 2, the risk score 1: the row explains the difference in a note of its own.
+  const view = mount(createElement(StatsAuditPanel, { poolAddress: pool, liveStats: null }), createElement(HoldersTable, { poolAddress: pool }));
+  await openAudit(view);
+  await waitFor(() => auditValue(view, 'Holders')?.textContent?.includes('Risk score counted') === true);
+  const row = auditValue(view, 'Holders')!;
+  expect(row.querySelector('[data-holder-count]')?.textContent).toBe('2');
+  const note = row.querySelector<HTMLElement>('[data-holder-note]');
+  expect(note, 'Expected the holders note as its own element').not.toBeNull();
+  expect(note!.textContent).toBe('Risk score counted 1 wallet that bought through the curve');
+  // Its own line in the wrapping value (13 px, muted), so no line of the row can begin with a separator.
+  expect(note!.classList.contains('basis-full')).toBe(true);
+  expect(note!.classList.contains('text-sm')).toBe(true);
+  expect(note!.classList.contains('text-text-muted')).toBe(true);
+  expect(note!.parentElement?.classList.contains('flex-wrap')).toBe(true);
+  expect(row.textContent).not.toMatch(/[·•|]/);
+  const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) expect(node.textContent!.trimStart()).not.toMatch(/^[·•|]/);
+}
+test(auditHoldersNoteNeverStartsWithASeparator, auditHoldersNoteNeverStartsWithASeparator);
+
 async function holderRankDoesNotFollowTheSort() {
   // Supply 1e15 raw: the curve 30%, the creator 20%, two wallets tied at 10% (ties rank by address).
   holders = holderPage([

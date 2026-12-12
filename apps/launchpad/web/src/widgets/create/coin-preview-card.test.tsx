@@ -6,6 +6,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { chromium } from 'playwright';
 import { expect, test } from 'vitest';
+import { CoinCard } from '@/ui/primitives';
 import { CoinPreviewCard } from './coin-preview-card';
 import { CreateFormFields, DESCRIPTION_MAX_CHARS } from './create-form-fields';
 import type { CreationDraftV2 } from './creation-storage';
@@ -124,3 +125,61 @@ async function coinPreviewDescriptionWrapsFullyAtDoubleTextSize() {
 }
 
 test(coinPreviewDescriptionWrapsFullyAtDoubleTextSize.name, coinPreviewDescriptionWrapsFullyAtDoubleTextSize, 60_000);
+
+/** Utilities the markup uses, compiled the way the app does, with the create text rules after them. */
+async function compiledCss(markup: string): Promise<string> {
+  const require = createRequire(import.meta.url);
+  const nodeEntry = createRequire(require.resolve('@tailwindcss/postcss')).resolve('@tailwindcss/node');
+  const { compile } = await import(pathToFileURL(nodeEntry).href) as {
+    compile(css: string, options: { base: string; onDependency(path: string): void }):
+      Promise<{ build(candidates: string[]): string }>;
+  };
+  const appDirectory = join(process.cwd(), 'src/app');
+  const compiler = await compile(readFileSync(join(appDirectory, 'globals.css'), 'utf8'), { base: appDirectory, onDependency() {} });
+  const candidates = [...markup.matchAll(/class="([^"]+)"/g)]
+    .flatMap(match => match[1].replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&').split(/\s+/));
+  return compiler.build(candidates) + readFileSync(join(process.cwd(), 'src/widgets/create/create-text.css'), 'utf8');
+}
+
+async function createPreviewShowsNoPlaceholderDashes() {
+  // The coin does not exist yet: no age after the ticker and no change at the end of the market cap row.
+  const preview = renderToStaticMarkup(
+    <CoinPreviewCard name="Science Inu" symbol="SCINU" description="A coin for science." image={null} strategy={3} socialLinks={[]} />,
+  );
+  // The same card elsewhere keeps its placeholders for a coin without figures.
+  const listed = renderToStaticMarkup(
+    <CoinCard image={null} name="Science Inu" symbol="SCINU" mcapRaw={null} percentChange={null} createdAt={null} href="/coin/x" />,
+  );
+  const css = await compiledCss(preview + listed);
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const dashes = async (markup: string) => {
+      await page.setContent(`<!doctype html><html data-color-mode="dark"><head><style>${css}</style></head><body><div class="w-56">${markup}</div></body></html>`);
+      return page.evaluate(() => {
+        const card = document.querySelector('article')!;
+        const shown = [...card.querySelectorAll<HTMLElement>('*')]
+          .filter(element => element.textContent?.trim() === '—' && element.children.length === 0 && element.checkVisibility());
+        return shown.map(element => {
+          if (element.parentElement?.textContent?.includes('$SCINU')) return 'age';
+          if (element.previousElementSibling?.textContent === 'Market cap') return 'market cap';
+          if (element.closest('div')?.parentElement?.firstElementChild?.textContent?.startsWith('Market cap')) return 'change';
+          return element.outerHTML;
+        });
+      });
+    };
+    expect(await dashes(preview)).toEqual(['market cap']);
+    expect(await dashes(listed)).toEqual(['age', 'market cap', 'change']);
+    // The footnote explains the market cap; the card keeps its name, ticker and rows.
+    await page.setContent(`<!doctype html><html><head><style>${css}</style></head><body>${preview}</body></html>`);
+    const previewText = await page.evaluate(() => document.body.innerText);
+    for (const words of ['Science Inu', '$SCINU', 'Market cap', 'Rewards to', 'Paired with', 'Rules', 'Market cap shows up after the first trade']) {
+      expect(previewText).toContain(words);
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+test(createPreviewShowsNoPlaceholderDashes.name, createPreviewShowsNoPlaceholderDashes, 60_000);
