@@ -7,13 +7,15 @@ export function approvalCall(token: Address, spender: Address, amount = maxUint2
   return { to: token, data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [spender, amount] }) };
 }
 
-export async function supportsAtomic(wallet: WalletClient, account: Address) {
+export async function batchMode(wallet: WalletClient, account: Address) {
   try {
     const capabilities = await wallet.request({ method: 'wallet_getCapabilities', params: [account, ['0x7d']] });
     const status = capabilities['0x7d']?.atomic?.status;
-    return status === 'supported' || status === 'ready';
+    if (status === 'supported' || status === 'ready') return 'atomic' as const;
+    if (capabilities['0x7d']?.paxeerApprovalThenAction?.supported === true) return 'sequential' as const;
+    return false as const;
   } catch {
-    return false;
+    return false as const;
   }
 }
 
@@ -25,21 +27,26 @@ export async function sendOrder(wallet: WalletClient, from: Address, call: Order
   return wallet.request({ method: 'eth_sendTransaction', params: [{ from, ...call, chainId: numberToHex(chainId) }] }, { retryCount: 0 });
 }
 
-export async function sendAtomic(wallet: WalletClient, from: Address, calls: OrderCall[], submitted?: (id: string) => void) {
+export async function sendAtomic(wallet: WalletClient, from: Address, calls: OrderCall[], submitted?: (id: string) => void, sequential = false) {
+  if (sequential && (calls.length !== 2 || !/^0x095ea7b3[0-9a-f]{128}$/i.test(calls[0].data) ||
+      calls[1].data.startsWith('0x095ea7b3'))) throw new Error('Expected one spending grant and one action.');
   if (wallet.chain?.id !== 125 || wallet.account?.address.toLowerCase() !== from.toLowerCase())
     throw new Error('Wallet or chain changed. Refresh the order.');
   const { id } = await wallet.request({ method: 'wallet_sendCalls', params: [{
-    version: '2.0.0', from, chainId: '0x7d', atomicRequired: true, calls,
+    version: '2.0.0', from, chainId: '0x7d', atomicRequired: !sequential, calls,
   }] }, { retryCount: 0 });
   submitted?.(id);
-  return checkAtomic(wallet, from, id);
+  return checkAtomic(wallet, from, id, undefined, sequential);
 }
 
 export class BatchFailed extends Error {}
+export const actionFailed = 'Spending is enabled, but the transaction failed. Try again to send only the transaction.';
+export const grantFailed = 'Spending could not be enabled. No order was placed.';
 const pendingMessage = 'Batch still pending. Check wallet activity before trying again.';
 
-export async function checkAtomic(wallet: WalletClient, from: Address, id: string, signal?: AbortSignal) {
-  for (let attempt = 0; attempt < 6; attempt++) {
+export async function checkAtomic(wallet: WalletClient, from: Address, id: string, signal?: AbortSignal, sequential = false) {
+  const attempts = sequential ? 24 : 6;
+  for (let attempt = 0; attempt < attempts; attempt++) {
     signal?.throwIfAborted();
     if (wallet.chain?.id !== 125 || wallet.account?.address.toLowerCase() !== from.toLowerCase())
       throw new Error('Reconnect the original wallet on Paxeer to check this batch.');
@@ -54,13 +61,24 @@ export async function checkAtomic(wallet: WalletClient, from: Address, id: strin
     signal?.throwIfAborted();
     if (result.status !== 100) {
       if (Number(result.chainId) !== 125 || result.id !== id) throw new Error('Wallet batch identity mismatch.');
+      if (sequential) {
+        const receipts = result.receipts ?? [];
+        if (result.atomic !== false) throw new Error('Unexpected wallet batch type.');
+        if (result.status === 600 && receipts[0]?.status === '0x1')
+          throw new BatchFailed(actionFailed);
+        if (result.status >= 400) throw new BatchFailed(grantFailed);
+        if (result.status === 200 && receipts.length === 2 && receipts.every(r =>
+            r.status === '0x1' && /^0x[0-9a-f]{64}$/i.test(r.transactionHash)) &&
+            receipts[0].transactionHash !== receipts[1].transactionHash) return receipts[1].transactionHash;
+        throw new Error(pendingMessage);
+      }
       if (result.status >= 400) throw new BatchFailed('Batch failed. Check wallet activity.');
       const receipt = result.receipts?.at(-1);
       if (result.status === 200 && result.atomic && receipt?.status === '0x1' && /^0x[0-9a-f]{64}$/i.test(receipt.transactionHash))
         return receipt.transactionHash;
       throw new Error(pendingMessage);
     }
-    if (attempt < 5) await new Promise(resolve => setTimeout(resolve, PAXEER_BLOCK_MS * Math.min(8, 2 ** attempt)));
+    if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, PAXEER_BLOCK_MS * (sequential ? 1 : Math.min(8, 2 ** attempt))));
   }
   throw new Error(pendingMessage);
 }
@@ -69,12 +87,13 @@ export interface BatchRecord {
   id: string;
   action: 'buy' | 'sell' | 'swap';
   call: OrderCall;
+  sequential?: boolean;
 }
 export function loadBatch(storage: Pick<Storage, 'getItem'>, key: string, router: Address): BatchRecord | undefined {
   const raw = storage.getItem(key);
   if (!raw) return;
   const batch = JSON.parse(raw);
-  if (typeof batch?.id !== 'string' || !batch.id || batch.id.length > 4096 ||
+  if ((batch?.sequential !== undefined && typeof batch.sequential !== 'boolean') || typeof batch?.id !== 'string' || !batch.id || batch.id.length > 4096 ||
       !['buy','sell','swap'].includes(batch.action) || batch.call?.to?.toLowerCase() !== router.toLowerCase() ||
       !/^0x(?:[0-9a-f]{2}){4,4096}$/i.test(batch.call.data)) throw new Error('Corrupt batch storage');
   return batch;

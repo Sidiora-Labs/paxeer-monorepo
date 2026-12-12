@@ -10,6 +10,7 @@ export interface LaunchAttempt {
  state: 'signing_locked' | 'outcome_unknown' | 'submitted' | 'resolved' | 'reverted';
  launchBuy?: LaunchBuy;
  batchId?: string;
+ sequential?: boolean;
  approvalHash?: string;
  createTxHash?: string; poolAddress?: string; tokenAddress?: string;
  metadataStatus: 'metadata_pending' | 'published'; metadataContentHash?: string;

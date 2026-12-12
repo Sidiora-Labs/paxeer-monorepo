@@ -23,12 +23,78 @@ const server=createServer((req,res)=>{
 server.listen(+process.env.LPW_PORT||0,'127.0.0.1')
 const browser=await chromium.launch()
 const page=await browser.newPage()
-page.setDefaultTimeout(3500)
+page.setDefaultTimeout(process.env.TAB==='embedded'?15000:3500)
 page.setDefaultNavigationTimeout(20000)
 page.on('pageerror',e=>console.log(e.stack?.slice(0,450)))
 page.on('dialog',async d=>{await d.dismiss();throw Error('unexpected dialog')})
 const base='http://127.0.0.1:'+server.address().port
 await page.route('**/*',r=>r.request().url().startsWith(base+'/')?r.continue():r.abort())
+async function embeddedOrders(){
+ await page.addInitScript(()=>{
+  window.dialogs=0
+  window.start=performance.now()
+  new MutationObserver(()=>{if(document.querySelector('dialog[open],[role=dialog],[role=alertdialog]'))window.dialogs++}).observe(document,{childList:true,subtree:true})
+ })
+ const shots=async state=>{
+  if(process.env.NO_SHOTS||!process.env.LPW_OUT)return
+  for(const [width,height] of [[1440,900],[390,844]]){
+   await page.setViewportSize({width,height})
+   if(state.startsWith('create'))await page.locator('#create-costs-title').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}))
+   await page.screenshot({path:process.env.LPW_OUT+'/shots/'+[process.env.FRAMES||'after',state,width].join('-')+'.png',animations:'disabled'})
+  }
+ }
+ for(const action of ['first','buy','sell','create-buy','create','retry','create-retry','reload','create-reload']){
+  const create=action.startsWith('create')
+  const first=action!=='buy'
+  await page.goto(base+(create?'/create?launch':'/coin?trade')+'&embedded'+(first?'&first':'')+(action==='create-buy'?'&buy':'')+'&case='+action+(action.endsWith('reload')?'&reload':''))
+  let button
+  if(create){
+   await page.locator('#create-name').fill('Sun')
+   await page.locator('#create-symbol').fill('SUN')
+   if(action==='create-buy')await page.locator('#create-first-buy').fill('10')
+   await page.locator('input[type=file]').first().setInputFiles({name:'sun.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')})
+   await page.getByText('Your USDL',{exact:true}).waitFor()
+   button=page.locator('[data-create-action] button')
+  }else{
+   if(action==='sell')await page.getByText('Sell',{exact:true}).first().click()
+   await page.locator('input[inputmode=decimal]').first().fill('10')
+   button=page.getByRole('button',{name:/^(Place trade|Buy SUN|Sell SUN)$/}).last()
+   await button.waitFor()
+  }
+  if(action==='first')await shots('ready')
+  if(action==='create-buy')await shots('create-cost')
+  await page.evaluate(()=>{
+   document.addEventListener('click',()=>window.start=performance.now(),{once:true,capture:true})
+  })
+  await button.click()
+  await page.waitForFunction(()=>window.orders?.length||window.sent)
+  if(action==='first')await shots('pending')
+  if(action==='create-buy')await shots('create-pending')
+  const reload=action.endsWith('reload'), retry=action.endsWith('retry')
+  if(reload){
+   await page.waitForFunction(()=>Object.keys(localStorage).some(k=>k.endsWith(':batch'))||document.body.innerText.includes('Check batch'))
+   assert.deepEqual(await page.evaluate(()=>window.steps.map(s=>s.method)),['wallet_sendCalls'])
+   assert.equal(await page.evaluate(()=>window.dialogs),0)
+   await page.reload()
+  }
+  await page.evaluate(retry=>{window.denyAction=retry;window.confirmed=true},retry)
+  if(retry){
+   const error=page.getByText(/Spending is enabled, but the transaction failed/)
+   await error.first().waitFor()
+   assert.equal(await error.count(),1)
+   await page.evaluate(()=>window.denyAction=false)
+   await button.click()
+  }
+  if(create)await page.getByText('Continue without an image').waitFor({timeout:15000})
+  else await page.waitForFunction(()=>document.body.innerText.toLowerCase().includes('confirmed') && window.sent?.data.slice(0,10)!=='0x095ea7b3',null,{timeout:12000})
+  if(action==='first')await shots('settled')
+  const trace=await page.evaluate(()=>({steps:window.steps,dialogs:window.dialogs,backend:window.orders??window.requests.filter(r=>r.method==='eth_sendTransaction'),ms:Math.round(performance.now()-window.start)}))
+  console.log(action,JSON.stringify(trace))
+  assert.equal(trace.dialogs,0)
+  assert.equal(trace.backend.length,reload?1:first?2:1)
+  assert.deepEqual(trace.steps.map(s=>s.method),reload?[]:retry?['wallet_sendCalls','eth_sendTransaction']:first?['wallet_sendCalls']:['eth_sendTransaction'])
+ }
+}
 async function launches(){
   const capture=async state=>{
    if(process.env.NO_SHOTS||!process.env.LPW_OUT)return
@@ -53,7 +119,7 @@ async function launches(){
   if(buy)await page.locator('#create-first-buy').fill('10')
   await page.locator('input[type=file]').first().setInputFiles({name:'sun.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')})
   await page.getByText('Your USDL',{exact:true}).waitFor()
-  assert.equal((await page.locator('[data-create-action]').innerText()).includes('First time only'),first&&kind!=='atomic')
+  assert.equal((await page.locator('[data-create-action]').innerText()).includes('First time only'),first&&kind!=='atomic'&&kind!=='embedded')
   const focus=kind==='plain'&&buy
   if(focus||kind==='atomic'&&first&&buy)await capture(first?kind:'ready')
   if(focus&&!first){
@@ -109,6 +175,8 @@ async function launches(){
 }
 
 try{
+if(process.env.TAB==='embedded')await embeddedOrders()
+else {
 if(!process.env.TAB||process.env.TAB==='create'||process.env.TAB==='launch')await launches()
 for(const tab of process.env.TAB==='launch'?[]:process.env.TAB?[process.env.TAB]:['coin','terminal','swap','create']){
  for(const mode of ['buy',...(tab==='create'?['insufficient']:['sell']),'first','risk','atomic']){
@@ -174,4 +242,4 @@ for(const tab of process.env.TAB==='launch'?[]:process.env.TAB?[process.env.TAB]
  }
  }
 }
-}catch(e){console.log(await page.locator('body').innerText());throw e}finally{await browser.close();server.close()}
+}}catch(e){console.log(await page.locator('body').innerText());throw e}finally{await browser.close();server.close()}

@@ -356,7 +356,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
           />
         ) : null}
 
-        {tradeReady && t.quote ? <OrderTerms quote={t.quote} decimals={t.tokenDecimals} symbol={tokenSymbol} slippage={t.slippageBps} needsApproval={t.needsApproval} atomic={t.atomic} /> : null}
+        {tradeReady && t.quote ? <OrderTerms quote={t.quote} decimals={t.tokenDecimals} symbol={tokenSymbol} slippage={t.slippageBps} needsApproval={t.needsApproval} atomic={t.atomic} sequential={t.sequential} /> : null}
 
         <div role="status" aria-live="polite" className="space-y-2 empty:hidden">
           {t.switchError ? <NoticeBar tone="danger" surface={1} wrap>{plainTradeError(t.switchError)}</NoticeBar> : null}

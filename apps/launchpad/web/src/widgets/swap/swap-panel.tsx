@@ -29,7 +29,7 @@ import { SlippageSelector, computeMinOut, DEFAULT_SLIPPAGE_BPS } from '@/widgets
 import { useDebouncedValue } from '@/hooks/ui/use-debounced-value';
 import { parseAmount } from '../trading/transaction-controls/domain';
 import { matchApproval, type PendingApproval } from './pending-swap';
-import { BatchFailed, checkAtomic, loadBatch, approvalCall, sendAtomic, sendOrder, supportsAtomic } from '../trading/transaction-controls/order-wallet';
+import { BatchFailed, checkAtomic, loadBatch, approvalCall, sendAtomic, sendOrder, batchMode } from '../trading/transaction-controls/order-wallet';
 import { transactionFingerprint } from '../trading/transaction-controls/providers';
 import { amountErrorText, PENDING_AMOUNT_CODES, tradeActionClass } from '../trading/trade-panel-parts';
 import { cn } from '@/lib/utils';
@@ -360,7 +360,7 @@ export function readSwapQuote(raw: unknown) {
   return { amountOut, intermediateUsdl, sellFeeAmount, buyFeeAmount, sellPriceImpactBps: Number(sellPriceImpactBps), buyPriceImpactBps: Number(buyPriceImpactBps), combinedPriceImpactBps: Number(combinedPriceImpactBps), poolA, poolB };
 }
 
-export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amountIn, enabled, slippageBps, needsApproval = false }: {
+export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amountIn, enabled, slippageBps, needsApproval = false, refetchAllowance }: {
   tokenIn: `0x${string}`;
   tokenOut: `0x${string}`;
   poolIn?: `0x${string}`;
@@ -368,6 +368,7 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
   amountIn: bigint;
   enabled: boolean;
   needsApproval?: boolean;
+  refetchAllowance?: () => unknown;
   slippageBps: number;
 }) {
   const { address, chainId, isConnected } = useAccount();
@@ -436,7 +437,7 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
           setRecovered('batch');
           const batch = loadBatch(localStorage, recoveryKey, ROUTER_ADDRESS);
           if (!batch || chainId !== 125) throw new Error('Invalid wallet batch');
-          const hash = await checkAtomic(wallet, address, batch.id, signal);
+          const hash = await checkAtomic(wallet, address, batch.id, signal, batch.sequential);
           if (signal.aborted) return;
           setTxHash(hash);
           setRecovered(undefined);
@@ -549,17 +550,19 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
     finally { homeChecking.current = false; }
   };
 
-  const [capability, setCapability] = useState<{wallet: typeof wallet; address: typeof address; atomic: boolean}>();
+  const [capability, setCapability] = useState<{wallet: typeof wallet; address: typeof address; mode: Awaited<ReturnType<typeof batchMode>>}>();
   useEffect(() => {
     if (!wallet || !address || !needsApproval || chainId !== 125) return;
     let live = true;
-    void supportsAtomic(wallet, address).then(atomic => {
-      if (live) setCapability({ wallet, address, atomic });
+    void batchMode(wallet, address).then(mode => {
+      if (live) setCapability({ wallet, address, mode });
     });
     return () => { live = false; };
   }, [wallet, address, needsApproval, chainId]);
   const checking = needsApproval && chainId === 125 && (!capability || capability.wallet !== wallet || capability.address !== address);
-  const atomic = !checking && chainId === 125 && capability?.atomic;
+  const mode = !checking && chainId === 125 && capability?.mode;
+  const atomic = mode === 'atomic';
+  const sequential = mode === 'sequential';
   const requestSwap = async () => {
     const approved = approval;
     const current = latest.current;
@@ -580,10 +583,10 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
       args: [tokenIn, tokenOut, amountIn, approved.minAmountOut, deadline] }) };
     try {
       const approve = approvalCall(tokenIn, LAUNCHPAD_ADDRESS, atomic ? amountIn : undefined);
-      if (needsApproval && atomic) {
+      if (needsApproval && mode) {
         setTxHash(await sendAtomic(wallet, address, [approve, trade], id => {
-          localStorage.setItem(recoveryKey, JSON.stringify({ action: 'swap', id, call: trade }));
-        }));
+          localStorage.setItem(recoveryKey, JSON.stringify({ action: 'swap', id, call: trade, sequential }));
+        }, sequential));
         localStorage.removeItem(recoveryKey);
         return;
       }
@@ -620,7 +623,10 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
       setHomeRecovery(attempt);
       await checkHomeReceipt(attempt);
     } catch (error) {
-      if (error instanceof BatchFailed) localStorage.removeItem(recoveryKey);
+      if (error instanceof BatchFailed) {
+        localStorage.removeItem(recoveryKey);
+        if (sequential) void refetchAllowance?.();
+      }
       else if (localStorage.getItem(recoveryKey)) setRecovered('unknown');
       setHomeError(homeChainMessage(error));
     }
@@ -633,7 +639,7 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
     quoteError: enabled && estimate && minAmountOut === 0n ? 'This amount is too small to protect against price changes. Increase it and try again.' : enabled && !estimate && !quoteFetching && amountIn === debouncedAmountIn ? (readQuoteError ? plainTradeError(readQuoteError.message) : quoteSuccess ? 'The price expired or could not be read. Refresh and try again.' : null) : null,
     refreshQuote: () => { setHomeError(null); void refreshQuote(); },
     recovered, retryPending: () => setRecheck(value => value + 1),
-    requestSwap, atomic, checking, approvalHash, homeTxHash, homeReceipt, homeApprovalReceipt, homeError,
+    requestSwap, atomic, sequential, checking, approvalHash, homeTxHash, homeReceipt, homeApprovalReceipt, homeError,
     homeRecovery, retryHomeReceipt: () => { if (homeRecovery) void checkHomeReceipt(homeRecovery); },
     isPending: unresolved || homePending || !!homeRecovery, txHash: homeTxHash ?? txHash,
   };
@@ -717,11 +723,11 @@ export default function SwapPanel() {
   // A quote is a read: signed out it still prices the amount, and the action stays "Connect wallet".
   const canQuote = !!tokenIn && !!tokenOut && hasAmount && tokenOutDec !== undefined && tokenIn.tokenAddress !== tokenOut.tokenAddress;
   const needsApproval = hasAmount && allowance !== null && allowance < parsedAmountIn;
-  const { recovered, retryPending, quote, estimate, minAmountOut, quoteLoading, quoteError, refreshQuote, requestSwap, atomic, checking, approvalHash,
+  const { recovered, retryPending, quote, estimate, minAmountOut, quoteLoading, quoteError, refreshQuote, requestSwap, atomic, sequential, checking, approvalHash,
     home, homeLoading, switchToHome, retryHome, homeTxHash, homeReceipt, homeApprovalReceipt, homeError, homeRecovery, retryHomeReceipt, isPending: swapPending, txHash: swapTxHash } = useSwapQuoteExecution({
     tokenIn: tokenInAddr, tokenOut: tokenOutAddr, amountIn: parsedAmountIn,
     poolIn: tokenIn?.poolAddress as Address | undefined, poolOut: tokenOut?.poolAddress as Address | undefined,
-    enabled: canQuote, slippageBps, needsApproval,
+    enabled: canQuote, slippageBps, needsApproval, refetchAllowance,
   });
 
   // What the panel shows: the read's estimate, signed in or out. Only `quote` (signed in) can be acted on.
@@ -891,7 +897,7 @@ export default function SwapPanel() {
           </div>}
           {homeError && homeRecovery ? <ErrorState variant="chip" wrap message={plainTradeError(homeError)} onRetry={retryHomeReceipt} /> : homeError && !home ? <ErrorState variant="chip" wrap message={plainTradeError(homeError)} onRetry={retryHome} /> : homeError || actionError ? <p role="alert" className="text-xs text-danger">{homeError ? plainTradeError(homeError) : actionError}</p> : null}
           {[approvalRecovery, swapRecovery].map((recovery, index) => <SwapReceiptRecovery key={index} recovery={recovery} />)}
-          {needsApproval && quote && !checking && !isPending ? <p className="text-xs text-text-muted">{atomic ? 'Includes approval for this amount.' : `First swap grants unlimited ${tokenIn?.symbol} spending. The swap follows automatically after approval.`}</p> : null}
+          {needsApproval && quote && !checking && !isPending ? <p className="text-xs text-text-muted">{sequential ? 'Confirm once to enable unlimited spending of the input token and swap.' : atomic ? 'Includes approval for this amount.' : `First swap grants unlimited ${tokenIn?.symbol} spending. The swap follows automatically after approval.`}</p> : null}
           {quote && (quote.combinedPriceImpactBps > 500 || slippageBps > 500) ? <p className="text-xs text-warning">High price risk. Check the minimum before swapping.</p> : null}
           {/* Swap / Approve button: the accent fill in every state, at reduced strength while it waits */}
           <button

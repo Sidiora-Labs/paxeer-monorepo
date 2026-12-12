@@ -38,7 +38,7 @@ function FirstBuy(){
  return <section className="space-y-3 rounded-md bg-surface-1 p-4"><h2>First buy</h2>{steps[4].body}<p role="status">{error||state.message}</p></section>
 }
 
-import {createPaxeerEIP1193Provider} from '@/core/wallet-sdk/embedded_sdk/embedded/eip1193'
+import {installEmbedded} from './order-embedded'
 import {CreationStorage} from '@/widgets/create/creation-storage'
 import CreateWizard from '@/widgets/create/create-wizard'
 import {CORE_DEPLOYMENT as deployment} from '@/core/network/deployment'
@@ -128,21 +128,7 @@ function installLaunch(){
   if(method==='wallet_getCallsStatus'&&!window.confirmed)return {id:'test',status:100,chainId:'0x7d'}
   return provider(req)
  }
- if(params.has('embedded')){
-  // Real bridge, with only its SDK and read RPC replaced.
-  const record=window.ethereum.request
-  window.ethereum=createPaxeerEIP1193Provider({
-   chainId:125,rpcUrl:'/mock',
-   wallet:{
-    onAuthStateChange:()=>()=>{},
-    getSession:async()=>({user:{id:'fixture'},access_token:crypto.randomUUID()}),
-    getWallet:async()=>({wallet:{chain_id:125,address},chain:{id:125}}),
-    sendTransaction:async tx=>({address,chain_id:125,tx_hash:await record({method:'eth_sendTransaction',params:[{...tx,from:address}]})}),
-   },
-   fetchImpl:async(_,init)=>({json:async()=>JSON.parse(init.body).method==='eth_getTransactionCount'
-    ?{result:'0x'+window.orders.length.toString(16)}:{error:{code:-32601,message:'Method not found'}}}),
-  })
- }
+ if(params.has('embedded'))installEmbedded(address,window.ethereum.request)
  window.sent=JSON.parse(sessionStorage.getItem('sent')||'null')
  client.getTransaction=async()=>({...window.sent,input:window.sent.data,chainId:125,value:0n,nonce:1})
  const log={transactionHash:hash,blockNumber:12n,blockHash}

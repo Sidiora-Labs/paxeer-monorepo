@@ -7,6 +7,7 @@ import { Avatar, Button, NoticeBar, SegmentedControl, Toggle } from '@/ui/primit
 import { formatTokenAmount, formatUsdl, safeFixed } from '@/utils/format';
 import { cn } from '@/lib/utils';
 import { plainTradeError } from './trade-copy';
+import { actionFailed, grantFailed } from './transaction-controls/order-wallet';
 
 export const BUY_PRESETS = ['25', '100', '250'] as const;
 
@@ -444,7 +445,7 @@ export function TradeQuoteNotices({ priceMoved, staleQuoteCause, error, onRefres
       ) : null}
       {error ? (
         <NoticeBar tone="danger" surface={1} wrap action={<Button size="sm" variant="secondary" onClick={onRefresh} aria-label="Refresh">Refresh</Button>}>
-          {plainTradeError(error)}
+          {error === actionFailed || error === grantFailed ? error : plainTradeError(error)}
         </NoticeBar>
       ) : null}
     </>
@@ -760,9 +761,9 @@ export function FeeLine({ feePercent, slippageBps }: { feePercent: number | null
   );
 }
 
-export function OrderTerms({quote, decimals, symbol, slippage, needsApproval, atomic}: {
+export function OrderTerms({quote, decimals, symbol, slippage, needsApproval, atomic, sequential}: {
   quote: import('./transaction-controls/domain').QuoteEnvelope;
-  decimals: number; symbol: string; slippage: number; needsApproval: boolean; atomic?: boolean;
+  decimals: number; symbol: string; slippage: number; needsApproval: boolean; atomic?: boolean; sequential?: boolean;
 }) {
   const {isBuy, inputRaw} = quote.context;
   const input = isBuy ? 'USDL' : symbol;
@@ -775,6 +776,6 @@ export function OrderTerms({quote, decimals, symbol, slippage, needsApproval, at
       <span>Fee {fee} {input}</span>
     </div>
     {slippage>500 || quote.impactBps>1000 ? <p className="text-warning">High price risk. Check the minimum before placing this trade.</p> : null}
-    {needsApproval ? <p>{atomic ? 'Includes approval for this amount.' : `First trade grants unlimited ${input} spending. The trade follows automatically after approval.`}</p> : null}
+    {needsApproval ? <p>{sequential ? `Confirm once to allow unlimited ${input} spending and place this trade.` : atomic ? 'Includes approval for this amount.' : `First trade grants unlimited ${input} spending. The trade follows automatically after approval.`}</p> : null}
   </div>;
 }

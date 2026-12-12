@@ -21,6 +21,7 @@
  * survive a full reload — every method re-reads the session from the SDK.
  */
 
+import { approvalBatches } from "./approval-batch";
 import type {
   PaxeerWallet,
   SigningSession,
@@ -451,6 +452,8 @@ export function createPaxeerEIP1193Provider(
     }
   }
 
+  const batches = approvalBatches(rpcCall, sendTransaction);
+
   function asArray(params: RequestArgs["params"]): unknown[] {
     return Array.isArray(params) ? params : params ? [params] : [];
   }
@@ -527,6 +530,7 @@ export function createPaxeerEIP1193Provider(
       if (
         [
           "eth_sendTransaction",
+          "wallet_sendCalls",
           "eth_signTransaction",
           "personal_sign",
           "eth_signTypedData_v4",
@@ -560,6 +564,32 @@ export function createPaxeerEIP1193Provider(
           }
           return [addr];
         }
+
+        case "wallet_getCapabilities": {
+          const chains = args[1];
+          if (chainId !== 125 || (Array.isArray(chains) && !chains.includes(chainIdHex))) return {};
+          if (args[0] !== undefined) requireAccount(args[0], cachedIdentity?.address ?? (await signerContext()).address);
+          return { [chainIdHex]: {
+            atomic: { status: "unsupported" },
+            paxeerApprovalThenAction: { supported: true },
+          } };
+        }
+
+        case "wallet_sendCalls": {
+          const request = args[0];
+          if (chainId !== 125 || args.length !== 1 || !isRecord(request) ||
+              request.version !== "2.0.0" || request.atomicRequired !== false ||
+              Object.keys(request).some(key => !["version", "chainId", "from", "atomicRequired", "calls"].includes(key)))
+            throw refusal(-32602, "Only sequential approval and action batches are supported");
+          requireChain(request.chainId);
+          const signer = await signerContext();
+          requireAccount(request.from, signer.address);
+          return batches.start(request.calls, signer);
+        }
+
+        case "wallet_getCallsStatus":
+          if (chainId !== 125) throw refusal(4901, "Paxeer is required");
+          return batches.status(args[0], signerContext);
 
         case "eth_sendTransaction": {
           const { address, binding } = await signerContext();

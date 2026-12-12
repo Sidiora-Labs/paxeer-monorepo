@@ -37,7 +37,8 @@ import { useAuthModal } from '@/shell/auth-modal-store';
 import { Button, DisclosureRow, FormField, NoticeBar } from '@/ui/primitives';
 import { buttonClass } from '@/ui/primitives/button';
 import { formatTokenAmount, formatUsdl, shortAddress } from '@/utils/format';
-import { plainLaunchError, plainLaunchStatus } from './launch-copy';
+import { actionFailed, grantFailed } from '../trading/transaction-controls/order-wallet';
+import { plainCopy, plainLaunchError, plainLaunchStatus } from './launch-copy';
 import {
   runtimeCreationAdmission,
   runtimeApprovalHeadWait,
@@ -74,6 +75,8 @@ import {
 } from './optical-preset-picker';
 import { feeStrategyLabel } from './strategy-picker';
 import { useCreatePrefill } from './use-create-prefill';
+
+plainCopy(actionFailed, grantFailed);
 
 const idle: LaunchState = { phase: 'draft', busy: false, message: '' };
 const identityErrorKeys = new Set([
@@ -1179,7 +1182,7 @@ export default function CreateWizard() {
                   <dt className="text-text-faint">Fee</dt>
                   <dd className="text-right">{formatUsdl(quote.feeRaw ?? '0')}</dd>
                 </dl>
-                {quote.needsApproval ? <p className="text-xs">{quote.atomic ? 'Includes approval for this amount.' : 'First buy grants unlimited USDL spending. The buy follows automatically after approval.'}</p> : null}
+                {quote.needsApproval ? <p className="text-xs">{quote.sequential ? 'Confirm once to allow unlimited USDL spending and buy.' : quote.atomic ? 'Includes approval for this amount.' : 'First buy grants unlimited USDL spending. The buy follows automatically after approval.'}</p> : null}
                 {quote.priceImpactBps >= 500 || quote.slippageBps >= 500 ? <p className="text-xs text-warning">High price risk. Check the minimum before buying.</p> : null}
                 <Button
                   variant="primary"
@@ -1412,7 +1415,9 @@ export default function CreateWizard() {
                         `Creator rewards go to ${feeStrategyLabel(draft.feeStrategy).toLowerCase()}`}. Creating costs 1 USDL.{' '}
                     </span>
                     {plan?.state === 'approval_required'
-                      ? read?.order?.atomic
+                      ? read?.order?.sequential
+                        ? 'Confirm once to allow unlimited USDL spending and create your coin.'
+                        : read?.order?.atomic
                         ? 'One confirmation includes USDL approval for this launch.'
                         : 'First time only: your wallet approves USDL, then creates the coin.'
                       : plan?.state === 'signable' ? 'Confirm once in your wallet.' : null}
@@ -1432,7 +1437,7 @@ export default function CreateWizard() {
             {showProgress ? (
               <LaunchProgress
                 steps={buildSteps()}
-                message={plainLaunchStatus(state.message)}
+                message={error && error === state.message ? '' : plainLaunchStatus(state.message)}
                 busy={state.busy}
               />
             ) : null}

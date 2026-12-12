@@ -1,4 +1,4 @@
-import { BatchFailed, checkAtomic, loadBatch, type BatchRecord, approvalCall, sendAtomic, sendOrder, supportsAtomic } from "./order-wallet";
+import { BatchFailed, checkAtomic, loadBatch, type BatchRecord, approvalCall, sendAtomic, sendOrder, batchMode } from "./order-wallet";
 import { getAddress, maxUint256, encodeFunctionData, erc20Abi, type Hash } from 'viem';
 import type { AccountScope } from '@/core/wallet-sdk/session';
 import { isWalletRefusal } from '../trade-copy';
@@ -142,13 +142,13 @@ export class TradeJourney {
     try {
       const batch = loadBatch(this.storage, this.batchKey, this.provider.deployment.router);
       if (!batch || batch.action === 'swap') throw new Error('Missing batch');
-      const hash = await checkAtomic(this.provider.walletClient, getAddress(this.account), batch.id, this.closing.signal);
+      const hash = await checkAtomic(this.provider.walletClient, getAddress(this.account), batch.id, this.closing.signal, batch.sequential);
       if (this.closed) return;
       const fingerprint = transactionFingerprint(batch.call.to, batch.call.data);
       const existing = this.updates.get(hash.toLowerCase());
       if (existing && existing.attempt.actionFingerprint !== fingerprint) throw new Error('Order mismatch');
       if (!existing) {
-        this.provider.atomicCalls.set(hash, batch.call.data);
+        if (!batch.sequential) this.provider.atomicCalls.set(hash, batch.call.data);
         await this.register(hash, batch.action, fingerprint);
       }
       this.finishBatch();
@@ -468,7 +468,9 @@ export class TradeJourney {
     const { spender, router } = this.provider.deployment;
     const trade = { to: router, data: this.provider.swapData(context, minimum, deadline) };
     const needsApproval = allowance < context.inputRaw;
-    const atomic = needsApproval && await supportsAtomic(wallet, account);
+    const mode = needsApproval && await batchMode(wallet, account);
+    const atomic = mode === 'atomic';
+    const sequential = mode === 'sequential';
     const approval = approvalCall(token, spender, atomic ? context.inputRaw : maxUint256);
     const check = async (scope: AccountScope, approving: boolean) => {
       const current = await this.provider.checkOrder(
@@ -488,7 +490,7 @@ export class TradeJourney {
         throw new Error('Check recent trades before submitting.');
     };
     signal.throwIfAborted();
-    return { quote, atomic, bps, submit: async (scope: AccountScope) => {
+    return { quote, atomic, sequential, bps, submit: async (scope: AccountScope) => {
       signal.throwIfAborted();
       this.assertContext(context, scope);
       if (this.state.quote !== quote || !executableQuote(quote, context, Date.now()))
@@ -501,20 +503,20 @@ export class TradeJourney {
       try {
         await check(scope, needsApproval);
         let hash: Hash;
-        if (atomic) {
+        if (mode) {
           try {
             hash = await sendAtomic(wallet, account, [approval, trade], id => {
-              const batch: BatchRecord = { id, action: context.isBuy ? 'buy' : 'sell', call: trade };
+              const batch: BatchRecord = { id, action: context.isBuy ? 'buy' : 'sell', call: trade, sequential };
               this.patch({ batch: 'checking' });
               try { this.storage.setItem(this.batchKey, JSON.stringify(batch)); }
               catch { this.patch({ storageError: 'Batch sent. Local recovery storage unavailable. Check wallet activity.' }); }
-            });
+            }, sequential);
           } catch (error) {
             if (error instanceof BatchFailed) this.finishBatch();
             else if (this.state.batch) this.patch({ batch: 'pending' });
             throw error;
           }
-          this.provider.atomicCalls.set(hash, trade.data);
+          if (atomic) this.provider.atomicCalls.set(hash, trade.data);
         } else {
           if (needsApproval) {
             const tx = await sendOrder(wallet, account, approval);
@@ -533,7 +535,7 @@ export class TradeJourney {
           hash = await sendOrder(wallet, account, trade);
         }
         const attempt = await this.register(hash, context.isBuy ? 'buy' : 'sell', transactionFingerprint(router, trade.data));
-        if (atomic) this.finishBatch();
+        if (mode) this.finishBatch();
         return attempt;
       } finally {
         signingAccounts.delete(this.account.toLowerCase());

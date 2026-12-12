@@ -6,8 +6,9 @@ import {CORE_DEPLOYMENT as d, CORE_TRADE_EXECUTION_ROLES as roles} from '@/core/
 const key=privateKeyToAccount(generatePrivateKey())
 // Keep only the public address across a simulated pending launch reload.
 const launch=new URLSearchParams(location.search).has('launch')
-export const address=launch && sessionStorage.getItem(location.search) || key.address
-if(launch)sessionStorage.setItem(location.search,address)
+const restore=launch||new URLSearchParams(location.search).has('reload')
+export const address=restore && sessionStorage.getItem(location.search) || key.address
+if(restore)sessionStorage.setItem(location.search,address)
 export const pool='0xfa2b0306ede61336115b7d396f5f97ed31203797'
 const token='0x'+'11'.repeat(20)
 const other='0x'+'22'.repeat(20)
@@ -32,6 +33,8 @@ window.ethereum={async request({method,params:args}){
  }
  throw new Error(method)
 }}
+import {installEmbedded} from './order-embedded'
+if(params.has('embedded')&&!launch)installEmbedded(address,window.ethereum.request,()=>{allowance=maxUint256})
 const wallet=createWalletClient({account:address,chain:{id:125},transport:custom({request:req=>window.ethereum.request(req)})})
 const scope={account:address,chainId:125,signal:new AbortController().signal}
 const sessions={capture:()=>scope,assertCurrent:()=>{}}

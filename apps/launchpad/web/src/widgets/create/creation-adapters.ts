@@ -1,7 +1,7 @@
 import { launchData, previewBuy, simulateLaunch, verifyLaunchBuy, type LaunchBuy } from './launch-order';
 import type { LaunchAttempt } from './creation-storage';
 import { receiptTiming } from '@/core/chain-timing';
-import { approvalCall, checkAtomic, sendOrder, supportsAtomic, sendAtomic } from '../trading/transaction-controls/order-wallet';
+import { BatchFailed, approvalCall, checkAtomic, sendOrder, batchMode, sendAtomic } from '../trading/transaction-controls/order-wallet';
 import { maxUint256, decodeEventLog, decodeFunctionData, encodeFunctionData, parseAbi, type Address, type Hex, type PublicClient, type WalletClient } from 'viem';
 import { address, hash, raw, resolveCreation, verifyCost, type Deployment, type Receipt } from './creation-domain';
 import { validateCreationDraft, type CreationDraftV2 } from './creation-storage';
@@ -17,8 +17,8 @@ const registryAbi = parseAbi(['function getPoolMetadata(address pool) view retur
 const factoryEvent = parseAbi(['event MarketCreated(address indexed token,address indexed pool,address indexed creator,uint256 nftId,address optical)']);
 export interface LaunchDeployment extends Deployment { protocolConfig: string; poolRegistry: string; quoter: string; opticalRegistry: string; tradeDeployment?: TradeDeployment }
 export interface AccountScope { creator: string; chainId: number; epoch: number }
-export interface FundingRead { order?: { atomic: boolean; buy?: LaunchBuy }; cost: ReturnType<typeof verifyCost>; balances: { usdl: string; pax: string; allowance: string }; blockHeight: string; blockHash: string; gasStage: 'approval' | 'creation'; observedAt: number }
-export interface FirstPurchaseQuote { needsApproval?: boolean; atomic?:boolean; feeRaw?:string; decimals?:number; pool: string; creator: string; amountInRaw: string; amountOutRaw: string; expiresAt: number; chainId: 125; priceImpactBps: number; blockHeight: string; blockHash: string; deploymentRevision: string; opticalRevision: string; slippageBps: number; minOutRaw: string; deadline: number; quoteId: string; accountEpoch: number }
+export interface FundingRead { order?: { atomic: boolean; sequential?: boolean; buy?: LaunchBuy }; cost: ReturnType<typeof verifyCost>; balances: { usdl: string; pax: string; allowance: string }; blockHeight: string; blockHash: string; gasStage: 'approval' | 'creation'; observedAt: number }
+export interface FirstPurchaseQuote { needsApproval?: boolean; atomic?:boolean; sequential?:boolean; feeRaw?:string; decimals?:number; pool: string; creator: string; amountInRaw: string; amountOutRaw: string; expiresAt: number; chainId: 125; priceImpactBps: number; blockHeight: string; blockHash: string; deploymentRevision: string; opticalRevision: string; slippageBps: number; minOutRaw: string; deadline: number; quoteId: string; accountEpoch: number }
 export class KnownPurchaseNotSubmittedError extends Error {
  constructor(message:string,readonly cause:unknown){super(message);this.name='KnownPurchaseNotSubmittedError';}
 }
@@ -113,10 +113,12 @@ export class ChainCreationAdapter {
   const gasStage = allowance < target ? 'approval' : 'creation';
   const account = expected.creator as Address;
   const create = this.calldata(draft);
-  const [atomic, buy] = await Promise.all([
-    order && gasStage === 'approval' && supportsAtomic(this.wallet, account),
+  const [mode, buy] = await Promise.all([
+    order && gasStage === 'approval' && batchMode(this.wallet, account),
     amount > 0n ? previewBuy(this.client, d, draft, create.args, block.number) : undefined,
   ]);
+  const atomic = mode === 'atomic';
+  const sequential = mode === 'sequential';
   const gas = gasStage === 'approval'
     ? await this.client.estimateContractGas({address:d.usdl as Address,abi:erc20,functionName:'approve',
         args:[d.usdlSpender as Address,order && !atomic ? maxUint256 : target],account})
@@ -126,7 +128,7 @@ export class ChainCreationAdapter {
   const cost=verifyCost(d,{revision:d.revision,decimals:Number(decimals),feeRaw:String(fee),gasRaw:String(gas*gasPrice)},draft.firstBuyRaw);
   if((await this.client.getBlock({blockNumber:block.number})).hash!==block.hash)throw new Error('Funding block was reorganized.');
   signal?.throwIfAborted();this.scope(expected);
-  return {order: order ? Object.freeze({atomic,buy}) : undefined,cost,balances:{usdl:String(usdl),pax:String(pax),allowance:String(allowance)},blockHeight:String(block.number),blockHash:block.hash,gasStage,observedAt:Date.now()};
+  return {order: order ? Object.freeze({atomic,sequential,buy}) : undefined,cost,balances:{usdl:String(usdl),pax:String(pax),allowance:String(allowance)},blockHeight:String(block.number),blockHash:block.hash,gasStage,observedAt:Date.now()};
  }
  async approve(targetRaw:string,expected:AccountScope,draft?:CreationDraftV2,reviewExpiresAt?:number):Promise<string> {
   this.scope(expected);await this.assertChain();const d=this.deployment;
@@ -168,9 +170,9 @@ export class ChainCreationAdapter {
   })();
   try{return await this.wallet.writeContract(request)}catch(error){let cause:unknown=error;for(let depth=0;depth<8&&cause&&typeof cause==='object';depth++){const known=cause as {code?:unknown;name?:unknown;cause?:unknown};if(known.code===4001||known.name==='UserRejectedRequestError')throw new KnownCapabilityAdmissionError('Wallet rejected creation. No transaction was submitted.',error);cause=known.cause;}throw error;}
  }
- async checkBatch(id: string, scope: AccountScope) {
+ async checkBatch(id: string, scope: AccountScope, sequential = false) {
    this.scope(scope);
-   return checkAtomic(this.wallet, scope.creator as Address, id);
+   return checkAtomic(this.wallet, scope.creator as Address, id, undefined, sequential);
  }
  async prepareOrder(draft: CreationDraftV2, scope: AccountScope, read: FundingRead) {
    const plan = creationFunding(read);
@@ -184,7 +186,7 @@ export class ChainCreationAdapter {
      ? approvalCall(this.deployment.usdl as Address, this.deployment.usdlSpender as Address, raw(plan.approvalTargetRaw!))
      : undefined;
    // The committed head cannot simulate a pull before the wallet batch grants
-   // allowance. Use its approval-stage admission and require atomic execution.
+   // allowance. Use its approval-stage admission and verify inclusion before sequential execution.
    const simulate = async () => {
      if (approval) {
        const result = await this.client.simulateContract({ address: approval.to, abi: erc20,
@@ -199,15 +201,15 @@ export class ChainCreationAdapter {
    this.scope(scope);
    return (submitted: (id: string) => void) => {
      this.scope(scope);
-     return approval && order.atomic
-       ? sendAtomic(this.wallet, account, [approval, call], submitted)
+     return approval && (order.atomic || order.sequential)
+       ? sendAtomic(this.wallet, account, [approval, call], submitted, order.sequential)
        : sendOrder(this.wallet, account, approval ?? call);
    };
  }
  async resolve(txHash:string,creator:string,signal?:AbortSignal,expectedDraft?:CreationDraftV2,attempt?:LaunchAttempt) {
   await this.assertChain(signal);const tx=hash(txHash) as Hex;
   const receipt=await this.client.getTransactionReceipt({hash:tx});
-  const batch = attempt?.batchId;
+  const batch = attempt?.batchId && !attempt.sequential;
   const [canonical,transaction]=await Promise.all([
    this.client.getBlock({blockNumber:receipt.blockNumber}),
    batch ? undefined : this.client.getTransaction({hash:tx}),
@@ -287,7 +289,8 @@ export class ChainCreationAdapter {
   if(registryBlock.hash!==block.hash)throw new Error('Purchase registry block was reorganized.');
   if(!quoteBlock.hash)throw new Error('Quote block is unavailable.');
   const needsApproval=raw(allowance)<raw(amountInRaw);
-  const atomic=needsApproval&&await supportsAtomic(this.wallet,account);
+  const mode=needsApproval&&await batchMode(this.wallet,account);
+  const atomic=mode==='atomic', sequential=mode==='sequential';
   if(needsApproval){
     await this.client.simulateContract({address:token,abi:erc20,functionName:'approve',
       args:[spender,atomic?raw(amountInRaw):maxUint256],account});
@@ -296,7 +299,7 @@ export class ChainCreationAdapter {
     if(!simulation.allowed||simulation.expiresAt<=Date.now())throw new Error('Purchase simulation expired.');
   }
   signal?.throwIfAborted();this.scope(expected);
-  const order:FirstPurchaseQuote=Object.freeze({pool:address(pool),creator:address(expected.creator),amountInRaw,amountOutRaw:String(quoted.outputRaw),expiresAt:quoted.expiresAt,chainId:125,priceImpactBps:quoted.impactBps,blockHeight:String(quoted.blockHeight),blockHash:quoteBlock.hash,deploymentRevision:this.deployment.revision,opticalRevision:info.opticalRevision,slippageBps,minOutRaw:String(minOut),deadline,quoteId:quoted.quoteId,accountEpoch:expected.epoch,needsApproval,atomic,feeRaw:String(quoted.feeComponents[0]),decimals:info.decimals});
+  const order:FirstPurchaseQuote=Object.freeze({pool:address(pool),creator:address(expected.creator),amountInRaw,amountOutRaw:String(quoted.outputRaw),expiresAt:quoted.expiresAt,chainId:125,priceImpactBps:quoted.impactBps,blockHeight:String(quoted.blockHeight),blockHash:quoteBlock.hash,deploymentRevision:this.deployment.revision,opticalRevision:info.opticalRevision,slippageBps,minOutRaw:String(minOut),deadline,quoteId:quoted.quoteId,accountEpoch:expected.epoch,needsApproval,atomic,sequential,feeRaw:String(quoted.feeComponents[0]),decimals:info.decimals});
   this.prepared.set(order,address(entry.token));
   return order;
  }
@@ -315,9 +318,9 @@ export class ChainCreationAdapter {
   try{
     if(quote.needsApproval){
       const approval=approvalCall(this.deployment.usdl as Address,this.deployment.usdlSpender as Address,quote.atomic?raw(quote.amountInRaw):maxUint256);
-      if(quote.atomic){
-        const tx=await sendAtomic(this.wallet,account,[approval,trade]);
-        this.trade.atomicCalls.set(tx,trade.data);
+      if(quote.atomic||quote.sequential){
+        const tx=await sendAtomic(this.wallet,account,[approval,trade],undefined,quote.sequential);
+        if(quote.atomic)this.trade.atomicCalls.set(tx,trade.data);
         return tx;
       }
       try {
@@ -329,7 +332,7 @@ export class ChainCreationAdapter {
         throw new KnownPurchaseNotSubmittedError('Approval confirmed. Refresh the purchase price. No buy sent.',undefined);
     }
     return await sendOrder(this.wallet,account,trade);
-  }catch(error){throw purchaseSubmissionError(error);}
+   }catch(error){if(error instanceof BatchFailed)throw new KnownPurchaseNotSubmittedError(error.message,error);throw purchaseSubmissionError(error);}
  }
  async purchaseReceipt(txHash:string,quote:FirstPurchaseQuote) {
   const receipt=await this.client.waitForTransactionReceipt({...receiptTiming,hash:hash(txHash) as Hex,timeout:30000});

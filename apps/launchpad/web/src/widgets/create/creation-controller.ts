@@ -490,7 +490,7 @@ export class CreationController {
         );
         this.assertReviewed(reviewed, epoch);
         const plan = creationFunding(fresh);
-        const approving = plan.state === 'approval_required' && order && !order.atomic;
+        const approving = plan.state === 'approval_required' && order && !order.atomic && !order.sequential;
         if (plan.state !== 'signable' && !(order && plan.state === 'approval_required'))
           throw new Error(plan.state);
         const attempt: LaunchAttempt = {
@@ -540,6 +540,7 @@ export class CreationController {
           tx = hash(
             send ? await send(id => {
               attempt.batchId = id;
+              attempt.sequential = order?.sequential;
               this.set({ attempt, phase: 'submitted', message: 'Checking the saved transaction. No new transaction will be sent.' });
               saving = this.storage.put(attempt);
               // The final hash write also includes the batch ID.
@@ -558,6 +559,7 @@ export class CreationController {
             this.set({
               attempt: undefined,
               phase: 'review',
+              ...(error instanceof BatchFailed && order?.sequential ? { reviewed: undefined } : {}),
               approvalStage: undefined,
               message: error instanceof Error ? error.message : 'Wallet rejected creation. No transaction was submitted.',
             });
@@ -634,7 +636,7 @@ export class CreationController {
       if (attempt.batchId && !attempt.createTxHash) {
         this.set({attempt, phase: 'submitted', message: 'Checking the saved transaction. No new transaction will be sent.'});
         try {
-          attempt.createTxHash = hash(await this.chain.checkBatch(attempt.batchId, this.chain.scope()));
+          attempt.createTxHash = hash(await this.chain.checkBatch(attempt.batchId, this.chain.scope(), attempt.sequential));
         } catch (error) {
           if (error instanceof BatchFailed && attempt.state === 'signing_locked') {
             await this.storage.releaseUnsent(attempt);

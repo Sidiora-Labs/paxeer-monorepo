@@ -1,0 +1,145 @@
+// @vitest-environment jsdom
+import { afterEach, expect, test, vi } from 'vitest';
+import { encodeFunctionData, maxUint256, parseAbi, toHex, type Hex } from 'viem';
+import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
+import { CORE_DEPLOYMENT as d } from '@/core/network/deployment';
+import { approvalCall } from '@/widgets/trading/transaction-controls/order-wallet';
+import { createPaxeerEIP1193Provider } from './eip1193';
+import type { PaxeerWallet, TxRequest } from './sdk';
+
+const from = privateKeyToAccount(generatePrivateKey()).address;
+const approval = approvalCall(d.usdl, d.launchpadPrecompile);
+const buy = { to: d.router, data: encodeFunctionData({
+  abi: parseAbi(['function buy(address,uint256,uint256,uint256)']),
+  functionName: 'buy', args: [from, 10n, 9n, 9999999999n],
+}) };
+const batch = { version: '2.0.0', chainId: '0x7d', from, atomicRequired: false, calls: [approval, buy] };
+const hash = (n: number) => toHex(n, { size: 32 });
+
+function backend() {
+  const sent: TxRequest[] = [];
+  const state = { included: 0, revert: 0, refuse: 0, lost: 0, allowance: maxUint256 };
+  const sendTransaction = vi.fn(async (tx: TxRequest) => {
+    const n = sent.length + 1;
+    if (state.refuse === n) throw Object.assign(new Error('Denied'), { status: 403 });
+    sent.push(tx);
+    if (state.lost === n) throw new Error('Transport closed');
+    return { address: from, chain_id: 125, tx_hash: hash(n) };
+  });
+  function open() {
+    const provider = createPaxeerEIP1193Provider({
+      chainId: 125, rpcUrl: '/mock',
+      wallet: {
+        onAuthStateChange: () => () => {},
+        getSession: async () => ({ user: { id: 'fixture' }, access_token: crypto.randomUUID() }),
+        getWallet: async () => ({ wallet: { address: from, chain_id: 125 }, chain: { id: 125 } }),
+        sendTransaction,
+      } as unknown as PaxeerWallet,
+      fetchImpl: async (_, init) => {
+        const { method, params } = JSON.parse(String(init?.body));
+        const n = Number(params[0]);
+        const result: Record<string, unknown> = {
+          eth_getTransactionCount: toHex(sent.length),
+          eth_getTransactionReceipt: n <= state.included ? {
+            transactionHash: params[0], blockNumber: '0x1', blockHash: hash(7),
+            status: n === state.revert ? '0x0' : '0x1',
+          } : null,
+          eth_getTransactionByHash: { from, hash: params[0], chainId: '0x7d', to: sent[n-1]?.to, input: sent[n-1]?.data },
+          eth_getBlockByNumber: { hash: hash(7) },
+          eth_call: toHex(state.allowance, { size: 32 }),
+        };
+        if (!(method in result)) throw new Error(method);
+        return Response.json({ result: result[method] });
+      },
+    });
+    return {
+      provider,
+      start: (options = {}) => provider.request({ method: 'wallet_sendCalls', params: [{ ...batch, ...options }] }) as Promise<{id: string}>,
+      status: (id: string) => provider.request({ method: 'wallet_getCallsStatus', params: [id] }),
+    };
+  }
+  return { state, sent, sendTransaction, open, ...open() };
+}
+
+afterEach(() => { localStorage.clear(); sessionStorage.clear(); });
+
+test('only advertises sequential approval and action on Paxeer and rejects invalid pairs before sending', async () => {
+  const { provider, start, sendTransaction } = backend();
+  const capabilities = (chain: Hex) => provider.request({ method: 'wallet_getCapabilities', params: [from, [chain]] });
+  expect(await capabilities('0x1')).toEqual({});
+  expect(await capabilities('0x7d')).toEqual({ '0x7d': {
+    atomic: { status: 'unsupported' }, paxeerApprovalThenAction: { supported: true },
+  } });
+  for (const invalid of [
+    { atomicRequired: true }, { chainId: '0x1' }, { from: d.router },
+    { calls: [buy, approval] }, { calls: [approval, approval] }, { calls: [approval, buy, buy] },
+    { calls: [approvalCall(d.usdl, from), buy] }, { calls: [approval, { ...buy, value: '0x1' }] },
+  ]) await expect(start(invalid)).rejects.toThrow();
+  expect(sendTransaction).not.toHaveBeenCalled();
+});
+
+test('two presses and concurrent checks produce one ordered pair and two receipts', async () => {
+  const { state, start, status, sent } = backend();
+  const [a, b] = await Promise.all([start(), start()]);
+  expect(a).toEqual(b);
+  expect(await status(a.id)).toMatchObject({ status: 100, atomic: false, receipts: [] });
+  expect(sent).toEqual([{ ...approval, chainId: 125, nonce: 0 }]);
+  state.included = 1;
+  await Promise.all([status(a.id), status(a.id)]);
+  state.included = 2;
+  expect(await status(a.id)).toMatchObject({ status: 200, atomic: false, receipts: [
+    { transactionHash: hash(1), status: '0x1' }, { transactionHash: hash(2), status: '0x1' },
+  ] });
+  expect(sent).toEqual([{ ...approval, chainId: 125, nonce: 0 }, { ...buy, chainId: 125, nonce: 1 }]);
+});
+
+test('reload after inclusion resumes the reviewed action only once', async () => {
+  const { start, state, provider, open, sent } = backend();
+  const { id } = await start();
+  state.included = 1;
+  provider.destroy();
+  await Promise.all([open().status(id), open().status(id)]);
+  state.included = 2;
+  expect(await open().status(id)).toMatchObject({ status: 200 });
+  expect(sent.map(tx => tx.data)).toEqual([approval.data, buy.data]);
+});
+
+test.each([1, 2])('backend refusal at send %i is terminal', async refuse => {
+  const { start, state, status, sendTransaction } = backend();
+  state.refuse = refuse;
+  state.included = 1;
+  const { id } = await start();
+  for (let i = 0; i < 2; i++) expect(await status(id)).toMatchObject({ status: refuse === 1 ? 400 : 600 });
+  expect(sendTransaction).toHaveBeenCalledTimes(refuse);
+});
+
+test.each([1, 2])('reverted call %i stops the batch and preserves receipts', async revert => {
+  const { start, state, status, sent } = backend();
+  state.revert = revert;
+  state.included = 2;
+  const { id } = await start();
+  await status(id);
+  expect(await status(id)).toMatchObject({ status: revert === 1 ? 500 : 600,
+    receipts: expect.arrayContaining([expect.objectContaining({ transactionHash: hash(revert), status: '0x0' })]) });
+  expect(sent).toHaveLength(revert);
+});
+
+test('a successful receipt without the grant does not authorize a buy', async () => {
+  const { start, state, status, sent } = backend();
+  state.allowance = 0n;
+  state.included = 1;
+  const { id } = await start();
+  expect(await status(id)).toMatchObject({ status: 500 });
+  expect(sent).toHaveLength(1);
+});
+
+test('reload after losing the action response never replays either transaction', async () => {
+  const { start, state, status, open, sent } = backend();
+  state.lost = 2;
+  state.included = 1;
+  const { id } = await start();
+  await status(id);
+  expect(await open().status(id)).toMatchObject({ status: 100 });
+  expect(await open().start()).toEqual({ id });
+  expect(sent).toHaveLength(2);
+});
