@@ -12,15 +12,25 @@ export interface AuthChallenge {
 }
 export interface WalletLoginProof { challengeId: string; message: string; signature: Hex; scope: AccountScope }
 export interface LoginConsent { challengeId: string; domain: string; account: Address; chainId: 125; message: string; expiresAt: string; purpose: 'login'; fee: 'No transaction fee'; }
-export function validateLoginChallenge(challenge: AuthChallenge, origin: string, account: Address, expectedStatement: string, now = Date.now()): LoginConsent {
+/**
+ * The sign-in statements the gateway may issue, the current one first. The web is released before the
+ * gateway, so it accepts the earlier statement too until every gateway issues the current one; then the
+ * second entry is removed. Any other statement is refused before the wallet is asked to sign.
+ */
+export const LOGIN_STATEMENTS = Object.freeze(['Sign in to incipio.', 'Sign in to Sidiora.'] as const);
+export function validateLoginChallenge(challenge: AuthChallenge, origin: string, account: Address, expectedStatements: string | readonly string[], now = Date.now()): LoginConsent {
   const page = new URL(origin);
   const uri = new URL(challenge.uri);
   const issued = Date.parse(challenge.issuedAt), expires = Date.parse(challenge.expiresAt);
   if (page.protocol !== 'https:' || uri.origin !== page.origin || challenge.domain !== page.host || challenge.chainId !== '125' || getAddress(challenge.wallet) !== getAddress(account) || challenge.purpose !== 'login') throw new Error('Authentication origin, account, purpose or chain mismatch');
   if (!/^[0-9a-f]{64}$/i.test(challenge.nonce) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(challenge.challengeId)) throw new Error('Invalid backend challenge identity');
   if (!Number.isFinite(issued) || !Number.isFinite(expires) || issued > now || expires <= now || expires <= issued || expires - issued > 300_000) throw new Error('Expired or invalid authentication challenge');
-  if (!expectedStatement || expectedStatement.length > 256 || challenge.message.length > 2048) throw new Error('Invalid authentication statement');
+  const accepted = typeof expectedStatements === 'string' ? [expectedStatements] : [...expectedStatements];
+  if (!accepted.length || accepted.some(statement => !statement || statement.length > 256) || challenge.message.length > 2048) throw new Error('Invalid authentication statement');
   const parsed = parseSiweMessage(challenge.message);
+  // The statement shown and signed is the one the gateway sent, and only when it is one of the accepted ones.
+  const expectedStatement = accepted.find(statement => statement === parsed.statement);
+  if (expectedStatement === undefined) throw new Error('Unrecognized authentication statement');
   if (parsed.domain !== challenge.domain || parsed.address?.toLowerCase() !== account.toLowerCase() || parsed.uri !== challenge.uri || parsed.chainId !== 125 || parsed.version !== '1' || parsed.nonce !== challenge.nonce || parsed.issuedAt?.getTime() !== issued || parsed.expirationTime?.getTime() !== expires || parsed.statement !== expectedStatement || parsed.scheme || parsed.resources?.length || (parsed.requestId !== undefined && parsed.requestId !== challenge.challengeId) || parsed.notBefore) throw new Error('Signing bytes do not match the recognized login envelope');
   // A parser alone may accept trailing text. Require the exact known EIP4361 layout.
   const exact = `${challenge.domain} wants you to sign in with your Ethereum account:\n${getAddress(account)}\n\n${expectedStatement}\n\nURI: ${challenge.uri}\nVersion: 1\nChain ID: 125\nNonce: ${challenge.nonce}\nIssued At: ${challenge.issuedAt}\nExpiration Time: ${challenge.expiresAt}${parsed.requestId ? `\nRequest ID: ${challenge.challengeId}` : ''}`;
@@ -37,7 +47,7 @@ export class WalletLogin {
   private pending = false;
   private issuedProof?: WalletLoginProof;
   constructor(private readonly sessions: WalletSessionController, private readonly wallet: WalletMessageSigner) {}
-  async sign(challenge: AuthChallenge, origin: string, expectedStatement: string, consent: (review: LoginConsent) => Promise<boolean>): Promise<WalletLoginProof> {
+  async sign(challenge: AuthChallenge, origin: string, expectedStatement: string | readonly string[], consent: (review: LoginConsent) => Promise<boolean>): Promise<WalletLoginProof> {
     if (this.pending || this.state === 'verifying') throw new Error('Login already in progress');
     challenge = Object.freeze({ ...challenge });
     const scope = this.sessions.capture();
@@ -174,7 +184,7 @@ export class BrowserIdentitySession {
     const challenge = decodeV2Contract('ChallengeResponse', await this.fetchJson('/v2/auth/challenges', { wallet: scope.account, origin: this.origin }, undefined, scope.signal)).data.challenge;
     if (!challenge.message.endsWith(`\nRequest ID: ${challenge.challengeId}`)) throw new Error('Login challenge request binding missing');
     const login = new WalletLogin(this.wallets, signer);
-    const proof = await login.sign(challenge, this.origin, 'Sign in to Sidiora.', consent);
+    const proof = await login.sign(challenge, this.origin, LOGIN_STATEMENTS, consent);
     const result = await login.verify(proof, async (_, signal) => decodeV2Contract('LoginResponse', await this.fetchJson('/v2/auth/sessions', { challengeId: proof.challengeId, proof: { kind, wallet: scope.account, signature: proof.signature }, deviceLabel: 'Browser wallet' }, undefined, signal)));
     this.install(result.data, scope, generation);
     await this.readSession();

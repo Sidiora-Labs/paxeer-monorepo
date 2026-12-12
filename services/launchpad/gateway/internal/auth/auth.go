@@ -151,7 +151,7 @@ func (a *Auth) nonce(w http.ResponseWriter, r *http.Request) {
 func (a *Auth) buildMessage(wallet, nonce string) string {
 	return fmt.Sprintf(
 		"%s wants you to sign in with your wallet:\n%s\n\n"+
-			"Sign in to Sidiora. This request will not trigger a blockchain transaction or cost any gas.\n\n"+
+			"Sign in to incipio. This request will not trigger a blockchain transaction or cost any gas.\n\n"+
 			"Nonce: %s\nIssued At: %s",
 		a.domain, wallet, nonce, a.clock().UTC().Format(time.RFC3339),
 	)

@@ -8,7 +8,7 @@ import { Sheet } from '@/ui/primitives';
 import { shortAddress } from '@/utils/format';
 import { useAuthModal } from './auth-modal-store';
 import { useWalletRuntime } from '@/core/wallet-sdk/runtime';
-import { WalletLogin, type LoginConsent } from '@/core/wallet-sdk/auth';
+import { LOGIN_STATEMENTS, WalletLogin, type LoginConsent } from '@/core/wallet-sdk/auth';
 import { connectorProvider } from '@/core/wallet-sdk/client';
 import { BROWSER_WALLET_NAME, detectInjectedWallet, type InjectedPresence } from '@/core/wallet-sdk/injected-detection';
 import { measureWalletOperation } from '@/core/wallet-sdk/measurement';
@@ -23,7 +23,6 @@ import { embeddedWalletConfigured } from '@/core/wagmi-config';
 import { createSingleMount } from './single-mount';
 import { NoWalletCard, SIGN_IN_FRAME_CLASS, SignInHeader, SignInRule } from './sign-in-layout';
 
-const LOGIN_STATEMENT = 'Sign in to Sidiora.';
 export const NO_BROWSER_WALLET_NOTE = 'No browser wallet found. Install one or continue with email';
 export const NO_BROWSER_WALLET_NOTE_WALLET_ONLY = 'No browser wallet found. Install one to sign in';
 
@@ -187,7 +186,7 @@ function SignInDialog() {
       const account = getAddress(address);
       const challenge = await loginChallenge(account, abort.signal);
       const login = new WalletLogin(runtime.sessions, signer);
-      const proof = await login.sign(challenge, window.location.origin, LOGIN_STATEMENT, consent => new Promise<boolean>(resolve => { consentResolver.current = resolve; setReview(consent); }));
+      const proof = await login.sign(challenge, window.location.origin, LOGIN_STATEMENTS, consent => new Promise<boolean>(resolve => { consentResolver.current = resolve; setReview(consent); }));
       const kind = await signer.proofKind(account);
       const result = await login.verify(proof, (signed, signal) => loginProof(signed.challengeId, account, signed.signature, kind, signal));
       if (result.data.session.wallet.toLowerCase() !== account.toLowerCase()) throw new Error('The signed-in wallet does not match the connected account.');

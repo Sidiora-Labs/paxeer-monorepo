@@ -238,24 +238,27 @@ func randomSecret() (string, error) {
 func digest(v string) []byte { d := sha256.Sum256([]byte(v)); return d[:] }
 
 // Statement is intentionally deterministic and must be derived from trusted purpose/account.
+// It names the platform (incipio, written lower case). Only newly issued challenges use it:
+// verification checks the signing bytes stored with each challenge, so a challenge issued with an
+// earlier statement stays valid until it expires (300 seconds) and is used once.
 func Statement(purpose, account string) (string, error) {
 	switch purpose {
 	case loginOperation:
 		if account != "" {
 			return "", invalid()
 		}
-		return "Sign in to Sidiora.", nil
+		return "Sign in to incipio.", nil
 	case "link_wallet":
 		if validUUID(account) {
-			return "Link this wallet to Sidiora account " + account + ".", nil
+			return "Link this wallet to incipio account " + account + ".", nil
 		}
 	case "step_up:account.delete":
 		if validUUID(account) {
-			return "Authorize account deletion for Sidiora account " + account + ".", nil
+			return "Authorize account deletion for incipio account " + account + ".", nil
 		}
 	case "step_up":
 		if validUUID(account) {
-			return "Reauthenticate Sidiora account " + account + ".", nil
+			return "Reauthenticate incipio account " + account + ".", nil
 		}
 	}
 	return "", invalid()

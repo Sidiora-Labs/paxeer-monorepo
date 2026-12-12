@@ -231,7 +231,7 @@ func (s *Identity) registerOwnerV2Routes(router chi.Router) {
 			State          string `json:"state"`
 			Guidance       string `json:"guidance"`
 			CanRecoverKeys bool   `json:"canRecoverKeys"`
-		}{"verified_wallet_required", "Sign in with another verified wallet. If the only verified wallet is unavailable, use your wallet provider's recovery process. KindleLaunch cannot restore keys or transfer token ownership.", false})
+		}{"verified_wallet_required", "Sign in with another verified wallet. If the only verified wallet is unavailable, use your wallet provider's recovery process. incipio cannot restore keys or transfer token ownership.", false})
 	})
 }
 func decodeClosedOwner(r *http.Request, dest any) error {

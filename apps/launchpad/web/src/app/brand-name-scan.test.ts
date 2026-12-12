@@ -18,8 +18,7 @@ const CONTRACT_NAME = /^Sidiora[A-Z][A-Za-z0-9]*$/;
 type Reason =
   | 'the company name, written once for the copyright line and the operator'
   | 'company contact'
-  | 'statement issued by the gateway and checked before signing'
-  | 'message signed for the chat service, checked by it'
+  | 'earlier sign-in statement, accepted until every gateway issues the new one'
   | 'developer console only'
   | 'names the SidioraAdapter contract';
 
@@ -31,10 +30,7 @@ const ALLOWED: ReadonlyArray<{ file: string; text: string; reason: Reason }> = [
   { file: 'core/brand.ts', text: 'Sidiora', reason: 'the company name, written once for the copyright line and the operator' },
   { file: 'widgets/profile/account-panel.tsx', text: 'https://t.me/Sidiorafunsupport', reason: 'company contact' },
   { file: 'widgets/terminal/status-bar/balances.tsx', text: 'https://t.me/Sidiorafunsupport', reason: 'company contact' },
-  { file: 'shell/sign-in-modal.tsx', text: 'Sign in to Sidiora.', reason: 'statement issued by the gateway and checked before signing' },
-  { file: 'widgets/profile/use-account-session.ts', text: 'Sign in to Sidiora.', reason: 'statement issued by the gateway and checked before signing' },
-  { file: 'core/wallet-sdk/auth.ts', text: 'Sign in to Sidiora.', reason: 'statement issued by the gateway and checked before signing' },
-  { file: 'core/clients/chat-auth.ts', text: 'Sidiora Auth', reason: 'message signed for the chat service, checked by it' },
+  { file: 'core/wallet-sdk/auth.ts', text: 'Sign in to Sidiora.', reason: 'earlier sign-in statement, accepted until every gateway issues the new one' },
   { file: 'core/report-error.ts', text: '[Sidiora]', reason: 'developer console only' },
   { file: 'core/analytics.ts', text: '[Sidiora Analytics]', reason: 'developer console only' },
   { file: 'widgets/meta-ag/domain.ts', text: 'Sidiora adapter', reason: 'names the SidioraAdapter contract' },
