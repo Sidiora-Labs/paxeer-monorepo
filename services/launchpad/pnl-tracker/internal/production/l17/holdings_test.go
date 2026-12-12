@@ -45,3 +45,32 @@ func TestHoldingWholeCoinPreservesAccounting(t *testing.T) {
 		}
 	}
 }
+
+func TestReceiptOnlyHolding(t *testing.T) {
+	h := Holding{Balance: "6", Token: "coin"}
+	p, err := readTransferBasis(h, "wallet", []byte(`[{"quantity":"6","incoming":true,"quote":"31"},{"quantity":"4","incoming":true},{"quantity":"4","quote":"20"}]`))
+	if err != nil || p.KnownQuantityRaw != "4" || p.UnknownQuantityRaw != "2" || p.KnownRemainingCostUsdlRaw != "21" || p.KnownRealizedSubtotalUsdlRaw != "0" || p.RealizedBasisQuality != statusPartial {
+		t.Fatal(p, err)
+	}
+}
+
+func TestClosedHoldingWithoutSnapshot(t *testing.T) {
+	h := Holding{Balance: "0", Token: "coin"}
+	p, err := readTransferBasis(h, "wallet", []byte(`[{"quantity":"3","incoming":true,"quote":"100"},{"quantity":"3","quote":"80"}]`))
+	if err != nil || p.KnownRemainingCostUsdlRaw != "0" || p.KnownRealizedSubtotalUsdlRaw != "-20" {
+		t.Fatal(p, err)
+	}
+}
+
+func TestSwapDisplayWad(t *testing.T) {
+	word := make([]byte, 32)
+	word[31] = 19
+	d := 6
+	if swapDisplayWad(word, &d) != "19" || swapDisplayWad(word, nil) != "" || swapDisplayWad(nil, &d) != "" {
+		t.Fatal("invalid reserve price")
+	}
+	d = 18
+	if swapDisplayWad(word, &d) != "19000000000000" {
+		t.Fatal("wrong whole-token scale")
+	}
+}

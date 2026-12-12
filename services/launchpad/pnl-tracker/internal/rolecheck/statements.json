@@ -7340,7 +7340,9 @@
       "pnl.portfolio_snapshot_rows",
       "indexer.indexer_token_transfers_v1",
       "indexer.indexer_canonical_creations_v1",
-      "indexer.pool_state_snapshots_v1"
+      "indexer.pool_state_snapshots_v1",
+      "indexer.indexer_accounting_fills_v1",
+      "indexer.indexer_raw_logs_v1"
     ],
     "sequences": [],
     "functions": [],
@@ -7360,9 +7362,15 @@
       "real_reserve",
       "token_reserve",
       "block_number",
-      "log_index"
+      "log_index",
+      "data",
+      "transaction_hash",
+      "transaction_index",
+      "pool_address",
+      "topics",
+      "emitter"
     ],
-    "sha256": "bd9df318880fbc09fe82cc58b3e7be649a9c55100f39ed956cfea406b5581401"
+    "sha256": "c28964589b8be76a27e86481583d5e0749c918e04f3c91c03e6cf72235c52a8a"
   },
   {
     "id": "internal/production/l18/operator.go:SettlementService.ReconcilePage:1",
