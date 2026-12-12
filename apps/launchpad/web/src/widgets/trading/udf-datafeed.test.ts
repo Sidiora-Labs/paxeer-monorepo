@@ -1,13 +1,42 @@
 import { readFileSync } from 'node:fs';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { decodeV2Contract } from '@kindle/sdk';
-import { canonicalCandleToDisplayBar, confirmedChartMarkers } from './udf-datafeed';
+import { canonicalCandleToDisplayBar, confirmedChartMarkers, fetchCanonicalCandlePage } from './udf-datafeed';
 
 const recorded = JSON.parse(
   readFileSync(new URL('../../core/test-fixtures/market-production/core-api-wire.json', import.meta.url), 'utf8')
 );
 const execution = decodeV2Contract('Candle', recorded.candles.body.data.items[0]);
 const prices = ['open', 'high', 'low', 'close'] as const;
+
+const exact = { ...execution, seriesModelVersion: 'qualified-exact-v2' };
+const mark = { ...developmentCandle(), seriesModelVersion: 'qualified-mark-v3' };
+for (const name of prices) mark[name].source.sourceReference = execution[name].source.sourceReference;
+
+test.each([
+  { name: 'exact', model: exact.seriesModelVersion, items: [exact] },
+  { name: 'mark', model: mark.seriesModelVersion, items: [mark] },
+  { name: 'mixed', model: exact.seriesModelVersion, items: [exact, { ...mark, start: '2026-10-13T07:13:00.000Z' }] },
+  { name: 'empty', model: mark.seriesModelVersion, items: [] },
+])('canonical page $name', async ({ name, model, items }) => {
+  const body = structuredClone(recorded.candles.body);
+  body.data = { ...body.data, seriesModelVersion: model, items };
+  const mock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(body));
+  try {
+    const read = fetchCanonicalCandlePage(execution.poolAddress, '1',
+      '2026-10-13T07:12:00.000Z', '2026-10-13T07:14:00.000Z', 50, undefined, undefined, `https://${name}.invalid`);
+    if (name === 'mixed') {
+      await expect(read).rejects.toThrow('Canonical candle snapshot scope mismatch');
+      return;
+    }
+    const page = await read;
+    expect(page.data.seriesModelVersion).toBe(model);
+    expect(page.data.items.map(item => canonicalCandleToDisplayBar(item)))
+      .toEqual(items.length ? [canonicalCandleToDisplayBar(execution)] : []);
+  } finally {
+    mock.mockRestore();
+  }
+});
 
 function developmentCandle() {
   const candle = structuredClone(execution);

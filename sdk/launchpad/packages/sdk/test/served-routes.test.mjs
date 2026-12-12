@@ -82,7 +82,8 @@ function routeStatusCoversEveryOperation() {
     assert.equal(routeStatus(name), expected, name);
     counts[ROUTE_STATUS[name]] += 1;
   }
-  assert.deepEqual(counts, { served: 169, development: 10, unrouted: 25 });
+  assert.equal(routeStatus('IF_POOL_ACTIVITY'), 'served');
+  assert.deepEqual(counts, { served: 170, development: 10, unrouted: 25 });
 }
 
 test(retiredGatewayRoutesAreUnrouted);

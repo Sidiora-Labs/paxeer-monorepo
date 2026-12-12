@@ -149,8 +149,9 @@ async function auditLabelsSitOnTheirValues() {
     const header = await still.evaluate(() => document.querySelector('#coin-stats-title')!.parentElement!.textContent);
     await still.close();
     report(`coin stats header ${viewport.width}`, header);
-    // A change the data does not serve is left out of the header, not drawn as a dash.
-    expect(header).not.toContain('\u2014');
+    // An unknown mark has a dash in the change slot, never an invented zero.
+    expect(header).toContain('Price change\u2014');
+    expect(header).not.toContain('%');
   }
 }
 

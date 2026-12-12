@@ -243,3 +243,18 @@ func TestCandleIdentityApplicationREST(t *testing.T) {
 		}
 	}
 }
+
+func TestProductionActivitySharesRESTBudget(t *testing.T) {
+	a, server, _ := restQuotaREST(t)
+	path := "/v2/pools/0x" + strings.Repeat("a", 40) + "/activity?unexpected=1"
+	before := a.admission.Stats().Admitted
+	for i, route := range []string{path, "/v2/network/deployment", path, path} {
+		status, _, header := restQuotaRequest(t, server, http.MethodGet, route, "activity-budget")
+		if status != []int{400, 200, 400, 429}[i] || header.Get("X-RateLimit-Limit") != "3" {
+			t.Fatalf("request %d: %d %v", i, status, header)
+		}
+	}
+	if a.admission.Stats().Admitted != before+3 || a.limiter.InFlight() != 0 {
+		t.Fatalf("unexpected admission: %+v", a.admission.Stats())
+	}
+}

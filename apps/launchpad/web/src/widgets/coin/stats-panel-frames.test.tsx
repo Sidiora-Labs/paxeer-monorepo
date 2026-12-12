@@ -84,19 +84,30 @@ function panelShowsNoBuyersAndSellersFrame() {
 }
 test(panelShowsNoBuyersAndSellersFrame.name, panelShowsNoBuyersAndSellersFrame);
 
-function shortWindowShowsTradesWithoutAFrame() {
+function shortWindowsIgnoreCachedCandles() {
   const { host } = mount();
-  for (const window of ['1h', '5m']) {
+  for (const window of ['6h', '1h', '5m']) {
     selectWindow(host, window);
-    const trades = Array.from(host.querySelectorAll('dt')).find(node => node.textContent === 'Trades');
-    expect(trades).toBeDefined();
-    expect(trades!.nextElementSibling?.textContent).toBe('2');
+    expect(host.textContent).toContain('Volume—Buys—Sells—');
     expect(host.querySelector('[data-split-frame="buys"]')).toBeNull();
     expect(host.querySelector('[role="img"][aria-label*="Buys"]')).toBeNull();
-    expect(host.querySelector('[role="img"][aria-label*="Buy vol"]')).not.toBeNull();
+    expect(host.querySelector('[role="img"][aria-label*="Buy vol"]')).toBeNull();
   }
 }
-test(shortWindowShowsTradesWithoutAFrame.name, shortWindowShowsTradesWithoutAFrame);
+test(shortWindowsIgnoreCachedCandles.name, shortWindowsIgnoreCachedCandles);
+
+test('activity sides sum to the selected volume even with different cached candles', () => {
+  const { host, client } = mount();
+  const { windowEnd, sourceUpperPosition } = detail.data.stats;
+  const row = { buys: '2', sells: '1', buyRaw: '25000000', sellRaw: '10000000' };
+  client.setQueryData(['production-market', 'activity', pool, windowEnd, sourceUpperPosition], {
+    poolAddress: pool, windowEnd, sourceUpperPosition, usdlFeesRaw: '0', tokenFeesRaw: '0',
+    windows: { '5m': row, '1h': row, '6h': row, '24h': { ...row, buys: '1', buyRaw: '100000000', sellRaw: '47278912' } },
+  });
+  selectWindow(host, '5m');
+  expect(host.textContent).toContain('Volume$35');
+  expect(host.querySelector('[role="img"][aria-label*="Buy vol"]')?.getAttribute('aria-label')).toMatch(/\$25(\.00)? Buy vol versus \$10(\.00)? Sell vol, 71 percent/);
+});
 
 async function dayWindowKeepsItsBuysAndSells() {
   const { host, client } = mount(false);
@@ -120,6 +131,6 @@ async function dayWindowKeepsItsBuysAndSells() {
   const unavailable = mount(true, null).host;
   expect(unavailable.querySelector('[data-split-frame="buys"]')).toBeNull();
   expect(unavailable.querySelector('[role="img"][aria-label*="Buys"]')).toBeNull();
-  expect(unavailable.textContent).toContain('Trades2');
+  expect(unavailable.textContent).toContain('Volume—Buys—Sells—');
 }
 test(dayWindowKeepsItsBuysAndSells.name, dayWindowKeepsItsBuysAndSells);

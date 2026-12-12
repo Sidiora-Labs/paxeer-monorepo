@@ -115,6 +115,7 @@ func RegisterProductionReads(r chi.Router, o ProductionReadOptions) error {
 	register("GET", "/v2/chains/{chain}/revenue", AdmissionAggregate, chainsRevenue(o.Store))
 	register("GET", "/v2/pools/{poolAddress}", AdmissionCached, poolDetail(o))
 	register("GET", "/v2/pools/{poolAddress}/holders", AdmissionAggregate, holdersProxy(holders))
+	register("GET", "/v2/pools/{poolAddress}/activity", AdmissionAggregate, poolActivity(o.Model))
 	register("GET", "/v2/pools/{poolAddress}/stats", AdmissionCached, projectionStats(o.Model))
 	register("POST", "/v2/pools/stats:batch", AdmissionAggregate, projectionStatsBatch(o.Model))
 	register("GET", "/v2/rankings/{category}", AdmissionAggregate, projectionRankings(o.Model))
@@ -518,5 +519,30 @@ func writeSnapshotError(w http.ResponseWriter, r *http.Request, err error) {
 		WriteV2APIError(w, r, 503, literalINTEGRITYQUARANTINED)
 	default:
 		WriteV2APIError(w, r, 503, literalDEPENDENCYUNAVAILABLE)
+	}
+}
+
+func poolActivity(model *store.AccountingReadModel) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		pool, ok := poolParameter(w, r)
+		if !ok {
+			return
+		}
+		if len(r.URL.Query()) != 0 {
+			WriteV2APIError(w, r, 400, literalQUERYINVALID)
+			return
+		}
+		if envelopeQuality(r) == qualityStale {
+			WriteV2APIError(w, r, 503, literalDEPENDENCYUNAVAILABLE)
+			return
+		}
+		data, err := model.PoolActivity(r.Context(), pool)
+		if err != nil {
+			WriteReadError(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(data)
 	}
 }
