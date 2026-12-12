@@ -50,6 +50,7 @@ import (
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient"
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
@@ -344,12 +345,9 @@ func TestJourneyCompositionBindsActualRuntimeComponents(t *testing.T) {
 			t.Fatal(query, out.Code, out.Body.String())
 		}
 	}
-	requestLog.Reset()
-	if out := call(journey.intervalHTTP, "/?from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z", ""); out.Code != 503 {
+	// A missing range is pending, even when the source lease has expired.
+	if out := call(journey.intervalHTTP, "/?from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z", ""); out.Code != 200 {
 		t.Fatal(out.Code, out.Body.String())
-	}
-	if !strings.Contains(requestLog.String(), "interval history unavailable") || !strings.Contains(requestLog.String(), "err=") {
-		t.Fatal("interval history cause missing", requestLog.String())
 	}
 	if out := call(journey.enrollHTTP, "/", ""); out.Code != 202 {
 		t.Fatal(out.Code, out.Body.String())
@@ -862,5 +860,120 @@ func TestDevelopmentRuntimeStartsAndShutsDown(t *testing.T) {
 			a.Close()
 			t.Fatal("invalid configuration accepted")
 		}
+	}
+}
+
+func TestPortfolioReadStates(t *testing.T) {
+	ctx := context.Background()
+	db := coordinatortest.Bootstrap(t, os.Getenv("PNL_TEST_POSTGRES_DSN"), "indexer_runtime", "pnl_runtime")
+	pool, err := pgxpool.New(ctx, db.AdminDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	guard, err := queue.NewEpochGuard("recovery", coordinatortest.Epoch, coordinatortest.Region)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authority, err := inventory.NewBaselineAuthorityWithEpochGuard(pool, &ethclient.Client{}, "pnl", "composition", "pnl", "g1", "pnl-1", "inventory-v1", guard.Assert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := strings.Repeat("a", 64)
+	service, err := inventory.NewService(authority, &ethclient.Client{}, [2]string{"primary", "archive"}, release, &delivery.Store{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	journey := pnlJourneys{inventory: service}
+	principal := auth.IdentityPrincipal{Wallet: "0x1111111111111111111111111111111111111111", AccountID: uuid.NewString(), SessionID: uuid.NewString(), AuthEpoch: 1, ProofAt: time.Now().UTC(), AccessExpiresAt: time.Now().UTC().Add(time.Hour)}
+	identityServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/internal/v2/identity/request:authenticate":
+			var request auth.IdentityAuthenticationRequest
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Authorization != "Bearer owner-access" {
+				http.Error(w, "authentication required", 401)
+				return
+			}
+			if err := json.NewEncoder(w).Encode(principal); err != nil {
+				t.Error(err)
+			}
+		case "/internal/v2/identity/session:check":
+			w.WriteHeader(200)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(identityServer.Close)
+	identity := auth.HTTPIdentityAuthority{Endpoint: identityServer.URL, ServiceToken: strings.Repeat("s", 32), Client: identityServer.Client()}
+	journey.portfolio.Authority = identity
+	router := chi.NewRouter()
+	router.Get("/v3/me/pnl/history", journey.intervalHTTP)
+	portfolio := journey.portfolio
+	// The fixture admin connection has no default portfolio schema.
+	pc, err := pgxpool.ParseConfig(db.Runtimes["pnl_runtime"].DSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc.ConnConfig.RuntimeParams["search_path"] = "pnl"
+	portfolio.Repository.Pool, err = pgxpool.NewWithConfig(ctx, pc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer portfolio.Repository.Pool.Close()
+	router.Get("/v3/me/portfolio", portfolio.PortfolioV3HTTP)
+	router.Get("/v3/wallets/{wallet}/portfolio", portfolio.PublicPortfolioV3HTTP)
+	get := func(path string, status int) []byte {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		if strings.HasPrefix(path, "/v3/me/") {
+			req.Header.Set("Authorization", "Bearer owner-access")
+		}
+		out := httptest.NewRecorder()
+		start := time.Now()
+		router.ServeHTTP(out, req)
+		t.Logf("GET %s %d %v", path, out.Code, time.Since(start))
+		if out.Code != status {
+			t.Fatal(path, out.Code, out.Body.String())
+		}
+		return out.Body.Bytes()
+	}
+	var owner l17.PortfolioResponse
+	if raw := get("/v3/me/portfolio", 200); json.Unmarshal(raw, &owner) != nil || owner.Page.Summary.Watermark.Integrity != "pending" || owner.Page.Summary.SnapshotID != "" || owner.Page.Positions == nil || len(owner.Page.Positions) != 0 {
+		t.Fatal(string(raw))
+	}
+	get("/v3/wallets/"+principal.Wallet+"/portfolio", 404)
+	const history = "/v3/me/pnl/history?from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z"
+	var pending inventory.IntervalSeries
+	if raw := get(history, 200); json.Unmarshal(raw, &pending) != nil || pending.Wallet != principal.Wallet || pending.Entries == nil || len(pending.Entries) != 0 || pending.SnapshotID != "" || pending.Watermark.Integrity != "pending" || pending.Watermark.ProjectionRevision != "0" {
+		t.Fatal(string(raw))
+	}
+
+	// An existing range must still be read exactly, without consulting a chain node.
+	const snapshot = "29c36663-ed4a-4a54-a610-b048fb8e77b7"
+	if _, err = pool.Exec(ctx, `INSERT INTO pnl.inventory_l16_wallet_ranges_v3
+		(snapshot_id,wallet,generation,start_at,end_at,release_digest,input_digest,watermark)
+		VALUES ($1,$2,$3,'2026-01-01T00:00:00Z','2026-01-02T00:00:00Z',$4,$5,
+		'{"chainId":"125","height":"42","projectionRevision":"3","integrity":"healthy","observedAt":"2026-01-02T00:00:00.000Z"}')`,
+		snapshot, principal.Wallet, "g1", release, strings.Repeat("c", 64)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO pnl.inventory_l16_wallet_intervals_v3(snapshot_id,interval,bucket,payload)
+		VALUES ($1,'1d','2026-01-01T00:00:00Z',
+		'{"start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","grossProceedsUsdlRaw":"30","knownAllocatedBasisUsdlRaw":"23","knownNetGainUsdlRaw":"7","unknownProceedsUsdlRaw":"0","realizedPnlUsdlRaw":"7","tradeCount":1,"saleCount":1,"fees":[],"gasPaxRaw":"0","accountingComplete":true}')`, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	raw := get(history, 200)
+	t.Logf("history sha256 %x", sha256.Sum256(raw))
+	var series inventory.IntervalSeries
+	if json.Unmarshal(raw, &series) != nil || series.SnapshotID != snapshot || series.Watermark.Height != "42" || len(series.Entries) != 1 || series.Entries[0].RealizedPnlUsdlRaw == nil || *series.Entries[0].RealizedPnlUsdlRaw != "7" {
+		t.Fatal(string(raw))
+	}
+	var requestLog bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&requestLog, nil)))
+	defer slog.SetDefault(previous)
+	get("/v3/me/pnl/history?from=2026-01-01T00:00:00Z&to=2026-01-03T00:00:00Z", 503)
+	if !strings.Contains(requestLog.String(), "interval history unavailable") || !strings.Contains(requestLog.String(), "err=") {
+		t.Fatal("interval history cause missing", requestLog.String())
 	}
 }

@@ -74,7 +74,9 @@ func productionReferralFixture(t *testing.T, inspect ...func(*rpc.Client, intern
 	}
 	t.Cleanup(pool.Close)
 	program := l18.Program{ID: "campaign", Version: "v1", DeploymentID: "fixture", Asset: l18.USDL, ReferralRaw: "1000", CashbackBPS: 100, CashbackStartHeight: "1", AwardCapRaw: "1000000", DailyCapRaw: "1000000", BeneficiaryCapRaw: "1000000"}
-	authority, err := l18.NewCanonicalAuthority(pool, "pnl", creator, []l18.Program{program})
+	second := program
+	second.ID = "second"
+	authority, err := l18.NewCanonicalAuthority(pool, "pnl", creator, []l18.Program{program, second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +132,7 @@ func TestProductionReferralHTTPPersistsCodesConsentAndBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := func(handler http.HandlerFunc, method, query, body, key, bearer string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, "/referrals"+query, strings.NewReader(body))
+		r := httptest.NewRequest(method, "/v2/me/referrals"+query, strings.NewReader(body))
 		r.Header.Set("Authorization", bearer)
 		if key != "" {
 			r.Header.Set("Idempotency-Key", key)
@@ -169,6 +171,62 @@ func TestProductionReferralHTTPPersistsCodesConsentAndBinding(t *testing.T) {
 	if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &dashboard) != nil || dashboard.Code == nil || dashboard.Code.Code != code.Code || !dashboard.Consent.Consent || dashboard.Clicks != 1 || dashboard.BoundAccounts != 1 {
 		t.Fatal(out.Code, out.Body.String())
 	}
+	t.Run("campaign selection", func(t *testing.T) {
+		key := make([]byte, 32)
+		if _, err := rand.Read(key); err != nil {
+			t.Fatal(err)
+		}
+		attr, err := l18.NewAttribution(s.ledger, key, time.Now, "second", "v1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, err := NewProductionService(s.pool, s.ledger, s.authority, attr, "second", "v1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		services := []*ProductionService{s, second}
+		for _, tc := range []struct {
+			count    int
+			query    string
+			status   int
+			campaign string
+		}{
+			{0, "", 200, ""},
+			{0, "?campaign=campaign&policyVersion=v1", 503, ""},
+			{1, "", 200, "campaign"},
+			{2, "", 503, ""},
+			{2, "?campaign=campaign&policyVersion=v1", 200, "campaign"},
+			{2, "?campaign=second&policyVersion=v1", 200, "second"},
+		} {
+			handler, err := NewHTTP(services[:tc.count], authenticate)
+			if err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			rec := request(handler.Dashboard, http.MethodGet, tc.query, "", "", "Bearer owner-access")
+			t.Logf("%d campaigns GET /v2/me/referrals%s %d %v", tc.count, tc.query, rec.Code, time.Since(start))
+			if rec.Code != tc.status {
+				t.Fatal(tc, rec.Code, rec.Body.String())
+			}
+			if tc.status != 200 {
+				continue
+			}
+			var got l18.ReferralDashboard
+			if json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.Campaign != tc.campaign || got.Asset != l18.USDL {
+				t.Fatal(tc, rec.Body.String())
+			}
+			if tc.count == 0 && (got.EligibleRaw != "0" || got.FundedRaw != "0" || got.PendingReviewRaw != "0" || got.PaidRaw != "0") {
+				t.Fatal(got)
+			}
+			if tc.campaign == "campaign" {
+				if got.Code == nil || got.Code.Code != code.Code || got.BoundAccounts != 1 {
+					t.Fatal(got)
+				}
+			} else if got.Code != nil || got.BoundAccounts != 0 {
+				t.Fatal(got)
+			}
+		}
+	})
 	out = request(h.Click, "POST", "", fmt.Sprintf(`{"code":%q,"consent":true}`, code.Code), uuid.NewString(), "Bearer owner-access")
 	if out.Code != 403 {
 		t.Fatal(out.Code, out.Body.String())
