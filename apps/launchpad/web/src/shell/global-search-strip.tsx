@@ -156,7 +156,7 @@ export function CardStrip({
       aria-label={label}
       aria-busy={busy || undefined}
       data-slot="card-strip"
-      className="-mx-4 flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 [scrollbar-width:none]"
+      className="scrollbar-none -mx-4 flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4"
     >
       {children}
     </div>

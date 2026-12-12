@@ -26,6 +26,7 @@ import { PoolNotFoundError, resolvePoolIdentity } from '@/core/market/pool-resol
 import { Coins, SearchX, X, ArrowDownUp, ChevronDown, Search } from 'lucide-react';
 import { Avatar, Button, EmptyState, ErrorState, IconButton, Skeleton } from '@/ui/primitives';
 import { ModalDialog } from '@/core/app-foundation/modal-dialog';
+import { SheetHandle } from '@/ui/primitives/sheet';
 import { SlippageSelector, HighImpactWarning, computeMinOut, DEFAULT_SLIPPAGE_BPS } from '@/widgets/trade/slippage-selector';
 import { useDebouncedValue } from '@/hooks/ui/use-debounced-value';
 import { parseAmount } from '../trading/transaction-controls/domain';
@@ -169,6 +170,7 @@ function TokenSelectorModal({
 
   return (
     <ModalDialog open={open} onClose={onClose} aria-labelledby="swap-selector-title" className="sl-floating sl-sheet max-h-[var(--sl-dialog-max-height)] max-w-modal-width-sm flex-col rounded-md">
+      <SheetHandle phoneOnly />
       <div className="shrink-0 p-4 pb-3">
         <div className="mb-3 flex items-center justify-between">
           <h2 id="swap-selector-title" className="text-base font-semibold text-text">Select a coin</h2>

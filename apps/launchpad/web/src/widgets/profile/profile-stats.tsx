@@ -33,7 +33,7 @@ export default function ProfileStats({ wallet, createdAt, className }: ProfileSt
   const stats = useFollowStats(wallet);
   const collected = useProfileIssue('follow-stats', stats.state === 'error' ? { label: 'Follower counts', error: stats.error, retry: stats.retry } : null);
   return (
-    <div className={cn('grid w-full min-w-0 grid-cols-[minmax(0,1fr)] overflow-x-auto', className)}>
+    <div className={cn('scrollbar-none grid w-full min-w-0 grid-cols-[minmax(0,1fr)] overflow-x-auto', className)}>
       <dl aria-hidden="true" className="invisible col-start-1 row-start-1 flex min-h-10 flex-nowrap items-start justify-center gap-6 whitespace-nowrap pointer-events-none">
         <Stat value={<Skeleton width={surfaceSpacing(8)} height={surfaceSpacing(5)} />} label="Followers" />
         <Stat value={<Skeleton width={surfaceSpacing(8)} height={surfaceSpacing(5)} />} label="Following" />

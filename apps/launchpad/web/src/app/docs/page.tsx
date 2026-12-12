@@ -4,7 +4,7 @@ import { Copyright, EyeOff, FileText, ShieldCheck, Stamp, type LucideIcon } from
 import { DOC_LINKS } from './doc-links';
 import type { DocHref } from './doc-article';
 
-export const metadata: Metadata = { title: 'Documentation — Sidiora' };
+export const metadata: Metadata = { title: 'Documentation' };
 
 const DOC_ICONS: Record<DocHref, LucideIcon> = {
   '/docs/terms': FileText,

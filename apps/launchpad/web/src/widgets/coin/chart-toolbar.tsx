@@ -4,6 +4,7 @@ import { Info, SlidersHorizontal } from 'lucide-react';
 import { AvatarStack, Button, DropdownMenu, humanErrorText, SegmentedControl, Tooltip } from '@/ui/primitives';
 import type { ChartFreshness, ChartMode } from '@/widgets/trading/udf-datafeed';
 import { cn } from '@/lib/utils';
+import { edgeFadeAttributes, edgeFadeClass, useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { CHART_INTERVALS, type ChartInterval } from './use-chart-settings';
 
 export interface ChartMarkerActor { wallet: string; name: string; avatarUrl: string | null }
@@ -46,9 +47,10 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
   const live = !waitingForFirstTrade && freshness.connectionStatus === 'live';
   const waitingForTrades = waitingForFirstTrade || (noTrades && (freshness.connectionStatus === 'connecting' || freshness.connectionStatus === 'snapshotting' || freshness.connectionStatus === 'replaying'));
   const canRetry = !waitingForTrades && !live && freshness.connectionStatus !== 'closed';
+  const row = useScrollEdges<HTMLDivElement>(segments.length);
 
   return (
-    <div data-chart-toolbar className={cn('coin-chart-toolbar relative flex min-h-11 min-w-0 flex-nowrap items-center gap-3 overflow-x-auto whitespace-nowrap bg-canvas px-3 py-2', className)}>
+    <div ref={row.ref} {...edgeFadeAttributes(row)} data-chart-toolbar className={cn('coin-chart-toolbar scrollbar-none relative flex min-h-11 min-w-0 flex-nowrap items-center gap-3 overflow-x-auto overflow-y-hidden whitespace-nowrap bg-canvas px-3 py-2', edgeFadeClass, className)}>
       <div className="flex shrink-0 flex-nowrap items-center gap-1">
         <SegmentedControl label="Candle interval" options={segments} value={interval} onChange={onIntervalChange} shape="sm" />
       </div>

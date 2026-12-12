@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { CookiePreferencesButton } from '@/ui/shared/cookie-banner';
 import { DocArticle, DocSection } from '../doc-article';
 
-export const metadata: Metadata = { title: 'Do Not Sell My Data — Sidiora' };
+export const metadata: Metadata = { title: 'Do Not Sell My Data' };
 
 /**
  * A control set as ordinary inline text in a sentence. A centred pseudo-element gives it a pointer

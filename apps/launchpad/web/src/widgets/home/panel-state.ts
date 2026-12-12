@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { Loadable } from '@/core/market/unsupported';
 
 /** A single scrolling toolbar keeps column controls together at narrow widths. */
-export const columnToolbarClass = 'flex min-h-10 shrink-0 flex-nowrap items-center gap-2 overflow-x-auto px-2 py-1.5';
+export const columnToolbarClass = 'scrollbar-none flex min-h-10 shrink-0 flex-nowrap items-center gap-2 overflow-x-auto overflow-y-hidden px-2 py-1.5';
 
 /**
  * Placement of a degraded-state chip (UnavailableState / ErrorState `variant="chip"`) inside a

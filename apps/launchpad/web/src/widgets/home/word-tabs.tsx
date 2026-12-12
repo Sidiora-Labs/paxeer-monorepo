@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { edgeFadeAttributes, scrollEdges, useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { cn } from '@/lib/utils';
 import { tabIds } from '@/ui/primitives/controls';
 
@@ -20,42 +21,15 @@ export function nextWordIndex(key: string, index: number, count: number): number
   return null;
 }
 
-/** Which ends of a tab row have words past them: `start` once it is scrolled, `end` while more words sit to the right. */
-export function scrollEdges(box: { scrollLeft: number; clientWidth: number; scrollWidth: number }): { start: boolean; end: boolean } {
-  return { start: box.scrollLeft > 1, end: box.scrollLeft + box.clientWidth < box.scrollWidth - 1 };
-}
+export { scrollEdges };
 
 /**
  * Props for a tab row's scroller: it scrolls sideways by touch, wheel and keyboard focus without a
  * scrollbar in any engine, and marks each edge with words past it for the soft fade in home.css.
  */
 function useTabScroller<T extends HTMLElement>(count: number) {
-  const ref = useRef<T | null>(null);
-  const [edges, setEdges] = useState({ start: false, end: false });
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const measure = () => {
-      const next = scrollEdges(element);
-      setEdges(current => (current.start === next.start && current.end === next.end ? current : next));
-    };
-    measure();
-    element.addEventListener('scroll', measure, { passive: true });
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
-    observer?.observe(element);
-    window.addEventListener('resize', measure);
-    return () => {
-      element.removeEventListener('scroll', measure);
-      observer?.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [count]);
-  return {
-    ref,
-    'data-tab-scroller': '',
-    'data-fade-start': edges.start ? '' : undefined,
-    'data-fade-end': edges.end ? '' : undefined,
-  };
+  const { ref, start, end } = useScrollEdges<T>(count);
+  return { ref, ...edgeFadeAttributes({ start, end }) };
 }
 
 /**

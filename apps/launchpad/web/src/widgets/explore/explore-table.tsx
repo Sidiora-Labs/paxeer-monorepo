@@ -1,6 +1,7 @@
 'use client';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { ChevronRight, Info } from 'lucide-react';
+import { useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { cn } from '@/lib/utils';
 import { marketLimits } from '@/page-modules/token/market-session';
 import { LoadMore, SortHeader, Tooltip } from '@/ui/primitives';
@@ -52,24 +53,8 @@ const coinHeaderMinWidth = 'min-w-46 md:min-w-66';
  * drives the edge cue. Measured on scroll and resize, like the home board's scroll rail.
  */
 function useMoreToTheRight(rowCount: number) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [more, setMore] = useState(false);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const measure = () => setMore(element.scrollLeft + element.clientWidth < element.scrollWidth - 1);
-    measure();
-    element.addEventListener('scroll', measure, { passive: true });
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
-    observer?.observe(element);
-    window.addEventListener('resize', measure);
-    return () => {
-      element.removeEventListener('scroll', measure);
-      observer?.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [rowCount]);
-  return { ref, more };
+  const { ref, end } = useScrollEdges<HTMLDivElement>(rowCount);
+  return { ref, more: end };
 }
 
 function SkeletonRows({

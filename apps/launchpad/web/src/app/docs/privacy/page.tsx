@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { DocArticle, DocSection } from '../doc-article';
 
-export const metadata: Metadata = { title: 'Privacy Policy — Sidiora' };
+export const metadata: Metadata = { title: 'Privacy Policy' };
 
 export default function PrivacyPage() {
   return (

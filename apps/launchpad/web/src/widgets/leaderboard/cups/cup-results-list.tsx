@@ -54,7 +54,7 @@ function Highlights({ cup, items, identities }: HighlightsProps) {
           </div>
         )}
       />
-      <ul ref={track} className="mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 [scrollbar-width:none]">
+      <ul ref={track} className="scrollbar-none mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1">
         {items.map(row => {
           const wallet = row.wallet.toLowerCase();
           const identity = identities[wallet];

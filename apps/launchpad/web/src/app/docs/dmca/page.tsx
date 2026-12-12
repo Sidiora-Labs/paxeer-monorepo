@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { DocArticle, DocSection } from '../doc-article';
 
-export const metadata: Metadata = { title: 'DMCA Guidelines — Sidiora' };
+export const metadata: Metadata = { title: 'DMCA Guidelines' };
 
 export default function DMCAPage() {
   return (

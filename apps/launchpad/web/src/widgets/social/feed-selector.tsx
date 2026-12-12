@@ -24,8 +24,9 @@ export interface FeedSelectorProps {
 }
 
 /**
- * The feed's head row: the feeds as plain words, the chosen one in primary text with a 2 px
- * underline on a full-width hairline rule, and an optional choice at the right.
+ * The feed's head row: the feeds as plain words 12 px apart, the chosen one in primary text with a
+ * 2 px underline on a full-width hairline rule, and an optional choice at the right. At the calls
+ * column's desktop width the three words fit; a narrower column scrolls them with an edge fade.
  */
 export function FeedSelector({ value, onChange, coinAvailable, idPrefix, trailing, className }: FeedSelectorProps) {
   const kinds: CalloutFeedKind[] = coinAvailable ? ['hot', 'latest', 'coin'] : ['hot', 'latest'];
@@ -37,6 +38,7 @@ export function FeedSelector({ value, onChange, coinAvailable, idPrefix, trailin
       onChange={onChange}
       idPrefix={idPrefix}
       trailing={trailing}
+      words
       className={className}
     />
   );

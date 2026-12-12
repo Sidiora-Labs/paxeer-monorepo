@@ -17,7 +17,7 @@ type TileState =
   | { kind: 'value'; value: string; unit?: string }
   | { kind: 'unavailable'; title: string; plural?: boolean };
 
-const numeral = 'flex min-w-0 items-baseline overflow-x-auto text-xl font-semibold tracking-tight tabular-nums sm:text-2xl';
+const numeral = 'scrollbar-none flex min-w-0 items-baseline overflow-x-auto text-xl font-semibold tracking-tight tabular-nums sm:text-2xl';
 
 /** A figure on the canvas, no card: a muted sentence-case label over the figure, a smaller muted unit after it. */
 function DisplayTile({ label, state, tone = 'text', className }: { label: string; state: TileState; tone?: 'text' | 'success'; className?: string }) {

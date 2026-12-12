@@ -109,7 +109,7 @@ function CalloutPages({ feed, pool, viewer, tabs, onCompose }: { feed: CalloutFe
   }
 
   return (
-    <div role="tabpanel" id={`${tabs}-panel-${feed}`} aria-labelledby={`${tabs}-tab-${feed}`} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div role="tabpanel" id={`${tabs}-panel-${feed}`} aria-labelledby={`${tabs}-tab-${feed}`} className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">
       {callouts.map(callout => <CalloutCard key={`${callout.source}:${callout.id}`} callout={callout} stats={statsFor(callout.poolAddress)} />)}
       {source.state === 'loading' ? (
         <div aria-busy="true" className="flex flex-col">

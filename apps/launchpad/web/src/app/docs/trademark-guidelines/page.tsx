@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { DocArticle, DocSection } from '../doc-article';
 
-export const metadata: Metadata = { title: 'Trademark Guidelines — Sidiora' };
+export const metadata: Metadata = { title: 'Trademark Guidelines' };
 
 export default function TrademarkGuidelinesPage() {
   return (

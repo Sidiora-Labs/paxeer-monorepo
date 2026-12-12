@@ -20,7 +20,12 @@ test('doNotSellSentenceIsOneFlexItem', () => {
   expect(button).not.toBeNull();
   const item = button!.closest('li')!;
   expect(item).not.toBeNull();
-  expect(item.closest('[class*="[&_li]:flex"]')).not.toBeNull();
+  // The list rows are running text, not flex rows: the section hangs each row's dash marker in its start
+  // padding, so the sentence and its control lay out as one line of prose in the one list item.
+  const section = item.closest('[class*="[&_li]:"]');
+  expect(section).not.toBeNull();
+  expect(section!.className).not.toMatch(/\[&_li\]:(inline-)?flex\b/);
+  expect(section!.className.split(/\s+/)).toEqual(expect.arrayContaining(['[&_li]:relative', '[&_li]:ps-4', '[&_li]:before:absolute']));
 
   // The text before the control, the control and the rest of the sentence share one flex item.
   const items = flexItems(item);

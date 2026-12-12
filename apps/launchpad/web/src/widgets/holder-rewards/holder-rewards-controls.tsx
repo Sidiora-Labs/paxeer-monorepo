@@ -2,6 +2,8 @@
 
 import { ChevronDown, FileDown, LayoutGrid, ListFilter, Table2 } from 'lucide-react';
 import { DropdownMenu, IconButton, SegmentedControl, SelectPill, type MenuItem } from '@/ui/primitives';
+import { cn } from '@/lib/utils';
+import { edgeFadeAttributes, edgeFadeClass, useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { UsdlBadge } from './holder-reward-token-card';
 import { activeFilterCount, sortOptions, type HolderRewardsFilters, type HolderRewardsOrder, type HolderRewardsSortKey } from './holder-rewards-presentation';
 
@@ -43,8 +45,9 @@ const menuTrigger = 'h-8 min-h-8 shrink-0 whitespace-nowrap rounded-xs border bo
  */
 export default function HolderRewardsControls({ order, onSortChange, view, onViewChange, filters, onFiltersChange, onExport }: HolderRewardsControlsProps) {
   const active = activeFilterCount(filters);
+  const row = useScrollEdges<HTMLDivElement>();
   return (
-    <div role="toolbar" aria-label="List controls" className="relative flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap sm:overflow-x-auto">
+    <div ref={row.ref} {...edgeFadeAttributes(row)} role="toolbar" aria-label="List controls" className={cn('scrollbar-none relative flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap sm:overflow-x-auto', edgeFadeClass)}>
       <SelectPill
         className="w-max max-w-full shrink-0 whitespace-nowrap sm:max-w-none max-sm:[&_label]:sr-only [&>.sl-field]:min-h-8 [&>.sl-field]:rounded-xs [&>.sl-field]:bg-transparent"
         label="Sort by"

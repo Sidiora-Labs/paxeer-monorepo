@@ -3,7 +3,9 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '@kindle/sdk';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { shortAddress } from '@/utils/format';
+import { SheetHandle } from '@/ui/primitives/sheet';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -399,6 +401,22 @@ describe('swap coin picker', () => {
     // At most one names request per page, and still none per token.
     expect(server.fetches.length).toBeLessThanOrEqual(2);
     expect(server.fetches.filter(path => path !== '/metadata/batch')).toEqual([]);
+  });
+
+  it('swapPickerSheetHasTheSharedHandle', async () => {
+    const container = render();
+    const dialog = await openPicker(container);
+    // On a phone the picker is a bottom sheet: it draws the one shared handle above its title, as
+    // every phone sheet does, and hides it from md up where the picker is a centred dialog.
+    const handle = dialog.querySelector<HTMLElement>('[data-sheet-handle]');
+    expect(handle, 'the picker draws a sheet handle').not.toBeNull();
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(<SheetHandle phoneOnly />);
+    expect(handle!.outerHTML).toBe(host.innerHTML);
+    expect(handle!.getAttribute('aria-hidden')).toBe('true');
+    const title = dialog.querySelector('#swap-selector-title')!;
+    expect(handle!.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(dialog.querySelectorAll('[data-sheet-handle]')).toHaveLength(1);
   });
 });
 
