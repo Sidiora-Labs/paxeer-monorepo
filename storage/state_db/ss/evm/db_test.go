@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -476,4 +477,20 @@ func TestEVMStateStoreSeparatedBucketIteration(t *testing.T) {
 
 	iter.Next()
 	require.False(t, iter.Valid(), "iteration must not leak into other sub-DBs")
+}
+
+func TestAsyncWatermarkIncludesUnchangedSubDBs(t *testing.T) {
+	cfg := testConfig()
+	cfg.SeparateEVMSubDBs = true
+	store, err := NewEVMStateStore(t.TempDir(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, store.Close()) })
+	key := append([]byte{0x03}, make([]byte, 52)...)
+	cs := &proto.NamedChangeSet{Name: EVMStoreKey, Changeset: proto.ChangeSet{Pairs: []*proto.KVPair{{Key: key, Value: []byte("value")}}}}
+	require.NoError(t, store.ApplyChangesetAsync(1, []*proto.NamedChangeSet{cs}))
+	require.NoError(t, store.ApplyChangesetAsync(2, nil))
+	require.Eventually(t, func() bool { return store.GetLatestVersion() == 2 }, 5*time.Second, time.Millisecond)
+	value, err := store.Get(EVMStoreKey, 2, key)
+	require.NoError(t, err)
+	require.Equal(t, []byte("value"), value)
 }

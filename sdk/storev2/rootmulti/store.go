@@ -48,6 +48,7 @@ type Store struct {
 	mtx            sync.RWMutex
 	scStore        sctypes.Committer
 	ssStore        paxdbtypes.StateStore
+	historyChanges []*proto.NamedChangeSet
 	lastCommitInfo *types.CommitInfo
 	storesParams   map[types.StoreKey]storeParams
 	storeKeys      map[string]types.StoreKey
@@ -144,6 +145,17 @@ func (rs *Store) Commit(bumpVersion bool) types.CommitID {
 		panic(err)
 	}
 
+	if rs.ssStore != nil {
+		// One FIFO entry per height, even when empty. A direct watermark
+		// update could overtake the preceding block's asynchronous writes.
+		version := rs.lastCommitInfo.Version + 1
+		if err := rs.ssStore.ApplyChangesetAsync(version, rs.historyChanges); err != nil {
+			panic(err)
+		}
+		rs.historyChanges = nil
+		storev2Metrics.ssVersion.Record(context.Background(), version)
+	}
+
 	rs.mtx.Lock()
 	defer rs.mtx.Unlock()
 	for _, store := range rs.ckvStores {
@@ -176,7 +188,7 @@ func (rs *Store) Commit(bumpVersion bool) types.CommitID {
 // Flush all the pending changesets to commit store.
 func (rs *Store) flush() error {
 	var changeSets []*proto.NamedChangeSet
-	currentVersion := rs.lastCommitInfo.Version + 1
+
 	for key := range rs.ckvStores {
 		// it'll unwrap the inter-block cache
 		store := rs.GetCommitKVStore(key)
@@ -194,31 +206,11 @@ func (rs *Store) flush() error {
 		sort.SliceStable(changeSets, func(i, j int) bool {
 			return changeSets[i].Name < changeSets[j].Name
 		})
-		if rs.ssStore != nil {
-			// A store the state-commitment database carries no tree for yet
-			// holds no versioned state: the commitment layer discards its
-			// writes with the block, so recording them here would let the
-			// state store serve history the commitment layer cannot prove.
-			// The watermark still advances, exactly as it does for a block
-			// that wrote nothing at all.
-			versioned := rs.withoutPendingStores(changeSets)
-			if len(versioned) > 0 {
-				if err := rs.ssStore.ApplyChangesetAsync(currentVersion, versioned); err != nil {
-					return err
-				}
-			} else if err := rs.ssStore.SetLatestVersion(currentVersion); err != nil {
-				return err
-			}
-			storev2Metrics.ssVersion.Record(context.Background(), currentVersion)
-		}
-	} else {
-		// ensure the state store watermark advances even for empty blocks
-		if rs.ssStore != nil {
-			if err := rs.ssStore.SetLatestVersion(currentVersion); err != nil {
-				panic(err)
-			}
-			storev2Metrics.ssVersion.Record(context.Background(), currentVersion)
-		}
+	}
+	if rs.ssStore != nil {
+		// Working hashes can flush several times at the same height. Keep
+		// the popped changes in order until Commit seals the whole version.
+		rs.historyChanges = append(rs.historyChanges, rs.withoutPendingStores(changeSets)...)
 	}
 	return rs.scStore.ApplyChangeSets(changeSets)
 }
@@ -343,9 +335,32 @@ func (rs *Store) cacheMultiStoreLocked() types.CacheMultiStore {
 	return cachemulti.NewStore(nil, stores, rs.storeKeys, gigaKeys, nil, nil, rs.earliestVersionLocked())
 }
 
+// waitForHistory runs outside the root lock. MVCC lookups above the
+// watermark silently return older values. Never relabel them with a newer
+// header, even when the history writer stalls.
+func (rs *Store) waitForHistory(version int64) error {
+	if rs.ssStore == nil || version <= 0 || rs.ssStore.GetLatestVersion() >= version {
+		return nil
+	}
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for {
+		time.Sleep(time.Millisecond)
+		latest := rs.ssStore.GetLatestVersion()
+		if latest >= version {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("state store watermark %d behind requested height %d", latest, version)
+		}
+	}
+}
+
 // CacheMultiStoreWithVersion Implements interface MultiStore
 // used to createQueryContext, abci_query or grpc query service.
 func (rs *Store) CacheMultiStoreWithVersion(version int64) (types.CacheMultiStore, error) {
+	if err := rs.waitForHistory(version); err != nil {
+		return nil, err
+	}
 	rs.mtx.RLock()
 	defer rs.mtx.RUnlock()
 	stores := make(map[types.StoreKey]types.CacheWrapper)
@@ -529,6 +544,7 @@ func (rs *Store) LoadVersionAndUpgrade(version int64, upgrades *types.StoreUpgra
 		return fmt.Errorf("version overflows uint32: %d", version)
 	}
 
+	rs.historyChanges = nil
 	storesKeys := make([]types.StoreKey, 0, len(rs.storesParams))
 	for key := range rs.storesParams {
 		storesKeys = append(storesKeys, key)
@@ -663,6 +679,7 @@ func (rs *Store) RollbackToVersion(target int64) error {
 	if err != nil {
 		return err
 	}
+	rs.historyChanges = nil
 	// We need to update the lastCommitInfo after rollback
 	if rs.scStore.Version() != 0 {
 		fmt.Printf("Rolled back CMS to version %d\n", rs.scStore.Version())
@@ -688,12 +705,13 @@ func (rs *Store) GetStoreByName(name string) types.Store {
 // Implements interface Queryable
 func (rs *Store) Query(ctx context.Context, req abci.RequestQuery) abci.ResponseQuery {
 	version := req.Height
-	if version > rs.lastCommitInfo.Version {
+	committed := rs.LastCommitID().Version
+	if version > committed {
 		return sdkerrors.QueryResult(errors.Wrapf(sdkerrors.ErrInvalidHeight,
-			"cannot query height %d above committed height %d", version, rs.lastCommitInfo.Version))
+			"cannot query height %d above committed height %d", version, committed))
 	}
 	if version <= 0 {
-		version = rs.lastCommitInfo.Version
+		version = committed
 	}
 
 	storeName, subPath, err := parsePath(req.Path)
@@ -704,10 +722,12 @@ func (rs *Store) Query(ctx context.Context, req abci.RequestQuery) abci.Response
 	req.Height = version // keep downstream store.Query height consistent
 
 	needProof := req.Prove && rootmulti.RequireProof(subPath)
-	latest := version == rs.scStore.Version()
 
 	// Fast path: no proof + SS enabled
 	if !needProof && rs.ssStore != nil {
+		if err := rs.waitForHistory(version); err != nil {
+			return sdkerrors.QueryResult(errors.Wrap(sdkerrors.ErrInvalidHeight, err.Error()))
+		}
 		store := types.Queryable(state.NewStore(rs.ssStore, types.NewKVStoreKey(storeName), version))
 		return store.Query(ctx, req)
 	}
@@ -716,7 +736,7 @@ func (rs *Store) Query(ctx context.Context, req abci.RequestQuery) abci.Response
 		store      types.Queryable
 		commitInfo *types.CommitInfo
 	)
-	if latest {
+	if version == rs.scStore.Version() {
 		// latest never needs historical LoadVersion clone
 		store = types.Queryable(commitment.NewStore(rs.scStore.GetChildStoreByName(storeName)))
 		commitInfo = convertCommitInfo(rs.scStore.LastCommitInfo())

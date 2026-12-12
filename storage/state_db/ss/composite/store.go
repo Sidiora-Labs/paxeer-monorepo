@@ -322,10 +322,9 @@ func (s *CompositeStateStore) ApplyChangesetAsync(version int64, changesets []*p
 	if err := s.cosmosStore.ApplyChangesetAsync(version, cosmosChangesets); err != nil {
 		return fmt.Errorf("cosmos store failed: %w", err)
 	}
-	if len(evmChangesets) > 0 {
-		if err := s.evmStore.ApplyChangesetAsync(version, evmChangesets); err != nil {
-			return fmt.Errorf("evm store async enqueue failed: %w", err)
-		}
+	// The joint watermark includes EVM even on Cosmos-only blocks.
+	if err := s.evmStore.ApplyChangesetAsync(version, evmChangesets); err != nil {
+		return fmt.Errorf("evm store async enqueue failed: %w", err)
 	}
 	return nil
 }
