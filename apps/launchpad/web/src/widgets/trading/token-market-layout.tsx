@@ -134,7 +134,7 @@ export function CoinIndexing({ poolAddress, trading }: { poolAddress: string; tr
 }
 
 /** Coin page: hot callouts column, main column (header, chart, tabs) and the right rail; stacks to a single column with the trade drawer on small screens. */
-export default function TokenMarketLayout({ poolAddress, initialStreams, initialRevenue, registry = readPoolRegistry }: { poolAddress: string; initialStreams?: InitialPoolStreams; initialRevenue?: InitialChainRevenue; registry?: PoolRegistryReader }) {
+export default function TokenMarketLayout({ poolAddress, initialChart, initialStreams, initialRevenue, registry = readPoolRegistry }: { poolAddress: string; initialChart?: import('@/page-modules/token').CoinInitialSnapshot['chart']; initialStreams?: InitialPoolStreams; initialRevenue?: InitialChainRevenue; registry?: PoolRegistryReader }) {
   const snapshot = usePoolSnapshot(poolAddress);
   const data = snapshot.data ?? null;
   const pool = data?.pool.poolAddress ?? null;
@@ -235,7 +235,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
             <PremiumErrorBoundary area="Token header"><TokenHeader poolAddress={poolAddress} liveStats={liveStats} livePrice={price} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} /></PremiumErrorBoundary>
             <PremiumErrorBoundary area="TvChart">
               <Suspense fallback={<PriceChartSkeleton />}>
-                {marketPool ? <TvChart poolAddress={marketPool} symbol={data?.token?.symbol} market={live.session} stale={chartStale} staleSourceTime={chartSourceTime} /> : <PriceChartSkeleton />}
+                {pool ? <TvChart initialChart={initialChart} poolAddress={pool} symbol={data?.token?.symbol} market={live.session} stale={chartStale} staleSourceTime={chartSourceTime} /> : <PriceChartSkeleton />}
               </Suspense>
             </PremiumErrorBoundary>
           </div>

@@ -136,8 +136,7 @@ func (s RPCSupplySource) At(ctx context.Context, token string, position interfac
 		return result, errors.New("unverified historical decimals")
 	}
 	total := new(big.Int).SetBytes(values[0]).String()
-	digest := sha256.Sum256([]byte(strings.ToLower(token) + ":" + blockHash + ":" + total + ":" + decimals.String()))
-	return SupplySnapshot{Token: strings.ToLower(token), Decimals: int(decimals.Int64()), TotalSupplyRaw: total, SourceBlock: strconv.FormatUint(height, 10), SourceHash: blockHash, Revision: hex.EncodeToString(digest[:]), Alignment: "canonical_block_end"}, nil
+	return SupplySnapshot{Token: strings.ToLower(token), Decimals: int(decimals.Int64()), TotalSupplyRaw: total, SourceBlock: strconv.FormatUint(height, 10), SourceHash: blockHash, Revision: supplyRevision(token, blockHash, total, int(decimals.Int64())), Alignment: "canonical_block_end"}, nil
 }
 func exactPrice(p interfaces.Price) (*big.Rat, error) {
 	if len(p.Numerator) > 512 || len(p.Denominator) > 512 {
@@ -177,7 +176,7 @@ func vendorRational(value *big.Rat) (float64, error) {
 	}
 	return displayNumber(strconv.FormatFloat(v, 'g', -1, 64))
 }
-func valuationHistory(ctx context.Context, page CanonicalCandlePage, supply *RPCSupplySource, mode string) ([]byte, error) {
+func valuationHistory(ctx context.Context, page CanonicalCandlePage, supply supplyReader, mode string) ([]byte, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}

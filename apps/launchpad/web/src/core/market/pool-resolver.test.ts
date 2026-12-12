@@ -77,6 +77,17 @@ describe('pool resolver over served v2 routes', () => {
     expect(calls().some(call => call.startsWith('GET /v2/search') || call.startsWith('GET /bff/') || call.endsWith('/stats'))).toBe(false);
   });
 
+  it('opens the coin chart once on the canonical pool before detail and metadata', async () => {
+    const { deps, calls } = harness();
+    const openings: string[] = [];
+    await resolvePoolSnapshot(token, { ...deps, onChartPool(address) {
+      openings.push(address);
+      expect(calls()).toEqual([`GET /v2/search?q=${token}&type=token&limit=10`]);
+    } });
+    expect(openings).toEqual([pool]);
+    expect(calls()).not.toContain(`GET /v2/pools/${token}`);
+  });
+
   it('resolves a token address through /v2/search when IF_POOL_DETAIL has no pool at that address', async () => {
     const { deps, calls } = harness();
     const resolved = await resolvePoolIdentity(token, deps);

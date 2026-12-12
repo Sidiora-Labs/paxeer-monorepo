@@ -118,6 +118,9 @@ func boundedChartJSON(ctx context.Context, client *http.Client, endpoint string,
 	if len(raw) > 16*1024*1024 {
 		return errors.New("chart upstream response too large")
 	}
+	if page, ok := dst.(*interfaces.CandlesResponse); ok && schema == "CandlesResponse" && len(raw) > 64000 {
+		return decodeCandlePage(ctx, raw, page)
+	}
 	if schema == "PoolDetailResponse" {
 		raw, err = normalizePoolMetadataJSON(raw)
 		if err != nil {

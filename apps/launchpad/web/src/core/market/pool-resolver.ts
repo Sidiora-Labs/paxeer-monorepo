@@ -43,7 +43,7 @@ export type PoolRegistryReader = (pool: string, signal?: AbortSignal) => Promise
  * The resolver reads v2 routes through `operations`. `registry`, when given, is asked only after
  * pool detail and search both miss, to tell a coin the indexer has not reached from no coin.
  */
-export interface ResolverDeps { operations: Operations; registry?: PoolRegistryReader }
+export interface ResolverDeps { operations: Operations; registry?: PoolRegistryReader; onChartPool?: (pool: string) => void }
 
 export class PoolNotFoundError extends Error {
   readonly code = 'POOL_NOT_FOUND';
@@ -140,10 +140,22 @@ export interface ResolvedIdentity { identity: PoolIdentity; detail: PoolDetailRe
  */
 export async function resolvePoolIdentity(input: string, deps: ResolverDeps, signal?: AbortSignal): Promise<ResolvedIdentity> {
   const candidate = marketAddress(input);
+  // A coin URL may be a token alias. Resolve it before issuing pool-only reads.
+  const alias = deps.onChartPool
+    ? await optional('IF_SEARCH', () => searchHit(candidate, 'token', deps, signal))
+    : null;
+  if (alias?.value) {
+    const pool = address(alias.value.poolAddress) as string;
+    deps.onChartPool?.(pool);
+    const resolved = await fetchPoolDetail(pool, deps, signal);
+    if (resolved.value && marketAddress(resolved.value.data.pool.tokenAddress) !== candidate) throw new Error('Pool identity disagreement');
+    return { identity: { chainId: '125', poolAddress: pool, tokenAddress: candidate }, detail: resolved.value, resolvedBy: 'search', detailUnavailable: resolved.unavailable };
+  }
+  if (!alias?.unavailable) deps.onChartPool?.(candidate);
   const direct = await fetchPoolDetail(candidate, deps, signal);
   const detail = direct.value;
   if (detail) return { identity: { chainId: '125', poolAddress: candidate, tokenAddress: marketAddress(detail.data.pool.tokenAddress) }, detail, resolvedBy: 'detail', detailUnavailable: null };
-  const byToken = await optional('IF_SEARCH', () => searchHit(candidate, 'token', deps, signal));
+  const byToken = alias ?? await optional('IF_SEARCH', () => searchHit(candidate, 'token', deps, signal));
   if (byToken.value) {
     const pool = address(byToken.value.poolAddress) as string;
     const resolved = await fetchPoolDetail(pool, deps, signal);
