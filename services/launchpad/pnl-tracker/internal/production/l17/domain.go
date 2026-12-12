@@ -13,6 +13,7 @@ import (
 
 var ErrInvalid = errors.New("invalid portfolio input")
 var ErrUnauthorized = errors.New("owner authorization required")
+var blockHashPattern = regexp.MustCompile(`^0x[0-9a-fA-F]{64}$`)
 var address = regexp.MustCompile(`^0x[0-9a-fA-F]{40}$`)
 var integer = regexp.MustCompile(`^(0|-?[1-9][0-9]*)$`)
 
@@ -124,7 +125,7 @@ func ptr(s string) *string { return &s }
 // Derive validates coverage and recomputes all nullable amounts. A stale mark is
 // retained as provenance but never contributes to complete current valuation.
 func validateWatermark(w Watermark) error {
-	if w.ChainID != "125" || (w.Integrity != "healthy" && w.Integrity != statusQuarantined) || !regexp.MustCompile(`^0x[0-9a-fA-F]{64}$`).MatchString(w.BlockHash) {
+	if w.ChainID != "125" || (w.Integrity != "healthy" && w.Integrity != statusQuarantined) || !blockHashPattern.MatchString(w.BlockHash) {
 		return ErrInvalid
 	}
 	if _, e := uint256(w.Height); e != nil {
@@ -244,7 +245,7 @@ func derive(p Position, display bool) (Position, *big.Int, error) {
 		if _, e := uint256(cp.LogIndex); e != nil {
 			return p, nil, e
 		}
-		if !regexp.MustCompile(`^0x[0-9a-fA-F]{64}$`).MatchString(cp.BlockHash) || !regexp.MustCompile(`^0x[0-9a-fA-F]{64}$`).MatchString(cp.TransactionHash) {
+		if !blockHashPattern.MatchString(cp.BlockHash) || !blockHashPattern.MatchString(cp.TransactionHash) {
 			return p, nil, ErrInvalid
 		}
 	}
@@ -295,12 +296,12 @@ func derive(p Position, display bool) (Position, *big.Int, error) {
 
 // Aggregate is for projection-time work, never request-time whole-wallet scans.
 func Aggregate(wallet, snapshot string, w Watermark, positions []Position) (Summary, error) {
-	return aggregate(wallet, snapshot, w, positions, false)
+	return aggregate(wallet, snapshot, w, positions, false, nil)
 }
 func AggregateDisplay(wallet, snapshot string, w Watermark, positions []Position) (Summary, error) {
-	return aggregate(wallet, snapshot, w, positions, true)
+	return aggregate(wallet, snapshot, w, positions, true, nil)
 }
-func aggregate(wallet, snapshot string, w Watermark, positions []Position, display bool) (Summary, error) {
+func aggregate(wallet, snapshot string, w Watermark, positions []Position, display bool, derived []Position) (Summary, error) {
 	if e := validateWatermark(w); e != nil {
 		return Summary{}, e
 	}
@@ -315,10 +316,13 @@ func aggregate(wallet, snapshot string, w Watermark, positions []Position, displ
 	unknownBasis := false
 	seen := map[string]bool{}
 	blocks := map[string]string{w.Height: strings.ToLower(w.BlockHash)}
-	for _, input := range positions {
+	for i, input := range positions {
 		p, value, e := derive(input, display)
 		if e != nil {
 			return s, e
+		}
+		if derived != nil {
+			derived[i] = p
 		}
 		positionHeight, _ := uint256(p.SourceWatermark.Height)
 		snapshotHeight, _ := uint256(w.Height)

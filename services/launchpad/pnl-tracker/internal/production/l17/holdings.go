@@ -13,6 +13,17 @@ type Holding struct {
 }
 
 func (h Holding) Apply(p Position, wallet string, w Watermark) (Position, error) {
+	p, err := h.overlay(p, wallet, w)
+	if err != nil {
+		return p, err
+	}
+	out, _, err := DeriveDisplay(p)
+	return out, err
+}
+
+// overlay leaves display derivation to the caller so the live aggregate can
+// validate and price each position just once.
+func (h Holding) overlay(p Position, wallet string, w Watermark) (Position, error) {
 	if p.PositionID == "" {
 		p = Position{PositionID: "125:" + wallet + ":" + h.Token, ChainID: "125", Wallet: wallet, TokenAddress: h.Token, KnownQuantityRaw: "0", UnknownQuantityRaw: "0", BalanceRaw: "0", KnownRemainingCostUsdlRaw: "0", KnownRealizedSubtotalUsdlRaw: "0", RealizedBasisQuality: statusComplete}
 	}
@@ -26,16 +37,23 @@ func (h Holding) Apply(p Position, wallet string, w Watermark) (Position, error)
 		if e != nil {
 			return p, e
 		}
-		if known.Cmp(balance) > 0 {
+		previous, e := uint256(p.BalanceRaw)
+		if e != nil || known.Cmp(previous) > 0 {
+			return p, ErrInvalid
+		}
+		if previous.Cmp(balance) > 0 && known.Sign() > 0 {
 			cost, e := number(p.KnownRemainingCostUsdlRaw, false, 156)
 			if e != nil {
 				return p, e
 			}
-			// Proportional floor on disposal, preserving the residual in inventory.
-			disposed := new(big.Int).Sub(known, balance)
-			disposed.Mul(disposed, cost).Quo(disposed, known)
-			p.KnownRemainingCostUsdlRaw = cost.Sub(cost, disposed).String()
-			known.Set(balance)
+			// Match l16.Dispose while the transfer is ahead of the snapshot.
+			// Floor the known units first, then their allocated cost.
+			disposed := new(big.Int).Sub(previous, balance)
+			disposed.Mul(disposed, known).Quo(disposed, previous)
+			allocated := new(big.Int).Mul(disposed, cost)
+			allocated.Quo(allocated, known)
+			p.KnownRemainingCostUsdlRaw = cost.Sub(cost, allocated).String()
+			known.Sub(known, disposed)
 		}
 		p.BalanceRaw = h.Balance
 		p.KnownQuantityRaw = known.String()
@@ -56,6 +74,5 @@ func (h Holding) Apply(p Position, wallet string, w Watermark) (Position, error)
 	} else if p.MarkPrice == nil {
 		p.PricingQuality = "unpriced"
 	}
-	out, _, err := DeriveDisplay(p)
-	return out, err
+	return p, nil
 }
