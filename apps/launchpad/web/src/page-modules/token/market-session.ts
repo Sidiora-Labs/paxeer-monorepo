@@ -1,5 +1,7 @@
 import { SdkClient, decodeV2Contract, SnapshotStreamV2, browserStreamTransportV2, type StreamTransportV2, type StreamStateV2, type V2ContractTypes } from '@kindle/sdk';
 import type { RankingsResponse, RankingSnapshot } from '../../../../../../sdk/launchpad/packages/production-contracts/src/types.gen';
+import { execution, later, markPrice, projectStats, rememberMark, type LiveFill } from '@/core/market/live-fill';
+import { subscribeMarketTopics, type MarketTopicSubscription } from '@/core/realtime/data-stream';
 import { orderedTrades, freshness } from './market-presentation';
 import { beforeFirstFrameTransport } from '@/core/realtime/topic-snapshot';
 
@@ -19,7 +21,7 @@ function applicationOrigin(): string {
   return typeof window === 'undefined' ? 'https://localhost' : window.location.origin;
 }
 
-export const marketLimits = Object.freeze({ fills: 1000, rankingPage: 50, holderPage: 100, inactivePools: 20, priceIntervalMs: 500, freshnessIntervalMs: 1000 });
+export const marketLimits = Object.freeze({ fills: 1000, rankingPage: 50, holderPage: 100, inactivePools: 20, priceIntervalMs: 16, freshnessIntervalMs: 1000 });
 export function marketAddress(value: string): string {
   if (!/^0x[0-9a-fA-F]{40}$/.test(value)) throw new TypeError('Invalid chain125 pool address');
   return value.toLowerCase();
@@ -62,6 +64,7 @@ export function appendRankingPage(previous: RankingsResponse | null, next: Ranki
   return { ...next, data: { snapshot: { ...snapshot, items: [...items.values()].sort((a, b) => a.rank - b.rank).slice(0, 100) } } };
 }
 export interface MarketLiveState {
+  fill?: LiveFill;
   firstStateReady: boolean;
   noTradesYet: boolean;
   rows: readonly Trade[];
@@ -101,7 +104,10 @@ export class MarketSession {
   private authorizationSignal: AbortSignal | undefined;
   private topicHeads = new Map<string, { revision: bigint; content: string; watermark: Watermark | null }>();
   readonly poolAddress: string;
-  constructor(client: SdkClient, poolAddress: string, source?: StreamTransportV2) {
+  private detach?: () => void;
+  private statsBase?: PoolStats;
+  private overlays = new Map<string, LiveFill>();
+  constructor(private client: SdkClient, poolAddress: string, source?: StreamTransportV2, private shared = false) {
     this.poolAddress = marketAddress(poolAddress);
     const native = beforeFirstFrameTransport(source ?? browserStreamTransportV2(client, { applicationOrigin: applicationOrigin(), snapshotPath: '/v2/snapshots' }, false), () => {
       this.waitingForTopics = true;
@@ -154,7 +160,51 @@ export class MarketSession {
     this.poolDetail = { stats, generatedAt };
     if (this.waitingForTopics) this.update({ noTradesYet: true, rows: [], price: null, priceSequence: null, priceRevision: null, stats, statsGeneratedAt: generatedAt, generatedAt, watermark: stats.watermark, revision: stats.watermark.projectionRevision, sequence: null, error: null });
   }
+  get subscribeCandles() {
+    return this.shared ? (options: MarketTopicSubscription) => subscribeMarketTopics(this.client, options) : undefined;
+  }
+  receipt(fill: LiveFill) {
+    if (fill.row.poolAddress !== this.poolAddress || this.state.rows.some(row => tradeKey(row) === tradeKey(fill.row))) return;
+    this.update({ rows: mergeTradeHistory(this.state.rows, [fill.row]), fill, noTradesYet: false, firstStateReady: true });
+  }
   private update(change: Partial<MarketLiveState>) {
+    if (change.stats) {
+      this.statsBase = change.stats;
+      for (const [key, fill] of this.overlays) {
+        if (!later(fill.row.position, change.stats.sourceUpperPosition)) this.overlays.delete(key);
+      }
+    }
+    const fill = change.fill;
+    if (fill) {
+      const key = tradeKey(fill.row);
+      const previous = this.overlays.get(key);
+      if (!previous || fill.spotWad !== undefined) this.overlays.set(key, fill);
+      if (this.overlays.size > marketLimits.fills) this.overlays.delete(this.overlays.keys().next().value!);
+      if (this.state.fill && !later(fill.row.position, this.state.fill.row.position)) delete change.fill;
+      else change.price = fill.price;
+    }
+    if (fill || change.stats) {
+      let stats = this.statsBase ?? this.poolDetail?.stats;
+      if (stats) {
+        const pending = [...this.overlays.values()].sort((a, b) =>
+          later(a.row.position, b.row.position) ? 1 : later(b.row.position, a.row.position) ? -1 : 0);
+        for (const item of pending) stats = projectStats(stats, item);
+        change.stats = stats;
+      }
+    }
+    const latest = change.fill ?? this.state.fill;
+    if (latest && change.price?.source.position && later(latest.row.position, change.price.source.position)) change.price = latest.price;
+    if (latest && change.noTradesYet && this.overlays.size) {
+      change.rows = this.state.rows;
+      change.noTradesYet = false;
+      change.price = latest.price;
+    }
+    const rows = change.rows ?? this.state.rows;
+    const stats = change.stats ?? this.state.stats;
+    if (latest && stats?.spotPriceWad != null && rows[0] && tradeKey(rows[0]) === tradeKey(latest.row)) {
+      change.price = markPrice(latest.price, stats.spotPriceWad);
+      rememberMark(rows[0], stats);
+    }
     this.state = { ...this.state, ...change };
     if (!this.hidden) for (const listener of this.listeners) { try { listener(); } catch { continue; } }
   }
@@ -226,13 +276,22 @@ export class MarketSession {
       this.fillBoundary = event;
       if (!this.hidden && !this.fillTimer) this.fillTimer = setTimeout(() => {
         this.fillTimer = null;
-        const rows = mergeTradeHistory(this.state.rows, [...this.pendingFills.values()]);
+        const fills = [...this.pendingFills.values()];
+        const rows = mergeTradeHistory(this.state.rows, fills);
         for (const [identity, revision] of this.pendingRevisions) this.revisions.set(identity, revision);
         this.pendingRevisions.clear();
         this.pendingFills.clear();
         const retained = new Set(rows.map(tradeKey));
         for (const identity of this.revisions.keys()) if (!retained.has(identity)) this.revisions.delete(identity);
         const boundary = this.fillBoundary; this.fillBoundary = null;
+        const reference = this.state.price;
+        if (reference?.baseAsset.address && reference.quoteAsset.address && reference.baseAsset.decimals !== null) {
+          for (const row of fills) {
+            if (BigInt(row.tokenAmountRaw) === 0n) continue;
+            const fill = execution(row, boundary?.occurredAt ?? new Date().toISOString(), reference.baseAsset.address, reference.baseAsset.decimals, reference.quoteAsset.address);
+            this.update({ rows, fill, noTradesYet: false });
+          }
+        }
         this.update({ rows, ...(boundary ? { watermark: boundary.watermark, generatedAt: boundary.occurredAt, revision: boundary.revision, sequence: boundary.sequence } : {}) });
       }, marketLimits.priceIntervalMs);
     } else if (event.topic === `market.price.${this.poolAddress}`) {
@@ -283,15 +342,28 @@ export class MarketSession {
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.clearFrames();
+    if (this.shared) {
+      this.detach?.();
+      this.detach = subscribeMarketTopics(this.client, {
+        topics: ['trades', 'price', 'stats'].map(family => 'market.' + family + '.' + this.poolAddress),
+        signal: this.authorizationSignal,
+        onSnapshot: snapshot => this.installSnapshot(snapshot),
+        onEvent: event => this.applyEvent(event),
+        onHeartbeat: () => this.update({ heartbeatAt: Date.now() }),
+        onStatus: status => this.update({ stream: status.state, error: status.reason ?? null }),
+        onError: () => this.update({ stream: 'resync-required', error: 'Market data needs a fresh snapshot' }),
+      });
+      return Promise.resolve();
+    }
     return this.stream.start([`market.trades.${this.poolAddress}`, `market.price.${this.poolAddress}`, `market.stats.${this.poolAddress}`], this.authorizationSignal);
   }
   visibility(hidden: boolean) {
     this.hidden = hidden;
-    if (hidden) { this.clearFrames(); if (this.retryTimer) clearTimeout(this.retryTimer); this.retryTimer = null; this.stream.close(); this.update({ stream: 'stale', heartbeatAt: null }); }
+    if (hidden) { this.detach?.(); this.detach = undefined; this.clearFrames(); if (this.retryTimer) clearTimeout(this.retryTimer); this.retryTimer = null; this.stream.close(); this.update({ stream: 'stale', heartbeatAt: null }); }
     else return this.start();
   }
   status(now: number) { return freshness({ now, generatedAt: this.state.generatedAt, heartbeatAt: this.state.heartbeatAt, contiguous: this.state.stream === 'live', watermark: this.state.watermark }); }
-  close() { this.hidden = true; this.startedTopicHandoff = false; this.refreshingFirstTrade = false; this.waitingForTopics = false; this.stream.close(); this.clearFrames(); if (this.retryTimer) clearTimeout(this.retryTimer); this.retryTimer = null; this.topicHeads.clear(); this.revisions.clear(); this.state = initialState; }
+  close() { this.detach?.(); this.detach = undefined; this.statsBase = undefined; this.overlays.clear(); this.hidden = true; this.startedTopicHandoff = false; this.refreshingFirstTrade = false; this.waitingForTopics = false; this.stream.close(); this.clearFrames(); if (this.retryTimer) clearTimeout(this.retryTimer); this.retryTimer = null; this.topicHeads.clear(); this.revisions.clear(); this.state = initialState; }
 }
 export function rankingWindow(snapshot: RankingSnapshot): string {
   return `Model ${snapshot.modelVersion}; computed ${snapshot.computedAt}; lookback unavailable in schema v1`;

@@ -1,4 +1,6 @@
 'use client';
+import { useRefetchOnAnyEvent } from '@/hooks/market/use-stream-refetch';
+import { marketTopics, isRankingCategory } from '@/core/realtime/data-stream';
 import { useMarketQuery } from './use-market-query';
 import { type UseQueryResult } from '@tanstack/react-query';
 import type { OperationInput, V2ContractTypes } from '@kindle/sdk';
@@ -22,8 +24,10 @@ export function useRankings(category: RankingCategory, cursor: string | null = n
   const client = useMarketClient();
   const operations = useOperations();
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > marketLimits.rankingPage) throw new RangeError('Invalid ranking page bound');
+  const queryKey = queryKeys.rankings(client.config.apiOrigin, category, cursor, limit);
+  useRefetchOnAnyEvent({ queryKeys: [queryKey], enabled: enabled && !cursor, topics: isRankingCategory(category) ? [marketTopics.rankings(category)] : undefined });
   return useMarketQuery({
-    queryKey: queryKeys.rankings(client.config.apiOrigin, category, cursor, limit),
+    queryKey,
     queryFn: async ({ signal }) => {
       const response = await operations.call('IF_RANKINGS', cursor ? { path: { category }, query: { cursor } } : { path: { category } }, { signal });
       if (response.data.snapshot.category !== category) throw new Error('Ranking category disagreement');

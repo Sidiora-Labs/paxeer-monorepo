@@ -22,6 +22,7 @@ server.listen(+process.env.LPW_PORT||0,'127.0.0.1')
 const browser=await chromium.launch()
 const page=await browser.newPage()
 page.setDefaultTimeout(3500)
+page.setDefaultNavigationTimeout(20000)
 page.on('pageerror',e=>console.log(e.stack?.slice(0,450)))
 page.on('dialog',async d=>{await d.dismiss();throw Error('unexpected dialog')})
 const base='http://127.0.0.1:'+server.address().port

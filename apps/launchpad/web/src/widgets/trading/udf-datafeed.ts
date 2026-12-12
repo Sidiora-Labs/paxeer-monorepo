@@ -1,3 +1,4 @@
+import { later } from '@/core/market/live-fill';
 import { chartFormatter, chartQuote } from './chart-quote';
 import { displayCoinText } from '@/utils/coin-text';
 import { launchpadGeometry, launchpadMarkColors } from '@/app/presentation-tokens';
@@ -17,7 +18,7 @@ import type {
   ResolutionString,
 } from '../../../public/charting_library/charting_library';
 
-const POLL_INTERVAL = 10_000;
+const POLL_INTERVAL = 1000;
 export const CHART_WINDOW_CANDLES = 5000;
 export const CHART_METADATA_DEADLINE_MS = 15000;
 
@@ -133,8 +134,9 @@ export function canonicalCandleToDisplayBar(
       price.quoteAsset.address?.toLowerCase() !== quote.address.toLowerCase() ||
       price.quoteAsset.chainId !== quote.chainId ||
       price.quoteAsset.decimals !== 6 ||
-      price.source.kind !== (development ? 'post_swap_spot' : 'gross_execution') ||
-      price.source.amountBasis !== (development ? 'effective_reserves' : 'paid_input') ||
+      price.source.kind !== candle.open.source.kind ||
+      !(price.source.kind === 'post_swap_spot' && price.source.amountBasis === 'effective_reserves' ||
+        !development && price.source.kind === 'gross_execution' && price.source.amountBasis === 'paid_input') ||
       price.source.position === null ||
       price.source.sourceEventId === null ||
       (!development && price.source.sourceReference === null)
@@ -632,7 +634,9 @@ export interface ChartMarketSource {
     noTradesYet: boolean;
     stats?: V2ContractTypes['PoolStats'] | null;
     rows?: readonly V2ContractTypes['Trade'][];
+    fill?: import('@/core/market/live-fill').LiveFill;
   };
+  subscribeCandles?(options: import('@/core/realtime/data-stream').MarketTopicSubscription): () => void;
   subscribe(listener: () => void): () => void;
 }
 let chartReplayBinding: ChartReplayBinding | undefined;
@@ -686,6 +690,7 @@ type ReplayChartSubscription = {
   retries: number;
   lastTime: number;
   lastBarKey: string;
+  provisional?: Bar;
   freshness: ChartFreshness;
 };
 
@@ -1387,6 +1392,8 @@ export function createReplayUdfDatafeed(
     if (latest ? latest.eventId !== source.sourceEventId :
       historyWatermark?.height !== position.height || historyWatermark.blockHash !== position.blockHash)
       return null;
+    if (latest && marketState?.fill?.row.position.transactionHash === position.transactionHash &&
+        marketState.fill.row.position.logIndex === position.logIndex) return stats;
     if (BigInt(stats.watermark.height) < BigInt(position.height) ||
         (stats.watermark.height === position.height && stats.watermark.blockHash !== position.blockHash))
       return null;
@@ -1605,11 +1612,16 @@ export function createReplayUdfDatafeed(
       throw error;
     }
   }
-  function emitBar(sub: ReplayChartSubscription, bar: Bar, emit: boolean) {
+  function emitBar(sub: ReplayChartSubscription, bar: Bar, emit: boolean, candle: CanonicalCandle) {
+    const fill = marketState?.fill;
+    const position = candle.close.source.position;
+    if (sub.provisional && fill && position && later(fill.row.position, position)) return;
     if (bar.time < sub.lastTime) {
       sub.reset();
       return;
     }
+    if (sub.provisional && sub.provisional.time > bar.time) return;
+    sub.provisional = undefined;
     sub.lastTime = bar.time;
     const key = barKey(bar);
     if (emit && key !== sub.lastBarKey && current(sub)) {
@@ -1640,7 +1652,7 @@ export function createReplayUdfDatafeed(
         )
           return;
         const bar = drawn(candle);
-        if (bar) emitBar(sub, bar, emit);
+        if (bar) emitBar(sub, bar, emit, candle);
       })
       .catch(() => {});
   }
@@ -1736,7 +1748,7 @@ export function createReplayUdfDatafeed(
     const retained = retain(candle, sub.resolution);
     const bar = drawn(retained);
     if (emit) void reconcileMarkers();
-    if (bar) emitBar(sub, bar, emit);
+    if (bar) emitBar(sub, bar, emit, retained);
     else readLiveValuation(sub, retained, emit);
   }
   async function readHistory(
@@ -1917,14 +1929,14 @@ export function createReplayUdfDatafeed(
     sub.pendingBytes = 0;
   }
   function schedulePoll(sub: ReplayChartSubscription, immediate = false) {
-    if (!current(sub) || sub.timer !== undefined) return;
+    if (!current(sub) || sub.timer !== undefined || (typeof document !== 'undefined' && document.hidden)) return;
     const delay = Math.max(
       marketRetryPace.delay(historyError) || 0,
       immediate
         ? 0
         : Math.max(
-            5000,
-            Math.min(60000, POLL_INTERVAL * 2 ** Math.min(sub.failures, 3)) *
+            market?.subscribeCandles ? 1000 : 5000,
+            Math.min(60000, (market?.subscribeCandles ? POLL_INTERVAL : 10000) * 2 ** Math.min(sub.failures, 3)) *
               (0.9 + Math.random() * 0.2)
           )
     );
@@ -2006,6 +2018,43 @@ export function createReplayUdfDatafeed(
     }
     if (marketState && !marketState.firstStateReady) {
       notify(sub, 'connecting');
+      return;
+    }
+    if (market?.subscribeCandles && sub.waitingForCandle) {
+      notify(sub, 'connecting');
+      schedulePoll(sub);
+      return;
+    }
+    if (market?.subscribeCandles) {
+      const topic = 'market.candles.' + poolAddress.toLowerCase() + '.' + resolutionToWsTimeframe(sub.resolution);
+      const controller = new AbortController();
+      sub.operation = controller;
+      const accept = (entry: V2ContractTypes['TopicSnapshot']['topics'][number]) => {
+        if (!current(sub) || controller.signal.aborted || entry.topic !== topic) return;
+        const candle = decodeV2Contract('Candle', entry.payload);
+        if (entry.revision !== candle.revision) throw new Error('Chart snapshot revision mismatch');
+        observe(sub, entry.watermark);
+        applyCandle(sub, candle);
+      };
+      const release = market.subscribeCandles({
+        topics: [topic], signal: controller.signal,
+        onSnapshot: snapshot => snapshot.topics.forEach(accept),
+        onEvent: accept,
+        onHeartbeat: () => receiveStreamFrame(sub),
+        onStatus: status => {
+          if (status.state === 'live') {
+            clearTimeout(sub.timer);
+            sub.timer = undefined;
+            notify(sub, 'live');
+            receiveStreamFrame(sub);
+          } else if (status.state === 'stale' || status.state === 'resync-required') {
+            notify(sub, 'degraded', 'Live updates are reconnecting');
+            schedulePoll(sub);
+          }
+        },
+        onError: () => { notify(sub, 'degraded', 'Live updates are reconnecting'); schedulePoll(sub); },
+      });
+      controller.signal.addEventListener('abort', release, { once: true });
       return;
     }
     const binding = chartReplayBinding;
@@ -2240,10 +2289,20 @@ export function createReplayUdfDatafeed(
   function refreshQuote() {
     for (const sub of subscriptions.values()) {
       const interval = resolutionToWsTimeframe(sub.resolution);
+      if (sub.provisional) {
+        const quote = currentQuote();
+        if (quote && quote.value !== sub.provisional.close) {
+          const bar = sub.provisional;
+          const close = quote.value;
+          sub.provisional = { ...bar, close, high: Math.max(bar.high, close), low: Math.min(bar.low, close) };
+          if (current(sub)) sub.tick(sub.provisional);
+        }
+        continue;
+      }
       const last = knownBefore(interval, Infinity);
       if (!last || Date.parse(last.start) < sub.lastTime) continue;
       const bar = drawn(last);
-      if (bar) emitBar(sub, bar, true);
+      if (bar) emitBar(sub, bar, true, last);
     }
     if (visibleCandles.size) publishView();
   }
@@ -2253,8 +2312,32 @@ export function createReplayUdfDatafeed(
       next.firstStateReady !== marketState?.firstStateReady ||
       next.noTradesYet !== marketState?.noTradesYet;
     const quoteChanged = next.stats !== marketState?.stats || next.rows?.[0] !== marketState?.rows?.[0];
+    const newFill = next.fill !== marketState?.fill;
     marketState = next;
-    if (quoteChanged) refreshQuote();
+    const quote = currentQuote();
+    if (next.fill && newFill && quote) {
+      const { row, price } = next.fill;
+      const close = quote.value;
+      for (const sub of subscriptions.values()) {
+        const period = resolutionToSeconds(sub.resolution) * 1000;
+        const time = Math.floor(Date.parse(price.source.observedAt) / period) * period;
+        if (!Number.isFinite(time) || time < sub.lastTime || !current(sub)) continue;
+        let previous = sub.provisional;
+        for (const candle of visibleCandles.values()) {
+          if (candle.interval !== resolutionToWsTimeframe(sub.resolution)) continue;
+          const start = Date.parse(candle.start);
+          if (start <= time && (!previous || start > previous.time)) previous = drawn(candle);
+        }
+        const volume = Number(row.usdlAmountRaw) / 1e6;
+        const open = previous?.close ?? close;
+        const bar = previous?.time === time
+          ? { ...previous, close, high: Math.max(previous.high, close), low: Math.min(previous.low, close), volume: previous.volume + volume }
+          : { time, open, close, high: Math.max(open, close), low: Math.min(open, close), volume };
+        sub.provisional = bar;
+        sub.tick(bar);
+      }
+    }
+    if (quoteChanged && !newFill) refreshQuote();
     if (changed) for (const sub of subscriptions.values()) void recover(sub, true);
   });
   const sessionChanged = () => {
@@ -2265,7 +2348,11 @@ export function createReplayUdfDatafeed(
   replayBindingListeners.add(sessionChanged);
   const visible = () => {
     if (document.visibilityState === 'hidden') {
-      for (const sub of subscriptions.values()) clearLiveness(sub);
+      for (const sub of subscriptions.values()) {
+        cancelReplay(sub);
+        clearTimeout(sub.timer);
+        sub.timer = undefined;
+      }
     } else if (document.visibilityState === 'visible') {
       marketRetryPace.retryNow(historyError);
       marketRetryPace.retryNow(annotationError);

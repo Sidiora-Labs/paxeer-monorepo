@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useContext, type ReactNode } from 'react';
+import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { useMarketLive } from '@/page-modules/token/market-session-context';
 import type { MarketLive } from '@/widgets/coin/trades-table';
 
@@ -8,7 +9,8 @@ const TerminalLiveContext = createContext<{ pool: string; live: MarketLive } | n
 /** One market session for the open pair, shared by every terminal panel that needs live fills, price or stream state. */
 export function TerminalLiveProvider({ poolAddress, children }: { poolAddress: string; children: ReactNode }) {
   const pool = poolAddress.toLowerCase();
-  const live = useMarketLive(pool);
+  const detail = usePoolSnapshot(pool);
+  const live = useMarketLive(pool, { poolDetail: detail.data });
   return <TerminalLiveContext.Provider value={{ pool, live }}>{children}</TerminalLiveContext.Provider>;
 }
 

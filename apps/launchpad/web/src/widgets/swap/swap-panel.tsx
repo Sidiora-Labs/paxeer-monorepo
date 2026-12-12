@@ -1,4 +1,5 @@
 'use client';
+import { receiptTiming } from '@/core/chain-timing';
 import { launchpadGeometry } from '@/app/presentation-tokens';
 
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
@@ -471,10 +472,13 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
     setHomeError(null);
     try {
       const client = homeChainClient(attempt.home);
-      const receipt = await client.waitForTransactionReceipt({ hash: attempt.hash });
-      const transaction = await client.getTransaction({ hash: receipt.transactionHash });
-      const block = await client.getBlock({ blockNumber: receipt.blockNumber });
-      if (await client.getChainId() !== attempt.home.chainId || block.hash !== receipt.blockHash || transaction.from.toLowerCase() !== attempt.sender.toLowerCase()) throw new Error('Transaction confirmation does not match this wallet or chain.');
+      const receipt = await client.waitForTransactionReceipt({ ...receiptTiming, hash: attempt.hash });
+      const [transaction, block, chainId] = await Promise.all([
+        client.getTransaction({ hash: receipt.transactionHash }),
+        client.getBlock({ blockNumber: receipt.blockNumber }),
+        client.getChainId(),
+      ]);
+      if (chainId !== attempt.home.chainId || block.hash !== receipt.blockHash || transaction.from.toLowerCase() !== attempt.sender.toLowerCase()) throw new Error('Transaction confirmation does not match this wallet or chain.');
       if (transactionFingerprint(transaction.to ?? transaction.from, transaction.input, transaction.value) !== transactionFingerprint(attempt.target, attempt.data)) {
         setHomeRecovery(null);
         throw new Error('Transaction cancelled or changed in your wallet. Review the trade again.');
@@ -526,7 +530,7 @@ export function useSwapQuoteExecution({ tokenIn, tokenOut, poolIn, poolOut, amou
         if (!client) throw new Error('Market chain unavailable.');
         const hash = await sendOrder(wallet, address, approve, chainId);
         setApprovalHash(hash);
-        const receipt = await client.waitForTransactionReceipt({ hash, pollingInterval: 500 });
+        const receipt = await client.waitForTransactionReceipt({ ...receiptTiming, hash });
         const [transaction, allowance] = await Promise.all([
           client.getTransaction({ hash: receipt.transactionHash }),
           client.readContract({ address: tokenIn, abi: erc20Abi, functionName: 'allowance',

@@ -52,6 +52,7 @@ export interface MarketTopicSubscription {
   /** Topic snapshot installed on every (re)connect, filtered to this subscription's topics. Must commit synchronously. */
   onSnapshot?(snapshot: V2TopicSnapshot): void;
   onEvent(event: V2StreamEvent): void;
+  onHeartbeat?(): void;
   onStatus?(status: ReconnectStatus): void;
   onError?(error: unknown): void;
   signal?: AbortSignal;
@@ -72,6 +73,7 @@ export function subscribeMarketTopics(client: MarketClient, subscription: Market
       topics: subscription.topics,
       installSnapshot: snapshot => { subscription.onSnapshot?.(snapshot); },
       onEvent: event => subscription.onEvent(event),
+      onHeartbeat: subscription.onHeartbeat,
       onStatus: status => subscription.onStatus?.(status),
       onError: error => subscription.onError?.(error),
       signal: subscription.signal,
@@ -92,6 +94,7 @@ export interface CanonicalSubscription {
   topics: string[];
   installSnapshot(snapshot: V2TopicSnapshot): void;
   onEvent(event: V2StreamEvent): void;
+  onHeartbeat?(): void;
   onStatus?(status: ReconnectStatus): void;
   onError?(error: unknown): void;
   signal?: AbortSignal;
@@ -115,8 +118,15 @@ export class CanonicalDataStream {
     if (authenticated && !authorizationScope) throw new TypeError('Subject and permission scope required');
     this.authorization = authorizationScope;
     const report = (member: CanonicalSubscription, error: unknown) => { try { member.onError?.(error); } catch {} };
+    const native = beforeFirstFrameTransport(browserStreamTransportV2(client, scope, authenticated));
     this.stream = new SnapshotStreamV2({
-      transport: beforeFirstFrameTransport(browserStreamTransportV2(client, scope, authenticated)),
+      transport: { ...native, connect: input => native.connect({ ...input, receive: frame => {
+        input.receive(frame);
+        if (!input.signal.aborted && this.stream.state === 'live' && frame && typeof frame === 'object' &&
+          'op' in frame && (frame.op === 'heartbeat' || frame.op === 'checkpoint')) {
+          for (const member of this.members.values()) member.onHeartbeat?.();
+        }
+      } }) },
       installSnapshot: snapshot => {
         const generation = this.generation;
         this.scheduler.cancel(); this.replaceable.clear();
@@ -137,6 +147,7 @@ export class CanonicalDataStream {
       },
     });
     this.reconnect = new ReconnectingStream(this.stream, authenticated);
+    if (!authenticated && typeof document !== 'undefined') document.addEventListener('visibilitychange', this.visibility);
     this.reconnect.observe(status => { const generation = this.generation; for (const member of [...this.members.values()]) { if (generation !== this.generation) return; if (![...this.members.values()].includes(member)) continue; try { member.onStatus?.(this.unready.has(member) ? { ...status, state: 'resync-required', reason: 'CONSUMER_SNAPSHOT_REJECTED' } : { ...status }); } catch (error) { report(member, error); } } });
   }
   subscribe(subscription: CanonicalSubscription): () => void {
@@ -169,6 +180,13 @@ export class CanonicalDataStream {
     const installed: unknown = member.installSnapshot(structuredClone(snapshot));
     if (installed && typeof installed === 'object' && 'then' in installed) throw new TypeError('Consumer snapshot must commit synchronously');
   }
+  private visibility = () => {
+    if (document.hidden) {
+      this.reconnect.stop();
+      this.scheduler.cancel();
+      this.replaceable.clear();
+    } else if (this.union.length && !this.syncQueued) void this.reconnect.start(this.union);
+  };
   private sync() {
     const topics = [...new Set([...this.members.values()].flatMap(member => member.topics))].sort();
     if (topics.length === 0) { this.generation++; this.union = []; this.scheduler.cancel(); this.replaceable.clear(); this.reconnect.stop(); this.snapshots.clear(); this.lastSnapshot = undefined; return; }
@@ -179,14 +197,14 @@ export class CanonicalDataStream {
     this.syncQueued = true;
     queueMicrotask(() => {
       this.syncQueued = false;
-      if (!this.disposed && this.union.length > 0) void this.reconnect.start(this.union);
+      if (!this.disposed && this.union.length > 0 && (this.authenticated || typeof document === 'undefined' || !document.hidden)) void this.reconnect.start(this.union);
     });
   }
   private clearMembers(): void { for (const detach of this.detachMembers.values()) detach(); this.detachMembers.clear(); this.members.clear(); }
   setAuthorizationScope(scope: string): void { if (scope !== this.authorization) { this.generation++; this.authorization = scope; this.scheduler.cancel(); this.replaceable.clear(); this.unready.clear(); this.clearMembers(); this.reconnect.logout(); this.union = []; this.snapshots.clear(); this.lastSnapshot = undefined; } }
   retry(): Promise<void> { return this.reconnect.retry(); }
   logout(): void { this.generation++; this.authorization = ''; this.scheduler.cancel(); this.replaceable.clear(); this.unready.clear(); this.clearMembers(); this.union = []; this.snapshots.clear(); this.lastSnapshot = undefined; this.reconnect.logout(); }
-  dispose(): void { this.disposed = true; this.generation++; this.scheduler.cancel(); this.replaceable.clear(); this.unready.clear(); this.clearMembers(); this.union = []; this.snapshots.clear(); this.lastSnapshot = undefined; this.reconnect.dispose(); }
+  dispose(): void { if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.visibility); this.disposed = true; this.generation++; this.scheduler.cancel(); this.replaceable.clear(); this.unready.clear(); this.clearMembers(); this.union = []; this.snapshots.clear(); this.lastSnapshot = undefined; this.reconnect.dispose(); }
   get subscriptionCount(): number { return this.members.size; }
   get topicCount(): number { return this.union.length; }
   get status(): ReconnectStatus { return this.reconnect.status; }

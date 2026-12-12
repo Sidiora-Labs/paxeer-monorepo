@@ -122,19 +122,28 @@ export class RewardClaimRecovery {
     return pending;
   }
 
-  async reconcile(explicitHash?: string): Promise<{ record: RewardClaimRecord; outcome: 'confirmed' | 'reverted' }> {
+  async reconcile(explicitHash?: string, mined?: Awaited<ReturnType<RewardClaimClient['getTransactionReceipt']>>): Promise<{ record: RewardClaimRecord; outcome: 'confirmed' | 'reverted' }> {
     const record = this.restore();
     if (!record) throw new Error('No saved reward claim');
     const hash = record.hash ?? explicitHash;
     if (!hash || !hashPattern.test(hash)) throw new Error('Transaction hash required');
     const authority = this.current(record);
-    if (await this.client.getChainId() !== 125) throw new Error('Reward claim RPC is not chain 125');
-    this.current(record);
-    const head = await authority.network.committedHead(this.scope.signal);
+    // Live confirmation uses the mined block itself. Manual recovery still
+    // requires the authority's committed head before binding a supplied hash.
+    if (mined && (!record.hash || mined.transactionHash.toLowerCase() !== record.hash.toLowerCase()))
+      throw new Error('Reward receipt hash mismatch');
+    const head = mined
+      ? { number: mined.blockNumber, hash: mined.blockHash }
+      : await authority.network.committedHead(this.scope.signal);
     this.current(record);
     if (head.number < 0n || !hashPattern.test(head.hash)) throw new Error('Committed reward head unavailable');
-    if ((await this.client.getBlock({ blockNumber: head.number })).hash?.toLowerCase() !== head.hash.toLowerCase()) throw new Error('Committed reward head is not canonical');
-    const transaction = await this.client.getTransaction({ hash: hash as Hex });
+    const [chainId, canonical, transaction] = await Promise.all([
+      this.client.getChainId(),
+      this.client.getBlock({ blockNumber: head.number }),
+      this.client.getTransaction({ hash: hash as Hex }),
+    ]);
+    if (chainId !== 125) throw new Error('Reward claim RPC is not chain 125');
+    if (canonical.hash?.toLowerCase() !== head.hash.toLowerCase()) throw new Error('Committed reward head is not canonical');
     this.current(record);
     const request = record.prepared.data.transactionRequest;
     if (transaction.chainId !== 125 || transaction.hash.toLowerCase() !== hash.toLowerCase() || normalizeAddress(transaction.from) !== normalizeAddress(request.from) || !transaction.to || normalizeAddress(transaction.to) !== normalizeAddress(request.to) || transaction.input.toLowerCase() !== request.data.toLowerCase() || transaction.value !== BigInt(request.valueRaw) || request.gasLimitRaw !== null && transaction.gas !== BigInt(request.gasLimitRaw) || request.maxFeePerGasRaw !== null && transaction.maxFeePerGas !== BigInt(request.maxFeePerGasRaw) || request.maxPriorityFeePerGasRaw !== null && transaction.maxPriorityFeePerGas !== BigInt(request.maxPriorityFeePerGasRaw)) throw new Error('Transaction does not match the saved reward claim');
@@ -143,13 +152,13 @@ export class RewardClaimRecovery {
     const existing = this.restore();
     if (existing?.attemptId !== record.attemptId || existing.hash !== record.hash) throw new Error('Saved reward claim changed');
     this.save(pending);
-    const receipt = await this.client.getTransactionReceipt({ hash: hash as Hex });
+    const receipt = mined ?? await this.client.getTransactionReceipt({ hash: hash as Hex });
     this.current(pending);
     if (receipt.transactionHash.toLowerCase() !== hash.toLowerCase() || normalizeAddress(receipt.from) !== normalizeAddress(request.from) || !receipt.to || normalizeAddress(receipt.to) !== normalizeAddress(request.to) || receipt.blockNumber > head.number || receipt.blockNumber < 0n || transaction.blockHash?.toLowerCase() !== receipt.blockHash.toLowerCase() || transaction.blockNumber !== receipt.blockNumber || transaction.transactionIndex !== receipt.transactionIndex || !['success', 'reverted'].includes(receipt.status)) throw new Error('Reward receipt identity or commitment mismatch');
-    const block = await this.client.getBlock({ blockNumber: receipt.blockNumber });
+    const block = mined ? canonical : await this.client.getBlock({ blockNumber: receipt.blockNumber });
     const included = block.transactions[receipt.transactionIndex];
     if (block.hash?.toLowerCase() !== receipt.blockHash.toLowerCase() || !Number.isSafeInteger(receipt.transactionIndex) || receipt.transactionIndex < 0 || !included || included.toLowerCase() !== hash.toLowerCase()) throw new Error('Reward receipt is not canonical');
-    if ((await this.client.getBlock({ blockNumber: head.number })).hash?.toLowerCase() !== head.hash.toLowerCase()) throw new Error('Committed reward head changed');
+    if (!mined && (await this.client.getBlock({ blockNumber: head.number })).hash?.toLowerCase() !== head.hash.toLowerCase()) throw new Error('Committed reward head changed');
     this.current(pending);
     const final = this.restore();
     if (final?.attemptId !== pending.attemptId || final.hash?.toLowerCase() !== hash.toLowerCase()) throw new Error('Saved reward claim changed');

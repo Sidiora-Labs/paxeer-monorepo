@@ -94,21 +94,21 @@ export interface RefetchOnPoolEventOptions {
   queryKeys: QueryKey[];
   /** Topic families to listen on. Defaults to trades + stats. */
   families?: readonly MarketPoolFamily[];
-  /** Minimum ms between refetches (throttle). Default 4s for a single pool. */
+  /** Minimum ms between refetches (throttle). Default 1s for a single pool. */
   throttleMs?: number;
   enabled?: boolean;
 }
 
 /** Re-validate REST snapshot queries for one pool when its v2 topics change. */
 export function useRefetchOnPoolEvent(opts: RefetchOnPoolEventOptions): void {
-  const { poolAddress, queryKeys: keys, families = STATS_FAMILIES, throttleMs = 4_000, enabled = true } = opts;
+  const { poolAddress, queryKeys: keys, families = STATS_FAMILIES, throttleMs = 1000, enabled = true } = opts;
   const qc = useQueryClient();
   const keysRef = useRef(keys);
   useEffect(() => {
     keysRef.current = keys;
   });
   const invalidate = useThrottledCallback(() => {
-    for (const key of keysRef.current) void qc.invalidateQueries({ queryKey: key });
+    for (const key of keysRef.current) if (!document.hidden) void qc.invalidateQueries({ queryKey: key }, { cancelRefetch: false });
   }, throttleMs);
   const topics = useMemo(() => poolTopics(poolAddress, families), [poolAddress, families]);
   useTopicTrigger(topics, invalidate, enabled && topics.length > 0);
@@ -126,7 +126,7 @@ export function useReloadOnPoolEvent(
   reload: () => void,
   opts?: ReloadOnPoolEventOptions,
 ): void {
-  const { families = STATS_FAMILIES, throttleMs = 5_000, enabled = true } = opts ?? {};
+  const { families = STATS_FAMILIES, throttleMs = 1000, enabled = true } = opts ?? {};
   const throttled = useThrottledCallback(reload, throttleMs);
   const topics = useMemo(() => poolTopics(poolAddress, families), [poolAddress, families]);
   useTopicTrigger(topics, throttled, enabled && topics.length > 0);
@@ -137,21 +137,21 @@ export interface RefetchOnAnyEventOptions {
   queryKeys: QueryKey[];
   /** v2 topics to listen on. Defaults to market.rankings.trending. */
   topics?: readonly string[];
-  /** Minimum ms between refetches (throttle). Default 15s. */
+  /** Minimum ms between refetches (throttle). Default 1s. */
   throttleMs?: number;
   enabled?: boolean;
 }
 
 /** Re-validate aggregate snapshot queries (rankings, trending, batch stats, platform) on platform-wide changes. */
 export function useRefetchOnAnyEvent(opts: RefetchOnAnyEventOptions): void {
-  const { queryKeys: keys, topics = PLATFORM_TOPICS, throttleMs = 15_000, enabled = true } = opts;
+  const { queryKeys: keys, topics = PLATFORM_TOPICS, throttleMs = 1000, enabled = true } = opts;
   const qc = useQueryClient();
   const keysRef = useRef(keys);
   useEffect(() => {
     keysRef.current = keys;
   });
   const invalidate = useThrottledCallback(() => {
-    for (const key of keysRef.current) void qc.invalidateQueries({ queryKey: key });
+    for (const key of keysRef.current) if (!document.hidden) void qc.invalidateQueries({ queryKey: key }, { cancelRefetch: false });
   }, throttleMs);
   useTopicTrigger(topics, invalidate, enabled);
 }
@@ -164,7 +164,7 @@ export interface ReloadOnAnyEventOptions {
 
 /** Imperative platform-wide variant for non-React-Query consumers. */
 export function useReloadOnAnyEvent(reload: () => void, opts?: ReloadOnAnyEventOptions): void {
-  const { topics = PLATFORM_TOPICS, throttleMs = 15_000, enabled = true } = opts ?? {};
+  const { topics = PLATFORM_TOPICS, throttleMs = 1000, enabled = true } = opts ?? {};
   const throttled = useThrottledCallback(reload, throttleMs);
   useTopicTrigger(topics, throttled, enabled);
 }

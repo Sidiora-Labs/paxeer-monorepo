@@ -1,3 +1,4 @@
+import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { encodeFunctionData, erc20Abi, maxUint256, numberToHex, type Address, type Hex, type WalletClient } from 'viem';
 
 export type OrderCall = { to: Address; data: Hex };
@@ -38,6 +39,6 @@ export async function sendAtomic(wallet: WalletClient, from: Address, calls: Ord
       if (receipt?.status === '0x1') return receipt.transactionHash;
     }
     if (result.status !== 100) throw new Error('Atomic order was not confirmed. Check wallet activity.');
-    await new Promise(resolve => setTimeout(resolve, 500));
+    await new Promise(resolve => setTimeout(resolve, PAXEER_BLOCK_MS));
   }
 }

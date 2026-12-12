@@ -67,10 +67,10 @@ export default function PlatformMetricsFooter() {
   const query = useQuery({
     queryKey: queryKeys.platformStats(),
     queryFn: ({ signal }) => fetchPlatformMetricsV2(operations, signal),
-    staleTime: 30_000,
+    staleTime: 1000,
     ...retryTransientOnly,
   });
-  useRefetchOnAnyEvent({ queryKeys: [queryKeys.platformStats()], throttleMs: 30_000 });
+  useRefetchOnAnyEvent({ queryKeys: [queryKeys.platformStats()], throttleMs: 1000 });
 
   // A refetch whose transient retries ran out keeps the last-good figures.
   const data = query.data;

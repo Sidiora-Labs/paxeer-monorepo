@@ -12,6 +12,7 @@ import { fetchCanonicalHolders } from '@/core/market/use-holders';
 import { queryKeys } from '@/core/query-keys';
 import { useMarketQuery } from '@/core/market/use-market-query';
 import { marketCachePolicy } from '@/core/cache-policy';
+import { onReceipt } from '@/core/market/live-fill';
 import { MarketSession, marketAddress, marketLimits } from './market-session';
 import type { PoolSnapshot } from '@/core/market/pool-resolver';
 
@@ -121,7 +122,7 @@ export function useMarketMetadata(tokenAddress: string | null) {
 export function useMarketLive(address: string, options: { enabled?: boolean; poolDetail?: Pick<PoolSnapshot, 'stats' | 'generatedAt'> | null } = {}) {
   const enabled = options.enabled ?? true;
   const client = useMarketClient(); const pool = marketAddress(address);
-  const session = useMemo(() => new MarketSession(client, pool), [client, pool]);
+  const session = useMemo(() => new MarketSession(client, pool, undefined, true), [client, pool]);
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
   const detailStats = options.poolDetail?.stats ?? null;
   const detailGeneratedAt = options.poolDetail?.generatedAt ?? '';
@@ -129,11 +130,12 @@ export function useMarketLive(address: string, options: { enabled?: boolean; poo
   useEffect(() => {
     if (!enabled) { session.close(); return; }
     const controller = new AbortController();
+    const release = onReceipt(fill => session.receipt(fill));
     if (document.visibilityState === 'hidden') session.visibility(true);
     else void session.start(controller.signal);
     const visibility = () => { if (document.visibilityState === 'hidden') session.visibility(true); else void session.start(controller.signal); };
     document.addEventListener('visibilitychange', visibility);
-    return () => { document.removeEventListener('visibilitychange', visibility); controller.abort(); session.close(); };
+    return () => { document.removeEventListener('visibilitychange', visibility); release(); controller.abort(); session.close(); };
   }, [session, enabled]);
   const now = useMarketClock();
   return { session, state, freshness: session.status(now), now };

@@ -1,3 +1,4 @@
+import { chainTiming, receiptTiming } from '@/core/chain-timing';
 import {
   createPublicClient,
   decodeEventLog,
@@ -74,13 +75,14 @@ export async function ensureHomeChain(wallet: WalletClient, home: HomeChain): Pr
 
 export function homeChainClient(home: HomeChain) {
   return createPublicClient({
+    ...chainTiming,
     chain: defineChain({
       id: home.chainId,
       name: home.walletNetwork?.chainName ?? 'Paxeer Network',
       nativeCurrency: { name: 'PAX', symbol: 'PAX', decimals: 18 },
       rpcUrls: { default: { http: [home.rpcUrl] } },
     }),
-    transport: http(home.rpcUrl),
+    transport: http(home.rpcUrl, { batch: true, retryCount: 1 }),
   });
 }
 
@@ -96,10 +98,13 @@ export function homeBalanceReader(home: HomeChain) {
 }
 
 export async function confirmHomeTransaction(client: PublicClient, hash: Hash, expected: { account: Address; target: Address; data: Hex }) {
-  const receipt = await client.waitForTransactionReceipt({ hash });
-  const transaction = await client.getTransaction({ hash: receipt.transactionHash });
-  const block = await client.getBlock({ blockNumber: receipt.blockNumber });
-  if (await client.getChainId() !== client.chain?.id || block.hash !== receipt.blockHash || transaction.hash.toLowerCase() !== receipt.transactionHash.toLowerCase() || transaction.from.toLowerCase() !== expected.account.toLowerCase()) throw new Error('Transaction confirmation does not match this wallet or chain.');
+  const receipt = await client.waitForTransactionReceipt({ ...receiptTiming, hash });
+  const [transaction, block, chainId] = await Promise.all([
+    client.getTransaction({ hash: receipt.transactionHash }),
+    client.getBlock({ blockNumber: receipt.blockNumber }),
+    client.getChainId(),
+  ]);
+  if (chainId !== client.chain?.id || block.hash !== receipt.blockHash || transaction.hash.toLowerCase() !== receipt.transactionHash.toLowerCase() || transaction.from.toLowerCase() !== expected.account.toLowerCase()) throw new Error('Transaction confirmation does not match this wallet or chain.');
   if (transaction.to?.toLowerCase() !== expected.target.toLowerCase() || transaction.input.toLowerCase() !== expected.data.toLowerCase() || transaction.value !== 0n) throw new Error('Transaction cancelled or changed in your wallet. Review the trade again.');
   if (receipt.status !== 'success') throw new Error('Transaction was not confirmed.');
   return receipt;
