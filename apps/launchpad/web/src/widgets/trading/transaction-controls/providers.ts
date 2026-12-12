@@ -278,7 +278,7 @@ export class ChainTradeProvider {
     alive(signal);
     if ((await client.getChainId()) !== 125)
       throw new EvidenceIntegrityError('wrong_chain');
-    for (const pin of this.deployment.pins) {
+    await Promise.all(this.deployment.pins.map(async pin => {
       const code = await client.getCode({ address: pin.address, blockNumber });
       if (!code || keccak256(code) !== pin.runtimeHash)
         throw new EvidenceIntegrityError('deployment_code_mismatch');
@@ -301,32 +301,28 @@ export class ChainTradeProvider {
             'deployment_implementation_code_mismatch',
           );
       }
-    }
+    }));
     alive(signal);
   }
   async inspectPool(pool: Address, signal?: AbortSignal) {
     const blockNumber = await this.publicClient.getBlockNumber();
-    await this.verify(blockNumber, signal);
-    const [registered, token, optical] = await Promise.all([
-      this.publicClient.readContract({
-        address: this.deployment.registry,
-        abi: registryAbi,
-        functionName: 'isRegisteredPool',
-        args: [pool],
-        blockNumber,
-      }),
-      this.publicClient.readContract({
-        address: pool,
-        abi: poolAbi,
-        functionName: 'tokenAddress',
-        blockNumber,
-      }),
-      this.publicClient.readContract({
-        address: pool,
-        abi: poolAbi,
-        functionName: 'opticalAddress',
-        blockNumber,
-      }),
+    const identity = [
+      { address: this.deployment.registry, abi: registryAbi, functionName: 'isRegisteredPool', args: [pool] },
+      { address: pool, abi: poolAbi, functionName: 'tokenAddress' },
+      { address: pool, abi: poolAbi, functionName: 'opticalAddress' },
+      { address: this.deployment.usdl, abi: erc20Abi, functionName: 'decimals' },
+    ] as const;
+    const individual = () => Promise.all([
+      this.publicClient.readContract({ ...identity[0], blockNumber }),
+      this.publicClient.readContract({ ...identity[1], blockNumber }),
+      this.publicClient.readContract({ ...identity[2], blockNumber }),
+      this.publicClient.readContract({ ...identity[3], blockNumber }),
+    ]);
+    const [[registered, token, optical, usdlDecimals]] = await Promise.all([
+      this.publicClient.multicall
+        ? this.publicClient.multicall({ contracts: identity, deployless: true, allowFailure: false, blockNumber }).catch(individual)
+        : individual(),
+      this.verify(blockNumber, signal),
     ]);
     const ownerPool = await this.publicClient.readContract({
       address: this.deployment.registry,
@@ -337,15 +333,9 @@ export class ChainTradeProvider {
     });
     if (!registered || !same(ownerPool, pool))
       throw new Error('unregistered_pool_token');
-    const [decimals, usdlDecimals, tokenCode] = await Promise.all([
+    const [decimals, tokenCode] = await Promise.all([
       this.publicClient.readContract({
         address: token,
-        abi: erc20Abi,
-        functionName: 'decimals',
-        blockNumber,
-      }),
-      this.publicClient.readContract({
-        address: this.deployment.usdl,
         abi: erc20Abi,
         functionName: 'decimals',
         blockNumber,
@@ -366,7 +356,7 @@ export class ChainTradeProvider {
         ['buyTaxBps', 'Buy tax (bps)'],
         ['sellTaxBps', 'Sell tax (bps)'],
       ] as const;
-      for (const [getter, label] of getters) {
+      restrictions.push(...await Promise.all(getters.map(async ([getter, label]) => {
         try {
           const abi = parseAbi([`function ${getter}() view returns(uint256)`]);
           const value = await this.publicClient.readContract({
@@ -375,11 +365,11 @@ export class ChainTradeProvider {
             functionName: getter,
             blockNumber,
           });
-          restrictions.push(`${label}: ${String(value)}`);
+          return `${label}: ${String(value)}`;
         } catch {
-          restrictions.push(`${label}: unknown`);
+          return `${label}: unknown`;
         }
-      }
+      })));
     }
     alive(signal);
     return {
@@ -523,9 +513,8 @@ export class ChainTradeProvider {
     if (!executableQuote(quote, context, Date.now()))
       throw new Error('stale_or_mismatched_quote');
     const data = this.swapData(context, minimum, deadline);
-    const blockHeight = await this.publicClient.getBlockNumber();
-    await this.verify(blockHeight, signal);
     const info = await this.inspectPool(getAddress(context.pool), signal);
+    const blockHeight = info.blockNumber;
     if (
       info.opticalRevision !== context.opticalRevision ||
       !same(context.token, context.isBuy ? this.deployment.usdl : info.token)
@@ -789,6 +778,9 @@ export class ChainTradeProvider {
       controller.abort();
     }
   }
+  // A smart wallet wraps the call. Verify the inner intent against canonical
+  // Swap logs instead of treating the bundler as the trader.
+  readonly atomicCalls = new Map<Hash, Hex>();
   async readReceipt(
     attempt: TxAttempt,
     signal?: AbortSignal,
@@ -833,7 +825,9 @@ export class ChainTradeProvider {
       status: receipt.status,
       blockNumber: receipt.blockNumber,
     };
-    const tx = await client.getTransaction({ hash: attempt.txHash as Hash });
+    const inner = this.atomicCalls.get(attempt.txHash as Hash);
+    const tx = inner ? { to: this.deployment.router, from: attempt.from, input: inner, value: 0n,
+      hash: attempt.txHash, nonce: undefined } : await client.getTransaction({ hash: attempt.txHash as Hash });
     if (
       !tx.to ||
       !same(tx.hash, attempt.txHash) ||

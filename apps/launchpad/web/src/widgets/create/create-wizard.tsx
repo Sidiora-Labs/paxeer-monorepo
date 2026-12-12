@@ -280,8 +280,6 @@ export default function CreateWizard() {
   const [metadataSkipped, setMetadataSkipped] = useState(false);
   const [recoveryHash, setRecoveryHash] = useState('');
   const [slippage, setSlippage] = useState(100);
-  const [impactConsent, setImpactConsent] = useState(false);
-  const [slippageConsent, setSlippageConsent] = useState(false);
   const [recoveryChecked, setRecoveryChecked] = useState(false);
   const [newConsent, setNewConsent] = useState(false);
   const [verifiedPools, setVerifiedPools] = useState<string[]>([]);
@@ -384,8 +382,6 @@ export default function CreateWizard() {
     setAmountError('');
     setFundingError(null);
     setLastRead(null);
-    setImpactConsent(false);
-    setSlippageConsent(false);
     setRecoveryChecked(false);
     setNewConsent(false);
     setHistory([]);
@@ -539,8 +535,6 @@ export default function CreateWizard() {
   const edit = useCallback(
     <K extends keyof CreationDraftV2>(key: K, value: CreationDraftV2[K]) => {
       controller?.invalidate();
-      setImpactConsent(false);
-      setSlippageConsent(false);
       setFundingError(null);
       setTouched((current) =>
         current.has(key) ? current : new Set(current).add(key),
@@ -689,6 +683,19 @@ export default function CreateWizard() {
       ((attempt.metadataStatus === 'published' && state.publicationVerified) ||
         metadataSkipped),
   );
+  const pricing = useRef('');
+  useEffect(() => {
+    if (!controller || !attempt || !metadataSettled || !state.resolutionVerified ||
+        attempt.purchaseState !== 'review_required' || state.busy || state.quote ||
+        !Number.isInteger(slippage) || slippage < 1 || slippage > 5000) return;
+    const key = `${attempt.intentId}:${slippage}`;
+    if (pricing.current === key) return;
+    const timer = setTimeout(() => {
+      pricing.current = key;
+      void perform(() => controller.reviewPurchase(attempt.intentId, slippage));
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [controller, attempt, metadataSettled, state.resolutionVerified, state.busy, state.quote, slippage, perform]);
   const launchSettled = Boolean(
     attempt &&
       attempt.state === 'resolved' &&
@@ -1021,8 +1028,6 @@ export default function CreateWizard() {
                   ),
                 onChange: (event) => {
                   setSlippage(Number(event.target.value));
-                  setImpactConsent(false);
-                  setSlippageConsent(false);
                   controller?.invalidate(
                     'Purchase slippage changed. Request a new quote.',
                   );
@@ -1045,22 +1050,12 @@ export default function CreateWizard() {
                   size="sm"
                   disabled={state.busy}
                   onClick={() =>
-                    void perform(() => controller!.approvePurchase(a.intentId))
-                  }
-                >
-                  Approve {formatUsdl(a.draft.firstBuyRaw)}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={state.busy}
-                  onClick={() =>
                     void perform(() =>
                       controller!.reviewPurchase(a.intentId, slippage),
                     )
                   }
                 >
-                  Get quote
+                  Refresh price
                 </Button>
                 <Button
                   variant="ghost"
@@ -1109,13 +1104,15 @@ export default function CreateWizard() {
             ].includes(a.purchaseState) ? (
               <div className="flex flex-col gap-2 rounded-md bg-surface-3 p-3">
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+                  <dt className="text-text-faint">You pay</dt>
+                  <dd className="text-right">{formatUsdl(quote.amountInRaw)}</dd>
                   <dt className="text-text-faint">You receive</dt>
                   <dd
                     data-numeric
                     data-purchase-raw={quote.amountOutRaw}
                     className="text-right tabular-nums text-text"
                   >
-                    {formatTokenAmount(quote.amountOutRaw)} {displayCoinText(a.draft.symbol, a.tokenAddress)}
+                    {formatTokenAmount(quote.amountOutRaw, quote.decimals ?? 18)} {displayCoinText(a.draft.symbol, a.tokenAddress)}
                   </dd>
                   <dt className="text-text-faint">Minimum received</dt>
                   <dd
@@ -1123,7 +1120,7 @@ export default function CreateWizard() {
                     data-purchase-raw={quote.minOutRaw}
                     className="text-right tabular-nums text-text"
                   >
-                    {formatTokenAmount(quote.minOutRaw)} {displayCoinText(a.draft.symbol, a.tokenAddress)}
+                    {formatTokenAmount(quote.minOutRaw, quote.decimals ?? 18)} {displayCoinText(a.draft.symbol, a.tokenAddress)}
                   </dd>
                   <dt className="text-text-faint">Price impact</dt>
                   <dd
@@ -1132,44 +1129,24 @@ export default function CreateWizard() {
                   >
                     {(quote.priceImpactBps / 100).toFixed(2)}%
                   </dd>
-                  <dt className="text-text-faint">Quote expires</dt>
-                  <dd className="text-right text-text">
-                    {new Date(quote.expiresAt).toLocaleTimeString()}
-                  </dd>
+                  <dt className="text-text-faint">Price per coin</dt>
+                  <dd className="text-right">{Number((Number(formatUnits(BigInt(quote.amountInRaw),6)) / Number(formatUnits(BigInt(quote.amountOutRaw),quote.decimals ?? 18))).toPrecision(6))} USDL</dd>
+                  <dt className="text-text-faint">Fee</dt>
+                  <dd className="text-right">{formatUsdl(quote.feeRaw ?? '0')}</dd>
                 </dl>
-                {quote.priceImpactBps >= 500 ? (
-                  <Consent
-                    id="create-impact-consent"
-                    checked={impactConsent}
-                    onChange={setImpactConsent}
-                  >
-                    I&apos;m okay with a{' '}
-                    {(quote.priceImpactBps / 100).toFixed(2)}% price impact
-                  </Consent>
-                ) : null}
-                {quote.slippageBps >= 500 ? (
-                  <Consent
-                    id="create-slippage-consent"
-                    checked={slippageConsent}
-                    onChange={setSlippageConsent}
-                  >
-                    I&apos;m okay with {(quote.slippageBps / 100).toFixed(2)}%
-                    slippage
-                  </Consent>
-                ) : null}
+                {quote.needsApproval ? <p className="text-xs">{quote.atomic ? 'Includes approval for this amount.' : 'First buy grants unlimited USDL spending. The buy follows automatically after approval.'}</p> : null}
+                {quote.priceImpactBps >= 500 || quote.slippageBps >= 500 ? <p className="text-xs text-warning">High price risk. Check the minimum before buying.</p> : null}
                 <Button
                   variant="primary"
                   size="sm"
                   disabled={state.busy}
                   loading={state.busy}
                   onClick={() =>
-                    void perform(() =>
-                      controller!.buy(
-                        a.intentId,
-                        impactConsent,
-                        slippageConsent,
-                      ),
-                    )
+                    void perform(async () => {
+                      pricing.current = '';
+                      await controller!.buy(a.intentId, true, true);
+                      await controller!.resumePurchase(a.intentId);
+                    })
                   }
                 >
                   Buy
@@ -1458,8 +1435,6 @@ export default function CreateWizard() {
                         setNewConsent(false);
                         setLastRead(null);
                         setRecoveryHash('');
-                        setImpactConsent(false);
-                        setSlippageConsent(false);
                         autoReviewed.current = false;
                         autoUploaded.current = null;
                         launchedHere.current = false;

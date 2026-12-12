@@ -758,3 +758,22 @@ export function FeeLine({ feePercent, slippageBps }: { feePercent: number | null
     </p>
   );
 }
+
+export function OrderTerms({quote, decimals, symbol, slippage, needsApproval, atomic}: {
+  quote: import('./transaction-controls/domain').QuoteEnvelope;
+  decimals: number; symbol: string; slippage: number; needsApproval: boolean; atomic?: boolean;
+}) {
+  const {isBuy, inputRaw} = quote.context;
+  const input = isBuy ? 'USDL' : symbol;
+  const price = Number(formatUnits(isBuy ? inputRaw : quote.outputRaw, 6)) /
+    Number(formatUnits(isBuy ? quote.outputRaw : inputRaw, decimals));
+  const fee = formatUnits(quote.feeComponents.reduce((a,b)=>a+b,0n),isBuy ? 6 : decimals);
+  return <div className="space-y-1 text-xs text-text-muted">
+    <div className="flex flex-wrap justify-between gap-2 tabular-nums">
+      <span>1 {symbol} = {Number(price.toPrecision(6))} USDL</span>
+      <span>Fee {fee} {input}</span>
+    </div>
+    {slippage>500 || quote.impactBps>1000 ? <p className="text-warning">High price risk. Check the minimum before placing this trade.</p> : null}
+    {needsApproval ? <p>{atomic ? 'Includes approval for this amount.' : `First trade grants unlimited ${input} spending. The trade follows automatically after approval.`}</p> : null}
+  </div>;
+}

@@ -159,7 +159,7 @@ async function controllerJourneyUsesRuntimeAuthorityAndCanonicalApprovals() {
     await f.controller.resumePurchase(f.intentId);
     expect(f.controller.state.phase).toBe('purchase_confirmed');
     expect(f.peer.ledger.credits).toBe(3_000_000n);
-    expect(f.peer.ledger.allowance(owner, native)).toBe(0n);
+    expect(f.peer.ledger.allowance(owner, native)).toBe((1n << 256n) - 1n - 2_000_000n);
     expect(f.peer.ledger.allowance(owner, deployment.router)).toBe(0n);
     expect(purchaseHashes(f)).toHaveLength(1);
     await expect(f.controller.reviewPurchase(f.intentId, 100)).rejects.toThrow(

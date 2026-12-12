@@ -40,7 +40,6 @@ const { createConfig, WagmiProvider } = await import('wagmi');
 const { reconnect, disconnect } = await import('wagmi/actions');
 const { injected } = await import('wagmi/connectors');
 const { useSwapQuoteExecution } = await import('./swap-panel');
-const { HighImpactWarning } = await import('@/widgets/trade/slippage-selector');
 let chain: SwapChain;
 
 beforeAll(async () => {
@@ -105,14 +104,6 @@ async function mountTrade(amountIn: bigint) {
         { disabled: !current.quote, onClick: current.requestSwap },
         'Swap',
       ),
-      current.review
-        ? React.createElement(HighImpactWarning, {
-            priceImpactBps: current.review.quote.combinedPriceImpactBps,
-            slippageBps: input.slippageBps,
-            onConfirm: current.confirmSwap,
-            onCancel: current.cancelReview,
-          })
-        : null,
     );
   }
   async function render(patch: Partial<typeof input> = {}) {
@@ -267,40 +258,27 @@ async function swapHighImpactConfirmationBindsExactQuote() {
       address: chain.account,
       blockTag: 'pending',
     });
-    await act(async () => trade.current.requestSwap());
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
-      `${(trade.current.quote!.combinedPriceImpactBps / 100).toFixed(2)}%`,
-    );
-    const oldConfirm = trade.current.confirmSwap;
+    const oldConfirm = trade.current.requestSwap;
     await trade.render({ amountIn: amount / 2n });
     expect(trade.current.quote).toBeNull();
-    expect(trade.current.review).toBeNull();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     await act(async () => oldConfirm());
     await expectNoTransaction(nonce);
     await until(() => trade.current.quote?.identity.amountIn === amount / 2n);
     await act(async () => oldConfirm());
     await expectNoTransaction(nonce);
-    expect(trade.current.review).toBeNull();
-    await act(async () => trade.current.requestSwap());
-    expect(trade.current.review).not.toBeNull();
-    const oldSlippageConfirm = trade.current.confirmSwap;
+    const oldSlippageConfirm = trade.current.requestSwap;
     await trade.render({ slippageBps: 300 });
-    expect(trade.current.review).toBeNull();
     await act(async () => oldSlippageConfirm());
     await expectNoTransaction(nonce);
-    await act(async () => trade.current.requestSwap());
-    const approved = trade.current.review!;
+    const approved = { quote: trade.current.quote!, minAmountOut: trade.current.minAmountOut };
     expect(approved.quote.combinedPriceImpactBps).toBeGreaterThan(500);
     expect(approved.minAmountOut).toBe(
       (approved.quote.amountOut * 9700n) / 10000n,
     );
     const beforeOut = await chain.balance(chain.tokens[1]);
-    const confirm = Array.from(document.querySelectorAll('button')).find(
-      (button) => button.textContent === 'Trade anyway',
-    );
-    expect(confirm).toBeDefined();
-    await act(async () => confirm!.click());
+    await act(async () => trade.current.requestSwap());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     await until(() => !!trade.current.txHash);
     await assertSwap(
       trade.current.txHash!,
@@ -326,10 +304,8 @@ async function swapConfirmationRejectsPairRefetchAndWalletChanges() {
       address: chain.account,
       blockTag: 'pending',
     });
-    await act(async () => trade.current.requestSwap());
-    const oldPairConfirm = trade.current.confirmSwap;
+    const oldPairConfirm = trade.current.requestSwap;
     await trade.render({ tokenOut: chain.tokens[2] });
-    expect(trade.current.review).toBeNull();
     await until(
       () => trade.current.quote?.identity.tokenOut === chain.tokens[2],
     );
@@ -338,9 +314,7 @@ async function swapConfirmationRejectsPairRefetchAndWalletChanges() {
     expect(trade.current.quote!.amountOut).toBe(
       (await chain.quote(chain.tokens[0], chain.tokens[2], amount)).amountOut,
     );
-    await act(async () => trade.current.requestSwap());
-    expect(trade.current.review).not.toBeNull();
-    const oldRefetchConfirm = trade.current.confirmSwap;
+    const oldRefetchConfirm = trade.current.requestSwap;
     const pending = chain.holdCalls();
     try {
       let refetch: Promise<void> | undefined;
@@ -349,7 +323,6 @@ async function swapConfirmationRejectsPairRefetchAndWalletChanges() {
         await pending.started;
       });
       await until(() => trade.current.quote === null);
-      expect(trade.current.review).toBeNull();
       await act(async () => {
         pending.release();
         await refetch;
@@ -358,15 +331,11 @@ async function swapConfirmationRejectsPairRefetchAndWalletChanges() {
       pending.release();
     }
     await until(() => !!trade.current.quote);
-    expect(trade.current.review).toBeNull();
     await act(async () => oldRefetchConfirm());
     await expectNoTransaction(nonce);
-    await act(async () => trade.current.requestSwap());
-    expect(trade.current.review).not.toBeNull();
-    const disconnectedConfirm = trade.current.confirmSwap;
+    const disconnectedConfirm = trade.current.requestSwap;
     await trade.disconnect();
     expect(trade.current.quote).toBeNull();
-    expect(trade.current.review).toBeNull();
     await act(async () => disconnectedConfirm());
     await expectNoTransaction(nonce);
   } finally {
@@ -375,7 +344,7 @@ async function swapConfirmationRejectsPairRefetchAndWalletChanges() {
 }
 
 test(swapExpiredQuoteRequiresRefresh, { timeout: 30000 }, swapExpiredQuoteRequiresRefresh);
-test(swapHighSlippageRequiresBoundReview, { timeout: 30000 }, swapHighSlippageRequiresBoundReview);
+test(swapHighSlippageInvalidatesOldMinimum, { timeout: 30000 }, swapHighSlippageInvalidatesOldMinimum);
 
 test(
   swapQuoteAmountEditsInvalidateDuringDebounce,
@@ -418,18 +387,17 @@ async function swapExpiredQuoteRequiresRefresh() {
   }
 }
 
-async function swapHighSlippageRequiresBoundReview() {
+async function swapHighSlippageInvalidatesOldMinimum() {
   const trade = await mountTrade(1000000n);
   try {
     await trade.render({ slippageBps: 600 });
-    const nonce = await chain.client.getTransactionCount({ address: chain.account, blockTag: 'pending' });
-    await act(async () => trade.current.requestSwap());
-    expect(trade.current.review).not.toBeNull();
-    expect(trade.current.review!.minAmountOut).toBe(trade.current.quote!.amountOut * 9400n / 10000n);
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('6.00%');
+    const minimum = trade.current.quote!.amountOut * 9400n / 10000n;
+    expect(trade.current.minAmountOut).toBe(minimum);
+    const previous = trade.current.requestSwap;
+    const nonce = await chain.client.getTransactionCount({address:chain.account, blockTag:'pending'});
+    await trade.render({slippageBps: 100});
+    await act(async () => previous());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     await expectNoTransaction(nonce);
-    await act(async () => trade.current.cancelReview());
-    expect(trade.current.review).toBeNull();
-    expect(trade.current.quote).not.toBeNull();
   } finally { await trade.close(); }
 }

@@ -1,4 +1,5 @@
-import { encodeFunctionData, erc20Abi, type Hash } from 'viem';
+import { approvalCall, sendAtomic, sendOrder, supportsAtomic } from "./order-wallet";
+import { getAddress, maxUint256, encodeFunctionData, erc20Abi, type Hash } from 'viem';
 import type { AccountScope } from '@/core/wallet-sdk/session';
 import { isWalletRefusal } from '../trade-copy';
 import {
@@ -246,6 +247,7 @@ export class TradeJourney {
         storageError: `Signed transaction ${hash} retained in this session; local persistence unavailable: ${failureReason(error)}`,
       });
     }
+    if (this.provider.atomicCalls?.has(hash)) return attempt;
     try {
       const tx = await this.provider.publicClient.getTransaction({ hash });
       attempt.nonce = tx.nonce;
@@ -407,6 +409,63 @@ export class TradeJourney {
       this.closing.signal.addEventListener('abort', inspect, { once: true });
       inspect();
     });
+  }
+  async prepareOrder(quote: QuoteEnvelope, bps: number, allowance: bigint, signal: AbortSignal) {
+    const context = quote.context;
+    const wallet = this.provider.walletClient;
+    if (!wallet) throw new Error('Connect a wallet to trade.');
+    const minimum = minimumOutput(quote.outputRaw, bps);
+    const deadline = BigInt(Math.floor(Date.now() / 1000) + 360);
+    const account = getAddress(context.sender);
+    const token = getAddress(context.token);
+    const { spender, router } = this.provider.deployment;
+    const trade = { to: router, data: this.provider.swapData(context, minimum, deadline) };
+    const needsApproval = allowance < context.inputRaw;
+    const atomic = needsApproval && await supportsAtomic(wallet, account);
+    const approval = approvalCall(token, spender, atomic ? context.inputRaw : maxUint256);
+    if (needsApproval) {
+      await this.provider.publicClient.call({ account, ...approval });
+    } else {
+      const proof = await this.provider.simulate(context, quote, minimum, deadline, signal);
+      if (!simulationAllowed(context, proof, quote)) throw new Error('Refresh the order price.');
+    }
+    signal.throwIfAborted();
+    return { quote, atomic, bps, submit: async (scope: AccountScope) => {
+      signal.throwIfAborted();
+      this.assertContext(context, scope);
+      if (this.state.quote !== quote || !executableQuote(quote, context, Date.now()))
+        throw new Error('Refresh the order price.');
+      if (this.state.storageError || this.state.integrityError) throw new Error('Check recent trades before submitting.');
+      this.assertNoUnresolved();
+      this.ensureCapacity();
+      signingAccounts.add(this.account.toLowerCase());
+      this.patch({ signing: true, quoteError: undefined });
+      try {
+        let hash: Hash;
+        if (atomic) {
+          hash = await sendAtomic(wallet, account, [approval, trade]);
+          this.provider.atomicCalls.set(hash, trade.data);
+        } else {
+          if (needsApproval) {
+            const tx = await sendOrder(wallet, account, approval);
+            const attempt = await this.register(tx, 'approve', transactionFingerprint(token, approval.data));
+            const receipt = await this.wait(attempt, scope);
+            const verified = await this.provider.readAllowance(context, receipt.blockNumber);
+            this.assertContext(context, scope);
+            signal.throwIfAborted();
+            if (verified !== maxUint256) throw new Error('Approval was not confirmed.');
+            // Keep the original minimum across approval. Never silently reprice.
+            if (deadline < BigInt(Math.floor(Date.now() / 1000) + 125))
+              throw new Error('Refresh the order price.');
+          }
+          hash = await sendOrder(wallet, account, trade);
+        }
+        return await this.register(hash, context.isBuy ? 'buy' : 'sell', transactionFingerprint(router, trade.data));
+      } finally {
+        signingAccounts.delete(this.account.toLowerCase());
+        this.patch({ signing: false });
+      }
+    }};
   }
   async approve(scope: AccountScope, unlimited = false) {
     const context = this.context;

@@ -1328,11 +1328,12 @@ export class CreationController {
         const scope = this.chain.scope();
         if (scope.creator !== address(attempt.creator))
           throw new Error('Reconnect the original creator.');
-        const tx = await this.chain.approve(attempt.draft.firstBuyRaw, scope);
+        const target = String((1n << 256n) - 1n);
+        const tx = await this.chain.approve(target, scope);
         this.set({ message: `Purchase approval submitted: ${tx}` });
         const proof = await this.chain.approvalProof(
           tx,
-          attempt.draft.firstBuyRaw,
+          target,
           scope,
         );
         try {
@@ -1384,16 +1385,9 @@ export class CreationController {
       );
       if (
         resolution.state !== 'resolved' ||
-        resolution.poolAddress !== attempt.poolAddress
+        resolution.poolAddress !== attempt.poolAddress || resolution.tokenAddress !== attempt.tokenAddress
       )
         throw new Error('Pool identity changed.');
-      if (
-        raw(await this.chain.purchaseAllowance(attempt.creator)) <
-        raw(attempt.draft.firstBuyRaw)
-      )
-        throw new Error(
-          'Approve the separate first purchase amount before requesting its executable quote.',
-        );
       this.set({ quote: undefined });
       const epoch = this.epoch;
       const quote = await this.chain.quotePurchase(
@@ -1415,7 +1409,7 @@ export class CreationController {
         quote,
         phase: 'purchase_review',
         message:
-          'Review this separate first purchase. Creation is already confirmed.',
+          'Your coin is live. Check the price and minimum before buying.',
       });
       this.schedulePurchaseRequote(quote);
       return quote;
@@ -1539,8 +1533,7 @@ export class CreationController {
         await this.storage.put(attempt);
         let tx: string;
         try {
-          // The creation receipt, registry identity, fresh quote and simulation
-          // are re-checked together inside the purchase preflight.
+          // The adapter binds this frozen quote to the verified pool token.
           tx = hash(
             await this.chain.sendPurchase(quote, scope, {
               txHash: attempt.createTxHash,

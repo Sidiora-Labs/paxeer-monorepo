@@ -4,16 +4,13 @@ import {
   createWalletClient,
   custom,
   decodeFunctionData,
-  encodeFunctionData,
   encodeFunctionResult,
-  type Abi,
   type Hex,
   type PublicClient,
   type WalletClient,
 } from 'viem';
 import {
   ChainCreationAdapter,
-  KnownPurchaseNotSubmittedError,
   type FirstPurchaseQuote,
 } from './creation-adapters';
 import { CreationController } from './creation-controller';
@@ -74,6 +71,11 @@ async function slowPurchaseFixture(latencyMs: number) {
       transport: custom(
         {
           async request({ method, params }) {
+            if (method === 'eth_sendTransaction') {
+              const data = (params as { data: Hex }[])[0].data;
+              walletCalls.push({functionName: decodeFunctionData({abi,data}).functionName,
+                selector: data.slice(0,10), requestsSinceMark: requests.length - mark});
+            }
             requests.push(`wallet:${method}`);
             return f.peer.rpc(method, params as unknown[]);
           },
@@ -81,27 +83,7 @@ async function slowPurchaseFixture(latencyMs: number) {
         { retryCount: 0 },
       ),
     });
-    const wallet = {
-      ...baseWallet,
-      writeContract: (async (args: {
-        abi: Abi;
-        functionName: string;
-        args: readonly unknown[];
-      }) => {
-        walletCalls.push({
-          functionName: args.functionName,
-          selector: encodeFunctionData({
-            abi: args.abi,
-            functionName: args.functionName,
-            args: args.args,
-          }).slice(0, 10),
-          requestsSinceMark: requests.length - mark,
-        });
-        return baseWallet.writeContract(
-          args as Parameters<typeof baseWallet.writeContract>[0],
-        );
-      }) as typeof baseWallet.writeContract,
-    };
+    const wallet = baseWallet;
     const adapter = new ChainCreationAdapter(
       publicClient as PublicClient,
       wallet as WalletClient,
@@ -186,7 +168,9 @@ async function firstBuyIsSentUnderPublicClientLatency() {
     expect(f.walletCalls).toHaveLength(1);
     expect(f.walletCalls[0].functionName).toBe('buy');
     expect(f.walletCalls[0].selector).toBe(BUY_SELECTOR);
-    expect(f.walletCalls[0].requestsSinceMark).toBeLessThanOrEqual(30);
+    expect(f.walletCalls[0].requestsSinceMark).toBe(0);
+    expect(f.requestsSinceMark()).toBe(1);
+    expect(quote.deadline - Date.now()).toBeGreaterThan(120000);
     expect(f.controller.state.phase).toBe('purchase_submitted');
     expect(attempt.purchaseState).toBe('submitted');
     expect(buyHashes(f)).toEqual([attempt.purchaseTxHash]);
@@ -200,7 +184,7 @@ async function firstBuyIsSentUnderPublicClientLatency() {
   }
 }
 
-async function worseFreshQuoteBelowMinimumStillRefuses() {
+async function changingReservesCannotLowerSubmittedMinimum() {
   const f = await slowPurchaseFixture(150);
   try {
     const quote = await f.controller.reviewPurchase(f.intentId, 100);
@@ -210,21 +194,10 @@ async function worseFreshQuoteBelowMinimumStillRefuses() {
     }));
     await sleep(3000);
     f.markRequests();
-    const refused = await f.controller
-      .buy(f.intentId, false, false)
-      .then(() => undefined, (error: unknown) => error);
-    expect(refused).toBeInstanceOf(KnownPurchaseNotSubmittedError);
-    expect((refused as Error).message).toContain(
-      'Pool reserves changed beyond your minimum',
-    );
-    expect(f.requestsSinceMark()).toBeLessThanOrEqual(30);
-    expect(f.walletCalls).toHaveLength(0);
-    expect(buyHashes(f)).toHaveLength(0);
-    expect(f.controller.state.quote).toBeUndefined();
-    expect((await f.storage.history())[0]).toMatchObject({
-      purchaseState: 'review_required',
-    });
-    expect((await f.storage.history())[0].purchaseTxHash).toBeUndefined();
+    const attempt = await f.controller.buy(f.intentId, false, false);
+    const data = f.peer.transactions.get(attempt.purchaseTxHash as Hex)!.input as Hex;
+    expect(decodeFunctionData({abi, data}).args?.[2]).toBe(BigInt(quote.minOutRaw));
+    expect(f.requestsSinceMark()).toBe(1);
   } finally {
     await f.close();
   }
@@ -279,9 +252,9 @@ test(
   firstBuyIsSentUnderPublicClientLatency,
 );
 test(
-  worseFreshQuoteBelowMinimumStillRefuses.name,
+  changingReservesCannotLowerSubmittedMinimum.name,
   { timeout: 90000 },
-  worseFreshQuoteBelowMinimumStillRefuses,
+  changingReservesCannotLowerSubmittedMinimum,
 );
 test(
   openReviewRequotesAndKeepsConsentOnlyWhenNoWorse.name,

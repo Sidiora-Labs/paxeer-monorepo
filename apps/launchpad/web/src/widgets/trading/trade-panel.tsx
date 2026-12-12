@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatUnits, parseUnits } from 'viem';
 import TradeToast from './trade-toast';
 import SharePnlModal from '@/widgets/pnl/share-pnl-modal';
-import { TradeRiskReview } from '@/widgets/trade/slippage-selector';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { useTokenMetadata } from '@/hooks/market/use-token-metadata';
 import { statsSpotPrice } from '@/core/market/pool-stats-display';
@@ -15,7 +14,7 @@ import { Button, IconButton, NoticeBar } from '@/ui/primitives';
 import { cn } from '@/lib/utils';
 import { formatTokenAmount, shortAddress } from '@/utils/format';
 import type { PoolStats } from '@/core/market/use-stats-batch';
-import { quoteFingerprint, type QuoteEnvelope } from './transaction-controls/domain';
+import { type QuoteEnvelope } from './transaction-controls/domain';
 import { TransactionStatus } from './transaction-controls/transaction-status';
 import type { JourneyState } from './transaction-controls/runtime';
 import { TradeSettingsPopover } from './trade-settings-popover';
@@ -27,9 +26,8 @@ import {
   ShareChips,
   BalanceLine,
   QuickAmounts,
-  TradeSteps,
   TradePreview,
-  ApprovalCheckbox,
+  OrderTerms,
   TradeMainAction,
   TradeQuoteNotices,
   quoteActionState,
@@ -52,7 +50,7 @@ interface TradePanelProps {
   onClose?: () => void;
 }
 
-const EXECUTION_DEADLINE_SECONDS = 120;
+const EXECUTION_DEADLINE_SECONDS = 360;
 
 export function useAlternateTradeAmount(toNative: (text: string) => string | null, setAmount: (text: string) => void) {
   const [altText, setAltText] = useState('');
@@ -271,8 +269,6 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
                 ? { kind: 'approving', assetSymbol: spendSymbol }
                 : t.isPending
                   ? { kind: 'confirming' }
-                  : t.needsApproval
-                    ? { kind: 'approve', assetSymbol: spendSymbol }
                     : quoteActionState({ ...t, side, tokenSymbol });
 
   const onAction = () => {
@@ -282,7 +278,6 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
     if (!alternateInvalid) void t.handleTrade();
   };
 
-  const showSteps = tradeReady && validAmount;
   const minOutRaw = t.minOut ? BigInt(t.minOut) : null;
   const preview = tradePreviewState({ ...t, validAmount, tradeReady });
   const quoteLoading = preview.loading;
@@ -347,7 +342,6 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
           />
         </fieldset>
 
-        {showSteps ? <TradeSteps side={side} assetSymbol={spendSymbol} needsApproval={t.needsApproval} /> : null}
 
         {tradeReady && validAmount ? (
           <TradePreview
@@ -362,9 +356,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
           />
         ) : null}
 
-        {t.needsApproval && validAmount && tradeReady ? (
-          <ApprovalCheckbox unlimited={t.approveUnlimited} onChange={t.setApproveUnlimited} assetSymbol={spendSymbol} />
-        ) : null}
+        {tradeReady && t.quote ? <OrderTerms quote={t.quote} decimals={t.tokenDecimals} symbol={tokenSymbol} slippage={t.slippageBps} needsApproval={t.needsApproval} atomic={t.atomic} /> : null}
 
         <div role="status" aria-live="polite" className="space-y-2 empty:hidden">
           {t.switchError ? <NoticeBar tone="danger" surface={1} wrap>{plainTradeError(t.switchError)}</NoticeBar> : null}
@@ -398,7 +390,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
               ) : (
                 <p>No price yet</p>
               )}
-              <p>Trade expires {EXECUTION_DEADLINE_SECONDS} seconds after you confirm. Approved contract {t.deployment?.spender ? shortAddress(t.deployment.spender) : '—'}.</p>
+              <p>Trade expires {EXECUTION_DEADLINE_SECONDS} seconds after pricing. Approved contract {t.deployment?.spender ? shortAddress(t.deployment.spender) : '—'}.</p>
               <ul aria-label="Trading limits" className="list-none space-y-0.5 p-0">
                 {t.restrictions.map(restriction => <li key={restriction}>{restriction}</li>)}
               </ul>
@@ -434,15 +426,6 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
         />
       ) : null}
 
-      {!alternateInvalid && t.showHighImpact && t.quote ? (
-        <TradeRiskReview
-          key={`${quoteFingerprint(t.quote)}:${t.slippageBps}`}
-          slippageBps={t.slippageBps}
-          impactBps={t.quote.impactBps}
-          onConfirm={t.confirmRisk}
-          onCancel={() => t.setShowHighImpact(false)}
-        />
-      ) : null}
 
       {t.mintState.kind === 'ready' && pnlSnapshotId ? (
         <SharePnlModal

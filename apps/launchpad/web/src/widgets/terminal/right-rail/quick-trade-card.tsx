@@ -4,20 +4,18 @@ import { useEffect, useRef, useState } from 'react';
 import { Zap } from 'lucide-react';
 import { formatUnits } from 'viem';
 import TradeToast from '@/widgets/trading/trade-toast';
-import { TradeRiskReview } from '@/widgets/trade/slippage-selector';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import { openAuthModal } from '@/shell/auth-modal-store';
 import { Button, NoticeBar } from '@/ui/primitives';
-import { quoteFingerprint } from '@/widgets/trading/transaction-controls/domain';
 import { TransactionStatus } from '@/widgets/trading/transaction-controls/transaction-status';
 import { TradeSettingsPopover } from '@/widgets/trading/trade-settings-popover';
 import { useTradePanel } from '@/widgets/trading/use-trade-panel';
 import { plainTradeError } from '@/widgets/trading/trade-copy';
-import { ActionButton, TradeQuoteNotices, actionLabel, AmountInput, BalanceRow, FeeFooter, PresetChip, TradePreview, TradeTabs, ApprovalCheckbox, presetAmountText, type TradeActionState, type TradeSide } from '@/widgets/trading/trade-panel-parts';
+import { ActionButton, TradeQuoteNotices, actionLabel, AmountInput, BalanceRow, FeeFooter, PresetChip, TradePreview, TradeTabs, OrderTerms, presetAmountText, type TradeActionState, type TradeSide } from '@/widgets/trading/trade-panel-parts';
 import type { TradePreset } from '../presets-store';
 import { instantTradeEvent, readInstantTrade } from '../activity-tabs/instant-trade';
 
-const EXECUTION_DEADLINE_SECONDS = 120;
+const EXECUTION_DEADLINE_SECONDS = 360;
 const ARM_TIMEOUT_MS = 15_000;
 /** Follows the `sidiora:terminal-instant-trade` window event ({ enabled }) dispatched by the activity tabs. */
 export function useInstantTrade(): boolean {
@@ -48,11 +46,10 @@ interface Armed { side: TradeSide; amount: string; at: number }
 /**
  * The terminal's buy / sell card. Every transaction step runs through
  * useTradePanel (the coin page TradePanel's own hook: approval, quote,
- * risk review, journey); this card only swaps the quick-amount row for the
+ * price protection, journey); this card only swaps the quick-amount row for the
  * active preset's values. With instant trade on, a quick button arms one
  * submission that fires through the same handleTrade call as the button
- * once the quote is executable; approvals and risk reviews still stop for
- * the user.
+ * once the quote is executable.
  */
 export function QuickTradeCard({ poolAddress, preset, onSlippageChange }: { poolAddress: string; preset: TradePreset; onSlippageChange: (bps: number) => void }) {
   const t = useTradePanel({ poolAddress });
@@ -83,8 +80,6 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange }: { pool
                 ? { kind: 'approving', assetSymbol: spendSymbol }
                 : t.isPending
                   ? { kind: 'confirming' }
-                  : t.needsApproval
-                    ? { kind: 'approve', assetSymbol: spendSymbol }
                     : t.quoteUnavailable
                       ? { kind: 'quote-pending' }
                       : { kind: 'ready', side, tokenSymbol };
@@ -111,7 +106,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange }: { pool
     }
     if (action.kind === 'quote-pending' || action.kind === 'enter-amount') return;
     setArmed(null);
-    setInstantNote(action.kind === 'approve' ? `Instant trade paused: approve ${spendSymbol} first, then tap the button again.` : `Instant trade paused: ${actionLabel(action).toLowerCase()}.`);
+    setInstantNote(`Instant trade paused: ${actionLabel(action).toLowerCase()}.`);
   }, [armed, side, t.amount, action.kind, handleTrade, spendSymbol]);
   useEffect(() => {
     if (!armed) return;
@@ -171,7 +166,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange }: { pool
         {tradeReady && t.hasAmount ? (
           <TradePreview side={side} tokenSymbol={tokenSymbol} tokenDecimals={t.tokenDecimals} outputRaw={t.quote?.outputRaw ?? null} minOutRaw={t.quote ? minOutRaw : null} impactBps={t.quote?.impactBps ?? null} quoteAge={t.quoteAge} loading={quoteLoading} />
         ) : null}
-        {t.needsApproval && t.hasAmount && tradeReady ? <ApprovalCheckbox unlimited={t.approveUnlimited} onChange={t.setApproveUnlimited} assetSymbol={spendSymbol} /> : null}
+        {tradeReady && t.quote ? <OrderTerms quote={t.quote} decimals={t.tokenDecimals} symbol={tokenSymbol} slippage={t.slippageBps} needsApproval={t.needsApproval} atomic={t.atomic} /> : null}
 
         <div role="status" aria-live="polite" className="flex flex-col gap-2 empty:hidden">
           {armed ? <NoticeBar tone="info" surface={1}>Getting a price for {armed.amount} {armed.side === 'buy' ? 'USDL' : tokenSymbol}...</NoticeBar> : null}
@@ -201,9 +196,6 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange }: { pool
           data={{ ...t.toastData, tokenName: tokenSymbol, inputSymbol: t.toastData.type === 'buy' ? 'USDL' : tokenSymbol, outputSymbol: t.toastData.type === 'buy' ? tokenSymbol : 'USDL' }}
           onDismiss={() => t.setToastData(null)}
         />
-      ) : null}
-      {t.showHighImpact && t.quote ? (
-        <TradeRiskReview key={`${quoteFingerprint(t.quote)}:${t.slippageBps}`} slippageBps={t.slippageBps} impactBps={t.quote.impactBps} onConfirm={t.confirmRisk} onCancel={() => t.setShowHighImpact(false)} />
       ) : null}
     </>
   );
