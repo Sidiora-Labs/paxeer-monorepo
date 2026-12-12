@@ -215,7 +215,7 @@ func openDatabase(dataDir string, config config.StateStoreConfig, historical boo
 		return nil, errors.New("KeepRecent must be non-negative")
 	}
 	walKeepRecent := math.Max(MinWALEntriesToKeep, float64(config.AsyncWriteBuffer+1))
-	streamHandler, err := wal.NewChangelogWAL(utils.GetChangelogPath(dataDir), wal.Config{
+	streamHandler, err := wal.NewHistoryWAL(utils.GetChangelogPath(dataDir), wal.Config{
 		KeepRecent:    uint64(walKeepRecent),
 		PruneInterval: time.Duration(config.PruneIntervalSeconds) * time.Second,
 	})
@@ -438,7 +438,7 @@ func (db *Database) ApplyChangesetSync(version int64, changeset []*proto.NamedCh
 
 	for _, cs := range changeset {
 		for _, kvPair := range cs.Changeset.Pairs {
-			if kvPair.Value == nil {
+			if kvPair.Delete || kvPair.Value == nil {
 				if err := b.Delete(cs.Name, kvPair.Key); err != nil {
 					return err
 				}
@@ -467,7 +467,13 @@ func (db *Database) writeBatch(b *Batch) error {
 	return nil
 }
 
-func (db *Database) ApplyChangesetAsync(version int64, changesets []*proto.NamedChangeSet) (_err error) {
+func (db *Database) ApplyChangesetAsync(version int64, changesets []*proto.NamedChangeSet) error {
+	return db.ApplyChangesetAsyncWithWAL(version, changesets, changesets)
+}
+
+// ApplyChangesetAsyncWithWAL logs the complete block before queuing the
+// subset owned by this database when history is split across stores.
+func (db *Database) ApplyChangesetAsyncWithWAL(version int64, changesets, logged []*proto.NamedChangeSet) (_err error) {
 	startTime := time.Now()
 	defer func() {
 		otelMetrics.applyChangesetAsyncLatency.Record(
@@ -486,7 +492,7 @@ func (db *Database) ApplyChangesetAsync(version int64, changesets []*proto.Named
 		entry := proto.ChangelogEntry{
 			Version: version,
 		}
-		entry.Changesets = changesets
+		entry.Changesets = logged
 		entry.Upgrades = nil
 		err := db.streamHandler.Write(entry)
 		if err != nil {
