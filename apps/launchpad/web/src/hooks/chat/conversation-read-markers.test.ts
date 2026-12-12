@@ -16,8 +16,8 @@ import {
 function chat_qualification_paths_bind_actual_checkout() {
   const root = repositoryRoot();
   expect(repositoryRoot(dirname(fileURLToPath(import.meta.url)))).toBe(root);
-  expect(statSync(join(root, 'codify.kvx')).isFile()).toBe(true);
-  expect(() => repositoryRoot('/')).toThrow('repository marker codify.kvx not found');
+  expect(statSync(join(root, 'hyperfide.kvx')).isFile()).toBe(true);
+  expect(() => repositoryRoot('/')).toThrow('repository marker hyperfide.kvx not found');
   const wire = sourceManifestCommand('--manifest');
   const manifest: Record<string, string> = JSON.parse(wire);
   expect(Object.keys(manifest)).toEqual([...requiredSources]);
@@ -38,7 +38,7 @@ function chat_qualification_paths_bind_actual_checkout() {
   expect(qualifier).toContain(
     "input=json.dumps(config['source_files']), text=True, check=True, timeout=30"
   );
-  expect(qualifier).toContain("if (directory / 'codify.kvx').is_file():");
+  expect(qualifier).toContain("if (directory / 'hyperfide.kvx').is_file():");
   expect(qualifier).not.toMatch(/client\/apps\/web|media\/social|parents\[6\]/);
 }
 

@@ -24,7 +24,7 @@ import { tradeHistoryAligned } from '@/widgets/trading/transaction-controls/hist
  *    (GET /v2/snapshots, GET /v2/pools/{p}/stats), ws.Hub.HandleV2 (WS
  *    /v2/stream) and rest.RegisterAccountingV2WithAdmission (GET
  *    /v2/pools/{p}/trades, /candles).
- * The node server below only replays those recorded bytes.
+ * The node server replays those bytes and models empty history before the first recorded candle.
  */
 // `ws` ships no type declarations; type the slice this replay server uses.
 interface ServerSocket { send(data: string): void; once(event: 'message', listener: (data: unknown) => void): void; on(event: 'message', listener: (data: unknown) => void): void; terminate(): void }
@@ -48,6 +48,22 @@ interface Wire {
 const wire = JSON.parse(readFileSync(new URL('../../core/test-fixtures/market-production/core-api-wire.json', import.meta.url), 'utf8')) as Wire;
 const pool = '0xce20da50f92d21d8bee497910c782e9aa25b6263';
 
+// The feed now asks for the preceding 50 minutes, then the remaining earlier
+// history. Keep the production page exact and allow only these extra windows.
+const candleUrl = new URL(wire.candles.path, 'http://recorded.invalid');
+const candlePage = decodeV2Contract('CandlesResponse', wire.candles.body);
+const first = Date.parse(candlePage.data.items[0].start);
+const near = first - 50 * 60_000;
+const earlierPages = [[near, first], [0, near]].map(([from, to]) => {
+  const url = new URL(candleUrl);
+  url.searchParams.set('from', new Date(from).toISOString());
+  url.searchParams.set('to', new Date(to).toISOString());
+  return {
+    ...wire.candles, path: url.pathname + url.search,
+    body: { ...candlePage, nextCursor: null, data: { ...candlePage.data, items: [] } },
+  };
+});
+
 const sortedParams = (url: URL) => [...url.searchParams.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => `${key}=${value}`).join('&');
 const sameRequest = (actual: URL, recordedPath: string) => {
   const recorded = new URL(recordedPath, 'http://recorded.invalid');
@@ -68,7 +84,7 @@ beforeAll(async () => {
   server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://fixture.invalid');
     requests.push(`${request.method} ${url.pathname}${url.search}`);
-    const recorded = [wire.snapshot, wire.stats, wire.trades, wire.tradesFirstPage, wire.candles].find(entry => sameRequest(url, entry.path));
+    const recorded = [wire.snapshot, wire.stats, wire.trades, wire.tradesFirstPage, wire.candles, ...earlierPages].find(entry => sameRequest(url, entry.path));
     if (!recorded) { response.writeHead(404, { 'Content-Type': 'application/json' }); response.end('{}'); return; }
     response.writeHead(recorded.status, recorded.headers);
     response.end(JSON.stringify(recorded.body));

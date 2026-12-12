@@ -25,7 +25,7 @@ vi.mock('@/page-modules/token/market-session-context', () => ({
   useMarketLive: () => ({ session: { start: async () => {} }, state: { price: null, stats: null, stream: 'live', error: null, noTradesYet: false }, freshness: 'live', now: Date.now() }),
 }));
 vi.mock('./tv-chart', () => ({ default: (props: TvChartProps) => { charts.push(props); return <section aria-label="Price chart" />; } }));
-vi.mock('next/dynamic', () => ({ default: () => () => null }));
+vi.mock('./mobile-trade-drawer', () => ({ default: () => null }));
 vi.mock('@/widgets/social/hot-callouts-panel', () => ({ HotCalloutsPanel: () => null }));
 vi.mock('@/widgets/coin/token-header', () => ({ default: () => null }));
 vi.mock('@/widgets/coin/freshness-notice', () => ({ default: () => null }));
@@ -59,13 +59,13 @@ function snapshotWith(quality: PoolSnapshot['quality'], envelopeObservedAt: stri
   };
 }
 
-function renderChart(next: PoolSnapshot | undefined): TvChartProps {
+async function renderChart(next: PoolSnapshot | undefined): Promise<TvChartProps> {
   snapshot = next;
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  act(() => root.render(<QueryClientProvider client={client}><TokenMarketLayout poolAddress={pool} registry={registry} /></QueryClientProvider>));
+  await act(async () => root.render(<QueryClientProvider client={client}><TokenMarketLayout poolAddress={pool} registry={registry} /></QueryClientProvider>));
   const props = charts.at(-1);
   act(() => root.unmount());
   client.clear();
@@ -74,26 +74,26 @@ function renderChart(next: PoolSnapshot | undefined): TvChartProps {
   return props!;
 }
 
-function coinPagePassesSnapshotStalenessToChart() {
+async function coinPagePassesSnapshotStalenessToChart() {
   const sourceTime = '2026-10-12T15:00:00.000Z';
   // Stale envelope: the chart gets the quality and the chain time the envelope stands at.
-  const stale = renderChart(snapshotWith('stale', sourceTime, sourceTime));
+  const stale = await renderChart(snapshotWith('stale', sourceTime, sourceTime));
   expect(stale.poolAddress).toBe(pool);
   expect(stale.stale).toBe(true);
   expect(stale.staleSourceTime).toBe(sourceTime);
   // The envelope watermark is the source time; the stats watermark stands in when the envelope has none.
-  expect(renderChart(snapshotWith('stale', sourceTime, '2026-10-12T14:00:00.000Z')).staleSourceTime).toBe(sourceTime);
-  expect(renderChart(snapshotWith('stale', null, sourceTime)).staleSourceTime).toBe(sourceTime);
+  expect((await renderChart(snapshotWith('stale', sourceTime, '2026-10-12T14:00:00.000Z'))).staleSourceTime).toBe(sourceTime);
+  expect((await renderChart(snapshotWith('stale', null, sourceTime))).staleSourceTime).toBe(sourceTime);
   // A stale envelope with no watermark at all: stale, no source time.
-  const unknown = renderChart(snapshotWith('stale', null, null));
+  const unknown = await renderChart(snapshotWith('stale', null, null));
   expect(unknown.stale).toBe(true);
   expect(unknown.staleSourceTime ?? null).toBeNull();
   // A current envelope never makes the chart stale.
   for (const quality of ['complete', 'partial', null, undefined] as const) {
-    expect(renderChart(snapshotWith(quality, sourceTime, sourceTime)).stale).toBe(false);
+    expect((await renderChart(snapshotWith(quality, sourceTime, sourceTime))).stale).toBe(false);
   }
   // No snapshot yet (it failed; the chart renders for the URL pool): not stale, no source time.
-  const none = renderChart(undefined);
+  const none = await renderChart(undefined);
   expect(none.stale).toBe(false);
   expect(none.staleSourceTime ?? null).toBeNull();
 }

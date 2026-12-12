@@ -18,12 +18,12 @@ export function repositoryRoot(start = dirname(fileURLToPath(import.meta.url))) 
   let directory = realpathSync(start);
   for (;;) {
     try {
-      if (statSync(resolve(directory, 'codify.kvx')).isFile()) return directory;
+      if (statSync(resolve(directory, 'hyperfide.kvx')).isFile()) return directory;
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
     }
     const parent = dirname(directory);
-    if (parent === directory) throw new Error('repository marker codify.kvx not found');
+    if (parent === directory) throw new Error('repository marker hyperfide.kvx not found');
     directory = parent;
   }
 }

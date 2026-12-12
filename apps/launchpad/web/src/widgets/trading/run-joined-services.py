@@ -41,13 +41,13 @@ def build_go(owner, binary, entry, name, cwd, env):
         owner.env = previous_env
 
 
-def ready(owner, child, url, timeout=90):
+def ready(owner, child, url, timeout=90, request_timeout=1):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if child.poll() is not None:
             raise owner.readiness_error(child, 'exited before readiness: ' + url)
         try:
-            with urllib.request.urlopen(url, timeout=1) as response:
+            with urllib.request.urlopen(url, timeout=request_timeout) as response:
                 if response.status == 200:
                     return
         except OSError:
@@ -455,8 +455,12 @@ def prepare_fixture(owner):
 
     browser = owner.start(['pnpm', 'exec', 'next', 'dev', '--turbopack', '--hostname', '127.0.0.1',
                            '--port', str(ports['browser'])], 'joined-browser', cwd=web, env=browser_env)
-    ready(owner, browser, origins['browser'], timeout=180)
-    ready(owner, browser, origins['browser'] + '/coin/' + fixture['pool'], timeout=180)
+    # Cold development builds can take minutes. Keep a request open during
+    # compilation instead of queuing a new render every second on slow hosts.
+    timeout = int(owner.env.get('JOINED_NEXT_TIMEOUT_SECONDS', '180'))
+    request_timeout = 60 if timeout > 180 else 1
+    for path in ('', '/coin/' + fixture['pool']):
+        ready(owner, browser, origins['browser'] + path, timeout, request_timeout)
     processes.append({'role': 'browser', 'ready_url': origins['browser'], 'pid': browser.pid})
     chain = output / 'chain.json'
     chain.write_text(json.dumps({'realm': 'private-anvil125', 'productionActivation': False,
@@ -474,3 +478,7 @@ def prepare_fixture(owner):
         CHART_BROWSER_OUTPUT_DIR=str(output / 'chart-browser'))
     owner.env.update(JOINED_CONFIG_FILE=str(configuration), JOINED_CONFIG_SHA256=digest(configuration),
         JOINED_CHAIN_FILE=str(chain), JOINED_ALLOW_CHAIN_MUTATION='1')
+    if owner.env.get('JOINED_PRIVATE_COMMENTS') == '1':
+        # The Go comments fixture bootstraps a separate database on this server.
+        owner.env.update(L37_PHASE2_DSN=admin, L37_PHASE2_SCHEMA='kd_' + secrets.token_hex(12),
+                         L37_PHASE2_CANONICAL_SCHEMA='indexer', L37_PHASE2_REDIS_URL=redis_url)

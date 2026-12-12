@@ -1,3 +1,4 @@
+import { deploylessReads } from '@/core/test-fixtures/deployless-reads';
 import { createHash } from 'node:crypto';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { ConnectedCapabilitiesPreflight } from '@kindle/sdk-v2';
@@ -499,6 +500,10 @@ class CreationWirePeer {
       case 'eth_gasPrice':
         return '0x1';
       case 'eth_call':
+        if (!(params[0] as WireTransaction).to) {
+          const input = (params[0] as WireTransaction).data!;
+          return deploylessReads(input, (to, data) => this.execute({ from: zeroAddress, to, data }));
+        }
         return this.execute(params[0] as WireTransaction);
       case 'eth_estimateGas':
         this.execute(params[0] as WireTransaction);
