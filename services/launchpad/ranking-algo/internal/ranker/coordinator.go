@@ -318,17 +318,31 @@ func (c *Coordinator) RunOn(ctx context.Context, newOnly bool, report func(error
 	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	triggered := false
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		_, err := c.Refresh(ctx, uuid.NewString(), newOnly)
+		// The store requires strictly increasing whole-second cutoffs. A tick
+		// or earlier trade may have used this second before the commit. Freeze
+		// again once at the next boundary without weakening the store fence.
+		if triggered && errors.Is(err, ErrSuperseded) {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Until(time.Now().Truncate(time.Second).Add(time.Second))):
+			}
+			_, err = c.Refresh(ctx, uuid.NewString(), newOnly)
+		}
 		report(err)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-wake:
+			triggered = true
 		case <-ticker.C:
+			triggered = false
 		}
 	}
 }

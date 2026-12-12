@@ -302,7 +302,7 @@ func (p *PublicStatsProjector) anchorTx(ctx context.Context, tx pgx.Tx, w Canoni
   WHERE t.projection_version=$1 AND t.height<=$2::numeric
  UNION ALL
  SELECT k.height::numeric,k.transaction_index::numeric,k.log_index::numeric,k.transaction_hash,k.block_hash,k.block_timestamp FROM %[2]s k WHERE k.height<=$2::bigint
-) a ORDER BY height DESC,transaction_index DESC,log_index DESC LIMIT 1`, schema, p.reads.source("indexer_canonical_creations_v1")), p.reads.config.ProjectionVersion, w.Height).Scan(&a.Height, &a.TransactionIndex, &a.LogIndex, &a.TransactionHash, &a.BlockHash, &a.timestamp)
+) a ORDER BY a.height DESC,a.transaction_index DESC,a.log_index DESC LIMIT 1`, schema, p.reads.source("indexer_canonical_creations_v1")), p.reads.config.ProjectionVersion, w.Height).Scan(&a.Height, &a.TransactionIndex, &a.LogIndex, &a.TransactionHash, &a.BlockHash, &a.timestamp)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, false, nil
 	}

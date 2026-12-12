@@ -86,3 +86,38 @@ func TestCommittedMarketWakesRanking(t *testing.T) {
 		t.Fatalf("refresh calls %d", calls)
 	}
 }
+
+type supersededWakeSink struct{ attempts int }
+
+func (s *supersededWakeSink) Complete(context.Context, []Snapshot) error {
+	s.attempts++
+	if s.attempts == 2 {
+		return ErrSuperseded
+	}
+	return nil
+}
+
+func TestCommittedWakeRetriesSupersededCutoff(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	sink := &supersededWakeSink{}
+	c, err := NewCoordinator(&databaseClockRefreshSource{input: refreshInput()}, sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wake := make(chan struct{}, 1)
+	wake <- struct{}{}
+	reports := 0
+	_ = c.RunOn(ctx, false, func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		reports++
+		if reports == 2 {
+			cancel()
+		}
+	}, wake)
+	if reports != 2 || sink.attempts != 3 {
+		t.Fatalf("got %d reports from %d attempts", reports, sink.attempts)
+	}
+}

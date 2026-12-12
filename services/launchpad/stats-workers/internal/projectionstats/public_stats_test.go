@@ -710,3 +710,27 @@ func TestPublicMarketStatsSupersedesPre220Frame(t *testing.T) {
 		t.Fatal(result, err)
 	}
 }
+
+func TestCommittedStatsAnchorOrdersNumericHeights(t *testing.T) {
+	f := newPublicFixture(t)
+	// Cross a decimal boundary so sorting the text output would pick 9.
+	for i := range f.real.Transactions {
+		tx := &f.real.Transactions[i]
+		block := f.real.Blocks[strconv.FormatInt(tx.BlockNumber, 10)]
+		tx.BlockNumber = int64(8 + i)
+		f.real.Blocks[strconv.FormatInt(tx.BlockNumber, 10)] = block
+	}
+	f.ingestReal()
+	projector := f.projector()
+	tx, err := f.pg.Begin(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(f.ctx)
+	for _, height := range []string{"9", "10"} {
+		anchor, found, err := projector.anchorTx(f.ctx, tx, CanonicalWatermark{Height: height})
+		if err != nil || !found || anchor.Height != height {
+			t.Fatalf("watermark %s got anchor %s, found %v, error %v", height, anchor.Height, found, err)
+		}
+	}
+}

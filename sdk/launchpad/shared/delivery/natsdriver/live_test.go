@@ -44,3 +44,38 @@ func TestLivePullReturnsFirstEvent(t *testing.T) {
 		t.Fatalf("size %d messages %d error %v", p.size, len(messages), err)
 	}
 }
+
+func TestLivePullDrainsBacklogOnAttach(t *testing.T) {
+	nc, js := realBroker(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cfg := ConsumerConfig{Stream: "MARKET", Durable: "stats", Subject: "accounting.market.v1", Batch: 4, MaxAckPending: 4, MaxWaiting: 1, MaxDeliver: 3, FetchWait: time.Second, AckWait: 2 * time.Second}
+	if _, err := js.CreateStream(ctx, jetstream.StreamConfig{Name: cfg.Stream, Subjects: []string{cfg.Subject}, Storage: jetstream.FileStorage}); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := cfg.BrokerConsumerConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := js.CreateConsumer(ctx, cfg.Stream, settings); err != nil {
+		t.Fatal(err)
+	}
+	pub, err := NewPublisher(nc, cfg.Stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"first", "second"} {
+		if _, err := pub.Publish(ctx, cfg.Subject, id, []byte(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := NewConsumer(ctx, nc, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	batch, err := c.Fetch(ctx)
+	if err != nil || len(batch) != 2 || batch[0].Sequence != 1 || batch[1].Sequence != 2 {
+		t.Fatalf("first pull returned %d messages, err %v", len(batch), err)
+	}
+}

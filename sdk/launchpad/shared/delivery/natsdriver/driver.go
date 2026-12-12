@@ -129,7 +129,9 @@ func NewConsumer(ctx context.Context, nc *nats.Conn, cfg ConsumerConfig) (*Consu
 	}
 	//nolint:gosec // Consumer owns cancellation for its lifecycle.
 	lifecycle, cancel := context.WithCancel(context.Background())
-	return &Consumer{consumer: consumer, config: cfg, ctx: lifecycle, cancel: cancel, fetch: make(chan struct{}, 1)}, nil
+	// A newly attached durable may already have queued work. Use the
+	// metadata we just read so the first pull can drain it without waiting.
+	return &Consumer{consumer: consumer, config: cfg, ctx: lifecycle, cancel: cancel, fetch: make(chan struct{}, 1), backlog: info.NumPending > 0}, nil
 }
 
 type Message struct {

@@ -668,27 +668,49 @@ func (r *nativeRankingRuntime) ready(ctx context.Context) error {
 	}
 	return nil
 }
+func (r *nativeRankingRuntime) watchMarketCommits(wake chan struct{}) {
+	const channel = "launchpad:market:committed:v1"
+	for r.ctx.Err() == nil {
+		sub := r.redis.Subscribe(r.ctx, channel)
+		// Channel hides subscription errors. Check the initial acknowledgement
+		// here so an ACL refusal is visible and a corrected grant takes effect.
+		if _, err := sub.ReceiveTimeout(r.ctx, 2*time.Second); err != nil {
+			_ = sub.Close()
+			if r.ctx.Err() != nil {
+				return
+			}
+			r.logger.Warn("ranking wake subscription failed", slog.Any("error", err))
+			select {
+			case <-r.ctx.Done():
+				return
+			case <-time.After(30 * time.Second):
+				continue
+			}
+		}
+		defer sub.Close()
+		messages := sub.Channel()
+		for {
+			select {
+			case <-r.ctx.Done():
+				return
+			case _, ok := <-messages:
+				if !ok {
+					return
+				}
+				signalRefresh(wake)
+			}
+		}
+	}
+}
+
 func (r *nativeRankingRuntime) run(parent context.Context) {
 	r.workers.Add(3)
 	wake := make(chan struct{}, 1)
 	if r.redis != nil {
-		sub := r.redis.Subscribe(r.ctx, "launchpad:market:committed:v1")
 		r.workers.Add(1)
 		go func() {
 			defer r.workers.Done()
-			defer sub.Close()
-			messages := sub.Channel()
-			for {
-				select {
-				case <-r.ctx.Done():
-					return
-				case _, ok := <-messages:
-					if !ok {
-						return
-					}
-					signalRefresh(wake)
-				}
-			}
+			r.watchMarketCommits(wake)
 		}()
 	}
 	for _, newOnly := range []bool{false, true} {
