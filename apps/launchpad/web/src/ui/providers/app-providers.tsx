@@ -17,6 +17,7 @@ import {
   useRuntimeAuthority,
   type PrivateFixtureAuthorityProfileV1,
 } from '@/core/runtime-authority';
+import { RecoveryAddress } from '@/core/wallet-sdk/account-restore';
 import { chainReadClient } from '@/core/chain-reads';
 import { TradeExecutionProvider } from '@/widgets/trading/transaction-controls/deployment-context';
 import { paxeer } from '@/core/wagmi-config';
@@ -76,11 +77,13 @@ function RuntimeProviders({ children }: { children: ReactNode }) {
 
 export default function AppProviders({
   children,
+  recoveringWallet,
   wagmiInitialState,
   privateFixtureProfile,
   privateFixtureProfileInput,
 }: {
   children: ReactNode;
+  recoveringWallet?: string;
   wagmiInitialState?: State;
   privateFixtureProfile?: PrivateFixtureAuthorityProfileV1;
   privateFixtureProfileInput?: string;
@@ -118,7 +121,7 @@ export default function AppProviders({
       }
       privateFixtureProfile={configured.profile}
     >
-      <RuntimeProviders>{children}</RuntimeProviders>
+      <RecoveryAddress.Provider value={recoveringWallet}><RuntimeProviders>{children}</RuntimeProviders></RecoveryAddress.Provider>
     </RuntimeAuthorityProvider>
   );
   return (

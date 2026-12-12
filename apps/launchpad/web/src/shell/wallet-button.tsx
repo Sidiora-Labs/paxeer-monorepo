@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useMemo, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useMemo, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type { Address } from 'viem';
@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { formatUsdl, shortAddress } from '@/utils/format';
 import { useProfile } from '@/core/market/use-profile';
 import { signOutAccount } from '@/widgets/profile/account-transport';
+import { RecoveryAddress } from '@/core/wallet-sdk/account-restore';
 import { useAccountSession } from '@/widgets/profile/use-account-session';
 import { USDL_ADDRESS } from '@/core/network/contracts';
 import { getPaxeerRpcUrl } from '@/core/rpc';
@@ -65,6 +66,7 @@ function CreateLink({ className }: { className?: string }) {
  * deposit opens the deposit panel.
  */
 export default function WalletButton({ search }: { search?: ReactNode } = {}) {
+  const hint = useContext(RecoveryAddress);
   const { session, recovery } = useAccountSession();
   const { address, isConnected, isReconnecting, chainId, connector } = useAccount();
   const { openModal, open: signInWaiting } = useAuthModal();
@@ -86,6 +88,14 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
   };
 
   if (!session && (recovery === 'pending' || (isReconnecting && address))) {
+    if (recovery === 'pending' && hint && /^0x[0-9a-f]{40}$/i.test(hint) &&
+        (!address || (chainId === 125 && address.toLowerCase() === hint.toLowerCase()))) {
+      return (
+        <span data-recovery-avatar="" role="status" aria-label={`Wallet ${shortAddress(hint)}`}>
+          <Avatar src={null} name={shortAddress(hint)} size="lg" decorative />
+        </span>
+      );
+    }
     return <span role="status" aria-label="Restoring account" className="sl-skeleton block size-avatar-lg rounded-pill" />;
   }
 
@@ -109,6 +119,7 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
         <Button
           variant="primary"
           className="h-10 min-h-10 rounded-sm px-4 py-0 text-base disabled:bg-accent disabled:text-on-accent disabled:opacity-60 aria-disabled:bg-accent aria-disabled:text-on-accent data-waiting:opacity-60"
+          onPointerDown={() => { void import('@/core/wallet-sdk/auth').catch(() => {}); }}
           data-waiting={signInWaiting ? '' : undefined}
           onClick={() => openModal()}
         >

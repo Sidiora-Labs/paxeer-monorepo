@@ -10,6 +10,9 @@ import {
 import { getInjectedProvider, type PaxeerWallet } from './client';
 import type { WalletSessionController } from './session';
 
+// Display hint only. Never use a cookie address for account access.
+export const RecoveryAddress = createContext<string | undefined>(undefined);
+
 type Recovery = 'pending' | 'guest' | 'attempted';
 export const AccountRecovery = createContext<Recovery>('guest');
 

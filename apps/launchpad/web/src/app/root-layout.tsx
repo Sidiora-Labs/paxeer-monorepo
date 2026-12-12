@@ -50,6 +50,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const storage = privateFixtureProfileInput === undefined ? config.storage : createStorage({ key: PRIVATE_FIXTURE_WAGMI_STORAGE_KEY, storage: cookieStorage });
   const wagmiInitialState = cookieToInitialState({ ...config, storage }, cookie);
 
+  const connection = wagmiInitialState?.current ? wagmiInitialState.connections.get(wagmiInitialState.current) : undefined;
+  const recoveringWallet = connection?.chainId === 125 && /(?:^|;\s*)__Host-kindle_csrf=[a-f0-9]{64}(?:;|$)/i.test(cookie)
+    ? connection.accounts[0] : undefined;
+
   return (
     <html lang="en" data-color-mode={defaultMode} data-color-mode-default={defaultMode} suppressHydrationWarning>
       <head>
@@ -61,7 +65,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <ColorModeSync />
         <PlatformRulesModal />
         <CookieBanner />
-        <AppProviders wagmiInitialState={wagmiInitialState} privateFixtureProfileInput={privateFixtureProfileInput}>
+        <AppProviders recoveringWallet={recoveringWallet} wagmiInitialState={wagmiInitialState} privateFixtureProfileInput={privateFixtureProfileInput}>
           <AppShell>
             {children}
           </AppShell>
