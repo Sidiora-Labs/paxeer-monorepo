@@ -226,7 +226,7 @@ export function usePortfolio(wallet: string, isOwner?: boolean): PortfolioRead {
     queryFn: ({ signal }) => readPublicPortfolio(address, undefined, signal),
     enabled: !owner && /^0x[0-9a-f]{40}$/.test(address),
     ...retryTransientOnly,
-    staleTime: 15_000,
+    staleTime: 0, refetchInterval: 1000,
   });
   if (owner) {
     const refetch = () => { void privateQuery.refetch(); };

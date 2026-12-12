@@ -21,6 +21,8 @@ import WalletModal from './wallet-modal';
 import { closeAccountMenu, openAccountMenu, useAccountMenu } from './account-menu-store';
 import { WalletMark } from './sign-in-wallet-row';
 
+import { onReceipt } from '@/core/market/live-fill';
+
 function useHeaderUsdlBalance(account: Address | null, epoch: number | undefined) {
   const key = account ? `${account.toLowerCase()}|${epoch}` : null;
   const [state, setState] = useState<{
@@ -52,15 +54,24 @@ function useHeaderUsdlBalance(account: Address | null, epoch: number | undefined
       controller = new AbortController();
       try {
         const balance = await reader.readBalance(USDL_ADDRESS, account, undefined, controller.signal);
-        if (live) setState({ key, balance, failed: false });
+        if (live && !controller.signal.aborted) setState({ key, balance, failed: false });
       } catch {
-        if (live) setState({ key, balance: null, failed: true });
+        if (live && !controller.signal.aborted) setState({ key, balance: null, failed: true });
       } finally {
         pending = false;
         controller = undefined;
-        if (live && visible()) timer = setTimeout(() => void poll(), 15_000);
+        if (live && visible()) timer = setTimeout(() => void poll(), 1000);
       }
     };
+    const release = onReceipt(({ row, price }) => {
+      if (row.sender.toLowerCase() !== account.toLowerCase() || price.quoteAsset.address?.toLowerCase() !== USDL_ADDRESS.toLowerCase()) return;
+      controller?.abort();
+      setState(previous => {
+        if (previous?.key !== key || previous.balance === null) return previous;
+        const balance = previous.balance + (row.side === 'buy' ? -1n : 1n) * BigInt(row.usdlAmountRaw);
+        return { ...previous, balance: balance < 0n ? null : balance };
+      });
+    });
     const onVisibility = () => {
       if (visible()) void poll();
       else clearTimeout(timer);
@@ -69,6 +80,7 @@ function useHeaderUsdlBalance(account: Address | null, epoch: number | undefined
     void poll();
     return () => {
       live = false;
+      release();
       clearTimeout(timer);
       controller?.abort();
       document.removeEventListener('visibilitychange', onVisibility);

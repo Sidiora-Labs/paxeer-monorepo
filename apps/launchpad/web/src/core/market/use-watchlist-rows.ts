@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useRef } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useRefetchOnAnyEvent } from '@/hooks/market/use-stream-refetch';
 import { queryKeys } from '@/core/query-keys';
 import { marketCachePolicy } from '@/core/cache-policy';
 import { marketRetryPace } from '@/core/retry-pace';
@@ -55,6 +56,7 @@ export function useWatchlistRows(): WatchlistRows {
     for (let start = 0; start < pools.length; start += marketLimits.rankingPage) result.push(pools.slice(start, start + marketLimits.rankingPage));
     return result;
   }, [pools]);
+  useRefetchOnAnyEvent({ queryKeys: chunks.map(chunk => queryKeys.statsBatch(client.config.apiOrigin, chunk)), enabled: chunks.length > 0 });
   const stats = useQueries({
     queries: chunks.map(chunk => ({
       queryKey: queryKeys.statsBatch(client.config.apiOrigin, chunk),

@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { onReceipt } from '@/core/market/live-fill';
 import type { Address } from 'viem';
 import { failureReason } from './transaction-controls/runtime';
 
@@ -16,7 +17,7 @@ export function authenticatedFor(walletSelected: boolean, connected: string | nu
 }
 
 /** Re-read cadence while signed in; stays inside the 10s freshness gate trade execution enforces. */
-export const BALANCE_POLL_MS = 4000;
+export const BALANCE_POLL_MS = 1000;
 
 export interface LiveBalances {
   usdl: bigint | null;
@@ -67,13 +68,13 @@ export function useLiveBalances({ reader, usdl, token, account, enabled, scope =
       controller = new AbortController();
       try {
         const results = await Promise.allSettled([reader!.readBalance(usdl!, account!, undefined, controller.signal), reader!.readBalance(token!, account!, undefined, controller.signal)]);
-        if (!live) return;
+        if (!live || controller.signal.aborted) return;
         const [usdlResult, tokenResult] = results;
         if (usdlResult.status === 'rejected') throw usdlResult.reason;
         if (tokenResult.status === 'rejected') throw tokenResult.reason;
         setState({ key, reader, usdl: usdlResult.value, token: tokenResult.value, observedAt: Date.now(), error: undefined });
       } catch (error) {
-        if (live) setState(previous => ({ ...previous, key, reader, error: failureReason(error) }));
+        if (live && !controller.signal.aborted) setState(previous => ({ ...previous, key, reader, error: failureReason(error) }));
       } finally {
         pending = false;
         controller = undefined;
@@ -84,11 +85,23 @@ export function useLiveBalances({ reader, usdl, token, account, enabled, scope =
       if (visible()) void poll();
       else { clearTimeout(timer); }
     };
+    const release = onReceipt(({ row, price }) => {
+      if (row.sender.toLowerCase() !== account!.toLowerCase() || price.quoteAsset.address?.toLowerCase() !== usdl!.toLowerCase()) return;
+      controller?.abort();
+      const sign = row.side === 'buy' ? 1n : -1n;
+      setState(previous => {
+        if (previous.key !== key || previous.usdl === null || previous.token === null) return previous;
+        const quote = previous.usdl - sign * BigInt(row.usdlAmountRaw);
+        const base = previous.token + (price.baseAsset.address?.toLowerCase() === token!.toLowerCase() ? sign * BigInt(row.tokenAmountRaw) : 0n);
+        return { ...previous, usdl: quote < 0n ? null : quote, token: base < 0n ? null : base, observedAt: undefined };
+      });
+    });
     refreshRef.current = () => { void poll(); };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
     void poll();
     return () => {
       live = false;
+      release();
       clearTimeout(timer);
       controller?.abort();
       refreshRef.current = () => {};

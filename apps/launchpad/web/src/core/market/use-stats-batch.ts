@@ -1,4 +1,5 @@
 'use client';
+import { useRefetchOnAnyEvent } from '@/hooks/market/use-stream-refetch';
 import { useMarketQuery } from './use-market-query';
 import { type UseQueryResult } from '@tanstack/react-query';
 import type { Operations, V2ContractTypes } from '@kindle/sdk';
@@ -53,8 +54,10 @@ export function useStatsBatch(addresses: readonly string[]): UseQueryResult<Stat
   const operations = useOperations();
   const pools = [...new Set(addresses.map(marketAddress))].sort();
   if (pools.length > marketLimits.rankingPage) throw new RangeError('Stats batch exceeds 50 pools');
+  const queryKey = queryKeys.statsBatch(client.config.apiOrigin, pools);
+  useRefetchOnAnyEvent({ queryKeys: [queryKey], enabled: pools.length > 0 });
   return useMarketQuery({
-    queryKey: queryKeys.statsBatch(client.config.apiOrigin, pools),
+    queryKey,
     queryFn: ({ signal }) => fetchStatsBatch(operations, pools, signal),
     enabled: pools.length > 0,
     ...marketCachePolicy.statsBatch,

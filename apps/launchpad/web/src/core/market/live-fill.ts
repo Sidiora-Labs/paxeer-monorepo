@@ -1,0 +1,88 @@
+import type { V2ContractTypes } from '@kindle/sdk';
+
+type Trade = V2ContractTypes['Trade'];
+type Stats = V2ContractTypes['PoolStats'];
+export type LiveFill = { row: Trade; price: V2ContractTypes['Price']; spotWad?: bigint };
+export type SwapEvidence = {
+  blockHash: string; transactionIndex: number; logIndex: number; emitter: string;
+  timestamp: bigint; price: bigint;
+};
+
+export function later(a: Trade['position'], b: Trade['position']) {
+  for (const key of ['height', 'transactionIndex', 'logIndex'] as const) {
+    const diff = BigInt(a[key]) - BigInt(b[key]);
+    if (diff !== 0n) return diff > 0n;
+  }
+  return false;
+}
+
+export function execution(row: Trade, observedAt: string, token: string, decimals: number, usdl: string): LiveFill {
+  const asset = (address: string, decimals: number) => ({
+    address, decimals, chainId: '125', currencyCode: null, kind: 'erc20' as const,
+  });
+  return { row, price: {
+    baseAsset: asset(token, decimals), quoteAsset: asset(usdl, 6),
+    numerator: String(BigInt(row.usdlAmountRaw) * 10n ** BigInt(decimals)),
+    denominator: String(BigInt(row.tokenAmountRaw) * 1000000n),
+    source: { kind: 'gross_execution', amountBasis: 'paid_input', observedAt, position: row.position,
+      sourceEventId: row.eventId, providerId: null, sourceReference: null },
+  } };
+}
+
+const listeners = new Set<(fill: LiveFill) => void>();
+export function onReceipt(listener: (fill: LiveFill) => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+const seen = new Set<string>();
+
+/** Called only after the trade provider has checked the swap log against the submitted action. */
+export function publishReceipt(wallet: string, hash: string, usdl: string, fill: {
+  pool: string; token: string; tokenDecimals: number; blockHeight: bigint; isBuy: boolean;
+  inputRaw: bigint; outputRaw: bigint; feeRaw: bigint; swap?: SwapEvidence;
+}) {
+  const { swap, isBuy } = fill;
+  if (!swap || fill.outputRaw <= 0n || fill.inputRaw <= 0n) return;
+  const eventId = '125:' + hash.toLowerCase() + ':' + swap.logIndex;
+  if (seen.has(eventId)) return;
+  const row: Trade = {
+    position: { chainId: '125', height: String(fill.blockHeight), blockHash: swap.blockHash,
+      transactionHash: hash, transactionIndex: String(swap.transactionIndex), logIndex: String(swap.logIndex) },
+    eventId, emittingContract: swap.emitter, codeEpoch: '', sender: wallet, recipient: wallet,
+    recipientAttribution: 'qualified_calldata', recipientEvidenceRefs: [], poolAddress: fill.pool.toLowerCase(),
+    side: isBuy ? 'buy' : 'sell', tokenAmountRaw: String(isBuy ? fill.outputRaw : fill.inputRaw),
+    usdlAmountRaw: String(isBuy ? fill.inputRaw : fill.outputRaw), paidInputRaw: String(fill.inputRaw),
+    feeRaw: String(fill.feeRaw), feeAssetAddress: isBuy ? usdl : fill.token,
+    feeAssetDecimals: isBuy ? 6 : fill.tokenDecimals, feeDisposition: isBuy ? 'distributed_usdl' : 'retained_token_reserve',
+    inputDerivationQuality: 'receipt_incomplete', ammInputAfterFeeRaw: null, pricedInputRaw: null,
+  };
+  const live = execution(row, new Date(Number(swap.timestamp) * 1000).toISOString(), fill.token, fill.tokenDecimals, usdl);
+  if (swap.price > 0n) live.spotWad = swap.price;
+  seen.add(eventId);
+  if (seen.size > 1000) seen.delete(seen.values().next().value!);
+  for (const listener of listeners) listener(live);
+}
+
+/** A display overlay only. Leave the service watermark unchanged for reconciliation. */
+export function projectStats(stats: Stats, { row, price, spotWad }: LiveFill): Stats {
+  if (!later(row.position, stats.sourceUpperPosition)) return stats;
+  const decimals = 10n ** BigInt(price.baseAsset.decimals!);
+  const wad = spotWad ?? BigInt(price.numerator) * 10n ** 18n / BigInt(price.denominator);
+  const value = (supply?: string | null) => supply == null ? null : String(BigInt(supply) * wad / (decimals * 10n ** 12n));
+  const buy = row.side === 'buy';
+  const signed = buy ? 1n : -1n;
+  const circulating = stats.circulatingSupplyRaw == null ? null : BigInt(stats.circulatingSupplyRaw) + signed * BigInt(row.tokenAmountRaw);
+  const reserve = BigInt(stats.realUsdlBalanceRaw) + signed * BigInt(row.usdlAmountRaw) - (buy ? BigInt(row.feeRaw) : 0n);
+  const change = (bps?: string | null) => bps == null || !stats.spotPriceWad || BigInt(stats.spotPriceWad) === 0n ? null :
+    String((10000n + BigInt(bps)) * wad / BigInt(stats.spotPriceWad) - 10000n);
+  return { ...stats, spotPriceWad: String(wad), spotPriceUsdlRaw: String(wad / 10n ** 12n),
+    circulatingSupplyRaw: circulating !== null && circulating >= 0n ? String(circulating) : null,
+    circulatingMarketCapUsdlRaw: circulating !== null && circulating >= 0n ? value(String(circulating)) : null,
+    totalSupplyValuationUsdlRaw: value(stats.totalSupplyRaw),
+    realUsdlBalanceRaw: reserve >= 0n ? String(reserve) : stats.realUsdlBalanceRaw,
+    volume24hRaw: String(BigInt(stats.volume24hRaw) + BigInt(row.usdlAmountRaw)),
+    buys24h: String(BigInt(stats.buys24h) + BigInt(buy)), sells24h: String(BigInt(stats.sells24h) + BigInt(!buy)),
+    txCount24h: stats.txCount24h && String(BigInt(stats.txCount24h) + 1n),
+    priceChangeBps5m: change(stats.priceChangeBps5m), priceChangeBps1h: change(stats.priceChangeBps1h),
+    priceChangeBps6h: change(stats.priceChangeBps6h), priceChangeBps24h: change(stats.priceChangeBps24h) };
+}

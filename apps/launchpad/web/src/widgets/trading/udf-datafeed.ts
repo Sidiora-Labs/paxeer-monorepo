@@ -16,7 +16,7 @@ import type {
   ResolutionString,
 } from '../../../public/charting_library/charting_library';
 
-const POLL_INTERVAL = 10_000;
+const POLL_INTERVAL = 1000;
 export const CHART_WINDOW_CANDLES = 5000;
 export const CHART_METADATA_DEADLINE_MS = 15000;
 
@@ -626,7 +626,8 @@ export type ChartReplayBinding = {
   signal: AbortSignal;
 };
 export interface ChartMarketSource {
-  getSnapshot(): { firstStateReady: boolean; noTradesYet: boolean };
+  getSnapshot(): { firstStateReady: boolean; noTradesYet: boolean; fill?: import('@/core/market/live-fill').LiveFill };
+  subscribeCandles?(options: import('@/core/realtime/data-stream').MarketTopicSubscription): () => void;
   subscribe(listener: () => void): () => void;
 }
 let chartReplayBinding: ChartReplayBinding | undefined;
@@ -680,6 +681,7 @@ type ReplayChartSubscription = {
   retries: number;
   lastTime: number;
   lastBarKey: string;
+  provisional?: Bar;
   freshness: ChartFreshness;
 };
 
@@ -1555,6 +1557,8 @@ export function createReplayUdfDatafeed(
       sub.reset();
       return;
     }
+    if (sub.provisional && sub.provisional.time > bar.time) return;
+    sub.provisional = undefined;
     sub.lastTime = bar.time;
     const key = barKey(bar);
     if (emit && key !== sub.lastBarKey && current(sub)) {
@@ -1862,14 +1866,14 @@ export function createReplayUdfDatafeed(
     sub.pendingBytes = 0;
   }
   function schedulePoll(sub: ReplayChartSubscription, immediate = false) {
-    if (!current(sub) || sub.timer !== undefined) return;
+    if (!current(sub) || sub.timer !== undefined || (typeof document !== 'undefined' && document.hidden)) return;
     const delay = Math.max(
       marketRetryPace.delay(historyError) || 0,
       immediate
         ? 0
         : Math.max(
-            5000,
-            Math.min(60000, POLL_INTERVAL * 2 ** Math.min(sub.failures, 3)) *
+            market?.subscribeCandles ? 1000 : 5000,
+            Math.min(60000, (market?.subscribeCandles ? POLL_INTERVAL : 10000) * 2 ** Math.min(sub.failures, 3)) *
               (0.9 + Math.random() * 0.2)
           )
     );
@@ -1951,6 +1955,43 @@ export function createReplayUdfDatafeed(
     }
     if (marketState && !marketState.firstStateReady) {
       notify(sub, 'connecting');
+      return;
+    }
+    if (market?.subscribeCandles && sub.waitingForCandle) {
+      notify(sub, 'connecting');
+      schedulePoll(sub);
+      return;
+    }
+    if (market?.subscribeCandles) {
+      const topic = 'market.candles.' + poolAddress.toLowerCase() + '.' + resolutionToWsTimeframe(sub.resolution);
+      const controller = new AbortController();
+      sub.operation = controller;
+      const accept = (entry: V2ContractTypes['TopicSnapshot']['topics'][number]) => {
+        if (!current(sub) || controller.signal.aborted || entry.topic !== topic) return;
+        const candle = decodeV2Contract('Candle', entry.payload);
+        if (entry.revision !== candle.revision) throw new Error('Chart snapshot revision mismatch');
+        observe(sub, entry.watermark);
+        applyCandle(sub, candle);
+      };
+      const release = market.subscribeCandles({
+        topics: [topic], signal: controller.signal,
+        onSnapshot: snapshot => snapshot.topics.forEach(accept),
+        onEvent: accept,
+        onHeartbeat: () => receiveStreamFrame(sub),
+        onStatus: status => {
+          if (status.state === 'live') {
+            clearTimeout(sub.timer);
+            sub.timer = undefined;
+            notify(sub, 'live');
+            receiveStreamFrame(sub);
+          } else if (status.state === 'stale' || status.state === 'resync-required') {
+            notify(sub, 'degraded', 'Live updates are reconnecting');
+            schedulePoll(sub);
+          }
+        },
+        onError: () => { notify(sub, 'degraded', 'Live updates are reconnecting'); schedulePoll(sub); },
+      });
+      controller.signal.addEventListener('abort', release, { once: true });
       return;
     }
     const binding = chartReplayBinding;
@@ -2187,6 +2228,28 @@ export function createReplayUdfDatafeed(
     const changed =
       next.firstStateReady !== marketState?.firstStateReady ||
       next.noTradesYet !== marketState?.noTradesYet;
+    if (next.fill && next.fill !== marketState?.fill) {
+      const { row, price } = next.fill;
+      const close = displayRatio(price.numerator, price.denominator, mode === 'mcap' ? _supply : undefined);
+      for (const sub of subscriptions.values()) {
+        const period = resolutionToSeconds(sub.resolution) * 1000;
+        const time = Math.floor(Date.parse(price.source.observedAt) / period) * period;
+        if (!Number.isFinite(time) || time < sub.lastTime || !current(sub)) continue;
+        let previous = sub.provisional;
+        for (const candle of visibleCandles.values()) {
+          if (candle.interval !== resolutionToWsTimeframe(sub.resolution)) continue;
+          const start = Date.parse(candle.start);
+          if (start <= time && (!previous || start > previous.time)) previous = drawn(candle);
+        }
+        const volume = Number(row.usdlAmountRaw) / 1e6;
+        const open = previous?.close ?? close;
+        const bar = previous?.time === time
+          ? { ...previous, close, high: Math.max(previous.high, close), low: Math.min(previous.low, close), volume: previous.volume + volume }
+          : { time, open, close, high: Math.max(open, close), low: Math.min(open, close), volume };
+        sub.provisional = bar;
+        sub.tick(bar);
+      }
+    }
     marketState = next;
     if (changed) for (const sub of subscriptions.values()) void recover(sub, true);
   });
@@ -2198,7 +2261,11 @@ export function createReplayUdfDatafeed(
   replayBindingListeners.add(sessionChanged);
   const visible = () => {
     if (document.visibilityState === 'hidden') {
-      for (const sub of subscriptions.values()) clearLiveness(sub);
+      for (const sub of subscriptions.values()) {
+        cancelReplay(sub);
+        clearTimeout(sub.timer);
+        sub.timer = undefined;
+      }
     } else if (document.visibilityState === 'visible') {
       marketRetryPace.retryNow(historyError);
       marketRetryPace.retryNow(annotationError);

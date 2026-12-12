@@ -199,6 +199,7 @@ export function tradeFeeAsset(isBuy: boolean, usdl: Address, token: Address, tok
   return { address: isBuy ? usdl : token, decimals: isBuy ? 6 : tokenDecimals };
 }
 export interface ActualFill {
+  swap?: import('@/core/market/live-fill').SwapEvidence;
   inputRaw: bigint;
   outputRaw: bigint;
   feeRaw: bigint;
@@ -959,6 +960,8 @@ export class ChainTradeProvider {
     if (this.fills.size >= 200 && !this.fills.has(attempt.txHash.toLowerCase()))
       this.fills.delete(this.fills.keys().next().value!);
     this.fills.set(attempt.txHash.toLowerCase(), {
+      swap: { blockHash: receipt.blockHash, transactionIndex: receipt.transactionIndex,
+        emitter: swapLogs[0].address, logIndex: swapLogs[0].logIndex, timestamp: fill.timestamp, price: fill.price },
       inputRaw: fill.amountIn,
       outputRaw: fill.amountOut,
       feeRaw: fill.fee,

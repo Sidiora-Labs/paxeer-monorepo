@@ -1,0 +1,69 @@
+import {createRoot} from 'react-dom/client';
+import {useSyncExternalStore} from 'react';
+import {SdkClient} from '@kindle/sdk';
+import {encodeAbiParameters,encodeFunctionData,keccak256,stringToHex,pad} from 'viem';
+import {ChainTradeProvider,tradeRouterAbi,transactionFingerprint} from '@/widgets/trading/transaction-controls/providers';
+import {onReceipt,publishReceipt} from '@/core/market/live-fill';
+import {MarketSession} from '@/page-modules/token/market-session';
+import {MarketTradeFeed} from '@/page-modules/token/market-trade-feed';
+import {statsSpotPrice,statsMarketCap} from '@/core/market/pool-stats-display';
+import {createReplayUdfDatafeed} from '@/widgets/trading/udf-datafeed';
+
+const {wire}=window;
+const pool=wire.provenance.pool;
+const tick=wire.liveFrames[0];
+const {sender,position}=tick.payload;
+const [base,quote]=['baseAsset','quoteAsset'].map(k=>wire.snapshot.body.data.snapshot.topics[0].payload[k].address);
+const stream=location.origin.replace('http','ws');
+const client=new SdkClient({apiOrigin:location.origin,identityOrigin:location.origin,mediaOrigin:location.origin,streamOrigin:stream,approvedStreamOrigins:[stream],production:false});
+let socket;
+window.WebSocket=class extends WebSocket { constructor(...args){super(...args);socket=this} };
+const session=new MarketSession(client,pool,undefined,true);
+onReceipt(fill=>session.receipt(fill));
+const feed=createReplayUdfDatafeed(pool,'price',undefined,undefined,undefined,undefined,undefined,undefined,{
+  getSnapshot:session.getSnapshot,subscribe:session.subscribe,
+  // The independent candle producer stays silent until after the measurement.
+  subscribeCandles:()=>()=>{}
+});
+function Page(){
+  const state=useSyncExternalStore(session.subscribe,session.getSnapshot);
+  return <main data-status={state.stream}>
+    <output id="price">{statsSpotPrice(state.stats).value}</output>
+    <output id="cap">{statsMarketCap(state.stats).value}</output>
+    <output id="candle"/>
+    <MarketTradeFeed pool={{chainId:'125',poolAddress:pool,tokenAddress:base}} token={{address:base,decimals:6,decimalsQuality:'verified'}} rows={state.rows} watermark={state.watermark} contiguous />
+  </main>
+}
+createRoot(document.querySelector('#root')).render(<Page/>);
+feed.subscribeBars({},'5',bar=>{document.querySelector('#candle').textContent=String(bar.close)},'test');
+session.start();
+
+const hash=position.transactionHash,blockNumber=BigInt(position.height),blockHash=position.blockHash;
+const input=encodeFunctionData({abi:tradeRouterAbi,functionName:'buy',args:[pool,1000000n,1n,2000000000n]});
+const tx={from:sender,to:pool,input,value:0n,hash};
+const log={address:pool,transactionHash:hash,blockHash,blockNumber,logIndex:1,removed:false,
+ topics:[keccak256(stringToHex('Swap(bytes32,address,bool,uint256,uint256,uint256,uint256,uint256,uint256)')),pad(pool),pad(sender)],
+ data:encodeAbiParameters(['bool',...Array(6).fill('uint256')].map(type=>({type})),[true,1000000n,95000000n,100n,11000000000000000n,BigInt(Date.parse(tick.occurredAt)/1000),blockNumber])};
+const calls=[];
+const rpc={scope:()=>rpc,getChainId:async()=>125,getBlock:async()=>({hash:blockHash}),getTransaction:async()=>tx,getCode:async()=>'0x01',
+ readContract:async({functionName})=>({isRegisteredPool:true,tokenAddress:base,decimals:6})[functionName],
+ getTransactionReceipt:async({hash})=>{calls.push(hash);return {transactionHash:hash,blockNumber,blockHash,transactionIndex:0,status:'success',logs:[log]}}};
+const provider=new ChainTradeProvider(rpc,undefined,{router:pool,quoter:pool,registry:pool,emitter:pool,usdl:quote,pins:[{address:pool,runtimeHash:keccak256('0x01')}]});
+window.measure=async source=>{
+  const times={},before={};
+  for(const id of ['price','cap','candle'])before[id]=document.getElementById(id).textContent;
+  const start=performance.now();
+  if(source==='stream')socket.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(tick)}));
+  else {
+    await provider.readReceipt({chainId:125,txHash:hash,from:sender,action:'buy',actionFingerprint:transactionFingerprint(pool,input)});
+    if(calls.length!==1||calls[0]!==hash)throw Error('Unexpected wallet read');
+    publishReceipt(sender,hash,quote,provider.fills.get(hash));
+  }
+  while(performance.now()-start<1500){
+    await new Promise(requestAnimationFrame);
+    for(const id in before)if(document.getElementById(id).textContent!==before[id])times[id]??=performance.now()-start;
+    if(document.querySelector('[data-market-trade-key="125:'+hash+':1"]'))times.row??=performance.now()-start;
+    if(Object.keys(times).length===4)break;
+  }
+  return times;
+};
