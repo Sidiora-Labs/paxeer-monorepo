@@ -40,9 +40,11 @@ func supportedResolutions() []string {
 
 // Unknown resolution is deliberately empty; callers must reject it.
 func resolutionToTimeframe(s string) string { return resolutionMap[s] }
+
+var intervalSeconds = map[string]int64{"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400, "1w": 604800}
+
 func ResolutionSeconds(s string) (int64, error) {
-	m := map[string]int64{"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400, "1w": 604800}
-	v, ok := m[resolutionToTimeframe(s)]
+	v, ok := intervalSeconds[resolutionToTimeframe(s)]
 	if !ok {
 		return 0, fmt.Errorf("unsupported resolution")
 	}

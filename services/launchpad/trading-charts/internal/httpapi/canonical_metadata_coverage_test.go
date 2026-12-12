@@ -66,7 +66,7 @@ CREATE TABLE indexer.indexer_canonical_creations_v1(pool text PRIMARY KEY,payloa
 	if _, err := pool.Exec(ctx, `INSERT INTO indexer.indexer_canonical_creations_v1 VALUES($1,$2)`, devPool, payload); err != nil {
 		t.Fatal(err)
 	}
-	source := CanonicalPoolMetadataSource{Pool: pool, Chain: reader}
+	source := *NewCanonicalPoolMetadataSource(pool, reader)
 	resolved, err := source.Resolve(ctx, devPool)
 	if err != nil || resolved.Name != "Canonical Chart Token" || resolved.Symbol != "CCT" || resolved.Decimals == nil || *resolved.Decimals != 6 || resolved.TotalSupplyRaw == nil || string(*resolved.TotalSupplyRaw) != supply.String() || resolved.SourcePosition == nil || *resolved.SourcePosition != position {
 		t.Fatalf("canonical token metadata: %+v, %v", resolved, err)

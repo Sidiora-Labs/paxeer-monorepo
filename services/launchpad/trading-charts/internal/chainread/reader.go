@@ -14,6 +14,7 @@ import (
 	"math/big"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common/hexutil"
@@ -84,8 +85,16 @@ func (r Reader) CallAt(ctx context.Context, height int64, blockHash string, call
 		return nil, ErrConflict
 	}
 	out := make([][]byte, len(calls))
+	// These independent reads share the same before/after identity checks.
+	// Keep result and error order deterministic even when RPCs finish out of order.
+	var group sync.WaitGroup
+	errs := make([]error, len(calls))
 	for i, call := range calls {
-		if out[i], err = r.RPC.CallContract(ctx, call, big.NewInt(height)); err != nil {
+		group.Go(func() { out[i], errs[i] = r.RPC.CallContract(ctx, call, big.NewInt(height)) })
+	}
+	group.Wait()
+	for _, err := range errs {
+		if err != nil {
 			return nil, err
 		}
 	}

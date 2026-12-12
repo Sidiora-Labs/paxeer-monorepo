@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -111,13 +112,37 @@ func boundedChartJSON(ctx context.Context, client *http.Client, endpoint string,
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("chart upstream unavailable: HTTP %d", response.StatusCode)
 	}
-	raw, err := io.ReadAll(io.LimitReader(response.Body, 16*1024*1024+1))
-	if err != nil {
+	const maxPage = 16 << 20
+	// Read into the same immutable string backing decoded candle fields.
+	var buf strings.Builder
+	if response.ContentLength > 0 && response.ContentLength <= maxPage {
+		buf.Grow(int(response.ContentLength))
+	}
+	// Chunked pages carry no size hint. Once a page is large, grow
+	// geometrically instead of copying the accumulated page at every 25%.
+	limited := io.LimitReader(response.Body, maxPage+1)
+	if response.ContentLength < 0 && schema == "CandlesResponse" {
+		for _, n := range []int64{128 << 10, 2 << 20, 10 << 20} {
+			buf.Grow(int(n) - buf.Len())
+			_, err = io.CopyN(&buf, limited, n-int64(buf.Len()))
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				return fmt.Errorf("chart upstream read failed: %w", err)
+			}
+		}
+	}
+	if _, err = io.Copy(&buf, limited); err != nil {
 		return fmt.Errorf("chart upstream read failed: %w", err)
 	}
-	if len(raw) > 16*1024*1024 {
+	if buf.Len() > maxPage {
 		return errors.New("chart upstream response too large")
 	}
+	if page, ok := dst.(*interfaces.CandlesResponse); ok && schema == "CandlesResponse" && canonicalPage(buf.String(), page) {
+		return nil
+	}
+	raw := []byte(buf.String())
 	if schema == "PoolDetailResponse" {
 		raw, err = normalizePoolMetadataJSON(raw)
 		if err != nil {
@@ -281,8 +306,24 @@ func normalizePoolMetadataJSON(raw []byte) ([]byte, error) {
 // block. Chain reads are bound to the node-reported block hash (chainread):
 // on Paxeer the indexer records CometBFT block hashes.
 type CanonicalPoolMetadataSource struct {
-	Pool  *pgxpool.Pool
-	Chain *chainread.Reader
+	Pool     *pgxpool.Pool
+	Chain    *chainread.Reader
+	verified *symbolCache
+}
+
+type symbolEntry struct {
+	digest  [32]byte
+	token   interfaces.Token
+	expires time.Time
+}
+
+type symbolCache struct {
+	sync.Mutex
+	byPool map[string]symbolEntry
+}
+
+func NewCanonicalPoolMetadataSource(pool *pgxpool.Pool, chain *chainread.Reader) *CanonicalPoolMetadataSource {
+	return &CanonicalPoolMetadataSource{Pool: pool, Chain: chain, verified: &symbolCache{byPool: make(map[string]symbolEntry)}}
 }
 
 func (s CanonicalPoolMetadataSource) Resolve(ctx context.Context, pool string) (interfaces.Token, error) {
@@ -322,6 +363,17 @@ func (s CanonicalPoolMetadataSource) Resolve(ctx context.Context, pool string) (
 	if err != nil {
 		return token, err
 	}
+	// The creation block is immutable. Re-read and bind the entire canonical
+	// fact on every hit so a correction or removal takes effect immediately.
+	digestKey := sha256.Sum256(raw)
+	if cache := s.verified; cache != nil {
+		cache.Lock()
+		cached, ok := cache.byPool[pool]
+		cache.Unlock()
+		if ok && cached.digest == digestKey && time.Now().Before(cached.expires) {
+			return cached.token, nil
+		}
+	}
 	blockHash := strings.ToLower(fact.Position.BlockHash)
 	address := common.HexToAddress(fact.Token)
 	values, err := s.Chain.CallAt(ctx, int64(height), blockHash, []ethereum.CallMsg{{To: &address, Data: []byte{0x06, 0xfd, 0xde, 0x03}}, {To: &address, Data: []byte{0x95, 0xd8, 0x9b, 0x41}}, {To: &address, Data: []byte{0x31, 0x3c, 0xe5, 0x67}}, {To: &address, Data: []byte{0x18, 0x16, 0x0d, 0xdd}}})
@@ -348,7 +400,22 @@ func (s CanonicalPoolMetadataSource) Resolve(ctx context.Context, pool string) (
 	digest := sha256.Sum256(append(append(append([]byte(pool+":"+fact.Token+":"+blockHash), values[0]...), values[1]...), append(values[2], values[3]...)...))
 	revision := interfaces.UInt256(new(big.Int).SetBytes(digest[:]).String())
 	token = interfaces.Token{Address: strings.ToLower(fact.Token), Name: name, Symbol: symbol, Decimals: &decimals, DecimalsQuality: qualityVerified, MetadataRevision: revision, SourcePosition: &fact.Position, SupplyQuality: qualityVerified, TotalSupplyRaw: &total}
-	return normalizeTokenMetadata(token), nil
+	token = normalizeTokenMetadata(token)
+	if cache := s.verified; cache != nil {
+		cache.Lock()
+		if len(cache.byPool) >= 128 {
+			var oldest string
+			for k, v := range cache.byPool {
+				if oldest == "" || v.expires.Before(cache.byPool[oldest].expires) {
+					oldest = k
+				}
+			}
+			delete(cache.byPool, oldest)
+		}
+		cache.byPool[pool] = symbolEntry{digestKey, token, time.Now().Add(time.Minute)}
+		cache.Unlock()
+	}
+	return token, nil
 }
 func decodeMetadataString(raw []byte) (string, error) {
 	if len(raw) < 64 {
