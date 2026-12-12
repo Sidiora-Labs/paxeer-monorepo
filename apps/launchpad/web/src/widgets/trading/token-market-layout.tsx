@@ -12,6 +12,7 @@ import { useMarketLive } from '@/page-modules/token/market-session-context';
 import { priceNumber } from '@/page-modules/token/market-presentation';
 import { HotCalloutsPanel } from '@/widgets/social/hot-callouts-panel';
 import TokenHeader from '@/widgets/coin/token-header';
+import { ChartTradeHeight } from '@/widgets/coin/chart-toolbar';
 import FreshnessNotice from '@/widgets/coin/freshness-notice';
 import StatsAuditPanel from '@/widgets/coin/stats-audit-panel';
 import PoolInfoCard from '@/widgets/coin/pool-info-card';
@@ -25,7 +26,9 @@ import type { InitialPoolStreams } from '@/core/clients/livestream-api';
 import type { InitialChainRevenue } from '@/widgets/holder-rewards/chain-revenue-reader';
 import TradePanel from './trade-panel';
 import LiveStream from './live-stream';
-const TvChart = dynamic(() => import('./tv-chart'), { ssr: false, loading: PriceChartSkeleton });
+// Keep the server-rendered preview mounted during hydration. Only the
+// vendor script and iframe are deferred, inside TvChart.
+import TvChart from './tv-chart';
 
 function PriceChartSkeleton() {
   return <Skeleton variant="block" className="h-[calc(var(--sl-space)*164)] lg:h-[calc(var(--sl-space)*150)]" label="price chart" />;
@@ -134,7 +137,7 @@ export function CoinIndexing({ poolAddress, trading }: { poolAddress: string; tr
 }
 
 /** Coin page: hot callouts column, main column (header, chart, tabs) and the right rail; stacks to a single column with the trade drawer on small screens. */
-export default function TokenMarketLayout({ poolAddress, initialStreams, initialRevenue, registry = readPoolRegistry }: { poolAddress: string; initialStreams?: InitialPoolStreams; initialRevenue?: InitialChainRevenue; registry?: PoolRegistryReader }) {
+export default function TokenMarketLayout({ poolAddress, initialChart, initialStreams, initialRevenue, registry = readPoolRegistry }: { poolAddress: string; initialChart?: import('@/page-modules/token').CoinInitialSnapshot['chart']; initialStreams?: InitialPoolStreams; initialRevenue?: InitialChainRevenue; registry?: PoolRegistryReader }) {
   const snapshot = usePoolSnapshot(poolAddress);
   const data = snapshot.data ?? null;
   const pool = data?.pool.poolAddress ?? null;
@@ -215,7 +218,10 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
       </PremiumErrorBoundary>
     </div>
   );
-  const notice = !settled ? null : <FreshnessNotice freshness={live.freshness} stream={live.state.stream} error={live.state.error} noTradesYet={live.state.noTradesYet} onReconnect={() => { void live.session.start(); }} />;
+  const updatesPaused = !!pool && !live.state.noTradesYet &&
+    (!!live.state.error || live.freshness === 'reconnecting' ||
+      (live.freshness === 'unavailable' && !['idle', 'loading'].includes(live.state.stream)));
+  const notice = !settled || updatesPaused ? null : <FreshnessNotice freshness={live.freshness} stream={live.state.stream} error={live.state.error} noTradesYet={live.state.noTradesYet} onReconnect={() => { void live.session.start(); }} />;
   return (
     <div
       data-market-pool={poolAddress.toLowerCase()}
@@ -235,7 +241,19 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
             <PremiumErrorBoundary area="Token header"><TokenHeader poolAddress={poolAddress} liveStats={liveStats} livePrice={price} now={live.now} notice={notice} noTradesYet={live.state.noTradesYet} /></PremiumErrorBoundary>
             <PremiumErrorBoundary area="TvChart">
               <Suspense fallback={<PriceChartSkeleton />}>
-                {marketPool ? <TvChart poolAddress={marketPool} symbol={data?.token?.symbol} market={live.session} stale={chartStale} staleSourceTime={chartSourceTime} /> : <PriceChartSkeleton />}
+                {marketPool ? (
+                  <ChartTradeHeight.Provider value={live.state.rows?.[0]?.position.height ?? null}>
+                    <TvChart
+                      onReconnect={updatesPaused ? () => { void live.session.start(); } : undefined}
+                      initialChart={initialChart}
+                      poolAddress={marketPool}
+                      symbol={data?.token?.symbol}
+                      market={live.session}
+                      stale={chartStale}
+                      staleSourceTime={chartSourceTime}
+                    />
+                  </ChartTradeHeight.Provider>
+                ) : <PriceChartSkeleton />}
               </Suspense>
             </PremiumErrorBoundary>
           </div>

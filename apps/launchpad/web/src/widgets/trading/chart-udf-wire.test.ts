@@ -179,7 +179,7 @@ describe('core/trading-charts v2 UDF documents through the chart datafeed', () =
         feed.resolveSymbol(pool, resolve, resolve)
       );
       expect(info).toMatchObject({
-        name: pool,
+        name: 'LT549002/USDL',
         ticker: pool,
         description: 'LiveTest549002',
         type: 'token',

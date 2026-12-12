@@ -26,6 +26,7 @@ export interface ChartToolbarProps {
   onMarkersChange: (enabled: boolean) => void;
   markerActors: readonly ChartMarkerActor[];
   freshness: ChartFreshness;
+  loading?: boolean;
   /** The pool's envelope answered quality `stale`: the canonical source is behind, so the chart is not live. */
   stale?: boolean;
   /** The chain time that stale envelope stands at (the pool snapshot watermark's observedAt), shown as "Data as of". */
@@ -58,7 +59,7 @@ export function freshnessLabel(status: ChartFreshness['connectionStatus']): stri
   }
 }
 
-export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, mcapDisabledReason, markers, onMarkersChange, markerActors, freshness, stale = false, staleSourceTime = null, noTrades, waitingForFirstTrade, onRetry, className }: ChartToolbarProps) {
+export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, mcapDisabledReason, markers, onMarkersChange, markerActors, freshness, loading, stale = false, staleSourceTime = null, noTrades, waitingForFirstTrade, onRetry, className }: ChartToolbarProps) {
   const primary = CHART_INTERVALS.filter(option => option.primary);
   const secondary = CHART_INTERVALS.filter(option => !option.primary);
   const activeSecondary = secondary.find(option => option.value === interval);
@@ -79,7 +80,7 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
   const streamLive = freshness.connectionStatus === 'live';
   const live = !waitingForTrades && streamLive && asOf === null;
   // The retry follows the connection: offered while the stream is not live, unless the chart is closed or waits for a first trade.
-  const canRetry = !quiet && !waitingForTrades && !streamLive && freshness.connectionStatus !== 'closed';
+  const canRetry = !loading && !quiet && !waitingForTrades && !streamLive && freshness.connectionStatus !== 'closed';
   const row = useScrollEdges<HTMLDivElement>(segments.length);
 
   return (
@@ -128,15 +129,15 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
         what the controls leave: the block line ends in an ellipsis and keeps its full text in its title.
       */}
       <div role="status" aria-live="polite" className="flex min-w-0 shrink! grow basis-[min-content] flex-nowrap items-center justify-end gap-2 whitespace-nowrap text-xs text-text-faint">
-        {!quiet ? <span className={cn('inline-flex shrink-0 items-center gap-1.5', live && 'text-success')}>
+        {loading || !quiet ? <span className={cn('inline-flex shrink-0 items-center gap-1.5', live && 'text-success')}>
           <span aria-hidden="true" className={cn('size-1.5 rounded-pill', live ? 'bg-success' : !waitingForTrades && freshness.connectionStatus === 'offline' ? 'bg-danger' : 'bg-text-faint')} />
-          {waitingForTrades ? 'Waiting for trades' : asOf !== null ? (
+          {loading ? 'Loading...' : waitingForTrades ? 'Waiting for trades' : asOf !== null ? (
             <span data-freshness-label className="text-text-muted">Data as of <time dateTime={asOf}>{dataAsOfTime(asOf)}</time></span>
           ) : (
             <span data-freshness-label>{freshnessLabel(freshness.connectionStatus)}</span>
           )}
         </span> : null}
-        {freshness.lastSourceHeight !== null ? (
+        {!loading && freshness.lastSourceHeight !== null ? (
           <span className="hidden w-0 min-w-0 max-w-fit grow sm:flex">
             <span data-numeric title={`Last update at block ${freshness.lastSourceHeight}`} className="hidden min-w-0 truncate tabular-nums xl:inline">Last update at block {freshness.lastSourceHeight}</span>
             <span data-numeric title={`Last update at block ${freshness.lastSourceHeight}`} className="hidden min-w-0 truncate tabular-nums sm:inline xl:hidden">Block {freshness.lastSourceHeight}</span>

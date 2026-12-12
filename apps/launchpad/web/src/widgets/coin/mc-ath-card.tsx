@@ -15,7 +15,7 @@ import { useAllTimeHigh } from '@/core/market/use-all-time-high';
 export function useMarketCapAllTimeHigh(poolAddress: string, liveStats: PoolStats | null, inView: boolean) {
   const snapshot = usePoolSnapshot(poolAddress);
   const stats = liveStats ?? snapshot.data?.stats ?? null;
-  const history = useAllTimeHigh(poolAddress, snapshot.data?.createdAt, inView);
+  const history = useAllTimeHigh(snapshot.data?.pool.poolAddress ?? '', snapshot.data?.createdAt, inView);
   const token = snapshot.data?.token;
   const high = history.covered ? allTimeHighMarketCap(history.data, stats, token?.decimalsQuality === 'verified' ? token.decimals : null) : null;
   const peak = useRef<{ pool: string; value: number }>({ pool: poolAddress.toLowerCase(), value: 0 });

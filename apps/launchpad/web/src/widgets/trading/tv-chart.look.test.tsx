@@ -95,6 +95,17 @@ const AppProviders = (await import('@/ui/providers/app-providers')).default;
 const { MarketClientProvider } = await import('@/page-modules/token/market-session-context');
 const { surfaceColor } = await import('@/core/app-foundation/surface-color');
 const { setColorMode } = await import('@/core/app-foundation/color-mode');
+// The stand-in supplies its own history, bypassing the datafeed's getBars.
+vi.mock('./udf-datafeed', async (importOriginal) => {
+  const feed = await importOriginal<typeof import('./udf-datafeed')>();
+  return {
+    ...feed,
+    createReplayUdfDatafeed: (...args: Parameters<typeof feed.createReplayUdfDatafeed>) => ({
+      ...feed.createReplayUdfDatafeed(...args),
+      openingBarCount: () => RecordingWidget.last?.bars ?? 0,
+    }),
+  };
+});
 const { default: TvChart } = await import('./tv-chart');
 const { CHART_DEFAULT_HEIGHT, CHART_MAX_HEIGHT, CHART_MIN_HEIGHT, defaultChartSettings, updateChartSettings } = await import('@/widgets/coin/use-chart-settings');
 
@@ -174,7 +185,6 @@ class RecordingWidget {
       dataReady: (callback?: () => void) => { callback?.(); return true; },
       onDataLoaded: () => watch(this.dataLoaded),
       onIntervalChanged: () => watch(this.intervalChanged as unknown[]),
-      exportData: () => Promise.resolve({ schema: [], data: Array.from({ length: this.bars }, (_, index) => new Float64Array([index])), displayedData: [] }),
       getPanes: () => [{ getHeight: () => this.paneHeight }],
       getTimeScale: () => ({
         barSpacing: () => scale.barSpacing,
