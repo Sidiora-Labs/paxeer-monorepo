@@ -1,4 +1,5 @@
 'use client';
+import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { useEffect,useRef,useState } from 'react';
 import { usePublicClient } from 'wagmi';
 import type { Hash, Transaction, TransactionReceipt } from 'viem';
@@ -37,9 +38,14 @@ export function useOptimisticReceipt(txHash:`0x${string}`|undefined,confirm?:Str
     setResult({});original.current=undefined;if(!txHash||!publicClient)return;
     const signal=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;let tries=0;let canonical:TransactionReceipt|undefined;let registering=false;let registered=false;
     const recovery=new ReceiptRecoveryScheduler(async(attempt,abort)=>{
-      if(await publicClient.getChainId()!==125)throw new EvidenceIntegrityError('Receipt chain conflict');
-      let receipt:TransactionReceipt;
-      try{receipt=await publicClient.getTransactionReceipt({hash:txHash});}catch(error){if(error instanceof Error&&/not found|could not be found/i.test(error.message))return undefined;throw error;}
+      const [chainId,receipt]=await Promise.all([
+        publicClient.getChainId(),
+        publicClient.getTransactionReceipt({hash:txHash}).catch(error=>{
+          if(error instanceof Error&&/not found|could not be found/i.test(error.message))return undefined;
+          throw error;
+        }),
+      ]);
+      if(chainId!==125)throw new EvidenceIntegrityError('Receipt chain conflict');
       if(!receipt)return undefined;
       const block=await publicClient.getBlock({blockNumber:receipt.blockNumber});
       if(abort.aborted)return undefined;
@@ -54,7 +60,7 @@ export function useOptimisticReceipt(txHash:`0x${string}`|undefined,confirm?:Str
         original.current={hash:txHash,transaction};
         recovery.watch({version:1,intentId:txHash,chainId:125,from:transaction.from,txHash,submittedAt:submittedAt.current.at,nonce:transaction.nonce,action:'receipt',actionFingerprint:transactionFingerprint(transaction.to??transaction.from,transaction.input,transaction.value)},update=>{if(signal.signal.aborted)return;if(update.receipt&&canonical)setResult({hash:txHash,receipt:canonical});else if(update.error)setResult({hash:txHash,error:update.error,quarantined:update.state==='quarantined'});});
         registered=true;
-      }catch(error){if(signal.signal.aborted)return;setResult({hash:txHash,error});timer=setTimeout(()=>void register(),Math.min(10000,500*2**Math.min(tries++,5)));}finally{registering=false;}
+      }catch(error){if(signal.signal.aborted)return;setResult({hash:txHash,error});timer=setTimeout(()=>void register(),tries++<5?PAXEER_BLOCK_MS:10000);}finally{registering=false;}
     };
     const retry=()=>{if(registered)recovery.wake(txHash);else{clearTimeout(timer);void register();}};retryRegistration.current=retry;
     void register();return()=>{if(retryRegistration.current===retry)retryRegistration.current=undefined;signal.abort();clearTimeout(timer);recovery.close();if(scheduler.current===recovery)scheduler.current=undefined;};

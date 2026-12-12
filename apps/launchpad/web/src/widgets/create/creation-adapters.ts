@@ -1,3 +1,4 @@
+import { receiptTiming } from '@/core/chain-timing';
 import { decodeEventLog, decodeFunctionData, encodeFunctionData, parseAbi, type Address, type Hex, type PublicClient, type WalletClient } from 'viem';
 import { address, hash, raw, resolveCreation, verifyCost, type Deployment, type Receipt } from './creation-domain';
 import { validateCreationDraft, type CreationDraftV2 } from './creation-storage';
@@ -123,12 +124,15 @@ export class ChainCreationAdapter {
   await this.assertWallet(expected);if(draft){if(targetRaw!=='1000000')throw new Error('Creation approval must match the exact protocol fee.');await this.admitCreation(draft,expected,'approval');}if(reviewExpiresAt!==undefined&&Date.now()>=reviewExpiresAt)throw new Error('Creation review expired before approval dispatch.');this.scope(expected);return this.wallet.writeContract({...request.request,chain:this.wallet.chain,account:expected.creator as Address});
  }
  async approvalProof(txHash:string,targetRaw:string,expected:AccountScope) {
-  const receipt=await this.client.waitForTransactionReceipt({hash:hash(txHash) as Hex,timeout:30000});this.scope(expected);
+  const receipt=await this.client.waitForTransactionReceipt({...receiptTiming,hash:hash(txHash) as Hex,timeout:30000});this.scope(expected);
   if(receipt.status!=='success')throw new Error('Approval reverted. Creation has not been submitted.');
-  const block=await this.client.getBlock({blockNumber:receipt.blockNumber});if(block.hash!==receipt.blockHash)throw new Error('Approval is no longer canonical.');
-  const tx=await this.client.getTransaction({hash:receipt.transactionHash});
+  const [block,tx,allowance]=await Promise.all([
+   this.client.getBlock({blockNumber:receipt.blockNumber}),
+   this.client.getTransaction({hash:receipt.transactionHash}),
+   this.client.readContract({address:this.deployment.usdl as Address,abi:erc20,functionName:'allowance',args:[expected.creator as Address,this.deployment.usdlSpender as Address],blockNumber:receipt.blockNumber}),
+  ]);
+  if(block.hash!==receipt.blockHash)throw new Error('Approval is no longer canonical.');
   if(tx.chainId!==125||address(tx.from)!==address(expected.creator)||!tx.to||address(tx.to)!==address(this.deployment.usdl)||tx.input!==encodeFunctionData({abi:erc20,functionName:'approve',args:[this.deployment.usdlSpender as Address,raw(targetRaw)]}))throw new Error('Approval transaction does not match the reviewed amount and spender.');
-  const allowance=await this.client.readContract({address:this.deployment.usdl as Address,abi:erc20,functionName:'allowance',args:[expected.creator as Address,this.deployment.usdlSpender as Address],blockNumber:receipt.blockNumber});
   if(receipt.transactionHash.toLowerCase()!==hash(txHash))throw new Error('Approval hash changed.');
   if(allowance!==raw(targetRaw))throw new Error('Mined approval allowance is insufficient.');
   if((await this.client.getBlock({blockNumber:receipt.blockNumber})).hash!==receipt.blockHash)throw new Error('Approval is no longer canonical.');this.scope(expected);
@@ -157,9 +161,11 @@ export class ChainCreationAdapter {
  async resolve(txHash:string,creator:string,signal?:AbortSignal,expectedDraft?:CreationDraftV2) {
   await this.assertChain(signal);const tx=hash(txHash) as Hex;
   const receipt=await this.client.getTransactionReceipt({hash:tx});
-  const canonical=await this.client.getBlock({blockNumber:receipt.blockNumber});
+  const [canonical,transaction]=await Promise.all([
+   this.client.getBlock({blockNumber:receipt.blockNumber}),
+   this.client.getTransaction({hash:tx}),
+  ]);
   if(canonical.hash!==receipt.blockHash)throw new Error('Creation receipt is not canonical.');
-  const transaction=await this.client.getTransaction({hash:tx});
   if(!transaction.to||address(transaction.to)!==address(this.deployment.router)||address(transaction.from)!==address(creator))throw new Error('Creation transaction scope does not match.');
   if(transaction.chainId!==125||receipt.transactionHash.toLowerCase()!==tx)throw new Error('Creation transaction chain or hash changed.');
   const input=decodeFunctionData({abi:routerAbi,data:transaction.input});
@@ -244,7 +250,7 @@ export class ChainCreationAdapter {
   try{return await this.wallet.writeContract(request)}catch(error){throw purchaseSubmissionError(error);}
  }
  async purchaseReceipt(txHash:string,quote:FirstPurchaseQuote) {
-  const receipt=await this.client.waitForTransactionReceipt({hash:hash(txHash) as Hex,timeout:30000});
+  const receipt=await this.client.waitForTransactionReceipt({...receiptTiming,hash:hash(txHash) as Hex,timeout:30000});
   const data=encodeFunctionData({abi:routerAbi,functionName:'buy',args:[quote.pool as Address,raw(quote.amountInRaw),raw(quote.minOutRaw),BigInt(Math.floor(quote.deadline/1000))]});
   const proof=await this.trade.readReceipt({intentId:quote.quoteId,chainId:125,from:quote.creator,txHash,submittedAt:0,action:'buy',actionFingerprint:transactionFingerprint(this.deployment.router,data)});
   if(!proof)throw new Error('Purchase receipt is unavailable.');return receipt;

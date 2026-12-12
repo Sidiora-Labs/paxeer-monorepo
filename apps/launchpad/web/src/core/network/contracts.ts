@@ -72,6 +72,7 @@ export function useReadErc20Allowance(args: { token: `0x${string}`; owner: `0x${
     abi: ERC20_ABI,
     functionName: 'allowance',
     args: [args.owner, args.spender],
+    query: { staleTime: 0 },
   });
 }
 
@@ -81,6 +82,7 @@ export function useReadErc20Balance(args: { token: `0x${string}`; account: `0x${
     abi: ERC20_ABI,
     functionName: 'balanceOf',
     args: [args.account],
+    query: { staleTime: 0 },
   });
 }
 

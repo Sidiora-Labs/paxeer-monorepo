@@ -1,4 +1,5 @@
 'use client';
+import { receiptTiming } from '@/core/chain-timing';
 import '@/widgets/rewards/rewards-presentation.css';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -77,7 +78,7 @@ export default function ChainRevenue({ poolAddress, initial }: { poolAddress: st
         : request.functionName === 'claimChainRevenueBatch'
           ? await wallet.writeContract({ ...request, account: address, chain })
           : await wallet.writeContract({ ...request, account: address, chain });
-      const receipt = await client.waitForTransactionReceipt({ hash });
+      const receipt = await client.waitForTransactionReceipt({ ...receiptTiming, hash });
       if (receipt.status !== 'success') throw new Error('Revenue transaction was not confirmed.');
       if (action !== 'open') {
         setData(currentData => currentData ? { ...currentData, epochs: currentData.epochs.map(row => epochs.includes(row.epoch) ? { ...row, claimed: true, claimable: 0n } : row) } : currentData);

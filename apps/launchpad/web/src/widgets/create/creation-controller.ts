@@ -1,3 +1,4 @@
+import { receiptTiming } from '@/core/chain-timing';
 import { fetchMetadataV2, type MetadataV2Patch } from '@/core/clients/metadata';
 import { metadataApiUrl } from '@/core/sdk-config';
 import { signOperation } from '@/core/operation-envelope';
@@ -618,7 +619,7 @@ export class CreationController {
         await this.chain.client.waitForTransactionReceipt({
           hash: attempt.createTxHash as `0x${string}`,
           timeout: 30000,
-          pollingInterval: 1500,
+          ...receiptTiming,
         });
         resolved = await this.chain.resolve(
           attempt.createTxHash,

@@ -278,31 +278,29 @@ export class ChainTradeProvider {
     alive(signal);
     if ((await client.getChainId()) !== 125)
       throw new EvidenceIntegrityError('wrong_chain');
-    for (const pin of this.deployment.pins) {
-      const code = await client.getCode({ address: pin.address, blockNumber });
-      if (!code || keccak256(code) !== pin.runtimeHash)
-        throw new EvidenceIntegrityError('deployment_code_mismatch');
-      if (pin.implementation) {
-        const slot = await client.getStorageAt({
+    await this.verifyPins(client, blockNumber);
+    alive(signal);
+  }
+  private async verifyPins(client: PublicClient, blockNumber: bigint) {
+    await Promise.all(this.deployment.pins.map(async (pin) => {
+      const [code, slot, impl] = await Promise.all([
+        client.getCode({ address: pin.address, blockNumber }),
+        pin.implementation && client.getStorageAt({
           address: pin.address,
           slot: implementationSlot,
           blockNumber,
-        });
+        }),
+        pin.implementation && client.getCode({ address: pin.implementation, blockNumber }),
+      ]);
+      if (!code || keccak256(code) !== pin.runtimeHash)
+        throw new EvidenceIntegrityError('deployment_code_mismatch');
+      if (pin.implementation) {
         if (!slot || !same(`0x${slot.slice(-40)}`, pin.implementation))
-          throw new EvidenceIntegrityError(
-            'deployment_implementation_mismatch',
-          );
-        const impl = await client.getCode({
-          address: pin.implementation,
-          blockNumber,
-        });
+          throw new EvidenceIntegrityError('deployment_implementation_mismatch');
         if (!impl || keccak256(impl) !== pin.implementationHash)
-          throw new EvidenceIntegrityError(
-            'deployment_implementation_code_mismatch',
-          );
+          throw new EvidenceIntegrityError('deployment_implementation_code_mismatch');
       }
-    }
-    alive(signal);
+    }));
   }
   async inspectPool(pool: Address, signal?: AbortSignal) {
     const blockNumber = await this.publicClient.getBlockNumber();
@@ -803,26 +801,24 @@ export class ChainTradeProvider {
     signal: AbortSignal,
   ): Promise<ReceiptEvidence | undefined> {
     alive(signal);
-    if (attempt.chainId !== 125 || (await client.getChainId()) !== 125)
+    const hash = attempt.txHash as Hash;
+    const [chainId, receipt] = await Promise.all([
+      client.getChainId(),
+      client.getTransactionReceipt({ hash }).catch((error) => {
+        if (error instanceof Error && /not found|could not be found/i.test(error.message))
+          return undefined;
+        throw error;
+      }),
+    ]);
+    if (attempt.chainId !== 125 || chainId !== 125)
       throw new EvidenceIntegrityError('receipt_chain_mismatch');
-    let receipt;
-    try {
-      receipt = await client.getTransactionReceipt({
-        hash: attempt.txHash as Hash,
-      });
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        /not found|could not be found/i.test(error.message)
-      )
-        return undefined;
-      throw error;
-    }
     alive(signal);
     if (!receipt) return undefined;
-    const canonical = await client.getBlock({
-      blockNumber: receipt.blockNumber,
-    });
+    const [canonical, tx] = await Promise.all([
+      client.getBlock({ blockNumber: receipt.blockNumber }),
+      client.getTransaction({ hash }),
+      receipt.status === 'success' && this.verifyPins(client, receipt.blockNumber),
+    ]);
     if (
       canonical.hash !== receipt.blockHash ||
       !same(receipt.transactionHash, attempt.txHash)
@@ -833,7 +829,6 @@ export class ChainTradeProvider {
       status: receipt.status,
       blockNumber: receipt.blockNumber,
     };
-    const tx = await client.getTransaction({ hash: attempt.txHash as Hash });
     if (
       !tx.to ||
       !same(tx.hash, attempt.txHash) ||
@@ -845,7 +840,6 @@ export class ChainTradeProvider {
       throw new EvidenceIntegrityError('receipt_action_mismatch');
     alive(signal);
     if (receipt.status === 'reverted') return evidence;
-    await this.verifyWithClient(client, receipt.blockNumber, signal);
     if (attempt.action === 'approve') {
       let decoded;
       try {
@@ -884,22 +878,24 @@ export class ChainTradeProvider {
       tx.value !== 0n
     )
       throw new EvidenceIntegrityError('swap_expected_action_mismatch');
-    const registered = await client.readContract({
-      address: this.deployment.registry,
-      abi: registryAbi,
-      functionName: 'isRegisteredPool',
-      args: [pool],
-      blockNumber: receipt.blockNumber,
-    });
+    const [registered, token] = await Promise.all([
+      client.readContract({
+        address: this.deployment.registry,
+        abi: registryAbi,
+        functionName: 'isRegisteredPool',
+        args: [pool],
+        blockNumber: receipt.blockNumber,
+      }),
+      client.readContract({
+        address: pool,
+        abi: poolAbi,
+        functionName: 'tokenAddress',
+        blockNumber: receipt.blockNumber,
+      }),
+    ]);
     if (!registered)
       throw new EvidenceIntegrityError('receipt_pool_unregistered');
     const poolId = `0x${pool.slice(2).toLowerCase().padStart(64, '0')}`;
-    const token = await client.readContract({
-      address: pool,
-      abi: poolAbi,
-      functionName: 'tokenAddress',
-      blockNumber: receipt.blockNumber,
-    });
     const swapTopic = keccak256(
       stringToHex(
         'Swap(bytes32,address,bool,uint256,uint256,uint256,uint256,uint256,uint256)',

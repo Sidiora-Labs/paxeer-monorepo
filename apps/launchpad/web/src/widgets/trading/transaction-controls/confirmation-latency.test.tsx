@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+import { expect, test, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  createPublicClient, encodeAbiParameters, encodeEventTopics, encodeFunctionData,
+  http, keccak256, parseAbi, parseAbiParameters, toHex, type Address,
+} from 'viem';
+import { chainTiming } from '@/core/chain-timing';
+import { ChainTradeProvider, tradeRouterAbi, transactionFingerprint } from './providers';
+import { TradeJourney } from './runtime';
+import { TransactionStatus } from './transaction-status';
+
+test('a wallet hash reaches confirmed in the trade panel within one second', async () => {
+  vi.useFakeTimers();
+  const start = Date.now();
+  const address = (n: number): Address => toHex(n, { size: 20 });
+  const [account, pool, router, registry, emitter, token, quoter] = [1, 2, 3, 4, 5, 6, 7].map(address);
+  const hash = toHex(1, { size: 32 });
+  const blockHash = toHex(2, { size: 32 });
+  const input = encodeFunctionData({
+    abi: tradeRouterAbi, functionName: 'buy', args: [pool, 10n, 19n, 9999999999n],
+  });
+  const log = {
+    address: emitter, transactionHash: hash, blockHash, blockNumber: '0x1',
+    transactionIndex: '0x0', logIndex: '0x0', removed: false,
+    topics: encodeEventTopics({
+      abi: parseAbi(['event Swap(bytes32 indexed poolId,address indexed sender,bool isBuy,uint256 amountIn,uint256 amountOut,uint256 fee,uint256 price,uint256 timestamp,uint256 blockNumber)']),
+      eventName: 'Swap', args: { poolId: toHex(2, { size: 32 }), sender: account },
+    }),
+    data: encodeAbiParameters(parseAbiParameters('bool,uint256,uint256,uint256,uint256,uint256,uint256'),
+      [true, 10n, 20n, 1n, 2n, 1n, 1n]),
+  };
+  const batches: string[][] = [];
+  type Request = { id: number; method: string; params: [{ to: string }] };
+  function read({ method, params }: Request) {
+    const height = Math.floor((Date.now() - start) / 440);
+    switch (method) {
+      case 'eth_chainId': return '0x7d';
+      case 'eth_getTransactionByHash':
+        return { hash, from: account, to: router, input, nonce: '0x1', value: '0x0' };
+      case 'eth_getTransactionReceipt':
+        return height < 1 ? null : {
+          transactionHash: hash, blockHash, blockNumber: '0x1', status: '0x1', logs: [log],
+        };
+      case 'eth_getBlockByNumber': return { hash: blockHash, number: '0x1', transactions: [] };
+      case 'eth_getCode': return '0x6001';
+      case 'eth_call':
+        return toHex(params[0].to === registry ? 1 : params[0].to === pool ? 6 : 18, { size: 32 });
+      default: throw new Error(method);
+    }
+  }
+  const client = createPublicClient({
+    ...chainTiming,
+    transport: http('https://fake.invalid', {
+      batch: true, retryCount: 0,
+      fetchFn: async (_, init) => {
+        const body = JSON.parse(String(init?.body));
+        const calls: Request[] = Array.isArray(body) ? body : [body];
+        batches.push(calls.map(call => call.method));
+        const replies = calls.map(call => ({ id: call.id, jsonrpc: '2.0', result: read(call) }));
+        await new Promise(resolve => setTimeout(resolve, 100));
+        return Response.json(Array.isArray(body) ? replies : replies[0]);
+      },
+    }),
+  });
+  const provider = new ChainTradeProvider(client, undefined, {
+    revision: 'fake', router, registry, emitter, quoter, spender: router, usdl: token,
+    pins: [router, registry, emitter, quoter].map(address => ({ address, runtimeHash: keccak256('0x6001') })),
+  });
+  const journey = new TradeJourney(provider, account, localStorage);
+  const panel = () => renderToStaticMarkup(<TransactionStatus journey={journey} state={journey.state} />);
+  try {
+    // Enter exactly where submit receives the wallet's hash, without signing.
+    const registered = journey['register'](hash, 'buy', transactionFingerprint(router, input));
+    expect(panel()).toContain('sent');
+    let confirmedAt = Infinity;
+    journey.subscribe(() => {
+      if (panel().includes('confirmed')) confirmedAt = Math.min(confirmedAt, Date.now() - start);
+    });
+    await vi.advanceTimersByTimeAsync(999);
+    await registered;
+    console.info({ confirmedAt, batches, requests: batches.flat().length });
+    expect(confirmedAt).toBeGreaterThanOrEqual(440);
+    expect(confirmedAt).toBeLessThan(1000);
+    expect(batches.flat().filter(method => method === 'eth_getTransactionReceipt')).toHaveLength(2);
+    expect(batches.length).toBeLessThanOrEqual(6);
+  } finally {
+    journey.close();
+    localStorage.clear();
+    vi.useRealTimers();
+  }
+});
