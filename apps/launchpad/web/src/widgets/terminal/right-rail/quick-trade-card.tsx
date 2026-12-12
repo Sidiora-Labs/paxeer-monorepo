@@ -86,7 +86,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
               : t.approveConfirming
                 ? { kind: 'approving', assetSymbol: spendSymbol }
                 : t.isPending
-                  ? { kind: 'confirming' }
+                  ? { kind: t.prompt === 'permit' ? 'permit' : 'confirming' }
                     : t.quoteUnavailable
                       ? { kind: 'quote-pending' }
                       : { kind: 'ready', side, tokenSymbol };
@@ -173,7 +173,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
         {tradeReady && t.hasAmount ? (
           <TradePreview side={side} tokenSymbol={tokenSymbol} tokenDecimals={t.tokenDecimals} outputRaw={t.quote?.outputRaw ?? null} minOutRaw={t.quote ? minOutRaw : null} impactBps={t.quote?.impactBps ?? null} quoteAge={t.quoteAge} loading={quoteLoading} />
         ) : null}
-        {tradeReady && t.quote ? <OrderTerms quote={t.quote} decimals={t.tokenDecimals} symbol={tokenSymbol} slippage={t.slippageBps} needsApproval={t.needsApproval} atomic={t.atomic} /> : null}
+        {tradeReady && t.quote ? <OrderTerms quote={t.quote} decimals={t.tokenDecimals} symbol={tokenSymbol} slippage={t.slippageBps} needsApproval={t.needsApproval} permit={t.permit} atomic={t.atomic} sequential={t.sequential} /> : null}
 
         <div role="status" aria-live="polite" className="flex flex-col gap-2 empty:hidden">
           {armed ? <NoticeBar tone="info" surface={1}>Getting a price for {armed.amount} {armed.side === 'buy' ? 'USDL' : tokenSymbol}...</NoticeBar> : null}
@@ -193,6 +193,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
         {action.kind === 'connect' || action.kind === 'sign-in'
           ? <Button variant="inverse" size="lg" fullWidth onClick={onAction}>{actionLabel(action)}</Button>
           : <ActionButton state={action} side={side} onClick={onAction} />}
+        {t.permit && t.needsApproval && <p className="text-xs text-text-muted">Sign a 2-minute permit for exactly {t.amount} {tokenSymbol}, then confirm the sale.</p>}
         <FeeFooter feePercent={t.feePercent} slippageBps={t.slippageBps} feeComponentsRaw={t.feeAmt} />
         <TransactionStatus journey={t.journey} state={t.journeyState} />
       </form>

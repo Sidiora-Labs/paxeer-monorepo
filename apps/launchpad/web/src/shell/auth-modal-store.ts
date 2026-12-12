@@ -3,6 +3,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 interface AuthModalState {
+  connectOnly?: boolean;
   open: boolean;
   reason: string | null;
 }
@@ -33,7 +34,8 @@ function getServerSnapshot(): AuthModalState {
 const reasonCopy: Record<string, string> = {
   watchlist: 'Sign in to save your watchlist',
   rewards: 'Sign in to see your rewards',
-  trade: 'Sign in to trade',
+  trade: 'Connect wallet to trade',
+  create: 'Connect a wallet to create your coin',
   'ticker-holdings': 'Sign in to see your holdings',
   'terminal-position': 'Sign in to see your position',
 };
@@ -46,7 +48,7 @@ export function readableReason(reason: string | null | undefined): string | null
 
 /** Open the sign-in modal from anywhere (event handlers, transports, non-React code). */
 export function openAuthModal(reason?: string): void {
-  state = { open: true, reason: readableReason(reason) };
+  state = { open: true, connectOnly: reason === 'trade' || reason === 'create', reason: readableReason(reason) };
   emit();
 }
 
@@ -57,6 +59,7 @@ export function closeAuthModal(): void {
 }
 
 export function useAuthModal(): {
+  connectOnly?: boolean;
   open: boolean;
   reason: string | null;
   openModal: (reason?: string) => void;
@@ -65,5 +68,5 @@ export function useAuthModal(): {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const openModal = useCallback((reason?: string) => openAuthModal(reason), []);
   const close = useCallback(() => closeAuthModal(), []);
-  return { open: snapshot.open, reason: snapshot.reason, openModal, close };
+  return { ...snapshot, openModal, close };
 }

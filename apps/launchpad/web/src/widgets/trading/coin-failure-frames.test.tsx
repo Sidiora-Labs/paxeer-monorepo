@@ -103,7 +103,7 @@ describe('coin page when the snapshot fails', () => {
     expect(container.querySelector('section[aria-label="Price chart"]')).not.toBeNull();
     expect(Array.from(container.querySelectorAll('[role="tab"]')).map(tab => tab.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Holders'), 'Trades', 'About', 'Callouts']));
     // The mobile trade CTA (hidden at lg by CSS only) asks a signed-out viewer to sign in.
-    expect(container.querySelector('[data-mobile-trade-cta="sign-in"]')?.textContent).toBe('Sign in to trade');
+    expect(container.querySelector('[data-mobile-trade-cta="sign-in"]')?.textContent).toBe('Connect wallet to trade');
     // Side card order: trade panel, stats, audit, pool information (with market cap vs ATH), creator, description.
     const rail = container.querySelector('aside[aria-label="Trade and coin details"]') as HTMLElement;
     const order = Array.from(rail.querySelectorAll('form[aria-label="Trade"], h2')).map(node => node.getAttribute('aria-label') ?? node.textContent);

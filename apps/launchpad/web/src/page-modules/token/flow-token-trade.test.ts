@@ -266,7 +266,7 @@ async function swapConnectWalletControlOpensAuthentication() {
     expect(connect.disabled).toBe(false);
     await act(async () => connect.click());
     expect(authentication?.open).toBe(true);
-    expect(authentication?.reason).toBe('Sign in to trade');
+    expect(authentication?.reason).toBe('Connect wallet to trade');
     await until(() => !view.host.textContent?.includes('Loading tokens...'));
   } finally { await view.close(); await replay.close(); await closeSurface(); }
 }

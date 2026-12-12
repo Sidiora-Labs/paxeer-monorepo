@@ -8,7 +8,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 const viewer = vi.hoisted(() => ({ current: null as string | null }));
 const openAuthModal = vi.hoisted(() => vi.fn());
 
-vi.mock('@/widgets/social/use-follow', () => ({ useViewerWallet: () => viewer.current }));
+vi.mock('wagmi', () => ({ useAccount: () => ({ isConnected: !!viewer.current }) }));
 vi.mock('@/shell/auth-modal-store', () => ({ openAuthModal }));
 vi.mock('./trade-panel', () => ({
   default: ({ presentation, onClose }: { presentation?: string; onClose?: () => void }) => (
@@ -43,7 +43,7 @@ test('fixedActionIsAccentFilledSignedOut', () => {
   const container = render(<MobileTradeDrawer poolAddress={POOL} />);
   const bar = container.querySelector('[data-mobile-trade-cta="sign-in"]')!;
   const action = bar.querySelector<HTMLButtonElement>('button')!;
-  expect(action.textContent).toBe('Sign in to trade');
+  expect(action.textContent).toBe('Connect wallet to trade');
   expect(classes(action)).toEqual(expect.arrayContaining(['bg-accent', 'text-on-accent', 'h-10', 'rounded-sm', 'w-full']));
   expect(classes(action).filter(name => /inverse|canvas|pill/.test(name))).toEqual([]);
   act(() => { action.click(); });

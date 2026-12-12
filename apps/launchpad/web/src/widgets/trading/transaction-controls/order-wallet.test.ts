@@ -33,6 +33,8 @@ it.each([false, true])('stops after a slow approval without changing the minimum
   });
   const swapData = vi.fn(() => '0x1234');
   const provider = {
+    // A token without EIP-2612 must retain the mined-approval path.
+    publicClient: { scope: () => ({ readContract: async () => { throw new Error('execution reverted'); } }) },
     deployment: { spender, router }, checkOrder: async () => ({ blockNumber: 10n }),
     walletClient: { request, account, chain }, readQuote: async () => quote, swapData,
     readAllowance: async () => { vi.setSystemTime(quote.expiresAt); return maxUint256; },

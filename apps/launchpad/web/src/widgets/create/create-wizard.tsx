@@ -764,7 +764,7 @@ export default function CreateWizard() {
     if (!address)
       return {
         label: 'Connect wallet to create',
-        onClick: () => openModal('Connect a wallet to create your coin.'),
+        onClick: () => openModal('create'),
       };
     if (chainId !== 125)
       return {

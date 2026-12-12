@@ -1,3 +1,4 @@
+import { permitRouterAbi, readPermit, signPermit } from './permit';
 import { BatchFailed, checkAtomic, loadBatch, type BatchRecord, approvalCall, sendAtomic, sendOrder, batchMode } from "./order-wallet";
 import { getAddress, maxUint256, encodeFunctionData, erc20Abi, type Hash } from 'viem';
 import type { AccountScope } from '@/core/wallet-sdk/session';
@@ -63,6 +64,7 @@ export interface JourneyState {
   quoteStatus?: 'idle' | 'requesting' | 'executable' | 'stale' | 'unavailable';
   quoteError?: string;
   signing: boolean;
+  prompt?: 'approval' | 'permit' | 'order';
   attempts: readonly RecoveryUpdate[];
   integrityError?: string;
   storageError?: string;
@@ -471,10 +473,13 @@ export class TradeJourney {
     const mode = needsApproval && await batchMode(wallet, account);
     const atomic = mode === 'atomic';
     const sequential = mode === 'sequential';
+    const permit = needsApproval && !mode && !context.isBuy
+      ? await readPermit(this.provider.publicClient.scope({ signal }), token, account)
+      : undefined;
     const approval = approvalCall(token, spender, atomic ? context.inputRaw : maxUint256);
-    const check = async (scope: AccountScope, approving: boolean) => {
+    const check = async (scope: AccountScope, approving: boolean, simulation = approval) => {
       const current = await this.provider.checkOrder(
-        context, minimum, deadline, signal, approving ? approval : undefined,
+        context, minimum, deadline, signal, approving ? simulation : undefined,
       ).catch(error => {
         if (!signal.aborted && this.state.quote === quote && priceChanged(error)) {
           this.patch({ quote: undefined, staleQuote: quote, staleQuoteReason: 'movement', quoteStatus: 'stale' });
@@ -490,7 +495,7 @@ export class TradeJourney {
         throw new Error('Check recent trades before submitting.');
     };
     signal.throwIfAborted();
-    return { quote, atomic, sequential, bps, submit: async (scope: AccountScope) => {
+    return { quote, atomic, sequential, permit: !!permit, bps, submit: async (scope: AccountScope) => {
       signal.throwIfAborted();
       this.assertContext(context, scope);
       if (this.state.quote !== quote || !executableQuote(quote, context, Date.now()))
@@ -518,7 +523,17 @@ export class TradeJourney {
           }
           if (atomic) this.provider.atomicCalls.set(hash, trade.data);
         } else {
-          if (needsApproval) {
+          if (permit) {
+            this.patch({ prompt: 'permit' });
+            const signed = await signPermit(wallet, permit, spender, context.inputRaw);
+            trade.data = encodeFunctionData({
+              abi: permitRouterAbi, functionName: 'sellWithPermit',
+              args: [getAddress(context.pool), context.inputRaw, minimum, deadline, signed],
+            });
+            // Recheck the reviewed quote and simulate the actual permit pull.
+            await check(scope, true, trade);
+          } else if (needsApproval) {
+            this.patch({ prompt: 'approval' });
             const tx = await sendOrder(wallet, account, approval);
             const attempt = await this.register(tx, 'approve', transactionFingerprint(token, approval.data));
             const receipt = await this.wait(attempt, scope);
@@ -532,6 +547,7 @@ export class TradeJourney {
               throw new Error('Refresh the order price.');
             await check(scope, false);
           }
+          this.patch({ prompt: 'order' });
           hash = await sendOrder(wallet, account, trade);
         }
         const attempt = await this.register(hash, context.isBuy ? 'buy' : 'sell', transactionFingerprint(router, trade.data));
@@ -539,7 +555,7 @@ export class TradeJourney {
         return attempt;
       } finally {
         signingAccounts.delete(this.account.toLowerCase());
-        this.patch({ signing: false });
+        this.patch({ signing: false, prompt: undefined });
       }
     }};
   }

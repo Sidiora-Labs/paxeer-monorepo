@@ -15,6 +15,7 @@ import {
   type PublicClient,
   type WalletClient,
 } from 'viem';
+import { permitRouterAbi } from './permit';
 import { implementationSlot, inspectTrade } from './trade-inspection';
 import { RECEIPT_LOOKUP_DEADLINE_MS } from './recovery';
 import {
@@ -778,14 +779,14 @@ export class ChainTradeProvider {
       throw new EvidenceIntegrityError('swap_target_mismatch');
     let decoded;
     try {
-      decoded = decodeFunctionData({ abi: tradeRouterAbi, data: tx.input });
+      decoded = decodeFunctionData({ abi: [...tradeRouterAbi, permitRouterAbi[0]] as const, data: tx.input });
     } catch {
       throw new EvidenceIntegrityError('malformed_swap_calldata');
     }
     const [pool, input, minimum] = decoded.args;
     if (
       (attempt.action === 'buy' && decoded.functionName !== 'buy') ||
-      (attempt.action === 'sell' && decoded.functionName !== 'sell') ||
+      (attempt.action === 'sell' && decoded.functionName !== 'sell' && decoded.functionName !== 'sellWithPermit') ||
       !['buy', 'sell'].includes(attempt.action) ||
       tx.value !== 0n
     )
