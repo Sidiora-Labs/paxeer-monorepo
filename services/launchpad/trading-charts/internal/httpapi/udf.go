@@ -22,6 +22,11 @@ func RegisterUDF(r chi.Router, st *store.Store) {
 	r.Get("/time", udfTime)
 }
 
+// venueName is the product name the chart shows for the venue. The exchange
+// value (exchangeSidiora) is the identifier clients send and receive and is
+// shared with the symbol document, so only the display fields carry the name.
+const venueName = "incipio"
+
 func udfConfig(w http.ResponseWriter, _ *http.Request) {
 	sharedhttp.WriteJSON(w, 200, map[string]interface{}{
 		"supports_search":          false,
@@ -29,7 +34,7 @@ func udfConfig(w http.ResponseWriter, _ *http.Request) {
 		"supports_marks":           false,
 		"supports_timescale_marks": false,
 		"supports_time":            true,
-		"exchanges":                []map[string]string{{"value": exchangeSidiora, fieldName: "Sidiora", "desc": "Sidiora Launchpad"}},
+		"exchanges":                []map[string]string{{"value": exchangeSidiora, fieldName: venueName, "desc": venueName}},
 		"symbols_types":            []map[string]string{{fieldName: symbolTypeToken, "value": symbolTypeToken}},
 		fieldSupportedResolutions:  supportedResolutions(),
 		"currency_codes":           []map[string]string{{"id": currencyUSDL, fieldCode: currencyUSDL, fieldDescription: "USDL Stablecoin"}},

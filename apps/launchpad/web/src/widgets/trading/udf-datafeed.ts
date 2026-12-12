@@ -412,7 +412,14 @@ export function chartVariableTickSize(pricescale: number): string | undefined {
   return ticks.join(' ');
 }
 
-/** Chart symbol information from GET /v2/udf/symbols (verified pool metadata). */
+/** Venue name the chart library displays (legend, symbol description, tooltips). */
+const CHART_VENUE_NAME = 'incipio';
+
+/**
+ * Chart symbol information from GET /v2/udf/symbols (verified pool metadata).
+ * The served exchange fields are validated, then displayed as the product name
+ * whatever identifier the charts service sent.
+ */
 export function chartSymbolInfo(
   value: unknown,
   poolAddress: string,
@@ -448,15 +455,19 @@ export function chartSymbolInfo(
     typeof info.tokenAddress === 'string' ? info.tokenAddress : pool
   );
   text('full_name', 64);
+  const type = text('type', 32);
+  const session = text('session', 32);
+  text('exchange', 64);
+  text('listed_exchange', 64);
   const variableTickSize = mode === 'price' ? chartVariableTickSize(pricescale) : undefined;
   return {
     name: pool,
     ticker: pool,
     description: mode === 'mcap' ? `${description} (MCap)` : description,
-    type: text('type', 32),
-    session: text('session', 32),
-    exchange: text('exchange', 64),
-    listed_exchange: text('listed_exchange', 64),
+    type,
+    session,
+    exchange: CHART_VENUE_NAME,
+    listed_exchange: CHART_VENUE_NAME,
     timezone: 'Etc/UTC',
     has_intraday: info.has_intraday === true,
     has_weekly_and_monthly: info.has_weekly_and_monthly === true,
