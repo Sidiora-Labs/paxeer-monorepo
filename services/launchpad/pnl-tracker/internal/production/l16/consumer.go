@@ -30,6 +30,7 @@ type FreshBaselineAuthority interface {
 }
 
 type AccountingConsumer struct {
+	OnCommit                                         func()
 	Progress                                         *consumerhealth.State
 	pool                                             *pgxpool.Pool
 	schema                                           string
@@ -264,6 +265,7 @@ func (c *AccountingConsumer) consumeOrdered(ctx context.Context, subject string,
 	var leg Leg
 	var baselineProof qualifiedBaselineUse
 	return c.deliveries.ConsumeOrdered(ctx, c.consumerID, c.generation, subject, wire, message, delivery.ConsumeHooks{
+		AfterCommit: c.OnCommit,
 		Guard: func(ctx context.Context, tx pgx.Tx, envelope delivery.Envelope) (delivery.GuardedPosition, error) {
 			var zero delivery.GuardedPosition
 			var err error

@@ -405,7 +405,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		return nil, err
 	}
 	secretOwned = true
-	return &App{inventoryWake: make(chan struct{}, 1), secretStop: secretStop, readinessStop: readinessStop, tracker: tracker, journeys: journeys,
+	app := &App{inventoryWake: make(chan struct{}, 1), secretStop: secretStop, readinessStop: readinessStop, tracker: tracker, journeys: journeys,
 		fixtureAckBarrier: cfg.FixtureCommitAckBarrier, baseline: baselineAuthority, baselineAhead: baselineAhead, archiveRPC: archiveRPC, accounting: accountingConsumer, transport: transport, nats: nc, rpc: rpc,
 		Router:      runtimeHandler(tracker, handler, metrics),
 		logger:      logger,
@@ -413,7 +413,11 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*App, err
 		redis:       rdb,
 		reconciler:  reconciler,
 		reconcileIn: cfg.ReconcileInterval(),
-	}, nil
+	}
+	if journeys != nil {
+		accountingConsumer.OnCommit = app.inventoryCommitted
+	}
+	return app, nil
 }
 
 func readinessCheck(logger *slog.Logger, dependency string, check sharedhttp.Check) sharedhttp.Check {
@@ -720,16 +724,7 @@ func (a *App) inventoryCommitted() {
 }
 func (a *App) runAccounting(ctx context.Context) error {
 	if a.fixtureAckBarrier == "" {
-		if a.journeys == nil {
-			return a.accounting.Run(ctx, a.transport)
-		}
-		return a.transport.Run(ctx, func(ctx context.Context, message *natsdriver.Message) error {
-			err := a.accounting.PrepareAndConsume(ctx, message.Subject, message.Wire, message)
-			if err == nil {
-				a.inventoryCommitted()
-			}
-			return err
-		})
+		return a.accounting.Run(ctx, a.transport)
 	}
 	return a.transport.Run(ctx, func(ctx context.Context, message *natsdriver.Message) error {
 		return a.accounting.PrepareAndConsume(ctx, message.Subject, message.Wire, fixtureCommitAck{Message: message, Path: a.fixtureAckBarrier})

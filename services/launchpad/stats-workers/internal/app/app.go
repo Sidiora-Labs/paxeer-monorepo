@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Sidiora-Technologies/KindleLaunch/core/stats-workers/internal/analytics"
@@ -395,11 +396,29 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		// Redis carries only an invalidation. Never feed its payload into a projector.
 		legacyWake := make(chan struct{}, 1)
 		fast := make(chan marketChange, 128)
+		recovery := make(chan struct{}, 1)
+		var retryPending atomic.Bool
+		requestRecovery := func() {
+			retryPending.Store(true)
+			select {
+			case recovery <- struct{}{}:
+			default:
+			}
+		}
+		notify := func(ctx context.Context) {
+			bounded, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+			defer cancel()
+			if err := rdb.Publish(bounded, "launchpad:market:committed:v1", "refresh").Err(); err != nil {
+				logger.Warn("ranking wake failed", slog.Any("error", err))
+				retryPending.Store(true)
+			}
+		}
 		accountingConsumer.OnCommit = func(pool, token string) {
 			select {
 			case fast <- marketChange{pool, token}:
 			default:
-			} // recovery sweeps cover overflow
+				requestRecovery()
+			}
 			select {
 			case legacyWake <- struct{}{}:
 			default:
@@ -410,20 +429,25 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 				cursor := statsHolderCursor{target: change.token}
 				holderErr := catchUpStatsHolders(ctx, pool, holders, d.SourceStream, sourceGate, d.Phase2.HolderTokenBatch, d.Phase2.HolderTransferBatch, &cursor)
 				// Missing holder coverage leaves valuation unavailable, never estimated.
-				statsErr := publicStats.RefreshPool(ctx, change.pool)
-				return errors.Join(holderErr, statsErr)
-			}, func(ctx context.Context) {
-				bounded, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
-				defer cancel()
-				if err := rdb.Publish(bounded, "launchpad:market:committed:v1", "refresh").Err(); err != nil {
-					logger.Warn("ranking wake failed", slog.Any("error", err))
+				if holderErr != nil {
+					logger.Warn("committed holder refresh deferred", slog.Any("error", holderErr))
 				}
-			})
+				return publicStats.RefreshPool(ctx, change.pool)
+			}, notify, requestRecovery)
 		}})
 		runtimeHealth.set("public market stats", errors.New("public market stats awaiting initial refresh"))
 		jobs = append(jobs, statsRuntimeJob{name: "public market stats", run: func(ctx context.Context) error {
-			return retryStatsJob(ctx, time.Duration(cfg.PublicStatsIntervalMS)*time.Millisecond, runtimeHealth, "public market stats", func(ctx context.Context) error {
-				_, err := publicStats.RefreshOnce(ctx, time.Now())
+
+			return retryStatsJobOn(ctx, recovery, time.Duration(cfg.PublicStatsIntervalMS)*time.Millisecond, runtimeHealth, "public market stats", func(ctx context.Context) error {
+				retry := retryPending.Swap(false)
+				result, err := publicStats.RefreshOnce(ctx, time.Now())
+				if retry {
+					if err == nil && result.Pools > 0 {
+						notify(ctx)
+					} else {
+						retryPending.Store(true)
+					}
+				}
 				return err
 			})
 		}})
@@ -1242,7 +1266,7 @@ func loggedStatsCheck(logger *slog.Logger, name string, check sharedhttp.Check) 
 
 type marketChange struct{ pool, token string }
 
-func refreshCommitted(ctx context.Context, changes <-chan marketChange, refresh func(context.Context, marketChange) error, notify func(context.Context)) error {
+func refreshCommitted(ctx context.Context, changes <-chan marketChange, refresh func(context.Context, marketChange) error, notify func(context.Context), recoverRefresh func()) error {
 	for {
 		select {
 		case <-ctx.Done():
@@ -1253,6 +1277,8 @@ func refreshCommitted(ctx context.Context, changes <-chan marketChange, refresh 
 			cancel()
 			if err != nil {
 				slog.WarnContext(ctx, "committed market refresh deferred to recovery", slog.Any("error", err))
+				recoverRefresh()
+				continue
 			}
 			notify(ctx)
 		}

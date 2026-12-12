@@ -988,7 +988,7 @@
       "function": "statsSourceReadiness",
       "call": 1,
       "expression": "`SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1`",
-      "line": 864,
+      "line": 916,
       "sql": "SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1",
       "kind": "SELECT",
       "tables": [
@@ -1011,7 +1011,7 @@
       ],
       "sequences": [],
       "id": "app_app_statsSourceReadiness_1",
-      "source_sha256": "9996c582e7bf9ae1b933faaaca280528eaaf5001ce7eb76cd89b969c9a66e390"
+      "source_sha256": "c5b09d7dc160dfe427dbc66a748ce92534ac6d936ceed78c55dc463469601116"
     },
     {
       "file": "services/launchpad/stats-workers/internal/search/readiness.go",
@@ -1041,7 +1041,7 @@
       "function": "catchUpStatsHolders",
       "call": 1,
       "expression": "`SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1`",
-      "line": 1098,
+      "line": 1156,
       "sql": "SELECT w.raw_complete_height,w.typed_complete_height,l.fence_token,l.owner_instance,l.expires_at>clock_timestamp() FROM indexer.indexer_ingest_watermarks_v1 w JOIN indexer.indexer_ingest_leases_v1 l USING(chain_id,stream_id) WHERE w.chain_id=125 AND w.stream_id=$1",
       "kind": "SELECT",
       "tables": [
@@ -1064,15 +1064,15 @@
       ],
       "sequences": [],
       "id": "app_app_catchUpStatsHolders_1",
-      "source_sha256": "9996c582e7bf9ae1b933faaaca280528eaaf5001ce7eb76cd89b969c9a66e390"
+      "source_sha256": "c5b09d7dc160dfe427dbc66a748ce92534ac6d936ceed78c55dc463469601116"
     },
     {
       "file": "services/launchpad/stats-workers/internal/app/app.go",
       "function": "catchUpStatsHolders",
       "call": 2,
-      "expression": "`SELECT k.token FROM indexer.indexer_canonical_creations_v1 k JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=125 AND c.stream_id=$1 AND c.height=k.height AND c.block_hash=k.block_hash WHERE k.token>$2 AND k.height<=$3 AND c.fetch_complete AND c.required_decode_complete AND k.payload->'metadata' IS NOT NULL AND k.payload->'metadata'<>'null'::jsonb ORDER BY k.token LIMIT $4`",
-      "line": 1109,
-      "sql": "SELECT k.token FROM indexer.indexer_canonical_creations_v1 k JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=125 AND c.stream_id=$1 AND c.height=k.height AND c.block_hash=k.block_hash WHERE k.token>$2 AND k.height<=$3 AND c.fetch_complete AND c.required_decode_complete AND k.payload->'metadata' IS NOT NULL AND k.payload->'metadata'<>'null'::jsonb ORDER BY k.token LIMIT $4",
+      "expression": "`SELECT k.token FROM indexer.indexer_canonical_creations_v1 k JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=125 AND c.stream_id=$1 AND c.height=k.height AND c.block_hash=k.block_hash WHERE k.token>$2 AND ($5::text='' OR k.token=$5) AND k.height<=$3 AND c.fetch_complete AND c.required_decode_complete AND k.payload->'metadata' IS NOT NULL AND k.payload->'metadata'<>'null'::jsonb ORDER BY k.token LIMIT $4`",
+      "line": 1167,
+      "sql": "SELECT k.token FROM indexer.indexer_canonical_creations_v1 k JOIN indexer.indexer_block_completeness_v1 c ON c.chain_id=125 AND c.stream_id=$1 AND c.height=k.height AND c.block_hash=k.block_hash WHERE k.token>$2 AND ($5::text='' OR k.token=$5) AND k.height<=$3 AND c.fetch_complete AND c.required_decode_complete AND k.payload->'metadata' IS NOT NULL AND k.payload->'metadata'<>'null'::jsonb ORDER BY k.token LIMIT $4",
       "kind": "SELECT",
       "tables": [
         "indexer.indexer_block_completeness_v1",
@@ -1093,7 +1093,7 @@
       "functions": [],
       "sequences": [],
       "id": "app_app_catchUpStatsHolders_2",
-      "source_sha256": "9996c582e7bf9ae1b933faaaca280528eaaf5001ce7eb76cd89b969c9a66e390"
+      "source_sha256": "c5b09d7dc160dfe427dbc66a748ce92534ac6d936ceed78c55dc463469601116"
     },
     {
       "file": "services/launchpad/stats-workers/internal/app/canonical_multihop.go",
@@ -1377,7 +1377,7 @@
       ],
       "sequences": [],
       "id": "consumer_accounting_verifiedSourceHeight_1",
-      "source_sha256": "ed5790271ccc7f39b93d61236d622eeb8beddaed7d503160faa687da5c575913"
+      "source_sha256": "d21596a9f534b66e511d4d8dff7128272aab338c4c60642047e6bebf25714cdf"
     },
     {
       "file": "services/launchpad/stats-workers/internal/consumer/accounting.go",
@@ -1427,7 +1427,7 @@
       ],
       "sequences": [],
       "id": "consumer_accounting_NewSourceVerifiedAccountingConsumer_1",
-      "source_sha256": "ed5790271ccc7f39b93d61236d622eeb8beddaed7d503160faa687da5c575913"
+      "source_sha256": "d21596a9f534b66e511d4d8dff7128272aab338c4c60642047e6bebf25714cdf"
     },
     {
       "file": "services/launchpad/stats-workers/internal/consumer/accounting.go",
@@ -1455,7 +1455,7 @@
       ],
       "sequences": [],
       "id": "consumer_accounting_NewSourceVerifiedAccountingConsumer_2",
-      "source_sha256": "ed5790271ccc7f39b93d61236d622eeb8beddaed7d503160faa687da5c575913"
+      "source_sha256": "d21596a9f534b66e511d4d8dff7128272aab338c4c60642047e6bebf25714cdf"
     },
     {
       "file": "services/launchpad/stats-workers/internal/consumer/canonical_legacy.go",
@@ -4106,7 +4106,7 @@
       "function": "PublicStatsProjector.refreshPage",
       "call": 1,
       "expression": "\"SELECT pg_advisory_xact_lock(hashtextextended($1,0))\"",
-      "line": 152,
+      "line": 165,
       "sql": "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
       "kind": "SELECT",
       "tables": [],
@@ -4117,14 +4117,14 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.refreshPage_1",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.refreshPage",
       "call": 2,
       "expression": "\"SELECT clock_timestamp()\"",
-      "line": 165,
+      "line": 178,
       "sql": "SELECT clock_timestamp()",
       "kind": "SELECT",
       "tables": [],
@@ -4134,15 +4134,15 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.refreshPage_2",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.refreshPage",
       "call": 3,
-      "expression": "\"SELECT pool,token,lower(creator),block_timestamp FROM \"+p.reads.source(\"indexer_canonical_creations_v1\")+\" WHERE height<=$1 AND pool>$2 ORDER BY pool LIMIT $3\"",
-      "line": 168,
-      "sql": "SELECT pool,token,lower(creator),block_timestamp FROM \"indexer\".\"indexer_canonical_creations_v1\" WHERE height<=$1 AND pool>$2 ORDER BY pool LIMIT $3",
+      "expression": "\"SELECT pool,token,lower(creator),block_timestamp FROM \"+p.reads.source(\"indexer_canonical_creations_v1\")+\" WHERE height<=$1 AND pool>$2 AND ($4::text='' OR pool=$4) ORDER BY pool LIMIT $3\"",
+      "line": 181,
+      "sql": "SELECT pool,token,lower(creator),block_timestamp FROM \"indexer\".\"indexer_canonical_creations_v1\" WHERE height<=$1 AND pool>$2 AND ($4::text='' OR pool=$4) ORDER BY pool LIMIT $3",
       "kind": "SELECT",
       "tables": [
         "indexer.indexer_canonical_creations_v1"
@@ -4159,14 +4159,14 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.refreshPage_3",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.anchorTx",
       "call": 1,
       "expression": "fmt.Sprintf(`SELECT height::text,transaction_index::text,log_index::text,transaction_hash,block_hash,block_timestamp FROM (\n SELECT t.height,t.transaction_index,t.log_index,t.payload->'position'->>'transactionHash' AS transaction_hash,t.payload->'position'->>'blockHash' AS block_hash,t.block_timestamp\n  FROM %[1]s.trade_facts t JOIN %[1]s.accounting_market_commits c ON c.projection_version=t.projection_version AND c.pool=t.pool AND c.fill->'position'->>'transactionHash'=t.payload->'position'->>'transactionHash' AND (c.fill->'position'->>'logIndex')::numeric=t.log_index\n  WHERE t.projection_version=$1 AND t.height<=$2::numeric\n UNION ALL\n SELECT k.height::numeric,k.transaction_index::numeric,k.log_index::numeric,k.transaction_hash,k.block_hash,k.block_timestamp FROM %[2]s k WHERE k.height<=$2::bigint\n) a ORDER BY height DESC,transaction_index DESC,log_index DESC LIMIT 1`, schema, p.reads.source(\"indexer_canonical_creations_v1\"))",
-      "line": 286,
+      "line": 299,
       "sql": "SELECT height::text,transaction_index::text,log_index::text,transaction_hash,block_hash,block_timestamp FROM (\n SELECT t.height,t.transaction_index,t.log_index,t.payload->'position'->>'transactionHash' AS transaction_hash,t.payload->'position'->>'blockHash' AS block_hash,t.block_timestamp\n  FROM stats.trade_facts t JOIN stats.accounting_market_commits c ON c.projection_version=t.projection_version AND c.pool=t.pool AND c.fill->'position'->>'transactionHash'=t.payload->'position'->>'transactionHash' AND (c.fill->'position'->>'logIndex')::numeric=t.log_index\n  WHERE t.projection_version=$1 AND t.height<=$2::numeric\n UNION ALL\n SELECT k.height::numeric,k.transaction_index::numeric,k.log_index::numeric,k.transaction_hash,k.block_hash,k.block_timestamp FROM \"indexer\".\"indexer_canonical_creations_v1\" k WHERE k.height<=$2::bigint\n) a ORDER BY height DESC,transaction_index DESC,log_index DESC LIMIT 1",
       "kind": "SELECT",
       "tables": [
@@ -4201,14 +4201,14 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.anchorTx_1",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.anchorTx",
       "call": 2,
       "expression": "\"SELECT EXISTS(SELECT 1 FROM \"+p.reads.source(\"indexer_block_completeness_v1\")+\" WHERE chain_id=125 AND stream_id=$1 AND height=$2::bigint AND block_hash=$3 AND fetch_complete AND required_decode_complete)\"",
-      "line": 305,
+      "line": 318,
       "sql": "SELECT EXISTS(SELECT 1 FROM \"indexer\".\"indexer_block_completeness_v1\" WHERE chain_id=125 AND stream_id=$1 AND height=$2::bigint AND block_hash=$3 AND fetch_complete AND required_decode_complete)",
       "kind": "SELECT",
       "tables": [
@@ -4225,14 +4225,14 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.anchorTx_2",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.emittersTx",
       "call": 1,
       "expression": "\"SELECT DISTINCT fill->>'actualEmitter' FROM \"+p.reads.repository.schema+\".accounting_market_commits WHERE projection_version=$1 ORDER BY 1\"",
-      "line": 317,
+      "line": 330,
       "sql": "SELECT DISTINCT fill->>'actualEmitter' FROM stats.accounting_market_commits WHERE projection_version=$1 ORDER BY 1",
       "kind": "SELECT",
       "tables": [
@@ -4245,14 +4245,14 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.emittersTx_1",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.swapPriceTx",
       "call": 1,
       "expression": "\"SELECT emitter,block_hash,topics,data FROM \"+p.reads.source(\"indexer_raw_logs_v1\")+\" WHERE chain_id=125 AND transaction_hash=$1 AND log_index=$2::bigint AND height=$3::bigint AND transaction_index=$4::bigint\"",
-      "line": 447,
+      "line": 460,
       "sql": "SELECT emitter,block_hash,topics,data FROM \"indexer\".\"indexer_raw_logs_v1\" WHERE chain_id=125 AND transaction_hash=$1 AND log_index=$2::bigint AND height=$3::bigint AND transaction_index=$4::bigint",
       "kind": "SELECT",
       "tables": [
@@ -4272,14 +4272,14 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.swapPriceTx_1",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.syncEventsTx",
       "call": 1,
       "expression": "\"SELECT checkpoint_key,events FROM \"+table+\" WHERE projection_version=$1 AND pool=$2\"",
-      "line": 547,
+      "line": 560,
       "sql": "SELECT checkpoint_key,events FROM stats.public_stats_sync_baselines WHERE projection_version=$1 AND pool=$2",
       "kind": "SELECT",
       "tables": [
@@ -4294,14 +4294,14 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.syncEventsTx_1",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.syncEventsTx",
       "call": 2,
       "expression": "\"SELECT height::text,transaction_index::text,log_index::text,topics,data FROM \"+p.reads.source(\"indexer_raw_logs_v1\")+\" r WHERE chain_id=125 AND emitter=ANY($1) AND lower(topics->>0)=$2 AND lower(topics->>1)=$3 AND (height,transaction_index,log_index)<=($4::bigint,$5::bigint,$6::bigint) AND ($7::bytea IS NULL OR substring(data from 129 for 32)<$7::bytea) ORDER BY r.height DESC,r.transaction_index DESC,r.log_index DESC LIMIT 1\"",
-      "line": 574,
+      "line": 587,
       "sql": "SELECT height::text,transaction_index::text,log_index::text,topics,data FROM \"indexer\".\"indexer_raw_logs_v1\" r WHERE chain_id=125 AND emitter=ANY($1) AND lower(topics->>0)=$2 AND lower(topics->>1)=$3 AND (height,transaction_index,log_index)<=($4::bigint,$5::bigint,$6::bigint) AND ($7::bytea IS NULL OR substring(data from 129 for 32)<$7::bytea) ORDER BY r.height DESC,r.transaction_index DESC,r.log_index DESC LIMIT 1",
       "kind": "SELECT",
       "tables": [
@@ -4322,14 +4322,14 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.syncEventsTx_2",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.syncEventsTx",
       "call": 3,
       "expression": "\"INSERT INTO \"+table+\"(projection_version,pool,checkpoint_key,events) VALUES($1,$2,$3,$4) ON CONFLICT(projection_version,pool) DO UPDATE SET checkpoint_key=excluded.checkpoint_key,events=excluded.events\"",
-      "line": 591,
+      "line": 604,
       "sql": "INSERT INTO stats.public_stats_sync_baselines(projection_version,pool,checkpoint_key,events) VALUES($1,$2,$3,$4) ON CONFLICT(projection_version,pool) DO UPDATE SET checkpoint_key=excluded.checkpoint_key,events=excluded.events",
       "kind": "INSERT",
       "tables": [
@@ -4342,14 +4342,14 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.syncEventsTx_3",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.latestFillTx",
       "call": 1,
       "expression": "fmt.Sprintf(`SELECT c.fill,t.block_timestamp,c.sequence,c.source_fact_digest FROM %[1]s.trade_facts t JOIN %[1]s.accounting_market_commits c ON c.projection_version=t.projection_version AND c.pool=t.pool AND c.fill->'position'->>'transactionHash'=t.payload->'position'->>'transactionHash' AND (c.fill->'position'->>'logIndex')::numeric=t.log_index WHERE t.projection_version=$1 AND t.pool=$2 AND (t.height,t.transaction_index,t.log_index)<=($3::numeric,$4::numeric,$5::numeric) AND ($6::bigint<0 OR t.block_timestamp<$6::bigint) ORDER BY t.height DESC,t.transaction_index DESC,t.log_index DESC LIMIT 1`, schema)",
-      "line": 639,
+      "line": 652,
       "sql": "SELECT c.fill,t.block_timestamp,c.sequence,c.source_fact_digest FROM stats.trade_facts t JOIN stats.accounting_market_commits c ON c.projection_version=t.projection_version AND c.pool=t.pool AND c.fill->'position'->>'transactionHash'=t.payload->'position'->>'transactionHash' AND (c.fill->'position'->>'logIndex')::numeric=t.log_index WHERE t.projection_version=$1 AND t.pool=$2 AND (t.height,t.transaction_index,t.log_index)<=($3::numeric,$4::numeric,$5::numeric) AND ($6::bigint<0 OR t.block_timestamp<$6::bigint) ORDER BY t.height DESC,t.transaction_index DESC,t.log_index DESC LIMIT 1",
       "kind": "SELECT",
       "tables": [
@@ -4373,14 +4373,14 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.latestFillTx_1",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.realUsdlTx",
       "call": 1,
       "expression": "\"SELECT COALESCE(SUM(CASE WHEN fill->>'side'='buy' THEN (fill->>'paidInputRaw')::numeric-(fill->>'feeRaw')::numeric WHEN fill->>'side'='sell' THEN -(fill->>'usdlAmountRaw')::numeric END),0)::text,bool_and(fill->>'side' IN ('buy','sell')) FROM \"+p.reads.repository.schema+\".accounting_market_commits WHERE projection_version=$1 AND pool=$2 AND ((fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric)>($3::numeric,$4::numeric,$5::numeric) AND ((fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric)<=($6::numeric,$7::numeric,$8::numeric)\"",
-      "line": 669,
+      "line": 682,
       "sql": "SELECT COALESCE(SUM(CASE WHEN fill->>'side'='buy' THEN (fill->>'paidInputRaw')::numeric-(fill->>'feeRaw')::numeric WHEN fill->>'side'='sell' THEN -(fill->>'usdlAmountRaw')::numeric END),0)::text,bool_and(fill->>'side' IN ('buy','sell')) FROM stats.accounting_market_commits WHERE projection_version=$1 AND pool=$2 AND ((fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric)>($3::numeric,$4::numeric,$5::numeric) AND ((fill->'position'->>'height')::numeric,(fill->'position'->>'transactionIndex')::numeric,(fill->'position'->>'logIndex')::numeric)<=($6::numeric,$7::numeric,$8::numeric)",
       "kind": "SELECT",
       "tables": [
@@ -4397,14 +4397,14 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.realUsdlTx_1",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.holdingsAtAnchorTx",
       "call": 1,
       "expression": "\"SELECT coverage,last_event,supply::text,decimals FROM \"+p.table(p.holders, \"tokens\")+\" WHERE token=$1\"",
-      "line": 707,
+      "line": 720,
       "sql": "SELECT coverage,last_event,supply::text,decimals FROM stats_transfer_holdings.tokens WHERE token=$1",
       "kind": "SELECT",
       "tables": [
@@ -4420,14 +4420,14 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.holdingsAtAnchorTx_1",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.holdingsAtAnchorTx",
       "call": 2,
       "expression": "\"SELECT EXISTS(SELECT 1 FROM \"+transfers+\" WHERE chain_id=125 AND token=$1 AND (height,transaction_index,log_index)>($2::bigint,$3::bigint,$4::bigint) AND (height,transaction_index,log_index)<=($5::bigint,$6::bigint,$7::bigint))\"",
-      "line": 738,
+      "line": 751,
       "sql": "SELECT EXISTS(SELECT 1 FROM \"indexer\".\"indexer_token_transfers_v1\" WHERE chain_id=125 AND token=$1 AND (height,transaction_index,log_index)>($2::bigint,$3::bigint,$4::bigint) AND (height,transaction_index,log_index)<=($5::bigint,$6::bigint,$7::bigint))",
       "kind": "SELECT",
       "tables": [
@@ -4443,14 +4443,14 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.holdingsAtAnchorTx_2",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.holdingsAtAnchorTx",
       "call": 3,
       "expression": "\"SELECT from_address,to_address,amount_raw::text FROM \"+transfers+\" WHERE chain_id=125 AND token=$1 AND (height,transaction_index,log_index)>($2::bigint,$3::bigint,$4::bigint) AND (height,transaction_index,log_index)<=($5::bigint,$6::bigint,$7::bigint) LIMIT $8\"",
-      "line": 744,
+      "line": 757,
       "sql": "SELECT from_address,to_address,amount_raw::text FROM \"indexer\".\"indexer_token_transfers_v1\" WHERE chain_id=125 AND token=$1 AND (height,transaction_index,log_index)>($2::bigint,$3::bigint,$4::bigint) AND (height,transaction_index,log_index)<=($5::bigint,$6::bigint,$7::bigint) LIMIT $8",
       "kind": "SELECT",
       "tables": [
@@ -4469,14 +4469,14 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.holdingsAtAnchorTx_3",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.holdingsAtAnchorTx",
       "call": 4,
       "expression": "\"SELECT count(*) FROM \"+p.table(p.holders, \"balances\")+\" WHERE token=$1 AND balance>0\"",
-      "line": 794,
+      "line": 807,
       "sql": "SELECT count(*) FROM stats_transfer_holdings.balances WHERE token=$1 AND balance>0",
       "kind": "SELECT",
       "tables": [
@@ -4491,14 +4491,14 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.holdingsAtAnchorTx_4",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.holdingsAtAnchorTx",
       "call": 5,
       "expression": "\"SELECT balance::text FROM \"+p.table(p.holders, \"balances\")+\" WHERE token=$1 AND address=$2\"",
-      "line": 799,
+      "line": 812,
       "sql": "SELECT balance::text FROM stats_transfer_holdings.balances WHERE token=$1 AND address=$2",
       "kind": "SELECT",
       "tables": [
@@ -4512,14 +4512,14 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.holdingsAtAnchorTx_5",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.holdingsAtAnchorTx",
       "call": 6,
       "expression": "\"SELECT address,balance::text FROM \"+p.table(p.holders, \"balances\")+\" b WHERE token=$1 AND balance>0 AND address<>$2 ORDER BY b.balance DESC,address ASC LIMIT $3\"",
-      "line": 857,
+      "line": 870,
       "sql": "SELECT address,balance::text FROM stats_transfer_holdings.balances b WHERE token=$1 AND balance>0 AND address<>$2 ORDER BY b.balance DESC,address ASC LIMIT $3",
       "kind": "SELECT",
       "tables": [
@@ -4533,14 +4533,14 @@
       "functions": [],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.holdingsAtAnchorTx_6",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/public_stats.go",
       "function": "PublicStatsProjector.poolStatsTx",
       "call": 1,
       "expression": "fmt.Sprintf(`SELECT COALESCE(SUM(t.volume),0)::text,COUNT(*) FILTER(WHERE t.side='buy')::text,COUNT(*) FILTER(WHERE t.side='sell')::text,COUNT(DISTINCT t.actor)::text,COUNT(*)::text FROM %[1]s.trade_facts t JOIN %[1]s.accounting_market_commits c ON c.projection_version=t.projection_version AND c.pool=t.pool AND c.fill->'position'->>'transactionHash'=t.payload->'position'->>'transactionHash' AND (c.fill->'position'->>'logIndex')::numeric=t.log_index WHERE t.projection_version=$1 AND t.pool=$2 AND (t.height,t.transaction_index,t.log_index)<=($3::numeric,$4::numeric,$5::numeric) AND t.block_timestamp>=$6 AND t.block_timestamp<$7`, schema)",
-      "line": 998,
+      "line": 1011,
       "sql": "SELECT COALESCE(SUM(t.volume),0)::text,COUNT(*) FILTER(WHERE t.side='buy')::text,COUNT(*) FILTER(WHERE t.side='sell')::text,COUNT(DISTINCT t.actor)::text,COUNT(*)::text FROM stats.trade_facts t JOIN stats.accounting_market_commits c ON c.projection_version=t.projection_version AND c.pool=t.pool AND c.fill->'position'->>'transactionHash'=t.payload->'position'->>'transactionHash' AND (c.fill->'position'->>'logIndex')::numeric=t.log_index WHERE t.projection_version=$1 AND t.pool=$2 AND (t.height,t.transaction_index,t.log_index)<=($3::numeric,$4::numeric,$5::numeric) AND t.block_timestamp>=$6 AND t.block_timestamp<$7",
       "kind": "SELECT",
       "tables": [
@@ -4568,7 +4568,7 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.poolStatsTx_1",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/projectionstats/query.go",
@@ -7847,7 +7847,7 @@
       "functions": [],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.Enqueue_1",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
@@ -7868,7 +7868,7 @@
       "functions": [],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.Enqueue_2",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
@@ -7902,7 +7902,7 @@
       ],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.Claim_1",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
@@ -7929,7 +7929,7 @@
       ],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.MarkPublished_1",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
@@ -7955,7 +7955,7 @@
       ],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.Retry_1",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
@@ -7982,7 +7982,7 @@
       ],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.CheckAttemptBudget_1",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
@@ -7999,7 +7999,7 @@
       "functions": [],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.Consume_1",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
@@ -8021,7 +8021,7 @@
       "functions": [],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.Consume_2",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
@@ -8038,7 +8038,7 @@
       "functions": [],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.quarantineConsumer_1",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
@@ -8062,7 +8062,7 @@
       "functions": [],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.quarantineConsumer_2",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
@@ -8094,14 +8094,14 @@
       ],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.Stats_1",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
       "function": "Store.ConsumeOrdered",
       "call": 1,
       "expression": "\"INSERT INTO \"+s.table(\"delivery_inbox\")+\"(consumer_id,projection_generation,event_id,envelope_hash) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING\"",
-      "line": 520,
+      "line": 522,
       "sql": "INSERT INTO \"stats\".\"delivery_inbox\"(consumer_id,projection_generation,event_id,envelope_hash) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
       "kind": "INSERT",
       "tables": [
@@ -8111,14 +8111,14 @@
       "functions": [],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.ConsumeOrdered_1",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
       "function": "Store.ConsumeOrdered",
       "call": 2,
       "expression": "\"SELECT envelope_hash FROM \"+s.table(\"delivery_inbox\")+\" WHERE consumer_id=$1 AND projection_generation=$2 AND event_id=$3\"",
-      "line": 533,
+      "line": 535,
       "sql": "SELECT envelope_hash FROM \"stats\".\"delivery_inbox\" WHERE consumer_id=$1 AND projection_generation=$2 AND event_id=$3",
       "kind": "SELECT",
       "tables": [
@@ -8133,14 +8133,14 @@
       "functions": [],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.ConsumeOrdered_2",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
       "function": "Store.QuarantineAfterRollback",
       "call": 1,
       "expression": "\"SELECT partition_kind,partition_key FROM \"+s.table(\"delivery_partition_leases\")+\" WHERE \"+predicate+\" ORDER BY partition_kind,partition_key LIMIT 1001 FOR UPDATE\"",
-      "line": 624,
+      "line": 629,
       "sql": "SELECT partition_kind,partition_key FROM \"stats\".\"delivery_partition_leases\" WHERE consumer_id=$1 AND projection_generation=$2 AND partition_kind=$3 AND partition_key=$4 ORDER BY partition_kind,partition_key LIMIT 1001 FOR UPDATE",
       "kind": "SELECT",
       "tables": [
@@ -8155,14 +8155,14 @@
       "functions": [],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.QuarantineAfterRollback_1",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
       "function": "Store.QuarantineAfterRollback",
       "call": 2,
       "expression": "\"SELECT partition_kind,partition_key FROM \"+s.table(\"delivery_partition_offsets\")+\" WHERE \"+predicate+\" ORDER BY partition_kind,partition_key LIMIT 1001 FOR UPDATE\"",
-      "line": 645,
+      "line": 650,
       "sql": "SELECT partition_kind,partition_key FROM \"stats\".\"delivery_partition_offsets\" WHERE consumer_id=$1 AND projection_generation=$2 AND partition_kind=$3 AND partition_key=$4 ORDER BY partition_kind,partition_key LIMIT 1001 FOR UPDATE",
       "kind": "SELECT",
       "tables": [
@@ -8177,14 +8177,14 @@
       "functions": [],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.QuarantineAfterRollback_2",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
       "function": "Store.QuarantineAfterRollback",
       "call": 3,
       "expression": "\"INSERT INTO \"+s.table(\"delivery_ordered_quarantine\")+\"(consumer_id,projection_generation,envelope_hash,failure_class,subject,publication_id,envelope,affected_pools,evidence_digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING\"",
-      "line": 666,
+      "line": 671,
       "sql": "INSERT INTO \"stats\".\"delivery_ordered_quarantine\"(consumer_id,projection_generation,envelope_hash,failure_class,subject,publication_id,envelope,affected_pools,evidence_digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING",
       "kind": "INSERT",
       "tables": [
@@ -8194,14 +8194,14 @@
       "functions": [],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.QuarantineAfterRollback_3",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
       "function": "Store.QuarantineAfterRollback",
       "call": 4,
       "expression": "\"SELECT subject,publication_id,envelope,affected_pools,evidence_digest FROM \"+s.table(\"delivery_ordered_quarantine\")+\" WHERE consumer_id=$1 AND projection_generation=$2 AND envelope_hash=$3 AND failure_class=$4 FOR UPDATE\"",
-      "line": 672,
+      "line": 677,
       "sql": "SELECT subject,publication_id,envelope,affected_pools,evidence_digest FROM \"stats\".\"delivery_ordered_quarantine\" WHERE consumer_id=$1 AND projection_generation=$2 AND envelope_hash=$3 AND failure_class=$4 FOR UPDATE",
       "kind": "SELECT",
       "tables": [
@@ -8221,14 +8221,14 @@
       "functions": [],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.QuarantineAfterRollback_4",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/store.go",
       "function": "Store.OriginalEnvelopeTx",
       "call": 1,
       "expression": "\"SELECT subject,envelope FROM \"+s.table(\"delivery_outbox\")+\" WHERE event_id=$1\"",
-      "line": 695,
+      "line": 700,
       "sql": "SELECT subject,envelope FROM \"stats\".\"delivery_outbox\" WHERE event_id=$1",
       "kind": "SELECT",
       "tables": [
@@ -8242,7 +8242,7 @@
       "functions": [],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_store_Store.OriginalEnvelopeTx_1",
-      "source_sha256": "c23cf7a4acd5a05e5d51a36251c193c39075857fdf98b37f68ef6ba28be2b315"
+      "source_sha256": "b289b96e955885bc178d1a350a27fc41d6b7f81e010fec2cf6c57750739e24f9"
     },
     {
       "file": "sdk/launchpad/shared/delivery/partition.go",
@@ -8606,7 +8606,7 @@
       "function": "Store.ConsumeOrderedBatch",
       "call": 1,
       "expression": "\"INSERT INTO \"+s.table(\"delivery_inbox\")+\"(consumer_id,projection_generation,event_id,envelope_hash) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING\"",
-      "line": 130,
+      "line": 132,
       "sql": "INSERT INTO \"stats\".\"delivery_inbox\"(consumer_id,projection_generation,event_id,envelope_hash) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
       "kind": "INSERT",
       "tables": [
@@ -8616,14 +8616,14 @@
       "functions": [],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_ordered_batch_Store.ConsumeOrderedBatch_1",
-      "source_sha256": "ca701f039d44269fb11a03c1bd04d6d3b6637dccf454ec3ecd5c53e5e6dffaef"
+      "source_sha256": "66739a1847959fdcbbd0708fbd7275c3a0b700d72b1b6333adc109fc8fc6e88c"
     },
     {
       "file": "sdk/launchpad/shared/delivery/ordered_batch.go",
       "function": "Store.ConsumeOrderedBatch",
       "call": 2,
       "expression": "\"SELECT envelope_hash FROM \"+s.table(\"delivery_inbox\")+\" WHERE consumer_id=$1 AND projection_generation=$2 AND event_id=$3\"",
-      "line": 141,
+      "line": 143,
       "sql": "SELECT envelope_hash FROM \"stats\".\"delivery_inbox\" WHERE consumer_id=$1 AND projection_generation=$2 AND event_id=$3",
       "kind": "SELECT",
       "tables": [
@@ -8638,14 +8638,14 @@
       "functions": [],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_ordered_batch_Store.ConsumeOrderedBatch_2",
-      "source_sha256": "ca701f039d44269fb11a03c1bd04d6d3b6637dccf454ec3ecd5c53e5e6dffaef"
+      "source_sha256": "66739a1847959fdcbbd0708fbd7275c3a0b700d72b1b6333adc109fc8fc6e88c"
     },
     {
       "file": "sdk/launchpad/shared/delivery/ordered_batch.go",
       "function": "Store.ConsumeOrderedBatch",
       "call": 3,
       "expression": "\"INSERT INTO \"+s.table(\"delivery_consumer_watermarks\")+`(consumer_id,generation,partition_kind,partition_key,broker_stream,broker_sequence,source_order,position_sequence,event_id,envelope_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(consumer_id,generation,partition_kind,partition_key) DO UPDATE SET broker_sequence=EXCLUDED.broker_sequence,source_order=EXCLUDED.source_order,position_sequence=EXCLUDED.position_sequence,event_id=EXCLUDED.event_id,envelope_hash=EXCLUDED.envelope_hash,committed_at=clock_timestamp() WHERE delivery_consumer_watermarks.broker_stream=EXCLUDED.broker_stream AND delivery_consumer_watermarks.broker_sequence<EXCLUDED.broker_sequence AND delivery_consumer_watermarks.position_sequence=EXCLUDED.position_sequence-1`",
-      "line": 162,
+      "line": 164,
       "sql": "INSERT INTO \"stats\".\"delivery_consumer_watermarks\"(consumer_id,generation,partition_kind,partition_key,broker_stream,broker_sequence,source_order,position_sequence,event_id,envelope_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(consumer_id,generation,partition_kind,partition_key) DO UPDATE SET broker_sequence=EXCLUDED.broker_sequence,source_order=EXCLUDED.source_order,position_sequence=EXCLUDED.position_sequence,event_id=EXCLUDED.event_id,envelope_hash=EXCLUDED.envelope_hash,committed_at=clock_timestamp() WHERE delivery_consumer_watermarks.broker_stream=EXCLUDED.broker_stream AND delivery_consumer_watermarks.broker_sequence<EXCLUDED.broker_sequence AND delivery_consumer_watermarks.position_sequence=EXCLUDED.position_sequence-1",
       "kind": "INSERT",
       "tables": [
@@ -8667,7 +8667,7 @@
       ],
       "sequences": [],
       "id": "sdk_launchpad_shared_delivery_ordered_batch_Store.ConsumeOrderedBatch_3",
-      "source_sha256": "ca701f039d44269fb11a03c1bd04d6d3b6637dccf454ec3ecd5c53e5e6dffaef"
+      "source_sha256": "66739a1847959fdcbbd0708fbd7275c3a0b700d72b1b6333adc109fc8fc6e88c"
     },
     {
       "file": "sdk/launchpad/shared/delivery/stream_market.go",
@@ -9176,7 +9176,7 @@
       "function": "PublicStatsProjector.openingPriceTx",
       "call": 1,
       "expression": "\"SELECT st.virtual_reserve,st.real_reserve,st.token_reserve FROM \"+p.reads.source(\"pool_state_snapshots_v1\")+\" st JOIN \"+p.reads.source(\"pools_read_v1\")+\" p ON p.pool_id=st.pool_id JOIN \"+p.reads.source(\"indexer_canonical_creations_v1\")+\" c ON c.pool=lower(p.pool_address) AND c.height=st.block_number AND c.log_index=st.log_index WHERE c.pool=$1\"",
-      "line": 597,
+      "line": 610,
       "sql": "SELECT st.virtual_reserve,st.real_reserve,st.token_reserve FROM \"indexer\".\"pool_state_snapshots_v1\" st JOIN \"indexer\".\"pools_read_v1\" p ON p.pool_id=st.pool_id JOIN \"indexer\".\"indexer_canonical_creations_v1\" c ON c.pool=lower(p.pool_address) AND c.height=st.block_number AND c.log_index=st.log_index WHERE c.pool=$1",
       "kind": "SELECT",
       "tables": [
@@ -9202,7 +9202,7 @@
       ],
       "sequences": [],
       "id": "projectionstats_public_stats_PublicStatsProjector.openingPriceTx_1",
-      "source_sha256": "8b3543241641f7154ee6ce8d7fcd9a1481a63d92aed2dd889036dd6fe517c272"
+      "source_sha256": "ab20d820acdceec9f4c2aa206101dff3305d851693fa62ad7d0a60b54aab9c6a"
     },
     {
       "file": "services/launchpad/stats-workers/internal/search/social_policy.go",
@@ -9672,7 +9672,7 @@
       "function": "Store.ConsumeOrderedWithWatermark",
       "call": 1,
       "expression": "\"INSERT INTO \"+s.table(\"delivery_consumer_watermarks\")+`(consumer_id,generation,partition_kind,partition_key,broker_stream,broker_sequence,source_order,position_sequence,event_id,envelope_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(consumer_id,generation,partition_kind,partition_key) DO UPDATE SET broker_sequence=EXCLUDED.broker_sequence,source_order=EXCLUDED.source_order,position_sequence=EXCLUDED.position_sequence,event_id=EXCLUDED.event_id,envelope_hash=EXCLUDED.envelope_hash,committed_at=clock_timestamp() WHERE delivery_consumer_watermarks.broker_stream=EXCLUDED.broker_stream AND delivery_consumer_watermarks.position_sequence=EXCLUDED.position_sequence-1 AND delivery_consumer_watermarks.broker_sequence<EXCLUDED.broker_sequence`",
-      "line": 749,
+      "line": 754,
       "boundary": "Consumer watermark integration"
     },
     {
@@ -9680,7 +9680,7 @@
       "function": "Store.CheckIngestAdmissionTx",
       "call": 1,
       "expression": "\"SELECT pg_database_size(current_database()),COALESCE(sum(octet_length(envelope)) FILTER(WHERE state<>'published'),0)::bigint FROM \"+s.table(\"delivery_outbox\")",
-      "line": 776,
+      "line": 781,
       "boundary": "Indexer admission policy"
     },
     {

@@ -32,9 +32,11 @@ func (e *OrderedBatchFailure) Error() string {
 func (e *OrderedBatchFailure) Unwrap() error { return e.Cause }
 
 type OrderedBatchHooks struct {
-	Guard  func(context.Context, pgx.Tx, Envelope) (GuardedPosition, error)
-	Effect func(context.Context, pgx.Tx, []OrderedEffect) error
-	Freeze func(context.Context, pgx.Tx, []string) error
+	// AfterCommit receives only new effects from the successful attempt, before any ACK.
+	AfterCommit func([]OrderedEffect)
+	Guard       func(context.Context, pgx.Tx, Envelope) (GuardedPosition, error)
+	Effect      func(context.Context, pgx.Tx, []OrderedEffect) error
+	Freeze      func(context.Context, pgx.Tx, []string) error
 }
 
 func (s *Store) ConsumeOrderedBatch(ctx context.Context, consumer, generation string, inputs []OrderedDelivery, h OrderedBatchHooks) error {
@@ -83,11 +85,11 @@ func (s *Store) ConsumeOrderedBatch(ctx context.Context, consumer, generation st
 		}
 		positions := make([]GuardedPosition, len(inputs))
 		failed := 0
+		effects := make([]OrderedEffect, 0, len(inputs))
 		err = func() error {
 			if err := s.assertEpochTx(ctx, tx); err != nil {
 				return err
 			}
-			effects := make([]OrderedEffect, 0, len(inputs))
 			for i, in := range owned {
 				failed = i
 				e := events[i]
@@ -202,6 +204,9 @@ func (s *Store) ConsumeOrderedBatch(ctx context.Context, consumer, generation st
 		}()
 		rollbackBounded(tx)
 		if err == nil {
+			if len(effects) > 0 && h.AfterCommit != nil {
+				h.AfterCommit(effects)
+			}
 			for _, in := range owned {
 				if err = in.Delivery.Ack(ctx); err != nil {
 					return err

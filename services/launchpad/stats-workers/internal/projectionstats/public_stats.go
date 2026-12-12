@@ -145,6 +145,9 @@ func (p *PublicStatsProjector) RefreshPool(ctx context.Context, pool string) err
 		return ErrInvalid
 	}
 	page, err := p.refreshPage(ctx, "", time.Now(), pool)
+	if err == nil && page.failure == nil && page.pools == 0 {
+		return ErrSourceNotCurrent
+	}
 	return errors.Join(err, page.failure)
 }
 

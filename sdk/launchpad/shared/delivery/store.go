@@ -392,10 +392,12 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 }
 
 type ConsumeHooks struct {
-	Guard   func(context.Context, pgx.Tx, Envelope) (GuardedPosition, error)
-	Effect  func(context.Context, pgx.Tx, Envelope, GuardedPosition) error
-	Advance func(context.Context, pgx.Tx, Envelope, GuardedPosition) error
-	Freeze  func(context.Context, pgx.Tx, []string) error
+	// AfterCommit runs only for a new effect, before the broker ACK.
+	AfterCommit func()
+	Guard       func(context.Context, pgx.Tx, Envelope) (GuardedPosition, error)
+	Effect      func(context.Context, pgx.Tx, Envelope, GuardedPosition) error
+	Advance     func(context.Context, pgx.Tx, Envelope, GuardedPosition) error
+	Freeze      func(context.Context, pgx.Tx, []string) error
 }
 
 const (
@@ -550,6 +552,9 @@ func (s *Store) ConsumeOrdered(ctx context.Context, consumer, generation, subjec
 		}()
 		rollbackBounded(tx)
 		if err == nil {
+			if !g.DuplicateCommitted && h.AfterCommit != nil {
+				h.AfterCommit()
+			}
 			return d.Ack(ctx)
 		}
 		var integrity *IntegrityFailure

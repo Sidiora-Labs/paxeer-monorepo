@@ -18,6 +18,10 @@ import (
 	"github.com/nats-io/nats.go"
 )
 
+type failedAck struct{ BrokerDelivery }
+
+func (failedAck) Ack(context.Context) error { return context.DeadlineExceeded }
+
 type orderedBrokerMessage struct{ message *nats.Msg }
 
 func (m orderedBrokerMessage) Ack(ctx context.Context) error {
@@ -117,7 +121,21 @@ func TestOrderedBatchCommitsAndAcknowledgesBrokerMessages(t *testing.T) {
 	}
 	key := ConsumerKey{ConsumerID: "ordered_batch", ProjectionGeneration: "g1", PartitionKind: position.PartitionKind, PartitionKey: position.PartitionKey}
 	lease := orderedBootstrap(t, ctx, pool, partitions, table, key, time.Minute)
+	wakes := map[string]int{}
+	checkWake := func(prefix string) {
+		wakes[prefix]++
+		var visible bool
+		if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM "+table+".ordered_effects WHERE id=$1)", prefix+publication.PublicationID).Scan(&visible); err != nil || !visible {
+			t.Fatalf("wake before visible commit: %v", err)
+		}
+	}
 	hooks := OrderedBatchHooks{
+		AfterCommit: func(effects []OrderedEffect) {
+			if len(effects) != 1 || effects[0].Envelope.EventID != publication.PublicationID {
+				t.Fatal("unexpected committed batch")
+			}
+			checkWake("")
+		},
 		Guard: func(ctx context.Context, tx pgx.Tx, e Envelope) (GuardedPosition, error) {
 			return partitions.CheckAndLockTx(ctx, tx, lease, position)
 		},
@@ -151,6 +169,12 @@ func TestOrderedBatchCommitsAndAcknowledgesBrokerMessages(t *testing.T) {
 			t.Fatalf("broker delivery: %d, %v", len(messages), err)
 		}
 		message := orderedBrokerMessage{messages[0]}
+		if i == 0 {
+			input := []OrderedDelivery{{Subject: subject, Wire: wire, Delivery: failedAck{message}}}
+			if err := store.ConsumeOrderedBatch(ctx, "ordered_batch", "g1", input, hooks); !errors.Is(err, context.DeadlineExceeded) || wakes[""] != 1 {
+				t.Fatalf("commit despite ACK failure: wakes=%v err=%v", wakes, err)
+			}
+		}
 		if err := store.ConsumeOrderedBatch(ctx, "ordered_batch", "g1", []OrderedDelivery{{Subject: subject, Wire: messages[0].Data, Delivery: message}}, hooks); err != nil {
 			t.Fatal(err)
 		}
@@ -202,6 +226,7 @@ func TestOrderedBatchCommitsAndAcknowledgesBrokerMessages(t *testing.T) {
 	singleKey := ConsumerKey{ConsumerID: "ordered_single", ProjectionGeneration: "g1", PartitionKind: position.PartitionKind, PartitionKey: position.PartitionKey}
 	singleLease := orderedBootstrap(t, ctx, pool, partitions, table, singleKey, time.Minute)
 	singleHooks := ConsumeHooks{
+		AfterCommit: func() { checkWake("single_") },
 		Guard: func(ctx context.Context, tx pgx.Tx, e Envelope) (GuardedPosition, error) {
 			return partitions.CheckAndLockTx(ctx, tx, singleLease, position)
 		},
@@ -226,9 +251,17 @@ func TestOrderedBatchCommitsAndAcknowledgesBrokerMessages(t *testing.T) {
 		if err != nil || len(messages) != 1 || !bytes.Equal(messages[0].Data, wire) {
 			t.Fatalf("single ordered delivery: %d, %v", len(messages), err)
 		}
+		if i == 0 {
+			if err := store.ConsumeOrderedWithWatermark(ctx, "ordered_single", "g1", subject, wire, failedAck{orderedBrokerMessage{messages[0]}}, singleHooks); !errors.Is(err, context.DeadlineExceeded) || wakes["single_"] != 1 {
+				t.Fatalf("single commit despite ACK failure: wakes=%v err=%v", wakes, err)
+			}
+		}
 		if err := store.ConsumeOrderedWithWatermark(ctx, "ordered_single", "g1", subject, messages[0].Data, orderedBrokerMessage{messages[0]}, singleHooks); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if wakes[""] != 1 || wakes["single_"] != 1 {
+		t.Fatalf("replay triggered wake: %v", wakes)
 	}
 	var effects, inbox, next, watermark int64
 	if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM "+table+".ordered_effects WHERE id=$1),(SELECT count(*) FROM "+table+".delivery_inbox WHERE consumer_id='ordered_batch'),(SELECT next_sequence FROM "+table+".delivery_partition_offsets WHERE consumer_id='ordered_batch'),(SELECT broker_sequence FROM "+table+".delivery_consumer_watermarks WHERE consumer_id='ordered_batch')", publication.PublicationID).Scan(&effects, &inbox, &next, &watermark); err != nil || effects != 1 || inbox != 1 || next != 2 || watermark != 1 {

@@ -476,16 +476,18 @@ func (c *SourceVerifiedAccountingConsumer) ConsumeBatch(ctx context.Context, mes
 			return c.consumer.repository.FreezePoolsTx(ctx, tx, pools, accounting.Digest(delivery.Hash(inputs[0].Wire)))
 		},
 	}
-	err := c.consumer.store.ConsumeOrderedBatch(ctx, c.consumer.consumerID, c.consumer.generation, inputs, hooks)
-	if err == nil && c.OnCommit != nil {
+	hooks.AfterCommit = func(effects []delivery.OrderedEffect) {
+		if c.OnCommit == nil {
+			return
+		}
 		last := ""
-		for _, v := range items {
-			f := v.publication.Fill
+		for _, effect := range effects {
+			f := byID[effect.Envelope.EventID].publication.Fill
 			if f.PoolAddress != last {
 				c.OnCommit(f.PoolAddress, f.Token.Address)
 				last = f.PoolAddress
 			}
 		}
 	}
-	return err
+	return c.consumer.store.ConsumeOrderedBatch(ctx, c.consumer.consumerID, c.consumer.generation, inputs, hooks)
 }
