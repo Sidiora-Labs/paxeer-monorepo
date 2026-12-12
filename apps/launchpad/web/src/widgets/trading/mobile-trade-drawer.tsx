@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { openAuthModal } from '@/shell/auth-modal-store';
 import { SheetHandle } from '@/ui/primitives/sheet';
 import { useViewerWallet } from '@/widgets/social/use-follow';
@@ -15,6 +15,36 @@ interface MobileTradeDrawerProps {
 export default function MobileTradeDrawer({ poolAddress }: MobileTradeDrawerProps) {
   const [open, setOpen] = useState(false);
   const viewer = useViewerWallet();
+  return (
+    <MobileTradeSheet
+      open={open}
+      onClose={() => setOpen(false)}
+      signedOut={!viewer}
+      actions={(
+        <button
+          type="button"
+          className={`${tradeActionClass('buy', 'lg')} hover:bg-accent-hover active:bg-accent-active`}
+          aria-expanded={viewer ? open : undefined}
+          aria-controls={viewer ? 'mobile-trade-drawer' : undefined}
+          onClick={() => { if (viewer) setOpen(true); else openAuthModal('trade'); }}
+        >
+          {viewer ? 'Trade' : 'Sign in to trade'}
+        </button>
+      )}
+    >
+      <TradePanel poolAddress={poolAddress} presentation="sheet" onClose={() => setOpen(false)} />
+    </MobileTradeSheet>
+  );
+}
+
+/** Shared fixed action area, focus handling and bottom sheet for coin and terminal orders. */
+export function MobileTradeSheet({ open, onClose, signedOut, actions, children }: {
+  open: boolean;
+  onClose: () => void;
+  signedOut?: boolean;
+  actions: ReactNode;
+  children: ReactNode;
+}) {
   const drawer = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -25,26 +55,20 @@ export default function MobileTradeDrawer({ poolAddress }: MobileTradeDrawerProp
   }, [open]);
 
   useEffect(() => {
-    document.body.style.overflow = open ? 'hidden' : '';
-    return () => { document.body.style.overflow = ''; };
+    if (!open) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previous; };
   }, [open]);
 
   return (
     <>
-      <div data-mobile-trade-cta={viewer ? 'trade' : 'sign-in'} className="fixed inset-x-0 bottom-[calc(var(--sl-bottom-nav-height)+var(--sl-edge-width)+var(--sl-cookie-banner-height,0px))] z-40 rounded-t-md sl-floating sl-floating-opaque px-4 py-2 md:bottom-[calc(var(--sl-space-4)+var(--sl-cookie-banner-height,0px))] md:left-rail-width lg:hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom, var(--sl-space-1))' }}>
-        <button
-          type="button"
-          className={`${tradeActionClass('buy', 'lg')} hover:bg-accent-hover active:bg-accent-active`}
-          aria-expanded={viewer ? open : undefined}
-          aria-controls={viewer ? 'mobile-trade-drawer' : undefined}
-          onClick={() => { if (viewer) setOpen(true); else openAuthModal('trade'); }}
-        >
-          {viewer ? 'Trade' : 'Sign in to trade'}
-        </button>
+      <div data-mobile-trade-cta={signedOut ? 'sign-in' : 'trade'} className="fixed inset-x-0 bottom-[calc(var(--sl-bottom-nav-height)+var(--sl-edge-width)+var(--sl-cookie-banner-height,0px))] z-40 rounded-t-md sl-floating sl-floating-opaque px-4 py-2 md:bottom-[calc(var(--sl-space-4)+var(--sl-cookie-banner-height,0px))] md:left-rail-width lg:hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom, var(--sl-space-1))' }}>
+        {actions}
       </div>
 
       {open ? (
-        <div className="fixed inset-0 z-50 bg-scrim lg:hidden" onClick={() => setOpen(false)} aria-hidden="true" />
+        <div data-trade-scrim className="fixed inset-0 z-50 bg-scrim lg:hidden" onClick={onClose} aria-hidden="true" />
       ) : null}
 
       <div
@@ -52,7 +76,7 @@ export default function MobileTradeDrawer({ poolAddress }: MobileTradeDrawerProp
         id="mobile-trade-drawer"
         hidden={!open}
         onKeyDown={event => {
-          if (event.key === 'Escape') { event.preventDefault(); setOpen(false); return; }
+          if (event.key === 'Escape') { event.preventDefault(); onClose(); return; }
           if (event.key !== 'Tab' || !open) return;
           const controls = Array.from(drawer.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),a[href]') ?? []).filter(element => element.getClientRects().length > 0);
           const first = controls[0];
@@ -71,7 +95,7 @@ export default function MobileTradeDrawer({ poolAddress }: MobileTradeDrawerProp
             <SheetHandle />
           </div>
           <div className="px-4">
-            {open ? <TradePanel poolAddress={poolAddress} presentation="sheet" onClose={() => setOpen(false)} /> : null}
+            {open ? children : null}
           </div>
         </div>
       </div>

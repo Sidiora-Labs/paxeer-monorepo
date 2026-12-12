@@ -8,35 +8,13 @@ import PremiumErrorBoundary from '@/ui/common/error-boundary';
 import { IconButton, Skeleton } from '@/ui/primitives';
 import { cn } from '@/lib/utils';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
-import { useMarketClock } from '@/page-modules/token/market-session-context';
-import { CHART_MAX_HEIGHT, useChartSettings, type ChartInterval } from '@/widgets/coin/use-chart-settings';
+import { ChartTradeHeight } from '@/widgets/coin/chart-toolbar';
+import { CHART_MAX_HEIGHT } from '@/widgets/coin/use-chart-settings';
 
-/** Quick picks set the candle interval only: TvChart exposes no visible-range API to its host. */
-const QUICK_INTERVALS: readonly { value: ChartInterval; label: string; description: string }[] = [
-  { value: '60', label: '1h', description: '1 hour candles' },
-  { value: '1D', label: '1d', description: '1 day candles' },
-  { value: '1W', label: '1w', description: '1 week candles' },
-];
-
-/** Chrome reserved around the plot in fullscreen: chart toolbar, resize handle, data toggle row and this footer. */
-const FULLSCREEN_CHROME = launchpadGeometry.chart.fullscreenChrome;
-
-export function clockLabel(now: number): string {
-  const date = new Date(now);
-  const pad = (value: number) => String(value).padStart(2, '0');
-  const offset = -date.getTimezoneOffset();
-  const sign = offset < 0 ? '-' : '+';
-  const hours = Math.floor(Math.abs(offset) / 60);
-  const minutes = Math.abs(offset) % 60;
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())} (UTC${sign}${hours}${minutes ? `:${pad(minutes)}` : ''})`;
-}
-
-/** Terminal centre chart: the shared price chart (toolbar, plot, resize) with fullscreen, interval quick picks and a local clock. */
 export default function TerminalChartCard({ poolAddress }: { poolAddress: string }) {
   const cardRef = useRef<HTMLElement>(null);
   const snapshot = usePoolSnapshot(poolAddress);
-  const { settings, update } = useChartSettings();
-  const now = useMarketClock();
+
   const [fullscreen, setFullscreen] = useState(false);
   const [viewportHeight, setViewportHeight] = useState<number | null>(null);
   const pool = snapshot.data?.pool.poolAddress ?? poolAddress;
@@ -61,15 +39,24 @@ export default function TerminalChartCard({ poolAddress }: { poolAddress: string
     else if (typeof card.requestFullscreen === 'function') void card.requestFullscreen().catch(() => undefined);
   }, []);
 
-  const height = fullscreen && viewportHeight !== null ? Math.min(CHART_MAX_HEIGHT, Math.max(0, viewportHeight - FULLSCREEN_CHROME)) : undefined;
+  const height = fullscreen && viewportHeight !== null ? Math.min(CHART_MAX_HEIGHT, Math.max(0, viewportHeight - launchpadGeometry.chart.fullscreenChrome)) : undefined;
 
   return (
-    <section ref={cardRef} aria-label="Chart" className={cn('flex min-w-0 shrink-0 flex-col overflow-hidden bg-canvas', fullscreen && 'h-screen w-screen rounded-none')}>
-      <div className="min-w-0 flex-1">
+    <section ref={cardRef} aria-label="Chart" className={cn('relative flex min-w-0 shrink-0 flex-col overflow-hidden bg-canvas', fullscreen && 'h-screen w-screen rounded-none')}>
+      <div className="min-w-0 flex-1 [&_[data-chart-toolbar]]:pr-16">
         <PremiumErrorBoundary area="Terminal chart">
           <Suspense fallback={<Skeleton variant="block" height={surfaceSpacing(95)} label="price chart" />}>
             {pool ? (
-              <TvChart market={live?.session} poolAddress={pool} symbol={symbol} height={height} />
+              <ChartTradeHeight.Provider value={live?.state.rows[0]?.position.height ?? snapshot.data?.stats?.sourceUpperPosition?.height ?? null}>
+                <TvChart
+                  market={live?.session}
+                  poolAddress={pool}
+                  symbol={symbol}
+                  height={height}
+                  stale={snapshot.data?.quality === 'stale'}
+                  staleSourceTime={snapshot.data?.watermark?.observedAt ?? snapshot.data?.stats?.watermark.observedAt}
+                />
+              </ChartTradeHeight.Provider>
             ) : snapshot.isPending ? (
               <Skeleton variant="block" height={surfaceSpacing(95)} label="price chart" />
             ) : (
@@ -78,25 +65,7 @@ export default function TerminalChartCard({ poolAddress }: { poolAddress: string
           </Suspense>
         </PremiumErrorBoundary>
       </div>
-      <div className="flex min-h-8 shrink-0 flex-wrap items-center gap-1 bg-canvas px-2 text-xs">
-        <div role="group" aria-label="Quick candle interval" className="flex items-center gap-0.5">
-          {QUICK_INTERVALS.map(option => {
-            const active = settings.interval === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={active}
-                aria-label={option.description}
-                onClick={() => update({ interval: option.value })}
-                className={cn('h-6 rounded-sm px-2 font-bold tabular-nums transition-colors hover:bg-surface-hover hover:text-text', active ? 'bg-surface-3 text-text' : 'text-text-muted')}
-              >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
-        <time suppressHydrationWarning dateTime={new Date(now).toISOString()} aria-label="Local time" className="ml-auto tabular-nums text-text-faint">{clockLabel(now)}</time>
+      <div className="absolute right-3 top-2">
         <IconButton
           label={fullscreen ? 'Exit fullscreen chart' : 'Fullscreen chart'}
           pressed={fullscreen}

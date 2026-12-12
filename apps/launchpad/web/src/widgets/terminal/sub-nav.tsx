@@ -66,7 +66,7 @@ function revealActiveTab(link: HTMLAnchorElement | null): void {
 export default function TerminalSubNav({ active }: { active: TerminalView }) {
   return (
     <nav aria-label="Terminal views" className="sl-hairline min-w-0 overflow-x-auto scrollbar-none">
-      <ul className="flex min-h-10 items-stretch">
+      <ul className="flex min-h-10 items-stretch max-md:justify-between">
         {terminalViews.map(view => {
           const selected = view.id === active;
           return (
@@ -76,7 +76,7 @@ export default function TerminalSubNav({ active }: { active: TerminalView }) {
                 href={terminalViewPath(view.id)}
                 aria-current={selected ? 'page' : undefined}
                 className={cn(
-                  'relative inline-flex items-center whitespace-nowrap px-3 text-sm font-medium transition-colors duration-fast hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
+                  'relative inline-flex items-center whitespace-nowrap px-3 text-sm max-md:px-1.5 max-md:text-xs font-medium transition-colors duration-fast hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
                   selected ? 'text-text' : 'text-text-muted hover:text-text',
                 )}
               >

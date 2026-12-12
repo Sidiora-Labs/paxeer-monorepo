@@ -1,6 +1,10 @@
 'use client';
+import { launchpadMedia } from '@/app/presentation-tokens';
+import { useMediaQuery } from '@/widgets/explore/use-visible';
+import { MobileTradeSheet } from '@/widgets/trading/mobile-trade-drawer';
+import { tradeActionClass, type TradeSide } from '@/widgets/trading/trade-panel-parts';
 import { useEffect, useState } from 'react';
-import { ChevronDown, Settings } from 'lucide-react';
+import { ChevronDown, Settings, X } from 'lucide-react';
 import { IconButton, SegmentedControl } from '@/ui/primitives';
 import StatsAuditPanel from '@/widgets/coin/stats-audit-panel';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
@@ -33,21 +37,23 @@ export default function TerminalRightRail({ poolAddress }: { poolAddress: string
   const [tradeOpen, setTradeOpen] = useAccordion('trade');
   const [sort, setSort] = useState<SimilarSort>('liq');
 
-  return (
-    <div className="flex flex-col gap-0">
-      <PositionSummary poolAddress={pool} tokenAddress={tokenAddress} />
+  const wide = useMediaQuery(launchpadMedia.large);
+  const [side, setSide] = useState<TradeSide | null>(null);
+  if (wide && side !== null) setSide(null);
 
-      <section aria-label="Trade" className="sl-hairline flex flex-col gap-1 bg-surface-1 p-1">
-        <div className="flex min-h-7 flex-wrap items-center gap-1">
-          <IconButton label="Edit trade presets" icon={<Settings />} size="sm" onClick={() => setEditorOpen(true)} />
-          <SegmentedControl<`${PresetId}`>
-            options={presetIds.map(id => ({ value: `${id}` as `${PresetId}`, label: `P${id}` }))}
-            value={`${active}`}
-            onChange={value => setActive(Number(value) as PresetId)}
-            label="Active trade preset"
-            size="sm"
-            className="flex-1"
-          />
+  const card = (
+    <section aria-label="Trade" className="sl-hairline flex flex-col gap-1 bg-surface-1 p-1">
+      <div className="flex min-h-7 flex-wrap items-center gap-1">
+        <IconButton label="Edit trade presets" icon={<Settings />} size="sm" onClick={() => setEditorOpen(true)} />
+        <SegmentedControl<`${PresetId}`>
+          options={presetIds.map(id => ({ value: `${id}` as `${PresetId}`, label: `P${id}` }))}
+          value={`${active}`}
+          onChange={value => setActive(Number(value) as PresetId)}
+          label="Active trade preset"
+          size="sm"
+          className="flex-1"
+        />
+        {wide ? (
           <IconButton
             label={tradeOpen ? 'Collapse trade card' : 'Expand trade card'}
             icon={<ChevronDown className={cn('transition-transform duration-fast', tradeOpen && 'rotate-180')} />}
@@ -55,9 +61,50 @@ export default function TerminalRightRail({ poolAddress }: { poolAddress: string
             aria-expanded={tradeOpen}
             onClick={() => setTradeOpen(!tradeOpen)}
           />
-        </div>
-        {tradeOpen ? <QuickTradeCard poolAddress={pool} preset={presets[active]} onSlippageChange={bps => { updatePreset(active, { slippageBps: bps }); }} /> : null}
-      </section>
+        ) : (
+          <IconButton label="Close trade drawer" icon={<X />} size="sm" onClick={() => setSide(null)} />
+        )}
+      </div>
+      {!wide || tradeOpen ? (
+        <QuickTradeCard
+          initialSide={side ?? undefined}
+          poolAddress={pool}
+          preset={presets[active]}
+          onSlippageChange={bps => updatePreset(active, { slippageBps: bps })}
+        />
+      ) : null}
+    </section>
+  );
+
+  return (
+    <div className="flex flex-col gap-0">
+      <PositionSummary poolAddress={pool} tokenAddress={tokenAddress} />
+
+      {wide ? card : (
+        <MobileTradeSheet
+          open={side !== null}
+          onClose={() => setSide(null)}
+          actions={(
+            <div className="flex gap-2">
+              {(['buy', 'sell'] as const).map(action => (
+                <button
+                  key={action}
+                  type="button"
+                  className={tradeActionClass(action, 'lg')}
+                  aria-expanded={side === action}
+                  aria-controls="mobile-trade-drawer"
+                  aria-haspopup="dialog"
+                  onClick={() => setSide(action)}
+                >
+                  {action === 'buy' ? 'Buy' : 'Sell'}
+                </button>
+              ))}
+            </div>
+          )}
+        >
+          {card}
+        </MobileTradeSheet>
+      )}
 
       <WindowStatsCard poolAddress={pool} fills={live.state.rows} stats={stats} />
 

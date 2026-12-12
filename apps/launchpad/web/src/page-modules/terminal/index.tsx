@@ -1,6 +1,9 @@
 'use client';
 import type { ComponentType } from 'react';
 import { EmptyState, Button } from '@/ui/primitives';
+import { launchpadMedia } from '@/app/presentation-tokens';
+import { useMediaQuery } from '@/widgets/explore/use-visible';
+import TerminalLeftRail from '@/widgets/terminal/left-rail';
 import TerminalFrame from '@/widgets/terminal/frame';
 import TerminalCoinView from '@/widgets/terminal/coin-view';
 import TerminalStatusBar from '@/widgets/terminal/status-bar';
@@ -22,6 +25,7 @@ const views: Record<TerminalTabView, ComponentType> = {
 /** /terminal (trending), /terminal/<view> and /terminal/<pool>; the app route validates the slug first. */
 export default function TerminalModule({ slug }: { slug?: string }) {
   const target = parseTerminalSlug(slug);
+  const wide = useMediaQuery(launchpadMedia.medium);
   if (target.kind === 'pool')
     return (
       <div className="min-w-0">
@@ -55,7 +59,15 @@ export default function TerminalModule({ slug }: { slug?: string }) {
   const View = views[target.view];
   return (
     <div className="min-w-0">
-      <TerminalFrame center={<View />} status={status} />
+      <TerminalFrame
+        center={!slug && !wide ? (
+          <>
+            <TerminalLeftRail activePool={null} />
+            <Button href="/terminal/trending" variant="secondary" size="sm">Full trending table</Button>
+          </>
+        ) : <View />}
+        status={status}
+      />
     </div>
   );
 }

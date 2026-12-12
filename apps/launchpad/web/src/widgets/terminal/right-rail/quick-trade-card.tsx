@@ -1,6 +1,6 @@
 'use client';
 import { displayCoinText } from '@/utils/coin-text';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Zap } from 'lucide-react';
 import { formatUnits } from 'viem';
 import TradeToast from '@/widgets/trading/trade-toast';
@@ -51,9 +51,16 @@ interface Armed { side: TradeSide; amount: string; at: number }
  * submission that fires through the same handleTrade call as the button
  * once the quote is executable.
  */
-export function QuickTradeCard({ poolAddress, preset, onSlippageChange }: { poolAddress: string; preset: TradePreset; onSlippageChange: (bps: number) => void }) {
+export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialSide }: { initialSide?: TradeSide; poolAddress: string; preset: TradePreset; onSlippageChange: (bps: number) => void }) {
   const t = useTradePanel({ poolAddress });
   const snapshot = usePoolSnapshot(poolAddress);
+  // Apply the drawer choice once before paint. The panel owns subsequent tab changes.
+  const { switchMode } = t;
+  const openingSide = useRef(initialSide);
+  useLayoutEffect(() => {
+    if (openingSide.current === 'sell') switchMode(false);
+    openingSide.current = undefined;
+  }, [switchMode]);
   const instant = useInstantTrade();
   const side: TradeSide = t.isBuy ? 'buy' : 'sell';
   const tokenSymbol = displayCoinText(snapshot.data?.token?.symbol, snapshot.data?.pool.tokenAddress ?? t.tokenAddress);

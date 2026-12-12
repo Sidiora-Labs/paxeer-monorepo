@@ -7,11 +7,11 @@ import type { V2ContractTypes } from '@kindle/sdk';
 import { queryKeys } from '@/core/query-keys';
 import { AtSign, Bell, Globe, Link as LinkIcon, MessageCircle, Send, Settings, Share2, Star } from 'lucide-react';
 import { toast } from 'sonner';
-import { AgeChip, Avatar, DropdownMenu, IconButton, Skeleton, StageBadge, StatTile, Tooltip, UnavailableState } from '@/ui/primitives';
+import { AgeChip, Avatar, PercentPill, DropdownMenu, IconButton, Skeleton, StageBadge, StatTile, Tooltip, UnavailableState } from '@/ui/primitives';
 import CopyAddress from '@/ui/shared/copy-address';
 import { usePoolSnapshot } from '@/core/market/use-pool-snapshot';
 import type { PoolStats, Token } from '@/core/market/pool-resolver';
-import { formatSpotPrice, statsSpotPrice } from '@/core/market/pool-stats-display';
+import { formatSpotPrice, statsChange, statsSpotPrice } from '@/core/market/pool-stats-display';
 import { useTokenMetadata } from '@/hooks/market/use-token-metadata';
 import { safeExternalDestination } from '@/core/app-foundation/navigation';
 import { useWatchlist } from '@/hooks/ui/use-watchlist';
@@ -115,7 +115,7 @@ function StripTile({ stat }: { stat: StripStat }) {
       value={value}
       unit={stat.value !== null && !stat.reason ? stat.unit : undefined}
       size="row"
-      className="min-w-16 [&>dd]:text-sm [&>dd]:tabular-nums"
+      className={stat.key === 'price' ? 'min-w-16 max-lg:hidden [&>dd]:text-sm [&>dd]:tabular-nums' : 'min-w-16 [&>dd]:text-sm [&>dd]:tabular-nums'}
     />
   );
 }
@@ -178,11 +178,13 @@ export default function TerminalTokenStrip({ poolAddress }: { poolAddress: strin
   const createdMs = data.createdAt ? Date.parse(data.createdAt) : NaN;
   const stage = stageFor(Number.isFinite(createdMs) ? live.now - createdMs : null);
   const socials = (data.metadata?.socialLinks ?? []).map(link => ({ ...link, href: socialHref(link.url) })).filter(link => link.href !== null);
-  const stats = tokenStripStats({ stats: live.state.stats ?? data.stats, token: data.token, livePrice: priceNumber(live.state.price ?? initialPrice ?? null) });
+  const poolStats = live.state.stats ?? data.stats;
+  const change = statsChange(poolStats, '24h');
+  const stats = tokenStripStats({ stats: poolStats, token: data.token, livePrice: priceNumber(live.state.price ?? initialPrice ?? null) });
 
   return (
-    <header aria-label={`${symbol} summary`} className="flex min-h-13 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-none bg-surface-1 px-3 py-1">
-      <div className="flex min-w-0 flex-1 basis-64 items-center gap-2.5">
+    <header aria-label={`${symbol} summary`} className="max-lg:contents flex min-h-13 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-none bg-surface-1 px-3 py-1">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5 max-lg:bg-surface-1 max-lg:px-3 max-lg:pt-1 lg:basis-64">
         <Avatar src={image.data?.images?.logo ?? null} name={symbol} size="lg" shape="square" decorative className="size-11" badge={stage ? <StageBadge stage={stage} size={launchpadGeometry.smallBadge} surface={1} /> : undefined} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <StripTitleLine
@@ -213,11 +215,17 @@ export default function TerminalTokenStrip({ poolAddress }: { poolAddress: strin
           </div>
         </div>
       </div>
-      <dl className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <div className="-mt-1 flex w-full flex-wrap items-center gap-2 bg-surface-1 px-3 py-1 text-sm tabular-nums lg:hidden">
+        <strong>{stats.find(stat => stat.key === 'price')?.value ?? '-'}</strong>
+        <span className="text-xs text-text-muted">24h</span>
+        {change.value !== null ? <PercentPill value={change.value} decimals={1} /> : <span title={change.reason ?? undefined}>-</span>}
+      </div>
+      <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 max-lg:order-last max-lg:bg-surface-1 max-lg:p-3">
         {stats.map(stat => <StripTile key={stat.key} stat={stat} />)}
       </dl>
       <DropdownMenu
         label="Terminal settings"
+        className="max-lg:hidden"
         triggerClassName="border border-transparent bg-transparent text-text-muted"
         size="sm"
         align="end"

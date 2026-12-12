@@ -12,7 +12,6 @@ import type { PoolSnapshot, PoolStats, Token } from '@/core/market/pool-resolver
 import { formatSpotPrice, statsSpotPrice } from '@/core/market/pool-stats-display';
 import { formatPrice } from '@/utils/format';
 import TerminalTokenStrip, { tokenStripStats } from './token-strip';
-import { clockLabel } from './chart-card';
 import { TerminalLiveProvider } from './live-context';
 
 const pool = '0x' + 'ab'.repeat(20);
@@ -142,11 +141,5 @@ describe('TerminalTokenStrip', () => {
     expect(html).toContain('aria-label="Add to watchlist"');
     expect(html.match(/>-</g)?.length).toBeGreaterThanOrEqual(3);
     expect(assertControlEdges(html)).not.toMatch(BORDER);
-  });
-});
-
-describe('clockLabel', () => {
-  it('renders HH:MM:SS with the UTC offset', () => {
-    expect(clockLabel(now)).toMatch(/^\d{2}:\d{2}:\d{2} \(UTC[+-]\d{1,2}(:\d{2})?\)$/);
   });
 });

@@ -14,7 +14,7 @@ import {
 import { usePathname, useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight, ClipboardPaste, Search, Settings } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button, DropdownMenu, IconButton, ResizeHandle } from '@/ui/primitives';
+import { Button, DropdownMenu, IconButton, ResizeHandle, Sheet } from '@/ui/primitives';
 import { useDismiss } from '@/ui/primitives/use-popover';
 import { openSearchPalette } from '@/shell/global-search';
 import { cn } from '@/lib/utils';
@@ -93,7 +93,7 @@ function useElementWidth<T extends HTMLElement>(): [RefObject<T | null>, number 
   return [ref, width, textScale];
 }
 
-function PasteCaButton() {
+function PasteCaButton({ compact }: { compact: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [manual, setManual] = useState('');
@@ -141,13 +141,14 @@ function PasteCaButton() {
         variant="ghost"
         size="sm"
         icon={<ClipboardPaste />}
+        title="Paste CA"
         loading={reading}
         aria-expanded={open}
         onClick={() => {
           void paste();
         }}
       >
-        Paste CA
+        <span className={compact ? 'sr-only' : undefined}>Paste CA</span>
       </Button>
       {open ? (
         <form
@@ -299,6 +300,9 @@ export default function TerminalFrame({
   const [bodyRef, bodyWidth, textScale] = useElementWidth<HTMLDivElement>();
   const wide = useMediaQuery(launchpadMedia.large);
   const hasLeft = left !== undefined && left !== null;
+  const [pairsOpen, setPairsOpen] = useState(false);
+  const mobilePairs = hasLeft && active === 'coin' && !wide;
+  if (!mobilePairs && pairsOpen) setPairsOpen(false);
   const hasRight = right !== undefined && right !== null;
 
   useResetColumnsEvent();
@@ -385,6 +389,7 @@ export default function TerminalFrame({
       data-terminal-frame
       className={cn(
         styles.frame,
+        active === 'coin' && styles.coin,
         'flex min-w-0 flex-col bg-canvas lg:h-[calc(100dvh-var(--terminal-top))] lg:overflow-hidden',
         // Phone: the content fills the height between the top bar and the bottom navigation.
         'max-md:min-h-[calc(100dvh-var(--terminal-top)-var(--sl-bottom-nav-height)-env(safe-area-inset-bottom,0rem)-var(--sl-cookie-banner-height,0px))]',
@@ -396,7 +401,12 @@ export default function TerminalFrame({
           <TerminalSubNav active={active} />
         </div>
         <div className="ml-auto flex max-w-full items-center gap-1">
-          <PasteCaButton />
+          {mobilePairs ? (
+            <Button variant="secondary" size="sm" aria-haspopup="dialog" aria-expanded={pairsOpen} onClick={() => setPairsOpen(true)}>
+              Pairs
+            </Button>
+          ) : null}
+          <PasteCaButton compact={mobilePairs} />
           <Button
             title="Search pairs (press /)"
             aria-keyshortcuts="/"
@@ -405,7 +415,7 @@ export default function TerminalFrame({
             size="sm"
             onClick={openSearchPalette}
           >
-            Search pairs
+            <span className={mobilePairs ? 'sr-only' : undefined}>Search pairs</span>
           </Button>
           <DropdownMenu
             label="Terminal layout"
@@ -426,7 +436,17 @@ export default function TerminalFrame({
           bodyWidth === null && 'lg:invisible',
         )}
       >
-        {hasLeft ? (
+        {mobilePairs ? (
+          pairsOpen && (
+            <Sheet title="Pairs" open onClose={() => setPairsOpen(false)} className={styles.pairs}>
+              <div onClick={event => {
+                if (event.target instanceof Element && event.target.closest('a[href^="/terminal/"]')) setPairsOpen(false);
+              }}>
+                {left}
+              </div>
+            </Sheet>
+          )
+        ) : hasLeft ? (
           <>
             <CollapsedStrip
               side="left"
@@ -482,8 +502,10 @@ export default function TerminalFrame({
         ) : null}
       </div>
       {status ? (
-        // Phone: the bar stays directly above the bottom navigation while the page scrolls.
-        <div className="shrink-0 max-md:sticky max-md:bottom-[calc(var(--sl-bottom-nav-height)+env(safe-area-inset-bottom,0rem)+var(--sl-cookie-banner-height,0px))] max-md:z-[var(--sl-z-sticky)]">
+        // The fixed order actions take the sticky slot on a phone with a pair open.
+        <div className={cn('shrink-0', active === 'coin'
+          ? 'max-lg:pb-20'
+          : 'max-md:sticky max-md:bottom-[calc(var(--sl-bottom-nav-height)+env(safe-area-inset-bottom,0rem)+var(--sl-cookie-banner-height,0px))] max-md:z-[var(--sl-z-sticky)]')}>
           {status}
         </div>
       ) : null}

@@ -1,5 +1,6 @@
 'use client';
 import './coin-market.css';
+import { createContext, useContext } from 'react';
 import { Info, SlidersHorizontal } from 'lucide-react';
 import { AvatarStack, Button, DropdownMenu, humanErrorText, SegmentedControl, Tooltip } from '@/ui/primitives';
 import type { ChartFreshness, ChartMode } from '@/widgets/trading/udf-datafeed';
@@ -7,6 +8,10 @@ import { cn } from '@/lib/utils';
 import { edgeFadeAttributes, edgeFadeClass, useScrollEdges } from '@/hooks/ui/use-scroll-edges';
 import { dataAsOfTime } from '@/core/market/platform-metrics';
 import { CHART_INTERVALS, type ChartInterval } from './use-chart-settings';
+
+// A host with a shared trades session can compare candle progress to the pair's newest fill.
+// An old candle on a quiet pair is not evidence of lag.
+export const ChartTradeHeight = createContext<string | null | undefined>(undefined);
 
 export interface ChartMarkerActor { wallet: string; name: string; avatarUrl: string | null }
 
@@ -65,10 +70,16 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
   const syncing = freshness.connectionStatus === 'connecting' || freshness.connectionStatus === 'snapshotting' || freshness.connectionStatus === 'replaying';
   // "Waiting for trades" is for a coin with no trade yet on a current source.
   const waitingForTrades = asOf === null && (waitingForFirstTrade || (noTrades && syncing));
+  const tradeHeight = useContext(ChartTradeHeight);
+  const behind = tradeHeight != null && freshness.lastSourceHeight !== null &&
+    BigInt(freshness.lastSourceHeight) < BigInt(tradeHeight);
+  // A stream handshake can outlast the history read. Don't report a failure or claim
+  // a live connection while the chart has no evidence of lag.
+  const quiet = tradeHeight !== undefined && syncing && !stale && !behind && !freshness.lagReason && !waitingForTrades;
   const streamLive = freshness.connectionStatus === 'live';
   const live = !waitingForTrades && streamLive && asOf === null;
   // The retry follows the connection: offered while the stream is not live, unless the chart is closed or waits for a first trade.
-  const canRetry = !waitingForTrades && !streamLive && freshness.connectionStatus !== 'closed';
+  const canRetry = !quiet && !waitingForTrades && !streamLive && freshness.connectionStatus !== 'closed';
   const row = useScrollEdges<HTMLDivElement>(segments.length);
 
   return (
@@ -117,14 +128,14 @@ export function ChartToolbar({ interval, onIntervalChange, mode, onModeChange, m
         what the controls leave: the block line ends in an ellipsis and keeps its full text in its title.
       */}
       <div role="status" aria-live="polite" className="flex min-w-0 shrink! grow basis-[min-content] flex-nowrap items-center justify-end gap-2 whitespace-nowrap text-xs text-text-faint">
-        <span className={cn('inline-flex shrink-0 items-center gap-1.5', live && 'text-success')}>
+        {!quiet ? <span className={cn('inline-flex shrink-0 items-center gap-1.5', live && 'text-success')}>
           <span aria-hidden="true" className={cn('size-1.5 rounded-pill', live ? 'bg-success' : !waitingForTrades && freshness.connectionStatus === 'offline' ? 'bg-danger' : 'bg-text-faint')} />
           {waitingForTrades ? 'Waiting for trades' : asOf !== null ? (
             <span data-freshness-label className="text-text-muted">Data as of <time dateTime={asOf}>{dataAsOfTime(asOf)}</time></span>
           ) : (
             <span data-freshness-label>{freshnessLabel(freshness.connectionStatus)}</span>
           )}
-        </span>
+        </span> : null}
         {freshness.lastSourceHeight !== null ? (
           <span className="hidden w-0 min-w-0 max-w-fit grow sm:flex">
             <span data-numeric title={`Last update at block ${freshness.lastSourceHeight}`} className="hidden min-w-0 truncate tabular-nums xl:inline">Last update at block {freshness.lastSourceHeight}</span>
