@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { notifyWalletConnected } from '@/hooks/ui/use-wallet-toasts';
 import { connectLogin } from './connect-login';
 import { getAddress } from 'viem';
 import { useAccount, useConnect, useDisconnect, useSwitchChain, type Connector } from 'wagmi';
 import { Button, NoticeBar } from '@/ui/primitives';
 import { Sheet } from '@/ui/primitives';
 import { shortAddress } from '@/utils/format';
-import { useAuthModal } from './auth-modal-store';
+import { afterAuthModalClose, useAuthModal } from './auth-modal-store';
 import { useWalletRuntime } from '@/core/wallet-sdk/runtime';
 import type { LoginConsent } from '@/core/wallet-sdk/auth';
 import { connectorProvider } from '@/core/wallet-sdk/client';
@@ -201,6 +202,8 @@ function SignInDialog() {
       // Bind the authorized account without opening wagmi's permission picker again.
       const options = login ? { connector, isReconnecting: true } : { connector };
       const result = await measureWalletOperation('connector.connect', `connector:${connector.id}`, () => connectAsync(options));
+      const connected = result.accounts[0];
+      afterAuthModalClose(() => notifyWalletConnected(connected));
       if (login?.signature && result.chainId === 125 && result.accounts[0] === login.account) setCombined(login);
       if (version !== epoch.current) return;
       rememberConnector(connector.id); setRecentId(connector.id);

@@ -89,6 +89,8 @@ describe('explore rows from the recorded 2.2.0 v2 reads', () => {
     expect(row.coin.querySelector('[data-address-mark]')?.className).toContain('rounded-coin');
     expect(row.mcap.querySelector('[title]')?.getAttribute('title')).toBe('Circulating market cap $48.51');
     expect(row.txns.textContent).toBe('2');
+    expect(row.ath.textContent).toBe('—');
+    expect(row.ath.querySelector('[data-unavailable]')?.getAttribute('aria-label')).toContain('unavailable in this list');
     expect(row.traders.textContent).toBe('1');
     // Every baseline of the real pool is insufficient_history: a dash with the reason, never a number.
     expect(row.change.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe(`Change: ${changeReason('24h', 'insufficient_history')}`);
