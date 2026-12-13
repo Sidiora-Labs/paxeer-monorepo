@@ -95,7 +95,7 @@ const AppProviders = (await import('@/ui/providers/app-providers')).default;
 const { MarketClientProvider } = await import('@/page-modules/token/market-session-context');
 const { surfaceColor } = await import('@/core/app-foundation/surface-color');
 const { setColorMode } = await import('@/core/app-foundation/color-mode');
-const { default: TvChart } = await import('./tv-chart');
+const { default: TvChart, chartCssProperties } = await import('./tv-chart');
 const { CHART_DEFAULT_HEIGHT, CHART_MAX_HEIGHT, CHART_MIN_HEIGHT, defaultChartSettings, updateChartSettings } = await import('@/widgets/coin/use-chart-settings');
 
 const pool = '0xce20da50f92d21d8bee497910c782e9aa25b6263';
@@ -352,9 +352,11 @@ describe('TvChart look', () => {
       act(() => root!.unmount());
       root = undefined;
     }
-    // The chart stylesheet adds no colour of its own: every colour is a custom property.
+    // Only the legend needs a literal before the host delivers its theme.
     const sheet = readFileSync(join(process.cwd(), 'public/chart-chrome.css'), 'utf8');
-    expect(sheet).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
+    const fallback = 'var(--sl-chart-legend-text, #a6a6b0)';
+    expect(sheet).toContain(fallback);
+    expect(sheet.replace(fallback, '')).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
   }
   it(chartSurfacesFollowTheCard.name, chartSurfacesFollowTheCard, 60_000);
 
@@ -373,6 +375,7 @@ describe('TvChart look', () => {
     expect(overrides['scalesProperties.textColor']).toBe(role('--sl-text-faint'));
     expect(overrides['scalesProperties.fontSize']).toBe(Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sl-text-num-sm')));
     expect(String(widget.options.custom_font_family)).toMatch(/Manrope/);
+    expect(widget.css.get('--sl-chart-legend-text')).toMatch(/^(?!.*var\().+$/);
     expect(widget.css.get('--sl-chart-legend-text')).toBe(role('--sl-text-muted'));
   }
   it(chartGridIsQuiet.name, chartGridIsQuiet, 30_000);
@@ -489,8 +492,8 @@ describe('TvChart look', () => {
       }
     }
     const sheet = readFileSync(join(process.cwd(), 'public/chart-chrome.css'), 'utf8');
-    // No colour literal anywhere in the stylesheet.
-    expect(sheet).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|\bblue\b/i);
+    expect(sheet).not.toMatch(LIBRARY_BLUE);
+    expect(sheet).not.toMatch(/\bblue\b/i);
     // The price scale's "A" and "L" buttons are hidden: the bar under the chart offers log and auto at every width.
     expect(sheet).toMatch(/\.price-axis__modeButtons[^{]*\{[^}]*display:\s*none\s*!important/);
     // Should the library show them anyway, every one of their colours is a chart role: the card
@@ -595,4 +598,10 @@ describe('TvChart look', () => {
     await sparseSeriesOpensAtAReadableWidth();
   }
   it(sparseSeriesStillOpensAtAReadableWidth.name, sparseSeriesStillOpensAtAReadableWidth, 30_000);
+});
+
+it('hands the frame a concrete legend colour even before the theme is available', () => {
+  for (const legendText of [undefined, '', 'var(--sl-text-muted)']) {
+    expect(chartCssProperties({ legendText })['--sl-chart-legend-text']).toBe('#a6a6b0');
+  }
 });
