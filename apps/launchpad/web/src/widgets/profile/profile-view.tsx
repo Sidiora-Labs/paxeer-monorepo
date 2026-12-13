@@ -15,7 +15,7 @@ import { BalanceVisibilityProvider } from './balance-visibility';
 import PositionsTab from './positions-tab';
 import ProfileEditModal from './profile-edit-modal';
 import ProfileHeader, { type ProfileEditField } from './profile-header';
-import ProfileLayout from './profile-layout';
+import ProfileLayout, { ownerCardSizes } from './profile-layout';
 import ProfileStats from './profile-stats';
 import ProfileTabs, { type ProfileTabKey } from './profile-tabs';
 import ReferralsTab from './referrals-tab';
@@ -161,7 +161,7 @@ export default function ProfileView({ walletAddress, blocks }: ProfileViewProps)
   return (
     <BalanceVisibilityProvider>
       <ProfileIssuesProvider>
-        <ProfileLayout person={person} money={money} right={right} rightLabel={owner ? 'Account and top trades' : 'Top trades'} />
+        <ProfileLayout className={owner ? ownerCardSizes : undefined} person={person} money={money} right={right} rightLabel={owner ? 'Account and top trades' : 'Top trades'} />
       </ProfileIssuesProvider>
       {owner ? (
         <ProfileEditModal

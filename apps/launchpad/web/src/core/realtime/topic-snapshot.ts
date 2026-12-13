@@ -1,4 +1,4 @@
-import { HttpError, type StreamTransportV2 } from '@kindle/sdk';
+import { CapabilityUnavailableError, HttpError, type StreamTransportV2 } from '@kindle/sdk';
 
 function waitForSnapshot(retryAt: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -24,13 +24,19 @@ function waitForSnapshot(retryAt: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-export function beforeFirstFrameTransport(transport: StreamTransportV2, onWaiting?: () => void): StreamTransportV2 {
+export function beforeFirstFrameTransport(transport: StreamTransportV2, onWaiting?: () => void, sharePublicMiss = false): StreamTransportV2 {
   let retryAt = 0;
+  // The stream already shares installed snapshots. Keep a terminal public
+  // miss for the same subscription too, so reconnect doesn't repeat the GET.
+  let missing: { key: string; error: Error } | undefined;
   return {
     ...transport,
     snapshot: async (topics, signal) => {
+      const key = JSON.stringify(topics);
+      if (missing?.key !== key) missing = undefined;
       for (;;) {
         signal.throwIfAborted();
+        if (missing) throw missing.error;
         if (retryAt > 0) await waitForSnapshot(retryAt, signal);
         signal.throwIfAborted();
         try {
@@ -39,7 +45,11 @@ export function beforeFirstFrameTransport(transport: StreamTransportV2, onWaitin
           return snapshot;
         } catch (error) {
           signal.throwIfAborted();
-          if (!(error instanceof HttpError) || error.status !== 404 || error.code !== 'TOPIC_NOT_STARTED') throw error;
+          if (!(error instanceof HttpError) || error.status !== 404 || error.code !== 'TOPIC_NOT_STARTED') {
+            if (sharePublicMiss && (error instanceof CapabilityUnavailableError || error instanceof HttpError) && error.status === 404)
+              missing = { key, error };
+            throw error;
+          }
           onWaiting?.();
           retryAt = Date.now() + Math.max(5000, error.envelope?.retryAfterMs ?? 0);
         }

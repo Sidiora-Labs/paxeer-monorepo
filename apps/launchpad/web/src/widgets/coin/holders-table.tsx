@@ -118,7 +118,11 @@ function HoldersBody({ pool, price }: { pool: string; price: number | null }) {
   const [pages, setPages] = useState<Record<string, HoldersPage>>({});
   const [sort, setSort] = useState(defaultSort);
   const [search, setSearch] = useState<HolderSearch>({ query: '', filter: 'all' });
-  const first = useHolders(pool, null, liveStats?.watermark.projectionRevision);
+  // The page already read holders alongside pool detail. The first stream
+  // snapshot can repeat that same revision, including when holders returned 404.
+  const liveRevision = liveStats?.watermark.projectionRevision;
+  const detailRevision = snapshot.data?.stats?.watermark.projectionRevision;
+  const first = useHolders(pool, null, liveRevision === detailRevision ? undefined : liveRevision);
   const holders = useHolders(pool, cursor);
   useEffect(() => { setCursor(null); setPages({}); setSort(defaultSort); setSearch({ query: '', filter: 'all' }); }, [pool]);
   const pageKey = cursor ?? 'first';
