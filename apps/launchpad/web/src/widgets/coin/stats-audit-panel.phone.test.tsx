@@ -83,6 +83,8 @@ const snapshot: PoolSnapshot = {
 
 /** The panel as the coin page renders it (served pool statistics, the given candles), as markup. */
 function panelMarkup(stats: PoolSnapshot['stats'], trades: boolean): string {
+  // Exercise the pool-stat fallback. Offline, a configured risk query would stay pending.
+  vi.stubEnv('NEXT_PUBLIC_STATS_API_URL', '');
   vi.useFakeTimers();
   vi.setSystemTime(now);
   const online = onlineManager.isOnline();
@@ -108,6 +110,7 @@ function panelMarkup(stats: PoolSnapshot['stats'], trades: boolean): string {
     client.clear();
     onlineManager.setOnline(online);
     vi.useRealTimers();
+    vi.unstubAllEnvs();
   }
 }
 

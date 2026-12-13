@@ -302,17 +302,23 @@ async function topicNotStartedShowsEmptyTradesAndWaitingUpdates() {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const fixture = await snapshotOrigin();
   const session = new MarketSession(fixture.client, pool);
+  const detail = decodeV2Contract('PoolDetailResponse', wire.v2Reads.responses.poolDetailReal.body);
+  session.setPoolDetail(decodeV2Contract('PoolStats', {
+    ...detail.data.stats, buys24h: '0', sells24h: '0', txCount24h: '0',
+    uniqueTraders24h: '0', volume24hRaw: '0', realUsdlBalanceRaw: '0',
+  }), detail.generatedAt);
   void session.start();
   const container = document.createElement('div');
   const root = createRoot(container);
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   try {
-    await eventually(() => fixture.requests.length === 1, () => `market view: snapshot requests=${fixture.requests.length}`);
+    await eventually(() => session.getSnapshot().noTradesYet, () => `market view: snapshot requests=${fixture.requests.length}`);
+    expect(fixture.requests).toHaveLength(1);
     const state = session.getSnapshot();
     const trade = decodeV2Contract('Trade', wire.trades.body.data.items[0]);
     await act(async () => root.render(<>
       <MarketTradeFeed pool={{ chainId: '125', poolAddress: pool, tokenAddress: trade.emittingContract }} token={{ address: trade.emittingContract, decimals: 6, decimalsQuality: 'verified' }} rows={state.rows} watermark={state.watermark} contiguous={false} />
-      <FreshnessNotice freshness={session.status(Date.now())} stream={state.stream} error={state.error} onReconnect={() => { void session.start(); }} />
+      <FreshnessNotice freshness={session.status(Date.now())} stream={state.stream} error={state.error} noTradesYet={state.noTradesYet} onReconnect={() => { void session.start(); }} />
     </>));
     expect(container.textContent).toContain('No trades yet');
     expect(container.textContent).toContain('Waiting for trades');

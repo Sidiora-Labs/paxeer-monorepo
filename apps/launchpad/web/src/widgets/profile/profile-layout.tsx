@@ -18,6 +18,9 @@ export interface ProfileLayoutProps {
 /** One step lighter than the page, a hairline edge, a 12 px radius, no shadow. */
 const card = 'relative flex min-w-0 flex-col rounded-sm border border-surface-3 bg-surface-1';
 
+// Keep the same space through session recovery, portfolio loading and the empty owner view.
+export const ownerCardSizes = 'max-md:[&>[data-profile-col=person]]:min-h-[583px] max-md:[&>[data-profile-col=money]:not(:has([aria-controls$="-portfolio-chart"][aria-expanded=false]))]:min-h-[439px]';
+
 /**
  * Profile cards: three columns (30 / 37 / 30) from xl, two between md and xl
  * (person left, money and the right card stacked on the right), and one column

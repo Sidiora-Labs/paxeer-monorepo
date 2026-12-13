@@ -49,6 +49,17 @@ describe('profile header minors', () => {
     expect(container.querySelector('header')!.querySelector('.sl-skeleton.max-w-prose')).not.toBeNull();
   });
 
+  it('keeps the owner address heading while optional profile fields load', () => {
+    const owner = <ProfileHeader {...base} isOwner displayName={null} bio="" />;
+    const container = mount(React.cloneElement(owner, { loading: true }));
+    const identity = container.querySelector('[data-profile-identity]')!;
+    expect(identity.querySelector('h1 button[aria-label^="Copy address"]')).not.toBeNull();
+    expect(identity.querySelector('.sl-skeleton')).toBeNull();
+    const pending = identity.innerHTML;
+    act(() => mounted!.root.render(owner));
+    expect(container.querySelector('[data-profile-identity]')!.innerHTML).toBe(pending);
+  });
+
   it('profileAddressOnlyNameShowsOnce', () => {
     const container = mount(<ProfileHeader {...base} displayName={null} bio="" />);
     const header = container.querySelector('header')!;

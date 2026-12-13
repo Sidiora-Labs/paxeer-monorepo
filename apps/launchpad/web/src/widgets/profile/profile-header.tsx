@@ -55,6 +55,8 @@ export default function ProfileHeader({ wallet, displayName, bio, avatarUrl, ban
   const [bannerFailed, setBannerFailed] = useState(false);
   useEffect(() => { setBannerFailed(false); }, [bannerUrl]);
   const named = Boolean(displayName?.trim());
+  // The owner's wallet is already known. Don't reserve a name and bio they may never have set.
+  const placeholderIdentity = loading && !isOwner;
   const name = displayName?.trim() || shortAddress(wallet, 6, 4);
   const showBanner = Boolean(bannerUrl) && !bannerFailed;
   const linkEntries = (Object.keys(linkLabel) as Array<keyof ProfileHeaderLinks>).filter(key => isHttps(links[key]));
@@ -78,7 +80,7 @@ export default function ProfileHeader({ wallet, displayName, bio, avatarUrl, ban
       </div>
       <div data-profile-identity className="flex min-w-0 flex-col items-center gap-3 px-4 pt-2 text-center">
         <div className="flex min-w-0 max-w-full flex-col items-center gap-0.5 [&>*]:max-w-full">
-          {loading ? (
+          {placeholderIdentity ? (
             <>
               <h1 className="truncate text-lg font-bold text-text"><span className="sr-only">Profile</span><Skeleton width={surfaceSpacing(45)} className="h-[1lh]" /></h1>
               <ShortAddress address={wallet} head={4} tail={4} explorerHref={explorerHref} className="text-xs text-text-faint" />
@@ -95,7 +97,7 @@ export default function ProfileHeader({ wallet, displayName, bio, avatarUrl, ban
             </h1>
           )}
         </div>
-        {loading ? <Skeleton className="max-w-prose h-[1lh] w-full text-sm" /> : bio ? <p className="max-w-prose whitespace-pre-line text-sm text-text">{bio}</p> : null}
+        {placeholderIdentity ? <Skeleton className="max-w-prose h-[1lh] w-full text-sm" /> : bio ? <p className="max-w-prose whitespace-pre-line text-sm text-text">{bio}</p> : null}
         {!loading && linkEntries.length > 0 ? (
           <ul className="flex flex-wrap justify-center gap-2" aria-label="Links">
             {linkEntries.map(key => (

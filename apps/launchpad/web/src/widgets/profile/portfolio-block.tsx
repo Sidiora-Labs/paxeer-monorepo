@@ -162,7 +162,7 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
       <div id={chartId} hidden={collapsed} className={cn(!collapsed && 'relative flex flex-col justify-center gap-3 [&:has([data-profile-notice])_[data-portfolio-chart-loading]]:invisible')}>
         {collapsed ? null : notice}
         {collapsed ? null : history.state === 'loading' ? (
-          <div data-portfolio-chart-loading className="h-40"><Skeleton variant="block" label="Loading portfolio chart" className="size-full" /></div>
+          <div data-portfolio-chart-loading className="h-38 md:h-40"><Skeleton variant="block" label="Loading portfolio chart" className="size-full" /></div>
         ) : history.state === 'ready' ? (
           points.length === 0 ? (
             <EmptyState icon={ChartNoAxesCombined} title="No history yet" body="The chart fills in once this wallet holds coins." className="p-4" />
