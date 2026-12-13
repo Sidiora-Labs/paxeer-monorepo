@@ -267,7 +267,16 @@ func TestDevelopmentSearch(t *testing.T) {
 	}
 	hsdSeedSearch(t, pool)
 
-	items, next := hsdDecodeEnvelope(t, hsdExpectDocument(t, srv, "/v2/search?q=DOG&type=pool&limit=10", 200, "SearchResponse"))
+	body := hsdExpectDocument(t, srv, "/v2/search?q=DOG&type=pool&limit=10", 200, "SearchResponse")
+	var search struct {
+		Data struct {
+			Symbols map[string]string `json:"symbols"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &search); err != nil || search.Data.Symbols[hsdDevToken] != "DOGR" || search.Data.Symbols[hsdDevToken2] != "WOOD" {
+		t.Fatalf("search symbols: %s", body)
+	}
+	items, next := hsdDecodeEnvelope(t, body)
 	if len(items) != 2 || next != nil || items[0]["poolAddress"] != hsdDevPool || items[0]["label"] != "Doge Rocket" || items[0]["id"] != "125:"+hsdDevPool {
 		t.Fatalf("text pool search = %v", items)
 	}

@@ -134,6 +134,10 @@ async function realPaginationExampleConsumesOpaqueContinuation() {
     inputDerivationQuality: 'exact', recipientAttribution: 'unavailable', recipientEvidenceRefs: [],
     emittingContract: pool, codeEpoch: '1',
   }));
+  trades[1].blockTimestampSeconds = '1700000000';
+  for (const invalid of [null, 1700000000, '-1', '1.5', '01', '9223372036854775808']) {
+    assert.throws(() => decodeV2Contract('Trade', { ...trades[0], blockTimestampSeconds: invalid }));
+  }
   const cursor = 'page/2+next';
   const applicationOrigin = 'https://app.example.test';
   const requests = [];

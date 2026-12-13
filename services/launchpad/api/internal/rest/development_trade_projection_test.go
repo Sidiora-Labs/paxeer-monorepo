@@ -91,6 +91,20 @@ func TestDevelopmentTradeProjectsVerifiedReceipt(t *testing.T) {
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM api_stream_dev.stream_delivery_outbox`).Scan(&count); err != nil || count != 2 {
 		t.Fatalf("repeated projection appended %d deliveries: %v", count, err)
 	}
+	if !strings.Contains(string(frame), `"blockTimestampSeconds":"`+strconv.FormatUint(header.Time, 10)+`"`) {
+		t.Fatalf("missing frame time: %s", frame)
+	}
+	// Simulate a projection written before the timestamp field was introduced.
+	if _, err := db.Exec(ctx, `UPDATE api_stream_dev.trade_projection SET payload=convert_to((convert_from(payload,'UTF8')::jsonb-'blockTimestampSeconds')::text,'UTF8')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `CREATE TABLE indexer.indexer_committed_heads_v2(chain_id integer,height numeric,block_hash text,integrity text,primary key(chain_id,height))`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO indexer.indexer_committed_heads_v2 VALUES(125,$1,$2,'healthy'),(125,$3,$4,'healthy')`, receipt.BlockNumber.Int64(), receipt.BlockHash.Hex(), receipt.BlockNumber.Int64()-1, header.ParentHash.Hex()); err != nil {
+		t.Fatal(err)
+	}
+	d.market.chain = nil
 	router := chi.NewRouter()
 	router.Get("/v2/pools/{poolAddress}/trades", devHistory(d.market, false))
 	read := func() (int, struct {
@@ -115,7 +129,7 @@ func TestDevelopmentTradeProjectsVerifiedReceipt(t *testing.T) {
 		}
 		return response.Code, document
 	}
-	if status, page := read(); status != http.StatusOK || len(page.Data.Items) != 1 || page.Watermark == nil || page.Watermark.Height != receipt.BlockNumber.String() {
+	if status, page := read(); status != http.StatusOK || len(page.Data.Items) != 1 || !strings.Contains(string(page.Data.Items[0]), strconv.FormatUint(header.Time, 10)) || page.Watermark == nil || page.Watermark.Height != receipt.BlockNumber.String() {
 		t.Fatalf("committed trade page: status=%d page=%+v", status, page)
 	}
 	lagging := receipt.BlockNumber.Int64() - 1

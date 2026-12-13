@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/api/internal/tradetime"
 	"github.com/Sidiora-Technologies/KindleLaunch/core/trading-charts/candlewire"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting"
 	"github.com/Sidiora-Technologies/KindleLaunch/shared/accounting/sourcebootstrap"
@@ -648,7 +649,7 @@ func (s *AccountingReadModel) Trades(ctx context.Context, r AccountingPageReques
 				refs = append(refs, ref.ArtifactSHA256)
 			}
 		}
-		item := map[string]any{"eventId": f.SourceFillID, literalPoolAddress: f.PoolAddress, "sender": f.Attribution.TransactionSender, "recipient": f.Attribution.Recipient, "side": f.Side, "tokenAmountRaw": f.TokenAmountRaw, "usdlAmountRaw": f.USDLAmountRaw, "position": f.Position, "feeRaw": f.FeeRaw, "feeAssetAddress": feeAsset.Address, "feeAssetDecimals": feeAsset.Decimals, "feeDisposition": f.FeeDisposition, "paidInputRaw": f.PaidInputRaw, "pricedInputRaw": f.PricedInputRaw, "ammInputAfterFeeRaw": f.AMMInputAfterFeeRaw, "inputDerivationQuality": f.InputDerivationQuality, "recipientAttribution": recipientQuality, "recipientEvidenceRefs": refs, "emittingContract": f.ActualEmitter, "codeEpoch": f.Provenance.EmitterCodeEpoch}
+		item := map[string]any{"blockTimestampSeconds": f.BlockTimestampSeconds, "eventId": f.SourceFillID, literalPoolAddress: f.PoolAddress, "sender": f.Attribution.TransactionSender, "recipient": f.Attribution.Recipient, "side": f.Side, "tokenAmountRaw": f.TokenAmountRaw, "usdlAmountRaw": f.USDLAmountRaw, "position": f.Position, "feeRaw": f.FeeRaw, "feeAssetAddress": feeAsset.Address, "feeAssetDecimals": feeAsset.Decimals, "feeDisposition": f.FeeDisposition, "paidInputRaw": f.PaidInputRaw, "pricedInputRaw": f.PricedInputRaw, "ammInputAfterFeeRaw": f.AMMInputAfterFeeRaw, "inputDerivationQuality": f.InputDerivationQuality, "recipientAttribution": recipientQuality, "recipientEvidenceRefs": refs, "emittingContract": f.ActualEmitter, "codeEpoch": f.Provenance.EmitterCodeEpoch}
 		itemRaw, err := json.Marshal(item)
 		if err != nil {
 			return out, err
@@ -813,6 +814,7 @@ func (s *AccountingReadModel) TopicSnapshotAt(ctx context.Context, topics []stri
 		if !frameValid || streamErr != nil {
 			return nil, ErrDataIntegrity
 		}
+		p.Payload = tradetime.Payload(p.Topic, p.OccurredAt, p.Payload)
 		entries = append(entries, map[string]any{"topic": p.Topic, "sequence": p.Sequence, "revision": p.Revision, "watermark": p.Watermark, "payload": p.Payload})
 	}
 	raw, err := json.Marshal(map[string]any{"snapshotId": snapshotID, "resumeCursor": cursor, "generatedAt": observed.UTC().Format("2006-01-02T15:04:05.000Z"), "topics": entries})

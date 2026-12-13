@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Sidiora-Technologies/KindleLaunch/core/api/internal/tradetime"
 	sharedauth "github.com/Sidiora-Technologies/KindleLaunch/shared/auth"
 	interfaces "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v2"
 	"github.com/google/uuid"
@@ -267,6 +268,7 @@ func (s *PostgresStream) Snapshot(ctx context.Context, p sharedauth.StreamPrinci
 	entries := make([]any, 0, len(projections))
 	for _, v := range projections {
 		offsets[v.partition] = v.sequence
+		v.frame.Payload = tradetime.Payload(v.topic, v.frame.OccurredAt, v.frame.Payload)
 		entries = append(entries, map[string]any{"topic": v.topic, "sequence": v.sequence, "revision": v.frame.Revision, literalWatermark: v.frame.Watermark, "payload": v.frame.Payload})
 	}
 	cursor := CursorV2{FormatVersion: 1, Scope: scope, Offsets: offsets, IssuedAt: now.Unix(), ExpiresAt: now.Add(72 * time.Hour).Unix()}
@@ -547,6 +549,20 @@ func (r *PostgresReplay) Batch(ctx context.Context) ([][]byte, error) {
 			if e != nil || f.Topic != r.partitions[partition] || f.Sequence != sequence {
 				rows.Close()
 				return nil, ErrFrame
+			}
+			if payload := tradetime.Payload(f.Topic, f.OccurredAt, f.Payload); !bytes.Equal(payload, f.Payload) {
+				// Preserve the original envelope, including unknown additive fields.
+				var envelope map[string]json.RawMessage
+				if json.Unmarshal(raw, &envelope) != nil {
+					rows.Close()
+					return nil, ErrFrame
+				}
+				envelope["payload"] = payload
+				raw, err = json.Marshal(envelope)
+				if err != nil {
+					rows.Close()
+					return nil, ErrFrame
+				}
 			}
 			if totalBytes+len(raw) > 256*1024 {
 				rows.Close()

@@ -747,6 +747,7 @@ func developmentTradeDocuments(p projectedSwap) (map[string]any, map[string]any,
 	}
 	position := chainPosition(p.position)
 	trade := map[string]any{
+		"blockTimestampSeconds":  strconv.FormatInt(s.timestamp, 10),
 		"eventId":                "125:" + p.position.TransactionHash + ":" + p.position.LogIndex,
 		literalPoolAddress:       s.pool,
 		"sender":                 s.sender,

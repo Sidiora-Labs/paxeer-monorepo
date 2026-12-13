@@ -1,5 +1,3 @@
-import { erc20Abi } from 'viem';
-import { displayRpc } from '@/core/display-rpc';
 import { SdkClient, type V2ContractTypes } from '@kindle/sdk';
 import { dataApiUrl, gatewayUrl, metadataApiUrl } from '@/core/sdk-config';
 import { backendOrigins } from '@/core/backend-origins';
@@ -119,29 +117,24 @@ export async function searchAll(query: string, signal: AbortSignal, client = sea
     coins: resolveSearchEntities(matches, {}),
     users,
     enrich: async () => {
-      // IF_SEARCH has one label, no separate symbol. Never present the query as a ticker.
+      // Logos and metadata may arrive later. Never present the query as a ticker.
       const timeout = AbortSignal.timeout(500);
       const rows = await enrichMatches(matches, AbortSignal.any([signal, timeout])).catch(() => {
         signal.throwIfAborted();
         return resolveSearchEntities(matches, {});
       });
       signal.throwIfAborted();
-      return Promise.all(rows.map(async row => {
-        if (row.symbol || !row.token_address) return row;
-        try {
-          const symbol = await displayRpc().readContract({
-            address: row.token_address as `0x${string}`, abi: erc20Abi, functionName: 'symbol',
-          });
-          if (symbol.length <= 256) return { ...row, symbol };
-        } catch { /* The search label is sufficient when the token cannot be read. */ }
-        return row;
-      }));
+      return rows;
     },
   };
 }
-export function checkedSearchMatches(q: string, type: 'pool' | 'token', result: V2ContractTypes['SearchResponse']): V2ContractTypes['SearchResult'][] {
+type SearchMatch = V2ContractTypes['SearchResult'] & { symbol?: string };
+
+export function checkedSearchMatches(q: string, type: 'pool' | 'token', result: V2ContractTypes['SearchResponse']): SearchMatch[] {
   if (result.data.items.length > 10) throw new RangeError('Search result limit exceeded');
-  const matches: V2ContractTypes['SearchResult'][] = [];
+  // SearchResult is closed. New servers supply a token-keyed map on the extensible data object.
+  const symbols = 'symbols' in result.data ? result.data.symbols : undefined;
+  const matches: SearchMatch[] = [];
   for (const item of result.data.items) {
     if (typeof item.label !== 'string' || item.label.length > 256) throw new TypeError('Invalid search label');
     if (item.kind !== type) throw new TypeError('Search returned a different entity type.');
@@ -149,7 +142,10 @@ export function checkedSearchMatches(q: string, type: 'pool' | 'token', result: 
     if (!raw) throw new TypeError('Search result has no entity address.');
     const address = normalizeAddress(raw);
     if (/^0x[0-9a-f]{40}$/.test(q) && address !== q) continue;
-    matches.push(item);
+    const token = item.tokenAddress && normalizeAddress(item.tokenAddress);
+    const symbol = token && symbols && typeof symbols === 'object' && !Array.isArray(symbols)
+      ? (symbols as Record<string, unknown>)[token] : undefined;
+    matches.push(typeof symbol === 'string' && symbol.trim() && [...symbol].length <= 16 ? { ...item, symbol } : item);
   }
   return matches;
 }
@@ -171,14 +167,14 @@ export async function searchEntities(query: string, signal: AbortSignal, client:
   return enrichMatches(await searchMatches(query, signal, client), signal);
 }
 
-async function enrichMatches(matches: V2ContractTypes['SearchResult'][], signal: AbortSignal) {
+async function enrichMatches(matches: SearchMatch[], signal: AbortSignal) {
   const tokens = [...new Set(matches.flatMap(row => row.tokenAddress ? [normalizeAddress(row.tokenAddress)] : []))];
   const metadata = await searchMetadataBatch(tokens, signal);
   signal.throwIfAborted();
   return resolveSearchEntities(matches, metadata);
 }
-export function resolveSearchEntities(matches: V2ContractTypes['SearchResult'][], metadata: Record<string, TokenMetadata | null>): SearchEntity[] {
-  type ResolvedMatch = { row: V2ContractTypes['SearchResult']; token: string | undefined; pool: string | undefined; meta: TokenMetadata | null | undefined };
+export function resolveSearchEntities(matches: SearchMatch[], metadata: Record<string, TokenMetadata | null>): SearchEntity[] {
+  type ResolvedMatch = { row: SearchMatch; token: string | undefined; pool: string | undefined; meta: TokenMetadata | null | undefined };
   const coins: ResolvedMatch[][] = [];
   for (const row of matches) {
     if (row.kind === 'profile') continue;
@@ -207,7 +203,7 @@ export function resolveSearchEntities(matches: V2ContractTypes['SearchResult'][]
       identity: `125:${kind}:${kind === 'pool' ? pool : token}`, chainId: 125, kind,
       token_address: token, pool_address: pool,
       name: preferred.meta?.name || coin.find(match => match.meta?.name)?.meta?.name || preferred.row.label,
-      symbol: preferred.meta?.symbol || coin.find(match => match.meta?.symbol)?.meta?.symbol || '',
+      symbol: preferred.row.symbol || coin.find(match => match.row.symbol)?.row.symbol || preferred.meta?.symbol || coin.find(match => match.meta?.symbol)?.meta?.symbol || '',
       images: { logo: preferred.meta?.images?.logo || coin.find(match => match.meta?.images?.logo)?.meta?.images?.logo || null },
     };
   });

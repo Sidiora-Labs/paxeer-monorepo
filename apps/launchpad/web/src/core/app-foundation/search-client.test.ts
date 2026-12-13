@@ -200,3 +200,23 @@ it('publishes a neutral result before metadata and accepts a later verified tick
     expect(await result.enrich()).toMatchObject([{ symbol: alpha.symbol, pool_address: alphaPool }]);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('uses the symbol from the matching search token only and leaves missing symbols blank', async () => {
+  const client = {
+    requestV2: async (path: string) => ({ data: {
+      symbols: { [alphaToken]: 'ALPHA' },
+      items: path.includes('type=pool') ? [
+        { kind: 'pool', label: 'One', tokenAddress: alphaToken, poolAddress: alphaPool },
+        { kind: 'pool', label: 'Two', tokenAddress: betaToken, poolAddress: betaPool },
+      ] : [],
+    } }),
+  } as unknown as SdkClient;
+  const fetch = vi.fn(async () => new Response(null, { status: 503 }));
+  vi.stubGlobal('fetch', fetch);
+  try {
+    const result = await searchAll('Query', new AbortController().signal, client);
+    expect(result.coins).toMatchObject([{ name: 'One', symbol: 'ALPHA' }, { name: 'Two', symbol: '' }]);
+    expect(await result.enrich()).toEqual(result.coins);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally { vi.unstubAllGlobals(); }
+});

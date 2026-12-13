@@ -3,6 +3,9 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
 
 	interfaces "github.com/Sidiora-Technologies/KindleLaunch/shared/interfaces/v2"
 )
@@ -48,7 +51,10 @@ func (s *Store) DevelopmentTrades(ctx context.Context, r AccountingPageRequest) 
 	if unprojected {
 		return nil, ErrDataIntegrity
 	}
-	rows, err := tx.Query(ctx, `SELECT p.payload FROM indexer.swaps s JOIN api_stream_dev.trade_projection p ON p.swap_id=s.id
+	rows, err := tx.Query(ctx, `SELECT CASE WHEN convert_from(p.payload,'UTF8')::jsonb->>'blockTimestampSeconds'=s.block_timestamp::text
+ THEN p.payload ELSE convert_to((convert_from(p.payload,'UTF8')::jsonb ||
+ jsonb_build_object('blockTimestampSeconds',s.block_timestamp::text))::text,'UTF8') END
+ FROM indexer.swaps s JOIN api_stream_dev.trade_projection p ON p.swap_id=s.id
  WHERE s.pool_address=$1 AND ($2='' OR s.is_buy=($2='buy'))
  ORDER BY p.block_number DESC,p.transaction_index DESC,p.log_index DESC,p.event_id DESC LIMIT $3`, r.Pool, r.Side, r.Limit)
 	if err != nil {
@@ -71,4 +77,41 @@ func (s *Store) DevelopmentTrades(ctx context.Context, r AccountingPageRequest) 
 		return nil, err
 	}
 	return items, tx.Commit(ctx)
+}
+
+// DevelopmentTradeHead keeps the cursor bound even on legacy installations
+// without committed hashes. A missing hash means the optional watermark is null.
+func (s *Store) DevelopmentTradeHead(ctx context.Context) (DevelopmentHead, *ChainWatermark, error) {
+	ctx, cancel, tx, err := s.beginLegacyRead(ctx)
+	if err != nil {
+		return DevelopmentHead{}, nil, err
+	}
+	defer cancel()
+	defer rollbackRead(tx)
+	var head DevelopmentHead
+	var cursor, hashes bool
+	if err = tx.QueryRow(ctx, `SELECT to_regclass('indexer.cursors') IS NOT NULL,to_regclass('indexer.indexer_committed_heads_v2') IS NOT NULL`).Scan(&cursor, &hashes); err != nil {
+		return head, nil, err
+	}
+	if !cursor {
+		return head, nil, nil
+	}
+	if err = tx.QueryRow(ctx, `SELECT last_processed_block,updated_at FROM indexer.cursors WHERE chain_id=125`).Scan(&head.Height, &head.UpdatedAt); errors.Is(err, pgx.ErrNoRows) {
+		return head, nil, nil
+	}
+	if err != nil || head.Height <= 0 || !hashes {
+		return head, nil, err
+	}
+	var hash, integrity string
+	if err = tx.QueryRow(ctx, `SELECT block_hash,integrity FROM indexer.indexer_committed_heads_v2 WHERE chain_id=125 AND height=$1`, head.Height).Scan(&hash, &integrity); errors.Is(err, pgx.ErrNoRows) {
+		return head, nil, nil
+	}
+	if err != nil {
+		return head, nil, err
+	}
+	if integrity != "healthy" {
+		return head, nil, ErrDataIntegrity
+	}
+	wm, err := DevelopmentWatermark(head, hash)
+	return head, &wm, err
 }

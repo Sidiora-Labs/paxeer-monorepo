@@ -332,11 +332,7 @@ func (d devDiscovery) poolCallouts(w http.ResponseWriter, req *http.Request) {
 // RegisterAccountingV2WithAdmission, RegisterV2SearchProxy and
 // app.registerDiscovery.
 func RegisterDevelopmentHistorySearchDiscovery(ctx context.Context, r chi.Router, o DevelopmentHistoryOptions) error {
-	chain, err := newDevelopmentChain(ctx, o.ChainRPCURL)
-	if err != nil {
-		return err
-	}
-	d := &developmentMarket{st: o.Store, chain: chain}
+	d := &developmentMarket{st: o.Store}
 	mount := func(method, path string, class AdmissionClass, h http.HandlerFunc) {
 		var handler http.Handler = h
 		if o.Admission != nil {

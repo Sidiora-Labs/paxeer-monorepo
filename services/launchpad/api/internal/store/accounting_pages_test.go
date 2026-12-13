@@ -35,10 +35,11 @@ func TestCanonicalPagesReadCommittedFillAndCandle(t *testing.T) {
 		t.Fatalf("committed trade: %+v, %v", trades, err)
 	}
 	var trade struct {
-		EventID string `json:"eventId"`
-		Side    string `json:"side"`
+		BlockTimestampSeconds string `json:"blockTimestampSeconds"`
+		EventID               string `json:"eventId"`
+		Side                  string `json:"side"`
 	}
-	if err := json.Unmarshal(trades.Items[0], &trade); err != nil || trade.EventID != fill.SourceFillID || trade.Side != "buy" {
+	if err := json.Unmarshal(trades.Items[0], &trade); err != nil || trade.BlockTimestampSeconds != fill.BlockTimestampSeconds || trade.EventID != fill.SourceFillID || trade.Side != "buy" {
 		t.Fatalf("trade document: %+v, %v", trade, err)
 	}
 	const start = int64(1699999980)

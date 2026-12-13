@@ -218,13 +218,22 @@ func devSearch(st *store.Store) http.HandlerFunc {
 			return
 		}
 		items := []any{}
+		symbols := make(map[string]string)
 		for i, h := range hits {
 			if i == r.limit {
 				break
 			}
 			items = append(items, devSearchResult(h, r.kind))
+			if r.kind != literalProfile && h.Symbol != "" {
+				_, symbols[h.Token] = coinText(h.Name, h.Symbol)
+			}
 		}
-		writeHSDEnvelope(w, req, "SearchResponse", map[string]any{literalItems: items}, nil)
+		// SearchResult is closed, but SearchData permits additive fields.
+		data := map[string]any{literalItems: items}
+		if len(symbols) != 0 {
+			data["symbols"] = symbols
+		}
+		writeHSDEnvelope(w, req, "SearchResponse", data, nil)
 	}
 }
 

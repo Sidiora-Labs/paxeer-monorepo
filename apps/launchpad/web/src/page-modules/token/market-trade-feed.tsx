@@ -78,7 +78,7 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous, expl
           <SortHeader label="Price" align="right" />
           <SortHeader label="Block" />
           <SortHeader label="Transaction" align="right" />
-          <SortHeader label="Time (UTC)" align="right" />
+          <SortHeader label="Time (local)" align="right" />
         </tr></thead>
         <tbody>
           {start > 0 && <tr aria-hidden="true"><td colSpan={8} className="p-0" style={{ height: start * rowHeight }} /></tr>}
@@ -98,7 +98,7 @@ export function MarketTradeFeed({ pool, token, rows, watermark, contiguous, expl
                   {href ? <a href={href} target="_blank" rel="noopener noreferrer" data-keeps-size className="sl-hit-area inline-flex items-center gap-1 rounded-xs font-mono text-xs text-accent hover:underline" title={row.position.transactionHash}>{shortAddress(row.position.transactionHash, 6, 4)}<ExternalLink aria-hidden="true" className="size-3" /><span className="sr-only">, opens in a new tab</span></a> : <span className="font-mono text-xs text-text-muted" title={row.position.transactionHash}>{shortAddress(row.position.transactionHash, 6, 4)}</span>}
                 </span>
               </td>
-              <TradeTime key={row.position.blockHash} hash={row.position.blockHash} />
+              <TradeTime seconds={row.blockTimestampSeconds} />
             </tr>;
           })}
           {start + visible.length < matching.length && <tr aria-hidden="true"><td colSpan={8} className="p-0" style={{ height: (matching.length - start - visible.length) * rowHeight }} /></tr>}

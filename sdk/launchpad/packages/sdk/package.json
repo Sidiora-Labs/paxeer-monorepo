@@ -2,7 +2,7 @@
   "author": "Sidiora Labs",
   "license": "Apache-2.0",
   "name": "@kindle/sdk",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "sideEffects": false,
   "packageManager": "pnpm@9.15.0",
@@ -53,6 +53,6 @@
     ],
     "v1ReleaseManifest": "release-manifest.json",
     "compatibilityWindowRequiredForBreakingChanges": true,
-    "currentReleaseManifest": "releases/0.1.3.json"
+    "currentReleaseManifest": "releases/0.1.4.json"
   }
 }

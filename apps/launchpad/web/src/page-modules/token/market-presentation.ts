@@ -1,4 +1,6 @@
-import type { Token, Pool, PoolStats, RankingsResponse, HoldersResponse, Trade, Watermark } from '../../../../../../sdk/launchpad/packages/production-contracts/src/types.gen';
+import type { V2ContractTypes } from '@kindle/sdk';
+type Trade = V2ContractTypes['Trade'];
+import type { Token, Pool, PoolStats, RankingsResponse, HoldersResponse, Watermark } from '../../../../../../sdk/launchpad/packages/production-contracts/src/types.gen';
 export type { Token, Pool, PoolStats, RankingsResponse, HoldersResponse, Trade, Watermark };
 
 // Read-only presentation: never use rounded output for wallet submission.

@@ -18,25 +18,26 @@ func TestDevelopmentTradePageRequiresAndReturnsCommittedProjection(t *testing.T)
 		t.Fatalf("committed accounting trade: %+v, %v", page, err)
 	}
 	var trade struct {
-		EventID        string `json:"eventId"`
-		PoolAddress    string `json:"poolAddress"`
-		Sender         string `json:"sender"`
-		Side           string `json:"side"`
-		TokenAmountRaw string `json:"tokenAmountRaw"`
-		USDLAmountRaw  string `json:"usdlAmountRaw"`
-		FeeRaw         string `json:"feeRaw"`
-		Position       struct {
+		BlockTimestampSeconds string `json:"blockTimestampSeconds"`
+		EventID               string `json:"eventId"`
+		PoolAddress           string `json:"poolAddress"`
+		Sender                string `json:"sender"`
+		Side                  string `json:"side"`
+		TokenAmountRaw        string `json:"tokenAmountRaw"`
+		USDLAmountRaw         string `json:"usdlAmountRaw"`
+		FeeRaw                string `json:"feeRaw"`
+		Position              struct {
 			Height           string `json:"height"`
 			TransactionHash  string `json:"transactionHash"`
 			LogIndex         string `json:"logIndex"`
 			TransactionIndex string `json:"transactionIndex"`
 		} `json:"position"`
 	}
-	if err := json.Unmarshal(page.Items[0], &trade); err != nil || trade.EventID == "" || trade.Side != "buy" {
+	if err := json.Unmarshal(page.Items[0], &trade); err != nil || trade.BlockTimestampSeconds == "" || trade.EventID == "" || trade.Side != "buy" {
 		t.Fatalf("trade document: %+v, %v", trade, err)
 	}
 	for _, statement := range []string{
-		`CREATE TABLE indexer.swaps(id text PRIMARY KEY,pool_id text,pool_address text,sender text,is_buy boolean,amount_in text,amount_out text,fee text,block_number bigint,tx_hash text,log_index integer)`,
+		`CREATE TABLE indexer.swaps(id text PRIMARY KEY,pool_id text,pool_address text,sender text,is_buy boolean,amount_in text,amount_out text,fee text,block_number bigint,tx_hash text,log_index integer,block_timestamp bigint NOT NULL)`,
 		`CREATE SCHEMA api_stream_dev`,
 		`CREATE TABLE api_stream_dev.trade_projection(swap_id text PRIMARY KEY,pool_address text,block_number bigint,transaction_index bigint,log_index integer,event_id text,payload bytea)`,
 	} {
@@ -44,7 +45,7 @@ func TestDevelopmentTradePageRequiresAndReturnsCommittedProjection(t *testing.T)
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.Exec(ctx, `INSERT INTO indexer.swaps VALUES($1,'pool-id',$2,$3,true,$4,$5,$6,$7,$8,$9)`, trade.EventID, trade.PoolAddress, trade.Sender, trade.USDLAmountRaw, trade.TokenAmountRaw, trade.FeeRaw, trade.Position.Height, trade.Position.TransactionHash, trade.Position.LogIndex); err != nil {
+	if _, err := db.Exec(ctx, `INSERT INTO indexer.swaps VALUES($1,'pool-id',$2,$3,true,$4,$5,$6,$7,$8,$9,$10::text::bigint)`, trade.EventID, trade.PoolAddress, trade.Sender, trade.USDLAmountRaw, trade.TokenAmountRaw, trade.FeeRaw, trade.Position.Height, trade.Position.TransactionHash, trade.Position.LogIndex, trade.BlockTimestampSeconds); err != nil {
 		t.Fatal(err)
 	}
 	st := store.New(db, nil)

@@ -4396,6 +4396,9 @@
               }
             ]
           },
+          "blockTimestampSeconds": {
+            "$ref": "#/components/schemas/UInt63"
+          },
           "codeEpoch": {
             "maxLength": 64,
             "type": "string"

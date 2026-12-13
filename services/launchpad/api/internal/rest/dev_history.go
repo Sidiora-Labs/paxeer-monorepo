@@ -74,15 +74,15 @@ func devHistory(d *developmentMarket, candles bool) http.HandlerFunc {
 			WriteV2APIError(w, req, 503, code)
 			return
 		}
-		head, headErr := d.st.DevelopmentIndexerHead(ctx)
-		wm := d.optionalWatermark(ctx, head, headErr)
-		if wm != nil {
+		head, wm, err := d.st.DevelopmentTradeHead(ctx)
+		if err != nil {
+			noteDevelopmentReadError(req, err)
+			WriteV2APIError(w, req, 503, literalDEPENDENCYUNAVAILABLE)
+			return
+		}
+		if head.Height > 0 {
 			filtered := make([]json.RawMessage, 0, len(items))
-			height, err := strconv.ParseUint(wm.Height, 10, 64)
-			if err != nil {
-				WriteV2APIError(w, req, 503, literalINTEGRITYQUARANTINED)
-				return
-			}
+			height := uint64(head.Height)
 			for _, raw := range items {
 				var trade struct {
 					Position struct {
@@ -99,7 +99,7 @@ func devHistory(d *developmentMarket, candles bool) http.HandlerFunc {
 					WriteV2APIError(w, req, 503, literalINTEGRITYQUARANTINED)
 					return
 				}
-				if tradeHeight < height || tradeHeight == height && strings.EqualFold(trade.Position.BlockHash, wm.BlockHash) {
+				if tradeHeight < height || tradeHeight == height && (wm == nil || strings.EqualFold(trade.Position.BlockHash, wm.BlockHash)) {
 					filtered = append(filtered, raw)
 				}
 			}
