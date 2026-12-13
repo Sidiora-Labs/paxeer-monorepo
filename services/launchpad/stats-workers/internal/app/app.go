@@ -689,16 +689,22 @@ func Run(parent context.Context) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 
+	ctx, startup, err := shareddb.ListenStartup(ctx, fmt.Sprintf("%s:%d", cfg.BindAddress, cfg.Port))
+	if err != nil {
+		return err
+	}
+	defer startup.Close()
+
 	app, err := New(ctx, cfg, logger)
 	if err != nil {
 		return err
 	}
 	defer app.Close()
 
-	return runInitializedApp(ctx, cfg, logger, app)
+	return runInitializedApp(ctx, cfg, logger, app, startup.Serve)
 }
 
-func runInitializedApp(parent context.Context, cfg config.Config, logger *slog.Logger, app *App) error {
+func runInitializedApp(parent context.Context, cfg config.Config, logger *slog.Logger, app *App, serve func(*http.Server) error) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	workerErrors := make(chan error, len(app.jobs)+1)
@@ -748,7 +754,7 @@ func runInitializedApp(parent context.Context, cfg config.Config, logger *slog.L
 	go func() {
 		logger.Info("http server listening", slog.Int("port", cfg.Port),
 			slog.String("webhook", "POST /webhooks/events"))
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := serve(srv); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serveErr <- err
 			cancel()
 		}

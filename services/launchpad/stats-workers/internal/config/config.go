@@ -24,7 +24,8 @@ import (
 	runtimedb "github.com/Sidiora-Technologies/KindleLaunch/shared/db"
 	dbproduction "github.com/Sidiora-Technologies/KindleLaunch/shared/db/production"
 	sharedsecrets "github.com/Sidiora-Technologies/KindleLaunch/shared/secrets"
-	pgxpool "github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nkeys"
 
@@ -335,13 +336,16 @@ func (c *Config) OpenRuntimePool(ctx context.Context, role string, legacy runtim
 	if err != nil {
 		return nil, err
 	}
-	if err = c.CheckRuntimeSchema(ctx, pool); err != nil {
-		pool.Close()
+	if err = c.checkRuntimeSchema(ctx, pool, true); err != nil {
+		runtimedb.ClosePool(pool)
 		return nil, err
 	}
 	return pool, nil
 }
 func (c *Config) CheckRuntimeSchema(ctx context.Context, pool *pgxpool.Pool) error {
+	return c.checkRuntimeSchema(ctx, pool, false)
+}
+func (c *Config) checkRuntimeSchema(ctx context.Context, pool *pgxpool.Pool, startup bool) error {
 	if c.NodeEnv != valueProduction {
 		return pool.Ping(ctx)
 	}
@@ -358,6 +362,11 @@ func (c *Config) CheckRuntimeSchema(ctx context.Context, pool *pgxpool.Pool) err
 	}
 	if want.Service != "core/stats-workers" {
 		return fmt.Errorf("runtime_schema_service_mismatch")
+	}
+	if startup {
+		return dbproduction.CheckStartupWith(ctx, pool, want, func(ctx context.Context, tx pgx.Tx) error {
+			return store.New(pool).WithTx(tx).CheckHolderBalanceIndex(ctx)
+		})
 	}
 	if err := store.New(pool).CheckHolderBalanceIndex(ctx); err != nil {
 		return err

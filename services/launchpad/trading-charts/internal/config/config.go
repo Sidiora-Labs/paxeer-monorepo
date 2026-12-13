@@ -285,13 +285,16 @@ func (c *Config) OpenRuntimePool(ctx context.Context, role string, legacy runtim
 	if err != nil {
 		return nil, err
 	}
-	if err = c.CheckRuntimeSchema(ctx, pool); err != nil {
+	if err = c.checkRuntimeSchema(ctx, pool, dbproduction.CheckStartup); err != nil {
 		runtimedb.ClosePool(pool)
 		return nil, err
 	}
 	return pool, nil
 }
 func (c *Config) CheckRuntimeSchema(ctx context.Context, pool *pgxpool.Pool) error {
+	return c.checkRuntimeSchema(ctx, pool, dbproduction.CheckReadiness)
+}
+func (c *Config) checkRuntimeSchema(ctx context.Context, pool *pgxpool.Pool, check dbproduction.SchemaCheck) error {
 	if c.NodeEnv != nodeEnvironmentProduction {
 		return pool.Ping(ctx)
 	}
@@ -309,7 +312,7 @@ func (c *Config) CheckRuntimeSchema(ctx context.Context, pool *pgxpool.Pool) err
 	if want.Service != "core/trading-charts" {
 		return fmt.Errorf("runtime_schema_service_mismatch")
 	}
-	return dbproduction.CheckReadiness(ctx, pool, want)
+	return check(ctx, pool, want)
 }
 
 // inlineDocuments holds the inline *_DOCUMENT values of the last Load, keyed
