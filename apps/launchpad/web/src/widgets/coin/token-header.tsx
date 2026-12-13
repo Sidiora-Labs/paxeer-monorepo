@@ -86,7 +86,7 @@ function HeaderStat({ id, label, value, title, asOf = null }: HeaderFigure) {
   return (
     <div data-figure={id} className="flex min-w-0 flex-col">
       <dt className="text-xs text-text-muted">{label}</dt>
-      <dd data-numeric data-stale={stale ? '' : undefined} title={stale ? dataAsOfLabel(asOf) ?? title : title} className={`truncate text-base tabular-nums ${stale ? 'font-normal text-text-faint' : 'font-semibold text-text'}`}>{value}</dd>
+      <dd data-numeric data-stale={stale ? '' : undefined} title={stale ? dataAsOfLabel(asOf) ?? title : title} className={`sm:truncate max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere] text-base tabular-nums ${stale ? 'font-normal text-text-faint' : 'font-semibold text-text'}`}>{value}</dd>
     </div>
   );
 }
@@ -99,8 +99,7 @@ function useMoreToTheRight() {
 
 /**
  * The figures: the headline valuation first (market cap, or price when toggled) in 20 px bold with its 24h change
- * as coloured text, then label-over-value pairs for the figures the page serves. On a phone the row scrolls
- * sideways with the headline held first.
+ * as coloured text, then label-over-value pairs sharing three columns on phones.
  */
 function ValuationCluster({ headline, onToggle, value, reason, secondary, change, figures, notice, asOf = null }: { headline: Headline; onToggle: () => void; value: string | null; reason: string | null; secondary?: string | null; change: StatValue<number> | null; figures: HeaderFigure[]; notice?: ReactNode; asOf?: string | null }) {
   const asOfLabel = dataAsOfLabel(asOf);
@@ -108,8 +107,8 @@ function ValuationCluster({ headline, onToggle, value, reason, secondary, change
   const scroller = useMoreToTheRight();
   return (
     <div className="relative min-w-0 lg:max-w-full lg:shrink-0">
-      <div ref={scroller.ref} data-coin-header-row="value" className="coin-header-values scrollbar-none relative flex min-w-0 items-end gap-6 overflow-x-auto overflow-y-hidden whitespace-nowrap lg:max-w-full lg:shrink-0">
-        <div data-figure="market-cap" className="coin-header-headline flex shrink-0 items-end gap-2">
+      <div ref={scroller.ref} data-coin-header-row="value" className="coin-header-values max-sm:grid max-sm:grid-cols-3 max-sm:gap-3 max-sm:[&>div:not([data-figure])]:col-span-full scrollbar-none relative flex min-w-0 items-end gap-6 overflow-x-auto overflow-y-hidden whitespace-nowrap lg:max-w-full lg:shrink-0">
+        <div data-figure="market-cap" className="coin-header-headline max-sm:col-span-2 max-sm:flex-wrap max-sm:gap-y-0 flex shrink-0 items-end gap-2">
           <button
             type="button"
             onClick={onToggle}
@@ -122,9 +121,9 @@ function ValuationCluster({ headline, onToggle, value, reason, secondary, change
           </button>
           {change ? <span data-change="24h" title={asOfLabel ?? undefined} className="pb-0.5"><StatChange change={change} variant="text" arrow size="sm" align="start" decimals={2} /></span> : null}
         </div>
-        {figures.length ? <dl className="flex shrink-0 items-end gap-6">{figures.map(figure => <HeaderStat key={figure.id} {...figure} />)}</dl> : null}
+        {figures.length ? <dl className="max-sm:contents flex shrink-0 items-end gap-6">{figures.map(figure => <HeaderStat key={figure.id} {...figure} />)}</dl> : null}
         {asOf !== null ? (
-          <span data-as-of="" className="inline-flex min-h-7 shrink-0 items-center gap-1 self-center rounded-pill bg-surface-2 px-2 text-xs text-text-faint">
+          <span data-as-of="" className="max-sm:col-span-full max-sm:justify-self-start inline-flex min-h-7 shrink-0 items-center gap-1 self-center rounded-pill bg-surface-2 px-2 text-xs text-text-faint">
             Data as of <time dateTime={asOf}>{dataAsOfTime(asOf)}</time>
           </span>
         ) : null}

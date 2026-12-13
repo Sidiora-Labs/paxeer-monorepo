@@ -32,7 +32,7 @@ export function sparklineWindow(now: number = Date.now()): { from: string; to: s
   return { from: new Date(to - sparklineHours * hour).toISOString(), to: new Date(to).toISOString() };
 }
 
-export interface Sparkline { closes: number[]; starts: string[]; generatedAt: string; coverage: 'complete' | 'partial' | 'empty' }
+export interface Sparkline { startPrice: number | null; closes: number[]; starts: string[]; generatedAt: string; coverage: 'complete' | 'partial' | 'empty' }
 
 /** Closes ordered by bucket start; buckets with an unrepresentable price are dropped. */
 export function sparklineFromCandles(items: readonly Candle[], generatedAt: string): Sparkline {
@@ -43,7 +43,13 @@ export function sparklineFromCandles(items: readonly Candle[], generatedAt: stri
     if (close === null) continue;
     closes.push(close); starts.push(candle.start);
   }
-  return { closes, starts, generatedAt, coverage: closes.length === 0 ? 'empty' : closes.length >= sparklineHours && ordered.every(c => c.coverage === 'complete') ? 'complete' : 'partial' };
+  // v3 carries the prior close across gaps. The very first swap is not the launch price.
+  const first = ordered[0];
+  const source = first?.open.source.position;
+  const startPrice = first?.seriesModelVersion === 'qualified-mark-v3' && source &&
+    (source.transactionHash !== first.firstPosition.transactionHash || source.logIndex !== first.firstPosition.logIndex)
+    ? priceNumber(first.open) : null;
+  return { startPrice, closes, starts, generatedAt, coverage: closes.length === 0 ? 'empty' : closes.length >= sparklineHours && ordered.every(c => c.coverage === 'complete') ? 'complete' : 'partial' };
 }
 
 export async function loadSparkline(operations: Operations, pool: string, window: { from: string; to: string }, signal?: AbortSignal): Promise<Sparkline> {

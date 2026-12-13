@@ -420,16 +420,23 @@ describe('explore table', () => {
     expect(note.closest('table')).toBeNull();
   });
 
+  it('hides a falling series when the day is up and no prior close is available', async () => {
+    const node = await mount(<rowModule.GraphCell closes={[160, 135, 125]} change={ok(25)} />);
+    expect(node.querySelector('svg')).toBeNull();
+    const anchored = await mount(<rowModule.GraphCell startPrice={100} closes={[160, 135, 125]} change={ok(25)} />);
+    const line = anchored.querySelector('path.stroke-candle-up');
+    expect(line?.getAttribute('d')).toMatch(/^M0.00,38.50 .*L110.00,23.08$/);
+  });
+
   it('graphCellIsSoftFilledOrOneFlatLine', async () => {
     const GraphCell = (rowModule as unknown as { GraphCell: React.ComponentType<Record<string, unknown>> }).GraphCell;
     expect(GraphCell).toBeTypeOf('function');
-    const node = await mount(<GraphCell closes={[1, 1.2, 1.1, 1.4]} change={ok(-3)} />);
+    const node = await mount(<GraphCell closes={[1.5, 1.2, 1.1, 1.4]} change={ok(-3)} />);
     const svg = node.querySelector('svg')!;
     expect(svg.getAttribute('style')).toContain('width: 110px');
     expect(svg.getAttribute('style')).toContain('height: 40px');
     const paths = [...svg.querySelectorAll('path')];
     expect(paths).toHaveLength(2);
-    // The period's loss colour, not the sparkline's own direction.
     expect(paths[1].getAttribute('class')).toContain('stroke-candle-down');
     expect(paths[0].getAttribute('style')).toContain('danger');
     const flat = await mount(<GraphCell closes={[]} change={none('No stats for this coin yet')} />);

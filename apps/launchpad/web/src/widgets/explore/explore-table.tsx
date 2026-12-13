@@ -7,6 +7,7 @@ import { marketLimits } from '@/page-modules/token/market-session';
 import { LoadMore, SortHeader, Tooltip } from '@/ui/primitives';
 import type { ChangeWindow } from '@/core/market/pool-stats-display';
 import {
+  phoneColumnSpecs,
   columnHint,
   columnLabel,
   columnSortKey,
@@ -45,8 +46,8 @@ export interface ExploreTableProps {
   notice?: ReactNode;
 }
 
-/** The coin cell is w-40 (md:w-60, xl:min-w-60) plus px-3; the header holds that width when no rows render. */
-const coinHeaderMinWidth = 'min-w-46 md:min-w-66';
+/** On phones leave room for both figures and the scroll cue. Hold the width while loading. */
+const coinHeaderMinWidth = 'max-sm:min-w-[clamp(9rem,100cqi-10.5rem,14.5rem)] min-w-46 md:min-w-66';
 
 /**
  * True while columns sit past the scroller's right edge (a phone shows the first three or four):
@@ -88,7 +89,7 @@ function SkeletonRows({
             return (
               <td key={spec.id} className={cn('px-3 align-middle', spec.responsive, spec.id === 'coin' && stickyCoinCell)}>
                 {spec.id === 'coin' ? (
-                  <span className="flex min-h-[calc(var(--sl-leading-sm)+var(--sl-leading-xs))] [@media(max-width:834px)]:min-h-[calc(var(--sl-touch-target-min)+var(--sl-leading-xs))] w-40 items-center gap-3 md:w-60 xl:w-auto xl:min-w-60">
+                  <span className="flex min-h-[calc(var(--sl-leading-sm)+var(--sl-leading-xs))] [@media(max-width:834px)]:min-h-[calc(var(--sl-touch-target-min)+var(--sl-leading-xs))] max-sm:w-30 w-40 items-center gap-3 md:w-60 xl:w-auto xl:min-w-60">
                     <span className="sl-skeleton size-control-height-md shrink-0 rounded-coin" />
                     <span className="flex flex-1 flex-col gap-1.5">
                       <span className="sl-skeleton h-3 w-2/3" />
@@ -164,7 +165,7 @@ export function ExploreTable({
           role="region"
           aria-label="Coin rankings table"
           tabIndex={0}
-          className="relative overflow-x-auto scroll-px-3 [contain:inline-size] focus-visible:outline-2 focus-visible:outline-focus"
+          className="relative overflow-x-auto scroll-px-3 [contain:inline-size] max-sm:@container focus-visible:outline-2 focus-visible:outline-focus"
         >
           <table className="w-full table-auto [&_svg]:max-w-none">
             <caption className="sr-only">{caption}</caption>
@@ -172,7 +173,7 @@ export function ExploreTable({
               <tr className="border-b border-surface-3">
                 {specs.map((spec) => {
                   if (spec.id in columns && !columns[spec.id as OptionalColumn]) return null;
-                  const text = columnLabel(spec, period);
+                  const text = specs === phoneColumnSpecs && spec.id === 'change' ? `Δ ${period}` : columnLabel(spec, period);
                   const hint = columnHint(spec, period);
                   const sortKey = columnSortKey(spec, period);
                   const label =
@@ -211,7 +212,9 @@ export function ExploreTable({
                         /* Sentence case, 13 px, muted (primary while it orders the rows). */
                         'whitespace-nowrap bg-surface-1 text-sm font-medium',
                         sortKey && sort?.key === sortKey ? 'text-text' : 'text-text-muted',
-                        sortKey && sort?.key !== sortKey && '[&_button_svg]:invisible',
+                        sortKey && sort?.key !== sortKey && '[&_button_svg]:invisible max-sm:[&_button_svg]:absolute',
+                        spec.id === 'graph' && 'max-sm:pl-5',
+                        spec.align === 'right' && 'max-sm:px-2 max-sm:[&_button>span]:flex-row-reverse',
                         spec.id === 'coin' && coinHeaderMinWidth,
                         spec.id === 'coin' && stickyCoinCell,
                         spec.responsive,
@@ -249,7 +252,7 @@ export function ExploreTable({
           aria-hidden="true"
           data-scroll-cue=""
           hidden={!scroller.more}
-          className="pointer-events-none absolute inset-y-0 right-0 flex w-10 items-start justify-end bg-linear-to-l from-surface-1 to-transparent pt-2.5 text-text-muted"
+          className="pointer-events-none absolute inset-y-0 right-0 flex max-sm:w-5 w-10 items-start justify-end bg-linear-to-l from-surface-1 to-transparent pt-2.5 text-text-muted"
         >
           <ChevronRight className="size-icon-sm" />
         </div>

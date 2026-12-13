@@ -73,7 +73,7 @@ function headerTexts(node: HTMLElement): string[] {
 }
 
 const desktopOrder = ['Coin', 'Last 24h', 'Market cap', 'Change 24h', 'ATH', 'Age', 'Volume 24h', 'Traders 24h', 'Trades 24h', ''];
-const phoneOrder = ['Coin', 'Market cap', 'Change 24h', 'Last 24h', 'ATH', 'Age', 'Volume 24h', 'Traders 24h', 'Trades 24h', ''];
+const phoneOrder = ['Coin', 'Market cap', 'Δ 24h', 'Last 24h', 'ATH', 'Age', 'Volume 24h', 'Traders 24h', 'Trades 24h', ''];
 
 test('phoneTableShowsFiguresBeforeTheGraph', async () => {
   // Below sm: the market cap and the change come straight after the coin; the graph follows them.
@@ -132,7 +132,7 @@ test('phoneTableShowsFiguresBeforeTheGraph', async () => {
     mounted = null;
 
     node = await mount(table({ ...defaultSettings.columns, change: false }));
-    expect(headerTexts(node)).toEqual(order.filter(text => text !== 'Change 24h'));
+    expect(headerTexts(node)).toEqual(order.filter(text => text !== 'Change 24h' && text !== 'Δ 24h'));
     await act(async () => { mounted!.root.unmount(); });
     mounted!.host.remove();
     mounted = null;

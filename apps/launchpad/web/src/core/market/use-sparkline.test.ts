@@ -27,6 +27,14 @@ describe('sparkline window and closes', () => {
     expect(line.coverage).toBe('partial');
     expect(sparklineFromCandles([], 'x').coverage).toBe('empty');
   });
+  it('keeps the prior mark for an up day whose first hourly close exceeds its last', () => {
+    const first = { ...candle('2026-10-12T12:00:00.000Z', '1600000'), seriesModelVersion: 'qualified-mark-v3', open: price('1000000') };
+    first.open.source.position = { ...position, logIndex: '1', transactionHash: '0x' + '3'.repeat(64) };
+    const last = { ...candle('2026-10-12T14:00:00.000Z', '1250000'), seriesModelVersion: first.seriesModelVersion };
+    expect(sparklineFromCandles([last, first], 'x').startPrice).toBe(1);
+    first.open.source.position = first.firstPosition;
+    expect(sparklineFromCandles([first, last], 'x').startPrice).toBeNull();
+  });
   it('rejects candle pages that disagree with the requested pool, interval or series', () => {
     const base = { requestId: '0f0e2a8e-5b3c-4d8a-9a1e-2c6d7b8f9a01', generatedAt: '2026-10-12T15:00:00.000Z', nextCursor: null, quality: 'partial' as const, revision: '1', watermark: null };
     const ok = { ...base, data: { items: [candle('2026-10-12T12:00:00.000Z', '1000000')], seriesModelVersion: 'candles-v1', snapshotId: 'x' } };

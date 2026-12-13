@@ -161,13 +161,14 @@ async function coinHeaderPhoneIdentityIsTwoLines() {
 }
 test(coinHeaderPhoneIdentityIsTwoLines.name, coinHeaderPhoneIdentityIsTwoLines);
 
-async function coinHeaderFiguresFadeWhileMoreAreOffScreen() {
+async function coinHeaderFiguresWrapOnPhones() {
   const view = mount(createElement(AppProviders, null, createElement(TokenHeader, { poolAddress: pool, liveStats: null, livePrice: null, now: Date.parse('2026-10-13T07:15:00.000Z') })));
   await waitFor(() => view.container.querySelector('[data-coin-header="ready"]') !== null);
   const figures = view.container.querySelector('[data-coin-header-row="value"]')!;
-  // Market cap held first while the row scrolls sideways.
+  // Price, volume and holders share the headline grid on phones.
   expect(figures.firstElementChild?.getAttribute('data-figure')).toBe('market-cap');
-  expect(tokensOf(figures)).toContain('overflow-x-auto');
+  expect(tokensOf(figures)).toEqual(expect.arrayContaining(['max-sm:grid', 'max-sm:grid-cols-3']));
+  expect(tokensOf(figures.querySelector('dl')!)).toContain('max-sm:contents');
   // The explore table's edge cue: a fade from the card colour, outside the scroller, hidden once the end is in view.
   const cue = figures.parentElement!.querySelector(':scope > [data-scroll-cue]')!;
   expect(cue).not.toBeNull();
@@ -176,7 +177,7 @@ async function coinHeaderFiguresFadeWhileMoreAreOffScreen() {
   // The test document lays nothing out: nothing is off screen, so the cue is hidden.
   expect(cue.hasAttribute('hidden')).toBe(true);
 }
-test(coinHeaderFiguresFadeWhileMoreAreOffScreen.name, coinHeaderFiguresFadeWhileMoreAreOffScreen);
+test(coinHeaderFiguresWrapOnPhones.name, coinHeaderFiguresWrapOnPhones);
 
 async function coinStatsLabelsAreNotCut() {
   const view = mount(createElement(StatsAuditPanel, { poolAddress: pool, liveStats: null }));
