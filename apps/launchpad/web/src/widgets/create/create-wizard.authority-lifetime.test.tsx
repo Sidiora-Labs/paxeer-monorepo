@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
@@ -131,7 +132,9 @@ test('create_wizard_keeps_one_controller_while_a_short_lived_authority_is_refres
         <SearchParamsContext.Provider value={new URLSearchParams()}>
           <RuntimeAuthorityProvider>
             <AuthorityProbe />
-            <CreateWizard />
+            <QueryClientProvider client={new QueryClient()}>
+              <CreateWizard />
+            </QueryClientProvider>
           </RuntimeAuthorityProvider>
         </SearchParamsContext.Provider>
       </AppRouterContext.Provider>,

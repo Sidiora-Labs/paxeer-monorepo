@@ -34,6 +34,8 @@ import {
   safeExternalDestination,
 } from '@/core/app-foundation/navigation';
 import { useAuthModal } from '@/shell/auth-modal-store';
+import { useAccountSession } from '../profile/use-account-session';
+import { accountSession, requireAccount } from '../profile/account-transport';
 import { Button, DisclosureRow, FormField, NoticeBar } from '@/ui/primitives';
 import { buttonClass } from '@/ui/primitives/button';
 import { formatPrice, formatTokenAmount, formatUsdl, shortAddress } from '@/utils/format';
@@ -238,6 +240,7 @@ function Consent({
 export default function CreateWizard() {
   const router = useRouter();
   const { openModal } = useAuthModal();
+  const account = useAccountSession();
   const prefill = useCreatePrefill();
   const { authority, unavailableReason } = useRuntimeAuthority();
   const authorityRef = useRef(authority);
@@ -552,7 +555,7 @@ export default function CreateWizard() {
   );
 
   const attempt = state.attempt;
-  const locked = (state.busy && state.phase !== 'draft') || (!!attempt && !attempt.deliberateNew);
+  const locked = account.authenticating || (state.busy && state.phase !== 'draft') || (!!attempt && !attempt.deliberateNew);
 
   // Validation copy is shown only for fields the user has edited (or the service
   // rejected); a pristine form must not open covered in error states.
@@ -760,7 +763,14 @@ export default function CreateWizard() {
   }, [controller, attempt, router, staged, recovered, state.receipt, state.resolutionVerified, state.busy]);
 
   async function launch() {
-    if (!controller || !draft) return;
+    if (!controller || !draft || account.authenticating) return;
+    const launchScope = scope.current;
+    if (!account.session) {
+      await account.authenticate();
+      // authenticate reports refusal through the hook. Never launch on refusal
+      // or continue a review for a different wallet or draft.
+      if (!accountSession() || scope.current !== launchScope || draftRef.current !== draft) return;
+    }
     const current = reviewed && Date.now() - reviewed.reviewedAt < 30000
       ? reviewed : await controller.reviewDraft(draft, true);
     const funding = creationFunding(current.read);
@@ -772,6 +782,7 @@ export default function CreateWizard() {
         (plan?.state !== 'approval_required' || read?.order?.atomic)) {
       throw new Error('Review the updated USDL approval before creating.');
     }
+    requireAccount(launchScope.creator);
     let submitted;
     try {
       submitted = await controller.create(staged?.file);
@@ -856,9 +867,9 @@ export default function CreateWizard() {
         reason: fundingCopy[plan.state],
       };
     return {
-      label: state.busy && !error ? 'Checking costs...' : 'Create coin',
+      label: account.authenticating ? 'Sign in with your wallet' : state.busy && !error ? 'Checking costs...' : 'Create coin',
       onClick: () => void perform(launch),
-      disabled: state.busy || !historyLoaded || !read || !!fundingError,
+      disabled: account.authenticating || state.busy || !historyLoaded || !read || !!fundingError,
     };
   }
 
@@ -1471,6 +1482,11 @@ export default function CreateWizard() {
                     {action.reason}
                   </p>
                 ) : null}
+                {connected && !attempt && !account.session ? (
+                  <p role="status" className="text-xs text-text-muted">
+                    Sign a free message to sign in so we can publish your image and details. Then confirm the launch in your wallet.
+                  </p>
+                ) : null}
                 {draft && !attempt ? (
                   <p className="text-xs text-text-muted">
                     <span className="hidden md:inline">
@@ -1487,6 +1503,7 @@ export default function CreateWizard() {
                   </p>
                 ) : null}
                 {error && !attempt ? <p role="alert" className="text-xs text-danger">{error}</p> : null}
+                {!account.session && account.error && !attempt ? <p role="alert" className="text-xs text-danger">{account.error}</p> : null}
               </div>
             ) : null}
             {attempt?.state === 'resolved' && state.resolutionVerified && attempt.poolAddress && !launchSettled ? (
