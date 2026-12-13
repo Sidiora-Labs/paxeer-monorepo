@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+// @vitest-environment-options {"url":"https://localhost/"}
 import React, { act } from 'react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -11,6 +12,8 @@ import { WalletRuntimeProvider } from '@/core/wallet-sdk/runtime';
 import SignInModal, { NO_BROWSER_WALLET_NOTE } from './sign-in-modal';
 import { NO_WALLET_INSTRUCTION } from './sign-in-layout';
 import { embeddedWalletConfigured } from '@/core/wagmi-config';
+import * as transport from '@/widgets/profile/account-transport';
+import WalletGate from '@/ui/shared/wallet-gate';
 import { closeAuthModal, openAuthModal } from './auth-modal-store';
 
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
@@ -25,6 +28,12 @@ const ACCOUNT = '0x1111111111111111111111111111111111111111';
 
 /** A small real EIP-1193 provider: answers the requests an injected connect makes and records them. */
 class TestBrowserWallet {
+  onPermission?: () => void;
+  account = ACCOUNT;
+  changeAccount() {
+    this.account = '0x2222222222222222222222222222222222222222';
+    for (const listener of this.listeners.get('accountsChanged') ?? []) listener([this.account]);
+  }
   readonly isRabby = true;
   readonly isMetaMask = true;
   readonly calls: string[] = [];
@@ -34,8 +43,12 @@ class TestBrowserWallet {
     switch (method) {
       case 'eth_chainId': return '0x7d';
       case 'eth_accounts':
-      case 'eth_requestAccounts': return [ACCOUNT];
-      case 'wallet_requestPermissions': return [{ parentCapability: 'eth_accounts', caveats: [{ type: 'restrictReturnedAccounts', value: [ACCOUNT] }] }];
+      case 'eth_requestAccounts': return [this.account];
+      case 'eth_getCode': return '0x';
+      case 'personal_sign': return '0x1234';
+      case 'wallet_requestPermissions':
+        this.onPermission?.();
+        return [{ parentCapability: 'eth_accounts', caveats: [{ type: 'restrictReturnedAccounts', value: [ACCOUNT] }] }];
       default: throw Object.assign(new Error(`Unsupported method ${method}`), { code: 4200 });
     }
   }
@@ -49,11 +62,12 @@ const removeWallet = () => { delete (window as unknown as EthereumWindow).ethere
 
 const mounted: Array<{ root: Root; container: HTMLElement; queries: QueryClient }> = [];
 
-function Tree({ config, queries }: { config: ReturnType<typeof makeConfig>; queries: QueryClient }) {
+function Tree({ config, queries, gate }: { gate?: boolean; config: ReturnType<typeof makeConfig>; queries: QueryClient }) {
   return (
     <WagmiProvider config={config}>
       <QueryClientProvider client={queries}>
         <WalletRuntimeProvider>
+          {gate && <WalletGate><span>Connected</span></WalletGate>}
           <SignInModal />
         </WalletRuntimeProvider>
       </QueryClientProvider>
@@ -62,12 +76,12 @@ function Tree({ config, queries }: { config: ReturnType<typeof makeConfig>; quer
 }
 
 /** Mounts the real modal and opens it, returning the DOM as committed by that first synchronous pass (no async probe has resolved yet). */
-function mountOpen() {
+function mountOpen(gate = false) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  act(() => { openAuthModal(); root.render(<Tree config={makeConfig()} queries={queries} />); });
+  act(() => { openAuthModal(); root.render(<Tree gate={gate} config={makeConfig()} queries={queries} />); });
   mounted.push({ root, container, queries });
   return dialogText();
 }
@@ -85,6 +99,7 @@ afterEach(() => {
     queries.clear();
   }
   act(() => closeAuthModal());
+  vi.restoreAllMocks();
   removeWallet();
   document.cookie.split(';').forEach(cookie => { document.cookie = `${cookie.split('=')[0]!.trim()}=; expires=Thu, 01 Jan 1970 00:00:00 GMT`; });
   try { localStorage.clear(); } catch { /* storage optional */ }
@@ -190,4 +205,57 @@ describe('SignInModal browser-wallet detection', () => {
     expect(errors).toEqual([]);
     expect(dialogText()).toContain('Rabby');
   });
+});
+
+describe('wallet choice across dialog owners', () => {
+  it.each(['remount', 'account change', 'provider change', 'close and reopen'] as const)(
+    'requests a single signature and session only for an unchanged choice after %s',
+    async scenario => {
+      const wallet = new TestBrowserWallet();
+      const replacement = new TestBrowserWallet();
+      if (scenario === 'provider change') wallet.onPermission = () => installWallet(replacement);
+      installWallet(wallet);
+      let release!: () => void;
+      const wait = new Promise<void>(resolve => { release = resolve; });
+      const challenge = vi.spyOn(transport, 'loginChallenge').mockImplementation(async () => {
+        await wait;
+        const nonce = 'a'.repeat(64);
+        const issuedAt = new Date().toISOString();
+        const expiresAt = new Date(Date.now() + 120_000).toISOString();
+        const { host: domain, origin: uri } = window.location;
+        return {
+          challengeId: crypto.randomUUID(), wallet: ACCOUNT, nonce, domain, uri, issuedAt, expiresAt,
+          chainId: '125' as const, purpose: 'login' as const,
+          message: `${domain} wants you to sign in with your Ethereum account:\n${ACCOUNT}\n\nSign in to incipio.\n\nURI: ${uri}\nVersion: 1\nChain ID: 125\nNonce: ${nonce}\nIssued At: ${issuedAt}\nExpiration Time: ${expiresAt}`,
+        };
+      });
+      const proof = vi.spyOn(transport, 'loginProof').mockResolvedValue({
+        data: {
+          accessToken: 'test',
+          session: {
+            sessionId: crypto.randomUUID(), wallet: ACCOUNT, revokedAt: null, scopes: [], deviceLabel: 'Browser',
+            accessExpiresAt: new Date(Date.now() + 120_000).toISOString(),
+            refreshExpiresAt: new Date(Date.now() + 240_000).toISOString(),
+          },
+        },
+      });
+      await import('@/core/wallet-sdk/auth');
+      mountOpen(true);
+      await settle();
+      const first = dialog();
+      await act(async () => { walletButtons()[0]!.click(); });
+      await settle();
+      expect(challenge).toHaveBeenCalledTimes(1);
+      expect(dialog()).not.toBe(first);
+      expect(dialog()).not.toBeNull();
+      if (scenario === 'close and reopen') act(() => { closeAuthModal(); openAuthModal(); });
+      if (scenario === 'account change') act(() => wallet.changeAccount());
+      await settle();
+      await act(async () => release());
+      await settle();
+      const expected = scenario === 'remount' ? 1 : 0;
+      expect([...wallet.calls, ...replacement.calls].filter(method => method === 'personal_sign')).toHaveLength(expected);
+      expect(proof).toHaveBeenCalledTimes(expected);
+    },
+  );
 });

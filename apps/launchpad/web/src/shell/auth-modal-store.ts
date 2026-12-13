@@ -2,7 +2,11 @@
 
 import { useCallback, useSyncExternalStore } from 'react';
 
+import type { WalletSelection } from './sign-in-modal';
+
 interface AuthModalState {
+  selection?: WalletSelection;
+  signing?: boolean;
   connectOnly?: boolean;
   open: boolean;
   reason: string | null;
@@ -46,8 +50,43 @@ export function readableReason(reason: string | null | undefined): string | null
   return /\s/.test(reason.trim()) ? reason.trim().replace(/\.$/, '') : null;
 }
 
+// WalletGate can hand the open dialog to WalletButton during connectAsync.
+// Only the current attempt can publish a choice, and only one owner can take it.
+let attempt: AbortController | undefined;
+
+export function beginWalletAttempt() {
+  attempt?.abort();
+  attempt = new AbortController();
+  state = { ...state, selection: undefined, signing: true };
+  emit();
+  return attempt.signal;
+}
+
+export function publishWalletSelection(selection: WalletSelection) {
+  if (selection.signal !== attempt?.signal || !state.open || state.connectOnly) return;
+  state = { ...state, selection };
+  emit();
+}
+
+export function takeWalletSelection(selection: WalletSelection) {
+  if (state.selection !== selection) return false;
+  state = { ...state, selection: undefined };
+  emit();
+  return true;
+}
+
+export function finishWalletAttempt(signal: AbortSignal) {
+  if (signal !== attempt?.signal) return;
+  attempt.abort();
+  attempt = undefined;
+  state = { ...state, selection: undefined, signing: false };
+  emit();
+}
+
 /** Open the sign-in modal from anywhere (event handlers, transports, non-React code). */
 export function openAuthModal(reason?: string): void {
+  attempt?.abort();
+  attempt = undefined;
   state = { open: true, connectOnly: reason === 'trade' || reason === 'create', reason: readableReason(reason) };
   emit();
 }
@@ -63,6 +102,8 @@ export function afterAuthModalClose(callback: () => void) {
 
 export function closeAuthModal(): void {
   if (!state.open && state.reason === null) return;
+  attempt?.abort();
+  attempt = undefined;
   state = { open: false, reason: null };
   const callback = onClose;
   onClose = undefined;
@@ -70,10 +111,7 @@ export function closeAuthModal(): void {
   callback?.();
 }
 
-export function useAuthModal(): {
-  connectOnly?: boolean;
-  open: boolean;
-  reason: string | null;
+export function useAuthModal(): AuthModalState & {
   openModal: (reason?: string) => void;
   close: () => void;
 } {
