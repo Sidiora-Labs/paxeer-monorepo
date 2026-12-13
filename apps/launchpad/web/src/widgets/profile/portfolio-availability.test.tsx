@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { accountEpoch, accountRequest, accountSession, clearAccountSession, installAccountSession } from './account-transport';
@@ -187,4 +187,27 @@ it('shows the outage in the owner panels with chain cash and no remaining skelet
   expect(node.textContent).toContain('2 PAX');
   expect(node.textContent).toContain('7 USDL');
   expect(reads).toBe(4);
+});
+
+it.each([1400, 2400])('charges %i ms of navigation to the first read only', async elapsed => {
+  await act(async () => root.unmount());
+  node.innerHTML = '<span>loading</span>';
+  await tick(elapsed);
+  delay = 4000;
+  await act(async () => {
+    root = hydrateRoot(node, <QueryClientProvider client={client}><Public /></QueryClientProvider>);
+  });
+  await tick(Math.max(0, portfolioBudgetMs - elapsed));
+  expect(node.textContent).toBe('outage');
+  await tick(4000);
+  expect(transitions).toEqual(['loading', 'outage', 'ready']);
+  expect(reads).toBe(1);
+
+  delay = 1000;
+  await act(async () => { void client.invalidateQueries(); });
+  await tick(500);
+  expect(node.textContent).toBe('ready');
+  await tick(600);
+  expect(transitions).toEqual(['loading', 'outage', 'ready']);
+  expect(reads).toBe(2);
 });

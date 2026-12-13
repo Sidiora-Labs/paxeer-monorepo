@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
+import { preload } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { V2ContractTypes } from '@kindle/sdk';
 import type { ConnectedL17Position, ConnectedPortfolioV3Response } from '@kindle/sdk-v2';
@@ -72,12 +73,21 @@ export async function readValueHistory(window: PortfolioWindow, now: number = Da
   return value;
 }
 
+function publicPortfolioUrl(address: string, cursor?: string) {
+  const query = new URLSearchParams({ limit: '50' });
+  if (cursor) query.set('cursor', cursor);
+  return pnlApiUrl(`/v3/wallets/${address}/portfolio?${query}`);
+}
+
 /** Public portfolio projection for any wallet (no session). Same shape as the private read. */
 export async function readPublicPortfolio(wallet: string, cursor?: string, signal?: AbortSignal): Promise<TrackedPortfolio> {
   const address = normalizeAddress(wallet);
-  const query = new URLSearchParams({ limit: '50' });
-  if (cursor) query.set('cursor', cursor);
-  const value = await decodePublic<ConnectedPortfolioV3Response>(await fetch(pnlApiUrl(`/v3/wallets/${address}/portfolio?${query}`), { signal, cache: 'no-store', credentials: 'omit' }));
+  const url = publicPortfolioUrl(address, cursor);
+  // Match the anonymous preload on the separate PnL origin. Never send cookies.
+  const crossOrigin = typeof window !== 'undefined' && new URL(url).origin !== window.location.origin;
+  const value = await decodePublic<ConnectedPortfolioV3Response>(await fetch(url, {
+    signal, cache: 'no-store', credentials: crossOrigin ? 'same-origin' : 'omit',
+  }));
   if (value.data.summary.wallet.toLowerCase() !== address || value.data.positions.length > 50 || value.data.positions.some(row => row.wallet.toLowerCase() !== address || row.chainId !== '125')) throw new Error('Portfolio ownership or page bound mismatch');
   uint256Revision(value.data.summary.watermark.projectionRevision);
   for (const row of value.data.positions) {
@@ -221,6 +231,15 @@ export function usePortfolio(wallet: string, isOwner?: boolean): PortfolioRead {
   const privateQuery = usePrivateAccountQuery('portfolio', signal => readPortfolio(undefined, signal), [''], wallet);
   const owner = isOwner ?? privateQuery.owner;
   const enabled = !owner && /^0x[0-9a-f]{40}$/.test(address);
+  // Let the HTML parser start the public GET while the wallet and React hydrate.
+  // React deduplicates identical hints across the portfolio panels.
+  if (enabled && typeof window === 'undefined') {
+    const url = publicPortfolioUrl(address);
+    const origin = process.env.NEXT_PUBLIC_CANONICAL_ORIGIN;
+    if (origin && new URL(url).origin !== new URL(origin).origin) {
+      preload(url, { as: 'fetch', crossOrigin: 'anonymous' });
+    }
+  }
   const publicQuery = useQuery({
     queryKey: queryKeys.publicPortfolio(address, null),
     queryFn: ({ signal }) => readWithRecovery(signal, attempt => readPublicPortfolio(address, undefined, attempt)),

@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { isNetworkClassError, retryTransientOnly } from '@/core/transient-retry';
 
-// Reserve time for navigation, hydration and the independent chain reads.
+// Display deadline only. The original read stays eligible to settle the query.
 export const portfolioBudgetMs = 2_000;
 export const recoveryIntervalMs = 5_000;
 export const outageMessage = 'Portfolio service unavailable.';
@@ -21,12 +21,26 @@ export const portfolioRetry = {
     ? retryTransientOnly.retryDelay(count, error) : recoveryIntervalMs,
 };
 
+const subscribe = () => () => {};
+const client = () => false;
+const server = () => true;
+
 export function usePortfolioOutage(key: string, query: Pick<UseQueryResult, 'fetchStatus' | 'failureReason'>, enabled: boolean) {
   const [expired, setExpired] = useState<string>();
   const waiting = enabled && query.fetchStatus !== 'idle';
+  // Only the query mounted during document hydration inherits navigation time.
+  // New tabs, wallet changes and background refetches get their own budget.
+  const hydrating = useSyncExternalStore(subscribe, client, server);
+  const initialRequest = useRef(hydrating && waiting);
+  const firstRead = useRef(true);
   useEffect(() => {
     if (!waiting) return;
-    const timer = setTimeout(() => setExpired(key), portfolioBudgetMs);
+    const now = performance.now();
+    // Owner queries can first become enabled just after session restoration.
+    const restoring = now < portfolioBudgetMs && performance.getEntriesByType?.('navigation')[0]?.name === location.href;
+    const elapsed = firstRead.current && (initialRequest.current || restoring) ? now : 0;
+    firstRead.current = false;
+    const timer = setTimeout(() => setExpired(key), Math.max(0, portfolioBudgetMs - elapsed));
     return () => { clearTimeout(timer); setExpired(undefined); };
   }, [waiting, key]);
   return waiting && (expired === key || unavailable(query.failureReason));
