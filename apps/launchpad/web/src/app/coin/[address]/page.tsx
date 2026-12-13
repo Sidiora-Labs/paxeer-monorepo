@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { cache } from 'react';
-import { preload } from 'react-dom';
+import { preinit, preload } from 'react-dom';
 import { CHART_UDF_ROUTES } from '@/core/charts-udf';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
@@ -130,7 +130,7 @@ export default async function CoinPage({ params, searchParams }: Props) {
   const origins = backendConfiguration().origins;
   // The root layout renders the backend configuration state.
   if (!origins) return null;
-  preload('/charting_library/charting_library.standalone.js', { as: 'script' });
+  preinit('/charting_library/charting_library.standalone.js', { as: 'script' });
   const referrer = await referringUrl(poolAddress, searchParams);
   const read = await readPoolSnapshot(poolAddress, referrer);
   const extras = read.data

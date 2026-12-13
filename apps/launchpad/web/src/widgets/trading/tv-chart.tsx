@@ -5,7 +5,7 @@ import { launchpadChartRoles } from '@/app/presentation-tokens';
 import { surfaceColor } from '@/core/app-foundation/surface-color';
 import { getColorScheme } from '@/core/app-foundation/color-mode';
 import { useColorMode } from '@/core/app-foundation/use-color-mode';
-import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type {
   ChartingLibraryWidgetConstructor,
   ChartingLibraryWidgetOptions,
@@ -40,12 +40,6 @@ import { browserStreamTransportV2 } from '@kindle/sdk';
 import { useMarketClient } from '@/core/market/client';
 import {
   createReplayUdfDatafeed,
-  canonicalCandleToDisplayBar,
-  candleStats,
-  chartStartingReference,
-  displayRatio,
-  withChartQuote,
-  continuousBar,
   registerChartReplayTransport,
   type CanonicalSupply,
   type ChartMode,
@@ -107,7 +101,6 @@ function prepareChartFrames(container: HTMLElement): () => void {
   };
 }
 
-const OPENING_BARS = 80;
 const TV_LIB_URL = '/charting_library/charting_library.standalone.js';
 const TV_LIB_PATH = '/charting_library/';
 
@@ -491,7 +484,7 @@ export default function TvChart({
 
   const { scheme } = useColorMode();
 
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(() => typeof window !== 'undefined' && !!window.TradingView);
   const [error, setError] = useState<string | null>(null);
   const [retryGeneration, setRetryGeneration] = useState(0);
   const [accessibleGeneration, setAccessibleGeneration] = useState(0);
@@ -813,33 +806,9 @@ export default function TvChart({
           const resolution = String(chart.resolution());
           const current = () => active && generation === paintGeneration && widgetRef.current === widget && intervalRef.current === resolution;
           if (!current()) return;
-          // Wait for the price-axis font and two paints at the fitted width.
-          // A newly measured axis takes space from the time scale.
-          const fitPreview = (previousWidth = 0, stable = 0) => {
-            if (!current()) return;
-            const preview = container.parentElement?.querySelector('svg[data-opening-candles]');
-            const count = preview?.querySelectorAll('rect').length ?? 0;
-            if (count) {
-              const scale = chart.getTimeScale();
-              const width = scale.width();
-              if (width > 0 && width !== previousWidth) {
-                const fit = width / (count + SPARSE_RIGHT_OFFSET);
-                scale.setBarSpacing(count === OPENING_BARS ? fit : Math.min(fit, SPARSE_BAR_SPACING));
-                scale.setRightOffset(SPARSE_RIGHT_OFFSET);
-              }
-              if (!width || width !== previousWidth || stable < 2) {
-                requestAnimationFrame(() => fitPreview(width, width === previousWidth ? stable + 1 : 0));
-                return;
-              }
-            }
-            setPainted(`${poolAddress}:${mode}:${resolution}:${retryGeneration}`);
-          };
-          const fonts = frame?.contentDocument?.fonts;
+          const key = `${poolAddress}:${mode}:${resolution}:${retryGeneration}`;
           requestAnimationFrame(() => {
-            if (!current()) return;
-            if (fonts && container.parentElement?.querySelector('[data-opening-candles]')) {
-              void fonts.ready.then(() => requestAnimationFrame(() => fitPreview()));
-            } else requestAnimationFrame(() => fitPreview());
+            if (current()) setPainted(key);
           });
         };
         chart.dataReady(reveal);
@@ -1058,8 +1027,6 @@ export default function TvChart({
   const openingQuote = usePoolDetailListings(noTrades && snapshot.data ? [poolAddress] : []);
   const openingPrice = openingQuote.data?.[poolAddress.toLowerCase()]?.spotPrice ?? null;
   const stalled = answer === 'stalled' && !failed && !noTrades && !valuationBlocked;
-  const preview = initialChart?.pool === poolAddress && interval === '5' && mode === 'price' &&
-    !retryGeneration && !paintReady ? initialChart : undefined;
   const retryChart = useCallback(() => {
     setError(null);
     setLoaded(false);
@@ -1082,7 +1049,7 @@ export default function TvChart({
         onMarkersChange={(next) => update({ markers: next })}
         markerActors={markerActors}
         freshness={onReconnect ? { ...freshness, connectionStatus: 'offline', lagReason: null } : freshness}
-        loading={!failed && !noTrades && !preview && (pending || !loaded)}
+        loading={!failed && !noTrades && (pending || !loaded)}
         stale={stale}
         staleSourceTime={staleSourceTime}
         noTrades={noTrades}
@@ -1132,11 +1099,7 @@ export default function TvChart({
             role="status"
             className="absolute inset-0 flex items-center justify-center bg-surface-1 text-sm text-text-faint"
           >
-            {preview ? (
-              <Suspense fallback="Loading chart...">
-                <OpeningCandles initial={preview} height={height} />
-              </Suspense>
-            ) : 'Loading chart...'}
+            Loading chart...
           </div>
         ) : null}
         {noTrades ? (
@@ -1243,71 +1206,6 @@ export default function TvChart({
         ) : null}
       </div>
     </section>
-  );
-}
-
-// Stream the opening prices independently of the interactive library. A
-// paginated prefix could be years old, so leave that case to the datafeed.
-function OpeningCandles({ initial, height }: {
-  initial: NonNullable<TvChartProps['initialChart']>;
-  height: number;
-}) {
-  const page = use(initial.page);
-  if (!page || page.nextCursor || page.quality === 'quarantined' || page.quality === 'stale' ||
-      !page.watermark || page.watermark.integrity === 'quarantined' || !page.data.items.length) return <>Loading chart...</>;
-
-  let previous: number | undefined;
-  let last = -1;
-  const bars = [];
-  try {
-    const stats = initial.detail?.data.stats ?? null;
-    if (page.data.items.length <= OPENING_BARS && initial.detail) {
-      const price = chartStartingReference(initial.detail, initial.pool)?.price;
-      if (price) previous = displayRatio(price.numerator, price.denominator);
-    }
-    for (const candle of page.data.items.slice(-OPENING_BARS - 1)) {
-      if (candle.poolAddress.toLowerCase() !== initial.pool || candle.interval !== '5m' ||
-          candle.snapshotId !== page.data.snapshotId || candle.seriesModelVersion !== page.data.seriesModelVersion)
-        return <>Loading chart...</>;
-      const bar = withChartQuote(
-        continuousBar(canonicalCandleToDisplayBar(candle), previous),
-        candleStats(candle, initial.pool, page.watermark, stats),
-        'price'
-      );
-      if (bar.time <= last || bar.time >= initial.to * 1000) return <>Loading chart...</>;
-      previous = bar.close;
-      last = bar.time;
-      bars.push(bar);
-    }
-  } catch {
-    return <>Loading chart...</>;
-  }
-  const visible = bars.slice(-OPENING_BARS);
-  const low = Math.min(...visible.map(bar => bar.low));
-  const high = Math.max(...visible.map(bar => bar.high));
-  // Match the widget's linear scale: the margins are percentages of pane
-  // height and the last addressable row is height - 1.
-  const pane = estimatedPaneHeight(height);
-  const margins = chartPaneMargins(pane, 0);
-  const top = pane * margins.top / 100;
-  const span = pane - 1 - top - pane * margins.bottom / 100;
-  const y = (price: number) => top + span * (high === low ? 0.5 : (high - price) / (high - low));
-  const closeRow = Math.round(y(visible[visible.length - 1].close));
-  return (
-    <svg viewBox={`0 0 680 ${height}`} preserveAspectRatio="none" role="img" aria-label="Five-minute price candles"
-      data-opening-candles data-close={previous} data-row={closeRow} className="h-full w-full">
-      <line x1={0} x2={680} y1={closeRow + 0.5} y2={closeRow + 0.5}
-        stroke={visible.at(-1)!.close >= visible.at(-1)!.open ? 'var(--sl-candle-up)' : 'var(--sl-candle-down)'} strokeDasharray="2 2" />
-      {visible.map(({ time, open, close, high, low }, index) => {
-        const x = 650 - (visible.length - 1 - index) * 8;
-        return (
-          <g key={time} color={close >= open ? 'var(--sl-candle-up)' : 'var(--sl-candle-down)'}>
-            <line x1={x} x2={x} y1={y(high)} y2={y(low)} stroke="currentColor" />
-            <rect x={x - 2.5} y={y(Math.max(open, close))} width={5} height={Math.max(1, Math.abs(y(open) - y(close)))} fill="currentColor" />
-          </g>
-        );
-      })}
-    </svg>
   );
 }
 

@@ -7,13 +7,12 @@ import type { IChartingLibraryWidget } from '../../../public/charting_library/ch
 const url = process.env.COIN_CHART_TEST_URL;
 type Probe = Window & {
   chartWidget?: IChartingLibraryWidget;
-  preview?: { close: number; bars: number };
-  handover?: { close: number; bars: number; continuous: boolean };
+  candles?: { bars: number; continuous: boolean };
   blank?: boolean;
 };
 
 for (const width of [1440, 390]) {
-  it.skipIf(!url)(`hands over candles and honors the last of ten rapid changes at ${width}px`, async () => {
+  it.skipIf(!url)(`shows interactive candles and honors the last of ten rapid changes at ${width}px`, async () => {
     const target = new URL(url!);
     expect(['localhost', '127.0.0.1']).toContain(target.hostname);
     const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP mock.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE localhost'] });
@@ -49,12 +48,8 @@ for (const width of [1440, 390]) {
           },
         });
         function observe() {
-          const preview = document.querySelector<SVGElement>('[data-opening-candles]');
-          if (preview?.getBoundingClientRect().height && preview.checkVisibility({ visibilityProperty: true, opacityProperty: true })) {
-            if (document.querySelector<HTMLElement>('[data-chart-toolbar]')?.innerText.includes('Loading')) probe.blank = true;
-            probe.preview = { close: Number(preview.dataset.close), bars: preview.querySelectorAll('rect').length };
-          } else if (probe.preview) {
-            const host = document.querySelector<HTMLElement>('[data-chart-canvas]');
+          const host = document.querySelector<HTMLElement>('[data-chart-canvas]');
+          if (host && getComputedStyle(host).visibility === 'visible' && probe.chartWidget) {
             const frame = host?.querySelector('iframe')?.contentDocument;
             const canvases = Array.from(frame?.querySelectorAll('canvas') ?? []);
             const drawn = canvases.some(canvas => {
@@ -64,18 +59,19 @@ for (const width of [1440, 390]) {
               let up = 0, down = 0;
               for (let i = 0; i < pixels.length; i += 4) {
                 if (pixels[i + 3] < 230) continue;
-                if (pixels[i + 1] - pixels[i] > 45) up++;
-                if (pixels[i] - pixels[i + 1] > 45) down++;
+                const delta = pixels[i + 1] - pixels[i];
+                if (Math.abs(delta) <= 45) continue;
+                if (delta > 0) up++;
+                else down++;
               }
               return up > 12 && down > 12;
             });
-            probe.blank = !!probe.blank || !host || getComputedStyle(host).visibility !== 'visible' || !drawn;
+            probe.blank = !drawn || document.querySelector<HTMLElement>('[data-chart-toolbar]')?.innerText.includes('Loading');
             const chart = probe.chartWidget!.activeChart();
             const { from, to } = chart.getVisibleRange();
             void chart.exportData({ includeTime: true, includeSeries: true, includedStudies: [] }).then(({ data }) => {
               const bars = data.filter(row => row[0] >= from && row[0] <= to);
-              probe.handover = {
-                close: bars.at(-1)![4],
+              probe.candles = {
                 bars: bars.length,
                 continuous: bars.slice(1).every((bar, i) => bar[1] === bars[i][4]),
               };
@@ -87,13 +83,14 @@ for (const width of [1440, 390]) {
         requestAnimationFrame(observe);
       });
       await page.goto(target.href, { waitUntil: 'commit' });
-      await page.waitForFunction(() => !!(window as Probe).handover);
+      await page.waitForFunction(() => !!(window as Probe).candles);
       const result = await page.evaluate(() => {
-        const { preview, handover, blank } = window as Probe;
-        return { preview, handover, blank };
+        const { candles, blank } = window as Probe;
+        return { candles, blank };
       });
       expect(result.blank).toBe(false);
-      expect(result.handover).toEqual({ ...result.preview, continuous: true });
+      expect(result.candles?.bars).toBeGreaterThan(1);
+      expect(result.candles?.continuous).toBe(true);
       const legend = page.frameLocator('[data-chart-canvas] iframe');
       expect(await legend.locator('[data-name="legend-source-title"]').innerText()).toMatch(/.+\/USDL/);
       expect(await legend.locator('[data-name="legend-source-interval"]').innerText()).toContain('5');
