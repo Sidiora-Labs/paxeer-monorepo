@@ -1,4 +1,5 @@
 'use client';
+import { outageMessage } from './portfolio-availability';
 
 import { surfaceSpacing } from '@/app/presentation-tokens';
 import { useState, type ReactNode } from 'react';
@@ -71,7 +72,7 @@ function cashbackAmount(total: CashbackTotal): string {
 
 function CashbackRow({ wallet }: { wallet: string }) {
   const auth = useAccountSession();
-  const query = usePrivateAccountQuery('rewards-cashback', () => accountRequest<CashbackResponse>(pnlApiUrl(`/v2/me/rewards?programId=${CASHBACK_PROGRAM}&limit=50&summary=1`)), [], wallet);
+  const query = usePrivateAccountQuery('rewards-cashback', signal => accountRequest<CashbackResponse>(pnlApiUrl(`/v2/me/rewards?programId=${CASHBACK_PROGRAM}&limit=50&summary=1`), { signal }), [], wallet);
   const icon = <Coins />;
   const title = 'Cashback';
 
@@ -85,6 +86,7 @@ function CashbackRow({ wallet }: { wallet: string }) {
       />
     );
   }
+  if (query.outage) return <UtilityRow icon={icon} title={title} caption={outageMessage} action={null} />;
   const state = loadable({ status: query.status, data: query.data, error: query.error, refetch: query.refetch }, cashbackOperation);
   if (state.state === 'loading') {
     return <UtilityRow icon={icon} title={title} caption={<Skeleton width={surfaceSpacing(40)} height={surfaceSpacing(3)} label="cashback balance" />} action={null} />;
