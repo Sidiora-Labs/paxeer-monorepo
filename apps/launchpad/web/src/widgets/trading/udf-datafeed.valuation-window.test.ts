@@ -408,7 +408,7 @@ async function marketCapIntervalChangeKeepsAnEmptyWindowLive() {
     peer.setCandles([live]);
     peer.setSnapshot(live);
     const empty = await history(feed, '5', now - 900, now + 60);
-    expect(empty).toEqual({ bars: [], noData: true });
+    expect(empty).toEqual({ bars: [], noData: false, nextTime: Date.parse(live.start) });
     expect(states.at(-1)).toEqual({ state: 'ready' });
     expect(peer.reads).toHaveLength(1);
     peer.hold();

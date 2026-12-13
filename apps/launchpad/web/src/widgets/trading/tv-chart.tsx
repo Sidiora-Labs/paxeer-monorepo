@@ -314,7 +314,9 @@ export function chartCssProperties(palette: ChartPalette): Record<string, string
     '--tv-color-toolbar-toggle-button-background-active-hover': palette.barChosen,
     '--sl-chart-surface': palette.surface,
     '--sl-chart-hairline': palette.hairline,
-    '--sl-chart-legend-text': palette.legendText,
+    '--sl-chart-legend-text': palette.legendText?.trim() && !/var\(/i.test(palette.legendText)
+      ? palette.legendText
+      : '#a6a6b0',
     '--sl-chart-bar-text': palette.barText,
     '--sl-chart-bar-text-active': palette.barTextActive,
     '--sl-chart-bar-chosen': palette.barChosen,
@@ -749,6 +751,13 @@ export default function TvChart({
 
     const container = containerRef.current;
     const restoreContainer = prepareChartFrames(container);
+    const reloadVisibleHistory = () => {
+      if (document.visibilityState === 'visible' && chartReadyRef.current) {
+        datafeed.resetVisibleHistory();
+        widgetRef.current?.activeChart().resetData();
+      }
+    };
+    document.addEventListener('visibilitychange', reloadVisibleHistory);
     let frame: HTMLIFrameElement | null = null;
     const syncFrameFocus = () => {
       container.toggleAttribute(
@@ -796,7 +805,7 @@ export default function TvChart({
         frame?.contentDocument?.addEventListener('focusin', syncFrameFocus);
         frame?.contentDocument?.addEventListener('focusout', syncFrameFocus);
         frame?.contentWindow?.addEventListener('keydown', leaveChart, true);
-        applyChartCss(widget, palette);
+        applyChartCss(widget, readChartPalette());
         const chart = widget.activeChart();
         // The legend's room follows the pane's real height and the card's width.
         const fitMargins = () => {
@@ -882,6 +891,7 @@ export default function TvChart({
 
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', reloadVisibleHistory);
       resize?.disconnect();
       if (widgetRef.current && chartReadyRef.current) {
         try {
