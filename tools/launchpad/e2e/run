@@ -7,16 +7,21 @@ export WEB=$PWD/apps/launchpad/web
 : "${LPW_OUT:?Set LPW_OUT to a fresh absolute output directory}" "${LPW_PORT:?Set LPW_PORT}"
 [[ $LPW_OUT = /* && $LPW_OUT != "$PWD"* ]]
 source "$rig/web-env.sh"
+if [[ ${1:-} == --pages ]]; then
+  export RIG_PAGES=1 DIRECT=0
+  shift
+fi
 export PYTHONDONTWRITEBYTECODE=1
 export RIG_SOLC=$HOME/.cache/hardhat-nodejs/compilers-v2/linux-amd64/solc-linux-amd64-v0.8.27+commit.40a35a09
 mkdir -p "$LPW_OUT/shots" "$LPW_OUT/bin"
 cd "$LPW_OUT"
-for file in ready server.key direct.ndjson readings.ndjson service-status.json chain/deployments chain/market.json; do
+for file in profile.json ready server.key direct.ndjson readings.ndjson service-status.json chain/deployments chain/market.json; do
   if [[ -e $file ]]; then echo "Use a fresh LPW_OUT. Found $file" >&2; exit 1; fi
 done
 if [[ ${1:-} != --built ]]; then
   mkdir chain
-  (cd "$WEB/.." && pnpm install --frozen-lockfile && pnpm run build:packages && cd web && NODE_OPTIONS=--max-old-space-size=8192 pnpm run build) >build.log 2>&1
+  (cd "$WEB/.." && pnpm install --frozen-lockfile && pnpm run build:packages && cd web &&
+    { [[ ${RIG_PAGES:-0} == 1 ]] || NODE_OPTIONS=--max-old-space-size=8192 pnpm run build; }) >build.log 2>&1
   (cd "$WEB/../../.." && bash "$rig/build-services.sh") >go-build.log 2>&1
   if command -v nats-server >/dev/null; then
     cp "$(command -v nats-server)" bin/
@@ -53,19 +58,43 @@ if [[ ${DIRECT:-0} != 1 ]]; then
 openssl req -x509 -newkey rsa:2048 -nodes -keyout server.key -out server.crt -days 1 -subj /CN=rig.test -addext subjectAltName=DNS:rig.test 2>cert.log
 node "$rig/tls.cjs" >tls.log 2>&1 &
 pids+=("$!")
+if [[ ${RIG_PAGES:-0} != 1 ]]; then
 (cd "$WEB"; export NODE_EXTRA_CA_CERTS="$LPW_OUT/server.crt"; exec node --require "$rig/loopback.cjs" node_modules/next/dist/bin/next start -H 127.0.0.1 -p "$LPW_PORT") >web.log 2>&1 &
 pids+=("$!")
+fi
 fi
 : > stack.log
 bash "$rig/chain.sh" >chain.log 2>&1 &
 chainpid=$!
 pids+=("$chainpid")
 until [[ -s chain/market.json ]]; do kill -0 "$chainpid"; sleep .3; done
+if [[ ${RIG_PAGES:-0} == 1 ]]; then
+  (cd "$WEB/../../.."; bash "$rig/pages-api.sh") >pages-build.log 2>&1
+  node "$rig/pages-gateway.cjs" >gateway.log 2>&1 &
+  pids+=("$!")
+fi
 (cd "$WEB/../../.."; exec python3 -u "$rig/stack.py") >stack.log 2>&1 &
 stackpid=$!
 pids+=("$stackpid")
 until [[ -s service-status.json ]]; do kill -0 "$stackpid"; sleep .3; done
 tail -1 stack.log
+if [[ ${RIG_PAGES:-0} == 1 ]]; then
+  export NEXT_PUBLIC_PRIVATE_QUALIFICATION_AUTHORITY_PROFILE="$(cat profile.json)"
+  export NEXT_PUBLIC_RPC_URL=https://127.0.0.1:18407
+  export NEXT_PUBLIC_PAXEER_RPC_URL=$NEXT_PUBLIC_RPC_URL
+  export NODE_EXTRA_CA_CERTS=$LPW_OUT/server.crt
+  export NODE_OPTIONS="--max-old-space-size=8192 --require=$rig/loopback.cjs"
+  (cd "$WEB"; exec node node_modules/next/dist/bin/next dev --turbopack -H 127.0.0.1 -p "$LPW_PORT") >web.log 2>&1 &
+  webpid=$!
+  pids+=("$webpid")
+  until curl -fsS "http://127.0.0.1:$LPW_PORT/v2/network/authority" -o /dev/null 2>/dev/null; do
+    kill -0 "$webpid" "$stackpid"
+    sleep 1
+  done
+  touch ready
+  node "$rig/pages.cjs"
+  exit
+fi
 touch ready
 wait "$chainpid"
 python3 "$rig/frames.py"

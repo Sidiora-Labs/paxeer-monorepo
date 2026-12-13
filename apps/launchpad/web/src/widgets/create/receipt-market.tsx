@@ -1,31 +1,62 @@
 'use client';
 
-import Link from 'next/link';
+import type { CreationController } from './creation-controller';
+import type { LaunchAttempt } from './creation-storage';
+import { continuePublication } from './launch-publication';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { formatUnits } from 'viem';
 import { formatPrice, formatUsdl } from '@/utils/format';
 import type { ReceiptFacts } from './receipt-facts';
 
-type Launch = ReceiptFacts & { image?: File; launchedAt: number };
+type Launch = ReceiptFacts & {
+  image?: File;
+  launchedAt: number;
+  message?: string;
+  retry?: () => void;
+};
 let latest: Launch | undefined;
 let expiry: ReturnType<typeof setTimeout> | undefined;
+let publication: { controller: CreationController; stop: () => void } | undefined;
 const listeners = new Set<() => void>();
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
 
-// Keep the local file in this tab only, outside the authoritative market cache.
-export function rememberLaunch(launch: ReceiptFacts & { image?: File }) {
+export function ownsPublication(controller: CreationController) {
+  return publication?.controller === controller;
+}
+
+export function rememberLaunch(
+  launch: ReceiptFacts & { image?: File },
+  controller: CreationController,
+  attempt: LaunchAttempt,
+) {
+  publication?.stop();
+  publication = undefined;
   latest = { ...launch, launchedAt: Date.now() };
-  const current = latest;
-  if (!launch.price) void launch.priceRead?.then(price => {
-    if (!price || latest !== current) return;
-    latest = { ...current, price };
+  const update = (patch: Partial<Launch>) => {
+    if (latest?.pool !== launch.pool) return;
+    latest = { ...latest, ...patch };
     listeners.forEach(notify => notify());
+  };
+  if (!launch.price) void launch.priceRead?.then(price => {
+    if (price) update({ price });
   });
+  const owner = { controller, stop: () => controller.dispose() };
+  publication = owner;
+  const start = (image?: File) => {
+    if (publication !== owner) return;
+    update({ image });
+    owner.stop = continuePublication(controller, attempt, image,
+      (message, retry) => update({ message, retry }));
+  };
+  if (launch.image) start(launch.image);
+  else void controller.storedImage(attempt).then(file => start(file ?? undefined));
   clearTimeout(expiry);
   expiry = setTimeout(() => {
+    publication?.stop();
+    publication = undefined;
     latest = undefined;
     listeners.forEach(notify => notify());
   }, 30 * 60_000);
@@ -67,6 +98,19 @@ export function ReceiptMarket({ launch, children }: { launch: ReceiptFacts & { i
   );
 }
 
-export function FinishDetails() {
-  return <Link className="text-sm text-accent underline" href="/create">Finish saving the image and coin details</Link>;
+export function FinishDetails({ launch, preview = false }: { launch: Launch; preview?: boolean }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    if (!preview || !launch.image) return;
+    const url = URL.createObjectURL(launch.image);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [preview, launch.image]);
+  return (
+    <div className="flex items-center gap-2 text-sm text-text-muted" role="status">
+      {src && <img src={src} alt={launch.name} className="size-10 rounded-full object-cover" />}
+      {launch.message}
+      {launch.retry && <button className="text-accent underline" onClick={launch.retry}>Retry</button>}
+    </div>
+  );
 }

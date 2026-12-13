@@ -197,7 +197,7 @@ export class CreationController {
       .catch(() => undefined);
   }
   /** The image waiting for indexing: the file picked in this page, else the verified stored bytes. */
-  private async storedImage(attempt: LaunchAttempt): Promise<File | null> {
+  async storedImage(attempt: LaunchAttempt): Promise<File | null> {
     if (this.pendingFile?.intentId === attempt.intentId)
       return this.pendingFile.file;
     const stored = checkedPendingImage(

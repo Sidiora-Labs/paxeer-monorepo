@@ -1,5 +1,5 @@
 'use client';
-import { ReceiptMarket, rememberLaunch } from './receipt-market';
+import { ReceiptMarket, rememberLaunch, ownsPublication } from './receipt-market';
 import { launchpadGeometry } from '@/app/presentation-tokens';
 
 import { displayCoinText } from '@/utils/coin-text';
@@ -27,7 +27,6 @@ import {
   type WalletClient,
 } from 'viem';
 import { ExternalLink, Eye, Rocket } from 'lucide-react';
-import { CORE_DEPLOYMENT } from '@/core/network/deployment';
 import { useReadOpticalRegistryGetAllOpticals } from '@/core/network/contracts';
 import { useRuntimeAuthority } from '@/core/runtime-authority';
 import {
@@ -341,9 +340,18 @@ export default function CreateWizard() {
       !tradeDeployment
     )
       return null;
+    const roles = authorityRef.current?.network.network.addresses;
+    if (!roles) return null;
     const deployment = {
-      ...CORE_DEPLOYMENT,
-      usdlSpender: CORE_DEPLOYMENT.launchpadPrecompile,
+      chainId: 125,
+      router: tradeDeployment.router,
+      usdl: tradeDeployment.usdl,
+      usdlSpender: tradeDeployment.spender,
+      poolRegistry: tradeDeployment.registry,
+      quoter: tradeDeployment.quoter,
+      factory: roles.SidioraFactory!,
+      protocolConfig: roles.ProtocolConfig!,
+      opticalRegistry: roles.OpticalRegistry!,
       revision: tradeDeployment.revision,
       tradeDeployment,
     };
@@ -482,6 +490,7 @@ export default function CreateWizard() {
     return () => {
       live = false;
       unsubscribe();
+      if (ownsPublication(controller)) return;
       controller.invalidate('Wallet connection changed.');
       controller.dispose();
     };
@@ -671,6 +680,7 @@ export default function CreateWizard() {
       attempt.state !== 'resolved' ||
       !state.resolutionVerified ||
       state.busy ||
+      launchedHere.current ||
       attempt.metadataAssetId ||
       attempt.metadataPatch ||
       attempt.metadataStatus === 'published' ||
@@ -735,13 +745,13 @@ export default function CreateWizard() {
       !purchaseSettled.has(attempt.purchaseState)
     )
       return;
+    if (navigated.current || !controller || state.busy) return;
     if (state.receipt?.pool === attempt.poolAddress) {
-      rememberLaunch({ ...state.receipt, image: staged?.file });
+      rememberLaunch({ ...state.receipt, image: staged?.file }, controller, attempt);
     }
-    if (navigated.current) return;
     navigated.current = true;
     router.push(poolPath(125, attempt.poolAddress));
-  }, [attempt, router, staged, state.receipt, state.resolutionVerified]);
+  }, [controller, attempt, router, staged, state.receipt, state.resolutionVerified, state.busy]);
 
   async function launch() {
     if (!controller || !draft) return;

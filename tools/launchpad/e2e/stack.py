@@ -373,13 +373,22 @@ for i, (svc, (role, r, binary)) in enumerate(services.items()):
             )
     print(svc, "missing", set(contract[svc]["required"]) - env.keys())
     if svc == "indexer":
-        authority.bind(env, root, o, d, market, rpc, block)
+        authority.bind(env, root, o, d, market, rpc, block, pages=os.getenv("RIG_PAGES") == "1")
     envs[svc] = env
+
+if os.getenv("RIG_PAGES") == "1":
+    config = authority.bind_api(envs["api"], o, d, market)
+    services["api"] = (*services["api"][:2], "pages-api")
 
 procs = {
     svc: start(svc, [o / "bin" / services[svc][2]], env) for svc, env in envs.items()
 }
 time.sleep(10)
+if os.getenv("RIG_PAGES") == "1" and procs["indexer"].poll() is not None:
+    if "statement timeout" in (d / "indexer").read_text():
+        procs["indexer"] = start("indexer-retry", [o / "bin/indexerd"], envs["indexer"])
+if os.getenv("RIG_PAGES") == "1":
+    authority.profile(o, config, os.environ["NEXT_PUBLIC_CANONICAL_ORIGIN"])
 statuses = {}
 for svc, p in procs.items():
     try:
@@ -391,4 +400,4 @@ for svc, p in procs.items():
 print(statuses, flush=True)
 dump(d / "statuses.json", statuses)
 dump(o / "service-status.json", statuses)
-time.sleep(3600)
+time.sleep(7200 if os.getenv("RIG_PAGES") == "1" else 3600)

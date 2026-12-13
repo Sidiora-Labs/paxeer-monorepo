@@ -28,3 +28,29 @@ load sample with only coin, home and Explore open. Filter readings by
 size=budget and count requests by start time in the 60 seconds from
 the first swap receipt. These extra swaps appear in direct.ndjson but
 are excluded from the 25 order rows in screen.csv.
+
+## Development pages with an injected wallet
+
+From the repository root, with the prerequisites above, run
+
+```sh
+LPW_OUT="$(mktemp -d)" LPW_PORT=3834 GROUPED=1 tools/launchpad/e2e/run --pages
+```
+
+Use GROUPED=0 for an ordinary injected wallet. Chromium opens Create when
+DISPLAY is set. Accept the rules and connect MetaMask. The rig generates a
+fresh wallet in memory, funds it with mock USDL and local gas, and asks for
+confirmation before signing. Close the page to stop. Without DISPLAY the
+command checks that the form opens and exits. For automation use
+`require(process.env.LPW_OUT + '/chain/pages-wallet.cjs')` on a fresh
+Playwright context as in pages.cjs. Supply a prompt callback and a record
+callback for each request. Browser RPC reads use slow-rpc.cjs (300 ms per
+item). The wallet and indexer use only local Anvil. The grouped wallet
+executes both calls in one self-authorized EIP-7702 transaction.
+
+The pages option uses Next dev, the verified local profile and a private
+build of the Go API. Its overlay pins this run's mock USDL and registers
+core_market for the private deployment in the revision builder and API.
+Never ship those binaries. The gateway adapter exposes only the creation
+capability from the API attestation. There is no identity, profile or
+metadata backend. The ordinary production build and direct rig are unchanged.

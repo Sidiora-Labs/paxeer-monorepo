@@ -289,7 +289,7 @@ export class ChainCreationAdapter {
   }
   const candidate = events.find(e => e.transactionHash === tx && address(e.creator) === address(creator));
   const lookup = (pool:string) => this.client.readContract({address:this.deployment.poolRegistry as Address,
-    abi:registryAbi,functionName:'getPoolMetadata',args:[pool as Address],blockNumber:receipt.blockNumber});
+    abi:registryAbi,functionName:'getPoolMetadata',args:[pool as Address],blockHash:receipt.blockHash,requireCanonical:true});
   const [canonical,transaction,entry]=await Promise.all([
    this.client.getBlock({blockNumber:receipt.blockNumber}),
    batch ? undefined : this.client.getTransaction({hash:tx}),
@@ -333,7 +333,8 @@ export class ChainCreationAdapter {
   const data:Receipt={chainId:125,transactionHash:receipt.transactionHash,status:receipt.status,events,blockHeight:String(receipt.blockNumber),blockHash:receipt.blockHash};
   const resolved = await resolveCreation(data,{hash:tx,creator,factory:this.deployment.factory},async(pool,block)=>{
    const registered = entry && candidate?.pool === pool ? entry : await lookup(pool);
-   const after=await this.client.getBlock({blockNumber:raw(block.height)});if(after.hash!==block.hash)throw new Error('Registry block was reorganized.');
+   // The registry call itself is pinned to the canonical receipt hash (EIP-1898).
+   if(canonical.hash!==block.hash)throw new Error('Registry block was reorganized.');
    return {token:registered.token,creator:registered.creator,blockHeight:block.height,blockHash:block.hash};
   },signal);
   if (resolved.state === 'resolved' && attempt?.launchBuy) {

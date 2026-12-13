@@ -185,7 +185,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
   const live = useMarketLive(pool ?? poolAddress, { enabled: settled && !detailMiss, poolDetail: data });
   const price = priceNumber(live.state.price);
   const liveStats = live.state.stats;
-  if (launch && !pool) return <ReceiptMarket launch={launch}><FinishDetails /></ReceiptMarket>;
+  if (launch && !pool) return <ReceiptMarket launch={launch}><FinishDetails launch={launch} /></ReceiptMarket>;
   if (notFound) return <CoinNotFound poolAddress={poolAddress} />;
   if (registryPending) return <TokenMarketLoading />;
   if (indexing && onChain.data) {
@@ -233,7 +233,7 @@ export default function TokenMarketLayout({ poolAddress, initialStreams, initial
       data-market-snapshot={pool ? 'ready' : settled ? 'failed' : 'pending'}
       className="@container/market flex w-full min-w-0 flex-col gap-2 p-2 pb-36 motion-reduce:[&_*]:animate-none motion-reduce:[&_*]:transition-none sm:p-3 lg:pb-3"
     >
-      {launch && <FinishDetails />}
+      {launch && <FinishDetails launch={launch} preview />}
       <div className={gridClass}>
         <aside aria-label="Hot callouts" className={`hidden min-w-0 rounded-lg border border-surface-3 bg-surface-1 xl:col-start-1 xl:row-start-1 xl:row-span-2 ${calloutColumnClass}`}>
           <PremiumErrorBoundary area="Callouts">

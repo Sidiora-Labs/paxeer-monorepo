@@ -1,0 +1,27 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/config/capabilities"
+	"github.com/Sidiora-Technologies/KindleLaunch/shared/config/deployment"
+)
+
+func main() {
+	var doc struct {
+		Manifest              deployment.Manifest
+		ReviewedPoolRuntime   string
+		SerialInterfaceSHA256 string
+	}
+	if err := json.NewDecoder(os.Stdin).Decode(&doc); err != nil {
+		panic(err)
+	}
+	rev, err := capabilities.NewPreflightRevision(doc.Manifest, doc.ReviewedPoolRuntime, doc.SerialInterfaceSHA256)
+	if err != nil {
+		panic(err)
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(rev); err != nil {
+		panic(err)
+	}
+}
