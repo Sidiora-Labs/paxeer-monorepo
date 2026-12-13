@@ -11,6 +11,7 @@ import { TradeJourney } from './runtime';
 import { TransactionStatus } from './transaction-status';
 
 test.each(['direct', 'batch', 'wrapped'])('a %s wallet hash reaches confirmed in the trade panel within one second', checkConfirmation);
+test('rechecks a transient canonical conflict without a second send', () => checkConfirmation('conflict'));
 test('a replacement reaches confirmed within six seconds', () => checkConfirmation('replacement'));
 
 async function checkConfirmation(mode: string) {
@@ -37,6 +38,7 @@ async function checkConfirmation(mode: string) {
   };
   const batches: string[][] = [];
   type Request = { id: number; method: string; params: [{ to: string } | string, string?] };
+  let blocks = 0;
   function read({ method, params }: Request) {
     const height = Math.floor((Date.now() - start) / 440);
     switch (method) {
@@ -50,7 +52,7 @@ async function checkConfirmation(mode: string) {
         return height < 1 || (lost && params[0] === hash) ? null : {
           transactionHash: params[0], blockHash, blockNumber: '0x1', status: '0x1', logs: [{ ...log, transactionHash: params[0] }],
         };
-      case 'eth_getBlockByNumber': return { hash: blockHash, number: '0x1', transactions: lost ? [{ hash: replacement, from: account, nonce: '0x1', input, value: '0x0', to: router }] : [] };
+      case 'eth_getBlockByNumber': return { hash: mode === 'conflict' && !blocks++ ? hash : blockHash, number: '0x1', transactions: lost ? [{ hash: replacement, from: account, nonce: '0x1', input, value: '0x0', to: router }] : [] };
       case 'eth_getCode': return '0x6001';
       case 'eth_call':
         if (typeof params[0] === 'string') throw new Error('missing call');
@@ -78,7 +80,7 @@ async function checkConfirmation(mode: string) {
   });
   const status = vi.fn().mockResolvedValue({ id: 'pending', status: 200, atomic: true, chainId: '0x7d',
     receipts: [{ status: '0x1', transactionHash: hash }] });
-  if (mode !== 'direct' && !lost) {
+  if (mode !== 'direct' && mode !== 'conflict' && !lost) {
     Object.assign(provider, { walletClient: { request: status, account: { address: account }, chain: { id: 125 } } });
     const key = 'sidiora:pending:1:125:' + account;
     if (mode === 'batch') {
@@ -92,7 +94,7 @@ async function checkConfirmation(mode: string) {
   const panel = () => renderToStaticMarkup(<TransactionStatus journey={journey} state={journey.state} />);
   try {
     // Enter exactly where submit receives the wallet's hash, without signing.
-    const registered = mode === 'direct' || lost ? journey['register'](hash, 'buy', transactionFingerprint(router, input)) : undefined;
+    const registered = mode === 'direct' || mode === 'conflict' || lost ? journey['register'](hash, 'buy', transactionFingerprint(router, input)) : undefined;
     expect(panel()).toContain(mode === 'batch' ? 'Checking wallet batch' : 'sent');
     let confirmedAt = Infinity;
     journey.subscribe(() => {
@@ -104,6 +106,13 @@ async function checkConfirmation(mode: string) {
       expect(panel()).toContain('confirmed');
       expect(confirmedAt).toBeLessThanOrEqual(6000);
       expect(journey.state.attempts.map(update => update.state)).toEqual(['replaced', 'confirmed_success']);
+      return;
+    }
+    if (mode === 'conflict') {
+      await vi.advanceTimersByTimeAsync(1800);
+      expect(blocks).toBe(2);
+      expect(panel()).toContain('confirmed');
+      expect(journey.state.integrityError).toBeUndefined();
       return;
     }
     await vi.advanceTimersByTimeAsync(999);

@@ -40,11 +40,12 @@ function TradeRecoveryForm({ journey, onError }: { journey: TradeJourney | null;
   );
 }
 
-export function TransactionStatus({ journey, state, recoveryOnly = false }: {
+export function TransactionStatus({ journey, state, recoveryOnly = false, compact = false }: {
   journey: TradeJourney | null;
   state: JourneyState;
   /** Only the "Find a trade by transaction ID" control, as one quiet line, for a browser with no trades of its own. */
   recoveryOnly?: boolean;
+  compact?: boolean;
 }) {
   const [page, setPage] = useState(0);
   const [replacement, setReplacement] = useState('');
@@ -72,13 +73,21 @@ export function TransactionStatus({ journey, state, recoveryOnly = false }: {
 
   const attempts = state.attempts.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
   const hasIssues = !!(state.integrityError || state.storageError || state.replacement || error);
-  const alwaysOpen = state.attempts.length > 0 || hasIssues;
+  const alwaysOpen = !compact && (state.attempts.length > 0 || hasIssues);
+  const latest = state.attempts.at(-1);
+  const latestStatus = latest && (latest.receipt || TERMINAL.includes(latest.state)
+    ? latest.state : attemptState(latest.attempt, Date.now()));
 
   return (
     <section aria-label="Recent trades" className="rounded-sm bg-surface-2 text-xs text-text-muted">
       <details open={alwaysOpen || undefined} className="group">
-        <summary className={`${summaryClass} flex items-center justify-between px-2.5 py-2`}>
-          <span>Recent trades</span>
+        <summary className={`${summaryClass} flex items-center justify-between px-2.5 ${compact ? 'text-sm' : 'py-2'}`}>
+          <span>{compact && '▸ '}Recent trades</span>
+          {compact && latest && latestStatus ? (
+            <span role="status" className="text-text">
+              {latest.attempt.action}: {attemptStateLabel[latestStatus]}
+            </span>
+          ) : null}
           {state.attempts.length > 0 ? <span className="tabular-nums text-text-faint">{state.attempts.length}</span> : null}
         </summary>
         <div className="space-y-2 px-2.5 pb-2.5">

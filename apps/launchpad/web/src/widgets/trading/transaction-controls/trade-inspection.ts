@@ -2,6 +2,7 @@ import {
   concatHex, decodeAbiParameters, encodeAbiParameters, getAddress, hexToBigInt,
   numberToHex, parseAbiParameters, zeroAddress, type Address, type Hash, type PublicClient,
 } from 'viem';
+import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { EvidenceIntegrityError, type TradeContext } from './domain';
 import type { TradeDeployment } from './providers';
 import { inspectionCode } from './trade-inspection-code';
@@ -44,6 +45,11 @@ function unsupportedOverride(error: unknown) {
   return false;
 }
 
+// Allow the next head and its parallel reads to finish (two block intervals).
+export function freshProof(sampledAt?: number) {
+  return sampledAt !== undefined && Date.now() - sampledAt <= 2 * PAXEER_BLOCK_MS;
+}
+
 export async function inspectTrade(
   client: PublicClient,
   deployment: TradeDeployment,
@@ -68,8 +74,7 @@ export async function inspectTrade(
   ])]);
   const prepared = press?.slots;
   // Pin only a live head observation. Never infer freshness from quote age.
-  let block = pinned ?? (prepared?.sampledAt !== undefined &&
-    Date.now() - prepared.sampledAt <= 600 ? prepared.height : undefined);
+  let block = pinned ?? (prepared && freshProof(prepared.sampledAt) ? prepared.height : undefined);
   const options = { retryCount: 0, dedupe: false };
   const read = async () => {
     if (sender && press) {

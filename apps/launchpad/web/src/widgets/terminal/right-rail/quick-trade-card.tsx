@@ -127,7 +127,13 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
     setInstantNote(null);
     if (instant) setArmed({ side, amount, at: Date.now() });
   };
-  const onBuyPreset = (amount: string) => { t.setAmount(amount); arm(amount); };
+  const onBuyPreset = (amount: string) => {
+    t.setAmount(amount);
+    if (instant && t.tryInstantBuy?.(amount)) {
+      setArmed(null);
+      setInstantNote(null);
+    } else arm(amount);
+  };
   const onSellPreset = (pct: number) => {
     t.handleSellPct(pct);
     if (instant && t.tokenBalance !== null && t.tokenAddress !== null) arm(formatUnits((t.tokenBalance * BigInt(pct)) / 100n, t.tokenDecimals));

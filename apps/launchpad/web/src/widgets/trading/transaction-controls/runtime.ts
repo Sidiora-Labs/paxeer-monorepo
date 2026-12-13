@@ -179,6 +179,15 @@ export class TradeJourney {
     this._state = { ...this._state, ...change };
     for (const listener of this.listeners) listener();
   }
+  selectPreset(context: TradeContext) {
+    const quote = this.provider.takePreset(context);
+    if (!quote) return;
+    clearTimeout(this.quoteTimer);
+    this.requests.cancel();
+    this.context = Object.freeze({ ...context });
+    this.patch({ quote, quoteStatus: 'executable', quoteError: undefined });
+    return quote;
+  }
   setContext(context?: TradeContext) {
     const next = context ? contextKey(context) : undefined;
     const previous = this.context ? contextKey(this.context) : undefined;
@@ -514,7 +523,7 @@ export class TradeJourney {
     const approval = approvalCall(token, spender, atomic ? context.inputRaw : maxUint256);
     const check = async (scope: AccountScope, approving: boolean, simulation = approval) => {
       const current = await this.provider.checkOrder(
-        context, minimum, deadline, signal, approving ? simulation : undefined, !!permit && simulation === approval,
+        context, minimum, deadline, signal, approving ? simulation : undefined, !!permit && simulation === approval, quote.blockHeight,
       ).catch(error => {
         if (!signal.aborted && this.state.quote === quote && priceChanged(error)) {
           this.patch({ quote: undefined, staleQuote: quote, staleQuoteReason: 'movement', quoteStatus: 'stale' });

@@ -251,3 +251,25 @@ it('skips allowance in caller-paid inspection and still checks the balance and o
   fixture.response = encodeAbiParameters(inspectionResult, [{ ...good, balance: 9n }]);
   await expect(direct.checkOrder(context, 19n, 9999999999n)).rejects.toThrow('insufficient_balance');
 });
+
+it('keeps a completed proof available when the next head arrives during review', async () => {
+  const { provider, calls, methods } = record();
+  const signal = new AbortController().signal;
+  provider.prepareSlots(42n, signal, Date.now() - 620);
+  await vi.waitFor(() => expect(methods).toContain('eth_getStorageAt'));
+  provider.prepareSlots(43n, signal, Date.now());
+  const sent = provider.checkOrder(context, 19n, 9999999999n, signal, undefined, false, 42n);
+  await sent;
+  expect(calls.map(call => call.block)).toEqual(['0x2a']);
+  expect(methods.filter(method => method === 'eth_getStorageAt')).toHaveLength(2);
+});
+
+it('consumes a warmed instant quote synchronously only for its sender and amount', async () => {
+  const { provider } = record();
+  provider.warmPresets([context], new AbortController().signal);
+  await vi.waitFor(() => {
+    expect(provider.takePreset({ ...context, inputRaw: 8n })).toBeUndefined();
+    expect(provider.takePreset(context)?.context).toEqual(context);
+  });
+  expect(provider.takePreset(context)).toBeUndefined();
+});
