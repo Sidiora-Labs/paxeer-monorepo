@@ -268,14 +268,16 @@ function ProfileReads() {
 function Route() {
   const [epoch, setEpoch] = useState(0);
   useEffect(() => {
-    const reset = () => setEpoch(value => value + 1);
+    const reset = (event: Event) => {
+      if (!(event instanceof CustomEvent && event.detail?.restoring)) setEpoch(value => value + 1);
+    };
     window.addEventListener('kindle:private-state-cleared', reset);
     return () => window.removeEventListener('kindle:private-state-cleared', reset);
   }, []);
   return <div data-route={epoch}><ProfileReads key={epoch} /></div>;
 }
 
-it.each([200, 404])('sends each GET once across a profile page recovery and remount (%i)', async status => {
+it.each([200, 404])('sends each GET once across a profile page recovery and signer binding (%i)', async status => {
   cookies();
   history.replaceState(null, '', '/profile');
   let release!: () => void;
@@ -292,12 +294,12 @@ it.each([200, 404])('sends each GET once across a profile page recovery and remo
   expect(document.querySelector('output')?.dataset.waiting).toBe('true');
   await act(async () => { release(); });
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 70)); });
-  expect(document.querySelector('[data-route="1"]')).toBeTruthy();
+  expect(document.querySelector('[data-route="0"]')).toBeTruthy();
   expect(document.querySelector('[data-status]')?.getAttribute('data-status')).toBe(
     status === 200 ? 'success,success,success,error' : 'error,error,error,error',
   );
   expect(calls.sort()).toEqual(['/v2/auth/sessions:refresh', '/v2/me/portfolio/history', '/v2/me/rewards', '/v2/me/wallet-links', '/v3/me/portfolio']);
-  // A deliberate retry after the remount must reach the network.
+  // A deliberate retry after binding must reach the network.
   await expect(accountRequest(routes.links)).rejects.toMatchObject({ status: 404 });
   expect(calls.filter(path => path === '/v2/me/wallet-links')).toHaveLength(2);
 });
