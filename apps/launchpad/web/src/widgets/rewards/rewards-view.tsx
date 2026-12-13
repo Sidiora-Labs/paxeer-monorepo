@@ -94,10 +94,11 @@ export interface RewardCardProps {
  reward: Reward;
  headingLevel: 2 | 3;
  claimBlocked: boolean;
+ waitingForSigner?: boolean;
  onClaim: (reward: Reward) => void;
 }
 
-export function RewardCard({reward:row,headingLevel,claimBlocked,onClaim,payments,progress,market,metadata}:RewardCardProps) {
+export function RewardCard({reward:row,headingLevel,claimBlocked,waitingForSigner,onClaim,payments,progress,market,metadata}:RewardCardProps) {
  const Heading=`h${headingLevel}` as const;
  const claimable=BigInt(row.claimableRaw);
  const amounts=rewardAmountWords(row.assetAddress,row.claimableRaw,row.claimedRaw);
@@ -106,7 +107,7 @@ export function RewardCard({reward:row,headingLevel,claimBlocked,onClaim,payment
  const name = coin ? displayCoinText(metadata?.name, coin.token) : title;
  const symbol = metadata?.symbol?.trim() ? displayCoinText(metadata.symbol, coin?.token) : null;
  const eligible=row.programId==='creator_fees' && amounts.usdl && claimable>0n;
- const action = progress==='wallet' ? 'Confirm' : progress==='pending' ? 'Pending' : progress==='preparing' ? 'Preparing' : 'Claim';
+ const action = waitingForSigner ? 'Waiting for wallet' : progress==='wallet' ? 'Confirm' : progress==='pending' ? 'Pending' : progress==='preparing' ? 'Preparing' : 'Claim';
  return <><article data-reward-id={row.rewardId} className="grid reward-creator-row sm:flex min-h-list-row min-w-0 items-center gap-3 rounded-sm px-2 py-1.5 transition-colors duration-fast hover:bg-surface-2">
   <span data-reward-avatar className="inline-flex size-9 shrink-0"><Avatar src={metadata?.images?.logo} name={name} size="lg" shape="square" decorative className="size-9"/></span>
   <div className="col-span-2 flex min-w-0 flex-1 flex-col">
@@ -259,7 +260,7 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
   } finally {operation.current=false;}
  }
  const subheadingLevel=headingLevel===1?2:3;const Subheading=`h${subheadingLevel}` as const;
- const claimBlocked=!recoveryState.ready||operation.current||!!current&&['preparing','wallet','pending','uncertain'].includes(current.kind);
+ const claimBlocked=auth.waitingForSigner||!recoveryState.ready||operation.current||!!current&&['preparing','wallet','pending','uncertain'].includes(current.kind);
  if(!rewards.owner)return <section className="rewards-presentation rounded-md border border-surface-3 bg-surface-1"><EmptyState headingLevel={headingLevel} icon={Lock} title="Sign in to see your rewards" body="Your rewards are private. Sign in with your wallet to see them" action={<Button variant="primary" size="md" className={rewardActionClass} loading={auth.authenticating} onClick={()=>void auth.authenticate()}>{auth.authenticating?'Signing in...':'Sign in'}</Button>}/>{auth.error&&<p role="alert" className="px-8 pb-6 text-center text-sm text-danger">{humanErrorText(auth.error,"Couldn't sign in, try again")}</p>}</section>;
  return <section data-account-view="rewards" data-entitlement-revision={rewards.data?.revision??undefined} aria-busy={rewards.isPending || undefined} className="rewards-presentation mx-auto flex min-w-0 w-full max-w-3xl flex-col gap-4">
   <SectionHeader level={headingLevel} titleClassName={titleClassName??(headingLevel===1?"text-lg font-semibold":"text-base font-semibold")} title="Rewards" description={headingLevel===1?<span data-rewards-subline className="text-base text-text-muted">Claim creator fees with PAX for network fees. Cashback is paid automatically when active.</span>:"Claim creator fees with PAX for network fees. Cashback is paid automatically when active."}/>
@@ -267,12 +268,12 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
    <RewardProgramList headingLevel={subheadingLevel}/>
   </DisclosureRow>
   {recoveryState.error&&<p role="alert" className="text-sm text-danger">{recoveryState.error}</p>}
-  {rewards.data?.data.items.some(row => BigInt(row.claimableRaw)>0n)&&!recoveryState.ready&&!recoveryState.error&&<p role="status" className="text-sm text-danger">{unavailableReason??'Reconnect your wallet on Paxeer to claim rewards'}</p>}
+  {rewards.data?.data.items.some(row => BigInt(row.claimableRaw)>0n)&&!auth.waitingForSigner&&!recoveryState.ready&&!recoveryState.error&&<p role="status" className="text-sm text-danger">{unavailableReason??'Reconnect your wallet on Paxeer to claim rewards'}</p>}
   {rewards.isPending&&<Skeleton variant="rows" rows={3} label="rewards" className="rounded-md border border-surface-3 bg-surface-1 p-4"/>}
   {rewards.error&&(isSignedOutError(rewards.error)?<SignedOutState headingLevel={subheadingLevel} title="Sign in to see your rewards" body="Sign in with your wallet to see your rewards again" className="rounded-md border border-surface-3 bg-surface-1"/>:<ErrorState headingLevel={subheadingLevel} title="Rewards can't load right now" message="Something went wrong, try again" onRetry={()=>void rewards.refetch()} className="rounded-md border border-surface-3 bg-surface-1"/>)}
   {rewards.data&&rewards.data.data.items.length===0&&<RewardsEmpty headingLevel={subheadingLevel}/>}
   {rewards.data&&rewards.data.data.items.length>0&&<RewardTotals rewards={rewards.data.data.items}/>}
-  {rewards.data&&rewards.data.data.items.length>0&&<RewardList>{rewards.data.data.items.map(row=><li key={row.rewardId}><RewardCard reward={row} market={markets[row.rewardId]} metadata={metadata.data?.[markets[row.rewardId]?.token.toLowerCase()]} payments={rewards.data?.recentClaims?.[row.rewardId]} progress={current?.rewardId===row.rewardId?current.kind:undefined} headingLevel={subheadingLevel} claimBlocked={claimBlocked} onClaim={prepare}/></li>)}</RewardList>}
+  {rewards.data&&rewards.data.data.items.length>0&&<RewardList>{rewards.data.data.items.map(row=><li key={row.rewardId}><RewardCard reward={row} market={markets[row.rewardId]} metadata={metadata.data?.[markets[row.rewardId]?.token.toLowerCase()]} payments={rewards.data?.recentClaims?.[row.rewardId]} progress={current?.rewardId===row.rewardId?current.kind:undefined} headingLevel={subheadingLevel} claimBlocked={claimBlocked} waitingForSigner={auth.waitingForSigner} onClaim={prepare}/></li>)}</RewardList>}
   {(rewards.data?.nextCursor||cursor)&&<div className="flex flex-wrap gap-2">{rewards.data?.nextCursor&&<Button variant="secondary" size="sm" onClick={()=>setCursor(rewards.data?.nextCursor??undefined)}>Next page</Button>}{cursor&&<Button variant="ghost" size="sm" onClick={()=>setCursor(undefined)}>First page</Button>}</div>}
   {current&&<section data-claim-state={current.kind} data-claim-hash={current.hash} aria-live="polite" aria-label="Claim progress" className="flex flex-col gap-3 rounded-md border border-surface-3 bg-surface-1 p-4">
    {current.kind==='cancelled' ? <p className="text-sm text-text-muted">{claimLabel.cancelled}</p> :

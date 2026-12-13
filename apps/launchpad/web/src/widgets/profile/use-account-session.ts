@@ -4,14 +4,14 @@ import { AccountRecovery } from '@/core/wallet-sdk/account-restore';
 import { useAccount } from 'wagmi';
 import { useQueryClient } from '@tanstack/react-query';
 import { getAddress } from 'viem';
-import { PaxeerWallet, connectorProvider } from '@/core/wallet-sdk/client';
+import { PaxeerWallet, connectorProvider, isWalletProvider } from '@/core/wallet-sdk/client';
 import { accountEpoch, accountSession, registerAccountInvalidator, clearAccountSession, installAccountSession, loginChallenge, loginProof, signOutAccount, subscribeAccount } from './account-transport';
 const serverSnapshot = () => null;
 let activeAccountViews = 0;
 export function useAccountSession() {
   const wallet = useAccount();
   const recovery = useContext(AccountRecovery);
-  useEffect(() => { activeAccountViews++; return () => { activeAccountViews--; if (activeAccountViews === 0) clearAccountSession(false); }; }, []);
+  useEffect(() => { activeAccountViews++; return () => { activeAccountViews--; if (activeAccountViews === 0 && accountSession()) clearAccountSession(false); }; }, []);
   const queryClient = useQueryClient();
   registerAccountInvalidator(queryClient, () => {
     void queryClient.cancelQueries({ predicate: query => query.queryKey[0] === 'private-account' });
@@ -20,14 +20,17 @@ export function useAccountSession() {
   const snapshot = useSyncExternalStore(subscribeAccount, accountSession, serverSnapshot);
   const [authenticating, setAuthenticating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const matches = !!snapshot && Date.parse(snapshot.session.accessExpiresAt) > Date.now() && !!wallet.address && wallet.isConnected && wallet.chainId === 125 && snapshot.session.wallet.toLowerCase() === wallet.address.toLowerCase();
+  const awaitingWallet = recovery === 'checking-wallet' || recovery === 'pending';
+  const connected = !!wallet.address && wallet.isConnected && wallet.chainId === 125 &&
+    snapshot?.session.wallet.toLowerCase() === wallet.address.toLowerCase();
+  const matches = recovery !== 'invalid' && !!snapshot && Date.parse(snapshot.session.accessExpiresAt) > Date.now() &&
+    (awaitingWallet && wallet.status !== 'connected' ? true : connected);
   useEffect(() => { if (snapshot && !matches) clearAccountSession(); }, [snapshot, matches]);
   useEffect(() => {
-    if (!snapshot || !wallet.connector) return;
+    if (!snapshot || !wallet.connector || wallet.isReconnecting) return;
     let disposed = false;
     let remove: (() => void) | undefined;
-    void connectorProvider(wallet.connector).then(async provider => {
-      const { isWalletProvider } = await import('@/core/wallet-sdk/client');
+    void connectorProvider(wallet.connector).then(provider => {
       if (disposed || !isWalletProvider(provider)) return;
       const changed = () => { if (accountSession() === snapshot) clearAccountSession(); };
       const accountsChanged = (accounts: string[]) => {
@@ -44,7 +47,7 @@ export function useAccountSession() {
       };
     }).catch(() => { if (!disposed && accountSession() === snapshot) clearAccountSession(); });
     return () => { disposed = true; remove?.(); };
-  }, [snapshot, wallet.connector]);
+  }, [snapshot, wallet.connector, wallet.isReconnecting]);
   async function authenticate() {
     if (authenticating) return;
     setError(null); setAuthenticating(true);
@@ -79,5 +82,5 @@ export function useAccountSession() {
     }
     finally { clearTimeout(deadline); unsubscribe(); setAuthenticating(false); }
   }
-  return { recovery, session: matches ? snapshot : null, authenticating, error, authenticate, signOut: signOutAccount };
+  return { recovery, waitingForSigner: awaitingWallet && !!snapshot, session: matches ? snapshot : null, authenticating, error, authenticate, signOut: signOutAccount };
 }

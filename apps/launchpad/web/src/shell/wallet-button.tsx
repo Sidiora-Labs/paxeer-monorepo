@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type { Address } from 'viem';
 import { usePathname } from 'next/navigation';
-import { ArrowDownToLine, Plus, Star, TriangleAlert } from 'lucide-react';
+import { ArrowDownToLine, Check, Plus, Star, TriangleAlert } from 'lucide-react';
 import { useAccount, useDisconnect } from 'wagmi';
 import { PAXEER_CONNECTOR_ID } from '@/core/wallet-sdk/embedded_sdk/embedded';
 import { Avatar, Button, Skeleton } from '@/ui/primitives';
@@ -24,7 +24,8 @@ import { closeAccountMenu, openAccountMenu, useAccountMenu } from './account-men
 import { WalletMark } from './sign-in-wallet-row';
 import { useLiveBalances } from '@/widgets/trading/use-live-balances';
 
-const WalletModal = dynamic(() => import('./wallet-modal'), { loading: () => null });
+const loadWalletMenu = () => import('./wallet-modal');
+const WalletModal = dynamic(loadWalletMenu, { loading: () => null });
 
 function useHeaderUsdlBalance(account: Address | null, epoch: number | undefined) {
   const reader = useMemo(() => account ? homeBalanceReader({
@@ -68,7 +69,7 @@ function CreateLink({ className }: { className?: string }) {
 export default function WalletButton({ search }: { search?: ReactNode } = {}) {
   const hint = useContext(RecoveryAddress);
   const { session, recovery } = useAccountSession();
-  const { address, isConnected, isReconnecting, chainId, connector } = useAccount();
+  const { address, isConnected, chainId, connector } = useAccount();
   const { openModal, open: signInWaiting } = useAuthModal();
   const pathname = usePathname();
   const menu = useAccountMenu();
@@ -87,12 +88,20 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
     await Promise.all([signOutAccount(), embedded && disconnectAsync({ connector })]);
   };
 
-  if (!session && (recovery === 'pending' || (isReconnecting && address))) {
-    if (recovery === 'pending' && hint && /^0x[0-9a-f]{40}$/i.test(hint) &&
+  if (!session && recovery === 'pending') {
+    if (hint && /^0x[0-9a-f]{40}$/i.test(hint) &&
         (!address || (chainId === 125 && address.toLowerCase() === hint.toLowerCase()))) {
       return (
-        <span data-recovery-avatar="" role="status" aria-label={`Wallet ${shortAddress(hint)}`}>
-          <Avatar src={null} name={shortAddress(hint)} size="lg" decorative />
+        <span role="status">
+          <span data-recovery-avatar="" className="relative block [[data-session-refused]_&]:hidden">
+            <span className="sr-only">{shortAddress(hint)}</span>
+            <Avatar src={null} name={shortAddress(hint)} size="lg" decorative />
+            <span className="absolute bottom-0 right-0 hidden size-4 rounded-pill bg-accent text-on-accent [[data-session-verified]_&]:grid">
+              <Check size={16} aria-hidden />
+              <span className="sr-only">Session verified</span>
+            </span>
+          </span>
+          <span className="hidden [[data-session-refused]_&]:inline">Sign in</span>
         </span>
       );
     }
@@ -119,7 +128,7 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
         <Button
           variant="primary"
           className="h-10 min-h-10 rounded-sm px-4 py-0 text-base disabled:bg-accent disabled:text-on-accent disabled:opacity-60 aria-disabled:bg-accent aria-disabled:text-on-accent data-waiting:opacity-60"
-          onPointerDown={() => { void import('@/core/wallet-sdk/auth').catch(() => {}); }}
+          onPointerDown={() => { void import('@/core/wallet-sdk/auth').catch(() => {}); void loadWalletMenu().catch(() => {}); }}
           data-waiting={signInWaiting ? '' : undefined}
           onClick={() => openModal()}
         >

@@ -10,6 +10,7 @@ import { injected } from 'wagmi/connectors';
 import { paxeer } from '@/core/wagmi-config';
 import { accountSession, clearAccountSession, watchlistPage, signOutAccount, refreshAccountSession } from '@/widgets/profile/account-transport';
 import { useAccountSession } from '@/widgets/profile/use-account-session';
+import { beginRecovery, recoveryScript } from './early-refresh';
 import { WalletRuntimeProvider } from './runtime';
 import { paxeerEmbeddedConnector, type PaxeerWallet } from './embedded_sdk/embedded';
 import WalletButton from '@/shell/wallet-button';
@@ -28,9 +29,10 @@ const sign = vi.fn();
 const calls: string[] = [];
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 let root: Root;
+let accounts: (() => Promise<string[]>) | undefined;
 const provider = Object.assign(new EventEmitter(), {
   async request({ method }: { method: string }) {
-    if (method === 'eth_accounts') return [wallet];
+    if (method === 'eth_accounts') return accounts ? accounts() : [wallet];
     if (method === 'eth_chainId') return '0x7d';
     if (method === 'personal_sign') return sign();
     throw new Error(method);
@@ -38,7 +40,8 @@ const provider = Object.assign(new EventEmitter(), {
 });
 
 function Reader() {
-  return <output>{useAccountSession().session?.session.wallet}</output>;
+  const { session, waitingForSigner } = useAccountSession();
+  return <output data-waiting={waitingForSigner}>{session?.session.wallet}</output>;
 }
 
 function reply(address = wallet) {
@@ -92,6 +95,8 @@ afterEach(async () => {
   document.body.replaceChildren();
   for (const item of document.cookie.split(';')) document.cookie = item.split('=')[0]!.trim() + '=; Max-Age=0; Path=/; Secure';
   provider.removeAllListeners();
+  accounts = undefined;
+  delete window.incipioRecovery;
   calls.length = 0;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -198,18 +203,79 @@ it('does not refresh a guest with an authorized wallet', async () => {
   expect(calls).toHaveLength(0);
 });
 
-it('keeps the header neutral through disconnected and restores on injection', async () => {
+it('signs out when the connector scan finds no wallet', async () => {
   cookies();
   await mount(false, undefined, false);
-  expect(document.querySelector('[aria-label="Restoring account"]')).toBeTruthy();
-  expect(calls).toHaveLength(0);
-  await act(async () => {
-    vi.stubGlobal('ethereum', provider);
-    window.dispatchEvent(new Event('ethereum#initialized'));
-  });
-  expect(accountSession()?.session.wallet).toBe(wallet);
+  expect(document.body.textContent).toContain('Sign in');
+  expect(accountSession()).toBeNull();
   expect(calls).toEqual(['/v2/auth/sessions:refresh']);
   expect(sign).not.toHaveBeenCalled();
+});
+
+it.each(['same', 'other', 'empty', 'error'])('publishes reads before a delayed %s wallet answer', async outcome => {
+  cookies();
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  accounts = async () => {
+    await waiting;
+    if (outcome === 'error') throw new Error('Connector unavailable');
+    return outcome === 'empty' ? [] : [outcome === 'same' ? wallet : other];
+  };
+  await mount(false);
+  const original = accountSession();
+  expect(original?.session.wallet).toBe(wallet);
+  expect(document.querySelector('[data-account-avatar]')).toBeTruthy();
+  expect(document.querySelector('output')?.dataset.waiting).toBe('true');
+  await expect(watchlistPage()).resolves.toMatchObject({ data: { items: [] } });
+  await act(async () => { release(); await new Promise(resolve => setTimeout(resolve, outcome === 'error' ? 1500 : 100)); });
+  if (outcome === 'same') {
+    expect(accountSession()).toBe(original);
+    expect(document.querySelector('output')?.dataset.waiting).toBe('false');
+    expect(document.querySelector('[data-account-avatar]')).toBeTruthy();
+  } else {
+    expect(accountSession()).toBeNull();
+    expect(original?.signal.aborted).toBe(true);
+    expect(document.querySelector('output')?.textContent).toBe('');
+    expect(document.querySelector('[data-account-avatar]')).toBeNull();
+    expect(document.body.textContent).toContain('Sign in');
+  }
+  expect(calls).toEqual(['/v2/auth/sessions:refresh', '/v1/me/watchlist']);
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it('uses the head script flight once, including a refusal before hydration', async () => {
+  cookies();
+  const fetch = vi.fn(async () => new Response(null, { status: 401 }));
+  vi.stubGlobal('fetch', fetch);
+  window.incipioRecovery = beginRecovery(wallet);
+  await window.incipioRecovery.result;
+  await mount(false);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(calls).toEqual([]);
+  expect(document.body.textContent).toContain('Sign in');
+  expect(accountSession()).toBeNull();
+});
+
+it('escapes script input and preloads owner reads only for the verified wallet', async () => {
+  cookies();
+  history.replaceState(null, '', '/profile');
+  const routes = { portfolio: '/portfolio', history: '/history', links: '/links', rewards: '/rewards' };
+  expect(recoveryScript('</script>', routes)).not.toContain('</script>');
+  const fetch = vi.fn(async () => reply());
+  vi.stubGlobal('fetch', fetch);
+  const flight = beginRecovery(wallet, routes);
+  await flight.result;
+  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(flight.reads.has('/portfolio')).toBe(true);
+  expect(flight.reads.has('/links')).toBe(true);
+  expect(document.documentElement.dataset.sessionVerified).toBe('');
+  flight.cancel();
+  expect(flight.reads.size).toBe(0);
+  expect(document.documentElement.dataset.sessionVerified).toBeUndefined();
+  const wrong = beginRecovery(other, routes);
+  expect(await wrong.result).toBeUndefined();
+  expect(fetch).toHaveBeenCalledTimes(5);
+  wrong.cancel();
 });
 
 it('finishes a rotation across a repeated account announcement', async () => {

@@ -1,11 +1,14 @@
 'use client';
+import { useAccountSession } from '@/widgets/profile/use-account-session';
 import { UserRound } from 'lucide-react';
 import { useAccount } from 'wagmi';
 import { SignedOutState } from '@/ui/shared/signed-out-state';
 import ProfileView from '@/widgets/profile/profile-view';
 import { profileBlocks } from './profile-blocks';
 export default function ProfileModule() {
-  const { address } = useAccount();
+  const wallet = useAccount();
+  const { session } = useAccountSession();
+  const address = session?.session.wallet ?? wallet.address;
   if (address) return <ProfileView walletAddress={address} blocks={profileBlocks} />;
   return (
     <div data-profile-route className="mx-auto w-full max-w-content-narrow-max-width px-4 py-6">
