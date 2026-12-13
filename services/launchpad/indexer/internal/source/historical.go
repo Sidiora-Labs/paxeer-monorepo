@@ -306,11 +306,33 @@ func DiscoveredAddressEpochs(authority *receipt.RPCQualification, manifestDigest
 // qualified once more with the grown discovery set.
 func qualifyWithDiscoveries(ctx context.Context, authority *receipt.RPCQualification, manifestDigest string, from, to uint64, prefix string, fetch func([]AddressEpoch) (FetchResult, error)) (store.CanonicalBatch, []*receipt.QualifiedReceipt, error) {
 	before := DiscoveredAddressEpochs(authority, manifestDigest)
-	result, err := fetch(before)
+	var qualifier batchQualifier = authority
+	var result FetchResult
+	var err error
+	if prefix == "live-" {
+		// Read both views concurrently but join before applying discoveries.
+		read, cancel := context.WithCancel(ctx)
+		defer cancel()
+		done := make(chan error, 1)
+		go func() {
+			pins, e := authority.PinLive(read, from, to)
+			qualifier = pins
+			done <- e
+		}()
+		result, err = fetch(before)
+		if err != nil {
+			cancel()
+		}
+		if pinErr := <-done; err == nil {
+			err = pinErr
+		}
+	} else {
+		result, err = fetch(before)
+	}
 	if err != nil {
 		return store.CanonicalBatch{}, nil, err
 	}
-	batch, qualified, err := qualifyFetch(ctx, result, authority, from, to, prefix)
+	batch, qualified, err := qualifyFetch(ctx, result, qualifier, from, to, prefix)
 	if err == nil || !errors.Is(err, receipt.ErrBinding) {
 		return batch, qualified, err
 	}
@@ -321,7 +343,7 @@ func qualifyWithDiscoveries(ctx context.Context, authority *receipt.RPCQualifica
 	if result, err = fetch(after); err != nil {
 		return store.CanonicalBatch{}, nil, err
 	}
-	return qualifyFetch(ctx, result, authority, from, to, prefix)
+	return qualifyFetch(ctx, result, qualifier, from, to, prefix)
 }
 
 func (s *HistoricalQualifiedSource) FetchQualifiedBatch(ctx context.Context, from, to uint64) (store.CanonicalBatch, []*receipt.QualifiedReceipt, error) {
@@ -408,6 +430,18 @@ func (s *LiveQualifiedSource) FetchQualifiedBatch(ctx context.Context, from, to 
 		defer done()
 	}
 	readAheadBelowFloor(s.RPC, s.Authority, to, true)
+	// The latest full block may already identify a likely router call.
+	// This only schedules work. Both range views are still required.
+	s.RPC.mu.Lock()
+	head, tx := s.RPC.authoritative, s.RPC.headTx
+	block := s.RPC.cache[head.Hash]
+	s.RPC.mu.Unlock()
+	var hint receipt.SwapHint
+	if head.Height == to && block.Height == to && len(tx.Input) == 266 && common.IsHexAddress(tx.To) && validHash(tx.Hash) {
+		hint = receipt.SwapHint{Height: to, Block: head.Hash, Parent: block.ParentHash, To: common.HexToAddress(tx.To), Transaction: common.HexToHash(tx.Hash), Data: common.FromHex(tx.Input)}
+	}
+	ctx, finish := s.Authority.WithLiveReads(ctx, hint)
+	defer finish()
 	var first BlockRecord
 	batch, qualified, err := qualifyWithDiscoveries(ctx, s.Authority, s.RPC.opts.ManifestDigest, from, to, "live-", func(discoveries []AddressEpoch) (FetchResult, error) {
 		fromInt642, conversionErr := checked.Convert[int64](from)
@@ -418,7 +452,7 @@ func (s *LiveQualifiedSource) FetchQualifiedBatch(ctx context.Context, from, to 
 		if conversionErr != nil {
 			return FetchResult{}, conversionErr
 		}
-		fetch, err := s.RPC.FetchCommitted(ctx, FetchOptions{FromBlock: fromInt642, ToBlock: toInt642}, false, discoveries)
+		fetch, err := s.RPC.FetchCommitted(ctx, FetchOptions{FromBlock: fromInt642, ToBlock: toInt642, independentPins: true}, false, discoveries)
 		if err == nil {
 			first = fetch.Blocks[from]
 		}
@@ -445,7 +479,12 @@ func (s *LiveQualifiedSource) FetchQualifiedBatch(ctx context.Context, from, to 
 	}
 	return batch, qualified, nil
 }
-func qualifyFetch(ctx context.Context, historical FetchResult, authority *receipt.RPCQualification, from, to uint64, prefix string) (store.CanonicalBatch, []*receipt.QualifiedReceipt, error) {
+
+type batchQualifier interface {
+	QualifiedBatch(context.Context, store.CanonicalBatch) ([]*receipt.QualifiedReceipt, error)
+}
+
+func qualifyFetch(ctx context.Context, historical FetchResult, authority batchQualifier, from, to uint64, prefix string) (store.CanonicalBatch, []*receipt.QualifiedReceipt, error) {
 	var batch store.CanonicalBatch
 	if !historical.Complete {
 		return batch, nil, sourceError(IncompleteError, "historical-qualified", nil)

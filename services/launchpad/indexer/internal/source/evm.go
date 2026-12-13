@@ -374,8 +374,10 @@ type ethBlockWire struct {
 }
 
 type ethTxWire struct {
-	Hash string `json:"hash"`
-	From string `json:"from"`
+	To    string `json:"to,omitempty"`
+	Input string `json:"input,omitempty"`
+	Hash  string `json:"hash"`
+	From  string `json:"from"`
 }
 
 func (s *EVMSource) getBlock(ctx context.Context, height uint64) (*ethBlockWire, error) {

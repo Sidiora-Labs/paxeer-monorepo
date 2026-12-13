@@ -250,6 +250,12 @@ func (a *RPCQualification) pinnedBlockAtHeight(ctx context.Context, height uint6
 		}
 		return block, nil, true, nil
 	}
+	if p := livePlan(ctx); p != nil && len(block.Transactions) > 0 {
+		tx := block.Transactions[0]
+		if to := tx.To(); to != nil {
+			p.start(SwapHint{Height: height, Block: block.Hash, Parent: header.ParentHash, Transaction: tx.Hash(), To: *to, Data: tx.Data()})
+		}
+	}
 	block, receipts, err := a.pinnedReceipts(ctx, block)
 	return block, receipts, false, err
 }
