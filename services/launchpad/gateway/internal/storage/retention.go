@@ -33,11 +33,17 @@ func (a *Authority) RegisterLineage(ctx context.Context, object LineageObject) e
 	// compares equal to the stored retain_until.
 	object.RetainUntil = object.RetainUntil.Truncate(time.Microsecond)
 	prefix := map[string]string{originalKind: privatePrefix, variantKind: approvedPrefix, "temporary": temporaryPrefix, "recording": "private/recordings/"}[object.Kind]
-	if !strings.HasPrefix(object.Key, prefix) || (object.Kind == variantKind && (!ValidDeliveryKey(object.Key) || strings.Split(object.Key, "/")[1] != object.Hash)) {
+	if !strings.HasPrefix(object.Key, prefix) {
 		return ErrConflict
 	}
-	var allowed bool
-	if e := a.Pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM "+a.metadata("assets")+" WHERE hash=$1 AND state='APPROVED' AND scanner_engine<>'' AND scanner_revision<>'')", object.Hash).Scan(&allowed); e != nil {
+	if object.Kind == variantKind {
+		account := strings.HasPrefix(object.Key, "approved/account/")
+		if !ValidDeliveryKey(object.Key) || (!account && !strings.HasPrefix(object.Key, approvedPrefix+object.Hash+"/")) {
+			return ErrConflict
+		}
+	}
+	allowed, err := a.approvedSource(ctx, object)
+	if err != nil {
 		return ErrUnavailable
 	}
 	if !allowed {

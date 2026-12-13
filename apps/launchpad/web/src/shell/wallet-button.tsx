@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { formatUsdl, shortAddress } from '@/utils/format';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query-keys';
-import type { ProfileIdentity } from '@/widgets/profile/use-profile-data';
+import { useOwnedAssetUrl, type ProfileIdentity } from '@/widgets/profile/use-profile-data';
 import { useProfile } from '@/core/market/use-profile';
 import { signOutAccount } from '@/widgets/profile/account-transport';
 import { RecoveryAddress } from '@/core/wallet-sdk/account-restore';
@@ -91,6 +91,8 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
   const ownerProfile = useQuery<ProfileIdentity | null>({
     queryKey: queryKeys.userProfile(ownPage ? wallet : ''), queryFn: skipToken,
   });
+  const avatarId = (ownPage ? ownerProfile.data : profile.data)?.avatarAssetId;
+  const { url: avatarUrl } = useOwnedAssetUrl(wallet ?? '', avatarId ?? null);
   const balance = useHeaderUsdlBalance(session && address && wallet?.toLowerCase() === address.toLowerCase() ? address : null, session?.epoch);
 
   const { disconnectAsync } = useDisconnect();
@@ -223,7 +225,7 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
           className="inline-flex size-avatar-lg shrink-0 items-center justify-center rounded-pill transition-opacity duration-fast hover:opacity-90"
         >
           <Avatar
-            src={profile.data?.avatarUrl ?? null}
+            src={avatarUrl}
             name={displayName ?? shortAddress(wallet)}
             size="lg"
             decorative
@@ -245,7 +247,7 @@ export default function WalletButton({ search }: { search?: ReactNode } = {}) {
         onClose={closeAccountMenu}
         address={wallet}
         displayName={displayName}
-        avatarUrl={profile.data?.avatarUrl ?? null}
+        avatarUrl={avatarUrl}
         connectorName={connector?.name ?? null}
         connectorIcon={connector?.icon}
         onLogOut={logOut}
