@@ -110,14 +110,7 @@ const TIME_FRAMES: TimeFrameItem[] = [
   { text: '1y', resolution: '1W' as ResolutionString, description: '1 year', title: '1Y' },
 ];
 
-/**
- * Wall time the canvas waits for the datafeed's first history answer before the library's
- * spinner is replaced by an unavailable chip. The history read is a plain fetch with no
- * deadline of its own; the longest the app keeps any read in its loading state while a
- * server-advised transient failure (retryable 503 / 429) is being retried is
- * transientRetryBudgetMs (15 s), so a read still silent after that budget is not a recovery
- * in progress. A late answer still clears the chip.
- */
+/** Silence budget after the latest scheduled retry. A late answer still clears the chip. */
 export const CHART_ANSWER_BUDGET_MS = transientRetryBudgetMs;
 
 /** Request the chart's first history read targets, kept as developer detail on the chip. */
@@ -656,10 +649,15 @@ export default function TvChart({
     if (mode === 'mcap') setFreshness(initialFreshness);
     setAnswer('waiting');
     setEmptyCandles(false);
-    // Bounded wait for the first history answer (success or a reported failure); see CHART_ANSWER_BUDGET_MS.
-    const stallTimer = setTimeout(() => {
-      if (active) setAnswer((value) => (value === 'waiting' ? 'stalled' : value));
-    }, CHART_ANSWER_BUDGET_MS);
+    let stallTimer: ReturnType<typeof setTimeout>;
+    const armStallTimer = (deadline = Date.now()) => {
+      if (!active) return;
+      clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        if (active) setAnswer((value) => (value === 'waiting' ? 'stalled' : value));
+      }, Math.max(0, deadline - Date.now()) + CHART_ANSWER_BUDGET_MS);
+    };
+    armStallTimer();
     const datafeed = createReplayUdfDatafeed(
       poolAddress,
       mode,
@@ -692,16 +690,18 @@ export default function TvChart({
           if (reason) setAnswer('answered');
         }
       },
-      market
+      market,
+      armStallTimer
     );
     datafeedRef.current = datafeed;
     datafeed.setMarkPresentation(presentationRef.current);
     accessibleIntervalRef.current = null;
     const now = Math.floor(Date.now() / 1000);
+    // Cover the library's opening 300 slots with room for clock skew.
     const range =
       viewportRef.current?.pool === poolAddress
         ? viewportRef.current
-        : { from: Math.max(0, now - resolutionToSeconds(startInterval) * 50), to: now + 60 };
+        : { from: Math.max(0, now - resolutionToSeconds(startInterval) * 301), to: now + 120 };
     const startAccessibleStream = () => {
       if (!active || widgetRef.current || accessibleIntervalRef.current !== null) return;
       const resolution = intervalRef.current;
@@ -711,7 +711,7 @@ export default function TvChart({
     datafeed.getBars(
       {},
       startInterval,
-      { from: Math.floor(range.from), to: Math.ceil(range.to) },
+      { from: Math.floor(range.from), to: Math.ceil(range.to), accessible: true },
       (bars) => {
         if (!active) return;
         setEmptyCandles(bars.length === 0);

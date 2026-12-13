@@ -192,7 +192,14 @@ export function chartStartingReference(
   const response = decodeV2Contract('PoolDetailResponse', value);
   if (response.quality === 'quarantined' || response.watermark?.integrity === 'quarantined')
     return null;
-  const { pool, token } = response.data;
+  return startingReference(response.data.pool, response.data.token, poolAddress);
+}
+
+function startingReference(
+  pool: V2ContractTypes['Pool'],
+  token: V2ContractTypes['Token'],
+  poolAddress: string
+): ChartStartingReference | null {
   if (
     pool.poolAddress.toLowerCase() !== poolAddress.toLowerCase() ||
     token.address.toLowerCase() !== pool.tokenAddress.toLowerCase() ||
@@ -234,7 +241,8 @@ export async function fetchCanonicalCandlePage(
   limit = 50,
   cursor?: string,
   signal?: AbortSignal,
-  apiOrigin?: string
+  apiOrigin?: string,
+  onRetry?: (deadline: number) => void
 ) {
   const request = decodeV2Contract('CandlesRequest', {
     poolAddress,
@@ -256,7 +264,7 @@ export async function fetchCanonicalCandlePage(
     ...(cursor ? { cursor } : {}),
   }))
     url.searchParams.set(key, value);
-  return marketRetryPace.read(
+  return marketRetryPace.readChart(
     marketResourceKey(url),
     async (signal) => {
       const response = await fetch(url.toString(), {
@@ -292,7 +300,8 @@ export async function fetchCanonicalCandlePage(
       return page;
     },
     signal,
-    marketResourcePaceKey(url)
+    marketResourcePaceKey(url),
+    onRetry
   );
 }
 
@@ -650,6 +659,8 @@ export type ChartReplayBinding = {
   signal: AbortSignal;
 };
 export interface ChartMarketSource {
+  chartDetail?(): Partial<import('@/core/market/pool-resolver').PoolSnapshot> | null | undefined;
+  chartTrades?(cursor: string | null, refresh: boolean): Promise<V2ContractTypes['TradesResponse']>;
   getSnapshot(): {
     firstStateReady: boolean;
     noTradesYet: boolean;
@@ -1143,7 +1154,8 @@ export function createReplayUdfDatafeed(
   onView: (view: ChartAccessibleView) => void = () => {},
   onValuation: (state: ValuationState) => void = () => {},
   onMetadataError: (reason: string | null) => void = () => {},
-  market?: ChartMarketSource
+  market?: ChartMarketSource,
+  onHistoryRetry?: (deadline: number) => void
 ) {
   let metadataError: string | null = null;
   let lastFreshness: ChartFreshness = {
@@ -1218,7 +1230,7 @@ export function createReplayUdfDatafeed(
     annotationRetryTimer = setTimeout(
       () => {
         annotationRetryTimer = undefined;
-        void reconcileMarkers();
+        void reconcileMarkers(true);
       },
       Math.max(1000, marketRetryPace.delay(error) || 0)
     );
@@ -1288,16 +1300,43 @@ export function createReplayUdfDatafeed(
     }
     return visibleCandles.get(key) ?? candle;
   }
-  function reconcileMarkers() {
+  function reconcileMarkers(refresh = false) {
     if (disposed || annotationsStopped) return Promise.resolve();
-    const pending = readMarkers();
+    const pending = readMarkers(refresh);
     annotationPending = pending;
     void pending.then(() => {
       if (annotationPending === pending) annotationPending = undefined;
     });
     return pending;
   }
-  async function readMarkers() {
+  function fetchMarkerPage(cursor: string | undefined, abortSignal: AbortSignal) {
+    const url = new URL(
+      `/v2/pools/${encodeURIComponent(poolAddress)}/trades`,
+      authority?.apiOrigin ?? dataApiUrl('/')
+    );
+    url.searchParams.set('limit', '50');
+    if (cursor) url.searchParams.set('cursor', cursor);
+    return marketRetryPace.read(
+      marketResourceKey(url),
+      async (signal) => {
+        const response = await fetch(url, {
+          signal,
+          headers: { Accept: 'application/json', 'X-Schema-Version': '2' },
+        });
+        if (!response.ok)
+          throw Object.assign(new Error('Confirmed trade annotations unavailable'), {
+            status: response.status,
+            ...(await readRetryFields(response)),
+          });
+        const schemaVersion = response.headers.get('X-Schema-Version');
+        if (schemaVersion !== null && schemaVersion !== '2')
+          throw new Error('Confirmed trade schema negotiation failed');
+        return decodeV2Contract('TradesResponse', await response.json());
+      },
+      abortSignal
+    );
+  }
+  async function readMarkers(refresh: boolean) {
     if (annotationRetryTimer !== undefined) clearTimeout(annotationRetryTimer);
     annotationRetryTimer = undefined;
     annotationRequest?.abort();
@@ -1311,31 +1350,9 @@ export function createReplayUdfDatafeed(
       let revision: string | null | undefined;
       const seen = new Set<string>();
       for (let pageNumber = 0; pageNumber < 40; pageNumber++) {
-        const url = new URL(
-          `/v2/pools/${encodeURIComponent(poolAddress)}/trades`,
-          authority?.apiOrigin ?? dataApiUrl('/')
-        );
-        url.searchParams.set('limit', '50');
-        if (cursor) url.searchParams.set('cursor', cursor);
-        const page = await marketRetryPace.read(
-          marketResourceKey(url),
-          async (signal) => {
-            const response = await fetch(url, {
-              signal,
-              headers: { Accept: 'application/json', 'X-Schema-Version': '2' },
-            });
-            if (!response.ok)
-              throw Object.assign(new Error('Confirmed trade annotations unavailable'), {
-                status: response.status,
-                ...(await readRetryFields(response)),
-              });
-            const schemaVersion = response.headers.get('X-Schema-Version');
-            if (schemaVersion !== null && schemaVersion !== '2')
-              throw new Error('Confirmed trade schema negotiation failed');
-            return decodeV2Contract('TradesResponse', await response.json());
-          },
-          controller.signal
-        );
+        const page = market?.chartTrades
+          ? await market.chartTrades(cursor ?? null, refresh)
+          : await fetchMarkerPage(cursor, controller.signal);
         annotationError = undefined;
         controller.signal.throwIfAborted();
         if (
@@ -1464,18 +1481,38 @@ export function createReplayUdfDatafeed(
     return bar && markClose(candle, continuousBar(bar, openingValue(candle)));
   }
   function readStartingReference(origin: string | undefined): Promise<void> {
-    startingRead ??= (async () => {
+    if (startingRead) return startingRead;
+    const detail = market?.chartDetail?.();
+    if (detail?.reserves && detail.token && detail.quality !== 'quarantined' &&
+        detail.watermark?.integrity !== 'quarantined') {
+      starting = startingReference(detail.reserves.pool, detail.token, poolAddress);
+      if (starting) return (startingRead = Promise.resolve());
+    }
+    startingRead = (async () => {
       try {
         const url = new URL(
           `/v2/pools/${encodeURIComponent(poolAddress.toLowerCase())}`,
           origin ?? dataApiUrl('/')
         );
-        const response = await fetch(url, {
-          signal: lifetime.signal,
-          headers: { Accept: 'application/json', 'X-Schema-Version': '2' },
-        });
-        if (!response.ok) return;
-        starting = chartStartingReference(await response.json(), poolAddress);
+        starting = await marketRetryPace.readChart(
+          marketResourceKey(url, undefined, 'chart-start'),
+          async (signal) => {
+            const response = await fetch(url, {
+              signal,
+              headers: { Accept: 'application/json', 'X-Schema-Version': '2' },
+            });
+            if (!response.ok)
+              throw Object.assign(new Error('Chart starting price unavailable'), {
+                status: response.status,
+                ...(await readRetryFields(response)),
+              });
+            return chartStartingReference(await response.json(), poolAddress);
+          },
+          lifetime.signal,
+          marketResourcePaceKey(url),
+          onHistoryRetry,
+          true
+        );
       } catch {
         starting = null;
       } finally {
@@ -1496,7 +1533,8 @@ export function createReplayUdfDatafeed(
     before: number,
     signal: AbortSignal,
     origin: string | undefined,
-    count = 1
+    count = 1,
+    coveredFrom?: number
   ): Promise<CanonicalCandle | null> {
     if (before <= 0) return null;
     let reads = 0;
@@ -1510,7 +1548,8 @@ export function createReplayUdfDatafeed(
         50,
         undefined,
         signal,
-        origin
+        origin,
+        onHistoryRetry
       );
       signal.throwIfAborted();
       if (
@@ -1524,8 +1563,11 @@ export function createReplayUdfDatafeed(
         more: page.nextCursor !== null,
       };
     };
+    // An opening page can already prove the entire near window empty.
     const near = Math.max(0, before - 50 * resolutionToSeconds(resolution));
-    const recent = await read(near, before);
+    const recent = coveredFrom !== undefined && coveredFrom <= near
+      ? { boundary: undefined, more: false }
+      : await read(near, before);
     if (recent.boundary && !recent.more) return recent.boundary;
     let lo = near,
       hi = before;
@@ -1553,6 +1595,7 @@ export function createReplayUdfDatafeed(
     const changed = valuationResolution !== undefined;
     valuationResolution = resolutionToWsTimeframe(resolution);
     if (!changed) return;
+    openingHistory = undefined;
     historyRequests.forEach((controller) => controller.abort());
     for (const [guid, sub] of subscriptions)
       if (resolutionToWsTimeframe(sub.resolution) !== valuationResolution) {
@@ -1769,7 +1812,7 @@ export function createReplayUdfDatafeed(
     armLiveness(sub);
     emitFreshness({ ...sub.freshness });
   }
-  function applyCandle(sub: ReplayChartSubscription, candle: CanonicalCandle, emit = true) {
+  function applyCandle(sub: ReplayChartSubscription, candle: CanonicalCandle, emit = true, refreshTrades = true) {
     const result = sub.merge.accept(candle, poolAddress, resolutionToWsTimeframe(sub.resolution));
     if (result === 'resync') throw new Error('Candle revision conflict or retention exhausted');
     if (result !== 'apply') return;
@@ -1789,7 +1832,7 @@ export function createReplayUdfDatafeed(
     }
     const retained = retain(candle, sub.resolution);
     const bar = drawn(retained);
-    if (emit) void reconcileMarkers();
+    if (emit) void reconcileMarkers(refreshTrades);
     if (bar) emitBar(sub, bar, emit);
     else readLiveValuation(sub, retained, emit);
   }
@@ -1799,8 +1842,12 @@ export function createReplayUdfDatafeed(
     to: number,
     controller: AbortController,
     limit = 50,
-    live = false
+    live = false,
+    opening = false
   ) {
+    // Include the previous bucket on the opening page. Sparse markets can
+    // still require the bounded search across an older gap.
+    const lower = opening ? Math.max(0, from - resolutionToSeconds(resolution)) : from;
     const items: CanonicalCandle[] = [];
     const origin =
       authority?.apiOrigin ?? (typeof window === 'undefined' ? undefined : window.location.origin);
@@ -1813,12 +1860,13 @@ export function createReplayUdfDatafeed(
       const page = await fetchCanonicalCandlePage(
         poolAddress,
         resolution,
-        new Date(from * 1000).toISOString(),
+        new Date(lower * 1000).toISOString(),
         new Date(to * 1000).toISOString(),
         Math.min(limit, 50),
         cursor,
         controller.signal,
-        origin
+        origin,
+        onHistoryRetry
       );
       controller.signal.throwIfAborted();
       if (snapshotId !== undefined && snapshotId !== page.data.snapshotId)
@@ -1846,9 +1894,12 @@ export function createReplayUdfDatafeed(
           throw new Error('History exceeds bounded chart window');
       }
       if (!page.nextCursor) {
+        const anchor = opening && items.length && Date.parse(items[0].start) < from * 1000
+          ? items.shift()
+          : undefined;
         if (items.length === 0) {
           if (market?.getSnapshot().noTradesYet) void readStartingReference(origin);
-          return { items, watermark };
+          return { items, watermark, anchor };
         }
         const revision = page.revision === null ? null : BigInt(page.revision);
         if (historyRevision !== null && (revision === null || revision < historyRevision))
@@ -1867,13 +1918,16 @@ export function createReplayUdfDatafeed(
         let predecessor: CanonicalCandle | null | undefined;
         if (isMark(first)) {
           if (firstMark(first)) predecessor = null;
-        } else if (seriesFirst.get(first.interval) === first.start) predecessor = null;
+        } else if (anchor) predecessor = anchor;
+        else if (seriesFirst.get(first.interval) === first.start) predecessor = null;
         else if (!live || !knownBefore(first.interval, Date.parse(first.start))) {
           predecessor = await readPredecessor(
             resolution,
             Date.parse(first.start) / 1000,
             controller.signal,
-            origin
+            origin,
+            1,
+            opening ? lower : undefined
           );
           controller.signal.throwIfAborted();
         }
@@ -1905,7 +1959,7 @@ export function createReplayUdfDatafeed(
         const reconciled = items.map((candle) => retain(candle, resolution, false));
         publishView();
         void reconcileMarkers();
-        return { items: reconciled, watermark };
+        return { items: reconciled, watermark, anchor };
       }
       if (seen.has(page.nextCursor)) throw new Error('Repeated history cursor');
       seen.add(page.nextCursor);
@@ -1913,6 +1967,47 @@ export function createReplayUdfDatafeed(
     }
     throw new Error('History pagination capacity exceeded');
   }
+  // The accessible request starts before the library is ready. Hand the
+  // first library request the same promise once, never cache live/reset reads.
+  let openingHistory: {
+    resolution: string;
+    from: number;
+    to: number;
+    promise: ReturnType<typeof readHistory>;
+  } | undefined;
+
+  function historyFor(
+    resolution: string,
+    period: { from: number; to: number; countBack?: number; accessible?: boolean; firstDataRequest?: boolean },
+    controller: AbortController
+  ) {
+    const { from, to } = period;
+    if (period.accessible) {
+      const promise = readHistory(resolution, from, to, controller, 50, false, true);
+      openingHistory = { resolution, from, to, promise };
+      void promise.catch(() => {
+        if (openingHistory?.promise === promise) openingHistory = undefined;
+      });
+      return promise;
+    }
+    const opening = openingHistory;
+    if (opening && period.firstDataRequest !== false) {
+      openingHistory = undefined;
+      if (opening.resolution === resolution && from >= opening.from && to <= opening.to) {
+        return opening.promise.then(page => {
+          const available = page.items.filter(candle => Date.parse(candle.start) < to * 1000);
+          const inside = available.findIndex(candle => Date.parse(candle.start) >= from * 1000);
+          const index = Math.max(0, Math.min(
+            inside === -1 ? available.length : inside,
+            available.length - (period.countBack ?? 0)
+          ));
+          return { ...page, items: available.slice(index), anchor: available[index - 1] ?? page.anchor };
+        });
+      }
+    }
+    return readHistory(resolution, from, to, controller);
+  }
+
   async function readLiveHistory(sub: ReplayChartSubscription, controller: AbortController) {
     let now = Math.floor(Date.now() / 1000);
     for (const candle of visibleCandles.values()) {
@@ -2077,19 +2172,19 @@ export function createReplayUdfDatafeed(
       const controller = new AbortController();
       sub.operation = controller;
       let needsCatchUp = false;
-      const accept = (entry: V2ContractTypes['TopicSnapshot']['topics'][number]) => {
+      const accept = (entry: V2ContractTypes['TopicSnapshot']['topics'][number], refreshTrades = true) => {
         if (!current(sub) || controller.signal.aborted || entry.topic !== topic) return;
         const candle = decodeV2Contract('Candle', entry.payload);
         if (entry.revision !== candle.revision) throw new Error('Chart snapshot revision mismatch');
         observe(sub, entry.watermark);
-        applyCandle(sub, candle);
+        applyCandle(sub, candle, true, refreshTrades);
         needsCatchUp = false;
       };
       const release = market.subscribeCandles({
         topics: [topic], signal: controller.signal,
         onSnapshot: snapshot => {
           needsCatchUp = true;
-          snapshot.topics.forEach(accept);
+          snapshot.topics.forEach(entry => accept(entry, false));
         },
         onEvent: accept,
         onHeartbeat: () => {
@@ -2409,6 +2504,7 @@ export function createReplayUdfDatafeed(
   if (typeof window !== 'undefined') window.addEventListener('online', online);
   return {
     resetVisibleHistory() {
+      openingHistory = undefined;
       // A reconnect snapshot only carries the newest bucket.
       for (const sub of subscriptions.values()) sub.reset();
     },
@@ -2423,7 +2519,7 @@ export function createReplayUdfDatafeed(
     getBars: (
       _symbol: unknown,
       resolution: string,
-      period: { from: number; to: number; countBack?: number; firstDataRequest?: boolean },
+      period: { from: number; to: number; countBack?: number; firstDataRequest?: boolean; accessible?: boolean },
       result: (bars: Bar[], meta: { noData?: boolean; nextTime?: number }) => void,
       error: (message: string) => void
     ) => {
@@ -2446,6 +2542,16 @@ export function createReplayUdfDatafeed(
         return;
       }
       selectResolution(resolution);
+      // The library asks for another page after a short first response.
+      // A verified series start already establishes that this range is empty.
+      const first = seriesFirst.get(resolutionToWsTimeframe(resolution));
+      if (first && period.firstDataRequest === false && period.to * 1000 <= Date.parse(first)) {
+        queueMicrotask(() => {
+          if (!disposed && valuationResolution === resolutionToWsTimeframe(resolution))
+            result([], { noData: true });
+        });
+        return;
+      }
       const controller = new AbortController();
       historyRequests.add(controller);
       const owners = [...subscriptions.values()].filter((sub) => sub.resolution === resolution);
@@ -2453,7 +2559,7 @@ export function createReplayUdfDatafeed(
         sub.loading++;
         sub.requests.add(controller);
       });
-      void readHistory(resolution, period.from, period.to, controller)
+      void historyFor(resolution, period, controller)
         .then(async (page) => {
           if (disposed || controller.signal.aborted) return;
           // countBack counts occupied buckets. Jump across idle stretches and
@@ -2463,7 +2569,7 @@ export function createReplayUdfDatafeed(
           const origin = authority?.apiOrigin ?? globalThis.location?.origin;
           if (!count && !page.items.length) {
             // A range-only caller needs a pointer across a gap, not out-of-range bars.
-            const prior = await readPredecessor(resolution, period.from, controller.signal, origin);
+            const prior = page.anchor ?? await readPredecessor(resolution, period.from, controller.signal, origin);
             if (disposed || controller.signal.aborted) return;
             historyError = undefined;
             result([], prior ? { noData: false, nextTime: Date.parse(prior.start) } : { noData: true });

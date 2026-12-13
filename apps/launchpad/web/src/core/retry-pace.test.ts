@@ -528,3 +528,49 @@ test('a refused candle range retries once after Retry-After and returns the reco
   expect((await pending).map(page => page.data.items)).toEqual([candlePage.data.items, candlePage.data.items]);
   expect(count).toBe(2);
 });
+
+test('the chart and a later joiner see the same retry deadline, including a second refusal', async () => {
+  const pace = new ResourceRetryPace();
+  const start = Date.now();
+  let calls = 0;
+  const load = async () => {
+    if (++calls < 3) throw { status: 429, retryAfterMs: 20000 };
+    return 42;
+  };
+  const deadlines: number[][] = [[], []];
+  const read = (index: number) => pace.readChart('range', load, undefined, 'series',
+    deadline => deadlines[index].push(deadline - start));
+  const first = read(0);
+  await advance(10000);
+  const second = read(1);
+  await advance(29999);
+  expect(calls).toBe(2);
+  expect(deadlines).toEqual([[20000, 40000], [20000, 40000]]);
+  await advance(1);
+  expect(await Promise.all([first, second])).toEqual([42, 42]);
+});
+
+test('the starting reference waits for a retryable detail response when reserves are missing', async () => {
+  const from = Date.parse(candlePage.data.items[0].start) / 1000;
+  let details = 0;
+  succeeds = true;
+  globalThis.fetch = async (input, init) => {
+    if (String(input).endsWith('/pools/' + pool)) {
+      return ++details === 1 ? json(errorEnvelope(true), 503) : json(core.v2Reads.responses.poolDetailReal.body);
+    }
+    return countingFetch(input, init);
+  };
+  const feed = createReplayUdfDatafeed(pool, 'price', undefined, undefined,
+    { apiOrigin: origin, valuationOrigin: origin });
+  try {
+    const bars = new Promise<number>((resolve, reject) =>
+      feed.getBars({}, '1', { from, to: from + 60 }, values => resolve(values.length), reject));
+    await advance(999);
+    expect(details).toBe(1);
+    await advance(1);
+    expect(details).toBe(2);
+    expect(await bars).toBe(1);
+  } finally {
+    feed.dispose();
+  }
+});

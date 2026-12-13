@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { SdkClient } from '@kindle/sdk';
 import type { RankingsRequest, PoolDetailResponse, HoldersResponse } from '../../../../../../sdk/launchpad/packages/production-contracts/src/types.gen';
@@ -119,10 +119,23 @@ export function useMarketMetadata(tokenAddress: string | null) {
  * no stream, no retries. The coin page passes it while the pool is unresolved and permanently
  * once the coin is known not to exist, so an unknown address issues no market traffic at all.
  */
-export function useMarketLive(address: string, options: { enabled?: boolean; chart?: boolean; poolDetail?: Pick<PoolSnapshot, 'stats' | 'generatedAt'> | null } = {}) {
+export function useMarketLive(address: string, options: {
+  enabled?: boolean;
+  chart?: boolean;
+  poolDetail?: (Pick<PoolSnapshot, 'stats' | 'generatedAt'> & Partial<PoolSnapshot>) | null;
+} = {}) {
   const enabled = options.enabled ?? true;
   const client = useMarketClient(); const pool = marketAddress(address);
-  const session = useMemo(() => new MarketSession(client, pool, undefined, true), [client, pool]);
+  const cache = useQueryClient();
+  const detail = useRef(options.poolDetail);
+  useEffect(() => { detail.current = options.poolDetail; }, [options.poolDetail]);
+  const session = useMemo(() => Object.assign(new MarketSession(client, pool, undefined, true), {
+    chartDetail: () => detail.current,
+    chartTrades: (cursor: string | null, refresh: boolean) => {
+      const query = tradesQuery(client, pool, cursor);
+      return cache.fetchQuery({ ...query, staleTime: refresh ? 0 : query.staleTime });
+    },
+  }), [client, pool, cache]);
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
   const detailStats = options.poolDetail?.stats ?? null;
   const detailGeneratedAt = options.poolDetail?.generatedAt ?? '';
@@ -144,12 +157,16 @@ export function useMarketLive(address: string, options: { enabled?: boolean; cha
 /** IF_TRADES `GET /v2/pools/{p}/trades` (served; core/api/internal/rest/accounting_v2.go:32,46). */
 export function useMarketTrades(address: string, cursor: string | null = null) {
   const client = useMarketClient(); const pool = marketAddress(address);
-  return useMarketQuery({ queryKey: queryKeys.trades(client.config.apiOrigin, pool, cursor),
-    queryFn: async ({ signal }) => {
+  return useMarketQuery(tradesQuery(client, pool, cursor));
+}
+
+function tradesQuery(client: SdkClient, pool: string, cursor: string | null) {
+  return { queryKey: queryKeys.trades(client.config.apiOrigin, pool, cursor),
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const response = await client.requestV2(`/v2/pools/${pool}/trades?limit=100${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`, 'TradesResponse', { signal, idempotentRead: true });
       if (response.quality === 'quarantined' || response.watermark?.integrity === 'quarantined' || response.data.items.some(row => marketAddress(row.poolAddress) !== pool)) throw new Error('Trade history identity disagreement or integrity quarantine');
       return response;
     },
     ...marketCachePolicy.statsBatch,
-  });
+  };
 }
