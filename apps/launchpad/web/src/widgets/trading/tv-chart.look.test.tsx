@@ -136,6 +136,8 @@ class RecordingWidget {
   /** Bars the next widget's loaded history holds. */
   static bars = 6;
   readonly options: Options;
+  readonly frame: HTMLIFrameElement;
+  resolution: string;
   readonly css = new Map<string, string>();
   readonly applied: Record<string, unknown>[] = [];
   readonly studies: string[] = [];
@@ -149,6 +151,10 @@ class RecordingWidget {
   private ready: (() => void)[] = [];
   constructor(options: Options) {
     this.options = options;
+    this.resolution = String(options.interval);
+    const container = options.container as HTMLElement;
+    container.innerHTML = '<iframe></iframe>';
+    this.frame = container.querySelector('iframe')!;
     if (options.enabled_features?.includes('create_volume_indicator_by_default')) this.studies.push('Volume');
     RecordingWidget.last = this;
   }
@@ -162,7 +168,7 @@ class RecordingWidget {
   /** The series finished a history load (a first load, an interval change, or the library's own reload). */
   loadData() { for (const callback of [...this.dataLoaded]) callback(); }
   /** The person changes the interval in the chart. */
-  changeInterval(interval: string) { for (const callback of [...this.intervalChanged]) callback(interval); }
+  changeInterval(interval: string) { this.resolution = interval; for (const callback of [...this.intervalChanged]) callback(interval); }
   activeChart() {
     const studies = this.studies;
     const subscription = { subscribe() {}, unsubscribe() {} };
@@ -184,8 +190,8 @@ class RecordingWidget {
         width: () => 1297,
       }),
       subscription,
-      resolution: () => '5',
-      setResolution: () => Promise.resolve(),
+      resolution: () => this.resolution,
+      setResolution: (interval: string) => { this.changeInterval(interval); return Promise.resolve(true); },
       refreshMarks() {},
       clearMarks() {},
       getVisibleRange: () => ({ from: 0, to: 0 }),
@@ -200,7 +206,7 @@ let host: HTMLDivElement | undefined;
 let chartWidth = 1440;
 Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return chartWidth; } });
 
-async function mountChart({ width = 1440, bars = 6 }: { width?: number; bars?: number } = {}) {
+async function mountChart({ width = 1440, bars = 6, ready = true }: { width?: number; bars?: number; ready?: boolean } = {}) {
   (window as { TradingView?: unknown }).TradingView = { widget: RecordingWidget };
   RecordingWidget.last = null;
   RecordingWidget.bars = bars;
@@ -210,15 +216,74 @@ async function mountChart({ width = 1440, bars = 6 }: { width?: number; bars?: n
   host.className = 'bg-surface-1';
   document.body.appendChild(host);
   root = createRoot(host);
-  act(() => { root!.render(<AppProviders><MarketClientProvider client={client}><TvChart poolAddress={pool} /></MarketClientProvider></AppProviders>); });
+  const renderPool = (address: string) => act(() => {
+    root!.render(<AppProviders><MarketClientProvider client={client}><TvChart poolAddress={address} /></MarketClientProvider></AppProviders>);
+  });
+  renderPool(pool);
   for (let spent = 0; !RecordingWidget.last; spent += 25) {
     if (spent > 5_000) throw new Error('The chart did not create its widget');
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
   }
   const widget = RecordingWidget.last as RecordingWidget;
-  act(() => widget.fireReady());
-  return { widget, view: host };
+  if (ready) act(() => widget.fireReady());
+  return { widget, view: host, renderPool };
 }
+
+describe('chart frame ownership', () => {
+  it('ignores a late ready from the first widget and accepts either signal only once for the second', async () => {
+    const { widget, renderPool } = await mountChart({ ready: false });
+    const canvas = widget.frame.parentElement!;
+    renderPool('0x1111111111111111111111111111111111111111');
+    const next = RecordingWidget.last!;
+    expect(next).not.toBe(widget);
+    expect(canvas.querySelectorAll('iframe')).toHaveLength(1);
+    expect(canvas.firstChild).toBe(next.frame);
+    act(() => widget.fireReady());
+    expect(widget.css.size).toBe(0);
+    expect(canvas.dataset.chartReady).toBe('false');
+    expect(canvas.dataset.chartWidgets).toBe('2');
+    Object.assign(next.frame.contentWindow!, { widgetReady: (callback: () => void) => callback() });
+    act(() => { next.frame.dispatchEvent(new Event('load')); });
+    expect(canvas.dataset.chartReady).toBe('true');
+    expect(next.css.get('--sl-chart-legend-text')).toBe(role('--sl-chart-legend-text'));
+    act(() => next.fireReady());
+    expect(next.intervalChanged).toHaveLength(1);
+  });
+
+  it('clears an unloaded frame even when vendor remove leaves it attached', async () => {
+    const { widget } = await mountChart({ ready: false });
+    const canvas = widget.frame.parentElement!;
+    act(() => root!.unmount());
+    root = undefined;
+    widget.fireReady();
+    expect(canvas.querySelector('iframe')).toBeNull();
+    expect(canvas.dataset.chartReady).toBe('false');
+    expect(canvas.dataset.chartResolution).toBeUndefined();
+    expect(widget.css.size).toBe(0);
+  });
+
+  it('applies the latest interval and palette when only the frame signals ready', async () => {
+    const { widget } = await mountChart({ ready: false });
+    act(() => { updateChartSettings({ interval: '1' }); setColorMode('light'); });
+    expect(widget.resolution).toBe('5');
+    Object.assign(widget.frame.contentWindow!, { widgetReady: (callback: () => void) => callback() });
+    act(() => { widget.frame.dispatchEvent(new Event('load')); });
+    expect(widget.resolution).toBe('1');
+    expect(widget.frame.parentElement!.dataset.chartResolution).toBe('1');
+    expect(widget.css.get('--sl-chart-legend-text')).toBe(role('--sl-chart-legend-text'));
+  });
+
+  it('applies later interval choices immediately and records chart-originated changes', async () => {
+    const { widget } = await mountChart();
+    const canvas = widget.frame.parentElement!;
+    act(() => { updateChartSettings({ interval: '60' }); });
+    expect(widget.resolution).toBe('60');
+    expect(canvas.dataset.chartResolution).toBe('60');
+    act(() => widget.changeInterval('1'));
+    expect(canvas.dataset.chartResolution).toBe('1');
+    expect(canvas.dataset.chartWidgets).toBe('1');
+  });
+});
 
 afterEach(() => {
   if (root) act(() => root!.unmount());

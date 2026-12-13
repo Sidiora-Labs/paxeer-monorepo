@@ -669,6 +669,12 @@ export default function TvChart({
       (value) => {
         if (!active) return;
         setView(value);
+        // A quick MCap interval change aborts the initial getBars request.
+        // The replacement history can be the first answer we receive.
+        if (value.rows.length) {
+          setAnswer('answered');
+          setEmptyCandles(false);
+        }
         const digest = JSON.stringify(value.markers);
         if (digest !== markerDigestRef.current) {
           markerDigestRef.current = digest;
@@ -746,8 +752,21 @@ export default function TvChart({
     setError(null);
 
     const container = containerRef.current;
-    const restoreContainer = prepareChartFrames(container);
+    let ownedWidget: IChartingLibraryWidget | null = null;
     let frame: HTMLIFrameElement | null = null;
+    let onFrameLoad: (() => void) | undefined;
+    const removeWidget = () => {
+      if (onFrameLoad) frame?.removeEventListener('load', onFrameLoad);
+      if (widgetRef.current === ownedWidget) widgetRef.current = null;
+      try {
+        ownedWidget?.remove();
+      } catch {
+        // CL may not have finished initializing the frame.
+      } finally {
+        ownedWidget = null;
+        container.replaceChildren();
+      }
+    };
     const syncFrameFocus = () => {
       container.toggleAttribute(
         'data-chart-focus',
@@ -764,12 +783,13 @@ export default function TvChart({
     };
     let margins = chartPaneMargins(estimatedPaneHeight(heightRef.current), container.clientWidth);
     let resize: ResizeObserver | null = null;
+    const restoreContainer = prepareChartFrames(container);
     try {
       const palette = readChartPalette();
       const look = chartWidgetLook(palette, margins);
       const feed: IBasicDataFeed = datafeed;
       const widget = new constructor.widget({
-        container: containerRef.current,
+        container,
         datafeed: feed,
         custom_formatters: { priceFormatterFactory: () => datafeed.priceFormatter },
         symbol: symbolRef.current || poolAddress,
@@ -784,17 +804,20 @@ export default function TvChart({
         disabled_features: [...look.disabled_features],
         enabled_features: [...look.enabled_features],
       });
+      ownedWidget = widget;
       widgetRef.current = widget;
-      widget.onChartReady(() => {
-        if (!active || widgetRef.current !== widget) return;
-        chartReadyRef.current = true;
-        frame = container.querySelector('iframe');
+      container.dataset.chartWidgets = String(Number(container.dataset.chartWidgets) + 1);
+      frame = container.querySelector('iframe');
+      if (!frame) throw new Error('Chart frame missing');
+      const ready = () => {
+        if (!active || widgetRef.current !== widget || chartReadyRef.current ||
+            frame?.parentElement !== container) return;
         frame?.contentWindow?.addEventListener('focus', syncFrameFocus);
         frame?.contentWindow?.addEventListener('blur', syncFrameFocus);
         frame?.contentDocument?.addEventListener('focusin', syncFrameFocus);
         frame?.contentDocument?.addEventListener('focusout', syncFrameFocus);
         frame?.contentWindow?.addEventListener('keydown', leaveChart, true);
-        applyChartCss(widget, palette);
+        applyChartCss(widget, readChartPalette());
         const chart = widget.activeChart();
         // The legend's room follows the pane's real height and the card's width.
         const fitMargins = () => {
@@ -864,18 +887,38 @@ export default function TvChart({
         chart.onIntervalChanged().subscribe(null, (next) => {
           if (!active) return;
           const resolution = String(next);
+          container.dataset.chartResolution = resolution;
           sparsePendingRef.current = true;
           if (isChartInterval(resolution) && resolution !== intervalRef.current) {
             intervalRef.current = resolution;
             update({ interval: resolution });
           }
         });
+        container.dataset.chartResolution = String(chart.resolution());
+        chartReadyRef.current = true;
+        container.dataset.chartReady = 'true';
         setAccessibleGeneration((value) => value + 1);
-      });
+      };
+      // CL v28 inserts the frame synchronously, then bridges innerWindowLoad to
+      // widgetReady. Subscribe on the loaded document too if that bridge missed
+      // its one-shot event. The initial sameorigin.html has no widgetReady.
+      onFrameLoad = () => {
+        if (!active || chartReadyRef.current) return;
+        const target = frame?.contentWindow as (Window & {
+          widgetReady?: (callback: () => void) => void;
+        }) | null;
+        target?.widgetReady?.(ready);
+      };
+      frame.addEventListener('load', onFrameLoad);
+      widget.onChartReady(ready);
+      onFrameLoad();
     } catch (err: unknown) {
+      removeWidget();
       datafeed.subscribeBars({}, startInterval, () => {}, 'accessible-chart');
       accessibleIntervalRef.current = startInterval;
       setError(reportUserFacingError(err, "Chart can't load right now", 'chart init'));
+    } finally {
+      restoreContainer();
     }
 
     return () => {
@@ -893,21 +936,17 @@ export default function TvChart({
         } catch {}
       }
       chartReadyRef.current = false;
-      if (widgetRef.current) {
-        try {
-          widgetRef.current.remove();
-        } catch {}
-        widgetRef.current = null;
-      }
+      container.dataset.chartReady = 'false';
+      delete container.dataset.chartResolution;
       frame?.contentWindow?.removeEventListener('focus', syncFrameFocus);
       frame?.contentWindow?.removeEventListener('blur', syncFrameFocus);
       frame?.contentDocument?.removeEventListener('focusin', syncFrameFocus);
       frame?.contentDocument?.removeEventListener('focusout', syncFrameFocus);
       frame?.contentWindow?.removeEventListener('keydown', leaveChart, true);
       container.removeAttribute('data-chart-focus');
-      restoreContainer();
+      removeWidget();
     };
-  }, [loaded, poolAddress, mode, feedSupply, retryGeneration, update]);
+  }, [loaded, poolAddress, mode, feedSupply, retryGeneration, update, market]);
 
   useEffect(() => {
     const widget = widgetRef.current;
@@ -1055,6 +1094,8 @@ export default function TvChart({
             !loaded || answer === 'waiting' || !!error || stalled || noTrades || valuationBlocked
           }
           data-chart-canvas
+          data-chart-ready="false"
+          data-chart-widgets="0"
           style={{
             visibility:
               !loaded || answer === 'waiting' || !!error || stalled || noTrades || valuationBlocked
