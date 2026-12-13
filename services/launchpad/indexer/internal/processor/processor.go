@@ -206,6 +206,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 	p.deps.Logger.Info("starting block processor", slog.Int64("lastProcessed", last), slog.String("logSource", logSource), slog.String("headSource", p.deps.Head.Name()))
 
 	size := p.deps.BatchSize
+	budget := min(source.DefaultLiveDeadline, p.deps.CanonicalReadTimeout)
 	previous := last
 	passStarted := false
 	p.standingHeightPasses.Store(0)
@@ -284,7 +285,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			}
 			if committed {
 				last = batch.Blocks[len(batch.Blocks)-1].Height
-				size = min(p.deps.BatchSize, size*2)
+				// An ambiguous commit gives no timing evidence for growth.
 			} else {
 				// A definitive rollback can retry a smaller range. An unknown
 				// outcome must retain the original range until reconciled.
@@ -308,6 +309,9 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 			}
 			continue
 		}
+		if p.deps.QualifiedBatchSource != nil {
+			size = min(size, source.LiveRangeLimit(budget, time.Since(started)))
+		}
 		sizeInt64, conversionErr := checked.Convert[int64](size)
 		if conversionErr != nil {
 			return conversionErr
@@ -316,35 +320,56 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 		if to > head {
 			to = head
 		}
+		attempted := int(to - from + 1) // bounded by size
+		batchStart := time.Now()
 		if err := p.ProcessBatch(ctx, from, to); err != nil {
 			p.deps.Logger.Error("block processing error, retrying", slog.Int64("height", from), slog.Int64("from", from), slog.Int64("to", to), slog.String("err", err.Error()))
 			progress.failedBatch()
+			// Shrink the attempted prefix, even when head clipped the window.
+			// An ambiguous commit must be reconciled at its original size.
+			delay := 5 * time.Second
 			if errors.Is(err, store.ErrFenced) {
 				p.clearCanonicalLease()
-			}
-			// A range whose qualification cannot finish inside the bounded
-			// read window (dense protocol activity) is retried smaller, so one
-			// heavy range never stalls ingestion; it regrows after success.
-			if p.pendingCanonical == nil {
-				size = max(1, size/2)
-			}
-			delay := 5 * time.Second
-			var sourceErr *source.SourceError
-			if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &sourceErr) && sourceErr.Kind == source.TimeoutError {
-				delay = p.deps.PollInterval
-			}
-			if errors.Is(err, store.ErrFenced) {
 				delay = canonicalLeaseRetryInterval
+			} else if p.pendingCanonical == nil {
+				size = max(1, attempted/2)
+				var se *source.SourceError
+				timeout := errors.Is(err, context.DeadlineExceeded) || errors.As(err, &se) && se.Kind == source.TimeoutError
+				refused := errors.Is(err, receipt.ErrQualification) || se != nil && (se.Kind == source.RangeLimitError || se.Kind == source.OversizeError)
+				if (timeout || refused) && attempted > 1 {
+					continue
+				}
+				if timeout || refused {
+					// At one height there is nothing left to split. Avoid a
+					// tight loop on persistent validation failures.
+					delay = p.deps.PollInterval
+				}
 			}
 			if !sleep(ctx, delay) {
 				return ctx.Err()
 			}
 			continue
 		}
-		size = min(p.deps.BatchSize, size*2)
+		if p.deps.QualifiedBatchSource != nil {
+			size = nextLiveSize(size, attempted, p.deps.BatchSize, time.Since(batchStart), budget)
+		} else {
+			size = min(p.deps.BatchSize, size*2)
+		}
 		last = to
 		progress.committed(p.deps.Logger.With("lastPassMs", time.Since(started).Milliseconds(), "lastPassBlocks", to-from+1), from, to)
 	}
+}
+
+// A clipped pass can only demonstrate capacity for the heights it read.
+// Include commit time as a conservative allowance for local contention.
+func nextLiveSize(size, attempted, limit int, elapsed, budget time.Duration) int {
+	if elapsed >= budget*3/4 {
+		return max(1, attempted/2)
+	}
+	if elapsed <= budget/3 {
+		return min(limit, max(size, attempted*2))
+	}
+	return size
 }
 
 // ProcessBatch fetches, decodes, persists, and fans out the events for the

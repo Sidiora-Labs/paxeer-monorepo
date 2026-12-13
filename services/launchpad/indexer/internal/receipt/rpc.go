@@ -78,6 +78,11 @@ type RPCQualification struct {
 }
 
 const (
+	// A warm swap needs about 60 pinned reads across current and parent
+	// state. Admit the independent inputs together so tokenAddress and
+	// the header can unlock dependent reads in wave two. The node may
+	// still throttle this ceiling down.
+	primaryReadConcurrency = 56
 	rpcScalarResponseBytes = 4096
 	rpcCodeResponseBytes   = 2*(128<<10) + 4096
 	rpcHeaderResponseBytes = 2*decode.MaxFieldBytes + 16384
@@ -580,8 +585,8 @@ func NewBoundedRPCClientWithArchive(ctx context.Context, endpoint string, histor
 		return nil, nil, ErrQualification
 	}
 	transport := base.Clone()
-	transport.MaxConnsPerHost = 16
-	transport.MaxIdleConnsPerHost = 16
+	transport.MaxConnsPerHost = primaryReadConcurrency
+	transport.MaxIdleConnsPerHost = primaryReadConcurrency
 	transport.ResponseHeaderTimeout = time.Second
 	transport.MaxResponseHeaderBytes = 8192
 	archiveTransport := transport.Clone()
@@ -593,7 +598,7 @@ func NewBoundedRPCClientWithArchive(ctx context.Context, endpoint string, histor
 		// The archive window of a bundle read is three times its 15 s
 		// primary window.
 		Timeout:       45 * time.Second,
-		Transport:     &boundedRPCTransport{upstream: transport, calls: make(chan struct{}, 16), lifetime: lifetime, historical: archive, archive: archiveTransport, archiveCalls: make(chan struct{}, archiveOptions.Concurrency), archiveAttempt: archiveOptions.AttemptTimeout, primaryLimit: newNodeLimit("primary "+endpoint, 16), archiveLimit: newNodeLimit("archive "+historical, archiveOptions.Concurrency), throttleBudget: archiveOptions.ThrottleBudget},
+		Transport:     &boundedRPCTransport{upstream: transport, calls: make(chan struct{}, primaryReadConcurrency), lifetime: lifetime, historical: archive, archive: archiveTransport, archiveCalls: make(chan struct{}, archiveOptions.Concurrency), archiveAttempt: archiveOptions.AttemptTimeout, primaryLimit: newNodeLimit("primary "+endpoint, primaryReadConcurrency), archiveLimit: newNodeLimit("archive "+historical, archiveOptions.Concurrency), throttleBudget: archiveOptions.ThrottleBudget},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return ErrQualification },
 	}
 	connection, err := rpc.DialOptions(ctx, endpoint, rpc.WithHTTPClient(httpClient))
@@ -882,7 +887,7 @@ func newRPCQualification(ctx context.Context, client *ethclient.Client, o RPCOpt
 			return nil, qualificationRefusal(template.Role, discoveryKind(template.Role, template.Kind), common.Address{}, "template")
 		}
 	}
-	a := &RPCQualification{client: client, options: owned, registry: registry, manifestHash: hash, privateFixture: private, reads: &rpcReadState{calls: make(chan struct{}, 16), decimals: map[string]*rpcDecimalRead{}}}
+	a := &RPCQualification{client: client, options: owned, registry: registry, manifestHash: hash, privateFixture: private, reads: &rpcReadState{calls: make(chan struct{}, primaryReadConcurrency), decimals: map[string]*rpcDecimalRead{}}}
 	read, cancel := context.WithTimeout(ctx, owned.Timeout)
 	defer cancel()
 	chain, err := client.ChainID(read)

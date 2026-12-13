@@ -172,12 +172,12 @@ func NewCommittedSource(ctx context.Context, o CommittedOptions) (*CommittedSour
 		return nil, sourceError(IdentityError, "config", nil)
 	}
 	if o.LiveDeadline <= 0 {
-		o.LiveDeadline = 2 * time.Second
+		o.LiveDeadline = DefaultLiveDeadline
 	}
 	if o.BulkDeadline <= 0 {
 		o.BulkDeadline = 15 * time.Second
 	}
-	if o.LiveDeadline > 2*time.Second || o.BulkDeadline > 15*time.Second {
+	if o.LiveDeadline > DefaultLiveDeadline || o.BulkDeadline > 15*time.Second {
 		return nil, sourceError(InvalidError, "config", nil)
 	}
 	if o.HistoricalConcurrency == 0 {
@@ -1072,6 +1072,24 @@ func (s *CommittedSource) fetch(ctx context.Context, e *committedEndpoint, o Fet
 		r.Logs = logs
 		addresses = nil
 	}
+	if o.independentPins && !bulk {
+		// The authority independently pins every height. Only a full empty
+		// transaction list AND a zero bloom prove there is no log to query.
+		// Missing or malformed blooms take the ordinary log path.
+		if err := waitPrefetch(); err != nil {
+			return FetchResult{}, err
+		}
+		empty := true
+		for _, b := range batch {
+			if len(b.wire.Transactions) != 0 || b.wire.LogsBloom != "0x"+strings.Repeat("0", 2*ethtypes.BloomByteLength) {
+				empty = false
+				break
+			}
+		}
+		if empty {
+			addresses = nil
+		}
+	}
 	for start := 0; start < len(addresses); start += 256 {
 		end := start + 256
 		if end > len(addresses) {
@@ -1210,6 +1228,16 @@ func (s *CommittedSource) fetch(ctx context.Context, e *committedEndpoint, o Fet
 // prefetchBlockConcurrency bounds parallel block reads of one range against
 // one endpoint (below the endpoint's 16 request permits).
 const prefetchBlockConcurrency = 12
+
+const DefaultLiveDeadline = 2 * time.Second
+
+// LiveRangeLimit budgets a header wave plus room for the signed block's
+// receipts and pinned scalar reads. A single wave is the minimum useful
+// window because its headers run concurrently. Never exceed PinLive's cap.
+func LiveRangeLimit(budget, round time.Duration) int {
+	waves := budget / max(round, time.Nanosecond)
+	return min(64, prefetchBlockConcurrency*int(max(1, waves/5)))
+}
 
 // prefetchBlocks reads the range's blocks concurrently from one endpoint into
 // batch; chain-order linkage is still checked sequentially by the caller.

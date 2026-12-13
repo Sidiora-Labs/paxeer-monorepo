@@ -452,7 +452,7 @@ func (s *LiveQualifiedSource) FetchQualifiedBatch(ctx context.Context, from, to 
 		if conversionErr != nil {
 			return FetchResult{}, conversionErr
 		}
-		fetch, err := s.RPC.FetchCommitted(ctx, FetchOptions{FromBlock: fromInt642, ToBlock: toInt642}, false, discoveries)
+		fetch, err := s.RPC.FetchCommitted(ctx, FetchOptions{FromBlock: fromInt642, ToBlock: toInt642, independentPins: true}, false, discoveries)
 		if err == nil {
 			first = fetch.Blocks[from]
 		}

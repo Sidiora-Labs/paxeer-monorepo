@@ -54,11 +54,11 @@ func TestLiveSwapReadsFillWindowAndFailClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closeClient()
-	a := &RPCQualification{client: client, privateFixture: true, reads: &rpcReadState{calls: make(chan struct{}, 16)}, options: RPCOptions{Timeout: 4 * time.Second}}
+	a := &RPCQualification{client: client, privateFixture: true, reads: &rpcReadState{calls: make(chan struct{}, primaryReadConcurrency)}, options: RPCOptions{Timeout: 4 * time.Second}}
 	a.options.Manifest.Roles = map[string]deployment.Role{}
 	for i, role := range []string{valueRouter, valueSidioraPool, valueUSDL, valueEventEmitter, "ProtocolConfig", "PoolRegistry"} {
 		addr := common.BytesToAddress([]byte{byte(i + 1)})
-		id := deployment.Role{Address: addr.Hex(), Kind: valueDirect}
+		id := deployment.Role{Address: addr.Hex(), Kind: valueErc1967, ImplementationAddress: common.HexToAddress("0xff").Hex()}
 		a.options.Manifest.Roles[role] = id
 		a.options.Epochs = append(a.options.Epochs, RPCCodeEpoch{Deployment: decode.Deployment{Address: addr, Role: role}, Identity: id})
 	}
@@ -69,7 +69,13 @@ func TestLiveSwapReadsFillWindowAndFailClosed(t *testing.T) {
 	h := SwapHint{Height: 10, Block: common.HexToHash("0x10"), Parent: common.HexToHash("0x09"), Transaction: common.HexToHash("0xab"), To: a.options.Epochs[0].Deployment.Address, Data: data}
 	read, finish := a.WithLiveReads(ctx, h)
 	defer finish()
-	for range 16 {
+	// A live pass also pins its independent range view.
+	pins := make(chan error, 1)
+	go func() {
+		_, err := a.PinLive(read, 1, 10)
+		pins <- err
+	}()
+	for range primaryReadConcurrency {
 		select {
 		case <-entered:
 		case <-ctx.Done():
@@ -77,6 +83,9 @@ func TestLiveSwapReadsFillWindowAndFailClosed(t *testing.T) {
 		}
 	}
 	close(release)
+	if err := <-pins; err == nil {
+		t.Fatal("unverified pins admitted")
+	}
 	if _, err = a.StableMetadata(read, pool, h.Block); err == nil {
 		t.Fatal("unverified pool admitted")
 	}
@@ -86,7 +95,7 @@ func TestLiveSwapReadsFillWindowAndFailClosed(t *testing.T) {
 	if _, err = a.Bundle(read, h.Transaction); err == nil {
 		t.Fatal("unverified receipt admitted")
 	}
-	if peak.Load() != 16 {
+	if peak.Load() != primaryReadConcurrency {
 		t.Fatalf("peak %d", peak.Load())
 	}
 }

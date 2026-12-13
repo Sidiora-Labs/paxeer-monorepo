@@ -142,3 +142,11 @@ func TestHeadStallKeepsOnlyEndpointEligible(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveRangeBudget(t *testing.T) {
+	for _, tc := range []struct{ ms, want int }{{300, 12}, {100, 48}, {10, 64}} {
+		if got := LiveRangeLimit(DefaultLiveDeadline, time.Duration(tc.ms)*time.Millisecond); got != tc.want {
+			t.Errorf("round %dms limit %d want %d", tc.ms, got, tc.want)
+		}
+	}
+}
