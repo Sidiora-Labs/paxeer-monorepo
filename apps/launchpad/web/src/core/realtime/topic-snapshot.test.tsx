@@ -14,7 +14,7 @@ import { MarketSession } from '@/page-modules/token/market-session';
 import { MarketTradeFeed } from '@/page-modules/token/market-trade-feed';
 import { FreshnessNotice } from '@/widgets/coin/freshness-notice';
 import { createReplayUdfDatafeed, registerChartReplayTransport, type ChartFreshness } from '@/widgets/trading/udf-datafeed';
-import { CanonicalDataStream } from './data-stream';
+import { CanonicalDataStream, subscribeMarketTopics } from './data-stream';
 
 interface ServerSocket {
   send(data: string): void;
@@ -55,6 +55,9 @@ async function eventually(predicate: () => boolean, describe = () => 'Stream sta
 
 async function snapshotOrigin() {
   const requests: number[] = [];
+  const subscriptions: string[][] = [];
+  let refuse = false;
+  let latest = candle;
   let ready = false;
   let failure = { status: 404, code: 'TOPIC_NOT_STARTED', retryAfterMs: 8000 };
   const json = (response: ServerResponse, status: number, body: unknown) => {
@@ -75,7 +78,7 @@ async function snapshotOrigin() {
       const requested = (url.searchParams.get('topics') ?? '').split(',');
       const snapshot = snapshotResponse.data.snapshot;
       const entries = requested[0]?.startsWith('market.candles.')
-        ? [{ topic: requested[0], payload: candle, sequence: '1', revision: candle.revision, watermark: candleResponse.watermark }]
+        ? [{ topic: requested[0], payload: { ...latest, interval: requested[0].split('.').at(-1) }, sequence: '1', revision: latest.revision, watermark: candleResponse.watermark }]
         : snapshot.topics.filter(entry => requested.includes(entry.topic));
       json(response, 200, { ...snapshotResponse, data: { snapshot: { ...snapshot, topics: entries } } });
       return;
@@ -83,7 +86,7 @@ async function snapshotOrigin() {
     if (url.pathname === `/v2/pools/${pool}/candles`) {
       const from = Date.parse(url.searchParams.get('from') ?? '');
       const to = Date.parse(url.searchParams.get('to') ?? '');
-      const items = ready && from <= Date.parse(candle.start) && Date.parse(candle.start) < to ? [candle] : [];
+      const items = ready && from <= Date.parse(candle.start) && Date.parse(candle.start) < to ? [latest] : [];
       json(response, 200, { ...candleResponse, data: { ...candleResponse.data, items } });
       return;
     }
@@ -94,6 +97,13 @@ async function snapshotOrigin() {
   server.on('upgrade', (request, socket, head) => sockets.handleUpgrade(request, socket, head, connection => {
     connection.on('message', raw => {
       const subscribe = decodeV2Contract('Subscribe', JSON.parse(String(raw)));
+      subscriptions.push(subscribe.topics);
+      if (refuse) {
+        refuse = false;
+        connection.send(JSON.stringify({ ...wire.replayFrames[0], subscriptionId: subscribe.subscriptionId,
+          op: 'resnapshot_required', code: 'RESUME_INVALID' }));
+        return;
+      }
       for (const control of wire.replayFrames) connection.send(JSON.stringify({ ...control, subscriptionId: subscribe.subscriptionId }));
     });
   }));
@@ -102,7 +112,14 @@ async function snapshotOrigin() {
   const streamOrigin = origin.replace(/^http/, 'ws');
   const client = new SdkClient({ apiOrigin: origin, identityOrigin: origin, mediaOrigin: origin, streamOrigin, approvedStreamOrigins: [streamOrigin], production: false });
   return {
-    origin, client, requests,
+    origin, client, requests, subscriptions,
+    advance: () => {
+      latest = { ...candle, revision: '3', close: { ...candle.close, numerator: String(BigInt(candle.close.numerator) + 1n) } };
+    },
+    disconnect: (rejectResume = false) => {
+      refuse = rejectResume;
+      for (const socket of sockets.clients) socket.terminate();
+    },
     publish: () => { ready = true; },
     answer: (value: typeof failure) => { failure = value; },
     close: async () => {
@@ -297,3 +314,55 @@ async function topicNotStartedShowsEmptyTradesAndWaitingUpdates() {
   } finally { await act(async () => root.unmount()); session.close(); await fixture.close(); }
 }
 test(topicNotStartedShowsEmptyTradesAndWaitingUpdates, topicNotStartedShowsEmptyTradesAndWaitingUpdates);
+
+test.each(['resume accepted', 'resume refused', 'socket reopened', 'hidden for one minute', 'interval changed offline'])(
+  'mounted chart keeps its candle on %s', async scenario => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse(candle.start) + 30_000);
+    const fixture = await snapshotOrigin();
+    fixture.publish();
+    const states: string[] = [];
+    const ticks: number[] = [];
+    const feed = createReplayUdfDatafeed(pool, 'price', state => states.push(state.connectionStatus),
+      undefined, { apiOrigin: fixture.origin, valuationOrigin: fixture.origin }, undefined, undefined, undefined, {
+        getSnapshot: () => ({ firstStateReady: true, noTradesYet: false }),
+        subscribe: () => () => {},
+        subscribeCandles: options => subscribeMarketTopics(fixture.client, options),
+      });
+    const subscribe = (interval: string) => feed.subscribeBars({}, interval, bar => ticks.push(bar.close), 'accessible-chart');
+    try {
+      subscribe('1');
+      await eventually(() => states.at(-1) === 'live' && ticks.length === 1);
+      const minute = 'market.candles.' + pool.toLowerCase() + '.1m';
+      expect(fixture.subscriptions).toEqual([[minute]]);
+      fixture.advance();
+      states.length = 0;
+      const change = scenario === 'interval changed offline';
+      if (change || scenario === 'hidden for one minute') {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        visibility('hidden');
+        if (change) subscribe('5');
+        vi.setSystemTime(Date.now() + 60_000);
+        expect(fixture.subscriptions).toHaveLength(1);
+        Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+        visibility('visible');
+      } else {
+        if (scenario === 'socket reopened') {
+          feed.subscribeBars({}, '1', () => {}, 'widget');
+          feed.unsubscribeBars('widget');
+        }
+        fixture.disconnect(scenario === 'resume refused');
+      }
+      await eventually(() => fixture.subscriptions.length >= 2 && states.at(-1) === 'live' && ticks.length > 1,
+        () => JSON.stringify({ states, ticks, subscriptions: fixture.subscriptions }));
+      expect(fixture.subscriptions.slice(1)).toEqual(scenario === 'resume refused'
+        ? [[minute], [minute]] : [[change ? minute.replace('.1m', '.5m') : minute]]);
+      expect(fixture.requests).toHaveLength(change || scenario === 'hidden for one minute' || scenario === 'resume refused' ? 2 : 1);
+      expect(ticks.at(-1)).not.toBe(ticks[0]);
+    } finally {
+      feed.dispose();
+      Reflect.deleteProperty(document, 'hidden');
+      await fixture.close();
+    }
+  }
+);

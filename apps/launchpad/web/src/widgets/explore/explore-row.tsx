@@ -17,7 +17,7 @@ import type { ExploreRow as ExploreRowData } from './use-explore-rows';
 import { useVisible } from './use-visible';
 import { CoinIdentity } from './coin-identity';
 
-export const athUnavailableReason = "All-time high isn't tracked yet";
+export const athUnavailableReason = 'All-time high is unavailable in this list';
 
 /** The coin column stays put while the other columns scroll sideways under it. */
 export const stickyCoinCell = 'sticky left-0 z-20 bg-surface-1 md:static md:z-auto md:bg-transparent';
@@ -86,10 +86,10 @@ export interface AthCellProps {
   value: number | null;
 }
 
-/** How near the coin is to its all-time high (a short bar) and the figure; the words alone while it is not tracked. */
+/** How near the coin is to its all-time high (a short bar) and the figure; a dash when unavailable. */
 export function AthCell({ share, value }: AthCellProps) {
   if (share === null || value === null) {
-    return <span title={athUnavailableReason} className="text-sm text-text-muted">Not yet</span>;
+    return <StatDash subject="ATH" reason={athUnavailableReason} align="start" />;
   }
   return (
     <span className="inline-flex items-center gap-2">

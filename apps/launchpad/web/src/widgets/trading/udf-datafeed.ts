@@ -1731,8 +1731,14 @@ export function createReplayUdfDatafeed(
         current(sub) &&
         sub.freshness.connectionStatus === 'live' &&
         (typeof document === 'undefined' || document.visibilityState !== 'hidden')
-      )
-        fail(sub, 'Live updates are reconnecting');
+      ) {
+        // Only the shared stream owns its socket. Aborting this member
+        // would remove the candle from the next snapshot's topic union.
+        if (market?.subscribeCandles) {
+          notify(sub, 'degraded', 'Live updates are reconnecting');
+          schedulePoll(sub, true);
+        } else fail(sub, 'Live updates are reconnecting');
+      }
     }, HEARTBEAT_LIVENESS_MS);
   }
   function receiveStreamFrame(sub: ReplayChartSubscription) {
@@ -2028,25 +2034,38 @@ export function createReplayUdfDatafeed(
       const topic = 'market.candles.' + poolAddress.toLowerCase() + '.' + resolutionToWsTimeframe(sub.resolution);
       const controller = new AbortController();
       sub.operation = controller;
+      let needsCatchUp = false;
       const accept = (entry: V2ContractTypes['TopicSnapshot']['topics'][number]) => {
         if (!current(sub) || controller.signal.aborted || entry.topic !== topic) return;
         const candle = decodeV2Contract('Candle', entry.payload);
         if (entry.revision !== candle.revision) throw new Error('Chart snapshot revision mismatch');
         observe(sub, entry.watermark);
         applyCandle(sub, candle);
+        needsCatchUp = false;
       };
       const release = market.subscribeCandles({
         topics: [topic], signal: controller.signal,
-        onSnapshot: snapshot => snapshot.topics.forEach(accept),
+        onSnapshot: snapshot => {
+          needsCatchUp = true;
+          snapshot.topics.forEach(accept);
+        },
         onEvent: accept,
-        onHeartbeat: () => receiveStreamFrame(sub),
+        onHeartbeat: () => {
+          if (sub.freshness.connectionStatus !== 'live') notify(sub, 'live');
+          receiveStreamFrame(sub);
+        },
         onStatus: status => {
           if (status.state === 'live') {
             clearTimeout(sub.timer);
             sub.timer = undefined;
             notify(sub, 'live');
             receiveStreamFrame(sub);
+            if (needsCatchUp) {
+              needsCatchUp = false;
+              schedulePoll(sub, true);
+            }
           } else if (status.state === 'stale' || status.state === 'resync-required') {
+            needsCatchUp = true;
             notify(sub, 'degraded', 'Live updates are reconnecting');
             schedulePoll(sub);
           }
@@ -2348,14 +2367,19 @@ export function createReplayUdfDatafeed(
   const visible = () => {
     if (document.visibilityState === 'hidden') {
       for (const sub of subscriptions.values()) {
-        cancelReplay(sub);
+        // CanonicalDataStream suspends the socket but retains the union.
+        if (market?.subscribeCandles) clearLiveness(sub);
+        else cancelReplay(sub);
         clearTimeout(sub.timer);
         sub.timer = undefined;
       }
     } else if (document.visibilityState === 'visible') {
       marketRetryPace.retryNow(historyError);
       marketRetryPace.retryNow(annotationError);
-      bindingChanged();
+      if (!market?.subscribeCandles) bindingChanged();
+      else for (const sub of subscriptions.values()) {
+        if (sub.waitingForCandle) schedulePoll(sub, true);
+      }
       if (visibleCandles.size) void reconcileMarkers();
     }
   };

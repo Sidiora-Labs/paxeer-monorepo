@@ -349,7 +349,7 @@ describe('explore table', () => {
     // The change is coloured text with no chip behind it.
     expect(change.textContent).toContain('4.5%');
     expect(change.querySelector('[class*="bg-"]')).toBeNull();
-    expect(ath.textContent).toBe('Not yet');
+    expect(ath.textContent).toBe('—');
     expect(age.textContent).not.toBe('');
     // 1h volume, traders and trades are not served: the not-available mark with its reason, never a zero.
     for (const cell of [volume, traders, trades]) {
@@ -439,13 +439,13 @@ describe('explore table', () => {
     expect(line.getAttribute('class')).toContain('stroke-text-faint');
   });
 
-  it('athCellShowsWordsWithoutAnEmptyBar', async () => {
+  it('athCellShowsDashWithoutAnEmptyBar', async () => {
     const AthCell = (rowModule as unknown as { AthCell: React.ComponentType<Record<string, unknown>> }).AthCell;
     expect(AthCell).toBeTypeOf('function');
     const untracked = await mount(<AthCell share={null} value={null} />);
     expect(untracked.querySelector('progress')).toBeNull();
-    expect(untracked.textContent).toBe('Not yet');
-    expect(untracked.firstElementChild!.className).toContain('text-text-muted');
+    expect(untracked.textContent).toBe('—');
+    expect(untracked.querySelector('[data-unavailable]')?.getAttribute('aria-label')).toContain('ATH');
     const tracked = await mount(<AthCell share={64} value={20_000} />);
     expect(tracked.querySelector('progress')).not.toBeNull();
     expect(tracked.textContent).toContain('$20K');
