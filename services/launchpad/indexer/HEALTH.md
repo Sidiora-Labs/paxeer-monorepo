@@ -83,3 +83,9 @@ seconds, `canonical range committed`, with `from`, `to`, `blocks`, `ms` (wall
 time since the previous line), `requests` (node requests sent), `retries`,
 `rateLimited` (refusals received), `inconsistentAnswers` and `failedBatches`
 for that interval. The ingest rate is `blocks / ms * 1000`.
+
+The ten-second interval limits logging only. `lastPassMs` measures the last
+successful pass from head request through processing, and `lastPassBlocks`
+counts that pass alone. The interval request counters cover the qualification
+transport. They exclude the independent committed-source client and cannot
+be used to calculate RPC latency.

@@ -306,11 +306,33 @@ func DiscoveredAddressEpochs(authority *receipt.RPCQualification, manifestDigest
 // qualified once more with the grown discovery set.
 func qualifyWithDiscoveries(ctx context.Context, authority *receipt.RPCQualification, manifestDigest string, from, to uint64, prefix string, fetch func([]AddressEpoch) (FetchResult, error)) (store.CanonicalBatch, []*receipt.QualifiedReceipt, error) {
 	before := DiscoveredAddressEpochs(authority, manifestDigest)
-	result, err := fetch(before)
+	var qualifier batchQualifier = authority
+	var result FetchResult
+	var err error
+	if prefix == "live-" {
+		// Read both views concurrently but join before applying discoveries.
+		read, cancel := context.WithCancel(ctx)
+		defer cancel()
+		done := make(chan error, 1)
+		go func() {
+			pins, e := authority.PinLive(read, from, to)
+			qualifier = pins
+			done <- e
+		}()
+		result, err = fetch(before)
+		if err != nil {
+			cancel()
+		}
+		if pinErr := <-done; err == nil {
+			err = pinErr
+		}
+	} else {
+		result, err = fetch(before)
+	}
 	if err != nil {
 		return store.CanonicalBatch{}, nil, err
 	}
-	batch, qualified, err := qualifyFetch(ctx, result, authority, from, to, prefix)
+	batch, qualified, err := qualifyFetch(ctx, result, qualifier, from, to, prefix)
 	if err == nil || !errors.Is(err, receipt.ErrBinding) {
 		return batch, qualified, err
 	}
@@ -321,7 +343,7 @@ func qualifyWithDiscoveries(ctx context.Context, authority *receipt.RPCQualifica
 	if result, err = fetch(after); err != nil {
 		return store.CanonicalBatch{}, nil, err
 	}
-	return qualifyFetch(ctx, result, authority, from, to, prefix)
+	return qualifyFetch(ctx, result, qualifier, from, to, prefix)
 }
 
 func (s *HistoricalQualifiedSource) FetchQualifiedBatch(ctx context.Context, from, to uint64) (store.CanonicalBatch, []*receipt.QualifiedReceipt, error) {
@@ -445,7 +467,12 @@ func (s *LiveQualifiedSource) FetchQualifiedBatch(ctx context.Context, from, to 
 	}
 	return batch, qualified, nil
 }
-func qualifyFetch(ctx context.Context, historical FetchResult, authority *receipt.RPCQualification, from, to uint64, prefix string) (store.CanonicalBatch, []*receipt.QualifiedReceipt, error) {
+
+type batchQualifier interface {
+	QualifiedBatch(context.Context, store.CanonicalBatch) ([]*receipt.QualifiedReceipt, error)
+}
+
+func qualifyFetch(ctx context.Context, historical FetchResult, authority batchQualifier, from, to uint64, prefix string) (store.CanonicalBatch, []*receipt.QualifiedReceipt, error) {
 	var batch store.CanonicalBatch
 	if !historical.Complete {
 		return batch, nil, sourceError(IncompleteError, "historical-qualified", nil)

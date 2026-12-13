@@ -291,6 +291,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 				size = max(1, size/2)
 			}
 		}
+		started := time.Now()
 		head, err := p.deps.Head.Head(ctx)
 		if err != nil {
 			p.deps.Logger.Error("get head failed, retrying", slog.String("err", err.Error()))
@@ -301,7 +302,8 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 		}
 		from := last + 1
 		if from > head {
-			if !sleep(ctx, p.deps.PollInterval) {
+			// Poll start-to-start. A slow head read already spent this interval.
+			if wait := p.deps.PollInterval - time.Since(started); wait > 0 && !sleep(ctx, wait) {
 				return ctx.Err()
 			}
 			continue
@@ -327,6 +329,10 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 				size = max(1, size/2)
 			}
 			delay := 5 * time.Second
+			var sourceErr *source.SourceError
+			if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &sourceErr) && sourceErr.Kind == source.TimeoutError {
+				delay = p.deps.PollInterval
+			}
 			if errors.Is(err, store.ErrFenced) {
 				delay = canonicalLeaseRetryInterval
 			}
@@ -337,7 +343,7 @@ func (p *Processor) Run(ctx context.Context) (result error) {
 		}
 		size = min(p.deps.BatchSize, size*2)
 		last = to
-		progress.committed(p.deps.Logger, from, to)
+		progress.committed(p.deps.Logger.With("lastPassMs", time.Since(started).Milliseconds(), "lastPassBlocks", to-from+1), from, to)
 	}
 }
 

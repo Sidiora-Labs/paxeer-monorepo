@@ -433,9 +433,40 @@ func makeFill(ctx context.Context, a Qualification, b Bundle, env *decode.Decode
 	if pool == (common.Address{}) || pool == l.Address {
 		return f, ErrQualification
 	}
-	meta, err := a.StableMetadata(ctx, pool, bundleBlockHash(b))
+	authorityBundle, err := clone(b)
 	if err != nil {
-		return f, fmt.Errorf("%w: pool %s metadata: %v", ErrQualification, pool, err)
+		return f, err
+	}
+	lIndexUint322, conversionErr := checked.Convert[uint32](l.Index)
+	if conversionErr != nil {
+		return accounting.FillV1{}, conversionErr
+	}
+	var meta StablePoolMetadata
+	var execution accounting.ExecutionPolicy
+	metadata := func() error {
+		var err error
+		meta, err = a.StableMetadata(ctx, pool, bundleBlockHash(b))
+		if err != nil {
+			return fmt.Errorf("%w: pool %s metadata: %v", ErrQualification, pool, err)
+		}
+		return nil
+	}
+	policy := func() error {
+		var err error
+		execution, err = a.ExecutionPolicy(ctx, authorityBundle, lIndexUint322)
+		if err != nil {
+			return fmt.Errorf("%w: execution policy: %v", ErrQualification, err)
+		}
+		return nil
+	}
+	// Only the RPC authority guarantees concurrency-safe, block-pinned reads.
+	if _, ok := a.(*RPCQualification); ok {
+		err = parallelReads(metadata, policy)
+	} else if err = metadata(); err == nil {
+		err = policy()
+	}
+	if err != nil {
+		return f, err
 	}
 	if meta.Pool != pool || meta.BlockHash != bundleBlockHash(b) || meta.Token == (common.Address{}) || meta.Settlement == (common.Address{}) || meta.Token == meta.Settlement || meta.SettlementDecimals != 6 || meta.ABIRevision != env.ABIRevision {
 		return f, fmt.Errorf("%w: pool metadata binding: pool=%s block=%s token=%s settlement=%s decimals=%d ABI=%s, Swap ABI=%s", ErrQualification, meta.Pool, meta.BlockHash, meta.Token, meta.Settlement, meta.SettlementDecimals, meta.ABIRevision, env.ABIRevision)
@@ -455,18 +486,6 @@ func makeFill(ctx context.Context, a Qualification, b Bundle, env *decode.Decode
 	fee, ok := env.Event.Args["fee"].(string)
 	if !ok {
 		return f, ErrQualification
-	}
-	authorityBundle, err := clone(b)
-	if err != nil {
-		return f, err
-	}
-	lIndexUint322, conversionErr := checked.Convert[uint32](l.Index)
-	if conversionErr != nil {
-		return accounting.FillV1{}, conversionErr
-	}
-	execution, err := a.ExecutionPolicy(ctx, authorityBundle, lIndexUint322)
-	if err != nil {
-		return f, fmt.Errorf("%w: execution policy: %v", ErrQualification, err)
 	}
 	execution, err = clone(execution)
 	if err != nil || accounting.ValidateExecutionPolicy(execution) != nil {
