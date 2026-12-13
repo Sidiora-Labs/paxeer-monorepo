@@ -2,7 +2,7 @@
 import { usePriceInput } from './use-price-input';
 import { boundedRead, canReadPrice, onPriceVisibility, priceUnavailable } from './transaction-controls/quote-refresh';
 import { useExactPermits } from './permit-preference';
-import { onReceipt, onStreamTrade, publishReceipt } from '@/core/market/live-fill';
+import { publishReceipt } from '@/core/market/live-fill';
 import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { useState,useEffect,useMemo,useRef,useCallback } from 'react';
 import { useAccount,usePublicClient,useSwitchChain,useWalletClient } from 'wagmi';
@@ -99,70 +99,36 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
     route && hasAmount && parsedAmount !== undefined ? { ...route, inputRaw: parsedAmount } : undefined,
   [route, hasAmount, parsedAmount]);
   const presets = buyPresets?.join(',');
-  const outstanding = state.attempts.some(update => !update.receipt &&
-    !['replaced', 'cancelled', 'changed_action'].includes(update.state));
-  const warmOrder = (hasAmount || !!presets) && !outstanding && !state.batch;
+  const warmIntent = () => {
+    if (home?.registryNumber === 0) journey?.warmIntent();
+  };
+  const reviewHead = balances.reviewHead;
   useEffect(() => {
-    if (!journey || !route || home?.registryNumber !== 0 || !warmOrder) return;
-    const contexts = route.isBuy && presets ? [...new Set(presets.split(','))].slice(0, 4).flatMap(amount => {
+    if (!journey || home?.registryNumber !== 0) return;
+    journey.reviewHead = reviewHead;
+    return () => { journey.reviewHead = undefined; };
+  }, [journey, home, reviewHead]);
+  // A single initial preset sample keeps instant buy available. No timer,
+  // fill subscription or visibility poll runs for an empty panel.
+  useEffect(() => {
+    if (!journey || !route?.isBuy || !presets || home?.registryNumber !== 0 ||
+        journey.pending || !canReadPrice()) return;
+    const contexts = [...new Set(presets.split(','))].slice(0, 4).flatMap(amount => {
       const inputRaw = parseAmount(amount, 6).parsedRaw;
       return inputRaw && inputRaw > 0n ? [{ ...route, inputRaw }] : [];
-    }) : [];
-    let controller = new AbortController();
-    let reading = false;
-    let lastHeight: bigint | undefined;
-    let warmedAt = 0;
-    const refresh = async () => {
-      if (reading || !canReadPrice() || journey.state.signing) return;
-      const { signal } = controller;
-      reading = true;
-      try {
-        const head = boundedRead(signal, scope =>
-          journey.provider.publicClient.scope({ signal: scope }).getBlockNumber({ cacheTime: 0 }));
-        // Start the first preset reads alongside the head and balances.
-        const initial = contexts.length > 0 && warmedAt === 0;
-        if (initial) journey.provider.warmPresets(contexts, signal, head);
-        const height = await head;
-        if (signal.aborted || document.hidden) return;
-        // A head crossing the click must not enqueue another four RPCs.
-        if (journey.state.signing) return;
-        const now = Date.now();
-        journey.provider.prepareSlots(height, signal, now);
-        if (contexts.length && (lastHeight !== height || now - warmedAt >= 25000)) {
-          if (!initial) journey.provider.warmPresets(contexts, signal, height);
-          lastHeight = height;
-          warmedAt = now;
-        }
-      } catch {
-        // A missed update leaves the normal quote and latest inspection available.
-      } finally {
-        if (!signal.aborted) reading = false;
-      }
-    };
-    const changed = (pool: string) => {
-      if (pool.toLowerCase() !== route.pool.toLowerCase()) return;
-      lastHeight = undefined;
-      void refresh();
-    };
-    const stopStream = onStreamTrade(row => changed(row.poolAddress));
-    const stopReceipt = onReceipt(({ row }) => changed(row.poolAddress));
-    const stopVisibility = onPriceVisibility(() => {
-      controller.abort();
-      controller = new AbortController();
-      reading = false;
-      warmedAt = 0;
-      void refresh();
     });
-    const timer = setInterval(refresh, PAXEER_BLOCK_MS);
-    void refresh();
-    return () => {
-      clearInterval(timer);
-      controller.abort();
-      stopStream();
-      stopReceipt();
-      stopVisibility();
-    };
-  }, [journey, route, presets, home, warmOrder]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const head = boundedRead(signal, scope =>
+      journey.provider.publicClient.scope({ signal: scope }).getBlockNumber({ cacheTime: 0 }));
+    journey.provider.warmPresets(contexts, signal, head);
+    void head.then(height => {
+      if (!signal.aborted && canReadPrice() && !journey.pending)
+        journey.provider.prepareSlots(height, signal, Date.now());
+    }, () => {});
+    const stop = onPriceVisibility(() => { if (!canReadPrice()) controller.abort(); });
+    return () => { controller.abort(); stop(); };
+  }, [journey, route, presets, home]);
   useEffect(() => { journey?.setContext(context); }, [journey, context]);
   // Allowance is a hint for preparing the button. It depends on the asset
   // and wallet, never the amount. Execution checks it again at the press.
@@ -182,20 +148,24 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
   const quoteNow = Date.now();
   const {quote,staleQuote,priceMoved,staleQuoteCause}=currentTradeQuote(state,context,quoteNow);
   const needsApproval=!callerPayment&&hasAmount&&(allowance!==null&&parsedAmount!==undefined&&allowance<parsedAmount);const unresolved=!!state.batch||state.attempts.some(attempt=>!attempt.receipt&&!['cancelled','replaced','changed_action'].includes(attempt.state));const isPending=state.signing||unresolved||homePending;
-  const balancesFresh=balanceTimestamp!==undefined&&!balanceError&&clock-balanceTimestamp<=10000;
-  // Balance evidence expires at 10 s independently of the price. Keep an
-  // active order actionable without making the price button reload balances.
+  // Paxeer renews both hints with the quote. The press independently
+  // verifies spendable balance in the exact execution simulation.
+  const local = home?.registryNumber === 0;
+  const balancesFresh = balanceTimestamp !== undefined && !balanceError &&
+    clock - balanceTimestamp <= (local ? 15000 : 10000);
   useEffect(() => {
-    if (!hasAmount || isPending) return;
-    const timer = setInterval(() => { if (canReadPrice()) refreshBalances(); }, 9000);
+    if (!hasAmount || isPending || local) return;
+    const timer = setInterval(() => {
+      if (canReadPrice() && !journey?.pending) refreshBalances();
+    }, 9000);
     return () => clearInterval(timer);
-  }, [hasAmount, isPending, refreshBalances]);
-  // Refresh on intent, including an amount that exceeds a previously read balance.
+  }, [hasAmount, isPending, local, journey, refreshBalances]);
   const lastRead = useRef(balanceTimestamp);
   lastRead.current = balanceTimestamp;
   useEffect(() => {
-    if (amount && lastRead.current !== undefined && Date.now() - lastRead.current > 9000) refreshBalances();
-  }, [amount, isBuy, refreshBalances]);
+    if (amount && !journey?.pending && canReadPrice() &&
+        lastRead.current !== undefined && Date.now() - lastRead.current > 9000) refreshBalances();
+  }, [amount, isBuy, journey, refreshBalances]);
   const [prepared,setPrepared]=useState<Awaited<ReturnType<TradeJourney['prepareOrder']>>>();
   useEffect(()=>{
     setPrepared(undefined);
@@ -220,13 +190,13 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
       const scope=session.capture();
       if(home?.registryNumber){
         if(!walletClient||!address)throw new Error('Connect wallet to trade.');
-        setHomePending(true);
+        journey.setHomePending(true);setHomePending(true);
         try{
           if(needsApproval)await approveHomeChainTrade(walletClient,home,address,getAddress(context.token),deployment!.spender,(1n<<256n)-1n);
           session.assertCurrent(scope,true);
           if(homeOrder.current!==context||!executableQuote(quote,context,Date.now()))throw new Error("Order changed.");
           const minimum=minimumOutput(quote.outputRaw,slippageBps);const receipt=await submitHomeChainTrade(walletClient,home,address,getAddress(context.router),deployment!.spender,getAddress(context.pool),getAddress(context.token),context.inputRaw,minimum,BigInt(Math.floor(Date.now()/1000)+360),quote.expiresAt,context.isBuy);const fill=homeTradeFill(receipt,{emitter:swapRecordWriter(deployment!),pool:getAddress(context.pool),account:address,isBuy:context.isBuy,amount:context.inputRaw,minimum});setRefresh(v=>v+1);setAmount('');setToastData({type:isBuy?'buy':'sell',inputAmount:formatUnits(context.inputRaw,isBuy?6:info?.decimals??0),inputSymbol:isBuy?'USDL':'Token',outputAmount:formatUnits(fill.amountOut,isBuy?info?.decimals??0:6),outputSymbol:isBuy?'Token':'USDL',newUsdlBalance:null,newTokenBalance:null,tokenName:'Token',txHash:receipt.transactionHash,feeRaw:fill.fee.toString(),feeAsset:{...tradeFeeAsset(context.isBuy,deployment!.usdl,getAddress(info!.token),info!.decimals),symbol:context.isBuy?'USDL':undefined},receiptHeight:receipt.blockNumber.toString(),historyUpdating:true});
-        }finally{setHomePending(false);}
+        }finally{journey.setHomePending(false);setHomePending(false);}
       }else{
         if(!prepared||prepared.quote!==quote||prepared.bps!==slippageBps)return;
         await prepared.submit(scope);
@@ -235,7 +205,7 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
     }catch(error){
       setTransactionError(isWalletRefusal(error)?failureReason(error):homeChainMessage(error));
     }finally{
-      refreshAllowance(v => v + 1);
+      if (needsApproval && !journey.pending) refreshAllowance(v => v + 1);
       if(needsApproval&&!prepared?.atomic)journey.requote();
     }
   },[journey,context,quote,funded,balancesFresh,isPending,preparing,session,home,walletClient,address,needsApproval,deployment,slippageBps,isBuy,info,prepared]);
@@ -257,8 +227,6 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
         trackEvent('trade_submitted', { side: 'buy' });
       } catch (error) {
         setTransactionError(isWalletRefusal(error) ? failureReason(error) : homeChainMessage(error));
-      } finally {
-        refreshAllowance(v => v + 1);
       }
     })();
     return true;
@@ -270,7 +238,7 @@ export function useTradePanel({poolAddress, buyPresets}:UseTradePanelArgs){
   const handleSellPct=(pct:number)=>{if(tokenBalance!==null&&info&&Number.isInteger(pct)&&pct>=0&&pct<=100)setAmount(formatUnits(tokenBalance*BigInt(pct)/100n,info.decimals));};
   const handleMax=()=>{if(activeBalance!==null&&inputDecimals!==undefined)setAmount(formatUnits(activeBalance,inputDecimals));};
   const estOutput=quote&&info?formatUnits(quote.outputRaw,isBuy?info.decimals:6):null;let minOut:string|undefined;try{if(quote)minOut=minimumOutput(quote.outputRaw,slippageBps).toString();}catch{}
-  return {tryInstantBuy,poolInspectionPending:!!provider&&!info&&!transactionError&&!priceError,balanceTimestamp,balanceError,balancesFresh,staleQuote,priceMoved,staleQuoteCause,quoteRequesting:!priceError&&(preparing||state.quoteStatus==='requesting'),retryQuote:()=>{
+  return {tryInstantBuy,warmIntent,poolInspectionPending:!!provider&&!info&&!transactionError&&!priceError,balanceTimestamp,balanceError,balancesFresh,staleQuote,priceMoved,staleQuoteCause,quoteRequesting:!priceError&&(preparing||state.quoteStatus==='requesting'),retryQuote:()=>{
     setTransactionError(null);
     if (failedInput) failedInput.retry();
     else journey?.requote();

@@ -85,20 +85,20 @@ it('keeps the exact executable quote during renewal and abandons the renewal on 
 it('times out a non-cooperative first read and recovers on the first retry', async () => {
   read.mockImplementationOnce(hang);
   journey.setContext(context);
-  await advance(2249);
+  await advance(1749);
   expect(read.mock.calls[0][1]?.aborted).toBe(true);
   expect(read).toHaveBeenCalledTimes(1);
   await advance(1);
   expect(journey.state.quoteStatus).toBe('executable');
 });
 
-it('ends the spinner by 6750 ms and keeps the message until a slow retry succeeds', async () => {
+it('ends the spinner by 5250 ms and keeps the message until a slow retry succeeds', async () => {
   read.mockImplementationOnce(hang).mockImplementationOnce(hang).mockImplementationOnce(hang);
   journey.setContext(context);
-  await advance(6751);
+  await advance(5251);
   expect(read).toHaveBeenCalledTimes(3);
   expect(journey.state).toMatchObject({ quoteStatus: 'unavailable', quoteError: priceUnavailable });
-  await advance(2198);
+  await advance(1498);
   expect(journey.state.quoteError).toBe(priceUnavailable);
   await advance(1);
   expect(journey.state.quote).toBeDefined();
@@ -163,4 +163,63 @@ it('Refresh reads one quote without resetting home, pool, balances or journey', 
   } finally {
     await act(async () => root.unmount());
   }
+});
+
+it('pauses renewal, balance snapshots and intent from signing through receipt settlement', async () => {
+  const hash = zeroHash;
+  let settle!: () => void;
+  const receipt = new Promise(resolve => {
+    settle = () => resolve({ transactionHash: hash, status: 'success', blockNumber: 43n });
+  });
+  const warm = vi.fn();
+  const balance = vi.fn(async () => 42n);
+  Object.assign(journey.provider, {
+    warmIntent: warm, submittedPools: new Map(), fills: new Map(), readReceipt: () => receipt,
+  });
+  journey.reviewHead = balance;
+  read.mockImplementation(async order => {
+    await journey.reviewHead?.(new AbortController().signal);
+    return price(order);
+  });
+  journey.setContext(context);
+  await advance(1);
+  const signal = new AbortController().signal;
+  const order = await journey.prepareOrder(journey.state.quote!, 100, maxUint256, signal);
+  let sign!: () => void;
+  wallet.request.mockReturnValueOnce(new Promise(resolve => { sign = () => resolve(hash); }));
+  const submission = order.submit({ account: sender, signal, chainId: 125, sessionEpoch: 1 });
+  await advance(renewAfter);
+  expect(journey.state.signing).toBe(true);
+  sign();
+  await submission;
+  expect(journey.state.signing).toBe(false);
+  expect(journey.pending).toBe(true);
+  journey.warmIntent();
+  journey.requote();
+  await advance(9100);
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(balance).toHaveBeenCalledTimes(1);
+  expect(warm).not.toHaveBeenCalled();
+  settle();
+  await advance(5);
+  expect(journey.pending).toBe(false);
+  expect(balance).toHaveBeenCalledTimes(2);
+});
+
+it('prepares evidence on renewal and intent without polling between blocks', async () => {
+  const slots = vi.fn(), intent = vi.fn();
+  Object.assign(journey.provider, { prepareSlots: slots, warmIntent: intent });
+  journey.setContext(context);
+  await advance(renewAfter - 1);
+  expect(slots).toHaveBeenCalledTimes(1);
+  journey.warmIntent();
+  expect(intent).toHaveBeenCalledTimes(1);
+  await advance(2);
+  expect(slots).toHaveBeenCalledTimes(2);
+  hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  journey.warmIntent();
+  await advance(90000);
+  expect(slots).toHaveBeenCalledTimes(2);
+  expect(intent).toHaveBeenCalledTimes(1);
 });

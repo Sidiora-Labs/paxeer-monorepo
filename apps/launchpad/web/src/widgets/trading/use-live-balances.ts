@@ -6,7 +6,10 @@ import { PAXEER_BLOCK_MS } from '@/core/chain-timing';
 import { onReceipt, onStreamTrade } from '@/core/market/live-fill';
 import { failureReason } from './transaction-controls/runtime';
 
-export interface BalanceReader { readBalance(token: Address, account: Address, blockNumber?: bigint, signal?: AbortSignal): Promise<bigint> }
+export interface BalanceReader {
+  reviewBalances?(usdl: Address, token: Address, account: Address, signal: AbortSignal): Promise<{height: bigint; usdl: bigint; token: bigint}>;
+  readBalance(token: Address, account: Address, blockNumber?: bigint, signal?: AbortSignal): Promise<bigint>;
+}
 
 export function authenticatedFor(walletSelected: boolean, connected: string | null | undefined, sessionWallet: string | null | undefined): boolean {
   return walletSelected && !!connected && !!sessionWallet && connected.toLowerCase() === sessionWallet.toLowerCase();
@@ -18,6 +21,7 @@ export interface LiveBalances {
   observedAt: number | undefined;
   error: string | undefined;
   refresh(): void;
+  reviewHead(signal: AbortSignal): Promise<bigint> | undefined;
 }
 
 export interface LiveBalanceArgs {
@@ -31,7 +35,7 @@ export interface LiveBalanceArgs {
 }
 
 const empty = { usdl: null, token: null, observedAt: undefined, error: undefined };
-type Reading = Omit<LiveBalances, 'refresh'>;
+type Reading = Omit<LiveBalances, 'refresh' | 'reviewHead'>;
 
 // The header and panel can observe the same receipt. Share only simultaneous,
 // immutable block reads on chain 125, never cache a latest balance.
@@ -47,6 +51,7 @@ function readPinned(reader: BalanceReader, asset: Address, owner: Address, heigh
 
 export function useLiveBalances({ reader, usdl, token, account, enabled, scope = '', header = false }: LiveBalanceArgs): LiveBalances {
   const [state, setState] = useState<Reading & { key?: string; reader?: BalanceReader }>(empty);
+  const reviewRef = useRef<LiveBalances['reviewHead']>(() => undefined);
   const refreshRef = useRef<() => void>(() => {});
   const key = enabled && account && usdl && (token || header) ? [account, usdl, token, scope].join('|').toLowerCase() : '';
 
@@ -126,6 +131,22 @@ export function useLiveBalances({ reader, usdl, token, account, enabled, scope =
       if (row.sender.toLowerCase() !== account.toLowerCase() || confirmed.has(row.position.transactionHash.toLowerCase())) return;
       if (!proof) void refresh();
     });
+    // Share the renewal's head read with both balance hints. A pinned
+    // receipt reconciliation always takes priority over a latest snapshot.
+    reviewRef.current = signal => {
+      if (!reader.reviewBalances || !token || controller || proof || !visible() || signal.aborted) return;
+      const current = controller = new AbortController();
+      const abort = () => current.abort();
+      signal.addEventListener('abort', abort, { once: true });
+      return reader.reviewBalances(usdl, token, account, current.signal).then(snapshot => {
+        current.signal.throwIfAborted();
+        commit({ usdl: snapshot.usdl, token: snapshot.token, observedAt: Date.now(), error: undefined });
+        return snapshot.height;
+      }).finally(() => {
+        signal.removeEventListener('abort', abort);
+        if (controller === current) controller = undefined;
+      });
+    };
     refreshRef.current = wake;
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('focus', wake);
@@ -137,6 +158,7 @@ export function useLiveBalances({ reader, usdl, token, account, enabled, scope =
       release();
       stream();
       refreshRef.current = () => {};
+      reviewRef.current = () => undefined;
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('focus', wake);
       window.removeEventListener('online', wake);
@@ -145,5 +167,6 @@ export function useLiveBalances({ reader, usdl, token, account, enabled, scope =
   }, [key, reader, account, token, usdl]);
 
   const refresh = useCallback(() => refreshRef.current(), []);
-  return key && state.key === key && state.reader === reader ? { ...state, refresh } : { ...empty, refresh };
+  const reviewHead = useCallback((signal: AbortSignal) => reviewRef.current(signal), []);
+  return { ...(key && state.key === key && state.reader === reader ? state : empty), refresh, reviewHead };
 }

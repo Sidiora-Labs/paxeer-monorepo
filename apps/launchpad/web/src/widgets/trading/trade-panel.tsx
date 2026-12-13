@@ -324,7 +324,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
           <fieldset className="min-w-0 space-y-2 p-0 border-0">
             <legend className="sr-only">{t.isBuy ? 'Buy' : 'Sell'} {tokenSymbol}</legend>
 
-            <AmountInput
+            <AmountInput onBlur={t.hasAmount ? t.warmIntent : undefined}
               look="field"
               currencySign={displayUnit === 'USDL' ? '$' : null}
               amount={displayValue}
@@ -345,7 +345,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
               decimals={t.isBuy ? t.inputDecimals : t.tokenDecimals}
               amount={t.amount}
               unit={spendSymbol}
-              onSelect={t.isBuy ? onBuyShare : onSellPct}
+              onSelect={pct => { t.warmIntent?.(); (t.isBuy ? onBuyShare : onSellPct)(pct); }}
             />
 
             <BalanceLine
@@ -381,7 +381,7 @@ export default function TradePanel({ poolAddress, presentation = 'rail', onClose
           ))}
         </div>
 
-        <TradeMainAction state={action} side={side} onClick={onAction} size={presentation === 'sheet' ? 'lg' : 'md'} />
+        <TradeMainAction onIntent={t.warmIntent} state={action} side={side} onClick={onAction} size={presentation === 'sheet' ? 'lg' : 'md'} />
 
         {t.permit && t.needsApproval && (
           <p className="text-xs text-text-muted" role="status">

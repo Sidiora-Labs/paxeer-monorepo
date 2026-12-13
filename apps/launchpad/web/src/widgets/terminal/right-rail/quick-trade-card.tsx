@@ -132,6 +132,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
     if (instant) setArmed({ side, amount, at: Date.now() });
   };
   const onBuyPreset = (amount: string) => {
+    t.warmIntent?.();
     t.setAmount(amount);
     if (instant && t.tryInstantBuy?.(amount)) {
       setArmed(null);
@@ -139,6 +140,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
     } else arm(amount);
   };
   const onSellPreset = (pct: number) => {
+    t.warmIntent?.();
     t.handleSellPct(pct);
     if (instant && t.tokenBalance !== null && t.tokenAddress !== null) arm(formatUnits((t.tokenBalance * BigInt(pct)) / 100n, t.tokenDecimals));
   };
@@ -162,7 +164,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
         />
         <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
           <legend className="sr-only">{t.isBuy ? 'Buy' : 'Sell'} {tokenSymbol}</legend>
-          <AmountInput amount={t.amount} onChange={value => { setArmed(null); t.setAmount(value); }} inputDecimals={t.inputDecimals} inputSymbol={t.isBuy ? 'USDL' : tokenSymbol} errorCode={t.amountError} />
+          <AmountInput onBlur={t.hasAmount ? t.warmIntent : undefined} amount={t.amount} onChange={value => { setArmed(null); t.setAmount(value); }} inputDecimals={t.inputDecimals} inputSymbol={t.isBuy ? 'USDL' : tokenSymbol} errorCode={t.amountError} />
           {t.isBuy ? (
             <div role="group" aria-label="Preset USDL amounts" className="grid grid-cols-4 gap-1">
               {preset.buyAmounts.map((amount, index) => (
@@ -210,7 +212,7 @@ export function QuickTradeCard({ poolAddress, preset, onSlippageChange, initialS
 
         {action.kind === 'connect' || action.kind === 'sign-in'
           ? <Button variant="inverse" size="lg" fullWidth onClick={onAction}>{actionLabel(action)}</Button>
-          : <ActionButton state={action} side={side} onClick={onAction} />}
+          : <ActionButton onIntent={t.warmIntent} state={action} side={side} onClick={onAction} />}
         {t.permit && t.needsApproval && <p className="text-xs text-text-muted">{t.prompt === 'order' || t.permitReady ? 'Permit signed. Confirm the sale in your wallet.' : permissionText(tokenSymbol, t.amount, t.exactPermits)}</p>}
         <FeeFooter feePercent={t.feePercent} slippageBps={t.slippageBps} feeComponentsRaw={t.feeAmt} />
         <TransactionStatus journey={t.journey} state={t.journeyState} compact />

@@ -89,6 +89,33 @@ export class TradeJourney {
   private quoteTimer?: ReturnType<typeof setTimeout>;
   private ageTimer?: ReturnType<typeof setTimeout>;
   private refreshAfterSigning = false;
+  private evidence?: AbortController;
+  private homePending = false;
+  reviewHead?: (signal: AbortSignal) => Promise<bigint> | undefined;
+  get pending() {
+    return this.homePending || this.state.signing || !!this.state.batch ||
+      this.state.attempts.some(update => !update.receipt &&
+        !['cancelled', 'replaced', 'changed_action'].includes(update.state));
+  }
+  setHomePending(value: boolean) {
+    this.homePending = value;
+    if (value) this.stopQuote();
+    else this.resumeQuote();
+  }
+  private resumeQuote() {
+    if (this.pending) return;
+    if (this.refreshAfterSigning) {
+      this.refreshAfterSigning = false;
+      this.requote();
+    } else if (this.state.quote || this.state.quoteStatus === 'requesting') {
+      this.scheduleQuote(this.state.quote);
+    }
+  }
+  warmIntent() {
+    if (this.closed || this.pending || !canReadPrice()) return;
+    this.evidence ??= new AbortController();
+    this.provider.warmIntent(this.evidence.signal);
+  }
   private stopRead?: () => void;
   private readonly stopVisibility: () => void;
   private closed = false;
@@ -110,7 +137,8 @@ export class TradeJourney {
   ) {
     this.store = new PendingAttemptStore(storage, account);
     this.stopVisibility = onPriceVisibility(() => {
-      if (!this.context || this.state.signing) return;
+      if (!canReadPrice()) this.stopQuote();
+      if (!this.context || this.pending || !canReadPrice()) return;
       this.stopQuote();
       if (canReadPrice()) this.requote();
     });
@@ -188,14 +216,10 @@ export class TradeJourney {
     if (this.closed) return;
     // The signing path checks the exact object the user reviewed. A refresh
     // must never replace it between simulation and wallet dispatch.
-    if (change.signing) this.stopQuote();
+    const wasPending = this.pending;
     this._state = { ...this._state, ...change };
-    if (change.signing === false) {
-      if (this.refreshAfterSigning) {
-        this.refreshAfterSigning = false;
-        this.requote();
-      } else if (this.state.quote || this.state.quoteStatus === 'requesting') this.scheduleQuote(this.state.quote);
-    }
+    if (!wasPending && this.pending) this.stopQuote();
+    if (wasPending && !this.pending) this.resumeQuote();
     for (const listener of this.listeners) listener();
   }
   selectPreset(context: TradeContext) {
@@ -224,6 +248,8 @@ export class TradeJourney {
     this.scheduleQuote();
   }
   private stopQuote() {
+    this.evidence?.abort();
+    this.evidence = undefined;
     clearTimeout(this.quoteTimer);
     clearTimeout(this.ageTimer);
     this.stopRead?.();
@@ -232,7 +258,7 @@ export class TradeJourney {
   }
   private scheduleQuote(quote?: QuoteEnvelope, immediate = false) {
     this.stopQuote();
-    if (this.closed || !this.context || this.state.signing || !canReadPrice()) return;
+    if (this.closed || !this.context || this.pending || !canReadPrice()) return;
     const age = quote ? Date.now() - quote.quotedAt : 0;
     if (quote) {
       this.ageTimer = setTimeout(() => {
@@ -244,11 +270,11 @@ export class TradeJourney {
   }
   private readPrice() {
     const context = this.context;
-    if (!context || this.closed || this.state.signing || !canReadPrice()) return;
+    if (!context || this.closed || this.pending || !canReadPrice()) return;
     const key = contextKey(context);
     this.stopRead = retryPriceRead(async signal => {
       this.observe?.({ kind: 'quote_start', at: Date.now(), monotonicMs: performance.now(), contextKey: key });
-      const quote = await this.requests.request(context, () => this.provider.readQuote(context, signal));
+      const quote = await this.requests.request(context, () => this.provider.readQuote(context, signal, this.reviewHead));
       this.observe?.({
         kind: 'quote_end', at: Date.now(), monotonicMs: performance.now(), contextKey: key,
         quoteId: quote?.quoteId, blockHeight: quote?.blockHeight.toString(),
@@ -258,6 +284,12 @@ export class TradeJourney {
     }, quote => {
       this.patch({ quote, quoteStatus: 'executable', staleQuote: undefined, staleQuoteReason: undefined, quoteError: undefined });
       this.scheduleQuote(quote);
+      // Slot reads outlive the completed price request, but never the
+      // review. Hide, edit, close and submission all cancel this scope.
+      if (!this.pending && !this.closed && canReadPrice() && this.provider.prepareSlots) {
+        this.evidence = new AbortController();
+        this.provider.prepareSlots(quote.blockHeight, this.evidence.signal, quote.quotedAt);
+      }
     }, () => {
       clearTimeout(this.ageTimer);
       this.patch({ quote: undefined, staleQuote: undefined, quoteStatus: 'unavailable', quoteError: priceUnavailable });
@@ -265,7 +297,7 @@ export class TradeJourney {
   }
   requote() {
     if (!this.context || this.closed) return;
-    if (this.state.signing) {
+    if (this.pending) {
       this.refreshAfterSigning = true;
       return;
     }
@@ -356,6 +388,7 @@ export class TradeJourney {
         tx.from.toLowerCase() !== attempt.from.toLowerCase() ||
         transactionFingerprint(tx.to, tx.input, tx.value) !== attempt.actionFingerprint)
       throw new EvidenceIntegrityError('original_action_mismatch');
+    this.provider.rememberSubmission?.(tx);
     const current = this.store.load().records.find(record => record.txHash === attempt.txHash);
     if (current && !current.replacementHash && current.nonce === undefined)
       this.store.save({ ...current, nonce: tx.nonce });

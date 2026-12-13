@@ -340,3 +340,25 @@ it('evicts a rejected pool read and renews with only a sender call on a fresh sa
     vi.useRealTimers();
   }
 });
+
+it('a press after 13 seconds must verify the simulated height before dispatch', async () => {
+  vi.useFakeTimers();
+  try {
+    const { provider, fixture, calls, slots } = record();
+    const signal = new AbortController().signal;
+    provider.prepareSlots(42n, signal, Date.now());
+    await vi.advanceTimersByTimeAsync(13000);
+    fixture.response = encodeAbiParameters(inspectionResult, [{ ...good, height: 55n }]);
+    fixture.slot = zeroHash;
+    const send = vi.fn();
+    const rejected = expect(provider.checkOrder(context, 19n, 9999999999n, signal).then(send))
+      .rejects.toThrow('deployment_implementation_mismatch');
+    await vi.advanceTimersByTimeAsync(50);
+    await rejected;
+    expect(calls[0].block).toBe('latest');
+    expect(slots).toEqual(['0x2a', '0x37']);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});

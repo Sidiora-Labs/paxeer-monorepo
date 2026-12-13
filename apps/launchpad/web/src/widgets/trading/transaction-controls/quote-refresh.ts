@@ -1,4 +1,4 @@
-export const renewAfter = 13000;
+export const renewAfter = 12000;
 export const maxAge = 15000;
 export const priceUnavailable = "We couldn't read the price.";
 
@@ -50,7 +50,7 @@ export function onPriceVisibility(change: () => void) {
   };
 }
 
-// Three full timeouts plus backoff take 6750 ms. Keep the error visible
+// Three price timeouts plus backoff take 5250 ms. Keep the error visible
 // during subsequent attempts, including a retry after the node comes back.
 export function retryPriceRead<T>(
   read: (signal: AbortSignal) => Promise<T>,
@@ -63,13 +63,13 @@ export function retryPriceRead<T>(
   const attempt = async () => {
     if (!canReadPrice() || controller.signal.aborted) return;
     try {
-      const value = await boundedRead(controller.signal, read);
+      const value = await boundedRead(controller.signal, read, 1500);
       if (!controller.signal.aborted) success(value);
     } catch (error) {
       if (controller.signal.aborted) return;
       failures++;
       if (failures === 3) unavailable(error);
-      timer = setTimeout(attempt, failures === 1 ? 250 : failures === 2 ? 500 : 2200);
+      timer = setTimeout(attempt, failures === 1 ? 250 : failures === 2 ? 500 : 1500);
     }
   };
   void attempt();

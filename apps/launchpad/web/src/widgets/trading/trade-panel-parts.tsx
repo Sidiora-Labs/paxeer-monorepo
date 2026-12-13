@@ -89,6 +89,7 @@ export function TradeTabs({ side, onSwitch, trailing }: TradeTabsProps) {
 // Amount input
 
 interface AmountInputProps {
+  onBlur?: () => void;
   amount: string;
   onChange: (v: string) => void;
   inputDecimals: number;
@@ -111,7 +112,7 @@ interface AmountInputProps {
   currencySign?: string | null;
 }
 
-export function AmountInput({ amount, onChange, inputDecimals, inputSymbol = 'USDL', errorCode, unitLabel, onCycleUnit, unitToggleDisabledReason, hint, disabled = false, look = 'input', currencySign = null }: AmountInputProps) {
+export function AmountInput({ onBlur, amount, onChange, inputDecimals, inputSymbol = 'USDL', errorCode, unitLabel, onCycleUnit, unitToggleDisabledReason, hint, disabled = false, look = 'input', currencySign = null }: AmountInputProps) {
   const inputId = useId();
   const errorId = useId();
   const hintId = useId();
@@ -136,7 +137,7 @@ export function AmountInput({ amount, onChange, inputDecimals, inputSymbol = 'US
           <label htmlFor={inputId} className="sr-only">Trade amount in {unit}</label>
           {currencySign ? <span data-currency-sign="" aria-hidden="true" className="shrink-0 text-md font-semibold text-text-muted">{currencySign}</span> : null}
           <input
-            id={inputId}
+            id={inputId} onBlur={onBlur}
             type="text"
             inputMode="decimal"
             autoComplete="off"
@@ -177,7 +178,7 @@ export function AmountInput({ amount, onChange, inputDecimals, inputSymbol = 'US
       <div className="relative flex items-center">
         <label htmlFor={inputId} className="sr-only">Trade amount in {unit}</label>
         <input
-          id={inputId}
+          id={inputId} onBlur={onBlur}
           type="text"
           inputMode="decimal"
           autoComplete="off"
@@ -464,6 +465,7 @@ export type TradeActionState =
   | { kind: 'ready'; side: TradeSide; tokenSymbol: string };
 
 interface ActionButtonProps {
+  onIntent?: () => void;
   state: TradeActionState;
   side: TradeSide;
   onClick: () => void;
@@ -515,7 +517,7 @@ export function actionLabel(state: TradeActionState): string {
   }
 }
 
-export function ActionButton({ state, side, onClick }: ActionButtonProps) {
+export function ActionButton({ onIntent, state, side, onClick }: ActionButtonProps) {
   const label = actionLabel(state);
   const loading = state.kind === 'permit' || state.kind === 'approving' || state.kind === 'confirming' || (state.kind === 'switch-network' && state.busy);
   const disabled = state.kind === 'deployment-unavailable' || state.kind === 'enter-amount' || state.kind === 'insufficient' || state.kind === 'quote-pending' || loading;
@@ -528,7 +530,7 @@ export function ActionButton({ state, side, onClick }: ActionButtonProps) {
   }
   const variant = state.kind === 'connect' || state.kind === 'sign-in' ? 'inverse' : side === 'sell' ? 'danger' : 'primary';
   return (
-    <Button variant={variant} size="md" fullWidth loading={loading} disabled={disabled} onClick={onClick}>
+    <Button onPointerDown={onIntent} onTouchStart={onIntent} variant={variant} size="md" fullWidth loading={loading} disabled={disabled} onClick={onClick}>
       {label}
     </Button>
   );
@@ -743,6 +745,7 @@ export function BalanceLine({ side, available, usdlBalance, tokenBalance, tokenD
 }
 
 interface TradeMainActionProps {
+  onIntent?: () => void;
   state: TradeActionState;
   side: TradeSide;
   onClick: () => void;
@@ -753,7 +756,7 @@ interface TradeMainActionProps {
  * The panel's one main action, filled with the side's colour in every state with dark text. While it waits for
  * input it keeps that colour at reduced strength; it is never the white or grey variant.
  */
-export function TradeMainAction({ state, side, onClick, size = 'md' }: TradeMainActionProps) {
+export function TradeMainAction({ onIntent, state, side, onClick, size = 'md' }: TradeMainActionProps) {
   const label = actionLabel(state);
   const loading = state.kind === 'permit' || state.kind === 'approving' || state.kind === 'confirming' || (state.kind === 'switch-network' && state.busy);
   const waiting = state.kind === 'deployment-unavailable' || state.kind === 'enter-amount' || state.kind === 'insufficient';
@@ -762,6 +765,8 @@ export function TradeMainAction({ state, side, onClick, size = 'md' }: TradeMain
     <button
       type="button"
       data-trade-piece="action"
+      onPointerDown={onIntent}
+      onTouchStart={onIntent}
       data-action-kind={state.kind}
       disabled={disabled}
       aria-busy={loading || undefined}

@@ -1,3 +1,4 @@
+import { reviewBalances } from './review-balances';
 import { boundedRead, maxAge } from './quote-refresh';
 import {
   encodeFunctionData,
@@ -15,6 +16,7 @@ import {
   type Hex,
   type PublicClient,
   type WalletClient,
+  type Transaction,
 } from 'viem';
 import { permitRouterAbi } from './permit';
 import { orderGas } from './order-wallet';
@@ -236,6 +238,18 @@ export class ChainTradeProvider {
       if (!this.readySlots || height >= this.readySlots.height) this.readySlots = proof;
     });
   }
+  private intent?: AbortSignal;
+  warmIntent(signal: AbortSignal) {
+    if (signal.aborted || (this.intent && !this.intent.aborted) || freshProof(this.preparedSlots?.sampledAt)) return;
+    this.intent = signal;
+    void boundedRead(signal, scope =>
+      this.publicClient.scope({ signal: scope }).getBlockNumber({ cacheTime: 0 })
+    ).then(height => {
+      if (!signal.aborted) this.prepareSlots(height, signal, Date.now());
+    }, () => {}).finally(() => {
+      if (this.intent === signal) this.intent = undefined;
+    });
+  }
   private readonly activeContextReads = activeContextReads;
   private readonly allowanceReads: Map<string, Promise<bigint>>;
   readonly fills = new Map<string, ActualFill>();
@@ -390,6 +404,7 @@ export class ChainTradeProvider {
   async readQuote(
     context: TradeContext,
     signal?: AbortSignal,
+    reviewHead?: (signal: AbortSignal) => Promise<bigint> | undefined,
   ): Promise<QuoteEnvelope> {
     const key = contextKey(context);
     const preset = this.presets.get(key);
@@ -400,12 +415,12 @@ export class ChainTradeProvider {
       alive(signal);
       if (quote && Date.now() - quote.quotedAt < maxAge && executableQuote(quote, context, Date.now())) return quote;
     }
-    // Reuse a recently observed head from the execution proof poll. Pin the
-    // price to that height so a renewal costs just one sender eth_call.
+    // A recent intent sample can pin the sender call. For a renewal,
+    // read balances and height together alongside the sender call.
     const prepared = this.preparedSlots;
-    const height = prepared && freshProof(prepared.sampledAt) ? prepared.height : undefined;
+    const height = !reviewHead && prepared && freshProof(prepared.sampledAt) ? prepared.height : undefined;
     return this.contextRead(context, () => boundedRead(signal, scope =>
-      this.readQuoteActual(context, scope, height === undefined ? undefined : Promise.resolve(height), height, signal)
+      this.readQuoteActual(context, scope, height === undefined ? reviewHead?.(scope) : Promise.resolve(height), height)
     ));
   }
   private async readQuoteActual(
@@ -413,7 +428,6 @@ export class ChainTradeProvider {
     signal?: AbortSignal,
     head?: Promise<bigint>,
     blockNumber?: bigint,
-    preparation?: AbortSignal,
   ): Promise<QuoteEnvelope> {
     this.route(context);
     if (raw(context.inputRaw) === 0n) throw new Error('zero_quote_input');
@@ -423,10 +437,6 @@ export class ChainTradeProvider {
     // Keep msg.sender intact. Sample the head concurrently for freshness
     // checks. Only execution uses a pinned, single-block snapshot.
     const sample = head ?? client.getBlockNumber({ cacheTime: 0 });
-    // Prepare proofs for a newly quoted head even between panel polls.
-    if (!head && preparation) void sample.then(height => {
-      if (!preparation.aborted && !signal?.aborted) this.prepareSlots(height, preparation, Date.now());
-    }, () => {});
     const [info, result, blockHeight] = await Promise.all([
       this.inspectPool(pool, signal),
       client.readContract({
@@ -605,6 +615,9 @@ export class ChainTradeProvider {
       if (this.allowanceReads.get(key) === read)
         this.allowanceReads.delete(key);
     }
+  }
+  reviewBalances(usdl: Address, token: Address, account: Address, signal: AbortSignal) {
+    return reviewBalances(this.publicClient, usdl, token, account, signal);
   }
   async readBalance(
     token: Address,
@@ -798,6 +811,14 @@ export class ChainTradeProvider {
   // A live submission already knows the reviewed pool. Use it only to
   // schedule the proof. The mined transaction must independently match.
   readonly submittedPools = new Map<Hash, Address>();
+  // The signed action is immutable by hash. Reuse the nonce lookup only
+  // for live submissions, and still verify the canonical receipt and action.
+  private readonly submissions = new Map<Hash, Transaction>();
+  rememberSubmission(tx: Transaction) {
+    if (!this.submittedPools.has(tx.hash)) return;
+    if (this.submissions.size >= 200) this.submissions.delete(this.submissions.keys().next().value!);
+    this.submissions.set(tx.hash, tx);
+  }
   async readReceipt(
     attempt: TxAttempt,
     signal?: AbortSignal,
@@ -835,12 +856,14 @@ export class ChainTradeProvider {
     if (!receipt) return undefined;
     const inner = attempt.innerCall ?? this.atomicCalls.get(hash);
     const expectedPool = receipt.status === 'success' && this.submittedPools.get(hash);
+    const submitted = this.submissions.get(hash);
+    this.submissions.delete(hash);
     const [canonical, tx, inspected] = await Promise.all([
       client.getBlock({ blockNumber: receipt.blockNumber }),
       inner
         ? { to: this.deployment.router, from: attempt.from, input: inner, value: 0n,
             hash, nonce: undefined }
-        : client.getTransaction({ hash }),
+        : submitted ?? client.getTransaction({ hash }),
       expectedPool
         ? inspectTrade(client, this.deployment, expectedPool, { blockNumber: receipt.blockNumber })
         : receipt.status === 'success' && this.verifyPins(client, receipt.blockNumber),
