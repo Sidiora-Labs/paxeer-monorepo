@@ -90,6 +90,7 @@ for (const name of ['DATA_API_URL', 'GATEWAY_URL', 'USER_API_URL', 'METADATA_API
 process.env.NEXT_PUBLIC_STREAM_ORIGIN = 'ws://127.0.0.1:1';
 
 const { createRoot } = await import('react-dom/client');
+const { marketRetryPace } = await import('@/core/retry-pace');
 const { SdkClient } = await import('@kindle/sdk');
 const AppProviders = (await import('@/ui/providers/app-providers')).default;
 const { MarketClientProvider } = await import('@/page-modules/token/market-session-context');
@@ -229,7 +230,7 @@ async function mountChart({ width = 1440, bars = 6, ready = true }: { width?: nu
   return { widget, view: host, renderPool };
 }
 
-function mockCandleHistory({ holdOpening = false } = {}) {
+function mockCandleHistory({ holdOpening = false, refuseOpening = false } = {}) {
   const fixture = JSON.parse(readFileSync(join(process.cwd(), 'src/core/test-fixtures/market-production/core-api-wire.json'), 'utf8'));
   const page = fixture.candles.body;
   const intervals: string[] = [];
@@ -240,6 +241,9 @@ function mockCandleHistory({ holdOpening = false } = {}) {
     if (!url.pathname.endsWith('/candles')) return original(input, init);
     const interval = url.searchParams.get('interval')!;
     intervals.push(interval);
+    if (refuseOpening && interval === '5m') {
+      return Promise.resolve(Response.json({ retryable: true, retryAfterMs: 20_000 }, { status: 429 }));
+    }
     if (holdOpening && interval === '5m') return new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
     const duration = interval === '5m' ? 300000 : 60000;
     const start = Math.floor(Date.now() / duration) * duration;
@@ -355,6 +359,36 @@ describe('TvChart look', () => {
       expect(view.querySelectorAll('[data-chart-canvas] iframe')).toHaveLength(1);
     } finally {
       requests.mockRestore();
+    }
+  });
+
+  it('opens the new interval with bars while the previous opening read waits on a refusal', async () => {
+    const { intervals, requests } = mockCandleHistory({ refuseOpening: true });
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    try {
+      const { widget, view } = await mountChart();
+      // Wait for the advised retry to re-arm the silence budget before switching.
+      await act(async () => {
+        await vi.waitFor(() => expect(timers.mock.calls.some(([, delay]) =>
+          delay !== undefined && delay > 34_000 && delay <= 35_000
+        )).toBe(true));
+      });
+      expect(view.textContent).toContain('Loading chart');
+      expect(view.textContent).not.toContain('Chart data is not available yet');
+      await act(async () => { view.querySelector<HTMLButtonElement>('[aria-label="1 minute"]')!.click(); });
+      const next = RecordingWidget.last!;
+      expect(next).not.toBe(widget);
+      act(() => next.fireReady());
+      act(() => view.querySelector<HTMLButtonElement>('[aria-controls="canonical-chart-table"]')!.click());
+      await vi.waitFor(() => expect(view.querySelector('#canonical-chart-table tbody tr')).not.toBeNull());
+      expect(intervals).toContain('1m');
+      expect(next.frame.parentElement!.dataset.chartResolution).toBe('1');
+      expect(view.textContent).not.toContain('Loading chart');
+      expect(view.textContent).not.toContain('Chart data is not available yet');
+    } finally {
+      timers.mockRestore();
+      requests.mockRestore();
+      marketRetryPace.clear();
     }
   });
 

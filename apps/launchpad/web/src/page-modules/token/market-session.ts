@@ -160,8 +160,21 @@ export class MarketSession {
     this.poolDetail = { stats, generatedAt };
     if (this.waitingForTopics) this.update({ noTradesYet: true, rows: [], price: null, priceSequence: null, priceRevision: null, stats, statsGeneratedAt: generatedAt, generatedAt, watermark: stats.watermark, revision: stats.watermark.projectionRevision, sequence: null, error: null });
   }
+  private releaseInitialChart?: () => void;
+  /** Join the initial interval in the same turn as trades, before the lazy chart mounts. */
+  prepareChart(signal: AbortSignal) {
+    this.releaseInitialChart = subscribeMarketTopics(this.client, {
+      topics: [`market.candles.${this.poolAddress}.5m`], signal, onEvent: () => {},
+    });
+    signal.addEventListener('abort', this.releaseInitialChart, { once: true });
+  }
   get subscribeCandles() {
-    return this.shared ? (options: MarketTopicSubscription) => subscribeMarketTopics(this.client, options) : undefined;
+    return this.shared ? (options: MarketTopicSubscription) => {
+      const release = subscribeMarketTopics(this.client, options);
+      this.releaseInitialChart?.();
+      this.releaseInitialChart = undefined;
+      return release;
+    } : undefined;
   }
   receipt(fill: LiveFill) {
     if (fill.row.poolAddress !== this.poolAddress || this.state.rows.some(row => tradeKey(row) === tradeKey(fill.row))) return;

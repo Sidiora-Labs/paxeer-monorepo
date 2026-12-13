@@ -1,6 +1,8 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { readRetryFields } from '@/core/retry-fields';
+import { rateLimitDelay } from '@/core/retry-pace';
 import { dataApiUrl } from '@/core/sdk-config';
 import { changeWindows, type ChangeWindow } from './pool-stats-display';
 import type { PoolStats } from './use-stats-batch';
@@ -39,13 +41,15 @@ export function usePoolActivity(stats: PoolStats | null) {
     staleTime: Infinity,
     gcTime: 30_000,
     // A missing optional endpoint must not retry on every observer or focus.
-    retry: false,
+    retry: (_, error) => rateLimitDelay(error) !== null,
+    retryDelay: (_, error) => rateLimitDelay(error) ?? 0,
     retryOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     queryFn: async ({ signal }) => {
       if (!stats) throw new Error('No stats');
       const response = await fetch(dataApiUrl('/v2/pools/' + stats.poolAddress + '/activity'), { signal, headers: { 'X-Schema-Version': '2' } });
+      if (response.status === 429) throw Object.assign(new Error('Activity busy'), { status: 429, ...await readRetryFields(response) });
       if (!response.ok) throw new Error('Activity unavailable');
       return checkedActivity(await response.json(), stats);
     },

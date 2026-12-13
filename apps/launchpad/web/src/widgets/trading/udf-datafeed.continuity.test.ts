@@ -665,3 +665,26 @@ test('countBack includes sparse older trades on first load and reset', async () 
     }
   });
 });
+
+test('opening readers share a page and use its preceding bucket without returning it', async () => {
+  await withPeer(async peer => {
+    peer.setCandles(sixSingleTrades);
+    const feed = feedFor(peer);
+    const from = base + minute;
+    const to = base + 20 * minute;
+    const read = (accessible: boolean) => new Promise<Bar[]>((resolve, reject) =>
+      feed.getBars({}, '1', { from, to, accessible, firstDataRequest: !accessible }, resolve, reject)
+    );
+    try {
+      const [accessible, chart] = await Promise.all([read(true), read(false)]);
+      expect(peer.candleReads).toHaveLength(1);
+      expect(chart).toEqual(accessible);
+      expectJoined(chart, sixSingleTrades.slice(1));
+      expect(chart[0].open).toBe(served(sixSingleTrades[0]).close);
+      await read(false);
+      expect(peer.candleReads.length).toBeGreaterThan(1);
+    } finally {
+      feed.dispose();
+    }
+  });
+});

@@ -17,6 +17,8 @@ export interface PoolIdentity { chainId: '125'; poolAddress: string; tokenAddres
 
 export interface PoolSnapshot {
   pool: PoolIdentity;
+  /** Validated reserves from this snapshot, scoped to the same freshness window. */
+  reserves?: { pool: V2ContractTypes['Pool']; decimals: number | null };
   token: Token | null;
   metadata: MetadataGetData | null;
   metadataError?: string;
@@ -205,6 +207,7 @@ export async function resolvePoolSnapshot(input: string, deps: ResolverDeps, sig
   const registry = detail?.data.pool;
   return {
     pool: resolved.identity,
+    ...(detail ? { reserves: { pool: detail.data.pool, decimals: detail.data.token.decimalsQuality === 'verified' ? detail.data.token.decimals : null } } : {}),
     token: metadata.value?.data.token ?? detail?.data.token ?? null,
     metadata: metadata.value?.data ?? null,
     ...(metadata.error ? { metadataError: metadata.error } : {}),

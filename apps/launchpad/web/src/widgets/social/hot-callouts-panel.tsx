@@ -92,7 +92,7 @@ function CalloutPages({ feed, pool, viewer, tabs, onCompose }: { feed: CalloutFe
   const [cursor, setCursor] = useState<string | null>(null);
   const [previous, setPrevious] = useState<CalloutView[]>([]);
   const order = feed === 'latest' ? 'chronological' : 'relevance';
-  const page = useFeed(order, feed === 'coin' ? null : cursor);
+  const page = useFeed(order, cursor, undefined, feed !== 'coin' || !pool);
   const coin = usePoolCallouts(feed === 'coin' ? pool : null, cursor);
   const source = feed === 'coin' && pool ? poolViews(coin) : feedViews(page);
   const callouts = useMemo(() => {

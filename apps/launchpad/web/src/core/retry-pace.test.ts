@@ -7,7 +7,7 @@ import { HttpError, SdkClient, decodeV2Contract } from '@kindle/sdk';
 import { ResourceRetryPace, marketRetryPace, marketResourceKey } from './retry-pace';
 import { marketCachePolicy } from './cache-policy';
 import { MarketClientContext } from './market/client';
-import { createReplayUdfDatafeed } from '@/widgets/trading/udf-datafeed';
+import { fetchCanonicalCandlePage, createReplayUdfDatafeed } from '@/widgets/trading/udf-datafeed';
 import { ErrorState, UnavailableState } from '@/ui/primitives';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom') as typeof import('jsdom');
@@ -495,3 +495,82 @@ async function cancellingOneReaderKeepsTheSharedRequestForTheOther() {
   } finally { pace.clear(); }
 }
 test(cancellingOneReaderKeepsTheSharedRequestForTheOther.name, cancellingOneReaderKeepsTheSharedRequestForTheOther);
+
+test('opening quote stays pending for a full rate window and recovers without a remount', async () => {
+  const { usePoolDetailListings } = await import('./market/pool-listings');
+  let count = 0;
+  const sdk = new SdkClient(config, async () => ++count === 1
+    ? json({ ...errorEnvelope(true), code: 'RATE_LIMITED', retryAfterMs: 60000 }, 429)
+    : json(core.v2Reads.responses.poolDetailReal.body));
+  function Quote() {
+    const result = usePoolDetailListings([pool]);
+    return createElement('span', null, result.isError ? 'error' : result.data?.[pool]?.spotPrice ?? 'waiting');
+  }
+  const { container } = mount(createElement(Quote), sdk);
+  await advance(59999);
+  expect(count).toBe(1);
+  expect(container.textContent).toBe('waiting');
+  await advance(2);
+  expect(count).toBe(2);
+  expect(container.textContent).toBe('0.0000015625');
+});
+
+test('a refused candle range retries once after Retry-After and returns the recorded bar to both readers', async () => {
+  let count = 0;
+  globalThis.fetch = async () => ++count === 1
+    ? new Response(null, { status: 429, headers: { 'Retry-After': '61' } })
+    : json(candlePage);
+  const read = () => fetchCanonicalCandlePage(pool, '1', '2026-10-13T07:10:00.000Z', '2026-10-13T07:15:00.000Z', 50, undefined, undefined, origin);
+  const pending = Promise.all([read(), read()]);
+  await advance(60999);
+  expect(count).toBe(1);
+  await advance(1);
+  expect((await pending).map(page => page.data.items)).toEqual([candlePage.data.items, candlePage.data.items]);
+  expect(count).toBe(2);
+});
+
+test('the chart and a later joiner see the same retry deadline, including a second refusal', async () => {
+  const pace = new ResourceRetryPace();
+  const start = Date.now();
+  let calls = 0;
+  const load = async () => {
+    if (++calls < 3) throw { status: 429, retryAfterMs: 20000 };
+    return 42;
+  };
+  const deadlines: number[][] = [[], []];
+  const read = (index: number) => pace.readChart('range', load, undefined, 'series',
+    deadline => deadlines[index].push(deadline - start));
+  const first = read(0);
+  await advance(10000);
+  const second = read(1);
+  await advance(29999);
+  expect(calls).toBe(2);
+  expect(deadlines).toEqual([[20000, 40000], [20000, 40000]]);
+  await advance(1);
+  expect(await Promise.all([first, second])).toEqual([42, 42]);
+});
+
+test('the starting reference waits for a retryable detail response when reserves are missing', async () => {
+  const from = Date.parse(candlePage.data.items[0].start) / 1000;
+  let details = 0;
+  succeeds = true;
+  globalThis.fetch = async (input, init) => {
+    if (String(input).endsWith('/pools/' + pool)) {
+      return ++details === 1 ? json(errorEnvelope(true), 503) : json(core.v2Reads.responses.poolDetailReal.body);
+    }
+    return countingFetch(input, init);
+  };
+  const feed = createReplayUdfDatafeed(pool, 'price', undefined, undefined,
+    { apiOrigin: origin, valuationOrigin: origin });
+  try {
+    const bars = new Promise<number>((resolve, reject) =>
+      feed.getBars({}, '1', { from, to: from + 60 }, values => resolve(values.length), reject));
+    await advance(999);
+    expect(details).toBe(1);
+    await advance(1);
+    expect(details).toBe(2);
+    expect(await bars).toBe(1);
+  } finally {
+    feed.dispose();
+  }
+});

@@ -17,5 +17,9 @@ export function retryFields(body: unknown): RetryFields {
  */
 export async function readRetryFields(response: Response): Promise<RetryFields> {
   const body: unknown = await response.json().catch(() => null);
-  return retryFields(body);
+  const fields = retryFields(body);
+  const header = response.headers.get('Retry-After');
+  if (response.status !== 429 || fields.retryAfterMs !== null || !header) return fields;
+  const delay = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  return { ...fields, retryAfterMs: finiteDelay(Math.max(0, delay)) };
 }

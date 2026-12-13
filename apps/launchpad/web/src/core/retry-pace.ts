@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { isTransientError, retryHint, transientRetryBudgetMs, transientRetryCapMs } from './transient-retry';
+import { isTransientError, retryHint, shouldRetry, transientRetryBudgetMs, transientRetryCapMs } from './transient-retry';
 import { dataApiUrl } from './sdk-config';
 
 export function rateLimitDelay(error: unknown): number | null {
@@ -26,6 +26,7 @@ export class ResourceRetryPace {
   private readonly resources = new Map<string, ResourcePace>();
   private readonly errors = new WeakMap<object, ResourcePace>();
   private readonly references = new Map<string, { count: number }>();
+  private readonly deadlines = new Map<string, Set<(deadline: number) => void>>();
   private readonly gates = new Map<string, Promise<void>>();
 
   constructor(private readonly now: () => number = () => Date.now()) {}
@@ -48,7 +49,27 @@ export class ResourceRetryPace {
     for (const state of this.resources.values()) if (rateLimitDelay(state.error) === null) state.immediate = true;
   }
 
-  async read<T>(key: string, load: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal, paceKey = key): Promise<T> {
+  // Include readers joining an existing wait, even if another range started it.
+  async readChart<T>(
+    key: string, load: (signal: AbortSignal) => Promise<T>, signal: AbortSignal | undefined,
+    paceKey: string, onRetry?: (deadline: number) => void, retryTransient = false
+  ): Promise<T> {
+    if (!onRetry) return this.read(key, load, signal, paceKey, retryTransient);
+    const observers = this.deadlines.get(paceKey) ?? new Set();
+    this.deadlines.set(paceKey, observers);
+    const notify = (deadline: number) => onRetry(deadline);
+    observers.add(notify);
+    try {
+      const state = this.resources.get(paceKey);
+      if (state && state.next > this.now() && rateLimitDelay(state.error) !== null) notify(state.next);
+      return await this.read(key, load, signal, paceKey, retryTransient);
+    } finally {
+      observers.delete(notify);
+      if (!observers.size) this.deadlines.delete(paceKey);
+    }
+  }
+
+  async read<T>(key: string, load: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal, paceKey = key, retryTransient = false): Promise<T> {
     const queries = this.queries ?? await (this.queryClient ??= import('@tanstack/react-query').then(({ QueryClient }) => this.queries = new QueryClient()));
     signal?.throwIfAborted();
     const queryKey = ['market-resource', key] as const;
@@ -57,7 +78,7 @@ export class ResourceRetryPace {
     while (!active && state && !state.immediate) {
       const remaining = state.next - this.now();
       if (remaining <= 0) break;
-      if (remaining > retryPaceHoldMs) throw state.error;
+      if (remaining > retryPaceHoldMs && (paceKey === key || rateLimitDelay(state.error) === null)) throw state.error;
       let gate = this.gates.get(paceKey);
       if (!gate) {
         gate = new Promise<void>(resolve => setTimeout(resolve, remaining)).finally(() => {
@@ -110,7 +131,16 @@ export class ResourceRetryPace {
           throw error;
         }
       },
-      retry: false,
+      // Candle ranges share a pace across cursors. Keep the original chart
+      // promise pending so the datafeed never receives a spurious empty page.
+      retry: (attempt, error) => {
+        const retry = (paceKey !== key && rateLimitDelay(error) !== null) ||
+          (retryTransient && shouldRetry(attempt, error));
+        const state = this.state(error);
+        if (retry && state) this.deadlines.get(paceKey)?.forEach(notify => notify(state.next));
+        return retry;
+      },
+      retryDelay: (_, error) => rateLimitDelay(error) ?? (this.delay(error) || 0),
       networkMode: 'always',
       staleTime: 0,
       gcTime: 5 * 60_000,
