@@ -241,6 +241,35 @@ const channels = (color: unknown) => (String(color).match(/\d+(?:\.\d+)?/g) ?? [
 const alphaOf = (color: unknown) => { const parts = String(color).match(/\d+(?:\.\d+)?/g) ?? []; return parts.length > 3 ? Number(parts[3]) : 1; };
 
 describe('TvChart look', () => {
+  it('requests and displays the selected interval when the opening read is still pending', async () => {
+    const fixture = JSON.parse(readFileSync(join(process.cwd(), 'src/core/test-fixtures/market-production/core-api-wire.json'), 'utf8'));
+    const page = fixture.candles.body;
+    const intervals: string[] = [];
+    const original = globalThis.fetch;
+    const requests = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = new URL(String(input), origin);
+      if (url.pathname.endsWith('/' + pool)) return Promise.resolve(Response.json(fixture.v2Reads.responses.poolDetailReal.body));
+      if (!url.pathname.endsWith('/candles')) return original(input, init);
+      const interval = url.searchParams.get('interval')!;
+      intervals.push(interval);
+      if (interval === '5m') return new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
+      const start = Math.floor(Date.now() / 60000) * 60000;
+      const items = Date.parse(url.searchParams.get('to')!) > start
+        ? [{ ...page.data.items[0], start: new Date(start).toISOString() }] : [];
+      return Promise.resolve(Response.json({ ...page, data: { ...page.data, items } }));
+    });
+    try {
+      const { view } = await mountChart();
+      await act(async () => { await vi.waitFor(() => expect(intervals).toContain('5m')); });
+      await act(async () => { view.querySelector<HTMLButtonElement>('[aria-label="1 minute"]')!.click(); });
+      await act(async () => { await vi.waitFor(() => expect(intervals).toContain('1m')); });
+      await vi.waitFor(() => expect(view.textContent).not.toContain('Loading chart'));
+      expect(view.querySelector('[data-chart-empty]')).toBeNull();
+    } finally {
+      requests.mockRestore();
+    }
+  });
+
   async function chartOpensWithoutAnyIndicator() {
     const { widget } = await mountChart();
     const options = widget.options;
