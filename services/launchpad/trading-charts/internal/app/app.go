@@ -47,6 +47,7 @@ import (
 	gethrpc "github.com/ethereum/go-ethereum/rpc"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 	goredis "github.com/redis/go-redis/v9"
@@ -496,6 +497,39 @@ func (a *App) Close() {
 	}
 }
 
+func runRollups(ctx context.Context, ticks <-chan time.Time, logger *slog.Logger, pass func(context.Context) error) error {
+	const maxConsecutiveTimeouts = 3
+	var consecutive, total int
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticks:
+		}
+		bounded, stop := context.WithTimeout(ctx, 10*time.Second)
+		err := pass(bounded)
+		stop()
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err == nil {
+			consecutive = 0
+			continue
+		}
+		var pg *pgconn.PgError
+		if !errors.Is(err, context.DeadlineExceeded) && !(errors.As(err, &pg) && pg.Code == "57014") {
+			return err
+		}
+		// Failed transactions leave the work pending for the next scheduled pass.
+		consecutive++
+		total++
+		logger.Warn("chart rollup timed out", slog.Any("err", err), slog.Int("consecutive", consecutive), slog.Int("total", total))
+		if consecutive >= maxConsecutiveTimeouts {
+			return err
+		}
+	}
+}
+
 // Run loads config, builds the App, serves HTTP, starts the swap consumer and
 // gap-fill timer, and blocks until a shutdown signal arrives.
 func Run(parent context.Context) error {
@@ -575,20 +609,12 @@ func Run(parent context.Context) error {
 			defer release()
 			ticker := time.NewTicker(time.Duration(app.features.RollupIntervalMillis) * time.Millisecond)
 			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					bounded, stop := context.WithTimeout(ctx, 10*time.Second)
-					_, e := engine.RecomputeRollups(bounded, app.exact, app.features.RollupBatch)
-					stop()
-					if e != nil && !errors.Is(e, context.Canceled) {
-						logger.Error("chart rollup failed", slog.Any("err", e))
-						failRuntime()
-						return
-					}
-				}
+			if err := runRollups(ctx, ticker.C, logger, func(ctx context.Context) error {
+				_, err := engine.RecomputeRollups(ctx, app.exact, app.features.RollupBatch)
+				return err
+			}); err != nil {
+				logger.Error("chart rollup failed", slog.Any("err", err))
+				failRuntime()
 			}
 		}()
 	}
