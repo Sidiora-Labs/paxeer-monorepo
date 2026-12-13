@@ -1,4 +1,3 @@
-import { later } from '@/core/market/live-fill';
 import { chartFormatter, chartQuote } from './chart-quote';
 import { displayCoinText } from '@/utils/coin-text';
 import { launchpadGeometry, launchpadMarkColors } from '@/app/presentation-tokens';
@@ -100,6 +99,19 @@ function displayRatio(numerator: string, denominator: string, supply?: Canonical
   return value;
 }
 
+// v3 carries the previous close as the open, including across empty intervals.
+// Only the first bucket uses its own first swap as the opening source.
+function isMark(candle: CanonicalCandle) {
+  return candle.seriesModelVersion === 'qualified-mark-v3';
+}
+
+function firstMark(candle: CanonicalCandle) {
+  const position = candle.open.source.position;
+  return isMark(candle) && position !== null &&
+    position.transactionHash === candle.firstPosition.transactionHash &&
+    position.logIndex === candle.firstPosition.logIndex;
+}
+
 export function canonicalCandleToDisplayBar(
   value: unknown,
   mode: ChartMode = 'price',
@@ -136,7 +148,7 @@ export function canonicalCandleToDisplayBar(
       price.quoteAsset.decimals !== 6 ||
       price.source.kind !== candle.open.source.kind ||
       !(price.source.kind === 'post_swap_spot' && price.source.amountBasis === 'effective_reserves' ||
-        !development && price.source.kind === 'gross_execution' && price.source.amountBasis === 'paid_input') ||
+        !development && !isMark(candle) && price.source.kind === 'gross_execution' && price.source.amountBasis === 'paid_input') ||
       price.source.position === null ||
       price.source.sourceEventId === null ||
       (!development && price.source.sourceReference === null)
@@ -196,6 +208,15 @@ export function chartStartingReference(
   )
     return null;
   const quote = 10n ** BigInt(pool.quoteAssetDecimals);
+  // ReserveLib.getPrice truncates to WAD before the supply multiplication.
+  const supply = BigInt(token.totalSupplyRaw);
+  if (token.decimals === 6 && pool.quoteAssetDecimals === 6) {
+    const wad = BigInt(pool.virtualUsdlReserveRaw) * 10n ** 18n / supply;
+    return {
+      price: { numerator: String(wad), denominator: String(10n ** 18n) },
+      valuation: { numerator: String(wad * supply), denominator: String(10n ** 18n * quote) },
+    };
+  }
   return {
     price: {
       numerator: (BigInt(pool.virtualUsdlReserveRaw) * 10n ** BigInt(token.decimals)).toString(),
@@ -690,7 +711,6 @@ type ReplayChartSubscription = {
   retries: number;
   lastTime: number;
   lastBarKey: string;
-  provisional?: Bar;
   freshness: ChartFreshness;
 };
 
@@ -1222,7 +1242,7 @@ export function createReplayUdfDatafeed(
         rows.push(
           canonicalCandleTableRow(
             candle,
-            previous
+            previous && !isMark(candle)
               ? previous.close
               : starting && seriesFirst.get(candle.interval) === candle.start
                 ? starting.price
@@ -1383,6 +1403,7 @@ export function createReplayUdfDatafeed(
   // The stats watermark may be a later trade in another pool. Match the actual
   // latest fill, never the last element of an arbitrary history page.
   function markedStats(candle: CanonicalCandle) {
+    if (isMark(candle)) return null;
     const stats = currentStats();
     const source = candle.close.source;
     const position = source.position;
@@ -1427,7 +1448,7 @@ export function createReplayUdfDatafeed(
   }
   /** Where the bar of `candle` opens: the previous close, the coin's starting value, or (unknown) its own open. */
   function openingValue(candle: CanonicalCandle): number | undefined {
-    const previous = knownBefore(candle.interval, Date.parse(candle.start));
+    const previous = isMark(candle) ? undefined : knownBefore(candle.interval, Date.parse(candle.start));
     if (previous) return display(previous)?.close;
     if (!starting || seriesFirst.get(candle.interval) !== candle.start) return undefined;
     const reference = mode === 'mcap' ? starting.valuation : starting.price;
@@ -1457,6 +1478,8 @@ export function createReplayUdfDatafeed(
         starting = chartStartingReference(await response.json(), poolAddress);
       } catch {
         starting = null;
+      } finally {
+        if (!starting) startingRead = undefined;
       }
     })();
     return startingRead;
@@ -1521,7 +1544,7 @@ export function createReplayUdfDatafeed(
   function selectResolution(resolution: string) {
     chartResolution(resolution);
     setMarkerInterval(resolution);
-    if (mode !== 'mcap' || valuationResolution === resolutionToWsTimeframe(resolution)) return;
+    if (valuationResolution === resolutionToWsTimeframe(resolution)) return;
     const changed = valuationResolution !== undefined;
     valuationResolution = resolutionToWsTimeframe(resolution);
     if (!changed) return;
@@ -1548,7 +1571,7 @@ export function createReplayUdfDatafeed(
     annotationRetryTimer = undefined;
     annotationState = 'unavailable';
     annotationReason = 'Confirmed fill annotations have not loaded';
-    onValuation({ state: 'ready' });
+    if (mode === 'mcap') onValuation({ state: 'ready' });
     emitFreshness({
       sourceObservedAt: null,
       lastReceivedAt: null,
@@ -1611,16 +1634,11 @@ export function createReplayUdfDatafeed(
       throw error;
     }
   }
-  function emitBar(sub: ReplayChartSubscription, bar: Bar, emit: boolean, candle: CanonicalCandle) {
-    const fill = marketState?.fill;
-    const position = candle.close.source.position;
-    if (sub.provisional && fill && position && later(fill.row.position, position)) return;
+  function emitBar(sub: ReplayChartSubscription, bar: Bar, emit: boolean) {
     if (bar.time < sub.lastTime) {
       sub.reset();
       return;
     }
-    if (sub.provisional && sub.provisional.time > bar.time) return;
-    sub.provisional = undefined;
     sub.lastTime = bar.time;
     const key = barKey(bar);
     if (emit && key !== sub.lastBarKey && current(sub)) {
@@ -1651,7 +1669,7 @@ export function createReplayUdfDatafeed(
         )
           return;
         const bar = drawn(candle);
-        if (bar) emitBar(sub, bar, emit, candle);
+        if (bar) emitBar(sub, bar, emit);
       })
       .catch(() => {});
   }
@@ -1744,10 +1762,24 @@ export function createReplayUdfDatafeed(
     const result = sub.merge.accept(candle, poolAddress, resolutionToWsTimeframe(sub.resolution));
     if (result === 'resync') throw new Error('Candle revision conflict or retention exhausted');
     if (result !== 'apply') return;
+    if (firstMark(candle)) {
+      seriesFirst.set(candle.interval, candle.start);
+      if (!starting) {
+        const generation = sub.generation;
+        void readStartingReference(authority?.apiOrigin ?? globalThis.location?.origin).then(() => {
+          if (!current(sub) || generation !== sub.generation || !starting) return;
+          const latest = visibleCandles.get(candleIdentity(candle));
+          if (!latest || latest.revision !== candle.revision) return;
+          publishView();
+          const updated = drawn(latest);
+          if (updated) emitBar(sub, updated, emit);
+        });
+      }
+    }
     const retained = retain(candle, sub.resolution);
     const bar = drawn(retained);
     if (emit) void reconcileMarkers();
-    if (bar) emitBar(sub, bar, emit, retained);
+    if (bar) emitBar(sub, bar, emit);
     else readLiveValuation(sub, retained, emit);
   }
   async function readHistory(
@@ -1803,7 +1835,10 @@ export function createReplayUdfDatafeed(
           throw new Error('History exceeds bounded chart window');
       }
       if (!page.nextCursor) {
-        if (items.length === 0) return { items, watermark };
+        if (items.length === 0) {
+          if (market?.getSnapshot().noTradesYet) void readStartingReference(origin);
+          return { items, watermark };
+        }
         const revision = page.revision === null ? null : BigInt(page.revision);
         if (historyRevision !== null && (revision === null || revision < historyRevision))
           throw new Error('History projection revision regression');
@@ -1819,7 +1854,9 @@ export function createReplayUdfDatafeed(
         // candle with the page. A live read that already knows an earlier candle needs no read.
         const first = items[0];
         let predecessor: CanonicalCandle | null | undefined;
-        if (seriesFirst.get(first.interval) === first.start) predecessor = null;
+        if (isMark(first)) {
+          if (firstMark(first)) predecessor = null;
+        } else if (seriesFirst.get(first.interval) === first.start) predecessor = null;
         else if (!live || !knownBefore(first.interval, Date.parse(first.start))) {
           predecessor = await readPredecessor(
             resolution,
@@ -2021,7 +2058,7 @@ export function createReplayUdfDatafeed(
     }
     if (market?.subscribeCandles && sub.waitingForCandle) {
       notify(sub, 'connecting');
-      schedulePoll(sub);
+      schedulePoll(sub, !marketState?.noTradesYet);
       return;
     }
     if (market?.subscribeCandles) {
@@ -2288,20 +2325,10 @@ export function createReplayUdfDatafeed(
   function refreshQuote() {
     for (const sub of subscriptions.values()) {
       const interval = resolutionToWsTimeframe(sub.resolution);
-      if (sub.provisional) {
-        const quote = currentQuote();
-        if (quote && quote.value !== sub.provisional.close) {
-          const bar = sub.provisional;
-          const close = quote.value;
-          sub.provisional = { ...bar, close, high: Math.max(bar.high, close), low: Math.min(bar.low, close) };
-          if (current(sub)) sub.tick(sub.provisional);
-        }
-        continue;
-      }
       const last = knownBefore(interval, Infinity);
-      if (!last || Date.parse(last.start) < sub.lastTime) continue;
+      if (!last || isMark(last) || Date.parse(last.start) < sub.lastTime) continue;
       const bar = drawn(last);
-      if (bar) emitBar(sub, bar, true, last);
+      if (bar) emitBar(sub, bar, true);
     }
     if (visibleCandles.size) publishView();
   }
@@ -2311,33 +2338,19 @@ export function createReplayUdfDatafeed(
       next.firstStateReady !== marketState?.firstStateReady ||
       next.noTradesYet !== marketState?.noTradesYet;
     const quoteChanged = next.stats !== marketState?.stats || next.rows?.[0] !== marketState?.rows?.[0];
-    const newFill = next.fill !== marketState?.fill;
+    const newFill = next.fill && next.fill !== marketState?.fill;
     marketState = next;
-    const quote = currentQuote();
-    if (next.fill && newFill && quote) {
-      const { row, price } = next.fill;
-      const close = quote.value;
-      for (const sub of subscriptions.values()) {
-        const period = resolutionToSeconds(sub.resolution) * 1000;
-        const time = Math.floor(Date.parse(price.source.observedAt) / period) * period;
-        if (!Number.isFinite(time) || time < sub.lastTime || !current(sub)) continue;
-        let previous = sub.provisional;
-        for (const candle of visibleCandles.values()) {
-          if (candle.interval !== resolutionToWsTimeframe(sub.resolution)) continue;
-          const start = Date.parse(candle.start);
-          if (start <= time && (!previous || start > previous.time)) previous = drawn(candle);
-        }
-        const volume = Number(row.usdlAmountRaw) / 1e6;
-        const open = previous?.close ?? close;
-        const bar = previous?.time === time
-          ? { ...previous, close, high: Math.max(previous.high, close), low: Math.min(previous.low, close), volume: previous.volume + volume }
-          : { time, open, close, high: Math.max(open, close), low: Math.min(open, close), volume };
-        sub.provisional = bar;
-        sub.tick(bar);
+    // A trade is a hint to read committed candles. It cannot establish the
+    // bucket's high/low or the order of other fills in the same block.
+    if (quoteChanged) refreshQuote();
+    for (const sub of subscriptions.values()) {
+      if (changed) void recover(sub, true);
+      if (!changed && newFill && sub.waitingForCandle) {
+        clearTimeout(sub.timer);
+        sub.timer = undefined;
+        schedulePoll(sub, true);
       }
     }
-    if (quoteChanged && !newFill) refreshQuote();
-    if (changed) for (const sub of subscriptions.values()) void recover(sub, true);
   });
   const sessionChanged = () => {
     resetAnnotations();
@@ -2355,6 +2368,9 @@ export function createReplayUdfDatafeed(
     } else if (document.visibilityState === 'visible') {
       marketRetryPace.retryNow(historyError);
       marketRetryPace.retryNow(annotationError);
+      // A snapshot contains only the newest bucket. Invalidate the library's
+      // cache before the widget requests the entire visible range again.
+      for (const sub of subscriptions.values()) sub.reset();
       bindingChanged();
       if (visibleCandles.size) void reconcileMarkers();
     }
@@ -2410,7 +2426,7 @@ export function createReplayUdfDatafeed(
           // TradingView treats noData as the end of history. On a quiet pool its
           // initial countBack window can be entirely newer than the last fill.
           if (
-            mode === 'mcap' && supply && period.firstDataRequest && period.countBack &&
+            period.firstDataRequest && period.countBack &&
             !page.items.length && period.from > 0
           ) {
             const { timeframe, seconds } = chartResolution(resolution);
@@ -2427,18 +2443,15 @@ export function createReplayUdfDatafeed(
             if (disposed || controller.signal.aborted) return;
           }
           historyError = undefined;
-          // Every bar opens at the close of the bar before it; the first one at the close of the
-          // candle read with the page (or the coin's starting value), so no handed bar changes later.
-          const bars: Bar[] = [];
           let previous: Bar | undefined;
-          for (const candle of page.items) {
+          const bars = page.items.map((candle) => {
             const bar = display(candle);
             if (!bar)
               throw new Error('Historical total supply valuation unavailable for candle revision');
-            const continuous = continuousBar(bar, previous ? previous.close : openingValue(candle));
-            bars.push(markClose(candle, continuous));
+            const open = previous && !isMark(candle) ? previous.close : openingValue(candle);
             previous = bar;
-          }
+            return markClose(candle, continuousBar(bar, open));
+          });
           for (const sub of owners)
             if (current(sub)) {
               for (const candle of page.items) applyCandle(sub, candle, false);
@@ -2518,6 +2531,17 @@ export function createReplayUdfDatafeed(
           lagReason: null,
         },
       };
+      // TradingView subscribes after getBars. A catch-up read can overlap
+      // that history, but realtime ticks may only replace the tail or append.
+      const interval = resolutionToWsTimeframe(resolution);
+      const tail = knownBefore(interval, Infinity);
+      if (tail && isMark(tail)) {
+        sub.lastTime = Date.parse(tail.start);
+        for (const candle of visibleCandles.values()) {
+          if (candle.interval === interval && candle.start !== tail.start)
+            sub.merge.accept(candle, poolAddress, interval);
+        }
+      }
       subscriptions.set(guid, sub);
       void recover(sub, true);
     },

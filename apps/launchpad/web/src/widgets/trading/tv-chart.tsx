@@ -747,6 +747,11 @@ export default function TvChart({
 
     const container = containerRef.current;
     const restoreContainer = prepareChartFrames(container);
+    const reloadVisibleHistory = () => {
+      if (document.visibilityState === 'visible' && chartReadyRef.current)
+        widgetRef.current?.activeChart().resetData();
+    };
+    document.addEventListener('visibilitychange', reloadVisibleHistory);
     let frame: HTMLIFrameElement | null = null;
     const syncFrameFocus = () => {
       container.toggleAttribute(
@@ -880,6 +885,7 @@ export default function TvChart({
 
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', reloadVisibleHistory);
       resize?.disconnect();
       if (widgetRef.current && chartReadyRef.current) {
         try {
