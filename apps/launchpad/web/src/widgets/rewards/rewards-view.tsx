@@ -1,4 +1,5 @@
 'use client';
+import { outageMessage } from '../profile/portfolio-availability';
 import { receiptTiming } from '@/core/chain-timing';
 import './rewards-presentation.css';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
@@ -76,11 +77,11 @@ type CreatorRewards = RewardsResponse & { creatorMarkets?: Record<string,Creator
 
 function Referrals({level}: {level: 2 | 3}) {
  const Heading = `h${level}` as const;
- const query = usePrivateAccountQuery('referrals', () =>
-  accountRequest<PayoutSummary & {campaign: string | null}>(pnlApiUrl('/v2/me/referrals')));
+ const query = usePrivateAccountQuery('referrals', signal =>
+  accountRequest<PayoutSummary & {campaign: string | null}>(pnlApiUrl('/v2/me/referrals'), { signal }));
  return <section aria-label="Referrals" className="flex flex-col gap-2 rounded-md bg-surface-1 p-4 text-sm">
   <Heading className="text-base font-semibold">Referrals</Heading>
-  {query.isPending && <p role="status">Loading referrals...</p>}
+  {query.outage ? <p role="status" className="text-warning">{outageMessage}</p> : query.isPending && <p role="status">Loading referrals...</p>}
   {query.isError && <Button variant="secondary" size="sm" onClick={()=>void query.refetch()}>Retry referrals</Button>}
   {query.data && (query.data.campaign ? <PayoutDetails summary={query.data}/> : <p>Payouts are not open yet.</p>)}
  </section>;
@@ -139,9 +140,9 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
  const auth=useAccountSession();const {authority,unavailableReason}=useRuntimeAuthority();const wallet=useAccount();const publicClient=usePublicClient();const [claim,setClaim]=useState<Claim|null>(null);const [cursor,setCursor]=useState<string>();const operation=useRef(false);const [recoveryHash,setRecoveryHash]=useState('');const [programsOpen,setProgramsOpen]=useState(false);
  const lastRead = useRef(-Infinity);
  // Leave space on the shared 20-topic stream for other shell consumers.
- const rewards = usePrivateAccountQuery('rewards', () => {
+ const rewards = usePrivateAccountQuery('rewards', signal => {
   lastRead.current = performance.now();
-  return accountRequest<CreatorRewards>(pnlApiUrl(`/v2/me/rewards?limit=12${cursor?`&cursor=${encodeURIComponent(cursor)}`:''}`));
+  return accountRequest<CreatorRewards>(pnlApiUrl(`/v2/me/rewards?limit=12${cursor?`&cursor=${encodeURIComponent(cursor)}`:''}`), { signal });
  }, [cursor ?? '']);
  const scope=rewards.session;
  const recoveryState=useRewardClaimRecovery({scope,address:wallet.address,chainId:wallet.chainId,authority},publicClient);
@@ -261,14 +262,14 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
  const subheadingLevel=headingLevel===1?2:3;const Subheading=`h${subheadingLevel}` as const;
  const claimBlocked=!recoveryState.ready||operation.current||!!current&&['preparing','wallet','pending','uncertain'].includes(current.kind);
  if(!rewards.owner)return <section className="rewards-presentation rounded-md border border-surface-3 bg-surface-1"><EmptyState headingLevel={headingLevel} icon={Lock} title="Sign in to see your rewards" body="Your rewards are private. Sign in with your wallet to see them" action={<Button variant="primary" size="md" className={rewardActionClass} loading={auth.authenticating} onClick={()=>void auth.authenticate()}>{auth.authenticating?'Signing in...':'Sign in'}</Button>}/>{auth.error&&<p role="alert" className="px-8 pb-6 text-center text-sm text-danger">{humanErrorText(auth.error,"Couldn't sign in, try again")}</p>}</section>;
- return <section data-account-view="rewards" data-entitlement-revision={rewards.data?.revision??undefined} aria-busy={rewards.isPending || undefined} className="rewards-presentation mx-auto flex min-w-0 w-full max-w-3xl flex-col gap-4">
+ return <section data-account-view="rewards" data-entitlement-revision={rewards.data?.revision??undefined} aria-busy={(!rewards.outage && rewards.isPending) || undefined} className="rewards-presentation mx-auto flex min-w-0 w-full max-w-3xl flex-col gap-4">
   <SectionHeader level={headingLevel} titleClassName={titleClassName??(headingLevel===1?"text-lg font-semibold":"text-base font-semibold")} title="Rewards" description={headingLevel===1?<span data-rewards-subline className="text-base text-text-muted">Claim creator fees with PAX for network fees. Cashback is paid automatically when active.</span>:"Claim creator fees with PAX for network fees. Cashback is paid automatically when active."}/>
   <DisclosureRow id="reward-programs" label="How rewards are paid" open={programsOpen} onToggle={setProgramsOpen} className="rounded-md border border-surface-3 bg-surface-1 p-1">
    <RewardProgramList headingLevel={subheadingLevel}/>
   </DisclosureRow>
   {recoveryState.error&&<p role="alert" className="text-sm text-danger">{recoveryState.error}</p>}
   {rewards.data?.data.items.some(row => BigInt(row.claimableRaw)>0n)&&!recoveryState.ready&&!recoveryState.error&&<p role="status" className="text-sm text-danger">{unavailableReason??'Reconnect your wallet on Paxeer to claim rewards'}</p>}
-  {rewards.isPending&&<Skeleton variant="rows" rows={3} label="rewards" className="rounded-md border border-surface-3 bg-surface-1 p-4"/>}
+  {rewards.outage ? <p role="status" className="text-warning">{outageMessage}</p> : rewards.isPending&&<Skeleton variant="rows" rows={3} label="rewards" className="rounded-md border border-surface-3 bg-surface-1 p-4"/>}
   {rewards.error&&(isSignedOutError(rewards.error)?<SignedOutState headingLevel={subheadingLevel} title="Sign in to see your rewards" body="Sign in with your wallet to see your rewards again" className="rounded-md border border-surface-3 bg-surface-1"/>:<ErrorState headingLevel={subheadingLevel} title="Rewards can't load right now" message="Something went wrong, try again" onRetry={()=>void rewards.refetch()} className="rounded-md border border-surface-3 bg-surface-1"/>)}
   {rewards.data&&rewards.data.data.items.length===0&&<RewardsEmpty headingLevel={subheadingLevel}/>}
   {rewards.data&&rewards.data.data.items.length>0&&<RewardTotals rewards={rewards.data.data.items}/>}

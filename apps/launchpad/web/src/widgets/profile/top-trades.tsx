@@ -1,4 +1,5 @@
 'use client';
+import { outageMessage } from './portfolio-availability';
 
 import { useMemo } from 'react';
 import Link from 'next/link';
@@ -100,6 +101,7 @@ export function TopTrades({ wallet, isOwner, limit = 5, className }: TopTradesPr
       />
       <div className="min-w-0">
         <div className="col-start-1 row-start-1 min-w-0">
+      {pages.outage ? <p role="status" className="text-sm text-warning">{outageMessage}</p> : null}
           {state.state === 'loading' ? (
             <Skeleton variant="rows" rows={3} label="Loading top trades" className="[&_.h-table-row]:h-5 [&_.size-avatar-sm]:size-4" />
           ) : issue ? (

@@ -1,4 +1,5 @@
 'use client';
+import { outageMessage } from '../profile/portfolio-availability';
 
 import { useState } from 'react';
 import type { V2ContractTypes } from '@kindle/sdk';
@@ -15,16 +16,16 @@ export type CashbackResponse = V2ContractTypes['RewardsResponse'] & { summary?: 
 export function CashbackLedger({ headingLevel }: { headingLevel: 2 | 3 }) {
   const Heading = `h${headingLevel}` as const;
   const [cursor, setCursor] = useState<string>();
-  const query = usePrivateAccountQuery('rewards-cashback', () => {
+  const query = usePrivateAccountQuery('rewards-cashback', signal => {
     const params = new URLSearchParams({ programId: 'cashback', limit: '50', summary: '1' });
     if (cursor) params.set('cursor', cursor);
-    return accountRequest<CashbackResponse>(pnlApiUrl(`/v2/me/rewards?${params}`));
+    return accountRequest<CashbackResponse>(pnlApiUrl(`/v2/me/rewards?${params}`), { signal });
   }, cursor ? [cursor] : []);
   const next = query.data?.nextCursor;
   return (
     <section className="flex min-w-0 flex-col gap-2 rounded-md bg-surface-1 p-4" aria-label="Cashback">
       <Heading className="text-base font-semibold">Cashback</Heading>
-      {query.isPending && <p role="status">Loading cashback...</p>}
+      {query.outage ? <p role="status" className="text-warning">{outageMessage}</p> : query.isPending && <p role="status">Loading cashback...</p>}
       {query.isError && <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>Retry cashback</Button>}
       {query.data?.data.items.length === 0 && <p className="text-sm text-text-muted">No cashback yet</p>}
       {query.data?.summary && <div className="text-sm"><PayoutDetails summary={query.data.summary} /></div>}

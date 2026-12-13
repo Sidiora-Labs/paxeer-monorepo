@@ -1,4 +1,5 @@
 'use client';
+import { outageMessage } from './portfolio-availability';
 
 import { displayCoinText } from '@/utils/coin-text';
 import { useMemo } from 'react';
@@ -215,6 +216,7 @@ export function PositionsOpenClosed({ wallet, mode, isOwner, className }: Positi
         ))}
       </ul>
       {metadata.isError ? <p className="px-3 text-xs text-text-faint">Some coin names can't load right now.</p> : null}
+      {pages.outage ? <p role="status" className="text-sm text-warning">{outageMessage}</p> : null}
       {pages.hasMore || pages.moreError ? <LoadMore onLoadMore={pages.loadMore} hasMore={pages.hasMore} loading={pages.loadingMore} error={!!pages.moreError} auto={false} label="Load more positions" /> : null}
     </div>
   );

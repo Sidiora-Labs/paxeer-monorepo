@@ -111,20 +111,21 @@ export async function accountRequest<T>(url: string, init: RequestInit = {}, sco
   const headers = new Headers(init.headers); headers.set('Authorization', `Bearer ${scope.accessToken}`);
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   try {
+    const signal = init.signal ? AbortSignal.any([scope.signal, init.signal]) : scope.signal;
     const read = !init.method || init.method === 'GET';
     for (let attempt = 0; ; attempt++) {
       try {
-        const result = await decode<T>(await fetch(url, { ...init, headers, signal: scope.signal, credentials: 'omit', cache: 'no-store' }));
+        const result = await decode<T>(await fetch(url, { ...init, headers, signal, credentials: 'omit', cache: 'no-store' }));
         assertAccount(scope); return result;
       } catch (failure) {
         // An envelope that says retryable:false (e.g. 503 DEPENDENCY_UNAVAILABLE for a route no service answers) is final, as in core/transient-retry.
         const transient = failure instanceof TypeError || (failure instanceof AccountApiError && failure.retryable !== false && [429, 502, 503, 504].includes(failure.status));
-        if (!read || !transient || attempt >= 2 || scope.signal.aborted) throw failure;
+        if (!read || !transient || attempt >= 2 || signal.aborted) throw failure;
         await new Promise<void>((resolve, reject) => {
           const cancelled = () => { clearTimeout(timer); reject(new DOMException('Account request cancelled', 'AbortError')); };
-          const timer = setTimeout(() => { scope.signal.removeEventListener('abort', cancelled); resolve(); }, Math.min(4000, 500 * 2 ** attempt) + Math.floor(Math.random() * 250));
-          scope.signal.addEventListener('abort', cancelled, { once: true });
-          if (scope.signal.aborted) cancelled();
+          const timer = setTimeout(() => { signal.removeEventListener('abort', cancelled); resolve(); }, Math.min(4000, 500 * 2 ** attempt) + Math.floor(Math.random() * 250));
+          signal.addEventListener('abort', cancelled, { once: true });
+          if (signal.aborted) cancelled();
         });
         assertAccount(scope);
       }
@@ -288,14 +289,14 @@ export function isPortfolioPending(value: TrackedPortfolio): boolean {
 }
 /** The one query every reader of the owner's first portfolio page uses, so mounted readers share a single request. */
 export const portfolioQuery: { readonly name: string; readonly selection: readonly string[] } = Object.freeze({ name: 'portfolio', selection: Object.freeze(['']) });
-export function readPortfolio(cursor?:string) {const q=new URLSearchParams({limit:'50'});if(cursor)q.set('cursor',cursor);const scope=requireAccount();return accountRequest<TrackedPortfolio>(pnlApiUrl(`/v3/me/portfolio?${q}`),{},scope).then(value=>{assertAccount(scope);if(value.data.summary.wallet.toLowerCase()!==scope.session.wallet.toLowerCase()||value.data.positions.length>50||value.data.positions.some(row=>row.wallet.toLowerCase()!==scope.session.wallet.toLowerCase()||row.chainId!=='125'))throw new Error('Portfolio ownership or page bound mismatch');if(isPortfolioPending(value)){if(cursor||value.data.next)throw new Error('Portfolio ownership or page bound mismatch');return value;}uint256Revision(value.data.summary.watermark.projectionRevision);for(const row of value.data.positions){normalizeAddress(row.tokenAddress);for(const amount of [row.balanceRaw,row.knownRemainingCostUsdlRaw])rawInteger(amount);for(const amount of [row.remainingCostUsdlRaw,row.realizedPnlRaw,row.unrealizedPnlRaw])if(amount!==null)rawInteger(amount,true);}return value;});}
+export function readPortfolio(cursor?:string, signal?: AbortSignal) {const q=new URLSearchParams({limit:'50'});if(cursor)q.set('cursor',cursor);const scope=requireAccount();return accountRequest<TrackedPortfolio>(pnlApiUrl(`/v3/me/portfolio?${q}`),{signal},scope).then(value=>{assertAccount(scope);if(value.data.summary.wallet.toLowerCase()!==scope.session.wallet.toLowerCase()||value.data.positions.length>50||value.data.positions.some(row=>row.wallet.toLowerCase()!==scope.session.wallet.toLowerCase()||row.chainId!=='125'))throw new Error('Portfolio ownership or page bound mismatch');if(isPortfolioPending(value)){if(cursor||value.data.next)throw new Error('Portfolio ownership or page bound mismatch');return value;}uint256Revision(value.data.summary.watermark.projectionRevision);for(const row of value.data.positions){normalizeAddress(row.tokenAddress);for(const amount of [row.balanceRaw,row.knownRemainingCostUsdlRaw])rawInteger(amount);for(const amount of [row.remainingCostUsdlRaw,row.realizedPnlRaw,row.unrealizedPnlRaw])if(amount!==null)rawInteger(amount,true);}return value;});}
 export interface UtcInterval {from:string;to:string;interval:'1h'|'1d'}
 export interface IntervalEntry {start:string;end:string;grossProceedsUsdlRaw:string;knownAllocatedBasisUsdlRaw:string;knownNetGainUsdlRaw:string;unknownProceedsUsdlRaw:string;realizedPnlUsdlRaw:string|null;tradeCount:number;saleCount:number;fees:{asset:{address:string|null;decimals:number|null};amountRaw:string}[];gasPaxRaw:string;accountingComplete:boolean}
 export type IntervalSeries = ConnectedL16IntervalSeries;
-export function readInterval(interval:UtcInterval) {
+export function readInterval(interval:UtcInterval, signal?: AbortSignal) {
  const from=Date.parse(interval.from),to=Date.parse(interval.to);
  if(!Number.isFinite(from)||!Number.isFinite(to)||from>=to||new Date(from).toISOString()!==interval.from||new Date(to).toISOString()!==interval.to||!['1h','1d'].includes(interval.interval))throw new Error('Pick a valid date range');
- const scope=requireAccount();return accountRequest<IntervalSeries>(pnlApiUrl(`/v3/me/pnl/history?${new URLSearchParams({...interval,limit:'1000'})}`),{},scope).then(value=>{
+ const scope=requireAccount();return accountRequest<IntervalSeries>(pnlApiUrl(`/v3/me/pnl/history?${new URLSearchParams({...interval,limit:'1000'})}`),{signal},scope).then(value=>{
   assertAccount(scope);if(value.wallet.toLowerCase()!==scope.session.wallet.toLowerCase()||value.entries.length>1000)throw new Error('History ownership or page bound mismatch');
   for(const row of value.entries){if(Date.parse(row.start)<from||Date.parse(row.end)>to||!Number.isFinite(Date.parse(row.start))||!Number.isFinite(Date.parse(row.end))||Date.parse(row.end)<=Date.parse(row.start))throw new Error('History row is outside the selected UTC interval');}
   return value;

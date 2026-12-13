@@ -97,6 +97,8 @@ export function PortfolioBlock({ wallet, isOwner, className, notice }: Portfolio
                 {amount.fraction ? <span className="text-lg font-semibold text-text-muted">{amount.fraction}</span> : null}
               </MaskedAmount>
             </p>
+          ) : issue?.kind === 'outage' ? (
+            <PortfolioUnavailable wallet={wallet} stale={false} />
           ) : issue ? (
             <PortfolioIssueState issue={issue} variant="inline" className="max-w-md" />
           ) : portfolio.loadable.state === 'unsupported' ? (

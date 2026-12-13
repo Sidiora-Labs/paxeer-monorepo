@@ -1,12 +1,12 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { V2ContractTypes } from '@kindle/sdk';
 import type { ConnectedL17Position, ConnectedPortfolioV3Response } from '@kindle/sdk-v2';
 import { queryKeys } from '@/core/query-keys';
 import { loadable, unsupported, type Loadable, type Unsupported } from '@/core/market/unsupported';
 import { pnlApiUrl } from '@/core/sdk-config';
-import { retryTransientOnly } from '@/core/transient-retry';
+import { outageMessage, portfolioRetry, readWithRecovery, usePortfolioOutage } from './portfolio-availability';
 import { normalizeAddress, rawInteger, uint256Revision } from './account-disclosure';
 import { AccountApiError, accountRequest, accountSession, readPortfolio, requireAccount, type TrackedPortfolio } from './account-transport';
 import { markValueRaw } from './mark-value';
@@ -55,11 +55,11 @@ async function decodePublic<T>(response: Response): Promise<T> {
 }
 
 /** Portfolio value series for the signed-in wallet; entries are validated to lie inside the requested window. */
-export async function readValueHistory(window: PortfolioWindow, now: number = Date.now()): Promise<PnlHistoryResponse> {
+export async function readValueHistory(window: PortfolioWindow, now: number = Date.now(), signal?: AbortSignal): Promise<PnlHistoryResponse> {
   const interval = windowInterval(window, now);
   const scope = requireAccount();
   const query = new URLSearchParams({ from: interval.from, to: interval.to, interval: interval.interval, limit: '1000' });
-  const value = await accountRequest<PnlHistoryResponse>(pnlApiUrl(`/v2/me/portfolio/history?${query}`), {}, scope);
+  const value = await accountRequest<PnlHistoryResponse>(pnlApiUrl(`/v2/me/portfolio/history?${query}`), { signal }, scope);
   if (value.quality === 'quarantined' || value.watermark?.integrity === 'quarantined') throw new Error('Portfolio history is being checked, try again soon');
   const from = Date.parse(interval.from), to = Date.parse(interval.to);
   if (!Array.isArray(value.data.items) || value.data.items.length > 1000) throw new Error('History page bound mismatch');
@@ -160,8 +160,14 @@ export function topTrades(positions: readonly PortfolioPosition[], limit = 5): T
 
 /* --------------------------------------------------------- honest states */
 
-export type PortfolioIssueKind = 'signed-out' | 'reauth' | 'no-snapshot' | 'stale-snapshot';
+export type PortfolioIssueKind = 'outage' | 'signed-out' | 'reauth' | 'no-snapshot' | 'stale-snapshot';
 export interface PortfolioIssue { kind: PortfolioIssueKind; title: string; body: string }
+
+class PortfolioOutage extends Error {}
+
+function outageState(retry: () => void): Loadable<never> {
+  return { state: 'error', error: new PortfolioOutage(outageMessage), retry };
+}
 
 function failureOf(state: Loadable<unknown>): { status: number | null; code: string | null } | null {
   if (state.state === 'unsupported') return { status: state.status, code: state.message };
@@ -182,6 +188,9 @@ function failureOf(state: Loadable<unknown>): { status: number | null; code: str
  * Anything else returns null and keeps the widget's ordinary error path.
  */
 export function portfolioIssue(state: Loadable<unknown>, owner: boolean): PortfolioIssue | null {
+  if (state.state === 'error' && state.error instanceof PortfolioOutage) {
+    return { kind: 'outage', title: outageMessage, body: 'Trying again automatically.' };
+  }
   const failure = failureOf(state);
   if (!failure) return null;
   if (owner && failure.status === 401) return { kind: 'signed-out', title: 'Sign in to see your positions', body: 'Sign in with this wallet to load your portfolio.' };
@@ -209,37 +218,40 @@ export interface PortfolioRead { loadable: Loadable<TrackedPortfolio>; source: '
  */
 export function usePortfolio(wallet: string, isOwner?: boolean): PortfolioRead {
   const address = wallet.toLowerCase();
-  const privateQuery = usePrivateAccountQuery('portfolio', () => readPortfolio(), [''], wallet);
+  const privateQuery = usePrivateAccountQuery('portfolio', signal => readPortfolio(undefined, signal), [''], wallet);
   const owner = isOwner ?? privateQuery.owner;
+  const enabled = !owner && /^0x[0-9a-f]{40}$/.test(address);
   const publicQuery = useQuery({
     queryKey: queryKeys.publicPortfolio(address, null),
-    queryFn: ({ signal }) => readPublicPortfolio(address, undefined, signal),
-    enabled: !owner && /^0x[0-9a-f]{40}$/.test(address),
-    ...retryTransientOnly,
-    staleTime: 0, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
+    queryFn: ({ signal }) => readWithRecovery(signal, attempt => readPublicPortfolio(address, undefined, attempt)),
+    enabled,
+    ...portfolioRetry,
+    staleTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
-  const publicData = usePortfolioEvents(!owner && /^0x[0-9a-f]{40}$/.test(address) ? address : undefined,
+  const outage = usePortfolioOutage(address, publicQuery, enabled);
+  const publicData = usePortfolioEvents(enabled ? address : undefined,
     undefined, publicQuery.data, publicQuery.refetch);
   if (owner) {
     const refetch = () => { void privateQuery.refetch(); };
     // The page says this is the owner's view but no session for this wallet is installed: that is a sign-in prompt, not a load.
     if (!privateQuery.owner) return { loadable: { state: 'error', error: new AccountApiError(401, 'AUTH_REQUIRED'), retry: refetch }, source: 'private', owner: true, refetch };
-    return { loadable: loadable({ status: privateQuery.status, data: privateQuery.data, error: privateQuery.error, refetch: privateQuery.refetch }, privatePortfolioOperation), source: 'private', owner: true, refetch };
+    return { loadable: privateQuery.outage ? outageState(refetch) : loadable({ status: privateQuery.status, data: privateQuery.data, error: privateQuery.error, refetch: privateQuery.refetch }, privatePortfolioOperation), source: 'private', owner: true, refetch };
   }
-  return { loadable: loadable({ ...publicQuery, data: publicData }, publicPortfolioOperation), source: 'public', owner: false, refetch: () => { void publicQuery.refetch(); } };
+  return { loadable: outage ? outageState(() => { void publicQuery.refetch(); }) : loadable({ ...publicQuery, data: publicData }, publicPortfolioOperation), source: 'public', owner: false, refetch: () => { void publicQuery.refetch(); } };
 }
 
 export const noPublicHistory: Unsupported = unsupported(historyOperation, null, 'Only the owner of this wallet can see its value history.');
 
 /** Window value series for the signed-in owner; visitors get the honest no-route marker. */
 export function useValueHistory(wallet: string, window: PortfolioWindow, owner: boolean): Loadable<PnlHistoryResponse> {
-  const query = usePrivateAccountQuery('portfolio-history', () => readValueHistory(window), [window], wallet);
+  const query = usePrivateAccountQuery('portfolio-history', signal => readValueHistory(window, Date.now(), signal), [window], wallet);
   if (!owner) return noPublicHistory;
   if (!query.owner) return { state: 'error', error: new AccountApiError(401, 'AUTH_REQUIRED'), retry: () => { void query.refetch(); } };
+  if (query.outage) return outageState(() => { void query.refetch(); });
   return loadable({ status: query.status, data: query.data, error: query.error, refetch: query.refetch }, historyOperation);
 }
 
-export interface PositionPages { positions: PortfolioPosition[]; hasMore: boolean; loadingMore: boolean; moreError: Error | null; loadMore(): void }
+export interface PositionPages { outage: boolean; positions: PortfolioPosition[]; hasMore: boolean; loadingMore: boolean; moreError: Error | null; loadMore(): void }
 
 /**
  * Accumulates further portfolio pages behind the first (cached) page using
@@ -247,50 +259,40 @@ export interface PositionPages { positions: PortfolioPosition[]; hasMore: boolea
  * first page's snapshot changes.
  */
 export function usePositionPages(first: TrackedPortfolio | null, wallet: string, owner: boolean, allPages = false): PositionPages {
-  const client = useQueryClient();
   const snapshot = first?.data.summary.snapshotId ?? null;
   const account = accountSession();
   const key = `${wallet.toLowerCase()}:${owner}:${owner ? `${account?.session.sessionId}:${account?.epoch}` : ''}:${snapshot}:${first?.data.next ?? ''}`;
-  const current = useRef(key);
-  current.current = key;
-  const flight = useRef<object | null>(null);
   const [extra, setExtra] = useState<{ key: string; pages: TrackedPortfolio[] }>({ key, pages: [] });
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [moreError, setMoreError] = useState<Error | null>(null);
-  useEffect(() => {
-    current.current = key;
-    setExtra({ key, pages: [] }); setMoreError(null); setLoadingMore(false); flight.current = null;
-    return () => { current.current = ''; flight.current = null; };
-  }, [key]);
   const pages = useMemo(() => (first ? [first, ...(extra.key === key ? extra.pages : [])] : []), [first, extra, key]);
-  const next = pages.length ? pages[pages.length - 1].data.next : undefined;
-  const loadMore = useCallback(() => {
-    if (!next || flight.current || !first) return;
-    const request = {};
-    flight.current = request;
-    setLoadingMore(true); setMoreError(null);
-    void client.fetchQuery({
-      queryKey: owner
-        ? ['private-account', account?.session.sessionId, wallet.toLowerCase(), '125', String(account?.epoch), 'portfolio-page', snapshot, next]
-        : queryKeys.publicPortfolio(wallet.toLowerCase(), next),
-      queryFn: ({ signal }) => {
-        if (owner) { requireAccount(wallet); return readPortfolio(next); }
-        return readPublicPortfolio(wallet, next, signal);
-      },
-      staleTime: Infinity,
-      retry: false,
-    }).then(page => {
-      if (current.current !== key || flight.current !== request) return;
-      if (page.data.next === next || page.data.summary.snapshotId !== first.data.summary.snapshotId) throw new Error('Your positions changed. Refresh to see more');
-      setExtra(previous => ({ key, pages: previous.key === key ? [...previous.pages, page] : [page] }));
-    }).catch((error: unknown) => {
-      if (current.current === key && flight.current === request) setMoreError(error instanceof Error ? error : new Error("Couldn't load more positions"));
-    }).finally(() => {
-      if (current.current === key && flight.current === request) { flight.current = null; setLoadingMore(false); }
-    });
-  }, [next, first, owner, wallet, key, account, client, snapshot]);
+  const next = pages.at(-1)?.data.next;
+  const query = useQuery({
+    queryKey: !next ? ['portfolio-page', 'idle'] : owner
+      ? ['private-account', account?.session.sessionId, wallet.toLowerCase(), '125', String(account?.epoch), 'portfolio-page', snapshot, next]
+      : queryKeys.publicPortfolio(wallet.toLowerCase(), next),
+    enabled: allPages && !!next,
+    staleTime: Infinity,
+    ...portfolioRetry,
+    queryFn: ({ signal }) => readWithRecovery(signal, async attempt => {
+      if (!next) throw new Error('No more positions');
+      if (owner) requireAccount(wallet);
+      const page = await (owner ? readPortfolio(next, attempt) : readPublicPortfolio(wallet, next, attempt));
+      if (page.data.next === next || page.data.summary.snapshotId !== snapshot) throw new Error('Your positions changed. Refresh to see more');
+      return page;
+    }),
+  });
+  const outage = usePortfolioOutage(JSON.stringify([key, next]), query, !!next);
   useEffect(() => {
-    if (allPages && next && !loadingMore && !moreError) loadMore();
-  }, [allPages, next, loadingMore, moreError, loadMore]);
-  return { positions: useMemo(() => pages.flatMap(page => page.data.positions), [pages]), hasMore: !!next, loadingMore, moreError, loadMore };
+    const page = query.data;
+    if (!next || !page || page.data.summary.snapshotId !== snapshot) return;
+    setExtra(previous => {
+      const existing = previous.key === key ? previous.pages : [];
+      if (existing.length && existing.at(-1)?.data.next !== next) return previous;
+      return { key, pages: [...existing, page] };
+    });
+  }, [key, next, snapshot, query.data]);
+  return {
+    positions: useMemo(() => pages.flatMap(page => page.data.positions), [pages]),
+    hasMore: !!next, loadingMore: query.isFetching && !outage, moreError: query.error, outage,
+    loadMore: () => { if (next) void query.refetch({ cancelRefetch: false }); },
+  };
 }
