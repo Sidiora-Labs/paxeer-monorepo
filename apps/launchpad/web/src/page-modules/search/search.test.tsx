@@ -148,6 +148,26 @@ describe('/search page', () => {
     dom.window.close();
   });
 
+  it('keeps keyboard selection in the combobox after clicking Paste', async () => {
+    const container = mount(<SearchView initialQuery="" />);
+    const input = container.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const paste = container.querySelector<HTMLButtonElement>('button[aria-label="Paste from clipboard"]')!;
+    const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => pool } });
+    try {
+      paste.focus();
+      await act(async () => { paste.click(); });
+      expect(input.value).toBe(pool);
+      expect(document.activeElement === input).toBe(true);
+      await waitFor(() => container.textContent?.includes('Pax Coin') === true);
+      act(() => { input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); });
+      expect(input.getAttribute('aria-activedescendant')).toBe(container.querySelector('[role="option"]')?.id);
+    } finally {
+      if (previous) Object.defineProperty(navigator, 'clipboard', previous);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   test(searchHeadlineAgreesWithTheWalletRow.name, searchHeadlineAgreesWithTheWalletRow);
 
   it('is a shell route, so /search?q= no longer renders the not-found page', () => {

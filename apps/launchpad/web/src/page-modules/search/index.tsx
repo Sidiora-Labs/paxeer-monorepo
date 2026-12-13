@@ -95,6 +95,7 @@ export function SearchView({ initialQuery }: { initialQuery: string }) {
       const text = (await navigator.clipboard.readText()).trim();
       if (!text) { setPasteState('empty'); inputRef.current?.focus(); return; }
       change(text);
+      inputRef.current?.focus();
     } catch { setPasteState('denied'); inputRef.current?.focus(); }
   };
 
