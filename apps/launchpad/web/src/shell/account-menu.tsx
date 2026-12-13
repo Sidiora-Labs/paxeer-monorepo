@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, Copy, LogOut, Palette, RefreshCw, Star } from 'lucide-react';
 import type { V2ContractTypes } from '@kindle/sdk';
 import { Avatar, ColorModeControl } from '@/ui/primitives';
@@ -72,10 +73,11 @@ export default function AccountMenu({ open, anchorRef, onClose, onOpenPanel, add
   const menuId = useId();
   const position = usePopoverPosition(anchorRef, layerRef, open, 'end', undefined, 'manual', 'fixed');
   const rewards = useCachedRewardsSummary();
+  const [copyFailed, setCopyFailed] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useDismiss(open, onClose, [anchorRef, layerRef]);
-  useEffect(() => { if (!open) setError(null); }, [open]);
+  useEffect(() => { if (!open) setError(null); setCopyFailed(false); }, [open, address]);
 
   const items = useCallback(() => Array.from(layerRef.current?.querySelectorAll<HTMLElement>(ITEM_SELECTOR) ?? []), []);
   const ready = open && position !== null;
@@ -96,7 +98,13 @@ export default function AccountMenu({ open, anchorRef, onClose, onOpenPanel, add
   };
 
   const copyAddress = async () => {
-    try { await navigator.clipboard.writeText(address); } catch { /* clipboard refused; nothing to undo */ }
+    try {
+      await navigator.clipboard.writeText(address);
+    } catch {
+      setCopyFailed(true);
+      return;
+    }
+    toast.success('Address copied');
     closeAndRestore();
   };
 
@@ -215,6 +223,12 @@ export default function AccountMenu({ open, anchorRef, onClose, onOpenPanel, add
         {row('send', <ArrowUpFromLine />, 'Send', { onSelect: () => openPanel('send') })}
         {row('reconnect', <RefreshCw />, 'Reconnect wallet', { onSelect: () => openPanel('reconnect') })}
         {row('copy', <Copy />, 'Copy address', { onSelect: () => { void copyAddress(); } })}
+        {copyFailed && (
+          <p role="alert" className="px-2 py-1 text-sm text-text-muted">
+            Couldn&apos;t copy. Select the address to copy it manually.
+            <code className="mt-1 block select-all break-all text-text">{address}</code>
+          </p>
+        )}
         <div role="none" data-account-entry="color-mode" className="flex min-h-control-height-lg md:min-h-10 items-center gap-3 px-2">
           <span aria-hidden="true" className="inline-flex shrink-0 text-text-muted [&>svg]:size-icon-lg"><Palette /></span>
           <span aria-hidden="true" className="flex-1 whitespace-nowrap text-base font-semibold text-text">Theme</span>

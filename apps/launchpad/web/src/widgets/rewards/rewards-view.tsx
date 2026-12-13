@@ -116,6 +116,7 @@ export function RewardCard({reward:row,headingLevel,claimBlocked,waitingForSigne
      {symbol && <span className="text-xs text-text-muted">{symbol}</span>}
     </Link> : title}</Heading>
    <div data-reward-line className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-text-muted">
+    {coin && <span>{title}</span>}
     <dl className="flex min-w-0 items-center gap-1">{amounts.usdl?<><dt>Paid in</dt><dd><span>USDL</span></dd></>:<><dt>Coin</dt><dd><span className="font-mono text-xs" title={row.assetAddress} aria-label={row.assetAddress}>{shortAddress(row.assetAddress)}</span></dd></>}</dl>
     <StatusBadge status={claimable>0n?'open':'neutral'}>{claimable>0n?'Claimable':'Nothing to claim'}</StatusBadge>
    </div>
@@ -281,7 +282,6 @@ export default function RewardsView({headingLevel=1,titleClassName}:RewardsViewP
    {current.prepared&&<dl className="flex flex-col"><KeyValueRow label="Network fee (est.)" value={`${formatEther(BigInt(current.prepared.data.estimatedGasPaxRaw))} PAX`}/><KeyValueRow label="To" value={<span className="font-mono text-xs" title={current.prepared.data.transactionRequest.from} aria-label={current.prepared.data.transactionRequest.from}>{shortAddress(current.prepared.data.transactionRequest.from)}</span>}/><KeyValueRow label="Contract" value={<span className="font-mono text-xs" title={current.prepared.data.transactionRequest.to} aria-label={current.prepared.data.transactionRequest.to}>{shortAddress(current.prepared.data.transactionRequest.to)}</span>}/>{current.hash&&<KeyValueRow label="Transaction" value={<span className="font-mono text-xs" title={current.hash} aria-label={current.hash}>{shortAddress(current.hash)}</span>}/>}</dl>}
    {current.kind==='uncertain'&&<p role="alert" className="text-sm text-warning">We can't tell yet if your claim went through. Check your wallet activity, then check the transaction below before trying again</p>}
    {current.kind==='uncertain'&&<div className="flex flex-col gap-3">{!current.hash&&<FormField id="claim-recovery-hash" label="Transaction hash" mono inputProps={{value:recoveryHash,onChange:e=>setRecoveryHash(e.target.value),spellCheck:false,autoComplete:'off'}}/>}<div><Button variant="secondary" size="sm" disabled={operation.current||!recoveryState.ready} onClick={()=>void reconcile()}>Check transaction</Button></div></div>}
-   {current.kind==='confirmed'&&<p className="text-sm text-success">Claimed! Your balance updates in a moment</p>}
    {current.kind==='reverted'&&<p role="alert" className="text-sm text-danger">Claim reverted. Check your rewards.</p>}
    {current.error&&<p role="alert" className="text-sm text-danger">{current.error}</p>}
   </section>}

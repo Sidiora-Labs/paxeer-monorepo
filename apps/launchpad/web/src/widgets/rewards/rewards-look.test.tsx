@@ -105,3 +105,10 @@ test('creator rows use the canonical pool for navigation and token metadata for 
   expect(link?.textContent).toContain('PINE');
   expect(row.querySelector('[data-reward-avatar] img')?.getAttribute('src')).toBe('/pine.png');
 });
+
+test('a creator row identifies the reward even when coin metadata is unavailable', () => {
+  const row = host(renderToString(<view.RewardCard reward={usdl} market={{ pool: other, token: other }}
+    headingLevel={2} claimBlocked={false} onClaim={() => undefined} />));
+  expect(row.querySelector('[data-reward-line]')?.textContent).toContain('Creator fees');
+  expect(row.querySelector('h2 a')?.textContent).toContain('0x1111');
+});

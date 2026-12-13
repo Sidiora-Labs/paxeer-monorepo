@@ -308,3 +308,23 @@ test(depositSendAndReconnectKeepTheirPanels.name, depositSendAndReconnectKeepThe
 test(logOutKeepsItsHandlerAndReportsAFailure.name, logOutKeepsItsHandlerAndReportsAFailure);
 test(avatarButtonIsFortyPixelsRoundOnPhones.name, avatarButtonIsFortyPixelsRoundOnPhones);
 test(accountMenuEntriesKeepTheKeyboardRing.name, accountMenuEntriesKeepTheKeyboardRing);
+
+test('denied clipboard access leaves the full address selectable and allows retry', async () => {
+  const { avatar } = await renderSignedIn();
+  const menu = await openMenu(avatar);
+  const copy = menu.querySelector<HTMLButtonElement>('[data-account-entry="copy"]')!;
+  const writeText = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValue(undefined);
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  try {
+    await act(async () => copy.click());
+    expect(menu.isConnected).toBe(true);
+    expect(menu.querySelector('[role="alert"] code')?.textContent).toBe(NAVIGATION_ACCOUNT);
+    await act(async () => copy.click());
+    expect(writeText).toHaveBeenLastCalledWith(NAVIGATION_ACCOUNT);
+    expect(document.querySelector('[data-account-menu]')).toBeNull();
+  } finally {
+    if (original) Object.defineProperty(navigator, 'clipboard', original);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+  }
+});
