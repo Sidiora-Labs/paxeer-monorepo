@@ -180,7 +180,36 @@ export class ChainCreationAdapter {
  }
  async checkBatch(id: string, scope: AccountScope, sequential = false) {
    this.scope(scope);
-   return checkAtomic(this.wallet, scope.creator as Address, id, undefined, sequential);
+   return this.creationBatch(checkAtomic(this.wallet, scope.creator as Address, id, undefined, sequential), scope.creator);
+ }
+ private async creationBatch(pending: Promise<Hex>, creator: string) {
+   try {
+     return await pending;
+   } catch (error) {
+     if (!(error instanceof BatchFailed)) throw error;
+     // Only diagnose a failed atomic batch after checkAtomic validates its identity.
+     const result = error.cause as { atomic?: boolean; receipts?: { status: string; transactionHash: Hex; revertData?: Hex }[] } | undefined;
+     const failed = result?.atomic && result.receipts?.length === 1 ? result.receipts[0] : undefined;
+     if (failed?.status !== '0x0' || !/^0x[0-9a-f]{64}$/i.test(failed.transactionHash)) throw error;
+     const reason = revertReason({ data: failed.revertData }) ??
+       await this.replayBatch(failed.transactionHash, creator).catch(() => undefined);
+     if (reason) throw new BatchFailed(reason, { cause: error });
+     throw error;
+   }
+ }
+ private async replayBatch(tx: Hex, creator: string) {
+   const [receipt, transaction] = await Promise.all([
+     this.client.getTransactionReceipt({hash: tx}), this.client.getTransaction({hash: tx}),
+   ]);
+   if (receipt.status !== 'reverted' || receipt.transactionHash !== tx || transaction.hash !== tx ||
+       transaction.blockHash !== receipt.blockHash || !transaction.to || address(transaction.from) !== address(creator) ||
+       transaction.chainId !== 125) return;
+   try {
+     await this.client.call({ account: transaction.from, to: transaction.to, data: transaction.input,
+       value: transaction.value, blockHash: receipt.blockHash, requireCanonical: true });
+   } catch (error) {
+     return revertReason(error);
+   }
  }
  private preparation?: {
    read: FundingRead;
@@ -271,7 +300,7 @@ export class ChainCreationAdapter {
      if (this.authorityValid && !this.authorityValid())
        throw new KnownCapabilityAdmissionError('Creation authority expired.');
      return approval && (order.atomic || order.sequential)
-       ? sendAtomic(this.wallet, account, [approval, call], submitted, order.sequential)
+       ? this.creationBatch(sendAtomic(this.wallet, account, [approval, call], submitted, order.sequential), account)
        : sendOrder(this.wallet, account, approval ?? call);
    };
  }

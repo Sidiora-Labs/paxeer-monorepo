@@ -87,3 +87,29 @@ test('reports an allowlisted reason inside a failed router multicall', () => {
   expect(revertReason({ cause: { data } })).toMatch(/expired/);
   expect(revertReason({ data: '0xdeadbeef' })).toBeUndefined();
 });
+
+test('creation decodes failed wallet receipts without changing order errors', async () => {
+  const { checkAtomic, actionFailed, grantFailed } = await import('../trading/transaction-controls/order-wallet');
+  const { ChainCreationAdapter } = await import('./creation-adapters');
+  const tx = padHex('0x12', { size: 32 });
+  const status = vi.fn();
+  const wallet = { chain: { id: 125 }, account: { address: owner }, request: status } as unknown as import('viem').WalletClient;
+  const adapter = Object.assign(Object.create(ChainCreationAdapter.prototype), { wallet, scope: vi.fn() }) as InstanceType<typeof ChainCreationAdapter>;
+  const scope = { creator: owner } as Parameters<typeof adapter.checkBatch>[1];
+  const result = { chainId: '0x7d', id: 'batch', status: 500, atomic: true };
+  for (const [name, message] of [
+    ['InsufficientBalance', 'not enough USDL'],
+    ['NonERC721Receiver', 'creator NFT'],
+    ['InvalidName', 'name was refused'],
+    ['InvalidSymbol', 'ticker was refused'],
+  ] as const) {
+    const revertData = encodeErrorResult({ abi: parseAbi(['error InvalidName()', 'error InvalidSymbol()', 'error InsufficientBalance()', 'error NonERC721Receiver()']), errorName: name });
+    status.mockResolvedValue({ ...result, receipts: [{ status: '0x0', transactionHash: tx, revertData }] });
+    await expect(adapter.checkBatch('batch', scope)).rejects.toThrow(message);
+    await expect(checkAtomic(wallet, owner, 'batch')).rejects.toThrow('Batch failed. Check wallet activity.');
+  }
+  status.mockResolvedValue({ ...result, atomic: false });
+  await expect(checkAtomic(wallet, owner, 'batch', undefined, true)).rejects.toThrow(grantFailed);
+  status.mockResolvedValue({ ...result, atomic: false, status: 600, receipts: [{status: '0x1'}] });
+  await expect(checkAtomic(wallet, owner, 'batch', undefined, true)).rejects.toThrow(actionFailed);
+});

@@ -41,7 +41,12 @@ Use GROUPED=0 for an ordinary injected wallet. Chromium opens Create when
 DISPLAY is set. Accept the rules and connect MetaMask. The rig generates a
 fresh wallet in memory, funds it with mock USDL and local gas, and asks for
 confirmation before signing. Close the page to stop. Without DISPLAY the
-command checks that the form opens and exits. For automation use
+command checks the actual form, wallet balances, authority revision and all
+seven readiness endpoints. Wait for `pages-ready` in LPW_OUT before driving
+the browser. The rig submits 20 local swaps using separate generated traders
+and rechecks health and authority ten minutes after the form is ready.
+See `direct.ndjson` for mined approvals and swaps. Close the interactive
+window to stop the stack or wait for the headless check to exit. For automation use
 `require(process.env.LPW_OUT + '/chain/pages-wallet.cjs')` on a fresh
 Playwright context as in pages.cjs. Supply a prompt callback and a record
 callback for each request. Browser RPC reads use slow-rpc.cjs (300 ms per
@@ -54,3 +59,17 @@ core_market for the private deployment in the revision builder and API.
 Never ship those binaries. The gateway adapter exposes only the creation
 capability from the API attestation. There is no identity, profile or
 metadata backend. The ordinary production build and direct rig are unchanged.
+
+The page origin is https://localhost:$LPW_PORT. Playwright forwards it to
+Next on loopback. Ports 18401 through 18410 are API, sockets, stats,
+portfolio, capability adapter, reserved metadata, Anvil, charts, indexer
+and ranking. The TLS bridge uses 127.0.0.2. Keep the other ports listed
+above free. Each run needs a fresh output directory and no existing services.
+Use a disposable checkout with pnpm, npm, Go and solc caches. No account,
+external RPC or staging configuration is needed.
+
+The route can demonstrate local wallet prompts, receipt recovery and
+projection reads. It uses a development server, so cold compilation and
+routing overhead are included in timings. It cannot establish production
+latency, public CORS behavior, identity or published metadata. Only count
+rows actually rendered. Service readiness alone does not prove page data.

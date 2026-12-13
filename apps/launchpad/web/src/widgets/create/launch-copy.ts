@@ -117,7 +117,7 @@ const statusPatterns: ReadonlyArray<readonly [RegExp, string]> = [
 ];
 
 for (const reason of Object.values(revertReasons))
-  statusCopy[reason] = 'Creation failed. Block replay reported a possible cause. ' + reason;
+  statusCopy[reason] = 'Creation failed. Possible cause: ' + reason;
 
 const passThrough = new Set<string>(Object.values(statusCopy).filter(Boolean));
 

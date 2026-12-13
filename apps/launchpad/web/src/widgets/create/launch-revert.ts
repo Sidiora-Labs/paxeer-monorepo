@@ -8,6 +8,9 @@ const errors = parseAbi([
   'error InsufficientAllowance()',
   'error InsufficientBalance()',
   'error Paused()',
+  'error NonERC721Receiver()',
+  'error InvalidName()',
+  'error InvalidSymbol()',
 ]);
 
 export const revertReasons = {
@@ -17,6 +20,9 @@ export const revertReasons = {
   InsufficientAllowance: 'The USDL allowance was too low.',
   InsufficientBalance: 'There was not enough USDL for the launch.',
   Paused: 'The contract was paused.',
+  NonERC721Receiver: 'Your wallet could not receive the creator NFT. Use a wallet that accepts ERC-721 tokens.',
+  InvalidName: 'The coin name was refused. Choose another name.',
+  InvalidSymbol: 'The ticker was refused. Choose another ticker.',
 };
 
 export function revertReason(error: unknown): string | undefined {

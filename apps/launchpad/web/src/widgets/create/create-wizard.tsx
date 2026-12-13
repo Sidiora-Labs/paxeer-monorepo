@@ -277,6 +277,7 @@ export default function CreateWizard() {
   const [lastRead, setLastRead] = useState<FundingRead | null>(null);
   const [firstBuy, setFirstBuy] = useState('');
   const [amountError, setAmountError] = useState('');
+  const [recovered, setRecovered] = useState<{ intentId: string; file: File }>();
   const [staged, setStaged] = useState<StagedMedia | null>(null);
   const stagedRef = useRef<StagedMedia | null>(null);
   stagedRef.current = staged;
@@ -458,6 +459,11 @@ export default function CreateWizard() {
           (row) => !row.deliberateNew && row.state !== 'reverted',
         );
         if (pending) {
+          // Start the verified image read with recovery. The receipt can render
+          // on this route well before the coin page mounts.
+          void controller.storedImage(pending).then(file => {
+            if (live && file) setRecovered({ intentId: pending.intentId, file });
+          }).catch(() => {});
           setDraft(pending.draft);
           setFirstBuy(
             pending.draft.firstBuyRaw === '0'
@@ -747,11 +753,11 @@ export default function CreateWizard() {
       return;
     if (navigated.current || !controller || state.busy) return;
     if (state.receipt?.pool === attempt.poolAddress) {
-      rememberLaunch({ ...state.receipt, image: staged?.file }, controller, attempt);
+      rememberLaunch({ ...state.receipt, image: staged?.file ?? (recovered?.intentId === attempt.intentId ? recovered.file : undefined) }, controller, attempt);
     }
     navigated.current = true;
     router.push(poolPath(125, attempt.poolAddress));
-  }, [controller, attempt, router, staged, state.receipt, state.resolutionVerified, state.busy]);
+  }, [controller, attempt, router, staged, recovered, state.receipt, state.resolutionVerified, state.busy]);
 
   async function launch() {
     if (!controller || !draft) return;
@@ -1259,7 +1265,7 @@ export default function CreateWizard() {
 
   if (launchedHere.current && state.resolutionVerified && state.receipt &&
       state.receipt.pool === attempt?.poolAddress && purchaseSettled.has(attempt.purchaseState)) {
-    return <ReceiptMarket launch={{ ...state.receipt, image: staged?.file }} />;
+    return <ReceiptMarket launch={{ ...state.receipt, image: staged?.file ?? (recovered?.intentId === attempt.intentId ? recovered.file : undefined) }} />;
   }
 
   const action = primaryAction();

@@ -3,7 +3,7 @@ const { ethers } = require('ethers')
 const slow = require('./slow-rpc.cjs')
 const market = require('./market.json')
 const origin = 'https://localhost:' + process.env.LPW_PORT
-const provider = new ethers.JsonRpcProvider('http://127.0.0.1:18407',125,{batchMaxCount:1})
+const provider = new ethers.JsonRpcProvider('http://127.0.0.1:18407',125,{batchMaxCount:1,cacheTimeout:-1})
 let executor
 async function smartWallet(signer) {
   if (!executor) {
@@ -88,7 +88,20 @@ module.exports = async function recordingWallet(ctx, { grouped=false, record=()=
   })
   await ctx.route('**/*',async route=>{
     const url=new URL(route.request().url())
-    if(url.origin===origin || (url.hostname==='rig.test' && ['18401','18402','18403','18404','18408'].includes(url.port)))return route.continue()
+    if(url.origin===origin)return route.continue()
+    if(url.hostname==='rig.test' && ['18401','18402','18403','18404','18408'].includes(url.port)){
+      const request = route.request()
+      if(request.headers().origin && request.headers().origin!==origin)return route.abort()
+      const cors = {
+        'access-control-allow-origin':origin,
+        'access-control-allow-credentials':'true',
+        'access-control-allow-methods':'GET, POST, OPTIONS',
+        'access-control-allow-headers':request.headers()['access-control-request-headers'] || 'content-type'
+      }
+      if(request.method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
+      const response=await route.fetch({url:'http://127.0.0.1:'+url.port+url.pathname+url.search,maxRedirects:0})
+      return route.fulfill({response,headers:{...response.headers(),...cors}})
+    }
     if(['127.0.0.1','rig.test'].includes(url.hostname) && url.port==='18407')return slow(route,origin,record)
     return route.abort()
   })
