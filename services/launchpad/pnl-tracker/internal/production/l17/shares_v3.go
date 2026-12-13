@@ -138,7 +138,7 @@ func (s *SharesV3) intent(id, digest string, p auth.IdentityPrincipal, until, ex
 		ID, Digest, Account, Session, Wallet, Realm, Release, Contract string
 		Epoch                                                          int64
 		Until, Expiry                                                  time.Time
-	}{3, id, digest, p.AccountID, p.SessionID, p.Wallet, s.realm, s.release, s.contract, p.AuthEpoch, until, expiry}
+	}{3, id, digest, p.AccountID, p.SessionID, p.Wallet, s.realm, s.release, s.contract, p.AuthEpoch, until.UTC(), expiry.UTC()}
 	raw, _ := json.Marshal(binding)
 	mac := hmac.New(sha256.New, s.key)
 	mac.Write([]byte("portfolio-selected-share-v3\x00"))

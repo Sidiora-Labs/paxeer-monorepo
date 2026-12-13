@@ -349,7 +349,7 @@ func TestProductionRuntimeDrainsAfterRequiredWorkerFailure(t *testing.T) {
 	defer app.Close()
 	closed := make(chan struct{})
 	go func() { defer close(closed); time.Sleep(100 * time.Millisecond); app.nats.Close() }()
-	err = runInitializedApp(ctx, cfg, logger, app)
+	err = runInitializedApp(ctx, cfg, logger, app, (*http.Server).ListenAndServe)
 	<-closed
 	if err == nil || !strings.Contains(err.Error(), "stats worker ") {
 		t.Fatalf("required worker failure: %v", err)

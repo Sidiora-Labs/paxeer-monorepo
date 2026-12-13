@@ -279,9 +279,10 @@ func TestProductionAppConnectsCanonicalProvidersAndServesRuntimeRoutes(t *testin
 	done := make(chan error, 1)
 	go func() { done <- Run(runCtx) }()
 	ready := false
+	// Only the application serves metrics. The startup listener already serves live.
 	probe := http.Client{Timeout: 200 * time.Millisecond}
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
-		response, probeErr := probe.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/health/live")
+		response, probeErr := probe.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/metrics")
 		if probeErr == nil {
 			_, _ = io.Copy(io.Discard, response.Body)
 			_ = response.Body.Close()
@@ -310,7 +311,7 @@ func TestProductionAppConnectsCanonicalProvidersAndServesRuntimeRoutes(t *testin
 	go func() { rollupDone <- Run(rollupCtx) }()
 	ready = false
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
-		response, probeErr := probe.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/health/live")
+		response, probeErr := probe.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/metrics")
 		if probeErr == nil {
 			_, _ = io.Copy(io.Discard, response.Body)
 			_ = response.Body.Close()
@@ -340,7 +341,7 @@ func TestProductionAppConnectsCanonicalProvidersAndServesRuntimeRoutes(t *testin
 	go func() { consumerDone <- Run(consumerCtx) }()
 	ready = false
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
-		response, probeErr := probe.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/health/live")
+		response, probeErr := probe.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/metrics")
 		if probeErr == nil {
 			_, _ = io.Copy(io.Discard, response.Body)
 			_ = response.Body.Close()

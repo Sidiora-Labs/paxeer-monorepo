@@ -606,6 +606,12 @@ func runConfigured(parent context.Context, cfg config.Config, logger *slog.Logge
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 
+	ctx, startup, err := shareddb.ListenStartup(ctx, fmt.Sprintf("%s:%d", cfg.BindAddress, cfg.Port))
+	if err != nil {
+		return err
+	}
+	defer startup.Close()
+
 	app, err := New(ctx, cfg, logger)
 	if err != nil {
 		return err
@@ -656,7 +662,7 @@ func runConfigured(parent context.Context, cfg config.Config, logger *slog.Logge
 	go func() {
 		logger.Info("http server listening", slog.Int("port", cfg.Port),
 			slog.String("webhook", "POST /webhooks/events"))
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := startup.Serve(srv); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			runtimeErr <- err
 			cancel()
 		}

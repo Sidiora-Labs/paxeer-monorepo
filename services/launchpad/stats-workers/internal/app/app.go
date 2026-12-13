@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"net"
 	"net/http"
 	"os"
 	"regexp"
@@ -88,6 +89,23 @@ type App struct {
 	pool   *pgxpool.Pool
 	redis  *goredis.Client
 	holder *consumer.HolderTracker
+}
+
+// DEL is idempotent even if Redis applied it before its reply timed out.
+func invalidateStartupMetrics(ctx context.Context, logger *slog.Logger, del func(context.Context) error) error {
+	// Allow the client's dial backoff to report connection failures.
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	err := del(ctx)
+	var timeout net.Error
+	if errors.As(err, &timeout) && timeout.Timeout() && ctx.Err() == nil {
+		logger.Warn("retrying startup Redis DEL platform:metrics", slog.Any("err", err))
+		err = del(ctx)
+	}
+	if err != nil {
+		return fmt.Errorf("startup Redis DEL platform:metrics: %w", err)
+	}
+	return nil
 }
 
 // New checks the runtime schema and builds every component.
@@ -215,7 +233,9 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		if err = st.SetAccountingProjection(d.ProjectionVersion); err != nil {
 			return nil, err
 		}
-		if err = rdb.Del(ctx, "platform:metrics").Err(); err != nil {
+		if err = invalidateStartupMetrics(ctx, logger, func(ctx context.Context) error {
+			return rdb.Del(ctx, "platform:metrics").Err()
+		}); err != nil {
 			return nil, err
 		}
 		rpc, err = ethclient.DialContext(ctx, cfg.RPCURL)
@@ -314,7 +334,7 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		}
 		nc, e = nats.Connect(cfg.NATSURL, natsOptions...)
 		if e != nil {
-			return nil, e
+			return nil, fmt.Errorf("startup NATS connect: %w", e)
 		}
 		defer func() {
 			if !secretOwned {
@@ -324,7 +344,7 @@ func newWithRuntimePool(ctx context.Context, cfg config.Config, logger *slog.Log
 		for _, c := range d.Consumers {
 			transport, e := natsdriver.NewConsumer(ctx, nc, c)
 			if e != nil {
-				return nil, e
+				return nil, fmt.Errorf("startup NATS accounting consumer: %w", e)
 			}
 			transports = append(transports, transport)
 			current := transport
@@ -689,16 +709,22 @@ func Run(parent context.Context) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 
+	ctx, startup, err := shareddb.ListenStartup(ctx, fmt.Sprintf("%s:%d", cfg.BindAddress, cfg.Port))
+	if err != nil {
+		return err
+	}
+	defer startup.Close()
+
 	app, err := New(ctx, cfg, logger)
 	if err != nil {
 		return err
 	}
 	defer app.Close()
 
-	return runInitializedApp(ctx, cfg, logger, app)
+	return runInitializedApp(ctx, cfg, logger, app, startup.Serve)
 }
 
-func runInitializedApp(parent context.Context, cfg config.Config, logger *slog.Logger, app *App) error {
+func runInitializedApp(parent context.Context, cfg config.Config, logger *slog.Logger, app *App, serve func(*http.Server) error) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	workerErrors := make(chan error, len(app.jobs)+1)
@@ -748,7 +774,7 @@ func runInitializedApp(parent context.Context, cfg config.Config, logger *slog.L
 	go func() {
 		logger.Info("http server listening", slog.Int("port", cfg.Port),
 			slog.String("webhook", "POST /webhooks/events"))
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := serve(srv); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serveErr <- err
 			cancel()
 		}
